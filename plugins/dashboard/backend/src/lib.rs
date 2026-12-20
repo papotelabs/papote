@@ -11,11 +11,16 @@
 //! agent writes for the core, which runs them (`papote:plugin/automation`, [`automate`]), and
 //! keeps each run's output in `local/` beside the file, ignored by git ([`outputs`]).
 //!
+//! Conversation panels: with `capability:conversations.read`, it passes the view's
+//! `conversations.list` on to the core's `conversation.list` (`papote:plugin/conversation`,
+//! [`conversations`]); the core tells the views `conversations.changed` itself.
+//!
 //! The logic is in plain modules, tested natively (`cargo test`); only the entry below is
 //! compiled for the component. Never print to stdout: `eprintln!` is the log.
 
 pub mod args;
 pub mod automate;
+pub mod conversations;
 pub mod layout;
 pub mod model;
 pub mod ops;
@@ -37,4 +42,6 @@ mod tests;
 papote_plugin_sdk::export_plugin!(plugin::Dashboard => plugin::Dashboard::new(
     store::Store::new("/workspace/.papote/dashboard"),
     Box::new(host::HostSlots),
-).with_automations(Box::new(host::HostAutomations)));
+)
+.with_automations(Box::new(host::HostAutomations))
+.with_conversations(Box::new(host::HostConversations)));

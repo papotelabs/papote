@@ -78,6 +78,7 @@ pub(crate) fn records() -> ChangeSet {
             blocks: vec![Block::Text {
                 text: format!("text {n}"),
             }],
+            prompt_sources: None,
         })
         .collect();
     let card = Card {

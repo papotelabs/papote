@@ -38,6 +38,7 @@ pub mod limits;
 pub mod links;
 pub mod owners;
 pub mod pattern;
+pub mod pdf;
 pub mod plugin;
 mod plugin_util;
 pub mod proposals;

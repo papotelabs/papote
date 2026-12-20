@@ -5,7 +5,7 @@
   "description": "The Anthropic API reached with your own key, billed per token: where the key stands, the models, the rate limits and the API's status, on a page and as a Dashboard panel.",
   "category": "Tools",
   "icon": "key-round",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "api": 1,
   "experimental": true,
   "publisher": {

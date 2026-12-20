@@ -8,6 +8,7 @@ Rules for every component of the SolidJS shell (`shell/src/`) and every plugin v
 - [[UI guidelines › Component library]]: draw only with `shell/src/ui/lib/`; a missing control joins the contract.
 - [[UI guidelines › Styling]]: Tailwind utilities only, class tables in `look.ts`.
 - [[UI guidelines › Context menus]]: no native menu; declare a shell menu with `contextMenu`.
+- [[UX guidelines]]: what the experience must be (principles, interaction, wording); the yardstick for reviews.
 - [[Design principles]]: provenance colours, tokens, motion.
 - [[Frontend performance principles]]: batching, workers, Markdown pool, `content-visibility`.
 - [[Desktop app (Tauri)]]: the native window around the shell, how it starts the server, flavours, the dev loop.

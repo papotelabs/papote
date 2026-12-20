@@ -8,11 +8,11 @@
 // (`isPreviewable`); the words of an image too large to preview are paneNodes.ts's.
 
 import type { ImageMime } from "@papote/plugin";
-import { el, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { el, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { IMAGE_SOURCE, isPreviewable, type FileInfo, type PreviewInfo } from "../shared/types.ts";
 import { nameOf } from "./address.ts";
 import { atRoot } from "./root.ts";
-import { edged } from "./box.ts";
+import { FactsFrame, type Facts } from "./facts.ts";
 import { isMarkdown } from "./markdown.ts";
 import type { Key, Strings } from "./strings.ts";
 
@@ -56,8 +56,7 @@ export function imageFacts(s: Strings, mime: ImageMime, bytes: number, pixels: P
 export class ImagePreview {
   readonly node: ElementNode<"ui-stack">;
   private readonly image: ElementNode<"ui-image">;
-  /** The facts' box: built with its line, which is replaced alone. */
-  private readonly facts: ElementNode<"ui-stack">;
+  private readonly frame: FactsFrame;
   private info: PreviewInfo;
   private pixels: Pixels | null = null;
   private failed = false;
@@ -70,38 +69,32 @@ export class ImagePreview {
       load: (payload) => {
         this.failed = false;
         this.pixels = pixelsOf(payload);
-        send(...this.factsRecords());
+        send(...this.frame.records());
       },
       error: () => {
         this.failed = true;
         this.pixels = null;
-        send(...this.factsRecords());
+        send(...this.frame.records());
       },
     });
-    this.facts = el("ui-stack", { gap: 0 }, [this.factsNode()]);
-    this.node = el("ui-stack", { gap: 0 }, [this.facts, this.image]);
+    this.frame = new FactsFrame(this.image, () => this.facts());
+    this.node = this.frame.node;
   }
 
   /** The file changed on disk, still an image to preview: fetch it again, and say its new size. */
   update(info: PreviewInfo): MutationRecord[] {
     const fetch = info.version !== this.info.version;
     this.info = info;
-    return [...(fetch ? [setProp(this.image, "rev", info.version)] : []), ...this.factsRecords()];
+    return [...(fetch ? [setProp(this.image, "rev", info.version)] : []), ...this.frame.records()];
   }
 
   /** The words changed. */
   relabel(): MutationRecord[] {
-    return this.factsRecords();
+    return this.frame.records();
   }
 
-  private factsRecords(): MutationRecord[] {
-    return [remove(this.facts, 0), insert(this.facts, 0, this.factsNode())];
-  }
-
-  private factsNode(): ElementNode {
+  private facts(): Facts {
     const s = this.strings();
-    const line = el("ui-text", { emphasis: "low" }, [imageFacts(s, this.info.mime, this.info.size, this.pixels)]);
-    const failed = this.failed ? [el("ui-text", { tone: "warning" }, [s.t("imageFailed")])] : [];
-    return edged(el("ui-stack", { gap: 1 }, [line, ...failed]));
+    return { line: imageFacts(s, this.info.mime, this.info.size, this.pixels), problem: this.failed ? s.t("imageFailed") : null };
   }
 }

@@ -112,7 +112,7 @@ export const UI_PROPS = {
   "ui-chip": ["icon", "tone", "selected", "disabled", "caret", "size", "label", "mono", "dashed"],
   "ui-button": ["tone", "size", "emphasis", "icon", "disabled", "label"],
   "ui-icon-button": ["icon", "label", "tone", "size", "disabled"],
-  "ui-link": ["tone"],
+  "ui-link": ["tone", "emphasis", "truncate"],
   "ui-text-field": ["label", "labelHidden", "placeholder", "value", "disabled", "search", "keyHint"],
   "ui-text-area": ["label", "placeholder", "value", "disabled", "rows"],
   "ui-spinner": ["label"],

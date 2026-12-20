@@ -22,7 +22,7 @@
    ui/plugins/viewLook.ts). A strip of tabs over an empty state is one too: the strip is the
    page's edge-to-edge bar, and the panel it switches to (a terminal, or an empty state) must not
    move it by the page's padding. */
-@custom-variant fills (&:is(:has(.ui-splitter, .ui-code-editor, .ui-diff, .ui-list, .ui-markdown, .ui-log, .ui-terminal), :has(.ui-tabs):has([data-empty])));
+@custom-variant fills (&:is(:has(.ui-splitter, .ui-code-editor, .ui-diff, .ui-list, .ui-markdown, .ui-log, .ui-terminal, .ui-pdf), :has(.ui-tabs):has([data-empty])));
 /* A plugin tab's view that opens with its `ui-page-header`: the view's first node, or the first
    node of its first stacks, up to three deep (the Wiki's page: root stack, menu stack, header).
    The header is the page's edge-to-edge bar, with its own padding and divider, and the body under

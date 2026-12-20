@@ -21,7 +21,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { fail, installerName, isVersion, option, refuseUnknown, runMain, workspaceVersion } from "../release-common/common.mjs";
+import { channelFor, fail, installerName, isVersion, option, refuseUnknown, runMain, VERSION_FORMS, workspaceVersion } from "../release-common/common.mjs";
 import { keyArgs } from "../release-common/keys.mjs";
 import { papotePublish } from "../release-common/publish.mjs";
 import { putCargoOnPath } from "../release-common/which.mjs";
@@ -75,9 +75,8 @@ export function packageOf(zip, ids) {
 async function publish(s, args, env) {
   requireRepository(s);
   const version = option(args, "version") ?? workspaceVersion();
-  if (!isVersion(version)) fail(`--version ${version} is not x.y.z`);
-  const channel = option(args, "channel") ?? "stable";
-  if (channel !== "stable" && channel !== "beta") fail(`--channel ${channel}: stable or beta`);
+  if (!isVersion(version)) fail(`--version ${version} is not ${VERSION_FORMS}`);
+  const channel = channelFor(version, option(args, "channel"));
   const notesFile = option(args, "notes-file");
   if (notesFile && !fs.existsSync(notesFile)) fail(`--notes-file ${notesFile} does not exist`);
   const installer = path.join(s.installersDir, installerName(version));

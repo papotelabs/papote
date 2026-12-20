@@ -128,7 +128,7 @@ impl Inner {
                 callers: callers.clone(),
                 program: browser::program(me.clone(), ws.clone(), plugin.clone()),
                 rules: browser::rules(me.clone(), ws.clone(), plugin.clone(), &sandbox.browser),
-                served: Default::default(),
+                ..Default::default()
             },
             terminal: self.terminal_access(ws, plugin, callers),
             run: self.run_access(ws, plugin, callers),

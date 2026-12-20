@@ -9,9 +9,22 @@ An agent is a model with Papote's tools and its own instructions, defined by a M
 - The person picks the agent, provider, model and effort of a conversation from the chip in its head ([[Providers and models]]), and sets each agent's defaults for the workspace in Settings › Agents › Agent defaults.
 - An agent can be overridden for one workspace with a file of the same name in the workspace's overrides folder. The Assistant's override starts as a copy of the shipped file.
 - Agents call each other ([[Agent calls]]).
+- On a reply, the **Instructions** button lists the files that made what the agent was told ([[Conversations]]).
 
 ## What to expect
 
 - An agent file that breaks a rule is listed with its problem and not loaded. A setting Papote does not know is kept and ignored. Files over 256 KiB are refused.
 - An agent can ask for a model tier (fast, balanced or best) instead of a model name.
 - What an agent is told comes in a fixed order: Papote's rules, then the workspace and its plugins, then the workspace's own instructions, and last the agent's own text.
+
+## Which files made the instructions
+
+**Built 2026-12-18.** Every model call records which instruction files made its system prompt, so the person and the teacher can tell what text an agent was given.
+
+- **The record.** `PromptSources` ([prompt_sources.rs](file:crates/papote-core/src/prompt_sources.rs)) holds a `fingerprint` of the whole prompt as sent and the list of `sources`. It is saved on the assistant message the call produced (`Message.promptSources`, [message.rs](file:crates/papote-core/src/message.rs)). For an outside agent's session (Claude Code) the instructions are sent once per segment, so the record sits on the first message of each segment. Messages saved before this have none.
+- **A source** has a kind (`rules`, `permissions`, `workspaceInstructions` or `agent`), an origin (Papote built-in, workspace, or plugin `<id>`), a path and a fingerprint. Paths are from the top of Papote's repository for a shipped file, from the workspace folder for a workspace file, and from the plugin's folder for a plugin's file.
+- **Only files actually written into the prompt are listed**, in the order they are written. The parts Papote generates (the workspace, its plugins, their notes, the MCP links, the unattended block) have no entry: the whole-prompt fingerprint is the only thing that covers them.
+- **The fingerprint** is a git blob id of the text, with CRLF turned to LF first, so `git log --all --find-object=<id>` finds the commit that holds that version of a file.
+- **Built in** `system_prompt_for` ([instructions.rs](file:crates/papote-core/src/engine/instructions.rs)), which returns the text and its sources, from the layers of [instructions.rs](file:crates/papote-core/src/instructions.rs).
+
+Who reads it: the person, in the conversation view ([[Conversations#Which instructions a reply was given]]), and the teacher, through `papote.read_conversation` ([[Learning from conversations#What the teacher sees of the instructions]]).

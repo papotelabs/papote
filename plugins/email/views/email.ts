@@ -14,6 +14,8 @@ import { strings, type Strings } from "./strings.ts";
 const ACCOUNTS = workspaceLink(["settings", "security", "connected-accounts"]);
 const EXPERIMENTAL = workspaceLink(["settings", "experimental"]);
 const SETTINGS = workspaceLink(["settings", "plugins", "plugin", "email"]);
+const TWO_STEP = "https://myaccount.google.com/signinoptions/two-step-verification";
+const APP_PASSWORDS = "https://myaccount.google.com/apppasswords";
 
 type Source = { state: "loading" } | { state: "ok"; value: Overview } | { state: "failed"; reason: string };
 
@@ -46,7 +48,8 @@ function row(box: Mailbox): ElementNode {
   ]);
 }
 
-const linkTo = (href: string, key: "accountsLink" | "experimentalLink" | "settingsLink") => () => el("ui-link", { href }, [s.t(key)]);
+type LinkKey = "accountsLink" | "experimentalLink" | "settingsLink" | "twoStepLink" | "appPasswordsLink";
+const linkTo = (href: string, key: LinkKey) => () => el("ui-link", { href }, [s.t(key)]);
 
 /** Why the accounts could not be listed: one plain sentence when connected accounts are off, else
  * the backend's words. */
@@ -81,11 +84,21 @@ function connect(): ElementNode {
   ]);
 }
 
+/** Gmail over IMAP with an app password, in three steps. */
+function gmail(): ElementNode {
+  return el("ui-stack", { gap: 2 }, [
+    el("ui-text", {}, [s.t("gmailIntro")]),
+    el("ui-text", {}, s.rich("gmailStep1", { twoStep: linkTo(TWO_STEP, "twoStepLink") })),
+    el("ui-text", {}, s.rich("gmailStep2", { appPasswords: linkTo(APP_PASSWORDS, "appPasswordsLink") })),
+    el("ui-text", {}, s.rich("gmailStep3", { settings: linkTo(SETTINGS, "settingsLink") })),
+  ]);
+}
+
 function content(): ElementNode[] {
-  const help = section(s.t("connectHeading"), connect());
-  if (source.state === "loading") return [el("ui-spinner", { label: s.t("reading") }), help];
-  if (source.state === "failed") return [el("ui-error-state", { title: s.t("failed", { reason: source.reason }) }), help];
-  return [section(s.t("mailboxesHeading"), mailboxes(source.value)), help];
+  const help = [section(s.t("gmailHeading"), gmail()), section(s.t("connectHeading"), connect())];
+  if (source.state === "loading") return [el("ui-spinner", { label: s.t("reading") }), ...help];
+  if (source.state === "failed") return [el("ui-error-state", { title: s.t("failed", { reason: source.reason }) }), ...help];
+  return [section(s.t("mailboxesHeading"), mailboxes(source.value)), ...help];
 }
 
 function drawBody(): MutationRecord[] {

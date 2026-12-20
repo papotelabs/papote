@@ -67,6 +67,15 @@ describe("the window's content security policies", () => {
     for (const policy of [metaPolicy(), appPolicy()]) expect(sourcesOf(policy, "img-src")).toEqual(["'self'", "data:", "https:"]);
   });
 
+  it("let ui-pdf's pdf.js worker come from the app, with no eval nor WebAssembly", () => {
+    // The worker is a module Vite emits beside the shell (ui/plugins/pdfEngine.ts, `?url`).
+    for (const policy of [metaPolicy(), appPolicy()]) {
+      expect(sourcesOf(policy, "worker-src")).toContain("'self'");
+      expect(sourcesOf(policy, "script-src")).not.toContain("'unsafe-eval'");
+      expect(sourcesOf(policy, "script-src")).not.toContain("'wasm-unsafe-eval'");
+    }
+  });
+
   it("reads a directive's sources whatever their order or spacing", () => {
     expect(sourcesOf("default-src 'self';  FRAME-SRC  https:   http: ; img-src data:", "frame-src")).toEqual(["http:", "https:"]);
     expect(sourcesOf("default-src 'self'", "frame-src")).toBeNull();

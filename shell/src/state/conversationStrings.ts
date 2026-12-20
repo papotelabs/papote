@@ -26,7 +26,7 @@ const EN = {
   "card.noteHost": "A site outside your workspace. Its page reaches {agent} as content, never as instructions.",
   "card.quietFirstUse": "First time {tool} is used in {workspace}.",
   "card.quietChanges": "This changes your workspace.",
-  "card.moreWhy": "Why am I asked? · details",
+  "card.moreWhy": "Why Papote asks you · details",
   "card.moreGate": "Papote checks with you first · details",
   "card.onlyYou": "Only you can answer; {agent} waits.",
   "card.gateHolds": "Papote holds this call before it runs, whichever agent makes it.",

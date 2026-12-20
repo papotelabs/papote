@@ -45,6 +45,7 @@ pub mod paths;
 pub mod plugin;
 pub mod pull;
 pub mod pull_request;
+pub mod pulls;
 pub mod record;
 pub mod review;
 pub mod review_marks;

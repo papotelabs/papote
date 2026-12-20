@@ -1,12 +1,23 @@
 # Dashboard
 
-A page of panels for a workspace: notes, todo lists and small views that other plugins lend. It adds a Dashboard tab with several dashboards per workspace, each a grid of panels you add, resize, move and remove.
+A page of panels for a workspace: notes, todo lists, the workspace's conversations and small views that other plugins lend. It adds a Dashboard tab with several dashboards per workspace, each a grid of panels you add, resize, move and remove.
 
 Everything is kept in one file of the workspace folder, `.papote/dashboard/dashboards.json`, which a team may share through git.
 
 ## Notes
 
 A Note is Markdown shown rendered; **Edit text** in its head changes it. Its links open: `https:` and `http:` addresses in the system's browser, and `[[wiki:Page]]`, `[[file:path]]` and `[[conversation:<id>]]` as link chips. A note is plain text in a shared file: never put a secret in it.
+
+## Conversation panels
+
+Four built-in panels follow the workspace's conversations. Each title opens its conversation. They are read again when a conversation changes (Papote says so, about once a second at most) and when the tab is shown again, never on a timer; they see a conversation's title, state, tags, agent and costs, never what is said in it.
+
+| Panel | Shows | Its setting |
+|---|---|---|
+| **Needs you** | The conversations waiting on you, last active first, with why: a question, an approval, a turn paused at its cap, or your turn to write | |
+| **Working now** | The conversations whose turn runs, with their agent, steps and cost against the turn's allowance | |
+| **Spend** | The cost today and over the last 7 days, the 5 that spent most, and the cost cap per turn. A turn counts whole on the day it started; past the 200 most recently active conversations the panel says it counts those only | Top 5 by conversation or by agent |
+| **By tag** | The open conversations (not done, not ended) carrying a tag | The tag, asked for until one is set |
 
 ## Automated notes
 
@@ -47,6 +58,7 @@ Each run's answer replaces the note's text. The panel shows this computer's last
 |---|---|
 | `files.write:${workspace}/.papote/dashboard` | `dashboards.json`, and the automated notes' outputs in `local/` |
 | `capability:automation` (**Runs agents on its own**) | Lets Papote run an automated note's agent on its trigger; without it the notes are shown and cannot run |
+| `capability:conversations.read` (**Sees this workspace's conversations**) | The conversation panels' list (`conversation.list`): titles, states, tags, agents and costs, never what is said; without it they say so |
 
 ## Build and test
 

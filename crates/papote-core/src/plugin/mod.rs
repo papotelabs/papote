@@ -9,6 +9,7 @@
 pub mod accounts;
 pub mod activity;
 pub mod activity_log;
+pub mod activity_model;
 pub mod activity_store;
 pub mod added;
 pub mod anthropic_status;
@@ -18,6 +19,7 @@ pub mod call_desk;
 pub mod claude_status;
 pub mod confirm_ask;
 pub mod contribute;
+pub mod conversation_list;
 mod conversation_ref;
 pub mod conversation_tags;
 pub mod details;

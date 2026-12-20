@@ -59,7 +59,7 @@ export function git(cwd, args) {
 /**
  * `git fetch origin <branch>`; a failure (offline, no remote) is ignored.
  * @param {string} cwd
- * @param {string} base a ref such as `origin/main`
+ * @param {string} base a ref such as `origin/dev`
  */
 export function fetchBase(cwd, base) {
   const m = /^origin\/(.+)$/u.exec(base);

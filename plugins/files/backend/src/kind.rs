@@ -62,6 +62,8 @@ const KINDS: &[(&[&str], Kind)] = &[
         kind("text", "image", None, false),
     ),
     (&["txt", "yaml", "yml", "csv", "log"], kind("text", "file-text", None, false)),
+    // A document of pages: the shell draws no PDF icon, `file-text` is the nearest it has.
+    (&["pdf"], kind("text", "file-text", None, false)),
 ];
 
 /// The kind of the file at `path` (`/` or `\` separated), by its name: `Cargo.lock` is TOML; a
@@ -98,6 +100,7 @@ mod tests {
         assert_eq!(kind_of("Cargo.lock").language, "toml");
         assert_eq!(kind_of("a.json5").icon, "file-json");
         assert_eq!(kind_of("logo.PNG").icon, "image");
+        assert_eq!(kind_of("docs/Spec.PDF").icon, "file-text");
         assert_eq!(kind_of("c/main.cc").outline, Some(Outline::Blocks));
     }
 

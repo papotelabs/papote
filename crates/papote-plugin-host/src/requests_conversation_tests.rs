@@ -77,6 +77,7 @@ fn setup() -> Setup {
         ws: WorkspaceSlug::parse("dev").unwrap_or_else(|e| panic!("{e}")),
         plugin: PluginId::parse("github-links").unwrap_or_else(|e| panic!("{e}")),
         log: Arc::new(move |a| log.lock().unwrap_or_else(|p| p.into_inner()).push(a)),
+        list_granted: Arc::new(|| false),
     };
     Setup {
         access,

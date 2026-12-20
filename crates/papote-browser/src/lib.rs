@@ -28,6 +28,7 @@
 mod audit;
 mod capture;
 mod cdp;
+mod check;
 mod choose;
 mod client;
 mod dialog;

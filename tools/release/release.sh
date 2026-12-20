@@ -7,11 +7,13 @@
 #   tools/release/release.sh --only <step>     run one step
 #   tools/release/release.sh --skip-build      the same as --from publish
 #
-# Every run asks for the channel, stable or beta (no default), after its checks; stable, the main
-# channel every install follows, needs a y on its own question. A beta is published on
-# updater/beta/latest.json (only installs following beta are offered it, stable installs are not)
-# and is a GitHub pre-release, never the latest release, so papotelabs.com/download does not
-# offer it. A resumed run (--from, --only) asks again: answer the channel the release started on.
+# The channel comes from the version in Cargo.toml, which is printed: x.y.z-beta.N (0.2.0-beta.1)
+# is a beta, built from `dev` (HEAD must be on origin/dev); x.y.z (0.2.0) is stable, built from
+# `main` (HEAD must be on origin/main: merge dev into main by a pull request first). Any other
+# version is refused. Stable, the main channel every install follows, needs a y on its own
+# question. A beta is published on updater/beta/latest.json (only installs following beta are
+# offered it, stable installs are not) and is a GitHub pre-release, never the latest release, so
+# papotelabs.com/download does not offer it. A resumed run (--from, --only) derives the same channel.
 #
 # Steps: build, publish, github, pages, verify. Each can be run again. github comes before pages:
 # the installer must be on GitHub Releases before the feed that names it goes live.
@@ -91,6 +93,15 @@ notes="$release_dir/notes-$version.md"
 
 # ---- Checks, before anything starts ----
 [ -n "$version" ] || die "no version under [workspace.package] in Cargo.toml"
+# The channel and the branch it is released from, both from the version: nothing is asked.
+if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]; then
+  channel=beta; branch=dev
+elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  channel=stable; branch=main
+else
+  die "Cargo.toml's version $version is neither x.y.z (stable) nor x.y.z-beta.N (beta)"
+fi
+echo "Papote $version is on the $channel channel (released from $branch)"
 if runs build; then
   command -v cargo >/dev/null 2>&1 || die "cargo is not on PATH, nor in \$CARGO_HOME/bin or ~/.cargo/bin: install Rust with rustup, or add cargo's folder to PATH"
 fi
@@ -101,8 +112,13 @@ if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
   die "the checkout has $dirty_count uncommitted changes or untracked files: commit or remove them first, so the release is a commit. If they are another conversation's work, have it committed there or wait for it; never stash or discard work that is not yours"
 fi
 if runs build || runs github; then
-  git fetch -q origin main || die "git fetch origin main failed: is the network up?"
-  git merge-base --is-ancestor HEAD origin/main || die "HEAD ($(git rev-parse --short HEAD)) is not on origin/main: git push origin main first"
+  git fetch -q origin "$branch" || die "git fetch origin $branch failed: is the network up?"
+  if ! git merge-base --is-ancestor HEAD "origin/$branch"; then
+    if [ "$channel" = stable ]; then
+      die "HEAD ($(git rev-parse --short HEAD)) is not on origin/main: a stable release is built from main. Merge dev into main by a pull request, then git checkout main and git pull"
+    fi
+    die "HEAD ($(git rev-parse --short HEAD)) is not on origin/dev: a beta is built from dev. git checkout dev and git push origin dev first"
+  fi
 fi
 if runs build || runs publish; then
   [ -d "$PAPOTE_RELEASE_KEYS" ] || die "no keys' folder at $PAPOTE_RELEASE_KEYS: set PAPOTE_RELEASE_KEYS (a Windows path, C:/...)"
@@ -119,15 +135,7 @@ if runs publish || runs pages; then
     || die "git ls-remote origin main failed in $PAPOTE_RELEASE_PAGES: reaching papotelabs/releases must work without a question ($pages_setup)"
 fi
 
-# The channel: asked on every run, never defaulted. Stable needs its own y.
-channel=
-while [ -z "$channel" ]; do
-  read -rp "Channel for Papote $version, stable or beta: " answer
-  case "$answer" in
-    stable|beta) channel=$answer ;;
-    *) echo "Type stable or beta." ;;
-  esac
-done
+# Stable needs its own y.
 if [ "$channel" = stable ]; then
   read -rp "Release Papote $version on stable, the main channel every installed Papote follows? [y/N] " ok
   [ "$ok" = y ] || [ "$ok" = Y ] || { echo "Stopped: nothing released on stable."; exit 1; }
@@ -143,7 +151,7 @@ read -rp "Go on? [y/N] " ok
 r() { node tools/release/release.mjs "$@"; }
 # Tells how to resume when a step fails.
 current=
-trap 'code=$?; unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD PAPOTE_GITHUB_TOKEN GITHUB_TOKEN; if [ $code -ne 0 ] && [ -n "$current" ]; then echo; echo "Stopped at $current. Fix the cause, then: tools/release/release.sh --from $current (and answer $channel for the channel)" >&2; fi' EXIT
+trap 'code=$?; unset TAURI_SIGNING_PRIVATE_KEY_PASSWORD PAPOTE_GITHUB_TOKEN GITHUB_TOKEN; if [ $code -ne 0 ] && [ -n "$current" ]; then echo; echo "Stopped at $current. Fix the cause, then: tools/release/release.sh --from $current" >&2; fi' EXIT
 
 if runs build; then
   current=build
@@ -174,7 +182,7 @@ if runs github; then
   read -rp "Publish it (tag v$version, $publish_what)? [y/N] " ok
   if [ "$ok" != y ] && [ "$ok" != Y ]; then
     unset PAPOTE_GITHUB_TOKEN
-    die "the draft stays a draft. To publish it later: tools/release/release.sh --from github, and answer $channel for the channel"
+    die "the draft stays a draft. To publish it later: tools/release/release.sh --from github"
   fi
   r github --channel "$channel"
   unset PAPOTE_GITHUB_TOKEN

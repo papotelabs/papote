@@ -16,7 +16,7 @@
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
-import { fail, installerName, isVersion, option, workspaceVersion } from "../release-common/common.mjs";
+import { channelFor, fail, installerName, isVersion, option, VERSION_FORMS, workspaceVersion } from "../release-common/common.mjs";
 import { releaseAssets, repository } from "./github.mjs";
 import { sha256 } from "./metadata.mjs";
 import { INSTALLER_BASE, PAGES_URL } from "./paths.mjs";
@@ -117,9 +117,8 @@ export function releaseProblems(release, version, assets, channel = "stable") {
  */
 export async function verify(s, args, { fetch = get, repo, base = PAGES_URL, log = console.log } = {}) {
   const version = option(args, "version") ?? workspaceVersion();
-  if (!isVersion(version)) fail(`--version ${version} is not x.y.z`);
-  const channel = option(args, "channel") ?? "stable";
-  if (channel !== "stable" && channel !== "beta") fail(`--channel ${channel}: stable or beta`);
+  if (!isVersion(version)) fail(`--version ${version} is not ${VERSION_FORMS}`);
+  const channel = channelFor(version, option(args, "channel"));
   const target = repo ?? repository(args);
   let bad = 0;
   /** @param {string} what @param {string[]} problems */

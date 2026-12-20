@@ -4,7 +4,7 @@ import { buildPlan, describeStep, parseArgs } from "./plan.mjs";
 import { resolveCommand } from "./exec.mjs";
 import { mergeChanges, parseNameStatus, parseUntracked } from "./git.mjs";
 
-const opts = { full: false, coverage: true, base: "origin/main", failFast: false, plan: false };
+const opts = { full: false, coverage: true, base: "origin/dev", failFast: false, plan: false };
 const known = new Set(["plugins/files/package.json", "plugins/files/backend/Cargo.toml", "crates/papote-core/Cargo.toml", "crates/papote-server/Cargo.toml"]);
 const env = {
   exists: (p) => known.has(p),
@@ -84,7 +84,7 @@ test("describeStep shows the command and its folder", () => {
 
 test("parseArgs", () => {
   assert.deepEqual(parseArgs([]), opts);
-  assert.equal(parseArgs(["--base", "origin/dev", "--full"]).base, "origin/dev");
+  assert.equal(parseArgs(["--base", "origin/main", "--full"]).base, "origin/main");
   assert.equal(parseArgs(["--base=up/x", "--coverage", "--plan", "--fail-fast"]).base, "up/x");
   assert.equal(parseArgs(["--coverage"]).coverage, true);
   assert.equal(parseArgs(["--no-coverage"]).coverage, false);

@@ -219,6 +219,68 @@ const EN = {
   iconPlay: "Play",
   iconFolder: "Folder",
   iconSearch: "Search",
+  needsYouTitle: "Needs you",
+  needsYouDescription: "The conversations waiting on you: a question, an approval, a paused turn or your next message.",
+  workingTitle: "Working now",
+  workingDescription: "The conversations whose turn runs now, with its steps and cost against their allowance.",
+  spendTitle: "Spend",
+  spendDescription: "What the conversations cost today and over the last 7 days, and which spent most.",
+  byTagTitle: "By tag",
+  byTagDescription: "The open conversations carrying a tag you choose.",
+  convLoading: "Reading the conversations…",
+  convFailed: "Could not read the conversations",
+  convUnreadable: "The answer was not a list of conversations.",
+  convDenied: "The Dashboard may not see this workspace's conversations: grant it “Sees this workspace's conversations” in its permissions.",
+  convTryAgain: "Try again",
+  untitled: "Untitled conversation",
+  "convMore.one": "{count} more",
+  "convMore.other": "{count} more",
+  needsYouLabel: "Conversations that need you",
+  needsYouEmptyTitle: "Nothing waits on you",
+  needsYouEmptyText: "A conversation that asks a question, waits for an approval or for your next message shows here.",
+  waitApproval: "Waits for an approval",
+  waitQuestion: "Asks you a question",
+  waitCap: "Paused at its cap",
+  waitOther: "Needs you",
+  waitYourTurn: "Your turn",
+  workingLabel: "Conversations working now",
+  workingEmptyTitle: "Nothing is working",
+  workingEmptyText: "A conversation shows here while its turn runs.",
+  workingSteps: "Steps {steps} of {allowance}",
+  workingStepsNoCap: "Steps {steps}",
+  workingCost: "{cost} of {allowance}",
+  workingCostNoCap: "{cost}, no cap",
+  stepsMeter: "Steps of {title}",
+  costMeter: "Cost of {title}",
+  spendToday: "Today",
+  spendWeek: "Last 7 days",
+  spendByField: "Top 5 by",
+  spendByConversation: "Conversation",
+  spendByAgent: "Agent",
+  spendTopConversation: "Spent most over the last 7 days, by conversation",
+  spendTopAgent: "Spent most over the last 7 days, by agent",
+  spendLine: "{week} · today {today}",
+  spendEmpty: "Nothing spent in the last 7 days.",
+  spendCap: "Cap per turn: {cost}.",
+  spendNoCap: "No cap per turn on cost.",
+  spendPartial: "Counts the {count} most recently active conversations.",
+  spendSaveFailed: "Could not save the choice: {reason}",
+  noAgent: "No agent",
+  tagField: "Tag",
+  tagPlaceholder: "pr-ready",
+  tagShow: "Show",
+  tagEmptyTitle: "Which tag?",
+  tagEmptyText: "Choose a tag: the open conversations carrying it show here.",
+  tagShown: "Tag",
+  tagChange: "Change tag",
+  tagChangeOf: "Change the tag {title} shows",
+  tagSaveFailed: "Could not save the tag: {reason}",
+  byTagLabel: "Open conversations tagged {tag}",
+  byTagEmptyTitle: "No open conversation is tagged {tag}",
+  byTagEmptyText: "Done and ended conversations are left out.",
+  stateNeedsYou: "Needs you",
+  stateYourTurn: "Your turn",
+  stateWorking: "Working",
 } as const;
 
 export type Key = keyof typeof EN;
@@ -240,6 +302,8 @@ export interface Words {
   count(n: number): string;
   /** A size with its unit, as the SDK's formatters write it: `17.4 kB`. */
   bytes(bytes: number): string;
+  /** An amount in millionths of a US dollar, as dollars: `$1.24`, `$0.034` under a dollar. */
+  usd(micros: number): string;
   /** A time of day, in this computer's local time. */
   time(ms: number): string;
   /** A moment in local time, relative within a week: "today 07:30", "tomorrow 07:30", "Monday 07:30", else the date. */
@@ -264,6 +328,9 @@ export function words(locale: string): Words {
   const format = formats(loc);
   const weekday = new Intl.DateTimeFormat(loc, { weekday: "long" });
   const date = new Intl.DateTimeFormat(loc, { dateStyle: "medium" });
+  const dollars = new Intl.NumberFormat(loc, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Under a dollar a third digit counts: a turn often costs less than a cent.
+  const cents = new Intl.NumberFormat(loc, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 3 });
   return {
     time: (ms) => format.time(ms),
     when: (ms, now) => {
@@ -283,5 +350,6 @@ export function words(locale: string): Words {
     },
     count: (n) => number.format(n),
     bytes: (bytes) => format.bytes(bytes),
+    usd: (micros) => (micros > 0 && micros < 1_000_000 ? cents : dollars).format(micros / 1_000_000),
   };
 }

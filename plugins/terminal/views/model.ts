@@ -43,6 +43,8 @@ export interface Session {
   title: string | null;
   /** Not the core's: a tab of the layout whose session ended with a server restart (`restore.ts`). */
   restored: boolean;
+  /** Seconds since it last printed, as the core counted them when listing; absent when it never printed. */
+  lastOutputAgoS?: number;
 }
 
 import { isObject } from "@papote/plugin/view";
@@ -87,6 +89,7 @@ function sessionOf(s: Record<string, unknown>, id: string): Session {
     conversation: owner && nonEmpty(owner.conversation) ? owner.conversation : null,
     title: owner && nonEmpty(owner.title) ? owner.title.trim() : null,
     restored: false,
+    ...(typeof s.lastOutputAgoS === "number" && Number.isFinite(s.lastOutputAgoS) && s.lastOutputAgoS >= 0 ? { lastOutputAgoS: s.lastOutputAgoS } : {}),
   };
 }
 

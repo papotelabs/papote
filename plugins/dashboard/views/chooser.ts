@@ -50,7 +50,7 @@ export function chooser(w: Words, view: ChooserView, choose: (c: Choice) => void
   if (view.full !== null) {
     body.push(el("ui-text", { tone: "warning" }, [w.t("chooserFull", { count: view.full })]));
   } else if (view.list === null) {
-    body.push(el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("chooserLoading") }), el("ui-text", {}, [w.t("chooserLoading")])]));
+    body.push(el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("chooserLoading") })]));
   } else {
     const list = "error" in view.list ? { contributions: [], unavailable: [], errors: [], plugins: [], withheld: [], notAdded: [] } : view.list;
     if ("error" in view.list) body.push(el("ui-text", { tone: "warning" }, [w.t("listFailed", { reason: view.list.error })]));

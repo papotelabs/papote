@@ -1,0 +1,118 @@
+// What the conversation panels draw from an answer (wiki: Dashboard plugin › Conversation
+// panels): the list of each, its empty state, the Spend panel's totals and top 5, and the words of
+// an answer that could not be had. Each conversation's title is a link that opens it
+// (`papote:?c=<id>`, which the shell makes `/w/<workspace>?c=<id>`). Never a message of one: the
+// core gives none.
+
+import { el, workspaceLink, type ElementNode } from "@papote/plugin/view";
+import { BY_TAG, NEEDS_YOU, SPEND, WORKING, type ConversationPanel } from "../shared/types.ts";
+import type { Answer } from "./convFeed.ts";
+import { rowsOf, spendOf, type ConvList, type ConvState, type Listed, type SpendBy, type SpendLine } from "./convModel.ts";
+import type { Key, Words } from "./strings.ts";
+
+/** The link that opens conversation `id` in this workspace. */
+export function conversationHref(id: string): string {
+  return workspaceLink([], { c: id });
+}
+
+const titleOf = (w: Words, title: string): string => (title.trim() === "" ? w.t("untitled") : title);
+const small = (text: string): ElementNode => el("ui-text", { size: "small", emphasis: "low" }, [text]);
+const link = (w: Words, c: { id: string; title: string }): ElementNode => el("ui-link", { href: conversationHref(c.id) }, [titleOf(w, c.title)]);
+
+const WAIT_WORDS: Record<string, { word: Key; icon: string }> = {
+  approval: { word: "waitApproval", icon: "shield-check" },
+  question: { word: "waitQuestion", icon: "circle-help" },
+  cap: { word: "waitCap", icon: "gauge" },
+  other: { word: "waitOther", icon: "circle-alert" },
+};
+
+/** Why a conversation waits: its card's family, or the person's turn to write. */
+export function whyWaits(c: Listed): { word: Key; icon: string } {
+  if (c.state === "your-turn") return { word: "waitYourTurn", icon: "message-square" };
+  return WAIT_WORDS[c.waitingOn ?? "other"] ?? { word: "waitOther", icon: "circle-alert" };
+}
+
+const STATE_WORDS: Partial<Record<ConvState, Key>> = { "needs-you": "stateNeedsYou", "your-turn": "stateYourTurn", working: "stateWorking" };
+
+/** The list, with "3 more" under it when the panel shows only part. */
+function listed(w: Words, label: string, items: ElementNode[], more: number): ElementNode {
+  const list = el("ui-item-list", { label }, items);
+  return more > 0 ? el("ui-stack", { gap: 1 }, [list, small(w.plural("convMore", more))]) : list;
+}
+
+function needsYou(w: Words, list: ConvList): ElementNode {
+  const { rows, more } = rowsOf(list, (c) => c.state === "needs-you" || c.state === "your-turn");
+  if (rows.length === 0) return el("ui-empty", { title: w.t("needsYouEmptyTitle"), text: w.t("needsYouEmptyText"), icon: "circle-check" });
+  const items = rows.map((c) => {
+    const why = whyWaits(c);
+    return el("ui-list-item", { key: c.id, icon: why.icon }, [link(w, c), el("ui-badge", { tone: c.state === "needs-you" ? "warning" : "neutral" }, [w.t(why.word)])]);
+  });
+  return listed(w, w.t("needsYouLabel"), items, more);
+}
+
+/** "Steps 12 of 40" and "$0.42 of $2.00" of a turn; without an allowance, the count alone. */
+export function turnWords(w: Words, c: Listed): { steps: string; cost: string } {
+  const t = c.turn ?? { steps: 0, stepAllowance: 0, costMicros: 0, costAllowanceMicros: 0 };
+  const steps = t.stepAllowance > 0 ? w.t("workingSteps", { steps: w.count(t.steps), allowance: w.count(t.stepAllowance) }) : w.t("workingStepsNoCap", { steps: w.count(t.steps) });
+  const cost = t.costAllowanceMicros > 0 ? w.t("workingCost", { cost: w.usd(t.costMicros), allowance: w.usd(t.costAllowanceMicros) }) : w.t("workingCostNoCap", { cost: w.usd(t.costMicros) });
+  return { steps, cost };
+}
+
+function working(w: Words, list: ConvList): ElementNode {
+  // A turn that waits on a card makes its conversation need the person: it is not working.
+  const { rows, more } = rowsOf(list, (c) => c.state === "working" && c.turn?.running !== false);
+  if (rows.length === 0) return el("ui-empty", { title: w.t("workingEmptyTitle"), text: w.t("workingEmptyText"), icon: "moon" });
+  const items = rows.map((c) => {
+    const { steps, cost } = turnWords(w, c);
+    return el("ui-list-item", { key: c.id, icon: "bot", detail: c.agent === "" ? w.t("noAgent") : c.agent }, [link(w, c), small(steps), small(cost)]);
+  });
+  return listed(w, w.t("workingLabel"), items, more);
+}
+
+function spendLine(w: Words, line: SpendLine): ElementNode {
+  const name = line.conversation === undefined ? el("ui-text", {}, [line.label === "" ? w.t("noAgent") : line.label]) : link(w, { id: line.conversation, title: line.label });
+  return el("ui-list-item", { key: line.key, icon: line.conversation === undefined ? "bot" : "message-square" }, [name, small(w.t("spendLine", { week: w.usd(line.weekMicros), today: w.usd(line.todayMicros) }))]);
+}
+
+function spend(w: Words, list: ConvList, by: SpendBy, now: number): ElementNode {
+  const s = spendOf(list, by, now);
+  const parts: ElementNode[] = [
+    el("ui-row", { gap: 4, wrap: true }, [el("ui-stat", { label: w.t("spendToday"), value: w.usd(s.todayMicros) }), el("ui-stat", { label: w.t("spendWeek"), value: w.usd(s.weekMicros) })]),
+  ];
+  if (s.top.length === 0) parts.push(el("ui-text", { emphasis: "low" }, [w.t("spendEmpty")]));
+  else parts.push(el("ui-item-list", { label: w.t(by === "agent" ? "spendTopAgent" : "spendTopConversation") }, s.top.map((l) => spendLine(w, l))));
+  const cap = list.caps.maxCostPerTurn;
+  parts.push(small(cap > 0 ? w.t("spendCap", { cost: w.usd(Math.round(cap * 1_000_000)) }) : w.t("spendNoCap")));
+  if (s.partial) parts.push(small(w.t("spendPartial", { count: w.count(list.conversations.length) })));
+  return el("ui-stack", { gap: 2 }, parts);
+}
+
+function byTag(w: Words, list: ConvList, tag: string): ElementNode {
+  const { rows, more } = rowsOf(list, (c) => c.state !== "done" && c.state !== "ended");
+  if (rows.length === 0) return el("ui-empty", { title: w.t("byTagEmptyTitle", { tag }), text: w.t("byTagEmptyText"), icon: "tag" });
+  const items = rows.map((c) => {
+    const word = STATE_WORDS[c.state];
+    return el("ui-list-item", { key: c.id, icon: "message-square" }, [link(w, c), ...(word ? [el("ui-badge", { tone: c.state === "needs-you" ? "warning" : "neutral" }, [w.t(word)])] : [])]);
+  });
+  return listed(w, w.t("byTagLabel", { tag }), items, more);
+}
+
+/** What a panel shows of its query's answer. `retry`: Try again of an answer that failed. */
+export function contentOf(w: Words, panel: ConversationPanel, answer: Answer | null, settings: { by: SpendBy; tag: string; now: number }, retry: () => void): ElementNode {
+  if (answer === null) return el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("convLoading") })]);
+  if (!answer.ok) {
+    const text = answer.denied ? w.t("convDenied") : answer.reason === "" ? w.t("convUnreadable") : answer.reason;
+    const grant = answer.denied ? [el("ui-link", { href: workspaceLink(["settings", "plugins", "dashboard"]) }, [w.t("linkGrant")])] : [];
+    return el("ui-error-state", { title: w.t("convFailed"), text, retryLabel: w.t("convTryAgain") }, grant, { retry });
+  }
+  switch (panel) {
+    case NEEDS_YOU:
+      return needsYou(w, answer.list);
+    case WORKING:
+      return working(w, answer.list);
+    case SPEND:
+      return spend(w, answer.list, settings.by, settings.now);
+    case BY_TAG:
+      return byTag(w, answer.list, settings.tag);
+  }
+}
