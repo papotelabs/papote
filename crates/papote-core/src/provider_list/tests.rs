@@ -17,7 +17,7 @@ fn nothing() -> Detection {
         claude: ClaudeCheck::not_found(),
         gemini: GeminiCheck::default(),
         anthropic_key: ApiKeyFound::Missing,
-        openai_key: false,
+        openai: KeyedCheck::default(),
         ollama: None,
         codex: CodexCheck::default(),
         mistral: KeyedCheck::default(),
@@ -231,7 +231,10 @@ fn view_of(d: &Detection, decision: &Decision, force: Option<&Force>) -> Provide
 #[test]
 fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     let found = Detection {
-        openai_key: true,
+        openai: KeyedCheck {
+            key: KeyFound::Env,
+            ..KeyedCheck::default()
+        },
         ollama: Some(vec!["llama3.3:70b".into()]),
         codex: CodexCheck {
             sign_in: None,
@@ -256,9 +259,9 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             "anthropic",
             "codex",
             "gemini-cli",
+            "openai",
             "mistral",
             "mammouth",
-            "openai",
             "ollama"
         ]
     );
@@ -270,9 +273,9 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             ProviderState::NotConfigured,
             ProviderState::NotConfigured,
             ProviderState::NotConfigured,
+            ProviderState::Available,
             ProviderState::NotConfigured,
             ProviderState::NotConfigured,
-            ProviderState::NotSupportedYet,
             ProviderState::NotSupportedYet,
         ]
     );
@@ -307,13 +310,15 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     assert_eq!(gemini.kind, ProviderKind::OutsideAgent);
     assert_eq!(gemini.label, "Gemini CLI");
     assert_eq!(gemini.problem, Some(ProviderProblem::NotFound));
+    let openai = &listed.providers[4];
+    assert_eq!(openai.detail, "OPENAI_API_KEY is set (not checked)");
     assert_eq!(
-        listed.providers[4].detail,
-        "MISTRAL_API_KEY is not set, nor the Mistral plugin's API key"
+        (openai.label.as_str(), openai.kind, openai.problem),
+        ("OpenAI", ProviderKind::Api, None)
     );
     assert_eq!(
-        listed.providers[6].detail,
-        "OPENAI_API_KEY is set (not checked)"
+        listed.providers[5].detail,
+        "MISTRAL_API_KEY is not set, nor the Mistral plugin's API key"
     );
     assert_eq!(listed.providers[7].detected_models, ["llama3.3:70b"]);
     assert_eq!(listed.providers[7].detail, "127.0.0.1:11434 answered");
@@ -337,6 +342,7 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             "claude-code",
             "codex",
             "gemini-cli",
+            "openai",
             "mistral",
             "mammouth"
         ],
@@ -424,7 +430,6 @@ fn a_forced_row_that_cannot_run_still_says_why() {
 #[test]
 fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
     let d = Detection {
-        openai_key: true,
         ollama: Some(Vec::new()),
         ..nothing()
     };

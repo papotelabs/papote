@@ -207,6 +207,9 @@ describe("the readings of a view", () => {
       "Replace the refused key with a working one: in MISTRAL_API_KEY, then start Papote again; or, if MISTRAL_API_KEY is not set, in the Mistral plugin's settings, then press Detect.",
     );
     expect(adviceLine({ ...mistral, id: "mammouth", label: "Mammouth" })).toContain("in MAMMOUTH_API_KEY, then start Papote again");
+    expect(adviceLine({ ...mistral, id: "openai", label: "OpenAI" })).toBe(
+      "Replace the refused key with a working one: in OPENAI_API_KEY, then start Papote again; or, if OPENAI_API_KEY is not set, in the OpenAI plugin's settings, then press Detect.",
+    );
     expect(adviceLine({ ...mistral, id: "someday", label: "Someday" })).toBe(
       "Replace the refused key with a working one: in its environment variable, then start Papote again; or in the Someday plugin's settings, then press Detect.",
     );

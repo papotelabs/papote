@@ -6,4 +6,6 @@ Goes with Papote's Mammouth provider (mammouth.ai: one API key for several vendo
 - **No status page**: none could be found for Mammouth (status.mammouth.ai does not resolve), so the tab shows none.
 - **Tab place**: the shell orders plugin tabs by plugin id, so Mammouth sits just before Mistral. A new workspace gets no bundled plugin, so the tab shows only once the person adds the plugin.
 
+The views are thin: `views/plugin.ts` says what the plugin is (its id, its key's variable, its links and its own words), and the tab and the panel themselves are the ones the key-based provider plugins share, `@papote/plugin-common/keyed` (`packages/plugin-common/src/keyed`), bundled into `dist/views` by esbuild and tested here.
+
 Build with `pnpm build` (views by esbuild, the backend for `wasm32-wasip2`); `pnpm test` runs vitest, `cargo fmt --check` and `cargo test`.

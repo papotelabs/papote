@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The tab and the Dashboard panel are drawn by the views the key-based provider plugins share (`@papote/plugin-common/keyed`, with Mammouth and OpenAI). On screen, one line is new: when Papote knows no price for any listed model, the Models section says its cost cap counts each at Mistral's dearest price.
+
 ## [0.1.1] - 2026-12-18
 
 ### Changed

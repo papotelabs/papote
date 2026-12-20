@@ -1,9 +1,9 @@
 // What the tab and the panel draw, worked out from the checked status without drawing: the
-// provider's and the key's look, the default model, each tier's line, how many models have a
-// price. Plain functions, tested in test/model.test.ts.
+// provider's and the key's look, the default model, each tier's line. Plain functions, tested by
+// each plugin's test/model.test.ts.
 
 import type { StatusState } from "@papote/plugin";
-import type { KeyFound, ProviderPluginStatus, ProviderState, TierRow } from "../shared/types.ts";
+import type { KeyFound, ProviderPluginStatus, ProviderState, TierRow } from "./types.ts";
 
 /** The provider's state on the shared vocabulary (`ui-status` gives it its tone and mark). */
 export function stateLook(state: ProviderState): { state: StatusState; icon?: string } {
@@ -31,10 +31,10 @@ export function keyLook(found: KeyFound, refused = false): { state: StatusState;
 /** Whether a key was found, wherever. */
 export const hasKey = (s: ProviderPluginStatus): boolean => s.key.found === "env" || s.key.found === "secret";
 
-/** Whether Mammouth's API refused the key found (401 or 403 at the last detection). */
+/** Whether the provider's API refused the key found (401 or 403 at the last detection). */
 export const keyRefused = (s: ProviderPluginStatus): boolean => s.problem === "bad-key";
 
-/** The model of new conversations on Mammouth: its balanced tier's (the provider's own default). */
+/** The model of new conversations on the provider: its balanced tier's (the provider's own default). */
 export function defaultModel(s: ProviderPluginStatus): string | null {
   return s.tiers.find((t) => t.tier === "balanced")?.model ?? null;
 }

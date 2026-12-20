@@ -127,6 +127,7 @@ export function reasonLine(row: ProviderStatus): string | null {
 
 /** The variable each key-based provider reads first, before its plugin's secret. */
 const KEY_VARIABLES: Readonly<Record<string, string>> = {
+  openai: "OPENAI_API_KEY",
   mistral: "MISTRAL_API_KEY",
   mammouth: "MAMMOUTH_API_KEY",
 };

@@ -34,7 +34,7 @@ Each is a `dashboard.panel` entry of the lending plugin's manifest, run in its o
 | Runner | Runs (`runner.runs`) | 2 | the running scripts and last runs |
 | Browser 0.2.0 | URL check (`browser.urlcheck`) | 1 | the core's `browser.check` through `url.check` |
 
-Claude, Monitor, the demo plugin and the provider plugins (Anthropic, Codex, Gemini, Mammouth, Mistral, Ollama) lend panels too; the table lists the ones this page covers.
+Claude, Monitor, the demo plugin and the provider plugins (Anthropic, Codex, Gemini, Mammouth, Mistral, Ollama, OpenAI) lend panels too; the table lists the ones this page covers.
 
 - **Pull requests** lists up to 20 open pull requests of the repository's GitHub remote, newest first, each with its checks (`passing`, `failing`, `pending`, `none`, `unknown`) and unresolved review threads, using the Git token by reference. Without a GitHub remote, a token or an answer, it says which.
 - **Diagnostics** panels never start the language server and never keep it from its idle stop: the plugin reads the messages the server writes on its pipes (`publishDiagnostics`, `$/progress`, `experimental/serverStatus`) and answers from them. The panel has a Start button when the server is not running. Both plugins share the watch and the panel's handlers (`plugins/shared/language-server`, `watch.rs` and `watching.rs`) and the panel's view (`@papote/plugin-common/diagnostics`), each giving its server's name.

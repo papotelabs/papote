@@ -1,4 +1,4 @@
-//! Mistral's and Mammouth's key, from the environment or the plugin's secret, and the models
+//! OpenAI's, Mistral's and Mammouth's key, from the environment or the plugin's secret, and the models
 //! a Detect lists with it, on a loopback server: no call leaves the computer.
 
 use super::*;
@@ -140,6 +140,65 @@ async fn with_a_key_detect_lists_mistrals_tool_capable_models() {
         api.offered(&KeyedCheck::default()),
         papote_provider_mistral::models()
     );
+}
+
+#[tokio::test]
+async fn with_a_key_detect_lists_openais_chat_models_and_the_provider_names_its_tiers() {
+    let body = r#"{"object":"list","data":[
+        {"id":"text-embedding-3-large","object":"model"},
+        {"id":"gpt-4.1","object":"model"},
+        {"id":"gpt-5-mini","object":"model"},
+        {"id":"gpt-image-1","object":"model"},
+        {"id":"gpt-5.2","object":"model"}
+    ]}"#;
+    let (url, served) = serve_once(ok_json(body)).await;
+    let api = KeyedApi::openai(&url);
+    let env = env_with("OPENAI_API_KEY", "from-env-456");
+    // The variable wins over the OpenAI plugin's secret.
+    let store = store_with("openai", "from-secret").await;
+    let found = check(&api, &env, &store).await;
+    assert_eq!(
+        (found.key, found.list_failed.as_ref()),
+        (KeyFound::Env, None)
+    );
+    let asked = served.await.unwrap().to_ascii_lowercase();
+    assert!(asked.starts_with("get /v1/models "), "{asked}");
+    assert!(asked.contains("authorization: bearer from-env-456"));
+    // Offered: the built-in models listed first, then the other chat models.
+    let offered = api.offered(&found);
+    let ids: Vec<&str> = offered.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["gpt-5.2", "gpt-5-mini", "gpt-4.1"]);
+    assert_eq!(
+        api.default_model_of(&offered),
+        "gpt-5.2",
+        "gpt-5.1 is not listed: the first offered"
+    );
+    assert_eq!(
+        find_key(&api, &no_env, &store).await,
+        (KeyFound::Secret, Some("from-secret".into()))
+    );
+    assert_eq!(
+        api.offered(&KeyedCheck::default()),
+        papote_provider_openai::models()
+    );
+
+    let p = KeyedProvider::with_env(
+        api,
+        papote_provider_openai::models(),
+        Arc::new(MemorySecretStore::new(true)),
+        Box::new(no_env),
+    )
+    .unwrap();
+    assert_eq!((p.name(), p.label()), ("openai", "OpenAI"));
+    assert_eq!(
+        p.tier_defaults().get(&Tier::Balanced).map(String::as_str),
+        Some("gpt-5.1")
+    );
+    let Err(e) = p.stream(&request("gpt-5.1")).await else {
+        panic!("a turn ran without a key");
+    };
+    assert_eq!(e.kind, ProviderErrorKind::Authentication);
+    assert!(e.message.contains("OPENAI_API_KEY"), "{}", e.message);
 }
 
 #[tokio::test]

@@ -1,5 +1,5 @@
 {
-  // Typechecks the views, the shared types and the tests (`pnpm typecheck`); nothing is emitted:
+  // Typechecks the views and the tests (`pnpm typecheck`); nothing is emitted:
   // esbuild bundles the views. The backend is Rust (backend/).
   "compilerOptions": {
     "target": "ES2022",
@@ -16,5 +16,5 @@
     "isolatedModules": true,
     "skipLibCheck": false
   },
-  "include": ["views", "shared", "test"]
+  "include": ["views", "test"]
 }

@@ -170,8 +170,8 @@ pub struct Detection {
     pub gemini: GeminiCheck,
     /// Where the Anthropic API key is (not checked with the provider).
     pub anthropic_key: ApiKeyFound,
-    /// `OPENAI_API_KEY` is set and not blank; no adapter yet.
-    pub openai_key: bool,
+    /// OpenAI's key and model list.
+    pub openai: KeyedCheck,
     /// The model names Ollama reported at `127.0.0.1:11434`; `None` when nothing answered.
     pub ollama: Option<Vec<String>>,
     /// The check of `codex`.
@@ -186,6 +186,7 @@ impl Detection {
     /// The check of a key-based provider on an OpenAI-compatible API; `None` for the others.
     pub fn keyed(&self, provider: Picked) -> Option<&KeyedCheck> {
         match provider {
+            Picked::OpenAi => Some(&self.openai),
             Picked::Mistral => Some(&self.mistral),
             Picked::Mammouth => Some(&self.mammouth),
             Picked::Anthropic
@@ -223,7 +224,7 @@ impl KeyFound {
     }
 }
 
-/// What a Detect found of one key-based provider (Mistral, Mammouth).
+/// What a Detect found of one key-based provider (OpenAI, Mistral, Mammouth).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct KeyedCheck {
     /// Where its key was found.

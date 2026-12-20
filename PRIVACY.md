@@ -12,6 +12,7 @@ A conversation is sent to the provider you chose for it. Five providers are buil
 |---|---|---|
 | **Anthropic API** | Papote calls the API itself, with the key in the `ANTHROPIC_API_KEY` environment variable. | `https://api.anthropic.com` |
 | **Claude Code** | Papote runs the `claude` command on your computer, on your Claude subscription. Papote holds no key for it and never reads its login. `claude` then talks to Anthropic by its own means. | Whatever `claude` contacts |
+| **OpenAI** | Papote calls the API itself, with the key in the `OPENAI_API_KEY` environment variable, else the OpenAI plugin's API key in Papote's secret store. | `https://api.openai.com` |
 | **Mistral** | Papote calls the API itself, with the key in the `MISTRAL_API_KEY` environment variable, else the Mistral plugin's API key in Papote's secret store. | `https://api.mistral.ai` |
 | **Mammouth** | Papote calls the API itself, with the key in the `MAMMOUTH_API_KEY` environment variable, else the Mammouth plugin's API key in Papote's secret store. Mammouth passes the conversation on to the vendor of the model you chose (Anthropic, OpenAI, Mistral, Google and others). | `https://api.mammouth.ai`, then that vendor |
 | **Demo** | Echoes what you type and calls no model. Nothing is sent. | Nowhere |
@@ -28,9 +29,9 @@ Secrets are kept out of prompts by design: agents hold references, not values (s
 
 Claude Code is Anthropic's program, not Papote's. Papote starts it with the settings sources and Claude's own built-in tools turned off, and from a restricted environment (an allowlist of variables, without `ANTHROPIC_API_KEY`). What `claude` itself reports or stores is governed by Anthropic's terms for it, not by this page.
 
-**Detect** (at start, when you press it in Settings › Providers & models, and when the Claude, Mistral or Mammouth plugin asks for a fresh status) sends no conversation. It does send one request to a provider: when it finds a Mistral or Mammouth key, it sends that key to that provider's own API, and to no one else, to list the models it offers (`GET https://api.mistral.ai/v1/models`, `GET https://api.mammouth.ai/v1/models`). The request carries the key and nothing about you or your work. Without a key, nothing is sent to them.
+**Detect** (at start, when you press it in Settings › Providers & models, and when the Claude, OpenAI, Mistral or Mammouth plugin asks for a fresh status) sends no conversation. It does send one request to a provider: when it finds an OpenAI, Mistral or Mammouth key, it sends that key to that provider's own API, and to no one else, to list the models it offers (`GET https://api.openai.com/v1/models`, `GET https://api.mistral.ai/v1/models`, `GET https://api.mammouth.ai/v1/models`). The request carries the key and nothing about you or your work. Without a key, nothing is sent to them.
 
-Providers that Papote detects but does not support yet (OpenAI, Ollama, Codex) receive nothing: **Detect** only looks for them. The Ollama check is a request to `127.0.0.1:11434` on your own computer.
+Providers that Papote detects but does not support yet (Ollama, Codex) receive nothing: **Detect** only looks for them. The Ollama check is a request to `127.0.0.1:11434` on your own computer.
 
 ## Telemetry and analytics
 
@@ -88,6 +89,6 @@ On Windows a release build uses these folders. A development build uses a `dev` 
 | **Workspace files** | In the folder you chose for the workspace: `.papote/` holds the wiki, agent files, mockups and plugin settings files. These are ordinary files and go into git with your repository if you commit them. |
 | **Log** | `papote.log` in `%LOCALAPPDATA%\app.papote\logs`. At 4 MiB at start it becomes `papote.old.log`, and one session writes at most 16 MiB. The token and the API key are never written to it. |
 
-**Secrets.** A value is never written to settings, manifests, conversations, model history or logs, and the interface sees names, not values, until you press **Show**. Plugins use a secret by reference, or read it through a logged call. The Anthropic API key is the exception to the store: it comes from the `ANTHROPIC_API_KEY` environment variable, not from `secrets.json`. The Mistral and Mammouth keys come from their environment variable when it is set, else from the store. The Mistral and Mammouth plugins can read where their own provider's key was found (the variable, the store, or nowhere), never the key.
+**Secrets.** A value is never written to settings, manifests, conversations, model history or logs, and the interface sees names, not values, until you press **Show**. Plugins use a secret by reference, or read it through a logged call. The Anthropic API key is the exception to the store: it comes from the `ANTHROPIC_API_KEY` environment variable, not from `secrets.json`. The OpenAI, Mistral and Mammouth keys come from their environment variable when it is set, else from the store. The OpenAI, Mistral and Mammouth plugins can read where their own provider's key was found (the variable, the store, or nowhere), never the key.
 
 **Deleting.** Removing Papote's data folder (`%APPDATA%\app.papote`) and its local folder (`%LOCALAPPDATA%\app.papote`, with the log and the window data) removes what Papote itself stores. Files a plugin wrote inside your workspace folder are yours to delete.

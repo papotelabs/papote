@@ -1,5 +1,5 @@
-//! `provider.status`: what the core knows of one key-based provider (Mistral, Mammouth), for
-//! the wasm plugin of the same id, so its tab and Dashboard panel can show the provider's row.
+//! `provider.status`: what the core knows of one key-based provider (OpenAI, Mistral, Mammouth),
+//! for the wasm plugin of the same id, so its tab and Dashboard panel can show the provider's row.
 //! Ungated, as `claude.status` is, but narrow: a plugin reads only the provider whose id is its
 //! own plugin id ([`own_provider`]), never another's. The answer says where the key was found
 //! and never holds the key, nor any part of it: a [`crate::provider_list::KeyedCheck`] never
