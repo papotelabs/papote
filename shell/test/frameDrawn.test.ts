@@ -159,6 +159,21 @@ describe("the toast stack", () => {
     expect(opened.entries).toEqual([]);
     toasts.dismiss(id);
   });
+
+  it("a view's error toast puts its action and Investigate on one line under its words", () => {
+    const host = mount(() => createComponent(Toasts, {}));
+    const run = vi.fn();
+    const id = toasts.pushView({}, null, "Git", { text: "The branch list did not come", tone: "danger", action: { label: "Retry", open: "https://example.com/pulls" } }, run);
+    const toast = host.querySelector<HTMLElement>(`[data-toast="${String(id)}"]`);
+    // One line holds both, under the words: no button takes a column of its own beside them.
+    const line = toast?.querySelector<HTMLElement>("[data-fold]");
+    expect(line?.querySelector("[data-action='toast-action']")?.textContent).toContain("Retry");
+    expect(line?.querySelector("[data-host]")?.textContent).toContain("example.com");
+    expect(line?.querySelector("[data-action='investigate']")).not.toBeNull();
+    line?.querySelector<HTMLElement>("[data-action='toast-action']")?.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    toasts.dismiss(id);
+  });
 });
 
 describe("the boot screen's slow view", () => {

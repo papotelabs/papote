@@ -123,21 +123,26 @@ function ViewToastItem(props: { id: number; view: ViewToast }) {
       <div class={NMAIN}>
         <span class="text-sm">{props.view.text}</span>
         <span class="sr-only">, from {props.view.from}</span>
-      </div>
-      <Show when={props.view.action}>
-        {(label) => (
-          // An action that opens an address shows its host, and the whole address on hover (as a link: externalTitle).
-          <Button data-action="toast-action" title={props.view.href ? externalTitle(props.view.href, label()) : undefined} onPress={() => { toasts.act(props.id); }}>
-            {label()}
-            <Show when={props.view.href}>
-              {(href) => <span class="ms-1 text-xs text-muted" data-host="">{hostOf(href())}<span aria-hidden="true"> ↗</span></span>}
+        {/* The buttons go under the words, never beside them: a column of their own squeezed a long message. */}
+        <Show when={props.view.action !== null || props.view.tone === "danger"}>
+          <span class={TOAST_ACTS} data-fold="">
+            <Show when={props.view.action}>
+              {(label) => (
+                // An action that opens an address shows its host, and the whole address on hover (as a link: externalTitle).
+                <Button data-action="toast-action" title={props.view.href ? externalTitle(props.view.href, label()) : undefined} onPress={() => { toasts.act(props.id); }}>
+                  {label()}
+                  <Show when={props.view.href}>
+                    {(href) => <span class="ms-1 text-xs text-muted" data-host="">{hostOf(href())}<span aria-hidden="true"> ↗</span></span>}
+                  </Show>
+                </Button>
+              )}
             </Show>
-          </Button>
-        )}
-      </Show>
-      <Show when={props.view.tone === "danger"}>
-        <InvestigateButton context={() => ({ surface: "toast", message: props.view.text, details: { From: props.view.from }, at: shownAt })} />
-      </Show>
+            <Show when={props.view.tone === "danger"}>
+              <InvestigateButton context={() => ({ surface: "toast", message: props.view.text, details: { From: props.view.from }, at: shownAt })} />
+            </Show>
+          </span>
+        </Show>
+      </div>
       <CloseButton id={props.id} />
     </output>
   );
