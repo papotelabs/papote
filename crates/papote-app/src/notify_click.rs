@@ -212,7 +212,7 @@ fn focus_if_pending<R: Runtime>(app: &AppHandle<R>, click: u32, front: impl FnOn
 /// installer registered. The same rule here, so both kinds of notification name the same app.
 /// (Papote's builds go to `papote-target`, and a dev build registers its own id: `flavour`.)
 #[cfg(any(windows, test))]
-fn in_cargo_target(exe_dir: &std::path::Path) -> bool {
+pub(crate) fn in_cargo_target(exe_dir: &std::path::Path) -> bool {
     let mut parts = exe_dir.components().rev();
     let profile = parts.next().map(|c| c.as_os_str().to_owned());
     let target = parts.next().map(|c| c.as_os_str().to_owned());
@@ -228,27 +228,19 @@ fn show<R: Runtime>(
     body: Option<&str>,
     tag: String,
 ) -> Result<(), String> {
-    use tauri_winrt_notification::{Duration, Toast};
-    let exe = tauri::utils::platform::current_exe().map_err(|e| failed(&e))?;
-    let app_id = if exe.parent().is_some_and(in_cargo_target) {
-        Toast::POWERSHELL_APP_ID
-    } else {
-        app.config().identifier.as_str()
-    };
+    let app_id = crate::notify_remove::app_id(app)?;
     let handle = app.clone();
-    Toast::new(app_id)
-        .title(title)
-        .text1("")
-        .text2(body.unwrap_or_default())
-        .sound(None)
-        .duration(Duration::Short)
+    let clicked_tag = tag.clone();
+    // Shown by `notify_remove`, with the group and tag `notification_remove` names.
+    crate::notify_remove::show_toast(
+        &app_id,
+        title,
+        body.unwrap_or_default(),
+        &tag,
         // Any activation: the toast has no buttons, so it is a click on its body.
-        .on_activated(move |_action| {
-            clicked(&handle, &tag);
-            Ok(())
-        })
-        .show()
-        .map_err(|e| failed(&e))
+        move || clicked(&handle, &clicked_tag),
+    )
+    .map_err(|e| failed(&e))
 }
 
 /// Elsewhere than Windows: the plugin's own notification. Its desktop side reports no click, so

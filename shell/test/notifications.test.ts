@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   navigated: [] as string[],
   shown: [] as { route: string; anchor: string | null }[],
   desktop: [] as { tag: string; onClick: () => void }[],
+  withdrawn: [] as string[],
   sounds: [] as string[],
   /** What a click on any desktop notification tells first (`onDesktopClick`). */
   clicked: [] as (() => void)[],
@@ -106,6 +107,7 @@ vi.mock("../src/state/desktopNotify", () => ({
   checkDesktopPermission: () => Promise.resolve(),
   showDesktop: (note: { tag: string; onClick: () => void }) => { h.desktop.push(note); },
   onDesktopClick: (fn: () => void) => { h.clicked.push(fn); },
+  withdrawDesktop: (tags: string[]) => { h.withdrawn.push(...tags); },
 }));
 vi.mock("../src/state/sounds", () => ({ sounds: { play: (name: string) => { h.sounds.push(name); } }, keepSoundsReady: () => undefined }));
 vi.mock("../src/state/toasts", () => ({
@@ -148,7 +150,7 @@ beforeEach(() => {
   s.setFront(true);
   personPresses();
   stay();
-  for (const list of [h.log, h.dismissed, h.navigated, h.shown, h.desktop, h.sounds]) list.length = 0;
+  for (const list of [h.log, h.dismissed, h.navigated, h.shown, h.desktop, h.sounds, h.withdrawn]) list.length = 0;
 });
 
 describe("notifications", () => {
@@ -185,6 +187,16 @@ describe("notifications", () => {
     expect(take()).toEqual(["markConversation c_2"]);
     s.setOnScreen(null);
     expect(take()).toEqual([]);
+  });
+});
+
+describe("a read entry leaves the system's notification centre", () => {
+  it("withdraws the tags of the ids the server says are read (by id, or resolved from a conversation-wide mark)", () => {
+    for (const f of h.read) f({ ids: ["n_1", "n_2"], unread: 0, needsYou: 0 });
+    expect(h.withdrawn).toEqual(["n_1", "n_2"]);
+    // A mark by conversation arrives as the ids it resolved, the unloaded ones included.
+    for (const f of h.read) f({ ids: ["n_8", "n_old"], unread: 0, needsYou: 0 });
+    expect(h.withdrawn).toEqual(["n_1", "n_2", "n_8", "n_old"]);
   });
 });
 

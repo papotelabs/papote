@@ -12,7 +12,7 @@ import { appInFront, checkAppFront, followAppFront, onPersonInput } from "./appF
 import { createBell } from "./bell";
 import { desktopText, entryHref } from "./bellLinks";
 import { connection, messageOf, workspaces } from "./client";
-import { checkDesktopPermission, onDesktopClick, showDesktop } from "./desktopNotify";
+import { checkDesktopPermission, onDesktopClick, showDesktop, withdrawDesktop } from "./desktopNotify";
 import { dndEnd, followPrefsAcrossWindows, notificationPrefs } from "./notificationPrefs";
 import { reactionTo, seenToMark } from "./notificationRules";
 import { conversationParam, framedWorkspace, navigate } from "./router";
@@ -160,7 +160,12 @@ export function startNotifications(): void {
     bell.receive(n);
     raise(n, front);
   });
-  connection.onNotificationsRead((read) => { bell.applyRead(read); });
+  // Every window hears the server's read, whoever marked: by id, or by scope (the ids are those it
+  // resolved), so the desktop notifications of what was read leave the system's centre too.
+  connection.onNotificationsRead((read) => {
+    bell.applyRead(read);
+    withdrawDesktop(read.ids);
+  });
   connection.onNotificationsSettled(settle);
   setInterval(() => setClock(Date.now()), 30_000);
   createRoot(() => {
