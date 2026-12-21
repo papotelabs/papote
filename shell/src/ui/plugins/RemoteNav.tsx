@@ -85,6 +85,7 @@ export const PageToolbar: Part = (props) => (
     label={nameOf(props.node.props.label, "Actions")}
     items={toolbarItemsOf(props.node.props.items)}
     overflowLabel={textOf(props.node.props.overflowLabel) || undefined}
+    nowrap={flag(props.node.props.nowrap)}
     data-node={props.node.id}
     onPress={(key) => { props.ctx.rt.event(props.node.id, "press", { key }); }}
   >

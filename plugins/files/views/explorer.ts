@@ -9,17 +9,19 @@
 // tab carries out (`hooks.delete`: its open files close first, then a toast offers Undo). Ctrl C
 // takes the row for Paste (Files' own clipboard) and Ctrl V puts a copy of it in the row's folder.
 
-import { announce, el, insert, remove, send, setProp, virtualRows, watchPaths, type ElementNode, type VirtualRows, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
+import { announce, el, insert, remove, send, setProp, virtualRows, watchPaths, type ElementNode, type VirtualRows, type MutationRecord } from "@papote/plugin/view";
 import { isListing, isMade, isRenamed } from "../shared/types.ts";
-import { dirOf, iconOf, nameOf, within } from "./address.ts";
-import { Decorations, rowLook } from "./decorations.ts";
+import { dirOf, nameOf, within } from "./address.ts";
+import { Decorations } from "./decorations.ts";
 import type { PathDialog } from "./dialogs.ts";
+import { HeaderButtons, SettingsMenu } from "./explorerHeader.ts";
+import { rowNode } from "./explorerRows.ts";
 import type { Strings } from "./strings.ts";
 import { FileTree, ancestors, type Row } from "./tree.ts";
+import { TreeOptions } from "./treeOptions.ts";
 import { PerRoot } from "./perRoot.ts";
 import { call, callAt, fromWatch, rootKey, slugOf, watchPath, worktree } from "./root.ts";
 import { TreeWatch } from "./treeWatch.ts";
-import { fileMenuContext } from "./headMenu.ts";
 import { reason } from "./util.ts";
 
 /** The `shell.menu` place of a row. */
@@ -33,6 +35,8 @@ export interface ExplorerHooks {
   strings(): Strings;
   /** Opens a file (a click, Enter, a new file). */
   open(path: string): unknown;
+  /** The file shown in the main area (none: nothing to reveal). */
+  shown(): string | null;
   /** Files with unsaved edits, marked in the tree; a rename of one is refused. */
   dirty(): ReadonlySet<string>;
   /** `from` became `to` on disk. */
@@ -51,12 +55,16 @@ interface ExplorerUi {
   /** The side's header: its title, the note as its meta line, and its toolbar. */
   header: ElementNode<"ui-page-header">;
   toolbar: ElementNode<"ui-page-toolbar">;
+  buttons: HeaderButtons;
+  menu: SettingsMenu;
 }
 
 export class Explorer {
   private tree: FileTree;
+  /** What the tree lists (the header's settings menu), shared by every root's tree; the tab restores it. */
+  readonly options = new TreeOptions(() => { this.optionsChanged(); });
   /** The trees of the roots not shown, by root key (root.ts): their open folders come back with them. */
-  private readonly trees = new PerRoot(() => new FileTree(this.s.compare));
+  private readonly trees = new PerRoot(() => new FileTree(this.s.compare, this.options.filter));
   /** Each tree's root (a slug, null for the main checkout), once known: the root shown before any switch. */
   private readonly slugs = new WeakMap<FileTree, string | null>();
   /** Its nodes while shown, `null` while the Search side is: no record is sent then. */
@@ -64,16 +72,15 @@ export class Explorer {
   private noteText = "";
   private noteTimer: ReturnType<typeof setTimeout> | undefined;
   private scrolls = 0;
-  /** The row last selected: where New file and New folder put a new entry. */
+  /** The row last selected, kept across showings. */
   private selected: string | null = null;
   /** The file or folder Copy took, for Paste (Files' own clipboard, never the system's). */
   private clip: string | null = null;
-
   private readonly hooks: ExplorerHooks;
 
   constructor(hooks: ExplorerHooks) {
     this.hooks = hooks;
-    this.tree = new FileTree(hooks.strings().compare);
+    this.tree = new FileTree(hooks.strings().compare, this.options.filter);
     this.decorations = new Decorations({ changed: () => { this.draw(); } });
     this.watch = new TreeWatch({
       // A watch names paths from the workspace folder: the root's are prefixed, and what it reports is taken back to the root.
@@ -95,7 +102,6 @@ export class Explorer {
 
   /** The workspace folder was listed once: the view is initialised, and the decorations may be asked. */
   private loaded = false;
-
   /** What other plugins say of the rows (git's letters and colours); asked while the Explorer is shown. */
   private readonly decorations: Decorations;
 
@@ -151,30 +157,29 @@ export class Explorer {
       },
     );
     rows.attach(list);
-    const toolbar = el("ui-page-toolbar", { label: s.t("explorerActions"), overflowLabel: s.t("moreActions"), items: this.items() }, [], {
-      press: ({ key }) => {
-        if (key === "new-file") this.create(false, this.selected);
-        else if (key === "new-folder") this.create(true, this.selected);
-        else if (key === "refresh") void this.refreshAll();
-      },
+    const buttons = new HeaderButtons(s, this.hooks.shown() !== null, {
+      reveal: () => { const shown = this.hooks.shown(); if (shown !== null) void this.reveal(shown); },
+      settings: () => { send(...menu.open()); },
+      refresh: () => { void this.refreshAll(); },
     });
-    const meta = this.noteText || null;
-    const header = el("ui-page-header", { title: s.t("explorerTitle"), icon: "folder", ...(meta === null ? {} : { meta }) }, [toolbar]);
-    this.ui = { list, rows, header, toolbar };
+    const toolbar = el("ui-page-toolbar", { label: s.t("explorerActions"), overflowLabel: s.t("moreActions"), items: [], nowrap: true }, buttons.nodes);
+    const menu = new SettingsMenu(s, buttons.settings, this.options.filter, { toggle: (key) => { this.options.set(key, !this.options.filter[key]); } });
+    const header = el("ui-page-header", { title: s.t("explorerTitle"), icon: "folder", ...(this.noteText ? { meta: this.noteText } : {}) }, [toolbar]);
+    this.ui = { list, rows, header, toolbar, buttons, menu };
     this.decorations.start();
     if (this.loaded) this.decorations.refresh();
-    // The header pads itself; the list runs to the edges (its rows have their own inset).
-    return el("ui-stack", { gap: 0 }, [header, list]);
+    return el("ui-stack", { gap: 0 }, [header, list, menu.node]);
   }
 
-  /** The header's actions: New file, New folder, Refresh. */
-  private items(): ToolbarItem[] {
-    const s = this.s;
-    return [
-      { key: "new-file", label: s.t("newFile"), icon: "plus", iconOnly: true, show: "auto" },
-      { key: "new-folder", label: s.t("newFolder"), icon: "folder-plus", iconOnly: true, show: "auto" },
-      { key: "refresh", label: s.t("refreshTree"), icon: "refresh-cw", iconOnly: true },
-    ];
+  /** A file was shown or closed in the main area: Reveal (explorerHeader.ts) is enabled while there is one. */
+  shownChanged(): void {
+    if (this.ui) send(setProp(this.ui.buttons.reveal, "disabled", this.hooks.shown() === null));
+  }
+
+  /** A display option changed: the tree lists again what it holds, and the menu's checks follow. */
+  private optionsChanged(): void {
+    this.tree.refilter();
+    this.draw(undefined, (ui) => ui.menu.records(this.s, this.options.filter));
   }
 
   /** The tab removed the node `mount` gave: nothing is sent until it is mounted again. */
@@ -204,26 +209,7 @@ export class Explorer {
 
   private rowNode(index: number): ElementNode<"ui-list-item"> | null {
     const r: Row | undefined = this.tree.rows()[index];
-    if (!r) return null;
-    const s = this.s;
-    if (r.more !== undefined) return el("ui-list-item", { index, key: r.key, depth: r.depth, label: s.plural("more", r.more), dim: true });
-    const unsaved = !r.dir && this.hooks.dirty().has(r.key);
-    const look = rowLook(this.decorations.map, this.decorations.rolled, r.key, r.dir, s.t("containsChanges"));
-    return el(
-      "ui-list-item",
-      {
-        index,
-        key: r.key,
-        depth: r.depth,
-        label: r.name,
-        icon: iconOf(r.key, r.dir),
-        menuContext: { ...fileMenuContext(r.key), name: r.name, dir: r.dir, paste: this.clip !== null },
-        ...(r.dir ? { expandable: true, expanded: r.expanded } : {}),
-        ...(r.dim ? { dim: true } : {}),
-        ...look,
-      },
-      unsaved ? [el("ui-badge", { tone: "warning" }, [s.t("unsaved")])] : [],
-    );
+    return r ? rowNode(r, index, { s: this.s, dirty: this.hooks.dirty(), decorations: this.decorations, canPaste: this.clip !== null }) : null;
   }
 
   /**
@@ -247,7 +233,8 @@ export class Explorer {
       setProp(ui.header, "title", s.t("explorerTitle")),
       setProp(ui.toolbar, "label", s.t("explorerActions")),
       setProp(ui.toolbar, "overflowLabel", s.t("moreActions")),
-      setProp(ui.toolbar, "items", this.items()),
+      ...ui.buttons.records(s, this.hooks.shown() !== null),
+      ...ui.menu.records(s, this.options.filter),
     ]);
   }
 
@@ -299,6 +286,7 @@ export class Explorer {
   async showRoot(from: string, to: string): Promise<void> {
     this.slugs.set(this.tree, slugOf(from));
     this.tree = this.trees.swap(from, this.tree, to);
+    this.tree.refilter();
     this.slugs.set(this.tree, slugOf(to));
     this.clip = null;
     this.selected = null;

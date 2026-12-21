@@ -18,6 +18,8 @@ export const PAGE_HEADER = {
   titleBox: "ui-page-header-title order-0 flex min-block-[2rem] min-inline-0 items-center gap-2 [&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem] [&_.ui-icon]:text-muted",
   /** Flat, the title grows into the room the actions leave, pushing them to the end. */
   titleFlat: "flex-[1_1_auto]",
+  /** With a `nowrap` toolbar: it takes what the controls leave and is cut, so they stay on its row. */
+  titlePinned: "flex-[1_1_0%]",
   /** Folded, it takes its whole width before the actions unfold, and gives way last. */
   titleFolded: "flex-[1000000_1_0%] max-inline-[var(--title-w,none)]",
   heading: "ui-page-title m-0 min-inline-0 text-md font-semibold text-text",

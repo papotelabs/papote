@@ -177,7 +177,7 @@ describe("when the worktree changes", () => {
   it("never fills the worktree's tree with a listing of the main checkout answered late", async () => {
     await start(null);
     heldMain = [];
-    shell.event(shell.find("ui-page-toolbar", (n) => n.props.label === s.t("explorerActions")), "press", { key: "refresh" });
+    shell.event(shell.one("ui-icon-button", { label: s.t("refreshTree") }), "press", {});
     await shell.settle();
     const late = heldMain;
     heldMain = null;

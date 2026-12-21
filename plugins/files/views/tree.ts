@@ -4,6 +4,7 @@
 
 import { TreeRows, type TreeItem } from "@papote/plugin/view";
 import type { Entry } from "../shared/types.ts";
+import { entryShown, type TreeFilter } from "./treeOptions.ts";
 
 /** One visible row. `key` is the path relative to the workspace, `/`-separated. */
 export interface Row {
@@ -48,10 +49,20 @@ export class FileTree {
   private readonly model = new TreeRows<RowValue>(() => this.itemsOf("", false));
   private flat: Row[] | null = null;
   private compare: (a: string, b: string) => number;
+  private readonly filter: TreeFilter;
 
-  /** `compare` orders names within a folder (the locale's collation); folders come first. */
-  constructor(compare: (a: string, b: string) => number) {
+  /**
+   * `compare` orders names within a folder (the locale's collation); folders come first. `filter`
+   * (read at every listing, so changing it needs `refilter`) says which entries show.
+   */
+  constructor(compare: (a: string, b: string) => number, filter: TreeFilter = { showIgnored: true, showHidden: true }) {
     this.compare = compare;
+    this.filter = filter;
+  }
+
+  /** The filter changed: the rows are made again. */
+  refilter(): void {
+    this.changed();
   }
 
   /** Keeps a folder's entries, replacing those it had. */
@@ -122,7 +133,7 @@ export class FileTree {
   private itemsOf(dir: string, dim: boolean): TreeItem<RowValue>[] {
     const folder = this.folders.get(dir);
     if (!folder) return [];
-    const items = folder.entries.map((e): TreeItem<RowValue> => {
+    const items = folder.entries.filter((e) => entryShown(e, this.filter)).map((e): TreeItem<RowValue> => {
       const key = join(dir, e.name);
       const rowDim = dim || e.excluded !== undefined;
       const value: RowValue = { name: e.name, dir: e.dir, dim: rowDim };

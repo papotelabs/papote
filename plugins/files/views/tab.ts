@@ -1,6 +1,5 @@
-// The Files tab (wiki: Files plugin › The tab): on the left the Explorer (explorer.ts), the
-// Search side (searchSide.ts), the References side (referencesSide.ts) or the Outline (outlineSide.ts),
-// on the right the open files' tabs (openFiles.ts) over the current
+// The Files tab (wiki: Files plugin › The tab): on the left the Explorer (explorer.ts) or the
+// Search side (searchSide.ts), on the right the open files' tabs (openFiles.ts) over the current
 // file in the editor (filePane.ts); Ctrl P's picker (quickOpen.ts) and the dialogs (dialogs.ts)
 // over them.
 //
@@ -28,10 +27,8 @@ import { FilePane, type Hints } from "./filePane.ts";
 import { isMarkdown } from "./markdown.ts";
 import type { Mode } from "./mode.ts";
 import { OpenFiles } from "./openFiles.ts";
-import { OutlineSide } from "./outlineSide.ts";
 import { PlaceHistory } from "./placeHistory.ts";
 import { QuickOpen, SYMBOL_PREFIX, type Pick } from "./quickOpen.ts";
-import { ReferencesSide } from "./referencesSide.ts";
 import { call, noticePath, onGone, rootKey, setWorktree, worktree } from "./root.ts";
 import { savedText } from "./savedText.ts";
 import { SearchSide } from "./searchSide.ts";
@@ -75,13 +72,9 @@ const pane = new FilePane({
   link: (path, anchor) => void followLink(path, anchor),
   navigate: (path, line) => visit(path, line),
   references: (found) => {
-    if (referencesSide.show(found)) showSide("references");
+    if (searchSide.showReferences(found)) showSide("search");
   },
-  symbols: (found) => { outlineSide.show(found); },
-  cursor: (path, line, col) => {
-    history.cursor(path, line, col);
-    outlineSide.follow(line, col);
-  },
+  cursor: (path, line, col) => history.cursor(path, line, col),
   history: (direction) => { void step(direction); },
   edits: (found) => {
     const event = readEdits(found);
@@ -113,16 +106,13 @@ async function display(path: string | null, hints: Hints = {}): Promise<void> {
   open.shown(path);
   if (path === null) {
     if (pane.current() !== null) await pane.show(null);
-    outlineSide.clear();
+    explorer.shownChanged();
     return;
   }
   const known = pane.current() === path;
-  if (!known) {
-    // The symbols shown are the last file's: the new editor sends its own.
-    outlineSide.clear();
-    history.visit(path);
-  }
+  if (!known) history.visit(path);
   await pane.show(path, hints);
+  explorer.shownChanged();
   if (pane.current() !== path) return;
   // A text a reply was sent (sent.ts) is no file of the tree.
   if (!known && !isSent(path)) await explorer.reveal(path);
@@ -161,14 +151,6 @@ async function step(direction: "back" | "forward"): Promise<void> {
   pane.revealAt(place.line, place.col);
 }
 
-/** The Outline's click: the cursor of the file shown goes to the symbol's name, a place of its own. */
-function jumpHere(line: number, col: number): void {
-  const path = pane.current();
-  if (path === null) return;
-  history.jump({ path, line, col });
-  pane.revealAt(line, col);
-}
-
 /**
  * A link followed in a rendered document: a file opens (another Markdown file with an anchor
  * Rendered; the anchor is not scrolled to yet: the address carries no anchor hint), a folder is revealed
@@ -195,6 +177,7 @@ const explorer = new Explorer({
   strings: words,
   dialog: pathDialog,
   dirty: () => pane.dirty,
+  shown: fileShown,
   open: (path) => openFile(path),
   renamed: (from, to) => {
     pane.marks.renamed(from, to);
@@ -217,18 +200,16 @@ const trashEntry = (path: string): Promise<void> => trash.trashEntry(path);
 onViewEvent("trashed", (data) => trash.notice(data));
 
 const searchSide = new SearchSide(words, (path, line) => visit(path, line));
-const referencesSide = new ReferencesSide(words, (path, line) => visit(path, line));
-const outlineSide = new OutlineSide(words, (line, col) => jumpHere(line, col));
 const quickOpen = new QuickOpen(words, (pick: Pick) => visit(pick.path, pick.line, pick.col));
 /** The left side: the tabs and the side shown. */
-const sides = new SideTabs(words, { explorer, search: searchSide, references: referencesSide, outline: outlineSide });
+const sides = new SideTabs(words, { explorer, search: searchSide });
 const showSide = (side: Side): void => sides.show(side);
 
 // --- The root: the workspace folder, or the worktree the address names (`wt`, root.ts) ------------
 
 const banner = new WorktreeBanner();
 const roots = new RootSwitch({
-  strings: words, pane, views, open, explorer, searchSide, referencesSide, outlineSide, history, quickOpen, pathDialog,
+  strings: words, pane, views, open, explorer, searchSide, history, quickOpen, pathDialog,
   banner: (slug) => send(...banner.records(slug, s)),
   showTab,
 });
@@ -387,7 +368,7 @@ onViewEvent("contributors", () => pane.extensions.refresh());
 // --- The page ---------------------------------------------------------------------------------------
 
 // The tabs run flush to the side's top, left and right edges; each side pads its own top block.
-const left = el("ui-stack", {}, [banner.node, sides.tabs, sides.box]);
+const left = el("ui-stack", { gap: 0 }, [banner.node, sides.tabs, sides.box]);
 // The tabs run across the file side only, over the file's head row.
 const right = el("ui-stack", { keys: FILE_KEYS }, [open.strip.node, pane.node], { key: ({ name }) => fileKey(name) });
 const split = el("ui-splitter", { label: s.t("splitLabel"), value: 30, min: 15, max: 70 }, [left, right]);
@@ -407,8 +388,6 @@ function relabel(): void {
   pathDialog.relabel(s.t("cancel"));
   explorer.relabel();
   searchSide.relabel();
-  referencesSide.relabel();
-  outlineSide.relabel();
   quickOpen.relabel();
   pane.relabel();
   open.strip.relabel();
@@ -436,6 +415,7 @@ onInit(async (context, init) => {
   await loadOptions();
   await pane.show(null);
   const first = worktree();
+  await explorer.options.restore();
   await explorer.load();
   // A gone worktree falls back (giveUp), without its address.
   if (worktree() !== first || roots.giving !== null) return;
