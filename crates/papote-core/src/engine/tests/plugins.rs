@@ -52,8 +52,9 @@ fn a_plugin_tool_runs_and_its_card_is_saved() {
         .map(|t| t.name)
         // Offered only by an engine with link ports, which this one has not.
         .filter(|n| n != "papote__link_mcp")
-        // Offered by name only: the Assistant's file does not name it.
-        .filter(|n| n != "papote__edit_conversation")
+        // Offered by name only (edit_conversation, set_conversation_state,
+        // delete_conversation): the Assistant's file names none.
+        .filter(|n| !crate::tools::BY_NAME_ONLY.contains(&crate::tools::dotted_name(n).as_str()))
         .collect();
     expected.push("demo__roll_dice".into());
     assert_eq!(names, expected);

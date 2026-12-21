@@ -148,8 +148,9 @@ fn a_new_workspace_is_made_in_the_root_and_the_conversation_moves_into_it_mid_tu
         .map(|t| t.name)
         // Offered only by an engine with link ports, which this one has not.
         .filter(|n| n != "papote__link_mcp")
-        // Offered by name only: the Assistant's file does not name it.
-        .filter(|n| n != "papote__edit_conversation")
+        // Offered by name only (edit_conversation, set_conversation_state,
+        // delete_conversation): the Assistant's file names none.
+        .filter(|n| !crate::tools::BY_NAME_ONLY.contains(&crate::tools::dotted_name(n).as_str()))
         .collect();
     assert_eq!(tools(0), outside);
     assert_eq!(tools(1), inside);

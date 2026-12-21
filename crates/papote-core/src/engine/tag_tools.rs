@@ -7,6 +7,7 @@ use super::Engine;
 use super::core_tools::{done, failed};
 use super::drive::Run;
 use super::tools::ToolStep;
+use crate::conversation::Conversation;
 use crate::housekeeping::{apply_tags, tag_ops, tag_target};
 use crate::ids::{ConversationId, WorkspaceSlug};
 use crate::list_conversations::{listed, parse_list};
@@ -128,13 +129,34 @@ impl Engine {
         ws: &WorkspaceSlug,
         id: &ConversationId,
     ) -> Result<bool, String> {
+        Ok(self.listed(ws, id).await?.is_some())
+    }
+
+    /// Conversation `id` when it is one of `ws`'s list ([`Engine::listed_conversation`]), for a
+    /// tool that changes another conversation by id; else its error for the caller, the same
+    /// for a conversation that is gone, another workspace's and an automation's hidden run.
+    pub(super) async fn listed_or_unknown(
+        &self,
+        ws: &WorkspaceSlug,
+        id: &ConversationId,
+    ) -> Result<Conversation, String> {
+        self.listed(ws, id)
+            .await?
+            .ok_or_else(|| unknown_conversation(id))
+    }
+
+    async fn listed(
+        &self,
+        ws: &WorkspaceSlug,
+        id: &ConversationId,
+    ) -> Result<Option<Conversation>, String> {
         let conv = self
             .ports
             .store
             .conversation(id)
             .await
             .map_err(|e| e.to_string())?;
-        Ok(conv.is_some_and(|c| c.workspace.as_ref() == Some(ws) && c.automation.is_none()))
+        Ok(conv.filter(|c| c.workspace.as_ref() == Some(ws) && c.automation.is_none()))
     }
 
     /// `papote.list_conversations`: `ws`'s conversations as its list shows them, filtered and

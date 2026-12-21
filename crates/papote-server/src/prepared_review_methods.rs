@@ -91,8 +91,8 @@ impl App {
         self.engine
             .reject_prepared(&p.conversation, p.reason.as_deref())
             .await?;
+        // The engine tells its purge timer of the deletion, as for `conversation.delete`.
         let undo_ms = self.engine.undo_window_ms();
-        self.schedule_purge(undo_ms);
         to_json(ConversationDeleteResult { undo_ms })
     }
 
