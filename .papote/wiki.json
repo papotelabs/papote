@@ -2502,7 +2502,32 @@
       "name": "WIP",
       "description": "Content of the old docs folder (doc.old) not yet ported to the wiki, kept here so the folder can be deleted: one entry per old page with what it covered, what still holds, what was planned and not built. Entries are removed as they become real pages.",
       "dir": "wip",
-      "sources": [],
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/command/reach.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/loopback.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/command_run.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/level_answer.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/permissions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-proxy/src/io.rs"
+        }
+      ],
       "page": "wiki/wip/wip.md"
     },
     {
