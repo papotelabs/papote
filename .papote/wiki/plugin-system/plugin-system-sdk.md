@@ -18,9 +18,34 @@ The toolkit, by job:
 |---|---|
 | Tree | `el`, `text`, `insert`, `remove`, `setText`, `setProp`, `send` (one batch of records) |
 | Backend | `call` (rejects with `CallError`; `onProgress` keeps a long call alive), `ask` (never rejects, answers `{ ok, reason }`), `onViewEvent`, `poller` (never overlaps, stops while hidden) |
-| Life and surroundings | `onInit`, `onContext`, `environment`, `onEnvironmentChange`, `visible`, `onVisibilityChange`, `onDispose`, `fail`, `viewWorkspace`, `settingsRoute` |
-| Asking the shell | `navigate`, `toast`, `announce`, `suggest`, `command` (to `ui-code-editor`, `ui-diff`, `ui-log`), `openExternal` and `copyText` (only within about a second of the person's press), `proposeConversation`, `notify`, `onTurnEnd`, `viewState` (a small store kept per plugin and workspace), the automation calls, `watchPaths`, `revealFolder`, `beginBackground` and `trackBackground` (below) |
-| Helpers | i18n (`catalogue`, `fill`, `pluralKey`; the rules are in [[UI guidelines › Text and i18n]]), `formats` and `byteUnit`, `debounce`, `richText`, `virtualRows`, `logAppender`, `workspaceLink` |
+| Life and surroundings | `onInit`, `onContext`, `environment`, `onEnvironmentChange`, `visible`, `onVisibilityChange`, `onDispose`, `failView`, `viewWorkspace`, `settingsRoute` |
+| Asking the shell | `navigate`, `toast`, `fail` and `started` (below), `announce`, `suggest`, `command` (to `ui-code-editor`, `ui-diff`, `ui-log`), `openExternal` and `copyText` (only within about a second of the person's press), `proposeConversation`, `notify`, `onTurnEnd`, `viewState` (a small store kept per plugin and workspace), the automation calls, `watchPaths`, `revealFolder`, `beginBackground` and `trackBackground` (below) |
+| Helpers | i18n (`catalogue`, `fill`, `pluralKey`; the rules are in [[UI guidelines › Text and i18n]]), `formats` and `byteUnit`, `debounce`, `richText`, `virtualRows`, `logAppender`, `workspaceLink`, the failure tellers (below) |
+
+### Failures and starts
+
+**Built 2026-12-20.** The plugin authoring guide's rule "Failures and starts go through toasts" ([plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md), section 3) is that a view never draws a failure as text in its layout. The toasts are in [toasts.ts](file:packages/plugin/src/view/toasts.ts):
+
+| Function | What it does |
+|---|---|
+| `fail(text, { id?, action?, lasting? })` | A toast in the danger tone, signed with the plugin's name; answers its id. The same `id` told again replaces its toast instead of stacking. `action` is its one button, `{ label: "Retry", run }`. `lasting: true` also raises a bell entry through `notify`, once for an id and its text however often it repeats, until a `toast` or `started` with that id says it is over; a text over 120 characters is cut in the entry's title and kept whole in its body; the bell's refusal is dropped. |
+| `started(text, { id? })` | A toast in the neutral tone for something the person launched that keeps running ("Scan started"). The toast of its end (a `toast` or `fail` with the same `id`) replaces it. |
+| `failView(message)` | Gives up: the shell stops the view and shows `message` with **Reload** ([[Plugin system › Remote rendering#A failed view]]). This function used to be called `fail`. |
+
+A toast `id` belongs to the plugin, not the view. When two views of one plugin fail on the same read (a tab and its pane) and use the same `id`, the person sees one toast, and its action is the last view's.
+
+The helpers built on them are in [tellers.ts](file:packages/plugin/src/view/tellers.ts). They take texts that are already worded, plus `RetryAction` (`{ label, run }`):
+
+| Helper | What it does |
+|---|---|
+| `new ReadTeller(id)` | For a read the view repeats on its own: `end(failure, asked, retry)` tells a failure only when it is new or the person asked; `forget()` when the view moves to something else |
+| `tellWrite(id, starting)` | Shows the write's start only once it has run for `SLOW_MS` (1 s); answers `{ done(text), failed(text) }`, whose toast takes the start's place |
+| `notLoaded(what, retry)` | A place in a pane or panel that could not load: `what` in the muted colour, and Retry |
+| `notLoadedPage(what, retry, { hint?, more? })` | The same for a page or a whole view, as an empty state; `hint` suggests what may help, never the error |
+
+A plugin with its own words by key binds them once with `wordedTellers(retryKey)` of `@papote/plugin-common/failures` ([index.ts](file:packages/plugin-common/src/failures/index.ts)), in its `views/failures.ts`.
+
+What the view is about (a program not installed, signed out, a limit reached) is a state, not a failure, and stays on screen.
 
 The `ui-*` components are described by `ComponentProps`, `ComponentEvents` and `COMPONENTS`; what they look like is [[UI guidelines › Component library]].
 
