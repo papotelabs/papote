@@ -115,7 +115,7 @@ export class FilePane {
 
   constructor(hooks: PaneHooks) {
     this.hooks = hooks;
-    this.head = new PaneHead(hooks.strings(), { save: () => this.save(), refresh: () => void this.refresh(), mode: (mode) => this.setMode(mode) });
+    this.head = new PaneHead(hooks.strings(), { save: () => this.save(), refresh: () => void this.refresh(), mode: (mode) => this.setMode(mode), wrap: () => this.extensions.toggleWrap() });
     this.node = el("ui-stack", { gap: 2 }, [this.head.row, this.notice.node, this.compareBox.node, this.body.node]);
     this.sync = new DiskSync({
       strings: () => this.s,
@@ -124,7 +124,8 @@ export class FilePane {
       redraw: () => send(...this.noticeRecords(), ...this.compareBox.fill(this.compareNode())),
       changed: (path) => void this.previewChanged(path),
     });
-    this.extensions = new EditorExtensions({ editor: () => this.editor, strings: () => this.s });
+    this.extensions = new EditorExtensions({ editor: () => this.editor, strings: () => this.s, wrapChanged: () => this.redrawHead() });
+    void this.extensions.restoreWrap();
     this.host = {
       hooks, sync: this.sync, extensions: this.extensions, restorer: this.restorer, autoSave: this.autoSave, saves: this.saves,
       strings: () => this.s,
@@ -402,7 +403,7 @@ export class FilePane {
   /** Updates the header (paneHead.ts): Save is shown while the file is edited in Text. `rebuild`: for new words. */
   private fillHead(rebuild = false): MutationRecord[] {
     const path = this.path;
-    const state = { path, readOnly: this.readOnly, dirty: path !== null && this.dirty.has(path), editing: this.shown.kind === "editor" };
+    const state = { path, readOnly: this.readOnly, dirty: path !== null && this.dirty.has(path), editing: this.shown.kind === "editor", wrap: this.extensions.wrapped };
     return this.head.records(state, this.s, rebuild);
   }
 

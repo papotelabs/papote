@@ -4,7 +4,7 @@
 // `range` to each `ui-tree` as the shell's virtual list does (on mount, and when its count moves the
 // visible range), and has list rows, selection and the text of a node.
 
-import { FakeShell as CommonFakeShell, type Node, type Props } from "@papote/plugin-common/testing";
+import { FakeShell as CommonFakeShell, type Message, type Node, type Props } from "@papote/plugin-common/testing";
 
 export type { Handler } from "@papote/plugin-common/testing";
 
@@ -13,6 +13,25 @@ const SCREEN = 40;
 
 export class FakeShell extends CommonFakeShell {
   private readonly ranges = new Map<string, string>();
+  /** The views' own store (`viewState`), as Papote keeps it for the plugin; a value goes as its JSON. */
+  readonly state = new Map<string, unknown>();
+
+  protected override onMessage(message: Message): boolean {
+    const m = message as unknown as { t: string; id: number; keys?: string[]; key?: string; value?: unknown };
+    if (m.t === "state-get") {
+      const keys = m.keys ?? [...this.state.keys()];
+      const values = Object.fromEntries(keys.filter((k) => this.state.has(k)).map((k) => [k, JSON.parse(JSON.stringify(this.state.get(k))) as unknown]));
+      this.post({ t: "result", id: m.id, ok: true, value: { values } });
+      return true;
+    }
+    if (m.t === "state-set" && typeof m.key === "string") {
+      if (m.value === null) this.state.delete(m.key);
+      else this.state.set(m.key, m.value);
+      this.post({ t: "result", id: m.id, ok: true, value: null });
+      return true;
+    }
+    return false;
+  }
 
   protected override textSeparator = "";
   /** Some tests hold a handler's answer on purpose, and `settle` must not wait for it. */

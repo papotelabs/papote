@@ -113,6 +113,7 @@ const EN = {
   refreshTree: "Refresh the file list",
   treeRefreshed: "File list refreshed.",
   refreshFile: "Read the file from disk again",
+  wrapLines: "Wrap lines",
   fileUpToDate: "{name} is the same as on disk.",
   fileReloaded: "Reloaded {name} from disk.",
   newFileTitle: "New file",
