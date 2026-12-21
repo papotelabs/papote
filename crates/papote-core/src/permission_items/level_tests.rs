@@ -10,7 +10,7 @@ fn size(sizes: &RiskSizes, text: &str) -> Size {
 #[test]
 fn shipped_rows_and_kind_defaults() {
     let s = RiskSizes::shipped_for(UNIX);
-    assert_eq!(s.rows().len(), 24 + 3 + 3 + 3 + 21);
+    assert_eq!(s.rows().len(), 28 + 3 + 3 + 3 + 21);
     assert_eq!(size(&s, "tool:papote.set_conversation_state"), Size::Medium);
     assert_eq!(size(&s, "tool:papote.delete_conversation"), Size::Large);
     assert_eq!(size(&s, "tool.add:papote.delete_conversation"), Size::Large);
@@ -101,11 +101,11 @@ fn a_tool_row_and_edits_change_sizes() {
     assert_eq!(size(&s, "tool:git.status"), Size::Small);
     assert_eq!(size(&s, "tool:git.*"), Size::Large);
     assert_eq!(size(&s, "tool:*"), Size::Large);
-    s.set(it("program:bash"), Size::Small);
-    assert_eq!(size(&s, "program:bash"), Size::Small);
-    assert!(s.remove(&it("program:bash")));
-    assert!(!s.remove(&it("program:bash")));
-    assert_eq!(size(&s, "program:bash"), Size::Medium);
+    s.set(it("program:cargo"), Size::Small);
+    assert_eq!(size(&s, "program:cargo"), Size::Small);
+    assert!(s.remove(&it("program:cargo")));
+    assert!(!s.remove(&it("program:cargo")));
+    assert_eq!(size(&s, "program:cargo"), Size::Medium);
     s.set(it("files.write:${workspace}/.git/**"), Size::Large);
     assert_eq!(
         size(&s, "files.write:${workspace}/.git/config"),

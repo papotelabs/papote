@@ -3,6 +3,7 @@
 //! property of the item, never a target.
 
 use super::item::{Item, Kind};
+use crate::plugin::large::{classify_core, large_names};
 use crate::plugin::permissions::HostOs;
 use serde::{Deserialize, Serialize};
 
@@ -75,35 +76,9 @@ pub struct RiskSizes {
     rows: Vec<SizeRow>,
 }
 
-/// Programs Papote rates large: shells, interpreters, container and cluster clients, remote
-/// access and elevation.
-const LARGE_PROGRAMS: [&str; 24] = [
-    "bash",
-    "sh",
-    "zsh",
-    "cmd",
-    "powershell",
-    "pwsh",
-    "node",
-    "deno",
-    "bun",
-    "python",
-    "python3",
-    "ruby",
-    "perl",
-    "docker",
-    "kubectl",
-    "ssh",
-    "sudo",
-    // The older class list also flagged these: kept large so nothing flagged before gets weaker.
-    "podman",
-    "nerdctl",
-    "helm",
-    "php",
-    "scp",
-    "doas",
-    "runas",
-];
+// The programs Papote rates large (shells, interpreters, build tools, container and cluster
+// clients, remote access and elevation) are the large list of `plugin::large`, one list for
+// the add card and for this table.
 
 /// The core tools Papote sizes (wiki: Permissions and approval levels › 11): a core tool has no
 /// declared size and is small unless a row says otherwise. Listing the workspace's
@@ -165,8 +140,7 @@ impl RiskSizes {
 
     /// The table Papote ships (wiki §2), normalised for `os`.
     pub fn shipped_for(os: HostOs) -> Self {
-        let rows = LARGE_PROGRAMS
-            .iter()
+        let rows = large_names()
             .map(|p| (format!("program:{p}"), Size::Large))
             .chain(
                 ["${workspace}/**", "${data}/**", "${cache}/**"]
@@ -250,7 +224,9 @@ impl RiskSizes {
             return self.size_of(&tool);
         }
         if !item.is_glob() {
-            return core_tool_size(item).unwrap_or(kind_size);
+            return core_tool_size(item)
+                .or_else(|| large_program(item))
+                .unwrap_or(kind_size);
         }
         let core = core_tools_in(item).map(|tool| self.size_of(&tool));
         self.rows
@@ -295,6 +271,12 @@ impl RiskSizes {
             .max_by_key(|r| (r.item.precision(), r.size))
             .map(|r| r.size)
     }
+}
+
+/// Large for a program no row covers whose name is on the large list without its version
+/// (`python3.12`, `node22`); `None` for any other item.
+fn large_program(item: &Item) -> Option<Size> {
+    (item.kind() == Kind::Program && classify_core(item.target()).is_some()).then_some(Size::Large)
 }
 
 /// Papote's size for `item` when it is a core tool of [`CORE_TOOL_SIZES`]
