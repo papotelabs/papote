@@ -22,13 +22,16 @@ use papote_core::plugin::sandbox::{Access, Preopen};
 /// Does nothing for any other pre-open, and for a folder that already exists (what is there is
 /// judged by the checks that follow). Blocking.
 pub fn ensure(p: &Preopen) -> anyhow::Result<()> {
-    if p.access != Access::ReadWrite || p.host.exists() {
-        return Ok(());
-    }
     let Some(rest) = p.guest.strip_prefix("/workspace/") else {
         return Ok(());
     };
     let names: Vec<&str> = rest.split('/').collect();
+    if p.host.exists() {
+        return refuse_links_out(p, &names);
+    }
+    if p.access != Access::ReadWrite {
+        return Ok(());
+    }
     let Some(workspace) = workspace_of(&p.host, &names) else {
         anyhow::bail!(
             "the folder granted as {} is not under the workspace folder: {}",
@@ -48,6 +51,49 @@ pub fn ensure(p: &Preopen) -> anyhow::Result<()> {
             "the folder granted as {} resolves outside the workspace folder",
             p.guest
         );
+    }
+    Ok(())
+}
+
+/// For an existing grant below `/workspace`, reads every level from the workspace folder down
+/// without following links: a link (symbolic, junction, reparse point) at any level that
+/// resolves outside the workspace folder fails the start. A link that stays inside it is fine.
+/// A host path that does not match the guest name is left to the checks that follow.
+fn refuse_links_out(p: &Preopen, names: &[&str]) -> anyhow::Result<()> {
+    let Some(workspace) = workspace_of(&p.host, names) else {
+        return Ok(());
+    };
+    let Ok(workspace) = std::fs::canonicalize(&workspace) else {
+        return Ok(());
+    };
+    let mut current = workspace.clone();
+    for name in names {
+        let mut parts = Path::new(name).components();
+        if !matches!(
+            (parts.next(), parts.next()),
+            (Some(Component::Normal(_)), None)
+        ) {
+            anyhow::bail!("{name:?} is not a plain folder name");
+        }
+        current.push(name);
+        let meta = match std::fs::symlink_metadata(&current) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e).with_context(|| format!("reading {}", current.display())),
+        };
+        if !is_link(&meta) {
+            continue;
+        }
+        let real = std::fs::canonicalize(&current)
+            .with_context(|| format!("resolving {}", current.display()))?;
+        if !real.starts_with(&workspace) {
+            anyhow::bail!(
+                "the folder granted as {} is reached through {}, a link that leads outside the \
+                 workspace folder: not followed",
+                p.guest,
+                current.display()
+            );
+        }
     }
     Ok(())
 }
@@ -238,6 +284,39 @@ pub(crate) mod tests {
         ));
         assert!(err.is_err());
         assert!(!outside.join("dashboard").exists());
+    }
+
+    /// A link in a middle component of an existing narrow grant, for either access.
+    #[test]
+    fn a_link_in_a_middle_level_of_an_existing_grant_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path().join("ws");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(outside.join("b")).unwrap();
+        link_dir(&ws.join("a"), &outside);
+        for access in [Access::Read, Access::ReadWrite] {
+            let err = ensure(&grant(ws.join("a").join("b"), "/workspace/a/b", access));
+            assert!(err.is_err(), "{access:?}");
+        }
+    }
+
+    /// A link that stays inside the workspace folder, and a plain existing path, pass.
+    #[test]
+    fn an_inner_link_and_a_plain_existing_grant_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path().join("ws");
+        std::fs::create_dir_all(ws.join("real").join("b")).unwrap();
+        std::fs::create_dir_all(ws.join("plain").join("b")).unwrap();
+        link_dir(&ws.join("a"), &ws.join("real"));
+        let linked = grant(ws.join("a").join("b"), "/workspace/a/b", Access::Read);
+        ensure(&linked).unwrap();
+        let plain = grant(
+            ws.join("plain").join("b"),
+            "/workspace/plain/b",
+            Access::Read,
+        );
+        ensure(&plain).unwrap();
     }
 
     #[test]

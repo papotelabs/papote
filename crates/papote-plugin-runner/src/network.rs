@@ -247,16 +247,25 @@ pub(crate) async fn resolve_headers(
     refuse: &(dyn Fn(String) -> ErrorCode + Sync),
     fail: &(dyn Fn(String, ErrorCode) -> ErrorCode + Sync),
 ) -> Result<(), ErrorCode> {
-    for value in headers.values_mut() {
+    for (name, value) in headers.iter_mut() {
         let Ok(text) = value.to_str() else { continue };
         // A reference alone, or after a scheme word (`Bearer secret:git/token`), which stays.
         let Some((scheme, reference)) = header_reference(text) else {
             continue;
         };
         let (resolved, what) = if let Some((_, account)) = account_reference(text) {
+            // A token is filled only as `Authorization: Bearer <token>`: an API that echoes a
+            // header (`x-debug`, `set-cookie`…) would hand it back to the component.
+            let bearer = scheme.trim().is_empty() || scheme.trim().eq_ignore_ascii_case("bearer");
+            if name != hyper::header::AUTHORIZATION || !bearer {
+                return Err(refuse(format!(
+                    "an account's token goes only in the Authorization header, as \
+                     `Bearer <token>`: not in {name}; nothing was sent"
+                )));
+            }
             let account = AccountReference::parse(account).map_err(|e| refuse(e.sentence()))?;
             let token = broker.account_token(&account, host).await.map_err(refuse)?;
-            (format!("{scheme}{token}"), "an account's token")
+            (format!("Bearer {token}"), "an account's token")
         } else {
             // `resolve` reports the secret's own refusal or read.
             // Not reported again as a refused request: one event, one line.

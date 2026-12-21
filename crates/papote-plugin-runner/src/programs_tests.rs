@@ -357,6 +357,18 @@ async fn nothing_starts_once_the_runner_is_stopping() {
     );
 }
 
+/// The runs folder itself swapped for a link: the run fails and nothing is made where it leads.
+#[tokio::test]
+async fn a_link_as_the_runs_folder_is_not_followed() {
+    let l = lab();
+    let outside = l._dir.path().join("outside-runs");
+    std::fs::create_dir_all(&outside).unwrap();
+    crate::broker::tests::link_to(&l.data.join(RUNS_FOLDER), &outside).await;
+    let made = RunFolders::make(&l.broker, "cmd").await;
+    assert!(made.is_err(), "a run's folders made through a link");
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+}
+
 /// A link the component left at the next run's name, in its own `${data}`, is not followed:
 /// the run fails, nothing is made where it leads, and the link is left alone.
 #[tokio::test]

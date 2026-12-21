@@ -211,6 +211,19 @@ async fn check(broker: &Arc<Broker>, request: &Request) -> Result<Checked, RunEr
     })
 }
 
+/// Fails unless `path` is a folder that is no link (symbolic, junction, reparse point), read
+/// without following it.
+async fn plain_folder(path: &Path) -> std::io::Result<()> {
+    let meta = tokio::fs::symlink_metadata(path).await?;
+    if crate::workspace_folders::is_link(&meta) || !meta.is_dir() {
+        return Err(std::io::Error::other(format!(
+            "{} is not a plain folder",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
 /// A run's own folder under `${data}`, with its home and temporary folders.
 struct RunFolders {
     base: PathBuf,
@@ -231,14 +244,12 @@ impl RunFolders {
         let (home, temp) = (base.join("home"), base.join("tmp"));
         let claimed = async {
             tokio::fs::create_dir_all(&runs).await?;
-            let meta = tokio::fs::symlink_metadata(&runs).await?;
-            if crate::workspace_folders::is_link(&meta) || !meta.is_dir() {
-                return Err(std::io::Error::other(format!(
-                    "{} is not a plain folder",
-                    runs.display()
-                )));
-            }
-            tokio::fs::create_dir(&base).await
+            plain_folder(&runs).await?;
+            tokio::fs::create_dir(&base).await?;
+            // Checked again once made: the runs folder may have been swapped for a link
+            // between the check and the creation.
+            plain_folder(&runs).await?;
+            plain_folder(&base).await
         };
         if let Err(e) = claimed.await {
             return Err(failed(
@@ -249,7 +260,10 @@ impl RunFolders {
         }
         let made = async {
             tokio::fs::create_dir(&home).await?;
-            tokio::fs::create_dir(&temp).await
+            tokio::fs::create_dir(&temp).await?;
+            plain_folder(&base).await?;
+            plain_folder(&home).await?;
+            plain_folder(&temp).await
         };
         if let Err(e) = made.await {
             crate::child::remove_folder(&base).await;
