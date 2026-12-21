@@ -267,7 +267,7 @@ describe("a reviewed file's diff in the Git tab", () => {
     tooLarge: false,
     maxDiffKB: 512,
     noChange: false,
-    review: "modified",
+    review: "reviewed",
     id: "i1",
   };
 

@@ -25,13 +25,15 @@ export const CHIPS: readonly Chip[] = ["all", "unviewed", "edited"];
 export interface ReviewOptions {
   layout: DiffLayout | null;
   hideWhitespace: boolean;
+  /** Whether the person has chosen Hide whitespace (on or off): until then, the Diff whitespace setting applies. */
+  whitespaceChosen: boolean;
   list: ListMode;
   sort: SortBy;
   viewed: ViewedPlace;
   compact: boolean;
 }
 
-export const DEFAULT_OPTIONS: ReviewOptions = { layout: null, hideWhitespace: false, list: "tree", sort: "path", viewed: "inplace", compact: true };
+export const DEFAULT_OPTIONS: ReviewOptions = { layout: null, hideWhitespace: false, whitespaceChosen: false, list: "tree", sort: "path", viewed: "inplace", compact: true };
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed as readonly unknown[]).includes(v) ? (v as T) : fallback;
 
@@ -42,6 +44,7 @@ export function readOptions(kept: unknown): ReviewOptions {
   return {
     layout: o.layout === "inline" || o.layout === "split" ? o.layout : null,
     hideWhitespace: typeof o.hideWhitespace === "boolean" ? o.hideWhitespace : d.hideWhitespace,
+    whitespaceChosen: o.whitespaceChosen === true,
     list: pick(o.list, LIST_MODES, d.list),
     sort: pick(o.sort, SORTS, d.sort),
     viewed: pick(o.viewed, VIEWED_PLACES, d.viewed),

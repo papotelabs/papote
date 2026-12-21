@@ -15,6 +15,8 @@ export interface FileDiffHost {
   redraw(): void;
   /** Reads the file again, under the whitespace option chosen (`whitespace`). */
   reread(): void;
+  /** "Show all" on a file with no change under the whitespace option; absent: the diff sets the option itself and rereads. */
+  showAll?(): void;
 }
 
 /** What `compare.file` and `review.file` both say of a file's diff. */
@@ -85,6 +87,7 @@ export class FileDiff {
     if (f.noChange) {
       const option = w.t(`ws.${isWhitespace(f.whitespace) ? f.whitespace : "all"}`);
       const showAll = () => {
+        if (this.host.showAll) return this.host.showAll();
         this.whitespace = "all";
         this.host.reread();
       };

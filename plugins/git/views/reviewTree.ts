@@ -6,7 +6,7 @@
 // reports the gestures through `ListHooks`. The row's right-click menu and the options menu are
 // the view's own `ui-menu`s, drawn in regions so that opening one never draws the tree again.
 
-import { Region, el, insert, refill, remove, send, setProp, fileIconOf, virtualRows, type ElementNode, type MutationRecord, type SelectPayload, type Tone } from "@papote/plugin/view";
+import { Region, el, insert, refill, remove, send, setProp, fileIconOf, virtualRows, type ElementNode, type MutationRecord, type SelectPayload, type Tone, type VirtualRows } from "@papote/plugin/view";
 import type { ReviewRow } from "../shared/review.ts";
 import { REVIEW_KEYS, keyAction, type KeyAction } from "./reviewKeys.ts";
 import { CHIPS, LIST_MODES, SORTS, VIEWED_PLACES, filterFiles, isEdited, isViewed, listRows, moveRow, type ListFilter, type ListRow, type ReviewOptions } from "./reviewTreeModel.ts";
@@ -56,7 +56,11 @@ export class ReviewList {
   private rows: ListRow[] = [];
   private tree: ElementNode<"ui-tree"> | null = null;
   private field: ElementNode<"ui-text-field"> | null = null;
-  private holder: ElementNode<"ui-stack"> | null = null;
+  private virtual: VirtualRows | null = null;
+  private chipsBox: ElementNode<"ui-stack"> | null = null;
+  private foot: ElementNode<"ui-stack"> | null = null;
+  private footCount = 0;
+  private widths = { added: 0, removed: 0 };
   private menus = new Region();
   private cursor: string | null = null;
   private menuCount = 0;
@@ -70,7 +74,9 @@ export class ReviewList {
   forget(): void {
     this.tree = null;
     this.field = null;
-    this.holder = null;
+    this.virtual = null;
+    this.chipsBox = null;
+    this.foot = null;
   }
 
   /** The rows as last drawn. */
@@ -78,7 +84,7 @@ export class ReviewList {
     return this.rows;
   }
 
-  /** The column: the filter row (kept while the list is drawn again), then the chips, tree and keys. */
+  /** The column: the filter row, the chips, the tree and the line of keys; only the chips, the tree's rows and the line change when the list is drawn again. */
   draw(): ElementNode<"ui-stack"> {
     const w = this.hooks.words();
     this.menus = new Region();
@@ -87,14 +93,33 @@ export class ReviewList {
     });
     const options: ElementNode<"ui-icon-button"> = el("ui-icon-button", { icon: "settings", label: w.t("rv.options"), size: "small" }, [], { press: () => this.openOptions(options) });
     const top = el("ui-row", { gap: 1, align: "center" }, [this.field, options, this.menus.node]);
-    this.holder = el("ui-stack", { gap: 1 }, [this.body()]);
-    return el("ui-stack", { gap: 2 }, [top, this.holder]);
+    const shown = this.take();
+    this.chipsBox = el("ui-stack", { gap: 0 }, [this.chips()]);
+    const tree = this.treeNode();
+    const foot = this.footNodes(shown.length === 0);
+    this.footCount = foot.length;
+    this.foot = el("ui-stack", { gap: 1 }, foot);
+    return el("ui-stack", { gap: 2 }, [top, this.chipsBox, tree, this.foot]);
   }
 
-  /** Draws the chips and the tree again (the filter field stays, with its focus). */
+  /** Draws the chips, the rows and the line under them again; the filter field and the tree node stay, so the tree keeps its focus. */
   redraw(): void {
-    if (this.holder === null) return;
-    send(...refill(this.holder, 1, [this.body()]));
+    const { tree, virtual, chipsBox, foot } = this;
+    if (tree === null || virtual === null || chipsBox === null || foot === null) return;
+    const shown = this.take();
+    const key = this.currentKey();
+    const index = key === null ? -1 : this.rows.findIndex((r) => r.key === key);
+    const lines = this.footNodes(shown.length === 0);
+    const records: MutationRecord[] = [
+      ...refill(chipsBox, 1, [this.chips()]),
+      ...refill(foot, this.footCount, lines),
+      setProp(tree, "count", this.rows.length),
+      setProp(tree, "selected", key === null ? [] : [key]),
+      ...virtual.refresh(),
+    ];
+    if (index >= 0) records.push(setProp(tree, "scrollTo", { index, align: "nearest" as const, seq: ++this.scrolls }));
+    this.footCount = lines.length;
+    send(...records);
   }
 
   /** Focuses the filter field, when the shell lets a view do so. */
@@ -120,32 +145,47 @@ export class ReviewList {
     send(...records);
   }
 
-  private body(): ElementNode {
+  /** The files the filter shows, their rows and the width of the counts' columns; the rows as they are now. */
+  private take(): readonly ReviewRow[] {
+    const shown = filterFiles(this.hooks.files(), this.hooks.filter(), this.hooks.options());
+    this.rows = listRows(shown, this.hooks.options(), this.hooks.collapsed(), this.hooks.locale());
+    this.widths = {
+      added: Math.max(0, ...shown.map((f) => String(f.added ?? 0).length)),
+      removed: Math.max(0, ...shown.map((f) => String(f.removed ?? 0).length)),
+    };
+    return shown;
+  }
+
+  /** The key of the row of the file the diff shows; null when it has none. */
+  private currentKey(): string | null {
+    const current = this.hooks.current();
+    const key = current === null ? null : this.rows.find((r) => r.file?.path === current)?.key ?? null;
+    this.cursor = key;
+    return key;
+  }
+
+  private chips(): ElementNode<"ui-row"> {
     const w = this.hooks.words();
     const filter = this.hooks.filter();
-    const options = this.hooks.options();
-    const shown = filterFiles(this.hooks.files(), filter, options);
-    this.rows = listRows(shown, options, this.hooks.collapsed(), this.hooks.locale());
-    const chips = el(
+    return el(
       "ui-row",
       { gap: 1, align: "center", wrap: true },
       CHIPS.map((c) => el("ui-chip", { label: w.t(`rv.chip.${c}`), selected: filter.chip === c, size: "small" }, [], { press: () => this.hooks.setFilter({ ...this.hooks.filter(), chip: c }) })),
     );
-    const content = shown.length === 0 ? el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.noMatch")]) : this.treeNode(shown);
-    return el("ui-stack", { gap: 2 }, [chips, content, el("ui-text", { size: "small", emphasis: "low" }, [w.t("rv.hint")])]);
   }
 
-  private treeNode(shown: readonly ReviewRow[]): ElementNode<"ui-tree"> {
+  /** What stands under the tree: that no file matches, when so, and the line of keys. */
+  private footNodes(none: boolean): ElementNode<"ui-text">[] {
+    const w = this.hooks.words();
+    const hint = el("ui-text", { size: "small", emphasis: "low" }, [w.t("rv.hint")]);
+    return none ? [el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.noMatch")]), hint] : [hint];
+  }
+
+  private treeNode(): ElementNode<"ui-tree"> {
     const w = this.hooks.words();
     const rows = this.rows;
-    const current = this.hooks.current();
-    const currentKey = current === null ? null : rows.find((r) => r.file?.path === current)?.key ?? null;
-    this.cursor = currentKey;
-    const widths = {
-      added: Math.max(0, ...shown.map((f) => String(f.added ?? 0).length)),
-      removed: Math.max(0, ...shown.map((f) => String(f.removed ?? 0).length)),
-    };
-    const virtual = virtualRows({ insert, remove }, () => rows.length, (i) => this.rowNode(rows[i], i, widths), { margin: 20 });
+    const currentKey = this.currentKey();
+    const virtual = virtualRows({ insert, remove }, () => this.rows.length, (i) => this.rowNode(this.rows[i], i, this.widths), { margin: 20 });
     const index = currentKey === null ? -1 : rows.findIndex((r) => r.key === currentKey);
     const node = el(
       "ui-tree",
@@ -169,6 +209,7 @@ export class ReviewList {
       },
     );
     virtual.attach(node);
+    this.virtual = virtual;
     this.tree = node;
     return node;
   }

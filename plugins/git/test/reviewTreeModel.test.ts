@@ -40,13 +40,14 @@ describe("readOptions", () => {
   });
 
   it("reads each valid field back", () => {
-    const kept = { layout: "split", hideWhitespace: true, list: "flat", sort: "status", viewed: "hidden", compact: false };
+    const kept = { layout: "split", hideWhitespace: true, whitespaceChosen: true, list: "flat", sort: "status", viewed: "hidden", compact: false };
     expect(readOptions(kept)).toEqual(kept);
+    expect(readOptions({ hideWhitespace: false }).whitespaceChosen).toBe(false);
     expect(readOptions({ layout: "inline" }).layout).toBe("inline");
   });
 
   it("falls back to the default for each field that is not valid", () => {
-    const bad = { layout: "wide", hideWhitespace: "yes", list: "grid", sort: 1, viewed: "gone", compact: null };
+    const bad = { layout: "wide", hideWhitespace: "yes", whitespaceChosen: "yes", list: "grid", sort: 1, viewed: "gone", compact: null };
     expect(readOptions(bad)).toEqual(DEFAULT_OPTIONS);
   });
 });

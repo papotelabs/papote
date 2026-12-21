@@ -211,6 +211,52 @@ describe("the list's keys", () => {
   });
 });
 
+describe("what a redraw keeps and follows", () => {
+  const files = [rowOf("d/x.ts", "reviewed"), rowOf("d/y.ts", "reviewed"), rowOf("a.ts"), rowOf("b.ts"), rowOf("c.md")];
+
+  it("keeps the tree node, so its focus stays, across a mark, a chip and a folder toggle", async () => {
+    const { shell } = await startScreen(files);
+    const id = shell.one("ui-tree").id;
+    await press(shell, "v", keyOf("a.ts"));
+    expect(shell.one("ui-tree").id).toBe(id);
+    // The next key still reaches the list.
+    await press(shell, "j", keyOf("b.ts"));
+    expect(shell.one("ui-tree").id).toBe(id);
+    await act(shell, chip(shell, "Unviewed"), "press");
+    await act(shell, shell.one("ui-tree"), "toggle", { key: "dir:unstaged:d", expanded: true });
+    expect(shell.one("ui-tree").id).toBe(id);
+    expect(shell.all("ui-tree")).toHaveLength(1);
+  });
+
+  it("draws Previous and Next again when the filter changes the files the header steps through", async () => {
+    const { shell } = await startScreen([rowOf("a.ts"), rowOf("b.md"), rowOf("c.ts")], { route: ["b.md"] });
+    expect(shown(shell)).toBe("b.md");
+    expect(shell.one("ui-icon-button", { label: "Next file" }).props.disabled).toBe(false);
+    await act(shell, shell.one("ui-text-field"), "input", { value: ".md" });
+    expect(shown(shell)).toBe("b.md");
+    expect(shell.one("ui-icon-button", { label: "Next file" }).props.disabled).toBe(true);
+    expect(shell.one("ui-icon-button", { label: "Previous file" }).props.disabled).toBe(true);
+  });
+
+  it("selects the file asked for when its folder was seeded closed as fully viewed", async () => {
+    const { shell } = await startScreen([rowOf("d/x.ts", "reviewed"), rowOf("d/y.ts", "reviewed"), rowOf("z.ts")], { route: ["d", "x.ts"] });
+    expect(shown(shell)).toBe("d/x.ts");
+    expect(labels(shell)).toEqual(["d", "x.ts", "y.ts", "z.ts"]);
+    expect(shell.one("ui-tree").props.selected).toEqual([keyOf("d/x.ts")]);
+  });
+
+  it("takes the row's id and state from the file read, and marks with that id", async () => {
+    const { shell, backend } = await startScreen([rowOf("a.ts"), rowOf("b.ts")]);
+    // The file was viewed since the review was opened, and its content changed.
+    backend.reviewFiles.set("b.ts", { ...(backend.reviewFiles.get("b.ts") as Record<string, unknown>), review: "reviewed", id: "id-new" });
+    await act(shell, shell.one("ui-tree"), "activate", { key: keyOf("b.ts") });
+    expect(shell.one("ui-switch", { label: "Viewed" }).props.checked).toBe(true);
+    expect(texts(shell)).toContain("1 / 2 viewed");
+    await press(shell, "v");
+    expect(marks(backend).at(-1)).toMatchObject({ path: "b.ts", reviewed: false, id: "id-new" });
+  });
+});
+
 describe("a row's menu", () => {
   const files = [rowOf("a.ts"), rowOf("b.ts", "reviewed"), rowOf("gone.ts", "unreviewed", { letter: "D" })];
 
@@ -364,6 +410,30 @@ describe("the options kept for the plugin", () => {
     expect(fileCalls(backend).at(-1)).toMatchObject({ whitespace: "ignore-all" });
     await act(shell, shell.one("ui-switch", { label: "Hide whitespace" }), "change", { checked: false });
     expect(kept(shell)).toMatchObject({ hideWhitespace: false });
+    expect(fileCalls(backend).at(-1)).toMatchObject({ whitespace: "all" });
+  });
+
+  it("keeps a Hide whitespace turned off as a choice, so the setting no longer applies after a reopening", async () => {
+    const { shell } = await startScreen(files);
+    await act(shell, shell.one("ui-switch", { label: "Hide whitespace" }), "change", { checked: false });
+    expect(kept(shell)).toMatchObject({ hideWhitespace: false, whitespaceChosen: true });
+    const again = await startScreen(files, { kept: kept(shell) });
+    expect(fileCalls(again.backend)[0]).toMatchObject({ whitespace: "all" });
+    const untouched = await startScreen(files, { kept: { hideWhitespace: false } });
+    expect(fileCalls(untouched.backend)[0]?.whitespace).toBeUndefined();
+  });
+
+  it("turns the switch off and keeps the option when Show all is pressed on a file with no change under it", async () => {
+    const { shell, backend } = await startScreen(files, { kept: { hideWhitespace: true } });
+    const noChange = (on: boolean): void => {
+      for (const [path, read] of backend.reviewFiles) backend.reviewFiles.set(path, { ...(read as Record<string, unknown>), noChange: on });
+    };
+    noChange(true);
+    await act(shell, shell.one("ui-switch", { label: "Hide whitespace" }), "change", { checked: true });
+    noChange(false);
+    await act(shell, shell.byText("ui-button", "Show all"), "press");
+    expect(shell.one("ui-switch", { label: "Hide whitespace" }).props.checked).toBe(false);
+    expect(kept(shell)).toMatchObject({ hideWhitespace: false, whitespaceChosen: true });
     expect(fileCalls(backend).at(-1)).toMatchObject({ whitespace: "all" });
   });
 

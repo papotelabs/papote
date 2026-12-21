@@ -140,7 +140,8 @@ fn what_adding_a_shipped_plugin_grants_is_what_it_granted_before() {
     assert_eq!(m.permissions.secrets[0].label, "Git token");
     let grant = PluginGrant::of(&m, Timestamp(0));
     assert_eq!(grant.permissions, m.permissions);
-    assert_eq!(grant.granted_items().len(), 8);
+    // capability:clipboard.write (the Review's Copy path) is the ninth.
+    assert_eq!(grant.granted_items().len(), 9);
     // The Rust plugin keeps the tool folders its programs are given.
     let rust = plugins()
         .into_iter()

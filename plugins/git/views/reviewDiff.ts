@@ -38,10 +38,13 @@ export class ReviewSection {
   private file: Outcome<ReviewFile | ReviewRefused> | null = null;
   /** The path of the file shown; null: none (everything viewed, or nothing to review). */
   private current: string | null = null;
+  /** Counts the review loads, and `reads` the file reads: each invalidates only its own kind of answer. */
   private loads = 0;
+  private reads = 0;
+  /** The files whose mark by the key is on its way to the backend. */
+  private readonly marking = new Set<string>();
   private options: ReviewOptions = DEFAULT_OPTIONS;
   private optionsRead = false;
-  private whitespaceTouched = false;
   private filter: ListFilter = { text: "", chip: "all" };
   private readonly collapsed = new Set<string>();
   private seeded = false;
@@ -55,7 +58,7 @@ export class ReviewSection {
 
   constructor(host: ReviewHost) {
     this.host = host;
-    this.diff = new FileDiff({ size: () => host.size(), redraw: () => this.paintRight(), reread: () => void this.show(this.current) });
+    this.diff = new FileDiff({ size: () => host.size(), redraw: () => this.paintRight(), reread: () => void this.show(this.current), showAll: () => this.hideWhitespace(false) });
     this.list = new ReviewList({
       words: () => host.words(),
       locale: () => host.words().locale,
@@ -64,10 +67,7 @@ export class ReviewSection {
       options: () => this.options,
       collapsed: () => this.collapsed,
       filter: () => this.filter,
-      setFilter: (filter) => {
-        this.filter = filter;
-        this.list.redraw();
-      },
+      setFilter: (filter) => this.redrawList(() => { this.filter = filter; }),
       setOptions: (patch) => this.setOptions(patch),
       foldAll: (open) => this.foldAll(open),
       toggleFolder: (key, open) => {
@@ -76,7 +76,7 @@ export class ReviewSection {
         this.list.redraw();
       },
       open: (path) => void this.show(path),
-      mark: (path, viewed) => void this.mark(path, viewed, false),
+      mark: (path, viewed) => void this.mark(path, viewed),
       editor: (path) => navigate({ route: editorHref(path) }),
       act: (action) => this.act(action),
     });
@@ -85,6 +85,7 @@ export class ReviewSection {
   /** Another folder is looked at: drops the review and the file, and invalidates the reads under way. */
   reset(): void {
     this.loads += 1;
+    this.reads += 1;
     this.review = null;
     this.file = null;
     this.current = null;
@@ -135,7 +136,9 @@ export class ReviewSection {
       for (const key of viewedFolders(state.files, this.options.compact)) this.collapsed.add(key);
     }
     this.current = this.firstFile(state, place.path !== "" && place.path !== before.path ? place.path : null);
-    await this.readFile(seq);
+    // The file may sit in a folder seeded as closed: open it, so that the tree has its row selected.
+    this.reveal(this.current);
+    await this.readFile(++this.reads);
   }
 
   /** The file to show: the one asked, else the one shown while it is still there, else the first not viewed; null when all are viewed. */
@@ -148,28 +151,63 @@ export class ReviewSection {
     return first ?? (allViewed(state.files) ? null : (state.files[0]?.path ?? null));
   }
 
-  private async readFile(seq: number): Promise<void> {
+  /** Reads the file shown; true when the answer changed the file's row (its id or review state). */
+  private async readFile(seq: number): Promise<boolean> {
     const target = this.target();
     const path = this.current;
-    if (target === null || path === null) return;
+    if (target === null || path === null) return false;
+    const loads = this.loads;
     const from = this.files().find((f) => f.path === path)?.from;
     const read = await this.host.backend().reviewFile(target.source, target.folder, path, from, this.diff.whitespace);
-    if (seq !== this.loads) return;
+    if (seq !== this.reads || loads !== this.loads) return false;
     this.file = read;
     const w = this.host.words();
     const why = failureOf(w, read);
     if (why !== null) tell(w, "git-review-file", w.t("fileFailed", { path, reason: why }), () => void this.show(path));
+    return this.reconcile(path, read);
+  }
+
+  /** The file read is what the backend now knows of the row (a Folder review's file can change after `review.open`): the row, the counts follow. */
+  private reconcile(path: string, read: Outcome<ReviewFile | ReviewRefused>): boolean {
+    const state = this.ok();
+    const row = state?.files.find((f) => f.path === path);
+    if (state === null || row === undefined || !read.ok || !("a" in read.value)) return false;
+    const f = read.value;
+    if (row.id === f.id && row.review === f.review) return false;
+    if (row.review !== f.review) state.counts = recount(state.counts, row.review, f.review);
+    row.id = f.id;
+    row.review = f.review;
+    return true;
   }
 
   /** Shows `path` (null: none): the tree's selection and the file's pane change, nothing else is drawn. */
   private async show(path: string | null): Promise<void> {
-    const seq = ++this.loads;
+    const seq = ++this.reads;
     this.current = path;
     this.file = null;
     this.reveal(path);
     this.paintRight();
-    await this.readFile(seq);
-    if (seq === this.loads) this.paintRight();
+    const changed = await this.readFile(seq);
+    if (seq !== this.reads) return;
+    if (changed) {
+      this.paintSummary();
+      this.list.redraw();
+    }
+    this.paintRight();
+  }
+
+  /** Draws the list again; the file's header steps (Previous, Next) follow its order, so they are drawn again when they moved. */
+  private redrawList(change: () => void): void {
+    const before = this.steps();
+    change();
+    this.list.redraw();
+    if (this.steps() !== before) this.paintRight();
+  }
+
+  private steps(): string {
+    const order = this.order();
+    const at = this.current;
+    return at === null ? "" : `${neighbour(order, at, -1)}|${neighbour(order, at, 1)}|${order.includes(at)}`;
   }
 
   /** Opens the folders above `path`, so that its row shows, and selects it. */
@@ -194,9 +232,18 @@ export class ReviewSection {
     this.applyWhitespace();
   }
 
-  /** Hide whitespace is the whitespace option the diff reads; off, the setting applies until the person first chooses. */
+  /** Hide whitespace is the whitespace option the diff reads; off, the setting applies until the person first chooses (kept in `whitespaceChosen`). */
   private applyWhitespace(): void {
-    this.diff.whitespace = this.options.hideWhitespace ? "ignore-all" : this.whitespaceTouched ? "all" : null;
+    this.diff.whitespace = this.options.hideWhitespace ? "ignore-all" : this.options.whitespaceChosen ? "all" : null;
+  }
+
+  /** The person's choice of Hide whitespace (the switch, or Show all on a file with no change under it): kept, shown on the switch, and the file read again. */
+  private hideWhitespace(hide: boolean): void {
+    this.options = { ...this.options, hideWhitespace: hide, whitespaceChosen: true };
+    this.applyWhitespace();
+    this.keep();
+    this.paintSummary();
+    void this.show(this.current);
   }
 
   private keep(): void {
@@ -204,9 +251,8 @@ export class ReviewSection {
   }
 
   private setOptions(patch: Partial<ReviewOptions>): void {
-    this.options = { ...this.options, ...patch };
+    this.redrawList(() => { this.options = { ...this.options, ...patch }; });
     this.keep();
-    this.list.redraw();
   }
 
   private foldAll(open: boolean): void {
@@ -224,8 +270,26 @@ export class ReviewSection {
   private act(action: "toggle" | "next"): void {
     const current = this.current;
     const row = this.files().find((f) => f.path === current);
-    if (action === "toggle" && row !== undefined) void this.mark(row.path, !isViewed(row), true);
+    if (action === "toggle" && row !== undefined) this.toggle(row);
     if (action === "next") this.goTo(nextUnviewed(this.order(), new Map(this.files().map((f) => [f.path, f])), current));
+  }
+
+  /**
+   * The key's mark: unviewing waits for the backend; viewing moves on to the next file at once,
+   * counting the marks still on their way as viewed, so a quick second press marks the next file
+   * rather than the same one again. A press on a file whose mark is on its way does nothing.
+   */
+  private toggle(row: ReviewRow): void {
+    if (this.marking.has(row.path)) return;
+    if (isViewed(row)) {
+      void this.mark(row.path, false);
+      return;
+    }
+    this.marking.add(row.path);
+    const pending = new Map(this.files().map((f) => [f.path, this.marking.has(f.path) ? { ...f, review: "reviewed" as const } : f]));
+    const next = nextUnviewed(this.order(), pending, row.path);
+    if (next !== null) void this.show(next);
+    void this.mark(row.path, true).finally(() => this.marking.delete(row.path));
   }
 
   private goTo(path: string | null): void {
@@ -234,9 +298,9 @@ export class ReviewSection {
 
   /**
    * Marks or unmarks a file: the backend keeps the mark, then the counts and the rows follow its
-   * answer. `advance`: after a mark, show the next file not viewed. All viewed: the end message.
+   * answer. All viewed: the end message.
    */
-  private async mark(path: string, viewed: boolean, advance: boolean): Promise<void> {
+  private async mark(path: string, viewed: boolean): Promise<void> {
     const target = this.target();
     const review = this.review;
     const state = this.ok();
@@ -253,16 +317,9 @@ export class ReviewSection {
       state.counts = recount(state.counts, row.review, done.value.review);
       row.review = done.value.review;
       if (viewed && allViewed(state.files)) {
+        this.reads += 1;
         this.current = null;
         this.file = null;
-      } else if (viewed && advance && this.current === path) {
-        const next = nextUnviewed(this.order(), new Map(state.files.map((f) => [f.path, f])), path);
-        if (next !== null) {
-          this.paintSummary();
-          this.list.redraw();
-          await this.show(next);
-          return;
-        }
       }
     }
     this.paintSummary();
@@ -347,13 +404,7 @@ export class ReviewSection {
         this.diff.setLayout(layout);
         this.keep();
       },
-      setHideWhitespace: (hide) => {
-        this.options = { ...this.options, hideWhitespace: hide };
-        this.whitespaceTouched = true;
-        this.applyWhitespace();
-        this.keep();
-        void this.show(this.current);
-      },
+      setHideWhitespace: (hide) => this.hideWhitespace(hide),
     });
   }
 
@@ -389,7 +440,7 @@ export class ReviewSection {
       hasPrevious: at > 0,
       hasNext: at >= 0 && at < order.length - 1,
       deleted: row.letter.startsWith("D"),
-      setViewed: (on) => void this.mark(row.path, on, false),
+      setViewed: (on) => void this.mark(row.path, on),
       openEditor: () => navigate({ route: editorHref(row.path) }),
       previous: () => this.goTo(neighbour(order, row.path, -1)),
       next: () => this.goTo(neighbour(order, row.path, 1)),

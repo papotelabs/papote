@@ -168,6 +168,9 @@ export class FakeBackend {
           review.counts[next] = (review.counts[next] ?? 0) + 1;
           row.review = next;
         }
+        // The next `review.file` tells the state the mark left.
+        const read = this.reviewFiles.get(String(args.path));
+        if (read !== undefined) this.reviewFiles.set(String(args.path), { ...(read as Record<string, unknown>), review: next });
         return { state: "ok", key: "k", path: args.path, review: next, id: "blob" };
       },
       changes: (args) => {

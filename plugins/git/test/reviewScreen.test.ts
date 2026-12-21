@@ -264,8 +264,12 @@ describe("all viewed", () => {
     const { shell } = await startScreen([rowOf("a.ts")], { query: QUERY });
     await act(shell, shell.one("ui-text-field"), "input", { value: "zzz" });
     expect(texts(shell)).toContain("No file matches.");
-    expect(shell.all("ui-tree")).toEqual([]);
+    // The tree node stays (it keeps the focus), with no row.
+    expect(shell.one("ui-tree").props.count).toBe(0);
+    expect(shell.all("ui-list-item")).toEqual([]);
     await act(shell, shell.one("ui-text-field"), "input", { value: "" });
     expect(shell.all("ui-tree")).toHaveLength(1);
+    expect(shell.one("ui-tree").props.count).toBe(1);
+    expect(texts(shell)).not.toContain("No file matches.");
   });
 });
