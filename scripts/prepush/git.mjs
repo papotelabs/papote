@@ -1,6 +1,6 @@
 // What the branch changed, from git: the changed files (committed, staged, unstaged and untracked)
 // against the merge base with the base ref, and the main check (how far behind, conflicts).
-import { run } from "./exec.mjs";
+import { missingNotes, run } from "./exec.mjs";
 
 /**
  * @typedef {{ path: string, status: "A" | "M" | "D" }} Change
@@ -54,6 +54,16 @@ export function mergeChanges(tracked, untracked) {
 export function git(cwd, args) {
   const { code, stdout } = run("git", ["-c", "core.quotepath=off", ...args], { cwd, capture: true });
   return { code, stdout };
+}
+
+/**
+ * Why git cannot be started from `cwd` (its name and the folders searched), or null when it can.
+ * @param {string} cwd
+ * @returns {string[] | null}
+ */
+export function gitMissing(cwd) {
+  const r = run("git", ["--version"], { cwd, capture: true });
+  return r.missing ? missingNotes(r) : null;
 }
 
 /**

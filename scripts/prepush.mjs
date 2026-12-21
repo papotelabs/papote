@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { changedFiles, diffText, fetchBase, mergeBase } from "./prepush/git.mjs";
+import { changedFiles, diffText, fetchBase, gitMissing, mergeBase } from "./prepush/git.mjs";
 import { buildPlan, describeStep, parseArgs } from "./prepush/plan.mjs";
 import { bindingsState, runStep, scriptsOf } from "./prepush/steps.mjs";
 
@@ -23,6 +23,11 @@ function main() {
     opts = parseArgs(process.argv.slice(2));
   } catch (e) {
     console.error(e instanceof Error ? e.message : String(e));
+    return 2;
+  }
+  const noGit = gitMissing(root);
+  if (noGit !== null) {
+    console.error(noGit.join("\n  "));
     return 2;
   }
   fetchBase(root, opts.base);
