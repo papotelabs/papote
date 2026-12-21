@@ -120,14 +120,15 @@ fn a_workspace_lists_its_files_and_its_plugins_agents() {
             ("assistant", true),
             ("papote.agent-writer", true),
             ("papote.settings", true),
+            ("papote.workspace-configurator", true),
             ("broken", false),
             ("reviewer", true),
             ("git.engineer", true)
         ]
     );
-    assert_eq!(snapshot.agents[4].ignored, vec!["color".to_owned()]);
+    assert_eq!(snapshot.agents[5].ignored, vec!["color".to_owned()]);
     assert_eq!(
-        snapshot.agents[5].origin,
+        snapshot.agents[6].origin,
         AgentOrigin::Plugin {
             plugin: "git".into()
         }
@@ -140,6 +141,7 @@ fn a_workspace_lists_its_files_and_its_plugins_agents() {
             "Assistant",
             "Agent writer",
             "Settings",
+            "Workspace configurator",
             "reviewer",
             "git.engineer"
         ]
@@ -245,6 +247,7 @@ fn list_agents_answers_the_workspace_agents_and_marks_the_current_one() {
             "assistant",
             "papote.agent-writer",
             "papote.settings",
+            "papote.workspace-configurator",
             "broken",
             "reviewer",
             "git.engineer"
@@ -257,10 +260,13 @@ fn list_agents_answers_the_workspace_agents_and_marks_the_current_one() {
     assert_eq!(rows[2]["from"], "papote");
     assert_eq!(rows[2]["model"], "tier balanced");
     assert_eq!(rows[2]["effort"], "low");
-    assert!(rows[3]["problem"].is_string(), "{text}");
-    assert_eq!(rows[4]["file"], ".papote/agents/reviewer.md");
-    assert_eq!(rows[4]["effort"], "high");
-    assert_eq!(rows[5]["from"], "plugin git");
+    assert_eq!(rows[3]["from"], "papote");
+    assert_eq!(rows[3]["model"], "tier best");
+    assert_eq!(rows[3]["effort"], "high");
+    assert!(rows[4]["problem"].is_string(), "{text}");
+    assert_eq!(rows[5]["file"], ".papote/agents/reviewer.md");
+    assert_eq!(rows[5]["effort"], "high");
+    assert_eq!(rows[6]["from"], "plugin git");
     assert!(
         super::confirm_notify::result_of(&w, "t2").1,
         "parameters refused"

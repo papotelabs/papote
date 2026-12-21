@@ -18,7 +18,7 @@ use crate::agent_file::{
     Agent, AgentEntry, AgentFiles, AgentOrigin, AgentsSnapshot, FileChoice, ToolFilter,
     assemble_with, assistant_agent, override_path, teacher_agent,
 };
-use crate::agents::{AGENT_WRITER, SETTINGS_AGENT};
+use crate::agents::{AGENT_WRITER, SETTINGS_AGENT, WORKSPACE_CONFIGURATOR};
 use crate::choice::{ASSISTANT, AgentOption, ChoiceOptions};
 use crate::conversation_tools::LiveTools;
 use crate::ids::WorkspaceSlug;
@@ -37,6 +37,10 @@ const AGENT_WRITER_LABEL: &str = "Agent writer";
 
 /// The Settings agent's display name; its name ([`SETTINGS_AGENT`]) is what is stored.
 const SETTINGS_LABEL: &str = "Settings";
+
+/// The workspace configurator's display name; its name ([`WORKSPACE_CONFIGURATOR`]) is what is
+/// stored.
+const WORKSPACE_CONFIGURATOR_LABEL: &str = "Workspace configurator";
 
 /// What a turn takes from its agent.
 #[derive(Debug, Clone)]
@@ -435,6 +439,9 @@ fn option_of(entry: &AgentEntry) -> AgentOption {
         AgentOrigin::Papote if entry.name == ASSISTANT => ASSISTANT_LABEL.to_owned(),
         AgentOrigin::Papote if entry.name == AGENT_WRITER => AGENT_WRITER_LABEL.to_owned(),
         AgentOrigin::Papote if entry.name == SETTINGS_AGENT => SETTINGS_LABEL.to_owned(),
+        AgentOrigin::Papote if entry.name == WORKSPACE_CONFIGURATOR => {
+            WORKSPACE_CONFIGURATOR_LABEL.to_owned()
+        }
         _ => entry.name.clone(),
     };
     AgentOption {

@@ -164,22 +164,14 @@ fn the_schema_is_closed_and_the_result_names_the_workspace() {
     assert!(text.contains("slug diet-plan"), "{text}");
     assert!(text.contains(&abs("d")), "{text}");
     assert!(
-        text.contains("papote__search_plugins") && text.contains("never guess"),
-        "it sends the agent to the search before proposing: {text}"
+        text.contains("papote__call_agent")
+            && text.contains("papote.workspace-configurator")
+            && text.contains("`handoff`"),
+        "it hands the conversation to the workspace configurator: {text}"
     );
     assert!(
-        text.contains("Dashboard") && text.contains("first dashboard") && text.contains("declin"),
-        "it proposes the Dashboard once and sets it up when added: {text}"
-    );
-    assert!(
-        text.contains("power plugin") && text.contains("\"power\": true"),
-        "it sets up the workspace's own power plugin: {text}"
-    );
-    assert!(
-        text.contains(
-            "Read papote__guide with plugin `papote` before writing or changing a plugin"
-        ),
-        "it sends the agent to the guide to writing plugins first: {text}"
+        text.contains("Do not set it up yourself"),
+        "it leaves the setting up to the configurator: {text}"
     );
     let text = created("R", &slug("r"), &abs("r"), Some("https://h/r"));
     assert!(text.contains("Cloned https://h/r"), "{text}");

@@ -2,7 +2,7 @@
 //! (wiki: Agent protocol › Names of agents).
 //!
 //! **Clashes:** names are unique per workspace. Papote's own come first (`assistant`, then
-//! `papote.agent-writer`, then `papote.settings`), then the workspace's files by path, then
+//! `papote.agent-writer`, then `papote.settings`, then `papote.workspace-configurator`), then the workspace's files by path, then
 //! each plugin's by plugin id and path; a file whose name is already taken is listed with a
 //! problem, not loaded, so the first keeps it. A plugin's agents are `<plugin>.<name>` and a workspace's names have no `.`,
 //! so the two never clash; within one plugin, two files of one name clash the same way.
@@ -13,7 +13,7 @@
 use super::{
     Agent, AgentEntry, AgentOrigin, AgentProblem, AgentText, ParsedAgent, parse, parse_override,
 };
-use crate::agents::{AGENT_WRITER, SETTINGS_AGENT};
+use crate::agents::{AGENT_WRITER, SETTINGS_AGENT, WORKSPACE_CONFIGURATOR};
 use crate::choice::ASSISTANT;
 use crate::prompt_sources::PromptSourceKind;
 use crate::prompt_texts::SourceText;
@@ -81,6 +81,22 @@ pub fn settings_agent() -> Agent {
     own_agent(SETTINGS_AGENT, settings(), SETTINGS_FILE, SETTINGS_SOURCE)
 }
 
+/// Papote's own workspace configurator ([`WORKSPACE_CONFIGURATOR`]), fourth in every
+/// workspace's list, as its shipped file ([`crate::agents::WORKSPACE_CONFIGURATOR_FILE`]) says:
+/// its description, tier, effort and body. It lists no `tools`, so it has every tool. What runs
+/// where no workspace overrides it.
+pub fn workspace_configurator_agent() -> Agent {
+    use crate::agents::{
+        WORKSPACE_CONFIGURATOR_FILE, WORKSPACE_CONFIGURATOR_SOURCE, workspace_configurator,
+    };
+    own_agent(
+        WORKSPACE_CONFIGURATOR,
+        workspace_configurator(),
+        WORKSPACE_CONFIGURATOR_FILE,
+        WORKSPACE_CONFIGURATOR_SOURCE,
+    )
+}
+
 /// The Teacher, as its shipped file ([`crate::agents::TEACHER_FILE`]) says: its tier and its
 /// built-in instructions. Listed nowhere (only `conversation.learn` starts it), and run with
 /// [`crate::learn::teacher_filter`], never with this entry's tools.
@@ -100,7 +116,7 @@ pub fn assistant_entry() -> AgentEntry {
 }
 
 /// Every agent of a workspace: Papote's own (the Assistant, the agent writer, the Settings
-/// agent), then
+/// agent, the workspace configurator), then
 /// `workspace`'s files, then each plugin's (`plugins`: plugin id → its files), each list in
 /// path order.
 pub fn assemble(
@@ -136,7 +152,12 @@ pub fn assemble_with(
     let mut out = Vec::new();
     // The name taken → the path that took it (`None`: Papote's own).
     let mut taken: BTreeMap<String, Option<String>> = BTreeMap::new();
-    for own in [assistant_agent(), agent_writer_agent(), settings_agent()] {
+    for own in [
+        assistant_agent(),
+        agent_writer_agent(),
+        settings_agent(),
+        workspace_configurator_agent(),
+    ] {
         taken.insert(own.entry.name.clone(), None);
         let file = overrides.remove(&own.entry.name);
         out.push(overridden(own, file));
