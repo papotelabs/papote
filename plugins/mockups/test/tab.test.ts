@@ -70,6 +70,23 @@ describe("the headers", () => {
   });
 });
 
+describe("the live page", () => {
+  it("scrolls as one box holding the breadcrumb and the mockup, so a mockup that fills the tab is never squeezed", async () => {
+    await start({ list: () => listing("auth/Sign in"), get: () => ({ ...mockup("auth/Sign in"), source: SOURCE }) }, ["auth", "Sign in"]);
+    const scroll = shell.one("ui-scroll", { label: "Sign in, scrollable" });
+    const inside = (tag: string): boolean => {
+      const walk = (id: string): boolean => shell.nodes.get(id)?.tag === tag || (shell.nodes.get(id)?.children ?? []).some(walk);
+      return scroll.children.some(walk);
+    };
+    expect(inside("ui-breadcrumb")).toBe(true);
+    expect(inside("ui-panel")).toBe(true);
+    expect(inside("ui-page-header")).toBe(false);
+    shell.event(shell.one("ui-segmented"), "change", { value: "source" });
+    await shell.settle();
+    expect(shell.all("ui-scroll", { label: "Sign in, scrollable" })).toHaveLength(0);
+  });
+});
+
 describe("loads that overlap", () => {
   it("never draw an older listing over a newer one", async () => {
     let release: (value: unknown) => void = () => undefined;

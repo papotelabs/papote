@@ -20,6 +20,7 @@ const EN = {
   mockupsTree: "Mockups",
   crumbsLabel: "Location",
   crumbsMore: "Earlier folders",
+  liveScrolled: "{name}, scrollable",
   refreshLabel: "Read the mockups again",
   newMockup: "New mockup",
   listingActions: "Mockups actions",
