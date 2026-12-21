@@ -15,7 +15,7 @@ use tauri::{Manager, Runtime, Webview};
 const REMOVE: &str = "remove notifications";
 
 /// The group of every toast Papote shows (Windows keys a toast by app, group and tag).
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 const GROUP: &str = "papote";
 
 /// The longest tag Windows takes, in UTF-16 units.

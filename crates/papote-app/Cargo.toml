@@ -65,16 +65,16 @@ tauri-winrt-notification = "0.7.3"
 
 [dev-dependencies]
 tempfile.workspace = true
-
-# Listing the notification centre's toasts in `notify_remove`'s Windows test.
-[target.'cfg(windows)'.dev-dependencies]
-windows = { workspace = true, features = ["Foundation_Collections"] }
 # The errors the global-shortcut plugin flattens to text, made for real in a test (already in the
 # lock through the plugin).
 global-hotkey = "0.8.0"
 tokio = { workspace = true, features = ["test-util", "rt", "rt-multi-thread", "macros"] }
 # `test`: `tauri::test::mock_app`, so the updater's commands run in tests without a window or network.
 tauri = { workspace = true, features = ["test"] }
+
+# Listing the notification centre's toasts in `notify_remove`'s Windows test.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Foundation_Collections"] }
 
 [lints]
 workspace = true
