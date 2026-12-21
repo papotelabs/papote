@@ -5,7 +5,7 @@
 import type { Tone } from "./contract.js";
 import type { AutomationMessage } from "./automation.js";
 import type { CopyTextMessage, OpenExternalMessage } from "./hostActs.js";
-import type { NotifyMessage, ProposeMessage, TurnEndedMessage, WatchTurnsMessage } from "./viewAsks.js";
+import type { NotifyMessage, ProposeMessage, StartMessage, TurnEndedMessage, WatchTurnsMessage } from "./viewAsks.js";
 import type { StateGetMessage, StateSetMessage } from "./viewState.js";
 
 /** The view contract this version speaks, sent in `init`. */
@@ -220,6 +220,7 @@ export type WorkerMessage =
   | CopyTextMessage
   | ProposeMessage
   | NotifyMessage
+  | StartMessage
   | WatchTurnsMessage
   | StateGetMessage
   | StateSetMessage

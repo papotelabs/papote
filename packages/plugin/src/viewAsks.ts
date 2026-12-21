@@ -63,8 +63,36 @@ export interface TurnEnd {
   outcome: TurnOutcome;
 }
 
-/** Why `proposeConversation` or `notify` was refused (`CallError.code`), beside the core's own numeric codes (-32602, -32001). */
+/** The most conversations one `startConversations` asks for. */
+export const START_MAX = 10;
+
+/** One conversation `startConversations` asks for. */
+export interface StartConversation {
+  /** The agent's name, as the workspace lists it (`assistant`, `<plugin>.<agent>`). */
+  agent: string;
+  /** The first message, sent when the person starts: at most {@link PROPOSE_TASK_MAX} characters. */
+  task: string;
+  /** The conversation's title, one line; left out: made from the task. */
+  title?: string;
+}
+
+/** A conversation that was started. */
+export interface StartedConversation {
+  /** Its id (`c_…`). */
+  id: string;
+  /** Its title. */
+  title: string;
+}
+
+/** What `startConversations` answers once the person pressed Start: the conversations started, in the list's order. */
+export interface StartResult {
+  started: StartedConversation[];
+}
+
+/** Why `proposeConversation`, `notify` or `startConversations` was refused (`CallError.code`), beside the core's own numeric codes (-32602, -32001). */
 export type ViewAskErrorCode =
+  /** `startConversations`: the person pressed Cancel (or closed the card): nothing was started. */
+  | "declined"
   /** A field of the wrong type or over its limit, checked before anything is sent. */
   | "invalid"
   /** `proposeConversation` not within the person's press, or a second one for one press. */
@@ -82,6 +110,13 @@ export interface ProposeMessage extends ProposeOptions {
 export interface NotifyMessage extends NotifyOptions {
   t: "notify";
   id: number;
+}
+
+/** The view asks the shell to show its go-ahead card for these conversations; answered by a `result` of `id` whose value is a {@link StartResult}. */
+export interface StartMessage {
+  t: "start";
+  id: number;
+  conversations: StartConversation[];
 }
 
 /** The view starts (`on: true`) or stops hearing the ends of turns; no answer. */
@@ -113,6 +148,22 @@ export function proposeProblem(options: unknown): string | null {
   if (title !== undefined && (typeof title !== "string" || !oneLine(title, ASK_TITLE_MAX))) return `proposeConversation: \`title\` must be one line of 1 to ${ASK_TITLE_MAX} characters.`;
   if (workingFolder !== undefined && (typeof workingFolder !== "string" || workingFolder === "")) return "proposeConversation: `workingFolder` must be an absolute folder.";
   return null;
+}
+
+/** Why `conversations` cannot be started as given (1 to {@link START_MAX} entries, each checked as a proposal without a folder); null when they can. The core checks again. */
+export function startProblem(conversations: unknown): string | null {
+  if (!Array.isArray(conversations) || conversations.length < 1 || conversations.length > START_MAX) return `startConversations: pass a list of 1 to ${START_MAX} { agent, task, title? }.`;
+  for (const [i, entry] of (conversations as unknown[]).entries()) {
+    if (typeof entry === "object" && entry !== null && "workingFolder" in entry) return `startConversations: entry ${i} has a \`workingFolder\`: each conversation works in a folder of its own.`;
+    const problem = proposeProblem(entry);
+    if (problem !== null) return `entry ${i}: ${problem.replace("proposeConversation", "startConversations")}`;
+  }
+  return null;
+}
+
+/** Whether `error` is the person's Cancel of a `startConversations` card (`CallError.code === "declined"`). */
+export function isDeclined(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "declined";
 }
 
 /** Why `options` cannot be raised as given; null when it can. The shell checks the button's route against the workspace. */

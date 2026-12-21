@@ -18,6 +18,13 @@ pub const ULID_LEN: usize = 26;
 pub trait IdGen: Send + Sync {
     /// A new ULID, greater than every ULID this source returned before.
     fn ulid(&self) -> String;
+
+    /// 128 unpredictable bits, for a secret such as a one-time token (a ULID's random part is
+    /// only 80 bits and, within a millisecond, increments). `None` when the source has no
+    /// randomness to give: the default, so a source that is not meant for secrets fails closed.
+    fn secret_bytes(&self) -> Option<[u8; 16]> {
+        None
+    }
 }
 
 /// The id given is not `<prefix>_<ulid>`.

@@ -1092,6 +1092,34 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/plugin/conversation_tags.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/plugin_start.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/plugin_start.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/plugin_start_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/conversationStart.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/StartConversationsDialog.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/viewAsks.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/view/asks.ts"
         }
       ],
       "page": "wiki/security/calls/plugin-calls-an-agent.md"

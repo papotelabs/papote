@@ -31,6 +31,12 @@ impl IdGen for UlidIds {
             .unwrap_or_else(|_| ulid::Ulid::new())
             .to_string()
     }
+
+    fn secret_bytes(&self) -> Option<[u8; 16]> {
+        let mut bytes = [0_u8; 16];
+        getrandom::fill(&mut bytes).ok()?;
+        Some(bytes)
+    }
 }
 
 #[cfg(test)]
@@ -46,5 +52,16 @@ mod tests {
         assert!(MessageId::parse(a.as_str()).is_ok());
         assert!(a < b);
         assert!(SystemClock.now().0 > 1_700_000_000_000);
+    }
+
+    #[test]
+    fn go_ahead_tokens_are_128_random_bits() {
+        let ids = UlidIds::default();
+        let token = papote_core::plugin::plugin_start::new_token(&ids).unwrap();
+        let again = papote_core::plugin::plugin_start::new_token(&ids).unwrap();
+        let hex = token.strip_prefix("st_").unwrap();
+        assert_eq!(hex.len(), 32);
+        assert!(hex.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_ne!(token, again);
     }
 }

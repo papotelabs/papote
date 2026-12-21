@@ -1,0 +1,115 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "qa",
+  "name": "QA",
+  "description": "What a QA agent finds when it runs the project and compares it with its spec: findings to read, ignore or send to be fixed, kept in .papote/qa/.",
+  "category": "Development",
+  "icon": "bug",
+  "version": "0.1.0",
+  "api": 1,
+  "experimental": true,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": ["qa", "testing", "bugs", "findings", "spec"],
+  "about": "A **QA** tab for what a QA agent finds. The agent runs the project, compares it with its spec and reports each problem as a finding: what should happen, what happens, the steps, and screenshots, videos or logs as evidence. You read the findings, ignore the ones you do not care about (the agent will not report them again), and send the others to be fixed.\n\nEverything is saved in the workspace, under `.papote/qa/`: `findings.json`, `ignored.json` and one folder per run in `runs/`. Only the newest runs are kept, as many as the **Runs kept** setting says. Agents get six tools: `begin_run`, `add_finding`, `end_run`, `last_run`, `list_findings` and `mark_fixed`.\n\n**Run QA** runs the plugin's agent, **qa.tester**, on its own as an automation: you approve it once on this computer (and again when the settings it is told change), then each press runs it, with **Stop** while it runs. An unattended run gets no cards: what your approval level would ask is refused, and the agent reports it as a finding. **Fix** and **Fix all** start one conversation per finding, after a go-ahead card.\n\nIts backend runs in Papote's sandbox and reaches only `.papote/qa/`.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/qa.wasm"
+  },
+  "permissions": [
+    { "item": "files.write:${workspace}/.papote/qa", "why": "Saves the findings, the ignored ones and the runs in .papote/qa/" },
+    { "item": "capability:clipboard.write", "why": "Copy steps puts a finding's steps to reproduce on the clipboard" },
+    { "item": "capability:automation", "why": "Run QA runs the QA agent on its own, as an automation you approve on this computer" }
+  ],
+  "tools": {
+    "begin_run": {},
+    "add_finding": {},
+    "end_run": {},
+    "last_run": {},
+    "list_findings": {},
+    "mark_fixed": {}
+  },
+  "agents": ["agents/*.md"],
+  "settings": {
+    "target": {
+      "type": "string",
+      "pattern": "^.{0,60}$",
+      "default": "",
+      "title": "What to test",
+      "description": "The Runner script that serves the app, by its name, or `plugin` for the workspace's own plugin. Empty: the QA agent picks the Runner script that serves the app."
+    },
+    "instances": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4,
+      "default": 1,
+      "title": "Copies of the app",
+      "description": "How many copies of the app the QA agent runs at once."
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "oneOf": [
+          { "const": "bugs", "title": "Bugs" },
+          { "const": "spec", "title": "Differences from the spec" },
+          { "const": "ui", "title": "How screens look and feel" },
+          { "const": "accessibility", "title": "Accessibility" },
+          { "const": "smallWidths", "title": "Small window widths" }
+        ]
+      },
+      "default": ["bugs", "spec", "ui", "accessibility", "smallWidths"],
+      "title": "What to check",
+      "description": "An unticked check is left out of a run."
+    },
+    "video": {
+      "type": "string",
+      "oneOf": [
+        { "const": "off", "title": "Never" },
+        { "const": "failures", "title": "Only when something fails" },
+        { "const": "always", "title": "Always" }
+      ],
+      "default": "failures",
+      "title": "Record videos",
+      "description": "Videos take room in .papote/qa/."
+    },
+    "costCapUsd": {
+      "type": "number",
+      "minimum": 0,
+      "default": 2,
+      "unit": "USD",
+      "title": "Most a run may cost",
+      "description": "The agent stops when a run has cost this much."
+    },
+    "timeCapMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 20,
+      "unit": "minutes",
+      "title": "Longest a run may take",
+      "description": "The agent stops when a run has lasted this long."
+    },
+    "keepRuns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 20,
+      "title": "Runs kept",
+      "description": "Older runs are deleted, with their screenshots, videos and findings."
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "qa",
+        "title": "QA",
+        "icon": "bug",
+        "view": "dist/views/tab.js",
+        "after": "runner"
+      }
+    ]
+  }
+}

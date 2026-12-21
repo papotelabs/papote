@@ -19,6 +19,7 @@ import { LearnDialog } from "./dock/LearnDialog";
 import { EndDialog, EndKey } from "./dock/EndDialog";
 import { NoProviderDialog } from "./frame/NoProviderDialog";
 import { UnlockPrompt } from "./secrets/UnlockPrompt";
+import { StartConversationsDialog } from "./cards/StartConversationsDialog";
 import { ShellMenuHost } from "./plugins/ShellMenu";
 import { InjectPlace } from "./plugins/InjectPlace";
 import { PluginStyles } from "./plugins/PluginStyles";
@@ -115,6 +116,7 @@ export function App() {
       <EndKey />
       <NoProviderDialog />
       <UnlockPrompt />
+      <StartConversationsDialog />
       <ShellMenuHost />
       <ContextMenuHost />
       <KeymapHost workspace={slug()} />

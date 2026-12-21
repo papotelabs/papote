@@ -62,6 +62,7 @@ pub mod permissions;
 pub mod permissions_view;
 pub mod plugin_asks;
 pub mod plugin_notice;
+pub mod plugin_start;
 pub mod plugin_text;
 pub mod power_frames;
 pub mod power_page;

@@ -28,7 +28,7 @@ export {
 
 /** A worker's message once sorted: a batch's records are still unread (`parseRecord` reads each). */
 export type ReceivedMessage =
-  | Exclude<WorkerMessage, { t: "mutations" | "suggest" | "copy-text" | "propose" | "notify" | "watch-turns" | "state-get" | "state-set" | "automation" }>
+  | Exclude<WorkerMessage, { t: "mutations" | "suggest" | "copy-text" | "propose" | "notify" | "start" | "watch-turns" | "state-get" | "state-set" | "automation" }>
   | { t: "mutations"; records: unknown[] }
   | { t: "copy-text"; id: number; text: string | null }
   | ReadSuggest
@@ -76,6 +76,7 @@ export function parseWorkerMessage(data: unknown): ReceivedMessage | null {
       return isId(data.id) ? { t: "copy-text", id: data.id, text: typeof data.text === "string" ? data.text : null } : null;
     case "propose":
     case "notify":
+    case "start":
     case "watch-turns":
       // A malformed ask with an id is read as refused (answered `invalid`), not dropped unanswered.
       return parseAsk(data);
