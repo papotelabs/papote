@@ -376,12 +376,10 @@ fn scanner_ids_match_the_manifest_settings() {
 }
 
 #[test]
-fn ids_are_16_hex_digits_and_not_a_plain_sha256_of_what_they_hash() {
+fn ids_are_the_first_16_hex_digits_of_a_sha256() {
     use sha2::{Digest as _, Sha256};
-    let plain: String = Sha256::digest(b"file\0.env").iter().take(8).map(|b| format!("{b:02x}")).collect();
-    let id = fingerprint(&["file", ".env"]);
-    assert!(crate::report::is_fingerprint(&id));
-    assert_ne!(id, plain);
+    let digest: String = Sha256::digest(b"file\0.env").iter().take(8).map(|b| format!("{b:02x}")).collect();
+    assert_eq!(fingerprint(&["file", ".env"]), digest);
 }
 
 #[test]

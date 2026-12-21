@@ -36,7 +36,6 @@ pub struct SecurityPlugin {
 
 impl SecurityPlugin {
     pub fn new(host: Box<dyn Host>) -> Self {
-        crate::salt::load(&host.data());
         Self { host, settings: json!({}), workspace: None, checks: Checks::default(), jobs: Jobs::default() }
     }
 
