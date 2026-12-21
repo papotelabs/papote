@@ -20,13 +20,29 @@ struct Held {
     _owner: Registration,
 }
 
-/// A segment's process, while it has one: taken to be killed, by its segment or by the purge.
-type Cell = Mutex<Option<Held>>;
+/// A segment's process while it has one, and whether its conversation was purged.
+#[derive(Default)]
+struct Slot {
+    held: Option<Held>,
+    /// Set by the purge: a process given after it is killed at once.
+    ended: bool,
+}
+
+/// A segment's slot: its process is taken to be killed, by its segment or by the purge.
+type Cell = Mutex<Slot>;
+
+/// A registered segment: its conversation, its run (empty when unnamed) and its slot, held
+/// weakly.
+struct Entry {
+    conversation: ConversationId,
+    run: String,
+    cell: Weak<Cell>,
+}
 
 /// Every live segment's process, by a key of its own.
 pub struct Running {
     next: AtomicU64,
-    segments: Mutex<HashMap<u64, (ConversationId, Weak<Cell>)>>,
+    segments: Mutex<HashMap<u64, Entry>>,
     /// Where each process held is registered as its conversation's.
     owners: Arc<ProcessOwners>,
 }
@@ -51,9 +67,20 @@ impl Running {
 
     /// Registers a segment of `conv`, with no process yet ([`Tree::hold`]).
     pub fn add(self: &Arc<Self>, conv: ConversationId) -> Tree {
+        self.add_run(conv, "")
+    }
+
+    /// Registers the segment `run` of `conv`, with no process yet ([`Tree::hold`]). Its files
+    /// (`<run>.<extension>`) are then live ([`Self::owns_file`]).
+    pub fn add_run(self: &Arc<Self>, conv: ConversationId, run: &str) -> Tree {
         let key = self.next.fetch_add(1, Ordering::Relaxed);
-        let child = Arc::new(Mutex::new(None));
-        lock(&self.segments).insert(key, (conv.clone(), Arc::downgrade(&child)));
+        let child = Arc::new(Mutex::new(Slot::default()));
+        let entry = Entry {
+            conversation: conv.clone(),
+            run: run.to_owned(),
+            cell: Arc::downgrade(&child),
+        };
+        lock(&self.segments).insert(key, entry);
         Tree {
             running: self.clone(),
             key,
@@ -67,14 +94,27 @@ impl Running {
     pub fn end_conversation(&self, conv: &ConversationId) -> usize {
         let cells: Vec<Arc<Cell>> = lock(&self.segments)
             .values()
-            .filter(|(c, _)| c == conv)
-            .filter_map(|(_, cell)| cell.upgrade())
+            .filter(|e| e.conversation == *conv)
+            .filter_map(|e| e.cell.upgrade())
             .collect();
         for cell in &cells {
-            // Dropping a `Supervised` kills its tree.
-            drop(lock(cell).take());
+            // Dropping a `Supervised` kills its tree; `ended` kills one still being started.
+            let mut slot = lock(cell);
+            slot.ended = true;
+            drop(slot.held.take());
         }
         cells.len()
+    }
+
+    /// Whether the file `name` (`<run>.<extension>`) belongs to a segment registered now: a
+    /// sweep of the segments' files leaves it alone.
+    pub fn owns_file(&self, name: &str) -> bool {
+        lock(&self.segments).values().any(|e| {
+            !e.run.is_empty()
+                && name
+                    .strip_prefix(e.run.as_str())
+                    .is_some_and(|rest| rest.starts_with('.'))
+        })
     }
 
     /// The segments registered now.
@@ -91,15 +131,20 @@ impl Default for Running {
 }
 
 impl Tree {
-    /// Gives the segment its process, registered as its conversation's.
+    /// Gives the segment its process, registered as its conversation's. When the conversation
+    /// was purged meanwhile, the process is killed at once instead.
     pub fn hold(&self, child: Supervised) {
+        let mut slot = lock(&self.child);
+        if slot.ended {
+            return;
+        }
         let owner = ProcessOwner::Conversation {
             id: self.conversation.clone(),
             workspace: None,
             title: None,
         };
         let registration = self.running.owners.register(child.id(), owner);
-        *lock(&self.child) = Some(Held {
+        slot.held = Some(Held {
             child,
             _owner: registration,
         });
@@ -108,7 +153,7 @@ impl Tree {
     /// Takes the process out, to kill it and wait for it; `None` once it was taken. Its row in
     /// the process owners goes with it.
     pub fn take(&self) -> Option<Supervised> {
-        lock(&self.child).take().map(|held| held.child)
+        lock(&self.child).held.take().map(|held| held.child)
     }
 
     /// Kills the process tree now, if it is still held.
@@ -118,7 +163,7 @@ impl Tree {
 
     /// Whether the process is still held (not killed by the segment or the purge).
     pub fn holds(&self) -> bool {
-        lock(&self.child).is_some()
+        lock(&self.child).held.is_some()
     }
 }
 

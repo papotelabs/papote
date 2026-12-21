@@ -14,23 +14,23 @@
 
 use crate::Shared;
 use crate::command::{INLINE_SYSTEM_MAX, Setup, allowed_env, mcp_config, segment_spec};
+use crate::feed::{Feed, write_stdin};
 use crate::input::user_line;
 use crate::mcp::{Endpoint, Route};
-use crate::memory::Watch;
+use crate::memory::{Watch, new_watch};
 use crate::output::{keep_stderr, read_stdout};
 use crate::parse::Parsed;
 use crate::running::Tree;
 use crate::slots::Slot;
 use async_trait::async_trait;
 use papote_core::outside::{
-    SegmentEvent, SegmentImage, SegmentInbox, SegmentRequest, SegmentStream, ToolRequest,
+    SegmentEvent, SegmentInbox, SegmentRequest, SegmentStream, ToolRequest,
 };
 use papote_core::provider::{ProviderError, ProviderErrorKind};
 use papote_process::spawn;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -105,9 +105,11 @@ pub(crate) async fn start(
         .slots
         .acquire(&request.conversation, request.limits.max_processes)
         .await;
+    let run = request.run.to_string();
+    // Registered before the sweep, so the sweep leaves this segment's files alone.
+    let tree = shared.running.add_run(request.conversation.clone(), &run);
     shared.sweep_once().await;
     let endpoint = shared.endpoint().await?;
-    let run = request.run.to_string();
     let root = shared.config.data_dir.join("claude-code");
     let folder = match &request.working_folder {
         Some(f) => PathBuf::from(f),
@@ -156,7 +158,7 @@ pub(crate) async fn start(
         },
     );
     let mut segment = Segment {
-        tree: shared.running.add(request.conversation.clone()),
+        tree,
         rx,
         endpoint,
         route: route.clone(),
@@ -174,7 +176,7 @@ pub(crate) async fn start(
         echoed: 0,
         start_timeout: request.limits.start_timeout,
         idle_timeout: request.limits.idle_timeout,
-        memory: Watch::new(request.limits.max_memory),
+        memory: new_watch(request.limits.max_memory),
         _slot: slot,
     };
     let mut child = spawn(&spec).map_err(|e| unavailable(e.to_string()))?;
@@ -376,72 +378,6 @@ impl Segment {
         }
         self.end(e)
     }
-}
-
-/// The lines of a segment's stdin: the prompt's, then each message the person queued while it
-/// runs. Its sender is dropped, closing stdin, once `claude`'s result came and every message
-/// written was read.
-pub(crate) struct Feed(Mutex<FeedState>);
-
-struct FeedState {
-    /// To the writer of stdin; `None` once closed.
-    lines: Option<mpsc::UnboundedSender<Vec<u8>>>,
-    /// The person's messages written after the prompt.
-    written: usize,
-}
-
-impl Feed {
-    pub(crate) fn new(lines: mpsc::UnboundedSender<Vec<u8>>) -> Self {
-        Self(Mutex::new(FeedState {
-            lines: Some(lines),
-            written: 0,
-        }))
-    }
-
-    fn state(&self) -> std::sync::MutexGuard<'_, FeedState> {
-        // The state stays whole even if a holder panicked.
-        self.0.lock().unwrap_or_else(|p| p.into_inner())
-    }
-
-    /// Closes stdin when `echoed` covers every message written: whether it closed.
-    fn close_if_read(&self, echoed: usize) -> bool {
-        let mut state = self.state();
-        if state.written > echoed {
-            return false;
-        }
-        state.lines = None;
-        true
-    }
-}
-
-impl SegmentInbox for Feed {
-    fn send(&self, text: String, images: Vec<SegmentImage>) -> Result<(), ProviderError> {
-        let mut state = self.state();
-        let Some(lines) = &state.lines else {
-            return Err(unavailable(
-                "Claude Code's segment is ending and takes no more messages".into(),
-            ));
-        };
-        lines
-            .send(user_line(text, &images))
-            .map_err(|_| unavailable("Claude Code's input is closed".into()))?;
-        state.written += 1;
-        Ok(())
-    }
-}
-
-/// Writes each line of `lines` on `claude`'s stdin, in order, then closes stdin once the
-/// segment drops the sender: `-p` ends after its result only once its input has ended.
-async fn write_stdin<W: AsyncWrite + Unpin>(
-    mut stdin: W,
-    mut lines: mpsc::UnboundedReceiver<Vec<u8>>,
-) {
-    while let Some(line) = lines.recv().await {
-        if stdin.write_all(&line).await.is_err() || stdin.flush().await.is_err() {
-            return;
-        }
-    }
-    let _ = stdin.shutdown().await;
 }
 
 #[async_trait]

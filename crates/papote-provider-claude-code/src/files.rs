@@ -22,9 +22,10 @@ fn segment_file(name: &str) -> bool {
     })
 }
 
-/// Removes every segment file in `dir`; other entries are left alone, and a folder never made
-/// is nothing to sweep. Call before any segment starts.
-pub(crate) async fn sweep(dir: &Path) -> Swept {
+/// Removes every segment file in `dir` that no segment running now owns (`live` says so of a
+/// file's name); other entries are left alone, and a folder never made is nothing to sweep.
+/// Call before any segment writes its files.
+pub(crate) async fn sweep(dir: &Path, live: impl Fn(&str) -> bool) -> Swept {
     let mut swept = Swept::default();
     let mut entries = match tokio::fs::read_dir(dir).await {
         Ok(entries) => entries,
@@ -44,7 +45,7 @@ pub(crate) async fn sweep(dir: &Path) -> Swept {
             }
         };
         let name = entry.file_name();
-        if !name.to_str().is_some_and(segment_file) {
+        if !name.to_str().is_some_and(|n| segment_file(n) && !live(n)) {
             continue;
         }
         match tokio::fs::remove_file(entry.path()).await {
@@ -76,7 +77,7 @@ mod tests {
         ] {
             std::fs::write(dir.join(name), "x").unwrap();
         }
-        let swept = sweep(&dir).await;
+        let swept = sweep(&dir, |_| false).await;
         assert_eq!(swept.removed, 2);
         assert!(swept.failed.is_empty());
         let mut left: Vec<String> = std::fs::read_dir(&dir)
@@ -96,7 +97,23 @@ mod tests {
     #[tokio::test]
     async fn a_folder_never_made_is_nothing_to_sweep() {
         let data = tempfile::tempdir().unwrap();
-        let swept = sweep(&mcp_dir(data.path())).await;
+        let swept = sweep(&mcp_dir(data.path()), |_| false).await;
         assert_eq!((swept.removed, swept.failed.len()), (0, 0));
+    }
+
+    #[tokio::test]
+    async fn the_files_of_a_segment_running_now_are_left_alone() {
+        let data = tempfile::tempdir().unwrap();
+        let dir = mcp_dir(data.path());
+        std::fs::create_dir_all(&dir).unwrap();
+        let live = format!("{RUN}.json");
+        let dead = "r_01ARZ3NDEKTSV4RRFFQ69G5FAW.json";
+        for name in [live.as_str(), dead] {
+            std::fs::write(dir.join(name), "x").unwrap();
+        }
+        let swept = sweep(&dir, |name| name == live).await;
+        assert_eq!(swept.removed, 1);
+        assert!(dir.join(&live).exists());
+        assert!(!dir.join(dead).exists());
     }
 }
