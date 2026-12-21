@@ -19,7 +19,7 @@ use papote_core::link::secrets::hide_secrets;
 use papote_core::oauth::ports::{LoopbackListener, SignInCallback, SignInEnd, SignInRedirect};
 use papote_core::secret_store::SecretText;
 use std::net::Ipv4Addr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -30,10 +30,16 @@ use tokio::task::JoinSet;
 pub const SIGN_IN_WAIT: Duration = Duration::from_secs(5 * 60);
 
 /// How long one connection may take to send its request.
-const REQUEST_WAIT: Duration = Duration::from_secs(10);
+const REQUEST_WAIT: Duration = Duration::from_secs(5);
 
 /// The longest request head read: an authorization code and a state fit many times over.
 const MAX_HEAD: usize = 16 * 1024;
+
+/// Connections read at once.
+const MAX_READING: usize = 16;
+
+/// Connections taken in all for one sign-in.
+const MAX_ACCEPTED: usize = 256;
 
 /// Bytes read from a connection at a time while reading its head.
 const HEAD_CHUNK: usize = 2048;
@@ -72,9 +78,44 @@ impl LoopbackListener for Loopback {
     }
 }
 
+/// The `state` of the sign-in the listener waits for. A request whose `state` is another is
+/// answered `400` and the wait goes on, so a page of the computer cannot end the sign-in with
+/// a callback of its own. Until it is set (the address is built after the listener opens), a
+/// callback must still carry a `state`.
+#[derive(Debug, Clone, Default)]
+pub struct ExpectedState(Arc<Mutex<Option<String>>>);
+
+impl ExpectedState {
+    /// Sets the `state` the browser must bring back.
+    pub fn set(&self, state: impl Into<String>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(state.into());
+    }
+
+    /// Whether `query` carries exactly one `state`, and the expected one once it is set.
+    pub(crate) fn accepts(&self, query: &str) -> bool {
+        let mut states = url::form_urlencoded::parse(query.as_bytes())
+            .filter(|(name, _)| name == "state")
+            .map(|(_, value)| value.into_owned());
+        let (Some(state), None) = (states.next(), states.next()) else {
+            return false;
+        };
+        match &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
+            Some(expected) => *expected == state,
+            None => !state.is_empty(),
+        }
+    }
+}
+
 /// Opens a listener on `127.0.0.1` for one sign-in, closed after `wait` without a callback.
 /// Must be called within a tokio runtime: the listener runs on it.
 pub async fn listen(wait: Duration) -> Result<SignInRedirect, LinkError> {
+    listen_expecting(wait).await.map(|(redirect, _)| redirect)
+}
+
+/// [`listen`], and the handle to give the sign-in's `state` to once it is drawn.
+pub async fn listen_expecting(
+    wait: Duration,
+) -> Result<(SignInRedirect, ExpectedState), LinkError> {
     let unable = |e: std::io::Error| {
         LinkError::Failed(format!(
             "Papote could not listen for the browser's answer: {e}"
@@ -87,13 +128,27 @@ pub async fn listen(wait: Duration) -> Result<SignInRedirect, LinkError> {
     let host = format!("127.0.0.1:{port}");
     let (sender, receiver) = oneshot::channel();
     let cancel = Arc::new(Notify::new());
-    tokio::spawn(serve(listener, host.clone(), wait, cancel.clone(), sender));
-    Ok(SignInRedirect {
+    let expected = ExpectedState::default();
+    let serving = Serving {
+        host: host.clone(),
+        wait,
+        expected: expected.clone(),
+    };
+    tokio::spawn(serve(listener, serving, cancel.clone(), sender));
+    let redirect = SignInRedirect {
         uri: format!("http://{host}/callback"),
         callback: Box::pin(async move { receiver.await.unwrap_or(Err(SignInEnd::Cancelled)) }),
         // A stored permit: a cancel before the listener waits still counts.
         cancel: Arc::new(move || cancel.notify_one()),
-    })
+    };
+    Ok((redirect, expected))
+}
+
+/// What a listener checks of a request, and how long it waits.
+struct Serving {
+    host: String,
+    wait: Duration,
+    expected: ExpectedState,
 }
 
 type Outcome = Result<SignInCallback, SignInEnd>;
@@ -102,13 +157,13 @@ type Outcome = Result<SignInCallback, SignInEnd>;
 /// closes the listener, hands the callback over and tells the browser how it ended.
 async fn serve(
     listener: TcpListener,
-    host: String,
-    wait: Duration,
+    serving: Serving,
     cancel: Arc<Notify>,
     mut sender: oneshot::Sender<Outcome>,
 ) {
+    let wait = serving.wait;
     let got = tokio::select! {
-        got = first_callback(&listener, &host) => Ok(got),
+        got = first_callback(&listener, &serving) => Ok(got),
         () = cancel.notified() => Err(SignInEnd::Cancelled),
         () = tokio::time::sleep(wait) => Err(SignInEnd::TimedOut),
         () = sender.closed() => return,
@@ -140,15 +195,27 @@ async fn serve(
     answer(stream, "200 OK", &page(outcome, &query)).await;
 }
 
-/// The first connection that sends `GET /callback` with the right `Host`, and its query.
-/// Every other is answered and closed; each is read apart from the others.
-async fn first_callback(listener: &TcpListener, host: &str) -> (TcpStream, String) {
+/// The first connection that sends `GET /callback` with the right `Host` and the expected
+/// `state`, and its query. Every other is answered and closed; each is read apart from the
+/// others. At most [`MAX_READING`] are read at once and [`MAX_ACCEPTED`] in all: past those,
+/// a connection is closed unread, so a flood cannot hold the listener's memory or time.
+async fn first_callback(listener: &TcpListener, serving: &Serving) -> (TcpStream, String) {
     let mut reading = JoinSet::new();
+    let mut accepted_count = 0usize;
     loop {
         tokio::select! {
             accepted = listener.accept() => match accepted {
                 Ok((stream, _)) => {
-                    reading.spawn(read_one(stream, host.to_owned()));
+                    if reading.len() >= MAX_READING || accepted_count >= MAX_ACCEPTED {
+                        drop(stream);
+                        continue;
+                    }
+                    accepted_count += 1;
+                    reading.spawn(read_one(
+                        stream,
+                        serving.host.clone(),
+                        serving.expected.clone(),
+                    ));
                 }
                 // A connection that failed on the way in: wait for the next.
                 Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
@@ -160,7 +227,11 @@ async fn first_callback(listener: &TcpListener, host: &str) -> (TcpStream, Strin
 
 /// Reads one request: the connection and the query when it is the callback; else answers it
 /// and gives `None`.
-async fn read_one(mut stream: TcpStream, host: String) -> Option<(TcpStream, String)> {
+async fn read_one(
+    mut stream: TcpStream,
+    host: String,
+    expected: ExpectedState,
+) -> Option<(TcpStream, String)> {
     let head = tokio::time::timeout(REQUEST_WAIT, read_head(&mut stream)).await;
     let Ok(Some(head)) = head else {
         answer(
@@ -172,7 +243,11 @@ async fn read_one(mut stream: TcpStream, host: String) -> Option<(TcpStream, Str
         return None;
     };
     match callback_query(&head, &host) {
-        Ok(query) => Some((stream, query)),
+        Ok(query) if expected.accepts(&query) => Some((stream, query)),
+        Ok(_) => {
+            answer(stream, "400 Bad Request", "This is not Papote's sign-in.").await;
+            None
+        }
         Err((status, text)) => {
             answer(stream, status, text).await;
             None
@@ -271,7 +346,8 @@ mod tests {
             .expect("bound");
         let address = listener.local_addr().expect("its address");
         let stream = TcpStream::connect(address).await.expect("connected");
-        let size = std::mem::size_of_val(&read_one(stream, HOST.to_owned()));
+        let size =
+            std::mem::size_of_val(&read_one(stream, HOST.to_owned(), ExpectedState::default()));
         assert!(size < HEAD_CHUNK, "a connection's future is {size} bytes");
     }
 
