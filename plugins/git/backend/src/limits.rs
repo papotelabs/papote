@@ -108,6 +108,12 @@ pub struct Limits {
     pub worktree_merge: MergeHow,
     /// The most worktrees the branch chip lists (`worktreesListed`).
     pub worktrees_listed: usize,
+    /// The patterns of `reviewFold`, as typed (`fold_glob.rs`).
+    pub review_fold: Vec<String>,
+    /// `reviewFoldRenames`: a rename with no edit is folded in a review.
+    pub review_fold_renames: bool,
+    /// `reviewFoldLarge`: a file above the diff size limit is folded in a review.
+    pub review_fold_large: bool,
 }
 
 impl Default for Limits {
@@ -126,6 +132,9 @@ impl Default for Limits {
             user_email: None,
             worktree_merge: MergeHow::Squash,
             worktrees_listed: 50,
+            review_fold: crate::fold_glob::DEFAULT_PATTERNS.map(str::to_owned).to_vec(),
+            review_fold_renames: true,
+            review_fold_large: true,
         }
     }
 }
@@ -168,6 +177,16 @@ impl Limits {
         }
         if let Some(n) = count("timeoutReadS", 1) {
             self.timeout_read_ms = u32::try_from(n.min(110) * 1000).unwrap_or(110_000);
+        }
+        // A list, even an empty one, replaces the held patterns; what is not text in it is dropped.
+        if let Some(list) = settings["reviewFold"].as_array() {
+            self.review_fold = list.iter().filter_map(Value::as_str).take(crate::fold_glob::MAX_PATTERNS).map(str::to_owned).collect();
+        }
+        if let Some(on) = settings["reviewFoldRenames"].as_bool() {
+            self.review_fold_renames = on;
+        }
+        if let Some(on) = settings["reviewFoldLarge"].as_bool() {
+            self.review_fold_large = on;
         }
         // An empty text clears the identity: the repository's own then applies.
         let identity = |key: &str| settings[key].as_str().map(|text| text.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_owned());

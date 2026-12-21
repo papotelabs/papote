@@ -9,13 +9,14 @@
 // file (a Folder source), or nothing.
 
 import { el, navigate, refill, send, viewState, type DiffLayout, type DiffSide, type ElementNode, type Outcome, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
-import type { Review, ReviewFile, ReviewOk, ReviewRefused, ReviewRow, ReviewSide } from "../shared/review.ts";
+import type { Review, ReviewFile, ReviewFolded, ReviewOk, ReviewRefused, ReviewRow, ReviewSide } from "../shared/review.ts";
 import { Backend, inFolder } from "./data.ts";
 import { failureOf, notLoaded, tell } from "./failures.ts";
 import { FileDiff } from "./fileDiff.ts";
 import { withFolder } from "./folder.ts";
 import { editorHref, type Place } from "./model.ts";
 import { pageHead, type HeadBar, type Page } from "./parts.ts";
+import { foldedNote } from "./reviewFolded.ts";
 import { endState, fileHeader, summaryBar } from "./reviewHeader.ts";
 import { recount, reviewHref, sameTarget, sourceFolder, type ReviewTarget } from "./reviewModel.ts";
 import { pairLine } from "./reviewPair.ts";
@@ -44,6 +45,8 @@ export class ReviewSection {
   private reads = 0;
   /** The files whose mark by the key is on its way to the backend. */
   private readonly marking = new Set<string>();
+  /** The folded file whose diff the person asked for; it stays loaded while the screen stays on that file. */
+  private loaded: string | null = null;
   private options: ReviewOptions = DEFAULT_OPTIONS;
   private optionsRead = false;
   private filter: ListFilter = { text: "", chip: "all" };
@@ -90,6 +93,7 @@ export class ReviewSection {
     this.review = null;
     this.file = null;
     this.current = null;
+    this.loaded = null;
     this.seeded = false;
     this.collapsed.clear();
   }
@@ -156,7 +160,7 @@ export class ReviewSection {
   private async readFile(seq: number): Promise<boolean> {
     const target = this.target();
     const path = this.current;
-    if (target === null || path === null) return false;
+    if (target === null || path === null || this.foldedOf(path) !== undefined) return false;
     const loads = this.loads;
     const from = this.files().find((f) => f.path === path)?.from;
     const read = await this.host.backend().reviewFile(target.source, target.folder, path, from, this.diff.whitespace);
@@ -181,9 +185,15 @@ export class ReviewSection {
     return true;
   }
 
+  /** Why `path` is shown folded (its diff not read yet), undefined when its diff is to be read. */
+  private foldedOf(path: string): ReviewFolded | undefined {
+    return this.loaded === path ? undefined : this.files().find((f) => f.path === path)?.folded;
+  }
+
   /** Shows `path` (null: none): the tree's selection and the file's pane change, nothing else is drawn. */
   private async show(path: string | null): Promise<void> {
     const seq = ++this.reads;
+    if (path !== this.current) this.loaded = null;
     this.current = path;
     this.file = null;
     this.reveal(path);
@@ -448,6 +458,8 @@ export class ReviewSection {
   }
 
   private body(w: Words, path: string): ElementNode[] {
+    const folded = this.foldedOf(path);
+    if (folded !== undefined) return foldedNote(w, folded, () => { this.loaded = path; void this.show(path); });
     if (this.file === null) return [el("ui-spinner", { label: w.t("loading") })];
     // The failure was told in a toast (readFile): here, what is missing.
     if (!this.file.ok || failureOf(w, this.file) !== null) return [notLoaded(w, "missing.diff", () => void this.show(path))];

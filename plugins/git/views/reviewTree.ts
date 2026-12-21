@@ -8,6 +8,7 @@
 
 import { Region, el, insert, refill, remove, send, setProp, fileIconOf, virtualRows, type ElementNode, type MutationRecord, type SelectPayload, type Tone, type VirtualRows } from "@papote/plugin/view";
 import type { ReviewRow } from "../shared/review.ts";
+import { foldedBadge } from "./reviewFolded.ts";
 import { REVIEW_KEYS, keyAction, type KeyAction } from "./reviewKeys.ts";
 import { CHIPS, LIST_MODES, SORTS, VIEWED_PLACES, filterFiles, isEdited, isViewed, listRows, moveRow, type ListFilter, type ListRow, type ReviewOptions } from "./reviewTreeModel.ts";
 import type { Words } from "./strings.ts";
@@ -227,6 +228,7 @@ export class ReviewList {
     const children: ElementNode[] = [];
     if (f.from !== undefined) children.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("rv.renamedFrom", { from: f.from })]));
     children.push(el("ui-badge", { tone: reviewTone(f.letter) }, [f.letter]));
+    if (f.folded !== undefined) children.push(foldedBadge(w));
     if (isEdited(f)) children.push(el("ui-badge", { tone: "warning" }, [w.t("rv.edited")]));
     if (viewed) children.push(el("ui-badge", { icon: "check", tone: "neutral" }, []));
     children.push(this.count(f.added, "rv.plus", "success", widths.added), this.count(f.removed, "rv.minus", "danger", widths.removed));

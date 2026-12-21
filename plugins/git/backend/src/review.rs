@@ -42,6 +42,8 @@ use crate::github::{self, Repository};
 use crate::limits::{Limits, Whitespace};
 use crate::network;
 use crate::paths::repo_path;
+pub use crate::review_fold::FOLD_TEST;
+use crate::review_fold::{self, fold_test};
 use crate::review_folder::{folder_file, folder_list};
 pub use crate::review_marks::review_state;
 use crate::review_marks::{identities, now, read_record, write_record};
@@ -58,7 +60,7 @@ pub const FILE: &str = "review.file";
 /// `review.mark`: marks a file Reviewed, or unmarks it.
 pub const MARK: &str = "review.mark";
 /// The handlers of this module.
-pub const NAMES: [&str; 4] = [PULLS, OPEN, FILE, MARK];
+pub const NAMES: [&str; 5] = [PULLS, OPEN, FILE, MARK, FOLD_TEST];
 /// The marks' file, inside the repository's `.git` folder.
 pub const RECORD: &str = ".git/papote-review.json";
 /// Where a pull request's fetched refs live.
@@ -253,7 +255,8 @@ pub fn pulls(git: &mut Git, params: &Value) -> Result<Value, String> {
 // ---- the file list ----
 
 /// `review.open { source }`: `{ state: "ok", key, source, base, head, mergeBase, files: [{ path,
-/// letter, added, removed, binary?, from?, untracked?, review, id, reviewedAt? }], total, listed,
+/// letter, added, removed, binary?, from?, untracked?, folded?: { reason: "pattern" | "rename" |
+/// "large", pattern? }, review, id, reviewedAt? }], total, listed,
 /// truncated, added, removed, counts: { unreviewed, reviewed, modified }, pull? }`. `review` is the
 /// file's state, `id` its current identity. Other states (`missing-ref`, `bad-ref`,
 /// `no-merge-base`, `refused`) say why in `message`.
@@ -306,6 +309,7 @@ pub fn open(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, Str
             file["reviewedAt"] = entry.map_or(Value::Null, |e| e["at"].clone());
         }
     }
+    review_fold::mark(git, limits, &t, &mut files)?;
     out["files"] = json!(files);
     out["key"] = json!(key);
     out["counts"] = json!({ "unreviewed": counts[0], "reviewed": counts[1], "modified": counts[2] });
@@ -394,6 +398,9 @@ pub fn mark(git: &mut Git, params: &Value) -> Result<Value, String> {
 
 /// Runs one of [`NAMES`] in the folder `git` runs in. `repo` is that folder's repository.
 pub fn call(git: &mut Git, repo: &Repo, limits: &Limits, method: &str, params: &Value) -> Result<Value, String> {
+    if method == FOLD_TEST {
+        return fold_test(limits, params);
+    }
     if repo.unborn && method != PULLS {
         return Ok(say("no-commits", "there is no commit yet: nothing to review"));
     }

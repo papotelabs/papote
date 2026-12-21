@@ -107,6 +107,26 @@
       "title": "Diff whitespace",
       "description": "How diffs and blame treat whitespace, unless a call says otherwise. Staging always takes the real change."
     },
+    "reviewFold": {
+      "type": "array",
+      "items": { "type": "string" },
+      "format": "glob",
+      "default": ["**/pnpm-lock.yaml", "**/package-lock.json", "**/Cargo.lock", "**/*.min.js", "**/*.gen.ts", "**/dist/**"],
+      "title": "Folded files in a review",
+      "description": "Files a review marks as folded, so the Review tab can keep their diff out of the way. One pattern per entry, matched against the path from the repository's top, with / between folders: * stays inside one name, ** spans folders (**/Cargo.lock is that file in any folder, dist/** everything in a dist folder). An entry starting with ! keeps a file unfolded even when an earlier entry folds it; the last entry that matches decides. Blank entries and entries starting with # are ignored."
+    },
+    "reviewFoldRenames": {
+      "type": "boolean",
+      "default": true,
+      "title": "Fold renames without edits",
+      "description": "A review marks as folded a file that was only renamed or moved, with no edit to its content."
+    },
+    "reviewFoldLarge": {
+      "type": "boolean",
+      "default": true,
+      "title": "Fold large files",
+      "description": "A review marks as folded a file whose diff is above Largest diff shown."
+    },
     "maxDiffKB": {
       "type": "integer",
       "minimum": 1,

@@ -68,6 +68,22 @@ export function asPulls(v: unknown): Pulls | null {
   return { state: "ok", pulls, more: v.more === true };
 }
 
+/** Why a row is shown folded: a `reviewFold` pattern, a rename with no edit, or a diff above the size limit. */
+export interface ReviewFolded {
+  reason: "pattern" | "rename" | "large";
+  /** The pattern that folded it, for `pattern`. */
+  pattern?: string;
+}
+
+const FOLD_REASONS: readonly string[] = ["pattern", "rename", "large"];
+
+function asFolded(v: unknown): ReviewFolded | null {
+  if (!isRec(v) || !isStr(v.reason) || !FOLD_REASONS.includes(v.reason)) return null;
+  const folded: ReviewFolded = { reason: v.reason as ReviewFolded["reason"] };
+  if (isStr(v.pattern)) folded.pattern = v.pattern;
+  return folded;
+}
+
 /** A file of a review: a changed file with its review state and its content identity. */
 export interface ReviewRow {
   path: string;
@@ -77,6 +93,8 @@ export interface ReviewRow {
   removed?: number;
   binary?: boolean;
   untracked?: boolean;
+  /** Shown collapsed, its diff loaded on demand; absent when not folded. */
+  folded?: ReviewFolded;
   review: ReviewMark;
   id: string;
   reviewedAt?: string | number;
@@ -110,6 +128,8 @@ function asRow(v: unknown): ReviewRow | null {
   if (isNum(v.removed)) row.removed = v.removed;
   if (v.binary === true) row.binary = true;
   if (v.untracked === true) row.untracked = true;
+  const folded = asFolded(v.folded);
+  if (folded !== null) row.folded = folded;
   if (isStr(v.reviewedAt) || isNum(v.reviewedAt)) row.reviewedAt = v.reviewedAt;
   return row;
 }
