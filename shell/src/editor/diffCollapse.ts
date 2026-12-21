@@ -1,0 +1,162 @@
+// The folds of unchanged lines in `ui-diff` (wiki: Diff widget), both layouts. `@codemirror/merge`'s
+// own `collapseUnchanged` opens a whole run at once; here each fold bar reveals 20 lines toward the
+// next change (`↑`: the last 20 lines of the fold), 20 toward the previous one (`↓`: the first 20)
+// or all of it, as GitHub does. A fold of 20 lines or fewer has one button; the fold at the top of
+// the file has no `↓`, the one at the bottom no `↑`. The folds of a view are a field of block
+// replace decorations, built from the chunks (margin 3, from 8 lines up). In `split` the two
+// editors fold the same runs: a reveal on one side is sent to the other at the place the chunks
+// map it to.
+
+import { getChunks } from "@codemirror/merge";
+import { Facet, StateEffect, StateField, type EditorState, type Range } from "@codemirror/state";
+import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { t } from "./strings";
+
+/** Unchanged lines kept in view around each change. */
+export const FOLD_MARGIN = 3;
+/** The shortest run that folds. */
+export const FOLD_MIN = 8;
+/** What one `↑` or `↓` reveals; a fold of this many lines or fewer opens at once. */
+export const REVEAL = 20;
+
+export type FoldReveal = "up" | "down" | "all";
+
+/** Reveals part of the fold that starts at `from` (a position in this editor's document). */
+const reveal = StateEffect.define<{ from: number; how: FoldReveal }>({ map: (v, change) => ({ from: change.mapPos(v.from), how: v.how }) });
+
+/** The other editor of a `split`, which gets the same reveals (null in `inline`). */
+const peerOf = Facet.define<() => EditorView | null, () => EditorView | null>({ combine: (all) => all[0] ?? (() => null) });
+
+/** The position in the other side's document of `pos` in this one (`@codemirror/merge`'s own mapping). */
+function mapPos(pos: number, chunks: NonNullable<ReturnType<typeof getChunks>>["chunks"], isA: boolean): number {
+  let ours = 0;
+  let other = 0;
+  for (const next of chunks) {
+    if ((isA ? next.fromA : next.fromB) >= pos) break;
+    [ours, other] = isA ? [next.toA, next.toB] : [next.toB, next.toA];
+  }
+  return other + (pos - ours);
+}
+
+/** The buttons of a fold of `lines` lines, by what they reveal. */
+export function foldButtons(lines: number, top: boolean, bottom: boolean): { how: FoldReveal; text: string; label: string }[] {
+  if (lines <= REVEAL) return [{ how: "all", text: t("diff.showLines", { count: lines }), label: t("diff.showLinesLabel", { count: lines }) }];
+  const out: { how: FoldReveal; text: string; label: string }[] = [];
+  if (!bottom) out.push({ how: "up", text: t("diff.expandUp", { count: REVEAL }), label: t("diff.expandUpLabel", { count: REVEAL }) });
+  if (!top) out.push({ how: "down", text: t("diff.expandDown", { count: REVEAL }), label: t("diff.expandDownLabel", { count: REVEAL }) });
+  out.push({ how: "all", text: t("diff.expandAll", { count: lines }), label: t("diff.expandAllLabel", { count: lines }) });
+  return out;
+}
+
+/** Reveals part of the fold of `view` that starts at `from`, and the same lines on the other side of a `split`. */
+export function revealFold(view: EditorView, from: number, how: FoldReveal): void {
+  view.dispatch({ effects: reveal.of({ from, how }) });
+  const other = view.state.facet(peerOf)();
+  const info = getChunks(view.state);
+  if (other && info) other.dispatch({ effects: reveal.of({ from: mapPos(from, info.chunks, info.side === "a"), how }) });
+}
+
+class FoldWidget extends WidgetType {
+  constructor(readonly lines: number, readonly top: boolean, readonly bottom: boolean) {
+    super();
+  }
+  override eq(other: FoldWidget): boolean {
+    return other.lines === this.lines && other.top === this.top && other.bottom === this.bottom;
+  }
+  toDOM(view: EditorView): HTMLElement {
+    const outer = document.createElement("div");
+    outer.className = "cm-collapsedLines";
+    outer.setAttribute("role", "group");
+    for (const { how, text, label } of foldButtons(this.lines, this.top, this.bottom)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.setAttribute("aria-label", label);
+      button.dataset.reveal = how;
+      button.addEventListener("click", () => {
+        revealFold(view, view.posAtDOM(outer), how);
+        view.focus();
+      });
+      outer.append(button);
+    }
+    return outer;
+  }
+  override ignoreEvent(): boolean {
+    return true;
+  }
+  override get estimatedHeight(): number {
+    return 27;
+  }
+}
+
+const fold = (state: EditorState, first: number, last: number): Range<Decoration> =>
+  Decoration.replace({ widget: new FoldWidget(last - first + 1, first === 1, last === state.doc.lines), block: true }).range(state.doc.line(first).from, state.doc.line(last).to);
+
+/** The folds of the unchanged runs between the chunks of this view's state. */
+function build(state: EditorState): DecorationSet {
+  const info = getChunks(state);
+  if (!info) return Decoration.none;
+  const isA = info.side === "a";
+  const folds: Range<Decoration>[] = [];
+  let prevLine = 1;
+  for (let i = 0; ; i++) {
+    const chunk = info.chunks[i];
+    const from = i ? prevLine + FOLD_MARGIN : 1;
+    const to = chunk ? state.doc.lineAt(isA ? chunk.fromA : chunk.fromB).number - 1 - FOLD_MARGIN : state.doc.lines;
+    if (to - from + 1 >= FOLD_MIN) folds.push(fold(state, from, to));
+    if (!chunk) break;
+    prevLine = state.doc.lineAt(Math.min(state.doc.length, isA ? chunk.toA : chunk.toB)).number;
+  }
+  return Decoration.set(folds);
+}
+
+/** The fold that starts at `key`, after revealing part of it. */
+function revealed(deco: DecorationSet, state: EditorState, key: number, how: FoldReveal): DecorationSet {
+  let to = -1;
+  deco.between(key, key, (a, b) => {
+    if (a === key) to = b;
+  });
+  if (to < 0) return deco;
+  const first = state.doc.lineAt(key).number;
+  const last = state.doc.lineAt(to).number;
+  const add: Range<Decoration>[] = [];
+  if (how === "up" && last - REVEAL >= first) add.push(fold(state, first, last - REVEAL));
+  if (how === "down" && first + REVEAL <= last) add.push(fold(state, first + REVEAL, last));
+  return deco.update({ filter: (a) => a !== key, add });
+}
+
+const foldsField = StateField.define<DecorationSet>({
+  create: build,
+  update(deco, tr) {
+    let next = deco.map(tr.changes);
+    for (const e of tr.effects) if (e.is(reveal)) next = revealed(next, tr.state, e.value.from, e.value.how);
+    const now = getChunks(tr.state);
+    if (next.size > 0 && now?.chunks !== getChunks(tr.startState)?.chunks) {
+      const isA = now?.side === "a";
+      const touching = new Set<number>();
+      for (const chunk of now?.chunks ?? []) next.between(isA ? chunk.fromA : chunk.fromB, isA ? chunk.toA : chunk.toB, (from) => { touching.add(from); });
+      if (touching.size > 0) next = next.update({ filter: (from) => !touching.has(from) });
+    }
+    return next;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+/** The folded runs of a view now, as first and last lines (1-based), in order. */
+export function foldedLines(state: EditorState): { first: number; last: number }[] {
+  const out: { first: number; last: number }[] = [];
+  const deco = state.field(foldsField, false);
+  deco?.between(0, state.doc.length, (from, to) => {
+    out.push({ first: state.doc.lineAt(from).number, last: state.doc.lineAt(to).number });
+  });
+  return out;
+}
+
+/**
+ * Adds the folds to both editors of `split` (`a` given) or to the one of `inline`, once their
+ * chunks are known: each fold bar then reveals on both sides together.
+ */
+export function addCollapse(a: EditorView | null, b: EditorView): void {
+  if (a) a.dispatch({ effects: StateEffect.appendConfig.of([peerOf.of(() => b), foldsField]) });
+  b.dispatch({ effects: StateEffect.appendConfig.of([peerOf.of(() => a), foldsField]) });
+}
