@@ -216,13 +216,8 @@ async fn a_batch_file_program_gets_its_arguments_as_text() {
     let lab = lab();
     let shim = lab.data.join("x.cmd");
     std::fs::write(&shim, "@echo off\r\necho ARGS=%*\r\n").unwrap();
-    lab.broker.set_programs(vec![
-        shell().0,
-        GrantedProgram {
-            name: "x".into(),
-            path: Some(shim),
-        },
-    ]);
+    lab.broker
+        .set_programs(vec![shell().0, GrantedProgram::new("x", Some(shim))]);
     let args = [
         "a&whoami",
         r#"say "quoted""#,

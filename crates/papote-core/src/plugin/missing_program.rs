@@ -15,6 +15,8 @@
 //! core raises one `notice` per workspace, plugin, program and reason for the server's life,
 //! carrying a [`MissingProgram`], so the shell offers **Detect again**
 //! (`plugin.detectPrograms`). Papote installs nothing: the person does, then detects again.
+//! A `detect` (optional) program not found raises none: the runner answers the plugin the same
+//! way but reports no [`PROGRAM_MISSING`] reason, since the plugin may do without it.
 
 use super::activity::{Activity, ActivityInterface, ActivityOutcome};
 use super::names::PluginId;

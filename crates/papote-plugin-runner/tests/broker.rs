@@ -76,16 +76,13 @@ async fn authorization_echo() -> u16 {
 fn shell() -> (GrantedProgram, Vec<&'static str>) {
     if cfg!(windows) {
         let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        let program = GrantedProgram {
-            name: "sh".into(),
-            path: Some(PathBuf::from(format!(r"{root}\System32\cmd.exe"))),
-        };
+        let program = GrantedProgram::new(
+            "sh",
+            Some(PathBuf::from(format!(r"{root}\System32\cmd.exe"))),
+        );
         (program, vec!["/D", "/C", "echo %PATH%"])
     } else {
-        let program = GrantedProgram {
-            name: "sh".into(),
-            path: Some(PathBuf::from("/bin/sh")),
-        };
+        let program = GrantedProgram::new("sh", Some(PathBuf::from("/bin/sh")));
         (program, vec!["-c", "echo $PATH"])
     }
 }

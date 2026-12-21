@@ -175,6 +175,7 @@ mod tests {
             vec![GrantedProgram {
                 name: "git".into(),
                 path: Some(PathBuf::from("/usr/bin/git")),
+                optional: false,
             }]
         );
         assert_eq!(live.secrets, vec!["token".to_owned()]);

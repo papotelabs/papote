@@ -202,10 +202,7 @@ async fn a_grant_update_applies_at_once_and_reports_say_when_a_tool_call_ran() {
     b.set_in_tool_call(false);
     b.set_live(LiveGrant {
         network: vec![],
-        programs: vec![GrantedProgram {
-            name: "git".into(),
-            path: None,
-        }],
+        programs: vec![GrantedProgram::new("git", None)],
         secrets: vec!["token".into(), "other".into()],
     });
     assert_eq!(b.programs()[0].name, "git");
