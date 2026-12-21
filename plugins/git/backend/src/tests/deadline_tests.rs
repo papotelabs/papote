@@ -34,6 +34,9 @@ struct Clock {
     runs: Rc<Cell<u32>>,
     /// The requests sent, each answered with an empty list.
     requests: Rc<RefCell<Vec<HttpRequest>>>,
+    /// The real time the runs took, which the host's clock leaves out: a run takes only its cost,
+    /// so a loaded machine (the whole suite spawning git at once) moves no deadline.
+    real: Rc<Cell<Duration>>,
 }
 
 impl Clock {
@@ -44,6 +47,7 @@ impl Clock {
     /// Back to the real time, no run counted.
     fn reset(&self) {
         self.ahead.set(Duration::ZERO);
+        self.real.set(Duration::ZERO);
         self.runs.set(0);
     }
 }
@@ -56,7 +60,9 @@ struct Timed {
 
 impl Host for Timed {
     fn git(&mut self, run: &Run) -> Result<RunOutput, RunError> {
+        let started = Instant::now();
         let output = self.inner.git(run);
+        self.clock.real.set(self.clock.real.get() + started.elapsed());
         for (argument, cost) in self.clock.costs.borrow().iter() {
             if run.args.iter().any(|a| a == argument) {
                 self.clock.runs.set(self.clock.runs.get() + 1);
@@ -88,7 +94,7 @@ impl Host for Timed {
         Ok(HttpResponse { status: 200, body: b"[]".to_vec() })
     }
     fn now(&self) -> Instant {
-        Instant::now() + self.clock.ahead.get()
+        Instant::now() + self.clock.ahead.get() - self.clock.real.get()
     }
 }
 

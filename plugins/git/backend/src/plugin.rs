@@ -58,11 +58,11 @@ impl GitPlugin {
         let answer = tools::call(&mut git, &repo, &self.limits, name, arguments, conversation);
         // A write that worked, or a push made on the way to a pull request, even one GitHub then
         // refused: the Changes pane (and, after a commit or a push, the branch switcher) read
-        // the repository again, within [`AFTER_WRITE_MS`] so that a slow read never takes the
-        // call past its 120 s after a write that worked.
+        // the repository again, within [`AFTER_WRITE_MS`] and never past the call's [`TOOL_MS`],
+        // so that a slow read never takes the call past its 120 s after a write that worked.
         if (answer.is_ok() && tools::WRITES.contains(&name)) || git.pushed {
             git.set_timeout(timeout);
-            git.set_deadline(Some(deadline_in(AFTER_WRITE_MS)));
+            git.set_deadline(Some(git.sooner(AFTER_WRITE_MS)));
             out.event("changes", handlers::changed(&mut git, &workspace, &self.limits, &mut self.handlers));
             // The rail's badge counts the changes: the shell asks its handler again now.
             out.event("badge.changed", serde_json::json!({}));
