@@ -11,12 +11,25 @@ pub const MAX_SIZE_ROWS: usize = 500;
 
 impl Engine {
     /// The Risk sizes table the person has: the one they edited, else Papote's. A store that
-    /// cannot be read gives Papote's rows.
+    /// cannot be read gives Papote's rows: for what a screen shows only. What gates an act reads
+    /// [`Engine::risk_sizes_checked`].
     pub async fn risk_sizes(&self) -> RiskSizes {
-        match self.levels.risk_sizes().await {
-            Ok(Some(edited)) => edited,
-            _ => RiskSizes::shipped(),
-        }
+        self.risk_sizes_checked()
+            .await
+            .unwrap_or_else(|_| RiskSizes::shipped())
+    }
+
+    /// The Risk sizes table the person has, as [`Engine::risk_sizes`]; a store that cannot be
+    /// read is an error, so a turn does not run on a table the person did not choose.
+    ///
+    /// # Errors
+    /// [`EngineError`] from the store.
+    pub async fn risk_sizes_checked(&self) -> Result<RiskSizes, EngineError> {
+        Ok(self
+            .levels
+            .risk_sizes()
+            .await?
+            .unwrap_or_else(RiskSizes::shipped))
     }
 
     /// The table as Settings shows it: the person's rows, Papote's rows to compare them with,

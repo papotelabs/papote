@@ -49,17 +49,21 @@ impl Engine {
     }
 
     /// The level `mode` names in `workspace` (the template outside any workspace), with that
-    /// scope's Always deny list. A level that is gone, or a store that cannot be read, is the
-    /// default level: the safe answer asks.
+    /// scope's Always deny list. A level that is gone is the default level. A store that cannot
+    /// be read fails closed: the level is Ask every, Papote's own, whatever the person's settings
+    /// were, and the Always deny list is what could be read (none when it cannot be).
     pub(super) async fn level_for(
         &self,
         workspace: Option<&WorkspaceSlug>,
         mode: &ApprovalMode,
     ) -> LevelHere {
         let scope = LevelScope::of(workspace);
-        let stored = self.levels.levels(&scope).await.unwrap_or_default();
+        let level = match self.levels.levels(&scope).await {
+            Ok(stored) => resolve(mode, &stored),
+            Err(_) => ApprovalLevel::preset(Preset::AskEvery),
+        };
         LevelHere {
-            level: resolve(mode, &stored),
+            level,
             always_deny: self.levels.always_deny(&scope).await.unwrap_or_default(),
         }
     }
