@@ -1,0 +1,75 @@
+// What the Review screen draws around the list and the diff: the summary bar (files changed, the
+// progress of the viewing, Unified | Split, Hide whitespace), the header of the file shown (its
+// path, counts, the Viewed toggle, Open in editor, Previous and Next), and the end message once
+// every file is viewed. Pure builders: reviewDiff.ts owns the state and passes what to do.
+
+import { el, type DiffLayout, type ElementNode } from "@papote/plugin/view";
+import type { ReviewRow } from "../shared/review.ts";
+import type { Summary } from "./reviewTreeModel.ts";
+import type { Words } from "./strings.ts";
+
+/** What the summary bar shows and does. */
+export interface SummaryHooks {
+  layout: DiffLayout;
+  hideWhitespace: boolean;
+  setLayout(layout: DiffLayout): void;
+  setHideWhitespace(on: boolean): void;
+}
+
+/** The counts as two texts: `+A` in green and `−D` in red. */
+export function countTexts(w: Words, added: number, removed: number): ElementNode[] {
+  return [el("ui-text", { tone: "success", size: "small" }, [w.t("rv.plus", { count: added })]), el("ui-text", { tone: "danger", size: "small" }, [w.t("rv.minus", { count: removed })])];
+}
+
+/** "N files changed +A −D", the progress bar "V / N viewed", the layout and Hide whitespace. */
+export function summaryBar(w: Words, s: Summary, hooks: SummaryHooks): ElementNode {
+  const facts = el("ui-row", { gap: 2, align: "center" }, [el("ui-text", { emphasis: "high" }, [w.plural("rv.files", s.total)]), ...countTexts(w, s.added, s.removed)]);
+  const text = w.t("rv.viewedOf", { viewed: s.viewed, total: s.total });
+  // The bar has no width of its own in a row: it takes the full width of the stack, under the line.
+  const bar = el("ui-progress", { label: w.t("rv.progressLabel"), value: s.viewed, max: Math.max(1, s.total), tone: s.total > 0 && s.viewed === s.total ? "success" : undefined, valueText: text });
+  const progress = el("ui-text", { size: "small", emphasis: "low" }, [text]);
+  const layout = el("ui-segmented", { label: w.t("layout"), collapse: true, value: hooks.layout, options: [{ value: "inline", label: w.t("unified") }, { value: "split", label: w.t("split") }] }, [], {
+    change: ({ value }) => hooks.setLayout(value === "inline" ? "inline" : "split"),
+  });
+  const whitespace = el("ui-switch", { label: w.t("rv.hideWs"), checked: hooks.hideWhitespace }, [], { change: ({ checked }) => hooks.setHideWhitespace(checked) });
+  const line = el("ui-row", { gap: 4, align: "center", wrap: true, justify: "between" }, [facts, progress, el("ui-row", { gap: 3, align: "center" }, [layout, whitespace])]);
+  return el("ui-stack", { gap: 2 }, [line, bar]);
+}
+
+/** What the header of the file shown does. */
+export interface FileHooks {
+  viewed: boolean;
+  hasPrevious: boolean;
+  hasNext: boolean;
+  /** The file is gone from the new side, so there is nothing to open in the editor. */
+  deleted: boolean;
+  setViewed(on: boolean): void;
+  openEditor(): void;
+  previous(): void;
+  next(): void;
+}
+
+/** The path, its +/− counts, the Viewed toggle, Open in editor, Previous and Next. */
+export function fileHeader(w: Words, file: ReviewRow, hooks: FileHooks): ElementNode {
+  const path = el("ui-text", { emphasis: "high", truncate: true }, [file.path]);
+  const title = el("ui-row", { gap: 2, align: "center" }, [path, ...(file.binary === true ? [] : countTexts(w, file.added ?? 0, file.removed ?? 0))]);
+  const viewed = el("ui-switch", { label: w.t("rv.diff.viewed"), checked: hooks.viewed }, [], { change: ({ checked }) => hooks.setViewed(checked) });
+  const editor = el("ui-button", { size: "small", icon: "file-pen", disabled: hooks.deleted }, [w.t("openInEditor")], { press: () => hooks.openEditor() });
+  const previous = el("ui-icon-button", { icon: "arrow-up", label: w.t("rv.diff.prev"), size: "small", disabled: !hooks.hasPrevious }, [], { press: () => hooks.previous() });
+  const next = el("ui-icon-button", { icon: "arrow-down", label: w.t("rv.diff.next"), size: "small", disabled: !hooks.hasNext }, [], { press: () => hooks.next() });
+  return el("ui-row", { gap: 3, align: "center", wrap: true, justify: "between" }, [title, el("ui-row", { gap: 2, align: "center" }, [viewed, editor, previous, next])]);
+}
+
+/** What the end message knows: the summary, and the pull request's address when the source is one. */
+export interface EndFacts {
+  summary: Summary;
+  pull: { number: number; url: string } | null;
+}
+
+/** "All N files viewed", the totals, and the next step: the pull request on GitHub, when the review has its address. */
+export function endState(w: Words, facts: EndFacts): ElementNode {
+  const { summary, pull } = facts;
+  const lines = w.t("rv.end.summary", { added: w.t("rv.plus", { count: summary.added }), removed: w.t("rv.minus", { count: summary.removed }) });
+  const next: ElementNode[] = pull !== null && pull.url.startsWith("https://") ? [el("ui-link", { href: pull.url }, [w.t("rv.end.pull", { number: pull.number })])] : [];
+  return el("ui-empty", { title: w.plural("rv.end", summary.total), text: `${lines} ${w.t("rv.end.again")}`, icon: "circle-check" }, next);
+}

@@ -41,6 +41,7 @@
     "files.cache:${data}",
     "network:https://github.com",
     "network:https://api.github.com",
+    "capability:clipboard.write",
     { "item": "program:git", "version": ">=2.38" },
     { "item": "program:git-lfs", "optional": true },
     {
