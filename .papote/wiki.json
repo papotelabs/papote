@@ -1980,7 +1980,7 @@
     {
       "id": "99c85070-50df-4382-8c61-be6d07c745b1",
       "name": "Notifications and the bell",
-      "description": "How Papote tells the person something needs them: the bell, toasts, sounds and desktop notices, what raises one, and the settings that decide which reach the person.",
+      "description": "Bell entries, toasts, sounds and desktop notices and what reaches the person; and the top bar's Agents button, which lists the conversations that need the person or are working.",
       "dir": "features",
       "sources": [
         {
@@ -1998,6 +1998,30 @@
         {
           "kind": "file",
           "path": "shell/src/ui/settings/NotificationKinds.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/AgentsMenu.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/AgentsList.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/Agents.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/agentsMenu.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/agentsStrings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/frame/Topbar.tsx"
         }
       ],
       "page": "wiki/features/notifications-and-the-bell.md"

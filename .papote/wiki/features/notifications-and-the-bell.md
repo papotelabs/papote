@@ -1,6 +1,6 @@
 # Notifications and the bell
 
-Something the person should hear about raises one notification: an agent's notice, a turn that needs them, a turn that finished and waits for them, a plugin's notice, or a plugin that was updated automatically. The **bell** keeps them; Papote can also show a toast, play a sound or raise a desktop notice. Part of [[Features]].
+Something the person should hear about raises one notification: an agent's notice, a turn that needs them, a turn that finished and waits for them, a plugin's notice, or a plugin that was updated automatically. The **bell** keeps them; Papote can also show a toast, play a sound or raise a desktop notice. Next to it, the **Agents** button shows which conversations wait on the person or are working now. Part of [[Features]].
 
 ## What the person sees
 
@@ -13,3 +13,15 @@ Something the person should hear about raises one notification: an agent's notic
 - Agents use notifications only for a result the person waits on, never progress, at most 5 a minute.
 - The newest 500 entries within 30 days are kept.
 - The sound, toast and desktop choices belong to this computer and are shared by its windows.
+
+## The Agents button
+
+A robot button in the top bar, just before the bell ([AgentsMenu.tsx](file:shell/src/ui/frame/AgentsMenu.tsx)). It is not a notification: it shows the conversations' live states, the ones the conversation list shows.
+
+- **Badge:** a red count of the conversations that need the person ("99+" past 99), and an amber dot while one is working; neither when both are zero. Its accessible name is "Agents", or "Agents: 2 need you and 1 working" ([agentsStrings.ts](file:shell/src/state/agentsStrings.ts)).
+- **Popover:** two groups, **Needs you** (waiting on the person's answer or card) and **Working** (their turn runs), each newest first by creation time, so rows do not move while a turn runs. A row shows the conversation's title; pressing it opens the conversation and closes the popover. With none in either group it says "Nothing running, nothing waiting on you".
+- **Scope:** a toggle between **This workspace** (the default) and **All workspaces**, where each row also names its workspace ("Outside any workspace" for Home's). The choice is kept on this computer in `localStorage` under `papote.agents.scope`. Outside a workspace (Home, Settings) every workspace shows, with no toggle.
+- **Keys:** ↓ ↑ move among the rows, around the ends, Home and End reach the first and last, Enter opens a row. Escape or a press outside closes the popover and gives focus back to the robot. Opening the bell closes it, and opening it closes the bell.
+- **Data:** the shell reads the headers that the `workspace/<slug>` topic (this workspace) or the `conversations` topic (all) already hold ([agentsMenu.ts](file:shell/src/state/agentsMenu.ts)); there is no server call of its own.
+
+**Built 2026-12-21**, checked against the shell's code that day.
