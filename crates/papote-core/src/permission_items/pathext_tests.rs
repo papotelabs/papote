@@ -53,8 +53,10 @@ fn a_shell_with_its_extension_is_large_and_denied() {
         let item = win(&format!("program:{name}"));
         assert_eq!(sizes.size_of(&item), Size::Large, "{name}");
     }
-    // Build tools are large for a plugin's grant, not in the person's table.
-    assert_eq!(sizes.size_of(&win("program:cargo.exe")), Size::Medium);
+    // Build tools are large in the table too, with their extension.
+    for name in ["cargo.exe", "git.exe", "npm.cmd"] {
+        assert_eq!(sizes.size_of(&win(&format!("program:{name}"))), Size::Large);
+    }
 
     let level = ApprovalLevel::preset(Preset::AskForShells);
     let act = Act::parse_for("program:pwsh.exe", WIN).unwrap();

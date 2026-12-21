@@ -50,17 +50,17 @@ fn gate_answer(c: &Cmd, choice: ConfirmChoice, reason: Option<&str>) {
 }
 
 #[test]
-fn ask_large_asks_once_a_turn_for_a_shell_and_never_for_cargo() {
+fn ask_large_asks_once_a_turn_for_a_shell_and_never_for_a_medium_program() {
     let c = cmd_world();
-    c.on_path(&["cargo", "bash"]);
+    c.on_path(&["ffmpeg", "bash"]);
     c.mode(ApprovalMode::AskLarge);
-    c.call("t1", json!({ "argv": ["cargo", "build"] }));
+    c.call("t1", json!({ "argv": ["ffmpeg", "-version"] }));
     c.call("t2", json!({ "argv": ["bash", "-c", "ls"] }));
     c.call("t3", json!({ "argv": ["bash", "-c", "pwd"] }));
     c.w.provider.push_text("Done.");
     let run = c.w.send("Go.");
     assert_eq!(c.w.turn(&run).status, TurnStatus::Waiting);
-    assert_eq!(c.fake.requests().len(), 1, "cargo ran without asking");
+    assert_eq!(c.fake.requests().len(), 1, "ffmpeg ran without asking");
     let card = c.w.pending_card();
     let wire = serde_json::to_value(&card).unwrap();
     assert_eq!(wire["data"]["why"], "grants-reach");

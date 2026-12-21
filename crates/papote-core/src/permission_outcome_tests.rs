@@ -42,7 +42,7 @@ fn at(level: &ApprovalLevel, text: &str, granted: &[&str], blocked: &[&str]) -> 
 }
 
 const SMALL: &str = "embed:http://localhost:8766";
-const MEDIUM: &str = "program:cargo";
+const MEDIUM: &str = "program:ffmpeg";
 const LARGE: &str = "program:bash";
 
 /// What the permissions text tells every agent of the shipped levels: Ask every and Ask for

@@ -141,7 +141,7 @@ fn a_levels_new_rules_say_what_they_widen_and_narrow() {
     // Everything else alone, and a row that changes no answer.
     let input = json!({ "approvalLevels": { "levels": [
         { "id": "never", "everythingElse": "ask" },
-        { "id": "ask-every", "rules": [ { "item": "program:cargo", "state": "ask" } ] } ] } });
+        { "id": "ask-every", "rules": [ { "item": "program:ffmpeg", "state": "ask" } ] } ] } });
     let plan = planned(&now(), input).unwrap();
     let said = |at: usize| -> Vec<&str> {
         let lines = plan.steps[at].lines.iter();
@@ -270,12 +270,12 @@ fn the_template_is_named_in_every_title_of_a_change_aimed_at_it() {
 
 #[test]
 fn a_size_is_judged_by_the_levels_as_the_same_call_leaves_them() {
-    // Mine now denies all but large `cargo`, which the same call makes large: the size step,
-    // applied after the level's, lets `cargo` through in Mine.
+    // Mine now denies all but large `ffmpeg`, which the same call makes large: the size step,
+    // applied after the level's, lets `ffmpeg` through in Mine.
     let input = json!({
         "approvalLevels": { "levels": [ { "id": "mine", "everythingElse": "deny",
-            "rules": [ { "item": "program:cargo", "size": "large", "state": "allow" } ] } ] },
-        "riskSizes": { "rows": [ { "item": "program:cargo", "size": "large" } ] } });
+            "rules": [ { "item": "program:ffmpeg", "size": "large", "state": "allow" } ] } ] },
+        "riskSizes": { "rows": [ { "item": "program:ffmpeg", "size": "large" } ] } });
     let plan = planned(&now(), input).unwrap();
     assert_eq!(plan.areas(), [Area::ApprovalLevels, Area::RiskSizes]);
     let sizes = &plan.steps[1];
@@ -294,7 +294,7 @@ fn a_size_made_smaller_widens_and_a_larger_one_narrows() {
         &now,
         rows(json!([
             { "item": "program:bash", "size": "small" },
-            { "item": "program:cargo", "size": "large" },
+            { "item": "program:ffmpeg", "size": "large" },
             { "item": "tool:papote.set_settings", "size": null },
             { "item": "tool:git.push", "size": "small" },
             { "item": "settings.change:riskSizes", "size": "small" },
@@ -315,9 +315,9 @@ fn a_size_made_smaller_widens_and_a_larger_one_narrows() {
              small: Only most important: ask → allow, Mine: ask → allow",
             // A core tool with no row takes Papote's size for it.
             "No effect: `tool:papote.set_settings`, its row removed: stays large",
-            "Narrows: `program:cargo`, a new row: medium → large; Ask for shells: allow → ask, \
+            "Narrows: `program:ffmpeg`, a new row: medium → large; Ask for shells: allow → ask, \
              once a turn",
-            "Narrows: `program:cargo`, a new row: medium → large; `plugin.grant:*:program:cargo`, \
+            "Narrows: `program:ffmpeg`, a new row: medium → large; `plugin.grant:*:program:ffmpeg`, \
              medium → large: Only most important: allow → ask, Mine: allow → ask",
             // Its plugin declares it large: the row overrides that. Mine denies it at any size.
             "Widens: `tool:git.push`, a new row: large → small; Ask for shells: ask → allow",

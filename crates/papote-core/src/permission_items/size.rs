@@ -3,7 +3,7 @@
 //! property of the item, never a target.
 
 use super::item::{Item, Kind};
-use crate::plugin::large::{classify_core, large_names};
+use crate::plugin::large::{classify_program, large_names};
 use crate::plugin::permissions::HostOs;
 use serde::{Deserialize, Serialize};
 
@@ -276,7 +276,8 @@ impl RiskSizes {
 /// Large for a program no row covers whose name is on the large list without its version
 /// (`python3.12`, `node22`); `None` for any other item.
 fn large_program(item: &Item) -> Option<Size> {
-    (item.kind() == Kind::Program && classify_core(item.target()).is_some()).then_some(Size::Large)
+    (item.kind() == Kind::Program && classify_program(item.target()).is_some())
+        .then_some(Size::Large)
 }
 
 /// Papote's size for `item` when it is a core tool of [`CORE_TOOL_SIZES`]

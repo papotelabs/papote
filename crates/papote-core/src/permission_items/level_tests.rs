@@ -10,7 +10,7 @@ fn size(sizes: &RiskSizes, text: &str) -> Size {
 #[test]
 fn shipped_rows_and_kind_defaults() {
     let s = RiskSizes::shipped_for(UNIX);
-    assert_eq!(s.rows().len(), 28 + 3 + 3 + 3 + 21);
+    assert_eq!(s.rows().len(), 28 + 17 + 3 + 3 + 3 + 21);
     assert_eq!(size(&s, "tool:papote.set_conversation_state"), Size::Medium);
     assert_eq!(size(&s, "tool:papote.delete_conversation"), Size::Large);
     assert_eq!(size(&s, "tool.add:papote.delete_conversation"), Size::Large);
@@ -49,7 +49,12 @@ fn shipped_rows_and_kind_defaults() {
     ] {
         assert_eq!(size(&s, &format!("program:{p}")), Size::Large, "{p}");
     }
-    assert_eq!(size(&s, "program:cargo"), Size::Medium);
+    for p in [
+        "git", "git.exe", "cargo", "npm", "pnpm", "make", "java", "msbuild",
+    ] {
+        assert_eq!(size(&s, &format!("program:{p}")), Size::Large, "{p}");
+    }
+    assert_eq!(size(&s, "program:ffmpeg"), Size::Medium);
     assert_eq!(size(&s, "files.read:${home}/x"), Size::Small);
     assert_eq!(size(&s, "files.cache:${cache}/x"), Size::Small);
     assert_eq!(
@@ -79,7 +84,7 @@ fn a_glob_takes_the_largest_row_it_covers_and_at_least_its_kind() {
     assert_eq!(size(&s, "program:*"), Size::Large);
     assert_eq!(size(&s, "program:py*"), Size::Large);
     assert_eq!(size(&s, "program:c*"), Size::Large); // covers `cmd`
-    assert_eq!(size(&s, "program:cargo*"), Size::Medium);
+    assert_eq!(size(&s, "program:ffmpeg*"), Size::Medium);
     assert_eq!(size(&s, "network:*"), Size::Large);
     assert_eq!(size(&s, "network:https://*.github.com"), Size::Large);
     assert_eq!(size(&s, "page:*"), Size::Large);
@@ -101,11 +106,13 @@ fn a_tool_row_and_edits_change_sizes() {
     assert_eq!(size(&s, "tool:git.status"), Size::Small);
     assert_eq!(size(&s, "tool:git.*"), Size::Large);
     assert_eq!(size(&s, "tool:*"), Size::Large);
-    s.set(it("program:cargo"), Size::Small);
-    assert_eq!(size(&s, "program:cargo"), Size::Small);
+    s.set(it("program:ffmpeg"), Size::Small);
+    assert_eq!(size(&s, "program:ffmpeg"), Size::Small);
+    assert!(s.remove(&it("program:ffmpeg")));
+    assert!(!s.remove(&it("program:ffmpeg")));
+    assert_eq!(size(&s, "program:ffmpeg"), Size::Medium);
     assert!(s.remove(&it("program:cargo")));
-    assert!(!s.remove(&it("program:cargo")));
-    assert_eq!(size(&s, "program:cargo"), Size::Medium);
+    assert_eq!(size(&s, "program:cargo"), Size::Large);
     s.set(it("files.write:${workspace}/.git/**"), Size::Large);
     assert_eq!(
         size(&s, "files.write:${workspace}/.git/config"),
@@ -123,7 +130,7 @@ fn a_grant_takes_the_size_of_what_it_wraps() {
     );
     assert_eq!(size(&s, "plugin.grant:docker:program:bash"), Size::Large);
     assert_eq!(size(&s, "plugin.grant:docker:network:*"), Size::Large);
-    assert_eq!(size(&s, "plugin.grant:papote:program:cargo"), Size::Medium);
+    assert_eq!(size(&s, "plugin.grant:papote:program:ffmpeg"), Size::Medium);
     assert_eq!(size(&s, "plugin.grant:docker:*"), Size::Large);
     assert_eq!(size(&s, "plugin.grant:*"), Size::Large);
 }
@@ -170,7 +177,7 @@ fn a_row_of_the_table_overrides_the_size_a_manifest_declares() {
         "a bare `*` row sizes only globs"
     );
 
-    // `tool:*` · medium or large → Ask fires on the person's size, not the manifest's.
+    // `tool:*` Â· medium or large â†’ Ask fires on the person's size, not the manifest's.
     let important = ApprovalLevel::preset(Preset::AskForShells);
     let push = Act::parse_for("tool:git.push", UNIX).unwrap();
     let ps = Act::parse_for("tool:docker.ps", UNIX).unwrap();
@@ -225,24 +232,24 @@ fn the_first_matching_rule_answers() {
     use SizeCondition::{Any, Large};
     let ok = level(
         vec![
-            rule("program:cargo", Any, State::Allow),
+            rule("program:ffmpeg", Any, State::Allow),
             rule("program:*", Large, State::Ask),
         ],
         State::Deny,
     );
-    assert_eq!(state(&ok, "program:cargo"), State::Allow);
+    assert_eq!(state(&ok, "program:ffmpeg"), State::Allow);
     assert_eq!(state(&ok, "program:bash"), State::Ask);
-    assert_eq!(state(&ok, "program:git"), State::Deny);
+    assert_eq!(state(&ok, "program:rg"), State::Deny);
     assert_eq!(verdict(&ok, "program:bash").matched, Matched::Rule(1));
-    assert_eq!(verdict(&ok, "program:git").matched, Matched::EverythingElse);
+    assert_eq!(verdict(&ok, "program:rg").matched, Matched::EverythingElse);
     let swapped = level(
         vec![
             rule("program:*", Any, State::Ask),
-            rule("program:cargo", Any, State::Allow),
+            rule("program:ffmpeg", Any, State::Allow),
         ],
         State::Allow,
     );
-    assert_eq!(state(&swapped, "program:cargo"), State::Ask);
+    assert_eq!(state(&swapped, "program:ffmpeg"), State::Ask);
 }
 
 #[test]
@@ -258,7 +265,7 @@ fn size_conditions_narrow_a_rule() {
     assert_eq!(state(&l, "tool:git.status"), State::Allow);
     assert_eq!(state(&l, "tool:git.commit"), State::Ask);
     assert_eq!(state(&l, "tool:git.push"), State::Ask);
-    assert_eq!(state(&l, "program:cargo"), State::Allow);
+    assert_eq!(state(&l, "program:ffmpeg"), State::Allow);
     assert_eq!(state(&l, "program:bash"), State::Deny);
     assert!(SizeCondition::Any.admits(Size::Small));
     assert!(!SizeCondition::MediumOrLarge.admits(Size::Small));
@@ -333,7 +340,7 @@ fn never_used_finds_rules_a_rule_above_covers() {
     let l = level(
         vec![
             rule("program:*", Any, State::Ask),
-            rule("program:cargo", Any, State::Allow),
+            rule("program:ffmpeg", Any, State::Allow),
             rule("tool:*", MediumOrLarge, State::Ask),
             rule("tool:git.*", Large, State::Allow),
             rule("tool:git.push", MediumOrLarge, State::Allow),
@@ -365,11 +372,11 @@ fn never_used_finds_rules_a_rule_above_covers() {
 fn a_rule_on_a_value_below_a_sized_rule_is_reached_by_its_own_size() {
     use SizeCondition::{Any, Large};
     let sizes = RiskSizes::shipped();
-    // cargo is medium: `program:*` · large never answers for it, so its own rule is used.
+    // ffmpeg is medium: `program:*` Â· large never answers for it, so its own rule is used.
     let l = level(
         vec![
             rule("program:*", Large, State::Ask),
-            rule("program:cargo", Any, State::Allow),
+            rule("program:ffmpeg", Any, State::Allow),
         ],
         State::Deny,
     );

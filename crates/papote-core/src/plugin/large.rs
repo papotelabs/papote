@@ -72,8 +72,7 @@ const LARGE: [(&[&str], LargePermission); 5] = [
 
 /// Build tools, package managers and launchers: they run the scripts, hooks and plugins of the
 /// project they start in (`git` its hooks, aliases and configured programs), so a plugin that
-/// is granted one runs any code. Large for a plugin's grant; the Risk sizes table leaves them
-/// to the person, as everyday programs.
+/// is granted one runs any code. Large for a plugin's grant and as rows of the Risk sizes table.
 const BUILD_TOOLS: [&str; 17] = [
     "git", "cargo", "npm", "npx", "pnpm", "yarn", "make", "gmake", "nmake", "java", "dotnet",
     "env", "xargs", "gradle", "mvn", "pip", "msbuild",
@@ -92,8 +91,8 @@ pub fn classify_program(name: &str) -> Option<LargePermission> {
     })
 }
 
-/// The class of `name` on the list the Risk sizes table ships large, without the build tools.
-pub(crate) fn classify_core(name: &str) -> Option<LargePermission> {
+/// The class of `name` on the main list, without the build tools.
+fn classify_core(name: &str) -> Option<LargePermission> {
     stems(name).into_iter().find_map(|stem| {
         LARGE
             .iter()
@@ -125,7 +124,10 @@ fn stems(name: &str) -> Vec<String> {
 
 /// The names of the large list, for the Risk sizes table that ships a row for each.
 pub(crate) fn large_names() -> impl Iterator<Item = &'static str> {
-    LARGE.iter().flat_map(|(names, _)| names.iter().copied())
+    LARGE
+        .iter()
+        .flat_map(|(names, _)| names.iter().copied())
+        .chain(BUILD_TOOLS)
 }
 
 /// One program a plugin asks for, with its large-permission class.
@@ -204,9 +206,10 @@ mod tests {
     }
 
     #[test]
-    fn build_tools_are_large_for_a_grant_but_not_in_the_core_list() {
+    fn build_tools_are_in_the_shipped_names_but_not_the_core_list() {
         assert!(classify_core("git").is_none() && classify_core("python3.12").is_some());
-        assert!(large_names().all(|n| classify_core(n).is_some()));
+        assert!(large_names().all(|n| classify_program(n).is_some()));
+        assert!(large_names().any(|n| n == "cargo"));
     }
 
     #[test]
