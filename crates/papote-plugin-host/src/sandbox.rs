@@ -351,8 +351,8 @@ pub(crate) fn locate(
 }
 
 /// This machine's `PATHEXT`, lowercase (`.com`, `.exe`, `.bat`, `.cmd` when unset); empty
-/// outside Windows. Every extension it lists, `.js` included: a granted program is found as
-/// the person's shell would find it.
+/// outside Windows. Scripts a host runs (`.js`, `.vbs`, `.wsf`…) are left out: they are not
+/// programs.
 pub(crate) fn path_exts() -> Vec<String> {
     papote_process::which::path_exts(std::env::var_os("PATHEXT").as_deref())
 }

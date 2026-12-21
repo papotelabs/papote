@@ -44,6 +44,8 @@ tough.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+# The virtual clock of the body-deadline tests (`client::deadline`).
+tokio = { workspace = true, features = ["test-util"] }
 # Builds the plugin zips the tests publish.
 zip.workspace = true
 
