@@ -125,7 +125,14 @@ export interface Failure {
 
 const KINDS: readonly FailureKind[] = ["host", "busy", "timeout", "failed"];
 
-/** A failed `url.check` call: the kind and words the backend put in the error's `data`, else the error's own words. */
+/** The core method's name the core's refusals start with ("browser.check: "), never shown. */
+const METHOD_PREFIX = /^browser\.[a-z_]+:\s*/;
+
+/**
+ * A failed `url.check` call: the kind and words the backend put in the error's `data`, else the
+ * error's own words; without the core method's name they start with, an internal name the panel
+ * never shows (the backend's error keeps it, for agents).
+ */
 export function failureOf(e: unknown): Failure {
   const data = isObject(e) && isObject(e.data) ? e.data : {};
   const kind = KINDS.find((k) => k === data.kind) ?? "failed";
@@ -133,7 +140,7 @@ export function failureOf(e: unknown): Failure {
   if (typeof data.message === "string") message = data.message;
   else if (e instanceof Error) message = e.message;
   else if (typeof e === "string") message = e;
-  return { kind, message };
+  return { kind, message: message.replace(METHOD_PREFIX, "") };
 }
 
 /** The Browser tab's address that puts `url` in its bar, as a `browser:` link does. */

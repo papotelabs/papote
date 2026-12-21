@@ -52,7 +52,8 @@ describe("the status mapping", () => {
     expect(overallLook("critical").state).toBe("error");
     expect(stateLook("configured").state).toBe("succeeded");
     expect(stateLook("rejected").state).toBe("failed");
-    expect(stateLook("notConfigured").state).toBe("idle");
+    // A warning, as the key-based providers (Mammouth, Mistral, OpenAI) draw the same state.
+    expect(stateLook("notConfigured")).toEqual({ state: "warning" });
     expect(stateLook("locked")).toEqual({ state: "warning", icon: "lock" });
     expect(stateLook("environment")).toEqual({ state: "succeeded", icon: "terminal" });
     expect(keyLook("stored")).toEqual({ state: "succeeded", icon: "key-round" });

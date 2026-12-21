@@ -6,6 +6,16 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- **Not configured** is drawn as a warning, on the tab and the Dashboard panel, as the Mammouth, Mistral and OpenAI plugins draw the same state.
+
+### Fixed
+
+- The Dashboard panel names the API's status: **API status** stands before its badge, which read "Operational" with nothing saying what was.
+- With no accepted key, the panel says "Rate limits show once the API accepts a key saved in Papote." (and the same for a key from `ANTHROPIC_API_KEY`) instead of "Shown once…", which named no subject and stood alone in the right column from two columns.
+- Not configured, the panel says where to set the key, with a link to the plugin's settings.
+
 ## [0.1.1] - 2026-12-18
 
 ### Changed

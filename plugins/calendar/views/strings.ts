@@ -116,8 +116,12 @@ const EN = {
   backendOther: "the backend answered something else",
   panelEmpty: "Nothing in the next {days} days.",
   panelUpcoming: "Upcoming events",
-  panelOpen: "Open the calendar",
+  panelOpen: "Open Calendar",
+  panelReading: "Reading the events…",
   panelMonth: "{month}",
+  panelGrid: "Days of {month}, today {date}",
+  panelHasEvents: "has events",
+  panelTodayHasEvents: "today, has events",
   relToday: "Today",
   relTomorrow: "Tomorrow",
 } as const;
@@ -140,8 +144,8 @@ export interface Strings extends Words<Key> {
   shortDay(day: Day): string;
   /** The day of the month in the locale's digits: `19`. */
   dayNumber(day: Day): string;
-  /** The short names of the seven weekdays, from `firstDay` (0 Sunday). */
-  weekdays(firstDay: number): string[];
+  /** The short (`Mon`) or narrow (`M`) names of the seven weekdays, from `firstDay` (0 Sunday). */
+  weekdays(firstDay: number, style?: "short" | "narrow"): string[];
   /** `09:00`, or `9:00 AM`, as the locale writes a time. */
   time(hhmm: string): string;
   /** `All day`, `09:00`, or `09:00 – 10:30`. */
@@ -164,7 +168,7 @@ export function strings(locale: string): Strings {
   const longF = formatter(loc, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const shortF = formatter(loc, { weekday: "short", day: "numeric", month: "short" });
   const dayF = formatter(loc, { day: "numeric" });
-  const weekdayF = formatter(loc, { weekday: "short" });
+  const weekdayF = { short: formatter(loc, { weekday: "short" }), narrow: formatter(loc, { weekday: "narrow" }) };
   const timeF = formatter(loc, { hour: "numeric", minute: "2-digit" });
   const rangeF = formatter(loc, { day: "numeric", month: "short", year: "numeric" });
   const time = (hhmm: string): string => {
@@ -178,7 +182,7 @@ export function strings(locale: string): Strings {
     shortDay: (day) => shortF.format(dateOf(day)),
     dayNumber: (day) => dayF.format(dateOf(day)),
     // 2000-01-02 was a Sunday.
-    weekdays: (firstDay) => Array.from({ length: 7 }, (_, i) => weekdayF.format(dateOf(addDays("2000-01-02", (firstDay + i) % 7)))),
+    weekdays: (firstDay, style = "short") => Array.from({ length: 7 }, (_, i) => weekdayF[style].format(dateOf(addDays("2000-01-02", (firstDay + i) % 7)))),
     time,
     when: (e) => {
       if (e.start === undefined) return w.t("allDay");

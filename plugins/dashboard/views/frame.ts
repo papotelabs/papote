@@ -109,13 +109,15 @@ export class Frame {
     });
     this.named = { pencil, scroll: null };
     this.body = this.bodyFor(placed, open);
-    this.actions = el("ui-row", { gap: 1, align: "center" }, [...(this.body instanceof NoteBody ? [this.body.head] : []), pencil]);
+    this.actions = el("ui-row", { gap: 1, align: "center", justify: "end", wrap: true }, [...(this.body instanceof NoteBody ? [this.body.head] : []), pencil]);
     const { other, lent, missing } = marks(state);
+    // Every row of the head wraps: in a narrow panel (one column) the buttons go under the title
+    // rather than past the frame's edge, which would cut the pencil, the only way to the panel's menu.
     const head = el(
       "ui-row",
-      { gap: 2, justify: "between", align: "center", padInline: 3, padBlock: 1 },
+      { gap: 2, justify: "between", align: "center", wrap: true, padInline: 3, padBlock: 1 },
       [
-        el("ui-row", { gap: 2, align: "center" }, [
+        el("ui-row", { gap: 2, align: "center", wrap: true }, [
           el("ui-heading", { level: 3, size: "small" }, [el("ui-grid-handle", {}, [this.title])]),
           ...(other ? [el("ui-badge", { icon: "puzzle" }, [w.t("lentBy", { plugin: this.pluginName() })])] : []),
         ]),
@@ -252,7 +254,9 @@ class LentBody implements Body {
     this.host = host;
     this.panel = panel;
     this.context = JSON.stringify(this.contextOf(panel));
-    this.node = el("ui-slot", { slot: "dashboard.panel", contribution: `${panel.plugin}.${panel.panel}`, context: this.contextOf(panel), fallback: host.w.t("slotFallback") }, [], {
+    // The panel's title is an h3: 2 more puts the lent view's level 2 (its headings, the titles of
+    // its `ui-empty` and `ui-error-state`) at h4, under it.
+    this.node = el("ui-slot", { slot: "dashboard.panel", contribution: `${panel.plugin}.${panel.panel}`, context: this.contextOf(panel), fallback: host.w.t("slotFallback"), headingOffset: 2 }, [], {
       config: (p) => void this.save(p.request, p.config),
     });
   }

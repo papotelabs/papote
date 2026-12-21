@@ -6,6 +6,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- The Dashboard panel, at one column, sets **Models** over its value: beside it, the value broke between the size's number and its unit ("7.93" then "GB").
+- The panel's heading **Loaded now** is one level under the panel's title for assistive software, no longer its sibling: the panel draws it at the default level, which the Dashboard places under its title.
+
 ## [0.1.2] - 2026-12-18
 
 ### Changed

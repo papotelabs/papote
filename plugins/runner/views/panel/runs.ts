@@ -7,7 +7,8 @@
 //   a run's name is a link to it in the Runner tab, `runner?script=<name>&run=<id>`, which
 //   shows a live run in Run and an ended one in History. **Open Runner** opens the tab. Links:
 //   they work in a viewer too. A hosted view's `navigate { route }` is also followed now (as a
-//   pane's: a route only, never a `path` or `query`; RemoteHostedSlot).
+//   pane's: a route only, never a `path` or `query`; RemoteHostedSlot): Enter or a double-click
+//   on a row goes to its link's route that way.
 // - **Never asks the core.** A lent view's calls may not ask the core for its runs (the host
 //   answers `run.list` only for an agent's call or a view acting for the person), so the panel
 //   calls `runs`, which answers from what the plugin's timer last read of the core's runs (a
@@ -22,7 +23,7 @@
 // Bundled into dist/panels/runs.js by `pnpm build`.
 
 import {
-  ROOT_ID, call, el, insert, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send, workspaceLink,
+  ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send, workspaceLink,
   type ElementNode,
 } from "@papote/plugin/view";
 import { message } from "../errors.ts";
@@ -59,9 +60,17 @@ function row(r: PanelRow): ElementNode {
   return el("ui-list-item", { key: r.href }, [...lead, el("ui-text", { size: "small", emphasis: "low" }, [length])]);
 }
 
-/** The runs, one row each: an item list, whose row holds a link and several parts. */
+/**
+ * The runs, one row each: an item list, whose row holds a link and several parts. Enter or a
+ * double-click on a row (`activate`) opens what its link opens: the run of one of `rows`, never an
+ * address taken from the event.
+ */
 function list(rows: PanelRow[]): ElementNode {
-  return el("ui-item-list", { label: w.t("panel.runs") }, rows.map(row));
+  const open = ({ key }: { key: string }): void => {
+    const r = rows.find((x) => x.href === key);
+    if (r) navigate(r.href);
+  };
+  return el("ui-item-list", { label: w.t("panel.runs") }, rows.map(row), { activate: open });
 }
 
 /** What the panel shows under its link: the runs, or why there are none. */

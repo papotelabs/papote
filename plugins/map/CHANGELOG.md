@@ -17,6 +17,7 @@ All notable changes to the Map plugin are listed here. The format follows [Keep 
 - What fails is told in a toast, never drawn in the tab or the **Places** panel: places that could not be read say "Places not loaded" in their place, with **Retry** (on the toast too), and the places read before stay shown. A map that could not be drawn is told the same way, with **Retry**. A read the tab or the panel makes again by itself tells the same failure once.
 - A field of the place form that is wrong, a place not saved or not deleted says why in a toast; the form stays open with what was typed, with no red line of its own.
 - A change that takes over a second says so ("Saving …", "Deleting …"), then how it ended, in the same toast.
+- The **Places** panel lists each place as a link, one a line, named by the place's name, so a long name wraps instead of being cut at a narrow width; it says "Reading the places…" while it reads, and its empty state's button reads "Open Map".
 
 ### Fixed
 

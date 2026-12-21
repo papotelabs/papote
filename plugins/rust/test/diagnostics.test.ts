@@ -110,15 +110,17 @@ describe("the panel", () => {
     expect(routes()).toEqual(["papote:files/src/main.rs?line=3"]);
   });
 
-  it("shows a path the shell would refuse as text, and says the files' count only when there is room", async () => {
+  it("shows a path the shell would refuse as text, and says the files' count at every size, only when there are files", async () => {
     await open(handlers(() => answer({ errors: 1, files: 1, problems: [{ ...lib, path: "../x.rs" }] })), "compact");
     expect(shell.all("ui-link")).toEqual([]);
     expect(shell.text()).toContain("../x.rs:12");
-    expect(shell.text()).not.toContain("in 1 file");
+    expect(shell.text()).toContain("in 1 file");
     expect(shell.text()).not.toContain("The first");
     shell.post({ t: "init", api: 1, slot: "dashboard.panel", context: {}, theme: { mode: "light", tokens: {} }, locale: "en", size: "regular" });
     await shell.settle();
     expect(shell.text()).toContain("in 1 file");
+    await open(handlers(() => answer({ errors: 1, files: 0, problems: [lib] })), "compact");
+    expect(shell.text()).not.toMatch(/in \d+ files?/);
   });
 
   it("says there are no problems in the files the server looked at, and its health when not good", async () => {

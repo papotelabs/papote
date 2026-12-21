@@ -109,11 +109,11 @@ describe("the panel", () => {
     expect(routes()).toEqual(["papote:files/src/util.ts?line=12"]);
   });
 
-  it("says how many are not listed, and shows a path the shell would refuse as text", async () => {
+  it("says how many are not listed, its files' count at a compact size too, and shows a path the shell would refuse as text", async () => {
     await open(handlers(() => answer({ errors: 9, warnings: 0, files: 1, problems: [{ ...util, path: "a//x.ts" }] })), "compact");
     expect(shell.all("ui-link")).toEqual([]);
     expect(shell.text()).toContain("a//x.ts:12");
-    expect(shell.text()).not.toContain("in 1 file");
+    expect(shell.text()).toContain("in 1 file");
     expect(shell.text()).toContain("The first 1 of 9.");
     await press(shell.one("ui-item-list"), "activate", { key: "0:a//x.ts:12" });
     expect(routes()).toEqual([]);

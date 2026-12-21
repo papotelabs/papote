@@ -36,13 +36,15 @@ function summary(): ElementNode {
     facts.push(el("ui-kv-item", { label: s.t("panelModels") }, [st.models.length === 0 ? count : `${count} · ${s.bytes(totalBytes(st.models))}`]));
   }
   const parts: ElementNode[] = [head];
-  if (facts.length > 0) parts.push(el("ui-kv", { label: s.t("serverHeading") }, facts));
+  // Stacked at one column: inline, the value broke between the size's number and its unit.
+  if (facts.length > 0) parts.push(el("ui-kv", { label: s.t("serverHeading"), layout: narrow() ? "stacked" : "inline" }, facts));
   else parts.push(small(s.t("modelsFailed", { reason: st.modelsError ?? s.t("unknown") })));
   return el("ui-stack", { gap: 2 }, parts);
 }
 
 function loadedList(st: OllamaState): ElementNode {
-  const heading = el("ui-heading", { level: 3 }, [s.t("panelLoaded")]);
+  // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
+  const heading = el("ui-heading", {}, [s.t("panelLoaded")]);
   if (st.running === null) return el("ui-stack", { gap: 1 }, [heading, small(s.t("runningFailed", { reason: st.runningError ?? s.t("unknown") }))]);
   if (st.running.length === 0) return el("ui-stack", { gap: 1 }, [heading, small(s.t("panelNone"))]);
   return el("ui-stack", { gap: 1 }, [

@@ -1,4 +1,4 @@
-// The Claude plugin's panel for the Dashboard (`dashboard.panel` `status`, titled Status): the
+// The Claude plugin's panel for the Dashboard (`dashboard.panel` `status`, titled Claude): the
 // service status and the plan quota, in a view the Dashboard hosts in a `ui-slot`. It draws only
 // its content (the Dashboard draws the frame and the title) and never sees the layout.
 //
@@ -57,7 +57,8 @@ function plan(): ElementNode {
   if (quota.state === "loading") return loading(s);
   if (quota.state === "failed") return failure(s.t("quotaFailed", { reason: quota.reason }));
   const head: ElementNode[] = [];
-  if (!narrow()) head.push(el("ui-heading", { level: 3 }, [planHeading()]));
+  // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
+  if (!narrow()) head.push(el("ui-heading", {}, [planHeading()]));
   const p = quota.value;
   if (p === null) return el("ui-stack", { gap: 2 }, [...head, el("ui-text", { size: "small" }, [s.t("noTurn")])]);
   const t = now();

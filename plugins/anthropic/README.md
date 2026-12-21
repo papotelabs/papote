@@ -11,6 +11,8 @@ For Papote's **Anthropic API** provider: Papote calls `api.anthropic.com` itself
 
 A key that comes only from `ANTHROPIC_API_KEY` shows as **Key from ANTHROPIC_API_KEY** (state `environment`). The reference resolves only from the secret store, so the plugin sends no request then: the tab and the panel say plainly that the models and the rate limits need the key saved in Papote's secret store, with no error.
 
+With no key found the state is **Not configured**, drawn as a warning as the key-based provider plugins (Mammouth, Mistral, OpenAI) draw it, and the panel says where to set the key, with a link to this plugin's settings.
+
 ## Layout
 
 - `backend/`: the Rust component (`api.rs`, `rate_limits.rs`, `service_status.rs`, `plugin.rs`; tests in `tests.rs`).

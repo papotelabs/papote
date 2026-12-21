@@ -84,6 +84,10 @@ const EN = {
 
   openTab: "Open the Anthropic API tab",
   keyLine: "Key: {where}",
+  setKey: "Set the key in {settings}.",
+  pluginSettings: "the Anthropic API plugin's settings",
+  panelLimitsNeedKey: "Rate limits show once the API accepts a key saved in Papote.",
+  panelLimitsNeedStored: "Rate limits show only for a key saved in Papote's secret store: this plugin cannot send the key from ANTHROPIC_API_KEY.",
 
   justNow: "just now",
 } as const;

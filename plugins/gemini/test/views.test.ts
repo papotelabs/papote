@@ -192,9 +192,36 @@ describe("the Gemini panel", () => {
 
   it("says what to do when the CLI is missing or not signed in", async () => {
     await start("panel", backend({ "cli.inspect": () => ({ cli: { found: false, version: null, problem: null, detectedAt: NOW } }) }), { columns: 1 });
-    expect(shell.text()).toContain("The Gemini CLI is not installed.");
+    // "Not found", as the tab's badge and the Codex panel say it: the plugin cannot tell "not installed".
+    const sentence = shell.byText("ui-text", "The Gemini CLI is not found.");
+    expect(shell.text()).not.toContain("not installed");
+    // No reason from the backend: the sentence, then the link to the plugin's permissions.
+    const permissions = shell.byText("ui-link", "this plugin's permissions");
+    expect(shell.find("ui-stack", (n) => n.children.includes(sentence.id)).children).toEqual([sentence.id, permissions.id]);
     await start("panel", backend({ "auth.read": () => ({ auth: { ...AUTH, googleSignIn: false } }) }), { columns: 1 });
     expect(shell.text()).toContain("no sign-in is cached");
+  });
+
+  it("says why the CLI is not found when the backend said, small and quiet, before the link to the permissions", async () => {
+    const problem = "gemini is not among the programs granted to the Gemini plugin: add the plugin again to grant it";
+    for (const columns of [1, 2]) {
+      await start("panel", backend({ "cli.inspect": () => ({ cli: { found: false, version: null, problem, detectedAt: NOW } }) }), { columns });
+      const sentence = shell.byText("ui-text", "The Gemini CLI is not found.");
+      const why = shell.byText("ui-text", problem);
+      expect(why.props).toEqual({ size: "small", emphasis: "low" });
+      const permissions = shell.byText("ui-link", "this plugin's permissions");
+      expect(permissions.props.href).toBe("papote:settings/plugins/gemini");
+      const stack = shell.find("ui-stack", (n) => n.children.includes(sentence.id));
+      expect(stack.children.slice(-3)).toEqual([sentence.id, why.id, permissions.id]);
+    }
+  });
+
+  it("heads its parts at the default level, which the Dashboard's slot puts under the panel's h3 title", async () => {
+    await start("panel", backend(), { columns: 2 });
+    // The panel sends no level: the Dashboard's `headingOffset` of 2 makes these h4. Sorted: each part is drawn as its answer comes.
+    expect(shell.all("ui-heading").map((h) => `${String(h.props.level ?? "default")} ${shell.textOf(h)}`).sort()).toEqual(["default Gemini CLI", "default Services"]);
+    await start("panel", backend({ "cli.inspect": () => ({ cli: { found: false, version: null, problem: null, detectedAt: NOW } }) }), { columns: 2 });
+    expect(shell.byText("ui-heading", "Gemini CLI").props.level).toBeUndefined();
   });
 
   it("keeps the CLI when the status fails, and redraws at another width", async () => {

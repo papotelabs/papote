@@ -4,14 +4,15 @@
 //
 // - `init` gives `slot: "dashboard.panel"` and the context `{ instance, dashboard, columns, rows,
 //   config }`, read as untrusted (health/model.ts `readContext`).
-// - One column (or a compact box): the sparklines span 10 minutes. From two: an hour, and each row
-//   names its top consumer.
+// - One column: the sparklines span 10 minutes. From two: an hour, and each row names its top
+//   consumer. Decided on the dashboard's `columns` alone, never on the view's size class: a panel
+//   at Half or Three quarters width is a compact box too (under 768 px), and its rows wrap.
 // - Polling (health/poll.ts): only the sources the panel's spec asks for, at the panel cadences;
 //   paused while hidden, stopped on dispose.
-// - The tree is built again only when its shape changes (the locale, the width class or the
+// - The tree is built again only when its shape changes (the locale, one column or more, or the
 //   spec's `shape`); otherwise each change sends only what changed, once per turn of the event loop.
 
-import { ROOT_ID, call, insert, onContext, onDispose, onEnvironmentChange, onInit, onVisibilityChange, remove, send, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import { ROOT_ID, call, insert, onContext, onDispose, onEnvironmentChange, onInit, onVisibilityChange, remove, send, type MutationRecord } from "@papote/plugin/view";
 import { formats, type Formats } from "../../shared/format.ts";
 import type { Drawn } from "../../shared/live.ts";
 import { sharedWords, type SharedWords } from "../../shared/strings.ts";
@@ -34,13 +35,12 @@ export function runPanel(spec: PanelSpec): void {
   let shared: SharedWords = sharedWords("en");
   let format: Formats = formats("en");
   let ctx: PanelContext = readContext({});
-  let size: ViewSize = "regular";
   let poller: PanelPoller | null = null;
   let mounted: { key: string; drawn: Drawn<PanelEnv> } | null = null;
   let scheduled = false;
 
-  /** The columns the panel draws for: one in a compact box, whatever the dashboard gave it. */
-  const columns = (): number => (size === "compact" ? 1 : ctx.columns);
+  /** The columns the panel draws for: the dashboard's, whatever the size class of its box. */
+  const columns = (): number => ctx.columns;
 
   const setLocale = (locale: string): void => {
     words = healthWords(locale);
@@ -72,7 +72,6 @@ export function runPanel(spec: PanelSpec): void {
   onInit((context, init) => {
     setLocale(init.locale);
     ctx = readContext(context);
-    size = init.size;
     poller = new PanelPoller(
       { call: (h, a) => call(h, a), setTimer: (fn, ms) => setTimeout(fn, ms), clearTimer: (t) => { clearTimeout(t as ReturnType<typeof setTimeout>); } },
       rangeFor(columns()),
@@ -89,11 +88,8 @@ export function runPanel(spec: PanelSpec): void {
     draw();
   });
 
+  // The size class changes nothing the panel draws (its rows wrap); only the locale rebuilds it.
   onEnvironmentChange((environment, changed) => {
-    if (changed.includes("size")) {
-      size = environment.size;
-      poller?.setRange(rangeFor(columns()));
-    }
     if (changed.includes("locale")) setLocale(environment.locale);
     draw();
   });

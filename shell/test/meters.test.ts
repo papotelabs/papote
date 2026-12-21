@@ -6,13 +6,33 @@
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { STATE_TONE, STATUS_STATES } from "@papote/plugin";
+import { contrast, MIN_CONTRAST, parseColor, type Rgb } from "../src/log/contrast";
 import { ViewTree } from "../src/plugins/tree";
+import base from "../src/styles/base.css?raw";
+import dark from "../src/styles/theme.css?raw";
 import { Progress } from "../src/ui/lib/display";
+import { TONE_FILL } from "../src/ui/lib/look";
 import { Gauge, Meter, Status, StatusDot, Time } from "../src/ui/lib/meters/Meters";
 import { barOf, fractionOf, segmentsOf, stateOf } from "../src/ui/lib/meters/meterModel";
 import { durationText, nextTickMs, relativeText, timeSpecOf, timeText, type TimeSpec } from "../src/ui/lib/meters/timeModel";
 
 const spec = (over: Partial<TimeSpec>): TimeSpec => ({ at: 0, mode: "relative", until: null, done: "", precision: "second", ...over });
+
+/** The body of the first block that `opener` starts in a stylesheet. */
+const block = (css: string, opener: string): string => {
+  const start = css.indexOf(opener);
+  expect(start).toBeGreaterThanOrEqual(0);
+  return css.slice(start + opener.length, css.indexOf("}", start));
+};
+
+/** A colour token's value in a block (`--ok-text: #1d6b33`). */
+const tokenOf = (body: string, name: string): Rgb => {
+  const value = new RegExp(`(?:^|[\\s;])${name}:\\s*([^;\\n]+)`).exec(body)?.[1] ?? "";
+  const rgb = parseColor(value);
+  expect(rgb, name).not.toBeNull();
+  return rgb ?? [0, 0, 0];
+};
 
 describe("a bar's model", () => {
   it("is the value out of the max, kept within it, with a mark where the threshold is", () => {
@@ -156,6 +176,26 @@ describe("the drawing", () => {
     expect(dot?.textContent).toBe("Up");
     expect(dot?.getAttribute("title")).toBe("Up");
     expect(dot?.getAttribute("data-tone")).toBe("primary");
+  });
+
+  it("draws a badge's detail in the badge's own colour, at 4.5:1 on its fill in both themes, for every state", () => {
+    const themes = [block(base, ":root {"), block(dark, ':root[data-theme="dark"] {')];
+    for (const state of STATUS_STATES) {
+      mount(() => createComponent(Status, { state, detail: "200" }));
+      const badge = document.querySelector("strong");
+      const detail = [...(badge?.querySelectorAll("span") ?? [])].find((s) => s.textContent.trim() === "200");
+      // Its normal weight sets it apart; an opacity or a colour of its own would leave the badge's tested pair.
+      expect(detail?.className, state).toContain("font-normal");
+      expect(detail?.className, state).not.toMatch(/(^|\s)(opacity|text)-/);
+      const tone = STATE_TONE[state];
+      expect(badge?.getAttribute("data-tone")).toBe(tone);
+      const [ground, ink] = TONE_FILL[tone].split(" ").map((c) => c.replace(/^(bg|text)-/, "--"));
+      for (const theme of themes) {
+        expect(contrast(tokenOf(theme, ink ?? ""), tokenOf(theme, ground ?? "")), `${state} ${ink} on ${ground}`).toBeGreaterThanOrEqual(MIN_CONTRAST);
+      }
+      dispose?.();
+      dispose = undefined;
+    }
   });
 
   it("ticks a time by itself, and stops at the end of a duration", () => {

@@ -5,10 +5,11 @@
 // One column (`context.columns` 1): the overall service line and the CLI's line. Two or more: the
 // services and the CLI in a two-column `ui-grid` that keeps both columns at any width
 // (`fold: false`), the services listing only those that are not operational (else "All systems
-// operational") and the open incidents. The CLI not found, not usable or not signed in says what
-// to do. The usage limits are said to be unreported, in one line. `config` is not read: the panel
-// has no setting. Each column is a `Region`, drawn again alone when its answer comes.
-// Bundled into dist/views/panel.js.
+// operational") and the open incidents. The CLI not found (with the backend's reason under it, at
+// every width), not usable or not signed in says what to do. The usage limits are said to be
+// unreported, in one line. Its headings are one level under the panel's title. `config` is not
+// read: the panel has no setting. Each column is a `Region`, drawn again alone when its answer
+// comes. Bundled into dist/views/panel.js.
 
 import {
   ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, workspaceLink, type ElementNode, type MutationRecord,
@@ -32,7 +33,8 @@ function services(): ElementNode {
   if (status.state === "failed") return failure(s.t("svcFailed", { reason: status.reason }));
   const st = status.value.status;
   if (narrow()) return overall(st, s);
-  const parts: ElementNode[] = [el("ui-heading", { level: 3 }, [s.t("servicesHeading")]), overall(st, s)];
+  // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
+  const parts: ElementNode[] = [el("ui-heading", {}, [s.t("servicesHeading")]), overall(st, s)];
   const bad = troubled(st.components);
   if (bad.length > 0) parts.push(el("ui-stack", { gap: 1 }, bad.map((x) => service(x, s))));
   for (const i of st.incidents) {
@@ -43,10 +45,16 @@ function services(): ElementNode {
   return el("ui-stack", { gap: 2 }, parts);
 }
 
+/** The CLI not found, and under it why when the backend said (the program not granted to the plugin, say), as the tab does. */
+function missingLines(c: CodexCli): ElementNode[] {
+  const line = el("ui-text", { tone: "danger" }, [s.t("notInstalled")]);
+  return c.problem ? [el("ui-stack", { gap: 1 }, [line, small(c.problem)])] : [line];
+}
+
 /** The CLI's state in a line or two: its version when usable, else what to do. */
 function cliLines(c: CodexCli): ElementNode[] {
   const state = cliState(c);
-  if (state === "missing") return [el("ui-text", { tone: "danger" }, [s.t("notInstalled")])];
+  if (state === "missing") return missingLines(c);
   if (state === "problem") return [el("ui-text", { tone: "warning", size: "small" }, [s.t("problem", { problem: c.problem ?? "" })])];
   if (state === "signedOut") return [el("ui-text", { tone: "danger" }, [s.t("signedOut")]), signInHelp(s)];
   const line = s.t("cliLine", { version: c.version ?? "" }).trim();
@@ -57,7 +65,7 @@ function codex(): ElementNode {
   if (cli.state === "loading") return loading(s);
   if (cli.state === "failed") return failure(s.t("cliFailed", { reason: cli.reason }));
   const parts: ElementNode[] = [];
-  if (!narrow()) parts.push(el("ui-heading", { level: 3 }, [s.t("cliHeading")]));
+  if (!narrow()) parts.push(el("ui-heading", {}, [s.t("cliHeading")]));
   parts.push(...cliLines(cli.value));
   if (!narrow()) parts.push(small(s.t("limitsShort")));
   return el("ui-stack", { gap: 2 }, parts);

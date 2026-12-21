@@ -87,13 +87,15 @@ describe("a panel's lifecycle", () => {
     expect(shell.refused).toEqual([]);
   });
 
-  it("draws for one column in a compact box, and keeps drawing in another locale", async () => {
-    const shell = await startPanel("cpu", backend(calm), { columns: 2, config: {} });
+  it("draws for its columns in a compact box too, and keeps drawing in another locale", async () => {
+    // A panel at Half or Three quarters width is under 768 px: compact, yet two or three columns.
+    const shell = await startPanel("health", backend(calm), { columns: 2, config: {} });
     expect(shell.text()).toContain("top:");
+    // A repeated init is the slot resized: here into a compact box.
     shell.initPanel({ columns: 2, config: {} }, "compact");
     await shell.settle();
-    expect(shell.calls.filter((c) => c.handler === "history").at(-1)?.args).toEqual({ range: "10m", watch: false });
-    expect(shell.text()).not.toContain("top:");
+    expect(shell.calls.filter((c) => c.handler === "history").at(-1)?.args).toEqual({ range: "1h", watch: false });
+    expect(shell.text()).toContain("top:");
     shell.initPanel({ columns: 2, config: {} }, "compact", "fr");
     await shell.settle();
     expect(shell.text()).toContain("of 16 cores");

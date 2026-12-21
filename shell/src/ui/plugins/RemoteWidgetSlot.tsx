@@ -12,6 +12,7 @@ import { slotState } from "./slotState";
 import { Show, createEffect, createMemo, useContext } from "solid-js";
 import { textOf } from "../../plugins/components";
 import { weighContext } from "../../plugins/slotContext";
+import { lentHeadingOffset } from "../../plugins/slotHeading";
 import { widgetOf } from "../../plugins/slotViews";
 import { hostedViewLabel, lentLabel } from "../../plugins/viewLabel";
 import { checkWidgetProps, droppedPropWarning } from "../../plugins/widgetProps";
@@ -67,6 +68,7 @@ export const WidgetSlot: Part = (props) => {
               viewId={f.entry.id}
               slot="shell.widget"
               context={checked().props}
+              headingOffset={lentHeadingOffset(props.ctx.headingOffset, props.node.props.headingOffset)}
               label={hostedViewLabel(title, lender, props.ctx.plugin, { framed: framed() })}
             />}>
               {(w) => <SlotTooLarge title={lentLabel(title, lender, props.ctx.plugin)} weight={w()} />}

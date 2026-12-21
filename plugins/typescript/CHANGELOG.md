@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- The TypeScript diagnostics panel says in how many files its problems are at every width, not only at the Dashboard's Full width.
+
 ## [0.1.0] - 2026-12-18
 
 ### Added

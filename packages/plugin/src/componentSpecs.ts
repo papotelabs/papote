@@ -88,7 +88,7 @@ export const COMPONENTS = {
   },
   "ui-splitter": { props: ["label", "value", "min", "max", "direction"], events: ["change"], children: true },
   "ui-tooltip": { props: ["for", "text"], events: [], children: false },
-  "ui-slot": { props: ["slot", "contribution", "context", "layout", "fallback"], events: ["config"], children: false },
+  "ui-slot": { props: ["slot", "contribution", "context", "layout", "fallback", "headingOffset"], events: ["config"], children: false },
   "ui-code-editor": {
     props: ["doc", "path", "source", "language", "readOnly", "mode", "options", "ring", "extensions", "menu"],
     events: ["ready", "dirty", "change", "selection", "save", "saved", "scroll", "find", "conflict", "merged", "resolved", "proposal", "error", "navigate", "action", "references", "edits", "symbols", "history"],

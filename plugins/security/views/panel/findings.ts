@@ -1,7 +1,9 @@
 // The Security plugin's Dashboard panel (`dashboard.panel` `findings`, `security.findings`): the
 // open findings (not marked safe) counted by section with the worst severity in each, and the
 // scanners that are on but have not looked at the repository as it is now (not run, running, out of
-// date, failed), with the leak checks when they have not read it. Each section opens the Security
+// date, failed), with the leak checks when they have not read it. With no open finding it says "No
+// open findings" only once the leak checks have read the repository; before, a neutral state says
+// why (not run yet, running, failed, cut short) and what to do. Each section opens the Security
 // tab (it has no section in its address); with every scanner off it says so and links the
 // plugin's settings. Bundled into dist/views/panel/findings.js; the Dashboard hosts it in a worker
 // and draws its frame and title.
@@ -18,7 +20,7 @@ import {
   type ElementNode, type Outcome,
 } from "@papote/plugin/view";
 import { anyOn, asSummary, checksLine, notLooked, securityLink, settingsLink, severityTone, totalOpen, type SectionCount, type Summary } from "./model.ts";
-import { panelWords, type PanelWords } from "./strings.ts";
+import { panelWords, type PanelKey, type PanelWords } from "./strings.ts";
 
 /** The net under the events: how long between two reads while shown. */
 const READ_MS = 10 * 60_000;
@@ -39,8 +41,22 @@ function sectionRow(s: SectionCount): ElementNode {
   return el("ui-list-item", { key: s.section, icon: "shield", dim: s.open === 0 }, parts);
 }
 
+/** Why nothing was found while the leak checks have not read the repository: a title and what to do. */
+const UNCHECKED: Record<Exclude<Summary["checks"], "done">, { title: PanelKey; text: PanelKey }> = {
+  notRun: { title: "notRunTitle", text: "notRunText" },
+  running: { title: "runningTitle", text: "runningText" },
+  failed: { title: "failedTitle", text: "failedText" },
+  interrupted: { title: "interruptedTitle", text: "interruptedText" },
+};
+
 function findingsPart(summary: Summary): ElementNode[] {
-  if (totalOpen(summary) === 0) return [el("ui-empty", { title: w.t("noOpenTitle"), text: w.t("noOpenText"), icon: "shield-check" })];
+  if (totalOpen(summary) === 0) {
+    // "No open findings" reassures only once the leak checks have read the repository; before
+    // that nothing was looked at, and the panel says why, neutrally.
+    if (summary.checks === "done") return [el("ui-empty", { title: w.t("noOpenTitle"), text: w.t("noOpenText"), icon: "shield-check" })];
+    const why = UNCHECKED[summary.checks];
+    return [el("ui-empty", { title: w.t(why.title), text: w.t(why.text), icon: "shield" })];
+  }
   const part: ElementNode[] = [el("ui-item-list", { label: w.t("sectionsLabel") }, summary.sections.map(sectionRow))];
   if (summary.truncated) part.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("truncated")]));
   return part;

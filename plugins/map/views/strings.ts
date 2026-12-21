@@ -65,8 +65,8 @@ const EN = {
   unreadable: "the backend answered something else",
   missingPlace: "That place is no longer on the map.",
   panelEmpty: "No place yet: add some in the Map tab.",
-  openMap: "Open the map",
-  open: "Open {name} on the map",
+  openMap: "Open Map",
+  panelReading: "Reading the places…",
   "more.one": "and {count} more",
   "more.other": "and {count} more",
 } as const;

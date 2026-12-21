@@ -187,6 +187,21 @@ describe("the panel", () => {
     expect(shell.calls.map((c) => c.handler)).toEqual(["runs"]);
   });
 
+  it("opens a row's run on Enter or a double-click, as its link does, and nothing for a row it does not show", async () => {
+    await open(backend().handlers());
+    const list = shell.one("ui-item-list");
+    expect(list.events).toContain("activate");
+    // The second row's key, as the shell sends it back.
+    const key = rows()[1]?.props.key;
+    await send(list, "activate", { key });
+    expect(shell.sent("navigate")).toEqual([{ t: "navigate", route: "papote:runner?script=build&run=x_1" }]);
+    expect(shown(rows()[1] as Node).href).toBe("papote:runner?script=build&run=x_1");
+    // A key of no row drawn goes nowhere: the address is a row's own, never the event's.
+    await send(list, "activate", { key: "papote:settings" });
+    expect(shell.sent("navigate")).toHaveLength(1);
+    expect(shell.calls.map((c) => c.handler)).toEqual(["runs"]);
+  });
+
   it("never reads the core's runs through scripts, which the host refuses a lent view", async () => {
     // As the real backend answers a lent view: `scripts` carries the host's refusal, `runs`
     // what the plugin's timer last read.

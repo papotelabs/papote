@@ -3,7 +3,8 @@
 // only its content (the Dashboard draws the frame and the title).
 //
 // One column (`context.columns` 1): the overall service line, then the CLI's version and
-// sign-in. Two or more: the services and the CLI in a two-column `ui-grid` that keeps both
+// sign-in, or that it is not found, with the backend's reason and where its program is granted.
+// Two or more: the services and the CLI in a two-column `ui-grid` that keeps both
 // columns at any width (`fold: false`), the services listing only those that are not
 // operational and the open incidents. The account is never shown here: the panel may be on
 // screen while sharing. `config` is not read. The services and the CLI are `Region`s, each drawn
@@ -43,12 +44,15 @@ function signInPart(): ElementNode[] {
 }
 
 function cliPart(): ElementNode {
-  const head: ElementNode[] = narrow() ? [] : [el("ui-heading", { level: 3 }, [s.t("cliHeading")])];
+  // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
+  const head: ElementNode[] = narrow() ? [] : [el("ui-heading", {}, [s.t("cliHeading")])];
   if (cli.state === "loading") return el("ui-stack", { gap: 2 }, [...head, loading(s)]);
   if (cli.state === "failed") return el("ui-stack", { gap: 2 }, [...head, failure(s.t("cliFailed", { reason: cli.reason }))]);
   const c = cli.value;
   if (cliState(c) === "missing") {
-    return el("ui-stack", { gap: 1 }, [...head, el("ui-text", { tone: "danger" }, [s.t("notInstalled")]), pluginSettingsLink(s)]);
+    // Why it was not found when the backend said (the program not granted to the plugin, say), as the tab does.
+    const why: ElementNode[] = c.problem ? [small(c.problem)] : [];
+    return el("ui-stack", { gap: 1 }, [...head, el("ui-text", { tone: "danger" }, [s.t("notInstalled")]), ...why, pluginSettingsLink(s)]);
   }
   const version = c.version ? s.t("panelCli", { version: c.version }) : s.t("panelCliUnknown");
   return el("ui-stack", { gap: 2 }, [

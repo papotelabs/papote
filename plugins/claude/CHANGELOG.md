@@ -6,6 +6,14 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The Dashboard panel is titled **Claude** instead of **Status**, as the other provider plugins' panels carry their provider's name: in the Dashboard's chooser and on a panel added from now on. A panel already placed keeps the title saved with it.
+
+### Fixed
+
+- The Dashboard's Claude panel: its headings (**Services**, **Plan quota**) are one level under the panel's title for assistive software, no longer its siblings: the panel draws them at the default level, which the Dashboard places under its title.
+
 ## [0.1.15] - 2026-12-18
 
 ### Changed

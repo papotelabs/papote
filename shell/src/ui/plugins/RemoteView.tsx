@@ -8,6 +8,7 @@ import { ErrorBoundary, Match, Show, Switch, createEffect, createMemo, createSig
 import type { NavigateMessage } from "../../plugins/protocol";
 import { ConfigRefusal, NOT_HOSTED, ViewRuntime, type ViewEnvironment } from "../../plugins/runtime";
 import { reasonOf } from "../../plugins/runtimeErrors";
+import { viewHeadingOffset } from "../../plugins/slotHeading";
 import { viewWorkspaceOf } from "../../plugins/viewWorkspace";
 import { workspaces } from "../../state/client";
 import { closeOverlays } from "../../plugins/overlays";
@@ -72,6 +73,12 @@ export interface RemoteViewProps {
   closeOnNavigate?: boolean;
   /** A hosted view wrote its settings back (`config`); absent: refused, `no-host`. */
   onConfig?: (config: Record<string, unknown>) => Promise<void>;
+  /**
+   * Added to the view's heading levels (its `ui-heading`s, cards, Markdown, empty and error
+   * states): what the `ui-slot` hosting it says (plugins/slotHeading.ts). Absent: 2 in a
+   * conversation card, 0 elsewhere. Never the view's own to say.
+   */
+  headingOffset?: number;
 }
 
 /** The core slots whose views count as open for the idle stop: not a status item or a card, always there. */
@@ -218,7 +225,7 @@ function WorkerView(props: RemoteViewProps) {
   // anchors the drawn parts registered in the old one (popovers, menus, tooltips).
   const ctx = createMemo(() => {
     const rt = runtime();
-    return untrack(() => createCtx(rt, props.slot === "conversation.card" ? 2 : 0, root, { workspace: workspaceId(), plugin: pluginId(), view: `${props.slot}:${props.viewId}` }));
+    return untrack(() => createCtx(rt, () => viewHeadingOffset(props.slot, props.headingOffset), root, { workspace: workspaceId(), plugin: pluginId(), view: `${props.slot}:${props.viewId}` }));
   });
 
   return (

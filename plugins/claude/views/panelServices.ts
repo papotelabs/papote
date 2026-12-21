@@ -1,4 +1,4 @@
-// The Status panel's services column and its footer, drawn compact: one badge for the overall
+// The Claude panel's services column and its footer, drawn compact: one badge for the overall
 // state beside the heading (none when all is well, a quiet green line instead), the services
 // that are not operational as small rows with a dot in their state's colour, each open incident
 // as one small quiet line cut with an ellipsis, and the status page and the Claude tab as two
@@ -53,7 +53,8 @@ export function servicesColumn(status: Source<StatusRead>, s: Strings, narrow: b
   if (status.state === "failed") return failure(s.t("svcFailed", { reason: status.reason }));
   const st = status.value.status;
   if (narrow) return overallMark(st, s);
-  const heading = el("ui-heading", { level: 3 }, [s.t("servicesHeading")]);
+  // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
+  const heading = el("ui-heading", {}, [s.t("servicesHeading")]);
   const ok = st.indicator === "none";
   const parts: ElementNode[] = [
     ok ? heading : el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [heading, overallMark(st, s)]),

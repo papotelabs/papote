@@ -10,7 +10,7 @@
 //   with the same answer as data, when the server publishes diagnostics or its state changes (at
 //   most once a second). A read every 30 s while shown catches an event missed.
 // - Of the context (`instance`, `dashboard`, `columns`, `rows`, `config`) nothing is read: the
-//   panel has no setting. In a compact size the files' count is left out.
+//   panel has no setting. Nothing is left out at a compact size: the header's row wraps instead.
 // Shared by the Rust and the TypeScript plugins: the server's name and what it does while busy
 // come in the backend's answer. Each plugin's `views/diagnostics.ts` calls `diagnosticsPanel()`,
 // bundled into its dist/panels/diagnostics.js by `pnpm build`.
@@ -28,7 +28,6 @@ const READ_MS = 30_000;
 const CHANGED = "diagnostics.changed";
 
 let w: Strings = strings("en");
-let compact = false;
 let answer: PanelAnswer | null = null;
 let problem: string | null = null;
 let starting = false;
@@ -64,7 +63,7 @@ function header(a: PanelAnswer): ElementNode {
       el("ui-badge", { tone: a.errors > 0 ? "danger" : "neutral", icon: "circle-alert" }, [w.plural("errors", a.errors)]),
       el("ui-badge", { tone: a.warnings > 0 ? "warning" : "neutral", icon: "triangle-alert" }, [w.plural("warnings", a.warnings)]),
     );
-    if (!compact && a.files > 0) parts.push(el("ui-text", { size: "small", emphasis: "low" }, [w.plural("files", a.files)]));
+    if (a.files > 0) parts.push(el("ui-text", { size: "small", emphasis: "low" }, [w.plural("files", a.files)]));
   }
   return el("ui-row", { gap: 2, wrap: true, align: "center" }, parts);
 }
@@ -126,7 +125,7 @@ function body(a: PanelAnswer): ElementNode | null {
 
 /** Draws the panel again when what it shows changed. */
 function draw(): void {
-  const sig = JSON.stringify([w.locale, compact, answer, problem, starting]);
+  const sig = JSON.stringify([w.locale, answer, problem, starting]);
   if (sig === drawn) return;
   const records = drawn === null ? [] : [remove(ROOT_ID, 0)];
   drawn = sig;
@@ -179,14 +178,12 @@ export function diagnosticsPanel(): void {
 
   onInit((_context, init) => {
     w = strings(init.locale);
-    compact = init.size === "compact";
     draw();
     poll.start();
   });
 
   onEnvironmentChange((environment) => {
     w = strings(environment.locale);
-    compact = environment.size === "compact";
     draw();
   });
 

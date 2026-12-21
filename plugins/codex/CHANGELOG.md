@@ -6,6 +6,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- The Dashboard panel says why the Codex CLI is not found when the plugin knows it (`codex` is not among the programs granted to the plugin, say), on a small line under "The Codex CLI is not found.", as the tab does.
+- The panel's headings (**Services**, **Codex CLI**) are one level under the panel's title for assistive software, no longer its siblings: the panel draws them at the default level, which the Dashboard places under its title.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

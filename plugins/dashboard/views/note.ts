@@ -49,7 +49,8 @@ export class NoteBody {
     const body = this.build();
     const buttons = this.buttons();
     this.headCount = buttons.length;
-    this.head = el("ui-row", { gap: 1, align: "center" }, buttons);
+    // Wraps with the frame's head: in a one-column panel "Running since…" and Edit automation do not fit on a line.
+    this.head = el("ui-row", { gap: 1, align: "center", justify: "end", wrap: true }, buttons);
     this.node = el("ui-stack", { gap: 2, keys: ["Escape"] }, [body], { key: (k) => { if (k.name === "Escape" && this.mode !== "shown") this.open("shown"); } });
   }
 

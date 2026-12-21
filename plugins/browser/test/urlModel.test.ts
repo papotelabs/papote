@@ -76,6 +76,14 @@ describe("a refusal", () => {
     expect(failureOf("gone")).toEqual({ kind: "failed", message: "gone" });
     expect(failureOf(42)).toEqual({ kind: "failed", message: "" });
   });
+
+  it("drops the core method's name its words start with, and only that", () => {
+    const e = Object.assign(new Error("x"), { data: { kind: "failed", message: "browser.check: could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT" } });
+    expect(failureOf(e).message).toBe("could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT");
+    expect(failureOf(new Error("browser.check: http://localhost:9/ did not answer within 10000 ms")).message).toBe("http://localhost:9/ did not answer within 10000 ms");
+    expect(failureOf("example.com: is down").message).toBe("example.com: is down");
+    expect(failureOf("the browser.check: x").message).toBe("the browser.check: x");
+  });
 });
 
 it("opens the address in the Browser tab's bar, as a browser: link does", () => {

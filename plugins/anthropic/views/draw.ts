@@ -114,6 +114,12 @@ export function advice(read: ApiRead, s: Strings): ElementNode {
 /** Why the limits and the models are not shown: the key comes from the environment, or none is accepted. */
 export const needKey = (read: ApiRead, s: Strings) => small(s.t(read.state === "environment" ? "limitsNeedStored" : "limitsNeedKey"));
 
+/** The same for the panel's limits, which have no heading over them: the sentence names its subject. */
+export const panelNeedKey = (read: ApiRead, s: Strings) => small(s.t(read.state === "environment" ? "panelLimitsNeedStored" : "panelLimitsNeedKey"));
+
+/** The panel's pointer when no key is found: where to set one, as the key-based providers' panels say it. */
+export const setKeyLine = (s: Strings) => el("ui-text", { size: "small" }, s.rich("setKey", { settings: link(SETTINGS, s.t("pluginSettings")) }));
+
 /** One kind of rate limit: the meter when its share is known, else its figures in words. */
 export function limitMeter(m: LimitMeter, s: Strings): ElementNode {
   const name = s.word("kind", m.kind);
@@ -133,3 +139,7 @@ export function apiLine(st: StatusRead["status"], s: Strings): ElementNode {
   const state = apiStatus(st.api, st.indicator);
   return el("ui-status", serviceLook(state), [state === "operational" && st.indicator === "none" ? s.t("allOk") : s.word("svc", state)]);
 }
+
+/** The same line named, for the panel, where no heading says whose state it is: "API status" before it, on one row that wraps. */
+export const namedApiLine = (st: StatusRead["status"], s: Strings) =>
+  el("ui-row", { gap: 2, align: "center", wrap: true }, [small(s.t("svcHeading")), apiLine(st, s)]);

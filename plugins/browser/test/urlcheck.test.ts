@@ -1,7 +1,8 @@
 // The Dashboard panel URL check (views/panel/urlcheck.ts) in a stand-in shell, backend and
 // dashboard: setting the address and interval into its config, a check's facts and thumbnail, a
-// host not allowed, a timeout, "another check runs now" tried again quietly, checks only while
-// shown, Check now, and a new address from the dashboard.
+// host not allowed, a timeout or failure in the core's words without its method's name, "another
+// check runs now" tried again quietly, checks only while shown, Check now, a new address from the
+// dashboard, and the layout by the dashboard's columns whatever the size class.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConfigHost } from "@papote/plugin-common/testing";
@@ -152,9 +153,15 @@ describe("the URL check panel", () => {
     expect(shell.one("ui-status").props.state).toBe("failed");
     expect(shell.one("ui-callout").props.title).toBe("Did not answer in time");
     expect(shell.text(shell.one("ui-callout"))).toContain("did not answer within 10000 ms");
-    fail = new Error("net::ERR_CONNECTION_REFUSED");
+    // The core method's name never reaches the screen.
+    expect(shell.text()).not.toContain("browser.check");
+    fail = refusal("failed", "browser.check: could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT");
     await act(button("Check now"));
     expect(shell.one("ui-callout").props.title).toBe("The check failed");
+    expect(shell.textOf(shell.one("ui-callout")).endsWith("could not open http://127.0.0.1:9/: net::ERR_UNSAFE_PORT")).toBe(true);
+    expect(shell.text()).not.toContain("browser.check");
+    fail = new Error("net::ERR_CONNECTION_REFUSED");
+    await act(button("Check now"));
     expect(shell.text(shell.one("ui-callout"))).toContain("ERR_CONNECTION_REFUSED");
     fail = null;
     await act(button("Check now"));
@@ -213,10 +220,24 @@ describe("the URL check panel", () => {
     expect(shell.one("ui-number-field").props.value).toBe(15);
   });
 
-  it("speaks the new language when the environment changes", async () => {
-    await open({ "url.check": () => answer() }, { url: URL });
-    shell.post({ t: "init", api: 1, slot: "dashboard.panel", context: {}, theme: { mode: "light", tokens: {} }, locale: "fr", size: "compact" });
+  it("keeps the wide layout from two columns in a compact box, as at Half width, and when the environment changes", async () => {
+    await open({ "url.check": () => answer() }, { url: URL }, { size: "compact" });
+    const wide = () => {
+      expect(shell.all("ui-button", { label: "Check now" })).toHaveLength(1);
+      expect(shell.one("ui-kv").props.layout).toBe("inline");
+      // The facts and the thumbnail side by side: one row holds both.
+      const image = shell.one("ui-image");
+      expect(shell.all("ui-row").some((r) => r.children.some((c) => shell.nodes.get(c)?.tag === "ui-stack") && shell.all("ui-link").some((l) => r.children.includes(l.id) && l.children.includes(image.id)))).toBe(true);
+    };
+    wide();
+    shell.post({ t: "init", api: 1, slot: "dashboard.panel", context: {}, theme: { mode: "light", tokens: {} }, locale: "fr", size: "regular" });
     await settled();
+    wide();
+  });
+
+  it("stacks the facts above the thumbnail in one column", async () => {
+    await open({ "url.check": () => answer() }, { url: URL }, { columns: 1, size: "regular" });
+    expect(shell.one("ui-kv").props.layout).toBe("stacked");
     expect(shell.all("ui-icon-button", { label: "Check now" })).toHaveLength(1);
   });
 });

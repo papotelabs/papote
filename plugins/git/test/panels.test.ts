@@ -35,8 +35,8 @@ async function viewEvent(name: string, data: unknown): Promise<void> {
   await shell.settle();
 }
 
-async function act(n: Node, name: string): Promise<void> {
-  shell.event(n, name);
+async function act(n: Node, name: string, payload: unknown = null): Promise<void> {
+  shell.event(n, name, payload);
   await shell.settle();
   expect(shell.refused).toEqual([]);
 }
@@ -60,7 +60,9 @@ describe("the Branch panel", () => {
     expect(text).toContain("↑1 origin/main");
     expect(text).toContain("2 staged · 1 untracked");
     expect(shell.all("ui-list-item").map((n) => n.props.label)).toEqual(["S1", "S2"]);
-    expect(shell.all("ui-time")).toHaveLength(1);
+    // A commit's time reads small and low, never larger than its subject.
+    const time = shell.one("ui-time");
+    expect(shell.all("ui-text").find((t) => t.children.includes(time.id))?.props).toEqual({ size: "small", emphasis: "low" });
     expect(hrefs()).toEqual(["papote:git", "papote:git"]);
   });
 
@@ -86,7 +88,9 @@ describe("the Branch panel", () => {
 
   it("says a repository it cannot read, and a failed read in a toast with Branch not loaded and Retry", async () => {
     await start("../views/panels/branch.ts", handlers({ state: "not-repository", message: "the repository's git directory is outside this workspace's folder" }));
-    expect(shell.one("ui-empty").props.title).toBe("The repository's git directory is outside this workspace's folder");
+    // The backend's sentence is the muted text under a short title, with Open Git.
+    expect(shell.one("ui-empty").props).toEqual({ title: "Branch not read", text: "The repository's git directory is outside this workspace's folder", icon: "git-branch" });
+    expect(hrefs()).toEqual(["papote:git"]);
     expect(shell.toasts()).toEqual([]);
     let fail = true;
     await start("../views/panels/branch.ts", {
@@ -158,12 +162,16 @@ describe("the Pull requests panel", () => {
     expect(text).toContain("draft");
     expect(text).toContain("2 of 30 open");
     expect(hrefs()).toEqual(["https://github.com/ada/x/pull/7", "https://github.com/ada/x/pull/8", "papote:git"]);
+    // The count at the start, Open Git at the end.
+    expect(shell.one("ui-row").props.justify).toBe("between");
   });
 
-  it("puts the author under the title in one column", async () => {
+  it("puts the author under the title in one column, and Open Git at the end when it is alone", async () => {
     await start("../views/panels/pulls.ts", { "pulls.summary": () => ok() }, 1);
     expect(shell.all("ui-list-item").map((n) => n.props.detail)).toEqual([undefined, undefined]);
     expect(shell.text()).toContain("#8 · bob");
+    expect(shell.text()).not.toContain("of 2 open");
+    expect(shell.one("ui-row").props.justify).toBe("end");
   });
 
   it("says when there is none, and links the token's setting when it is missing", async () => {
@@ -208,16 +216,32 @@ describe("the Worktrees panel", () => {
     expect(text).toContain("gone");
     expect(text).toContain("2 of 60");
     expect(hrefs()).toEqual(["papote:git?wt=fix", "papote:?c=c_1", "papote:git"]);
+    expect(shell.one("ui-row").props.justify).toBe("between");
     expect(shell.calls[0]?.args).toEqual({});
   });
 
-  it("leaves the conversation's link out in one column, and says when there is none", async () => {
+  it("opens the Git tab on a worktree when its row is activated, and nothing for a gone one", async () => {
+    await start("../views/panels/worktrees.ts", { worktrees: () => trees() });
+    const list = shell.one("ui-item-list");
+    // Enter on a focused row, or a double-click: what the row's name opens.
+    await act(list, "activate", { key: "fix" });
+    expect(shell.sent("navigate")).toEqual([{ t: "navigate", route: "papote:git?wt=fix" }]);
+    await act(list, "activate", { key: "old" });
+    await act(list, "activate", { key: "no-such-row" });
+    expect(shell.sent("navigate")).toHaveLength(1);
+  });
+
+  it("keeps the conversation's link in one column, with Open Git at the end", async () => {
     await start("../views/panels/worktrees.ts", { worktrees: () => trees([wtRow()]) }, 1);
-    expect(hrefs()).toEqual(["papote:git?wt=fix", "papote:git"]);
+    expect(hrefs()).toEqual(["papote:git?wt=fix", "papote:?c=c_1", "papote:git"]);
+    expect(shell.one("ui-row").props.justify).toBe("end");
+  });
+
+  it("says when there is no worktree, and why they were not read under a short title", async () => {
     await start("../views/panels/worktrees.ts", { worktrees: () => trees([wtRow({ slug: null, path: "hand" })]) });
     expect(shell.one("ui-empty").props.title).toBe("No worktrees");
     await start("../views/panels/worktrees.ts", { worktrees: () => ({ state: "git-missing", message: "git is not installed" }) });
-    expect(shell.one("ui-empty").props).toMatchObject({ title: "Git is not installed", icon: "folder-git-2" });
+    expect(shell.one("ui-empty").props).toEqual({ title: "Worktrees not read", text: "Git is not installed", icon: "folder-git-2" });
   });
 
   it("reads again for a worktree's change or a branch notice, not for the main checkout's", async () => {
@@ -233,10 +257,15 @@ describe("the Worktrees panel", () => {
   it("draws again when the locale or the columns change", async () => {
     await start("../views/panels/worktrees.ts", { worktrees: () => trees([wtRow()]) });
     expect(hrefs()).toHaveLength(3);
+    const draws = (): number => shell.sent("mutations").length;
+    const first = draws();
     await post({ t: "context", context: { columns: 1 } });
-    expect(hrefs()).toHaveLength(2);
+    // Drawn again, with every link still there.
+    expect(draws()).toBe(first + 1);
+    expect(hrefs()).toHaveLength(3);
     await post({ t: "init", api: 1, slot: "dashboard.panel", context: { columns: 1 }, theme: { mode: "light", tokens: {} }, locale: "fr", size: "compact" });
-    expect(hrefs()).toHaveLength(2);
+    expect(draws()).toBe(first + 2);
+    expect(hrefs()).toHaveLength(3);
     expect(count("worktrees")).toBe(1);
   });
 });

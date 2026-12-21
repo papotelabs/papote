@@ -79,9 +79,11 @@ export const GRID_CELL_FIT = "[&>*]:flex-1";
  * A box that scrolls both ways: it shrinks to the room its parent gives (a filling tab, a
  * splitter's region, a fixed-height dashboard panel's body: `--scroll-max` none there, GRID_CELL_FIXED)
  * and is otherwise at most 24rem tall, a pane too. Focusable, so the keyboard
- * scrolls it; its ring inside, as the box clips.
+ * scrolls it; its ring inside, as the box clips. `relative` keeps what is absolute in it (the
+ * `sr-only` words of a link, a lent view's live regions) inside the box, scrolling with the rest:
+ * else it is laid out against the panel around, which then scrolls as a whole, its head with it.
  */
-export const SCROLL = cx("ui-scroll min-block-0 min-inline-0 overflow-auto max-block-[var(--scroll-max,24rem)]", FOCUS_INSET);
+export const SCROLL = cx("ui-scroll relative min-block-0 min-inline-0 overflow-auto max-block-[var(--scroll-max,24rem)]", FOCUS_INSET);
 
 /** The mockup's `table.t`: small type, a muted upper-case head, a rule under each row; sideways scroll in its own box. */
 export const TABLE = {
