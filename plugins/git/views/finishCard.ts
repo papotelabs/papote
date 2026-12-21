@@ -5,7 +5,10 @@
 // The card waits for nothing and is never answered: the agent's tool has already returned, so
 // ignoring the card is how the person declines it. `context.data` is fixed once shown.
 
-import { ROOT_ID, el, insert, navigate, onEnvironmentChange, onInit, remove, send } from "@papote/plugin/view";
+import { ROOT_ID, call, el, insert, navigate, onEnvironmentChange, onInit, remove, send } from "@papote/plugin/view";
+import { asBranches } from "../shared/branches.ts";
+import { asWorktrees } from "../shared/worktrees.ts";
+import { branchReviewHref } from "./reviewEntry.ts";
 
 /** One end action of the card, as the manifest's `end` list names it. */
 interface Action {
@@ -28,6 +31,7 @@ const ACTION_ID = /^[a-z][a-z0-9-]{0,31}$/;
 const WORDS: Record<string, Record<string, string>> = {
   en: {
     title: "How should this worktree end?",
+    review: "Review the changes first",
     hint: "Each choice opens its form below this card, which says what it does before anything changes. To keep working, leave this card. A choice made while the agent is still working opens when the turn ends.",
     unreadable: "This card cannot be read: end the worktree from the conversation's End menu.",
   },
@@ -59,9 +63,33 @@ export function endRoute(conversation: string, action: string): string {
   return `papote:?${new URLSearchParams({ c: conversation, end: action }).toString()}`;
 }
 
+/** A read that failed or was not understood is not a reason to stop: the Review opens with what is known. */
+async function read<T>(handler: string, args: Record<string, unknown>, check: (v: unknown) => T | null): Promise<T | null> {
+  try {
+    return check(await call(handler, args));
+  } catch (e) {
+    console.warn(`git: finish card could not read ${handler}`, e);
+    return null;
+  }
+}
+
+/**
+ * The Review's address for the card's worktree: Compare is its branch and folder, Base the branch it
+ * started from, else the default branch (reviewEntry.ts). Unread lists leave the plain branch pair.
+ */
+export async function reviewRoute(card: Pick<CardData, "conversation" | "branch">): Promise<string | null> {
+  const trees = await read("worktrees", {}, asWorktrees);
+  const row = trees?.state === "ok" ? (trees.worktrees.find((r) => r.conversation === card.conversation) ?? null) : null;
+  const list = await read("branches", {}, asBranches);
+  return branchReviewHref(row?.branch ?? card.branch, list?.state === "ok" ? list : null, row);
+}
+
 function view(data: unknown, locale: string) {
   const card = asCardData(data);
   if (!card) return el("ui-text", { emphasis: "low" }, [t(locale, "unreadable")]);
+  const review = el("ui-button", { tone: "neutral", icon: "git-pull-request" }, [t(locale, "review")], {
+    press: () => { void reviewRoute(card).then((href) => { if (href !== null) navigate(href); }); },
+  });
   const buttons = card.actions.map((a, i) =>
     el("ui-button", { tone: a.danger ? "danger" : i === 0 ? "primary" : "neutral", icon: a.icon || undefined }, [a.title], {
       press: () => { navigate(endRoute(card.conversation, a.id)); },
@@ -70,7 +98,7 @@ function view(data: unknown, locale: string) {
   return el("ui-stack", { gap: 2 }, [
     el("ui-text", { emphasis: "high" }, [t(locale, "title")]),
     el("ui-markdown", { text: card.details }),
-    el("ui-row", { gap: 2, wrap: true }, buttons),
+    el("ui-row", { gap: 2, wrap: true }, [review, ...buttons]),
     el("ui-text", { emphasis: "low" }, [t(locale, "hint")]),
   ]);
 }

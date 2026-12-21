@@ -101,7 +101,7 @@ export class FakeBackend {
   worktreeList: unknown = {
     state: "ok",
     main: { branch: "feature/x", head: "bbbbbbb" },
-    worktrees: [{ slug: "fix-runner", path: "C:/w/fix-runner", conversation: "c1", title: "Fix the runner", branch: "papote/fix-runner", ahead: 1, changed: 2 }],
+    worktrees: [{ slug: "fix-runner", path: "C:/w/fix-runner", conversation: "c1", title: "Fix the runner", branch: "papote/fix-runner", base: { branch: "main", commit: "c".repeat(40) }, ahead: 1, changed: 2 }],
   };
   /** The answers to give the next calls of a write (`stage`, `unstage`, `commit`, `push`), in order. */
   queued: Record<string, unknown[]> = {};

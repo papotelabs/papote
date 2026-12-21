@@ -17,7 +17,8 @@ import { withFolder } from "./folder.ts";
 import { editorHref, type Place } from "./model.ts";
 import { pageHead, type HeadBar, type Page } from "./parts.ts";
 import { endState, fileHeader, summaryBar } from "./reviewHeader.ts";
-import { recount, sameTarget, type ReviewTarget } from "./reviewModel.ts";
+import { recount, reviewHref, sameTarget, sourceFolder, type ReviewTarget } from "./reviewModel.ts";
+import { pairLine } from "./reviewPair.ts";
 import { ReviewList } from "./reviewTree.ts";
 import { DEFAULT_OPTIONS, OPTIONS_KEY, allFolders, allViewed, fileOrder, filterFiles, foldersAbove, isViewed, neighbour, nextUnviewed, readOptions, summarize, viewedFolders, type ListFilter, type ReviewOptions } from "./reviewTreeModel.ts";
 import type { Words } from "./strings.ts";
@@ -365,16 +366,14 @@ export class ReviewSection {
       items: [{ key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true } satisfies ToolbarItem],
       press: () => this.host.reload(),
     };
-    const head = pageHead(title, [el("ui-text", { emphasis: "low" }, [this.what(w, target)])], bar);
+    const head = pageHead(title, [this.what(w, target)], bar);
     return { head, body: this.screen(w) };
   }
 
-  /** The source in a line: the pull request, the two branches, or the folder and its base. */
-  private what(w: Words, t: ReviewTarget): string {
-    const s = t.source;
-    if (s.kind === "pr") return w.t("rv.diff.pull", { number: s.number });
-    if (s.kind === "branches") return w.t("rv.diff.range", { base: s.base, head: s.head });
-    return w.t("rv.diff.folder", { folder: t.folder ?? w.t("rv.folder.main"), base: s.base });
+  /** The pair in a line ("dev ← chat/refactor-queue"); pressing it brings the Review pane, where the pair is changed, to the front. */
+  private what(w: Words, t: ReviewTarget): ElementNode {
+    const line = pairLine(w, t.source);
+    return el("ui-chip", { label: line, size: "small", mono: true }, [], { press: () => navigate(reviewHref(t, this.place.path)) });
   }
 
   private screen(w: Words): ElementNode[] {
@@ -468,8 +467,9 @@ export class ReviewSection {
 
   /** A side `ui-diff` reads through `side.open`: a commit's blob, the working file, or nothing. */
   private side(s: ReviewSide, label: string, target: ReviewTarget | null, w: Words): DiffSide {
-    // A Folder source names its worktree; the others read the folder the tab looks at.
-    const named = <T extends Record<string, unknown>>(args: T): T & { folder?: string } => (target?.source.kind === "folder" ? inFolder(args, target.folder) : withFolder(args));
+    // A source names its worktree (a Folder source with none: the main checkout); the others read the folder the tab looks at.
+    const slug = target === null ? null : sourceFolder(target.source);
+    const named = <T extends Record<string, unknown>>(args: T): T & { folder?: string } => (slug !== null ? inFolder(args, slug) : target?.source.kind === "folder" ? args : withFolder(args));
     if (s.ref === "commit" && s.commit !== undefined) return { label, source: "side", args: named({ path: s.path, ref: "commit", commit: s.commit }) };
     if (s.ref === "worktree") return { label, source: "side", args: named({ path: s.path, ref: "worktree" }) };
     return { label: w.t("label.empty"), source: "side", args: named({ path: s.path, ref: "empty" }) };

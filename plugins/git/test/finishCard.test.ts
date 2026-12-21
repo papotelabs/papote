@@ -3,7 +3,9 @@
 // query keys, the button tones, an unknown locale, and environment changes that must not redraw.
 
 import { describe, expect, it, vi } from "vitest";
-import { FakeShell } from "./fakeShell.ts";
+import { reviewHref } from "../views/reviewModel.ts";
+import { list } from "./branchFixtures.ts";
+import { FakeShell, type Handler } from "./fakeShell.ts";
 
 // The module starts its view when imported: a shell must be in place first.
 new FakeShell().install();
@@ -15,8 +17,8 @@ function initMessage(data: unknown, locale = "en", size = "regular") {
   return { t: "init", api: 1, slot: SLOT, context: { id: "c_1", kind: "finish", data }, theme: { mode: "light", tokens: {} }, locale, size };
 }
 
-async function start(data: unknown, locale = "en"): Promise<FakeShell> {
-  const shell = new FakeShell();
+async function start(data: unknown, locale = "en", handlers: Record<string, Handler> = {}): Promise<FakeShell> {
+  const shell = new FakeShell(handlers);
   shell.install();
   vi.resetModules();
   await import("../views/finishCard.ts");
@@ -108,10 +110,11 @@ describe("the finish card", () => {
 
   it("makes the first action primary unless it is dangerous, the rest neutral, a danger one danger", async () => {
     const shell = await start(card({ actions: [action("discard", { danger: true }), action("merge"), action("push", { icon: "" })] }));
-    expect(shell.all("ui-button").map((b) => b.props.tone)).toEqual(["danger", "neutral", "neutral"]);
+    const ends = (s: FakeShell) => s.all("ui-button").filter((b) => b.props.icon !== "git-pull-request");
+    expect(ends(shell).map((b) => b.props.tone)).toEqual(["danger", "neutral", "neutral"]);
     expect(shell.byText("ui-button", "Do push").props.icon ?? "").toBe("");
     const safe = await start(card({ actions: [action("merge"), action("discard", { danger: true })] }));
-    expect(safe.all("ui-button").map((b) => b.props.tone)).toEqual(["primary", "danger"]);
+    expect(ends(safe).map((b) => b.props.tone)).toEqual(["primary", "danger"]);
   });
 
   it("navigates to the end dialog of the pressed action, never another", async () => {
@@ -123,6 +126,44 @@ describe("the finish card", () => {
     const route = String(sent[0]?.route);
     expect(route).toBe(endRoute("c_9&end=discard", "merge"));
     expect(new URLSearchParams(route.slice("papote:?".length)).getAll("end")).toEqual(["merge"]);
+  });
+
+  const row = (more: Record<string, unknown> = {}) => ({ slug: "fix-runner", path: "C:/w/fix-runner", conversation: "c_42", title: "Fix", branch: "papote/fix-runner", base: { branch: "dev", commit: "c".repeat(40) }, ahead: 1, changed: 2, ...more });
+  const trees = (...rows: unknown[]) => ({ state: "ok", main: { branch: "main", head: "aaaaaaa" }, worktrees: rows });
+  const pressReview = async (shell: FakeShell): Promise<Record<string, string>> => {
+    shell.event(shell.byText("ui-button", "Review the changes first"), "press");
+    await shell.settle();
+    await vi.waitFor(() => expect(shell.sent("navigate")).toHaveLength(1));
+    const route = String(shell.sent("navigate")[0]?.route);
+    return Object.fromEntries(new URLSearchParams(route.slice(route.indexOf("?"))));
+  };
+
+  it("opens the Review with the worktree's base and its branch with its folder", async () => {
+    const shell = await start(card(), "en", { worktrees: () => trees(row()), branches: () => list() });
+    const query = await pressReview(shell);
+    expect(query).toEqual({ view: "review", kind: "branches", base: "dev", head: "papote/fix-runner", uncommitted: "1", folder: "fix-runner", pane: "git:review" });
+    const source = { kind: "branches", base: "dev", head: "papote/fix-runner", uncommitted: true, folder: "fix-runner" } as const;
+    expect(String(shell.sent("navigate")[0]?.route)).toBe(reviewHref({ source, folder: null }));
+  });
+
+  it("falls back to the default branch when the worktree records no base", async () => {
+    const shell = await start(card(), "en", { worktrees: () => trees(row({ base: null })), branches: () => list() });
+    expect(await pressReview(shell)).toMatchObject({ base: "main", head: "papote/fix-runner", folder: "fix-runner", pane: "git:review" });
+  });
+
+  it("opens the card's branch against the default branch when the lists cannot be read", async () => {
+    const shell = await start(card(), "en", { worktrees: () => { throw new Error("no host"); }, branches: () => ({ state: "refused", message: "x" }) });
+    const query = await pressReview(shell);
+    expect(query).toMatchObject({ kind: "branches", head: "papote/x", pane: "git:review" });
+    expect(query.base).toBe("main");
+    expect(query.folder).toBeUndefined();
+  });
+
+  it("opens nothing when there is nothing to compare", async () => {
+    const shell = await start(card({ branch: "main" }), "en", { worktrees: () => trees(), branches: () => list() });
+    shell.event(shell.byText("ui-button", "Review the changes first"), "press");
+    await shell.settle();
+    expect(shell.sent("navigate")).toHaveLength(0);
   });
 
   it("falls back to English for a locale it has no words for", async () => {
@@ -143,7 +184,8 @@ describe("the finish card", () => {
     // The old card is replaced, never drawn beside the new one.
     expect(shell.nodes.get("~")?.children).toHaveLength(1);
     const live = new Set([...shell.walk("~")]);
-    expect(shell.all("ui-button").filter((b) => live.has(b))).toHaveLength(1);
+    // The review button and the one action.
+    expect(shell.all("ui-button").filter((b) => live.has(b))).toHaveLength(2);
     expect(shell.sent("navigate")).toHaveLength(0);
   });
 

@@ -277,3 +277,23 @@ describe("the Changes pane on a worktree", () => {
     expect(shell.one("ui-text-area").props.value).toBe("Another draft");
   });
 });
+
+describe("the chip menu's Review of a worktree", () => {
+  const review = async (base: WorktreeRow["base"]): Promise<Record<string, string>> => {
+    const one = row(base === undefined ? {} : { base });
+    await startChip({ branches: () => branches({ branch: "papote/fix-runner" }), worktrees: () => trees({ worktrees: [one], total: 1 }) }, "fix-runner");
+    await act(shell.all("ui-row")[0] as Node, "contextmenu", { x: 10, y: 20, via: "mouse" });
+    await act(shell.one("ui-menu-item", { label: "Review papote/fix-runner…" }), "select");
+    await vi.waitFor(() => expect(shell.sent("navigate")).toHaveLength(1));
+    const route = String(shell.sent("navigate")[0]?.route);
+    return Object.fromEntries(new URLSearchParams(route.slice(route.indexOf("?"))));
+  };
+
+  it("compares the worktree's branch and folder against the base it started from", async () => {
+    expect(await review({ branch: "develop", commit: "c".repeat(40) })).toEqual({ view: "review", kind: "branches", base: "develop", head: "papote/fix-runner", uncommitted: "1", folder: "fix-runner", pane: "git:review" });
+  });
+
+  it("falls back to the default branch when no base is recorded", async () => {
+    expect(await review(undefined)).toMatchObject({ base: "main", head: "papote/fix-runner", folder: "fix-runner", pane: "git:review" });
+  });
+});

@@ -7,10 +7,16 @@
 //!   (`origin`, else the only remote). Opening it asks GitHub for the pull request, then fetches its
 //!   head (`refs/pull/<n>/head`) and its base branch, and compares from their merge base, as
 //!   `compare` does.
-//! - `{ kind: "branches", base, head }`: two refs, as `compare` takes them.
+//! - `{ kind: "branches", base, head, uncommitted? }`: two refs, as `compare` takes them. With
+//!   `uncommitted: true` the head side also holds the folder's uncommitted changes (as `folder`
+//!   does), and `head` must be what that folder has checked out.
 //! - `{ kind: "folder", base }`: the folder looked at (the main checkout, or the worktree the call's
 //!   `folder` names, `viewed.rs`), working tree included (staged, unstaged, untracked), against the
 //!   merge base of `base` and HEAD.
+//!
+//! Any source may carry `folder`, a worktree's slug (the one the `worktrees` answer gives; absent:
+//! the main checkout, or the call's own `folder`). `handlers.rs` opens that worktree for the call and
+//! refuses a slug that names none, never a path.
 //!
 //! **Handlers**: `review.pulls { remote? }`, `review.open { source }`, `review.file { source, path,
 //! from?, whitespace? }` and `review.mark { source, path, reviewed }`. The branches and worktrees to
@@ -30,17 +36,18 @@ use serde_json::{Value, json};
 
 use crate::branches;
 use crate::compare::{self, FileArgs};
-use crate::diff::parse_numstat;
 use crate::fetch::pick_for;
 use crate::git::{Git, Repo, failure};
 use crate::github::{self, Repository};
 use crate::limits::{Limits, Whitespace};
 use crate::network;
 use crate::paths::repo_path;
+use crate::review_folder::{folder_file, folder_list};
 pub use crate::review_marks::review_state;
 use crate::review_marks::{identities, now, read_record, write_record};
 use crate::switch::{not_run, refusal};
 use crate::viewed;
+use crate::worktree;
 
 /// `review.pulls`: the open pull requests.
 pub const PULLS: &str = "review.pulls";
@@ -62,9 +69,37 @@ const FETCH_MS: u32 = 10_000;
 /// What is reviewed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
-    Pull { number: u64, remote: Option<String> },
-    Branches { base: String, head: String },
-    Folder { base: String },
+    Pull {
+        number: u64,
+        remote: Option<String>,
+    },
+    /// `uncommitted`: the head side also holds the uncommitted changes of the folder looked at, so
+    /// `head` must be what that folder has checked out.
+    Branches {
+        base: String,
+        head: String,
+        uncommitted: bool,
+    },
+    Folder {
+        base: String,
+    },
+}
+
+impl Source {
+    /// Whether the head side is the working folder.
+    fn working(&self) -> bool {
+        matches!(self, Source::Folder { .. } | Source::Branches { uncommitted: true, .. })
+    }
+}
+
+/// The worktree a source names, if it does: `source.folder`, a slug (never a path). `handlers.rs`
+/// opens the repository of that worktree for the call, refusing a slug no worktree has.
+pub fn folder_of(params: &Value) -> Result<Option<String>, String> {
+    match &params["source"]["folder"] {
+        Value::Null => Ok(None),
+        Value::String(slug) if worktree::is_slug(slug) => Ok(Some(slug.clone())),
+        _ => Err("source.folder must be a worktree's name, or null for the main checkout".to_owned()),
+    }
 }
 
 /// Reads a call's `source`; Err says what is wrong with it.
@@ -80,7 +115,14 @@ pub fn parse_source(source: &Value) -> Result<Source, String> {
             };
             Ok(Source::Pull { number, remote })
         }
-        Some("branches") => Ok(Source::Branches { base: name("base")?, head: name("head")? }),
+        Some("branches") => {
+            let uncommitted = match &source["uncommitted"] {
+                Value::Null => false,
+                Value::Bool(flag) => *flag,
+                _ => return Err("source.uncommitted must be true or false".to_owned()),
+            };
+            Ok(Source::Branches { base: name("base")?, head: name("head")?, uncommitted })
+        }
         Some("folder") => Ok(Source::Folder { base: name("base")? }),
         _ => Err("source.kind must be pr, branches or folder".to_owned()),
     }
@@ -90,7 +132,8 @@ pub fn parse_source(source: &Value) -> Result<Source, String> {
 pub fn key_of(git: &Git, source: &Source) -> String {
     match source {
         Source::Pull { number, .. } => format!("pr:{number}"),
-        Source::Branches { base, head } => format!("branches:{base}...{head}"),
+        Source::Branches { base, head, uncommitted: false } => format!("branches:{base}...{head}"),
+        Source::Branches { base, head, uncommitted: true } => format!("branches:{base}...{head}+uncommitted:{}", viewed::slug_of(git).unwrap_or_default()),
         Source::Folder { base } => format!("folder:{}:{base}", viewed::slug_of(git).unwrap_or_default()),
     }
 }
@@ -113,9 +156,9 @@ fn say(reason: &str, message: impl Into<String>) -> Value {
 
 /// A source resolved to commits.
 pub(crate) struct Target {
-    base_name: String,
+    pub(crate) base_name: String,
     head_name: String,
-    merge_base: String,
+    pub(crate) merge_base: String,
     /// The head's commit; None for the working folder.
     pub(crate) head: Option<String>,
 }
@@ -126,7 +169,7 @@ fn target(git: &mut Git, source: &Source) -> Result<Result<Target, Value>, Strin
             let (head, base) = pull_refs(*number);
             (base, head)
         }
-        Source::Branches { base, head } => (base.clone(), head.clone()),
+        Source::Branches { base, head, .. } => (base.clone(), head.clone()),
         Source::Folder { base } => (base.clone(), "HEAD".to_owned()),
     };
     let mut sides = match compare::resolve_sides(git, &base_name, &head_name)? {
@@ -145,7 +188,16 @@ fn target(git: &mut Git, source: &Source) -> Result<Result<Target, Value>, Strin
     if out.exit_code != Some(0) {
         return Err(failure("merge-base", &out));
     }
-    let head = if matches!(source, Source::Folder { .. }) { None } else { Some(head.commit) };
+    if matches!(source, Source::Branches { uncommitted: true, .. }) {
+        let checked_out = git.ok(&["rev-parse", "--verify", "--end-of-options", "HEAD^{commit}"])?;
+        if String::from_utf8_lossy(&checked_out).trim() != head.commit {
+            return Ok(Err(say(
+                "head-not-checked-out",
+                format!("{head_name} is not what the folder has checked out: its uncommitted changes belong to another commit"),
+            )));
+        }
+    }
+    let head = if source.working() { None } else { Some(head.commit) };
     Ok(Ok(Target { base_name, head_name, merge_base, head }))
 }
 
@@ -200,58 +252,6 @@ pub fn pulls(git: &mut Git, params: &Value) -> Result<Value, String> {
 
 // ---- the file list ----
 
-/// The working folder's files against the merge base: the files git diffs, then the untracked ones.
-fn folder_list(git: &mut Git, limits: &Limits, t: &Target) -> Result<Value, String> {
-    let mut names = compare::diff_base(Whitespace::All);
-    names.extend(["--name-status", "-z", &t.merge_base, "--"]);
-    let names = git.ok(&names)?;
-    let mut stats = compare::diff_base(Whitespace::All);
-    stats.extend(["--numstat", "-z", &t.merge_base, "--"]);
-    let counted = parse_numstat(&git.ok(&stats)?);
-    let mut rows = compare::rows(&compare::parse_name_status(&names), &counted);
-    let mut added: u64 = counted.iter().filter_map(|f| f.added).sum();
-    let removed: u64 = counted.iter().filter_map(|f| f.removed).sum();
-    let untracked = git.ok(&["ls-files", "--others", "--exclude-standard", "-z"])?;
-    let cwd = git.cwd.clone();
-    for path in String::from_utf8_lossy(&untracked).split('\0').filter(|p| !p.is_empty()) {
-        let file = format!("{cwd}/{path}");
-        let small = git.host().file_size(&file).is_some_and(|size| size <= limits.max_diff_bytes as u64);
-        let bytes = if small { git.host().read(&file).unwrap_or_default() } else { Vec::new() };
-        let binary = bytes.contains(&0);
-        let lines = if binary { 0 } else { count_lines(&bytes) };
-        added += lines;
-        let mut row = json!({ "path": path, "letter": "A", "untracked": true, "added": lines, "removed": 0 });
-        if binary {
-            row["binary"] = json!(true);
-        }
-        rows.push(row);
-    }
-    let total = rows.len();
-    rows.truncate(limits.max_status_files);
-    let (listed, base) = (rows.len(), git.ok(&["rev-parse", "--verify", "--end-of-options", &format!("{}^{{commit}}", t.base_name)]).unwrap_or_default());
-    let base = String::from_utf8_lossy(&base).trim().to_owned();
-    Ok(json!({
-        "state": "ok",
-        "base": { "ref": t.base_name, "commit": base, "short": base.get(..7).unwrap_or(&base) },
-        "head": { "ref": "worktree" },
-        "mergeBase": t.merge_base,
-        "files": rows,
-        "total": total,
-        "listed": listed,
-        "max": limits.max_status_files,
-        "truncated": listed < total,
-        "more": false,
-        "added": added,
-        "removed": removed,
-    }))
-}
-
-fn count_lines(bytes: &[u8]) -> u64 {
-    let newlines = bytes.iter().filter(|b| **b == b'\n').count();
-    let open = usize::from(!bytes.is_empty() && !bytes.ends_with(b"\n"));
-    u64::try_from(newlines + open).unwrap_or(u64::MAX)
-}
-
 /// `review.open { source }`: `{ state: "ok", key, source, base, head, mergeBase, files: [{ path,
 /// letter, added, removed, binary?, from?, untracked?, review, id, reviewedAt? }], total, listed,
 /// truncated, added, removed, counts: { unreviewed, reviewed, modified }, pull? }`. `review` is the
@@ -279,10 +279,7 @@ pub fn open(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, Str
         Ok(t) => t,
         Err(answer) => return Ok(answer),
     };
-    let mut out = match &source {
-        Source::Folder { .. } => folder_list(git, limits, &t)?,
-        _ => compare::compare(git, limits, &t.base_name, &t.head_name)?,
-    };
+    let mut out = if source.working() { folder_list(git, limits, &t)? } else { compare::compare(git, limits, &t.base_name, &t.head_name)? };
     if out["state"] != json!("ok") {
         return Ok(out);
     }
@@ -323,62 +320,6 @@ fn whitespace_of(args: &Args, limits: &Limits) -> Result<Whitespace, String> {
         None => Ok(limits.whitespace),
         Some(text) => Whitespace::parse(text).ok_or_else(|| format!("whitespace must be all, ignore-change, ignore-all or ignore-cr-at-eol, not {text}")),
     }
-}
-
-/// The working folder's file against the merge base, shaped as `compare.file` answers: side `a` is
-/// the merge base's (read as `ref: "commit"`), side `b` the working file (`ref: "worktree"`).
-fn folder_file(git: &mut Git, limits: &Limits, t: &Target, path: &str, from: Option<&str>, whitespace: Whitespace) -> Result<Value, String> {
-    let a_path = from.unwrap_or(path);
-    compare::one_line(a_path)?;
-    compare::one_line(path)?;
-    let sized = git.run(&["cat-file", "-s", &format!("{}:{a_path}", t.merge_base)], None)?;
-    let a_size = if sized.exit_code == Some(0) { String::from_utf8_lossy(&sized.stdout).trim().parse::<u64>().ok() } else { None };
-    let file = format!("{}/{path}", git.cwd);
-    let b_size = git.host().file_size(&file);
-    let mut stat = compare::diff_base(whitespace);
-    stat.extend(["--numstat", "-z", &t.merge_base, "--"]);
-    if a_path != path {
-        stat.push(a_path);
-    }
-    stat.push(path);
-    let stat = parse_numstat(&git.ok(&stat)?).into_iter().find(|s| s.path == path);
-    let (mut added, mut removed, mut binary) = (0, 0, false);
-    match &stat {
-        Some(s) => (added, removed, binary) = (s.added.unwrap_or(0), s.removed.unwrap_or(0), s.binary()),
-        None if a_size.is_none() && b_size.is_some_and(|size| size <= limits.max_diff_bytes as u64) => {
-            let bytes = git.host().read(&file).unwrap_or_default();
-            binary = bytes.contains(&0);
-            added = if binary { 0 } else { count_lines(&bytes) };
-        }
-        None => {}
-    }
-    let a = match a_size {
-        Some(size) => json!({ "ref": "commit", "commit": t.merge_base, "path": a_path, "size": size }),
-        None => json!({ "ref": "empty", "path": a_path, "size": 0 }),
-    };
-    let b = match b_size {
-        Some(size) => json!({ "ref": "worktree", "path": path, "size": size }),
-        None => json!({ "ref": "empty", "path": path, "size": 0 }),
-    };
-    let mut answer = json!({
-        "path": path,
-        "base": t.merge_base,
-        "head": null,
-        "a": a,
-        "b": b,
-        "added": added,
-        "removed": removed,
-        "binary": binary,
-        "submodule": false,
-        "tooLarge": a_size.unwrap_or(0).max(b_size.unwrap_or(0)) > limits.max_diff_bytes as u64,
-        "maxDiffKB": limits.max_diff_bytes / 1024,
-        "whitespace": whitespace.name(),
-        "noChange": false,
-    });
-    if let Some(from) = from {
-        answer["from"] = json!(from);
-    }
-    Ok(answer)
 }
 
 /// `review.file { source, path, from?, whitespace? }`: what `compare.file` answers (`path`, `base`
