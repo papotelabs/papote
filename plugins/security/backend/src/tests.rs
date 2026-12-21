@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 mod activity;
+mod allow;
 mod docker;
 mod hardening;
 mod hostile;
@@ -375,10 +376,12 @@ fn scanner_ids_match_the_manifest_settings() {
 }
 
 #[test]
-fn ids_are_the_first_16_hex_digits_of_a_sha256() {
+fn ids_are_16_hex_digits_and_not_a_plain_sha256_of_what_they_hash() {
     use sha2::{Digest as _, Sha256};
-    let digest: String = Sha256::digest(b"file\0.env").iter().take(8).map(|b| format!("{b:02x}")).collect();
-    assert_eq!(fingerprint(&["file", ".env"]), digest);
+    let plain: String = Sha256::digest(b"file\0.env").iter().take(8).map(|b| format!("{b:02x}")).collect();
+    let id = fingerprint(&["file", ".env"]);
+    assert!(crate::report::is_fingerprint(&id));
+    assert_ne!(id, plain);
 }
 
 #[test]

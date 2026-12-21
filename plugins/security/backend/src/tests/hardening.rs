@@ -37,6 +37,16 @@ fn a_hooks_path_and_a_credential_helper_do_not_refuse_the_scan() {
     assert!(answer["findings"].as_array().unwrap().iter().any(|f| f["kind"] == "credentialStore"), "{answer}");
 }
 
+#[test]
+fn a_gpg_default_key_command_is_refused_whatever_its_case_or_subsection() {
+    use crate::hardening::refused_key;
+    for key in ["gpg.defaultKeyCommand", "gpg.ssh.defaultKeyCommand", "GPG.SSH.DEFAULTKEYCOMMAND", "gpg.program"] {
+        let listing = format!("local\0{key}\nx\0");
+        assert_eq!(refused_key(listing.as_bytes(), false), Some(("local".to_owned(), key.to_owned())), "{key}");
+    }
+    assert_eq!(refused_key(b"local\0gpg.format\nssh\0", false), None);
+}
+
 /// The Git plugin's own test of the shared `hardening.rs` (`plugins/git/backend/src/tests/config_tests.rs`).
 #[test]
 fn the_machines_own_filters_are_not_the_repositorys() {

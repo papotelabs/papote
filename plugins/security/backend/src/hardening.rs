@@ -131,7 +131,7 @@ fn is_refused(key: &str) -> bool {
             | ("protocol", _, _)
             | ("credential", _, _)
             | ("trailer", true, "command" | "cmd")
-            | ("gpg", _, "program")
+            | ("gpg", _, "program" | "defaultkeycommand")
             | ("include", false, "path")
             | ("includeif", true, "path")
     )

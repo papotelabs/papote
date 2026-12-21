@@ -209,6 +209,9 @@ pub enum Rule {
 pub enum By {
     Person,
     Agent,
+    /// What a finding read from the committed allowlist shows: the file's own claim about who
+    /// marked it, which anyone who can edit the file can write, so it is not shown as verified.
+    File,
 }
 
 /// What a line says to be left alone.
@@ -225,16 +228,17 @@ pub fn marked_on(line: &str) -> Option<Acceptance> {
     })
 }
 
-/// A finding's id: the first 16 hex digits of the SHA-256 of `parts`, NUL-separated.
+/// A finding's id: the first 16 hex digits of the HMAC-SHA-256, under the repository's salt
+/// (`salt.rs`), of `parts`, NUL-separated.
 pub fn fingerprint(parts: &[&str]) -> String {
-    let mut hasher = Sha256::new();
+    let mut message = Vec::new();
     for (index, part) in parts.iter().enumerate() {
         if index > 0 {
-            hasher.update([0]);
+            message.push(0);
         }
-        hasher.update(part.as_bytes());
+        message.extend_from_slice(part.as_bytes());
     }
-    hasher.finalize().iter().take(8).map(|byte| format!("{byte:02x}")).collect()
+    crate::salt::mac(&message).iter().take(8).map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Whether `id` could be one [`fingerprint`] made.

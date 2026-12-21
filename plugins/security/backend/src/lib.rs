@@ -29,6 +29,7 @@ pub mod parsers;
 pub mod paths;
 pub mod plugin;
 pub mod report;
+pub mod salt;
 pub mod scanner;
 pub mod setup;
 pub mod shapes;
