@@ -1,0 +1,22 @@
+# The QA plugin's backend: a WebAssembly component of the `papote:plugin@0.1.0` world
+# (crates/papote-plugin-runner/wit/plugin.wit), built for wasm32-wasip2 by `pnpm build`
+# (scripts/build-backend.mjs) into dist/backend/qa.wasm, which plugin.json names. In the plugins'
+# workspace (plugins/Cargo.toml); built on papote-plugin-sdk. `cargo test` runs its logic natively.
+[package]
+name = "papote-plugin-qa"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# The protocol, the component entry, the bindings (crates/papote-plugin-sdk).
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
+serde_json = "1.0"
+
+[dev-dependencies]
+tempfile = "3"

@@ -175,9 +175,11 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(as = "Option<WorkingFolder>", optional)]
     pub working_folder: Option<Box<WorkingFolder>>,
-    /// The plugin that proposed it (`conversation.propose`, from its backend or a view), with
-    /// the task unsent in its composer: the shell says so. Absent for any other conversation;
-    /// rows written before it existed load none.
+    /// The plugin that made it: it proposed it (`conversation.propose`, from its backend or a
+    /// view), with the task unsent in its composer, which the shell says; or a view had it
+    /// started after the person's go-ahead (`conversation.start`), the task sent at once, so
+    /// nothing is left unsent to say. Absent for any other conversation; rows written before it
+    /// existed load none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub proposed_by: Option<crate::plugin::names::PluginId>,

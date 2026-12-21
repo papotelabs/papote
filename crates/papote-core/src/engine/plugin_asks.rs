@@ -22,8 +22,11 @@ use crate::turn_ended::{TurnEnded, TurnOutcome};
 
 /// How often each plugin asked, per workspace, in the last minute. In memory.
 pub(super) struct AskRates {
-    proposed: RateBook<(WorkspaceSlug, PluginId)>,
+    /// Conversations proposed or started: one limit for both.
+    pub(super) proposed: RateBook<(WorkspaceSlug, PluginId)>,
     notified: RateBook<(WorkspaceSlug, PluginId)>,
+    /// The lists a view's `conversation.startPrepare` kept for the person's go-ahead.
+    pub(super) starts: crate::plugin::plugin_start::PendingStarts,
 }
 
 impl Default for AskRates {
@@ -31,12 +34,13 @@ impl Default for AskRates {
         Self {
             proposed: RateBook::new(PROPOSE_RATE),
             notified: RateBook::new(crate::notify::RATE_LIMIT),
+            starts: Default::default(),
         }
     }
 }
 
 /// An engine error as the plugin is told it.
-fn refusal(e: EngineError) -> AskRefusal {
+pub(super) fn refusal(e: EngineError) -> AskRefusal {
     match e {
         EngineError::NotFound { .. } => AskRefusal::Refused(e.to_string()),
         EngineError::Invalid(why) => AskRefusal::Invalid(why),
@@ -176,7 +180,11 @@ impl Engine {
     }
 
     /// `Ok` when `plugin` is added to `ws`.
-    async fn ensure_added(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> Result<(), AskRefusal> {
+    pub(super) async fn ensure_added(
+        &self,
+        ws: &WorkspaceSlug,
+        plugin: &PluginId,
+    ) -> Result<(), AskRefusal> {
         let added = self
             .ports
             .store

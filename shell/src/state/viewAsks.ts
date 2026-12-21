@@ -9,6 +9,7 @@ import type { ViewAskDeps } from "../plugins/viewAsks";
 import type { ViewAutomationDeps } from "../plugins/viewAutomation";
 import type { ViewStateDeps } from "../plugins/viewState";
 import { connection, topics } from "./client";
+import { askStart } from "./conversationStart";
 import { framedWorkspace, navigate } from "./router";
 import { keepTab, workspaceHref } from "./routes";
 
@@ -58,8 +59,9 @@ export function viewAutomationDeps(workspace: string, plugin: string): ViewAutom
 }
 
 /** What a view of `plugin` in `workspace` may ask. */
-export function viewAskDeps(workspace: string, plugin: string): ViewAskDeps {
+export function viewAskDeps(workspace: string, plugin: string, pluginName: string = plugin): ViewAskDeps {
   return {
+    start: (conversations, signal) => askStart(workspace, plugin, pluginName, conversations, signal),
     propose: async (ask) => {
       const { conversation } = await connection.request("conversation.propose", { workspace, plugin, ...ask });
       // Opened in the panel, the tab shown kept when it is this workspace's (as a bell entry opens).

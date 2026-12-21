@@ -79,6 +79,8 @@ tokio-tungstenite.workspace = true
 trash.workspace = true
 ts-rs.workspace = true
 ulid.workspace = true
+# The OS randomness of `IdGen::secret_bytes` (the go-ahead token of `conversation.start`).
+getrandom.workspace = true
 
 [dev-dependencies]
 papote-plugin-host.workspace = true

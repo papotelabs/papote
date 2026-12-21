@@ -89,6 +89,10 @@ describe("a failed call told to a view", () => {
     const data = { code: "nope", message: "handler said no", data: { why: 1 } };
     expect(callError(new RpcFailure({ code: HANDLER_ERROR, message: "handler error", data }))).toEqual({ code: "nope", message: "handler said no", data: { why: 1 } });
     expect(callError(new RpcFailure({ code: -32002, message: "refused", data }))).toEqual({ code: -32002, message: "refused" });
+    // A failed `conversation.start` that started some: they reach the view, and nothing else of the server's data does.
+    const started = [{ id: "c_1", title: "Fix" }];
+    expect(callError(new RpcFailure({ code: -32001, message: "partial", data: { started, secret: 1 } }))).toEqual({ code: -32001, message: "partial", data: { started } });
+    expect(callError(new RpcFailure({ code: -32001, message: "partial", data: { started: "x" } }))).toEqual({ code: -32001, message: "partial" });
   });
 });
 

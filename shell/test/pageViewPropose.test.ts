@@ -17,7 +17,7 @@ async function mounted(over: Partial<PageDeps> = {}) {
   let now = 5000;
   const trusted = new WeakSet<Event>();
   const propose = vi.fn<ViewAskDeps["propose"]>(() => Promise.resolve({ conversation: "c_new" }));
-  const asks: ViewAskDeps = { propose, notify: () => Promise.resolve(), watchTurns: () => () => undefined };
+  const asks: ViewAskDeps = { propose, notify: () => Promise.resolve(), start: () => Promise.resolve({ started: [] }), watchTurns: () => () => undefined };
   let ctx: PageContext | null = null;
   let root: ShadowRoot | null = null;
   const deps: PageDeps = {
@@ -124,7 +124,7 @@ describe("a page view's proposeConversation", () => {
 
   it("passes on the core's refusal as a CallError of its code", async () => {
     const limit = new RpcFailure({ code: -32001, message: "Too many proposals." });
-    const { view, press } = await mounted({ asks: { propose: () => Promise.reject(limit), notify: () => Promise.resolve(), watchTurns: () => () => undefined } });
+    const { view, press } = await mounted({ asks: { propose: () => Promise.reject(limit), notify: () => Promise.resolve(), start: () => Promise.resolve({ started: [] }), watchTurns: () => () => undefined } });
     press("click");
     await expect(view.proposeConversation(ASK)).rejects.toEqual(refused(-32001));
   });

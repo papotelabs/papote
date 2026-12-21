@@ -823,6 +823,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-plugin-qa"
+version = "0.1.0"
+dependencies = [
+ "papote-plugin-sdk",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "papote-plugin-runner-scripts"
 version = "0.2.1"
 dependencies = [

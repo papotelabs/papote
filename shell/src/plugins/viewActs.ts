@@ -41,6 +41,7 @@ export const VIEW_ACT_WORDS: Record<ViewActCode, string> = {
   "clipboard-failed": "Could not copy: the clipboard refused it.",
   invalid: "The view's request was malformed.",
   "no-workspace": "This view is drawn in no workspace.",
+  declined: "The person declined: nothing was started.",
   "changed-since-shown": "The automation changed since it was shown: nothing was approved. Read its state again.",
 };
 

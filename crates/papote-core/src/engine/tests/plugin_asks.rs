@@ -17,7 +17,7 @@ use crate::time::Timestamp;
 use crate::turn_ended::{TurnEnded, TurnOutcome};
 use serde_json::{Value, json};
 
-fn ci() -> PluginId {
+pub(super) fn ci() -> PluginId {
     PluginId::parse("ci").unwrap_or_else(|e| panic!("{e}"))
 }
 
@@ -36,7 +36,7 @@ fn abs(rest: &str) -> String {
 }
 
 /// `ci` (named "CI Watch") added to the workspace, whose folder is [`abs`]'s root.
-fn world_with_ci() -> World {
+pub(super) fn world_with_ci() -> World {
     let w = world();
     let m =
         parse(&json!({ "id": "ci", "name": "CI Watch", "version": "1.0.0", "api": 1 }).to_string())

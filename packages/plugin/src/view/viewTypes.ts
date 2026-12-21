@@ -5,7 +5,7 @@ import type { AutomationApproved, AutomationRun } from "../automation.js";
 import type { ComponentEvents, NodeProps, Tag } from "../components.js";
 import type { CommandTag, WidgetCommands } from "../diff.js";
 import type { Tone } from "../contract.js";
-import type { NotifyOptions, ProposeOptions, ProposeResult, TurnEnd } from "../viewAsks.js";
+import type { NotifyOptions, ProposeOptions, ProposeResult, StartConversation, StartResult, TurnEnd } from "../viewAsks.js";
 import type { ViewStateStore } from "../viewState.js";
 import { ROOT_ID, type CallProgress, type InitMessage, type NavigateMessage, type ThemeInfo, type ViewSize, type ViewWorkspace, type MutationRecord, type SuggestItem, type WireElement, type WireText, type WorkerMessage } from "../protocol.js";
 
@@ -316,6 +316,18 @@ export interface View {
    * or -32001 (a link outside the workspace, more than five a minute).
    */
   notify(options: NotifyOptions): Promise<void>;
+  /**
+   * Asks to start 1 to 10 conversations that run at once. The shell (never the view) shows a modal
+   * card, signed with the plugin's name, listing each agent, title and task; nothing starts until the
+   * person presses Start. Resolves with `{ started: [{ id, title }] }`. Rejects with a
+   * {@link CallError}: code `declined` when the person pressed Cancel or closed the card (test with
+   * `isDeclined(error)`; nothing was started), `invalid` (checked before anything is sent; also a
+   * second card of this view while one is open), `no-workspace`, `disposed`, or the core's own code
+   * and words (-32602 for an agent the workspace lacks, -32001 for any other refusal). When Start
+   * fails on the server after some conversations did start, the error's `data.started` lists them
+   * (`{ id, title }[]`, as in the result); the card is closed and nothing is retried.
+   */
+  startConversations(conversations: readonly StartConversation[]): Promise<StartResult>;
   /**
    * Runs `handler({ conversation, outcome })` each time a turn of a conversation of the view's
    * workspace ends (`completed`, `closed` by the agent, `stopped` by the person); never for a turn
