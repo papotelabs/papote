@@ -120,9 +120,46 @@ pub trait AccountSecrets: Send + Sync {
     async fn is_locked(&self) -> bool;
 }
 
+/// Every workspace's grants, held for one removal ([`AccountGrants::reserve`]): nothing else
+/// changes them until it is dropped.
+pub struct GrantsReservation {
+    workspaces: Vec<WorkspaceSlug>,
+    _held: Box<dyn Send + Sync>,
+}
+
+impl GrantsReservation {
+    /// A reservation of `workspaces`, kept by `held` until the reservation is dropped.
+    pub fn new(workspaces: Vec<WorkspaceSlug>, held: impl Send + Sync + 'static) -> Self {
+        Self {
+            workspaces,
+            _held: Box::new(held),
+        }
+    }
+
+    /// The workspaces it holds.
+    pub fn workspaces(&self) -> &[WorkspaceSlug] {
+        &self.workspaces
+    }
+}
+
 /// The plugins' grants of accounts, in every workspace's record.
 #[async_trait]
 pub trait AccountGrants: Send + Sync {
+    /// Holds every workspace's grants, so a removal that follows ([`remove_reserved`]) cannot
+    /// meet a workspace busy halfway. Fails, with nothing held, when one stays busy: the
+    /// caller then has revoked nothing yet.
+    ///
+    /// [`remove_reserved`]: AccountGrants::remove_reserved
+    async fn reserve(&self) -> Result<GrantsReservation, AccountError>;
+
+    /// [`AccountGrants::remove_all`] in the workspaces `reservation` holds.
+    async fn remove_reserved(
+        &self,
+        provider: &ProviderId,
+        key: &AccountKey,
+        reservation: &GrantsReservation,
+    ) -> Result<usize, AccountError>;
+
     /// Removes every grant of the account `<provider>/<key>` in every workspace, so a
     /// reconnect asks again (decided, design § 10 Q6). How many were removed.
     async fn remove_all(

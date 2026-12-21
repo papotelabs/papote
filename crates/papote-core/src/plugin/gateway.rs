@@ -23,7 +23,7 @@ use super::{Asset, PluginError, PluginHost};
 use crate::ids::WorkspaceSlug;
 use crate::not_found::NotFoundReason;
 use crate::store::{Store, StoreError};
-use crate::time::Clock;
+use crate::time::{Clock, Timer};
 use crate::view::EventSink;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -73,6 +73,8 @@ pub struct PluginGateway {
     activity: Option<Arc<dyn EventSink>>,
     /// Told after each change of an account grant ([`PluginGateway::on_account_grants`]).
     account_grants: Arc<OnceLock<accounts::AccountGrantsHook>>,
+    /// Bounds a sign-out's wait for a busy workspace ([`PluginGateway::with_timer`]).
+    timer: Option<Arc<dyn Timer>>,
 }
 
 impl PluginGateway {
@@ -121,6 +123,7 @@ impl PluginGateway {
             sink: None,
             activity: None,
             account_grants: Arc::default(),
+            timer: None,
         }
     }
 

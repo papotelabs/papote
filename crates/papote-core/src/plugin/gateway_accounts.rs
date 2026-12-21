@@ -7,7 +7,7 @@
 use super::grant::grant_in;
 use super::hold::Hold;
 use super::{GatewayError, PluginGateway};
-use crate::accounts::{AccountError, AccountGrants, AccountKey, ProviderId};
+use crate::accounts::{AccountError, AccountGrants, AccountKey, GrantsReservation, ProviderId};
 use crate::ids::WorkspaceSlug;
 use crate::permission_items::{Item, Kind};
 use crate::plugin::PluginError;
@@ -15,30 +15,14 @@ use crate::plugin::activity::{Activity, ActivityInterface};
 use crate::plugin::grant_items::GrantOrigin;
 use crate::plugin::grant_log;
 use crate::plugin::names::{GrantOwner, PluginId};
+use crate::time::Timer;
 use async_trait::async_trait;
+use futures_util::future::{Either, select};
 use std::sync::Arc;
-use std::task::Poll;
+use std::time::Duration;
 
 /// How long a sign-out waits for another change of a workspace's plugins to end.
-const HOLD_WAIT_MS: i64 = 10_000;
-
-/// Most tries at that hold, so a clock that does not move (a test's) cannot make it wait forever.
-const HOLD_TRIES: usize = 100_000;
-
-/// Lets the other tasks run once.
-async fn yield_now() {
-    let mut yielded = false;
-    std::future::poll_fn(|cx| {
-        if yielded {
-            Poll::Ready(())
-        } else {
-            yielded = true;
-            cx.waker().wake_by_ref();
-            Poll::Pending
-        }
-    })
-    .await;
-}
+const HOLD_WAIT_MS: u64 = 10_000;
 
 impl PluginGateway {
     /// Adds the account `item` (`account:<provider>/<key>`) to the plugin's Granted list in
@@ -75,27 +59,35 @@ impl PluginGateway {
     /// The workspace's plugins held for one change, waiting (up to [`HOLD_WAIT_MS`]) while
     /// another change of them is under way: a sign-out must not fail half done for it.
     async fn hold_waiting(&self, workspace: &WorkspaceSlug) -> Result<Hold, GatewayError> {
-        let start = self.clock.now();
-        for _ in 0..HOLD_TRIES {
-            match self.hold(workspace) {
-                Err(GatewayError::Busy) if self.clock.now().0 - start.0 < HOLD_WAIT_MS => {
-                    yield_now().await;
-                }
-                other => return other,
-            }
+        let held = self.hold_when_free(workspace);
+        let Some(timer) = &self.timer else {
+            return Ok(held.await);
+        };
+        let limit = timer.sleep(Duration::from_millis(HOLD_WAIT_MS));
+        match select(Box::pin(held), limit).await {
+            Either::Left((hold, _)) => Ok(hold),
+            Either::Right(_) => Err(GatewayError::Busy),
         }
-        Err(GatewayError::Busy)
+    }
+
+    /// Has a sign-out stop waiting for a busy workspace's plugins once `timer` says
+    /// [`HOLD_WAIT_MS`] have passed (the server passes its runtime's), answering
+    /// [`GatewayError::Busy`] then. Without one it waits for the release however long it takes.
+    #[must_use]
+    pub fn with_timer(mut self, timer: Arc<dyn Timer>) -> Self {
+        self.timer = Some(timer);
+        self
     }
 
     /// Takes the account `<provider>/<key>` out of every plugin's Granted list in `workspace`,
-    /// with its scopes. Blocked lists are the person's and stay. How many grants it removed.
+    /// with its scopes, the workspace's plugins being held by the caller. Blocked lists are the
+    /// person's and stay. How many grants it removed.
     async fn remove_account_in(
         &self,
         workspace: &WorkspaceSlug,
         provider: &str,
         key: &str,
     ) -> Result<usize, GatewayError> {
-        let _hold = self.hold_waiting(workspace).await?;
         let mut added = self.store.added_plugins(workspace).await?;
         let mut entries = Vec::new();
         for grant in &mut added {
@@ -200,15 +192,42 @@ impl AccountGrants for PluginGateway {
         provider: &ProviderId,
         key: &AccountKey,
     ) -> Result<usize, AccountError> {
+        let reservation = self.reserve().await?;
+        self.remove_reserved(provider, key, &reservation).await
+    }
+
+    /// Every workspace's plugins held, one after the other, each waited for (up to
+    /// [`HOLD_WAIT_MS`] with a timer): all or none, a workspace that stays busy releases the
+    /// ones taken.
+    async fn reserve(&self) -> Result<GrantsReservation, AccountError> {
         let workspaces = self
             .store
             .workspaces()
             .await
             .map_err(|e| AccountError::Store(e.to_string()))?;
-        let mut removed = 0;
+        let mut slugs = Vec::with_capacity(workspaces.len());
+        let mut holds = Vec::with_capacity(workspaces.len());
         for workspace in workspaces {
+            holds.push(
+                self.hold_waiting(&workspace.slug)
+                    .await
+                    .map_err(account_error)?,
+            );
+            slugs.push(workspace.slug);
+        }
+        Ok(GrantsReservation::new(slugs, holds))
+    }
+
+    async fn remove_reserved(
+        &self,
+        provider: &ProviderId,
+        key: &AccountKey,
+        reservation: &GrantsReservation,
+    ) -> Result<usize, AccountError> {
+        let mut removed = 0;
+        for workspace in reservation.workspaces() {
             removed += self
-                .remove_account_in(&workspace.slug, provider.as_str(), key.as_str())
+                .remove_account_in(workspace, provider.as_str(), key.as_str())
                 .await
                 .map_err(account_error)?;
         }
