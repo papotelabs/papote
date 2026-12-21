@@ -52,6 +52,12 @@ export class FileDiff {
     if (this.layout === null && this.diff) send(setProp(this.diff, "layout", defaultLayout(this.host.size())));
   }
 
+  /** The layout the page picked for the person (the Review's summary bar): shown at once on the diff drawn. */
+  setLayout(layout: DiffLayout): void {
+    this.layout = layout;
+    if (this.diff) send(setProp(this.diff, "layout", layout));
+  }
+
   /** The diff's controls: Unified | Split and the whitespace option; `read`: the option of the file read, when one was. */
   controls(w: Words, read: string | undefined): ElementNode[] {
     const chosen = this.whitespace ?? read ?? "all";

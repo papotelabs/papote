@@ -29,7 +29,13 @@ export function readKept(kept: unknown): ReviewTarget | null {
   return read === null ? null : { source: read, folder: typeof folder === "string" && folder !== "" ? folder : null };
 }
 
-/** The tab's address of a reviewed file (its list when `path` is empty): the source in the query. */
+/** The Review pane's key in the address (`?pane=<plugin>:<id>`, plugin.json's `shell.pane`). */
+const REVIEW_PANE = "git:review";
+
+/**
+ * The tab's address of a reviewed file (its list when `path` is empty): the source in the query,
+ * and the Review pane kept open (a route without `pane` shows the tab's first pane, Changes).
+ */
 export function reviewHref(target: ReviewTarget, path = ""): string {
   const { source } = target;
   const query: Record<string, string> = { view: "review", kind: source.kind };
@@ -37,6 +43,7 @@ export function reviewHref(target: ReviewTarget, path = ""): string {
   else if (source.kind === "branches") Object.assign(query, { base: source.base, head: source.head });
   else Object.assign(query, { base: source.base });
   if (source.kind === "folder" && target.folder !== null) query.folder = target.folder;
+  query.pane = REVIEW_PANE;
   return workspaceLink(["git", ...(path === "" ? [] : path.split("/"))], query);
 }
 

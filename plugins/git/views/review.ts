@@ -1,22 +1,20 @@
 // The Review panel (wiki: Git plugin › The tab and the panes), a pane in the Git tab's rail: pick
-// what to review (an open pull request, two branches, or a folder against a base branch), then go
-// through its changed files, ticking each one Reviewed. A file's row opens its diff in the tab
-// (`?view=review`, reviewDiff.ts). The marks live in the backend (`review.mark`): a file changed
-// after it was ticked shows Modified. The review is read again on Refresh, when a notice says the
-// repository moved, when the work area comes back from elsewhere to the review, and when the pane is in front again (`onFocus`, debounced). The last
-// source picked is kept in the view's store (`viewState`), as the branch picks are.
+// what to review (an open pull request, two branches, or a folder against a base branch). The
+// pick opens the review in the tab (`?view=review`, reviewDiff.ts), which draws the files, their
+// diffs and the marks; the pane keeps the source and says how far the viewing is. The review is
+// read again on Refresh, when a notice says the repository moved, when the work area comes back
+// from elsewhere to the review, and when the pane is in front again (`onFocus`, debounced). The
+// last source picked is kept in the view's store (`viewState`), as the branch picks are.
 
-import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onFocus, onInit, remove, send, viewState, virtualRows, type ElementNode, type MutationRecord, type SelectPayload } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onFocus, onInit, remove, send, viewState, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
-import type { PullsOk, Review, ReviewOk, ReviewRefused, ReviewRow } from "../shared/review.ts";
+import type { PullsOk, Review, ReviewOk, ReviewRefused } from "../shared/review.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
-import { fileKey, type TreeRow } from "./changeTree.ts";
 import { Backend, type Outcome } from "./data.ts";
 import { failureOf, notLoaded, tell } from "./failures.ts";
 import { setViewedFolder, worktreeOf } from "./folder.ts";
-import { letterTone } from "./model.ts";
-import { letterBadge, readOnNotices } from "./parts.ts";
-import { SOURCE_KEY, branchOptions, defaultBase, folderChoices, progress, readKept, readTarget, recount, reviewHref, reviewRows, sameTarget, type ReviewMode, type ReviewTarget } from "./reviewModel.ts";
+import { readOnNotices } from "./parts.ts";
+import { SOURCE_KEY, branchOptions, defaultBase, folderChoices, progress, readKept, readTarget, reviewHref, sameTarget, type ReviewMode, type ReviewTarget } from "./reviewModel.ts";
 import { words, type Words } from "./strings.ts";
 
 /** Focus events closer than this refresh the review once. */
@@ -44,7 +42,6 @@ class ReviewPane {
   private review: Outcome<Review> | "loading" | null = null;
   private opened: ReviewTarget | null = null;
   private current: { target: ReviewTarget | null; path: string } = { target: null, path: "" };
-  private readonly collapsed = new Set<string>();
   private root: ElementNode<"ui-stack"> | null = null;
   private asked = 0;
   private focusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -172,7 +169,12 @@ class ReviewPane {
   /** The person picked something: keeps the source, then reads its review. */
   private picked(): void {
     const target = this.target();
-    if (target !== null) viewState.set(SOURCE_KEY, target).catch((e: unknown) => { console.warn("git: review source not kept", e); });
+    if (target !== null) {
+      viewState.set(SOURCE_KEY, target).catch((e: unknown) => { console.warn("git: review source not kept", e); });
+      // The tab shows the review: it is not "coming back" to it, so this does not read it twice.
+      this.current = { target, path: "" };
+      navigate(reviewHref(target));
+    }
     void this.load();
   }
 
@@ -302,6 +304,7 @@ class ReviewPane {
     return this.files(answer);
   }
 
+  /** The counts, and the button that opens the review in the tab, where the files and their diffs are. */
   private files(r: ReviewOk): ElementNode[] {
     const w = this.w;
     const p = progress(r.counts);
@@ -310,97 +313,13 @@ class ReviewPane {
     const out: ElementNode[] = [el("ui-row", { gap: 2, align: "center", wrap: true }, facts)];
     if (r.files.length === 0) return [...out, el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.none")])];
     if (r.truncated) out.push(el("ui-text", { tone: "warning", size: "small" }, [w.t("rv.truncated", { listed: r.files.length, total: r.total })]));
-    out.push(this.tree(r));
+    out.push(el("ui-row", {}, [el("ui-button", { size: "small", icon: "file-check" }, [w.t("rv.openReview")], { press: () => this.openTab() })]));
     return out;
   }
 
-  private tree(r: ReviewOk): ElementNode {
-    const w = this.w;
-    const byPath = new Map(r.files.map((f) => [f.path, f]));
-    const rows = reviewRows(r.files, this.collapsed, w.locale, true);
-    const shown = this.current.target !== null && this.current.path !== "" ? [fileKey("unstaged", this.current.path)] : [];
-    const virtual = virtualRows({ insert, remove }, () => rows.length, (i) => this.rowNode(rows[i], i, byPath), { margin: 20 });
-    const node = el("ui-tree", { count: rows.length, label: w.t("rv.title"), density: "compact", typeahead: true, selected: shown }, [], {
-      range: ({ from, to }) => send(...virtual.range(from, to)),
-      toggle: ({ key, expanded }) => this.toggle(key, expanded),
-      select: (p) => this.selected(p, rows),
-      activate: ({ key }) => this.activate(key, rows),
-    });
-    virtual.attach(node);
-    return node;
-  }
-
-  private rowNode(row: TreeRow | undefined, index: number, byPath: Map<string, ReviewRow>): ElementNode<"ui-list-item"> | null {
-    if (!row) return null;
-    const file = row.kind === "file" ? byPath.get(row.paths[0] ?? "") : undefined;
-    const props = { index, key: row.key, depth: row.depth, label: row.label, icon: row.kind === "file" ? "file" : row.expanded ? "folder-open" : "folder", ...(row.kind === "folder" ? { expandable: true, expanded: row.expanded } : {}) };
-    return el("ui-list-item", props, file === undefined ? [] : this.fileParts(file));
-  }
-
-  /** A file's trailing parts: its letter, its state's badge, and the Reviewed toggle. A row takes
-   *  no checkbox (componentSpecs: `ui-list-item` children), so the toggle is an icon button. */
-  private fileParts(f: ReviewRow): ElementNode[] {
-    const w = this.w;
-    const reviewed = f.review === "reviewed";
-    const parts: ElementNode[] = [letterBadge(f.letter, letterTone(f.letter, "staged"))];
-    if (reviewed) parts.push(el("ui-badge", { tone: "success", icon: "check" }, []));
-    if (f.review === "modified") parts.push(el("ui-badge", { tone: "warning" }, [w.t("rv.badge.modified")]));
-    parts.push(
-      el("ui-icon-button", { icon: reviewed ? "circle-check" : "circle", label: w.t("rv.reviewed"), size: "small", tone: reviewed ? "success" : undefined }, [], {
-        press: () => void this.mark(f.path, !reviewed),
-      }),
-    );
-    return parts;
-  }
-
-  // Gestures -----------------------------------------------------------------------------------
-
-  private toggle(key: string, open: boolean): void {
-    if (open) this.collapsed.delete(key);
-    else this.collapsed.add(key);
-    this.render();
-  }
-
-  private selected(p: SelectPayload, rows: readonly TreeRow[]): void {
-    if (p.via !== "click") return;
-    const row = rows.find((r) => r.key === p.key);
-    if (row?.kind === "file") this.open(row.paths[0] ?? "");
-    else if (row) this.toggle(row.key, !row.expanded);
-  }
-
-  private activate(key: string, rows: readonly TreeRow[]): void {
-    const row = rows.find((r) => r.key === key);
-    if (row?.kind === "file") this.open(row.paths[0] ?? "");
-    else if (row) this.toggle(row.key, !row.expanded);
-  }
-
-  private open(path: string): void {
-    if (this.opened !== null && path !== "") navigate(reviewHref(this.opened, path));
-  }
-
-  /** Ticks or unticks a file: the backend keeps the mark, then the counts and the row follow its answer. */
-  private async mark(path: string, reviewed: boolean): Promise<void> {
-    const target = this.opened;
-    const review = this.review;
-    if (target === null || review === null || review === "loading" || !review.ok || review.value.state !== "ok") return;
-    const seq = this.asked;
-    const shown = review.value.files.find((f) => f.path === path)?.id ?? "";
-    const done = await this.backend.reviewMark(target.source, target.folder, path, reviewed, shown);
-    // Another source opened meanwhile: the answer is about the old one.
-    if (seq !== this.asked || this.review !== review) return;
-    const state = review.value;
-    // The mark not kept is told in a toast; the row stays as the backend last said it.
-    if (!done.ok) tell(this.w, "git-review-mark", this.w.t("rv.markFailed", { path, reason: done.reason }));
-    else if (done.value.state !== "ok") tell(this.w, "git-review-mark", this.w.t("rv.markFailed", { path, reason: done.value.message }));
-    else {
-      const next = done.value.review;
-      const row = state.files.find((f) => f.path === path);
-      if (row !== undefined) {
-        state.counts = recount(state.counts, row.review, next);
-        row.review = next;
-      }
-    }
-    this.render();
+  /** Shows the review in the tab: the screen with its files and their diffs. */
+  private openTab(): void {
+    if (this.opened !== null) navigate(reviewHref(this.opened));
   }
 }
 
