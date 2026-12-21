@@ -156,7 +156,10 @@ describe("the side's insets", () => {
   it("runs the Explorer | Search tabs flush to the side's edges, no gap under them", () => {
     const side = parentOf(shell.find("ui-tabs").id);
     expect(side?.tag).toBe("ui-stack");
-    expect(side?.props).toEqual({});
+    expect(side?.props).toEqual({ gap: 0 });
+    // The Explorer's header sits right under the tabs: the box holding it has no gap either.
+    expect(shell.find("ui-tabs").children.map((id) => shell.nodes.get(id)?.props.key)).toEqual(["explorer", "search"]);
+    expect(parentOf(shell.find("ui-page-header").id)?.props).toEqual({ gap: 0 });
     let up = side;
     while (up && up.tag !== "ui-splitter") {
       expect(padded(up)).toBe(false);
@@ -168,7 +171,7 @@ describe("the side's insets", () => {
     const header = shell.find("ui-page-header", (n) => n.props.icon === "folder");
     expect(header.props.title).toBe(s.t("explorerTitle"));
     const toolbar = shell.find("ui-page-toolbar", (n) => header.children.includes(n.id));
-    expect((toolbar.props.items as { key: string }[]).map((i) => i.key)).toEqual(["new-file", "new-folder", "refresh"]);
+    expect(toolbar.children.map((id) => shell.nodes.get(id)?.props.icon)).toEqual(["locate", "settings", "refresh-cw"]);
     expect(padded(parentOf(header.id)!)).toBe(false);
     await showSide("search");
     const fieldBox = parentOf(shell.find("ui-text-field", (n) => n.props.label === s.t("searchLabel")).id);

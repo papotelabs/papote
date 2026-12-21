@@ -65,6 +65,12 @@ export const PLUGIN_VIEW_ICONS: Record<string, () => JSX.Element> = {
       <path d="M8 2v4" /><path d="M16 2v4" /><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M3 10h18" />
     </>
   ),
+  // Files: Reveal open file in the tree.
+  locate: () => (
+    <>
+      <line x1="2" x2="5" y1="12" y2="12" /><line x1="19" x2="22" y1="12" y2="12" /><line x1="12" x2="12" y1="2" y2="5" /><line x1="12" x2="12" y1="19" y2="22" /><circle cx="12" cy="12" r="7" />
+    </>
+  ),
   // Demo's Leave the sandbox.
   "log-out": () => (
     <>
