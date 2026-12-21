@@ -3,7 +3,7 @@
 // never the value.
 
 import { createRoot } from "solid-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { REVEAL_MS, createClipboardGuard, createCountdown, secondsLeft, sha256, type Timers } from "../src/state/secretReveal";
 
 /** A clock moved by hand. */
@@ -29,8 +29,6 @@ function fakeTimers() {
   };
   return { timers, advance };
 }
-
-const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe("secondsLeft", () => {
   it("counts down in whole seconds and stops at 0", () => {
@@ -86,6 +84,8 @@ describe("createClipboardGuard (Copy)", () => {
     };
   }
 
+  // The guard reads the clipboard and digests it with crypto.subtle, which settles off the main
+  // thread: each test waits for the outcome itself, never for a set number of ticks.
   it("clears the clipboard after 30 s when it still holds the value", async () => {
     await createRoot(async (dispose) => {
       const t = fakeTimers();
@@ -97,10 +97,8 @@ describe("createClipboardGuard (Copy)", () => {
       t.advance(5_000);
       expect(guard.left("card1")).toBe(25);
       t.advance(25_000);
-      await flush();
-      await flush();
+      await vi.waitFor(() => { expect(guard.ended("card1")).toBe("cleared"); });
       expect(c.box.text).toBe("");
-      expect(guard.ended("card1")).toBe("cleared");
       expect(guard.left("card1")).toBe(0);
       dispose();
     });
@@ -114,10 +112,8 @@ describe("createClipboardGuard (Copy)", () => {
       await guard.copy("card1", "s3cr3t");
       c.box.text = "my own text";
       t.advance(REVEAL_MS);
-      await flush();
-      await flush();
+      await vi.waitFor(() => { expect(guard.ended("card1")).toBe("kept"); });
       expect(c.box.text).toBe("my own text");
-      expect(guard.ended("card1")).toBe("kept");
       dispose();
     });
   });
@@ -133,10 +129,8 @@ describe("createClipboardGuard (Copy)", () => {
       expect(seen[0]).toMatch(/^[0-9a-f]{64}$/);
       c.box.failRead = true;
       t.advance(REVEAL_MS);
-      await flush();
-      await flush();
+      await vi.waitFor(() => { expect(guard.ended("card1")).toBe("cleared"); });
       expect(c.box.text).toBe("");
-      expect(guard.ended("card1")).toBe("cleared");
       dispose();
     });
   });
@@ -150,13 +144,11 @@ describe("createClipboardGuard (Copy)", () => {
       t.advance(20_000);
       await guard.copy("card1", "s3cr3t");
       t.advance(20_000);
-      await flush();
       expect(c.box.text).toBe("s3cr3t");
+      expect(guard.ended("card1")).toBeNull();
       expect(guard.left("card1")).toBe(10);
       t.advance(10_000);
-      await flush();
-      await flush();
-      expect(c.box.text).toBe("");
+      await vi.waitFor(() => { expect(c.box.text).toBe(""); });
       dispose();
     });
   });
