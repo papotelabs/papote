@@ -20,6 +20,8 @@ export interface HeadState {
   dirty: boolean;
   /** Save is shown: the file is edited in the editor. */
   editing: boolean;
+  /** Soft line wrapping is on in the editor. */
+  wrap: boolean;
 }
 
 /** What the header's controls do. */
@@ -27,6 +29,8 @@ export interface HeadActions {
   save(): void;
   refresh(): void;
   mode(mode: Mode): void;
+  /** Wrap lines was pressed. */
+  wrap(): void;
 }
 
 export class PaneHead {
@@ -54,6 +58,7 @@ export class PaneHead {
     this.toolbar = el("ui-page-toolbar", { label: s.t("fileActions"), overflowLabel: s.t("moreActions"), items: [] }, [this.copyBox.node, this.saveButton.box.node, this.switchBox.node], {
       press: ({ key }) => {
         if (key === "refresh") actions.refresh();
+        else if (key === "wrap") actions.wrap();
       },
     });
     this.header = el("ui-page-header", { title: s.t("noFile"), truncate: "middle" }, [this.toolbar]);
@@ -84,7 +89,9 @@ export class PaneHead {
     const copy = this.copyBox.show([file, s], () =>
       file === null ? null : el("ui-copy-button", { text: file, copyLabel: s.t("copyPath"), copiedLabel: s.t("pathCopied"), size: "small" }),
     );
-    const items: ToolbarItem[] = file === null ? [] : [{ key: "refresh", label: s.t("refreshFile"), icon: "refresh-cw", iconOnly: true }];
+    // Wrap lines only while a file is in the text editor (not an image, a PDF, Rendered, or a sent text).
+    const wrap: ToolbarItem[] = file !== null && state.editing ? [{ key: "wrap", label: s.t("wrapLines"), icon: "wrap-text", iconOnly: true, pressed: state.wrap }] : [];
+    const items: ToolbarItem[] = file === null ? [] : [...wrap, { key: "refresh", label: s.t("refreshFile"), icon: "refresh-cw", iconOnly: true }];
     const title = path === null ? s.t("noFile") : sent ? sentTitle(path, s) : path;
     return [
       ...this.headMenu.update(file),
