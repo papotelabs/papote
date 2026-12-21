@@ -214,6 +214,8 @@ export interface Strings {
   list(items: string[]): string;
 }
 
+// Used only as a type (`typeof UNITS[number]`), the values are the unit names Intl accepts.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
 
 export function strings(locale: string): Strings {

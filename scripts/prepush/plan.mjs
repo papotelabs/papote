@@ -10,6 +10,11 @@ import { isCoverageSource } from "./coverage.mjs";
  * @typedef {{ scriptsOf: (dir: string) => string[], exists: (path: string) => boolean }} Env
  */
 
+/** Folders of `*.test.mjs` run with `node --test` when a file in them changes (CI's Shell job runs the same). */
+export const NODE_TEST_FOLDERS = [
+  "tools/release", "tools/ci", "tools/notices", "tools/release-common", "tools/release-plugins", "tools/dev", "scripts/prepush",
+];
+
 /**
  * Reads the command line.
  * @param {string[]} argv the arguments after the script name
@@ -135,14 +140,15 @@ export function buildPlan(changes, opts, env, mergeBase) {
         : cmd("shell-test", "shell vitest (changed)", "pnpm", ["exec", "vitest", "run", "--changed", mergeBase], "shell"),
     );
   }
-  if (paths.some((p) => p.startsWith("tools/release/"))) {
-    steps.push(cmd("release-tests", "release scripts' tests", "node", ["--test", "tools/release/*.test.mjs"]));
+  for (const dir of NODE_TEST_FOLDERS) {
+    if (paths.some((p) => p.startsWith(`${dir}/`))) {
+      const id = `${dir.split("/").pop()}-tests`;
+      steps.push(cmd(id, `${dir} tests`, "node", ["--test", `${dir}/*.test.mjs`]));
+    }
   }
-  if (paths.some((p) => p.startsWith("scripts/prepush"))) {
-    steps.push(cmd("prepush-tests", "prepush tests", "node", ["--test", "scripts/prepush/*.test.mjs"]));
-  }
-  if (paths.some((p) => p.startsWith("scripts/") || p === "eslint.config.js")) {
-    steps.push(cmd("scripts-lint", "eslint scripts/", "node", ["shell/node_modules/eslint/bin/eslint.js", "scripts", "eslint.config.js"]));
+  const lintsRoot = (/** @type {string} */ p) => p.startsWith("scripts/") || p.startsWith("tools/") || /^plugins\/[^/]+\/views\//u.test(p) || p === "eslint.config.js";
+  if (paths.some(lintsRoot)) {
+    steps.push(cmd("scripts-lint", "eslint scripts/, tools/ and plugin views", "node", ["shell/node_modules/eslint/bin/eslint.js", "scripts", "tools", "plugins/*/views/**/*.ts", "eslint.config.js"]));
   }
   steps.push(inline("scan", "scan of the added lines", "scan"), inline("gitleaks", "gitleaks (history)", "gitleaks"));
   const sources = changes.some((c) => c.status !== "D" && isCoverageSource(c.path));
