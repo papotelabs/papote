@@ -68,7 +68,7 @@ export interface ClipboardLike {
 }
 
 /** What became of a copied value once its time ran out. */
-export type CopyEnd = "cleared" | "kept";
+export type CopyEnd = "cleared" | "kept" | "failed";
 
 export interface ClipboardGuard {
   /** Puts `value` on the clipboard for `card`, and clears it after 30 s if unchanged. */
@@ -103,7 +103,14 @@ export function createClipboardGuard(
     } catch {
       ended = "cleared";
     }
-    if (ended === "cleared") await clipboard.write("").catch(() => undefined);
+    if (ended === "cleared") {
+      // The write needs the page focused: when it fails the value may still be there, so say so.
+      try {
+        await clipboard.write("");
+      } catch {
+        ended = "failed";
+      }
+    }
     put(card, 0, ended);
   };
   const copy = async (card: string, value: string) => {

@@ -135,6 +135,20 @@ describe("createClipboardGuard (Copy)", () => {
     });
   });
 
+  it("does not say cleared when the clearing write fails", async () => {
+    await createRoot(async (dispose) => {
+      const t = fakeTimers();
+      const c = clipboard();
+      const like = { read: c.like.read, write: vi.fn().mockImplementationOnce((text: string) => c.like.write(text)).mockRejectedValue(new Error("not focused")) };
+      const guard = createClipboardGuard(like, sha256, t.timers);
+      await guard.copy("card1", "s3cr3t");
+      t.advance(REVEAL_MS);
+      await vi.waitFor(() => { expect(guard.ended("card1")).toBe("failed"); });
+      expect(like.write).toHaveBeenCalledTimes(2);
+      dispose();
+    });
+  });
+
   it("a second Copy restarts the 30 s", async () => {
     await createRoot(async (dispose) => {
       const t = fakeTimers();
