@@ -24,7 +24,7 @@ type Opened = { id: string; record: MockupRecord | null; failed: boolean };
 const CODE_LANG: Readonly<Record<Kind, string>> = { ui: "json", wireframe: "text", html: "html" };
 
 /** A page of the tab: its header, then its body with the tab's padding. */
-function framed(header: ElementNode, body: ElementNode[]): ElementNode[] {
+function framed(header: ElementNode, body: ElementNode[]): [ElementNode, ElementNode] {
   return [header, el("ui-stack", { gap: 3, pad: 3 }, body)];
 }
 
@@ -294,8 +294,13 @@ export class MockupsTab {
     if (mode === "live") body.push(this.liveFrame(m, liveBox));
     else if (mode === "picture") body.push(el("ui-markdown", { text: fenceOf(m.kind, m.source) }));
     else body.push(...this.sourceView(m));
+    const [header, padded] = framed(this.mockupHeader(m, mode), [...body, ...dialogs]);
+    // A live mockup may hold what makes the tab fill its height (a Markdown text, a list): every
+    // stack and panel on the page would then grow, the breadcrumb and the mockup sharing the height
+    // and the mockup clipped. In a scroll box each keeps its own height, and the page scrolls.
+    const page = mode === "live" ? el("ui-scroll", { label: w.t("liveScrolled", { name: m.name }) }, [padded]) : padded;
     // The place `mockups.mockup` covers the whole view, its header too.
-    return [el("ui-stack", { gap: 0, ...this.menuOf(m) }, framed(this.mockupHeader(m, mode), [...body, ...dialogs]))];
+    return [el("ui-stack", { gap: 0, ...this.menuOf(m) }, [header, page])];
   }
 
   /**
