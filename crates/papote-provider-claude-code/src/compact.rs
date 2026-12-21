@@ -7,6 +7,7 @@
 //! naming the cap.
 
 use crate::Shared;
+use crate::cache_price::{self, CacheWrites};
 use crate::command::{SET, allowed_env, model_flag};
 use crate::compact_run::{self, Ran};
 use crate::memory::over_cap_ending;
@@ -108,9 +109,17 @@ fn own_cost(by_model: &serde_json::Value, prices: &PriceTable) -> u64 {
                 input_tokens: tokens(m, "inputTokens"),
                 output_tokens: tokens(m, "outputTokens"),
                 cache_read_tokens: tokens(m, "cacheReadInputTokens"),
-                cache_write_tokens: tokens(m, "cacheCreationInputTokens"),
+                cache_write_tokens: 0,
             };
-            prices.price(model).cost_micros(&usage)
+            // The 5-minute writes cost 1.25 × input, the 1-hour ones (and all, without the
+            // breakdown) 2 ×.
+            let writes = CacheWrites::read(
+                tokens(m, "cacheCreationInputTokens"),
+                &serde_json::json!({
+                    "ephemeral_5m_input_tokens": m["cacheCreationEphemeral5mInputTokens"],
+                }),
+            );
+            cache_price::cost_micros(&prices.price(model), &usage, writes)
         })
         .fold(0u64, u64::saturating_add)
 }
@@ -258,9 +267,32 @@ mod tests {
             &RESUMED_RESULT.replace('\n', ""),
         ]
         .join("\n");
-        // 2,000 opus tokens at $10 and 100 haiku ones at $1 the million, not the session's $4.20.
+        // 1,700 opus tokens at $10 and 300 cache writes at $20 (1 hour, no breakdown), and 100
+        // haiku ones at $1 the million, not the session's $4.20.
         let read = read_output(&out, &prices());
-        assert_eq!(read, (Some(Some(182_000)), 20_100, None));
+        assert_eq!(read, (Some(Some(182_000)), 23_100, None));
+    }
+
+    fn cost_of(usage: &str) -> u64 {
+        let out = format!(
+            r#"{{"type":"result","is_error":false,"model_usage_since_last_result":{{"claude-opus-5-5":{usage}}}}}"#
+        );
+        read_output(&out, &prices()).1
+    }
+
+    #[test]
+    fn cache_writes_with_a_breakdown_cost_5_minutes_and_1_hour_apart() {
+        // 100 at the table's write price ($10) and 900 at 2 × input ($20) the million.
+        let usage = r#"{"cacheCreationInputTokens":1000,"cacheCreationEphemeral5mInputTokens":100,"cacheCreationEphemeral1hInputTokens":900}"#;
+        assert_eq!(cost_of(usage), 1_000 + 18_000);
+        // All 1 hour: the CLI's usual.
+        let hour = r#"{"cacheCreationInputTokens":1000,"cacheCreationEphemeral5mInputTokens":0,"cacheCreationEphemeral1hInputTokens":1000}"#;
+        assert_eq!(cost_of(hour), 20_000);
+    }
+
+    #[test]
+    fn cache_writes_without_a_breakdown_cost_1_hour() {
+        assert_eq!(cost_of(r#"{"cacheCreationInputTokens":1000}"#), 20_000);
     }
 
     #[test]

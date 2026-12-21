@@ -15,6 +15,7 @@
 // Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
 const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
+mod cache_price;
 mod command;
 mod compact;
 mod compact_run;
@@ -206,7 +207,8 @@ impl Provider for ClaudeCodeProvider {
     }
 
     fn price(&self, model: &str) -> ModelPrice {
-        self.shared.config.prices.price(model)
+        // Claude Code writes 1-hour cache entries, 2 × the input price.
+        cache_price::one_hour_price(self.shared.config.prices.price(model))
     }
 
     fn models(&self) -> Vec<ModelOption> {
