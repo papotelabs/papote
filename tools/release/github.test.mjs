@@ -39,8 +39,9 @@ function releaseFolder(dir, published, built) {
   /** @type {Record<string, unknown>} */
   const targets = {};
   for (const [v, custom] of Object.entries(published)) {
-    targets[`papote/${v}/${installerName(v)}`] = { length: 1, custom };
-    targets[`papote/${v}/${installerName(v)}.sig`] = { length: 1, custom };
+    const signed = (/** @type {string} */ text) => ({ length: Buffer.byteLength(text), hashes: { sha256: hash(text) }, custom });
+    targets[`papote/${v}/${installerName(v)}`] = built.includes(v) ? signed(`installer ${v}`) : { length: 1, custom };
+    targets[`papote/${v}/${installerName(v)}.sig`] = built.includes(v) ? signed(`sig ${v}`) : { length: 1, custom };
   }
   targets["plugins/files/9.9.9/files-9.9.9.zip"] = { length: 1, custom: {} };
   fs.writeFileSync(path.join(s.repoDir, "metadata", "targets.json"), JSON.stringify({ signed: { targets } }));

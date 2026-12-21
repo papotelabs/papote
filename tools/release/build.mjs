@@ -34,6 +34,7 @@ import { NO_BUILD_HOOK, appDir, checkBuildTools, releaseDir, takeInstaller, taur
 import { launch } from "../release-common/launch.mjs";
 import { pathOnlyEnv, tool } from "../release-common/which.mjs";
 import { updateKeyPassword } from "./password.mjs";
+import { refuseIfPublished } from "./integrity.mjs";
 import { latestRootPath } from "./metadata.mjs";
 import { requireRepository, tufKeys, updateKey } from "./paths.mjs";
 
@@ -249,6 +250,7 @@ export async function build(s, env) {
   requireRepository(s);
   if (env.PAPOTE_RELEASE_URL) fail("unset PAPOTE_RELEASE_URL: it replaces crates/release-repositories.json's list in the build");
   const version = workspaceVersion();
+  refuseIfPublished(s.repoDir, version);
   const tuf = tufKeys(s, env);
   const { key, pub } = updateKey(s, env);
   const pubkey = minisignPublicKey(pub);

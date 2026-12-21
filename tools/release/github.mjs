@@ -19,6 +19,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { channelFor, checkout, fail, installerName, isBeta, isVersion, option, VERSION_FORMS } from "../release-common/common.mjs";
+import { checkAgainstTargets } from "./integrity.mjs";
 import { readSigned, sha256 } from "./metadata.mjs";
 import { requireRepository } from "./paths.mjs";
 import { compareVersions } from "./status.mjs";
@@ -313,6 +314,7 @@ export async function github(s, args, env, { request = fetchRequest, repo } = {}
   const channel = channelFor(published.version, option(args, "channel"));
   if (channel !== published.channel) console.warn(`warning: ${published.version} is published on ${published.channel}; GitHub will show it as ${channel}`);
   const { commit, assets } = releaseAssets(s.installersDir, published.version);
+  checkAgainstTargets(s.repoDir, published.version, assets);
   const target = repo ?? repository(args);
   const gh = githubApi(githubToken(env), target, request);
   console.log(`Papote ${published.version} (${channel}) → github.com/${target}, tag v${published.version} on ${commit.slice(0, 12)}`);
