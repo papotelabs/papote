@@ -12,12 +12,12 @@ use papote_plugin_sdk::Server;
 use serde_json::{Value, json};
 
 use super::finish_tests::{lab, worktree};
-use super::{NativeHost, Rig, TempDir, handler, sh, write};
+use super::{NativeHost, Rig, TempDir, call, handler, sh, write};
 use crate::git::{Git, HTTP_NOT_SENT, Kind, WORKSPACE, deadline_in, http_timeout};
 use crate::github::{self, READ_MS};
 use crate::handlers::HANDLER_MS;
 use crate::host::{Host, HttpRequest, HttpResponse, Run, RunError, RunOutput};
-use crate::plugin::GitPlugin;
+use crate::plugin::{GitPlugin, TOOL_MS};
 use crate::viewed::COUNTS_MS;
 
 /// The argument only the counts' `git status` of a worktree carries (`viewed::counts`).
@@ -219,6 +219,20 @@ fn git_sends_a_request_with_the_time_left_and_not_at_all_with_none() {
     let mut free = Git::new(&mut host, WORKSPACE, Vec::new(), 15_000);
     assert_eq!(free.http(&request()).map(|r| r.status), Ok(200));
     assert_eq!(sent.borrow()[2], request());
+}
+
+#[test]
+fn a_tool_call_has_one_deadline_for_all_its_git_commands() {
+    let lab = lab();
+    let (mut p, clock) = rig(&lab);
+    // In time, the call works (and the workspace's path is known).
+    assert!(call(&mut p, "status", json!({})).is_ok());
+    // The first git command of the next call takes the 110 s: the ones after it do not run.
+    clock.costs("rev-parse", TOOL_MS + 1_000);
+    clock.reset();
+    let error = call(&mut p, "status", json!({})).unwrap_err();
+    assert!(error.to_lowercase().contains("time"), "{error}");
+    assert_eq!(clock.runs.get(), 1, "only the command that took the time ran");
 }
 
 #[test]

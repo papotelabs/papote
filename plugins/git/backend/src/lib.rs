@@ -32,6 +32,7 @@ pub mod finish_plan;
 pub mod finish_pr;
 pub mod finish_pr_plan;
 pub mod finish_read;
+pub mod finish_state;
 pub mod finish_tool;
 pub mod fold_glob;
 pub mod git;

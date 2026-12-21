@@ -26,6 +26,8 @@ pub const CONVERSATION: &str = "papote/conversation";
 /// How long the read after a tool's write may take in all: the views' notice falls back to a
 /// fingerprint of its own past it.
 const AFTER_WRITE_MS: u64 = 10_000;
+/// The time a tool call's git commands share: under the core's 120 s limit for a tool call.
+pub const TOOL_MS: u64 = 110_000;
 
 pub struct GitPlugin {
     host: Box<dyn Host>,
@@ -50,7 +52,8 @@ impl GitPlugin {
         if top != workspace {
             safe.push(top.clone());
         }
-        let mut git = Git::new(self.host.as_mut(), &cwd, safe, timeout);
+        // Every git command of the call shares [`TOOL_MS`], so a push cannot run past the core's 120 s.
+        let mut git = Git::new(self.host.as_mut(), &cwd, safe, timeout).until(Some(deadline_in(TOOL_MS)));
         let repo = open_repo(&mut git, &workspace, &top)?;
         let answer = tools::call(&mut git, &repo, &self.limits, name, arguments, conversation);
         // A write that worked, or a push made on the way to a pull request, even one GitHub then

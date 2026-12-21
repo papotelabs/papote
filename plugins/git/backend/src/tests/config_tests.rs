@@ -83,6 +83,8 @@ fn each_key_that_names_a_program_or_a_transport_refuses_the_call() {
         ("url.ext::x.insteadOf", "https://github.com/"),
         ("protocol.ext.allow", "always"),
         ("gpg.program", "x"),
+        ("gpg.ssh.defaultKeyCommand", "x"),
+        ("gpg.ssh.program", "x"),
         ("include.path", "other.cfg"),
         ("includeIf.onbranch:x.path", "other.cfg"),
         ("core.askPass", "x"),
