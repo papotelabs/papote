@@ -354,17 +354,16 @@ pub fn check_network(grant: &str) -> Result<(), String> {
     }
 }
 
-/// Whether `host` names the local machine: `localhost` or `127.0.0.1`, the only hosts an entry
-/// may give every port to ([`check_core_network`]).
+/// Whether `host` names the local machine as an entry writes it: `localhost`, `127.0.0.1` or
+/// `[::1]` (bracketed, never bare), the only hosts an entry may give every port to.
 pub fn is_loopback_name(host: &str) -> bool {
-    matches!(host, "localhost" | "127.0.0.1")
+    matches!(host, "localhost" | "127.0.0.1" | "[::1]")
 }
 
 /// Checks one network entry of the core's command grant: [`check_network`]'s entries, and
 /// `scheme://host:*` (every port) for a loopback host only (`https://127.0.0.1:*`,
-/// `http://localhost:*`, `tcp://localhost:*`). A program run by the command tool starts test
-/// servers on random loopback ports, which no single port entry can follow; a plugin's manifest
-/// never gets this form.
+/// `http://[::1]:*`, `tcp://localhost:*`), and `[::1]` itself. A program run by the command tool
+/// starts test servers on random loopback ports; a plugin's manifest never gets this form.
 pub fn check_core_network(grant: &str) -> Result<(), String> {
     let wildcard = grant.strip_suffix(":*").and_then(|rest| {
         ["https://", "http://", "tcp://"]
@@ -374,8 +373,9 @@ pub fn check_core_network(grant: &str) -> Result<(), String> {
     match wildcard {
         Some(host) if is_loopback_name(host) => Ok(()),
         Some(_) => Err(format!(
-            "network: {grant:?}: every port is granted for localhost and 127.0.0.1 only"
+            "network: {grant:?}: every port is granted for localhost, 127.0.0.1 and [::1] only"
         )),
+        None if super::loopback::is_loopback_v6(grant) => Ok(()),
         None => check_network(grant),
     }
 }

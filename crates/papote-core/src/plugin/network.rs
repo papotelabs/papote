@@ -54,7 +54,8 @@ pub fn granting<'a>(
         };
         let host_of_entry = normalize(&e.host);
         // Every port only for an entry of the core's grant naming the local machine.
-        let port_ok = e.port == port || (e.port == ANY_PORT && is_loopback_name(&host_of_entry));
+        let port_ok = e.port == port
+            || (e.port == ANY_PORT && (is_loopback_name(&host_of_entry) || host_of_entry == "::1"));
         let host_ok = host_matches(&host_of_entry, &host)
             && !e
                 .except
@@ -327,6 +328,26 @@ mod tests {
         );
         assert!(granting(&g, Reach::HttpProxy, "10.0.0.1", 9).is_none());
         assert!(granting(&g, Reach::HttpProxy, "example.org", 9).is_none());
+    }
+
+    #[test]
+    fn the_bracketed_ipv6_loopback_is_a_loopback_entry_too() {
+        use crate::plugin::sandbox::network_entry;
+        for text in ["http://[::1]:*", "https://[::1]:*", "tcp://[::1]:*"] {
+            assert!(
+                network_entry(text).is_ok_and(|e| e.port == ANY_PORT),
+                "{text}"
+            );
+        }
+        let g = vec![network_entry("http://[::1]:*").unwrap()];
+        for port in [80, 5123, 65535] {
+            assert!(granting(&g, Reach::HttpProxy, "[::1]", port).is_some());
+            assert!(granting(&g, Reach::HttpProxy, "::1", port).is_some());
+        }
+        assert!(granting(&g, Reach::Socket, "[::1]", 80).is_none());
+        let exact = network_entry("http://[::1]:7000").unwrap();
+        assert_eq!((exact.host.as_str(), exact.port), ("[::1]", 7000));
+        assert!(network_entry("http://[::2]:*").is_err());
     }
 
     #[test]

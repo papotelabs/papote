@@ -49,6 +49,7 @@ pub mod links;
 pub mod links_changed;
 pub mod live_grant;
 pub mod local_folder;
+pub mod loopback;
 pub mod manifest;
 pub mod mark;
 pub mod mcp;

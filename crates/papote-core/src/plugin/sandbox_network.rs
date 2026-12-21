@@ -52,10 +52,13 @@ pub fn network_entry(text: &str) -> Result<NetworkEntry, GrantError> {
     } else {
         return Err(GrantError::Network(text.to_owned()));
     };
-    let (host, port) = match rest.rsplit_once(':') {
-        Some((host, "*")) => (host, Some(ANY_PORT)),
-        Some((host, port)) => (host, port.parse::<u16>().ok()),
-        None => (rest, default_port),
+    let Some(split) = crate::plugin::loopback::split_host_port(rest) else {
+        return Err(GrantError::Network(text.to_owned()));
+    };
+    let (host, port) = match split {
+        (host, Some("*")) => (host, Some(ANY_PORT)),
+        (host, Some(port)) => (host, port.parse::<u16>().ok()),
+        (host, None) => (host, default_port),
     };
     let port = port.ok_or_else(|| GrantError::Network(text.to_owned()))?;
     Ok(NetworkEntry {

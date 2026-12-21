@@ -28,7 +28,8 @@ pub struct NetworkJudge {
     pub always_deny: Vec<Item>,
     /// The Risk sizes table, for a rule's size condition.
     pub sizes: RiskSizes,
-    /// Network entries **Allow once** lent the turn (`https://host`).
+    /// Network entries **Allow once** lent the turn (`https://host`; `http://127.0.0.1:*` for a
+    /// loopback host, whose refusals fold per host into one port glob).
     pub lent: Vec<String>,
 }
 
@@ -118,6 +119,56 @@ mod tests {
             .push(row("network:https://*.evil.example", State::Deny));
         assert!(open.allows("https://crates.io"), "a level without the row");
         assert_eq!(open.verdict("https://a.evil.example"), HostVerdict::Deny);
+    }
+
+    #[test]
+    fn an_allow_row_with_a_port_glob_covers_every_port_of_that_host_and_scheme_only() {
+        for host in ["127.0.0.1", "localhost", "[::1]"] {
+            let mut j = judge(Preset::AskEvery);
+            j.level
+                .rules
+                .insert(0, row(&format!("network:http://{host}:*"), State::Allow));
+            for port in [1, 80, 5123, 54321, 65535] {
+                assert!(j.allows(&format!("http://{host}:{port}")), "{host}:{port}");
+            }
+            assert!(j.allows(&format!("http://{host}")), "{host} on port 80");
+            assert_eq!(
+                j.verdict(&format!("https://{host}:5123")),
+                HostVerdict::Ask,
+                "another scheme"
+            );
+            assert_eq!(j.verdict("http://127.0.0.2:5123"), HostVerdict::Ask);
+        }
+    }
+
+    #[test]
+    fn a_deny_row_or_always_deny_wins_over_the_port_glob_allow() {
+        let mut j = judge(Preset::AskEvery);
+        j.level
+            .rules
+            .insert(0, row("network:http://127.0.0.1:*", State::Allow));
+        j.level
+            .rules
+            .insert(0, row("network:http://127.0.0.1:*", State::Deny));
+        assert_eq!(j.verdict("http://127.0.0.1:5123"), HostVerdict::Deny);
+        let mut k = judge(Preset::AskEvery);
+        k.level
+            .rules
+            .insert(0, row("network:http://[::1]:*", State::Allow));
+        k.always_deny
+            .push(Item::parse("network:http://[::1]:*").unwrap());
+        k.lent.push("http://[::1]:*".into());
+        assert_eq!(k.verdict("http://[::1]:5123"), HostVerdict::Deny);
+    }
+
+    #[test]
+    fn a_lent_port_glob_covers_every_port_of_its_host() {
+        let mut j = judge(Preset::AskEvery);
+        j.lent.push("http://127.0.0.1:*".into());
+        assert!(j.allows("http://127.0.0.1:5123"));
+        assert!(j.allows("http://127.0.0.1:61997"));
+        assert_eq!(j.verdict("https://127.0.0.1:5123"), HostVerdict::Ask);
+        assert_eq!(j.verdict("http://localhost:5123"), HostVerdict::Ask);
     }
 
     #[test]
