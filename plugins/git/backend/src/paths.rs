@@ -14,6 +14,13 @@ pub fn is_binary(bytes: &[u8]) -> bool {
 /// `/`-separated, without a trailing `/`; a drive letter upper-cased (`c:\x\` → `C:/x`).
 pub fn normalize(host: &str) -> String {
     let mut text = host.trim().replace('\\', "/");
+    // The extended-length prefix: `\\?\C:\x` is `C:/x`, `\\?\UNC\srv\x` is `//srv/x`.
+    if let Some(rest) = text.strip_prefix("//?/") {
+        text = match rest.get(..4).filter(|head| head.eq_ignore_ascii_case("UNC/")) {
+            Some(_) => format!("//{}", &rest[4..]),
+            None => rest.to_owned(),
+        };
+    }
     while text.len() > 1 && text.ends_with('/') && !text.ends_with(":/") {
         text.pop();
     }

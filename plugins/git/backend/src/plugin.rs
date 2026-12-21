@@ -45,7 +45,7 @@ impl GitPlugin {
         let (meta, conversation) = (meta[WORKING_FOLDER].as_str(), meta[CONVERSATION]["id"].as_str());
         let timeout = self.limits.timeout_read_ms;
         let workspace = self.workspace_path(None)?;
-        let (cwd, top) = working_folder(&workspace, meta);
+        let (cwd, top) = working_folder(&workspace, meta)?;
         let mut safe = vec![workspace.clone()];
         if top != workspace {
             safe.push(top.clone());
