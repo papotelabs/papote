@@ -8,7 +8,10 @@
 //! Hosts the proxy refused the command: one the conversation's level would ask about raises
 //! `permission-refused` (network, plugin `papote`) after the run, whose **Always allow** and
 //! **Never** write the level and the Always deny list ([`super::level_answer`]); one the level
-//! or Always deny refuses gets a line saying so, with no card.
+//! or Always deny refuses gets a line saying so, with no card. Refusals to the local machine
+//! (`127.0.0.1`, `[::1]`, `localhost`) fold per scheme and host into one card whose item is the
+//! port glob `network:<scheme>://<host>:*` ([`crate::plugin::loopback`]): a test server's port
+//! changes at every run.
 //!
 //! This awaits the program while the turn stays `working`: the loop races it against Stop,
 //! and dropping it kills the process tree.
@@ -28,6 +31,7 @@ use crate::command::{CommandLimits, CommandPorts};
 use crate::ids::ToolCallId;
 use crate::message::CommandMeta;
 use crate::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
+use crate::plugin::loopback;
 use crate::plugin::names::GrantOwner;
 use crate::plugin::refused::{Refusal, RefusedResource};
 
@@ -124,20 +128,33 @@ impl Engine {
             }
         };
         // A host the level refuses gets a line; one it would ask about, a card after the run.
+        // Hosts of the local machine fold per scheme and host into one `:*` item, so a test
+        // server on a random port raises one card, not one per port.
         let mut refusals: Vec<Refusal> = Vec::new();
+        let mut denied: Vec<String> = Vec::new();
+        let mut asked: Vec<&String> = Vec::new();
         for host in &finished.refused_hosts {
-            let item = format!("network:{host}");
-            if hosts.verdict(host) == HostVerdict::Deny {
-                let verdict = self.judge(run, &item);
-                content.push('\n');
-                let level = run.level_here();
-                content.push_str(&refused_text(&level.level.name, &verdict, &item));
+            if hosts.verdict(host) != HostVerdict::Deny {
+                asked.push(host);
                 continue;
             }
+            let folded = loopback::fold([host]);
+            if folded.iter().any(|f| denied.contains(f)) {
+                continue;
+            }
+            // The line names the folded item (`:*`), not the one port that was met first.
+            let shown_item = format!("network:{}", folded.first().unwrap_or(host));
+            denied.extend(folded);
+            let verdict = self.judge(run, &format!("network:{host}"));
+            content.push('\n');
+            let level = run.level_here();
+            content.push_str(&refused_text(&level.level.name, &verdict, &shown_item));
+        }
+        for target in loopback::fold(asked) {
             let refusal = Refusal {
                 plugin: GrantOwner::core(),
                 resource: RefusedResource::Network,
-                target: host.clone(),
+                target,
                 access: None,
             };
             if refusal.addition().is_ok() {

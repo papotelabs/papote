@@ -14,21 +14,11 @@ use super::activity::{Activity, ActivityInterface, ActivityOutcome, FileAccess};
 use super::large::{LargePermission, classify_program};
 use super::names::{GrantOwner, check_entry_id};
 use super::permissions::{
-    Permissions, SecretDecl, check_network, check_path, is_loopback_name, parse_program,
+    Permissions, SecretDecl, check_core_network, check_network, check_path, parse_program,
 };
 use crate::permission_items::{Item, Kind};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
-
-/// `scheme://host:*` for a refused `scheme://host:port` whose host is the local machine: the
-/// ports a program's own test servers take change at every run, so the core's **Always allow**
-/// (an allow row in the level) and **Allow once** cover them all (wiki: Core tools and cards ›
-/// The command tool). `None` for any other host.
-fn any_loopback_port(target: &str) -> Option<String> {
-    let (scheme, rest) = target.split_once("://")?;
-    let host = rest.rsplit_once(':').map_or(rest, |(host, _)| host);
-    is_loopback_name(host).then(|| format!("{scheme}://{host}:*"))
-}
 
 /// What kind of thing was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -161,13 +151,17 @@ impl Refusal {
     pub fn addition(&self) -> Result<Addition, String> {
         match self.resource {
             RefusedResource::Network => {
-                check_network(&self.target)?;
-                if self.plugin.is_core()
-                    && let Some(any) = any_loopback_port(&self.target)
-                {
-                    return Ok(Addition::Network(any));
+                // The core's refusals to the local machine fold per host into one `:*` item
+                // ([`super::loopback`]), which only its grant may hold.
+                if !self.plugin.is_core() {
+                    check_network(&self.target)?;
+                    return Ok(Addition::Network(self.target.clone()));
                 }
-                Ok(Addition::Network(self.target.clone()))
+                check_core_network(&self.target)?;
+                let item = super::loopback::any_port(&self.target);
+                Ok(Addition::Network(
+                    item.unwrap_or_else(|| self.target.clone()),
+                ))
             }
             RefusedResource::Program => {
                 let program = parse_program(&self.target)?;

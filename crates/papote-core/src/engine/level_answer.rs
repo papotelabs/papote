@@ -4,7 +4,9 @@
 //!
 //! - **Always allow** adds an allow row (the item, any size) at index 0 of the rules of the level
 //!   the conversation runs on, in its workspace only: above the level's other rules, below the
-//!   locked rows and Always deny. Nothing is added when the same row is first already.
+//!   locked rows and Always deny. A glob item (`network:http://127.0.0.1:*`) goes just below
+//!   the last Deny rule that may overlap it instead, so a narrower Deny keeps winning. Nothing
+//!   is added when the same row is there already.
 //! - **Never** adds the item to the workspace's Always deny list, once.
 //!
 //! The gate's card of a command offers these as picks (`allow-once`, `always-allow`, `never`);
@@ -50,9 +52,20 @@ impl Engine {
         let _edit = self.edit_security().await;
         let stored = self.levels.levels(&scope).await?;
         let mut level = resolve(&conv.choice().approval_mode, &stored);
+        // A glob goes just below the last Deny row that may overlap it, so a narrower Deny
+        // (rules are first-match) still wins; any other item goes first.
+        let at = if item.is_glob() {
+            level
+                .rules
+                .iter()
+                .rposition(|r| r.state == State::Deny && r.item.may_overlap(&item))
+                .map_or(0, |i| i + 1)
+        } else {
+            0
+        };
         let row = allow_row(item);
-        if level.rules.first() != Some(&row) {
-            level.rules.insert(0, row);
+        if level.rules.get(at) != Some(&row) {
+            level.rules.insert(at, row);
             self.save_level_held(&scope, level.clone()).await?;
         }
         Ok(level.name)

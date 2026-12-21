@@ -42,7 +42,7 @@ pub(crate) async fn serve(
     };
     // The credential holds: this connection no longer counts as unauthenticated.
     drop(seat);
-    let mut upstream = match open(&grant, Reach::Socket, &host, port, report).await {
+    let mut upstream = match open(&grant, Reach::Socket, false, &host, port, report).await {
         Opened::Stream(s) => s,
         Opened::Refused(_) => return answer(&mut client, NOT_ALLOWED).await,
         Opened::Failed(_) => return answer(&mut client, HOST_UNREACHABLE).await,

@@ -81,7 +81,8 @@ async fn connect(
     let Some((host, port)) = split_authority(&head.target, None) else {
         return reply(&mut client, 400, "CONNECT host:port").await;
     };
-    let mut upstream = match open(grant, Reach::HttpProxy, &host, port, report).await {
+    let opened = open(grant, Reach::HttpProxy, false, &host, port, report).await;
+    let mut upstream = match opened {
         Opened::Stream(s) => s,
         Opened::Refused(why) => return reply(&mut client, 403, &why).await,
         Opened::Failed(why) => return reply(&mut client, 502, &why).await,
@@ -134,7 +135,8 @@ async fn plain(
         },
         None => 0,
     };
-    let mut upstream = match open(grant, Reach::HttpProxy, &host, port, report).await {
+    let opened = open(grant, Reach::HttpProxy, true, &host, port, report).await;
+    let mut upstream = match opened {
         Opened::Stream(s) => s,
         Opened::Refused(why) => return reply(&mut client, 403, &why).await,
         Opened::Failed(why) => return reply(&mut client, 502, &why).await,
