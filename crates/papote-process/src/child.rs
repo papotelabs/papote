@@ -125,7 +125,16 @@ pub fn spawn(spec: &Spec) -> Result<Supervised, ProcessError> {
 /// Gives `command` the spec's arguments, environment and folder: what every spawn of the crate
 /// shares, whatever its streams are.
 pub(crate) fn configure(command: &mut tokio::process::Command, spec: &Spec) {
-    command.args(&spec.args);
+    for (index, arg) in spec.args.iter().enumerate() {
+        #[cfg(windows)]
+        if spec.quoted_args.contains(&index) {
+            command.raw_arg(crate::windows::quoted_arg(arg));
+            continue;
+        }
+        #[cfg(not(windows))]
+        let _ = index;
+        command.arg(arg);
+    }
     if spec.clear_env {
         command.env_clear();
         command.envs(crate::spec::cleared_base());
