@@ -38,14 +38,18 @@ function commitList(commits: CommitLine[], w: PanelWords): ElementNode {
     el("ui-list-item", { key: c.hash, label: c.subject }, [
       // A row holds badges, text and times, not code: the hash goes in a badge.
       el("ui-badge", { tone: "neutral" }, [c.short]),
-      ...(c.at === null ? [] : [el("ui-time", { at: c.at, precision: "minute" })]),
+      // The time in small, low text: bare, it is drawn at the body size, larger than the subject.
+      ...(c.at === null ? [] : [el("ui-text", { size: "small", emphasis: "low" }, [el("ui-time", { at: c.at, precision: "minute" })])]),
     ]));
   return el("ui-item-list", { label: w.t("commitsLabel"), density: "compact", empty: w.t("noCommits") }, rows);
 }
 
 function body(value: BranchRead, { w }: Frame): ElementNode {
   const c = value.changes;
-  if (c.state !== "ok") return el("ui-empty", { title: sentence(c.message), icon: "git-branch" }, [el("ui-link", { href: gitLink() }, [w.t("openGit")])]);
+  // The backend's sentence may be long (it names a folder): the text under a short title, never the title.
+  if (c.state !== "ok") {
+    return el("ui-empty", { title: w.t("unread.branch"), text: sentence(c.message), icon: "git-branch" }, [el("ui-link", { href: gitLink() }, [w.t("openGit")])]);
+  }
   const lines = branchLines(c, w);
   // The branch's name opens the Git tab; a detached HEAD reads in amber.
   const head = el("ui-row", { gap: 2, justify: "between", wrap: true }, [

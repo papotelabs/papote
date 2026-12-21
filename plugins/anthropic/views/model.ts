@@ -10,14 +10,16 @@ export const LOW = 0.1;
 /** At or below this share left a limit is drawn in warning. */
 export const SOME = 0.25;
 
-/** The provider's state on the shared vocabulary. */
+/**
+ * The provider's state on the shared vocabulary. Not configured is a warning, as the key-based
+ * providers draw it (`stateLook` of `@papote/plugin-common/keyed`): the provider cannot answer.
+ */
 export function stateLook(state: ApiState): { state: StatusState; icon?: string } {
   switch (state) {
     case "configured": return { state: "succeeded" };
     case "rejected": return { state: "failed" };
     case "environment": return { state: "succeeded", icon: "terminal" };
     case "locked": return { state: "warning", icon: "lock" };
-    case "notConfigured": return { state: "idle" };
     default: return { state: "warning" };
   }
 }

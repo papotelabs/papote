@@ -1,6 +1,7 @@
 // The Security plugin's Dashboard panel (views/panel/findings.ts) against a stand-in shell and its
-// backend's `summary`: what it draws from the counts and states, its links, its empty and error
-// states, and when it reads again (shown again, the plugin's own event, Try again). It never calls
+// backend's `summary`: what it draws from the counts and states, its links, its empty states (no
+// open finding only once the leak checks read the repository, else why not) and error state, and
+// when it reads again (shown again, the plugin's own event, Try again). It never calls
 // anything but `summary`, so it never starts a scan.
 
 import { describe, expect, it, vi } from "vitest";
@@ -124,6 +125,31 @@ describe("the Security panel", () => {
     await start({ summary: () => summary({ checks: { state: "notRun" }, truncated: true }) });
     expect(shell.one("ui-list-item", { key: "checks" }).props.label).toBe("Leak checks");
     expect(shell.text()).toContain("Some findings past a check's limit were left out.");
+  });
+
+  it("never says nothing is open while the leak checks have not read the repository, and says why and what to do", async () => {
+    const expected: [string, string, string][] = [
+      ["notRun", "Nothing checked yet", "Opening the Security tab runs the leak checks."],
+      ["running", "The leak checks are reading the repository", "What they find shows here once they end."],
+      ["failed", "The leak checks failed", "The Security tab says why; Scan again there runs them again."],
+      ["interrupted", "The leak checks were cut short", "The plugin was restarted while they ran: Scan again in the Security tab reads the repository."],
+    ];
+    for (const [state, title, text] of expected) {
+      // A workspace nothing looked at: no finding, every scanner off.
+      await start({ summary: () => summary({ sections: sections(), scans: [scan("gitleaks", { on: false, state: "notRun" })], checks: { state } }) });
+      expect(shell.one("ui-empty").props).toMatchObject({ title, text, icon: "shield" });
+      expect(shell.text()).not.toContain("No open findings");
+      // The lists under it stay: the leak checks' line, every scanner off, Open Security.
+      expect(shell.one("ui-list-item", { key: "checks" }).props.label).toBe("Leak checks");
+      expect(shell.text()).toContain("Every scanner is off");
+      expect(hrefs()).toContain("papote:security");
+    }
+    await start({ summary: () => summary({ sections: sections(), checks: { state: "done" } }) });
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "No open findings", icon: "shield-check" });
+    // Open findings are counted whatever the checks' state.
+    await start({ summary: () => summary({ checks: { state: "notRun" } }) });
+    expect(shell.all("ui-empty")).toEqual([]);
+    expect(shell.text()).toContain("3 open");
   });
 
   it("says every scanner is off, with a link to the plugin's settings", async () => {

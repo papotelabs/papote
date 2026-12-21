@@ -161,6 +161,15 @@ describe("services part", () => {
     expect(text).toContain("https://own.example/");
   });
 
+  it("titles the part at the default level, which the panel's host shifts under its own title", () => {
+    const part = servicesPart(ok(statusRead() as never), s, options);
+    const first = part.children[0];
+    const heading = first !== undefined && first.kind === "element" ? first : null;
+    expect(heading?.tag).toBe("ui-heading");
+    expect(heading?.props).toEqual({});
+    expect(JSON.stringify(heading)).toContain("Services");
+  });
+
   it("falls back to the status page when the read has no https address, and skips a quiet list", () => {
     const quiet = statusRead({ url: "http://x", components: [comp("operational")] });
     const text = JSON.stringify(servicesPart(ok(quiet as never), s, options));

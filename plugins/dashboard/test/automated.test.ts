@@ -77,7 +77,7 @@ describe("a manual note", () => {
   it("draws its text with wiki and http links on, offers Automate… beside Edit text, and asks nothing of the core", async () => {
     await start(new FakeBackend(dash([note("p_n", { text: "See [[wiki:Plan]] and http://example.test" })])));
     expect(shell.one("ui-markdown").props).toEqual({ text: "See [[wiki:Plan]] and http://example.test", wikiLinks: true, httpLinks: true });
-    expect(button("Edit text").props.label).toBe("Edit the text of Markets");
+    expect(button("Edit text").props.label).toBe("Edit text of Markets");
     expect(button("Automate…").props.label).toBe("Automate Markets: have an agent write it");
     expect(calls("automation.state")).toHaveLength(0);
     expect(calls("outputs.read")).toHaveLength(0);
@@ -176,7 +176,7 @@ describe("the automation form", () => {
     expect(mark()).toEqual(["idle", "Never run"]);
     expect(cell()).toContain("Not run yet.");
     expect(cell()).not.toContain("Saved, but not approved");
-    expect(button("Run now").props).toMatchObject({ disabled: false, label: "Run News now" });
+    expect(button("Run now").props).toMatchObject({ disabled: false, label: "Run now: News" });
     expect(has("Edit automation") && !has("Edit text") && !has("Automate…")).toBe(true);
   });
 
@@ -235,7 +235,7 @@ describe("the panel states, each in words and a mark", () => {
     expect(mark()).toEqual(["idle", "Never run"]);
     expect(cell()).toContain(`Not run yet. Next: today ${w.time(at(14, 19, 30))}.`);
     expect(cell()).toContain("No output on this computer yet.");
-    expect(button("Run now").props).toMatchObject({ disabled: false, label: "Run Markets now" });
+    expect(button("Run now").props).toMatchObject({ disabled: false, label: "Run now: Markets" });
     expect(links()).toEqual([]);
     expect(has("Run here")).toBe(false);
   });
@@ -254,7 +254,7 @@ describe("the panel states, each in words and a mark", () => {
     expect(mark()).toEqual(["failed", "Failed"]);
     expect(cell()).toContain(`Failed today ${w.time(at(14, 11, 59))}: Stopped.`);
     expect(links()).toEqual([["Open the last run", "papote:?c=c_run7"]]);
-    expect(button("Run now").props).toMatchObject({ disabled: false, label: "Run Markets now" });
+    expect(button("Run now").props).toMatchObject({ disabled: false, label: "Run now: Markets" });
     // The output was not drawn again for a new status.
     expect(shell.one("ui-markdown").id).toBe(text.id);
     expect(acts()).toEqual([]);

@@ -60,26 +60,27 @@ function button(icon: string, words: Key, label: string, press: () => void, opts
   return el("ui-button", { size: "small", icon, label, disabled, ...look }, [w.t(words)], { press });
 }
 
-/** What an item offers: Start; Stop and Restart; the way to the Runner tab; or Remove. */
-function actionsOf(item: QuickItem): ElementNode[] {
+/** What an item offers: its buttons (Start; Stop and Restart; Remove) and, for a script to allow or to fix, the way to it in the Runner tab. */
+function actionsOf(item: QuickItem): { buttons: ElementNode[]; link: ElementNode | null } {
   const { name } = item;
   const off = busy.has(keyOf(name));
-  const review = el("ui-link", { href: scriptHref(name) }, [w.t(needsOk(item) ? "quick.allow" : "quick.fix")]);
+  // `truncate` keeps the link's words on one line: it goes under the name rather than break (itemRow).
+  const review = (): ElementNode => el("ui-link", { href: scriptHref(name), truncate: true }, [w.t(needsOk(item) ? "quick.allow" : "quick.fix")]);
   switch (item.kind) {
     case "idle":
-      return [button("play", "start", w.t("start.named", { name }), () => void act(name, "failed.start", () => call("start", { name })), { disabled: off, primary: true })];
+      return { buttons: [button("play", "start", w.t("start.named", { name }), () => void act(name, "failed.start", () => call("start", { name })), { disabled: off, primary: true })], link: null };
     case "live": {
       const run = item.run ?? "";
       const stop = button("square", "stop", w.t("stop.named", { name }), () => void act(name, "failed.stop", () => call("stop", { run })), { disabled: off || item.stopping });
       const restart = item.restart
         ? [button("rotate-cw", "restart", w.t("quick.restartNamed", { name }), () => void act(name, "failed.restart", () => call("restart", { name })), { disabled: off || item.stopping })]
         : [];
-      return [stop, ...restart, ...(needsOk(item) ? [review] : [])];
+      return { buttons: [stop, ...restart], link: needsOk(item) ? review() : null };
     }
     case "review":
-      return [review];
+      return { buttons: [], link: review() };
     case "missing":
-      return [button("x", "quick.remove", w.t("quick.removeNamed", { name }), () => void removePick(name), { disabled: saving })];
+      return { buttons: [button("x", "quick.remove", w.t("quick.removeNamed", { name }), () => void removePick(name), { disabled: saving })], link: null };
   }
 }
 
@@ -87,12 +88,16 @@ function actionsOf(item: QuickItem): ElementNode[] {
 function itemRow(item: QuickItem, now: number): ElementNode {
   const name = item.kind === "missing" ? el("ui-text", {}, [item.name]) : el("ui-link", { href: scriptHref(item.name) }, [item.name]);
   const state = item.entry ? stateBadge(item.entry, w, now) : el("ui-status", { state: "warning", icon: "circle-help" }, [w.t("quick.missing")]);
-  // The outer row never wraps, so every row reads the same: the name and its state on the left (the
-  // state goes under the name when they do not fit), what it offers on the right, on the name's line.
-  return el("ui-row", { gap: 2, align: "center", justify: "between" }, [
-    el("ui-row", { gap: 2, align: "center", wrap: true }, [name, state]),
-    el("ui-row", { gap: 1, align: "center" }, actionsOf(item)),
-  ]);
+  const { buttons, link } = actionsOf(item);
+  // The name and its state: the state goes under the name when they do not fit.
+  const lead = el("ui-row", { gap: 2, align: "center", wrap: true }, [name, state]);
+  // The link alone (a script to allow or to fix): at the end of the name's line when the name, the
+  // state and the link fit on it, else on a line of its own under them, at the start.
+  if (buttons.length === 0) return el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, link === null ? [lead] : [lead, link]);
+  // The buttons stay at the end of the name's line: this row never wraps.
+  const line = el("ui-row", { gap: 2, align: "center", justify: "between" }, [lead, el("ui-row", { gap: 1, align: "center" }, buttons)]);
+  // A link beside buttons (a running script that changed in the file) has its line under them, at the start too.
+  return link === null ? line : el("ui-stack", { gap: 2 }, [line, el("ui-row", {}, [link])]);
 }
 
 function callout(text: string, tone: "danger" | "warning", close?: () => void): ElementNode {

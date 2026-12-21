@@ -191,6 +191,18 @@ describe("the panel", () => {
     expect(shell.text()).toContain("top: rust-analyzer");
   });
 
+  it("sets its rows further apart than a row's own lines from two columns, close in one", async () => {
+    // The panel's root stack: its rows are its children, each a stack of its own lines.
+    const root = () => shell.nodes.get(shell.nodes.get("~")?.children[0] ?? "");
+    await start({ columns: 2, config: {} });
+    const wide = root();
+    const row = shell.nodes.get(wide?.children.find((c) => shell.textOf(shell.nodes.get(c) as never).startsWith("CPU")) ?? "");
+    expect(row?.props.gap).toBe(0);
+    expect(wide?.props.gap).toBe(3);
+    await start({ columns: 1, config: {} });
+    expect(root()?.props.gap).toBe(1);
+  });
+
   it("never lets the backend count its usage reads as a view watching", async () => {
     await start({ columns: 2, config: {} });
     const usage = shell.calls.filter((c) => c.handler === "processes" || c.handler === "history");

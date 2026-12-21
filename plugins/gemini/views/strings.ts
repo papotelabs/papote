@@ -89,7 +89,7 @@ const EN = {
   servicesHeading: "Services",
   panelCli: "Gemini CLI {version}",
   panelCliUnknown: "Gemini CLI, version not read",
-  notInstalled: "The Gemini CLI is not installed.",
+  notInstalled: "The Gemini CLI is not found.",
   panelQuota: "Quota: none reported by the CLI",
 
   justNow: "just now",

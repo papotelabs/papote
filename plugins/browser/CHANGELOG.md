@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- The **URL check** panel shows its wide layout (the facts inline, the thumbnail beside them) from two columns, at Half and Three quarters width too, not at Full width only; a failed check's words no longer start with the core method's name (`browser.check: `), which agents' answers keep.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

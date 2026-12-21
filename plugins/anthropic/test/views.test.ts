@@ -104,6 +104,7 @@ describe("the Anthropic API tab", () => {
     await start("anthropic", backend({ "api.read": () => MISSING }));
     const t = shell.text();
     expect(t).toContain("Not configured");
+    expect(shell.byText("ui-status", "Not configured").props).toEqual({ state: "warning" });
     expect(shell.textOf(shell.one("ui-kv-item", { label: "Key used" }))).toBe("None");
     expect(t).toContain("ANTHROPIC_API_KEY is not set");
     expect(shell.all("ui-link").map((l) => l.props.href)).toEqual(expect.arrayContaining(["papote:settings/plugins/anthropic", "papote:settings/providers"]));
@@ -176,14 +177,55 @@ describe("the Anthropic API panel", () => {
     expect(shell.one("ui-grid").props).toMatchObject({ columns: 2, fold: false });
   });
 
+  it("names the API's status: \"API status\", small and quiet, before the badge on one row that wraps", async () => {
+    await start("panel", backend({ "api.read": () => MISSING, "status.read": () => DEGRADED }), { columns: 1 });
+    const badge = shell.byText("ui-status", "Degraded performance");
+    const row = shell.find("ui-row", (r) => r.children.includes(badge.id));
+    expect(row.props).toMatchObject({ wrap: true });
+    expect(row.children.map((id) => shell.textOf(shell.nodes.get(id)!))).toEqual(["API status", "Degraded performance"]);
+    expect(shell.byText("ui-text", "API status").props).toEqual({ size: "small", emphasis: "low" });
+    // A panel has no heading of its own: the name is text, not a sibling of the panel's title.
+    expect(shell.all("ui-heading")).toHaveLength(0);
+  });
+
+  it("names the rate limits in the sentence that stands in their place, at any width", async () => {
+    for (const columns of [1, 2]) {
+      await start("panel", backend({ "api.read": () => MISSING }), { columns });
+      expect(shell.text()).toContain("Rate limits show once the API accepts a key saved in Papote.");
+      expect(shell.text()).not.toContain("Shown once");
+      await start("panel", backend({ "api.read": () => ENV }), { columns });
+      expect(shell.text()).toContain("Rate limits show only for a key saved in Papote's secret store: this plugin cannot send the key from ANTHROPIC_API_KEY.");
+      expect(shell.text()).not.toContain("Shown only");
+    }
+    await start("panel", backend({ "api.read": () => REJECTED }), { columns: 1 });
+    expect(shell.text()).toContain("Rate limits show once the API accepts a key saved in Papote.");
+  });
+
+  it("says where to set the key when none is found, as a warning, and not when one is", async () => {
+    const pointer = () => shell.all("ui-text").filter((n) => shell.textOf(n).startsWith("Set the key in"));
+    for (const read of [MISSING, UNKNOWN]) {
+      await start("panel", backend({ "api.read": () => read }), { columns: 1 });
+      expect(shell.byText("ui-status", "Not configured").props).toEqual({ state: "warning" });
+      const [line] = pointer();
+      expect(pointer()).toHaveLength(1);
+      expect(line?.props).toEqual({ size: "small" });
+      expect(line?.children.map((id) => shell.nodes.get(id)!).map((n) => (n.kind === "text" ? n.data : n.tag))).toEqual(["Set the key in ", "ui-link", "."]);
+      const link = shell.byText("ui-link", "the Anthropic API plugin's settings");
+      expect(line?.children).toContain(link.id);
+      expect(link.props.href).toBe("papote:settings/plugins/anthropic");
+    }
+    for (const read of [OK, ENV, LOCKED, REJECTED]) {
+      await start("panel", backend({ "api.read": () => read }), { columns: 2 });
+      expect(pointer()).toHaveLength(0);
+    }
+  });
+
   it("says where the key is in each state, and keeps the status when the API fails", async () => {
     await start("panel", backend({ "api.read": () => MISSING }), { columns: 1 });
     expect(shell.text()).toContain("Key: None");
-    expect(shell.text()).toContain("Shown once a key saved in Papote is accepted.");
     await start("panel", backend({ "api.read": () => ENV }), { columns: 1 });
     expect(shell.text()).toContain("Key from ANTHROPIC_API_KEY");
     expect(shell.text()).toContain("Key: ANTHROPIC_API_KEY");
-    expect(shell.text()).toContain("Shown only for a key saved in Papote's secret store");
     expect(errors()).toBe("");
     await start("panel", backend({ "api.read": () => LOCKED }), { columns: 1 });
     expect(shell.text()).toContain("Key: Unknown: the store is locked");

@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- The **Security** panel says "No open findings" (with its check-marked shield) only once the leak checks have read the repository; before, with nothing open, a neutral state says why (not run yet, running, failed, cut short) and what to do: opening the Security tab runs them, Scan again there runs them again.
+
 ## [0.1.0] - 2026-12-18
 
 ### Added

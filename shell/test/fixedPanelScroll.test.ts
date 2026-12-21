@@ -17,6 +17,13 @@ describe("a fixed panel's scroll box", () => {
     expect(GRID_CELL_FIXED).not.toMatch(/\[&_[^\]]*ui-scroll/);
   });
 
+  // What is absolute in the box (a link's `sr-only` words, a lent view's live regions) is laid out
+  // against the nearest positioned box: the scroll box itself, not the panel around it, which
+  // would then overflow and scroll as a whole, its head with it.
+  it("is positioned, so what is absolute in it scrolls with it and never overflows the panel", () => {
+    expect(classes(SCROLL)).toEqual(expect.arrayContaining(["relative", "overflow-auto"]));
+  });
+
   it("leaves the scroll box capped elsewhere and the fit cell and panel unchanged", () => {
     expect(classes(SCROLL)).toContain("max-block-[var(--scroll-max,24rem)]");
     expect(GRID_CELL_FIT).not.toContain("ui-scroll");

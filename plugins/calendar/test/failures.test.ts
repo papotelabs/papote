@@ -228,7 +228,7 @@ describe("the Upcoming events panel when the events cannot be read", () => {
   it("tells it in a toast with Retry, once for the same failure, and says Events not loaded in their place", async () => {
     await start("panel", (b) => void (b.failing.list = "no backend"));
     expect(shell.toasts()).toEqual([expect.objectContaining({ id: "calendar-panel-events", tone: "danger", text: WHY, action: { label: "Retry" } })]);
-    expect(shell.text()).toBe("Events not loaded Retry Open the calendar");
+    expect(shell.text()).toBe("Events not loaded Retry Open Calendar");
     expect(shell.one("ui-text").props).toMatchObject({ emphasis: "low" });
     expect(shell.all("ui-item-list")).toEqual([]);
     expect(shell.one("ui-link").props.href).toBe("papote:calendar");

@@ -253,23 +253,63 @@ describe("By tag", () => {
   it("changes the tag, or keeps it on Cancel; says when no open conversation carries it", async () => {
     await start([panel("p_t", "by-tag", 1, 1, { tag: "x" })], tagged);
     expect(keys()).toEqual(["c_4", "c_2"]);
-    await act(shell.one("ui-button", { label: "Change the tag by-tag shows" }));
+    await act(shell.one("ui-button", { label: "Change tag of by-tag" }));
     expect(shell.one("ui-text-field").props.value).toBe("x");
     await act(shell.byText("ui-button", "Cancel"));
     expect(shell.all("ui-text-field")).toHaveLength(0);
 
-    await act(shell.one("ui-button", { label: "Change the tag by-tag shows" }));
+    await act(shell.one("ui-button", { label: "Change tag of by-tag" }));
     const field = shell.one("ui-text-field");
     await act(field, "submit", { value: "nothing-here" });
     expect(shell.one("ui-empty").props.title).toBe("No open conversation is tagged nothing-here");
     expect(reads().at(-1)?.args.tag).toBe("nothing-here");
 
     // A tag not saved stays in its field; why is a toast.
-    await act(shell.one("ui-button", { label: "Change the tag by-tag shows" }));
+    await act(shell.one("ui-button", { label: "Change tag of by-tag" }));
     backend.failNext = "disk full";
     await act(shell.one("ui-text-field"), "submit", { value: "y" });
     expect(shell.told("danger")).toEqual(["Could not save the tag: disk full"]);
     expect(shell.reds()).toEqual([]);
     expect(shell.all("ui-text-field")).toHaveLength(1);
+  });
+});
+
+describe("Enter on a row, or a double-click of it (the list's activate)", () => {
+  /** The workspace links the view followed, in order. */
+  const followed = () => shell.sent("navigate").map((m) => m.route);
+  const list = (label: string) => shell.one("ui-item-list", { label });
+  const turn = { status: "running", startedAt: NOW, steps: 1, stepAllowance: 40, costMicros: 0, costAllowanceMicros: 0 };
+
+  it("opens the row's conversation in Needs you, Working now and By tag, as the row's link does", async () => {
+    await start(
+      [panel("p_n", "needs-you", 1, 1), panel("p_w", "working", 3, 1), panel("p_t", "by-tag", 1, 2, { tag: "x" })],
+      [conv("c_1", "needs-you", { waitingOn: "question" }), conv("c_2", "working", { turn }), conv("c_3", "your-turn", { tags: ["x"], lastActiveAt: NOW - HOUR })],
+    );
+    expect(followed()).toEqual([]);
+    await act(list("Conversations that need you"), "activate", { key: "c_3" });
+    await act(list("Conversations working now"), "activate", { key: "c_2" });
+    await act(list("Open conversations tagged x"), "activate", { key: "c_3" });
+    expect(followed()).toEqual(["papote:?c=c_3", "papote:?c=c_2", "papote:?c=c_3"]);
+    // Each is the address of the link in its row.
+    expect(shell.all("ui-link").map((n) => n.props.href)).toEqual(expect.arrayContaining(["papote:?c=c_2", "papote:?c=c_3"]));
+
+    // A key the list does not hold opens nothing: c_2 is not waiting, c_9 is no conversation.
+    await act(list("Conversations that need you"), "activate", { key: "c_2" });
+    await act(list("Conversations working now"), "activate", { key: "c_9" });
+    await act(list("Open conversations tagged x"), "activate", { key: 7 });
+    expect(followed()).toHaveLength(3);
+  });
+
+  it("opens a conversation's row in Spend, and nothing for an agent's", async () => {
+    const spent = [conv("c_1", "done", { agent: "rust.writer", spend: [{ startedAt: NOW, costMicros: 1_500_000 }] })];
+    await start([panel("p_s", "spend", 1, 1)], spent);
+    await act(list("Spent most over the last 7 days, by conversation"), "activate", { key: "c_1" });
+    expect(followed()).toEqual(["papote:?c=c_1"]);
+
+    await act(shell.one("ui-segmented"), "change", { value: "agent" });
+    expect(keys()).toEqual(["agent:rust.writer"]);
+    await act(list("Spent most over the last 7 days, by agent"), "activate", { key: "agent:rust.writer" });
+    await act(list("Spent most over the last 7 days, by agent"), "activate", { key: "c_1" });
+    expect(followed()).toEqual(["papote:?c=c_1"]);
   });
 });

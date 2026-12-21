@@ -150,6 +150,19 @@ describe("the Terminals panel", () => {
     expect(shell.sent("navigate")).toEqual([{ t: "navigate", route: "papote:terminal" }]);
   });
 
+  it("opens a session's row on Enter or a double-click, as its name's link does, and nothing for a row it does not show", async () => {
+    await start((b) => { b.add("pwsh"); b.add("cmd"); });
+    const list = shell.one("ui-item-list");
+    expect(list.events).toContain("activate");
+    await post({ t: "event", node: list.id, name: "activate", payload: { key: "t_2" } });
+    expect(shell.sent("navigate")).toEqual([{ t: "navigate", route: "papote:terminal?session=t_2" }]);
+    expect(shell.byText("ui-link", "Command Prompt").props.href).toBe("papote:terminal?session=t_2");
+    await post({ t: "event", node: list.id, name: "activate", payload: { key: "t_9" } });
+    expect(shell.sent("navigate")).toHaveLength(1);
+    // It opens the tab and asks the backend nothing more: no session is started, typed into or closed.
+    expect(shell.calls.map((c) => c.handler).sort()).toEqual(["layout", "list_profiles", "list_sessions"]);
+  });
+
   it("reads again on the plugin's sessions event and when shown again, and draws only what changed", async () => {
     await start((b) => { b.add("pwsh"); });
     expect(count("list_sessions")).toBe(1);

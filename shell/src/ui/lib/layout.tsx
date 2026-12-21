@@ -53,10 +53,24 @@ export function edgePad(own: Inset & { align?: Align }): string | undefined {
   return EDGE_PAD[own.padInline ?? own.pad ?? 0];
 }
 
+/**
+ * What keeps its content's width in a stack that aligns nothing: a link (a link chip too) and a
+ * pill (`ui-badge`, which a `ui-status` is drawn as). A stack stretches its items, so a link took
+ * clicks, and drew its focus ring, far past its text, and a badge was a bar across the column.
+ * `self-start` is the start edge in either direction; none is wider than the stack, so a link with
+ * `truncate` still ends where the stack does. Everything else in the stack stretches as before.
+ */
+const HUG = "[&>.ui-link]:self-start [&>.ui-link]:max-inline-full [&>.link-chip]:self-start [&>.ui-badge]:self-start [&>.ui-badge]:max-inline-full";
+
+/** A stack's classes for the items that hug their content; none when it aligns its items itself. */
+export function hugLook(align: Align | undefined): string | undefined {
+  return align === undefined ? HUG : undefined;
+}
+
 export function Stack(props: Box) {
   const [own, rest] = splitProps(props, ["gap", "align", "pad", "padInline", "padBlock", "children", "class"]);
   return (
-    <div {...rest} class={classes(cx("ui-stack flex flex-col", GAP[gapStepOf(own.gap)], own.align && ALIGN[own.align], inset(own), edgePad(own)), own.class)} data-align={own.align}>
+    <div {...rest} class={classes(cx("ui-stack flex flex-col", GAP[gapStepOf(own.gap)], own.align && ALIGN[own.align], hugLook(own.align), inset(own), edgePad(own)), own.class)} data-align={own.align}>
       {own.children}
     </div>
   );

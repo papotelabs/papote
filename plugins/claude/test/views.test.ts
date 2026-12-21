@@ -203,7 +203,7 @@ describe("the Claude tab", () => {
   });
 });
 
-describe("the Status panel", () => {
+describe("the Claude panel", () => {
   it("at one column: one service line and both meters, no list", async () => {
     await start("panel", backend({ "status.read": () => DEGRADED }), { columns: 1 });
     const t = shell.text();
@@ -224,6 +224,15 @@ describe("the Status panel", () => {
     expect(t).toContain("Plan quota · Max");
     expect(shell.one("ui-grid").props.columns).toBe(2);
     expect(shell.one("ui-grid").props.fold).toBe(false);
+  });
+
+  it("heads its parts at the default level, which the Dashboard's slot puts under the panel's h3 title", async () => {
+    // The panel sends no level: the Dashboard's `headingOffset` of 2 makes these h4. Sorted: each part is drawn as its answer comes.
+    const headings = () => shell.all("ui-heading").map((h) => `${String(h.props.level ?? "default")} ${shell.textOf(h)}`).sort();
+    await start("panel", backend({ "status.read": () => DEGRADED }), { columns: 2 });
+    expect(headings()).toEqual(["default Plan quota · Max", "default Services"]);
+    await start("panel", backend({ "cli.inspect": () => ({ cli: { ...CLI, subscription: null } }) }), { columns: 4 });
+    expect(headings()).toEqual(["default Plan quota", "default Services"]);
   });
 
   it("at three columns: the meters side by side in a grid of two columns", async () => {
@@ -374,7 +383,7 @@ describe("reads that overlap", () => {
   });
 });
 
-describe("the Status panel at one column, with each model's week", () => {
+describe("the Claude panel at one column, with each model's week", () => {
   it("shows the two quota meters only, and every meter when wider", async () => {
     const withModels = { ...PLAN, models: { fable: { utilization: 0.5, resetsAt: sec(48 * 3600_000) } } };
     await start("panel", backend({ "quota.read": () => ({ plan: withModels }) }), { columns: 1 });

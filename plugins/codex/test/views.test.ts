@@ -209,8 +209,30 @@ describe("the Codex panel", () => {
   it("says the CLI is not found, or not signed in, in the CLI's place", async () => {
     await start("panel", backend({ "cli.inspect": () => ({ cli: { found: false, version: null, problem: null } }) }), { columns: 1 });
     expect(shell.text()).toContain("The Codex CLI is not found.");
+    // No reason from the backend: the sentence alone.
+    expect(shell.all("ui-text", { size: "small", emphasis: "low" })).toHaveLength(0);
     await start("panel", backend({ "cli.inspect": () => ({ cli: { ...CLI, signedIn: false } }) }), { columns: 2 });
     expect(shell.text()).toContain("The Codex CLI is not signed in");
+  });
+
+  it("says why the CLI is not found when the backend said, on a small quiet line under the sentence, at every width", async () => {
+    const problem = "codex is not among the programs granted to the Codex plugin: add the plugin again to grant it";
+    for (const columns of [1, 2, 4]) {
+      await start("panel", backend({ "cli.inspect": () => ({ cli: { found: false, version: null, problem, detectedAt: NOW } }) }), { columns });
+      const sentence = shell.byText("ui-text", "The Codex CLI is not found.");
+      const why = shell.byText("ui-text", problem);
+      expect(why.props).toEqual({ size: "small", emphasis: "low" });
+      const stack = shell.find("ui-stack", (n) => n.children.includes(sentence.id));
+      expect(stack.children).toEqual([sentence.id, why.id]);
+    }
+  });
+
+  it("heads its parts at the default level, which the Dashboard's slot puts under the panel's h3 title", async () => {
+    await start("panel", backend(), { columns: 2 });
+    // The panel sends no level: the Dashboard's `headingOffset` of 2 makes these h4. Sorted: each part is drawn as its answer comes.
+    expect(shell.all("ui-heading").map((h) => `${String(h.props.level ?? "default")} ${shell.textOf(h)}`).sort()).toEqual(["default Codex CLI", "default Services"]);
+    await start("panel", backend(), { columns: 1 });
+    expect(shell.all("ui-heading")).toHaveLength(0);
   });
 
   it("shows each source when the other fails", async () => {

@@ -149,6 +149,27 @@ describe("the Ollama panel", () => {
     expect(shell.one("ui-grid").props).toMatchObject({ columns: 2, fold: false });
   });
 
+  it("stacks the summary's label over its value at one column, so the size never breaks before its unit, and sets them inline from two", async () => {
+    await start("panel", backend(UP), { columns: 1 });
+    expect(shell.one("ui-kv").props).toMatchObject({ label: "Server", layout: "stacked" });
+    for (const columns of [2, 4]) {
+      await start("panel", backend(UP), { columns });
+      expect(shell.one("ui-kv").props).toMatchObject({ label: "Server", layout: "inline" });
+    }
+    await start("panel", backend(UP), { columns: 2 });
+    shell.context({ columns: 1 });
+    await shell.settle();
+    expect(shell.one("ui-kv").props.layout).toBe("stacked");
+  });
+
+  it("heads the models loaded now at the default level, which the Dashboard's slot puts under the panel's h3 title", async () => {
+    for (const columns of [1, 2]) {
+      await start("panel", backend(UP), { columns });
+      // The panel sends no level: the Dashboard's `headingOffset` of 2 makes it an h4.
+      expect(shell.all("ui-heading").map((h) => `${String(h.props.level ?? "default")} ${shell.textOf(h)}`)).toEqual(["default Loaded now"]);
+    }
+  });
+
   it("says Ollama is not running, with no list", async () => {
     await start("panel", backend(DOWN), { columns: 1 });
     const t = text();

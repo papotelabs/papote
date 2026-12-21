@@ -8,7 +8,7 @@ import { Holder, type Drawn } from "../../shared/live.ts";
 import type { PanelEnv } from "../parts/env.ts";
 import { alertCallout, alertCount, footerLine, nothing, showNotice } from "../parts/lines.ts";
 import { metricRow } from "../parts/rows.ts";
-import type { RowId } from "./model.ts";
+import { isWide, type RowId } from "./model.ts";
 import { sourcesFor } from "./poll.ts";
 
 export type { PanelEnv } from "../parts/env.ts";
@@ -20,7 +20,10 @@ export function buildPanel(env0: PanelEnv, rows: readonly RowId[]): Drawn<PanelE
   const alert = new Holder<PanelEnv>();
   const foot = new Holder<PanelEnv>();
   const drawn = rows.map((id) => metricRow(env0, id));
-  const node = el("ui-stack", { gap: 1 }, [notice.node, alert.node, ...drawn.map((r) => r.node), foot.node]);
+  // A row's own lines sit together (gap 0 in rows.ts); from two columns each row ends on its top
+  // consumer's line, so the rows stand further apart, lest that line read as the next row's. One
+  // column keeps them close: its three rows and footer fit the panel's 3 grid rows.
+  const node = el("ui-stack", { gap: isWide(env0.columns) ? 3 : 1 }, [notice.node, alert.node, ...drawn.map((r) => r.node), foot.node]);
   const update = (env: PanelEnv): MutationRecord[] => {
     // The footer gives way to the first alert's line: three rows have no room for both.
     const hasAlert = alertCount(env) > 0;

@@ -13,6 +13,10 @@ const EN = {
   "missing.branch": "Branch not loaded",
   "missing.pulls": "Pull requests not loaded",
   "missing.worktrees": "Worktrees not loaded",
+  // An answer that says why there is nothing to show (no repository, git not installed): the
+  // empty state's title, over the backend's sentence, as "empty.failed" is for Pull requests.
+  "unread.branch": "Branch not read",
+  "unread.worktrees": "Worktrees not read",
   unreadable: "Git's backend answered something this panel cannot read",
   retry: "Retry",
   openGit: "Open Git",

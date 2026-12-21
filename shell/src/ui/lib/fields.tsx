@@ -244,8 +244,15 @@ export function Select(props: SelectProps) {
   );
 }
 
-/** A check box and its label on one line. */
-const CHECK = "ui-check inline-flex items-center gap-[0.45rem] text-sm";
+/**
+ * A check box and its label: the box keeps its size, centred on the label's first line; the label
+ * wraps, anywhere when one word is too long, so the whole shrinks in a row beside a button.
+ */
+const CHECK = "ui-check inline-flex min-inline-0 items-start gap-[0.45rem] text-sm";
+/** Half of what a `text-sm` line (0.8125rem × the body's 1.5 = 1.21875rem) has over the 1rem box: a
+ * fixed length, since WebKit before 16.4 (macOS before 13.3) drops a declaration in `lh`. */
+const CHECK_BOX_FIRST_LINE = "flex-none mbs-[0.11rem]";
+const CHECK_LABEL = "ui-check-label min-inline-0 [overflow-wrap:anywhere]";
 /** With a detail or a badge: the box beside a two-line text, framed like a radio choice. */
 const CHECK_FULL = cx("ui-check text-sm", CHOICE_BOX, CHOICE_GRID);
 
@@ -269,13 +276,13 @@ export function Checkbox(props: CheckboxProps) {
       <input
         {...rest}
         type="checkbox"
-        class={cx(CHECK_INPUT, full() && "mbs-[0.2rem]")}
+        class={cx(CHECK_INPUT, full() ? "mbs-[0.2rem]" : CHECK_BOX_FIRST_LINE)}
         ref={(el) => { createEffect(() => { el.indeterminate = own.indeterminate ?? false; }); }}
         checked={own.checked ?? false}
         disabled={own.disabled ?? false}
         onChange={(e) => own.onChange?.(e.currentTarget.checked)}
       />
-      <Show when={full()} fallback={<span>{own.label}</span>}>
+      <Show when={full()} fallback={<span class={CHECK_LABEL}>{own.label}</span>}>
         <ChoiceText option={{ label: own.label, detail: own.detail, badge: own.badge }} />
       </Show>
     </label>

@@ -1,11 +1,15 @@
 // The Calendar's panel for the Dashboard plugin (`dashboard.panel`, `upcoming`): the events of
-// today and the next days, and, when the panel is two columns wide or more, a small grid of this
-// month with its days that hold events marked. Picking an event opens the Calendar tab on its day
-// (`?day=`). The Dashboard draws the frame and the title: this draws only the content. It reads
-// with the backend's `list` and again on `changed` (a change anywhere), and when shown again
-// (`onVisibilityChange`), in case the day turned; never on a timer. A read that fails is told in a
-// toast (failures.ts), once for the same failure: the panel keeps the events it read, or says they
-// are not loaded. Bundled into dist/views/panel.js by `pnpm build`.
+// today and the next days, and, when the panel is two columns wide or more (the Dashboard's
+// `context.columns`, whatever the slot's size class), a small grid of this month: today's number
+// in a filled pill, and a dot under each day that holds events, named "has events" for assistive
+// software (the grid's own name says which day is today); one-letter weekdays in a compact slot. Picking an event (a click, or Enter on
+// the row with the focus) opens the Calendar tab on its day (`?day=`); moving the focus does not.
+// The Dashboard draws the frame and the title: this draws only the content. Until the first read
+// ends it shows a spinner, never "Nothing in the next 7 days". It reads with the backend's `list`
+// and again on `changed` (a change anywhere), and when shown again (`onVisibilityChange`), in case
+// the day turned; never on a timer. A read that fails is told in a toast (failures.ts), once for
+// the same failure: the panel keeps the events it read, or says they are not loaded. Bundled into
+// dist/views/panel.js by `pnpm build`.
 
 import {
   ROOT_ID, ReadTeller, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, onVisibilityChange, remove, send, workspaceLink,
@@ -24,6 +28,7 @@ export const MAX_ROWS = 8;
 let s: Strings = strings("en");
 let firstDay = 1;
 let columns = 1;
+/** The slot's size class is compact: the grid's weekdays are one letter. It never hides the grid. */
 let compact = false;
 let shown = false;
 let reads = 0;
@@ -48,20 +53,31 @@ function relative(day: Day, now: Day): string {
 
 const open = (day?: Day) => navigate(workspaceLink([TAB_ID], day ? { day } : undefined));
 
-/** This month's small grid: day numbers, today in the accent, days with events strong. */
+/** A cell of the small grid: its content centred in the day's column. */
+const centred = (content: ElementNode[]) => el("ui-stack", { gap: 0, align: "center" }, content);
+
+/**
+ * One day of the small grid: its number, today's in a filled pill (a shape, not a colour alone),
+ * and under it, when the day holds events, a dot named for assistive software ("22", "has
+ * events"). Under the number, not beside it: a seventh of a narrow panel fits two digits only.
+ */
+function dayCell(d: Day, now: Day, marked: ReadonlyMap<Day, unknown>): ElementNode<"ui-stack"> {
+  const number = s.dayNumber(d);
+  const has = marked.has(d);
+  const isToday = d === now;
+  const parts: ElementNode[] = [el("ui-text", { size: "small", emphasis: has ? "high" : "low" }, [isToday ? el("ui-badge", { tone: "primary" }, [number]) : number])];
+  if (has) parts.push(el("ui-status-dot", { tone: "primary", label: s.t(isToday ? "panelTodayHasEvents" : "panelHasEvents") }));
+  return centred(parts);
+}
+
+/** This month's small grid, named with the month and today's date; one-letter weekdays in a compact slot. */
 function miniMonth(now: Day, marked: ReadonlyMap<Day, unknown>): ElementNode<"ui-stack"> {
   const month = monthOf(now);
-  const heads = s.weekdays(firstDay).map((n) => el("ui-text", { size: "small", emphasis: "low" }, [n]));
-  const cells = monthGrid(month, firstDay).map((d) => {
-    if (monthOf(d) !== month) return el("ui-text", { size: "small" }, [""]);
-    const look: { size: "small"; tone?: "primary"; emphasis?: "high" | "low" } = { size: "small" };
-    if (d === now) look.tone = "primary";
-    look.emphasis = marked.has(d) ? "high" : "low";
-    return el("ui-text", look, [s.dayNumber(d)]);
-  });
+  const heads = s.weekdays(firstDay, compact ? "narrow" : "short").map((n) => centred([el("ui-text", { size: "small", emphasis: "low" }, [n])]));
+  const cells = monthGrid(month, firstDay).map((d) => (monthOf(d) === month ? dayCell(d, now, marked) : el("ui-text", { size: "small" }, [""])));
   return el("ui-stack", { gap: 1 }, [
     el("ui-text", { size: "small" }, [s.t("panelMonth", { month: s.month(month) })]),
-    el("ui-grid", { columns: 7, gap: 0, fold: false, label: s.t("grid", { month: s.month(month) }) }, [...heads, ...cells]),
+    el("ui-grid", { columns: 7, gap: 0, fold: false, label: s.t("panelGrid", { month: s.month(month), date: s.longDay(now) }) }, [...heads, ...cells]),
   ]);
 }
 
@@ -74,11 +90,14 @@ function upcoming(now: Day, events: CalendarEvent[]): ElementNode[] {
   const rows = listed.map((e) =>
     el("ui-list-item", { key: occurrenceKey(e), label: e.title, detail: `${relative(e.date, now)} · ${s.when(e)}` }),
   );
+  // A click selects the row and Enter activates it (the arrows only move the focus): both open its day.
+  const pick = ({ key }: { key: string }): void => {
+    const e = byKey.get(key);
+    if (e) open(e.date);
+  };
   const list = el("ui-item-list", { label: s.t("panelUpcoming"), density: "compact", empty: s.t("panelEmpty", { days: UPCOMING_DAYS }) }, rows, {
-    select: ({ key }) => {
-      const e = byKey.get(key);
-      if (e) open(e.date);
-    },
+    select: pick,
+    activate: pick,
   });
   const out: ElementNode[] = [list];
   if (soon.length > MAX_ROWS) out.push(el("ui-text", { size: "small", emphasis: "low" }, [s.plural("more", soon.length - MAX_ROWS)]));
@@ -88,12 +107,14 @@ function upcoming(now: Day, events: CalendarEvent[]): ElementNode[] {
 function content(): ElementNode<"ui-stack"> {
   const link = el("ui-link", { href: workspaceLink([TAB_ID]) }, [s.t("panelOpen")]);
   if (unread) return el("ui-stack", { gap: 2 }, [notLoaded(s, "eventsNotLoaded", () => void refresh(true)), link]);
-  const now = last?.day ?? today();
+  // Before the first read ends nothing is known: no "Nothing in the next 7 days" yet.
+  if (last === null) return el("ui-stack", { gap: 2 }, [el("ui-spinner", { label: s.t("panelReading") }), link]);
+  const now = last.day;
   const parts: ElementNode[] = [];
-  if (last && last.more > 0) parts.push(el("ui-text", { tone: "warning", size: "small" }, [s.plural("readMore", last.more)]));
-  const events = last?.events ?? [];
+  if (last.more > 0) parts.push(el("ui-text", { tone: "warning", size: "small" }, [s.plural("readMore", last.more)]));
+  const events = last.events;
   const list = el("ui-stack", { gap: 2 }, [...upcoming(now, events), link]);
-  if (columns >= 2 && !compact) {
+  if (columns >= 2) {
     parts.push(el("ui-grid", { columns: 2, gap: 3, fold: false }, [list, miniMonth(now, byDay(events))]));
   } else {
     parts.push(list);
@@ -135,16 +156,17 @@ onContext((context) => {
   draw();
 });
 
+// Whether the grid shows follows the Dashboard's columns alone; the size class only shortens its weekdays.
 onEnvironmentChange(({ size, locale }, changed) => {
   const wasCompact = compact;
   compact = size === "compact";
   if (changed.includes("locale")) {
     s = strings(locale);
     firstDay = weekStart(locale);
-    draw();
-  } else if (compact !== wasCompact) {
-    draw();
+  } else if (compact === wasCompact) {
+    return;
   }
+  draw();
 });
 
 onInit(async (context, init) => {

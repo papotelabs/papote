@@ -13,6 +13,7 @@ import { isRecord } from "../../api/patch";
 import { textOf } from "../../plugins/components";
 import { ConfigRelay } from "../../plugins/slotConfig";
 import { weighContext } from "../../plugins/slotContext";
+import { lentHeadingOffset } from "../../plugins/slotHeading";
 import { hostedViewOf } from "../../plugins/slotViews";
 import { hostedViewLabel, lentLabel } from "../../plugins/viewLabel";
 import { usePlugins } from "../../state/plugins";
@@ -70,6 +71,7 @@ export const HostedSlot: Part = (props) => {
               slot={f.entry.slot as `${string}.${string}`}
               context={context()}
               label={hostedViewLabel(title, lender, props.ctx.plugin, { framed: framed() })}
+              headingOffset={lentHeadingOffset(props.ctx.headingOffset, props.node.props.headingOffset)}
               onConfig={(config) => relay.request(config)}
               onNavigate={goToRoute}
             />}>

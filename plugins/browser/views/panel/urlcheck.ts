@@ -12,7 +12,9 @@
 //   the setting. "Another check runs now" (a second URL check panel) is tried again quietly.
 // - **Shows** up or down, the HTTP status, the response time, the page's title, the problems the
 //   page logged, when it was checked, and its thumbnail (`ui-image` fed by `url.thumbnail`), which
-//   opens the address in the Browser tab's bar (`?open=`, the address `browser:` links use).
+//   opens the address in the Browser tab's bar (`?open=`, the address `browser:` links use). In one
+//   column the facts stack above the thumbnail; from two they sit beside it (`narrow`).
+// - **A failed check** shows the core's words without its method's name (urlModel.ts `failureOf`).
 // Bundled into dist/views/panel/urlcheck.js by `pnpm build`.
 
 import {
@@ -26,7 +28,6 @@ import {
 import { words, type Words } from "./urlWords.ts";
 
 let w: Words = words("en");
-let size = "regular";
 let columns = 1;
 let config: UrlConfig = { url: "", minutes: DEFAULT_MINUTES };
 /** The last answer, for `config.url`, and when it came. */
@@ -42,7 +43,12 @@ let saving = false;
 let saveError: string | null = null;
 let drawn: string | null = null;
 
-const narrow = () => columns <= 1 || size === "compact";
+/**
+ * One column: the facts stacked, Check now an icon, the thumbnail below. From two, the wide layout,
+ * decided on the dashboard's `columns` alone: a panel at Half or Three quarters width is a compact
+ * box too (under 768 px), with room for the facts beside the thumbnail.
+ */
+const narrow = () => columns <= 1;
 
 const schedule = new Schedule(() => check(), () => config.minutes * 60_000);
 
@@ -253,7 +259,6 @@ function useContext(context: Record<string, unknown>): void {
 
 onInit((context, init) => {
   w = words(init.locale);
-  size = init.size;
   useContext(context);
   shown = visible();
   schedule.setVisible(shown);
@@ -267,8 +272,8 @@ onContext((context) => {
 });
 
 onEnvironmentChange((environment) => {
+  // The size class changes nothing here (see `narrow`); the locale does.
   w = words(environment.locale);
-  size = environment.size;
   draw();
 });
 

@@ -12,6 +12,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - **Run now** says the run started, then, in the same toast, that the note was updated, that it was stopped, or why it failed. A save that takes over a second says "Saving the dashboard…", then how it ended.
 - A missing grant, a plugin that did not load and a run that failed stay drawn in their panel: they are its state.
 
+### Fixed
+
+- A panel lent by another plugin has its headings, and the titles of its empty and failed states, one level under the panel's title for assistive software (`h4` under the title's `h3`), no longer its siblings or above it.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

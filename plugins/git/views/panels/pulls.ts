@@ -41,13 +41,15 @@ function body(value: PullsSummary, frame: Frame): ElementNode {
     if (empty.token) actions.push(el("ui-link", { href: tokenLink() }, [w.t("setToken")]));
     return el("ui-empty", { title: empty.title, text: empty.text, icon: empty.icon }, actions);
   }
-  if (value.state !== "ok") return el("ui-empty", { title: sentence(value.message), icon: "circle-alert" });
+  // Never reached (`pullsEmpty` has a state for every answer but a list): it tells the compiler so, in the same shape.
+  if (value.state !== "ok") return el("ui-empty", { title: w.t("empty.failed"), text: sentence(value.message), icon: "circle-alert" });
   const narrow = frame.columns <= 1;
   const list = el("ui-item-list", { label: w.t("pullsLabel", { repository: value.repository }) }, pullLines(value.pulls, w).map((p) => row(p, w, narrow)));
   const foot: ElementNode[] = [];
   if (value.total > value.pulls.length) foot.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("pullsMore", { shown: value.pulls.length, total: value.total })]));
   foot.push(el("ui-link", { href: gitLink() }, [w.t("openGit")]));
-  return el("ui-stack", { gap: 2 }, [list, el("ui-row", { gap: 2, justify: "between", wrap: true }, foot)]);
+  // Open Git at the end, alone or after the count.
+  return el("ui-stack", { gap: 2 }, [list, el("ui-row", { gap: 2, justify: foot.length > 1 ? "between" : "end", wrap: true }, foot)]);
 }
 
 /** A `branch` notice of a write that reached the remote; one that names none is read as one. */

@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- The Dashboard panels draw for the dashboard's columns whatever their width: at Half and Three quarters width (a compact box, under 768 px) they now show the hour of history and each row's top consumer, which only Full width showed; in **Papote's health** from two columns, the rows stand further apart than a row's own lines, so "top: …" reads as its own row's.
+
 ## [0.1.15] - 2026-12-18
 
 ### Added

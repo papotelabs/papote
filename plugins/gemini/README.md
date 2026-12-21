@@ -4,7 +4,7 @@ Shows the state of the Google Gemini CLI (`gemini`) for people who chat through 
 
 ## What it reads
 
-- `gemini --version`, its one program (`program:gemini`, optional: without it the tab says the CLI is not found). The component cannot read the path Papote recorded for `gemini`, so the tab links to the plugin's permissions, where it is shown.
+- `gemini --version`, its one program (`program:gemini`, optional: without it the tab and the panel say the CLI is not found, with the reason the runner gave). The component cannot read the path Papote recorded for `gemini`, so the tab and the panel link to the plugin's permissions, where it is shown.
 - `~/.gemini` (`files.read:${home}/.gemini`, `/roots/.gemini` inside the component): `settings.json` (`security.auth.selectedType`, or `selectedAuthType` of older versions, JSON with comments), `google_accounts.json` (`active`), `.env` (which of `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_GENAI_USE_VERTEXAI`, `GOOGLE_GENAI_USE_GCA` it sets, by name; values are dropped in the backend), and whether `oauth_creds.json` is there (never read).
 - `https://status.cloud.google.com/incidents.json`: the open incidents of Gemini Code Assist (`deUeOEPYanfJ9w8cpyBJ`) and the Vertex Gemini API (`Z0FZJAMvEB4j3NbCJs6B`), by their stable product ids.
 

@@ -6,6 +6,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- The Dashboard panel says "The Gemini CLI is not found.", as the tab's badge does, instead of "not installed", which the plugin cannot know; and why, when the plugin knows it (`gemini` is not among the programs granted to the plugin, say), on a small line before the link to the plugin's permissions.
+- The panel's headings (**Services**, **Gemini CLI**) are one level under the panel's title for assistive software, no longer its siblings: the panel draws them at the default level, which the Dashboard places under its title.
+
 ## [0.1.1] - 2026-12-18
 
 ### Changed

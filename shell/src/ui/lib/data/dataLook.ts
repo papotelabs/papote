@@ -90,6 +90,8 @@ export const ITEM_LIST = {
   frame: "ui-item-list flex min-block-0 flex-1 flex-col",
   row: "flex min-inline-0 flex-1 flex-col gap-[0.15rem]",
   line: "flex min-inline-0 items-center gap-2",
+  /** A row with an icon and no label: the icon, then the row's children in the label's place (they wrap, the icon stays on their first line). */
+  lead: "flex min-inline-0 items-start gap-2",
   label: "min-inline-0 flex-1 text-sm [overflow-wrap:anywhere]",
   detail: "text-xs text-muted [overflow-wrap:anywhere]",
   dim: "opacity-60",

@@ -179,12 +179,46 @@ describe("the Quick start panel", () => {
     expect(shell.one("ui-icon-button", { label: "Pick the scripts of this panel" }).props.icon).toBe("settings");
   });
 
-  it("lays every script's row out the same way: what it offers stays on the name's line", async () => {
-    await open(backend().handlers(), { scripts: ["lint", "dev", "build"] });
-    // Each row: the name and state (which may wrap), then the actions; the row itself never wraps.
-    const rows = shell.all("ui-row").filter((r) => r.props.justify === "between");
-    expect(rows).toHaveLength(3);
-    expect(rows.map((r) => r.props.wrap)).toEqual([undefined, undefined, undefined]);
+  /** The row that holds `n`. */
+  const rowOf = (n: Node): Node => shell.find("ui-row", (r) => r.children.includes(n.id));
+
+  it("keeps the buttons at the end of the name's line, in a row that never wraps", async () => {
+    await open(backend().handlers(), { scripts: ["lint", "dev", "build", "gone"] });
+    for (const label of ["Stop dev", "Restart dev", "Start build", "Remove gone from this panel"]) {
+      // The buttons' own row, then the line: the name and state (which may wrap), then the buttons.
+      const line = rowOf(rowOf(button(label)));
+      expect([line.props.justify, line.props.wrap, line.children.length]).toEqual(["between", undefined, 2]);
+      expect(shell.nodes.get(line.children[0] ?? "")?.props.wrap).toBe(true);
+    }
+  });
+
+  it("never breaks the words of Allow in Runner: the link goes under the name when it does not fit beside it", async () => {
+    await open(backend().handlers(), { scripts: ["lint", "dev"] });
+    const link = shell.byText("ui-link", "Allow in Runner");
+    // One line, whatever the width.
+    expect(link.props.truncate).toBe(true);
+    // After the name and its state, in a row that wraps: a link that does not fit takes the next line.
+    const row = rowOf(link);
+    expect([row.props.justify, row.props.wrap]).toEqual(["between", true]);
+    expect(row.children.map((c) => shell.textOf(shell.nodes.get(c) as Node))).toEqual(["lint Needs your OK", "Allow in Runner"]);
+    // A name may still break: only the link to the Runner tab is kept whole.
+    expect(shell.byText("ui-link", "lint").props.truncate).toBeUndefined();
+    expect(shell.byText("ui-link", "dev").props.truncate).toBeUndefined();
+  });
+
+  it("puts the link of a running script that changed on a line of its own, under the line of its Stop", async () => {
+    const b = backend();
+    // Changed in the file while it runs: Stop stays, Restart goes, and the way to Allow shows.
+    b.scripts[b.scripts.findIndex((s) => s.name === "dev")] = { name: "dev", command: "pnpm dev --host" };
+    await open(b.handlers(), { scripts: ["dev"] });
+    expect([has("Stop dev"), has("Restart dev")]).toEqual([true, false]);
+    const link = shell.byText("ui-link", "Allow in Runner");
+    expect(link.props.truncate).toBe(true);
+    const own = rowOf(link);
+    expect(own.children).toEqual([link.id]);
+    const line = rowOf(rowOf(button("Stop dev")));
+    expect(line.props.wrap).toBeUndefined();
+    expect(shell.find("ui-stack", (s) => s.children.includes(own.id)).children).toEqual([line.id, own.id]);
   });
 
   it("says why the scripts could not be read, and reads them again on Try again", async () => {

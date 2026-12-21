@@ -316,7 +316,7 @@ describe("the Places panel when the places cannot be read", () => {
     await changed();
     expect(shell.toasts()).toHaveLength(3);
     expect(shell.all("ui-image")).toHaveLength(1);
-    expect(shell.byText("ui-button", "Office")).toBeTruthy();
+    expect(shell.byText("ui-link", "Office")).toBeTruthy();
     expect(shell.text()).not.toContain("not loaded");
     expect(shell.reds()).toEqual([]);
     broken.on = false;

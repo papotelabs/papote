@@ -26,7 +26,8 @@ export function servicesPart<S extends StatusLike>(status: Source<StatusReadOf<S
   if (status.state === "failed") return failure(s.t("svcFailed", { reason: status.reason }));
   const st = status.value.status;
   if (o.narrow) return o.overall(st);
-  const parts: ElementNode[] = [el("ui-heading", { level: 3 }, [s.t("servicesHeading")]), o.overall(st)];
+  // The default level (2): the panel's host shifts a lent view's headings under its title (`ui-slot`'s `headingOffset`).
+  const parts: ElementNode[] = [el("ui-heading", {}, [s.t("servicesHeading")]), o.overall(st)];
   const bad = troubled(st.components);
   if (bad.length > 0) parts.push(el("ui-stack", { gap: 1 }, bad.map((x) => serviceRow(x, s, o.look))));
   for (const i of st.incidents) {
