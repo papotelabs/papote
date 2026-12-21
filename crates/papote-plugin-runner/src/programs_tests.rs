@@ -11,10 +11,10 @@ use papote_core::plugin::sandbox::{GrantedProgram, Preopen, ProxyAccess};
 pub(super) fn shell() -> (GrantedProgram, Vec<String>) {
     if cfg!(windows) {
         let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        let program = GrantedProgram {
-            name: "cmd".into(),
-            path: Some(PathBuf::from(format!(r"{root}\System32\cmd.exe"))),
-        };
+        let program = GrantedProgram::new(
+            "cmd",
+            Some(PathBuf::from(format!(r"{root}\System32\cmd.exe"))),
+        );
         // Separate words, none quoted: the home folder (under the temporary folder) has no space.
         let script = [
             "/D",
@@ -29,10 +29,7 @@ pub(super) fn shell() -> (GrantedProgram, Vec<String>) {
         ];
         (program, script.map(String::from).to_vec())
     } else {
-        let program = GrantedProgram {
-            name: "sh".into(),
-            path: Some(PathBuf::from("/bin/sh")),
-        };
+        let program = GrantedProgram::new("sh", Some(PathBuf::from("/bin/sh")));
         let script = r#"env; test -d "$HOME" && echo HOME-EXISTS"#;
         (program, vec!["-c".into(), script.into()])
     }
@@ -69,13 +66,7 @@ pub(super) fn lab() -> Lab {
     let mut b = Arc::into_inner(b).unwrap();
     b.own_data = data.clone();
     b.own_cache = cache.clone();
-    b.set_programs(vec![
-        shell().0,
-        GrantedProgram {
-            name: "gone".into(),
-            path: None,
-        },
-    ]);
+    b.set_programs(vec![shell().0, GrantedProgram::new("gone", None)]);
     b.proxy = Some(ProxyAccess {
         address: "127.0.0.1:9".into(),
         credential: "c0ffee".into(),
@@ -251,6 +242,41 @@ async fn refusals_are_reported_and_nothing_runs() {
     assert_eq!(lines.len(), n + 1, "{lines:?}");
     assert!(lines[1].contains("program-missing"), "{}", lines[1]);
     assert!(!lab.data.join(RUNS_FOLDER).exists(), "no run was prepared");
+}
+
+#[test]
+fn a_missing_optional_program_raises_no_notice_and_a_required_one_does() {
+    use papote_core::plugin::missing_program::PROGRAM_MISSING;
+    let lab = lab();
+    let optional = missing(&lab.broker, "semgrep", "semgrep is gone".into(), true);
+    let required = missing(&lab.broker, "rg", "rg is gone".into(), false);
+    for e in [&optional, &required] {
+        assert!(matches!(e, RunError::ProgramMissing(_)), "{e:?}");
+    }
+    let lines = lab.captured.lines();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines[0].contains("semgrep is gone"), "{}", lines[0]);
+    assert!(!lines[0].contains(PROGRAM_MISSING), "{}", lines[0]);
+    assert!(lines[1].contains(PROGRAM_MISSING), "{}", lines[1]);
+}
+
+#[tokio::test]
+async fn a_granted_program_gone_from_its_path_raises_a_notice_only_when_required() {
+    use papote_core::plugin::missing_program::PROGRAM_MISSING;
+    let lab = lab();
+    let gone = lab.data.join("no-such-program");
+    lab.broker.set_programs(vec![
+        GrantedProgram::new("needed", Some(gone.clone())),
+        GrantedProgram::new("fallback", Some(gone)).optional(),
+    ]);
+    for name in ["fallback", "needed"] {
+        let got = run(&lab.broker, request(name, vec![]), None).await;
+        assert!(matches!(got, Err(RunError::ProgramMissing(_))), "{got:?}");
+    }
+    let lines = lab.captured.lines();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(!lines[0].contains(PROGRAM_MISSING), "{}", lines[0]);
+    assert!(lines[1].contains(PROGRAM_MISSING), "{}", lines[1]);
 }
 
 #[test]

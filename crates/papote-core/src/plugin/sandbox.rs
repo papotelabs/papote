@@ -182,6 +182,28 @@ pub struct GrantedProgram {
     /// The path recorded when it was resolved; `None` when none is recorded, which the runner
     /// answers with `program-missing`.
     pub path: Option<PathBuf>,
+    /// True for an entry that comes only from `programs.detect`: a program the plugin may do
+    /// without, whose absence raises no "Detect again" notice. False for an `always` entry.
+    #[serde(default)]
+    pub optional: bool,
+}
+
+impl GrantedProgram {
+    /// A required program (an `always` entry) with its recorded path.
+    pub fn new(name: impl Into<String>, path: Option<PathBuf>) -> Self {
+        Self {
+            name: name.into(),
+            path,
+            optional: false,
+        }
+    }
+
+    /// The same program, marked optional (a `detect` entry).
+    #[must_use]
+    pub fn optional(mut self) -> Self {
+        self.optional = true;
+        self
+    }
 }
 
 /// The limits of one component.
@@ -454,7 +476,11 @@ pub(super) fn programs(grant: &PluginGrant) -> Result<Vec<GrantedProgram>, Grant
             if out.iter().any(|p| p.name == name) || (!always && path.is_none()) {
                 continue;
             }
-            out.push(GrantedProgram { name, path });
+            out.push(GrantedProgram {
+                name,
+                path,
+                optional: !always,
+            });
         }
     }
     Ok(out)

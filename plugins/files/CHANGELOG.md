@@ -8,6 +8,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Added
 
+- **Wrap lines:** a button in the header of the open file (a text file in the editor) turns soft line wrapping on and off. It changes only how the text is shown, never the file. Off by default; the choice is kept for every file and across sessions. No new permission.
+
 - **The instructions a reply was sent, read-only:** Papote can open in the Files tab the exact text of an instruction file, or of the whole instruction set, that a reply’s model call was given (from the reply’s **Instructions**), whatever the file on disk says now. It opens in a tab of its own, named by the file and the day (“rules.md · sent Dec 20, 2026”, “Whole instructions sent”), marked **Read-only**, as Text or Rendered: nothing to save, no path to copy, nothing read from the disk. A reply made before Papote kept these texts says so. No new permission.
   - For developers: the shell hands the text with the handler `sent.keep { fingerprint, text }` (`text: null` when Papote kept none) and opens `/w/<ws>/files?sent=<fingerprint>&name=<file>&at=<ms>` (`name` left out for the whole instruction set); the tab asks `sent.info`, and the editor `sent.open` and `sent.read`. Files keeps the last 32 such texts (16 MiB at most) in its own data folder.
 
