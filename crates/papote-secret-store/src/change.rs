@@ -90,9 +90,11 @@ impl Inner {
             }
             return Ok(());
         }
+        st.throttle.check(self.clock.now())?;
         let e = env.clone();
-        let open = blocking(move || open_with_password(&e, &password)).await??;
-        st.opened_as(env, open);
+        let tried = blocking(move || open_with_password(&e, &password)).await?;
+        st.throttle.record(self.clock.now(), &tried);
+        st.opened_as(env, tried?);
         Ok(())
     }
 
@@ -127,18 +129,21 @@ impl Inner {
             return Ok(());
         }
         let current = current.ok_or(SecretStoreError::WrongPassword)?;
-        let (env, open) = blocking(move || {
+        st.throttle.check(self.clock.now())?;
+        let done = blocking(move || {
             let checked = open_with_password(&env, &current)?;
             let values = opened.map_or(checked.values, |o| o.values);
             create_password(&path, &new, params, values)
         })
-        .await??;
+        .await?;
+        st.throttle.record(self.clock.now(), &done);
+        let (env, open) = done?;
         st.opened_as(env, open);
         Ok(())
     }
 
-    /// Moves the file key into the OS vault, under a new file key. A locked `password` store
-    /// needs its `password`.
+    /// Moves the file key into the OS vault, under a new file key. A `password` store, locked
+    /// or not, needs its `password`: the vault takes the place of the master password.
     pub(crate) async fn use_vault(
         self: Arc<Self>,
         password: Option<Zeroizing<String>>,
@@ -167,15 +172,23 @@ impl Inner {
             drop(st);
             return self.unlock(Zeroizing::new(String::new())).await;
         }
-        let values = match (&st.open, password) {
-            (Some(open), _) => open.values.clone(),
-            (None, Some(password)) => {
-                blocking(move || open_with_password(&env, &password))
-                    .await??
-                    .values
-            }
-            (None, None) => return Err(SecretStoreError::Locked),
+        // Leaving `password` mode drops the master password, so it is checked every time,
+        // the store unlocked or not.
+        let Some(password) = password else {
+            return Err(if st.open.is_some() {
+                SecretStoreError::WrongPassword
+            } else {
+                SecretStoreError::Locked
+            });
         };
+        st.throttle.check(self.clock.now())?;
+        let tried = blocking(move || open_with_password(&env, &password)).await?;
+        st.throttle.record(self.clock.now(), &tried);
+        let checked = tried?;
+        let values = st
+            .open
+            .as_ref()
+            .map_or(checked.values, |open| open.values.clone());
         let (env, open) = blocking(move || create_vault(&path, &*vault, values)).await??;
         st.opened_as(env, open);
         Ok(())
