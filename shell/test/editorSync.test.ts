@@ -3,7 +3,7 @@
 // Use a / Use b). The CodeMirror views themselves need a DOM; these drive the document store.
 
 import { Chunk } from "@codemirror/merge";
-import { ChangeSet, Text } from "@codemirror/state";
+import { ChangeSet, EditorState, Text } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { EditorDocument, type Call } from "../src/editor/document";
 import { chunkEdits, hunkAt } from "../src/editor/diffChunks";
@@ -250,6 +250,14 @@ describe("the diff's sides and choices", () => {
     const text = await readSide(b.call, { kind: "source", label: "HEAD", source: "git.file", args: { path: "a.rs", ref: "HEAD" } });
     expect(text.toString()).toBe("one\ntwo");
     expect(b.calls[1]?.args).toEqual({ path: "a.rs", ref: "HEAD", version: "h1", from: 1, to: 2 });
+  });
+
+  it("splits a CRLF side as the editor does: no line keeps its \\r (a \\r-only line is drawn with no height)", async () => {
+    const crlf = "v: '9.0'\r\n\r\nsettings:\r\n";
+    const b = backend({ "git.side.open": () => ({ ...open(crlf), eol: "\r\n" }) });
+    const text = await readSide(b.call, { kind: "source", label: "HEAD", source: "git.side", args: { path: "pnpm-lock.yaml" } });
+    expect([...text.iterLines()]).toEqual(["v: '9.0'", "", "settings:", ""]);
+    expect(text.eq(EditorState.create({ doc: crlf }).doc)).toBe(true);
   });
 
   it("refuses a binary side, a window and a pair over the limit", async () => {
