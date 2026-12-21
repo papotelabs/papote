@@ -213,6 +213,20 @@ async fn a_missing_key_fails_without_a_call_and_says_how_to_set_it() {
 }
 
 #[tokio::test]
+async fn a_config_that_wants_no_key_sends_no_authorization_header() {
+    let body = sse(&[text("ok"), finish("stop")]) + DONE;
+    let (url, seen) = serve(vec![ok_sse(&body)], 2).await;
+    let mut config = CompatConfig::new(url, None);
+    config.key_required = false;
+    let (events, err) = drain(&provider_with(config)).await;
+    assert!(err.is_none(), "{err:?}");
+    assert_eq!(texts(&events), "ok");
+    let raw = seen.lock().unwrap()[0].to_lowercase();
+    assert!(raw.starts_with("post /v1/chat/completions "), "{raw}");
+    assert!(!raw.contains("authorization"), "{raw}");
+}
+
+#[tokio::test]
 async fn lists_the_models_with_their_raw_entries() {
     let list = json!({"object": "list", "data": [
         {"id": "model-large", "object": "model", "capabilities": {"function_calling": true, "vision": false}},

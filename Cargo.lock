@@ -4118,6 +4118,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-provider-ollama"
+version = "0.2.0-beta.1"
+dependencies = [
+ "papote-core",
+ "papote-provider-openai-compat",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "papote-provider-openai"
 version = "0.2.0-beta.1"
 dependencies = [
@@ -4209,6 +4219,7 @@ dependencies = [
  "papote-provider-gemini-cli",
  "papote-provider-mammouth",
  "papote-provider-mistral",
+ "papote-provider-ollama",
  "papote-provider-openai",
  "papote-provider-openai-compat",
  "papote-proxy",

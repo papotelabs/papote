@@ -22,7 +22,7 @@ const anthropicReady = row({ ...anthropic, state: "available", detail: "ANTHROPI
 const gemini = row({ id: "gemini-cli", label: "Gemini CLI", kind: "outside-agent", detail: "not found", problem: "not-found" });
 const geminiReady = row({ ...gemini, state: "available", detail: "gemini at C:\\g\\gemini.cmd, signed in (Google account)", isDefault: true, problem: null });
 const demo = row({ id: "demo", label: "Demo", kind: "demo", state: "available", isDefault: true });
-const ollama = row({ id: "ollama", label: "Ollama", state: "not-supported-yet" });
+const ollama = row({ id: "ollama", label: "Ollama", state: "not-configured", problem: "not-found" });
 const AT = new Date(2026, 11, 4, 14, 2).getTime();
 const view = (over: Partial<ProvidersView> = {}): ProvidersView => ({
   providers: [demo, anthropic, claude, ollama], detectedAt: AT, forcedBy: null, savedDefault: null, ...over,
@@ -40,7 +40,7 @@ describe("needsProvider", () => {
     expect(needsProvider(view({ providers: [claudeReady, anthropic, { ...demo, isDefault: false }] }))).toBe(false);
     expect(needsProvider(view({ providers: [anthropicReady, claude, { ...demo, isDefault: false }] }))).toBe(false);
   });
-  it("counts neither the demo's nor an unsupported provider's state", () => {
+  it("counts neither the demo's nor Ollama's state: the dialog offers only its three providers", () => {
     expect(needsProvider(view({ providers: [demo, anthropic, claude, { ...ollama, state: "available" }] }))).toBe(true);
   });
   it("is not due when the default is another provider", () => {

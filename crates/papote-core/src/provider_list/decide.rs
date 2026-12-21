@@ -1,8 +1,8 @@
 //! The order that picks the default provider: a force › the saved default, if available now ›
 //! an Anthropic API key (saved in Papote, or `ANTHROPIC_API_KEY`) › a usable `claude` › a
-//! usable `codex` › a signed-in `gemini` › an OpenAI key › a Mistral key › a Mammouth key › the
-//! demo. Made at the sidecar's start, after each Detect and after each change of the saved
-//! default.
+//! usable `codex` › a signed-in `gemini` › an OpenAI key › a Mistral key › a Mammouth key › an
+//! Ollama that answered with a model › the demo. Made at the sidecar's start, after each Detect
+//! and after each change of the saved default.
 
 use super::{ApiKeyFound, Detection, Force, ForcedBy, KeyFound};
 use crate::provider_pick::Picked;
@@ -32,6 +32,7 @@ pub fn can_be_default(provider: Picked, detection: &Detection, debug_demo: bool)
         Picked::OpenAi => detection.openai.usable(),
         Picked::Mistral => detection.mistral.usable(),
         Picked::Mammouth => detection.mammouth.usable(),
+        Picked::Ollama => detection.ollama_usable(),
         Picked::Demo => debug_demo,
     }
 }
@@ -47,7 +48,19 @@ pub(super) fn key_names(provider: Picked) -> Option<(&'static str, &'static str)
         | Picked::ClaudeCode
         | Picked::Codex
         | Picked::GeminiCli
+        | Picked::Ollama
         | Picked::Demo => None,
+    }
+}
+
+/// The row line of Ollama: what answered on loopback, in words that are not an error.
+pub(super) fn ollama_line(detection: &Detection) -> String {
+    match &detection.ollama {
+        None => "Ollama is not running: nothing answered at 127.0.0.1:11434".to_owned(),
+        Some(models) if models.is_empty() => {
+            "127.0.0.1:11434 answered, but no model is pulled yet".to_owned()
+        }
+        Some(models) => format!("127.0.0.1:11434 answered; {} models pulled", models.len()),
     }
 }
 
@@ -102,6 +115,8 @@ pub fn decide(
         .or_else(|| keyed(Picked::Mammouth))
     {
         found
+    } else if detection.ollama_usable() {
+        (Picked::Ollama, ollama_line(detection))
     } else {
         (
             Picked::Demo,

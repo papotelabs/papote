@@ -71,14 +71,17 @@ impl CompatNetwork {
         &self.config
     }
 
-    /// The key, or the `authentication` error that says how to set one.
-    fn key(&self) -> Result<&str, ProviderError> {
-        self.config.key().ok_or_else(|| {
-            ProviderError::new(
+    /// The key to send: `None` when none is set and the service wants none
+    /// (`key_required` off); else the `authentication` error that says how to set one.
+    fn key(&self) -> Result<Option<&str>, ProviderError> {
+        match self.config.key() {
+            Some(key) => Ok(Some(key)),
+            None if !self.config.key_required => Ok(None),
+            None => Err(ProviderError::new(
                 ProviderErrorKind::Authentication,
                 self.config.missing_key_message.clone(),
-            )
-        })
+            )),
+        }
     }
 
     /// Text without the key, for an error.
@@ -99,11 +102,11 @@ impl CompatNetwork {
         let key = self.key()?;
         let mut attempt = 0;
         loop {
-            let sent = build(&self.client)
-                .headers(self.headers.clone())
-                .bearer_auth(key)
-                .send()
-                .await;
+            let mut request = build(&self.client).headers(self.headers.clone());
+            if let Some(key) = key {
+                request = request.bearer_auth(key);
+            }
+            let sent = request.send().await;
             let response = match sent {
                 Ok(r) => r,
                 Err(e) if attempt < self.config.max_retries && resend(&e, idempotent) => {
