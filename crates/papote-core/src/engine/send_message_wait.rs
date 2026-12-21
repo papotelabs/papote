@@ -177,8 +177,11 @@ pub(super) enum Delivered {
 
 impl Engine {
     /// Bounds the waits of `papote.send_message` with `timer`. Without one, `wait: true` is
-    /// refused: a wait with no limit could hold its turn for good.
+    /// refused: a wait with no limit could hold its turn for good. The plugin gateway gets the
+    /// same timer, so a sign-out waits at most its limit for a busy workspace
+    /// ([`PluginGateway::with_timer`](crate::plugin::gateway::PluginGateway::with_timer)).
     pub fn with_timer(mut self, timer: Arc<dyn Timer>) -> Self {
+        self.gateway = self.gateway.clone().with_timer(timer.clone());
         self.timer = Some(timer);
         self
     }

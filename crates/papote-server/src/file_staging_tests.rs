@@ -149,6 +149,27 @@ async fn a_missing_working_folder_is_a_disk_error() {
     ));
 }
 
+#[test]
+fn the_cross_volume_copy_replaces_a_plain_file_and_refuses_a_link() {
+    let tmp = tempfile::tempdir().unwrap();
+    let from = tmp.path().join("from");
+    fs::write(&from, b"new").unwrap();
+    let to = tmp.path().join("to");
+    copy_new(&from, &to).unwrap();
+    assert_eq!(fs::read(&to).unwrap(), b"new");
+    fs::write(&to, b"old and longer").unwrap();
+    copy_new(&from, &to).unwrap();
+    assert_eq!(fs::read(&to).unwrap(), b"new");
+    // A hard link needs no privilege: the copy must not write through it.
+    let outside = tmp.path().join("outside");
+    fs::write(&outside, b"keep").unwrap();
+    let planted = tmp.path().join("planted");
+    fs::hard_link(&outside, &planted).unwrap();
+    copy_new(&from, &planted).unwrap();
+    assert_eq!(fs::read(&outside).unwrap(), b"keep");
+    assert_eq!(fs::read(&planted).unwrap(), b"new");
+}
+
 #[tokio::test]
 async fn only_attachment_ids_are_listed() {
     let data = tempfile::tempdir().unwrap();
