@@ -70,6 +70,18 @@ describe("a number field", () => {
   });
 });
 
+describe("a tag field with a length limit", () => {
+  it("cuts what is typed at that many characters, an emoji counting one", () => {
+    const [tags, setTags] = createSignal<string[]>([]);
+    const host = mount(() => createComponent(TagInput, { label: "Tags", maxTags: 5, maxLength: 3, get value() { return tags(); }, onChange: setTags }));
+    const input = inputOf(host);
+    type(input, "😀😀😀😀");
+    expect(input.value).toBe("😀😀😀");
+    key(input, "Enter");
+    expect(tags()).toEqual(["😀😀😀"]);
+  });
+});
+
 describe("a tag field at its limit", () => {
   it("keeps its field enabled and focused, read-only, and Backspace takes the last tag back", () => {
     const [tags, setTags] = createSignal<string[]>(["a"]);

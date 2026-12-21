@@ -6,7 +6,7 @@
 import { For, createSignal, createUniqueId, splitProps } from "solid-js";
 import { fill } from "../../state/catalog";
 import { FieldFrame, noteAttrs, type Notes } from "./FieldNote";
-import { addTags } from "./formModel";
+import { addTags, cutCodePoints } from "./formModel";
 import { FORM_EN } from "./formStrings";
 import { Icon } from "./Icon";
 import { DISABLED, FOCUS_INSET, TAG_PILL, TOUCH } from "./look";
@@ -77,15 +77,21 @@ export function TagInput(props: TagInputProps) {
           aria-label={own.label}
           placeholder={own.value.length === 0 ? (own.placeholder ?? FORM_EN.tagPlaceholder) : undefined}
           value={text()}
-          maxLength={own.maxLength}
           disabled={own.disabled ?? false}
           readOnly={full()}
           {...noteAttrs(`${id}-note`, own)}
           onInput={(e) => {
-            const v = e.currentTarget.value;
+            let v = e.currentTarget.value;
             // A comma, or a paste with several, ends the tag at once.
             if (/[,\n]/.test(v)) add(v);
-            else setText(v);
+            else {
+              // Not the input's `maxLength`: it counts UTF-16 units, the server counts characters.
+              if (own.maxLength !== undefined && own.maxLength > 0) {
+                const cut = cutCodePoints(v, own.maxLength);
+                if (cut !== v) e.currentTarget.value = v = cut;
+              }
+              setText(v);
+            }
           }}
           onKeyDown={(e) => {
             if (e.isComposing) return;

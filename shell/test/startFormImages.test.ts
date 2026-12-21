@@ -40,6 +40,12 @@ describe("an image of the New conversation form", () => {
     expect(r.src.startsWith("data:image/png;base64,")).toBe(true);
   });
 
+  it("is refused with a reason when its bytes cannot be read", async () => {
+    const unreadable = png(10);
+    unreadable.slice = () => ({ arrayBuffer: () => Promise.reject(new Error("gone")) }) as unknown as Blob;
+    expect(await shrink(unreadable)).toEqual({ ok: false, error: WORDS.unreadable });
+  });
+
   it("is refused when it is not an image by its first bytes", async () => {
     expect(await shrink(new Blob(["not an image"], { type: "image/png" }))).toEqual({ ok: false, error: WORDS.notImage });
   });

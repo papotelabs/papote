@@ -103,7 +103,7 @@ export function createDraftImages(ports: DraftImagePorts) {
 
   /** Uploads one reserved image; an image removed meanwhile is removed from the server too. */
   async function upload(conversation: string, key: string, blob: Blob, mime: ImageMime): Promise<void> {
-    const prepared = await prepareImage(blob, mime, ports.codec);
+    const prepared = await prepareImage(blob, mime, ports.codec).catch((): Prepared => ({ ok: false, error: WORDS.unreadable }));
     if (!has(conversation, key)) return;
     if (!prepared.ok) {
       patch(conversation, key, { state: "failed", error: prepared.error });
@@ -134,10 +134,18 @@ export function createDraftImages(ports: DraftImagePorts) {
       setNotice(conversation, admit.reason);
       return;
     }
-    const heads = await Promise.all(blobs.map(async (b) => sniffMime(new Uint8Array(await b.slice(0, 16).arrayBuffer()))));
+    const reads = await Promise.all(blobs.map(async (b) => {
+      try {
+        return { unreadable: false, mime: sniffMime(new Uint8Array(await b.slice(0, 16).arrayBuffer())) };
+      } catch {
+        return { unreadable: true, mime: null };
+      }
+    }));
+    const heads = reads.map((r) => r.mime);
     // From here to the reservation nothing waits, so two pastes at once cannot pass the limit.
     let notice: string | null = null;
     if (source !== "paste" && heads.includes(null)) notice = WORDS.notImage;
+    if (reads.some((r) => r.unreadable)) notice = WORDS.unreadable;
     const room = Math.min(LIMITS.perMessage - imagesOf(conversation).filter((i) => i.state !== "failed").length, ports.spare?.() ?? Infinity);
     const images = blobs.flatMap((blob, i) => {
       const mime = heads[i];
