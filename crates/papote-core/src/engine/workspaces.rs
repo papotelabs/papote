@@ -17,6 +17,7 @@ use crate::plugin::gateway::GatewayError;
 use crate::plugin::permissions::HostOs;
 use crate::plugin::root_paths::within;
 use crate::slug::{numbered, slug_of};
+use crate::store::ChangeSet;
 use crate::view::{PatchOp, Topic, WorkspacesSnapshot};
 use crate::workspace_entry::entry_of;
 use std::collections::BTreeMap;
@@ -192,7 +193,27 @@ impl Engine {
             );
             self.ports.plugins.set_added(slug, added);
         }
-        let (defaults, moved) = deleted?;
+        let (defaults, mut moved) = deleted?;
+        // A moved conversation leaves its working folder (a worktree of the workspace's
+        // folder): kept, it would run in a folder of a workspace that is gone.
+        let mut left = Vec::new();
+        for conv in moved.iter_mut().filter(|c| c.working_folder.is_some()) {
+            conv.leave_working_folder();
+            self.forget_folder(&conv.id);
+            left.push(conv.clone());
+        }
+        if !left.is_empty()
+            && let Err(e) = self
+                .commit(ChangeSet {
+                    conversations: left,
+                    ..Default::default()
+                })
+                .await
+        {
+            eprintln!(
+                "papote-core: workspace {slug}: the working folders of its moved conversations could not be cleared: {e}"
+            );
+        }
         // Its levels and Always deny list go with it (a SQLite store removed them with its
         // rows already). Left behind, a new workspace of the same slug would find them.
         if let Err(e) = self.levels.delete_workspace(slug).await {
