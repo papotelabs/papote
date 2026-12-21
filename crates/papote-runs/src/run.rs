@@ -104,6 +104,9 @@ pub(crate) fn start(p: Prepared, clock: Arc<dyn Clock>) -> Result<Run, RunError>
     Ok(Run { shared })
 }
 
+#[cfg(test)]
+mod tests;
+
 impl Shared {
     fn ring(&self) -> MutexGuard<'_, LogRing> {
         self.ring.lock().unwrap_or_else(|p| p.into_inner())
@@ -146,6 +149,7 @@ async fn supervise(
     readers: [Option<JoinHandle<()>>; 2],
     shared: Arc<Shared>,
 ) {
+    let _end = EndOnDrop(Arc::clone(&shared));
     let mut stop = shared.stop.subscribe();
     let asked = async {
         // The sender lives in `shared`, held here: the wait ends only with a stop.
@@ -159,7 +163,10 @@ async fn supervise(
             child.wait().await
         }
     };
-    let code = status.ok().and_then(|s| s.code());
+    let outcome = match status {
+        Ok(status) => Outcome::Exit(status.code()),
+        Err(error) => Outcome::WaitFailed(error.to_string()),
+    };
     let mut readers: Vec<JoinHandle<()>> = readers.into_iter().flatten().collect();
     if !drained(&mut readers).await {
         // Something the program started still holds a pipe: the tree goes, then the pipes close.
@@ -170,25 +177,61 @@ async fn supervise(
     }
     // The tree ends with the run, whatever it left behind (a kill on drop, the Job on Windows).
     drop(child);
-    let ended_at = shared.clock.now();
-    let mut ring = shared.ring();
-    let mut last = String::new();
-    shared.info.send_modify(|i| {
-        i.state = i.state.on_exit(code);
-        i.exit_code = code;
-        i.ended_at = Some(ended_at);
-        last = last_line(i.state, code);
-    });
-    ring.push(Chunk {
-        stream: Stream::System,
-        ts: ended_at,
-        text: last,
-    });
-    let (end, dropped) = (ring.end(), ring.dropped());
-    shared.info.send_modify(|i| {
-        i.log_bytes = end;
-        i.dropped = dropped;
-    });
+    shared.finish(&outcome);
+}
+
+/// How a run ended, for its record and the log's last line.
+enum Outcome {
+    /// The first process exited, with this code (`None`: ended by a signal).
+    Exit(Option<i32>),
+    /// Waiting for the process failed: its end is unknown.
+    WaitFailed(String),
+    /// The task supervising the run ended before it could say (it panicked, or the runtime
+    /// shut down).
+    Lost,
+}
+
+/// Ends the run's record when the supervising task goes away without having done it, so
+/// [`Run::ended`] never waits for a task that is no more.
+struct EndOnDrop(Arc<Shared>);
+
+impl Drop for EndOnDrop {
+    fn drop(&mut self) {
+        self.0.finish(&Outcome::Lost);
+    }
+}
+
+impl Shared {
+    /// Writes the final state and the log's last line, once: a run already ended is left as
+    /// it is.
+    fn finish(&self, outcome: &Outcome) {
+        let mut ring = self.ring();
+        if !self.info.borrow().state.is_live() {
+            return;
+        }
+        let code = match outcome {
+            Outcome::Exit(code) => *code,
+            Outcome::WaitFailed(_) | Outcome::Lost => None,
+        };
+        let ended_at = self.clock.now();
+        let mut last = String::new();
+        self.info.send_modify(|i| {
+            i.state = i.state.on_exit(code);
+            i.exit_code = code;
+            i.ended_at = Some(ended_at);
+            last = last_line(i.state, outcome);
+        });
+        ring.push(Chunk {
+            stream: Stream::System,
+            ts: ended_at,
+            text: last,
+        });
+        let (end, dropped) = (ring.end(), ring.dropped());
+        self.info.send_modify(|i| {
+            i.log_bytes = end;
+            i.dropped = dropped;
+        });
+    }
 }
 
 /// Whether both readers ended within [`EXIT_DRAIN`].
@@ -202,10 +245,13 @@ async fn drained(readers: &mut [JoinHandle<()>]) -> bool {
 }
 
 /// The log's last line: the state and the exit code.
-fn last_line(state: RunState, code: Option<i32>) -> String {
-    match code {
-        Some(code) => format!("{}, exit code {code}\n", state.as_str()),
-        None => format!("{}, ended by a signal\n", state.as_str()),
+fn last_line(state: RunState, outcome: &Outcome) -> String {
+    let state = state.as_str();
+    match outcome {
+        Outcome::Exit(Some(code)) => format!("{state}, exit code {code}\n"),
+        Outcome::Exit(None) => format!("{state}, ended by a signal\n"),
+        Outcome::WaitFailed(why) => format!("{state}, waiting for the program failed: {why}\n"),
+        Outcome::Lost => format!("{state}, the run was lost before it could report its end\n"),
     }
 }
 
@@ -236,7 +282,8 @@ impl Run {
     /// returns its record.
     pub async fn ended(&self) -> RunInfo {
         let mut rx = self.shared.info.subscribe();
-        // The sender lives in `shared`, which `self` holds: the wait cannot fail.
+        // The sender lives in `shared`, which `self` holds, so the wait cannot fail; and the
+        // supervising task ends the record even when it is lost ([`EndOnDrop`]).
         let _ = rx.wait_for(|i| !i.state.is_live()).await;
         rx.borrow().clone()
     }
