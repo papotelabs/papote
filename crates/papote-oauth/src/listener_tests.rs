@@ -1,8 +1,8 @@
 //! The listener against real connections on `127.0.0.1`: a callback of another sign-in is
 //! answered `400` and the right one still ends the wait.
 
-use crate::listener::{ExpectedState, listen_expecting};
-use papote_core::oauth::ports::SignInRedirect;
+use crate::listener::{ExpectedState, Loopback, listen_expecting};
+use papote_core::oauth::ports::{LoopbackListener, SignInRedirect};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -51,6 +51,24 @@ async fn a_callback_of_another_state_is_refused_and_the_right_one_completes() {
     // The browser's tab, kept waiting for the sign-in's end.
     let browser = tokio::spawn(async move { get(port, "code=c&state=the-right-state").await });
     let callback = redirect.callback.await.expect("the right one completes");
+    assert_eq!(callback.query, "code=c&state=the-right-state");
+    (callback.answer)(Ok(()));
+    assert!(browser.await.unwrap().contains("200"));
+}
+
+#[tokio::test]
+async fn the_state_the_sign_in_gives_the_port_is_the_one_the_listener_expects() {
+    // As the core does: the listener opens, then the state the session drew is given to it.
+    let redirect = Loopback::waiting(Duration::from_secs(30))
+        .listen()
+        .await
+        .unwrap();
+    (redirect.expect_state)("the-right-state".to_owned());
+    let port = port(&redirect);
+    // A wrong state no longer ends the sign-in: refused, and the wait goes on.
+    assert!(get(port, "code=c&state=other").await.contains("400"));
+    let browser = tokio::spawn(async move { get(port, "code=c&state=the-right-state").await });
+    let callback = redirect.callback.await.expect("the right state completes");
     assert_eq!(callback.query, "code=c&state=the-right-state");
     (callback.answer)(Ok(()));
     assert!(browser.await.unwrap().contains("200"));

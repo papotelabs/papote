@@ -93,13 +93,20 @@ impl Engine {
                 Ok(plan) => ToolStep::Agent(Box::new(plan)),
                 Err(e) => ToolStep::error(e),
             },
-            _ => match self.allowed_link_step(run, name).await {
-                Some(step) => step,
-                None => match plugin_tool(name) {
-                    Some((plugin, tool)) => ToolStep::Plugin { plugin, tool },
-                    None => unknown(name),
-                },
-            },
+            _ => {
+                if let Some((plugin, tool)) = plugin_tool(name)
+                    && let Err(refused) = self.recheck_plugin_tool(run, &plugin, &tool).await
+                {
+                    return ToolStep::error(refused);
+                }
+                match self.allowed_link_step(run, name).await {
+                    Some(step) => step,
+                    None => match plugin_tool(name) {
+                        Some((plugin, tool)) => ToolStep::Plugin { plugin, tool },
+                        None => unknown(name),
+                    },
+                }
+            }
         }
     }
 }

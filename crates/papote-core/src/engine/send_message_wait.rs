@@ -22,14 +22,15 @@ use crate::message::{Block, MessageStatus, Role};
 use crate::send_message::Outgoing;
 use crate::send_message_wait::WaitEnd;
 use crate::time::{Sleep, Timer};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 /// The waits in progress, in memory: a restart ends them all (their turns are cut off).
 #[derive(Debug, Default)]
 pub(super) struct Waits {
-    /// Each conversation whose turn waits for an answer, and the conversation it waits on.
-    waiting: Mutex<HashMap<ConversationId, ConversationId>>,
+    /// Each conversation whose turn waits for an answer, and the conversations it waits on
+    /// (parallel calls of one step may wait on several at once, each its own entry).
+    waiting: Mutex<HashMap<ConversationId, Vec<ConversationId>>>,
     /// How many waits follow each conversation's queue, and the turn that read each of its
     /// queued messages since.
     reads: Mutex<Followed>,
@@ -52,24 +53,42 @@ impl Waits {
     /// The chain that would close a cycle if `from` waited on `to`: `to`, then each
     /// conversation the previous one waits on, the last waiting on `from`. `None`: no cycle.
     fn cycle_in(
-        waiting: &HashMap<ConversationId, ConversationId>,
+        waiting: &HashMap<ConversationId, Vec<ConversationId>>,
         from: &ConversationId,
         to: &ConversationId,
     ) -> Option<Vec<ConversationId>> {
-        let mut chain = vec![to.clone()];
-        let mut at = to;
-        while let Some(next) = waiting.get(at) {
-            if next == from {
-                return Some(chain);
+        /// Depth first from `chain`'s last conversation; `seen` never revisits one (a loop that
+        /// does not pass through `from` is never made, since each wait is checked).
+        fn walk(
+            waiting: &HashMap<ConversationId, Vec<ConversationId>>,
+            from: &ConversationId,
+            chain: &mut Vec<ConversationId>,
+            seen: &mut HashSet<ConversationId>,
+        ) -> bool {
+            let Some(at) = chain.last().cloned() else {
+                return false;
+            };
+            let Some(nexts) = waiting.get(&at) else {
+                return false;
+            };
+            if nexts.contains(from) {
+                return true;
             }
-            // A loop that does not pass through `from`: never made, since each wait is checked.
-            if chain.contains(next) {
-                return None;
+            for next in nexts {
+                if !seen.insert(next.clone()) {
+                    continue;
+                }
+                chain.push(next.clone());
+                if walk(waiting, from, chain, seen) {
+                    return true;
+                }
+                chain.pop();
             }
-            chain.push(next.clone());
-            at = next;
+            false
         }
-        None
+        let mut chain = vec![to.clone()];
+        let mut seen = HashSet::from([to.clone()]);
+        walk(waiting, from, &mut chain, &mut seen).then_some(chain)
     }
 
     /// [`Waits::cycle_in`] of the waits now.
@@ -88,7 +107,7 @@ impl Waits {
         if let Some(chain) = Self::cycle_in(&waiting, from, to) {
             return Err(chain);
         }
-        waiting.insert(from.clone(), to.clone());
+        waiting.entry(from.clone()).or_default().push(to.clone());
         *lock(&self.reads).count.entry(to.clone()).or_default() += 1;
         Ok(WaitGuard {
             waits: self,
@@ -120,7 +139,18 @@ pub(super) struct WaitGuard<'a> {
 
 impl Drop for WaitGuard<'_> {
     fn drop(&mut self) {
-        lock(&self.waits.waiting).remove(&self.from);
+        {
+            // Only this wait's entry: another wait of the same conversation stays.
+            let mut waiting = lock(&self.waits.waiting);
+            if let Some(tos) = waiting.get_mut(&self.from) {
+                if let Some(i) = tos.iter().position(|t| t == &self.to) {
+                    tos.remove(i);
+                }
+                if tos.is_empty() {
+                    waiting.remove(&self.from);
+                }
+            }
+        }
         let mut reads = lock(&self.waits.reads);
         let left = match reads.count.get_mut(&self.to) {
             Some(n) => {
@@ -307,6 +337,23 @@ mod tests {
         drop(bc);
         assert_eq!(waits.cycle(&c, &a), None);
         assert!(waits.begin(&c, &a).is_ok());
+    }
+
+    #[test]
+    fn two_waits_of_one_conversation_do_not_overwrite_each_other() {
+        let waits = Waits::default();
+        let (a, b, c) = (id(1), id(2), id(3));
+        let ab = waits.begin(&a, &b).unwrap();
+        let ac = waits.begin(&a, &c).unwrap();
+        // Both are known: c and b each wait on a, through a's two waits.
+        assert_eq!(waits.cycle(&b, &a), Some(vec![a.clone()]));
+        assert_eq!(waits.cycle(&c, &a), Some(vec![a.clone()]));
+        // Ending one leaves the other, and the map is empty once both ended.
+        drop(ab);
+        assert_eq!(waits.cycle(&c, &a), Some(vec![a.clone()]));
+        assert_eq!(waits.cycle(&b, &a), None);
+        drop(ac);
+        assert!(lock(&waits.waiting).is_empty());
     }
 
     #[test]

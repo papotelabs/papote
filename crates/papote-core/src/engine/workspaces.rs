@@ -73,6 +73,19 @@ impl Engine {
                 avatar: None,
             };
             if self.ports.store.insert_workspace(&ws).await? {
+                // The slug was free, so whatever levels it has are left by a workspace deleted
+                // before (its removal failed): cleared, never inherited. Done after the insert,
+                // which holds the slug, so another creation's levels are never the ones cleared.
+                // When it cannot be done the workspace is not kept.
+                if let Err(e) = self.levels.delete_workspace(&ws.slug).await {
+                    if let Err(undo) = self.delete_record(&ws.slug).await {
+                        eprintln!(
+                            "papote-core: workspace {}: it could not be taken back after its leftover levels failed to clear: {undo}",
+                            ws.slug
+                        );
+                    }
+                    return Err(e.into());
+                }
                 // The template's levels and Always deny list, the workspace's own from now on.
                 // A store that seeds in the insert's transaction (SQLite) has done it already:
                 // this copies nothing then. Not seeded, it reads Papote's four levels.

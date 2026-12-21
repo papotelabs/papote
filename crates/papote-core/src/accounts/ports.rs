@@ -235,6 +235,13 @@ pub trait ConnectSession: Send + Sync {
     /// The address the browser opens.
     fn address(&self) -> &str;
 
+    /// The `state` this sign-in sent, which the callback must bring back: given to the
+    /// loopback listener ([`crate::oauth::ports::SignInRedirect::expect_state`]). `None`: not
+    /// known, the listener then takes any callback that carries one.
+    fn state(&self) -> Option<&str> {
+        None
+    }
+
     /// The callback's `query`, checked (state, then `iss` when promised, then `error`), its code
     /// exchanged, then the identity asked with the token just received. The words of an error
     /// never quote the code, the state or a token.

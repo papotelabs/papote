@@ -134,6 +134,7 @@ mod settings_hostile;
 mod settings_reconfirm;
 mod settings_tool;
 mod shutdown;
+mod started_cache;
 mod stop;
 mod streaming;
 mod tag_other;
@@ -152,6 +153,7 @@ mod working_folder;
 mod working_folder_resolve;
 mod workspace_delete_folder;
 mod workspace_hold;
+mod workspace_levels_leftover;
 mod workspaces;
 
 use super::{DEFAULT_SYSTEM_PROMPT, Engine, EngineConfig, Ports};

@@ -135,7 +135,9 @@ pub async fn listen_expecting(
         expected: expected.clone(),
     };
     tokio::spawn(serve(listener, serving, cancel.clone(), sender));
+    let given = expected.clone();
     let redirect = SignInRedirect {
+        expect_state: Arc::new(move |state| given.set(state)),
         uri: format!("http://{host}/callback"),
         callback: Box::pin(async move { receiver.await.unwrap_or(Err(SignInEnd::Cancelled)) }),
         // A stored permit: a cancel before the listener waits still counts.
