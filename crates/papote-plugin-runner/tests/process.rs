@@ -22,10 +22,7 @@ fn shell() -> GrantedProgram {
     } else {
         PathBuf::from("/bin/sh")
     };
-    GrantedProgram {
-        name: "sh".into(),
-        path: Some(path),
-    }
+    GrantedProgram::new("sh", Some(path))
 }
 
 /// The shell's arguments for `script`, written once per OS.
