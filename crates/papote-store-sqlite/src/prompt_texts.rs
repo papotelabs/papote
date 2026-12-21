@@ -6,10 +6,13 @@
 //! fingerprint is not kept yet, a ref only when the conversation has none for it, so a
 //! conversation's calls after its first write nothing here. A text goes with the last ref to
 //! it, in the transaction that removes that ref: the purge of a conversation
-//! ([`forget_conversation`]) or a commit that removes a message that had a record ([`write`]).
+//! ([`forget_conversation`]) or a commit that takes a fingerprint away from a message, by
+//! removing the message or by saving it again with another record ([`write`]).
 //!
-//! A ref is per conversation, not per message: a message's record is set when it is first
-//! saved and never changes after, so a ref only has to go when a message does.
+//! A ref is per conversation, not per message: a message saved again as each step of its call
+//! ends keeps the record it was first saved with, so a commit only reads which fingerprints the
+//! rows it replaces or removes named ([`losing_a_record`]) and looks at a whole conversation's
+//! messages only when one of them is no longer named by its message.
 
 use super::{SqliteStore, backend};
 use async_trait::async_trait;
@@ -82,7 +85,7 @@ const STALE_REFS: &str = concat!(
 pub(crate) fn write(
     tx: &Transaction<'_>,
     changes: &ChangeSet,
-    losing: &BTreeSet<&str>,
+    losing: &BTreeSet<String>,
 ) -> Result<(), StoreError> {
     refer_and_keep(tx, changes)?;
     for conversation in losing {
@@ -91,35 +94,80 @@ pub(crate) fn write(
     Ok(())
 }
 
-/// The conversations of `changes` that lose a message with a record, asked before the commit
-/// removes them: only such a removal can leave a text unnamed. A queued message, the one kind
-/// the engine removes, has none, so this reads a small body and finds nothing.
-pub(crate) fn losing_a_record<'a>(
+/// The conversations of `changes` that may be left with a ref none of their messages names,
+/// asked before the commit removes and writes its messages: those losing a message with a
+/// record, and those where a message is saved again without a fingerprint its saved row names
+/// (another record, none, or another conversation). Nothing else can leave a text unnamed.
+///
+/// A queued message, the one kind the engine removes, has no record, and an answer saved again
+/// keeps its own: both read one row here and find nothing, so [`write`] scans no conversation.
+pub(crate) fn losing_a_record(
     tx: &Transaction<'_>,
-    changes: &'a ChangeSet,
-) -> Result<BTreeSet<&'a str>, StoreError> {
+    changes: &ChangeSet,
+) -> Result<BTreeSet<String>, StoreError> {
     let mut losing = BTreeSet::new();
-    if changes.messages_removed.is_empty() {
-        return Ok(losing);
-    }
-    let mut has_record = tx
-        .prepare_cached(
-            "SELECT instr(body, '\"promptSources\"') > 0 FROM messages \
-             WHERE id = ?1 AND conversation_id = ?2",
-        )
-        .map_err(backend)?;
-    for (conversation, message) in &changes.messages_removed {
-        let found: Option<bool> = has_record
-            .query_row(params![message.as_str(), conversation.as_str()], |row| {
-                row.get(0)
-            })
-            .optional()
+    if !changes.messages_removed.is_empty() {
+        let mut has_record = tx
+            .prepare_cached(
+                "SELECT instr(body, '\"promptSources\"') > 0 FROM messages \
+                 WHERE id = ?1 AND conversation_id = ?2",
+            )
             .map_err(backend)?;
-        if found == Some(true) {
-            losing.insert(conversation.as_str());
+        for (conversation, message) in &changes.messages_removed {
+            let found: Option<bool> = has_record
+                .query_row(params![message.as_str(), conversation.as_str()], |row| {
+                    row.get(0)
+                })
+                .optional()
+                .map_err(backend)?;
+            if found == Some(true) {
+                losing.insert(conversation.as_str().to_owned());
+            }
         }
     }
+    replaced_without(tx, changes, &mut losing)?;
     Ok(losing)
+}
+
+/// The fingerprints the saved message `?1` names, each with the conversation it is saved in.
+const NAMED_BY_MESSAGE: &str = concat!(
+    "SELECT conversation_id, fingerprint FROM (",
+    named_by_messages!(" AND m.id = ?1"),
+    ") WHERE typeof(fingerprint) = 'text'"
+);
+
+/// Adds to `losing` the conversation of each saved row that a message of `changes` replaces
+/// without naming every fingerprint the row names.
+fn replaced_without(
+    tx: &Transaction<'_>,
+    changes: &ChangeSet,
+    losing: &mut BTreeSet<String>,
+) -> Result<(), StoreError> {
+    if changes.messages.is_empty() {
+        return Ok(());
+    }
+    let mut named = tx.prepare_cached(NAMED_BY_MESSAGE).map_err(backend)?;
+    for message in &changes.messages {
+        let rows = named
+            .query_map([message.id.as_str()], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(backend)?;
+        for row in rows {
+            let (conversation, fingerprint) = row.map_err(backend)?;
+            let still_named = conversation == message.conversation_id.as_str()
+                && message
+                    .prompt_sources
+                    .as_ref()
+                    .is_some_and(|record| record.fingerprints().any(|f| f == fingerprint));
+            if !still_named {
+                // One row per id: its other fingerprints belong to the same conversation.
+                losing.insert(conversation);
+                break;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn refer_and_keep(tx: &Transaction<'_>, changes: &ChangeSet) -> Result<(), StoreError> {

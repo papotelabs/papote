@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { hasHint, placeOf, readAddress } from "../views/address.ts";
+import { docId } from "../views/root.ts";
 import { fingerprintOf, isAbsent, isSent, noteSent, readSent, sentDoc, sentEditorProps, sentKey, sentQuery, sentTitle } from "../views/sent.ts";
 import { strings } from "../views/strings.ts";
 
@@ -40,7 +41,19 @@ describe("the key of a text sent", () => {
   });
 
   it("opens in the editor from the backend's `sent` source, read-only, as Markdown", () => {
-    expect(sentEditorProps(sentKey(FP))).toEqual({ doc: `sent:${FP}`, path: FP, source: "sent", language: "markdown", readOnly: true });
+    expect(sentEditorProps(sentKey(FP))).toEqual({ doc: `/sent/${FP}.md`, path: FP, source: "sent", language: "markdown", readOnly: true });
+  });
+
+  it("names a document no file's can be, in the workspace folder or a worktree, whatever the file's name", () => {
+    const { doc } = sentEditorProps(sentKey(FP));
+    // A file may be named as the id once was (`sent:<fingerprint>`), or sit in a folder `sent`.
+    const paths = [`sent:${FP}`, `sent/${FP}.md`, `${FP}.md`, FP, doc.slice(1)];
+    for (const path of paths) {
+      expect(readAddress({ tab: "files", path: path.split("/"), query: {} }).path).toBe(path);
+      for (const root of [null, "fix-1"]) expect(docId(path, root)).not.toBe(doc);
+    }
+    // A path the address names never starts with `/`, and neither does a worktree's document.
+    expect([doc.startsWith("/"), readAddress({ tab: "files", path: ["", "sent", `${FP}.md`], query: {} }).path, docId("a", "fix-1")]).toEqual([true, `sent/${FP}.md`, "wt:fix-1:a"]);
   });
 });
 

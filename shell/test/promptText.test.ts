@@ -203,3 +203,42 @@ describe("the buttons that show a text sent", () => {
     expect(here()).toBe(HERE);
   });
 });
+
+describe("a person who moves while the text is read and kept", () => {
+  const sent = { workspace: "dev", conversation: "c_1", fingerprint: fp("a"), name: RULES.path, at: 5000 };
+  const calls = [
+    ["conversation.promptText", { conversation: "c_1", fingerprint: fp("a") }],
+    ["plugin.call", { workspace: "dev", plugin: "files", handler: KEEP_HANDLER, args: { fingerprint: fp("a"), text: "x" } }],
+  ];
+
+  it("is taken to the Files tab when the address is the one the button was pressed at", async () => {
+    answering("x");
+    await openSentText(sent, "files");
+    expect(request.mock.calls).toEqual(calls);
+    expect(there()).toEqual({ path: "/w/dev/files", query: { sent: fp("a"), name: RULES.path, at: "5000", c: "c_1" } });
+  });
+
+  it("stays in the other workspace they went to, the text kept in Files all the same", async () => {
+    const elsewhere = "/w/other/git?c=c_9";
+    request.mockImplementation((method) => {
+      // The person opens another workspace's conversation while Files takes the text.
+      if (method === "plugin.call") navigate(elsewhere, { exact: true });
+      return Promise.resolve(method === "conversation.promptText" ? { text: "x" } : { value: { stored: true } });
+    });
+    await openSentText(sent, "files");
+    expect(request.mock.calls).toEqual(calls);
+    expect(here()).toBe(elsewhere);
+    expect(toasts.list).toEqual([]);
+  });
+
+  it("stays on another conversation of the same workspace too", async () => {
+    const elsewhere = "/w/dev/git?c=c_2";
+    request.mockImplementation((method) => {
+      if (method === "conversation.promptText") navigate(elsewhere, { exact: true });
+      return Promise.resolve(method === "conversation.promptText" ? { text: "x" } : { value: { stored: true } });
+    });
+    await openSentText(sent, "files");
+    expect(request.mock.calls).toEqual(calls);
+    expect(here()).toBe(elsewhere);
+  });
+});

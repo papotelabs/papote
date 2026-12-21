@@ -2,6 +2,7 @@
 //! told by `sent.info`, shown read-only through `sent.open` and `sent.read`.
 
 use super::Ws;
+use crate::editor::PART_BYTES;
 use crate::sent::{KEPT, MAX_TEXT_BYTES};
 use crate::workspace::version_of;
 use serde_json::json;
@@ -153,6 +154,58 @@ fn a_large_text_is_read_in_parts() {
         .unwrap();
     assert_eq!(part["to"], 60_001);
     assert_eq!(part["text"].as_str().unwrap(), text);
+}
+
+#[test]
+fn a_first_line_over_a_part_is_cut_at_a_character_and_named() {
+    let mut ws = Ws::new("sent-long-line", &[]);
+    let fp = fingerprint(9);
+    // One line of 1.2 MB whose byte at 1 MiB is inside an `é`, then two short ones.
+    let long = format!("a{}", "é".repeat(600_000));
+    let text = format!("{long}\nsecond\nthird");
+    ws.handler("sent.keep", json!({ "fingerprint": fp, "text": text })).unwrap();
+    let opened = ws.handler("sent.open", json!({ "path": fp })).unwrap();
+    assert!(opened.get("text").is_none());
+    assert_eq!(opened["lines"], 3);
+    let read = |ws: &mut Ws, from: usize| {
+        ws.handler("sent.read", json!({ "path": fp, "version": opened["version"], "from": from, "to": 3 }))
+            .unwrap()
+    };
+
+    let first = read(&mut ws, 1);
+    let start = first["text"].as_str().unwrap();
+    assert_eq!(
+        (first["from"].as_u64(), first["to"].as_u64(), first["cut"].as_u64()),
+        (Some(1), Some(1), Some(1))
+    );
+    // The part's 1 MiB at most, back to a whole character, then the ellipsis of a cut line.
+    assert_eq!(start.len(), PART_BYTES - 1 + "…".len());
+    assert!(start.ends_with("é…") && long.starts_with(start.trim_end_matches('…')));
+
+    // The lines after it come whole, with no `cut`; a line that fits is never cut.
+    let rest = read(&mut ws, 2);
+    assert_eq!((rest["text"].as_str(), rest["to"].as_u64()), (Some("second\nthird"), Some(3)));
+    assert!(rest.get("cut").is_none());
+}
+
+#[test]
+fn a_later_line_over_a_part_waits_for_a_read_of_its_own() {
+    let mut ws = Ws::new("sent-later-line", &[]);
+    let fp = fingerprint(11);
+    let text = format!("first\n{}\nlast", "x".repeat(PART_BYTES + 10));
+    ws.handler("sent.keep", json!({ "fingerprint": fp, "text": text })).unwrap();
+    let opened = ws.handler("sent.open", json!({ "path": fp })).unwrap();
+    let mut read = |from: usize| {
+        ws.handler("sent.read", json!({ "path": fp, "version": opened["version"], "from": from, "to": 3 }))
+            .unwrap()
+    };
+    let first = read(1);
+    assert_eq!((first["text"].as_str(), first["to"].as_u64()), (Some("first"), Some(1)));
+    assert!(first.get("cut").is_none());
+    let second = read(2);
+    assert_eq!((second["to"].as_u64(), second["cut"].as_u64()), (Some(2), Some(2)));
+    assert_eq!(second["text"].as_str().unwrap().len(), PART_BYTES + "…".len());
+    assert_eq!(read(3)["text"], "last");
 }
 
 #[test]

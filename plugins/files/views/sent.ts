@@ -103,8 +103,12 @@ async function sentInfo(key: string): Promise<FileInfo | Absent> {
 /** What the pane asks before it opens `path`: `file.info` at the root shown, or the same of a text sent. */
 export const infoOf = (path: string): Promise<unknown> => (isSent(path) ? sentInfo(path) : call<unknown>("file.info", { path }));
 
-/** The props of the editor showing `key`: the backend's `sent.*` by fingerprint, read-only, none of a file's menus or extensions. */
+/**
+ * The props of the editor showing `key`: the backend's `sent.*` by fingerprint, read-only, none of a
+ * file's menus or extensions. Its document is named by the key itself, which no file's document can
+ * be (root.ts's `docId`: a path, or `wt:<slug>:<path>`, and neither starts with `/`): the shell keeps
+ * the documents of a view by that name, and a file's unsaved edits must never be taken for this text.
+ */
 export function sentEditorProps(key: string): { doc: string; path: string; source: string; language: string; readOnly: true } {
-  const fingerprint = fingerprintOf(key);
-  return { doc: `sent:${fingerprint}`, path: fingerprint, source: SENT_SOURCE, language: "markdown", readOnly: true };
+  return { doc: key, path: fingerprintOf(key), source: SENT_SOURCE, language: "markdown", readOnly: true };
 }

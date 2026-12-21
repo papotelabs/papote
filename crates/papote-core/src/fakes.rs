@@ -298,15 +298,24 @@ impl Store for MemoryStore {
             t.messages.remove(m.as_str());
             touched.push(conv);
         }
+        // A text may lose its last name with a message removed, or one saved again with another
+        // record.
+        let mut unnamed = !removed.is_empty();
         for m in changes.messages {
             touched.push(m.conversation_id.clone());
-            t.messages.insert(m.id.to_string(), m);
+            let id = m.id.to_string();
+            let saved = t
+                .messages
+                .get(&id)
+                .and_then(|old| old.prompt_sources.as_ref());
+            unnamed |= saved.is_some_and(|record| Some(record) != m.prompt_sources.as_ref());
+            t.messages.insert(id, m);
         }
         for id in touched {
             t.count_messages(&id);
         }
         t.keep_prompt_texts(changes.prompt_texts);
-        if !removed.is_empty() {
+        if unnamed {
             t.sweep_prompt_texts();
         }
         for r in changes.turns {

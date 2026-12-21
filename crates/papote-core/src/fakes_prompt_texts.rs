@@ -30,7 +30,8 @@ impl Tables {
         }
     }
 
-    /// Drops the texts no message names any more. Called once messages are removed.
+    /// Drops the texts no message names any more. Called once messages are removed, or saved
+    /// again with another record.
     pub(super) fn sweep_prompt_texts(&mut self) {
         let messages = &self.messages;
         self.prompt_texts

@@ -5,8 +5,9 @@
 //! Content-addressed: a text is kept once, however many calls were given it. A store writes the
 //! texts in the transaction of the message whose record names them
 //! ([`crate::store::ChangeSet::prompt_texts`]) and drops a text once no message names its
-//! fingerprint any more (its conversation purged, its message removed). A call recorded before
-//! texts were kept has a record and no text: [`PromptTextStore::prompt_text`] answers `None`.
+//! fingerprint any more (its conversation purged, its message removed or saved again with
+//! another record). A call recorded before texts were kept has a record and no text:
+//! [`PromptTextStore::prompt_text`] answers `None`.
 //!
 //! **Line ends:** a text is kept as sent or as read. [`fingerprint`] reads `\r\n` as `\n`, so
 //! two texts that differ only there share a fingerprint, and the first one kept stays.
