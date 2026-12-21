@@ -27,6 +27,10 @@ pub struct CompatConfig {
     /// with the call's token counts. On by default; turn it off for a service that refuses
     /// fields it does not know (the call then reports no usage).
     pub include_usage: bool,
+    /// Sends every tool-call id as nine ASCII letters and digits (Mistral refuses others),
+    /// mapping the ids other providers made to stable ones: the same id always becomes the same
+    /// nine characters, so a call and its result still match. Off by default.
+    pub short_tool_ids: bool,
     /// The body field carrying the output cap: `max_tokens` by default; some services want
     /// `max_completion_tokens` for some models.
     pub max_tokens_field: String,
@@ -53,6 +57,7 @@ impl CompatConfig {
             key_required: true,
             extra_headers: BTreeMap::new(),
             include_usage: true,
+            short_tool_ids: false,
             max_tokens_field: "max_tokens".to_owned(),
             reasoning_efforts: None,
             missing_key_message: "no API key is set for this provider".to_owned(),
@@ -84,6 +89,7 @@ impl std::fmt::Debug for CompatConfig {
             )
             .field("key_required", &self.key_required)
             .field("include_usage", &self.include_usage)
+            .field("short_tool_ids", &self.short_tool_ids)
             .field("max_tokens_field", &self.max_tokens_field)
             .field("reasoning_efforts", &self.reasoning_efforts)
             .field("max_retries", &self.max_retries)

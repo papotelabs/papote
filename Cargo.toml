@@ -13,6 +13,7 @@ publish = false
 papote-core = { path = "crates/papote-core" }
 papote-store-sqlite = { path = "crates/papote-store-sqlite" }
 papote-provider-anthropic = { path = "crates/papote-provider-anthropic" }
+papote-provider-http = { path = "crates/papote-provider-http" }
 papote-provider-openai-compat = { path = "crates/papote-provider-openai-compat" }
 papote-provider-openai = { path = "crates/papote-provider-openai" }
 papote-provider-mistral = { path = "crates/papote-provider-mistral" }

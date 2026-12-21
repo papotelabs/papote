@@ -17,8 +17,6 @@ mod parsing;
 mod presentation;
 pub mod prices;
 mod provider;
-mod retry;
-mod sse;
 
 pub use key::KeySource;
 pub use network::{ANTHROPIC_VERSION, AnthropicNetwork, NetworkConfig};
