@@ -289,7 +289,9 @@ async fn start(
         .env_clear()
         .stdin(Io::Piped)
         .stdout(Io::Piped)
-        .stderr(Io::Piped);
+        .stderr(Io::Piped)
+        // A granted `.cmd`/`.bat` (npm, pnpm) must not let an argument inject commands.
+        .require_plain_batch_args();
     for (key, value) in env {
         spec = spec.env(key, value);
     }

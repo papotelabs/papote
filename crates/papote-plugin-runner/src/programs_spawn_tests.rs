@@ -205,40 +205,42 @@ async fn stopping_the_runner_kills_its_programs_and_refuses_new_ones() {
     child.wait().await;
 }
 
-/// A granted program that is a batch file (npm's `.cmd` shims, `pnpm.cmd`) runs: a plugin's
-/// program asks for no extra pipe, so it goes through the standard library's spawn, not this
-/// workspace's own command line (`papote-process`'s `windows/block.rs`, which refuses batch
-/// files). The standard library runs it with `cmd.exe /c` and quotes each argument for it
-/// (CVE-2024-24576): what an argument holds after `&` stays text, and no second command runs.
+/// A granted program that is a batch file (npm's `.cmd` shims, `pnpm.cmd`) runs only with
+/// plain arguments (`Spec::require_plain_batch_args`): one holding a `cmd.exe` metacharacter
+/// (`"`, `&`, `%`, `^`, `|`, `<`, `>`, `!`, a newline) is refused and nothing starts
+/// (BatBadBut, CVE-2024-24576).
 #[cfg(windows)]
 #[tokio::test]
-async fn a_batch_file_program_gets_its_arguments_as_text() {
+async fn a_batch_file_program_refuses_arguments_that_are_not_plain() {
     let lab = lab();
     let shim = lab.data.join("x.cmd");
     std::fs::write(&shim, "@echo off\r\necho ARGS=%*\r\n").unwrap();
     lab.broker
         .set_programs(vec![shell().0, GrantedProgram::new("x", Some(shim))]);
-    let args = [
-        "a&whoami",
-        r#"say "quoted""#,
-        "b&type nul>injected.txt",
-        "%PATH%",
-    ];
-    let mut child = spawn(
-        &lab.broker,
-        request("x", args.iter().map(|a| (*a).to_owned()).collect()),
-    )
-    .await
-    .unwrap();
-    let out = String::from_utf8_lossy(&read_to_end(&mut child, Output::Stdout).await).into_owned();
-    let err = String::from_utf8_lossy(&read_to_end(&mut child, Output::Stderr).await).into_owned();
-    assert_eq!(child.wait().await.exit_code, Some(0), "{err}");
-    // Each argument one quoted word, `"` doubled as cmd.exe reads it, `%PATH%` not expanded.
-    assert_eq!(
-        out.trim_end(),
-        r#"ARGS="a&whoami" "say ""quoted""" "b&type nul>injected.txt" "%PATH%""#
-    );
-    assert_eq!(out.lines().count(), 1, "whoami wrote nothing: {out}");
     let cwd = lab._dir.path().join("ws");
-    assert!(!cwd.join("injected.txt").exists(), "type did not run");
+    for bad in [
+        r#"x" & type nul>injected.txt & ""#,
+        "a&whoami",
+        "b|c",
+        "d>injected.txt",
+        "%PATH%",
+        "e^f",
+        "g!h",
+        "i\nj",
+    ] {
+        let refused = spawn(&lab.broker, request("x", vec![bad.to_owned()])).await;
+        assert!(
+            matches!(&refused, Err(RunError::Failed(_))),
+            "{bad:?} was not refused"
+        );
+        assert!(!cwd.join("injected.txt").exists(), "nothing ran");
+    }
+    assert_eq!(runs_left(&lab), 0, "a refused start leaves no folder");
+
+    let mut child = spawn(&lab.broker, request("x", vec!["plain-arg_1.0".into()]))
+        .await
+        .unwrap();
+    let out = String::from_utf8_lossy(&read_to_end(&mut child, Output::Stdout).await).into_owned();
+    assert_eq!(child.wait().await.exit_code, Some(0));
+    assert!(out.contains("plain-arg_1.0"), "{out}");
 }
