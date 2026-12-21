@@ -167,13 +167,29 @@ fn check_argv(args: &Value) -> Result<Vec<String>, String> {
     Ok(argv)
 }
 
+/// Where a piece of `buf` that starts at `start` ends when it is cut near `end`: on a UTF-8
+/// character boundary, and past `start` whenever `start` is inside the buffer, so that a page
+/// always advances (binary output has runs of bytes that never form a character; the piece is
+/// then one byte, or one character when a whole one follows, at most 4 bytes).
 fn cut_end(buf: &[u8], start: usize, end: usize) -> usize {
     if end >= buf.len() {
         return buf.len();
     }
+    let is_tail = |b: u8| (0x80..=0xBF).contains(&b);
+    let wanted = end;
     let mut end = end;
-    while end > start && (0x80..=0xBF).contains(&buf[end]) {
+    // A character has at most 3 continuation bytes: a longer run is not text, cut as asked.
+    while end > start && wanted - end < 3 && is_tail(buf[end]) {
         end -= 1;
+    }
+    if is_tail(buf[end]) && end > start {
+        end = wanted;
+    }
+    if end <= start {
+        end = start + 1;
+        while end < buf.len() && end - start < 4 && is_tail(buf[end]) {
+            end += 1;
+        }
     }
     end
 }

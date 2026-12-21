@@ -66,7 +66,10 @@ fn protocol() {
     }
     // The manifest lists the same tools.
     let manifest: Value = serde_json::from_str(include_str!("../../../plugin.json")).unwrap();
-    let declared: Vec<&str> = manifest["tools"].as_object().unwrap().keys().map(String::as_str).collect();
+    // Sorted here: the object's own order follows serde_json's `preserve_order`, which another
+    // crate of the workspace may turn on.
+    let mut declared: Vec<&str> = manifest["tools"].as_object().unwrap().keys().map(String::as_str).collect();
+    declared.sort_unstable();
     let mut sorted = names.clone();
     sorted.sort_unstable();
     assert_eq!(declared, sorted);

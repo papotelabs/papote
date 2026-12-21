@@ -314,6 +314,37 @@ fn a_long_output_is_read_in_pieces_with_the_offset() {
     assert_eq!((out, err, offset), (stdout, stderr, 1_000_010));
 }
 
+/// Binary output (a run of continuation bytes, a cut in the middle of a character) must not stall
+/// the paging: each poll moves the offset forward and the whole output is read.
+#[test]
+fn binary_output_is_paged_with_progress_at_every_poll() {
+    let mut setup = Setup::new(&[]);
+    let mut stdout = vec![0x80u8; 1_500_000];
+    stdout.extend("é".as_bytes());
+    let stderr = vec![0xBFu8; 10];
+    *setup.ending.lock().unwrap() = Some(ended(&stdout, &stderr));
+    let handle = call(&mut setup, run_args(json!({}))).unwrap()["handle"].as_str().unwrap().to_owned();
+    let (mut offset, mut pieces, total) = (0u64, 0, (stdout.len() + stderr.len()) as u64);
+    loop {
+        let answer = call(&mut setup, json!({ "op": "poll", "handle": handle, "offset": offset })).unwrap();
+        let next = answer["offset"].as_u64().unwrap();
+        assert!(next > offset, "no progress at {offset}: {answer}");
+        offset = next;
+        pieces += 1;
+        assert!(pieces < 100, "stuck");
+        if !answer["more"].as_bool().unwrap() {
+            break;
+        }
+    }
+    assert_eq!(offset, total);
+    // An offset in the middle of a character still moves on.
+    let mut setup = Setup::new(&[]);
+    *setup.ending.lock().unwrap() = Some(ended("éé".as_bytes(), b""));
+    let handle = call(&mut setup, run_args(json!({}))).unwrap()["handle"].as_str().unwrap().to_owned();
+    let answer = call(&mut setup, json!({ "op": "poll", "handle": handle, "offset": 1 })).unwrap();
+    assert_eq!(answer["offset"], 4);
+}
+
 #[test]
 fn kill_stops_the_run_and_removes_its_container() {
     let mut setup = Setup::new(&[]);

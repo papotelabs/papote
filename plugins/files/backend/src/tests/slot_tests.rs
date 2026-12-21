@@ -72,6 +72,19 @@ fn copy_puts_a_copy_in_a_folder_under_a_free_name() {
 }
 
 #[test]
+fn copy_never_writes_over_a_taken_name_and_refuses_git_stream_names() {
+    let mut ws = Ws::new("copy-taken", &[("a.txt", b"a"), ("a copy.txt", b"keep"), ("d/x", b"x")]);
+    let c = ws.handler("file.copy", json!({ "from": "a.txt", "into": "" })).unwrap();
+    assert_eq!(c["path"], "a copy 2.txt");
+    assert_eq!(ws.file("a copy.txt"), "keep");
+    assert_eq!(ws.file("a copy 2.txt"), "a");
+    for into in [".git::$INDEX_ALLOCATION", ".git:stream", ".git. "] {
+        let err = ws.handler("file.copy", json!({ "from": "a.txt", "into": into })).unwrap_err();
+        assert!(err.contains(".git"), "{into}: {err}");
+    }
+}
+
+#[test]
 fn rename_moves_inside_the_workspace_and_never_over_an_entry() {
     let mut ws = Ws::new("rename", &[("a.txt", b"a"), ("b.txt", b"b"), ("src/m.rs", b"m")]);
     let moved = ws.handler("file.rename", json!({ "from": "a.txt", "to": "docs/a.md" })).unwrap();
