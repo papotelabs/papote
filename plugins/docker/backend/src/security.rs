@@ -68,6 +68,8 @@ pub struct Security {
     jobs: BTreeMap<String, Job>,
     /// The `rm -f` runs started and not yet ended, polled at each call until they end.
     removals: Vec<u64>,
+    /// The leftover labelled containers of an earlier run of the plugin were removed.
+    swept: bool,
 }
 
 /// Whether `tag` is `papote-security-scanners:` and 12 to 64 lowercase hex digits.
@@ -115,10 +117,21 @@ fn tag_of(args: &Value) -> Result<&str, String> {
 
 /// The program `run` starts: `argv` after the checks, the fixed flags around it.
 pub fn run_args(name: &str, tag: &str, network: bool, workdir: bool, cache: Option<(&str, &str)>, argv: &[String]) -> Vec<String> {
-    let mut args: Vec<String> =
-        ["run", "--rm", "--name", name, "--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=512", "-v", "${workspace}:/src:ro"]
-            .map(str::to_owned)
-            .to_vec();
+    let mut args: Vec<String> = [
+        "run",
+        "--rm",
+        "--name",
+        name,
+        "--label",
+        crate::security_sweep::LABEL,
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        "--pids-limit=512",
+        "-v",
+        "${workspace}:/src:ro",
+    ]
+    .map(str::to_owned)
+    .to_vec();
     if let Some((volume, target)) = cache {
         args.push("-v".to_owned());
         args.push(format!("{volume}:{target}"));
@@ -300,6 +313,10 @@ impl Security {
         let timeout =
             args.get("timeoutMs").and_then(Value::as_u64).filter(|ms| *ms > 0).ok_or("timeoutMs must be a positive whole number")?.min(MAX_TIMEOUT_MS);
         engine::check(program).map_err(|e| e.message().to_owned())?;
+        // Before the first container this plugin starts: nothing in memory owns an earlier one.
+        if !self.swept {
+            self.swept = crate::security_sweep::sweep(host, program);
+        }
         self.room()?;
         let name = format!("{NAME_PREFIX}{}", &random_hex()[..16]);
         let run = Run {
