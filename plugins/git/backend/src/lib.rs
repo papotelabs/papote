@@ -39,7 +39,8 @@ pub mod git;
 pub mod github;
 pub mod gutter;
 pub mod handlers;
-pub mod hardening;
+/// The hardening against a repository's own config, shared with the Security plugin.
+pub use papote_plugin_support::hardening;
 pub mod history;
 pub mod host;
 pub mod limits;

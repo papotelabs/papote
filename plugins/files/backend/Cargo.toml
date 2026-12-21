@@ -21,5 +21,8 @@ papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["v
 # Files' own search when `rg` is missing, and `regex: true`; the dialect rg uses too.
 regex = { version = "1.13.1", default-features = false, features = ["std", "unicode", "perf"] }
 
+# Host paths compared as the Git and Security plugins do (plugins/shared/plugin-support).
+papote-plugin-support = { path = "../../shared/plugin-support" }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wit-bindgen = { version = "0.46", default-features = false, features = ["macros", "realloc"] }

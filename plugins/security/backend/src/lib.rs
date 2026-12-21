@@ -18,7 +18,8 @@ pub mod allowlist;
 pub mod checks;
 pub mod container;
 pub mod git;
-pub mod hardening;
+/// The hardening against a repository's own config, shared with the Git plugin.
+pub use papote_plugin_support::hardening;
 pub mod history;
 pub mod host;
 pub mod jobs;

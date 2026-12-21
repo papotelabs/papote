@@ -17,11 +17,11 @@
 //!   connection. Other commands still run with such a key, which they never read.
 //!
 //! The environment is not the repository's: the runner starts git with a clean one, and the plugin
-//! adds only the variables of [`ENV_ALLOWED`] (`git.rs`), so `GIT_SSL_NO_VERIFY`, `GIT_SSH_COMMAND`,
+//! adds only the variables of [`ENV_ALLOWED`], so `GIT_SSL_NO_VERIFY`, `GIT_SSH_COMMAND`,
 //! `GIT_ASKPASS`, `GIT_CONFIG_*` and the like never reach it.
 //!
-//! The same file is in the Git and the Security plugins (`plugins/git`, `plugins/security`): change
-//! both.
+//! One file for the Git and the Security plugins (`plugins/git`, `plugins/security`), each of
+//! which re-exports it as its own `hardening` module.
 
 /// The folder hooks are read from, by its name in the component: the plugin's own, under `/data`,
 /// which no repository reaches. It stays empty.
@@ -168,3 +168,6 @@ pub fn refusal(plugin: &str, scope: &str, key: &str) -> String {
     };
     format!("{why}. If you did not put it there, remove it (git config --{scope} --unset-all {key}) and try again")
 }
+
+#[cfg(test)]
+mod tests;
