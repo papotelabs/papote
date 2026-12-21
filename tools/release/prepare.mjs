@@ -31,7 +31,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkout, fail, isBeta, isVersion, option, refuseUnknown, runMain, VERSION_FORMS, workspaceVersion } from "../release-common/common.mjs";
-import { findCargo, withFirstOnPath } from "../release-common/which.mjs";
+import { findCargo, programPath, withFirstOnPath } from "../release-common/which.mjs";
 import { loadList } from "../release-plugins/list.mjs";
 import { bumpPatch, pluginsBullet, rebuiltLine, releaseSection, setCargoVersion, setJsonVersion, setRebuiltNotes } from "./changelog.mjs";
 import { settings } from "./paths.mjs";
@@ -47,7 +47,7 @@ export const subjects = (v) => [`Release ${v}`, `Bump plugins for Papote ${v}`];
 
 /** Runs git in `root`; its stdout, or a refusal. @param {string} root @param {string[]} args */
 export function git(root, args) {
-  const r = spawnSync("git", ["-C", root, ...args], { encoding: "utf8" });
+  const r = spawnSync(programPath("git"), ["-C", root, ...args], { encoding: "utf8" });
   if (r.error || r.status !== 0) fail(`git ${args.join(" ")} failed: ${(r.stderr || String(r.error)).trim()}`);
   return r.stdout;
 }

@@ -19,6 +19,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { channelFor, checkout, fail, installerName, isBeta, isVersion, option, VERSION_FORMS } from "../release-common/common.mjs";
+import { programPath } from "../release-common/which.mjs";
 import { checkAgainstTargets } from "./integrity.mjs";
 import { readSigned, sha256 } from "./metadata.mjs";
 import { requireRepository } from "./paths.mjs";
@@ -58,7 +59,7 @@ function checkRepo(repo) {
 export function repository(args) {
   const given = option(args, "repo");
   if (given) return checkRepo(given);
-  const r = spawnSync("git", ["remote", "get-url", "origin"], { cwd: checkout, encoding: "utf8" });
+  const r = spawnSync(programPath("git"), ["remote", "get-url", "origin"], { cwd: checkout, encoding: "utf8" });
   if (r.error || r.status !== 0) fail("could not read `git remote get-url origin`: pass --repo owner/name");
   return repoFromRemote(r.stdout) ?? fail(`origin (${r.stdout.trim()}) is not on github.com: pass --repo owner/name`);
 }

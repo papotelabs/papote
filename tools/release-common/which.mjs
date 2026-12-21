@@ -101,6 +101,34 @@ export function tool(name, env = process.env) {
 }
 
 /**
+ * The absolute path of the executable `name` (cargo also in rustup's folder), found in PATH's
+ * absolute folders, never in the working folder, for a `spawnSync` with no shell. Fails when none.
+ * @param {string} name @param {NodeJS.ProcessEnv} [env]
+ * @returns {string}
+ */
+export function programPath(name, env = process.env) {
+  const found = name === "cargo" ? findCargo(env) : which(name, env);
+  if (!found) fail(`${name} is not on PATH`);
+  return found;
+}
+
+/** Variables that hold a credential: `*_TOKEN`, `*_PASSWORD`, `*_PASSWD`, `*_SECRET` (GITHUB_TOKEN, GH_TOKEN, NPM_TOKEN…). */
+export const SECRET_VARIABLE = /(^|_)(TOKEN|PASSWORD|PASSWD|SECRET)$/;
+
+/**
+ * `env` without any credential variable, for a step that compiles or runs code it did not write
+ * (cargo build scripts, pnpm lifecycle scripts): only the step that needs a secret gets it.
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {NodeJS.ProcessEnv}
+ */
+export function withoutSecrets(env) {
+  /** @type {NodeJS.ProcessEnv} */
+  const out = {};
+  for (const [k, v] of Object.entries(env)) if (!SECRET_VARIABLE.test(k.toUpperCase())) out[k] = v;
+  return out;
+}
+
+/**
  * `env` for a child the release starts: on Windows, NoDefaultCurrentDirectoryInExePath makes
  * cmd.exe (a `.cmd` shim, pnpm's scripts) look for programs on PATH only, not in its working folder.
  * @param {NodeJS.ProcessEnv} env

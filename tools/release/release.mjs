@@ -63,6 +63,18 @@ export function publishState(repoDir, target, file) {
   return sha256(fs.readFileSync(published)) === sha256(fs.readFileSync(file)) ? "same" : "differs";
 }
 
+/**
+ * What publish does with a plugin package in `state` (publishState): add it, or skip what is
+ * published with the same bytes. Throws when the version is published with other bytes: the
+ * installer would carry a changed plugin under the same version.
+ * @param {"add" | "same" | "differs"} state @param {string} id @param {string} version
+ * @returns {"add" | "skip"}
+ */
+export function pluginAction(state, id, version) {
+  if (state === "differs") fail(`${id} ${version} is already published with other bytes: the installer carries a changed plugin under the same version. Raise its version to publish it.`);
+  return state === "add" ? "add" : "skip";
+}
+
 /** The plugin id and version of a package `<id>-<version>.zip` of a listed id. @param {string} zip @param {string[]} ids */
 export function packageOf(zip, ids) {
   const id = ids.filter((i) => zip.startsWith(`${i}-`)).sort((a, b) => b.length - a.length)[0];
@@ -90,19 +102,22 @@ async function publish(s, args, env) {
   if (!releaseRepositories().includes(PAGES_URL)) console.warn(`warning: crates/release-repositories.json does not list ${PAGES_URL}: an app built from it never reads what this release publishes`);
   syncPages(s, { offline: args.includes("--offline") });
 
+  // Every plugin package is checked before anything is added, so a refusal leaves nothing half published.
+  const plugins = zips.map((zip) => {
+    const { id, version: v } = packageOf(zip, ids);
+    const file = path.join(pluginsDir, zip);
+    return { id, v, file, action: pluginAction(publishState(s.repoDir, `plugins/${id}/${v}/${zip}`, file), id, v) };
+  });
+
   const release = `papote/${version}/${installerName(version)}`;
   const state = publishState(s.repoDir, release, installer);
   if (state === "differs") fail(`another installer of ${version} is already published: packages are immutable (yank it and publish a new version)`);
   if (state === "same") console.log(`Papote ${version} is already published: skipped.`);
   else run(s, ["add-release", installer, "--channel", channel, ...(notesFile ? ["--notes-file", path.resolve(notesFile)] : ["--notes", `Papote ${version}.`]), ...keys]);
 
-  for (const zip of zips) {
-    const { id, version: v } = packageOf(zip, ids);
-    const file = path.join(pluginsDir, zip);
-    const st = publishState(s.repoDir, `plugins/${id}/${v}/${zip}`, file);
-    if (st === "add") run(s, ["add-plugin", file, "--channel", channel, "--id", id, "--version", v, ...keys]);
-    else if (st === "same") console.log(`${id} ${v} is already published: skipped.`);
-    else console.warn(`warning: ${id} ${v} is already published with other bytes: the installer carries a changed plugin under the same version. Raise its version to publish it.`);
+  for (const { id, v, file, action } of plugins) {
+    if (action === "add") run(s, ["add-plugin", file, "--channel", channel, "--id", id, "--version", v, ...keys]);
+    else console.log(`${id} ${v} is already published: skipped.`);
   }
   run(s, ["feed", "--base-url", PAGES_URL, "--installer-base", INSTALLER_BASE]);
   console.log("Published locally. Next: node tools/release/release.mjs github, then pages");

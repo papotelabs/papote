@@ -24,7 +24,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { checkout, fail } from "../release-common/common.mjs";
-import { tool } from "../release-common/which.mjs";
 import { cargoNotices, mergeNotices, pnpmNotices, renderNotices, runProgram } from "./notices.mjs";
 
 /**
@@ -70,14 +69,15 @@ export function readPlugin(dir) {
  * The Notices of the plugin in `dir` (see the file's header).
  * @param {string} dir @param {{ env?: NodeJS.ProcessEnv, run?: import("./notices.mjs").Run }} [o]
  */
-export function pluginNotices(dir, { env = process.env, run = runProgram } = {}) {
+export function pluginNotices(dir, { env = process.env, run = (c, a, cwd) => runProgram(c, a, cwd, env) } = {}) {
   const { manifest, packageName } = readPlugin(dir);
-  const pnpm = tool("pnpm", env).command;
+  // Bare names: the default run finds them on PATH when it starts them; a fake run looks nothing up.
+  const pnpm = "pnpm";
   const parts = [];
   const cargoManifest = path.join(dir, "backend", "Cargo.toml");
   if (fs.existsSync(cargoManifest)) {
     parts.push(cargoNotices({
-      cargo: tool("cargo", env).command, cwd: checkout, run,
+      cargo: "cargo", cwd: checkout, run,
       config: path.join(checkout, "about.toml"), manifests: [cargoManifest], target: backendTarget(manifest),
     }));
   }
