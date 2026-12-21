@@ -37,6 +37,7 @@ const COMMANDS: &[&str] = &[
     "app_flavour",
     "notify_clickable",
     "notification_click_ack",
+    "notification_remove",
 ];
 
 /// The Tauri resource (`bundle.resources` of tauri.conf.json): the offline export of the plugins

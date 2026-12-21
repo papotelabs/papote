@@ -189,6 +189,28 @@ describe("desktop notifications in the app", () => {
   });
 });
 
+describe("withdrawing in the app", () => {
+  const REMOVE = "notification_remove";
+
+  it("invokes notification_remove with the tags, nothing for an empty list", async () => {
+    const { deps, sent } = appDeps(GRANTED);
+    const d = createDesktopNotify(deps);
+    d.withdraw([]);
+    d.withdraw(["n_1", "n_2"]);
+    await vi.waitFor(() => { expect(sent(REMOVE)).toHaveLength(1); });
+    expect(sent(REMOVE)[0]?.args).toEqual({ tags: ["n_1", "n_2"] });
+  });
+
+  it("ignores an app that refuses the command, or a bridge that is not there", async () => {
+    const refused = appDeps(GRANTED, [REMOVE]);
+    createDesktopNotify(refused.deps).withdraw(["n_1"]);
+    await vi.waitFor(() => { expect(refused.sent(REMOVE)).toHaveLength(1); });
+    const none = createDesktopNotify({ ...appDeps(GRANTED).deps, bridge: () => Promise.reject(new Error("no bridge")) });
+    expect(() => { none.withdraw(["n_1"]); }).not.toThrow();
+    await Promise.resolve();
+  });
+});
+
 describe("desktop notifications in a browser", () => {
   function browserDeps(permission: NotificationPermission, answer: NotificationPermission = permission) {
     const made: { title: string; options: NotificationOptions | undefined }[] = [];
@@ -245,6 +267,60 @@ describe("desktop notifications in a browser", () => {
     d.show({ ...note, onClick: () => { order.push("open"); } });
     shown[0]?.onclick?.();
     expect(order).toEqual(["clicked", "focus", "open", "close"]);
+  });
+
+  it("withdraw closes the notifications of those tags once, and the ones that were clicked or closed are not kept", async () => {
+    const shown: { tag: string; closed: number; onclick: (() => void) | null; onclose: (() => void) | null }[] = [];
+    class FakeNotification {
+      static permission: NotificationPermission = "granted";
+      static requestPermission = () => Promise.resolve(FakeNotification.permission);
+      onclick: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      closed = 0;
+      tag: string;
+      constructor(_title: string, options?: NotificationOptions) { this.tag = options?.tag ?? ""; shown.push(this); }
+      close() { this.closed += 1; }
+    }
+    const d = createDesktopNotify({
+      inApp: () => false,
+      bridge: () => Promise.reject(new Error("no Tauri in a browser")),
+      web: () => FakeNotification as unknown as NotificationCtor,
+      focus: () => undefined,
+      clicked: () => undefined,
+    });
+    await d.check();
+    for (const tag of ["n_1", "n_2", "n_3"]) d.show({ ...note, tag });
+    shown[1]?.onclose?.();
+    shown[2]?.onclick?.();
+    d.withdraw([]);
+    d.withdraw(["n_1", "n_2", "n_3", "n_unknown"]);
+    d.withdraw(["n_1"]);
+    expect(shown.map((s) => s.closed)).toEqual([1, 0, 1]);
+  });
+
+  it("withdraw keeps only the newest notifications", async () => {
+    const shown: { closed: number }[] = [];
+    class FakeNotification {
+      static permission: NotificationPermission = "granted";
+      static requestPermission = () => Promise.resolve(FakeNotification.permission);
+      onclick: (() => void) | null = null;
+      closed = 0;
+      constructor() { shown.push(this); }
+      close() { this.closed += 1; }
+    }
+    const d = createDesktopNotify({
+      inApp: () => false,
+      bridge: () => Promise.reject(new Error("none")),
+      web: () => FakeNotification as unknown as NotificationCtor,
+      focus: () => undefined,
+      clicked: () => undefined,
+    });
+    await d.check();
+    const tags = Array.from({ length: CLICKS_KEPT + 1 }, (_, i) => `n_${i}`);
+    for (const tag of tags) d.show({ ...note, tag });
+    d.withdraw(tags);
+    expect(shown.filter((s) => s.closed === 0)).toHaveLength(1);
+    expect(shown[0]?.closed).toBe(0);
   });
 
   it("is unsupported without the API", async () => {

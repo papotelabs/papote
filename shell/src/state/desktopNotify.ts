@@ -22,6 +22,10 @@
 // built before `notify_clickable` refuses that too, and a page that could not hear the clicks does
 // not ask for it: the notification is then the plugin's, and its click does nothing (the entry is
 // in the bell).
+//
+// An entry read leaves the system's notification centre: `withdraw(tags)` asks the app's
+// `notification_remove` (an app built before it refuses: ignored) or, in a browser, closes the
+// `Notification`s kept by tag (the last `CLICKS_KEPT`, dropped on close or click).
 
 import type { NotificationClick } from "@bindings/NotificationClick";
 import { createSignal } from "solid-js";
@@ -79,6 +83,8 @@ const NOTIFY_CLICKABLE = "notify_clickable";
 export const NOTIFICATION_CLICK_EVENT = "papote://notification-click";
 /** The page's answer to such a click, once it is told: the app brings the window to the front then. */
 export const NOTIFICATION_CLICK_ACK = "notification_click_ack";
+/** The app's own command: `{ tags }`; removes the Windows toasts shown with those tags. */
+const NOTIFICATION_REMOVE = "notification_remove";
 /** How many of the app's notifications keep what their click does: the newest ones. */
 export const CLICKS_KEPT = 50;
 
@@ -107,6 +113,21 @@ export function createDesktopNotify(deps: DesktopDeps) {
   const clicks = new Map<string, () => void>();
   /** Hearing the app's clicks: whether the listen took; null before it, or after one that failed. */
   let listening: Promise<boolean> | null = null;
+
+  /** The browser notifications shown, by tag, oldest first: the last `CLICKS_KEPT`. */
+  const webShown = new Map<string, Notification>();
+
+  const keepShown = (tag: string, shown: Notification): void => {
+    webShown.delete(tag);
+    webShown.set(tag, shown);
+    shown.onclose = () => {
+      if (webShown.get(tag) === shown) webShown.delete(tag);
+    };
+    for (const oldest of webShown.keys()) {
+      if (webShown.size <= CLICKS_KEPT) break;
+      webShown.delete(oldest);
+    }
+  };
 
   const keepClick = (tag: string, onClick: () => void): void => {
     clicks.delete(tag);
@@ -222,8 +243,10 @@ export function createDesktopNotify(deps: DesktopDeps) {
         deps.clicked();
         deps.focus();
         note.onClick();
+        if (webShown.get(note.tag) === shown) webShown.delete(note.tag);
         shown.close();
       };
+      keepShown(note.tag, shown);
       return true;
     } catch {
       // A browser that allows notifications only from a service worker (Chrome on Android) throws.
@@ -231,7 +254,33 @@ export function createDesktopNotify(deps: DesktopDeps) {
     }
   };
 
-  return { permission, check, request, show };
+  /**
+   * Takes back the notifications of these tags from the system's notification centre (their entries
+   * were read). In the app: the `notification_remove` command, an app built before it refusing it
+   * unheard; in a browser: closes the ones kept. Unknown tags and an empty list do nothing.
+   */
+  const withdraw = (tags: string[]): void => {
+    if (tags.length === 0) return;
+    if (deps.inApp()) {
+      void deps
+        .bridge()
+        .then((bridge) => bridge.invoke(NOTIFICATION_REMOVE, { tags }))
+        .catch(() => undefined);
+      return;
+    }
+    for (const tag of tags) {
+      const shown = webShown.get(tag);
+      if (shown === undefined) continue;
+      webShown.delete(tag);
+      try {
+        shown.close();
+      } catch {
+        // Already gone.
+      }
+    }
+  };
+
+  return { permission, check, request, show, withdraw };
 }
 
 function webNotification(): NotificationCtor | null {
@@ -255,6 +304,7 @@ export const desktopPermission = desktop.permission;
 export const checkDesktopPermission = desktop.check;
 export const requestDesktopPermission = desktop.request;
 export const showDesktop = desktop.show;
+export const withdrawDesktop = desktop.withdraw;
 
 /** Tells `fn` of every click on a desktop notification, before the window comes to the front. */
 export function onDesktopClick(fn: () => void): void {

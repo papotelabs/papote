@@ -48,6 +48,7 @@ mod main_window;
 #[cfg(test)]
 mod mock_ipc;
 mod notify_click;
+mod notify_remove;
 mod options;
 mod policy;
 #[cfg(windows)]
@@ -188,6 +189,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             flavour::app_flavour,
             notify_click::notify_clickable,
             notify_click::notification_click_ack,
+            notify_remove::notification_remove,
         ]))
         .setup(|app| {
             // The log first, so that a failed setup is in it.

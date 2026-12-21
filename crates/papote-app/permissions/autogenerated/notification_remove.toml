@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-notification-remove"
+description = "Enables the notification_remove command without any pre-configured scope."
+commands.allow = ["notification_remove"]
+
+[[permission]]
+identifier = "deny-notification-remove"
+description = "Denies the notification_remove command without any pre-configured scope."
+commands.deny = ["notification_remove"]
