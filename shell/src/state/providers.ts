@@ -108,7 +108,7 @@ export function kindLabel(kind: ProviderKind): string {
   return pt(`kind.${kind}` satisfies ProviderStringKey);
 }
 
-/** The models a row names: the chip's, or for an unsupported provider the names it reported. */
+/** The models a row names: the chip's, or for a found but not supported provider the names it reported. */
 export function modelNames(row: ProviderStatus): string[] {
   return row.models.length > 0 ? row.models.map((m) => m.label) : row.detectedModels;
 }
@@ -146,6 +146,7 @@ export function adviceLine(row: ProviderStatus): string | null {
         : pt("advice.bad-key", { variable, provider: row.label });
     }
     case "not-found":
+      return row.id === "ollama" ? pt("advice.ollama.notFound") : null;
     case "too-old":
     case "not-signed-in":
     case "check-failed":

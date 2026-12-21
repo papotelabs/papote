@@ -1,7 +1,7 @@
 //! The real providers for a decision: Anthropic with the key saved in Papote or the
 //! environment's, Claude Code on the `claude` Detect found, Codex CLI on the `codex` it found,
 //! Gemini CLI on the `gemini` it found, OpenAI, Mistral and Mammouth with the models Detect
-//! listed (their key read at each turn), the demo. A provider made before is reused while it would be
+//! listed (their key read at each turn), Ollama with the models it listed (no key), the demo. A provider made before is reused while it would be
 //! made the same: Claude Code, Codex CLI and Gemini CLI keep their tool endpoints across
 //! Detects.
 
@@ -37,6 +37,8 @@ pub struct RealFactory {
     pub mistral: KeyedApi,
     /// Mammouth, at its address.
     pub mammouth: KeyedApi,
+    /// Ollama's OpenAI-compatible API root (`http://127.0.0.1:11434/v1`).
+    pub ollama_base_url: String,
     /// Where Claude Code's processes are registered as their conversations'.
     owners: Arc<ProcessOwners>,
     /// Where the Anthropic key, and OpenAI's, Mistral's and Mammouth's, may be saved; `None`:
@@ -53,6 +55,8 @@ struct Made {
     keyed: BTreeMap<&'static str, (Vec<ModelOption>, Arc<dyn Provider>)>,
     codex: Option<(Option<PathBuf>, Arc<dyn Provider>)>,
     gemini: Option<(Option<PathBuf>, Arc<dyn Provider>)>,
+    /// Ollama, with the models it was made with.
+    ollama: Option<(Vec<ModelOption>, Arc<dyn Provider>)>,
 }
 
 impl RealFactory {
@@ -66,6 +70,7 @@ impl RealFactory {
             openai: KeyedApi::openai(papote_provider_openai::DEFAULT_BASE_URL),
             mistral: KeyedApi::mistral(papote_provider_mistral::DEFAULT_BASE_URL),
             mammouth: KeyedApi::mammouth(papote_provider_mammouth::DEFAULT_BASE_URL),
+            ollama_base_url: papote_provider_ollama::DEFAULT_BASE_URL.to_owned(),
             owners: ProcessOwners::detached(),
             secrets: None,
             made: Mutex::default(),
@@ -161,6 +166,30 @@ impl RealFactory {
         Ok((provider, model))
     }
 
+    /// Ollama offering the models it listed at Detect, and the first of them as the model of new
+    /// conversations (none is the default: the person picks). No model listed (a forced
+    /// `--provider ollama` while it is down): none offered, and the model is blank.
+    fn ollama(
+        &self,
+        made: &mut Made,
+        detection: &Detection,
+    ) -> Result<(Arc<dyn Provider>, String), BuildError> {
+        let names = detection.ollama.as_deref().unwrap_or_default();
+        let models = papote_provider_ollama::models_from_names(names);
+        let model = models.first().map(|m| m.id.clone()).unwrap_or_default();
+        if let Some((held, provider)) = &made.ollama
+            && *held == models
+        {
+            return Ok((provider.clone(), model));
+        }
+        let provider: Arc<dyn Provider> = Arc::new(
+            papote_provider_ollama::provider(&self.ollama_base_url, models.clone())
+                .map_err(|e| BuildError(e.to_string()))?,
+        );
+        made.ollama = Some((models, provider.clone()));
+        Ok((provider, model))
+    }
+
     fn codex(&self, made: &mut Made, program: Option<PathBuf>) -> Arc<dyn Provider> {
         if let Some((path, provider)) = &made.codex
             && *path == program
@@ -205,6 +234,7 @@ impl ProviderFactory for RealFactory {
                 Picked::OpenAi => return self.keyed(&mut made, &self.openai, detection),
                 Picked::Mistral => return self.keyed(&mut made, &self.mistral, detection),
                 Picked::Mammouth => return self.keyed(&mut made, &self.mammouth, detection),
+                Picked::Ollama => return self.ollama(&mut made, detection),
                 Picked::Anthropic => self.anthropic(&mut made)?,
                 Picked::ClaudeCode => self.claude(&mut made, detection.claude.path.clone()),
                 Picked::Codex => self.codex(&mut made, detection.codex.path.clone()),

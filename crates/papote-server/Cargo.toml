@@ -47,6 +47,7 @@ papote-provider-openai-compat.workspace = true
 papote-provider-openai.workspace = true
 papote-provider-mistral.workspace = true
 papote-provider-mammouth.workspace = true
+papote-provider-ollama.workspace = true
 papote-provider-codex.workspace = true
 papote-provider-gemini-cli.workspace = true
 papote-plugin-host.workspace = true

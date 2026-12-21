@@ -21,13 +21,16 @@ pub enum Picked {
     /// Mammouth's API (mammouth.ai); the key comes from `MAMMOUTH_API_KEY`, else the Mammouth
     /// plugin's secret.
     Mammouth,
+    /// Ollama on this computer (`127.0.0.1:11434`): no key; its models are the ones it has
+    /// pulled, and the person picks one.
+    Ollama,
     /// The local stand-in: echoes, no key, no cost.
     Demo,
 }
 
 impl Picked {
     /// Every provider, in the order of the page and of the providers offered.
-    pub const ALL: [Picked; 8] = [
+    pub const ALL: [Picked; 9] = [
         Picked::Anthropic,
         Picked::ClaudeCode,
         Picked::Codex,
@@ -35,6 +38,7 @@ impl Picked {
         Picked::OpenAi,
         Picked::Mistral,
         Picked::Mammouth,
+        Picked::Ollama,
         Picked::Demo,
     ];
 
@@ -48,6 +52,7 @@ impl Picked {
             Picked::OpenAi => "openai",
             Picked::Mistral => "mistral",
             Picked::Mammouth => "mammouth",
+            Picked::Ollama => "ollama",
             Picked::Demo => "demo",
         }
     }
@@ -67,7 +72,7 @@ impl fmt::Display for Picked {
 /// `PAPOTE_PROVIDER` holds something other than a provider Papote runs.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "PAPOTE_PROVIDER must be `anthropic`, `claude-code`, `codex`, `gemini-cli`, `openai`, `mistral`, `mammouth` or `demo`, not {0:?}"
+    "PAPOTE_PROVIDER must be `anthropic`, `claude-code`, `codex`, `gemini-cli`, `openai`, `mistral`, `mammouth`, `ollama` or `demo`, not {0:?}"
 )]
 pub struct BadProvider(pub String);
 
@@ -95,9 +100,11 @@ mod tests {
         assert_eq!(forced(Some("mammouth")), Ok(Some(Picked::Mammouth)));
         assert_eq!(forced(Some(" ")), Ok(None));
         assert_eq!(forced(None), Ok(None));
-        let err = forced(Some("ollama")).unwrap_err();
-        assert_eq!(err, BadProvider("ollama".into()));
+        assert_eq!(forced(Some("ollama")), Ok(Some(Picked::Ollama)));
+        let err = forced(Some("llama")).unwrap_err();
+        assert_eq!(err, BadProvider("llama".into()));
         assert!(err.to_string().contains("`mammouth`"));
+        assert!(err.to_string().contains("`ollama`"));
         assert!(err.to_string().contains("`openai`"));
         assert!(err.to_string().contains("`claude-code`"));
         assert!(err.to_string().contains("`codex`"));

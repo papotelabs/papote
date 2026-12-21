@@ -206,7 +206,7 @@ async fn set_default_refuses_unknown_unavailable_and_forced() {
     detector.finds(claude());
     let store = Arc::new(SqliteStore::open_in_memory().unwrap());
     let admin = admin(detector.clone(), None, store.clone()).await;
-    for bad in ["ollama", "openai", "anthropic", "demo"] {
+    for bad in ["llama", "ollama", "openai", "anthropic", "demo"] {
         let err = admin.set_default(Some(bad)).await.unwrap_err();
         assert!(matches!(err, AdminError::Refused(_)), "{bad}: {err}");
     }
@@ -278,7 +278,12 @@ fn the_force_names_the_variable_when_the_app_passed_it_on() {
     );
     assert_eq!(by(None, Some(" ")), None);
     assert_eq!(by(None, Some("openai")), Some(ForcedBy::PapoteProvider));
-    assert!(force_of(None, None, Some("ollama")).is_err());
+    assert_eq!(
+        by(None, Some("ollama")),
+        Some(ForcedBy::PapoteProvider),
+        "Ollama can be forced"
+    );
+    assert!(force_of(None, None, Some("llama")).is_err());
 }
 
 /// [`FakeFactory`], except that it cannot make `refused` as the default.

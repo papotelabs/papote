@@ -59,8 +59,8 @@ fn the_default_provider_must_be_one_that_can_run_now() {
          (Claude), other (Other)"
     );
     assert_eq!(
-        set("ollama").unwrap_err(),
-        "provider \"ollama\" cannot be the default now (ollama was looked for); those that \
+        set("llamafile").unwrap_err(),
+        "provider \"llamafile\" cannot be the default now (llamafile was looked for); those that \
          can: claude (Claude), other (Other)"
     );
 

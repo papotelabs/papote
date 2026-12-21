@@ -1,8 +1,8 @@
 //! The page's rows: the default first, then Anthropic, Claude Code, Codex, Gemini CLI, OpenAI,
-//! Mistral, Mammouth, the unsupported one Detect found (Ollama), the demo last, and only when it
-//! is offered.
+//! Mistral, Mammouth, Ollama (always listed; not configured when nothing answered), the demo
+//! last, and only when it is offered.
 
-use super::decide::key_names;
+use super::decide::{key_names, ollama_line};
 use super::{
     ApiKeyFound, Decision, Detection, Force, KeyFound, ProviderProblem, ProviderState,
     ProviderStatus, ProvidersView, can_be_default,
@@ -69,16 +69,12 @@ pub fn view(listing: &Listing<'_>) -> ProvidersView {
     for keyed in [Picked::OpenAi, Picked::Mistral, Picked::Mammouth] {
         rows.push(row(listing, keyed, state_of(keyed), keyed_detail(keyed, d)));
     }
-    if let Some(models) = &d.ollama {
-        let mut ollama = unsupported(
-            "ollama",
-            "Ollama",
-            ProviderKind::Api,
-            "127.0.0.1:11434 answered".to_owned(),
-        );
-        ollama.detected_models = models.clone();
-        rows.push(ollama);
-    }
+    rows.push(row(
+        listing,
+        Picked::Ollama,
+        state_of(Picked::Ollama),
+        ollama_line(d),
+    ));
     if offered(Picked::Demo) {
         let detail = "the local stand-in: it echoes, with no key and no cost".to_owned();
         rows.push(row(listing, Picked::Demo, ProviderState::Available, detail));
@@ -150,6 +146,8 @@ fn problem(p: Picked, state: ProviderState, d: &Detection) -> Option<ProviderPro
                 None
             }
         }),
+        // Nothing answered at 127.0.0.1:11434, or it holds no model: not found, not an error.
+        Picked::Ollama => Some(ProviderProblem::NotFound),
         Picked::Demo => None,
     }
 }
@@ -163,6 +161,7 @@ fn row(listing: &Listing<'_>, p: Picked, state: ProviderState, detail: String) -
         Picked::OpenAi => ("OpenAI", ProviderKind::Api),
         Picked::Mistral => ("Mistral", ProviderKind::Api),
         Picked::Mammouth => ("Mammouth", ProviderKind::Api),
+        Picked::Ollama => ("Ollama", ProviderKind::Api),
         Picked::Demo => ("Demo", ProviderKind::Demo),
     };
     let is_default = listing.decision.default == p;
@@ -182,20 +181,5 @@ fn row(listing: &Listing<'_>, p: Picked, state: ProviderState, detail: String) -
         is_default,
         default_reason: is_default.then(|| listing.decision.reason.clone()),
         problem: problem(p, state, listing.detection),
-    }
-}
-
-fn unsupported(id: &str, label: &str, kind: ProviderKind, detail: String) -> ProviderStatus {
-    ProviderStatus {
-        id: id.to_owned(),
-        label: label.to_owned(),
-        kind,
-        state: ProviderState::NotSupportedYet,
-        detail,
-        models: Vec::new(),
-        detected_models: Vec::new(),
-        is_default: false,
-        default_reason: None,
-        problem: None,
     }
 }
