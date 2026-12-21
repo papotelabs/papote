@@ -106,10 +106,10 @@ test("git output: names with spaces, renames as delete and add, untracked, empty
 });
 
 test("resolveCommand: cmd.exe for Windows shims, arguments checked", () => {
-  assert.deepEqual(resolveCommand("pnpm", ["run", "lint"], "win32"), { file: "cmd.exe", args: ["/d", "/s", "/c", "pnpm", "run", "lint"] });
+  assert.deepEqual(resolveCommand("pnpm", ["run", "lint"], "win32", {}), { file: "cmd.exe", args: ["/d", "/s", "/c", "pnpm", "run", "lint"] });
   assert.deepEqual(resolveCommand("pnpm", ["run", "lint"], "linux"), { file: "pnpm", args: ["run", "lint"] });
   assert.deepEqual(resolveCommand("cargo", ["a b & c"], "win32"), { file: "cargo", args: ["a b & c"] });
   for (const bad of ["a b", "x&calc", "a|b", '"q"', "%PATH%", "a^b", "!x", ""]) {
-    assert.throws(() => resolveCommand("pnpm", [bad], "win32"), /refusing/);
+    assert.throws(() => resolveCommand("pnpm", [bad], "win32", {}), /refusing/);
   }
 });

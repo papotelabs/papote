@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { changedLineCoverage, newScriptsCounted, parseLcov, sourcesWithoutTests } from "./coverage.mjs";
 import { cpdExclusions, isDuplicationSource, measureDuplication } from "./duplication.mjs";
-import { run } from "./exec.mjs";
+import { missingNotes, run } from "./exec.mjs";
 import { git, mainStatus } from "./git.mjs";
 import { checkLineLimits, knownLong } from "./guard.mjs";
 import { addedLines, cfgLines, scanAdded, wholeFileAsAdded } from "./scan.mjs";
@@ -54,7 +54,8 @@ function runCommand(step, ctx) {
   if (step.cmd === undefined) return { status: "fail", notes: ["no command"] };
   try {
     const r = run(step.cmd, step.args ?? [], { cwd: join(ctx.root, step.cwd ?? "") });
-    if (r.missing) return { status: "fail", notes: [`${step.cmd} was not found on PATH`] };
+    // A step that could not run is a fail, never a pass: the notes name the folders searched.
+    if (r.missing) return { status: "fail", notes: missingNotes(r) };
     return { status: r.code === 0 ? "pass" : "fail", notes: r.code === 0 ? [] : [`exit code ${r.code}`] };
   } catch (e) {
     return { status: "fail", notes: [e instanceof Error ? e.message : String(e)] };

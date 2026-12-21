@@ -116,6 +116,45 @@ async fn a_program_runs_with_a_clean_environment_and_the_proxy() {
     assert!(left.is_empty(), "{left:?}");
 }
 
+/// A command can start `.cmd` shims and `cmd.exe`: it has the server's `PATHEXT` and `ComSpec`
+/// (or Windows' defaults). Read through PowerShell, which invents neither (it only appends
+/// `.CPL` to `PATHEXT`), where `cmd.exe`'s own `set` would show its defaults for both.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_windows_program_gets_pathext_and_comspec() {
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let powershell = Path::new(&root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    if !powershell.is_file() {
+        eprintln!("no Windows PowerShell on this machine: skipped");
+        return;
+    }
+    let app_data = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let ports = commands(app_data.path(), None);
+    let args = ["-NoProfile", "-NonInteractive", "-Command"]
+        .into_iter()
+        .map(String::from)
+        .chain(["'['+$env:PATHEXT+']'; '['+$env:ComSpec+']'; '['+$env:PATH+']'".to_owned()])
+        .collect();
+    let program_dir = powershell.parent().unwrap().to_owned();
+    let done = ports
+        .run(request(powershell, args, cwd.path()))
+        .await
+        .unwrap();
+    assert_eq!(done.exit_code, Some(0), "{done:?}");
+    let lines: Vec<&str> = done.stdout.lines().map(str::trim).collect();
+    let own = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    let pathext = own("PATHEXT").unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into());
+    let comspec = own("ComSpec").unwrap_or_else(|| format!(r"{root}\System32\cmd.exe"));
+    assert!(
+        lines[0] == format!("[{pathext}]") || lines[0] == format!("[{pathext};.CPL]"),
+        "{done:?}"
+    );
+    assert_eq!(lines[1], format!("[{comspec}]"), "{done:?}");
+    // PATH stays the folders of the programs run, never the server's own.
+    assert_eq!(lines[2], format!("[{}]", program_dir.display()), "{done:?}");
+}
+
 #[tokio::test]
 async fn a_timeout_kills_the_tree_and_keeps_what_was_printed() {
     let app_data = tempfile::tempdir().unwrap();
