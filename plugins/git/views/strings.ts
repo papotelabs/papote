@@ -4,6 +4,7 @@
 // names and the backend's messages are data, shown as they are.
 
 import { catalogue, type PluralBase, type Words as CatalogueWords } from "@papote/plugin/view";
+import { PICKER_EN } from "./reviewPickerStrings.ts";
 import { REVIEW_EN } from "./reviewStrings.ts";
 
 const EN = {
@@ -339,6 +340,7 @@ const EN = {
   "tree.compact": "Compact folders",
   // The Review (views/reviewStrings.ts).
   ...REVIEW_EN,
+  ...PICKER_EN,
   "br.menu": "Branch actions",
   "br.pull": "Pull",
   "br.pullBehind": "Pull ↓{count}",

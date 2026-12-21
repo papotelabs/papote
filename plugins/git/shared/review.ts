@@ -5,7 +5,10 @@ import { isNum, isRec, isStr } from "./guards.ts";
 import { REFUSED_STATES, type RefusedState } from "./types.ts";
 
 /** What is reviewed: a pull request, two refs, or the working folder against the merge base of `base`. */
-export type ReviewSource = { kind: "pr"; number: number } | { kind: "branches"; base: string; head: string } | { kind: "folder"; base: string };
+export type ReviewSource =
+  | { kind: "pr"; number: number }
+  | { kind: "branches"; base: string; head: string; /** The head side also holds the worktree's uncommitted changes. */ uncommitted?: boolean; /** A worktree's slug; absent: the main checkout. */ folder?: string }
+  | { kind: "folder"; base: string; /** A worktree's slug; absent: the main checkout. */ folder?: string };
 
 /** A file's review state: never marked, marked and unchanged since, marked but changed since. */
 export type ReviewMark = "unreviewed" | "reviewed" | "modified";
@@ -201,7 +204,8 @@ export function asMarked(v: unknown): Marked | null {
 export function asSource(v: unknown): ReviewSource | null {
   if (!isRec(v)) return null;
   if (v.kind === "pr" && isNum(v.number) && v.number >= 1) return { kind: "pr", number: v.number };
-  if (v.kind === "branches" && isStr(v.base) && isStr(v.head) && v.base !== "" && v.head !== "") return { kind: "branches", base: v.base, head: v.head };
-  if (v.kind === "folder" && isStr(v.base) && v.base !== "") return { kind: "folder", base: v.base };
+  const folder = isStr(v.folder) && v.folder !== "" ? { folder: v.folder } : {};
+  if (v.kind === "branches" && isStr(v.base) && isStr(v.head) && v.base !== "" && v.head !== "") return { kind: "branches", base: v.base, head: v.head, ...(v.uncommitted === true ? { uncommitted: true } : {}), ...folder };
+  if (v.kind === "folder" && isStr(v.base) && v.base !== "") return { kind: "folder", base: v.base, ...folder };
   return null;
 }

@@ -52,6 +52,7 @@ pub mod pull_request;
 pub mod pulls;
 pub mod record;
 pub mod review;
+pub mod review_folder;
 pub mod review_marks;
 pub mod sides;
 pub mod status;
