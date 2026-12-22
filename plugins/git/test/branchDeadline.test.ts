@@ -3,11 +3,13 @@
 // view call's 15 s deadline starts when the call is sent (crates/papote-plugin-host/src/client.rs),
 // so a call waits out every call sent before it. `queued` stands in for that line, with the costs
 // measured on this repository's 26 worktrees: a full `worktrees` 11.7 s, `branches` 1.8 s. Then
-// what the chip says when the branch list is not read: why, Refresh, and Back.
+// what the chip says when the branch list is not read: why, Refresh, and Back. The whole list of
+// worktrees is the folder selector's, read for its open dropdown alone.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BranchesOk } from "../shared/branches.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
+import { branchChip, folderChip, tipOf } from "./branchFixtures.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
 
 const DEADLINE_MS = 15_000;
@@ -71,7 +73,7 @@ async function act(n: Node, name: string, payload: unknown = null): Promise<void
   await shell.settle();
 }
 
-const chip = (): Node => shell.one("ui-chip");
+const chip = (): Node => branchChip(shell);
 const calls = (handler: string): Record<string, unknown>[] => shell.calls.filter((c) => c.handler === handler).map((c) => c.args);
 
 describe("the chip on a worktree, behind other calls", () => {
@@ -112,23 +114,29 @@ describe("the chip on a worktree, behind other calls", () => {
     expect(shell.calls.map((c) => c.handler).filter((h) => h in COST)).toEqual(["branches", "worktrees"]);
     expect(calls("branches")).toEqual([{ folder: "fix-runner" }]);
     expect(calls("worktrees")).toEqual([{ only: "fix-runner" }]);
-    expect(chip().props).toMatchObject({ label: "papote/fix-runner", tone: "primary" });
+    expect(chip().props).toMatchObject({ label: "papote/fix-runner", icon: "lock" });
+    expect(folderChip(shell).props).toMatchObject({ label: "fix-runner", tone: "primary" });
   });
 
-  it("reads every worktree once per opening of its dropdown", async () => {
+  it("reads every worktree only for the folder dropdown, once per opening", async () => {
     await startChip({ branches: () => BRANCHES, worktrees: () => TREES }, "fix-runner");
+    /** The reads of the whole list: those that name no worktree. */
+    const whole = (): number => calls("worktrees").filter((args) => !("only" in args)).length;
+    // The branch dropdown lists branches: it reads them again, and its own worktree's row.
     await act(chip(), "press");
-    expect(calls("worktrees")).toEqual([{ only: "fix-runner" }, {}]);
-    // A notice while the dropdown is open reads the branches again, and keeps the list it read.
+    expect([calls("branches").length, whole()]).toEqual([2, 0]);
+    // The folder dropdown reads the list, and no branch: the line stays free for the rest.
+    await act(folderChip(shell), "press");
+    expect([calls("branches").length, whole()]).toEqual([2, 1]);
+    // A notice while it is open reads the branches and the row again, and keeps the list it read.
     shell.viewEvent("branch", null);
     await shell.settle();
-    expect([calls("branches").length, calls("worktrees").length]).toEqual([3, 2]);
-    // Closed, the chip reads its own row again; opened again, the whole list.
-    await act(chip(), "press");
-    shell.viewEvent("branch", null);
-    await shell.settle();
+    expect([calls("branches").length, whole()]).toEqual([3, 1]);
     expect(calls("worktrees").at(-1)).toEqual({ only: "fix-runner" });
-    await act(chip(), "press");
+    // Closed and opened again, the whole list once more.
+    await act(folderChip(shell), "press");
+    await act(folderChip(shell), "press");
+    expect(whole()).toBe(2);
     expect(calls("worktrees").at(-1)).toEqual({});
   });
 });
@@ -140,11 +148,11 @@ describe("the branch list not read", () => {
     await startChip({ branches: () => { if (fail) throw timeout("branches"); return BRANCHES; }, worktrees: () => TREES }, "fix-runner");
     const why = "Git's backend did not give the branch list (timeout): branches got no answer within 15 s";
     expect(chip().props.label).toBe("Branch not read");
-    expect(shell.one("ui-tooltip").props.text).toBe(why);
+    expect(tipOf(shell, chip())).toBe(why);
     expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-branches", tone: "danger", text: why, action: { label: "Retry" } })]);
     await act(chip(), "press");
-    // The dropdown says what is missing, never why: no callout, no red line.
-    expect(shell.all("ui-callout")).toEqual([]);
+    // The dropdown says what is missing, never why: no callout but the worktree's lock, no red line.
+    expect(shell.all("ui-callout").map((c) => c.props.title)).toEqual(["Branch locked in this worktree"]);
     expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
     expect(shell.text()).toContain("The branch list was not read");
     expect(shell.text()).not.toContain("no answer within 15 s");

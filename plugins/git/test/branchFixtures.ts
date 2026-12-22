@@ -1,5 +1,6 @@
-// What the branch switcher's tests share: a branch list to answer with, and the view started
-// against the stand-in shell (branch.test.ts, branchMenu.test.ts).
+// What the branch selector's tests share: a branch list to answer with, the view started against
+// the stand-in shell, and the ways to its two chips and their dropdowns (branch.test.ts,
+// branchMenu.test.ts, branchQuick.test.ts, branchSync.test.ts, folder.test.ts).
 
 import { expect, vi } from "vitest";
 import type { BranchesOk, LocalBranch } from "../shared/branches.ts";
@@ -52,6 +53,22 @@ export async function startSwitcher(handlers: Record<string, Handler>, size = "r
   expect(shell.refused).toEqual([]);
   return shell;
 }
+
+/** The folder selector's dropdown, and the branch selector's: the view draws the two, closed or open. */
+export const folderPopover = (shell: FakeShell): Node => shell.one("ui-popover", { label: w.t("fd.label") });
+export const branchPopover = (shell: FakeShell): Node => shell.find("ui-popover", (n) => n.props.label !== w.t("fd.label"));
+/** The chips' row in the top bar, the first row the view draws: the branch chip, its quick buttons, then the folder chip. */
+export const chipsRow = (shell: FakeShell): Node => shell.all("ui-row")[0] as Node;
+/** The branch chip: the row's first child. */
+export const branchChip = (shell: FakeShell): Node => shell.find("ui-chip", (n) => n.id === chipsRow(shell).children[0]);
+/** The folder chips drawn in the row: one, or none (no conversation's worktree, or phone width). */
+export const folderChips = (shell: FakeShell): Node[] => shell.all("ui-chip").filter((n) => chipsRow(shell).children.indexOf(n.id) > 0);
+/** The folder chip; throws when it is not drawn. */
+export const folderChip = (shell: FakeShell): Node => shell.find("ui-chip", (n) => chipsRow(shell).children.indexOf(n.id) > 0);
+/** The folder dropdown's list: the main checkout, then the worktrees. */
+export const folderBox = (shell: FakeShell): Node => shell.one("ui-listbox", { label: w.t("wt.listLabel") });
+/** The tooltip of `n`, which is also its description for assistive software. */
+export const tipOf = (shell: FakeShell, n: Node): string => String(shell.one("ui-tooltip", { for: n.id }).props.text);
 
 /** Sends `name` from `n`, waits for the view to settle, and checks the shell refused nothing. */
 export async function actOn(shell: FakeShell, n: Node, name: string, payload: unknown = null): Promise<void> {
