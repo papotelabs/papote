@@ -178,6 +178,19 @@ impl Network {
         !self.listen.ip().is_loopback()
     }
 
+    /// Whether any remote-backend option is in use: a listen address beyond loopback, TLS, a TLS
+    /// proxy, a public origin, a trusted proxy or the shell's folder. What the experimental
+    /// `remoteBackend` flag gates ([`crate::experimental::check_remote_backend`]); the local
+    /// sidecar (`127.0.0.1`, none of these) is never it.
+    pub fn uses_remote_options(&self) -> bool {
+        self.is_remote()
+            || self.tls.is_some()
+            || self.behind_tls_proxy
+            || self.public_origin.is_some()
+            || !self.trusted_proxies.is_empty()
+            || self.shell_dir.is_some()
+    }
+
     /// Whether answers carry `Strict-Transport-Security`: TLS here or in front.
     pub fn hsts(&self) -> bool {
         self.tls.is_some() || self.behind_tls_proxy

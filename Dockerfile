@@ -221,7 +221,9 @@ if [ -n "${PAPOTE_TRUSTED_PROXIES:-}" ]; then
   IFS=$old_ifs
 fi
 
+# The remote backend is experimental and off by default; this image exists only for remote use.
 exec /opt/papote/bin/papote-server \
+  --experimental remote-backend \
   --data-dir "$PAPOTE_DATA_DIR" \
   --plugins-dir /opt/papote/plugins \
   "$@" < "$token_file"

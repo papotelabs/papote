@@ -2,6 +2,14 @@
 
 A remote backend is `papote-server` running on another machine or in a container, reached over the network by the desktop app or by a browser. It is for one person: one backend, one access key, no teams or accounts. Use it to keep agents running on a box that stays on, or to open Papote from a machine (or a phone's browser) that has no install.
 
+**Experimental, off by default.** The feature is behind the `remoteBackend` flag ([experimental.rs](file:crates/papote-core/src/experimental.rs)). Turn it on:
+
+- **Desktop app:** Settings › Experimental › Remote backend. The Remote backend section of the settings is shown only while the flag is on.
+- **Server:** `"remoteBackend": true` in `experimental.json` in the server's data folder, or `--experimental remote-backend` on the command line (the flag for that start only, whatever the file says).
+- **Docker image:** it opts in by itself: its entrypoint passes `--experimental remote-backend`.
+
+The flag is read when the server or the app starts: turning it off does not stop a server already running in remote mode. With the flag off, the server refuses to start in remote mode, and the app ignores any saved or environment remote setting and starts its local sidecar.
+
 **Checked against the code on 2026-12-22.**
 
 ## What runs where
@@ -29,6 +37,7 @@ Flags of `papote-server` ([config.rs](file:crates/papote-server/src/config.rs), 
 | `--public-origin <https://host[:port]>` | The address people open. Its `host[:port]` is the only `Host` accepted; it joins the accepted `Origin`s beside the desktop app's. No path, query or user. Required beyond loopback; `http://` only with a loopback listen. Giving it also turns on the session endpoint |
 | `--trusted-proxy <ip>` (repeatable) | Peers whose `X-Forwarded-For` is read for rate limiting and seats |
 | `--shell-dir <dir>` | The built shell (`shell/dist`, it must hold `index.html`) served over HTTP(S) on the same port. Without it, plain HTTP gets 404 |
+| `--experimental remote-backend` | Opts in to the experimental remote backend for this start, whatever `experimental.json` says. The only name accepted; another word is refused. Needed for any remote mode unless `remoteBackend` is on in `experimental.json` |
 
 The access key is not a flag: it is the first line of standard input, 32 to 128 lowercase hex characters (`openssl rand -hex 32`). It is never logged.
 
@@ -40,6 +49,7 @@ Three ways to run it:
 
 The server refuses to start (and says what to do) when:
 
+- it would run in remote mode (a non-loopback listen address, a public origin, TLS, a proxy or a shell folder) and neither `--experimental remote-backend` is given nor `remoteBackend` is on in `<data-dir>/experimental.json`: "the remote backend is experimental: turn it on in Settings › Experimental, or pass --experimental remote-backend" ([experimental.rs](file:crates/papote-server/src/experimental.rs); checked in `main.rs` before anything is bound);
 - both `--listen` and `--port` are given, or `--listen` is not `<ip>:<port>`;
 - only one of `--tls-cert` and `--tls-key` is given, or TLS and `--behind-tls-proxy` are both given;
 - the listen address is not loopback and there is neither TLS nor `--behind-tls-proxy`, or no `--public-origin`, or the public origin is `http://`;
@@ -60,13 +70,13 @@ The [Dockerfile](file:Dockerfile) builds the server, the plugin runner, `rtk` an
 | `PAPOTE_TRUSTED_PROXIES` | Comma-separated IPs, each a `--trusted-proxy` |
 | `PAPOTE_PORT` (7420), `PAPOTE_DATA_DIR` (`/data`) | Port and data folder |
 
-It always passes `--listen 0.0.0.0:$PAPOTE_PORT --shell-dir /opt/papote/shell`. Without TLS and without `PAPOTE_BEHIND_TLS_PROXY=1`, or without the public origin, it exits with code 64 and says why. Secrets are bind-mounted files that keep their host owner: give them to uid 10001 and mode 400, or the entrypoint exits saying the file is not readable. The healthcheck is only a TCP connect.
+It always passes `--experimental remote-backend --listen 0.0.0.0:$PAPOTE_PORT --shell-dir /opt/papote/shell`. Without TLS and without `PAPOTE_BEHIND_TLS_PROXY=1`, or without the public origin, it exits with code 64 and says why. Secrets are bind-mounted files that keep their host owner: give them to uid 10001 and mode 400, or the entrypoint exits saying the file is not readable. The healthcheck is only a TCP connect.
 
 Two compose examples (hardening: `cap_drop: ALL`, `no-new-privileges`, read-only root, `/tmp` tmpfs, pid and memory limits): `compose.yaml` (built-in TLS) and `compose.caddy.yaml` with a `Caddyfile` (Caddy gets the certificate, the server is not published). Steps, key rotation, updates and the Docker-proxy rate-limit pitfall are in [deploy/remote/README.md](file:deploy/remote/README.md); they are not repeated here.
 
 ## Connecting
 
-**Desktop app.** Settings › Papote › General › Remote backend ([RemoteBackend.tsx](file:shell/src/ui/settings/RemoteBackend.tsx), drawn only in the app): the address `https://host[:port]` and the access key. The address goes to `remote.json` in the app's data folder, the key to the OS keychain, never to a file ([remote.rs](file:crates/papote-app/src/remote.rs)). A change applies after a restart (the form offers a Restart button). When a remote backend is set the app starts no sidecar; clearing it goes back to the sidecar. A saved key is never sent to another origin: a new address needs a new key. An unusable setting (key missing from the keychain, bad address) is shown as a problem and starts nothing, rather than quietly running a local backend. For scripts and tests the environment wins and nothing is saved: `PAPOTE_REMOTE_URL` and `PAPOTE_REMOTE_KEY_FILE` (a file holding the key, at most 4096 bytes); the form is then read-only. The window's CSP gets exactly the `wss://` origin of the address, added when the app starts ([remote_csp.rs](file:crates/papote-app/src/remote_csp.rs)). Only `https://` addresses are accepted ([remote_address.rs](file:crates/papote-app/src/remote_address.rs)). The app sends the key itself as the WebSocket token. If the server closes three sockets in a row before they open (a wrong or rotated key looks like this, and so does a reboot), the shell retries every 20 s and offers the setting ([connection.ts](file:shell/src/api/connection.ts)).
+**Desktop app.** 1. Turn on Settings › Experimental › Remote backend. 2. In the Remote backend section ([RemoteBackend.tsx](file:shell/src/ui/settings/RemoteBackend.tsx), drawn only in the app and only with the flag on), set the address `https://host[:port]` and the access key. 3. Restart the app. With the flag off, a saved or environment remote is ignored and the local sidecar starts; the app's `RemoteStatus.enabled` tells the shell whether the flag is on ([remote_commands.rs](file:crates/papote-app/src/remote_commands.rs)). The address goes to `remote.json` in the app's data folder, the key to the OS keychain, never to a file ([remote.rs](file:crates/papote-app/src/remote.rs)). A change applies after a restart (the form offers a Restart button). When a remote backend is set the app starts no sidecar; clearing it goes back to the sidecar. A saved key is never sent to another origin: a new address needs a new key. An unusable setting (key missing from the keychain, bad address) is shown as a problem and starts nothing, rather than quietly running a local backend. For scripts and tests the environment wins and nothing is saved: `PAPOTE_REMOTE_URL` and `PAPOTE_REMOTE_KEY_FILE` (a file holding the key, at most 4096 bytes); the form is then read-only. The window's CSP gets exactly the `wss://` origin of the address, added when the app starts ([remote_csp.rs](file:crates/papote-app/src/remote_csp.rs)). Only `https://` addresses are accepted ([remote_address.rs](file:crates/papote-app/src/remote_address.rs)). The app sends the key itself as the WebSocket token. If the server closes three sockets in a row before they open (a wrong or rotated key looks like this, and so does a reboot), the shell retries every 20 s and offers the setting ([connection.ts](file:shell/src/api/connection.ts)).
 
 **Browser.** Open the public origin: the server serves the shell, which shows a sign-in screen. The shell posts the key to `/papote/session` and keeps the 64-hex session in memory ([session.ts](file:shell/src/api/session.ts)); `sessionStorage` holds it only between pages, so a reload keeps the person signed in, and never `localStorage` or a cookie. The session lasts 12 h from sign-in, the server keeps sessions in memory (a restart signs everyone out), and the socket opens as `wss://<page host>` with the session as token. A refused session after three failed sockets is checked with `GET /papote/session`: only a 401 signs out; an outage or a 429 keeps retrying ([sessionProbe.ts](file:shell/src/api/sessionProbe.ts)). **Sign out** is in the top bar, in Settings and in the palette ([browserAuth.ts](file:shell/src/state/browserAuth.ts)): it stops the connection, sends `DELETE`, forgets the session and reloads.
 

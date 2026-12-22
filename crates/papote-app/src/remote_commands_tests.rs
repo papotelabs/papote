@@ -17,9 +17,26 @@ fn dir(name: &str) -> PathBuf {
     dir
 }
 
+/// Sets the `remoteBackend` experimental flag in `dir`, as the server saves it.
+fn set_flag(dir: &std::path::Path, on: bool) {
+    let flags = papote_core::experimental::ExperimentalFlags {
+        remote_backend: on,
+        ..Default::default()
+    };
+    let path = dir.join(papote_core::experimental::FILE_NAME);
+    std::fs::write(path, papote_core::experimental::to_text(flags)).unwrap();
+}
+
+/// A state with the flag on: the setting is used as set.
 fn state(dir: &std::path::Path) -> Arc<RemoteState> {
-    let remote = Remote::new(dir, Arc::new(MemoryKeys::default()), Env::default());
-    let running = remote.resolve();
+    set_flag(dir, true);
+    state_as_is(dir, Env::default())
+}
+
+/// A state over whatever flag file `dir` holds, with `env`.
+fn state_as_is(dir: &std::path::Path, env: Env) -> Arc<RemoteState> {
+    let remote = Remote::new(dir, Arc::new(MemoryKeys::default()), env);
+    let running = remote.resolve_enabled();
     Arc::new(RemoteState { remote, running })
 }
 
@@ -85,6 +102,86 @@ fn set_get_and_clear_never_answer_the_key() {
     assert_eq!(cleared["address"], Value::Null);
     assert_eq!(cleared["keySet"], false);
     assert_eq!(cleared["restartRequired"], false);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn with_the_flag_off_a_saved_or_environment_remote_is_ignored_and_the_status_says_so() {
+    let d = dir("flag-off");
+    let key_file = d.join("key.txt");
+    std::fs::write(&key_file, KEY).unwrap();
+    let env = Env {
+        url: Some("https://env.example".into()),
+        key_file: Some(key_file),
+    };
+    // No file: the flag is off. The environment's remote is set aside, the sidecar runs.
+    let state = state_as_is(&d, env);
+    assert!(state.remote.set_aside());
+    assert_eq!(state.running, Resolved::Local);
+    let shown = status(&state);
+    assert_eq!((shown.enabled, shown.active), (false, Active::Local));
+    assert!(!shown.restart_required);
+
+    // Preparing it still works; with the flag off the next start is the same, no restart.
+    let app = app(state.clone());
+    let main = window(&app, MAIN);
+    let set = invoke(
+        &main,
+        "remote_backend_set",
+        json!({ "address": "https://example.com:8443", "key": KEY }),
+    )
+    .unwrap();
+    assert_eq!(set["address"], "https://example.com:8443");
+    assert_eq!(
+        (set["enabled"].clone(), set["restartRequired"].clone()),
+        (json!(false), json!(false))
+    );
+    let got = invoke(&main, "remote_backend_get", json!({})).unwrap();
+    assert_eq!(
+        (got["active"].clone(), got["enabled"].clone()),
+        (json!("local"), json!(false))
+    );
+
+    // Turned on, the next start would connect: a restart is required, the window is unchanged.
+    set_flag(&d, true);
+    let got = invoke(&main, "remote_backend_get", json!({})).unwrap();
+    assert_eq!(
+        (got["enabled"].clone(), got["restartRequired"].clone()),
+        (json!(true), json!(true))
+    );
+    assert_eq!(got["active"], "local");
+    // Explicitly off again, and the clear leaves nothing to restart for.
+    set_flag(&d, false);
+    let cleared = invoke(&main, "remote_backend_clear", json!({})).unwrap();
+    assert_eq!(cleared["restartRequired"], false);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_remote_started_with_the_flag_on_runs_on_after_the_flag_is_turned_off_until_restart() {
+    let d = dir("flag-on-then-off");
+    set_flag(&d, true);
+    let remote = Remote::new(&d, Arc::new(MemoryKeys::default()), Env::default());
+    remote
+        .save(
+            &crate::remote_address::parse_address("https://example.com").unwrap(),
+            Some(&crate::remote_address::AccessKey::parse(KEY).unwrap()),
+        )
+        .unwrap();
+    let running = remote.resolve_enabled();
+    assert!(matches!(running, Resolved::Remote { .. }));
+    let state = RemoteState { remote, running };
+    let on = status(&state);
+    assert_eq!(
+        (on.enabled, on.active, on.restart_required),
+        (true, Active::Saved, false)
+    );
+    set_flag(&d, false);
+    let off = status(&state);
+    assert_eq!(
+        (off.enabled, off.active, off.restart_required),
+        (false, Active::Saved, true)
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 

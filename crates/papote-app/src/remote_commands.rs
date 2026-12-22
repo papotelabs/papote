@@ -33,7 +33,15 @@ impl RemoteState {
             std::sync::Arc::new(crate::remote::OsKeys),
             crate::remote::Env::from_process(),
         );
-        let running = remote.resolve();
+        // Behind the experimental `remoteBackend` flag: off, a saved or environment setting is
+        // left unused and the app starts its sidecar.
+        if remote.set_aside() {
+            let why = "papote-app: a remote backend is set but the experimental remoteBackend \
+                       flag is off (Settings › Experimental): starting the local sidecar";
+            log::warn!("{why}");
+            eprintln!("{why}");
+        }
+        let running = remote.resolve_enabled();
         Self { remote, running }
     }
 }
@@ -66,8 +74,12 @@ pub struct RemoteStatus {
     pub active_address: Option<String>,
     /// Why the setting cannot be used, a sentence; none when it can.
     pub problem: Option<String>,
-    /// Whether the saved setting differs from the one the window runs with.
+    /// Whether what the next start will connect to (the saved setting or the environment, and
+    /// the `remoteBackend` flag, both read now) differs from what the window runs with.
     pub restart_required: bool,
+    /// Whether the experimental `remoteBackend` flag is on now, in `experimental.json`. While
+    /// off, a saved setting and `PAPOTE_REMOTE_URL` are ignored at start (the sidecar runs).
+    pub enabled: bool,
 }
 
 /// The status of `state`. Blocking (a file and the keychain).
@@ -110,7 +122,8 @@ pub fn status(state: &RemoteState) -> RemoteStatus {
         active,
         active_address,
         problem: problems.into_iter().next(),
-        restart_required: state.remote.resolve() != state.running,
+        restart_required: state.remote.resolve_enabled() != state.running,
+        enabled: state.remote.enabled(),
     }
 }
 

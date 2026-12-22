@@ -32,6 +32,8 @@ const EN = {
   "connectedAccounts.hint": "Sign in to Google, Microsoft or Meta once, then let plugins use the account. While off, the saved accounts stay but no plugin can use them.",
   "connectedAccounts.now": "Now in the list: {link}",
   "connectedAccounts.link": "Security › Connected accounts",
+  "remoteBackend.label": "Remote backend",
+  "remoteBackend.hint": "Run Papote's backend on another machine or in a container, and reach it from this app or a browser. The app connects to it after a restart.",
   "set.failedOn": "{name} could not be turned on: {message}",
   "set.failedOff": "{name} could not be turned off: {message}",
   // The notes where a flag hides something

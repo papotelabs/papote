@@ -34,7 +34,7 @@ export function ConnectionBanner() {
           </div>
           <Show when={b().fix}>
             <Dialog open={fixing()} title={rbt("title")} onClose={() => { setFixing(false); }} data-dialog="remote-backend">
-              <RemoteBackend />
+              <RemoteBackend always />
             </Dialog>
           </Show>
         </>

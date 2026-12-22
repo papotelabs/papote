@@ -46,6 +46,9 @@ pub struct Args {
     /// Where it listens and what it serves there (`--listen`, `--tls-cert`, ...): the local
     /// sidecar on `127.0.0.1:<port>` unless told otherwise.
     pub network: Network,
+    /// `--experimental remote-backend` was given: the remote backend is on for this start
+    /// whatever `experimental.json` says ([`crate::experimental::check_remote_backend`]).
+    pub remote_backend: bool,
 }
 
 /// Usage text for `--help` and errors.
@@ -56,7 +59,12 @@ pub const USAGE: &str =
 [--plugins-dir <dir>]... [--catalogue-url <url>] [--catalogue-root <file>] [--dev-loop]
 [--listen <ip>:<port>] [--tls-cert <file.pem> --tls-key <file.pem> | --behind-tls-proxy]
 [--public-origin <https://host[:port]>] [--trusted-proxy <ip>]... [--shell-dir <dir>]
-Remote backend: --listen on a non-loopback address needs TLS (--tls-cert and --tls-key) or
+[--experimental remote-backend]...
+Remote backend (experimental, off by default): it starts only when remoteBackend is on in
+<data-dir>/experimental.json (Settings > Experimental) or --experimental remote-backend is given;
+the flag is read at start, turning it off later does not stop a running server. Any of --listen on
+a non-loopback address, --public-origin, --shell-dir, --tls-cert/--tls-key, --behind-tls-proxy and
+--trusted-proxy is remote mode; the local sidecar on 127.0.0.1 needs nothing. --listen on a non-loopback address needs TLS (--tls-cert and --tls-key) or
 --behind-tls-proxy (a TLS proxy in front terminates it), and --public-origin (the address people
 open: the only Host and Origin accepted besides the desktop app's). --shell-dir serves the built
 shell (shell/dist) over HTTP(S) on the same port. --trusted-proxy names the peers whose
@@ -123,6 +131,7 @@ pub fn parse(
         catalogue_root: None,
         dev_loop: false,
         network: Network::local(0),
+        remote_backend: false,
     };
     let mut raw_network = RawNetwork::default();
     let mut port_given = None;
@@ -147,6 +156,15 @@ pub fn parse(
             "--public-origin" => raw_network.public_origin = Some(value()?),
             "--trusted-proxy" => raw_network.trusted_proxies.push(value()?),
             "--shell-dir" => raw_network.shell_dir = Some(PathBuf::from(value()?)),
+            "--experimental" => match value()?.as_str() {
+                crate::experimental::REMOTE_BACKEND_ARG => out.remote_backend = true,
+                other => {
+                    return Err(format!(
+                        "unknown experimental feature {other:?}; the features: {}",
+                        crate::experimental::REMOTE_BACKEND_ARG
+                    ));
+                }
+            },
             // A release build serves only the Tauri webview: another origin is a dev server.
             "--allow-origin" if cfg!(debug_assertions) => out.origins.push(value()?),
             "--allow-origin" => {
@@ -333,6 +351,26 @@ mod tests {
             Some("claude-opus-5-5"),
             "the flag beats the environment"
         );
+    }
+
+    #[test]
+    fn experimental_names_the_remote_backend_and_refuses_other_words() {
+        let a = parse(args(&["--data-dir", "d"]), None).unwrap();
+        assert!(!a.remote_backend);
+        let twice = [
+            "--data-dir",
+            "d",
+            "--experimental",
+            "remote-backend",
+            "--experimental",
+            "remote-backend",
+        ];
+        assert!(parse(args(&twice), None).unwrap().remote_backend);
+        for bad in ["teleport", "remoteBackend", ""] {
+            let e = parse(args(&["--data-dir", "d", "--experimental", bad]), None);
+            assert!(e.unwrap_err().contains("unknown experimental"), "{bad}");
+        }
+        assert!(parse(args(&["--data-dir", "d", "--experimental"]), None).is_err());
     }
 
     #[test]

@@ -6,6 +6,7 @@
 import { createComponent, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FLAGS_OFF, takeFlags } from "../src/state/experimental";
 import { addressProblem, createRemoteBackend, keyProblem, savedKeyApplies, type RemoteStatus } from "../src/state/remoteBackend";
 import { rbt } from "../src/state/remoteBackendStrings";
 import { RemoteBackend } from "../src/ui/settings/RemoteBackend";
@@ -17,7 +18,7 @@ const tauriRefuses = (reason: unknown): Promise<never> => Promise.reject(reason)
 const KEY = "ab".repeat(32);
 
 function status(over: Partial<RemoteStatus> = {}): RemoteStatus {
-  return { address: null, keySet: false, active: "local", activeAddress: null, problem: null, restartRequired: false, ...over };
+  return { address: null, keySet: false, active: "local", activeAddress: null, problem: null, restartRequired: false, enabled: true, ...over };
 }
 
 describe("addressProblem", () => {
@@ -116,6 +117,7 @@ afterEach(() => {
   dispose = undefined;
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  takeFlags({ ...FLAGS_OFF });
 });
 
 function mount(ui: () => JSX.Element): HTMLElement {
@@ -127,10 +129,11 @@ function mount(ui: () => JSX.Element): HTMLElement {
 
 type Handler = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
 
-function drawn(handler: Handler, inTauri = true): { host: HTMLElement; invoke: ReturnType<typeof vi.fn> } {
+function drawn(handler: Handler, inTauri = true, flagOn = true, always = false): { host: HTMLElement; invoke: ReturnType<typeof vi.fn> } {
   vi.stubGlobal("isTauri", inTauri ? true : undefined);
+  takeFlags({ ...FLAGS_OFF, remoteBackend: flagOn });
   const invoke = vi.fn(handler);
-  const host = mount(() => createComponent(RemoteBackend, { bridge: () => Promise.resolve({ invoke: invoke as never }) }));
+  const host = mount(() => createComponent(RemoteBackend, { bridge: () => Promise.resolve({ invoke: invoke as never }), always }));
   return { host, invoke };
 }
 
@@ -152,6 +155,38 @@ describe("the section", () => {
     const { host, invoke } = drawn(() => Promise.resolve(status()), false);
     expect(host.querySelector("[data-settings-section=remote-backend]")).toBeNull();
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("is not drawn while the Remote backend flag is off, and shows only a pending restart", async () => {
+    const { host, invoke } = drawn(() => Promise.resolve(status()), true, false);
+    await until(() => invoke.mock.calls.length === 1);
+    expect(host.querySelector("[data-settings-section=remote-backend]")).toBeNull();
+    expect(host.querySelector("[data-part=remote-restart]")).toBeNull();
+    const pending = drawn(() => Promise.resolve(status({ address: "https://h.example", keySet: true, restartRequired: true, enabled: false })), true, false);
+    await until(() => pending.host.querySelector("[data-part=remote-restart]") !== null);
+    expect(pending.host.querySelector("[data-settings-section=remote-backend]")).toBeNull();
+    expect(pending.host.querySelector("form")).toBeNull();
+  });
+
+  it("is drawn while the flag is off when asked to always draw (the key-refused dialog)", async () => {
+    const { host } = drawn(() => Promise.resolve(status({ active: "saved", activeAddress: "https://h.example", enabled: false })), true, false, true);
+    await until(() => host.querySelector("[data-settings-section=remote-backend] form") !== null);
+  });
+
+  it("follows the flag live, and reads the status again when it changes", async () => {
+    let restartRequired = false;
+    const { host, invoke } = drawn(() => Promise.resolve(status({ restartRequired })), true, false);
+    await until(() => invoke.mock.calls.length === 1);
+    expect(host.querySelector("[data-settings-section=remote-backend]")).toBeNull();
+    restartRequired = true;
+    takeFlags({ ...FLAGS_OFF, remoteBackend: true });
+    await until(() => host.querySelector("[data-settings-section=remote-backend]") !== null);
+    expect(invoke).toHaveBeenCalledTimes(2);
+    await until(() => host.querySelector("[data-part=remote-restart]") !== null);
+    takeFlags({ ...FLAGS_OFF });
+    await until(() => host.querySelector("[data-settings-section=remote-backend]") === null);
+    expect(invoke).toHaveBeenCalledTimes(3);
+    await until(() => host.querySelector("[data-settings-section=remote-backend-restart]") !== null);
   });
 
   it("shows the local backend, an empty address and a masked, not prefilled key field", async () => {

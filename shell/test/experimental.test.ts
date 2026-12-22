@@ -95,7 +95,10 @@ describe("the wire", () => {
     expect(featureDisabledOf(new Error("x"))).toBeNull();
     expect(featureDisabledOf(disabled("mcpServers"))).toBe("mcpServers");
     expect(featureDisabledOf(disabled("connectedAccounts"))).toBe("connectedAccounts");
-    expect(EXPERIMENTAL_FLAGS).toEqual(["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts"]);
+    expect(EXPERIMENTAL_FLAGS).toEqual(["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts", "remoteBackend"]);
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true, remoteBackend: true })?.remoteBackend).toBe(true);
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true, remoteBackend: "yes" })).toBeNull();
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true })).toEqual({ remoteMarketplace: false, updates: true });
   });
 
   it("reads connectedAccounts when the server sends it, and leaves it out when it does not", () => {

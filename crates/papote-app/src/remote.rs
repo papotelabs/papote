@@ -7,6 +7,10 @@
 //! 2. The saved setting: the address in `remote.json` in the app's data folder, the access key
 //!    in the OS keychain ([`KeyStore`]). Never the key in a file, a log, an argument or an error.
 //!
+//! All of it is behind the experimental `remoteBackend` flag (`experimental.json`, read at start):
+//! while it is off both are ignored, whatever is set, and the app runs its own sidecar
+//! ([`Remote::resolve_enabled`]).
+//!
 //! With neither, the app runs its own sidecar. A setting that is there but unusable (a key file
 //! that cannot be read, a key missing from the keychain) is [`Resolved::Broken`]: the app starts
 //! no sidecar and `launch` says why, rather than quietly running a local backend the person did
@@ -168,6 +172,8 @@ struct Saved {
 #[derive(Clone)]
 pub struct Remote {
     file: PathBuf,
+    /// The server's `experimental.json` in the same folder, for the `remoteBackend` flag.
+    flags_file: PathBuf,
     keys: Arc<dyn KeyStore>,
     env: Env,
 }
@@ -177,9 +183,35 @@ impl Remote {
     pub fn new(data_dir: &Path, keys: Arc<dyn KeyStore>, env: Env) -> Self {
         Self {
             file: data_dir.join(FILE_NAME),
+            flags_file: data_dir.join(papote_core::experimental::FILE_NAME),
             keys,
             env,
         }
+    }
+
+    /// Whether the experimental `remoteBackend` flag is on in `experimental.json`, read now
+    /// (a missing or damaged file reads as off; the damage is the updates flag's to report).
+    /// Blocking.
+    pub fn enabled(&self) -> bool {
+        crate::experimental_flag::load(&self.flags_file)
+            .0
+            .remote_backend
+    }
+
+    /// What the app connects to if it started now: [`Remote::resolve`] while the flag is on,
+    /// else [`Resolved::Local`], whatever is saved or in the environment. Blocking.
+    pub fn resolve_enabled(&self) -> Resolved {
+        if self.enabled() {
+            self.resolve()
+        } else {
+            Resolved::Local
+        }
+    }
+
+    /// Whether a saved or environment setting exists that the flag being off keeps unused.
+    /// Blocking.
+    pub fn set_aside(&self) -> bool {
+        !self.enabled() && self.resolve() != Resolved::Local
     }
 
     /// What the app connects to now: the environment, else the saved setting, else local.

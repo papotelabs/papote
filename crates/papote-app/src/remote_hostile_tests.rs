@@ -469,6 +469,8 @@ fn the_launch_answer_and_the_status_hold_the_key_only_where_it_must_be() {
     assert!(LaunchAnswer::remote(&Resolved::Local).is_none());
     // The status never carries the key, in any state.
     let d = folder("status");
+    // The flag on, as a remote running implies.
+    std::fs::write(d.join("experimental.json"), "{\"remoteBackend\":true}").unwrap();
     let keys = Arc::new(MemoryKeys::default());
     keys.set(&AccessKey::parse(KEY).unwrap()).unwrap();
     let state = RemoteState {

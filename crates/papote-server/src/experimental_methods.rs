@@ -63,6 +63,7 @@ pub(crate) fn feature_disabled(flag: ExperimentalFlag) -> RpcError {
         ExperimentalFlag::ExperimentalPlugins => "experimental plugins",
         ExperimentalFlag::McpServers => "MCP servers",
         ExperimentalFlag::ConnectedAccounts => "connected accounts",
+        ExperimentalFlag::RemoteBackend => "the remote backend",
     };
     RpcError {
         code: codes::FEATURE_DISABLED,

@@ -3,7 +3,8 @@
 // own. Drawn only inside the desktop app (state/external.ts `isTauri`). A change is saved at once
 // and applies after a restart. The key is held in this signal only until the save call returns.
 
-import { Show, createSignal, onMount, untrack } from "solid-js";
+import { Show, createEffect, createSignal, on, onMount, untrack } from "solid-js";
+import { remoteBackendOn } from "../../state/experimental";
 import { isTauri } from "../../state/external";
 import { addressProblem, createRemoteBackend, keyProblem, savedKeyApplies, type RemoteBridge, type RemoteOutcome, type RemoteStatus } from "../../state/remoteBackend";
 import { rbt } from "../../state/remoteBackendStrings";
@@ -11,16 +12,20 @@ import { Button, Heading, Text, TextField } from "../lib";
 import { FORM_ERROR, NOTICE_BAD } from "../look";
 import { CARD, RB_FORM, RB_SAID, WS_ACTIONS } from "./look";
 
-/** Whether the section is drawn: only in the desktop app. */
-export function RemoteBackend(props: { bridge?: RemoteBridge }) {
+/**
+ * Whether the section is drawn: only in the desktop app, and while the Remote backend flag is on.
+ * `always` (the key-refused dialog of ConnectionBanner, reached only with a remote active) draws it
+ * whatever the flag says now. Flag off with a change waiting for a restart, only that notice shows.
+ */
+export function RemoteBackend(props: { bridge?: RemoteBridge; always?: boolean }) {
   return (
     <Show when={isTauri()}>
-      <RemoteBackendCard bridge={props.bridge} />
+      <RemoteBackendCard bridge={props.bridge} always={props.always === true} />
     </Show>
   );
 }
 
-function RemoteBackendCard(props: { bridge?: RemoteBridge }) {
+function RemoteBackendCard(props: { bridge?: RemoteBridge; always: boolean }) {
   const api = createRemoteBackend(untrack(() => props.bridge));
   const [status, setStatus] = createSignal<RemoteStatus | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
@@ -51,6 +56,9 @@ function RemoteBackendCard(props: { bridge?: RemoteBridge }) {
     else setLoadError(outcome.message);
   };
   onMount(() => { void load(); });
+  // The app tells again whether a restart applies the flag, once the flag has changed.
+  createEffect(on(remoteBackendOn, () => { void load(); }, { defer: true }));
+  const shown = () => props.always || remoteBackendOn();
 
   const save = async () => {
     const current = status();
@@ -91,7 +99,28 @@ function RemoteBackendCard(props: { bridge?: RemoteBridge }) {
     return rbt("now.local");
   };
 
+  const restartNotice = () => (
+    <div class={WS_ACTIONS} data-part="remote-restart">
+      <Text>{rbt("restart.notice")}</Text>
+      <Button tone="primary" size="large" disabled={restarting()} data-action="restart-remote-backend" onPress={() => void restart()}>
+        {restarting() ? rbt("restart.busy") : rbt("restart.button")}
+      </Button>
+    </div>
+  );
+
   return (
+    <Show
+      when={shown()}
+      fallback={
+        <Show when={status()?.restartRequired === true}>
+          <section class={CARD} data-settings-section="remote-backend-restart" aria-label={rbt("title")}>
+            <Heading level={3}>{rbt("title")}</Heading>
+            {restartNotice()}
+            <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert" data-save-error="">{m()}</p>}</Show>
+          </section>
+        </Show>
+      }
+    >
     <section class={CARD} data-settings-section="remote-backend" aria-label={rbt("title")}>
       <div>
         <Heading level={3}>{rbt("title")}</Heading>
@@ -115,14 +144,7 @@ function RemoteBackendCard(props: { bridge?: RemoteBridge }) {
             <Show when={s().problem}>
               {(p) => <div class={NOTICE_BAD} role="alert" data-part="remote-problem">{rbt("problem", { message: p() })}</div>}
             </Show>
-            <Show when={s().restartRequired}>
-              <div class={WS_ACTIONS} data-part="remote-restart">
-                <Text>{rbt("restart.notice")}</Text>
-                <Button tone="primary" size="large" disabled={restarting()} data-action="restart-remote-backend" onPress={() => void restart()}>
-                  {restarting() ? rbt("restart.busy") : rbt("restart.button")}
-                </Button>
-              </div>
-            </Show>
+            <Show when={s().restartRequired}>{restartNotice()}</Show>
             <Show when={!readOnly()}>
               <form class={RB_FORM} novalidate autocomplete="off" onSubmit={(e) => { e.preventDefault(); void save(); }}>
                 <TextField
@@ -165,5 +187,6 @@ function RemoteBackendCard(props: { bridge?: RemoteBridge }) {
         )}
       </Show>
     </section>
+    </Show>
   );
 }

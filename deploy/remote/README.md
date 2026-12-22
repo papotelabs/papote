@@ -1,5 +1,7 @@
 # Running Papote's backend on a server
 
+> **Experimental.** The remote backend is off by default in the desktop app (Settings › Experimental › Remote backend); this image opts in by itself. Its behaviour and flags may change.
+
 Two examples. Both serve the shell to browsers and the WebSocket to the desktop app on one address.
 
 - `compose.yaml`: the server does its own TLS (you bring a certificate and key).
@@ -51,7 +53,7 @@ Set `PAPOTE_IMAGE=ghcr.io/papotelabs/papote-server@sha256:<digest>` to deploy by
 ## 3. Connect
 
 - Browser: open the public origin and enter the access key. The session lasts 12 hours, then you sign in again; a server restart signs you out.
-- Desktop app: Settings, Remote backend: the address (`https://papote.example.org:7420`) and the access key (kept in the OS keychain).
+- Desktop app: first turn on Settings › Experimental › Remote backend; then, in Settings, Remote backend, set the address (`https://papote.example.org:7420`) and the access key (kept in the OS keychain); then restart the app.
 
 Terminal, browser and files act on the server's machine, not on yours.
 

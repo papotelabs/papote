@@ -2518,7 +2518,7 @@
       "description": "Running papote-server on another machine or in a container, and reaching it from the desktop app or a browser: flags, Docker, sign-in, the security model, tests and limits. 1 backend = 1 person. Checked against the code on 2026-12-22.",
       "dir": "backend",
       "sources": [
-        { "kind": "file", "path": "REMOTE-BACKEND-NOTES.md" },
+        { "kind": "file", "path": "crates/papote-core/src/experimental.rs" },
         { "kind": "file", "path": "crates/papote-server/src/config.rs" },
         { "kind": "file", "path": "crates/papote-server/src/network.rs" },
         { "kind": "file", "path": "crates/papote-server/src/front.rs" },

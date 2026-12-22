@@ -60,7 +60,8 @@ pub fn apply(config: &mut tauri::Config) -> Resolved {
         return Resolved::Local;
     };
     let keys: Arc<dyn KeyStore> = Arc::new(OsKeys);
-    let running = Remote::new(&dir, keys, Env::from_process()).resolve();
+    // With the `remoteBackend` flag off the setting is ignored: no `wss:` is added.
+    let running = Remote::new(&dir, keys, Env::from_process()).resolve_enabled();
     if let Some(csp) = &config.app.security.csp {
         let csp = for_backend(&csp.to_string(), &running);
         config.app.security.csp = Some(tauri::utils::config::Csp::Policy(csp));

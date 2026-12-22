@@ -7,6 +7,7 @@ import { createComponent, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearSession } from "../src/api/session";
+import { FLAGS_OFF, takeFlags } from "../src/state/experimental";
 import { addressProblem, keyProblem, type RemoteStatus } from "../src/state/remoteBackend";
 import { rbt } from "../src/state/remoteBackendStrings";
 import { sit } from "../src/state/signInStrings";
@@ -17,7 +18,7 @@ const KEY = "ab".repeat(32);
 const EVIL = '<img src=x onerror="document.body.dataset.pwned=1"><script>document.body.dataset.pwned=1</script><a href="javascript:alert(1)">x</a>';
 
 function status(over: Partial<RemoteStatus> = {}): RemoteStatus {
-  return { address: null, keySet: false, active: "local", activeAddress: null, problem: null, restartRequired: false, ...over };
+  return { address: null, keySet: false, active: "local", activeAddress: null, problem: null, restartRequired: false, enabled: true, ...over };
 }
 
 let dispose: (() => void) | undefined;
@@ -27,6 +28,7 @@ afterEach(() => {
   document.body.replaceChildren();
   delete document.body.dataset.pwned;
   vi.unstubAllGlobals();
+  takeFlags({ ...FLAGS_OFF });
   clearSession();
 });
 
@@ -40,6 +42,7 @@ function mount(ui: () => JSX.Element): HTMLElement {
 type Handler = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
 function drawn(handler: Handler): { host: HTMLElement; invoke: ReturnType<typeof vi.fn> } {
   vi.stubGlobal("isTauri", true);
+  takeFlags({ ...FLAGS_OFF, remoteBackend: true });
   const invoke = vi.fn(handler);
   const host = mount(() => createComponent(RemoteBackend, { bridge: () => Promise.resolve({ invoke: invoke as never }) }));
   return { host, invoke };

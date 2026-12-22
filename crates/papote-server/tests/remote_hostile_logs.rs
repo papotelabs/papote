@@ -60,6 +60,7 @@ async fn start(dir: &std::path::Path) -> Running {
         .arg(format!("http://127.0.0.1:{port}"))
         .arg("--plugins-dir")
         .arg(&plugins)
+        .args(["--experimental", "remote-backend"])
         .args(["--provider", "demo", "--exit-on-stdin-close"])
         .stdin(Io::Piped)
         .stdout(Io::Piped)

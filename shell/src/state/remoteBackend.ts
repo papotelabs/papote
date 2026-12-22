@@ -14,6 +14,8 @@ export interface RemoteStatus {
   activeAddress: string | null;
   problem: string | null;
   restartRequired: boolean;
+  /** The Remote backend flag as the app reads it now. */
+  enabled: boolean;
 }
 
 const MAX_ADDRESS = 300;

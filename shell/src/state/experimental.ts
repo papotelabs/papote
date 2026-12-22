@@ -45,6 +45,8 @@ export const experimentalPluginsOn = (): boolean => state.flags.experimentalPlug
 export const mcpServersOn = (): boolean => state.flags.mcpServers === true;
 /** The accounts at Google, Microsoft and Meta: Security › Connected accounts in the Settings list. Off, the saved accounts stay. */
 export const connectedAccountsOn = (): boolean => state.flags.connectedAccounts === true;
+/** The Remote backend section of Settings › General (desktop app). Off, a saved remote stays saved. */
+export const remoteBackendOn = (): boolean => state.flags.remoteBackend === true;
 /** What decides which Settings pages the list shows, as the flags say now. */
 export const pageGates = (): PageGates => ({ mcpServers: mcpServersOn(), connectedAccounts: connectedAccountsOn() });
 /** Plugin updates need only Updates: their sources are checked whatever Remote marketplace says. */

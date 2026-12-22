@@ -75,6 +75,7 @@ mod pty_release_ws;
 mod pty_ws;
 mod queue_ws;
 mod remote_cert;
+mod remote_flag_gate;
 mod remote_harness;
 mod remote_hostile_auth;
 mod remote_hostile_config;

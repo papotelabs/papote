@@ -153,7 +153,7 @@ fn an_unknown_name_is_refused_with_the_valid_ones_and_shows_no_card() {
     assert_eq!(
         refused("t1"),
         "unknown experimental feature \"teleport\"; the features: remoteMarketplace, updates, \
-         experimentalPlugins, mcpServers, connectedAccounts"
+         experimentalPlugins, mcpServers, connectedAccounts, remoteBackend"
     );
     assert_eq!(
         refused("t2"),
