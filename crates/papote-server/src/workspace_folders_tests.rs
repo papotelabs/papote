@@ -130,8 +130,8 @@ async fn a_failed_clone_leaves_nothing_behind() {
 
 /// A junction in the folder being cleared leads out of it: what is behind it stays as it is.
 #[cfg(windows)]
-#[test]
-fn clearing_read_only_marks_does_not_follow_a_junction() {
+#[tokio::test]
+async fn clearing_read_only_marks_does_not_follow_a_junction() {
     let tmp = tempfile::tempdir().unwrap();
     let outside = tmp.path().join("outside");
     let inside = tmp.path().join("inside");
@@ -145,13 +145,7 @@ fn clearing_read_only_marks_does_not_follow_a_junction() {
         perms.set_readonly(true);
         std::fs::set_permissions(file, perms).unwrap();
     }
-    let made = std::process::Command::new("cmd")
-        .args(["/d", "/c", "mklink", "/J"])
-        .arg(inside.join("link"))
-        .arg(&outside)
-        .output()
-        .unwrap();
-    assert!(made.status.success(), "mklink /J failed");
+    crate::fs_read::tests::link_to(&inside.join("link"), &outside).await;
 
     clear_read_only(&inside);
 
