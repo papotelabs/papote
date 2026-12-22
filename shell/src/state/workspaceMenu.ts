@@ -131,6 +131,29 @@ export function deleteParams(slug: string, trashFolder: boolean): WorkspaceDelet
   return trashFolder ? { workspace: slug, deleteFolder: true } : { workspace: slug };
 }
 
+/** Thrown when the folder to trash is no longer the one the dialog showed: nothing was deleted. */
+export class FolderChanged extends Error {
+  constructor() {
+    super(wt("delete.folderChanged"));
+    this.name = "FolderChanged";
+  }
+}
+
+/**
+ * Deletes the workspace shown. The server trashes the folder the workspace has when it runs, and
+ * takes no expected folder: when the folder is to go, the workspace is read again just before and
+ * the call is refused (`FolderChanged`) if its folder is no longer the one shown.
+ */
+export async function deleteChecked(
+  shown: Workspace,
+  trashFolder: boolean,
+  read: (slug: string) => Promise<Workspace | null>,
+  remove: (params: WorkspaceDeleteParams) => Promise<void>,
+): Promise<void> {
+  if (trashFolder && (await read(shown.slug))?.folder !== shown.folder) throw new FolderChanged();
+  await remove(deleteParams(shown.slug, trashFolder));
+}
+
 /**
  * Why `workspace.delete` failed, in words: the running conversations named or the trash's refusal
  * (`-32002`), a plugin change under way (`-32003`), else the server's own message (`explain`).
@@ -148,6 +171,7 @@ export function deleteFailure(error: unknown, nameOf: (id: string) => string, ex
       return wtCount("delete.running", refusal.conversations.length, { names });
     }
   }
+  if (error instanceof FolderChanged) return error.message;
   if (error instanceof RpcFailure && error.code === codes.busy) return wt("delete.busy");
   return explain(error);
 }

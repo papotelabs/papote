@@ -375,7 +375,9 @@ fn the_manifest_lists_the_tools_confirms_the_writes_and_declares_the_token_and_s
     let described: Vec<String> = crate::tools::tools().as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_owned()).collect();
     assert_eq!(described, crate::tools::NAMES);
     // The sizes: the writes ask under the default level (medium or large), the reads never.
-    let sized: Vec<&str> = tools.iter().filter(|(_, t)| t.get("size").is_some()).map(|(n, _)| n.as_str()).collect();
+    let mut sized: Vec<&str> = tools.iter().filter(|(_, t)| t.get("size").is_some()).map(|(n, _)| n.as_str()).collect();
+    // Sorted: the manifest's object keeps its file's order under serde_json's `preserve_order`.
+    sized.sort_unstable();
     assert_eq!(sized, ["commit", "create_pull_request", "push", "stage", "unstage"]);
     for tool in ["push", "create_pull_request"] {
         assert_eq!(tools[tool]["size"], "large", "{tool}");
@@ -396,6 +398,6 @@ fn the_manifest_lists_the_tools_confirms_the_writes_and_declares_the_token_and_s
     for key in ["userName", "userEmail"] {
         assert_eq!(manifest["settings"][key]["type"], "string", "{key}");
     }
-    // `pulls.summary`, the Dashboard's Pull requests panel's, is the 31st.
-    assert_eq!(crate::handlers::NAMES.len(), 31);
+    // `pulls.summary`, the Dashboard's Pull requests panel's, is the 31st, `review.foldTest` the 32nd.
+    assert_eq!(crate::handlers::NAMES.len(), 32);
 }

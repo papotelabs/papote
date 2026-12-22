@@ -275,6 +275,10 @@ fn no_tool_changes_what_is_in_git() {
         "GIT~1/config",
         "sub/.git",
         ".git\\config",
+        ".git::$INDEX_ALLOCATION/config",
+        ".git:stream",
+        ".git.:x/config",
+        ".git ::$INDEX_ALLOCATION",
     ];
     for path in spellings {
         let err = ws.err("edit", json!({ "path": path, "old": "[core]", "new": "[core]\n\tfsmonitor = x" }));

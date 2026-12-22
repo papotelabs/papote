@@ -55,9 +55,6 @@ export function editorEvents(host: EditorHost, path: string, self: () => Element
       host.hooks.views.selected(path, anchor, head);
       if (live()) host.hooks.cursor(path, head.line, head.col);
     },
-    symbols: (found) => {
-      if (live()) host.hooks.symbols(found);
-    },
     history: ({ direction }) => {
       if (live()) host.hooks.history(direction);
     },

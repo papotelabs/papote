@@ -47,6 +47,16 @@ fn a_lookup_failure_names_the_grant_to_ask_for() {
     assert!(words.contains("papote.request_permission"), "{words}");
 }
 
+#[test]
+fn a_connect_reaches_a_listening_address_and_reports_a_closed_one() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let open = listener.local_addr().unwrap();
+    assert!(connect_any(&[open], Duration::from_secs(5)).is_ok());
+    drop(listener);
+    assert!(connect_any(&[open], Duration::from_secs(5)).is_err());
+    assert!(connect_any(&[], Duration::from_secs(5)).is_err());
+}
+
 /// A real handshake with a public IMAP server, then its greeting. Needs the network:
 /// `cargo test -- --ignored`.
 #[test]

@@ -1,26 +1,22 @@
-// The left side of the Files tab (tab.ts): the tabs Explorer, Search, References and Outline,
-// and the box showing the one picked.
+// The left side of the Files tab (tab.ts): the tabs Explorer and Search, and the box showing the
+// one picked.
 
 import { el, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { Explorer } from "./explorer.ts";
-import type { OutlineSide } from "./outlineSide.ts";
-import type { ReferencesSide } from "./referencesSide.ts";
 import type { SearchSide } from "./searchSide.ts";
 import type { Strings } from "./strings.ts";
 
-export type Side = "explorer" | "search" | "references" | "outline";
+export type Side = "explorer" | "search";
 
 /** The side a tab key names; an unknown key is the explorer. */
 function sideKey(key: string): Side {
-  return key === "search" || key === "references" || key === "outline" ? key : "explorer";
+  return key === "search" ? key : "explorer";
 }
 
-/** The four sides, each mounted and unmounted as it is shown. */
+/** The two sides, each mounted and unmounted as it is shown. */
 export interface Sides {
   explorer: Explorer;
   search: SearchSide;
-  references: ReferencesSide;
-  outline: OutlineSide;
 }
 
 export class SideTabs {
@@ -31,8 +27,6 @@ export class SideTabs {
   private side: Side = "explorer";
   private readonly explorerTab: ElementNode<"ui-tab">;
   private readonly searchTab: ElementNode<"ui-tab">;
-  private readonly referencesTab: ElementNode<"ui-tab">;
-  private readonly outlineTab: ElementNode<"ui-tab">;
 
   private readonly words: () => Strings;
   private readonly sides: Sides;
@@ -43,12 +37,11 @@ export class SideTabs {
     const s = words();
     this.explorerTab = el("ui-tab", { key: "explorer", label: s.t("explorer"), icon: "folder", current: true });
     this.searchTab = el("ui-tab", { key: "search", label: s.t("search"), icon: "search", current: false });
-    this.referencesTab = el("ui-tab", { key: "references", label: s.t("references"), icon: "list-tree", current: false });
-    this.outlineTab = el("ui-tab", { key: "outline", label: s.t("outline"), icon: "tag", current: false });
-    this.tabs = el("ui-tabs", { label: s.t("sideLabel") }, [this.explorerTab, this.searchTab, this.referencesTab, this.outlineTab], {
+    this.tabs = el("ui-tabs", { label: s.t("sideLabel") }, [this.explorerTab, this.searchTab], {
       select: ({ key }) => this.show(sideKey(key)),
     });
-    this.box = el("ui-stack", { gap: 1 }, [sides.explorer.mount()]);
+    // No gap: the side's own header sits right under the tabs.
+    this.box = el("ui-stack", { gap: 0 }, [sides.explorer.mount()]);
   }
 
   /**
@@ -62,10 +55,6 @@ export class SideTabs {
       setProp(this.explorerTab, "current", this.side === "explorer"),
       setProp(this.searchTab, "label", s.t("search")),
       setProp(this.searchTab, "current", this.side === "search"),
-      setProp(this.referencesTab, "label", s.t("references")),
-      setProp(this.referencesTab, "current", this.side === "references"),
-      setProp(this.outlineTab, "label", s.t("outline")),
-      setProp(this.outlineTab, "current", this.side === "outline"),
     ];
   }
 
@@ -74,10 +63,8 @@ export class SideTabs {
     return [setProp(this.tabs, "label", this.words().t("sideLabel")), ...this.tabProps()];
   }
 
-  private sideOf(which: Side): Explorer | SearchSide | ReferencesSide | OutlineSide {
-    if (which === "search") return this.sides.search;
-    if (which === "outline") return this.sides.outline;
-    return which === "references" ? this.sides.references : this.sides.explorer;
+  private sideOf(which: Side): Explorer | SearchSide {
+    return which === "search" ? this.sides.search : this.sides.explorer;
   }
 
   /**

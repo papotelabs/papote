@@ -35,7 +35,7 @@
 
 import { generateKeyPairSync } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { cargoTargetDir } from "../cargo-target-dir.mjs";
@@ -43,7 +43,8 @@ import { buildPluginNotices } from "../notices/build.mjs";
 import { NOTICES_FILE } from "../notices/notices.mjs";
 import { ReleaseError, isInside } from "../release-common/common.mjs";
 import { launch } from "../release-common/launch.mjs";
-import { pathOnlyEnv, tool } from "../release-common/which.mjs";
+import { pathOnlyEnv, tool, withoutSecrets } from "../release-common/which.mjs";
+import { MARKER, checkKeyPaths, checkOutDir, keyPath } from "./guards.mjs";
 import { exportedPlugins, bundleDir, loadList, noticesFile, repo, targetDir } from "./list.mjs";
 import { zip } from "./zip.mjs";
 
@@ -167,12 +168,7 @@ function readManifest(pluginsDir, id) {
 
 /** One key path from an environment variable; undefined when unset. @param {string} name */
 function keyFrom(name) {
-  const value = process.env[name];
-  if (!value) return undefined;
-  const path = resolve(value);
-  if (!existsSync(path) || !statSync(path).isFile()) fail(`${name} must be the path of an existing key file`);
-  if (!relative(repo, path).startsWith("..")) fail(`${name} is inside the checkout: keep keys outside it`);
-  return path;
+  return keyPath(process.env, name, repo);
 }
 
 /** The TUF keys of the four roles, from the environment or the dev key. @param {boolean} require */
@@ -213,6 +209,9 @@ async function main() {
   const pluginsDir = resolve(option("plugins") ?? join(repo, "plugins"));
   const require = args.includes("--require-keys") || process.env.PAPOTE_BUNDLE_REQUIRE_KEYS === "1";
 
+  // Refused before the 15-30 minute build, not after it.
+  checkKeyPaths(process.env, repo);
+  checkOutDir(out, { checkout: repo, owned: bundleDir });
   const ids = loadList();
   const manifests = new Map(ids.map((id) => [id, readManifest(pluginsDir, id)]));
 
@@ -220,7 +219,7 @@ async function main() {
     const filters = ["--filter", "@papote/plugin", ...ids.flatMap((id) => ["--filter", `./plugins/${id}`])];
     // A release build holds each plugin backend to the lockfile of its Cargo workspace (plugins/Cargo.lock; Monitor's
     // native backend has its own) through `--locked` (build-backend.mjs).
-    run("pnpm", [...filters, "-r", "run", "build"], { ...process.env, PAPOTE_CARGO_LOCKED: "1" });
+    run("pnpm", [...filters, "-r", "run", "build"], { ...withoutSecrets(process.env), PAPOTE_CARGO_LOCKED: "1" });
     buildPluginNotices(ids, { pluginsDir });
   }
   if (args.includes("--build-only")) return console.log(`release-plugins: built the ${ids.length} plugins (--build-only: not packed or signed)`);
@@ -251,6 +250,7 @@ async function main() {
   for (const file of packages) run(publish, ["--repo", repository, "add-plugin", file, "--channel", "stable", ...signing]);
   rmSync(out, { recursive: true, force: true });
   run(publish, ["--repo", repository, "export", out, "--channel", "stable", "--plugins-only"]);
+  writeFileSync(join(out, MARKER), "made by tools/release-plugins/build.mjs: this folder is emptied on each run\n");
 
   const found = exportedPlugins(out);
   const expected = [...ids].sort();

@@ -5,7 +5,7 @@
 // button's `papote:` route made a route of the view's workspace. `watch-turns` lists the view for
 // the `turn.ended` of its workspace (turnEnds.ts) until it says `on: false` or ends.
 
-import { notifyProblem, proposeProblem, type NotifyOptions, type ProposeOptions, type ProposeResult, type ShellMessage, type TurnEnd } from "@papote/plugin";
+import { notifyProblem, proposeProblem, startProblem, type NotifyOptions, type ProposeOptions, type ProposeResult, type ShellMessage, type StartConversation, type StartResult, type TurnEnd } from "@papote/plugin";
 import { isRecord } from "../api/json";
 import { parseShow } from "../state/showLink";
 import { statusLinkRoute } from "../state/statusLink";
@@ -25,6 +25,8 @@ export interface ViewAskDeps {
   propose: (ask: ProposeOptions) => Promise<ProposeResult>;
   /** `plugin.notify`. */
   notify: (ask: NotifyAsk) => Promise<void>;
+  /** The go-ahead card for `conversations`, then `conversation.start` on Start; rejects with a `declined` {@link ViewActRefusal} on Cancel. */
+  start: (conversations: StartConversation[], signal: AbortSignal) => Promise<StartResult>;
   /** Lists `heard` for the turn ends of the view's workspace; answers what stops. */
   watchTurns: (heard: (end: TurnEnd) => void) => () => void;
 }
@@ -33,6 +35,7 @@ export interface ViewAskDeps {
 export type ReadAsk =
   | { t: "propose"; id: number; ask: ProposeOptions | string }
   | { t: "notify"; id: number; ask: NotifyOptions | string }
+  | { t: "start"; id: number; ask: StartConversation[] | string }
   | { t: "watch-turns"; on: boolean };
 
 const isId = (id: unknown): id is number => typeof id === "number" && Number.isInteger(id);
@@ -48,6 +51,11 @@ export function parseAsk(data: Record<string, unknown>): ReadAsk | null {
       if (!isId(data.id)) return null;
       const problem = notifyProblem(data);
       return { t: "notify", id: data.id, ask: problem ?? notifyOf(data) };
+    }
+    case "start": {
+      if (!isId(data.id)) return null;
+      const problem = startProblem(data.conversations);
+      return { t: "start", id: data.id, ask: problem ?? startOf(data.conversations as Record<string, unknown>[]) };
     }
     case "watch-turns":
       return typeof data.on === "boolean" ? { t: "watch-turns", on: data.on } : null;
@@ -67,6 +75,11 @@ function proposeOf(data: Record<string, unknown>): ProposeOptions {
   if (typeof data.title === "string") ask.title = data.title;
   if (typeof data.workingFolder === "string") ask.workingFolder = data.workingFolder;
   return ask;
+}
+
+/** The fields of a checked `start` list, and only those. */
+function startOf(list: Record<string, unknown>[]): StartConversation[] {
+  return list.map((entry) => ({ agent: String(entry.agent), task: String(entry.task), ...(typeof entry.title === "string" ? { title: entry.title } : {}) }));
 }
 
 /** The fields of a checked `notify`, and only those. */
@@ -96,6 +109,9 @@ const refuse = (code: "invalid" | "no-workspace", message?: string) => new ViewA
 /** One view's asks and its turn-end watch. */
 export class ViewAsks {
   private unwatch: (() => void) | null = null;
+  /** The starts waiting on the person: aborted when the view ends. */
+  private readonly starts = new Set<AbortController>();
+  private ended = false;
 
   constructor(
     private readonly deps: ViewAskDeps | null,
@@ -105,13 +121,20 @@ export class ViewAsks {
     private readonly post: (message: ShellMessage) => void,
   ) {}
 
-  /** Answers a `propose` or a `notify`: its value, or a {@link ViewActRefusal} / the server's failure. Checked at once, before any wait. */
-  answer(message: Extract<ReadAsk, { t: "propose" | "notify" }>): Promise<unknown> {
+  /** Answers a `propose`, a `notify` or a `start`: its value, or a {@link ViewActRefusal} / the server's failure. Checked at once, before any wait. */
+  answer(message: Extract<ReadAsk, { t: "propose" | "notify" | "start" }>): Promise<unknown> {
     const { ask } = message;
     if (typeof ask === "string") return Promise.reject(refuse("invalid", ask));
     const deps = this.deps;
     const ws = this.workspace;
     if (deps === null || ws === null || ws === "") return Promise.reject(refuse("no-workspace"));
+    // The card is the person's go-ahead: no press of theirs is needed to show it.
+    if (message.t === "start") {
+      if (this.ended) return Promise.reject(new ViewActRefusal("declined", VIEW_ACT_WORDS.declined));
+      const control = new AbortController();
+      this.starts.add(control);
+      return deps.start(message.ask as StartConversation[], control.signal).finally(() => { this.starts.delete(control); });
+    }
     if (message.t === "propose") {
       if (!this.acts.takeProposal()) return Promise.reject(new ViewActRefusal("no-gesture", PROPOSE_NO_GESTURE));
       return deps.propose(ask as ProposeOptions);
@@ -129,15 +152,21 @@ export class ViewAsks {
   /** `watch-turns`: listed for the workspace's turn ends while `on`; a repeat changes nothing. */
   watch(on: boolean): void {
     if (!on) {
-      this.end();
+      this.stopWatch();
       return;
     }
     if (this.unwatch !== null || this.deps === null || this.workspace === null) return;
     this.unwatch = this.deps.watchTurns((end) => { this.post({ t: "turn-ended", conversation: end.conversation, outcome: end.outcome }); });
   }
 
-  /** The view ended: it hears no more turn ends. */
+  /** The view ended: it hears no more turn ends, and its start cards (queued, open or being prepared) are withdrawn. */
   end(): void {
+    this.ended = true;
+    for (const control of [...this.starts]) control.abort();
+    this.stopWatch();
+  }
+
+  private stopWatch(): void {
     const stop = this.unwatch;
     this.unwatch = null;
     stop?.();

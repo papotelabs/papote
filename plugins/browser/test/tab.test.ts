@@ -220,6 +220,24 @@ describe("following the page", () => {
     expect(reads()).toBe(disposed);
   });
 
+  it("drops a poll's answer that arrives after a newer poll's", async () => {
+    const held: ((url: string) => void)[] = [];
+    let hold = false;
+    await start(backend({
+      "page.history": () => (hold ? new Promise((resolve) => { held.push((url) => resolve(at(url))); }) : at("http://a.test/")),
+    }));
+    hold = true;
+    shell.event(page(), "live", { live: true });
+    await vi.waitFor(() => { expect(held).toHaveLength(1); });
+    shell.event(page(), "live", { live: true });
+    await vi.waitFor(() => { expect(held).toHaveLength(2); });
+    held[1]?.("http://a.test/newer");
+    await vi.waitFor(() => { expect(field().props.value).toBe("http://a.test/newer"); });
+    held[0]?.("http://a.test/older");
+    await settled();
+    expect(field().props.value).toBe("http://a.test/newer");
+  });
+
   it("ignores a read that fails: the stream says the page closed", async () => {
     await start(backend({ "page.history": () => { throw new Error("closed"); } }));
     await send(page(), "live", { live: true });

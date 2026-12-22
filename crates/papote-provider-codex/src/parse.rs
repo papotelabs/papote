@@ -13,7 +13,7 @@
 //!   - `error` (`message`): a warning the run goes on after;
 //! - `turn.completed`: `usage` (`input_tokens`, which holds `cached_input_tokens`, and
 //!   `output_tokens`, which holds the reasoning);
-//! - `turn.failed`: `error.message`;
+//! - `turn.failed`: `error.message`, and the `usage` counted so far when the CLI gives it;
 //! - `error`: `message`, a failure of the stream; `turn.failed` follows when it ends the run.
 //!
 //! A line that is not such an object (a note on stdout, an unknown `type` or item) is skipped,
@@ -58,8 +58,9 @@ pub enum Parsed {
     StreamError(String),
     /// The run ended well, with its token counts.
     Done(Usage),
-    /// The run ended with a failure.
-    Failed(ProviderError),
+    /// The run ended with a failure, and the token counts it reported (zero when it gave
+    /// none): the run's cost is recorded all the same.
+    Failed(ProviderError, Usage),
 }
 
 /// Reads the lines of one run. The CLI counts its item ids from 0 in each run, so each id is
@@ -95,7 +96,7 @@ impl Parser {
                     .pointer("/error/message")
                     .and_then(Value::as_str)
                     .unwrap_or("the run failed and said nothing more");
-                Some(Parsed::Failed(classify(message)))
+                Some(Parsed::Failed(classify(message), usage(v.get("usage"))))
             }
             "error" => Some(Parsed::StreamError(text(&v, "message")?)),
             _ => None,

@@ -92,3 +92,15 @@ fn times_are_read_with_their_zone() {
     assert_eq!(unix_seconds("1969-12-31T00:00:00Z"), None);
     assert_eq!(unix_seconds("tomorrow"), None);
 }
+
+#[test]
+fn an_absurd_date_saturates_instead_of_overflowing() {
+    assert_eq!(
+        unix_seconds("9223372036854775807-12-31T00:00:00Z"),
+        Some(i64::MAX as u64)
+    );
+    assert_eq!(
+        unix_seconds("2026-12-08T9223372036854775807:00:00Z"),
+        Some(i64::MAX as u64)
+    );
+}

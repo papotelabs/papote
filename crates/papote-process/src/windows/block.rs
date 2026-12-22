@@ -21,7 +21,11 @@ pub(crate) const FPIPE: u8 = 0x08;
 /// which reads `&`, `|`, `<` and `>` in these arguments as commands, whatever this quoting says
 /// (CVE-2024-24576, "BatBadBut", which the standard library guards against and this path,
 /// which builds the line itself, must too).
-pub(crate) fn command_line(program: &OsStr, args: &[OsString]) -> io::Result<Vec<u16>> {
+pub(crate) fn command_line(
+    program: &OsStr,
+    args: &[OsString],
+    forced: &[usize],
+) -> io::Result<Vec<u16>> {
     let mut line = Vec::new();
     let program: Vec<u16> = program.encode_wide().collect();
     if program.contains(&u16::from(b'"')) {
@@ -36,9 +40,9 @@ pub(crate) fn command_line(program: &OsStr, args: &[OsString]) -> io::Result<Vec
     line.push(u16::from(b'"'));
     line.extend_from_slice(&program);
     line.push(u16::from(b'"'));
-    for arg in args {
+    for (index, arg) in args.iter().enumerate() {
         line.push(u16::from(b' '));
-        append_arg(&mut line, arg);
+        append_arg(&mut line, arg, forced.contains(&index));
     }
     if line.contains(&0) {
         return Err(invalid("a command line cannot hold a NUL"));
@@ -62,9 +66,19 @@ pub(crate) fn is_batch_file(program: &[u16]) -> bool {
         .any(|ext| name.ends_with(&ext.encode_utf16().collect::<Vec<u16>>()))
 }
 
-fn append_arg(line: &mut Vec<u16>, arg: &OsStr) {
+/// `arg` written as one quoted command-line argument, for `raw_arg` (the standard library
+/// quotes a comma-only argument not at all).
+pub(crate) fn quoted_arg(arg: &OsStr) -> OsString {
+    use std::os::windows::ffi::OsStringExt;
+    let mut line = Vec::new();
+    append_arg(&mut line, arg, true);
+    OsString::from_wide(&line)
+}
+
+fn append_arg(line: &mut Vec<u16>, arg: &OsStr, force: bool) {
     let arg: Vec<u16> = arg.encode_wide().collect();
-    let quote = arg.is_empty()
+    let quote = force
+        || arg.is_empty()
         || arg
             .iter()
             .any(|&c| c == u16::from(b' ') || c == u16::from(b'\t'));
@@ -189,14 +203,35 @@ mod tests {
         .iter()
         .map(OsString::from)
         .collect();
-        let line = command_line(OsStr::new(r"C:\Program Files\b.exe"), &args).expect("line");
+        let line = command_line(OsStr::new(r"C:\Program Files\b.exe"), &args, &[]).expect("line");
         assert_eq!(
             text(&line),
             "\"C:\\Program Files\\b.exe\" plain \"\" \"two words\" \"say \\\"hi\\\"\" \
              \"C:\\a b\\\\\" back\\\\slash q\\\\\\\"x\0"
         );
-        assert!(command_line(OsStr::new("a\"b"), &[]).is_err());
-        assert!(command_line(OsStr::new("a"), &[OsString::from("x\0")]).is_err());
+        assert!(command_line(OsStr::new("a\"b"), &[], &[]).is_err());
+        assert!(command_line(OsStr::new("a"), &[OsString::from("x\0")], &[]).is_err());
+    }
+
+    #[test]
+    fn a_forced_argument_is_quoted_with_or_without_a_space() {
+        let args: Vec<OsString> = ["/select,", r"C:\a,b\c", r"C:\a, b\", "x,y"]
+            .iter()
+            .map(OsString::from)
+            .collect();
+        let line = command_line(OsStr::new("e.exe"), &args, &[1, 2]).expect("line");
+        assert_eq!(
+            text(&line),
+            "\"e.exe\" /select, \"C:\\a,b\\c\" \"C:\\a, b\\\\\" x,y\0"
+        );
+        // Not forced: the global rule, a comma alone is not quoted.
+        let plain = command_line(OsStr::new("e.exe"), &args[..2], &[]).expect("line");
+        assert_eq!(text(&plain), "\"e.exe\" /select, C:\\a,b\\c\0");
+        assert_eq!(
+            quoted_arg(OsStr::new(r"C:\a,b")),
+            OsString::from("\"C:\\a,b\"")
+        );
+        assert_eq!(quoted_arg(OsStr::new("")), OsString::from("\"\""));
     }
 
     #[test]
@@ -210,7 +245,7 @@ mod tests {
             r"C:\tools\run.cmd . .",
             r"\\?\C:\tools\run.bat",
         ] {
-            let refused = command_line(OsStr::new(program), &args);
+            let refused = command_line(OsStr::new(program), &args, &[]);
             assert!(
                 refused.is_err_and(|e| e.to_string().contains("batch file")),
                 "{program}"
@@ -224,7 +259,7 @@ mod tests {
             "batch",
         ] {
             assert!(
-                command_line(OsStr::new(program), &args).is_ok(),
+                command_line(OsStr::new(program), &args, &[]).is_ok(),
                 "{program}"
             );
         }

@@ -49,17 +49,21 @@ impl Engine {
     }
 
     /// The level `mode` names in `workspace` (the template outside any workspace), with that
-    /// scope's Always deny list. A level that is gone, or a store that cannot be read, is the
-    /// default level: the safe answer asks.
+    /// scope's Always deny list. A level that is gone is the default level. A store that cannot
+    /// be read fails closed: the level is Ask every, Papote's own, whatever the person's settings
+    /// were, and the Always deny list is what could be read (none when it cannot be).
     pub(super) async fn level_for(
         &self,
         workspace: Option<&WorkspaceSlug>,
         mode: &ApprovalMode,
     ) -> LevelHere {
         let scope = LevelScope::of(workspace);
-        let stored = self.levels.levels(&scope).await.unwrap_or_default();
+        let level = match self.levels.levels(&scope).await {
+            Ok(stored) => resolve(mode, &stored),
+            Err(_) => ApprovalLevel::preset(Preset::AskEvery),
+        };
         LevelHere {
-            level: resolve(mode, &stored),
+            level,
             always_deny: self.levels.always_deny(&scope).await.unwrap_or_default(),
         }
     }
@@ -87,6 +91,17 @@ impl Engine {
         plugin: &PluginId,
         tool: &str,
     ) -> (Verdict, Option<ConfirmReason>) {
+        self.judge_tool_in(run, &run.level_here(), plugin, tool)
+    }
+
+    /// [`Engine::judge_tool`] by the level `here` rather than the one the run holds.
+    fn judge_tool_in(
+        &self,
+        run: &Run,
+        here: &LevelHere,
+        plugin: &PluginId,
+        tool: &str,
+    ) -> (Verdict, Option<ConfirmReason>) {
         let link_size = self
             .frozen_links(&run.turn.id)
             .and_then(|links| links.size(&format!("{plugin}.{tool}")));
@@ -103,14 +118,33 @@ impl Engine {
             )
         };
         let verdict = match Act::parse(&format!("tool:{plugin}.{tool}")) {
-            Ok(act) => {
-                let here = run.level_here();
-                here.level
-                    .decide_declared(&act, &here.always_deny, &run.sizes, size)
-            }
+            Ok(act) => here
+                .level
+                .decide_declared(&act, &here.always_deny, &run.sizes, size),
             Err(_) => ASK,
         };
         (verdict, marked)
+    }
+
+    /// When the person answers a plugin tool's card, the call's act judged again by the level
+    /// and Always deny list read now: a Deny added while the card waited refuses the call.
+    /// `Err` is the call's error text.
+    pub(super) async fn recheck_plugin_tool(
+        &self,
+        run: &Run,
+        plugin: &PluginId,
+        tool: &str,
+    ) -> Result<(), String> {
+        let here = self
+            .level_for(run.conv.workspace.as_ref(), &run.approval_mode())
+            .await;
+        match self.judge_tool_in(run, &here, plugin, tool).0.state {
+            State::Deny => Err(format!(
+                "refused by the agent's approval level: {plugin}.{tool} is not allowed here \
+                 any more (denied while the card waited)"
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// Whether `run`'s level lets every everyday act go ahead ([`ApprovalLevel::asks_nothing`]:

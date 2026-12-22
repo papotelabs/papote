@@ -217,9 +217,17 @@ fn clear_read_only(path: &Path) {
     };
     for entry in entries.flatten() {
         let p = entry.path();
-        if p.is_dir() {
+        // Never through a link: a symbolic link or a junction (a reparse point) may lead out
+        // of the folder being cleared. The link itself is left as it is.
+        let Ok(meta) = std::fs::symlink_metadata(&p) else {
+            continue;
+        };
+        if is_link(&meta) {
+            continue;
+        }
+        if meta.is_dir() {
             clear_read_only(&p);
-        } else if let Ok(meta) = std::fs::metadata(&p) {
+        } else {
             let mut perms = meta.permissions();
             if perms.readonly() {
                 // A Windows attribute only (see the cfg): no permission bit is widened.
@@ -232,6 +240,14 @@ fn clear_read_only(path: &Path) {
             }
         }
     }
+}
+
+/// Whether `meta` is of a link: a symbolic link or any other reparse point (a junction).
+#[cfg(windows)]
+fn is_link(meta: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    meta.file_type().is_symlink() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
 }
 
 #[cfg(not(windows))]

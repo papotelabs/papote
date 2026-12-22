@@ -51,6 +51,8 @@ export interface PageToolbarProps {
   label: string;
   items?: ToolbarItem[];
   overflowLabel?: string;
+  /** The controls stay on the title's row, at its end, whatever the width: the title is cut instead of the header folding. */
+  nowrap?: boolean;
 }
 
 /** `press`: an action was pressed, in the bar or in the ⋯ menu. */

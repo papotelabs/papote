@@ -94,6 +94,10 @@ impl ConnectSession for Session {
         self.request.url.as_str()
     }
 
+    fn state(&self) -> Option<&str> {
+        Some(self.request.state.as_str())
+    }
+
     async fn finish(&self, query: &str, now: Timestamp) -> Result<Connected, AccountError> {
         let query = match self.provider.issuer {
             Some(_) => query.to_owned(),

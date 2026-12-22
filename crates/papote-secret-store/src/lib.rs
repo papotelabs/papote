@@ -24,12 +24,15 @@ mod change;
 pub mod envelope;
 mod file;
 mod state;
+pub mod throttle;
 pub mod vault;
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_cancel;
+#[cfg(test)]
+mod tests_security;
 
 use async_trait::async_trait;
 use change::detached;
@@ -40,6 +43,7 @@ use papote_core::secret_store::{
 use state::{State, blocking, load};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use throttle::{Clock, SystemClock, Throttle};
 use vault::KeyVault;
 use zeroize::Zeroizing;
 
@@ -57,6 +61,7 @@ pub(crate) struct Inner {
     pub(crate) path: PathBuf,
     pub(crate) vault: Arc<dyn KeyVault>,
     pub(crate) params: KdfParams,
+    pub(crate) clock: Arc<dyn Clock>,
     pub(crate) state: tokio::sync::Mutex<State>,
 }
 
@@ -66,6 +71,16 @@ impl FileSecretStore {
     /// `vault` mode, opens it; never fails: a file it cannot open is reported in
     /// [`SecretStoreStatus::problem`].
     pub async fn open(path: PathBuf, vault: Arc<dyn KeyVault>, params: KdfParams) -> Self {
+        Self::open_with_clock(path, vault, params, Arc::new(SystemClock)).await
+    }
+
+    /// [`FileSecretStore::open`] with `clock` timing the delay after wrong passwords.
+    pub async fn open_with_clock(
+        path: PathBuf,
+        vault: Arc<dyn KeyVault>,
+        params: KdfParams,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         let (p, v) = (path.clone(), vault.clone());
         let state = blocking(move || load(&p, &*v))
             .await
@@ -75,12 +90,14 @@ impl FileSecretStore {
                 open: None,
                 problem: Some((StoreProblem::Unreadable, e.to_string())),
                 vault_available: false,
+                throttle: Throttle::default(),
             });
         Self {
             inner: Arc::new(Inner {
                 path,
                 vault,
                 params,
+                clock,
                 state: tokio::sync::Mutex::new(state),
             }),
         }

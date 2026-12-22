@@ -23,6 +23,7 @@ const tsDirs = [
   "plugins/rust",
   "plugins/typescript",
   "plugins/map",
+  "plugins/qa",
   "plugins/calendar",
 ];
 const wanted = process.argv.slice(2);

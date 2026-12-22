@@ -67,7 +67,7 @@ fn ask_for_shells_to_only_most_important_stops_asking_before_shells_tools_and_ag
     assert!(m.stops_asking.contains(&"calling another agent".to_owned()));
     assert!(
         !m.stops_asking
-            .contains(&"other programs (cargo, git…)".to_owned())
+            .contains(&"other programs (ffmpeg, rg…)".to_owned())
     );
     assert_eq!(m.level_asks, ["a command reaching a host no rule names"]);
     let still = m.still_asks();

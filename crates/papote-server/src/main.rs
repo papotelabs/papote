@@ -94,9 +94,13 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     // Remote mode is experimental: refused before anything is bound or opened. The flag is read
     // here only, so turning it off later does not stop a server already running.
     let flags_file = papote_server::experimental::path_in(&args.data_dir);
-    let (flags, _) =
+    // A file that cannot be read counts as the defaults: remote mode off, unless the argument
+    // turns it on.
+    let flags =
         tokio::task::spawn_blocking(move || papote_server::experimental::load_file(&flags_file))
-            .await?;
+            .await?
+            .map(|(flags, _)| flags)
+            .unwrap_or_default();
     papote_server::experimental::check_remote_backend(&args.network, args.remote_backend, flags)
         .map_err(|e| {
             anyhow::anyhow!("{e}").context(StartFailure::new(

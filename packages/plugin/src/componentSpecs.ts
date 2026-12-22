@@ -181,7 +181,7 @@ export const COMPONENTS = {
   "ui-toolbar": { props: ["label", "items", "overflowLabel"], events: ["press"], children: false },
   "ui-page-header": { props: ["title", "icon", "badge", "meta", "truncate", "menu", "menuContext"], events: [], children: true, most: { "ui-page-meta": 1 } },
   "ui-page-meta": { props: [], events: [], children: true, within: ["ui-page-header"] },
-  "ui-page-toolbar": { props: ["label", "items", "overflowLabel"], events: ["press"], children: true },
+  "ui-page-toolbar": { props: ["label", "items", "overflowLabel", "nowrap"], events: ["press"], children: true },
   "ui-split-button": { props: ["text", "icon", "tone", "disabled", "options", "menuLabel", "label"], events: ["press", "select"], children: false },
   "ui-picker": {
     props: ["value", "options", "label", "icon", "placeholder", "tone", "disabled", "mono", "dashed", "check", "groups", "filter", "filterLabel", "width"],

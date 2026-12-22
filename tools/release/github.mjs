@@ -19,6 +19,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { channelFor, checkout, fail, installerName, isBeta, isVersion, option, VERSION_FORMS } from "../release-common/common.mjs";
+import { programPath } from "../release-common/which.mjs";
+import { checkAgainstTargets } from "./integrity.mjs";
 import { readSigned, sha256 } from "./metadata.mjs";
 import { requireRepository } from "./paths.mjs";
 import { compareVersions } from "./status.mjs";
@@ -57,7 +59,7 @@ function checkRepo(repo) {
 export function repository(args) {
   const given = option(args, "repo");
   if (given) return checkRepo(given);
-  const r = spawnSync("git", ["remote", "get-url", "origin"], { cwd: checkout, encoding: "utf8" });
+  const r = spawnSync(programPath("git"), ["remote", "get-url", "origin"], { cwd: checkout, encoding: "utf8" });
   if (r.error || r.status !== 0) fail("could not read `git remote get-url origin`: pass --repo owner/name");
   return repoFromRemote(r.stdout) ?? fail(`origin (${r.stdout.trim()}) is not on github.com: pass --repo owner/name`);
 }
@@ -313,6 +315,7 @@ export async function github(s, args, env, { request = fetchRequest, repo } = {}
   const channel = channelFor(published.version, option(args, "channel"));
   if (channel !== published.channel) console.warn(`warning: ${published.version} is published on ${published.channel}; GitHub will show it as ${channel}`);
   const { commit, assets } = releaseAssets(s.installersDir, published.version);
+  checkAgainstTargets(s.repoDir, published.version, assets);
   const target = repo ?? repository(args);
   const gh = githubApi(githubToken(env), target, request);
   console.log(`Papote ${published.version} (${channel}) → github.com/${target}, tag v${published.version} on ${commit.slice(0, 12)}`);

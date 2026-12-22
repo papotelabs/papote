@@ -1,20 +1,21 @@
 //! Network: the HTTP calls to the Messages and Models APIs, the key resolved at each call,
-//! retries before the stream starts ([`crate::retry`]), and the response body as SSE frames.
+//! retries before the stream starts ([`papote_provider_http::retry`]), and the response body as SSE frames.
 //!
 //! Cancellation is dropping: the engine races each await against its stop, and a dropped
 //! [`Network::open`] or stream drops its `reqwest` request, which closes the connection so the
 //! API stops generating (and billing).
 
-use crate::errors::{error_from_body, scrub};
+use crate::errors::error_from_body;
 use crate::key::KeySource;
 use crate::models::{ModelInfo, parse_page};
-use crate::retry::{MAX_BACKOFF, asked_wait, backoff, resend, should_retry, wait_seconds};
-use crate::sse::SseDecoder;
 use async_trait::async_trait;
 use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
 use papote_core::provider::{Network, ProviderError, ProviderErrorKind, RawFrame, RawStream};
 use papote_core::secret_store::SecretText;
+use papote_provider_http::retry::{asked_wait, backoff, next_wait, resend, wait_seconds};
+use papote_provider_http::sse::SseDecoder;
+use papote_provider_http::text::{error_json, read_capped, scrub};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -41,11 +42,6 @@ pub struct AnthropicNetwork {
     client: reqwest::Client,
     config: NetworkConfig,
 }
-
-/// The most of an error response's body that is read. A real error is a few hundred bytes; a
-/// compromised endpoint or a proxy could stream without end, and the read timeout restarts with
-/// every chunk.
-const MAX_ERROR_BODY: usize = 64 * 1024;
 
 /// The most of one page of the model list that is read.
 const MAX_MODELS_BODY: usize = 1024 * 1024;
@@ -130,7 +126,7 @@ impl Network for AnthropicNetwork {
                 .await;
             let response = match sent {
                 Ok(r) => r,
-                Err(e) if attempt < self.config.max_retries && resend(&e) => {
+                Err(e) if attempt < self.config.max_retries && resend(&e, false) => {
                     attempt += 1;
                     tokio::time::sleep(backoff(self.config.first_backoff, attempt)).await;
                     continue;
@@ -147,15 +143,18 @@ impl Network for AnthropicNetwork {
             }
             let status = response.status().as_u16();
             let asked = asked_wait(response.headers());
-            if attempt < self.config.max_retries && should_retry(status, response.headers()) {
-                let wait = asked.unwrap_or_else(|| backoff(self.config.first_backoff, attempt + 1));
-                // A wait longer than the cap is the person's to take: the card says it.
-                if wait <= MAX_BACKOFF {
-                    attempt += 1;
-                    drop(response);
-                    tokio::time::sleep(wait).await;
-                    continue;
-                }
+            // A wait longer than the cap is the person's to take: the card says it.
+            if let Some(wait) = next_wait(
+                status,
+                response.headers(),
+                attempt,
+                self.config.max_retries,
+                self.config.first_backoff,
+            ) {
+                attempt += 1;
+                drop(response);
+                tokio::time::sleep(wait).await;
+                continue;
             }
             return Err(error_of(response, &key, asked).await);
         }
@@ -182,20 +181,10 @@ async fn error_of(
         .and_then(|v| v.to_str().ok())
         .filter(|v| v.len() <= 128 && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
         .map(str::to_owned);
-    let (text, exceeded) = read_capped(response.bytes_stream(), MAX_ERROR_BODY).await;
-    // A cut-off body is not JSON: when it was too long the status alone says the kind.
-    let parsed: Value = if exceeded {
-        Value::Null
-    } else {
-        serde_json::from_slice(&text).unwrap_or(Value::Null)
-    };
+    let (parsed, dropped) = error_json(response.bytes_stream()).await;
     let mut error = error_from_body(Some(status), &parsed);
-    if exceeded {
-        error.message = format!(
-            "{}: the error response is longer than {} KiB and was dropped",
-            error.message,
-            MAX_ERROR_BODY / 1024
-        );
+    if let Some(note) = dropped {
+        error.message = format!("{}: {note}", error.message);
     }
     if let Some(id) = request_id {
         error.message = format!("{} (request {id})", error.message);
@@ -203,24 +192,6 @@ async fn error_of(
     error.message = scrub(&error.message, Some(key.expose()));
     error.retry_after_seconds = asked.map(wait_seconds);
     error
-}
-
-/// The bytes of `body` up to `limit`, and whether there were more (then the rest is not read
-/// and the bytes are those before the chunk that crossed the limit). A transport error ends
-/// the read with what came before it.
-async fn read_capped<S, E>(body: S, limit: usize) -> (Vec<u8>, bool)
-where
-    S: futures_util::Stream<Item = Result<bytes::Bytes, E>>,
-{
-    let mut body = std::pin::pin!(body);
-    let mut out = Vec::new();
-    while let Some(Ok(chunk)) = body.next().await {
-        if out.len() + chunk.len() > limit {
-            return (out, true);
-        }
-        out.extend_from_slice(&chunk);
-    }
-    (out, false)
 }
 
 struct SseStream {

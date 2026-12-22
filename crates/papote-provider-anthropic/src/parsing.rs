@@ -1,14 +1,20 @@
 //! Parsing: Messages API stream events into normalized [`ProviderEvent`]s.
 //!
 //! Text and reasoning pass through as deltas; a tool call is emitted whole when its block
-//! stops (its input arrives as JSON fragments); usage is emitted once, at `message_stop`, or
-//! before the error when the answer fails first ([`Parser::salvage`]), so a failed attempt's
-//! input tokens still count.
+//! stops (its input arrives as JSON fragments). Usage is emitted as soon as it is known and
+//! again each time it grows: the input and cache counts at `message_start`, the output count
+//! at `message_delta`, each time the whole usage so far (the last one counts, none is added to
+//! another), so an answer the person stops is still charged what was read. When the answer
+//! fails first, [`Parser::salvage`] gives what has not been given yet.
+//!
+//! A reply cut at `max_tokens` inside a tool call is an error that says so: its input is
+//! unfinished, so the call cannot be made.
 
 use crate::errors::error_from_body;
 use papote_core::provider::{
     Parser, Parsing, ProviderError, ProviderErrorKind, ProviderEvent, RawFrame, Usage,
 };
+use papote_provider_http::text::cut_in_tool_call;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -33,7 +39,12 @@ struct ToolBlock {
 pub struct AnthropicParser {
     tools: HashMap<u64, ToolBlock>,
     usage: Usage,
+    /// The usage given last: only a change is given again.
+    reported: Usage,
     stop_reason: Option<String>,
+    /// The tool whose input did not parse when its block stopped. Whether that is a fault or
+    /// a cut at the token limit is known only at `message_delta`.
+    broken_tool: Option<String>,
     finished: bool,
 }
 
@@ -62,6 +73,26 @@ impl AnthropicParser {
         if let Some(n) = count(u, "cache_creation_input_tokens") {
             self.usage.cache_write_tokens = n;
         }
+    }
+
+    /// The usage so far, when it is not what was last given (and is not nothing).
+    fn usage_event(&mut self) -> Option<ProviderEvent> {
+        if self.usage == self.reported || self.usage == Usage::default() {
+            return None;
+        }
+        self.reported = self.usage;
+        Some(ProviderEvent::Usage(self.usage))
+    }
+
+    /// The tool a cut at the token limit left unfinished: one whose input did not parse, else
+    /// the first still receiving its input.
+    fn unfinished_tool(&self) -> Option<String> {
+        self.broken_tool.clone().or_else(|| {
+            self.tools
+                .iter()
+                .min_by_key(|(index, _)| **index)
+                .map(|(_, tool)| tool.name.clone())
+        })
     }
 }
 
@@ -124,15 +155,20 @@ impl AnthropicParser {
         })
     }
 
-    /// `content_block_stop`: a tool use block is whole, its input read (none is `{}`).
+    /// `content_block_stop`: a tool use block is whole, its input read (none is `{}`). An input
+    /// that is not JSON is kept as broken, not failed on yet: a cut at the token limit says so
+    /// in the `message_delta` that follows.
     fn block_stop(&mut self, index: u64) -> Result<Option<ProviderEvent>, ProviderError> {
         let Some(tool) = self.tools.remove(&index) else {
             return Ok(None);
         };
         let input = if tool.json.trim().is_empty() {
             Value::Object(Default::default())
+        } else if let Ok(input) = serde_json::from_str(&tool.json) {
+            input
         } else {
-            serde_json::from_str(&tool.json).map_err(|_| bad("tool input not JSON"))?
+            self.broken_tool.get_or_insert(tool.name);
+            return Ok(None);
         };
         Ok(Some(ProviderEvent::ToolCall {
             id: tool.id,
@@ -156,6 +192,7 @@ impl Parser for AnthropicParser {
                 if let Some(u) = event.pointer("/message/usage") {
                     self.read_usage(u);
                 }
+                out.extend(self.usage_event());
             }
             "content_block_start" => out.extend(self.block_start(&event, index)?),
             "content_block_delta" => out.extend(self.block_delta(&event, index)?),
@@ -167,10 +204,20 @@ impl Parser for AnthropicParser {
                 if let Some(u) = event.get("usage") {
                     self.read_usage(u);
                 }
+                // A failed answer gives its usage through `salvage`, not here.
+                if self.stop_reason.as_deref() == Some("max_tokens")
+                    && let Some(name) = self.unfinished_tool()
+                {
+                    return Err(cut_in_tool_call(&name));
+                }
+                out.extend(self.usage_event());
             }
             "message_stop" => {
+                if self.broken_tool.is_some() {
+                    return Err(bad("tool input not JSON"));
+                }
                 self.finished = true;
-                out.push(ProviderEvent::Usage(self.usage));
+                out.extend(self.usage_event());
                 let reason = self.stop_reason.take().unwrap_or_else(|| "end_turn".into());
                 out.push(ProviderEvent::Finished(reason));
             }
@@ -180,13 +227,13 @@ impl Parser for AnthropicParser {
         Ok(out)
     }
 
-    /// The usage read so far, once, when the answer did not reach `message_stop`.
+    /// The usage read and not yet given, when the answer did not reach `message_stop`.
     fn salvage(&mut self) -> Vec<ProviderEvent> {
-        if self.finished || self.usage == Usage::default() {
+        if self.finished {
             return Vec::new();
         }
         self.finished = true;
-        vec![ProviderEvent::Usage(self.usage)]
+        self.usage_event().into_iter().collect()
     }
 
     fn finish(&mut self) -> Result<Vec<ProviderEvent>, ProviderError> {
@@ -243,6 +290,13 @@ mod tests {
         assert_eq!(
             out,
             vec![
+                // Known at `message_start`, so a stop before the end is still charged.
+                ProviderEvent::Usage(Usage {
+                    input_tokens: 12,
+                    output_tokens: 1,
+                    cache_read_tokens: 3,
+                    cache_write_tokens: 0
+                }),
                 ProviderEvent::TextDelta("Hel".into()),
                 ProviderEvent::TextDelta("lo".into()),
                 ProviderEvent::ToolCall {
@@ -250,6 +304,7 @@ mod tests {
                     name: "papote__ask".into(),
                     input: json!({ "questions": [] })
                 },
+                // The whole usage so far, not the output count alone.
                 ProviderEvent::Usage(Usage {
                     input_tokens: 12,
                     output_tokens: 40,
@@ -258,6 +313,107 @@ mod tests {
                 }),
                 ProviderEvent::Finished("tool_use".into()),
             ]
+        );
+    }
+
+    #[test]
+    fn usage_is_given_when_known_and_again_only_when_it_changes() {
+        let mut p = AnthropicParsing.parser();
+        let start = json!({"type":"message_start","message":{"usage":{"input_tokens":100,"output_tokens":1}}});
+        let first = p.feed(frame(start)).unwrap();
+        assert_eq!(
+            first,
+            vec![ProviderEvent::Usage(Usage {
+                input_tokens: 100,
+                output_tokens: 1,
+                ..Usage::default()
+            })]
+        );
+        // The answer is stopped (the stream dropped) here: the engine kept that usage.
+        let same = json!({"type":"message_delta","delta":{},"usage":{"output_tokens":1}});
+        assert!(p.feed(frame(same)).unwrap().is_empty(), "nothing new");
+        let grown = json!({"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":9}});
+        let events = p.feed(frame(grown)).unwrap();
+        assert_eq!(events.len(), 1);
+        assert!(matches!(&events[0], ProviderEvent::Usage(u) if u.output_tokens == 9));
+        let end = p.feed(frame(json!({"type":"message_stop"}))).unwrap();
+        assert_eq!(end, vec![ProviderEvent::Finished("end_turn".into())]);
+        assert!(p.salvage().is_empty(), "a whole answer salvages nothing");
+    }
+
+    #[test]
+    fn a_failure_after_the_usage_was_given_does_not_give_it_twice() {
+        let mut p = AnthropicParsing.parser();
+        let given = p
+            .feed(frame(
+                json!({"type":"message_start","message":{"usage":{"input_tokens":7}}}),
+            ))
+            .unwrap();
+        assert_eq!(given.len(), 1);
+        let overloaded = json!({"type":"error","error":{"type":"overloaded_error","message":"x"}});
+        assert!(p.feed(frame(overloaded)).is_err());
+        assert!(p.salvage().is_empty(), "the engine already has it");
+    }
+
+    fn tool_cut(stop: &str, close_block: bool) -> Result<Vec<ProviderEvent>, ProviderError> {
+        let mut events = vec![
+            json!({"type":"message_start","message":{"usage":{"input_tokens":5}}}),
+            json!({"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_1","name":"files__write","input":{}}}),
+            json!({"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"a\",\"text\":\"abc"}}),
+        ];
+        if close_block {
+            events.push(json!({"type":"content_block_stop","index":0}));
+        }
+        events.push(json!({"type":"message_delta","delta":{"stop_reason":stop},"usage":{"output_tokens":64}}));
+        events.push(json!({"type":"message_stop"}));
+        run(events)
+    }
+
+    #[test]
+    fn a_cut_at_the_token_limit_inside_a_tool_call_says_so() {
+        for close_block in [true, false] {
+            let err = tool_cut("max_tokens", close_block).unwrap_err();
+            assert_eq!(err.kind, ProviderErrorKind::Other);
+            assert!(
+                err.message.contains("cut at the token limit")
+                    && err.message.contains("files__write"),
+                "{err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tool_input_that_is_not_json_without_a_cut_is_still_an_error() {
+        let err = tool_cut("tool_use", true).unwrap_err();
+        assert!(err.message.contains("tool input not JSON"), "{err:?}");
+    }
+
+    #[test]
+    fn a_cut_inside_a_tool_call_still_gives_the_usage() {
+        let mut p = AnthropicParsing.parser();
+        for e in [
+            json!({"type":"message_start","message":{"usage":{"input_tokens":5}}}),
+            json!({"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t","name":"x__y","input":{}}}),
+        ] {
+            p.feed(frame(e)).unwrap();
+        }
+        let cut = json!({"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":64}});
+        assert!(p.feed(frame(cut)).is_err());
+        let salvaged = p.salvage();
+        assert!(matches!(&salvaged[..], [ProviderEvent::Usage(u)] if u.output_tokens == 64));
+    }
+
+    #[test]
+    fn a_text_reply_cut_at_the_token_limit_is_finished_as_such() {
+        let out = run(vec![
+            json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"x"}}),
+            json!({"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":2}}),
+            json!({"type":"message_stop"}),
+        ])
+        .unwrap();
+        assert_eq!(
+            out.last(),
+            Some(&ProviderEvent::Finished("max_tokens".into()))
         );
     }
 

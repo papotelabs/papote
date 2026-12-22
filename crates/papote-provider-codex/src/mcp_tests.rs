@@ -1,33 +1,11 @@
 //! The endpoint: calls matched to the stream by tool and arguments, and the guards of a route.
 
 use super::*;
+use papote_core::outside::ToolAnswer;
+use papote_core::provider::ToolSpec;
+use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-#[test]
-fn a_call_takes_the_oldest_announced_call_with_its_arguments_else_its_tool() {
-    let seen = Seen::default();
-    seen.add("x-item_1", "files__read", &json!({"path": "a"}));
-    seen.add("x-item_2", "files__read", &json!({"path": "b"}));
-    seen.add("x-item_3", "git__status", &Value::Null);
-    assert_eq!(
-        seen.take("files__read", &json!({"path": "b"})).as_deref(),
-        Some("x-item_2")
-    );
-    assert_eq!(
-        seen.take("git__status", &json!({})).as_deref(),
-        Some("x-item_3")
-    );
-    // Arguments the CLI did not report, or reshaped: the oldest call of the tool.
-    assert_eq!(
-        seen.take("files__read", &json!({"path": "c"})).as_deref(),
-        Some("x-item_1")
-    );
-    assert_eq!(
-        seen.take("files__read", &json!({"path": "a"})),
-        None,
-        "each is taken once"
-    );
-}
+use tokio::sync::mpsc;
 
 /// Sends one HTTP request to the endpoint and returns the status line and the body.
 async fn send(

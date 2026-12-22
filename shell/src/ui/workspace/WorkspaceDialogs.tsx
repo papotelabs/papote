@@ -9,9 +9,9 @@ import type { Workspace } from "@bindings/Workspace";
 import type { ConversationsSnapshot } from "@bindings/ConversationsSnapshot";
 import { Show, createEffect, createSignal, on } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
-import { deleteWorkspace, messageOf, renameWorkspace, useTopic } from "../../state/client";
+import { deleteWorkspace, messageOf, readWorkspace, renameWorkspace, useTopic } from "../../state/client";
 import { HOST_OS } from "../../state/unusable";
-import { conversationName, deleteFailure, deleteParams, submitRename, trashName, trashOffer } from "../../state/workspaceMenu";
+import { conversationName, deleteChecked, deleteFailure, submitRename, trashName, trashOffer } from "../../state/workspaceMenu";
 import { wt } from "../../state/workspaceStrings";
 import { Button, Checkbox, Dialog, TextField } from "../lib";
 import { FORM_ERROR } from "../look";
@@ -100,7 +100,7 @@ export function DeleteWorkspaceDialog(props: { open: boolean; workspace: Workspa
     setDeleting(true);
     setFailed(false);
     try {
-      await deleteWorkspace(deleteParams(props.workspace.slug, trashing()));
+      await deleteChecked(props.workspace, trashing(), readWorkspace, deleteWorkspace);
       props.onDeleted();
     } catch (error) {
       setRefused(error);

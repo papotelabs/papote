@@ -197,6 +197,14 @@ describe("a page header drawn", () => {
     expect(events()).toContainEqual({ name: "press", payload: { key: "editor" } });
   });
 
+  it("lets a nowrap toolbar's title give way: it takes what the controls leave, and the header never folds", async () => {
+    const plain = need((await mount(el("h", "ui-page-header", { title: "T" }, [el("tb", "ui-page-toolbar", { label: "A", items: [] }, [el("b", "ui-icon-button", { icon: "refresh-cw", label: "R" })])]))).querySelector(".ui-page-header-title"), "title");
+    expect(plain.className).toContain("flex-[1_1_auto]");
+    dispose?.(); dispose = undefined; document.body.innerHTML = "";
+    const pinned = need((await mount(el("h", "ui-page-header", { title: "T" }, [el("tb", "ui-page-toolbar", { label: "A", items: [], nowrap: true }, [el("b", "ui-icon-button", { icon: "refresh-cw", label: "R" })])]))).querySelector(".ui-page-header-title"), "title");
+    expect(pinned.className).toContain("flex-[1_1_0%]");
+  });
+
   it("cuts a plain title at its end, has no meta line without meta, and leaves a select outside a toolbar stacked", async () => {
     const host = await mount(
       el("h", "ui-page-header", { title: "Dashboard" }, [el("tb", "ui-page-toolbar", { label: "Actions" }, [el("c", "ui-chip", { label: "Layout: Default", caret: true })])]),

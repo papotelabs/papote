@@ -11,6 +11,9 @@
 //! `/workspace` ([`Workspace::within`]), checked as any path Files changes is.
 
 use crate::workspace::{Workspace, normalize, refuse_git};
+/// The host paths' comparison, shared with the Git and Security plugins.
+pub use papote_plugin_support::paths::relative_to;
+use papote_plugin_support::paths::{is_windows_path, normalize as normalize_host};
 
 /// The key the core sets on a tool call to the conversation's working folder.
 pub const WORKING_FOLDER: &str = "papote/workingFolder";
@@ -144,43 +147,4 @@ pub fn parse_probe(stderr: &str) -> Option<String> {
     let path = normalize_host(&line[start..end]);
     let absolute = path.starts_with('/') || is_windows_path(&path);
     absolute.then_some(path)
-}
-
-/// `/`-separated, without a trailing `/`; a drive letter upper-cased (`c:\x\` → `C:/x`).
-pub fn normalize_host(host: &str) -> String {
-    let mut text = host.trim().replace('\\', "/");
-    while text.len() > 1 && text.ends_with('/') && !text.ends_with(":/") {
-        text.pop();
-    }
-    if is_windows_path(&text) {
-        text[..1].make_ascii_uppercase();
-    }
-    text
-}
-
-/// A drive path (`C:/…`) or a UNC path (`//server/…`): compared without regard to case.
-fn is_windows_path(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    (bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':') || text.starts_with("//")
-}
-
-/// The part of the host path `path` under `base`, `""` when they are the same folder; `None`
-/// when `path` is not inside `base` or leaves it with `..`.
-pub fn relative_to(path: &str, base: &str) -> Option<String> {
-    let (path, base) = (normalize_host(path), normalize_host(base));
-    let fold = is_windows_path(&base);
-    let same = |a: &str, b: &str| if fold { a.eq_ignore_ascii_case(b) } else { a == b };
-    if same(&path, &base) {
-        return Some(String::new());
-    }
-    let prefix = if base.ends_with('/') { base.clone() } else { format!("{base}/") };
-    // `get`, not an index: a multibyte character can straddle the prefix's end.
-    if path.len() <= prefix.len() || !path.get(..prefix.len()).is_some_and(|head| same(head, &prefix)) {
-        return None;
-    }
-    let rest = &path[prefix.len()..];
-    if rest.split('/').any(|s| s == ".." || s == "." || s.is_empty()) {
-        return None;
-    }
-    Some(rest.to_owned())
 }

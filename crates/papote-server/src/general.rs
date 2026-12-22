@@ -17,6 +17,9 @@ pub struct General {
     path: Option<PathBuf>,
     /// The person's home folder, which the default "New workspaces go in" is under.
     home: Option<PathBuf>,
+    /// Why the file could not be read at load; every change is then refused, so the defaults
+    /// never overwrite the person's settings.
+    unreadable: Option<String>,
     /// Held from writing the file to keeping the value: the last written is the one kept.
     saving: tokio::sync::Mutex<()>,
     settings: RwLock<GeneralSettings>,
@@ -35,18 +38,26 @@ impl General {
         Self {
             path: None,
             home,
+            unreadable: None,
             saving: tokio::sync::Mutex::new(()),
             settings: RwLock::new(settings),
         }
     }
 
     /// Reads `general.json` in `data_dir`. Blocking. The defaults when the file is missing;
-    /// the defaults too, with the warning returned to log, when it cannot be read.
+    /// the defaults too, with the warning returned to log, when it cannot be parsed (it is
+    /// moved aside first). When it cannot be read, the defaults are kept in memory, the
+    /// warning is returned, and every change is refused so the file is never overwritten.
     pub fn load(data_dir: &Path) -> (Self, Option<String>) {
         let path = data_dir.join(FILE_NAME);
-        let (settings, warning) = crate::atomic_file::read_or_default(&path, general::parse);
+        let (settings, warning, unreadable) =
+            match crate::atomic_file::read_or_default(&path, general::parse) {
+                Ok((settings, warning)) => (settings, warning, None),
+                Err(why) => (GeneralSettings::default(), Some(why.clone()), Some(why)),
+            };
         let this = Self {
             path: Some(path),
+            unreadable,
             ..Self::in_memory(settings, home_folder())
         };
         (this, warning)
@@ -97,6 +108,9 @@ impl General {
         settings: GeneralSettings,
     ) -> Result<(GeneralSettingsView, GeneralSettingsView), String> {
         let before = self.view();
+        if let Some(why) = &self.unreadable {
+            return Err(format!("{FILE_NAME} was not changed: {why}"));
+        }
         if let Some(path) = self.path.clone() {
             let text = general::to_text(&settings);
             tokio::task::spawn_blocking(move || save(&path, &text))
@@ -194,6 +208,20 @@ mod tests {
         let (damaged, warning) = General::load(tmp.path());
         assert_eq!(damaged.view().new_workspaces_folder, None);
         assert!(warning.unwrap().contains(FILE_NAME));
+        // The damaged file was moved aside, so the next change does not destroy it.
+        assert!(!tmp.path().join(FILE_NAME).exists());
+    }
+
+    #[tokio::test]
+    async fn a_file_that_cannot_be_read_is_never_overwritten_by_a_change() {
+        let tmp = tempfile::tempdir().unwrap();
+        // A folder named as the file: reading it fails, but not with "not found".
+        std::fs::create_dir(tmp.path().join(FILE_NAME)).unwrap();
+        let (general, warning) = General::load(tmp.path());
+        assert!(warning.unwrap().contains("could not be read"));
+        let err = general.set(GeneralSettings::default()).await.unwrap_err();
+        assert!(err.contains("was not changed"));
+        assert!(tmp.path().join(FILE_NAME).is_dir());
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

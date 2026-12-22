@@ -22,15 +22,25 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// The address a fake sign-in opens.
 pub const FAKE_ADDRESS: &str = "https://auth.example/authorize?client_id=papote";
 
+/// The `state` every fake session sent.
+pub const FAKE_STATE: &str = "fake-state";
+
 /// One listener of the fake: the test makes the browser come back, or ends it.
 #[derive(Debug, Default)]
 pub struct FakeRedirect {
     outcome: Mutex<Option<Result<String, SignInEnd>>>,
     waker: Mutex<Option<Waker>>,
     cancelled: AtomicBool,
+    expected: Mutex<Option<String>>,
 }
 
 impl FakeRedirect {
+    /// The `state` the sign-in gave this listener to expect ([`FAKE_STATE`] for a fake
+    /// session), if it gave one.
+    pub fn expected_state(&self) -> Option<String> {
+        lock(&self.expected).clone()
+    }
+
     /// The browser comes back with `query`.
     pub fn come_back(&self, query: &str) {
         self.end_with(Ok(query.to_owned()));
@@ -146,10 +156,12 @@ impl LoopbackListener for FakeOAuthSignIn {
                 answer: Box::new(move |said| lock(&told).push(said)),
             })
         });
+        let given = redirect.clone();
         Ok(SignInRedirect {
             uri: format!("http://127.0.0.1:{}/callback", 50_000 + n),
             callback,
             cancel,
+            expect_state: Arc::new(move |state| *lock(&given.expected) = Some(state)),
         })
     }
 }
@@ -181,6 +193,10 @@ struct FakeSession {
 impl SignInSession for FakeSession {
     fn address(&self) -> &str {
         &self.address
+    }
+
+    fn state(&self) -> Option<&str> {
+        Some(FAKE_STATE)
     }
 
     async fn finish(&self, query: &str) -> Result<(), LinkError> {

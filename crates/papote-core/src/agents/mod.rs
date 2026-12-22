@@ -455,7 +455,9 @@ mod tests {
         use crate::permission_items::{Item, RiskSizes, Size};
         let sizes = RiskSizes::shipped();
         for (item, size) in [
-            ("program:cargo", Size::Medium),
+            ("program:cargo", Size::Large),
+            ("program:git.exe", Size::Large),
+            ("program:ffmpeg", Size::Medium),
             ("program:bash", Size::Large),
             ("program:python", Size::Large),
             ("program:docker", Size::Large),

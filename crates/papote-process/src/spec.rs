@@ -44,6 +44,7 @@ pub struct Spec {
     pub(crate) pipes: Vec<(u32, Flow)>,
     pub(crate) plain_batch_args: bool,
     pub(crate) memory_limit: Option<u64>,
+    pub(crate) quoted_args: Vec<usize>,
 }
 
 impl Spec {
@@ -61,7 +62,25 @@ impl Spec {
             pipes: Vec::new(),
             plain_batch_args: false,
             memory_limit: None,
+            quoted_args: Vec::new(),
         }
+    }
+
+    /// Makes the argument at `index` (0 is the first after the program) always quoted on the
+    /// Windows command line, even with no space or tab in it. For a program that splits its
+    /// command line by its own rules: `explorer.exe /select,` then a path holding a comma
+    /// reads the comma as a separator unless the path is quoted. The global rule (quote only
+    /// an empty argument or one with a space or tab) is unchanged, as what `.cmd` scripts
+    /// receive depends on it. No effect outside Windows, nor on an index with no argument.
+    pub fn quote_arg_always(mut self, index: usize) -> Self {
+        self.quoted_args.push(index);
+        self
+    }
+
+    /// The indexes given to [`Spec::quote_arg_always`], for tests that check how a child is
+    /// started, without starting it.
+    pub fn always_quoted_args(&self) -> &[usize] {
+        &self.quoted_args
     }
 
     /// Refuses to start a batch file (`.bat`, `.cmd`: `pnpm`, `npm` and `yarn` are such

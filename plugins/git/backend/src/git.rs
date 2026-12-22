@@ -373,18 +373,25 @@ pub fn deadline_in(ms: u64) -> Instant {
 }
 
 /// The working folder of a call: the conversation's (`_meta["papote/workingFolder"]`) when it
-/// lies inside the workspace folder, which the grant covers; else the workspace folder. Answers
-/// its name in the component and its host path.
-pub fn working_folder(workspace: &str, meta: Option<&str>) -> (String, String) {
-    if let Some(given) = meta
-        && let Some(rest) = relative_to(given, workspace)
-    {
-        if rest.is_empty() {
-            return (WORKSPACE.to_owned(), workspace.to_owned());
-        }
-        return (format!("{WORKSPACE}/{rest}"), normalize(given));
+/// lies inside the workspace folder, which the grant covers; the workspace folder when none is
+/// given. Answers its name in the component and its host path. A folder that cannot be placed
+/// inside the workspace is refused (`Kind::Outside`), never mapped to the workspace folder: a
+/// stage, commit or push meant for a worktree must not land in the main checkout.
+pub fn working_folder(workspace: &str, meta: Option<&str>) -> Result<(String, String), Refusal> {
+    let Some(given) = meta else {
+        return Ok((WORKSPACE.to_owned(), workspace.to_owned()));
+    };
+    match relative_to(given, workspace) {
+        Some(rest) if rest.is_empty() => Ok((WORKSPACE.to_owned(), workspace.to_owned())),
+        Some(rest) => Ok((format!("{WORKSPACE}/{rest}"), normalize(given))),
+        None => Err(refuse(
+            Kind::Outside,
+            format!(
+                "the conversation's working folder {} cannot be placed inside the workspace folder {workspace}: Git refuses rather than act on the main checkout",
+                crate::paths::clip(given)
+            ),
+        )),
     }
-    (WORKSPACE.to_owned(), workspace.to_owned())
 }
 
 fn refuse(kind: Kind, message: String) -> Refusal {

@@ -334,6 +334,7 @@ export function createView(port: Port): View {
     },
 
     proposeConversation: (options) => asks.propose(options),
+    startConversations: (conversations) => asks.start(conversations),
     notify: (options) => asks.notify(options),
     onTurnEnd: (fn) => asks.onTurnEnd(fn),
     state: createViewState((make) => request<unknown>(make, true)),

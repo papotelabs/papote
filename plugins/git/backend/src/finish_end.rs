@@ -218,6 +218,7 @@ pub fn discard_loses(git: &mut Git, facts: &Facts) -> Result<bool, Value> {
 }
 
 pub fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<Value, Value> {
+    crate::finish_state::check(git, facts, inputs.state.as_deref())?;
     if !inputs.understand && discard_loses(git, facts)? {
         return Err(refusal("not-confirmed", "discarding loses work: tick I understand to go on"));
     }

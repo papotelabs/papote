@@ -17,7 +17,7 @@ import { createBackground, type Background } from "./background.js";
 import { createHost, type Host } from "./host.js";
 import { createPoller, type Poller, type PollerOptions } from "./poller.js";
 import type { InitMessage, MutationRecord, SuggestItem, ViewWorkspace, WireElement, WireText } from "../protocol.js";
-import type { NotifyOptions, ProposeOptions, ProposeResult, TurnEnd } from "../viewAsks.js";
+import type { NotifyOptions, ProposeOptions, ProposeResult, StartConversation, StartResult, TurnEnd } from "../viewAsks.js";
 import type { ViewStateStore } from "../viewState.js";
 import {
   createView,
@@ -320,6 +320,16 @@ export function copyText(text: string): Promise<void> {
  */
 export function proposeConversation(options: ProposeOptions): Promise<ProposeResult> {
   return view().proposeConversation(options);
+}
+
+/**
+ * Asks to start 1 to 10 conversations at once (`{ agent, task, title? }` each). The shell shows a
+ * modal go-ahead card; nothing starts until the person presses Start. Resolves with
+ * `{ started: [{ id, title }] }`. Rejects with a `CallError` whose code is `declined` on Cancel
+ * (`isDeclined(error)`), or `invalid`, `no-workspace`, `disposed`, -32602, -32001 (after a partial failure its `data.started` lists the conversations that did start). See {@link View.startConversations}.
+ */
+export function startConversations(conversations: readonly StartConversation[]): Promise<StartResult> {
+  return view().startConversations(conversations);
 }
 
 /**

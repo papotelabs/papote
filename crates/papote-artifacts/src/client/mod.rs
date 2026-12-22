@@ -12,6 +12,7 @@
 //! would lapse a week after it was made, so only its root and targets expiry are enforced, and
 //! the rollback protection stays (it does not depend on expiry in `tough`).
 
+pub mod deadline;
 pub mod download;
 pub mod index;
 pub mod logo;

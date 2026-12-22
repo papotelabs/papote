@@ -24,6 +24,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { launch } from "../release-common/launch.mjs";
+import { tool } from "../release-common/which.mjs";
 
 /** The notices file's name, in the app's install folder and at a plugin package's root. */
 export const NOTICES_FILE = "THIRD-PARTY-NOTICES.txt";
@@ -309,10 +310,17 @@ export function renderNotices(n, { product, intro }) {
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
-/** The default Run: the program's stdout, or an error with its stderr. @type {Run} */
-export function runProgram(command, args, cwd) {
-  const shell = process.platform === "win32" && /\.(cmd|bat)"?$/i.test(command);
-  const l = launch(command, args, shell);
+/**
+ * The default Run: the program's stdout, or an error with its stderr. A bare name (`cargo`,
+ * `pnpm`) is resolved here, on `env`'s PATH only, so nothing is looked up when a fake Run stands in.
+ * @param {string} command @param {string[]} args @param {string} cwd @param {NodeJS.ProcessEnv} [env]
+ * @returns {string}
+ */
+export function runProgram(command, args, cwd, env = process.env) {
+  const found = /[\\/]/.test(command) ? undefined : tool(command, env);
+  const program = found ? found.command : command;
+  const shell = found ? found.shell : process.platform === "win32" && /\.(cmd|bat)"?$/i.test(command);
+  const l = launch(program, args, shell);
   const r = spawnSync(l.file, l.args, { cwd, encoding: "utf8", windowsHide: true, windowsVerbatimArguments: l.windowsVerbatimArguments, maxBuffer: 512 * 1024 * 1024 });
   if (r.error) throw new Error(`could not start ${command}: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`${path.basename(command)} ${args.slice(0, 2).join(" ")} failed (exit ${r.status}):\n${(r.stderr ?? "").replace(/\x1b\[[0-9;]*m/g, "").trim()}`);

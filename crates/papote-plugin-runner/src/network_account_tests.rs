@@ -234,6 +234,29 @@ async fn the_token_goes_in_a_sensitive_header_and_in_no_report() {
     assert!(all.iter().all(|l| !l.contains(TOKEN)), "{all:?}");
 }
 
+/// An API that echoes headers would hand the token back: a reference in any header but
+/// `Authorization`, or after a word other than `Bearer`, is refused before the core is asked.
+#[tokio::test]
+async fn an_account_reference_outside_authorization_bearer_is_refused() {
+    let (b, captured) = broker_with_core(|_, _| Ok(json!({ "token": TOKEN })));
+    let refuse = |why: String| ErrorCode::InternalError(Some(format!("{REFUSED}{why}")));
+    let fail = |_: String, code: ErrorCode| code;
+    for (name, value) in [
+        ("x-debug", "account:google/me@gmail.com"),
+        ("x-debug", ME),
+        ("cookie", ME),
+        ("authorization", "Basic account:google/me@gmail.com"),
+    ] {
+        let mut headers = hyper::HeaderMap::new();
+        headers.insert(name, value.parse().unwrap());
+        let sent = resolve_headers(&b, &mut headers, "gmail.googleapis.com", &refuse, &fail).await;
+        assert!(sent.is_err(), "{name}: {value}");
+        assert_eq!(headers[name], value, "left unfilled");
+    }
+    assert!(asked(&captured).is_empty(), "the core was never asked");
+    assert!(captured.lines().iter().all(|l| !l.contains(TOKEN)));
+}
+
 #[tokio::test]
 async fn a_token_that_cannot_be_a_header_fails_without_showing_it() {
     let (b, captured) = broker_with_core(|_, _| Ok(json!({ "token": "s3cret\r\nx-injected: 1" })));

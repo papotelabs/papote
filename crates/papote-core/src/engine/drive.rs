@@ -100,7 +100,7 @@ impl Engine {
             let here = self
                 .level_for(conv.workspace.as_ref(), &choice.approval_mode)
                 .await;
-            let sizes = self.risk_sizes().await;
+            let sizes = self.risk_sizes_checked().await?;
             let mut run = Run {
                 turn,
                 agent,

@@ -21,6 +21,7 @@ function asks() {
   const deps = {
     propose: vi.fn<ViewAskDeps["propose"]>(() => Promise.resolve({ conversation: "c_new" })),
     notify: vi.fn<(ask: NotifyAsk) => Promise<void>>(() => Promise.resolve()),
+    start: vi.fn<ViewAskDeps["start"]>(() => Promise.resolve({ started: [{ id: "c_1", title: "T" }] })),
     watchTurns: vi.fn<ViewAskDeps["watchTurns"]>((fn) => {
       heard = fn;
       return unwatch;
@@ -125,6 +126,75 @@ describe("notify", () => {
     expect(deps.notify.mock.calls).toEqual([[{ title: "Build finished", body: "3 warnings", action: { label: "Open runs", link: "/w/dev/runner/runs" } }]]);
     expect(worker.posted).toContainEqual({ t: "result", id: 1, ok: true, value: null });
     expect(worker.posted).toContainEqual({ t: "result", id: 2, ok: false, error: { code: "invalid", message: expect.stringContaining("action.route") as string } });
+  });
+});
+
+describe("start", () => {
+  it("reads the list with its fields only, a malformed one as refused", () => {
+    expect(parseWorkerMessage({ t: "start", id: 1, conversations: [{ agent: "assistant", task: "Go", title: "T", extra: 1 }, { agent: "a", task: "B" }] }))
+      .toEqual({ t: "start", id: 1, ask: [{ agent: "assistant", task: "Go", title: "T" }, { agent: "a", task: "B" }] });
+    for (const conversations of [[], "x", undefined, [{ agent: "a", task: "B", workingFolder: "C:\\w" }], Array.from({ length: 11 }, () => ({ agent: "a", task: "B" })), [{ agent: 4, task: "B" }]]) {
+      expect(parseWorkerMessage({ t: "start", id: 2, conversations })).toMatchObject({ t: "start", id: 2, ask: expect.any(String) as string });
+    }
+    expect(parseWorkerMessage({ t: "start", conversations: [{ agent: "a", task: "B" }] })).toBeNull();
+  });
+
+  it("needs no press, goes to the view's start dep and answers what started", async () => {
+    const { deps } = asks();
+    const { worker } = await running(deps);
+    worker.emit({ t: "start", id: 1, conversations: [{ agent: "assistant", task: "Go" }] });
+    worker.emit({ t: "start", id: 2, conversations: [] });
+    await flush();
+    expect(deps.start.mock.calls).toEqual([[[{ agent: "assistant", task: "Go" }], expect.any(AbortSignal) as AbortSignal]]);
+    expect(worker.posted).toContainEqual({ t: "result", id: 1, ok: true, value: { started: [{ id: "c_1", title: "T" }] } });
+    expect(worker.posted).toContainEqual({ t: "result", id: 2, ok: false, error: { code: "invalid", message: expect.any(String) as string } });
+  });
+
+  it("aborts the starts still waiting when the view ends, and takes none after", async () => {
+    const { deps } = asks();
+    const signals: AbortSignal[] = [];
+    deps.start.mockImplementation((_list, signal) => {
+      signals.push(signal);
+      return new Promise(() => undefined);
+    });
+    const { rt, worker } = await running(deps);
+    worker.emit({ t: "start", id: 1, conversations: [{ agent: "assistant", task: "Go" }] });
+    await flush();
+    expect(signals.map((s) => s.aborted)).toEqual([false]);
+    rt.dispose();
+    expect(signals.map((s) => s.aborted)).toEqual([true]);
+    // Posting after the end does nothing: a late ask is refused without reaching the dep.
+    worker.emit({ t: "start", id: 2, conversations: [{ agent: "assistant", task: "Go" }] });
+    await flush();
+    expect(deps.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("only stops listening to turn ends on `watch-turns: false`, its starts stay", async () => {
+    const { deps } = asks();
+    let signal: AbortSignal | null = null;
+    deps.start.mockImplementation((_list, s) => {
+      signal = s;
+      return new Promise(() => undefined);
+    });
+    const { worker } = await running(deps);
+    worker.emit({ t: "start", id: 1, conversations: [{ agent: "assistant", task: "Go" }] });
+    worker.emit({ t: "watch-turns", on: false });
+    await flush();
+    expect((signal as AbortSignal | null)?.aborted).toBe(false);
+  });
+
+  it("tells the view a Cancel apart, and refuses a view drawn in no workspace", async () => {
+    const { deps } = asks();
+    const { ViewActRefusal } = await import("../src/plugins/viewActs");
+    deps.start.mockImplementation(() => Promise.reject(new ViewActRefusal("declined", "The person declined.")));
+    const { worker } = await running(deps);
+    worker.emit({ t: "start", id: 1, conversations: [{ agent: "assistant", task: "Go" }] });
+    await flush();
+    expect(worker.posted).toContainEqual({ t: "result", id: 1, ok: false, error: { code: "declined", message: "The person declined." } });
+    const none = await running(null, null);
+    none.worker.emit({ t: "start", id: 1, conversations: [{ agent: "assistant", task: "Go" }] });
+    await flush();
+    expect(none.worker.posted).toContainEqual({ t: "result", id: 1, ok: false, error: { code: "no-workspace", message: expect.any(String) as string } });
   });
 });
 

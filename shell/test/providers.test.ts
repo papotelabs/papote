@@ -22,8 +22,14 @@ const anthropic: ProviderStatus = {
   models: [], detectedModels: [], isDefault: false, defaultReason: null, problem: "no-key",
 };
 const ollama: ProviderStatus = {
-  id: "ollama", label: "Ollama", kind: "api", state: "not-supported-yet", detail: "127.0.0.1:11434 answered",
-  models: [], detectedModels: ["ministral-3:latest", "qwen3:4b"], isDefault: false, defaultReason: null, problem: null,
+  id: "ollama", label: "Ollama", kind: "api", state: "available", detail: "127.0.0.1:11434 answered; 2 models pulled",
+  models: [model("ministral-3:latest"), model("qwen3:4b")], detectedModels: [], isDefault: false, defaultReason: null, problem: null,
+};
+const ollamaDown: ProviderStatus = {
+  ...ollama, state: "not-configured", detail: "Ollama is not running: nothing answered at 127.0.0.1:11434", models: [], problem: "not-found",
+};
+const unsupported: ProviderStatus = {
+  ...ollama, id: "llamafile", label: "Llamafile", state: "not-supported-yet", models: [], detectedModels: ["tiny"],
 };
 const demo: ProviderStatus = {
   id: "demo", label: "Demo", kind: "demo", state: "available", detail: "offered in a debug build",
@@ -187,6 +193,8 @@ describe("the readings of a view", () => {
     expect(modelNames(claude)).toEqual(["Default", "Opus", "Sonnet"]);
     expect(modelNames(ollama)).toEqual(["ministral-3:latest", "qwen3:4b"]);
     expect(modelsText(ollama, "en-US")).toBe("ministral-3:latest, qwen3:4b");
+    expect(modelNames(unsupported)).toEqual(["tiny"]);
+    expect(modelsText(ollamaDown)).toBeNull();
     expect(modelsText(anthropic)).toBeNull();
   });
 
@@ -218,11 +226,20 @@ describe("the readings of a view", () => {
     expect(adviceLine(claude)).toBeNull();
   });
 
+  it("tells the person to start Ollama when it is not running, and asks for no key", () => {
+    expect(adviceLine(ollamaDown)).toContain("Ollama is not running on this computer: start it, then press Detect.");
+    expect(adviceLine(ollamaDown)).not.toMatch(/API_KEY/);
+    expect(adviceLine({ ...ollamaDown, id: "other", label: "Other" })).toBeNull();
+    expect(adviceLine(ollama)).toBeNull();
+    expect(offersMakeDefault(view(), ollama)).toBe(true);
+    expect(offersMakeDefault(view(), ollamaDown)).toBe(false);
+  });
+
   it("offers Make default on an available row that is not the saved default, and Automatic while one is saved", () => {
     expect(offersMakeDefault(view(), claude)).toBe(true);
     expect(offersMakeDefault(view(), demo)).toBe(true);
     expect(offersMakeDefault(view(), anthropic)).toBe(false);
-    expect(offersMakeDefault(view(), ollama)).toBe(false);
+    expect(offersMakeDefault(view(), unsupported)).toBe(false);
     expect(offersMakeDefault(view({ savedDefault: "claude-code" }), claude)).toBe(false);
     expect(offersAutomatic(view())).toBe(false);
     expect(offersAutomatic(view({ savedDefault: "demo" }))).toBe(true);

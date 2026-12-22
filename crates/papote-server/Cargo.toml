@@ -47,6 +47,7 @@ papote-provider-openai-compat.workspace = true
 papote-provider-openai.workspace = true
 papote-provider-mistral.workspace = true
 papote-provider-mammouth.workspace = true
+papote-provider-ollama.workspace = true
 papote-provider-codex.workspace = true
 papote-provider-gemini-cli.workspace = true
 papote-plugin-host.workspace = true
@@ -62,6 +63,7 @@ anyhow.workspace = true
 # already in the lock (the plugin runner and the OAuth crate use them).
 rustls.workspace = true
 tokio-rustls.workspace = true
+# The OS randomness of the session ids, and of `IdGen::secret_bytes` (the go-ahead token of `conversation.start`).
 getrandom.workspace = true
 base64.workspace = true
 async-trait.workspace = true

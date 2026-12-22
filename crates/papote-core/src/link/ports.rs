@@ -238,6 +238,13 @@ pub trait SignInSession: Send + Sync {
     /// The address the person's browser opens.
     fn address(&self) -> &str;
 
+    /// The `state` this sign-in sent, which the callback must bring back: the desk gives it to
+    /// the loopback listener ([`SignInRedirect::expect_state`]). `None`: not known, the
+    /// listener then takes any callback that carries one.
+    fn state(&self) -> Option<&str> {
+        None
+    }
+
     /// Checks the callback's `query` (as it came, without the `?`) against this sign-in,
     /// exchanges its code and keeps the tokens in the link's secret. Words for the person,
     /// never quoting the code, the state or a token.

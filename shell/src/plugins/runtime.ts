@@ -338,6 +338,7 @@ export class ViewRuntime {
         return;
       case "propose":
       case "notify":
+      case "start":
         void this.answer(message.id, () => this.asks.answer(message));
         return;
       case "watch-turns":

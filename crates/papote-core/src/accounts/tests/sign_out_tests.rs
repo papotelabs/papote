@@ -83,6 +83,31 @@ fn microsoft_has_no_revoke_and_the_person_is_shown_where() {
 }
 
 #[test]
+fn a_busy_workspace_fails_the_sign_out_before_anything_is_revoked() {
+    let w = world();
+    let account = connected(&w, "google");
+    w.grants.busy.store(true, Ordering::SeqCst);
+    let e = block_on(w.service.sign_out(&account.id, true));
+    assert!(matches!(e, Err(AccountError::Failed(_))), "{e:?}");
+    assert_eq!(w.oauth.revoked(), 0, "the token was not revoked");
+    assert!(w.secrets.tokens(&account.id).is_some());
+    assert_eq!(block_on(w.service.accounts()).unwrap().len(), 1);
+    assert!(w.grants.removed().is_empty());
+    assert!(
+        !w.news()
+            .iter()
+            .any(|n| matches!(n, AccountNews::SigningOut { .. })),
+        "nobody was told it was leaving"
+    );
+    w.grants.busy.store(false, Ordering::SeqCst);
+    assert!(
+        block_on(w.service.sign_out(&account.id, true))
+            .unwrap()
+            .revoked
+    );
+}
+
+#[test]
 fn a_locked_store_or_failing_grants_keep_the_account() {
     let w = world();
     let account = connected(&w, "google");

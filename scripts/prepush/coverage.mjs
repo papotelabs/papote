@@ -9,7 +9,7 @@ const EXCLUDED = [
   /(?:^|\/)node_modules\//u, /(?:^|\/)target\//u, /(?:^|\/)dist\//u, /(?:^|\/)coverage\//u,
   /^crates\/papote-app\/gen\//u, /^bindings\//u,
 ];
-const COVERAGE_EXCLUDED = [/^packages\/plugin-common\/src\/testing\//u, /^plugins\/[^/]+\/scripts\/[^/]*-smoke\.mjs$/u];
+const COVERAGE_EXCLUDED = [/^packages\/plugin-common\/src\/testing\//u, /^plugins\/[^/]+\/scripts\/[^/]*-smoke\.mjs$/u, /^plugins\/[^/]+\/scripts\/build-backend\.mjs$/u];
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 
 /** @param {string} path */

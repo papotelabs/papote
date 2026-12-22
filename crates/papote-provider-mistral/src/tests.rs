@@ -131,6 +131,78 @@ fn prices_are_looked_up_by_exact_id_and_alias_and_an_unknown_id_gets_the_cap() {
     }
 }
 
+#[test]
+fn tool_call_ids_of_other_providers_are_sent_as_nine_letters_and_digits()
+-> Result<(), ProviderError> {
+    use papote_core::ids::{ConversationId, MessageId, RunId, ToolCallId};
+    use papote_core::message::{Block, Message, MessageStatus, Role};
+    use papote_core::provider::{ModelRequest, Presentation};
+    use papote_core::time::Timestamp;
+
+    let message = |n: u8, role, blocks| Message {
+        id: MessageId::parse(&format!("m_{n:026}")).expect("a message id"),
+        conversation_id: ConversationId::parse(&format!("c_{:026}", 0)).expect("a conversation id"),
+        turn_id: RunId::parse(&format!("r_{:026}", 0)).expect("a run id"),
+        role,
+        status: MessageStatus::Complete,
+        created_at: Timestamp(0),
+        blocks,
+        prompt_sources: None,
+    };
+    // Ids a Claude or an OpenAI model made, then carried over to Mistral mid-conversation.
+    let foreign = ["toolu_01A09q90qw90lq917835lq9", "call_Xk3_long_openai_id"];
+    let calls = foreign.map(|id| Block::ToolCall {
+        id: ToolCallId(id.into()),
+        name: "files.read".into(),
+        input: json!({}),
+        started_at: None,
+    });
+    let results = foreign.map(|id| Block::ToolResult {
+        tool_call_id: ToolCallId(id.into()),
+        content: "ok".into(),
+        is_error: false,
+        command: None,
+        failure: None,
+        images: Vec::new(),
+    });
+    let request = ModelRequest {
+        model: DEFAULT_MODEL.into(),
+        system: String::new(),
+        messages: vec![
+            message(1, Role::Assistant, calls.to_vec()),
+            message(2, Role::Tool, results.to_vec()),
+        ],
+        tools: Vec::new(),
+        max_tokens: 64,
+        effort: None,
+        attachments: Default::default(),
+    };
+    let net = network(Some("k".into()), DEFAULT_BASE_URL)?;
+    let body =
+        papote_provider_openai_compat::CompatPresentation::new(net.config()).present(&request)?;
+    let sent: Vec<&str> = body["messages"][0]["tool_calls"]
+        .as_array()
+        .expect("the calls")
+        .iter()
+        .filter_map(|c| c["id"].as_str())
+        .collect();
+    assert_eq!(sent.len(), 2);
+    for id in &sent {
+        assert!(
+            id.len() == 9 && id.bytes().all(|b| b.is_ascii_alphanumeric()),
+            "{id}"
+        );
+    }
+    let answered: Vec<&str> = body["messages"]
+        .as_array()
+        .expect("messages")
+        .iter()
+        .filter_map(|m| m["tool_call_id"].as_str())
+        .collect();
+    assert_eq!(answered, sent, "each result names its call");
+    Ok(())
+}
+
 #[tokio::test]
 async fn without_a_key_nothing_is_sent_and_the_error_says_where_to_set_it()
 -> Result<(), ProviderError> {

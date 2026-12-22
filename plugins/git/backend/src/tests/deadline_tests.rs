@@ -12,12 +12,12 @@ use papote_plugin_sdk::Server;
 use serde_json::{Value, json};
 
 use super::finish_tests::{lab, worktree};
-use super::{NativeHost, Rig, TempDir, handler, sh, write};
+use super::{NativeHost, Rig, TempDir, call, handler, sh, write};
 use crate::git::{Git, HTTP_NOT_SENT, Kind, WORKSPACE, deadline_in, http_timeout};
 use crate::github::{self, READ_MS};
 use crate::handlers::HANDLER_MS;
 use crate::host::{Host, HttpRequest, HttpResponse, Run, RunError, RunOutput};
-use crate::plugin::GitPlugin;
+use crate::plugin::{GitPlugin, TOOL_MS};
 use crate::viewed::COUNTS_MS;
 
 /// The argument only the counts' `git status` of a worktree carries (`viewed::counts`).
@@ -34,6 +34,9 @@ struct Clock {
     runs: Rc<Cell<u32>>,
     /// The requests sent, each answered with an empty list.
     requests: Rc<RefCell<Vec<HttpRequest>>>,
+    /// The real time the runs took, which the host's clock leaves out: a run takes only its cost,
+    /// so a loaded machine (the whole suite spawning git at once) moves no deadline.
+    real: Rc<Cell<Duration>>,
 }
 
 impl Clock {
@@ -44,6 +47,7 @@ impl Clock {
     /// Back to the real time, no run counted.
     fn reset(&self) {
         self.ahead.set(Duration::ZERO);
+        self.real.set(Duration::ZERO);
         self.runs.set(0);
     }
 }
@@ -56,7 +60,9 @@ struct Timed {
 
 impl Host for Timed {
     fn git(&mut self, run: &Run) -> Result<RunOutput, RunError> {
+        let started = Instant::now();
         let output = self.inner.git(run);
+        self.clock.real.set(self.clock.real.get() + started.elapsed());
         for (argument, cost) in self.clock.costs.borrow().iter() {
             if run.args.iter().any(|a| a == argument) {
                 self.clock.runs.set(self.clock.runs.get() + 1);
@@ -88,7 +94,7 @@ impl Host for Timed {
         Ok(HttpResponse { status: 200, body: b"[]".to_vec() })
     }
     fn now(&self) -> Instant {
-        Instant::now() + self.clock.ahead.get()
+        Instant::now() + self.clock.ahead.get() - self.clock.real.get()
     }
 }
 
@@ -219,6 +225,20 @@ fn git_sends_a_request_with_the_time_left_and_not_at_all_with_none() {
     let mut free = Git::new(&mut host, WORKSPACE, Vec::new(), 15_000);
     assert_eq!(free.http(&request()).map(|r| r.status), Ok(200));
     assert_eq!(sent.borrow()[2], request());
+}
+
+#[test]
+fn a_tool_call_has_one_deadline_for_all_its_git_commands() {
+    let lab = lab();
+    let (mut p, clock) = rig(&lab);
+    // In time, the call works (and the workspace's path is known).
+    assert!(call(&mut p, "status", json!({})).is_ok());
+    // The first git command of the next call takes the 110 s: the ones after it do not run.
+    clock.costs("rev-parse", TOOL_MS + 1_000);
+    clock.reset();
+    let error = call(&mut p, "status", json!({})).unwrap_err();
+    assert!(error.to_lowercase().contains("time"), "{error}");
+    assert_eq!(clock.runs.get(), 1, "only the command that took the time ran");
 }
 
 #[test]

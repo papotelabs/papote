@@ -84,6 +84,7 @@ mod plugin_offers;
 mod plugin_reload_methods;
 mod plugin_reveal;
 mod plugin_rpc;
+mod plugin_start_methods;
 mod prepared_methods;
 mod prepared_review_methods;
 mod process_owners;

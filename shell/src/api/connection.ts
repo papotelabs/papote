@@ -6,6 +6,7 @@
 import type { HelloResult } from "@bindings/HelloResult";
 import { createSignal, type Accessor } from "solid-js";
 import { openWebSocket, type SocketLike } from "./socket";
+import { MALFORMED_HELLO_REASON, MalformedHello, askHello } from "./helloAnswer";
 import { LaunchUnavailable, SignInRequired, isLoopbackHost, launchFailureText, type Launch } from "./launch";
 import { probeSession, type SessionProbe } from "./sessionProbe";
 import { REFUSED_AFTER, type ConnectionDeps, type RequestOptions } from "./connectionDeps";
@@ -299,16 +300,15 @@ export class Connection extends PushedEvents {
     let server: HelloResult;
     try {
       // A server that took the socket but never answers: the timeout closes it, and onclose retries.
-      server = await this.send("hello", { api: API_VERSION }, HELLO_TIMEOUT_MS);
+      server = await askHello(() => this.send("hello", { api: API_VERSION }, HELLO_TIMEOUT_MS));
       if (server.api !== API_VERSION) throw new Error(`api ${server.api}`);
     } catch (error) {
       if (this.socket !== socket) return;
-      const mismatch = error instanceof RpcFailure ? error.code === codes.hello : true;
+      const malformed = error instanceof MalformedHello;
+      const mismatch = malformed || (error instanceof RpcFailure ? error.code === codes.hello : true);
       if (mismatch) {
-        this.setStatus({
-          kind: "failed",
-          reason: cnt("api.mismatch", { api: API_VERSION }),
-        });
+        const reason = malformed ? MALFORMED_HELLO_REASON : cnt("api.mismatch", { api: API_VERSION });
+        this.setStatus({ kind: "failed", reason });
         this.stopped = true;
         socket.close(1000, "api mismatch");
       } else if (error instanceof RpcFailure && error.code !== codes.disconnected) {

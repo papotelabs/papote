@@ -1,0 +1,12 @@
+# What the Git and the Security plugins, and the Files plugin, share beyond the SDK: the hardening
+# that keeps a repository from making git run a program (`hardening`), and the comparison of host
+# paths (`paths`). Not a plugin (no plugin.json): each plugin's backend depends on it by path and
+# compiles it into its own component. In the plugins' workspace (plugins/Cargo.toml), as the
+# backends are; `cargo test -p papote-plugin-support` runs its tests natively.
+[package]
+name = "papote-plugin-support"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.90"
+license = "BUSL-1.1"
+publish = false

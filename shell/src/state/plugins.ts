@@ -266,7 +266,7 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
     },
     endToasts: () => { toasts.endOwner(owner); host.end(); },
     workspace,
-    asks: viewAskDeps(workspace, plugin),
+    asks: viewAskDeps(workspace, plugin, pluginName),
     viewState: viewStateDeps(workspace, plugin),
     automation: viewAutomationDeps(workspace, plugin),
   };

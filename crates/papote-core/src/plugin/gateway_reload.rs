@@ -118,7 +118,7 @@ impl PluginGateway {
         }
         grant.version = manifest.version.clone();
         self.record_programs(grant).await;
-        self.record_component(manifest, grant).await?;
+        self.record_component(manifest, grant, None).await?;
         self.store
             .set_added_plugins(workspace, added.clone())
             .await?;

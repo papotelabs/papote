@@ -137,7 +137,8 @@ pub(crate) fn spawn(spec: &Spec, size: PtySize) -> io::Result<RawPty> {
 /// process handle, the job and its id. A failure closes the console (its `Arc` is dropped by
 /// the caller with nothing else holding it).
 fn start(spec: &Spec, console: &Console) -> io::Result<(OwnedHandle, OwnedHandle, u32)> {
-    let mut line = super::block::command_line(spec.program.as_os_str(), &spec.args)?;
+    let mut line =
+        super::block::command_line(spec.program.as_os_str(), &spec.args, &spec.quoted_args)?;
     let env = if spec.clear_env || !spec.env.is_empty() {
         let base: Vec<_> = if spec.clear_env {
             crate::spec::cleared_base()

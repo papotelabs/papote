@@ -5,23 +5,19 @@
 //!
 //! Gemini CLI sends no id of its own with a call (Claude Code's `_meta` has one), so a call is
 //! matched to the stream by order: the oldest `tool_use` the stream announced and no call has
-//! claimed, with the same tool and the same arguments, else the oldest with the same tool. The
-//! call is then handed to the engine, which runs it through its gates. The CLI is told to wait
-//! a day for a call ([`crate::command::MCP_TIMEOUT_MS`]), so a long call needs no progress.
+//! claimed, with the same tool and the same arguments, else the oldest with the same tool
+//! ([`papote_provider_cli_common::seen`]). The call is then handed to the engine, which runs it
+//! through its gates. The CLI is told to wait a day for a call
+//! ([`crate::command::MCP_TIMEOUT_MS`]), so a long call needs no progress.
 
 use crate::segment::Item;
 use hyper::Response;
-use papote_core::outside::{ToolAnswer, ToolReply, ToolRequest};
-use papote_provider_cli_common::lock;
-use papote_provider_cli_common::mcp::{
-    self as cli, Answer, Dialect, SEEN_WAIT, call_result, dispatch, result_reply, tool_error,
-};
+use papote_core::outside::ToolRequest;
+use papote_provider_cli_common::mcp::{self as cli, Answer, Dialect, result_reply};
+use papote_provider_cli_common::seen::{Seen, call_by_order};
 use serde_json::Value;
-use std::collections::VecDeque;
 use std::future::Future;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use tokio::sync::{Notify, oneshot};
+use std::sync::Arc;
 
 /// The endpoint: the shared one, with Gemini CLI's way of matching a call.
 pub(crate) type Endpoint = cli::Endpoint<Gemini>;
@@ -67,94 +63,7 @@ impl Dialect for Gemini {
         params: Value,
         _streams: bool,
     ) -> Response<Answer> {
-        result_reply(&id, call(&route, &params).await)
-    }
-}
-
-/// A call the stream announced: its id, Papote's name for the tool, its arguments.
-struct Announced {
-    id: String,
-    name: String,
-    input: Value,
-}
-
-/// The calls a segment's stream announced and no call has claimed yet.
-#[derive(Default)]
-pub(crate) struct Seen {
-    calls: Mutex<VecDeque<Announced>>,
-    added: Notify,
-}
-
-impl Seen {
-    /// Records an announced call and wakes the calls waiting for one.
-    pub fn add(&self, id: &str, name: &str, input: &Value) {
-        lock(&self.calls).push_back(Announced {
-            id: id.to_owned(),
-            name: name.to_owned(),
-            input: input.clone(),
-        });
-        self.added.notify_waiters();
-    }
-
-    /// Takes the announced call `name` with `input` stands for ([`Self::take`]), waiting up to
-    /// `limit` for it to be announced.
-    async fn claim(&self, name: &str, input: &Value, limit: Duration) -> Option<String> {
-        let waiting = async {
-            loop {
-                let notified = self.added.notified();
-                if let Some(id) = self.take(name, input) {
-                    return id;
-                }
-                notified.await;
-            }
-        };
-        tokio::time::timeout(limit, waiting).await.ok()
-    }
-
-    /// The oldest unclaimed call of `name` with the same arguments, else the oldest of `name`.
-    pub(crate) fn take(&self, name: &str, input: &Value) -> Option<String> {
-        let mut calls = lock(&self.calls);
-        let same = |a: &Announced| a.name == name && same_input(&a.input, input);
-        let at = calls
-            .iter()
-            .position(same)
-            .or_else(|| calls.iter().position(|a| a.name == name))?;
-        calls.remove(at).map(|a| a.id)
-    }
-}
-
-/// Arguments compare as JSON; no arguments and an empty object are the same.
-fn same_input(a: &Value, b: &Value) -> bool {
-    let empty = |v: &Value| v.is_null() || v.as_object().is_some_and(|o| o.is_empty());
-    a == b || (empty(a) && empty(b))
-}
-
-/// Runs a `tools/call` through the engine and answers its result. When the engine holds the
-/// result (a card waits, the cap is reached) the call is never answered: it waits until the
-/// segment is over, its process killed.
-pub(crate) async fn call(route: &Route, params: &Value) -> Value {
-    let name = params["name"].as_str().unwrap_or_default();
-    let input = params.get("arguments").cloned().unwrap_or(Value::Null);
-    let Some(id) = route.seen.claim(name, &input, SEEN_WAIT).await else {
-        return tool_error(format!("Papote never saw a call of {name} in the stream"));
-    };
-    match dispatch(route, &id, |to| -> Box<dyn ToolReply> {
-        Box::new(Reply(to))
-    })
-    .await
-    {
-        Ok(answer) => call_result(answer),
-        Err(error) => error,
-    }
-}
-
-/// Where a call's result goes: to the call waiting on the endpoint. Dropped when no one waits
-/// (the segment is gone).
-struct Reply(oneshot::Sender<ToolAnswer>);
-
-impl ToolReply for Reply {
-    fn send(self: Box<Self>, answer: ToolAnswer) {
-        let _ = self.0.send(answer);
+        result_reply(&id, call_by_order(&route, &route.seen, &params).await)
     }
 }
 

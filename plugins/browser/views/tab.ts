@@ -32,6 +32,8 @@ let wantHold = false;
 let held = false;
 /** Whether the note shows the agents' list's failure, which the next good read clears. */
 let agentsFailing = false;
+/** Counts the polls of `follow` (and navigations): an answer applies only while it is the latest. */
+let pollSeq = 0;
 
 const labels = () => ({ mine: w.t("mine"), agent: w.t("agent"), busy: w.t("busy") });
 
@@ -168,6 +170,7 @@ function choose(value: string): void {
 }
 
 async function run(what: () => Promise<History>, submitted = false): Promise<void> {
+  pollSeq += 1; // a poll in flight now would answer for the page as it was
   s = started(s, submitted);
   draw();
   try {
@@ -195,8 +198,12 @@ function go(action: "back" | "forward" | "reload" | "stop"): Promise<void> {
 /** Reads where the person's page is, so the bar follows a link clicked in the page. */
 async function follow(): Promise<void> {
   if (!mine() || !s.live || s.busy) return;
+  pollSeq += 1;
+  const seq = pollSeq;
   try {
     const h = await call<History>("page.history");
+    // A newer poll (or a navigation) began meanwhile: this answer is older than the page's state.
+    if (seq !== pollSeq || !mine() || s.busy) return;
     const same = s.history && h.url === s.history.url && h.canGoBack === s.history.canGoBack && h.canGoForward === s.history.canGoForward;
     if (same) return;
     s = moved(s, h);

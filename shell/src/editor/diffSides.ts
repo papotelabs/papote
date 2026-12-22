@@ -93,9 +93,13 @@ async function readOnce(call: DiffCall, side: Extract<SideSpec, { kind: "source"
   return textFrom(parts.join("\n"));
 }
 
-/** A text as CodeMirror holds it: lines on `\n`. */
+/**
+ * A text as CodeMirror holds it, split as `EditorState` splits a document (`\r\n`, `\r` or `\n`):
+ * no line keeps a `\r`, which the browser draws with no height on a line holding nothing else, and
+ * a side read here compares with a side that is a document.
+ */
 export function textFrom(text: string): Text {
-  return Text.of(text.split("\n"));
+  return Text.of(text.split(/\r\n?|\n/));
 }
 
 export function tooLarge(): DiffError {

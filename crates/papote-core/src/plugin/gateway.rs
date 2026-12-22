@@ -23,7 +23,7 @@ use super::{Asset, PluginError, PluginHost};
 use crate::ids::WorkspaceSlug;
 use crate::not_found::NotFoundReason;
 use crate::store::{Store, StoreError};
-use crate::time::Clock;
+use crate::time::{Clock, Timer};
 use crate::view::EventSink;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -73,6 +73,8 @@ pub struct PluginGateway {
     activity: Option<Arc<dyn EventSink>>,
     /// Told after each change of an account grant ([`PluginGateway::on_account_grants`]).
     account_grants: Arc<OnceLock<accounts::AccountGrantsHook>>,
+    /// Bounds a sign-out's wait for a busy workspace ([`PluginGateway::with_timer`]).
+    timer: Option<Arc<dyn Timer>>,
 }
 
 impl PluginGateway {
@@ -121,6 +123,7 @@ impl PluginGateway {
             sink: None,
             activity: None,
             account_grants: Arc::default(),
+            timer: None,
         }
     }
 
@@ -167,6 +170,7 @@ impl PluginGateway {
             let requirements = super::added::program_requirements(&m.permissions);
             planned.program_checks = self.check_programs(&requirements).await;
         }
+        self.pin_components(&mut shown, &plan).await;
         Ok(shown)
     }
 
@@ -218,7 +222,12 @@ impl PluginGateway {
                 }
             }
             self.record_programs(&mut grant).await;
-            self.record_component(m, &mut grant).await?;
+            let pinned = shown
+                .plugins
+                .iter()
+                .find(|p| p.id == m.id.as_str())
+                .and_then(|p| p.component_sha256.as_deref());
+            self.record_component(m, &mut grant, pinned).await?;
             added.push(grant);
         }
         self.store
@@ -227,32 +236,6 @@ impl PluginGateway {
         self.host.set_added(workspace, added);
         self.publish_entry(workspace).await;
         Ok(ids)
-    }
-
-    /// Records in `grant` the hash of the wasm component of `m`, its manifest now; nothing for
-    /// a native plugin or one without a backend. A wasm component that cannot be read refuses
-    /// the add ([`PluginError::Unavailable`]): a wasm grant always records its hash.
-    async fn record_component(
-        &self,
-        m: &Manifest,
-        grant: &mut PluginGrant,
-    ) -> Result<(), PluginError> {
-        let wasm = m
-            .backend
-            .as_ref()
-            .is_some_and(|b| b.kind() == BackendKind::Wasm);
-        grant.component_sha256 = if wasm {
-            let digest = self.host.component_digest(grant.plugin.as_str()).await;
-            Some(digest.ok_or_else(|| {
-                PluginError::Unavailable(format!(
-                    "the wasm component of {} cannot be read",
-                    grant.plugin
-                ))
-            })?)
-        } else {
-            None
-        };
-        Ok(())
     }
 
     /// Removes `plugin` from the workspace and stops its process there. Refused while another
@@ -417,6 +400,9 @@ impl PluginGateway {
         Ok(self.host.restart(workspace, plugin).await?)
     }
 }
+
+#[path = "gateway_component.rs"]
+mod component;
 
 #[path = "gateway_links.rs"]
 mod links;

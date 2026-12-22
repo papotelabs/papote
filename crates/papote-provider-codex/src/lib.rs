@@ -24,6 +24,7 @@ mod output;
 pub mod parse;
 mod running;
 mod segment;
+mod slots;
 mod steps;
 
 use async_trait::async_trait;
@@ -93,6 +94,8 @@ pub(crate) struct Shared {
     pub config: Config,
     /// The segments running now, by conversation.
     pub running: Arc<running::Running>,
+    /// The conversations with a `codex` process, at most the workspace's limit.
+    pub slots: Arc<slots::Slots>,
     endpoint: OnceCell<Arc<mcp::Endpoint>>,
     swept: OnceCell<()>,
 }
@@ -101,7 +104,7 @@ impl Shared {
     /// The MCP endpoint, started on the first segment.
     pub async fn endpoint(&self) -> Result<Arc<mcp::Endpoint>, ProviderError> {
         self.endpoint
-            .get_or_try_init(mcp::Endpoint::start)
+            .get_or_try_init(<mcp::Endpoint as mcp::Start>::start)
             .await
             .cloned()
             .map_err(|e| {
@@ -110,21 +113,29 @@ impl Shared {
             })
     }
 
-    /// Removes the segment files a crash left, once, before the first segment writes its own.
+    /// Removes the segment files a crash left, once, before the first segment writes its own;
+    /// the files of a segment running now are left alone.
     pub async fn sweep_once(&self) {
         let runs = runs_dir(&self.config.data_dir);
         self.swept
-            .get_or_init(|| async move {
-                let Ok(mut entries) = tokio::fs::read_dir(&runs).await else {
-                    return;
-                };
-                while let Ok(Some(entry)) = entries.next_entry().await {
-                    if entry.file_type().await.is_ok_and(|t| t.is_file()) {
-                        let _ = tokio::fs::remove_file(entry.path()).await;
-                    }
-                }
+            .get_or_init(|| async {
+                sweep(&runs, |name| self.running.owns_file(name)).await;
             })
             .await;
+    }
+}
+
+/// Removes the files in `runs` that no segment running now owns (`live` says so of a file's
+/// name); a folder never made is nothing to sweep.
+async fn sweep(runs: &Path, live: impl Fn(&str) -> bool) {
+    let Ok(mut entries) = tokio::fs::read_dir(runs).await else {
+        return;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        let owned = entry.file_name().to_str().is_some_and(&live);
+        if !owned && entry.file_type().await.is_ok_and(|t| t.is_file()) {
+            let _ = tokio::fs::remove_file(entry.path()).await;
+        }
     }
 }
 
@@ -141,6 +152,7 @@ impl CodexProvider {
             shared: Arc::new(Shared {
                 config,
                 running,
+                slots: Arc::default(),
                 endpoint: OnceCell::new(),
                 swept: OnceCell::new(),
             }),
@@ -305,6 +317,22 @@ mod tests {
         let a = p.new_session_id();
         assert!(a.starts_with(PENDING) && a.len() > PENDING.len());
         assert_ne!(a, p.new_session_id());
+    }
+
+    #[tokio::test]
+    async fn a_sweep_removes_the_files_a_crash_left_and_spares_a_running_segments() {
+        let data = tempfile::tempdir().unwrap();
+        let runs = runs_dir(data.path());
+        std::fs::create_dir_all(&runs).unwrap();
+        for name in ["r_live.instructions.md", "r_dead.instructions.md"] {
+            std::fs::write(runs.join(name), "x").unwrap();
+        }
+        let ids = papote_core::fakes::CountingIds::default();
+        let running = Arc::new(running::Running::default());
+        let _tree = running.add_run(ConversationId::generate(&ids), "r_live");
+        sweep(&runs, |name| running.owns_file(name)).await;
+        assert!(runs.join("r_live.instructions.md").exists());
+        assert!(!runs.join("r_dead.instructions.md").exists());
     }
 
     #[tokio::test]

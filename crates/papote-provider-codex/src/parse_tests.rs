@@ -91,13 +91,31 @@ fn a_usage_limit_is_a_rate_limit_after_the_stream_errors() {
         lines[1],
         Parsed::StreamError("stream disconnected before completion; retrying 1/5".into())
     );
-    let Parsed::Failed(e) = &lines[2] else {
+    let Parsed::Failed(e, usage) = &lines[2] else {
         panic!("{:?}", lines[2]);
     };
     assert_eq!(e.kind, ProviderErrorKind::RateLimit);
     assert!(
         e.message
             .starts_with("Codex CLI: You've hit your usage limit")
+    );
+    assert_eq!(*usage, Usage::default(), "no counts given, none made up");
+}
+
+#[test]
+fn a_failed_turn_keeps_the_counts_the_cli_reported() {
+    let line = r#"{"type":"turn.failed","error":{"message":"boom"},"usage":{"input_tokens":120,"cached_input_tokens":20,"output_tokens":7}}"#;
+    let Some(Parsed::Failed(_, usage)) = Parser::default().line(line) else {
+        panic!("a failure");
+    };
+    assert_eq!(
+        usage,
+        Usage {
+            input_tokens: 100,
+            output_tokens: 7,
+            cache_read_tokens: 20,
+            cache_write_tokens: 0,
+        }
     );
 }
 

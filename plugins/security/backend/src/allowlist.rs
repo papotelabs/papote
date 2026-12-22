@@ -131,7 +131,9 @@ pub fn apply(root: &Path, report: &mut Report) {
             issue.accepted = Some(Acceptance {
                 rule,
                 reason: entry.reason.clone(),
-                by: entry.by,
+                // The file's `by` is only its own claim: shown as "recorded in the file", never as
+                // the person's, and it grants nothing.
+                by: entry.by.map(|_| By::File),
                 at: entry.at.clone(),
                 path: (rule == Rule::Path).then(|| entry.path.clone()).flatten(),
             });

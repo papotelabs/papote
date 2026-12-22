@@ -2,7 +2,7 @@
 
 Papote is released publicly as a local Windows app for one use case, an AI IDE on a repository (releases 0.1.12 to 0.1.16 so far, before 1.0). Next come hardening the releases, then workflows, customisation, more providers, other platforms and remote boxes. Each item below is one thing that is still missing; when it is done it is removed, not ticked.
 
-**Checked against the code, the release notes and the feature pages on 2026-12-18.**
+**Checked against the code, the release notes and the feature pages on 2026-12-18; the README, conversation renaming and Terminal lines checked again on 2026-12-21.**
 
 ## For the next releases
 
@@ -11,12 +11,12 @@ Papote is released publicly as a local Windows app for one use case, an AI IDE o
 - Try the installer on a clean machine with no dev tools: first run with no provider, and a `release.mjs build` after a `rotate-root` that changes a key.
 - Decide Windows code signing: the NSIS installer is unsigned, so SmartScreen warns.
 - Run the Security plugin's scanners on the installer and the bundled plugins for secrets, private paths and personal e-mail.
-- Write the install notes the README lacks: where the logs are, where to report bugs, the terms; its Install section still says the repository is not public yet.
+- Write the install notes the README lacks: where the logs are and where to report bugs.
 - Run what has never been seen: the Terminal end-to-end suite, Unix-only code, the Screenshot desktop route, the Claude tab's signed-out and missing-CLI sentences, `rust.test` from an agent turn, the secret store's OS-vault switch with **Show** and **Copy**, Claude Code signed out and at its rate limit.
 - Run Papote's own update end to end with a turn running, `on-quit`, the beta channel and a data migration ([[Marketplace and updates]]).
 - On the first outside pull request, check that signing the CLA by comment turns its check green and writes `signatures/cla.json`.
 - Measure a long streaming conversation, many plugins and a large file in the editor, and set the numbers the release must meet ([[Frontend performance principles]]).
-- Write the user docs (getting started, providers and keys, workspaces, the shipped plugins), the plugin author docs, the threat model, and the plugin READMEs, which are four-line stubs; the README still says the current version is 0.1.11 and its "Left and planned" line still lists power plugins and safe mode, which are built ([[Safe mode]]).
+- Write the user docs (getting started, providers and keys, workspaces, the shipped plugins), the plugin author docs, the threat model, and the plugin READMEs, which are four-line stubs.
 
 ## Decisions to settle
 
@@ -42,9 +42,8 @@ Each needs one rule, written on the page that owns it.
 - A permission card raised after a tool call has already returned does not hold the turn, so the conversation shows no **Needs you** while the card waits; a card raised while the tool runs already does ([[Cards and questions]]).
 - An agent starts another conversation and runs it without the person validating, when its level allows; `call_agent` mode `new` only prepares one, and `papote.send_message` starts a turn in an idle conversation only after a card at every level ([[Agent calls]], [[Prepared conversations]]).
 - A development process for a huge task: a project-owner agent writes specs, splits them into stories, then dev, then test ([[Agents]]).
-- Rename another conversation of the workspace over MCP; `papote.tag` can name another one, `papote.rename` renames only its own ([[Conversations]]).
 - Automatic compaction between steps past a threshold, **Compact and retry** on a `context-full` card, summaries in chunks; compaction is by hand only ([[Compaction]]).
-- Providers: an OpenAI-compatible adapter for any URL and an Ollama adapter (Ollama is detected today, not supported; Codex, Gemini, OpenAI, Mistral and Mammouth are), **Add provider** with a key, a rate-limit choice (wait, retry once, keep retrying), and on a budget stop the choices to raise the budget or switch model ([[Providers and models]], [[Usage and caps]]).
+- Providers: an OpenAI-compatible adapter for any URL, Ollama at an address other than `127.0.0.1:11434` (`OLLAMA_HOST` is not read), **Add provider** with a key, a rate-limit choice (wait, retry once, keep retrying), and on a budget stop the choices to raise the budget or switch model ([[Providers and models]], [[Usage and caps]]).
 - `call_agent` running several at once (one after another today) and a `review` flag that leaves the call pending ([[Agent calls]]).
 - Skills, agent memory and todo tools; personal agents in `~/.papote/agents/` ([[Agents]]).
 - Customisation as a loop: ask, one change as a plugin-shaped folder, preview, **Keep** or **Discard**, with history, Undo and **Share to catalogue**; none of it exists yet.
@@ -68,7 +67,7 @@ Each needs one rule, written on the page that owns it.
 - **Claude.** Sign-in from the plugin and an opt-in usage endpoint.
 - **Rust and TypeScript.** Semantic colouring in the editor through a Files slot, `rename` and `call_hierarchy` tools, one language server for all workspaces.
 - **Browser.** Page tabs in the tab, lending `ui-browser` to other plugins, deleting a conversation's screenshots with it; run the engine on macOS and Linux.
-- **Terminal.** Agent tools for `write`, `read` and `share`, and Activity entries for create, write and close.
+- **Terminal.** An agent tool for `share` (agents already open, type into, read and close sessions), and Activity entries for create, write and close.
 - **Security.** The leak watch raising a bell entry, **Investigate…** on one finding (only **Investigate all findings** exists), a scanner settings dialog.
 - **Docker, Screenshot, Mockups, Diagrams.** Try Docker against a real engine; Screenshot capture on macOS and Linux; a Mockups viewer; a Diagrams SVG export.
 

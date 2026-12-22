@@ -3,18 +3,26 @@
 //! frames.
 
 use crate::config::CompatConfig;
-use crate::errors::{error_from_body, retryable, scrub};
-use crate::sse::SseDecoder;
+use crate::errors::error_from_body;
+use crate::estimate::input_tokens;
 use async_trait::async_trait;
 use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
 use papote_core::provider::{Network, ProviderError, ProviderErrorKind, RawFrame, RawStream};
+use papote_provider_http::retry::{asked_wait, backoff, next_wait, resend, wait_seconds};
+use papote_provider_http::sse::SseDecoder;
+use papote_provider_http::text::{error_json, scrub};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::Value;
 use std::time::Duration;
 
 /// The data of the frame that ends a chat-completions stream.
 pub(crate) const DONE: &str = "[DONE]";
+
+/// The `event` of the frame the network gives before the service's own: its data is the
+/// request's input tokens as the network estimated them, so a call stopped before the service
+/// reports its usage is charged at least that.
+pub(crate) const ESTIMATE: &str = "papote-estimate";
 
 /// The HTTP layer over `reqwest`, for one service. Cheap to clone (the client is shared): a
 /// provider keeps a clone to list the service's models with [`CompatNetwork::list_models`]
@@ -71,14 +79,17 @@ impl CompatNetwork {
         &self.config
     }
 
-    /// The key, or the `authentication` error that says how to set one.
-    fn key(&self) -> Result<&str, ProviderError> {
-        self.config.key().ok_or_else(|| {
-            ProviderError::new(
+    /// The key to send: `None` when none is set and the service wants none
+    /// (`key_required` off); else the `authentication` error that says how to set one.
+    fn key(&self) -> Result<Option<&str>, ProviderError> {
+        match self.config.key() {
+            Some(key) => Ok(Some(key)),
+            None if !self.config.key_required => Ok(None),
+            None => Err(ProviderError::new(
                 ProviderErrorKind::Authentication,
                 self.config.missing_key_message.clone(),
-            )
-        })
+            )),
+        }
     }
 
     /// Text without the key, for an error.
@@ -87,10 +98,13 @@ impl CompatNetwork {
     }
 
     /// Sends the request `build` makes, with the key and the extra headers, until it gets a
-    /// success. A server error is retried up to `max_retries` times; a failed send is retried
-    /// only when the request never left (no connection) unless `idempotent`, as a
-    /// chat-completions call that timed out may be running and billed. Any other answer
-    /// becomes its [`ProviderError`], with the wait a `Retry-After` asked for.
+    /// success. A rate limit, an overload or a server error is retried up to `max_retries`
+    /// times, after the wait the service asked for (`Retry-After`) within
+    /// [`papote_provider_http::retry::MAX_BACKOFF`], else after a doubling backoff; a failed
+    /// send is retried only when the request never left (no connection) unless `idempotent`,
+    /// as a chat-completions call that timed out may be running and billed. Any other answer,
+    /// or one whose wait is longer than the cap, becomes its [`ProviderError`], with the wait
+    /// asked for.
     pub(crate) async fn send(
         &self,
         idempotent: bool,
@@ -99,11 +113,11 @@ impl CompatNetwork {
         let key = self.key()?;
         let mut attempt = 0;
         loop {
-            let sent = build(&self.client)
-                .headers(self.headers.clone())
-                .bearer_auth(key)
-                .send()
-                .await;
+            let mut request = build(&self.client).headers(self.headers.clone());
+            if let Some(key) = key {
+                request = request.bearer_auth(key);
+            }
+            let sent = request.send().await;
             let response = match sent {
                 Ok(r) => r,
                 Err(e) if attempt < self.config.max_retries && resend(&e, idempotent) => {
@@ -120,9 +134,16 @@ impl CompatNetwork {
             if response.status().is_success() {
                 return Ok(response);
             }
-            if retryable(status) && attempt < self.config.max_retries {
+            if let Some(wait) = next_wait(
+                status,
+                response.headers(),
+                attempt,
+                self.config.max_retries,
+                self.config.first_backoff,
+            ) {
                 attempt += 1;
-                tokio::time::sleep(backoff(self.config.first_backoff, attempt)).await;
+                drop(response);
+                tokio::time::sleep(wait).await;
                 continue;
             }
             return Err(self.http_error(status, response).await);
@@ -130,30 +151,16 @@ impl CompatNetwork {
     }
 
     /// The error a failed answer says: its kind from the status and body, the key scrubbed,
-    /// and the wait of a `Retry-After` given in seconds.
+    /// and the wait the service asked for (`retry-after-ms`, `Retry-After`).
     async fn http_error(&self, status: u16, response: reqwest::Response) -> ProviderError {
-        let retry_after = response
-            .headers()
-            .get("retry-after")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.trim().parse::<u32>().ok());
-        let (text, exceeded) = read_capped(Box::pin(response.bytes_stream()), MAX_ERROR_BODY).await;
-        // A cut-off body is not JSON: when it was too long the status alone says the kind.
-        let parsed: Value = if exceeded {
-            Value::Null
-        } else {
-            serde_json::from_slice(&text).unwrap_or(Value::Null)
-        };
+        let asked = asked_wait(response.headers());
+        let (parsed, dropped) = error_json(response.bytes_stream()).await;
         let mut error = error_from_body(Some(status), &parsed);
-        if exceeded {
-            error.message = format!(
-                "{}: the error response is longer than {} KiB and was dropped",
-                error.message,
-                MAX_ERROR_BODY / 1024
-            );
+        if let Some(note) = dropped {
+            error.message = format!("{}: {note}", error.message);
         }
         error.message = self.scrubbed(&error.message);
-        error.retry_after_seconds = retry_after;
+        error.retry_after_seconds = asked.map(wait_seconds);
         error
     }
 }
@@ -180,53 +187,12 @@ impl Network for CompatNetwork {
             ended: false,
             done: false,
             key: self.config.key().map(str::to_owned),
+            first: Some(RawFrame {
+                event: Some(ESTIMATE.to_owned()),
+                data: input_tokens(&body).to_string(),
+            }),
         }))
     }
-}
-
-/// Whether a request that failed with `e` may be sent again: when it never reached the API
-/// (no connection, a connect timeout included), or any failure of an `idempotent` one. A read
-/// timeout waiting for a chat completion's headers comes after the request was sent; the API
-/// may be answering it, and a second one would be billed too.
-fn resend(e: &reqwest::Error, idempotent: bool) -> bool {
-    e.is_connect() || (idempotent && (e.is_timeout() || e.is_request()))
-}
-
-/// The most of an error response's body that is read. A real error is a few hundred bytes; a
-/// compromised endpoint or a proxy could stream without end, and the read timeout restarts with
-/// every chunk.
-const MAX_ERROR_BODY: usize = 64 * 1024;
-
-/// The bytes of `body` up to `limit`, and whether there were more (then the rest is not read
-/// and the bytes are those before the chunk that crossed the limit). A transport error ends
-/// the read with what came before it.
-pub(crate) async fn read_capped<S, E>(mut body: S, limit: usize) -> (Vec<u8>, bool)
-where
-    S: futures_util::Stream<Item = Result<bytes::Bytes, E>> + Unpin,
-{
-    let mut out = Vec::new();
-    while let Some(Ok(chunk)) = body.next().await {
-        if out.len() + chunk.len() > limit {
-            return (out, true);
-        }
-        out.extend_from_slice(&chunk);
-    }
-    (out, false)
-}
-
-/// The longest wait between two retries, however many are configured.
-const MAX_BACKOFF: Duration = Duration::from_secs(60);
-
-/// The wait before retry number `attempt` (from 1): `first` doubled each time, capped at
-/// [`MAX_BACKOFF`] so a large `max_retries` neither overflows nor waits for hours.
-fn backoff(first: Duration, attempt: u32) -> Duration {
-    let factor = 2u32
-        .checked_pow(attempt.saturating_sub(1))
-        .unwrap_or(u32::MAX);
-    first
-        .checked_mul(factor)
-        .unwrap_or(MAX_BACKOFF)
-        .min(MAX_BACKOFF)
 }
 
 /// The frames of one streamed answer. It ends at `data: [DONE]`, giving that frame to the
@@ -240,6 +206,8 @@ struct SseStream {
     /// `[DONE]` was given: nothing more.
     done: bool,
     key: Option<String>,
+    /// The frame to give before any of the body's: the input estimate ([`ESTIMATE`]).
+    first: Option<RawFrame>,
 }
 
 impl SseStream {
@@ -258,6 +226,9 @@ impl SseStream {
 #[async_trait]
 impl RawStream for SseStream {
     async fn next_frame(&mut self) -> Option<Result<RawFrame, ProviderError>> {
+        if let Some(first) = self.first.take() {
+            return Some(Ok(first));
+        }
         loop {
             if self.done {
                 return None;
@@ -316,6 +287,7 @@ mod tests {
             ended: false,
             done: false,
             key: Some("sk-k".into()),
+            first: None,
         }
     }
 
@@ -346,12 +318,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_error_body_is_read_up_to_its_cap_and_no_further() {
-        let endless = futures_util::stream::repeat_with(|| {
-            Ok::<_, ()>(bytes::Bytes::from_static(&[b'x'; 4096]))
+    async fn the_input_estimate_comes_before_the_body_s_frames() {
+        let mut s = stream_of(vec![b"data: 1\n\n"], false);
+        s.first = Some(RawFrame {
+            event: Some(ESTIMATE.to_owned()),
+            data: "42".to_owned(),
         });
-        let (body, exceeded) = read_capped(Box::pin(endless), MAX_ERROR_BODY).await;
-        assert!(exceeded && body.len() <= MAX_ERROR_BODY);
+        let first = s.next_frame().await.unwrap().unwrap();
+        assert_eq!(
+            (first.event.as_deref(), first.data.as_str()),
+            (Some(ESTIMATE), "42")
+        );
+        assert_eq!(s.next_frame().await.unwrap().unwrap().data, "1");
+        assert!(s.next_frame().await.is_none());
     }
 
     #[test]
@@ -365,14 +344,5 @@ mod tests {
         assert!(with("Authorization", "Bearer other").is_err());
         assert!(with("bad name", "v").is_err());
         assert!(with("x-client", "line\nbreak").is_err());
-    }
-
-    #[test]
-    fn the_backoff_doubles_then_stays_at_its_cap() {
-        let first = Duration::from_millis(500);
-        assert_eq!(backoff(first, 1), first);
-        assert_eq!(backoff(first, 2), Duration::from_secs(1));
-        assert_eq!(backoff(first, 8), MAX_BACKOFF);
-        assert_eq!(backoff(first, u32::MAX), MAX_BACKOFF);
     }
 }

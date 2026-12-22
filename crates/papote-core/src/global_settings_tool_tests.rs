@@ -34,7 +34,7 @@ pub(crate) fn options() -> Vec<ProviderOption> {
 }
 
 /// Papote as installed over [`options`]: the default flags (updates alone on); `claude` the
-/// automatic default, `other` available, `ollama` found but not supported; the person's
+/// automatic default, `other` available, `llamafile` found but not supported; the person's
 /// tier choices, `best` on `claude` is Sonnet 5.5 and `best` on `openai` (not offered) is
 /// gpt-9; Settings › General at its defaults, nothing saved.
 pub(crate) fn now() -> GlobalSettingsNow {
@@ -70,7 +70,12 @@ pub(crate) fn now() -> GlobalSettingsNow {
             providers: vec![
                 row("claude", "Claude", ProviderState::Available, true),
                 row("other", "Other", ProviderState::Available, false),
-                row("ollama", "Ollama", ProviderState::NotSupportedYet, false),
+                row(
+                    "llamafile",
+                    "Llamafile",
+                    ProviderState::NotSupportedYet,
+                    false,
+                ),
             ],
             detected_at: None,
             forced_by: None,
@@ -257,10 +262,10 @@ fn the_list_shows_each_area_as_its_settings_page_does() {
         providers["list"][1]["tiers"]["balanced"],
         json!({ "model": null, "from": "unmapped" })
     );
-    let ollama = &providers["list"][2];
-    assert_eq!(ollama["state"], "not-supported-yet");
-    assert_eq!(ollama["models"], json!([]));
-    assert!(ollama.get("tiers").is_none(), "not offered: no tiers");
+    let unsupported = &providers["list"][2];
+    assert_eq!(unsupported["state"], "not-supported-yet");
+    assert_eq!(unsupported["models"], json!([]));
+    assert!(unsupported.get("tiers").is_none(), "not offered: no tiers");
 
     assert_eq!(
         out["general"],

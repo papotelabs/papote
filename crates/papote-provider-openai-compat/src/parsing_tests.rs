@@ -196,20 +196,123 @@ fn an_error_chunk_a_bad_tool_input_or_a_cut_stream_fails() {
     );
 }
 
+fn estimate(tokens: u64) -> RawFrame {
+    RawFrame {
+        event: Some(ESTIMATE.to_owned()),
+        data: tokens.to_string(),
+    }
+}
+
+fn usage_of(input: u64, output: u64) -> ProviderEvent {
+    ProviderEvent::Usage(Usage {
+        input_tokens: input,
+        output_tokens: output,
+        ..Usage::default()
+    })
+}
+
 #[test]
-fn salvage_gives_the_usage_read_once() {
+fn usage_is_given_when_read_and_a_failure_does_not_give_it_twice() {
     let mut p = CompatParsing.parser();
-    p.feed(frame(
-        &json!({"choices": [], "usage": {"prompt_tokens": 900, "completion_tokens": 1}}),
-    ))
-    .unwrap();
-    assert_eq!(
-        p.salvage(),
-        vec![ProviderEvent::Usage(Usage {
-            input_tokens: 900,
-            output_tokens: 1,
-            ..Usage::default()
-        })]
-    );
+    let given = p
+        .feed(frame(
+            &json!({"choices": [], "usage": {"prompt_tokens": 900, "completion_tokens": 1}}),
+        ))
+        .unwrap();
+    assert_eq!(given, vec![usage_of(900, 1)]);
+    assert!(p.salvage().is_empty(), "the engine already has it");
     assert!(p.salvage().is_empty());
+}
+
+#[test]
+fn the_input_estimate_is_given_first_and_the_services_counts_replace_it() {
+    let mut p = CompatParsing.parser();
+    // A call stopped here is charged the estimate.
+    assert_eq!(p.feed(estimate(120)).unwrap(), vec![usage_of(120, 0)]);
+    let out = p
+        .feed(frame(
+            &json!({"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 7}}),
+        ))
+        .unwrap();
+    assert_eq!(out, vec![usage_of(100, 7)], "the whole usage, not a sum");
+    assert!(
+        p.feed(estimate(999)).unwrap().is_empty(),
+        "a late estimate does not overwrite counts"
+    );
+    let end = p.feed(done()).unwrap();
+    assert_eq!(end, vec![ProviderEvent::Finished("stop".into())]);
+}
+
+#[test]
+fn a_service_with_no_usage_is_charged_the_estimate_and_what_streamed() {
+    let mut p = CompatParsing.parser();
+    p.feed(estimate(50)).unwrap();
+    p.feed(frame(&delta(json!({"content": "x".repeat(40)}))))
+        .unwrap();
+    p.feed(frame(&finish("stop"))).unwrap();
+    let end = p.feed(done()).unwrap();
+    assert_eq!(
+        end,
+        vec![usage_of(50, 10), ProviderEvent::Finished("stop".into())]
+    );
+}
+
+#[test]
+fn a_failure_gives_the_estimate_it_had_not_given() {
+    let mut p = CompatParsing.parser();
+    p.feed(estimate(30)).unwrap();
+    p.feed(frame(&delta(json!({"content": "abcdefgh"}))))
+        .unwrap();
+    assert!(
+        p.feed(frame(&json!({"error": {"message": "boom"}})))
+            .is_err()
+    );
+    assert_eq!(p.salvage(), vec![usage_of(30, 2)]);
+    assert!(p.salvage().is_empty());
+}
+
+fn cut_chunks(reason: &str) -> Vec<Value> {
+    vec![
+        delta(
+            json!({"tool_calls": [{"index": 0, "id": "c", "function": {"name": "files__write", "arguments": "{\"text\":\"abc"}}]}),
+        ),
+        finish(reason),
+        json!({"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 64}}),
+    ]
+}
+
+#[test]
+fn a_cut_at_the_token_limit_inside_a_tool_call_says_so_after_reading_the_usage() {
+    let mut p = CompatParsing.parser();
+    let mut got = Vec::new();
+    for c in cut_chunks("length") {
+        got.extend(p.feed(frame(&c)).unwrap());
+    }
+    // The usage after the cut is read; the error comes when the stream ends.
+    assert_eq!(got, vec![usage_of(10, 64)]);
+    let err = p.feed(done()).unwrap_err();
+    assert_eq!(err.kind, ProviderErrorKind::Other);
+    assert!(
+        err.message.contains("cut at the token limit") && err.message.contains("files__write"),
+        "{err:?}"
+    );
+    assert!(p.salvage().is_empty(), "the usage was already given");
+    // A stream that ends with no `[DONE]` says the same.
+    let mut p = CompatParsing.parser();
+    for c in cut_chunks("length") {
+        p.feed(frame(&c)).unwrap();
+    }
+    assert!(p.finish().unwrap_err().message.contains("token limit"));
+}
+
+#[test]
+fn a_broken_tool_input_without_a_cut_is_still_the_plain_error() {
+    let err = run(&cut_chunks("tool_calls"), true).unwrap_err();
+    assert!(err.message.contains("tool input not JSON"), "{err:?}");
+}
+
+#[test]
+fn a_text_reply_cut_at_the_token_limit_finishes_as_length() {
+    let out = run(&[delta(json!({"content": "x"})), finish("length")], true).unwrap();
+    assert_eq!(out.last(), Some(&ProviderEvent::Finished("length".into())));
 }

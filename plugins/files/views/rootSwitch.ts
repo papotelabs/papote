@@ -1,7 +1,7 @@
 // The root the Files tab shows: the workspace folder, or the worktree the address names (`wt`,
 // root.ts). Switching keeps what each root has of its own (tabs, unsaved buffers, the editors'
 // places, the tree's open folders) and closes or clears what was asked at the root left: the
-// dialogs, Ctrl P, the References, the Outline, the places Back goes to. A worktree found gone falls back to the main checkout.
+// dialogs, Ctrl P, the places Back goes to. A worktree found gone falls back to the main checkout.
 
 import { navigate, toast } from "@papote/plugin/view";
 import { isFileInfo } from "../shared/types.ts";
@@ -9,10 +9,8 @@ import type { PathDialog } from "./dialogs.ts";
 import type { Explorer } from "./explorer.ts";
 import type { FilePane } from "./filePane.ts";
 import type { OpenFiles } from "./openFiles.ts";
-import type { OutlineSide } from "./outlineSide.ts";
 import type { PlaceHistory } from "./placeHistory.ts";
 import type { QuickOpen } from "./quickOpen.ts";
-import type { ReferencesSide } from "./referencesSide.ts";
 import { call, rootKey, setWorktree, worktree } from "./root.ts";
 import type { SearchSide } from "./searchSide.ts";
 import type { Strings } from "./strings.ts";
@@ -27,8 +25,6 @@ export interface RootParts {
   open: OpenFiles;
   explorer: Explorer;
   searchSide: SearchSide;
-  referencesSide: ReferencesSide;
-  outlineSide: OutlineSide;
   /** The places visited: the root left has its own, which a switch forgets. */
   history: PlaceHistory;
   quickOpen: QuickOpen;
@@ -58,8 +54,8 @@ export class RootSwitch {
   /**
    * The tab shows the root `next` (a slug, null for the main checkout). Tabs and buffers belong to
    * their root: the strip, the unsaved buffers, the editors' places and the tree's open folders of
-   * each are kept, and nothing is asked or moved. A dialog, Ctrl P or the References of the root
-   * left are closed or cleared. The file shown stays when the new root has it (`keepFile`), else
+   * each are kept, and nothing is asked or moved. A dialog, or Ctrl P of the root
+   * left are closed. The file shown stays when the new root has it (`keepFile`), else
    * the root's last current tab shows, else none; the address follows with a `replace`, its hints
    * dropped. The search on screen runs again; Paste forgets its item.
    */
@@ -70,8 +66,6 @@ export class RootSwitch {
     const was = p.pane.current();
     p.pathDialog.cancel();
     p.quickOpen.close();
-    p.referencesSide.clear();
-    p.outlineSide.clear();
     p.history.clear();
     await p.pane.show(null);
     p.pane.marks.showRoot(from, to);
