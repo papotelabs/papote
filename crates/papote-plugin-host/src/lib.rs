@@ -89,6 +89,7 @@ mod requests_account_ensure;
 mod requests_automation;
 mod requests_browser;
 mod requests_browser_check;
+mod requests_browser_save;
 mod requests_confirm;
 mod requests_conversation;
 mod requests_grant;
@@ -128,6 +129,7 @@ mod versioned_params;
 mod versions;
 mod workspace_facts;
 mod workspace_meta;
+mod workspace_target;
 
 pub use api::MAX_VIEW;
 pub use assets::{MAX_IMAGE, MAX_SVG};

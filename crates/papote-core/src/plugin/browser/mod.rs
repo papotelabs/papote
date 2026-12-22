@@ -40,6 +40,7 @@ mod desk;
 mod input;
 pub mod origin;
 mod request;
+pub mod save_path;
 pub mod screencast;
 mod untrusted;
 
@@ -54,9 +55,9 @@ pub use answer::{
     ScrollOffset, Scrolled, Typed, Waited, Wheeled,
 };
 pub use capture::{
-    AUDIT_EXAMPLES, AUDIT_SUMMARY_CHARS, Audit, AuditParams, SCREENSHOT_CUT, SCREENSHOT_MAX_BYTES,
-    SCREENSHOT_MAX_SIDE, Screenshot, ScreenshotParams, ShotOf, ShotTarget, Violation,
-    ViolationNode,
+    AUDIT_EXAMPLES, AUDIT_SUMMARY_CHARS, Audit, AuditParams, SAVE_TO_EXTENSIONS, SCREENSHOT_CUT,
+    SCREENSHOT_MAX_BYTES, SCREENSHOT_MAX_SIDE, Screenshot, ScreenshotParams, ShotOf, ShotTarget,
+    Violation, ViolationNode,
 };
 pub use input::{
     ClickParams, DEFAULT_HOLD_MS, DEFAULT_WHEEL_STEPS, Locator, MAX_DELTA, MAX_HOLD_MS, MAX_TYPED,

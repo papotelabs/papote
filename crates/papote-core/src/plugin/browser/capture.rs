@@ -18,6 +18,7 @@
 
 use super::input::{Locator, check_locator, locator};
 use super::request::{check_query, fields_of};
+use super::save_path::check_relative;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use ts_rs::TS;
@@ -32,6 +33,8 @@ pub const SCREENSHOT_CUT: u32 = 8000;
 /// holding it stays well under a plugin's 4 MiB message line, and under the core's 5 MiB an
 /// image.
 pub const SCREENSHOT_MAX_BYTES: usize = 2 * 1024 * 1024;
+/// The extensions `saveTo` may end in.
+pub const SAVE_TO_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg"];
 /// How many failing elements `audit` gives of each violation; `nodes` counts them all.
 pub const AUDIT_EXAMPLES: usize = 5;
 /// The longest summary of one failing element, in characters.
@@ -59,6 +62,12 @@ pub struct ScreenshotParams {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub full_page: bool,
+    /// Also write the image to this file, a path relative to the workspace folder ending in
+    /// `.png`, `.jpg` or `.jpeg` (see [`SAVE_TO_EXTENSIONS`]). Checked here for its form, and by
+    /// the host for where it lands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub save_to: Option<String>,
 }
 
 /// What a screenshot takes, checked.
@@ -132,6 +141,11 @@ pub struct Screenshot {
     pub cut: bool,
     /// The saved file, in Papote's data folder.
     pub path: String,
+    /// When `saveTo` was given: the file the image was also written to, relative to the
+    /// workspace folder and `/`-separated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub saved_to: Option<String>,
 }
 
 /// `browser.audit`: an axe-core run on the page, or on one element and what it holds.
@@ -209,6 +223,9 @@ pub(super) fn parse_screenshot(fields: Map<String, Value>) -> Result<ScreenshotP
     check_locator(&params.selector, ("text", &params.text), false)?;
     if params.full_page && (params.selector.is_some() || params.text.is_some()) {
         return Err("fullPage takes the whole page: give it or an element, not both".into());
+    }
+    if let Some(save_to) = &params.save_to {
+        check_relative("saveTo", save_to, SAVE_TO_EXTENSIONS)?;
     }
     Ok(params)
 }

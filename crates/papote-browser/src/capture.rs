@@ -26,6 +26,45 @@ const ENCODINGS: [(&str, Option<u8>); 4] = [
     ("jpeg", Some(70)),
     ("jpeg", Some(50)),
 ];
+/// The encodings of a `.jpg` / `.jpeg` `saveTo`: JPEG only.
+const JPEG_ENCODINGS: [(&str, Option<u8>); 3] =
+    [("jpeg", Some(85)), ("jpeg", Some(70)), ("jpeg", Some(50))];
+
+/// The format a screenshot is wanted in, from the extension of its `saveTo`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wanted {
+    /// No `saveTo`: PNG, then JPEG when the PNG is too large.
+    Any,
+    /// A `.png` `saveTo`: PNG, refused when it is too large.
+    Png,
+    /// A `.jpg` / `.jpeg` `saveTo`: JPEG only.
+    Jpeg,
+}
+
+impl Wanted {
+    /// The format `params`' `saveTo` asks for.
+    pub(crate) fn of(params: &ScreenshotParams) -> Self {
+        let extension = params
+            .save_to
+            .as_deref()
+            .and_then(|p| Path::new(p).extension())
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase);
+        match extension.as_deref() {
+            Some("jpg" | "jpeg") => Self::Jpeg,
+            Some("png") => Self::Png,
+            _ => Self::Any,
+        }
+    }
+
+    /// The encodings to try, in order.
+    fn ladder(self) -> &'static [(&'static str, Option<u8>)] {
+        match self {
+            Self::Jpeg => &JPEG_ENCODINGS,
+            Self::Any | Self::Png => &ENCODINGS,
+        }
+    }
+}
 /// How long all the encodings of one screenshot may take together: a long page is painted
 /// beyond the window first, and the whole call stays under the 120 s a plugin's request waits.
 const CAPTURE_BUDGET: Duration = Duration::from_secs(90);
@@ -104,7 +143,9 @@ impl Page {
                 None => "the page has no size to take".into(),
             }));
         };
-        let shot = self.capture(clip, scale, beyond).await?;
+        let shot = self
+            .capture(clip, scale, beyond, Wanted::of(params))
+            .await?;
         let facts = check_image(&shot.bytes, &ImageLimits::default())
             .map_err(|e| BrowserFailure::Failed(format!("the screenshot is unusable: {e}")))?;
         let path = save(folder, &shot).await?;
@@ -122,6 +163,7 @@ impl Page {
             scale,
             cut,
             path: path.to_string_lossy().into_owned(),
+            saved_to: None,
         })
     }
 
@@ -167,15 +209,23 @@ impl Page {
         clip: Region,
         scale: f64,
         beyond: bool,
+        wanted: Wanted,
     ) -> Result<Shot, BrowserFailure> {
-        encode_within(clip, scale, beyond, CAPTURE_BUDGET, |params, timeout| {
-            self.client.call(
-                Some(self.session()),
-                "Page.captureScreenshot",
-                params,
-                timeout,
-            )
-        })
+        encode_within(
+            clip,
+            scale,
+            beyond,
+            wanted,
+            CAPTURE_BUDGET,
+            |params, timeout| {
+                self.client.call(
+                    Some(self.session()),
+                    "Page.captureScreenshot",
+                    params,
+                    timeout,
+                )
+            },
+        )
         .await
     }
 }
@@ -188,6 +238,7 @@ pub(crate) async fn encode_within<F, Fut>(
     clip: Region,
     scale: f64,
     beyond: bool,
+    wanted: Wanted,
     budget: Duration,
     take: F,
 ) -> Result<Shot, BrowserFailure>
@@ -203,7 +254,14 @@ where
         ))
     };
     let mut last = 0;
-    for (format, quality) in ENCODINGS {
+    for (format, quality) in wanted.ladder() {
+        if wanted == Wanted::Png && *format != "png" {
+            return Err(BrowserFailure::Failed(format!(
+                "the screenshot is {last} bytes as a PNG, over the {SCREENSHOT_MAX_BYTES} a \
+                 screenshot may be, and saveTo ends in .png: name the file .jpg or .jpeg, or \
+                 take a smaller part"
+            )));
+        }
         let mut params = json!({
             "format": format,
             "clip": { "x": clip.x, "y": clip.y, "width": clip.width,
@@ -212,7 +270,7 @@ where
             "fromSurface": true,
         });
         if let Some(quality) = quality {
-            params["quality"] = json!(quality);
+            params["quality"] = json!(*quality);
         }
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
@@ -232,7 +290,7 @@ where
         })?;
         last = bytes.len();
         if bytes.len() <= SCREENSHOT_MAX_BYTES {
-            let mime = if format == "png" {
+            let mime = if *format == "png" {
                 ImageMime::Png
             } else {
                 ImageMime::Jpeg

@@ -263,8 +263,11 @@ pub fn screenshot(answer: &Value) -> ToolResult {
     if answer["cut"].as_bool() == Some(true) {
         what.push_str(", cut at 8000 CSS px");
     }
-    let line =
+    let mut line =
         format!("Screenshot of {} ({what}, {}×{} {mime}), saved at {path}", answer["url"].as_str().unwrap_or_default(), answer["width"], answer["height"],);
+    if let Some(saved_to) = answer["savedTo"].as_str() {
+        line.push_str(&format!(" and in the workspace at {saved_to}"));
+    }
     ToolResult::text(line).with_image(mime, data, Some(path.to_owned()))
 }
 
