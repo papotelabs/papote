@@ -10,6 +10,13 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - `git.create_pull_request` enables GitHub auto-merge (squash) once the pull request is open: the new `autoMerge` argument is on by default and off for a draft. The answer's `autoMerge` is `{ "enabled": true }` or `{ "enabled": false, "reason": … }`; a refusal by GitHub never fails the tool.
 
+### Changed
+
+- The branch chip in the top bar is now two controls side by side. The **branch selector** shows the branch of the folder looked at and its dropdown (favorites, recent, local and remote branches, filter, create). The **folder selector**, after it, says which folder Git and Files show, **Main checkout** or a conversation's worktree, and its dropdown lists the main checkout and the worktrees; it is drawn only when a conversation has a worktree. The worktrees are no longer rows of the branch dropdown, which opens without reading them.
+- While a conversation's worktree is looked at, the branch selector is visibly locked: a lock on the chip, the reason in its tooltip and at the top of the dropdown with **Back to the main checkout**, and the branch rows drawn disabled with a lock and no star. Before, the rows looked as usual and a click did nothing.
+- The branch dropdown has **Pull** and **Push** beside **Fetch**: Pull (fast-forward only) while the branch is behind its upstream, Push while it is ahead, **Publish branch** when it has no upstream. One that cannot run is greyed and a line under the buttons says why (nothing to pull or push, a write under way, an operation in progress, a detached HEAD, no remote). They work in a conversation's worktree too, on its own branch.
+- A branch another worktree has checked out is listed in its own section, **In worktrees**; seen from a worktree, the main checkout's branch reads "checked out in the main checkout".
+
 ### Fixed
 
 - The Review pane no longer shows "Could not list the pull requests: plugin timed out" in a repository with many worktrees, with Changes and History timing out beside it. The pane asks for the pull requests first and reads the worktrees only for its Folder picker; the counts of the whole worktree list (commits ahead, changed files) share 3 s, after which the later rows are listed without them; and a request to GitHub gets what is left of the call's time, or is not sent, so the pane says why itself.

@@ -1,6 +1,8 @@
-// The branch switcher (wiki: Git plugin › The tab and the panes, decision 11; slice G1b): a
-// `shell.status` item with `area: "workspace"`, drawn in the top bar right after the workspace
-// switcher. Run by the shell in a Web Worker; drawn by branchView.ts.
+// The branch selector and the folder selector beside it (wiki: Git plugin › The tab and the panes,
+// decision 11; slice G1b): a `shell.status` item with `area: "workspace"`, drawn in the top bar
+// right after the workspace switcher. Run by the shell in a Web Worker; drawn by branchView.ts (the
+// branch of the folder looked at) and folderView.ts (which folder: the main checkout or a
+// conversation's worktree).
 //
 // It reads the branches when it starts, when its dropdown opens, on the notice `branch` (a write
 // of Git's that worked, from this view or another), on the notice `changes` (the Git tab or its
