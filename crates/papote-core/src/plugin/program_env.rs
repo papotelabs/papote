@@ -145,8 +145,14 @@ pub const DENIED_PREFIXES: [&str; 22] = [
 
 /// Variables of a denied family that a plugin may still set, without letter case: each only
 /// makes its program do less (never prompt, never take an optional lock) and names no code,
-/// path or configuration. The Git plugin sets both on every run of git.
-pub const ALLOWED_IN_DENIED_FAMILIES: [&str; 2] = ["GIT_TERMINAL_PROMPT", "GIT_OPTIONAL_LOCKS"];
+/// path or configuration. The Git plugin sets the first two on every run of git.
+/// `GIT_PLUGIN_TOKEN` is read by the Git plugin's own inline credential helper, never by git
+/// itself, so it names no code, path or configuration either.
+pub const ALLOWED_IN_DENIED_FAMILIES: [&str; 3] = [
+    "GIT_TERMINAL_PROMPT",
+    "GIT_OPTIONAL_LOCKS",
+    "GIT_PLUGIN_TOKEN",
+];
 
 /// The user name in the proxy URLs; the proxy reads only the password, the credential.
 pub const PROXY_USER: &str = "papote";
