@@ -28,10 +28,6 @@
         },
         {
           "kind": "file",
-          "path": "plugins/git/backend/src/finish_tool.rs"
-        },
-        {
-          "kind": "file",
           "path": "crates/papote-core/src/plugin/end_link.rs"
         },
         {
@@ -41,10 +37,6 @@
         {
           "kind": "file",
           "path": "shell/src/state/conversationEnd.ts"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/ui/dock/EndSettled.tsx"
         }
       ],
       "page": "wiki/git-plugin-worktrees.md"

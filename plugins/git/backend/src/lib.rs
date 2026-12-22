@@ -1,7 +1,7 @@
 //! The Git plugin's backend, slices G1, G1b and G2 (wiki: Git plugin › Slices): the agent's tools
 //! `git.status`, `git.diff`, `git.log`, `git.show` and `git.blame` (read-only) and `git.stage`,
 //! `git.unstage`, `git.commit` and `git.push` (`edit.rs`), `git.create_pull_request` (`pull_request.rs`, which asks
-//! GitHub's API over `wasi:http`), `git.finish` (`finish_tool.rs`), and the handlers of the Git tab's
+//! GitHub's API over `wasi:http`), and the handlers of the Git tab's
 //! Changes pane and diff view and of the branch switcher, Git's first writes (`handlers.rs`), answered by running `git`
 //! through the runner's `papote:plugin/process` (granted in `permissions.programs.always`), in
 //! the workspace folder (`/workspace`) or the conversation's working folder inside it.
@@ -33,7 +33,6 @@ pub mod finish_pr;
 pub mod finish_pr_plan;
 pub mod finish_read;
 pub mod finish_state;
-pub mod finish_tool;
 pub mod fold_glob;
 pub mod git;
 pub mod github;

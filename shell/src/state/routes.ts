@@ -218,8 +218,7 @@ export function workspaceHref(slug: string, conversation: string | null = null, 
 /**
  * The shell's parameters a link to a bare workspace address sets: `keepTab` takes these from the
  * link. `end` is one: a card's button opens the end dialog with `/w/<ws>?c=<id>&end=<action>`
- * (Git's finish card), and without it the link would lead to the address as it stands, a move to
- * nowhere.
+ * and without it the link would lead to the address as it stands, a move to nowhere.
  */
 const LINK_PARAMS = ["c", "rpane", "plugin", "end"] as const;
 

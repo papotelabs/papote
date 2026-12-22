@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "build": "pnpm run build:views && pnpm run build:backend",
-    "build:views": "esbuild views/tab.ts views/pane.ts views/review.ts views/branch.ts views/finishCard.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning && esbuild views/panels/branch.ts views/panels/pulls.ts views/panels/worktrees.ts --bundle --format=esm --platform=browser --target=es2022 --outdir=dist/panels --log-level=warning",
+    "build:views": "esbuild views/tab.ts views/pane.ts views/review.ts views/branch.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning && esbuild views/panels/branch.ts views/panels/pulls.ts views/panels/worktrees.ts --bundle --format=esm --platform=browser --target=es2022 --outdir=dist/panels --log-level=warning",
     "build:backend": "node scripts/build-backend.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run && cargo fmt --check --manifest-path backend/Cargo.toml && cargo test --manifest-path backend/Cargo.toml",
