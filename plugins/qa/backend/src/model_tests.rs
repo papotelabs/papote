@@ -33,18 +33,47 @@ fn an_evidence_path_is_relative_and_inside() {
 }
 
 #[test]
-fn a_new_run_keeps_what_was_given_and_starts_running() {
-    let args = json!({ "branch": " dev ", "target": "http://x", "instances": 3, "commits": [{ "sha": "a" }, "b"], "toCommit": "bbb" });
-    let run = new_run("r1a", 1, &args).unwrap();
+fn a_pending_run_is_begun_with_what_the_agent_gave() {
+    let mut run = pending_run("r1a", 1, "sign-in", "Sign in");
     assert_eq!(
         run,
-        json!({ "id": "r1a", "startedAt": 1, "state": "running", "branch": "dev", "toCommit": "bbb", "commits": [{ "sha": "a" }, "b"], "target": "http://x", "instances": 3, "findingIds": [] })
+        json!({ "id": "r1a", "scenario": "sign-in", "scenarioName": "Sign in", "startedAt": 1, "state": "pending", "findingIds": [] })
     );
-    let many = json!({ "branch": "d", "target": "t", "instances": 1, "commits": vec![1; 501] });
+    let args =
+        json!({ "runId": "r1a", "branch": " dev ", "target": "http://x", "toCommit": "bbb" });
+    let begin = Begin::from_args(&args).unwrap();
+    assert_eq!(begin.run_id.as_deref(), Some("r1a"));
+    assert_eq!(begin.scenario, None);
+    begin.apply(&mut run);
+    assert_eq!(
+        run,
+        json!({ "id": "r1a", "scenario": "sign-in", "scenarioName": "Sign in", "startedAt": 1, "state": "running", "branch": "dev", "toCommit": "bbb", "target": "http://x", "findingIds": [] })
+    );
+}
+
+#[test]
+fn a_begin_names_a_run_or_a_scenario_and_a_branch() {
+    let ok = json!({ "scenario": "s", "branch": "dev" });
+    assert!(Begin::from_args(&ok).is_ok());
+    let both = json!({ "runId": "r1a", "scenario": "s", "branch": "dev" });
+    assert!(Begin::from_args(&both).unwrap_err().contains("one of them"));
+    let neither = json!({ "branch": "dev" });
     assert!(
-        new_run("r1a", 1, &many)
+        Begin::from_args(&neither)
             .unwrap_err()
-            .contains("more than 500")
+            .contains("one of them")
+    );
+    let no_branch = json!({ "runId": "r1a" });
+    assert!(
+        Begin::from_args(&no_branch)
+            .unwrap_err()
+            .contains("branch is required")
+    );
+    let old = json!({ "runId": "r1a", "branch": "d", "instances": 2 });
+    assert!(
+        Begin::from_args(&old)
+            .unwrap_err()
+            .contains("unknown argument")
     );
 }
 

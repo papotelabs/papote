@@ -15,8 +15,7 @@ export const TOAST = {
   markFixed: "qa-mark-fixed",
   fix: "qa-fix",
   run: "qa-run",
-  stop: "qa-stop",
-  automation: "qa-automation",
+  delete: "qa-delete",
 } as const;
 
 /** The tellers in the QA's words: `again` is Retry as a `ReadTeller` takes it. */

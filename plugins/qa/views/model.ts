@@ -1,13 +1,16 @@
-// The QA tab's data: the backend's answers checked at the boundary, the filters the findings table
-// applies, and the small formats (cost, the conversation's address). No drawing here.
+// The QA tab's data: the backend's answers checked at the boundary, the filters of the scenarios and
+// of the findings, how a run's result is classified, and the small formats (cost, duration, the
+// conversation's address). No drawing here.
 
 import { workspaceLink } from "@papote/plugin/view";
-import type { Counts, Finding, FindingKind, FindingState, Overview, Run, RunRow, Severity } from "../shared/types.ts";
+import type {
+  CreatedRun, Finding, FindingKind, FindingState, LastResult, RunRow, RunState, ScenarioList, ScenarioRow, Severity,
+} from "../shared/types.ts";
 
 const KINDS: readonly FindingKind[] = ["bug", "spec", "ui"];
 const SEVERITIES: readonly Severity[] = ["high", "medium", "low"];
 const STATES: readonly FindingState[] = ["new", "fixing", "fixed", "ignored"];
-const RUN_STATES = ["running", "done", "stopped", "failed"];
+const RUN_STATES: readonly RunState[] = ["pending", "running", "done", "stopped", "failed"];
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -15,47 +18,99 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const optional = (v: Record<string, unknown>, key: string, ok: (x: unknown) => boolean): boolean => v[key] === undefined || ok(v[key]);
 const isText = (x: unknown): boolean => typeof x === "string";
 const isNumber = (x: unknown): boolean => typeof x === "number";
-
-function isRun(v: unknown): v is Run {
-  return isRecord(v) && typeof v.id === "string" && typeof v.startedAt === "number" && typeof v.state === "string" && RUN_STATES.includes(v.state)
-    && typeof v.branch === "string" && typeof v.target === "string" && typeof v.instances === "number" && Array.isArray(v.findingIds)
-    && optional(v, "costMicros", isNumber) && optional(v, "conversation", isText) && optional(v, "summary", isText) && optional(v, "note", isText);
-}
+const isTexts = (x: unknown): boolean => Array.isArray(x) && x.every(isText);
+const isRunState = (x: unknown): x is RunState => RUN_STATES.includes(x as RunState);
 
 function isConversationRef(x: unknown): boolean {
   return isRecord(x) && typeof x.id === "string" && typeof x.title === "string";
 }
 
-function isFinding(v: unknown): v is Finding {
-  return isRecord(v) && typeof v.id === "string" && typeof v.title === "string" && KINDS.includes(v.kind as FindingKind)
-    && SEVERITIES.includes(v.severity as Severity) && STATES.includes(v.state as FindingState) && Array.isArray(v.steps) && Array.isArray(v.evidence)
-    && optional(v, "files", (x) => Array.isArray(x) && x.every(isText)) && optional(v, "fixConversation", isConversationRef)
-    && optional(v, "fixedAt", isNumber) && optional(v, "fixedInRun", isText);
+function isLast(v: unknown): v is LastResult {
+  return isRecord(v) && typeof v.runId === "string" && isRunState(v.state) && typeof v.findingCount === "number"
+    && typeof v.startedAt === "number" && optional(v, "endedAt", isNumber);
 }
 
-function isCounts(v: unknown): v is Counts {
-  return isRecord(v) && STATES.every((s) => typeof v[s] === "number");
+function isScenarioRow(v: unknown): v is ScenarioRow {
+  return isRecord(v) && typeof v.id === "string" && typeof v.name === "string" && typeof v.script === "string"
+    && isTexts(v.tags) && typeof v.goal === "string" && isTexts(v.steps) && typeof v.expected === "string"
+    && typeof v.proposed === "boolean" && (v.last === null || isLast(v.last));
 }
 
-/** The `overview` answer, or null when it is not one. */
-export function readOverview(v: unknown): Overview | null {
-  if (!isRecord(v) || !isCounts(v.counts)) return null;
-  const { lastRun, running } = v;
-  if ((lastRun !== null && !isRun(lastRun)) || (running !== null && !isRun(running))) return null;
-  return { lastRun, running, counts: v.counts };
+/** The `scenarios` answer, or null when it is not one. */
+export function readScenarios(v: unknown): ScenarioList | null {
+  if (!isRecord(v) || !Array.isArray(v.scenarios) || !Array.isArray(v.problems)) return null;
+  const problems = v.problems as unknown[];
+  if (!v.scenarios.every(isScenarioRow)) return null;
+  if (!problems.every((p) => isRecord(p) && typeof p.file === "string" && typeof p.problem === "string")) return null;
+  return { scenarios: v.scenarios, problems: problems as ScenarioList["problems"] };
+}
+
+function isRun(v: unknown): v is RunRow {
+  return isRecord(v) && typeof v.id === "string" && typeof v.scenario === "string" && typeof v.scenarioName === "string"
+    && typeof v.startedAt === "number" && isRunState(v.state) && Array.isArray(v.findingIds) && typeof v.findingCount === "number"
+    && optional(v, "endedAt", isNumber) && optional(v, "costMicros", isNumber) && optional(v, "conversation", isConversationRef)
+    && optional(v, "summary", isText) && optional(v, "note", isText) && optional(v, "branch", isText) && optional(v, "target", isText);
 }
 
 /** The runs of a `runs` answer, or null when it is not one. */
 export function readRuns(v: unknown): RunRow[] | null {
   if (!isRecord(v) || !Array.isArray(v.runs)) return null;
-  const runs = v.runs as unknown[];
-  return runs.every((r) => isRun(r) && typeof (r as unknown as Record<string, unknown>).findingCount === "number") ? (runs as RunRow[]) : null;
+  return v.runs.every(isRun) ? v.runs : null;
+}
+
+function isFinding(v: unknown): v is Finding {
+  return isRecord(v) && typeof v.id === "string" && typeof v.runId === "string" && typeof v.title === "string" && KINDS.includes(v.kind as FindingKind)
+    && SEVERITIES.includes(v.severity as Severity) && STATES.includes(v.state as FindingState) && Array.isArray(v.steps) && Array.isArray(v.evidence)
+    && optional(v, "files", isTexts) && optional(v, "fixConversation", isConversationRef)
+    && optional(v, "fixedAt", isNumber) && optional(v, "fixedInRun", isText);
 }
 
 /** The findings of a `findings` answer, or null when it is not one. */
 export function readFindings(v: unknown): Finding[] | null {
   if (!isRecord(v) || !Array.isArray(v.findings)) return null;
   return v.findings.every(isFinding) ? v.findings : null;
+}
+
+/** The `createRun` answer, or null when it is not one. */
+export function readCreatedRun(v: unknown): CreatedRun | null {
+  if (!isRecord(v) || typeof v.runId !== "string" || typeof v.title !== "string" || typeof v.task !== "string") return null;
+  return { runId: v.runId, title: v.title, task: v.task };
+}
+
+/** What a run's outcome is called: the list's badge and a run's own. */
+export type Result = { kind: "passed" | "running" | "never" | "failed"; findings: number };
+
+/**
+ * Passed (done, no finding), Failed (done with findings, failed or stopped), Running (pending or
+ * running), Never run (no run).
+ */
+export function resultOf(run: { state: RunState; findingCount: number } | null): Result {
+  if (!run) return { kind: "never", findings: 0 };
+  if (run.state === "pending" || run.state === "running") return { kind: "running", findings: run.findingCount };
+  if (run.state === "done" && run.findingCount === 0) return { kind: "passed", findings: 0 };
+  return { kind: "failed", findings: run.findingCount };
+}
+
+/** What narrows the scenario list: some text (a name or a tag) and tags, which a scenario must all carry. */
+export interface ScenarioFilter {
+  text: string;
+  tags: ReadonlySet<string>;
+}
+
+export const NO_SCENARIO_FILTER: ScenarioFilter = { text: "", tags: new Set() };
+
+/** The scenarios that pass `f`, in their order. */
+export function filterScenarios<T extends { name: string; tags: readonly string[] }>(scenarios: readonly T[], f: ScenarioFilter): T[] {
+  const text = f.text.trim().toLowerCase();
+  return scenarios.filter((x) => {
+    if (![...f.tags].every((tag) => x.tags.includes(tag))) return false;
+    return text === "" || x.name.toLowerCase().includes(text) || x.tags.some((tag) => tag.toLowerCase().includes(text));
+  });
+}
+
+/** Every tag of `scenarios`, once, sorted. */
+export function tagsOf(scenarios: readonly { tags: readonly string[] }[]): string[] {
+  return [...new Set(scenarios.flatMap((x) => x.tags))].sort((a, b) => a.localeCompare(b));
 }
 
 /** What narrows the findings table: empty sets mean every kind or severity. */
@@ -90,14 +145,25 @@ export function costText(micros: number, locale: string): string {
   return new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(micros / 1_000_000);
 }
 
+/** A duration in ms as `2 min 14 s`, `45 s`, `1 h 05 min`. */
+export function durationText(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000));
+  const [h, m, sec] = [Math.floor(total / 3600), Math.floor((total % 3600) / 60), total % 60];
+  if (h > 0) return `${h} h ${String(m).padStart(2, "0")} min`;
+  return m > 0 ? `${m} min ${sec} s` : `${sec} s`;
+}
+
 /** The address of a conversation of this workspace, `papote:?c=<id>`, as the Dashboard builds it. */
 export const conversationLink = (id: string): string => workspaceLink([], { c: id });
 
 /** The wiki page a finding names, as the Wiki plugin's link scheme writes it. */
 export const specLink = (page: string): string => `wiki:${page}`;
 
+/** The link to a file kept under .papote/qa/, as the shell's `file:` scheme writes it. */
+export const evidenceLink = (path: string): string => `file:.papote/qa/${path}`;
+
+/** The last segment of a path. */
+export const baseName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
+
 /** The steps as the numbered text Copy steps puts on the clipboard. */
 export const stepsText = (steps: readonly string[]): string => steps.map((s, i) => `${i + 1}. ${s}`).join("\n");
-
-/** The 7 first characters of a commit's hash. */
-export const shortCommit = (hash: string): string => hash.slice(0, 7);

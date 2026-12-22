@@ -37,9 +37,11 @@ function withAssistant(entries: readonly StartConversation[], error: unknown): S
   return out.some((e, i) => e.agent !== entries[i]?.agent) ? out : null;
 }
 
-type Attempt = { started: StartedConversation[] } | { cancelled: true } | { error: unknown; started: StartedConversation[] };
+/** How one `startConversations` call ended: the conversations started, a Cancel, or an error (with those that did start). */
+export type Attempt = { started: StartedConversation[] } | { cancelled: true } | { error: unknown; started: StartedConversation[] };
 
-async function attempt(entries: readonly StartConversation[]): Promise<Attempt> {
+/** Starts `entries` in one call, the shell's go-ahead card included; never rejects. */
+export async function attempt(entries: readonly StartConversation[]): Promise<Attempt> {
   try {
     return { started: (await startConversations(entries)).started };
   } catch (error) {

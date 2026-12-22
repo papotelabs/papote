@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SLOW_MS } from "@papote/plugin/view";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
-import { bug, lastRun } from "./fixtures.ts";
+import { bug, lastRun, signIn } from "./fixtures.ts";
+import { rowKeys, showRows } from "./harness.ts";
 
 let shell: FakeShell;
 let backend: FakeBackend;
@@ -22,11 +23,12 @@ async function start(handlers: Record<string, Handler>): Promise<void> {
   await import("../views/tab.ts");
   shell.init("shell.tab", { tab: "qa", path: [], query: {} });
   await shell.settle();
+  await showRows(shell);
   expect(shell.refused).toEqual([]);
 }
 
 function setup(): Record<string, Handler> {
-  backend = new FakeBackend([lastRun], [bug]);
+  backend = new FakeBackend([signIn], [lastRun], [bug]);
   return backend.handlers();
 }
 
@@ -34,14 +36,14 @@ const changed = async () => {
   shell.viewEvent("changed", {});
   await shell.settle();
 };
-const WHY = "Could not read the QA runs: denied";
+const WHY = "Could not read the QA scenarios: denied";
 
-describe("the tab when the runs cannot be read", () => {
+describe("the tab when the scenarios cannot be read", () => {
   it("tells it in a toast with Retry and says QA not loaded in the page, once for the same failure", async () => {
     const handlers = setup();
-    const real = handlers.runs as Handler;
+    const real = handlers.scenarios as Handler;
     let broken = true;
-    handlers.runs = (a) => {
+    handlers.scenarios = (a) => {
       if (broken) throw new Error("denied");
       return real(a);
     };
@@ -59,35 +61,51 @@ describe("the tab when the runs cannot be read", () => {
     broken = false;
     shell.pressToast("qa-tab-load");
     await shell.settle();
+    await showRows(shell);
     expect(shell.all("ui-empty")).toEqual([]);
-    expect(shell.all("ui-table-row").map((r) => r.props.key)).toEqual(["f_1", "r_2"]);
+    expect(rowKeys(shell)).toEqual(["sign-in"]);
   });
 
   it("keeps what it read when a later read fails or answers something else", async () => {
     await start(setup());
     shell.handlers.findings = () => ({ nope: true });
     await changed();
-    expect(shell.told("danger")).toEqual(["Could not read the QA runs: the backend answered something else"]);
-    expect(shell.all("ui-table-row")).toHaveLength(2);
+    expect(shell.told("danger")).toEqual(["Could not read the QA scenarios: the backend answered something else"]);
+    expect(rowKeys(shell)).toEqual(["sign-in"]);
     expect(shell.all("ui-empty")).toEqual([]);
     expect(shell.text()).not.toContain("answered something else");
-    shell.handlers.overview = () => { throw new Error("denied"); };
+    shell.handlers.scenarios = () => { throw new Error("denied"); };
     await changed();
     expect(shell.told("danger").at(-1)).toBe(WHY);
     expect(shell.reds()).toEqual([]);
   });
 
   it("refuses answers that are not what the backend sends", async () => {
-    for (const bad of [{ lastRun: null, running: null, counts: { new: 1 } }, { lastRun: { id: 1 }, running: null, counts: { new: 0, fixing: 0, fixed: 0, ignored: 0 } }, "x"]) {
+    const bads: unknown[] = [
+      { scenarios: [{ id: "x" }], problems: [] },
+      { scenarios: [], problems: [{ file: 1 }] },
+      { scenarios: [{ ...signIn, last: { runId: "r", state: "odd", findingCount: 0, startedAt: 1 } }], problems: [] },
+      "x",
+    ];
+    for (const bad of bads) {
       const handlers = setup();
-      handlers.overview = () => bad;
+      handlers.scenarios = () => bad;
       await start(handlers);
       expect(shell.one("ui-empty").props).toEqual({ title: "QA not loaded" });
     }
     const handlers = setup();
     handlers.runs = () => ({ runs: [{ id: "r" }] });
     await start(handlers);
-    expect(shell.all("ui-empty")).toHaveLength(1);
+    expect(shell.one("ui-empty").props).toEqual({ title: "QA not loaded" });
+  });
+
+  it("tells the runs of the selected scenario that cannot be read, and keeps the scenarios", async () => {
+    await start(setup());
+    shell.handlers.runs = () => { throw new Error("denied"); };
+    await changed();
+    expect(shell.told("danger")).toEqual(["Could not read the QA scenarios: denied"]);
+    expect(rowKeys(shell)).toEqual(["sign-in"]);
+    expect(shell.reds()).toEqual([]);
   });
 });
 
@@ -104,9 +122,8 @@ describe("a change that runs on", () => {
       await vi.advanceTimersByTimeAsync(ms);
       for (let i = 0; i < 12; i += 1) await vi.advanceTimersByTimeAsync(1);
     };
-    shell.event(shell.one("ui-switch"), "change", { checked: true });
-    await turn();
-    shell.event(shell.one("ui-icon-button", { label: "Restore Save does nothing" }), "press", null);
+    // The ignored finding is in its run's results, with Restore.
+    shell.event(shell.byText("ui-button", "Restore"), "press", null);
     await turn(SLOW_MS);
     expect(shell.toasts().map((t) => [t.id, t.tone, t.text])).toEqual([["qa-restore", "neutral", "Restoring Save does nothing…"]]);
     answer();

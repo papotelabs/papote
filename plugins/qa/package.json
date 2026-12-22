@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-qa",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Papote's QA plugin: the findings of QA runs against the specs, with a tab to review, ignore and follow them. Its backend is a WebAssembly component in Rust; its views run in Web Workers.",
   "license": "BUSL-1.1",
   "type": "module",

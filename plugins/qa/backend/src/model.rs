@@ -13,7 +13,7 @@ pub const SEVERITIES: [&str; 3] = ["high", "medium", "low"];
 /// Where a finding stands.
 pub const FINDING_STATES: [&str; 4] = ["new", "fixing", "fixed", "ignored"];
 /// Where a run stands.
-pub const RUN_STATES: [&str; 4] = ["running", "done", "stopped", "failed"];
+pub const RUN_STATES: [&str; 5] = ["pending", "running", "done", "stopped", "failed"];
 /// What a piece of evidence is.
 pub const EVIDENCE_KINDS: [&str; 3] = ["screenshot", "video", "log"];
 
@@ -21,7 +21,6 @@ const MAX_TITLE: usize = 200;
 const MAX_TEXT: usize = 4000;
 const MAX_STEPS: usize = 50;
 const MAX_EVIDENCE: usize = 20;
-const MAX_COMMITS: usize = 500;
 const MAX_FILES: usize = 20;
 
 /// The text of `key` in an object, or "".
@@ -98,40 +97,69 @@ fn short<'a>(a: &Args<'a>, key: &str, max: usize) -> Result<Option<&'a str>, Str
         .transpose()
 }
 
-/// The args of `begin_run`, checked, as a new running run `id` started at `started_at`.
-pub fn new_run(id: &str, started_at: u64, args: &Value) -> Result<Value, String> {
-    let a = Args::new(args);
-    a.only(&[
-        "branch",
-        "fromCommit",
-        "toCommit",
-        "commits",
-        "target",
-        "instances",
-    ])?;
-    let branch = short(&a, "branch", 200)?.filter(|s| !s.is_empty());
-    let target = short(&a, "target", 500)?.filter(|s| !s.is_empty());
-    let mut run = Map::new();
-    run.insert("id".into(), json!(id));
-    run.insert("startedAt".into(), json!(started_at));
-    run.insert("state".into(), json!("running"));
-    run.insert("branch".into(), json!(branch.ok_or("branch is required")?));
-    for key in ["fromCommit", "toCommit"] {
-        if let Some(commit) = short(&a, key, 200)? {
-            run.insert(key.into(), json!(commit));
+/// A new `pending` run `id` of scenario `scenario` (named `name` now, the file may go), created at
+/// `started_at`: the tab made it, the agent has not begun it.
+pub fn pending_run(id: &str, started_at: u64, scenario: &str, name: &str) -> Value {
+    json!({
+        "id": id,
+        "scenario": scenario,
+        "scenarioName": name,
+        "startedAt": started_at,
+        "state": "pending",
+        "findingIds": [],
+    })
+}
+
+/// The args of `begin_run`, checked.
+#[derive(Debug, PartialEq)]
+pub struct Begin {
+    /// The pending run to begin.
+    pub run_id: Option<String>,
+    /// The scenario to create a run of and begin it, when there is no `run_id`.
+    pub scenario: Option<String>,
+    pub branch: String,
+    pub to_commit: Option<String>,
+    pub target: Option<String>,
+}
+
+impl Begin {
+    /// Checks `begin_run`'s args: `runId` or `scenario` (one of them), `branch`, and the optional
+    /// `toCommit` and `target`.
+    pub fn from_args(args: &Value) -> Result<Begin, String> {
+        let a = Args::new(args);
+        a.only(&["runId", "scenario", "branch", "toCommit", "target"])?;
+        let given = |key: &str| short(&a, key, 200).map(|s| s.filter(|s| !s.is_empty()));
+        let (run_id, scenario) = (given("runId")?, given("scenario")?);
+        if run_id.is_some() == scenario.is_some() {
+            return Err(
+                "give runId (the pending run you were told) or scenario (to create a run of it and begin it), one of them"
+                    .into(),
+            );
+        }
+        Ok(Begin {
+            run_id: run_id.map(str::to_owned),
+            scenario: scenario.map(str::to_owned),
+            branch: given("branch")?.ok_or("branch is required")?.to_owned(),
+            to_commit: short(&a, "toCommit", 200)?
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned),
+            target: short(&a, "target", 500)?
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned),
+        })
+    }
+
+    /// Turns the pending `run` into a running one.
+    pub fn apply(&self, run: &mut Value) {
+        run["state"] = json!("running");
+        run["branch"] = json!(self.branch);
+        if let Some(commit) = &self.to_commit {
+            run["toCommit"] = json!(commit);
+        }
+        if let Some(target) = &self.target {
+            run["target"] = json!(target);
         }
     }
-    if let Some(commits) = a.get("commits") {
-        let list = commits.as_array().ok_or("commits must be a list")?;
-        if list.len() > MAX_COMMITS {
-            return Err(format!("commits holds more than {MAX_COMMITS} entries"));
-        }
-        run.insert("commits".into(), commits.clone());
-    }
-    run.insert("target".into(), json!(target.ok_or("target is required")?));
-    run.insert("instances".into(), json!(a.int("instances", 1..=4)?));
-    run.insert("findingIds".into(), json!([]));
-    Ok(Value::Object(run))
 }
 
 fn read_steps(a: &Args<'_>) -> Result<Vec<String>, String> {
@@ -258,6 +286,22 @@ pub fn new_finding(id: &str, run_id: &str, created_at: u64, args: &Value) -> Res
     finding.insert("fingerprint".into(), json!(fingerprint(kind, title)));
     finding.insert("createdAt".into(), json!(created_at));
     Ok(Value::Object(finding))
+}
+
+/// The `conversation` argument, `{ id, title }`, checked, as the value stored.
+pub fn conversation(a: &Args<'_>) -> Result<Value, String> {
+    let given = a.get("conversation").ok_or("conversation is required")?;
+    let c = Args::new(given);
+    c.object()
+        .map_err(|_| "conversation must be { id, title }")?;
+    c.only_for(&["id", "title"], "a conversation")?;
+    let (id, title) = (c.string("id")?.trim(), c.string("title")?.trim());
+    if id.is_empty() || id.chars().count() > 200 || title.chars().count() > 300 {
+        return Err(
+            "conversation needs an id (up to 200 characters) and a title (up to 300)".into(),
+        );
+    }
+    Ok(json!({ "id": id, "title": title }))
 }
 
 /// Whether a stored value is shaped as the plugin needs to read it: `shown` names the file.

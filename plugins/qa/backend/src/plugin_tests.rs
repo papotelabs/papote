@@ -1,78 +1,17 @@
 use super::*;
 use crate::store::Store;
 use papote_plugin_sdk::Server;
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
-/// The core's automations, faked: each request is kept in `calls`. While `down`, each is refused
-/// as for a plugin without the grant; while `refuse`, the entry is refused alone; `running` is the
-/// conversation of the run the core says is going; `stop_fails` makes `automation.stop` fail.
-#[derive(Clone, Default)]
-struct Core {
-    calls: Rc<RefCell<Vec<(String, Value)>>>,
-    down: Rc<Cell<bool>>,
-    refuse: Rc<Cell<bool>>,
-    stop_fails: Rc<Cell<bool>>,
-    running: Rc<RefCell<Option<String>>>,
+pub(super) struct Fixture {
+    pub(super) dir: tempfile::TempDir,
+    pub(super) server: Server<Qa>,
+    pub(super) clock: Rc<Cell<u64>>,
 }
 
-impl Core {
-    fn state(&self) -> Value {
-        let mut state = json!({ "key": "run-qa", "approved": false, "hash": "h" });
-        if let Some(c) = &*self.running.borrow() {
-            state["running"] = json!({ "startedAt": 1, "conversation": c });
-        }
-        state
-    }
-
-    /// The lists sent with `automation.sync`, oldest first.
-    fn synced(&self) -> Vec<Value> {
-        let calls = self.calls.borrow();
-        let sent = calls.iter().filter(|(m, _)| m == "automation.sync");
-        sent.map(|(_, p)| p["automations"].clone()).collect()
-    }
-
-    fn count(&self, method: &str) -> usize {
-        self.calls
-            .borrow()
-            .iter()
-            .filter(|(m, _)| m == method)
-            .count()
-    }
-}
-
-impl crate::automate::Automations for Core {
-    fn request(&mut self, method: &str, params: &Value) -> Result<Value, String> {
-        self.calls
-            .borrow_mut()
-            .push((method.to_owned(), params.clone()));
-        if self.down.get() {
-            return Err(format!("{method}: plugin qa is not granted automations"));
-        }
-        Ok(match method {
-            "automation.sync" if self.refuse.get() => json!({
-                "states": [],
-                "refused": [{ "index": 0, "key": "run-qa", "reason": "unknown-agent", "message": "no qa.tester" }],
-            }),
-            "automation.state" if self.refuse.get() => json!({ "states": [] }),
-            "automation.sync" | "automation.state" => json!({ "states": [self.state()] }),
-            "automation.stop" if self.stop_fails.get() => return Err("the core is gone".into()),
-            "automation.stop" => json!({ "stopped": true }),
-            other => panic!("the backend sent the core {other}"),
-        })
-    }
-}
-
-struct Fixture {
-    dir: tempfile::TempDir,
-    server: Server<Qa>,
-    clock: Rc<Cell<u64>>,
-    core: Core,
-}
-
-fn fixture() -> Fixture {
+pub(super) fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
-    let core = Core::default();
     let clock = Rc::new(Cell::new(1_000_000));
     let (now, mut n, mut m) = (Rc::clone(&clock), 0, 0);
     let qa = Qa::new(
@@ -88,34 +27,32 @@ fn fixture() -> Fixture {
                 format!("a{m}")
             }),
         },
-    )
-    .with_automations(Box::new(core.clone()));
+    );
     Fixture {
         dir,
         server: Server::new(qa),
         clock,
-        core,
     }
 }
 
 impl Fixture {
-    fn qa_dir(&self) -> std::path::PathBuf {
+    pub(super) fn qa_dir(&self) -> std::path::PathBuf {
         self.dir.path().join("ws/.papote/qa")
     }
 
-    fn ask(&mut self, method: &str, params: Value) -> Value {
+    pub(super) fn ask(&mut self, method: &str, params: Value) -> Value {
         let line = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
         let answer = self.server.handle(&line.to_string()).expect("an answer");
         serde_json::from_str(&answer).unwrap()
     }
 
-    fn result(&mut self, method: &str, params: Value) -> Value {
+    pub(super) fn result(&mut self, method: &str, params: Value) -> Value {
         let answer = self.ask(method, params);
         assert!(answer.get("error").is_none(), "{answer}");
         answer["result"].clone()
     }
 
-    fn error(&mut self, method: &str, params: Value) -> String {
+    pub(super) fn error(&mut self, method: &str, params: Value) -> String {
         let answer = self.ask(method, params);
         answer["error"]["message"]
             .as_str()
@@ -124,7 +61,7 @@ impl Fixture {
     }
 
     /// A tool's answer: its JSON when it worked, its error text when it did not.
-    fn call(&mut self, name: &str, arguments: Value) -> Result<Value, String> {
+    pub(super) fn call(&mut self, name: &str, arguments: Value) -> Result<Value, String> {
         let r = self.result(
             "tools/call",
             json!({ "name": name, "arguments": arguments }),
@@ -137,43 +74,56 @@ impl Fixture {
         }
     }
 
-    fn tool(&mut self, name: &str, arguments: Value) -> Value {
+    pub(super) fn tool(&mut self, name: &str, arguments: Value) -> Value {
         self.call(name, arguments).unwrap()
     }
 
-    fn begin(&mut self) -> String {
+    /// Writes the scenario "Sign in" (id `sign-in`) beside the store, unless it is there.
+    pub(super) fn ensure_scenario(&self) {
+        let path = self.qa_dir().join("scenarios/sign-in.md");
+        if !path.exists() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, SIGN_IN).unwrap();
+        }
+    }
+
+    /// Creates and begins a run of "Sign in" in one call, a second later than the last.
+    pub(super) fn begin(&mut self) -> String {
+        self.ensure_scenario();
         self.clock.set(self.clock.get() + 1000);
         let r = self.tool("begin_run", run_args());
         r["runId"].as_str().unwrap().to_owned()
     }
 
-    fn report(&mut self, run: &str, title: &str) -> Value {
+    pub(super) fn report(&mut self, run: &str, title: &str) -> Value {
         self.tool("add_finding", finding_args(run, title))
     }
 
-    fn events(&mut self) -> usize {
+    pub(super) fn events(&mut self) -> usize {
         let sent = self.server.outbox().take();
         sent.iter()
             .filter(|m| m.contains("\"view.event\"") && m.contains("\"changed\""))
             .count()
     }
 
-    fn settings(&mut self, settings: Value) {
+    pub(super) fn settings(&mut self, settings: Value) {
         let note = json!({ "jsonrpc": "2.0", "method": "papote/settings.changed", "params": { "settings": settings } });
         assert!(self.server.handle(&note.to_string()).is_none());
     }
 
-    fn file(&self, name: &str) -> Value {
+    pub(super) fn file(&self, name: &str) -> Value {
         let text = std::fs::read_to_string(self.qa_dir().join(name)).unwrap();
         serde_json::from_str(&text).unwrap()
     }
 }
 
-fn run_args() -> Value {
-    json!({ "branch": "dev", "fromCommit": "aaa", "toCommit": "bbb", "target": "http://localhost:1420", "instances": 2 })
+const SIGN_IN: &str = "---\nname: Sign in\nscript: dev\ntags: [auth, smoke]\n---\n## Goal\nA user signs in.\n## Steps\n1. Open the app\n2. Click Sign in\n## Expected\nThe home page opens.\n";
+
+pub(super) fn run_args() -> Value {
+    json!({ "scenario": "sign-in", "branch": "dev", "toCommit": "bbb", "target": "http://localhost:1420" })
 }
 
-fn finding_args(run: &str, title: &str) -> Value {
+pub(super) fn finding_args(run: &str, title: &str) -> Value {
     json!({
         "runId": run, "kind": "bug", "severity": "high", "title": title,
         "expected": "It opens", "actual": "It crashes", "steps": ["Open the tab", "Click Save"],
@@ -181,7 +131,7 @@ fn finding_args(run: &str, title: &str) -> Value {
     })
 }
 
-fn titles(v: &Value) -> Vec<String> {
+pub(super) fn titles(v: &Value) -> Vec<String> {
     let list = v["findings"].as_array().unwrap();
     list.iter()
         .map(|x| x["title"].as_str().unwrap().to_owned())
@@ -201,6 +151,8 @@ fn lists_its_tools_and_refuses_an_unknown_method() {
     assert_eq!(
         names,
         [
+            "list_scenarios",
+            "save_scenario",
             "begin_run",
             "add_finding",
             "end_run",
@@ -210,90 +162,14 @@ fn lists_its_tools_and_refuses_an_unknown_method() {
         ]
     );
     assert!(f.error("nothing", json!({})).contains("nothing"));
+    for gone in ["automation", "stopRun", "automation.current"] {
+        assert!(f.error(gone, json!({})).contains(gone));
+    }
     assert!(
         f.call("nothing", json!({}))
             .unwrap_err()
             .contains("Unknown tool")
     );
-}
-
-#[test]
-fn a_run_begins_ends_and_is_the_last_run() {
-    let mut f = fixture();
-    assert_eq!(f.tool("last_run", json!({})), Value::Null);
-    let id = f.begin();
-    assert_eq!(id, "r1001000a1");
-    assert_eq!(f.events(), 1);
-    let last = f.tool("last_run", json!({}));
-    assert_eq!(last["id"], json!(id));
-    assert_eq!(last["state"], "running");
-    assert_eq!(last["findingIds"], json!([]));
-    assert_eq!(last["instances"], 2);
-    f.clock.set(1_005_000);
-    let end = json!({ "runId": id, "state": "done", "costMicros": 1_500_000 });
-    let ended = f.tool("end_run", end);
-    assert_eq!(ended["state"], "done");
-    assert_eq!(ended["endedAt"], 1_005_000);
-    assert_eq!(ended["costMicros"], 1_500_000);
-    assert_eq!(f.tool("last_run", json!({}))["toCommit"], "bbb");
-    assert_eq!(f.events(), 1);
-}
-
-#[test]
-fn a_run_cannot_begin_while_another_runs_and_says_which() {
-    let mut f = fixture();
-    let id = f.begin();
-    let why = f.call("begin_run", run_args()).unwrap_err();
-    assert!(why.contains(&id) && why.contains("still running"), "{why}");
-    f.tool("end_run", json!({ "runId": id, "state": "stopped" }));
-    f.begin();
-}
-
-#[test]
-fn a_run_with_bad_arguments_is_refused_and_not_kept() {
-    let mut f = fixture();
-    let ok = json!({ "branch": "dev", "target": "t", "instances": 1 });
-    let with = |key: &str, value: Value| {
-        let mut args = ok.clone();
-        args[key] = value;
-        args
-    };
-    let mut without_branch = ok.clone();
-    without_branch.as_object_mut().unwrap().remove("branch");
-    let mut without_target = ok.clone();
-    without_target.as_object_mut().unwrap().remove("target");
-    for bad in [
-        with("instances", json!(5)),
-        with("commits", json!("abc")),
-        with("colour", json!("red")),
-        without_branch,
-        without_target,
-    ] {
-        assert!(f.call("begin_run", bad).is_err());
-    }
-    assert_eq!(f.tool("last_run", json!({})), Value::Null);
-    assert_eq!(f.events(), 0);
-}
-
-#[test]
-fn a_run_ends_once_and_only_with_an_ending_state() {
-    let mut f = fixture();
-    let id = f.begin();
-    let running = json!({ "runId": id, "state": "running" });
-    assert!(f.call("end_run", running).is_err());
-    f.tool("end_run", json!({ "runId": id, "state": "failed" }));
-    let again = json!({ "runId": id, "state": "done" });
-    let why = f.call("end_run", again).unwrap_err();
-    assert!(why.contains("already failed"), "{why}");
-    let unknown = json!({ "runId": "r1nope0", "state": "done" });
-    let why = f.call("end_run", unknown).unwrap_err();
-    assert!(
-        why.contains("runs/r1nope0/run.json does not exist"),
-        "{why}"
-    );
-    let evil = json!({ "runId": "../evil", "state": "done" });
-    let why = f.call("end_run", evil).unwrap_err();
-    assert!(why.contains("not a run id"), "{why}");
 }
 
 #[test]
@@ -434,8 +310,26 @@ fn findings_are_listed_newest_first_and_by_state() {
 #[path = "handler_tests.rs"]
 mod handlers;
 
-#[path = "automate_tests.rs"]
-mod automate;
+#[path = "run_tests.rs"]
+mod runs_tests;
+
+#[path = "scenario_handler_tests.rs"]
+mod scenario_handlers;
 
 #[path = "finding_tests.rs"]
 mod findings_tests;
+
+#[path = "scenario_parse_tests.rs"]
+mod scenario_parse;
+
+#[path = "scenario_ops_tests.rs"]
+mod scenario_ops;
+
+#[path = "run_more_tests.rs"]
+mod runs_more;
+
+#[path = "prompt_more_tests.rs"]
+mod prompt_more;
+
+#[path = "evidence_tests.rs"]
+mod evidence_tests;

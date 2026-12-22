@@ -1,19 +1,18 @@
-// The views' handlers, and the runs kept: a child of plugin_tests.rs, which holds the fixture.
+// The views' handlers on findings, and the runs kept: a child of plugin_tests.rs, which holds the
+// fixture.
 use super::*;
 
 #[test]
-fn the_overview_and_the_runs_count_what_there_is() {
+fn the_overview_counts_the_active_runs_and_the_findings() {
     let mut f = fixture();
     let empty = f.result("overview", json!({}));
-    assert_eq!(empty["lastRun"], Value::Null);
-    assert_eq!(empty["running"], Value::Null);
     let zero = json!({ "new": 0, "fixing": 0, "fixed": 0, "ignored": 0 });
-    assert_eq!(empty["counts"], zero);
+    assert_eq!(empty, json!({ "active": 0, "counts": zero }));
     let first = f.begin();
     f.report(&first, "A");
     f.report(&first, "B");
     f.tool("end_run", json!({ "runId": first, "state": "done" }));
-    let second = f.begin();
+    f.begin();
     f.result("ignore", json!({ "id": "f_2", "reason": "No" }));
     let conversation = json!({ "id": "c", "title": "t" });
     f.result(
@@ -21,17 +20,9 @@ fn the_overview_and_the_runs_count_what_there_is() {
         json!({ "id": "f_1", "conversation": conversation }),
     );
     let o = f.result("overview", json!({}));
-    assert_eq!(o["lastRun"]["id"], json!(first));
-    assert_eq!(o["running"]["id"], json!(second));
+    assert_eq!(o["active"], 1);
     let counts = json!({ "new": 0, "fixing": 1, "fixed": 0, "ignored": 1 });
     assert_eq!(o["counts"], counts);
-    let runs = f.result("runs", json!({}))["runs"].clone();
-    assert_eq!(runs[0]["id"], json!(second));
-    assert_eq!(runs[0]["findingCount"], 0);
-    assert_eq!(runs[1]["findingCount"], 2);
-    let one = f.result("runs", json!({ "limit": 1 }));
-    assert_eq!(one["runs"].as_array().unwrap().len(), 1);
-    assert!(f.error("runs", json!({ "limit": 0 })).contains("limit"));
 }
 
 #[test]
