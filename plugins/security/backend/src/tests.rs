@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 mod activity;
+mod allow;
 mod docker;
 mod hardening;
 mod hostile;

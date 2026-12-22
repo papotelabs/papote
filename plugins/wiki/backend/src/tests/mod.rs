@@ -5,6 +5,7 @@
 
 mod compat_tests;
 mod doc_tests;
+mod fsio_tests;
 mod hostile_store_tests;
 mod hostile_tests;
 mod integrity_tests;

@@ -26,3 +26,6 @@ smoke-api = []
 # requests to GitHub's API (`git.create_pull_request`).
 papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["http"] }
 serde_json = "1.0"
+# The hardening against a repository's own config and the host paths' comparison, which the
+# Security plugin shares (plugins/shared/plugin-support).
+papote-plugin-support = { path = "../../shared/plugin-support" }

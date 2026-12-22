@@ -22,6 +22,7 @@ pub mod logs;
 pub mod plugin;
 pub mod runner;
 pub mod security;
+pub mod security_sweep;
 pub mod sockets;
 
 #[cfg(test)]

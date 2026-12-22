@@ -145,11 +145,13 @@ fn discard(git: &mut Git, facts: &Facts, inputs: &Inputs) -> Result<(String, Vec
     if !loses {
         out.push_str("\nNothing is lost: every commit is on another branch, and there is no uncommitted or ignored file.\n");
     }
-    let options = if loses {
+    let mut options = if loses {
         vec![json!({ "id": "understand", "title": "I understand this work is lost", "kind": "check", "value": inputs.understand, "required": true })]
     } else {
         Vec::new()
     };
+    // Binds the end to what this plan listed: `end` refuses when the worktree is not as it is now.
+    options.extend(crate::finish_state::field(git, facts)?);
     Ok((out, options, Some(loses)))
 }
 

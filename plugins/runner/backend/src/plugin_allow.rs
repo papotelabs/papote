@@ -13,8 +13,8 @@
 //! - **`allow_script`**, declared `large` in `plugin.json`, so the workspace's approval level
 //!   judges each call (the person confirms it at the shipped levels; a rule may let agents do it
 //!   alone, or refuse it), records the approval as an agent's ([`By::Agent`]), which the tab
-//!   shows as "allowed by an agent". Given the `digest` `list_scripts` read, a line changed since
-//!   is refused.
+//!   shows as "allowed by an agent". The `digest` `list_scripts` read is required: a call without
+//!   it, or after the line changed, is refused.
 
 use super::agent::CONVERSATION_META;
 use super::{Runner, SCRIPTS_CHANGED, listed, now_ms};
@@ -84,13 +84,17 @@ impl Runner {
         Ok(self.with_allow_card(ToolResult::text(said), &entry, &script))
     }
 
-    /// `allow_script`: records the script as allowed by the calling agent. With `digest`, only
-    /// the very line it read.
+    /// `allow_script`: records the script as allowed by the calling agent, only the very line
+    /// whose `digest` it gives (required: a call without it is refused).
     pub(super) fn allow_script(&mut self, args: &Args<'_>, meta: &Value, out: &mut Outbox) -> Result<ToolResult, String> {
         let name = args.string("name")?;
-        let read = args.opt_string("digest")?;
+        let Some(read) = args.opt_string("digest")? else {
+            return Err(format!(
+                "{name} was not allowed: digest is required. Call list_scripts first, check the line of {name}, then call allow_script again with the digest it gave."
+            ));
+        };
         let (_, script, state) = self.read_script(name)?;
-        if read.is_some_and(|d| d != digest(&script)) {
+        if read != digest(&script) {
             return Err(format!(
                 "{} was not allowed: it changed in {SHOWN} since you read it (its digest is not the one given). Read it again with list_scripts and check its line before allowing it.",
                 script.name

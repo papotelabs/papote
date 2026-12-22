@@ -167,7 +167,9 @@ fn a_new_workspace_reads_one_dashboard_and_writes_the_file_on_the_first_change()
     let version = saved["version"].as_str().unwrap().to_owned();
     assert_eq!(version.len(), 12);
     let text = std::fs::read_to_string(dir.join(FILE)).unwrap();
-    assert!(text.starts_with("{\n  \"dashboards\": [") && text.ends_with("}\n"), "sorted, pretty: {text}");
+    // Pretty-printed (the keys' order may follow serde_json's `preserve_order`, so it is not asserted).
+    assert!(text.starts_with("{\n  \"") && text.ends_with("}\n"), "pretty: {text}");
+    assert!(serde_json::from_str::<Value>(&text).unwrap()["dashboards"].is_array());
     let event: Value = serde_json::from_str(p.outbox().messages().last().unwrap()).unwrap();
     assert_eq!(event["params"], json!({ "name": "changed", "data": { "version": version } }));
 

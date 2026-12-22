@@ -209,6 +209,9 @@ pub enum Rule {
 pub enum By {
     Person,
     Agent,
+    /// What a finding read from the committed allowlist shows: the file's own claim about who
+    /// marked it, which anyone who can edit the file can write, so it is not shown as verified.
+    File,
 }
 
 /// What a line says to be left alone.

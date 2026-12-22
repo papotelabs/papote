@@ -10,7 +10,7 @@ use papote_plugin_sdk::Server;
 
 use super::{Rig, call, handler, plugin, repo, sh, write};
 use crate::host::{Host, Run, RunError, RunOutput};
-use crate::paths::{clip, normalize, redact, relative_to, repo_path, revision};
+use crate::paths::{clip, redact, repo_path, revision};
 use crate::plugin::GitPlugin;
 use crate::status;
 
@@ -157,16 +157,6 @@ fn a_track_of_a_huge_ref_does_not_echo_it() {
 // ---- the path helpers ----------------------------------------------------------------------
 
 #[test]
-fn a_multibyte_path_beside_the_workspace_prefix_does_not_panic() {
-    // The first four bytes of "/wsé" cut the é in two.
-    assert_eq!(relative_to("/wsé", "/ws"), None);
-    assert_eq!(relative_to("/ws/é", "/ws"), Some("é".to_owned()));
-    assert_eq!(relative_to("C:/wsé/x", "C:/ws"), None);
-    assert_eq!(relative_to("", "/ws"), None);
-    assert_eq!(relative_to("/ws/a/../b", "/ws"), None);
-}
-
-#[test]
 fn the_helpers_refuse_what_leaves_the_repository() {
     for path in ["../x", "a/../../x", "a\\..\\x", "/etc/passwd", "C:\\Windows", "//server/share", "a\0b", "", "  ", "./", "././"] {
         assert!(repo_path(path).is_err(), "{path:?}");
@@ -191,12 +181,11 @@ fn clip_cuts_on_a_character_boundary() {
 }
 
 #[test]
-fn redact_and_normalize_are_linear_on_hostile_text() {
+fn redact_is_linear_on_hostile_text() {
     let started = Instant::now();
     let text = "://@".repeat(200_000);
     assert!(redact(&text).len() <= text.len());
     assert!(redact(&"://a:b@".repeat(100_000)).len() < 700_000);
-    assert_eq!(normalize(&"/".repeat(100_000)), "/");
     assert!(started.elapsed().as_secs() < 5, "took {:?}", started.elapsed());
     assert_eq!(redact("fatal: https://user:pass@host/x failed"), "fatal: https://host/x failed");
 }

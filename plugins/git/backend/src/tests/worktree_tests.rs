@@ -244,8 +244,7 @@ fn a_slug_is_never_handed_out_again_and_its_old_path_stays_gone() {
     super::finish_tests::with_identity(&lab);
     let mut p = plugin(&lab);
     create(&mut p, "c_1", "Fix").unwrap();
-    let discard = json!({ "conversation": "c_1", "path": ".papote/work/fix", "action": "discard", "options": {} });
-    assert_eq!(handler(&mut p, "worktree.end", discard).unwrap()["ok"], true);
+    assert_eq!(super::finish_tests::end(&mut p, "discard", json!({}))["ok"], true);
     assert_eq!(branches(&ws), "");
     // Removed, folder, branch and all: the name stays the first conversation's.
     let made = create(&mut p, "c_2", "Fix").unwrap();

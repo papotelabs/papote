@@ -110,12 +110,12 @@ pub fn listed() -> Value {
             "name": "allow_script",
             "description": concat!(
                 "Allows a script yourself, recorded as allowed by an agent (the Runner tab shows it so), so it can start. Papote's approval level judges each call: the person may be asked to confirm, or it may be refused. ",
-                "Give the digest list_scripts gave, so only the line you read is allowed: a script changed since is refused. Allow only a script whose line you checked (the program and arguments from the project's files); prefer ask_allow, which lets the person see what they allow."
+                "The digest is required: call list_scripts first and give the digest it gave, so only the line you read is allowed; a call without it, or for a script changed since, is refused. Allow only a script whose line you checked (the program and arguments from the project's files); prefer ask_allow, which lets the person see what they allow."
             ),
             "inputSchema": object(json!({
                 "name": name.clone(),
-                "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The script's digest from list_scripts: refused when the script changed since." },
-            }), &["name"]),
+                "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The script's digest from list_scripts: required; refused when the script changed since." },
+            }), &["name", "digest"]),
         },
         {
             "name": "start",

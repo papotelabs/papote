@@ -1,4 +1,4 @@
-//! A repository whose own config names a program git would run (`hardening.rs`): the call is
+//! A repository whose own config names a program git would run (`papote-plugin-support`'s `hardening`): the call is
 //! refused before git could run it, hooks never run, the config is read once per call, and diffs
 //! never use a textconv or external diff driver.
 
@@ -10,7 +10,7 @@ use serde_json::json;
 use papote_plugin_sdk::Server;
 
 use super::{NativeHost, TempDir, call, handler, repo, sh, write};
-use crate::hardening::{CONFIG_LIST, refused_key};
+use crate::hardening::CONFIG_LIST;
 use crate::host::{Host, Run, RunError, RunOutput};
 use crate::plugin::GitPlugin;
 
@@ -83,6 +83,8 @@ fn each_key_that_names_a_program_or_a_transport_refuses_the_call() {
         ("url.ext::x.insteadOf", "https://github.com/"),
         ("protocol.ext.allow", "always"),
         ("gpg.program", "x"),
+        ("gpg.ssh.defaultKeyCommand", "x"),
+        ("gpg.ssh.program", "x"),
         ("include.path", "other.cfg"),
         ("includeIf.onbranch:x.path", "other.cfg"),
         ("core.askPass", "x"),
@@ -156,20 +158,6 @@ fn a_connection_key_refuses_fetch_and_push_before_git_connects_and_leaves_reads_
         let connected = runs.borrow().iter().any(|args| args.iter().any(|a| a == "fetch" || a == "push"));
         assert!(!connected, "{key}: git ran a fetch or a push");
     }
-}
-
-#[test]
-fn the_machines_own_filters_are_not_the_repositorys() {
-    let listing = b"system\0filter.lfs.clean\ngit-lfs clean -- %f\0command\0core.hookspath\n/x\0local\0core.bare\nfalse\0";
-    assert_eq!(refused_key(listing, true), None);
-    let listing = b"local\0core.bare\nfalse\0worktree\0filter.Mixed.Clean\nx\0";
-    assert_eq!(refused_key(listing, false), Some(("worktree".to_owned(), "filter.Mixed.Clean".to_owned())));
-    assert_eq!(refused_key(b"local\0diff.x.textconv\0", false), Some(("local".to_owned(), "diff.x.textconv".to_owned())));
-    // The system's TLS settings (Git for Windows names its backend there) are the machine's.
-    assert_eq!(refused_key(b"system\0http.sslbackend\nschannel\0system\0http.sslcainfo\nca.crt\0", true), None);
-    let proxy = b"local\0http.proxy\nhttp://x\0";
-    assert_eq!(refused_key(proxy, false), None);
-    assert_eq!(refused_key(proxy, true), Some(("local".to_owned(), "http.proxy".to_owned())));
 }
 
 #[test]

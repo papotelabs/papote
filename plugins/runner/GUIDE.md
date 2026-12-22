@@ -14,7 +14,7 @@ The Runner keeps the workspace's scripts in `.papote/runner/runner.json` (a name
 | `runner.stop` | stop a run and its whole process tree |
 | `runner.save_script` | add or replace a script; it does not run |
 | `runner.ask_allow` | show the person a card in the conversation with what a script that needs their OK runs (program and each argument, folder, environment, worktree mark, who saved it, the line allowed before) and **Allow**. It answers at once; nothing is allowed until they click. **Prefer it**: the person sees what they allow |
-| `runner.allow_script` | allow a script yourself, recorded as "allowed by an agent" in the Runner tab. Give the `digest` from `list_scripts`, so only the line you read is allowed (a changed script is refused). The approval level judges each call: the person may be asked to confirm, or it may be refused. Only for a line you checked |
+| `runner.allow_script` | allow a script yourself, recorded as "allowed by an agent" in the Runner tab. The `digest` from `list_scripts` is required, so only the line you read is allowed (a call without it, or for a changed script, is refused). The approval level judges each call: the person may be asked to confirm, or it may be refused. Only for a line you checked |
 | `runner.delete_script` | remove a script you saved and no longer need, with its approval record; the person confirms, and a script with a live run is refused (`stop` it first) |
 
 - **Reuse first.** A script already running is refused by `start` with its run id: read that run, or `restart` it. Reuse a script that exists rather than save another.

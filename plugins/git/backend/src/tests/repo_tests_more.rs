@@ -122,8 +122,8 @@ fn the_conversations_working_folder_is_read_when_it_is_inside_the_workspace() {
     assert_eq!(s["branch"], "papote/fix");
     assert_eq!(s["changes"][0]["path"], "wt.txt");
     let outside = json!({ "papote/workingFolder": lab.path().join("data").display().to_string() });
-    let main = call_meta(&mut p, "status", json!({}), outside).unwrap();
-    assert_eq!(main["branch"], "main", "a folder outside the workspace falls back to it");
+    let refused = call_meta(&mut p, "status", json!({}), outside).unwrap_err();
+    assert!(refused.contains("cannot be placed inside the workspace"), "a folder outside the workspace is refused, never the main checkout: {refused}");
 }
 
 #[test]

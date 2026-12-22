@@ -168,7 +168,7 @@ fn allow_script_records_an_agents_approval_that_the_tab_shows() {
     let started = r.tool("start", json!({ "name": "dev" }));
     assert!(!started.is_error && started.card.is_none(), "{}", started.text);
     // Allowed again, nothing is recorded; changed by the person later, the agent's mark goes.
-    assert!(r.tool("allow_script", json!({ "name": "dev" })).text.contains("already allowed"));
+    assert!(r.tool("allow_script", json!({ "name": "dev", "digest": digest })).text.contains("already allowed"));
     r.call("save", json!({ "name": "dev", "command": "pnpm dev", "previous": "dev" })).unwrap();
     assert_eq!(r.listed("dev")["allowedBy"], Value::Null);
 }
@@ -184,7 +184,24 @@ fn allow_script_refuses_a_changed_digest_and_an_unknown_script() {
     assert_eq!(r.listed("dev")["approval"], "needs-ok");
     assert!(r.tool("allow_script", json!({ "name": "nope" })).is_error);
     assert!(r.tool("allow_script", json!({ "name": "dev", "command": "x" })).is_error, "unknown arguments are refused");
-    // Without a digest, the line as it is now (the approval level judged the call).
-    assert!(!r.tool("allow_script", json!({ "name": "dev" })).is_error);
+}
+
+#[test]
+fn allow_script_needs_the_digest_of_the_current_line() {
+    let mut r = rig();
+    r.agent_saves("dev", json!({ "command": "pnpm dev" }));
+    // No digest: refused, and the agent is told to read the scripts first.
+    let none = r.tool("allow_script", json!({ "name": "dev" }));
+    assert!(none.is_error && none.text.contains("digest is required") && none.text.contains("list_scripts"), "{}", none.text);
+    assert_eq!(r.listed("dev")["approval"], "needs-ok");
+    // A stale digest: refused.
+    let stale = r.listed("dev")["digest"].clone();
+    r.agent_saves("dev", json!({ "command": "pnpm dev --other" }));
+    assert!(r.tool("allow_script", json!({ "name": "dev", "digest": stale })).is_error);
+    assert_eq!(r.listed("dev")["approval"], "needs-ok");
+    // The matching digest: allowed.
+    let current = r.listed("dev")["digest"].clone();
+    let ok = r.tool("allow_script", json!({ "name": "dev", "digest": current }));
+    assert!(!ok.is_error, "{}", ok.text);
     assert_eq!(r.listed("dev")["approval"], "allowed");
 }

@@ -135,8 +135,36 @@ fn names_compare_ignoring_case() {
 /// text around it or draws as nothing is refused wherever the dialog shows text.
 #[test]
 fn control_bidi_and_invisible_characters_are_refused_in_what_allow_shows() {
-    let hidden =
-        ["\n", "\r", "\t", "\u{7}", "\u{85}", "\u{202E}", "\u{2066}", "\u{200B}", "\u{200F}", "\u{FEFF}", "\u{2028}", "\u{2029}", "\u{AD}", "\u{E0041}"];
+    let hidden = [
+        "\n",
+        "\r",
+        "\t",
+        "\u{7}",
+        "\u{85}",
+        "\u{202E}",
+        "\u{2066}",
+        "\u{200B}",
+        "\u{200F}",
+        "\u{FEFF}",
+        "\u{2028}",
+        "\u{2029}",
+        "\u{AD}",
+        "\u{E0041}",
+        "\u{2060}",
+        "\u{2064}",
+        "\u{202A}",
+        "\u{180E}",
+        "\u{3164}",
+        "\u{115F}",
+        "\u{1160}",
+        "\u{34F}",
+        "\u{2003}",
+        "\u{A0}",
+        "\u{3000}",
+        "\u{FFA0}",
+        "\u{2800}",
+        "\u{1D173}",
+    ];
     for c in hidden {
         let code = format!("U+{:04X}", c.chars().next().unwrap() as u32);
         let arg = read(json!({ "name": "x", "command": { "program": "node", "args": [format!("a{c}b")] } })).unwrap_err();
