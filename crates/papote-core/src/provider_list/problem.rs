@@ -6,13 +6,14 @@ use std::fmt;
 use ts_rs::TS;
 
 /// Why a row is not configured: `ProviderStatus.problem`. Kebab-case on the wire.
-/// Only for Anthropic, Claude Code, Codex, Gemini CLI, OpenAI, Mistral and Mammouth: the demo
-/// and the unsupported rows never have one.
+/// Only for Anthropic, Claude Code, Codex, Gemini CLI, OpenAI, Mistral, Mammouth and Ollama: the
+/// demo and the unsupported rows never have one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export)]
 pub enum ProviderProblem {
-    /// No `claude` (or `codex`, `gemini`) was found.
+    /// No `claude` (or `codex`, `gemini`) was found; for Ollama, nothing answered at
+    /// `127.0.0.1:11434`, or it holds no model.
     NotFound,
     /// `claude` is older than the oldest version Papote accepts.
     TooOld,

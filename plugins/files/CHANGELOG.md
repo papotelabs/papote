@@ -6,8 +6,13 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- **Find references** (Shift F12) now lists its results in the Search tab, under a “References to …” header with **Back to search**; a row opens the file at that line. The References and Outline tabs of the side are gone, and so are the two “+” buttons of the file list’s header: **New file** and **New folder** stay in a row’s right-click menu. The header now sits right under the Explorer | Search tabs.
+
 ### Added
 
+- **File list settings and Reveal open file:** the file list’s header has a cog menu to hide ignored files and hidden (dot) files (both shown by default; the choice is kept across sessions) and a target button that selects the open file in the tree, opening its folders. No new permission.
 - **Wrap lines:** a button in the header of the open file (a text file in the editor) turns soft line wrapping on and off. It changes only how the text is shown, never the file. Off by default; the choice is kept for every file and across sessions. No new permission.
 
 - **The instructions a reply was sent, read-only:** Papote can open in the Files tab the exact text of an instruction file, or of the whole instruction set, that a reply’s model call was given (from the reply’s **Instructions**), whatever the file on disk says now. It opens in a tab of its own, named by the file and the day (“rules.md · sent Dec 20, 2026”, “Whole instructions sent”), marked **Read-only**, as Text or Rendered: nothing to save, no path to copy, nothing read from the disk. A reply made before Papote kept these texts says so. No new permission.

@@ -12,7 +12,7 @@
 // Push buttons after the chip branchQuick.ts's. What a write came to, why git refused it and why
 // the list was not read are toasts (branchTell.ts), never drawn in the dropdown.
 
-import { ROOT_ID, call, el, insert, refill, remove, send, setProp, setText, text, type ElementNode, type ViewSize, type WireText } from "@papote/plugin/view";
+import { ROOT_ID, call, el, insert, navigate, refill, remove, send, setProp, setText, text, type ElementNode, type ViewSize, type WireText } from "@papote/plugin/view";
 import { asFetched, asPulled, asSwitched, type Branches, type BranchesOk, type Refusal } from "../shared/branches.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
 import { BRANCH_ICON, CHIP_REM, CHIP_REM_COMPACT, chipFace, fetchRemote, fetchedWords, localValue, parseValue, type Action } from "./branchModel.ts";
@@ -24,6 +24,7 @@ import { Picks } from "./branchPicks.ts";
 import { readBranches, readWorktrees } from "./branchRead.ts";
 import { lists } from "./branchSections.ts";
 import { tellNotRead, tellWrite } from "./branchTell.ts";
+import { branchReviewHref } from "./reviewEntry.ts";
 import { words, type Words } from "./strings.ts";
 import { fallBack, goneFolder, lookAt, viewedFolder, withFolder } from "./folder.ts";
 import { MAIN_VALUE, parseWorktreeValue, rowOf, worktreeFace, worktreeValue } from "./worktreeModel.ts";
@@ -436,7 +437,9 @@ export class BranchSwitcher {
     this.closeMenu();
     this.menuShown = true;
     const b = this.ok();
-    send(insert(ROOT_ID, 3, chipMenu(this.w, at, { b, idle: this.working === null, canCreate: b !== null && !this.off(b) }, {
+    const review = this.reviewHref();
+    send(insert(ROOT_ID, 3, chipMenu(this.w, at, { b, idle: this.working === null, canCreate: b !== null && !this.off(b), review: review?.branch ?? null }, {
+      review: () => { if (review) navigate(review.href); },
       close: () => this.closeMenu(),
       fetch: () => void this.fetch(),
       pull: (mode) => void this.pull(mode),
@@ -444,6 +447,16 @@ export class BranchSwitcher {
       create: () => this.openCreate(),
       refresh: () => this.refresh(),
     })));
+  }
+
+  /** The Review of the branch looked at (a worktree's, with its folder), its address; null when there is nothing to compare. */
+  private reviewHref(): { branch: string; href: string } | null {
+    const b = this.ok();
+    const slug = viewedFolder();
+    const row = slug === null ? null : rowOf(this.worktrees, slug);
+    const branch = slug === null ? (b?.detached === true ? null : (b?.branch ?? null)) : (row?.branch ?? null);
+    const href = branch === null ? null : branchReviewHref(branch, b, row);
+    return branch === null || href === null ? null : { branch, href };
   }
 
   private closeMenu(): void {

@@ -30,6 +30,8 @@ mod level_tests;
 #[cfg(test)]
 mod never_ask_tests;
 #[cfg(test)]
+mod pathext_tests;
+#[cfg(test)]
 mod permissions_tests;
 #[cfg(test)]
 mod preset_tests;
@@ -49,3 +51,4 @@ pub use level::{
 pub use list::{Decision, Permissions};
 pub(crate) use size::sized_core_tools;
 pub use size::{ALWAYS_LARGE_SETTINGS, RiskSizes, Size, SizeRow};
+pub(crate) use target::strip_pathext;

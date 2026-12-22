@@ -26,6 +26,8 @@ mod table;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod tests_close;
+#[cfg(test)]
 mod tests_under;
 
 pub use env::{MAX_ENV_VALUE_BYTES, check_env_entry, run_env};

@@ -12,7 +12,6 @@ import type { Conversation } from "@bindings/Conversation";
 import type { ConversationEndPlanParams } from "@bindings/ConversationEndPlanParams";
 import type { ConversationEndResult } from "@bindings/ConversationEndResult";
 import type { EndAction } from "@bindings/EndAction";
-import type { EndLink } from "@bindings/EndLink";
 import type { EndOption } from "@bindings/EndOption";
 import type { EndPlan } from "@bindings/EndPlan";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
@@ -119,19 +118,6 @@ export interface EndRequest {
   action: EndAction;
   /** The pending card the dialog answers; null when opened from a menu or the address. */
   card: CardId | null;
-  /**
-   * The plugin card (Git's finish card) whose button opened it: the form then shows inside the
-   * conversation, under that card, rather than in a modal dialog. Absent: the dialog.
-   */
-  inline?: CardId;
-}
-
-/** The latest card the folder's filler left to end its worktree (kind `finish`); null when none. */
-export function finishCardOf(cards: Readonly<Record<string, Card>>, maker: string | undefined): CardId | null {
-  if (maker === undefined) return null;
-  let found: CardId | null = null;
-  for (const card of Object.values(cards)) if (card.owner === maker && card.kind === "finish") found = card.id;
-  return found;
 }
 
 const [request, setRequest] = createSignal<EndRequest | null>(null);
@@ -148,7 +134,6 @@ export const setEndBusy = setBusy;
 /** Opens the dialog on `r`; refused while the open one is still at its call. */
 export function openEnd(r: EndRequest): void {
   if (busy()) return;
-  unsettle(r.inline);
   setRequest({ ...r });
 }
 
@@ -278,33 +263,3 @@ export function endedToast(result: ConversationEndResult): void {
   toasts.pushView(owner, `end:${result.conversation.id}`, FROM, { text, tone, action: { label: link.title, open: link.url } }, open);
 }
 
-/** What the inline form under a finish card shows once its end returned a link (mockup git-worktrees 14). */
-export interface EndSettled {
-  action: EndAction;
-  /** The plugin's words without the address (`endOutcome`); empty: none. */
-  outcome: string;
-  link: EndLink;
-  warnings: string[];
-}
-
-const [settledByCard, setSettledByCard] = createSignal<Readonly<Record<string, EndSettled>>>({});
-
-/** The settled result shown under `card`, or null. */
-export function endSettledOf(card: string): EndSettled | null {
-  return settledByCard()[card] ?? null;
-}
-
-/** Keeps the result of `r`, an inline form's end that returned a link, to show under its card. */
-export function settleEnd(r: EndRequest, result: ConversationEndResult): void {
-  const card = r.inline;
-  const link = result.link;
-  if (card === undefined || link === undefined) return;
-  const settled: EndSettled = { action: r.action, outcome: endOutcome(result), link: { ...link }, warnings: [...(result.warnings ?? [])] };
-  setSettledByCard((all) => ({ ...all, [card]: settled }));
-}
-
-/** Forgets the settled result under `card`: a new end opens there. */
-function unsettle(card: string | undefined): void {
-  if (card === undefined || !(card in settledByCard())) return;
-  setSettledByCard((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== card)));
-}

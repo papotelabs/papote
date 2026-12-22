@@ -229,7 +229,7 @@ fn view_of(d: &Detection, decision: &Decision, force: Option<&Force>) -> Provide
 }
 
 #[test]
-fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
+fn the_rows_put_the_default_first_and_say_what_each_found() {
     let found = Detection {
         openai: KeyedCheck {
             key: KeyFound::Env,
@@ -276,7 +276,7 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             ProviderState::Available,
             ProviderState::NotConfigured,
             ProviderState::NotConfigured,
-            ProviderState::NotSupportedYet,
+            ProviderState::Available,
         ]
     );
     let cc = &listed.providers[0];
@@ -320,8 +320,10 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
         listed.providers[5].detail,
         "MISTRAL_API_KEY is not set, nor the Mistral plugin's API key"
     );
-    assert_eq!(listed.providers[7].detected_models, ["llama3.3:70b"]);
-    assert_eq!(listed.providers[7].detail, "127.0.0.1:11434 answered");
+    assert_eq!(
+        listed.providers[7].detail,
+        "127.0.0.1:11434 answered; 1 models pulled"
+    );
     assert_eq!(listed.detected_at, Some(Timestamp(7)));
     assert_eq!(listed.saved_default.as_deref(), Some("anthropic"));
     assert_eq!(listed.forced_by, None);
@@ -344,7 +346,8 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             "gemini-cli",
             "openai",
             "mistral",
-            "mammouth"
+            "mammouth",
+            "ollama"
         ],
         "the demo is listed when offered"
     );
@@ -429,10 +432,7 @@ fn a_forced_row_that_cannot_run_still_says_why() {
 
 #[test]
 fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
-    let d = Detection {
-        ollama: Some(Vec::new()),
-        ..nothing()
-    };
+    let d = nothing();
     let listed = view_of(&d, &decide(None, None, &d, false), None);
     for row in &listed.providers {
         if row.state == ProviderState::NotSupportedYet {

@@ -146,9 +146,11 @@ async fn first_document(net: &OAuthNet, urls: &[Url], what: &str) -> Result<Valu
 }
 
 fn read_resource(body: &Value, server: &Url) -> Result<ResourceMetadata, Fault> {
-    if let Some(resource) = body.get("resource").and_then(Value::as_str)
-        && !covers(resource, server)
-    {
+    let resource = body
+        .get("resource")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Fault::Words("the server's metadata names no resource".into()))?;
+    if !covers(resource, server) {
         return Err(Fault::Words(format!(
             "the server's metadata is for {}, not for this link's address",
             server_words(resource)
@@ -183,6 +185,10 @@ fn covers(resource: &str, server: &Url) -> bool {
 async fn auth_server_metadata(net: &OAuthNet, issuer: &Url) -> Result<AuthServerMetadata, Fault> {
     let tried = auth_server_addresses(issuer);
     let body = first_document(net, &tried, "authorization server metadata").await?;
+    read_auth_server(&body, issuer)
+}
+
+fn read_auth_server(body: &Value, issuer: &Url) -> Result<AuthServerMetadata, Fault> {
     let named = body
         .get("issuer")
         .and_then(Value::as_str)
@@ -202,7 +208,7 @@ async fn auth_server_metadata(net: &OAuthNet, issuer: &Url) -> Result<AuthServer
     let methods = body
         .get("code_challenge_methods_supported")
         .and_then(Value::as_array);
-    if methods.is_some_and(|m| !m.iter().any(|v| v.as_str() == Some("S256"))) {
+    if !methods.is_some_and(|m| m.iter().any(|v| v.as_str() == Some("S256"))) {
         return Err(Fault::Words(
             "the authorization server does not offer PKCE with S256, which Papote needs".into(),
         ));
@@ -216,7 +222,7 @@ async fn auth_server_metadata(net: &OAuthNet, issuer: &Url) -> Result<AuthServer
         authorization_endpoint: endpoint("authorization_endpoint")?,
         token_endpoint: endpoint("token_endpoint")?,
         registration_endpoint: registration,
-        scopes_supported: strings(&body, "scopes_supported"),
+        scopes_supported: strings(body, "scopes_supported"),
         iss_in_response: body
             .get("authorization_response_iss_parameter_supported")
             .and_then(Value::as_bool)
@@ -302,5 +308,45 @@ mod tests {
         assert!(covers("https://mcp.example/v1", &server));
         assert!(!covers("https://mcp.example/v", &server));
         assert!(!covers("https://other.example", &server));
+    }
+
+    #[test]
+    fn resource_metadata_needs_a_matching_resource() {
+        let server = url("https://mcp.example/v1/mcp");
+        let ok = serde_json::json!({
+            "resource": "https://mcp.example/v1/mcp",
+            "authorization_servers": ["https://auth.example"],
+        });
+        assert_eq!(
+            read_resource(&ok, &server).unwrap().authorization_server,
+            url("https://auth.example")
+        );
+        let missing = serde_json::json!({"authorization_servers": ["https://auth.example"]});
+        assert!(read_resource(&missing, &server).is_err());
+        let other = serde_json::json!({
+            "resource": "https://other.example",
+            "authorization_servers": ["https://auth.example"],
+        });
+        assert!(read_resource(&other, &server).is_err());
+    }
+
+    #[test]
+    fn auth_server_metadata_needs_s256() {
+        let issuer = url("https://auth.example");
+        let doc = |methods: Option<Value>| {
+            let mut body = serde_json::json!({
+                "issuer": "https://auth.example",
+                "authorization_endpoint": "https://auth.example/authorize",
+                "token_endpoint": "https://auth.example/token",
+            });
+            if let Some(m) = methods {
+                body["code_challenge_methods_supported"] = m;
+            }
+            body
+        };
+        let ok = read_auth_server(&doc(Some(serde_json::json!(["plain", "S256"]))), &issuer);
+        assert!(ok.is_ok());
+        assert!(read_auth_server(&doc(None), &issuer).is_err());
+        assert!(read_auth_server(&doc(Some(serde_json::json!(["plain"]))), &issuer).is_err());
     }
 }

@@ -7,45 +7,61 @@ import { workspaceLink, type ChoiceOption } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
 import { asSource, type ReviewCounts, type ReviewRow, type ReviewSource } from "../shared/review.ts";
 import type { ChangeRow, ChangesOk } from "../shared/types.ts";
-import type { WorktreesOk } from "../shared/worktrees.ts";
 import { treeRows, type TreeRow } from "./changeTree.ts";
 
 /** The `viewState` key of the last source picked. */
 export const SOURCE_KEY = "review.source";
 
-/** What the panel and the tab read: a source, and the worktree a Folder source reads. */
+/**
+ * What the panel and the tab read: a source. The worktree it reads is the source's own `folder`;
+ * `folder` here is only what an older kept choice named for a Folder source (`readKept` moves it into
+ * the source), so it is null in every target read now.
+ */
 export interface ReviewTarget {
   source: ReviewSource;
   folder: string | null;
 }
 
-export type ReviewMode = ReviewSource["kind"];
+/** The worktree a source reads (its slug); null: the main checkout, or the folder the view looks at. */
+export function sourceFolder(source: ReviewSource): string | null {
+  return source.kind === "pr" ? null : (source.folder ?? null);
+}
 
-/** A kept choice read back: its source, its folder; null when it is not one. */
+/** A kept choice read back: its source (an older choice's folder moved into it); null when it is not one. */
 export function readKept(kept: unknown): ReviewTarget | null {
   if (typeof kept !== "object" || kept === null) return null;
   const { source, folder } = kept as { source?: unknown; folder?: unknown };
   const read = asSource(source);
-  return read === null ? null : { source: read, folder: typeof folder === "string" && folder !== "" ? folder : null };
+  if (read === null) return null;
+  if (read.kind === "folder" && read.folder === undefined && typeof folder === "string" && folder !== "") return { source: { ...read, folder }, folder: null };
+  return { source: read, folder: null };
 }
 
-/** The tab's address of a reviewed file (its list when `path` is empty): the source in the query. */
+/** The Review pane's key in the address (`?pane=<plugin>:<id>`, plugin.json's `shell.pane`). */
+const REVIEW_PANE = "git:review";
+
+/**
+ * The tab's address of a reviewed file (its list when `path` is empty): the source in the query,
+ * and the Review pane kept open (a route without `pane` shows the tab's first pane, Changes).
+ */
 export function reviewHref(target: ReviewTarget, path = ""): string {
   const { source } = target;
   const query: Record<string, string> = { view: "review", kind: source.kind };
   if (source.kind === "pr") query.number = String(source.number);
   else if (source.kind === "branches") Object.assign(query, { base: source.base, head: source.head });
   else Object.assign(query, { base: source.base });
-  if (source.kind === "folder" && target.folder !== null) query.folder = target.folder;
+  if (source.kind === "branches" && source.uncommitted === true) query.uncommitted = "1";
+  const folder = sourceFolder(source);
+  if (folder !== null) query.folder = folder;
+  query.pane = REVIEW_PANE;
   return workspaceLink(["git", ...(path === "" ? [] : path.split("/"))], query);
 }
 
 /** A target read from the tab's query; null when it does not name one. */
 export function readTarget(query: Record<string, unknown>): ReviewTarget | null {
   const number = typeof query.number === "string" ? Number(query.number) : Number.NaN;
-  const source = asSource({ kind: query.kind, number, base: query.base, head: query.head });
-  if (source === null) return null;
-  return { source, folder: source.kind === "folder" && typeof query.folder === "string" && query.folder !== "" ? query.folder : null };
+  const source = asSource({ kind: query.kind, number, base: query.base, head: query.head, folder: query.folder, uncommitted: query.uncommitted === "1" });
+  return source === null ? null : { source, folder: null };
 }
 
 /** Whether two sources are the same review. */
@@ -57,12 +73,6 @@ export function sameTarget(a: ReviewTarget | null, b: ReviewTarget | null): bool
 export function branchOptions(b: BranchesOk): ChoiceOption[] {
   const names = [...b.local.map((l) => l.name), ...b.remote.map((r) => r.ref)];
   return [...new Set(names)].map((name) => ({ value: name, label: name }));
-}
-
-/** The worktrees a Folder source can read: the main checkout (`null`) and each conversation's that is there. */
-export function folderChoices(trees: WorktreesOk | null, mainLabel: string): { slug: string | null; label: string }[] {
-  const rows = (trees?.worktrees ?? []).filter((r) => r.slug !== null && !r.gone).map((r) => ({ slug: r.slug, label: r.title ?? r.branch ?? r.slug ?? "" }));
-  return [{ slug: null, label: mainLabel }, ...rows];
 }
 
 /** The branch a Folder or Branches source starts from: the default branch when the list has one. */

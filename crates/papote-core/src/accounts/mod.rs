@@ -47,7 +47,8 @@ pub use connect::ConnectDesk;
 pub use id::{ACCOUNT_OWNER, AccountKey, AccountSecret, ProviderId};
 pub use ports::{
     AccountError, AccountGrants, AccountIdentity, AccountNews, AccountOAuth, AccountSecrets,
-    AccountStore, ClientCredentials, ConnectPlan, ConnectSession, Connected, NewsHook,
+    AccountStore, ClientCredentials, ConnectPlan, ConnectSession, Connected, GrantsReservation,
+    NewsHook,
 };
 pub use record::{Account, AccountStatus, OwnClient};
 pub use save::{ConnectOutcome, ConnectRequest, PendingConnect};

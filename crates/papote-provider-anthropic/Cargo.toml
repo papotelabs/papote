@@ -16,6 +16,7 @@ path = "tests/main.rs"
 
 [dependencies]
 papote-core.workspace = true
+papote-provider-http.workspace = true
 base64.workspace = true
 async-trait.workspace = true
 bytes.workspace = true

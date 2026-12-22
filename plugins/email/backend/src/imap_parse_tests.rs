@@ -51,6 +51,55 @@ fn literal_sizes_are_read_only_at_a_line_end() {
 }
 
 #[test]
+fn a_huge_literal_is_refused_without_overflowing() {
+    for size in [usize::MAX.to_string(), (MAX_LITERAL + 1).to_string()] {
+        let script = format!("* 1 FETCH (BODY[] {{{size}}}\r\nabc)\r\n");
+        let error = Reader::new(FakeStream::new(&script))
+            .response()
+            .unwrap_err();
+        assert!(error.contains("too large"), "{size}: {error}");
+    }
+    // A size that does not even fit a number is no literal; the tokens of one do not panic.
+    let line = b"* 1 FETCH (BODY[] {99999999999999999999999}\r\n";
+    assert_eq!(
+        Reader::new(FakeStream::new(std::str::from_utf8(line).unwrap()))
+            .response()
+            .unwrap(),
+        line
+    );
+    let raw = format!("* 1 FETCH ({{{}}}\r\nab)", usize::MAX);
+    assert!(!tokens(raw.as_bytes()).is_empty());
+}
+
+/// Hands out one byte per read: a CRLF is often split across reads.
+struct Trickle(std::collections::VecDeque<u8>);
+
+impl Read for Trickle {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        match self.0.pop_front() {
+            Some(b) if !out.is_empty() => {
+                out[0] = b;
+                Ok(1)
+            }
+            _ => Ok(0),
+        }
+    }
+}
+
+#[test]
+fn responses_split_at_any_byte_are_read_whole() {
+    let script = b"* OK hi\r\n* 1 FETCH (BODY[] {4}\r\na\r\nb)\r\na1 OK done\r\n";
+    let mut reader = Reader::new(Trickle(script.iter().copied().collect()));
+    assert_eq!(reader.response().unwrap(), b"* OK hi\r\n");
+    assert_eq!(
+        reader.response().unwrap(),
+        b"* 1 FETCH (BODY[] {4}\r\na\r\nb)\r\n"
+    );
+    assert_eq!(reader.response().unwrap(), b"a1 OK done\r\n");
+    assert_eq!(reader.scanned, 0);
+}
+
+#[test]
 fn arguments_are_quoted_or_sent_as_literals() {
     assert_eq!(astring("INBOX"), Part::Text("\"INBOX\"".into()));
     assert_eq!(astring("a\"b\\c"), Part::Text("\"a\\\"b\\\\c\"".into()));

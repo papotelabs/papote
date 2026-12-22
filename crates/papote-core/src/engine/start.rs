@@ -59,6 +59,29 @@ impl StartedCache {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(id.clone(), started);
     }
+
+    /// Drops what is known of the purged conversation `id`.
+    pub(super) fn forget(&self, id: &ConversationId) {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(id);
+    }
+
+    /// How many conversations are remembered.
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .len()
+    }
+
+    /// Records `id` as known, as [`StartedCache::set`] (for the tests).
+    #[cfg(test)]
+    pub(super) fn note(&self, id: &ConversationId, started: bool) {
+        self.set(id, started);
+    }
 }
 
 /// A budget pool a turn is set to draw on: the root turn and the ceilings its turns pause at.
@@ -287,7 +310,13 @@ impl Engine {
             spend.add(turn);
             return Ok(spend);
         };
-        for conv in self.ports.store.conversations(&slug).await? {
+        // Only a conversation that was started, or the turn's own, holds turns of a pool: the
+        // turns of the others are not read, so a step costs what the pool's conversations do,
+        // not the whole workspace's history.
+        let convs = self.ports.store.conversations(&slug).await?;
+        for conv in convs.iter().filter(|c| {
+            c.id == turn.conversation_id || c.prepared_by.as_ref().is_some_and(|by| by.started)
+        }) {
             for saved in self.ports.store.turns(&conv.id).await? {
                 if saved.pool.as_ref() == Some(root) {
                     spend.add(if saved.id == turn.id { turn } else { &saved });

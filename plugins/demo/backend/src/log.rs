@@ -45,13 +45,13 @@ pub fn tick_line(n: u64) -> (String, Option<&'static str>) {
     const PATHS: [&str; 5] = ["/api/health", "/api/items", "/api/orders", "/", "/assets/app.js"];
     let path = PATHS[(n % PATHS.len() as u64) as usize];
     let ms = 2 + (n * 7) % 40;
-    if n % 25 == 0 {
+    if n.is_multiple_of(25) {
         let text = format!(
             "\x1b[31mERROR\x1b[0m GET {path} \x1b[1;31m500\x1b[0m in {} ms: upstream timed out --> backend/src/log.rs:50:13",
             ms * 20
         );
         (text, Some("error"))
-    } else if n % 10 == 0 {
+    } else if n.is_multiple_of(10) {
         (format!("\x1b[33mWARN\x1b[0m  GET {path} took {} ms", ms * 10), Some("warn"))
     } else {
         (format!("\x1b[32mGET\x1b[0m {path} \x1b[2m200 in {ms} ms\x1b[0m"), None)
@@ -77,7 +77,7 @@ pub fn tick(log: &str, n: u64, now_ms: u64) -> Value {
 
 /// The flood's line `i` of `count`: a build's output, a warning now and then.
 pub fn flood_line(i: u64, count: u64) -> String {
-    if i % 500 == 0 {
+    if i.is_multiple_of(500) {
         format!("\x1b[33mwarning\x1b[0m: unused variable `x{i}` --> src/gen/part_{}.rs:{}:9", i % 7, i % 300 + 1)
     } else {
         format!("[{i:>6}/{count}] \x1b[36mCompiling\x1b[0m crate_{} v0.{}.{}", i % 97, i % 13, i % 5)

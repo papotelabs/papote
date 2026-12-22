@@ -19,6 +19,8 @@ use async_trait::async_trait;
 use papote_core::outside::{SegmentEvent, SegmentRequest, SegmentStream, ToolRequest};
 use papote_core::provider::{ProviderError, ProviderErrorKind};
 use papote_process::spawn;
+use papote_provider_cli_common::memory::Watch;
+use papote_provider_cli_common::slots::Slot;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -51,6 +53,9 @@ pub(crate) enum Item {
     Request(ToolRequest),
     /// A stdout line was over the limit.
     TooLong,
+    /// The process tree holds this many bytes, over the memory cap
+    /// ([`papote_provider_cli_common::memory`]).
+    OverMemory(u64),
     /// Stdout ended.
     Eof,
 }
@@ -75,6 +80,10 @@ pub(crate) struct Segment {
     resuming: bool,
     start_timeout: Duration,
     idle_timeout: Duration,
+    /// The memory cap and what was read of the process tree.
+    memory: Watch<Item>,
+    /// The conversation's process slot, freed with the segment.
+    _slot: Slot,
 }
 
 fn unavailable(message: impl Into<String>) -> ProviderError {
@@ -100,9 +109,15 @@ pub(crate) async fn start(
             program.display()
         )));
     }
+    let slot = shared
+        .slots
+        .acquire(&request.conversation, request.limits.max_processes)
+        .await;
+    let run = request.run.to_string();
+    // Registered before the sweep, so the sweep leaves this segment's files alone.
+    let tree = shared.running.add_run(request.conversation.clone(), &run);
     shared.sweep_once().await;
     let endpoint = shared.endpoint().await?;
-    let run = request.run.to_string();
     let runs = crate::runs_dir(&shared.config.data_dir);
     let folder = match &request.working_folder {
         Some(f) => PathBuf::from(f),
@@ -143,7 +158,7 @@ pub(crate) async fn start(
     );
     let resumed = resume_id(&request.session);
     let mut segment = Segment {
-        tree: shared.running.add(request.conversation.clone()),
+        tree,
         rx,
         endpoint,
         route: route.clone(),
@@ -158,6 +173,8 @@ pub(crate) async fn start(
         resuming: resumed.is_some(),
         start_timeout: request.limits.start_timeout,
         idle_timeout: request.limits.idle_timeout,
+        memory: Watch::new("Codex CLI", request.limits.max_memory, Item::OverMemory),
+        _slot: slot,
     };
     let mut child = spawn(&spec).map_err(|e| unavailable(e.to_string()))?;
     let (Some(stdin), Some(stdout), Some(stderr)) =
@@ -165,7 +182,10 @@ pub(crate) async fn start(
     else {
         return Err(unavailable("a pipe to codex is missing"));
     };
+    let meter = child.memory_meter();
     segment.tree.hold(child);
+    let watching = segment.memory.start(meter, tx.clone());
+    segment.tasks.push(watching);
     let parser = Parser::new(
         request.tools.iter().map(|t| t.name.clone()).collect(),
         prefix,
@@ -219,11 +239,26 @@ impl Segment {
                 );
                 self.pending.push_back(Err(e));
             }
+            Some(Item::OverMemory(used)) => self.over_memory(used).await,
             None | Some(Item::Eof) => {
                 let end = self.ended_early().await;
                 self.pending.push_back(end);
             }
         }
+    }
+
+    /// The tree holds `used` bytes, over the cap: it is killed, whatever it was doing.
+    async fn over_memory(&mut self, used: u64) {
+        eprintln!(
+            "papote-server: codex segment of {} killed at {} MiB",
+            self.run,
+            used / (1024 * 1024)
+        );
+        if let Some(mut child) = self.tree.take() {
+            let _ = child.kill().await;
+        }
+        let failure = self.memory.failure();
+        self.pending.push_back(Err(failure));
     }
 
     fn queue(&mut self, outs: Vec<Out>) {
@@ -243,6 +278,10 @@ impl Segment {
     /// Stdout ended before the turn did: the thread to resume is gone, or the run failed (its
     /// last stream error or its stderr says why: no sign-in, a bad flag, a crash).
     async fn ended_early(&mut self) -> Result<SegmentEvent, ProviderError> {
+        // On Windows maybe at the Job object's memory cap, which then names the cause.
+        if self.memory.reached() {
+            return Err(self.memory.failure());
+        }
         if let Some(reading) = self.stderr_task.as_mut() {
             let _ = tokio::time::timeout(STDERR_WAIT, reading).await;
         }
@@ -308,6 +347,11 @@ impl SegmentStream for Segment {
             }
             if self.over {
                 return None;
+            }
+            // Over the cap: first, whatever waits in the channel.
+            if let Some(used) = self.memory.tripped() {
+                self.over_memory(used).await;
+                continue;
             }
             let limit = self.wait_limit();
             match tokio::time::timeout(limit, self.rx.recv()).await {

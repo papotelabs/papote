@@ -4,6 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connection, type ConnectionDeps } from "../src/api/connection";
+import { MALFORMED_HELLO_REASON } from "../src/api/helloAnswer";
 import type { Launch } from "../src/api/launch";
 import { MALFORMED } from "../src/api/incomingWire";
 import { RpcFailure, codes } from "../src/api/rpc";
@@ -377,7 +378,11 @@ describe("Connection: handshake failures", () => {
       await settle();
       socket(0).reply(socket(0).lastRequest().id, result);
       await settle();
-      expect(connection.status().kind).toBe("failed");
+      const status = connection.status();
+      expect(status.kind).toBe("failed");
+      // Another api says to update Papote; an unreadable answer is said to be unreadable.
+      const mismatch = typeof result === "object" && result !== null && "api" in result;
+      if (status.kind === "failed") expect(status.reason === MALFORMED_HELLO_REASON).toBe(!mismatch);
       expect(socket(0).closed).toBe(true);
       socket(0).drop();
       runTimers();

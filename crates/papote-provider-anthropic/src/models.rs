@@ -11,7 +11,7 @@ use papote_core::choice::ModelOption;
 use papote_core::provider::{ModelPrice, ProviderError, ProviderErrorKind};
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{PoisonError, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 const fn price(input: f64, output: f64, cache_read_share: f64) -> ModelPrice {
@@ -191,20 +191,26 @@ impl Catalog {
         })
     }
 
-    /// Takes the right to ask; `false` when another ask is under way.
-    pub fn begin(&self) -> bool {
+    /// Takes the right to ask; `None` when another ask is under way. The [`Ask`] gives the
+    /// right back when it ends, or when it is dropped first.
+    pub fn begin(self: &Arc<Self>) -> Option<Ask> {
         self.asking
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_ok()
+            .ok()?;
+        Some(Ask {
+            catalog: Arc::clone(self),
+            ended: false,
+        })
     }
 
-    /// Ends the ask begun: a list replaces the one offered (an empty one is ignored: a key
-    /// with no model is more likely a fault than the truth), an error keeps it.
-    pub fn end(&self, now: Instant, answer: &Result<Vec<ModelInfo>, ProviderError>) {
+    /// Records an ask's end under one lock, so a reader sees the list and the time of the
+    /// ask together, then frees the right to ask. `None`: the ask was dropped, which counts
+    /// as a failure.
+    fn record(&self, now: Instant, answer: Option<&Result<Vec<ModelInfo>, ProviderError>>) {
         {
             let mut s = self.state.write().unwrap_or_else(PoisonError::into_inner);
             match answer {
-                Ok(models) if !models.is_empty() => {
+                Some(Ok(models)) if !models.is_empty() => {
                     s.listed = Some(models.clone());
                     s.asked = Some((now, true));
                 }
@@ -212,6 +218,32 @@ impl Catalog {
             }
         }
         self.asking.store(false, Ordering::Release);
+    }
+}
+
+/// The right to ask for the list, held while the ask runs. The future that holds it may be
+/// dropped (the person leaves Settings, the runtime stops): the drop ends the ask as a
+/// failure, so the list is kept and the catalog neither stays "asking" for good nor is left
+/// half updated.
+pub struct Ask {
+    catalog: Arc<Catalog>,
+    ended: bool,
+}
+
+impl Ask {
+    /// Ends the ask: a list replaces the one offered (an empty one is ignored: a key with no
+    /// model is more likely a fault than the truth), an error keeps it.
+    pub fn end(mut self, now: Instant, answer: &Result<Vec<ModelInfo>, ProviderError>) {
+        self.ended = true;
+        self.catalog.record(now, Some(answer));
+    }
+}
+
+impl Drop for Ask {
+    fn drop(&mut self) {
+        if !self.ended {
+            self.catalog.record(Instant::now(), None);
+        }
     }
 }
 
@@ -265,7 +297,7 @@ mod tests {
 
     #[test]
     fn the_catalog_offers_the_builtin_list_until_the_api_answers() {
-        let catalog = Catalog::default();
+        let catalog = Arc::new(Catalog::default());
         let start = Instant::now();
         let ids = |c: &Catalog| {
             c.models()
@@ -281,14 +313,14 @@ mod tests {
         assert!(!catalog.adaptive_thinking("claude-3-haiku-20240307"));
         assert!(catalog.stale(start));
 
-        assert!(catalog.begin());
-        assert!(!catalog.begin(), "one ask at a time");
+        let ask = catalog.begin().expect("the first ask");
+        assert!(catalog.begin().is_none(), "one ask at a time");
         assert!(!catalog.stale(start), "an ask is under way");
         let failed = Err(ProviderError::new(
             ProviderErrorKind::Authentication,
             "no key",
         ));
-        catalog.end(start, &failed);
+        ask.end(start, &failed);
         assert_eq!(ids(&catalog).len(), 3, "kept");
         assert!(!catalog.stale(start + Duration::from_secs(60)));
         assert!(catalog.stale(start + RETRY_AFTER_FAILURE));
@@ -299,8 +331,10 @@ mod tests {
               "capabilities": { "thinking": { "types": { "adaptive": { "supported": false } } } } },
         ] }))
         .unwrap();
-        assert!(catalog.begin());
-        catalog.end(start, &Ok(haiku.models));
+        catalog
+            .begin()
+            .expect("an ask")
+            .end(start, &Ok(haiku.models));
         assert_eq!(ids(&catalog), ["claude-haiku-5-0", "claude-opus-5-5"]);
         assert!(
             !catalog.adaptive_thinking("claude-opus-5-5"),
@@ -309,8 +343,27 @@ mod tests {
         assert!(!catalog.stale(start + RETRY_AFTER_FAILURE));
         assert!(catalog.stale(start + FRESH_FOR));
 
-        assert!(catalog.begin());
-        catalog.end(start, &Ok(Vec::new()));
+        catalog.begin().expect("an ask").end(start, &Ok(Vec::new()));
         assert_eq!(ids(&catalog).len(), 2, "an empty answer is not taken");
+    }
+
+    #[tokio::test]
+    async fn an_ask_dropped_before_its_answer_frees_the_catalog_and_keeps_the_list() {
+        let catalog = Arc::new(Catalog::default());
+        let ask = catalog.begin().expect("an ask");
+        // The future holding the ask never finishes and is dropped, as when its task is aborted.
+        let held = tokio::spawn(async move {
+            let _ask = ask;
+            std::future::pending::<()>().await;
+        });
+        tokio::task::yield_now().await;
+        assert!(catalog.begin().is_none(), "still asking");
+        held.abort();
+        let _ = held.await;
+        assert_eq!(catalog.models().len(), 3, "the builtin list is kept");
+        let now = Instant::now();
+        assert!(!catalog.stale(now), "a failure waits before the next ask");
+        assert!(catalog.stale(now + RETRY_AFTER_FAILURE));
+        assert!(catalog.begin().is_some(), "a new ask may begin");
     }
 }

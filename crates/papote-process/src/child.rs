@@ -13,6 +13,10 @@ pub struct Supervised {
     child: Child,
     program: String,
     pipes: Vec<(u32, tokio::fs::File)>,
+    /// Unix: the whole group is known to be reaped (a group's `wait` or `kill` ended), so its
+    /// id may name another group by now and must not be signalled.
+    #[cfg(unix)]
+    group_reaped: bool,
 }
 
 /// The child itself: started by `process-wrap`, or on Windows by this crate when it has extra
@@ -53,8 +57,14 @@ pub fn spawn(spec: &Spec) -> Result<Supervised, ProcessError> {
                 .into_iter()
                 .map(|(fd, f)| (fd, pipes::into_async(f)))
                 .collect(),
+            #[cfg(unix)]
+            group_reaped: false,
         });
     }
+    // Unix: held from the creation of the extra pipes (not yet close-on-exec on macOS) to the
+    // end of the spawn, so no other spawn of this crate forks while they are inheritable.
+    #[cfg(unix)]
+    let _lock = crate::unix::spawn_lock();
     #[cfg(unix)]
     let prepared = pipes::unix::Prepared::new(&spec.pipes).map_err(failed)?;
     let mut command = CommandWrap::with_new(&spec.program, |c| {
@@ -90,12 +100,10 @@ pub fn spawn(spec: &Spec) -> Result<Supervised, ProcessError> {
         command.wrap(ProcessGroup::leader());
     }
     let child = {
-        // Not while another spawn of this crate holds handles inheritable for its child, nor
-        // (Unix) while a terminal's descriptors are not yet close-on-exec.
+        // Not while another spawn of this crate holds handles inheritable for its child (on
+        // Unix the lock is taken above, around the pipes' creation too).
         #[cfg(windows)]
         let _lock = crate::windows::spawn_lock();
-        #[cfg(unix)]
-        let _lock = crate::unix::spawn_lock();
         command.spawn().map_err(failed)?
     };
     #[cfg(unix)]
@@ -109,13 +117,24 @@ pub fn spawn(spec: &Spec) -> Result<Supervised, ProcessError> {
             .into_iter()
             .map(|(fd, f)| (fd, pipes::into_async(f)))
             .collect(),
+        #[cfg(unix)]
+        group_reaped: false,
     })
 }
 
 /// Gives `command` the spec's arguments, environment and folder: what every spawn of the crate
 /// shares, whatever its streams are.
 pub(crate) fn configure(command: &mut tokio::process::Command, spec: &Spec) {
-    command.args(&spec.args);
+    for (index, arg) in spec.args.iter().enumerate() {
+        #[cfg(windows)]
+        if spec.quoted_args.contains(&index) {
+            command.raw_arg(crate::windows::quoted_arg(arg));
+            continue;
+        }
+        #[cfg(not(windows))]
+        let _ = index;
+        command.arg(arg);
+    }
     if spec.clear_env {
         command.env_clear();
         command.envs(crate::spec::cleared_base());
@@ -205,11 +224,17 @@ impl Supervised {
 
     /// Waits for the process to exit. Cancel-safe: dropping the future leaves it running.
     pub async fn wait(&mut self) -> Result<ExitStatus, ProcessError> {
-        Ok(match &mut self.child {
+        let status = match &mut self.child {
             Child::Wrapped(c) => c.wait().await?,
             #[cfg(windows)]
             Child::Raw(c) => c.wait().await?,
-        })
+        };
+        // A group's wait returns once every process of the group is reaped.
+        #[cfg(unix)]
+        {
+            self.group_reaped = true;
+        }
+        Ok(status)
     }
 
     /// Whether it has exited, without waiting.
@@ -227,6 +252,10 @@ impl Supervised {
             Child::Wrapped(c) => Box::into_pin(c.kill()).await?,
             #[cfg(windows)]
             Child::Raw(c) => c.kill().await?,
+        }
+        #[cfg(unix)]
+        {
+            self.group_reaped = true;
         }
         Ok(())
     }
@@ -249,6 +278,7 @@ impl Supervised {
             {
                 // The wait of a group returns once every process of the group is reaped:
                 // nothing is left to kill.
+                self.group_reaped = true;
                 return Ok(());
             }
         }
@@ -260,14 +290,16 @@ impl Supervised {
 
 /// On Unix, tokio's kill-on-drop ([`KillOnDrop`]) kills the group's leader only: what it
 /// started (a shell's program, claude's tools) would live on, holding the pipes. The whole
-/// group is killed here, unless it is already gone (a group's `try_wait` answers once every
-/// process of the group is reaped, so its id names no other group). On Windows the Job
-/// object, closed with the child, ends the tree.
+/// group is killed here, even once its first process has exited (a group's `try_wait` answers
+/// from the leader's exit, with the rest of the group possibly running), unless a `wait`,
+/// `stop` or `kill` saw every process of the group reaped (its id may name another group by
+/// then). `ESRCH`, for a group already gone, is ignored. On Windows the Job object, closed
+/// with the child, ends the tree.
 #[cfg(unix)]
 impl Drop for Supervised {
     fn drop(&mut self) {
         let Child::Wrapped(child) = &mut self.child;
-        if matches!(child.try_wait(), Ok(None)) {
+        if !self.group_reaped {
             let _ = child.start_kill();
         }
     }

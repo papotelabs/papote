@@ -4,8 +4,9 @@
 // a call waits out every call sent before it. `queued` stands in for that line, with the costs
 // measured on this repository's 69 worktrees: a full `worktrees` 11.7 s (4 s now that its counts
 // share 3 s, backend/src/viewed.rs), `branches` 1.8 s, GitHub's answer to `review.pulls` 0.5 s.
-// Sent behind the two lists, the pull requests timed out; the pane now sends them first and reads
-// the worktrees only for its Folder picker.
+// Sent behind the two lists, the pull requests timed out; the pane now sends them first when the pair
+// is a pull request, and last of all otherwise (after the review, for the compare picker's Pull
+// requests group). The compare picker reads the branches, then the worktrees (its conversations).
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeBackend } from "./fakeBackend.ts";
@@ -19,6 +20,7 @@ const COST: Record<string, number> = { changes: 1_500, branches: 1_800, worktree
 /** The same when the worktree list counted every row. */
 const COST_BEFORE: Record<string, number> = { ...COST, worktrees: 11_700 };
 const FOLDER = { kind: "folder", base: "main" };
+const PR = { kind: "pr", number: 12 };
 
 interface Line {
   /** When the backend is done with the calls it has. */
@@ -56,6 +58,7 @@ function backend(): FakeBackend {
   const b = new FakeBackend();
   b.pulls = { state: "ok", more: false, pulls: [{ number: 12, title: "Fix the cache", author: "ana", head: "fix", base: "main", draft: false, url: "https://github.com/o/r/pull/12" }] };
   b.reviews.set(JSON.stringify(FOLDER), { state: "ok", key: "k", source: FOLDER, base: { ref: "main" }, head: { ref: "worktree" }, files: [], counts: { unreviewed: 0, reviewed: 0, modified: 0 }, total: 0, truncated: false });
+  b.reviews.set(JSON.stringify(PR), { state: "ok", key: "k", source: PR, base: { ref: "main" }, head: { ref: "fix" }, files: [], counts: { unreviewed: 0, reviewed: 0, modified: 0 }, total: 0, truncated: false });
   return b;
 }
 
@@ -84,7 +87,6 @@ async function act(n: Node, name: string, payload: unknown = null): Promise<void
 /** The backend's calls so far, in the order they were sent (`papote:watch` is the host's). */
 const sent = (): string[] => shell.calls.map((c) => c.handler).filter((h) => h in COST);
 const texts = (): string[] => shell.all("ui-text").map((n) => shell.textOf(n));
-const folderOptions = (): string[] => (shell.one("ui-select", { label: "Folder" }).props.options as { label: string }[]).map((o) => o.label);
 
 describe("the Review panel's calls, behind other calls", () => {
   it("timed out on the pull requests when the branches and every worktree were sent first", () => {
@@ -106,53 +108,45 @@ describe("the Review panel's calls, behind other calls", () => {
     expect(now.free).toBe(3_800);
   });
 
-  it("sends the pull requests first, then the branches, and leaves the worktrees unread", async () => {
+  it("sends the branches, then the worktrees, then the pull requests, last of all", async () => {
     const line = await startPane(backend());
-    expect(sent()).toEqual(["review.pulls", "branches"]);
-    expect(shell.one("ui-listbox").props.options).toEqual([expect.objectContaining({ value: "12", label: "#12 Fix the cache" })]);
+    expect(sent()).toEqual(["branches", "worktrees", "review.pulls"]);
+    expect(line.free).toBe(7_800);
+    expect(shell.all("ui-chip")).toEqual([]);
+    expect(shell.one("ui-picker", { label: "Compare" }).props.options).toContainEqual(expect.objectContaining({ value: "pr:12", label: "#12 Fix the cache", group: "pulls" }));
     expect(texts().some((t) => t.includes("Could not list the pull requests"))).toBe(false);
-    expect(line.free).toBe(3_800);
+  });
+
+  it("sends the pull requests of a kept pull request source first, so they keep their deadline", async () => {
+    const line = await startPane(backend(), { source: PR, folder: null });
+    expect(sent()).toEqual(["review.pulls", "branches", "worktrees", "review.open"]);
+    expect(line.free).toBe(8_800);
   });
 
   it("sends them in the same order on Refresh", async () => {
     const line = await startPane(backend());
     later(line);
     await act(shell.one("ui-icon-button", { label: "Read the review again" }), "press");
-    expect(sent()).toEqual(["review.pulls", "branches", "review.pulls", "branches"]);
+    expect(sent()).toEqual(["branches", "worktrees", "review.pulls", "branches", "worktrees", "review.pulls"]);
   });
 
-  it("reads the worktrees once Folder is picked, after the review's own read, and once", async () => {
-    const line = await startPane(backend());
-    later(line);
-    await act(shell.one("ui-segmented"), "change", { value: "folder" });
-    expect(sent().slice(2)).toEqual(["review.open", "worktrees"]);
-    expect(shell.calls.find((c) => c.handler === "worktrees")?.args).toEqual({});
-    expect(folderOptions()).toEqual(["Working folder", "Fix the runner"]);
-    // The list is kept: going to another mode and back reads no worktree again.
-    later(line);
-    await act(shell.one("ui-segmented"), "change", { value: "branches" });
-    await act(shell.one("ui-segmented"), "change", { value: "folder" });
-    expect(sent().filter((h) => h === "worktrees")).toHaveLength(1);
-    // Refresh reads them again, in Folder mode.
-    later(line);
-    await act(shell.one("ui-icon-button", { label: "Read the review again" }), "press");
-    expect(sent().slice(-3)).toEqual(["branches", "worktrees", "review.open"]);
-  });
-
-  it("starts a kept Folder source with the branches, the worktrees, then its review", async () => {
+  it("starts a kept Folder source with the branches, the worktrees, then its review, which names its worktree", async () => {
     const b = backend();
+    const source = { ...FOLDER, folder: "fix-runner" };
+    b.reviews.set(JSON.stringify(source), { state: "ok", key: "k", source, base: { ref: "main" }, head: { ref: "worktree" }, files: [], counts: { unreviewed: 0, reviewed: 0, modified: 0 }, total: 0, truncated: false });
     await startPane(b, { source: FOLDER, folder: "fix-runner" });
-    expect(sent()).toEqual(["branches", "worktrees", "review.open"]);
-    expect(shell.one("ui-select", { label: "Folder" }).props.value).toBe("fix-runner");
-    expect(folderOptions()).toContain("Fix the runner");
-    expect(b.reviewCalls).toEqual([{ handler: "review.open", source: FOLDER, folder: "fix-runner" }]);
+    expect(sent()).toEqual(["branches", "worktrees", "review.open", "review.pulls"]);
+    expect(shell.one("ui-picker", { label: "Compare" }).props.value).toBe("dirty:fix-runner");
+    expect(b.reviewCalls).toEqual([{ handler: "review.open", source }, { handler: "review.pulls" }]);
   });
 
   it("says the backend's own sentence when GitHub was not asked in time", async () => {
     const b = backend();
     b.pulls = { state: "refused", reason: "timeout", message: "GitHub was not asked: the call's git commands left no time for it. Nothing was sent: try again." };
     await startPane(b);
-    expect(texts()).toContain("GitHub was not asked: the call's git commands left no time for it. Nothing was sent: try again.");
-    expect(shell.all("ui-listbox")).toEqual([]);
+    // Not a paragraph in the pane: the sentence is the disabled item of the picker's Pull requests group.
+    expect(texts()).not.toContain("GitHub was not asked: the call's git commands left no time for it. Nothing was sent: try again.");
+    const group = (shell.all("ui-picker", { label: "Compare" })[0]?.props.options as { group?: string }[]).filter((o) => o.group === "pulls");
+    expect(group).toEqual([expect.objectContaining({ label: "GitHub was not asked: the call's git commands left no time for it. Nothing was sent: try again.", disabled: true })]);
   });
 });

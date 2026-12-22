@@ -1,52 +1,6 @@
 use super::*;
 use crate::mcp::{Endpoint, Start};
-
-const CREDENTIAL: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-
-async fn kept(input: Vec<u8>) -> String {
-    let tail = Mutex::new(Vec::new());
-    keep_lines(std::io::Cursor::new(input), &tail, CREDENTIAL).await;
-    String::from_utf8(tail.into_inner().unwrap_or_else(|p| p.into_inner())).unwrap()
-}
-
-#[tokio::test]
-async fn a_credential_across_two_pieces_is_still_removed() {
-    // The piece is cut ten bytes into the credential.
-    let mut input = vec![b'a'; MAX_STDERR_LINE as usize - 10];
-    input.extend_from_slice(CREDENTIAL.as_bytes());
-    input.extend_from_slice(b" end\n");
-    let out = kept(input).await;
-    assert!(
-        out.ends_with("<credential> end\n"),
-        "{}",
-        &out[out.len() - 40..]
-    );
-    assert!(!out.contains(&CREDENTIAL[..10]));
-    assert!(!out.contains(&CREDENTIAL[10..]));
-}
-
-#[tokio::test]
-async fn a_start_of_the_credential_left_at_the_end_is_not_logged() {
-    let mut input = vec![b'a'; MAX_STDERR_LINE as usize - 10];
-    input.extend_from_slice(&CREDENTIAL.as_bytes()[..20]);
-    let out = kept(input).await;
-    assert!(!out.contains(&CREDENTIAL[..10]));
-    assert!(out.ends_with("aaa\n"));
-}
-
-#[test]
-fn only_a_possible_start_of_the_credential_is_held_back() {
-    let c = b"secret";
-    assert_eq!(held_back(b"xx sec", c), 3);
-    assert_eq!(
-        held_back(b"xx secret", c),
-        0,
-        "a whole one is replaced, not held"
-    );
-    assert_eq!(held_back(b"xx secrets", c), 1, "an `s` may start the next");
-    assert_eq!(held_back(b"xx", c), 0);
-    assert_eq!(held_back(b"s", b""), 0);
-}
+use papote_provider_cli_common::output::MAX_LINE;
 
 #[tokio::test]
 async fn a_line_over_4_mib_fails_the_segment_with_other() {

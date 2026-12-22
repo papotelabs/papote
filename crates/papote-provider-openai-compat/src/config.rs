@@ -13,8 +13,12 @@ pub struct CompatConfig {
     /// in production, a local server in tests. A trailing `/` is ignored.
     pub base_url: String,
     /// The key, sent as `Authorization: Bearer <key>`. `None` (or blank) makes every call fail
-    /// with `authentication` before anything is sent.
+    /// with `authentication` before anything is sent, unless `key_required` is off.
     pub api_key: Option<String>,
+    /// Whether a call needs a key. `true` by default. `false` (a local server such as Ollama)
+    /// makes a call with no key go out with no `Authorization` header; a key still set is
+    /// sent.
+    pub key_required: bool,
     /// Headers added to every call (an organization or project id, a client name). Checked
     /// when the network is built: a name or value HTTP refuses fails there. Never printed
     /// by `Debug`, as a value may be a secret.
@@ -23,6 +27,10 @@ pub struct CompatConfig {
     /// with the call's token counts. On by default; turn it off for a service that refuses
     /// fields it does not know (the call then reports no usage).
     pub include_usage: bool,
+    /// Sends every tool-call id as nine ASCII letters and digits (Mistral refuses others),
+    /// mapping the ids other providers made to stable ones: the same id always becomes the same
+    /// nine characters, so a call and its result still match. Off by default.
+    pub short_tool_ids: bool,
     /// The body field carrying the output cap: `max_tokens` by default; some services want
     /// `max_completion_tokens` for some models.
     pub max_tokens_field: String,
@@ -46,8 +54,10 @@ impl CompatConfig {
         Self {
             base_url: base_url.into(),
             api_key,
+            key_required: true,
             extra_headers: BTreeMap::new(),
             include_usage: true,
+            short_tool_ids: false,
             max_tokens_field: "max_tokens".to_owned(),
             reasoning_efforts: None,
             missing_key_message: "no API key is set for this provider".to_owned(),
@@ -77,7 +87,9 @@ impl std::fmt::Debug for CompatConfig {
                 "extra_headers",
                 &self.extra_headers.keys().collect::<Vec<_>>(),
             )
+            .field("key_required", &self.key_required)
             .field("include_usage", &self.include_usage)
+            .field("short_tool_ids", &self.short_tool_ids)
             .field("max_tokens_field", &self.max_tokens_field)
             .field("reasoning_efforts", &self.reasoning_efforts)
             .field("max_retries", &self.max_retries)
@@ -102,6 +114,11 @@ mod tests {
         );
         assert!(text.contains("x-org"));
         assert_eq!(config.url("models"), "https://x.test/v1/models");
+    }
+
+    #[test]
+    fn a_key_is_required_unless_the_config_says_otherwise() {
+        assert!(CompatConfig::new("u", None).key_required);
     }
 
     #[test]

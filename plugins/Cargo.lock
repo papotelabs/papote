@@ -749,6 +749,7 @@ name = "papote-plugin-files"
 version = "0.15.5"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "regex",
  "serde_json",
  "wit-bindgen 0.46.0",
@@ -767,6 +768,7 @@ name = "papote-plugin-git"
 version = "0.6.1"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
 ]
 
@@ -823,6 +825,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-plugin-qa"
+version = "0.1.0"
+dependencies = [
+ "papote-plugin-sdk",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "papote-plugin-runner-scripts"
 version = "0.2.1"
 dependencies = [
@@ -858,11 +869,16 @@ name = "papote-plugin-security"
 version = "0.1.1"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "regex",
  "serde",
  "serde_json",
  "sha2 0.10.9",
 ]
+
+[[package]]
+name = "papote-plugin-support"
+version = "0.0.1"
 
 [[package]]
 name = "papote-plugin-terminal"

@@ -1,6 +1,5 @@
 // The symbols and the places visited in the tab view (views/tab.ts), against the stand-in shell
-// (fakeShell.ts): the Outline side lists the editor's `symbols` and follows its `selection`, a click
-// moves the cursor; Ctrl T (and `#` in Ctrl P) asks `symbols.search` as the person types, drops the
+// (fakeShell.ts): Ctrl T (and `#` in Ctrl P) asks `symbols.search` as the person types, drops the
 // answer of text typed since, and opens the file at the symbol's line; Alt Left and Alt Right (and
 // the editor's `history` event) walk back and forward through the places, across files.
 
@@ -9,19 +8,6 @@ import { strings } from "../views/strings.ts";
 import { FakeShell } from "./fakeShell.ts";
 
 const s = strings("en");
-
-const SYMBOLS = {
-  items: [
-    {
-      name: "A", kind: "class", range: { from: { line: 1, col: 0 }, to: { line: 6, col: 1 } }, selection: { from: { line: 1, col: 6 }, to: { line: 1, col: 7 } },
-      children: [
-        { name: "run", kind: "method", detail: "(): number", range: { from: { line: 2, col: 2 }, to: { line: 4, col: 3 } }, selection: { from: { line: 2, col: 2 }, to: { line: 2, col: 5 } } },
-        { name: "stop", kind: "method", range: { from: { line: 5, col: 2 }, to: { line: 5, col: 11 } }, selection: { from: { line: 5, col: 2 }, to: { line: 5, col: 6 } } },
-      ],
-    },
-    { name: "free", kind: "function", range: { from: { line: 8, col: 0 }, to: { line: 9, col: 1 } }, selection: { from: { line: 8, col: 9 }, to: { line: 8, col: 13 } } },
-  ],
-};
 
 let shell: FakeShell;
 /** Each `symbols.search` asked, and how long it takes to answer by query (ms). */
@@ -121,82 +107,6 @@ async function pass(ms: number, act: () => void = () => {}): Promise<void> {
   }
   await shell.settle();
 }
-
-describe("the Outline side", () => {
-  const outlineTree = () => shell.find("ui-tree", (n) => n.props.label === s.t("outlineResults"));
-  const header = () => shell.find("ui-page-header", (n) => n.props.title === s.t("outline"));
-
-  async function showOutline(): Promise<void> {
-    shell.event(shell.find("ui-tabs", (n) => n.props.label === s.t("sideLabel")), "select", { key: "outline" });
-    await shell.settle();
-  }
-
-  it("sits after References in the side's tabs, saying what it is for until the editor gives symbols", async () => {
-    const tabs = shell.find("ui-tabs", (n) => n.props.label === s.t("sideLabel")).children.map((id) => shell.nodes.get(id)?.props.key);
-    expect(tabs).toEqual(["explorer", "search", "references", "outline"]);
-    await showOutline();
-    expect(outlineTree().props.count).toBe(0);
-    expect(header().props.meta).toBe(s.t("outlineHint"));
-  });
-
-  it("lists the symbols as a tree, every node open, with their kind and detail", async () => {
-    await show("a.ts");
-    await on("symbols", SYMBOLS);
-    await showOutline();
-    expect(shell.rows(outlineTree())).toEqual(["A", "run", "stop", "free"]);
-    expect(header().props.meta).toBe("4 symbols");
-    const run = shell.all("ui-list-item").find((n) => n.props.label === "run");
-    expect(run?.props).toMatchObject({ depth: 1, detail: "(): number", icon: "zap" });
-    const a = shell.all("ui-list-item").find((n) => n.props.label === "A");
-    expect(a?.props).toMatchObject({ depth: 0, expandable: true, expanded: true });
-  });
-
-  it("closes and opens a node, and keeps it closed when the symbols change", async () => {
-    await show("a.ts");
-    await on("symbols", SYMBOLS);
-    await showOutline();
-    shell.event(outlineTree(), "toggle", { key: "/A#1", index: 0, expanded: false });
-    await shell.settle();
-    expect(shell.rows(outlineTree())).toEqual(["A", "free"]);
-    await on("symbols", SYMBOLS);
-    expect(shell.rows(outlineTree())).toEqual(["A", "free"]);
-  });
-
-  it("selects the symbol the cursor is in, and scrolls to it", async () => {
-    await show("a.ts");
-    await on("symbols", SYMBOLS);
-    await showOutline();
-    await cursor(3, 6);
-    expect(outlineTree().props.selected).toEqual(["/A#1/run#1"]);
-    expect(outlineTree().props.scrollTo).toMatchObject({ index: 1 });
-    await cursor(8, 12);
-    expect(outlineTree().props.selected).toEqual(["/free#1"]);
-    await cursor(7, 0);
-    expect(outlineTree().props.selected).toEqual([]);
-  });
-
-  it("puts the cursor on the symbol's name when its row is chosen", async () => {
-    await show("a.ts");
-    await on("symbols", SYMBOLS);
-    await showOutline();
-    shell.event(outlineTree(), "activate", { key: "/A#1/stop#1", index: 2 });
-    await shell.settle();
-    expect(placed()).toEqual([{ line: 5, col: 2, align: "center" }]);
-  });
-
-  it("empties when another file is shown, and says so when the file has no symbols", async () => {
-    await show("a.ts");
-    await on("symbols", SYMBOLS);
-    await showOutline();
-    await open("b.ts");
-    expect(outlineTree().props.count).toBe(0);
-    await on("ready", ready);
-    await on("symbols", { items: [] });
-    expect(header().props.meta).toBe(s.t("outlineNone"));
-    await on("symbols", { items: "no" });
-    expect(header().props.meta).toBe(s.t("outlineNone"));
-  });
-});
 
 describe("Go to symbol in workspace", () => {
   const page = () => shell.find("ui-stack", (n) => Array.isArray(n.props.keys) && (n.props.keys as string[]).includes("Mod+T"));

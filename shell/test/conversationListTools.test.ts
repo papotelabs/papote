@@ -103,6 +103,23 @@ describe("a row's tags", () => {
     expect(shown()).toEqual(["a"]);
   });
 
+  it("are buttons the keyboard picks with Enter or Space, which neither select nor open the row", async () => {
+    const { host, shown, one } = mount(null);
+    const pill = one('[data-key="a"] [data-tag="pill"]');
+    expect(pill.getAttribute("role")).toBe("button");
+    expect(pill.tabIndex).toBe(0);
+    pill.dispatchEvent(new KeyboardEvent("keydown", { key: "x", bubbles: true, cancelable: true }));
+    expect(listTags()).toEqual([]);
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    pill.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(true);
+    one('[data-key="a"] [data-tag="ui"]').dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+    await settle();
+    expect(listTags()).toEqual(["pill", "ui"]);
+    expect(shown()).toEqual(["a"]);
+    expect(host.querySelector('[role=option][aria-selected="true"]')).toBeNull();
+  });
+
   it("are not clickable in a workspace's panel, which has no tools", async () => {
     const { host, shown, one } = mount("w");
     expect(host.querySelector('[data-part="conversation-list-tools"]')).toBeNull();

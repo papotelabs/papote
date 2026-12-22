@@ -47,7 +47,7 @@ export function option(args, name) {
  */
 export function refuseUnknown(args, { options = [], flags = [] }) {
   for (let i = 0; i < args.length; i++) {
-    const a = args[i];
+    const a = args[i] ?? "";
     if (options.includes(a.replace(/^--/, "")) && a.startsWith("--")) {
       i++;
       continue;
@@ -112,9 +112,10 @@ export function channelFor(version, given) {
 export function workspaceVersion(cargoToml = path.join(checkout, "Cargo.toml")) {
   const text = fs.readFileSync(cargoToml, "utf8");
   const section = text.split(/^\[workspace\.package\]\s*$/m)[1];
-  const m = section && section.split(/^\[/m)[0].match(/^version\s*=\s*"([^"]+)"/m);
-  if (!m) fail(`no version under [workspace.package] in ${cargoToml}`);
-  return m[1];
+  const m = section && section.split(/^\[/m)[0]?.match(/^version\s*=\s*"([^"]+)"/m);
+  const version = m?.[1];
+  if (version === undefined) fail(`no version under [workspace.package] in ${cargoToml}`);
+  return version;
 }
 
 /** The installer a Tauri NSIS build names after `version`. @param {string} version */

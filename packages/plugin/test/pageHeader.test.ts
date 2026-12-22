@@ -11,7 +11,7 @@ describe("the page header components", () => {
   it("lists a header that holds one meta line, the meta line only in a header, and a toolbar with children", () => {
     expect(COMPONENTS["ui-page-header"]).toEqual({ props: ["title", "icon", "badge", "meta", "truncate", "menu", "menuContext"], events: [], children: true, most: { "ui-page-meta": 1 } });
     expect(COMPONENTS["ui-page-meta"]).toEqual({ props: [], events: [], children: true, within: ["ui-page-header"] });
-    expect(COMPONENTS["ui-page-toolbar"]).toEqual({ props: ["label", "items", "overflowLabel"], events: ["press"], children: true });
+    expect(COMPONENTS["ui-page-toolbar"]).toEqual({ props: ["label", "items", "overflowLabel", "nowrap"], events: ["press"], children: true });
   });
 
   it("keeps ui-toolbar as it was", () => {

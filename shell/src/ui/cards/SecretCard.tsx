@@ -131,7 +131,7 @@ export function SecretCard(props: { card: SecretRecord }) {
             </output>
           </Match>
           <Match when={copyEnded()}>
-            {(ended) => <output class={LINE_MUTED}>{ended() === "cleared" ? secx("card.cleared") : secx("card.kept")}</output>}
+            {(ended) => <output class={LINE_MUTED}>{ended() === "cleared" ? secx("card.cleared") : ended() === "failed" ? secx("card.clearFailed") : secx("card.kept")}</output>}
           </Match>
         </Switch>
         <Show when={error()}>{(m) => <><span class="text-xs text-bad-text" role="alert">{m()}</span><InvestigateError surface="card" area="Secret card" message={m()} details={{ Secret: data().secret, Conversation: props.card.conversationId }} /></>}</Show>

@@ -98,6 +98,15 @@ pub struct PlannedPlugin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub ui: Option<UiClaims>,
+    /// The SHA-256 of its wasm component as `plugin.addPlan` read it: what the person
+    /// confirms with the rest of the plan. The add is refused when the artifact's digest is
+    /// another then ([`PluginGateway::add`](crate::plugin::gateway::PluginGateway::add)).
+    /// `None` for a native or backend-less plugin, and in a plan that was not pinned (a card's):
+    /// that add records the digest it reads. [`AddPlan::same_grants`] ignores it: the gateway
+    /// compares it apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub component_sha256: Option<String>,
 }
 
 impl PlannedPlugin {
@@ -118,6 +127,7 @@ impl PlannedPlugin {
             declined: Vec::new(),
             power: m.power,
             ui: m.ui_claims(),
+            component_sha256: None,
         }
     }
 }
@@ -160,6 +170,7 @@ impl AddPlan {
                     planned.tools.clear();
                     planned.declined.clear();
                     planned.ui = None;
+                    planned.component_sha256 = None;
                     // An account's scopes are part of what it asks.
                     std::mem::take(&mut planned.requests)
                         .into_iter()

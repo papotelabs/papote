@@ -27,7 +27,7 @@ const PROBES: [(&str, Option<Size>, &str); 13] = [
         None,
         "shells and interpreters (bash, python, node…)",
     ),
-    ("program:cargo", None, "other programs (cargo, git…)"),
+    ("program:ffmpeg", None, "other programs (ffmpeg, rg…)"),
     ("tool:probe.large", Some(Size::Large), "large tools"),
     ("tool:probe.medium", Some(Size::Medium), "medium tools"),
     ("tool:probe.small", Some(Size::Small), "small tools"),
@@ -40,7 +40,7 @@ const PROBES: [(&str, Option<Size>, &str); 13] = [
     ),
     ("plugin.add:probe", None, "adding a plugin"),
     (
-        "plugin.grant:probe:program:cargo",
+        "plugin.grant:probe:program:ffmpeg",
         None,
         "giving a plugin a small or medium permission",
     ),

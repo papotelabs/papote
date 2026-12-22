@@ -22,7 +22,14 @@ const hasSocket = typeof WebSocket !== "undefined";
 /** The browser's `WebSocket` constructor, as it was at boot. */
 export const NativeWebSocket: typeof WebSocket | null = hasSocket ? WebSocket : null;
 
-/* eslint-disable @typescript-eslint/unbound-method -- each is called below with `call`, on its own kind of object. */
+/**
+ * `Reflect.apply` as it was at boot: calling a function through `fn.call` would use whatever
+ * `Function.prototype.call` is by then, which later code can replace.
+ */
+const reflectApply = Reflect.apply;
+const apply = <R>(fn: (...args: never[]) => R, self: unknown, args: readonly unknown[]): R => reflectApply(fn, self, args) as R;
+
+/* eslint-disable @typescript-eslint/unbound-method -- each is called below with `apply`, on its own kind of object. */
 const socketSend = hasSocket ? WebSocket.prototype.send : null;
 const socketClose = hasSocket ? WebSocket.prototype.close : null;
 const attachShadow = hasDom ? Element.prototype.attachShadow : null;
@@ -44,19 +51,19 @@ export function openNativeSocket(url: string, protocols: string[]): WebSocket {
 /** `socket.send(data)` with the `send` taken at boot. Throws as `send` does (a closed socket). */
 export function nativeSend(socket: WebSocket, data: string): void {
   if (!socketSend) return missing("WebSocket.send");
-  socketSend.call(socket, data);
+  apply(socketSend, socket, [data]);
 }
 
 /** `socket.close(code, reason)` with the `close` taken at boot. */
 export function nativeClose(socket: WebSocket, code?: number, reason?: string): void {
   if (!socketClose) return missing("WebSocket.close");
-  socketClose.call(socket, code, reason);
+  apply(socketClose, socket, [code, reason]);
 }
 
 /** `el.attachShadow(init)` with the one taken at boot: for the consent layer's closed root. */
 export function nativeAttachShadow(el: Element, init: ShadowRootInit): ShadowRoot {
   if (!attachShadow) return missing("Element.attachShadow");
-  return attachShadow.call(el, init);
+  return apply(attachShadow, el, [init]);
 }
 
 /** `target.addEventListener(...)` with the one taken at boot, so a replaced one never hears what the shell listens to. */
@@ -67,13 +74,13 @@ export function nativeAddEventListener(
   options?: boolean | AddEventListenerOptions,
 ): void {
   if (!addEventListener) return missing("EventTarget.addEventListener");
-  addEventListener.call(target, type, listener, options);
+  apply(addEventListener, target, [type, listener, options]);
 }
 
 /** `document.elementsFromPoint(x, y)` with the one taken at boot: what is really under a press. */
 export function nativeElementsFromPoint(x: number, y: number, doc: Document = document): Element[] {
   if (!elementsFromPoint) return missing("document.elementsFromPoint");
-  return elementsFromPoint.call(doc, x, y);
+  return apply(elementsFromPoint, doc, [x, y]);
 }
 
 /**
@@ -83,7 +90,7 @@ export function nativeElementsFromPoint(x: number, y: number, doc: Document = do
  */
 export function nativeShadowElementsFromPoint(root: ShadowRoot, x: number, y: number): Element[] {
   if (!shadowElementsFromPoint) return missing("ShadowRoot.elementsFromPoint");
-  return shadowElementsFromPoint.call(root, x, y);
+  return apply(shadowElementsFromPoint, root, [x, y]);
 }
 
 /**
@@ -92,5 +99,5 @@ export function nativeShadowElementsFromPoint(root: ShadowRoot, x: number, y: nu
  */
 export function nativeCheckVisibility(el: Element, options?: CheckVisibilityOptions): boolean {
   if (!checkVisibility) return true;
-  return checkVisibility.call(el, options);
+  return apply(checkVisibility, el, [options]);
 }

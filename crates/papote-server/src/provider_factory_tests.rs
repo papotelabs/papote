@@ -280,6 +280,41 @@ fn gemini_cli_is_made_on_the_gemini_found_and_kept_while_it_stays() {
 }
 
 #[test]
+fn ollama_offers_the_models_it_listed_with_no_default_tier_and_is_kept_while_they_stay() {
+    let (_dir, factory) = factory(None);
+    let only = Decision {
+        default: Picked::Ollama,
+        reason: String::new(),
+        offered: vec![Picked::Ollama],
+    };
+    let listed = |names: &[&str]| Detection {
+        ollama: Some(names.iter().map(|n| (*n).to_owned()).collect()),
+        ..Detection::default()
+    };
+    let first = factory
+        .build(&only, &listed(&["llama3.3:70b", "qwen3-coder:30b"]))
+        .unwrap();
+    let options = first.options();
+    assert_eq!(options[0].id, papote_provider_ollama::PROVIDER);
+    let ids: Vec<&str> = options[0].models.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids, ["llama3.3:70b", "qwen3-coder:30b"], "nothing invented");
+    assert_eq!(options[0].default_model, "llama3.3:70b", "the first listed");
+    assert!(options[0].tier_defaults.is_empty());
+    let again = factory
+        .build(&only, &listed(&["llama3.3:70b", "qwen3-coder:30b"]))
+        .unwrap();
+    let one = |set: &Providers| set.iter().next().cloned().unwrap();
+    assert!(Arc::ptr_eq(&one(&first), &one(&again)));
+    let fewer = factory.build(&only, &listed(&["qwen3-coder:30b"])).unwrap();
+    assert!(!Arc::ptr_eq(&one(&first), &one(&fewer)));
+    assert_eq!(fewer.options()[0].default_model, "qwen3-coder:30b");
+    // `--model` wins on the default provider.
+    let (_dir, named) = self::factory(Some("mine:7b"));
+    let set = named.build(&only, &listed(&["qwen3-coder:30b"])).unwrap();
+    assert_eq!(set.options()[0].default_model, "mine:7b");
+}
+
+#[test]
 fn the_demo_alone_needs_nothing() {
     let (_dir, factory) = factory(None);
     let only = Decision {

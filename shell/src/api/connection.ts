@@ -21,6 +21,7 @@ import type { TurnEndedParams } from "@bindings/TurnEndedParams";
 import type { PtyNote } from "./ptyWire";
 import { createSignal, type Accessor } from "solid-js";
 import { nativeClose, nativeSend, openNativeSocket } from "./guard";
+import { MALFORMED_HELLO_REASON, MalformedHello, askHello } from "./helloAnswer";
 import { LaunchUnavailable, SERVER_HOST, launchFailureText, type Launch } from "./launch";
 import { parseIncoming, type CallProgress, type Incoming } from "./incomingWire";
 import { API_VERSION, RpcFailure, codes, encodeRequest, type Method, type Methods } from "./rpc";
@@ -430,16 +431,15 @@ export class Connection {
     let server: HelloResult;
     try {
       // A server that took the socket but never answers: the timeout closes it, and onclose retries.
-      server = await this.send("hello", { api: API_VERSION }, HELLO_TIMEOUT_MS);
+      server = await askHello(() => this.send("hello", { api: API_VERSION }, HELLO_TIMEOUT_MS));
       if (server.api !== API_VERSION) throw new Error(`api ${server.api}`);
     } catch (error) {
       if (this.socket !== socket) return;
-      const mismatch = error instanceof RpcFailure ? error.code === codes.hello : true;
+      const malformed = error instanceof MalformedHello;
+      const mismatch = malformed || (error instanceof RpcFailure ? error.code === codes.hello : true);
       if (mismatch) {
-        this.setStatus({
-          kind: "failed",
-          reason: `This shell speaks API ${API_VERSION}; the backend does not. Update Papote.`,
-        });
+        const reason = malformed ? MALFORMED_HELLO_REASON : `This shell speaks API ${API_VERSION}; the backend does not. Update Papote.`;
+        this.setStatus({ kind: "failed", reason });
         this.stopped = true;
         socket.close(1000, "api mismatch");
       } else if (error instanceof RpcFailure && error.code !== codes.disconnected) {

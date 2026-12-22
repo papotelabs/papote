@@ -3,6 +3,7 @@
 
 use crate::launch::{args, probe, probe_answer};
 use crate::lookup::program_of_command;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 #[test]
@@ -51,10 +52,7 @@ fn the_probe_is_browser_get_version_and_its_answer_gives_the_product() {
 
 #[test]
 fn the_browser_runs_headless_on_the_given_profile_with_its_channel_on_a_pipe() {
-    let args: Vec<String> = args(Path::new("/data/browser/profile"))
-        .iter()
-        .map(|a| a.to_string_lossy().into_owned())
-        .collect();
+    let args = strings(None);
     assert!(args.contains(&"--headless=new".to_owned()));
     assert!(args.contains(&"--remote-debugging-pipe".to_owned()));
     assert!(args.contains(&"--user-data-dir=/data/browser/profile".to_owned()));
@@ -65,4 +63,25 @@ fn the_browser_runs_headless_on_the_given_profile_with_its_channel_on_a_pipe() {
                 || a.starts_with("--remote-allow-origins")),
         "nothing may listen: {args:?}"
     );
+    assert!(
+        !args.iter().any(|a| a.starts_with("--proxy-server")),
+        "no proxy given: {args:?}"
+    );
+}
+
+fn strings(proxy: Option<SocketAddr>) -> Vec<String> {
+    args(Path::new("/data/browser/profile"), proxy)
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn webrtc_never_uses_udp_outside_a_proxy_and_a_given_proxy_carries_every_connection() {
+    let udp = "--force-webrtc-ip-handling-policy=disable_non_proxied_udp".to_owned();
+    assert!(strings(None).contains(&udp));
+    let proxied = strings(Some("127.0.0.1:4455".parse().expect("an address")));
+    assert!(proxied.contains(&udp));
+    assert!(proxied.contains(&"--proxy-server=http://127.0.0.1:4455".to_owned()));
+    assert!(proxied.contains(&"--proxy-bypass-list=<-loopback>".to_owned()));
 }

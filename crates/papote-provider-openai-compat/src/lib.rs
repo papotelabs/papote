@@ -31,11 +31,11 @@ const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
 mod config;
 mod errors;
+mod estimate;
 mod models;
 mod network;
 mod parsing;
 mod presentation;
-mod sse;
 mod state;
 
 pub use config::CompatConfig;

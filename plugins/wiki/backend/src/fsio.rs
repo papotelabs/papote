@@ -4,7 +4,7 @@
 //! leaves empty, and the walk of the pages' folder. Each failure is a sentence naming the file
 //! relative to the workspace.
 
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use crate::layout::Layout;
@@ -46,14 +46,47 @@ pub fn replace_file(layout: &Layout, file: &Path, contents: &[u8]) -> Result<(),
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|error| format!("failed to create {}: {error}", layout.shown(dir)))?;
     }
-    let mut staging = file.as_os_str().to_owned();
-    staging.push(".tmp");
-    let staging = PathBuf::from(staging);
-    std::fs::write(&staging, contents).map_err(|error| format!("failed to write {}: {error}", layout.shown(&staging)))?;
+    let (staging, mut staged) = create_staging(layout, file)?;
+    if let Err(error) = staged.write_all(contents).and_then(|()| staged.flush()) {
+        drop(staged);
+        let _ = std::fs::remove_file(&staging);
+        return Err(format!("failed to write {}: {error}", layout.shown(&staging)));
+    }
+    drop(staged);
     std::fs::rename(&staging, file).map_err(|error| {
         let _ = std::fs::remove_file(&staging);
         format!("failed to replace {}: {error}", layout.shown(file))
     })
+}
+
+/// How many random names are tried for a staging file before giving up.
+const STAGING_TRIES: usize = 16;
+
+/// A new, empty staging file beside `file`, named `<file>.<random>.tmp` and created with
+/// `create_new`: never a file that is already there (another writer's staging file, or a link
+/// left in the way).
+fn create_staging(layout: &Layout, file: &Path) -> Result<(PathBuf, std::fs::File), String> {
+    for _ in 0..STAGING_TRIES {
+        let mut name = file.as_os_str().to_owned();
+        name.push(format!(".{:016x}.tmp", random_suffix()));
+        let staging = PathBuf::from(name);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&staging) {
+            Ok(opened) => return Ok((staging, opened)),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(format!("failed to write {}: {error}", layout.shown(&staging))),
+        }
+    }
+    Err(format!("failed to write {}: no free temporary name", layout.shown(file)))
+}
+
+/// A number that differs from one call to the next and from one process to another: `RandomState`
+/// is seeded by the system's random source.
+fn random_suffix() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u64(CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    hasher.finish()
 }
 
 /// Removes a page, and the folders it leaves empty. Best effort: the index no longer lists it, so

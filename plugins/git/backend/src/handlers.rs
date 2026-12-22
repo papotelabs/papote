@@ -46,12 +46,13 @@ use crate::worktree;
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 31] = [
+pub const NAMES: [&str; 32] = [
     pulls::NAME,
     review::PULLS,
     review::OPEN,
     review::FILE,
     review::MARK,
+    review::FOLD_TEST,
     owners::NAME,
     "changes",
     "badge",
@@ -148,6 +149,12 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
     let (folder, params) = viewed::take_folder(params)?;
     let params = params.as_ref();
     let folder = folder.filter(|_| method != viewed::WORKTREES);
+    // A review source names its worktree itself: the same slug as the call's `folder`, which it may not contradict.
+    let named = if review::NAMES.contains(&method) { review::folder_of(params)? } else { None };
+    let folder = match (folder, named) {
+        (Some(call), Some(source)) if call != source => return Err("source.folder and folder name different worktrees".to_owned()),
+        (call, source) => call.or(source),
+    };
     let repo = match viewed::open(git, workspace, folder.as_deref()) {
         Ok(repo) => repo,
         // The change bars echo `rev`, so the editor does not drop the answer as stale.

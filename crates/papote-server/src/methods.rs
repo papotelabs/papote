@@ -197,6 +197,9 @@ impl App {
             "conversation" if method == papote_core::plugin::plugin_asks::PROPOSE => {
                 Some(self.conversation_propose(p).await)
             }
+            "conversation" if crate::plugin_start_methods::handles(method) => {
+                Some(self.call_plugin_start_method(method, p).await)
+            }
             "plugin" if method == crate::plugin_asks_methods::PLUGIN_NOTIFY_METHOD => {
                 Some(self.plugin_notify(p).await)
             }

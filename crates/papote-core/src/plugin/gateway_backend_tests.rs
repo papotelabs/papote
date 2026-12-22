@@ -74,6 +74,35 @@ fn a_wasm_plugin_whose_component_cannot_be_read_is_not_added() {
 }
 
 #[test]
+fn the_plan_pins_the_digest_and_an_artifact_that_changed_since_is_refused() {
+    let s = setup_with(vec![wasm()]);
+    s.plugins.set_digest("boxed", "ab12");
+    let plan = block_on(s.gateway.add_plan(&dev(), "boxed")).unwrap();
+    assert_eq!(plan.plugins[0].component_sha256.as_deref(), Some("ab12"));
+
+    // The artifact is replaced while the person reads the plan.
+    s.plugins.set_digest("boxed", "ffff");
+    let err = block_on(s.gateway.add(&dev(), "boxed", &plan)).unwrap_err();
+    assert!(
+        matches!(&err, GatewayError::Refused(ChangeRefusal::Changed(_))),
+        "{err:?}"
+    );
+    assert!(
+        block_on(s.gateway.store.added_plugins(&dev()))
+            .unwrap()
+            .is_empty()
+    );
+
+    // A plan read again pins the new one, and adds it.
+    let again = block_on(s.gateway.add_plan(&dev(), "boxed")).unwrap();
+    block_on(s.gateway.add(&dev(), "boxed", &again)).unwrap();
+    assert_eq!(
+        grant_of(&s.gateway, "boxed").component_sha256.as_deref(),
+        Some("ffff")
+    );
+}
+
+#[test]
 fn a_plugin_without_a_backend_is_recorded_as_wasm_without_a_hash() {
     let plain = json!({ "id": "plain", "name": "Plain", "version": "1.0.0", "api": 1 });
     let s = setup_with(vec![plain]);

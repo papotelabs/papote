@@ -16,6 +16,9 @@ use tokio::sync::watch;
 pub struct Experimental {
     /// The file; `None` keeps the flags in memory only (tests, a server without a data folder).
     path: Option<PathBuf>,
+    /// Why the file could not be read at load; every change is then refused, so the defaults
+    /// never overwrite the person's flags.
+    unreadable: Option<String>,
     /// Held from writing the file to publishing the value and running what the change starts
     /// or stops ([`Experimental::set_then`]): the last written is the one held, and acted on.
     saving: tokio::sync::Mutex<()>,
@@ -34,6 +37,7 @@ impl Experimental {
     pub fn in_memory(flags: ExperimentalFlags) -> Self {
         Self {
             path: None,
+            unreadable: None,
             saving: tokio::sync::Mutex::new(()),
             flags: watch::channel(flags).0,
         }
@@ -41,12 +45,18 @@ impl Experimental {
 
     /// Reads `experimental.json` in `data_dir`. Blocking. The flags are the defaults when the
     /// file is missing; the defaults too, with the warning returned to log, when it cannot be
-    /// read.
+    /// parsed (it is moved aside first). When it cannot be read, the defaults are kept in
+    /// memory, the warning is returned, and every change is refused so the file is never
+    /// overwritten.
     pub fn load(data_dir: &Path) -> (Self, Option<String>) {
         let path = path_in(data_dir);
-        let (flags, warning) = load_file(&path);
+        let (flags, warning, unreadable) = match load_file(&path) {
+            Ok((flags, warning)) => (flags, warning, None),
+            Err(why) => (ExperimentalFlags::default(), Some(why.clone()), Some(why)),
+        };
         let this = Self {
             path: Some(path),
+            unreadable,
             ..Self::in_memory(flags)
         };
         (this, warning)
@@ -87,6 +97,9 @@ impl Experimental {
         let _saving = self.saving.lock().await;
         let before = self.now();
         let after = before.with(flag, enabled);
+        if let Some(why) = &self.unreadable {
+            return Err(format!("{FILE_NAME} was not changed: {why}"));
+        }
         if let Some(path) = self.path.clone() {
             tokio::task::spawn_blocking(move || save(&path, after))
                 .await
@@ -109,8 +122,8 @@ pub fn path_in(data_dir: &Path) -> PathBuf {
 }
 
 /// The flags in `path`: the defaults when it is missing; the defaults and a warning when it
-/// cannot be read or parsed.
-pub fn load_file(path: &Path) -> (ExperimentalFlags, Option<String>) {
+/// cannot be parsed (it is moved aside); an error when it cannot be read.
+pub fn load_file(path: &Path) -> Result<(ExperimentalFlags, Option<String>), String> {
     crate::atomic_file::read_or_default(path, experimental::parse)
 }
 
@@ -129,7 +142,7 @@ mod tests {
     #[test]
     fn a_missing_file_is_the_defaults_without_a_warning() {
         let tmp = tempfile::tempdir().unwrap();
-        let (flags, warning) = load_file(&tmp.path().join(FILE_NAME));
+        let (flags, warning) = load_file(&tmp.path().join(FILE_NAME)).unwrap();
         assert_eq!(flags, ExperimentalFlags::default());
         assert!(flags.updates && !flags.remote_marketplace && !flags.experimental_plugins);
         assert_eq!(warning, None);
@@ -153,12 +166,28 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         std::fs::write(path_in(dir), "{\"experimentalPlugins\": true}").unwrap();
-        let (flags, warning) = load_file(&path_in(dir));
+        let (flags, warning) = load_file(&path_in(dir)).unwrap();
         assert!(flags.updates && flags.experimental_plugins && !flags.remote_marketplace);
         assert_eq!(warning, None);
         std::fs::write(path_in(dir), "{\"updates\": false}").unwrap();
-        let (flags, _) = load_file(&path_in(dir));
+        let (flags, _) = load_file(&path_in(dir)).unwrap();
         assert!(!flags.updates);
+    }
+
+    #[tokio::test]
+    async fn a_file_that_cannot_be_read_is_never_overwritten_by_a_change() {
+        let tmp = tempfile::tempdir().unwrap();
+        // A folder named as the file: reading it fails, but not with "not found".
+        std::fs::create_dir(path_in(tmp.path())).unwrap();
+        let (experimental, warning) = Experimental::load(tmp.path());
+        assert!(warning.unwrap().contains("could not be read"));
+        let err = experimental
+            .set(ExperimentalFlag::RemoteMarketplace, true)
+            .await
+            .unwrap_err();
+        assert!(err.contains("was not changed"));
+        assert!(!experimental.now().remote_marketplace);
+        assert!(path_in(tmp.path()).is_dir());
     }
 
     #[tokio::test]

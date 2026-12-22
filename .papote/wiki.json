@@ -28,10 +28,6 @@
         },
         {
           "kind": "file",
-          "path": "plugins/git/backend/src/finish_tool.rs"
-        },
-        {
-          "kind": "file",
           "path": "crates/papote-core/src/plugin/end_link.rs"
         },
         {
@@ -41,10 +37,6 @@
         {
           "kind": "file",
           "path": "shell/src/state/conversationEnd.ts"
-        },
-        {
-          "kind": "file",
-          "path": "shell/src/ui/dock/EndSettled.tsx"
         }
       ],
       "page": "wiki/git-plugin-worktrees.md"
@@ -1092,6 +1084,34 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/plugin/conversation_tags.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/plugin_start.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/plugin_start.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/plugin_start_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/conversationStart.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/StartConversationsDialog.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/viewAsks.ts"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/view/asks.ts"
         }
       ],
       "page": "wiki/security/calls/plugin-calls-an-agent.md"

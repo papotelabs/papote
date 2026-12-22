@@ -132,7 +132,11 @@ fn a_program_card_carries_its_large_class() {
     let bash = card(ActivityInterface::Process, "bash");
     assert_eq!(bash.large, Some(LargePermission::AnyCode));
     assert_eq!(serde_json::to_value(&bash).unwrap()["large"], "any-code");
-    assert_eq!(card(ActivityInterface::Process, "git").large, None);
+    assert_eq!(card(ActivityInterface::Process, "rg").large, None);
+    assert_eq!(
+        card(ActivityInterface::Process, "git").large,
+        Some(LargePermission::AnyCode)
+    );
     assert_eq!(
         card(ActivityInterface::Http, "https://h.org:443/").large,
         None

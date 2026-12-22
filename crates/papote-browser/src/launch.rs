@@ -16,6 +16,7 @@ use papote_core::process_owners::Registration;
 use papote_process::{ChildStderr, Flow, Io, Spec, Supervised, spawn};
 use std::collections::VecDeque;
 use std::ffi::OsString;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -118,17 +119,28 @@ impl Engine {
 /// The browser's command line: headless, the debugging channel on the pipe, the profile folder
 /// `profile` (Papote's shared one, or a temporary one), and no first-run or default-browser
 /// prompts. No `--remote-debugging-port`: nothing listens.
-pub(crate) fn args(profile: &Path) -> Vec<OsString> {
+///
+/// WebRTC may use no UDP that does not go through a proxy (`disable_non_proxied_udp`), which
+/// the request guard cannot see. With `proxy` (the loopback address of a refusing proxy such as
+/// `papote-proxy`), every connection, WebSockets included, goes through it, and Chromium's
+/// built-in bypass of loopback names is removed (`<-loopback>`).
+pub(crate) fn args(profile: &Path, proxy: Option<SocketAddr>) -> Vec<OsString> {
     let mut profile_arg = OsString::from("--user-data-dir=");
     profile_arg.push(profile.as_os_str());
-    vec![
+    let mut args: Vec<OsString> = vec![
         "--headless=new".into(),
         "--remote-debugging-pipe".into(),
         profile_arg,
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
-        "about:blank".into(),
-    ]
+        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp".into(),
+    ];
+    if let Some(address) = proxy {
+        args.push(format!("--proxy-server=http://{address}").into());
+        args.push("--proxy-bypass-list=<-loopback>".into());
+    }
+    args.push("about:blank".into());
+    args
 }
 
 /// The start's probe, `Browser.getVersion`.
@@ -214,7 +226,8 @@ pub async fn launch(
             source,
         })?;
     let spec = Spec::new(&choice.program)
-        .args(args(profile))
+        // No proxy yet: the server does not hand the engine one (see `args`).
+        .args(args(profile, None))
         .stderr(Io::Piped)
         .pipe(BROWSER_READS, Flow::ToChild)
         .pipe(BROWSER_WRITES, Flow::FromChild);

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::{call, commit_all, github_token, plugin_with, printed, repo, scan_state, tick, write};
 use crate::allowlist::{self, Marking, Unmarking};
 use crate::parsers;
-use crate::paths::{normalize, redact, relative_to};
+use crate::paths::redact;
 use crate::report::{By, Issue, IssueKind, Report};
 
 /// Runs `f` and fails when it took over `seconds`: the check for super-linear work.
@@ -140,12 +140,6 @@ fn a_finding_path_outside_the_repository_is_kept_as_it_was_given_never_made_rela
     ] {
         assert_eq!(parsers::relative(given), kept, "{given}");
     }
-    assert_eq!(relative_to("C:/ws/../etc", "C:/ws"), None);
-    assert_eq!(relative_to("/etc/passwd", "/ws"), None);
-    assert_eq!(relative_to("/ws/a/../../b", "/ws"), None);
-    // A multibyte character straddling the prefix's end.
-    assert_eq!(relative_to("/wsé", "/ws"), None);
-    assert_eq!(relative_to("C:/日本語/x", "C:/日"), None);
 }
 
 #[test]
@@ -216,11 +210,10 @@ fn marking_refuses_ids_paths_and_reasons_built_to_escape() {
 }
 
 #[test]
-fn redact_and_normalize_are_linear_on_hostile_text() {
+fn redact_is_linear_on_hostile_text() {
     let text = "://@".repeat(200_000);
     within(5, || redact(&text));
     assert_eq!(redact("fatal: https://user:pass@host/x"), "fatal: https://host/x");
-    assert_eq!(normalize(&"/".repeat(100_000)), "/");
 }
 
 #[test]

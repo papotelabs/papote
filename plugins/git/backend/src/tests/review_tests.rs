@@ -279,7 +279,7 @@ fn github_pull_requests_are_listed_with_number_title_author_and_branches() {
 #[test]
 fn sources_are_parsed_and_bad_ones_refused() {
     assert_eq!(parse_source(&json!({ "kind": "pr", "number": 12 })), Ok(Source::Pull { number: 12, remote: None }));
-    assert_eq!(parse_source(&branches()), Ok(Source::Branches { base: "main".to_owned(), head: "feature".to_owned() }));
+    assert_eq!(parse_source(&branches()), Ok(Source::Branches { base: "main".to_owned(), head: "feature".to_owned(), uncommitted: false }));
     assert_eq!(parse_source(&json!({ "kind": "folder", "base": "main" })), Ok(Source::Folder { base: "main".to_owned() }));
     for bad in [
         json!({}),

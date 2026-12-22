@@ -163,7 +163,7 @@
     "scan": {},
     "run_all": {},
     "stop": {},
-    "allow": {},
+    "allow": { "size": "large" },
     "revoke": {},
     "allowlist": {},
     "setup": {},

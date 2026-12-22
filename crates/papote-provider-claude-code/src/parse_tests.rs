@@ -68,6 +68,36 @@ fn a_text_answer_is_one_step_with_its_usage_then_done() {
     assert!(matches!(out[n - 1], Parsed::Done { total_cost_usd: Some(c) } if c > 0.0));
 }
 
+/// A streamed call's cost as the engine prices it: Claude Code's price, 1.25 × input for the
+/// API's 5-minute writes raised to the CLI's 2 × for 1 hour.
+fn streamed_cost(usage: serde_json::Value) -> u64 {
+    let price = crate::cache_price::one_hour_price(papote_core::provider::ModelPrice {
+        input: 1.0,
+        output: 5.0,
+        cache_read: 0.1,
+        cache_write: 1.25,
+    });
+    price.cost_micros(&super::usage(&usage))
+}
+
+#[test]
+fn cache_writes_of_a_call_with_a_breakdown_cost_one_hour() {
+    let breakdown = json!({
+        "cache_creation_input_tokens": 1000,
+        "cache_creation": { "ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 1000 },
+    });
+    assert_eq!(super::usage(&breakdown).cache_write_tokens, 1000);
+    assert_eq!(streamed_cost(breakdown), 2000);
+}
+
+#[test]
+fn cache_writes_of_a_call_without_a_breakdown_cost_one_hour() {
+    assert_eq!(
+        streamed_cost(json!({ "cache_creation_input_tokens": 1000 })),
+        2000
+    );
+}
+
 #[test]
 fn the_result_reports_the_running_models_context_window() {
     let usage = json!({

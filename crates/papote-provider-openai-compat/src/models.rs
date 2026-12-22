@@ -1,8 +1,9 @@
 //! `GET /models`: the model ids a service offers, each with its entry kept whole for the
 //! provider that knows what the service adds (capabilities, context length, aliases).
 
-use crate::network::{CompatNetwork, read_capped};
+use crate::network::CompatNetwork;
 use papote_core::provider::{ProviderError, ProviderErrorKind};
+use papote_provider_http::text::read_capped;
 use serde_json::Value;
 use std::time::Duration;
 
@@ -32,8 +33,7 @@ impl CompatNetwork {
         let response = self
             .send(true, |client| client.get(&url).timeout(MODELS_TIMEOUT))
             .await?;
-        let (body, exceeded) =
-            read_capped(Box::pin(response.bytes_stream()), MAX_MODELS_BODY).await;
+        let (body, exceeded) = read_capped(response.bytes_stream(), MAX_MODELS_BODY).await;
         if exceeded {
             return Err(ProviderError::new(
                 ProviderErrorKind::Other,

@@ -32,7 +32,24 @@ describe("the chip's right-click menu", () => {
     await start({ branches: () => list() });
     await rightClick();
     expect(shell.one("ui-menu").props).toMatchObject({ open: true, at: { x: 10, y: 20 } });
-    expect(entries()).toEqual(["Fetch", "Pull ↓1", "Fast-forward only", "Merge", "Rebase", "Push ↑3", "New branch…", "Refresh"]);
+    expect(entries()).toEqual(["Fetch", "Pull ↓1", "Fast-forward only", "Merge", "Rebase", "Push ↑3", "Review (off)", "New branch…", "Refresh"]);
+  });
+
+  it("opens the Review of another branch against the default branch, the pair filled in", async () => {
+    await start({ branches: () => list({ branch: "release/0.4", upstream: null, ahead: null, behind: null }) });
+    await rightClick();
+    expect(entries()).toContain("Review release/0.4…");
+    await act(item("Review release/0.4…"), "select");
+    expect(shell.all("ui-menu")).toHaveLength(0);
+    await vi.waitFor(() => expect(shell.sent("navigate")).toHaveLength(1));
+    const route = String(shell.sent("navigate")[0]?.route);
+    expect(Object.fromEntries(new URLSearchParams(route.slice(route.indexOf("?"))))).toEqual({ view: "review", kind: "branches", base: "main", head: "release/0.4", pane: "git:review" });
+  });
+
+  it("offers no Review on a detached HEAD", async () => {
+    await start({ branches: () => list({ branch: null, detached: true }) });
+    await rightClick();
+    expect(item("Review").props.disabled).toBe(true);
   });
 
   it("pulls the way chosen, closes, and says a refusal in a toast, the dropdown left closed", async () => {
@@ -62,7 +79,7 @@ describe("the chip's right-click menu", () => {
   it("publishes a branch with no upstream, and greys Pull", async () => {
     await start({ branches: () => list({ upstream: null, ahead: null, behind: null }), push: () => ({ ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: true, upstream: "origin/main", upstreamSet: true }) });
     await rightClick();
-    expect(entries()).toEqual(["Fetch", "Pull (off)", "Publish branch", "New branch…", "Refresh"]);
+    expect(entries()).toEqual(["Fetch", "Pull (off)", "Publish branch", "Review (off)", "New branch…", "Refresh"]);
     await act(item("Publish branch"), "select");
     expect(shell.calls.at(-1)).toEqual({ handler: "push", args: { setUpstream: true } });
     expect(toasts()).toEqual(["Published main to origin"]);
@@ -180,7 +197,7 @@ describe("the chip's right-click menu", () => {
   it("greys what cannot run: during a rebase and with no remote, New branch too", async () => {
     await start({ branches: () => list({ operation: { kind: "rebase", step: 2, total: 5, branch: null, onto: null } }) });
     await rightClick();
-    expect(entries()).toEqual(["Fetch", "Pull (off)", "Push ↑3 (off)", "New branch… (off)", "Refresh"]);
+    expect(entries()).toEqual(["Fetch", "Pull (off)", "Push ↑3 (off)", "Review (off)", "New branch… (off)", "Refresh"]);
     await act(item("Pull"), "select");
     expect(shell.calls.some((c) => c.handler === "pull")).toBe(false);
   });
@@ -188,7 +205,7 @@ describe("the chip's right-click menu", () => {
   it("greys Fetch with no remote, and Push on a branch with no upstream and no remote to publish to", async () => {
     await start({ branches: () => list({ upstream: null, ahead: null, behind: null, remotes: [] }) });
     await rightClick();
-    expect(entries()).toEqual(["Fetch (off)", "Pull (off)", "Publish branch (off)", "New branch…", "Refresh"]);
+    expect(entries()).toEqual(["Fetch (off)", "Pull (off)", "Publish branch (off)", "Review (off)", "New branch…", "Refresh"]);
   });
 
   it("names Pull and Push plainly when the branch is level with its upstream", async () => {

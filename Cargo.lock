@@ -4022,6 +4022,7 @@ dependencies = [
  "bytes",
  "futures-util",
  "papote-core",
+ "papote-provider-http",
  "reqwest 0.12.28",
  "serde_json",
  "tokio",
@@ -4068,12 +4069,8 @@ name = "papote-provider-codex"
 version = "0.2.0-beta.1"
 dependencies = [
  "async-trait",
- "base64 0.23.1",
- "bytes",
  "getrandom 0.3.4",
- "http-body-util",
  "hyper",
- "hyper-util",
  "papote-core",
  "papote-process",
  "papote-provider-cli-common",
@@ -4098,6 +4095,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-provider-http"
+version = "0.2.0-beta.1"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "papote-core",
+ "reqwest 0.12.28",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "papote-provider-mammouth"
 version = "0.2.0-beta.1"
 dependencies = [
@@ -4109,6 +4118,16 @@ dependencies = [
 
 [[package]]
 name = "papote-provider-mistral"
+version = "0.2.0-beta.1"
+dependencies = [
+ "papote-core",
+ "papote-provider-openai-compat",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "papote-provider-ollama"
 version = "0.2.0-beta.1"
 dependencies = [
  "papote-core",
@@ -4136,6 +4155,7 @@ dependencies = [
  "bytes",
  "futures-util",
  "papote-core",
+ "papote-provider-http",
  "reqwest 0.12.28",
  "serde_json",
  "tokio",
@@ -4194,6 +4214,7 @@ dependencies = [
  "fs4",
  "futures-util",
  "gethostname",
+ "getrandom 0.3.4",
  "jiff 0.2.46",
  "papote-accounts",
  "papote-artifacts",
@@ -4209,6 +4230,7 @@ dependencies = [
  "papote-provider-gemini-cli",
  "papote-provider-mammouth",
  "papote-provider-mistral",
+ "papote-provider-ollama",
  "papote-provider-openai",
  "papote-provider-openai-compat",
  "papote-proxy",

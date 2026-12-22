@@ -47,7 +47,7 @@ pub struct Args {
 /// Usage text for `--help` and errors.
 pub const USAGE: &str =
     "usage: papote-server --data-dir <dir> [--port <n>] [--allow-origin <origin>]... \
-[--provider anthropic|claude-code|codex|gemini-cli|openai|mistral|mammouth|demo] [--provider-reason <text>] \
+[--provider anthropic|claude-code|codex|gemini-cli|openai|mistral|mammouth|ollama|demo] [--provider-reason <text>] \
 [--claude-path <path>] [--model <id>] [--anthropic-base-url <url>] [--exit-on-stdin-close] \
 [--plugins-dir <dir>]... [--catalogue-url <url>] [--catalogue-root <file>] [--dev-loop]
 --plugins-dir defaults to the repository's plugins/ in debug builds.
@@ -60,11 +60,12 @@ The per-launch token is read from the first line of standard input.
 Detect (Settings > Providers & models): PAPOTE_PROVIDER, else the saved default if it is
 available, else an Anthropic API key (the anthropic plugin's secret apiKey, else
 ANTHROPIC_API_KEY), else a usable claude, else a signed-in codex, else a signed-in gemini, else
-an OpenAI key, else a Mistral key, else a Mammouth key, else the demo. Anthropic is offered too
+an OpenAI key, else a Mistral key, else a Mammouth key, else an Ollama that answers on
+127.0.0.1:11434 with a model, else the demo. Anthropic is offered too
 when it has a key, Claude Code when claude is usable (--claude-path names the one to check),
 Codex CLI when codex is found and signed in, Gemini CLI when gemini is found and signed in,
 OpenAI, Mistral and Mammouth when their key is set (their variable, else their plugin's secret
-apiKey), and a debug build offers the demo provider too.
+apiKey), Ollama when it answers with a model, and a debug build offers the demo provider too.
 Environment: ANTHROPIC_API_KEY (provider anthropic), OPENAI_API_KEY (provider openai),
 MISTRAL_API_KEY (provider mistral), MAMMOUTH_API_KEY (provider mammouth), PAPOTE_MODEL (default
 model), PAPOTE_PROVIDER, PAPOTE_CLAUDE_PATH, PAPOTE_CODEX_PATH, PAPOTE_GEMINI_PATH.";
@@ -79,6 +80,9 @@ pub fn default_model(provider: Picked) -> &'static str {
         Picked::OpenAi => papote_provider_openai::DEFAULT_MODEL,
         Picked::Mistral => papote_provider_mistral::DEFAULT_MODEL,
         Picked::Mammouth => papote_provider_mammouth::DEFAULT_MODEL,
+        // None: Ollama's models are the ones the person pulled. The factory takes the first
+        // listed when nothing is named (`--model`, a conversation's choice).
+        Picked::Ollama => "",
         Picked::Demo => crate::demo::DEMO_MODEL,
     }
 }
@@ -316,7 +320,10 @@ mod tests {
         assert!(parse(args(&["--data-dir"]), None).is_err());
         assert!(parse(args(&["--data-dir", "d", "--token", "x"]), None).is_err());
         assert!(parse(args(&["--data-dir", "d", "--port", "x"]), None).is_err());
-        assert!(parse(args(&["--data-dir", "d", "--provider", "ollama"]), None).is_err());
+        assert!(parse(args(&["--data-dir", "d", "--provider", "llama"]), None).is_err());
+        let ollama = parse(args(&["--data-dir", "d", "--provider", "ollama"]), None).unwrap();
+        assert_eq!(ollama.provider, Some(Picked::Ollama));
+        assert_eq!(ollama.model_for(Picked::Ollama), "", "the person picks it");
         let openai = parse(args(&["--data-dir", "d", "--provider", "openai"]), None).unwrap();
         assert_eq!(openai.provider, Some(Picked::OpenAi));
         assert_eq!(openai.model_for(Picked::OpenAi), "gpt-5.1");

@@ -90,6 +90,12 @@ impl IdGen for CountingIds {
     fn ulid(&self) -> String {
         format!("{:026}", self.0.fetch_add(1, Ordering::SeqCst) + 1)
     }
+
+    /// The counter's next value, big-endian in the low bytes: deterministic, never random.
+    fn secret_bytes(&self) -> Option<[u8; 16]> {
+        let n = self.0.fetch_add(1, Ordering::SeqCst) + 1;
+        Some(u128::from(n).to_be_bytes())
+    }
 }
 
 #[derive(Debug, Default)]

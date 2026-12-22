@@ -91,17 +91,50 @@ fn the_proxy_variables_are_the_same_for_programs_and_native_plugins() {
 #[test]
 fn a_plugin_sets_any_variable_off_the_denylist() {
     for good in [
-        "CARGO_HOME",
-        "npm_config_cache",
         "RUST_LOG",
-        "GIT_TERMINAL_PROMPT",
         "_X",
         "XDG_CACHE_HOME",
         "LDFLAGS",
+        "TOOL_CACHE",
+        "LANG",
+        // In the Git family, but they only make git do less: the Git plugin sets both.
+        "GIT_TERMINAL_PROMPT",
+        "git_optional_locks",
+        "GIT_OPTIONAL_LOCKS",
     ] {
         assert!(check_name(good).is_ok(), "{good}");
     }
     for bad in [
+        // Variables by which a granted program runs code of the plugin's choosing.
+        "GIT_SSH_COMMAND",
+        "git_config_count",
+        "GIT_CONFIG_GLOBAL",
+        "GIT_EXEC_PATH",
+        "GIT_TERMINAL_PROMPT_X",
+        "GIT_ASKPASS",
+        "PYTHONPATH",
+        "PYTHONHOME",
+        "JAVA_TOOL_OPTIONS",
+        "_JAVA_OPTIONS",
+        "JDK_JAVA_OPTIONS",
+        "DOTNET_STARTUP_HOOKS",
+        "COMPlus_EnableDiagnostics",
+        "CARGO_HOME",
+        "CARGO_BUILD_RUSTC_WRAPPER",
+        "RUSTFLAGS",
+        "RUSTC_WRAPPER",
+        "npm_config_cache",
+        "NPM_CONFIG_SCRIPT_SHELL",
+        "RUBYOPT",
+        "RUBYLIB",
+        "ENV",
+        "env",
+        "BASH_FUNC_x%%",
+        "PROMPT_COMMAND",
+        "MAKEFLAGS",
+        "CLASSPATH",
+        "EDITOR",
+        "SSH_ASKPASS",
         "PATH",
         "Path",
         "https_proxy",

@@ -223,6 +223,68 @@ async fn a_plain_request_is_forwarded_in_origin_form() {
     assert!(status.contains("400"), "{status}");
 }
 
+#[tokio::test]
+async fn a_plain_request_gets_the_granted_host_and_is_logged_without_its_path() {
+    let lab = lab().await;
+    // A server that answers with the request head it got, then closes: the request ends.
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (mut s, _) = listener.accept().await.unwrap();
+        let mut got = Vec::new();
+        let mut byte = [0u8; 1];
+        while !got.ends_with(b"\r\n\r\n") && s.read(&mut byte).await.unwrap() > 0 {
+            got.push(byte[0]);
+        }
+        s.write_all(&got).await.unwrap();
+    });
+    let network = vec![NetworkEntry {
+        scheme: NetworkScheme::Http,
+        host: "localhost".into(),
+        port,
+        except: Vec::new(),
+    }];
+    let access = lab
+        .proxy
+        .handle()
+        .access(&ws(), &plugin(), network)
+        .unwrap();
+    let auth = basic(&access.credential);
+    let head = format!(
+        "GET http://localhost:{port}/secret/path?q=1 HTTP/1.1\r\nHost: other.example\r\n{auth}\r\n"
+    );
+    let mut s = TcpStream::connect(lab.proxy.handle().address())
+        .await
+        .unwrap();
+    s.write_all(head.as_bytes()).await.unwrap();
+    let mut got = String::new();
+    s.read_to_string(&mut got).await.unwrap();
+    assert!(
+        got.contains(&format!("Host: localhost:{port}\r\n")),
+        "{got}"
+    );
+    assert!(!got.contains("other.example"), "{got}");
+    let seen = activities(&lab, 1).await;
+    assert_eq!(seen[0].target, format!("http://localhost:{port}"));
+}
+
+#[tokio::test]
+async fn a_duplicate_content_length_or_a_lone_lf_is_refused() {
+    let lab = lab().await;
+    let auth = basic(&lab.credential);
+    let port = lab.echo.port();
+    let twice = format!(
+        "POST http://localhost:{port}/ HTTP/1.1\r\n{auth}Content-Length: 2\r\n\
+         Content-Length: 2\r\n\r\nhi"
+    );
+    let (_, status) = ask(&lab, &twice).await;
+    assert!(status.contains("400"), "{status}");
+    let lone_lf = format!("GET http://localhost:{port}/ HTTP/1.1\nX: y\r\n{auth}\r\n");
+    let (_, status) = ask(&lab, &lone_lf).await;
+    assert!(status.contains("400"), "{status}");
+    assert!(lab.seen.lock().unwrap().is_empty(), "nothing was forwarded");
+}
+
 /// A SOCKS5 CONNECT with `password` to `localhost:port`; returns the reply code (or the
 /// sub-negotiation failure as 0xff) and the stream.
 async fn socks(lab: &Lab, password: &str, port: u16) -> (u8, TcpStream) {

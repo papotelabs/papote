@@ -25,7 +25,9 @@ export function callError(error: unknown): CallFailure {
       const own = "data" in data ? smallObject(data.data) : undefined;
       return { code: codeOf(data, error.code), message: data.message, ...(own === undefined ? {} : { data: own }) };
     }
-    return { code: error.code, message: error.message };
+    // A refused `conversation.start` that did start some: `data.started` lists them for the view.
+    const started = typeof data === "object" && data !== null && "started" in data && Array.isArray(data.started) ? smallObject({ started: data.started }) : undefined;
+    return { code: error.code, message: error.message, ...(started === undefined ? {} : { data: started }) };
   }
   return { code: "exception", message: reasonOf(error) };
 }

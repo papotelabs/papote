@@ -48,9 +48,14 @@ export function inFolder<T extends Record<string, unknown>>(args: T, folder: str
   return folder === null ? args : { ...args, folder };
 }
 
-/** A review call's folder: a Folder source names its worktree, the others read the folder the view looks at. */
+/**
+ * A review call's folder: a source that names its worktree carries it (`source.folder`, the call adds
+ * none); a Folder source without one reads `folder`; the others read the folder the view looks at.
+ */
 export function reviewFolder<T extends Record<string, unknown>>(args: T & { source: ReviewSource }, folder: string | null): T & { folder?: string } {
-  return args.source.kind === "folder" ? inFolder(args, folder) : withFolder(args);
+  const { source } = args;
+  if (source.kind !== "pr" && source.folder !== undefined) return args;
+  return source.kind === "folder" ? inFolder(args, folder) : withFolder(args);
 }
 
 export class Backend {

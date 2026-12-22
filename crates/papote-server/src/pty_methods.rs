@@ -219,6 +219,12 @@ impl App {
         self.plugins
             .may_attach_terminal(conn, &p.workspace, &p.plugin, &p.view)
             .await??;
+        // Before the session is made (which may spawn a terminal) and a seat taken: a
+        // connection at its limit costs nothing. Checked again under the lock below, which is
+        // what stops attaches at once from passing it.
+        if at_stream_limit(&self.pty.lock(), conn) {
+            return Err(too_many_streams());
+        }
         let session = self.pty_session(&p, &plugin)?;
         // A viewer never holds on joining, even with nobody else there: `pty.hold` takes it.
         // A `hold` that finds another widget holding is seated as a viewer, not refused: a
@@ -247,11 +253,8 @@ impl App {
         // the answer before the task, so it precedes the stream's first `pty.data`.
         let mut held = streams.lock();
         // Counted under the same lock as the insert, so attaches at once cannot pass it.
-        if held.values().filter(|h| h.conn == conn).count() >= MAX_STREAMS_PER_CONNECTION {
-            return Err(RpcError::new(
-                codes::INVALID_PARAMS,
-                format!("at most {MAX_STREAMS_PER_CONNECTION} terminal streams per connection"),
-            ));
+        if at_stream_limit(&held, conn) {
+            return Err(too_many_streams());
         }
         let _ = outbox.send(response(&req.id, answer));
         let sender = Sender {
@@ -357,6 +360,18 @@ impl App {
         }
         Ok(json!({}))
     }
+}
+
+/// Whether `conn` already holds [`MAX_STREAMS_PER_CONNECTION`] streams.
+fn at_stream_limit(held: &HashMap<PtyStreamId, Held>, conn: ConnId) -> bool {
+    held.values().filter(|h| h.conn == conn).count() >= MAX_STREAMS_PER_CONNECTION
+}
+
+fn too_many_streams() -> RpcError {
+    RpcError::new(
+        codes::INVALID_PARAMS,
+        format!("at most {MAX_STREAMS_PER_CONNECTION} terminal streams per connection"),
+    )
 }
 
 pub(crate) fn no_stream(stream: &PtyStreamId) -> RpcError {

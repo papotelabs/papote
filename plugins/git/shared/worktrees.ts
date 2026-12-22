@@ -14,6 +14,12 @@ export interface MainCheckout {
   behind: number | null;
 }
 
+/** Where a worktree started: its source branch (when known) and commit. */
+export interface WorktreeBase {
+  branch: string | null;
+  commit: string;
+}
+
 /** One worktree: a conversation's (`slug`, the only kind a view can look at), or another git lists by its folder. */
 export interface WorktreeRow {
   slug: string | null;
@@ -21,6 +27,8 @@ export interface WorktreeRow {
   conversation: string | null;
   title: string | null;
   branch: string | null;
+  /** What it started from: the branch it was made from (null when detached or not recorded) and the full commit. Absent when no record says. */
+  base?: WorktreeBase;
   /** Commits ahead of its base; null when git could not say (or it is gone). */
   ahead: number | null;
   /** Changed files, untracked ones included; null when git could not say. */
@@ -55,7 +63,19 @@ function asRow(v: unknown): WorktreeRow | null {
   const [slug, conversation, title, branch] = [text(v.slug), text(v.conversation), text(v.title), text(v.branch)];
   const [ahead, changed] = [count(v.ahead), count(v.changed)];
   if (slug === undefined || conversation === undefined || title === undefined || branch === undefined || ahead === undefined || changed === undefined) return null;
-  return { slug, path: v.path, conversation, title, branch, ahead, changed, gone: v.gone === true };
+  const row: WorktreeRow = { slug, path: v.path, conversation, title, branch, ahead, changed, gone: v.gone === true };
+  const base = asBase(v.base);
+  if (base === undefined) return null;
+  if (base !== null) row.base = base;
+  return row;
+}
+
+/** Absent or null: not known (an older answer); a malformed one makes the row unreadable. */
+function asBase(v: unknown): WorktreeBase | null | undefined {
+  if (v === null || v === undefined) return null;
+  if (!isRec(v) || !isStr(v.commit)) return undefined;
+  const branch = text(v.branch);
+  return branch === undefined ? undefined : { branch, commit: v.commit };
 }
 
 export function asWorktrees(v: unknown): Worktrees | null {

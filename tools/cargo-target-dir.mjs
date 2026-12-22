@@ -8,6 +8,7 @@
 
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { programPath } from "./release-common/which.mjs";
 
 /** @type {Map<string, string>} */
 const known = new Map();
@@ -35,7 +36,8 @@ export function cargoTargetDir(repoDir, env = process.env) {
   const key = `${resolve(repoDir)}\n${env.CARGO_TARGET_DIR ?? ""}`;
   const cached = known.get(key);
   if (cached !== undefined) return cached;
-  const r = spawnSync("cargo", ["metadata", "--format-version", "1", "--no-deps", "--offline"], {
+  // cargo's absolute path from PATH: a bare name is looked for in `repoDir` first on Windows.
+  const r = spawnSync(programPath("cargo", env), ["metadata", "--format-version", "1", "--no-deps", "--offline"], {
     cwd: repoDir, env, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, windowsHide: true,
   });
   if (r.error) throw new Error(`cannot run cargo metadata: ${r.error.message}`);

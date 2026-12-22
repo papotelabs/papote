@@ -126,10 +126,9 @@ fn a_table_that_cannot_be_read_stops_the_change_and_keeps_the_persons_rows() {
     // The read fails while the card waits: Papote's rows must not stand in for the person's.
     levels.broken.store(true, Ordering::SeqCst);
     let run = confirm(&w);
-    block_on(w.engine.drive(&run)).unwrap();
-    let (text, is_error) = result_of(&w, "t1");
-    assert!(is_error, "{text}");
-    assert!(text.contains("cannot be read"), "{text}");
+    // The turn does not run on a table it could not read: the drive fails before the call.
+    let err = block_on(w.engine.drive(&run)).unwrap_err();
+    assert!(err.to_string().contains("cannot be read"), "{err}");
 
     levels.broken.store(false, Ordering::SeqCst);
     let saved = block_on(levels.risk_sizes()).unwrap().unwrap();

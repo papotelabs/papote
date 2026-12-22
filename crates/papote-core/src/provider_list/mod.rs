@@ -193,8 +193,16 @@ impl Detection {
             | Picked::ClaudeCode
             | Picked::Codex
             | Picked::GeminiCli
+            | Picked::Ollama
             | Picked::Demo => None,
         }
+    }
+
+    /// Papote can run a turn on Ollama: it answered with at least one model.
+    pub fn ollama_usable(&self) -> bool {
+        self.ollama
+            .as_ref()
+            .is_some_and(|models| !models.is_empty())
     }
 }
 
@@ -304,7 +312,8 @@ pub struct ProviderStatus {
     pub detail: String,
     /// The chip's models, when the engine offers it; else empty.
     pub models: Vec<ModelOption>,
-    /// The names an unsupported provider reported (Ollama's models), as plain text.
+    /// The names a provider that is found but not supported yet reported, as plain text. Empty
+    /// now: Ollama's models are in `models`.
     pub detected_models: Vec<String>,
     /// It runs new conversations.
     pub is_default: bool,
@@ -361,3 +370,6 @@ mod tests;
 
 #[cfg(test)]
 mod keyed_tests;
+
+#[cfg(test)]
+mod ollama_tests;

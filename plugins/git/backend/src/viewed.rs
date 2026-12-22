@@ -177,10 +177,21 @@ fn row_json(git: &mut Git, workspace: &str, main_head: Option<&str>, row: &Row) 
         "conversation": text("conversation"),
         "title": text("title").filter(|t| !t.trim().is_empty()),
         "branch": branch,
+        "base": start_of(&row.entry),
         "ahead": ahead,
         "changed": changed,
         "gone": row.gone,
     })
+}
+
+/// What a worktree started from, as its record says: `{ branch, commit }`, the branch it was made
+/// from (null for a detached HEAD or a record that predates the field) and the full commit. Null
+/// when there is no record, or it holds no valid commit.
+fn start_of(entry: &Value) -> Value {
+    match entry["base"].as_str().filter(|b| is_hash(b)) {
+        Some(commit) => json!({ "branch": entry["baseBranch"].as_str().filter(|b| !b.is_empty()), "commit": commit }),
+        None => Value::Null,
+    }
 }
 
 /// The commits of the row's branch ahead of its base (the record's, else the main checkout's

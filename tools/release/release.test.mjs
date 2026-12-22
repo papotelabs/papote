@@ -16,7 +16,7 @@ import { tauriCli } from "../release-common/tauri-build.mjs";
 import { checkUpdateKey } from "./build.mjs";
 import { askHidden, updateKeyPassword } from "./password.mjs";
 import { DEFAULT_PAGES_DIR, releaseRepositories, settings, tufKeys, updateKey, windowsPath } from "./paths.mjs";
-import { packageOf, publishState } from "./release.mjs";
+import { packageOf, pluginAction, publishState } from "./release.mjs";
 import { compareVersions, roleLines, statusLines } from "./status.mjs";
 
 /** A fresh temporary folder, removed after `use`. @param {(dir: string) => unknown} use */
@@ -257,6 +257,12 @@ test("publish skips what is already published and tells a changed package apart"
     assert.deepEqual(packageOf("typescript-0.2.0.zip", ["type", "typescript"]), { id: "typescript", version: "0.2.0" });
     assert.throws(() => packageOf("demo-1.0.0.zip", ["git"]), ReleaseError);
   }));
+
+test("a plugin published with other bytes fails the publish; a new or identical one does not", () => {
+  assert.equal(pluginAction("add", "git", "1.0.0"), "add");
+  assert.equal(pluginAction("same", "git", "1.0.0"), "skip");
+  assert.throws(() => pluginAction("differs", "git", "1.0.0"), (e) => e instanceof ReleaseError && /git 1\.0\.0 .*other bytes/.test(e.message));
+});
 
 test("the update key check signs with the password from the environment and verifies the pubkey", { skip: !fs.existsSync(tauriCli) && "needs the Tauri CLI (pnpm --dir shell install)", timeout: 60000 }, () =>
   inTemp((dir) => {

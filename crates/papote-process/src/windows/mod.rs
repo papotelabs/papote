@@ -13,6 +13,7 @@
 //! no other child of this process picks them up.
 
 mod block;
+pub(crate) use block::quoted_arg;
 pub(crate) mod launcher;
 pub(crate) mod memory;
 pub(crate) mod pty;
@@ -100,7 +101,7 @@ pub(crate) fn spawn(spec: &Spec) -> io::Result<(RawChild, Vec<(u32, File)>)> {
         entries[*fd as usize] = (block::FOPEN | block::FPIPE, raw(&given.theirs) as isize);
     }
     let mut table = block::crt_table(&entries);
-    let mut line = block::command_line(spec.program.as_os_str(), &spec.args)?;
+    let mut line = block::command_line(spec.program.as_os_str(), &spec.args, &spec.quoted_args)?;
     let env = if spec.clear_env || !spec.env.is_empty() {
         let base: Vec<_> = if spec.clear_env {
             crate::spec::cleared_base()

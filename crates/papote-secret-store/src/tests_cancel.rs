@@ -72,7 +72,7 @@ impl KeyVault for GatedVault {
 
 fn fast() -> KdfParams {
     KdfParams {
-        memory_kib: 64,
+        memory_kib: crate::envelope::MIN_MEMORY_KIB,
         iterations: 1,
         parallelism: 1,
     }

@@ -1,6 +1,6 @@
 use super::*;
 use crate::fakes::block_on;
-use crate::link::fake_sign_in::FAKE_ADDRESS;
+use crate::link::fake_sign_in::{FAKE_ADDRESS, FAKE_STATE};
 use crate::link::id::LinkSecret;
 use crate::link::record::LinkAuth;
 use crate::link::secrets::{LinkSecrets, NOT_SIGNED_IN};
@@ -61,6 +61,11 @@ fn a_sign_in_answers_at_once_and_the_browsers_return_connects_the_link() {
     let begun = w.oauth.begun();
     assert_eq!(begun.len(), 1);
     assert_eq!(begun[0].1, "http://127.0.0.1:50001/callback");
+    // The state the session sent is given to the listener, which refuses any other.
+    assert_eq!(
+        w.oauth.redirect(0).unwrap().expected_state().as_deref(),
+        Some(FAKE_STATE)
+    );
     assert_eq!(
         saved(&w).status,
         needs_sign_in(NOT_SIGNED_IN),

@@ -178,6 +178,29 @@ export function pluginAction(p) {
 }
 
 /**
+ * Whether a folder is confirmed gone: it answers ENOENT and some ancestor of it is reachable.
+ * Any other error (EACCES, EIO, an unreachable drive whose root answers ENOENT or an error)
+ * is "unknown", so false: a preview's data is never deleted on a guess.
+ * @param {string} path
+ * @param {(p: string) => unknown} stat throws like fs.statSync
+ * @returns {boolean}
+ */
+export function confirmedGone(path, stat) {
+  let current = path;
+  for (;;) {
+    try {
+      stat(current);
+      return current !== path;
+    } catch (e) {
+      if (/** @type {{ code?: unknown }} */ (e)?.code !== "ENOENT") return false;
+    }
+    const parent = dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+}
+
+/**
  * Whether a build lock left by `holder` still holds: its process lives and it is not absurdly
  * old (a reused pid).
  * @param {{ pid: number, at: number } | null} holder null when the file cannot be read.

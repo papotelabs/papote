@@ -22,6 +22,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fail, isVersion, option, VERSION_FORMS, workspaceVersion } from "../release-common/common.mjs";
+import { launch } from "../release-common/launch.mjs";
 import { tool } from "../release-common/which.mjs";
 import { METADATA_ORDER, adoptTimestamp, sha256 } from "./metadata.mjs";
 import { PAGES_URL } from "./paths.mjs";
@@ -40,7 +41,10 @@ const NOT_COPIED = "targets/papote/";
  * @returns {{ out: string | null, err: string }}
  */
 function runGit(dir, args, { show = false } = {}) {
-  const r = spawnSync(tool("git").command, ["-C", dir, "-c", "core.autocrlf=false", ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", show ? "inherit" : "pipe"] });
+  const git = tool("git");
+  // A git that is a .cmd shim (not git.exe) starts only through cmd.exe: launch builds that line.
+  const l = launch(git.command, ["-C", dir, "-c", "core.autocrlf=false", ...args], git.shell);
+  const r = spawnSync(l.file, l.args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, windowsVerbatimArguments: l.windowsVerbatimArguments, stdio: ["ignore", "pipe", show ? "inherit" : "pipe"] });
   const err = r.error?.message ?? (r.stderr ?? "").trim();
   return { out: r.error || r.status !== 0 ? null : r.stdout, err: err || `exit ${r.status}` };
 }

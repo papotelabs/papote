@@ -145,6 +145,33 @@ fn a_failed_turn_fails_after_noting_the_stream_error() {
 }
 
 #[test]
+fn a_failed_turn_records_the_usage_it_reported_in_a_step_of_its_own() {
+    let mut steps = Steps::new("default", None);
+    let usage = Usage {
+        input_tokens: 100,
+        output_tokens: 7,
+        cache_read_tokens: 20,
+        cache_write_tokens: 0,
+    };
+    let failure = ProviderError::new(ProviderErrorKind::Other, "boom");
+    let outs: Vec<String> = steps
+        .on_parsed(Parsed::Failed(failure, usage))
+        .iter()
+        .map(said)
+        .collect();
+    assert_eq!(
+        outs,
+        [
+            "step".to_owned(),
+            "usage 100 7 20".into(),
+            "end".into(),
+            format!("fail {:?}", ProviderErrorKind::Other),
+        ]
+    );
+    assert!(steps.over);
+}
+
+#[test]
 fn the_clis_own_tools_are_notices_outside_any_step() {
     let outs = replay("own_tools", Steps::new("default", None), &[]);
     assert_eq!(

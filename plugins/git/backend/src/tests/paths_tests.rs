@@ -1,29 +1,36 @@
-//! Host paths, the agent's paths and revisions, and the redaction of credentials.
+//! The working folder, the agent's paths and revisions, and the redaction of credentials.
 
-use crate::git::working_folder;
-use crate::paths::{normalize, parse_sq_quote, redact, relative_to, repo_path, revision};
-
-#[test]
-fn host_paths_compare_across_slashes_and_drive_case() {
-    assert_eq!(normalize("c:\\work\\dev\\"), "C:/work/dev");
-    assert_eq!(normalize("/home/ada/dev/"), "/home/ada/dev");
-    assert_eq!(relative_to("C:\\Work\\Dev\\.git", "c:/work/dev"), Some(".git".to_owned()));
-    assert_eq!(relative_to("C:/work/dev", "C:\\work\\dev\\"), Some(String::new()));
-    assert_eq!(relative_to("C:/work/devx", "C:/work/dev"), None);
-    assert_eq!(relative_to("C:/work/dev/../x", "C:/work/dev"), None);
-    assert_eq!(relative_to("/home/Ada/dev", "/home/ada/dev"), None, "case counts off Windows");
-}
+use crate::git::{Kind, working_folder};
+use crate::paths::{parse_sq_quote, redact, repo_path, revision};
 
 #[test]
 fn the_working_folder_is_the_conversations_when_inside_the_workspace() {
     let ws = "C:/work/dev";
-    assert_eq!(working_folder(ws, None), ("/workspace".to_owned(), ws.to_owned()));
+    assert_eq!(working_folder(ws, None).unwrap(), ("/workspace".to_owned(), ws.to_owned()));
     assert_eq!(
-        working_folder(ws, Some("C:\\work\\dev\\.papote\\work\\fix")),
+        working_folder(ws, Some("C:\\work\\dev\\.papote\\work\\fix")).unwrap(),
         ("/workspace/.papote/work/fix".to_owned(), "C:/work/dev/.papote/work/fix".to_owned())
     );
-    assert_eq!(working_folder(ws, Some("D:\\elsewhere")), ("/workspace".to_owned(), ws.to_owned()));
-    assert_eq!(working_folder(ws, Some("C:\\work\\dev")), ("/workspace".to_owned(), ws.to_owned()));
+    assert_eq!(working_folder(ws, Some("C:\\work\\dev")).unwrap(), ("/workspace".to_owned(), ws.to_owned()));
+}
+
+#[test]
+fn an_extended_length_working_folder_inside_the_workspace_is_accepted() {
+    let ws = "C:/work/dev";
+    assert_eq!(
+        working_folder(ws, Some("\\\\?\\C:\\work\\dev\\.papote\\work\\fix")).unwrap(),
+        ("/workspace/.papote/work/fix".to_owned(), "C:/work/dev/.papote/work/fix".to_owned())
+    );
+    assert_eq!(working_folder(ws, Some("\\\\?\\c:\\WORK\\dev")).unwrap().0, "/workspace");
+}
+
+#[test]
+fn a_working_folder_outside_the_workspace_is_refused_not_mapped_to_it() {
+    let ws = "C:/work/dev";
+    for given in ["D:\\elsewhere", "\\\\?\\D:\\elsewhere", "C:\\work\\devx", "C:\\work\\dev\\..\\other", "C:\\PROGRA~1\\x"] {
+        let refusal = working_folder(ws, Some(given)).unwrap_err();
+        assert_eq!(refusal.kind, Kind::Outside, "{given}");
+    }
 }
 
 #[test]

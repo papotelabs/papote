@@ -44,6 +44,13 @@ pub fn end(p: &mut Rig, action: &str, options: Value) -> Value {
             options["target"] = target["value"].clone();
         }
     }
+    // A discard sends back the state its plan named, as the dialog does.
+    if action == "discard" && options.get("state").is_none() {
+        let named = plan(p, "discard", options.clone());
+        if let Some(state) = option(&named, "state") {
+            options["state"] = state["value"].clone();
+        }
+    }
     end_raw(p, action, options)
 }
 
@@ -142,7 +149,8 @@ fn discard_of_a_fresh_worktree_loses_nothing_and_needs_no_tick() {
     let folder = worktree(&mut p, &lab);
     let plan = plan(&mut p, "discard", json!({}));
     assert!(plan["summary"].as_str().unwrap().contains("Nothing is lost"), "{plan}");
-    assert_eq!(plan["options"], json!([]));
+    // Nothing to tick: only the state the end is bound to.
+    assert!(option(&plan, "understand").is_none() && option(&plan, "state").is_some(), "{plan}");
     assert_eq!(plan["loses"], false, "{plan}");
     // Only a discard says whether it loses work.
     assert!(self::plan(&mut p, "push", json!({})).get("loses").is_none());
@@ -163,7 +171,7 @@ fn discard_of_a_pushed_branch_loses_nothing_until_a_commit_or_a_file_is_added() 
     sh(&lab.ws(), &["update-ref", "refs/remotes/origin/papote/fix", tip.trim()]);
     let pushed = plan(&mut p, "discard", json!({}));
     assert_eq!(pushed["loses"], false, "{pushed}");
-    assert_eq!(pushed["options"], json!([]));
+    assert!(option(&pushed, "understand").is_none(), "{pushed}");
     // A commit not pushed yet, or an uncommitted file, is lost again.
     commit(&folder, "c.txt", "c\n", "Add c");
     assert_eq!(plan(&mut p, "discard", json!({}))["loses"], true);
@@ -315,7 +323,6 @@ fn the_manifest_declares_the_four_actions_and_the_settings() {
     assert_eq!(ids, ["merge", "push", "pull-request", "discard"], "the red discard last");
     assert_eq!(end[2], json!({ "id": "pull-request", "title": "End, push and open a pull request", "icon": "git-pull-request" }));
     assert_eq!(end[3]["danger"], true);
-    assert_eq!(manifest["contribute"]["conversation.card"], json!([{ "kind": "finish", "view": "dist/views/finishCard.js" }]));
     assert!(end.as_array().unwrap().iter().all(|a| a["title"].as_str().unwrap().len() <= 40));
     assert_eq!(manifest["settings"]["worktreeMerge"]["default"], "squash");
     assert_eq!(manifest["settings"]["worktreesListed"]["maximum"], 500);

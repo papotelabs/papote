@@ -127,3 +127,33 @@ async fn a_failed_clone_leaves_nothing_behind() {
     assert!(matches!(err, FolderError::Failed(_)), "{err:?}");
     assert!(!target.exists());
 }
+
+/// A junction in the folder being cleared leads out of it: what is behind it stays as it is.
+#[cfg(windows)]
+#[tokio::test]
+async fn clearing_read_only_marks_does_not_follow_a_junction() {
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tmp.path().join("outside");
+    let inside = tmp.path().join("inside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::create_dir_all(&inside).unwrap();
+    let kept = outside.join("kept.txt");
+    let own = inside.join("own.txt");
+    for file in [&kept, &own] {
+        std::fs::write(file, "x").unwrap();
+        let mut perms = std::fs::metadata(file).unwrap().permissions();
+        perms.set_readonly(true);
+        std::fs::set_permissions(file, perms).unwrap();
+    }
+    crate::fs_read::tests::link_to(&inside.join("link"), &outside).await;
+
+    clear_read_only(&inside);
+
+    assert!(!std::fs::metadata(&own).unwrap().permissions().readonly());
+    assert!(std::fs::metadata(&kept).unwrap().permissions().readonly());
+    // Leave nothing read-only for the temporary folder's cleanup.
+    let mut perms = std::fs::metadata(&kept).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false, reason = "Windows attribute")]
+    perms.set_readonly(false);
+    std::fs::set_permissions(&kept, perms).unwrap();
+}

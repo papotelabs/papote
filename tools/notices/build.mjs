@@ -32,9 +32,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { cargoTargetDir } from "../cargo-target-dir.mjs";
 import { checkout, fail, option, refuseUnknown, runMain, workspaceVersion } from "../release-common/common.mjs";
-import { tool } from "../release-common/which.mjs";
 import { loadList, noticesFile } from "../release-plugins/list.mjs";
-import { NOTICES_FILE, cargoNotices, fileNotices, mergeNotices, pnpmNotices, renderNotices, summaryLines } from "./notices.mjs";
+import { NOTICES_FILE, cargoNotices, fileNotices, mergeNotices, pnpmNotices, renderNotices, runProgram, summaryLines } from "./notices.mjs";
 import { readPlugin, writePluginNotices } from "./plugin.mjs";
 
 /** The axe-core version, from its banner (`/*! axe v4.14.1`). @param {string} file */
@@ -46,18 +45,21 @@ export function axeVersion(file) {
 
 /** The Notices of the desktop app (the file's header). @param {NodeJS.ProcessEnv} env */
 export function appNotices(env = process.env) {
-  const cargo = tool("cargo", env).command;
-  const pnpm = tool("pnpm", env).command;
+  // Bare names: runProgram finds them on PATH when it starts them.
+  /** @type {import("./notices.mjs").Run} */
+  const run = (c, a, cwd) => runProgram(c, a, cwd, env);
+  const cargo = "cargo";
+  const pnpm = "pnpm";
   const rust = cargoNotices({
-    cargo, cwd: checkout,
+    cargo, cwd: checkout, run,
     config: path.join(checkout, "about.toml"),
     manifests: ["papote-app", "papote-server", "papote-plugin-runner"].map((c) => path.join(checkout, "crates", c, "Cargo.toml")),
   });
   // @napi-rs/canvas: pdf.js's optional dependency, loaded with a runtime require under Node only
   // (pdfjs-dist's node_utils.js): the shell's bundle never holds it, and its platform packages ship
   // no licence file.
-  const shell = pnpmNotices({ pnpm, cwd: checkout, filter: "papote-shell", exclude: [/^@types\//, /^@napi-rs\/canvas(-|$)/] });
-  const bundledTools = pnpmNotices({ pnpm, cwd: checkout, filter: "papote-shell", dev: true, only: ["tailwindcss", "vite"] });
+  const shell = pnpmNotices({ pnpm, cwd: checkout, run, filter: "papote-shell", exclude: [/^@types\//, /^@napi-rs\/canvas(-|$)/] });
+  const bundledTools = pnpmNotices({ pnpm, cwd: checkout, run, filter: "papote-shell", dev: true, only: ["tailwindcss", "vite"] });
 
   const axe = path.join(checkout, "crates", "papote-browser", "vendor", "axe-core");
   const release = path.join(cargoTargetDir(checkout, env), "release");

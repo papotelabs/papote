@@ -353,12 +353,17 @@ impl<K: Eq + Hash + Clone> RateBook<K> {
 
     /// Whether one more use by `key` fits at `now`; when it does, it is counted.
     pub fn take(&self, key: &K, now: Timestamp) -> bool {
+        self.take_many(key, now, 1)
+    }
+
+    /// Whether `n` more uses by `key` fit at `now`, all or none: when they do, all are counted.
+    pub fn take_many(&self, key: &K, now: Timestamp, n: usize) -> bool {
         let mut sent = self.sent.lock().unwrap_or_else(|p| p.into_inner());
         let times = sent.entry(key.clone()).or_default();
         times.retain(|t| now.0 - t.0 < RATE_WINDOW_MS);
-        let fits = times.len() < self.limit;
+        let fits = times.len().saturating_add(n) <= self.limit;
         if fits {
-            times.push(now);
+            times.extend(std::iter::repeat_n(now, n));
         }
         sent.retain(|_, times| times.last().is_some_and(|t| now.0 - t.0 < RATE_WINDOW_MS));
         fits

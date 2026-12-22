@@ -139,7 +139,7 @@ pub async fn clone(
 
 /// git's error output, trimmed and cut, or its exit status when it said nothing.
 fn words(stderr: &[u8], status: std::process::ExitStatus) -> String {
-    let text = String::from_utf8_lossy(stderr);
+    let text = redact_credentials(&String::from_utf8_lossy(stderr));
     let text = text.trim();
     if text.is_empty() {
         return format!("git ended with {status}");
@@ -151,6 +151,32 @@ fn words(stderr: &[u8], status: std::process::ExitStatus) -> String {
     // The end says why; the start is usually "Cloning into …".
     let tail: String = text.chars().skip(count - MAX_ERROR_CHARS).collect();
     format!("…{tail}")
+}
+
+/// `text` with the user information of every URL in it (`user:pass@` of
+/// `https://user:pass@host/…`) replaced by `***@`: git echoes the URL it was given in its errors.
+fn redact_credentials(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("://") {
+        let (head, tail) = rest.split_at(at + 3);
+        out.push_str(head);
+        // The authority ends at the first `/`, `?`, `#`, quote or white space.
+        let end = tail
+            .find(|c: char| c.is_whitespace() || matches!(c, '/' | '?' | '#' | '\'' | '"'))
+            .unwrap_or(tail.len());
+        let (authority, after) = tail.split_at(end);
+        match authority.rfind('@') {
+            Some(i) => {
+                out.push_str("***");
+                out.push_str(&authority[i..]);
+            }
+            None => out.push_str(authority),
+        }
+        rest = after;
+    }
+    out.push_str(rest);
+    out
 }
 
 #[cfg(test)]
@@ -172,6 +198,22 @@ mod tests {
         assert_eq!(locate_git(Some(&path)), Some(tmp.path().join(exe)));
         let relative = std::env::join_paths(["bin"]).unwrap();
         assert_eq!(locate_git(Some(&relative)), None);
+    }
+
+    #[test]
+    fn credentials_in_urls_are_redacted_from_git_errors() {
+        let secret = ["pa", "ss"].concat();
+        let err = format!(
+            "fatal: unable to access 'https://bob:{secret}@example.com/r.git/': timed out\n\
+             remote: see https://tok@host and http://plain.example/x, ssh://git@h:22/r"
+        );
+        let clean = redact_credentials(&err);
+        assert!(!clean.contains(&secret) && !clean.contains("bob") && !clean.contains("tok"));
+        assert!(clean.contains("'https://***@example.com/r.git/'"));
+        assert!(clean.contains("https://***@host and http://plain.example/x"));
+        assert!(clean.contains("ssh://***@h:22/r"));
+        assert_eq!(redact_credentials("no url here"), "no url here");
+        assert_eq!(redact_credentials("a://"), "a://");
     }
 
     #[test]

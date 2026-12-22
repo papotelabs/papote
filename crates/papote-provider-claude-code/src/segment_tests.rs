@@ -1,17 +1,18 @@
 use super::*;
 use crate::mcp::Start;
 use crate::memory::Readings;
-use crate::output::{STDERR_TAIL, keep_lines, read_stdout};
+use crate::output::read_stdout;
 use crate::running::Running;
 use papote_core::ids::ConversationId;
 use papote_core::process_owners::{ProcessOwner, ProcessOwners};
 use papote_process::{ChildStdout, Io, Supervised};
+use papote_provider_cli_common::output::{STDERR_TAIL, keep_lines};
 use std::sync::atomic::Ordering;
 use tokio::io::AsyncReadExt;
 
 async fn kept(input: Vec<u8>, credential: &str) -> Vec<u8> {
     let tail = Mutex::new(Vec::new());
-    keep_lines(std::io::Cursor::new(input), &tail, credential).await;
+    keep_lines("claude", std::io::Cursor::new(input), &tail, credential).await;
     tail.into_inner().unwrap_or_else(|p| p.into_inner())
 }
 
@@ -97,7 +98,7 @@ async fn bare(cap: u64, child: Option<Supervised>) -> Bare {
         echoed: 0,
         start_timeout: Duration::from_secs(60),
         idle_timeout: Duration::from_secs(600),
-        memory: Watch::new(cap),
+        memory: crate::memory::new_watch(cap),
         _slot: slot,
     };
     Bare {

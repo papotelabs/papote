@@ -194,10 +194,37 @@ fn place(staged: &Path, folder: &Path, relative: &str) -> Result<bool, StagingEr
     }
     // Another volume cannot take a rename: copied, then the staged copy deleted.
     if fs::rename(staged, &dest).is_err() {
-        fs::copy(staged, &dest).map_err(io)?;
+        copy_new(staged, &dest)?;
         fs::remove_file(staged).map_err(io)?;
     }
     Ok(true)
+}
+
+/// Copies `from` to `to`, which is created with `create_new`: a link or a file put there after
+/// the check above makes the copy fail rather than be written through. A plain file already
+/// there (the rename would have replaced it) is removed first.
+fn copy_new(from: &Path, to: &Path) -> Result<(), StagingError> {
+    match fs::symlink_metadata(to) {
+        Ok(meta) if meta.is_file() => fs::remove_file(to).map_err(io)?,
+        Ok(_) => {
+            return Err(StagingError::Outside(
+                "the destination is a link".to_owned(),
+            ));
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(io(e)),
+    }
+    let mut source = fs::File::open(from).map_err(io)?;
+    let mut dest = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(to)
+        .map_err(io)?;
+    let copied = std::io::copy(&mut source, &mut dest).map_err(io);
+    if copied.is_err() {
+        let _ = fs::remove_file(to);
+    }
+    copied.map(|_| ())
 }
 
 #[cfg(test)]

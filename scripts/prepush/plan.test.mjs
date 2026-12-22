@@ -67,6 +67,20 @@ test("release tools and the scripts themselves", () => {
   assert.ok(plan.includes("prepush-tests") && plan.includes("scripts-lint"));
 });
 
+test("each tested tools folder runs its tests when it changes, and tools and plugin views are linted", () => {
+  for (const [path, id] of [
+    ["tools/notices/a.mjs", "notices-tests"], ["tools/release-common/a.mjs", "release-common-tests"],
+    ["tools/release-plugins/a.mjs", "release-plugins-tests"], ["tools/dev/a.mjs", "dev-tests"], ["tools/ci/a.mjs", "ci-tests"],
+  ]) {
+    const plan = ids(buildPlan(mod(path), opts, env, "x"));
+    assert.ok(plan.includes(id) && plan.includes("scripts-lint"), path);
+    assert.ok(!plan.includes("release-tests") || id === "release-tests", path);
+  }
+  const views = ids(buildPlan(mod("plugins/files/views/a.ts"), opts, env, "x"));
+  assert.ok(views.includes("scripts-lint"));
+  assert.ok(!ids(buildPlan(mod("plugins/files/src/a.ts"), opts, env, "x")).includes("scripts-lint"));
+});
+
 test("sources: coverage and duplication by default, a warning with --no-coverage", () => {
   const ts = ids(buildPlan(mod("plugins/files/src/a.ts"), opts, env, "x"));
   assert.ok(ts.includes("coverage") && ts.includes("duplication") && !ts.includes("tests-nearby"));
