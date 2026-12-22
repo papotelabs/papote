@@ -97,6 +97,10 @@ fn a_plugin_sets_any_variable_off_the_denylist() {
         "LDFLAGS",
         "TOOL_CACHE",
         "LANG",
+        // In the Git family, but they only make git do less: the Git plugin sets both.
+        "GIT_TERMINAL_PROMPT",
+        "git_optional_locks",
+        "GIT_OPTIONAL_LOCKS",
     ] {
         assert!(check_name(good).is_ok(), "{good}");
     }
@@ -106,7 +110,8 @@ fn a_plugin_sets_any_variable_off_the_denylist() {
         "git_config_count",
         "GIT_CONFIG_GLOBAL",
         "GIT_EXEC_PATH",
-        "GIT_TERMINAL_PROMPT",
+        "GIT_TERMINAL_PROMPT_X",
+        "GIT_ASKPASS",
         "PYTHONPATH",
         "PYTHONHOME",
         "JAVA_TOOL_OPTIONS",

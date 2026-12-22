@@ -143,6 +143,11 @@ pub const DENIED_PREFIXES: [&str; 22] = [
     "PIP_",
 ];
 
+/// Variables of a denied family that a plugin may still set, without letter case: each only
+/// makes its program do less (never prompt, never take an optional lock) and names no code,
+/// path or configuration. The Git plugin sets both on every run of git.
+pub const ALLOWED_IN_DENIED_FAMILIES: [&str; 2] = ["GIT_TERMINAL_PROMPT", "GIT_OPTIONAL_LOCKS"];
+
 /// The user name in the proxy URLs; the proxy reads only the password, the credential.
 pub const PROXY_USER: &str = "papote";
 
@@ -237,7 +242,8 @@ pub fn proxy_urls(proxy: &ProxyAccess) -> (String, String) {
 }
 
 /// Refuses a variable name a plugin may not set: not `[A-Za-z_][A-Za-z0-9_]*`, or one of
-/// [`DENIED`] or starting with one of [`DENIED_PREFIXES`], without letter case.
+/// [`DENIED`] or [`DENIED_INJECTION`], or starting with one of [`DENIED_PREFIXES`] and not one of
+/// [`ALLOWED_IN_DENIED_FAMILIES`], without letter case.
 pub fn check_name(name: &str) -> Result<(), String> {
     let mut chars = name.chars();
     let shape = chars
@@ -252,7 +258,10 @@ pub fn check_name(name: &str) -> Result<(), String> {
         || DENIED_INJECTION
             .iter()
             .any(|d| d.eq_ignore_ascii_case(name))
-        || DENIED_PREFIXES.iter().any(|p| upper.starts_with(p))
+        || (DENIED_PREFIXES.iter().any(|p| upper.starts_with(p))
+            && !ALLOWED_IN_DENIED_FAMILIES
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case(name)))
     {
         return Err(format!(
             "{name} is set by Papote or denied, and cannot be set"
