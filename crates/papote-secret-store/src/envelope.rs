@@ -47,6 +47,12 @@ const MAX_MEMORY_KIB: u32 = 1024 * 1024;
 const MAX_ITERATIONS: u32 = 10;
 const MAX_PARALLELISM: u32 = 16;
 
+/// The least a file may ask of Argon2id: 8 MiB, 1 pass, 1 lane. A file written (or edited) with
+/// less would let a copy of it be guessed at far above Argon2id's pace, so it is refused.
+pub const MIN_MEMORY_KIB: u32 = 8 * 1024;
+const MIN_ITERATIONS: u32 = 1;
+const MIN_PARALLELISM: u32 = 1;
+
 const DATA_AAD: &[u8] = b"papote-secrets/1/data";
 const KEY_AAD: &[u8] = b"papote-secrets/1/key";
 
@@ -254,6 +260,15 @@ impl Kdf {
         {
             return Err(CryptoError::Malformed(format!(
                 "the key derivation asks too much: {} KiB, {} passes, {} lanes",
+                self.memory_kib, self.iterations, self.parallelism
+            )));
+        }
+        if self.memory_kib < MIN_MEMORY_KIB
+            || self.iterations < MIN_ITERATIONS
+            || self.parallelism < MIN_PARALLELISM
+        {
+            return Err(CryptoError::Malformed(format!(
+                "the key derivation asks too little: {} KiB, {} passes, {} lanes",
                 self.memory_kib, self.iterations, self.parallelism
             )));
         }

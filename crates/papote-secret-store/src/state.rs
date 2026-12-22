@@ -6,6 +6,7 @@ use crate::envelope::{
     open_values, seal_values, unwrap_key, wrap_key,
 };
 use crate::file;
+use crate::throttle::Throttle;
 use crate::vault::KeyVault;
 use papote_core::secret_store::{KeyMode, SecretStoreError, StoreProblem};
 use std::path::Path;
@@ -28,6 +29,8 @@ pub(crate) struct State {
     pub(crate) problem: Option<(StoreProblem, String)>,
     /// Whether the OS vault answered when last asked.
     pub(crate) vault_available: bool,
+    /// The delay after wrong master passwords.
+    pub(crate) throttle: Throttle,
 }
 
 impl State {
@@ -114,6 +117,7 @@ pub(crate) fn load(path: &Path, vault: &dyn KeyVault) -> State {
         open: None,
         problem: None,
         vault_available,
+        throttle: Throttle::default(),
     };
     match file::read(path) {
         file::OnDisk::Missing => {}

@@ -77,6 +77,8 @@ pub struct Broker {
     pins: OnceLock<Vec<(PathBuf, Pin)>>,
     /// The `401`s of accounts reported to the core ([`Broker::account_rejected`]).
     rejections: accounts::RejectionGate,
+    /// The names resolved by an allowed lookup, which a `tcp://` connection needs.
+    pub looked_up: crate::sockets::LookedUp,
 }
 
 impl Broker {
@@ -113,6 +115,7 @@ impl Broker {
             progress: ProgressWindow::default(),
             pins: OnceLock::new(),
             rejections: accounts::RejectionGate::default(),
+            looked_up: crate::sockets::LookedUp::default(),
         })
     }
 

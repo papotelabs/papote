@@ -37,6 +37,23 @@ fn the_file_manager_selects_or_reveals_the_folder_and_never_opens_it() {
 }
 
 #[test]
+fn explorers_path_is_always_quoted_and_no_other_manager_argument_is() {
+    let windows = manager_spec(Os::Windows, Path::new(r"C:\a,b\data"));
+    assert_eq!(windows.always_quoted_args(), [1]);
+    assert_eq!(windows.arg_list()[1], OsString::from(r"C:\a,b\data"));
+    assert!(
+        manager_spec(Os::Mac, Path::new("/Users/me/a,b"))
+            .always_quoted_args()
+            .is_empty()
+    );
+    assert!(
+        manager_spec(Os::Other, Path::new("/home/me/a,b"))
+            .always_quoted_args()
+            .is_empty()
+    );
+}
+
+#[test]
 fn an_app_bundle_is_refused_on_macos_only() {
     for name in ["/Applications/Calculator.app", "/Users/me/Downloads/x.APP"] {
         let err = refuse_bundle(Os::Mac, Path::new(name)).unwrap_err();
