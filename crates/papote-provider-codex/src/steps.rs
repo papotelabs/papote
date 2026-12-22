@@ -17,7 +17,7 @@
 use crate::parse::Parsed;
 use papote_core::ids::ToolCallId;
 use papote_core::outside::SegmentEvent;
-use papote_core::provider::{ProviderError, ProviderEvent};
+use papote_core::provider::{ProviderError, ProviderEvent, Usage};
 use std::collections::HashSet;
 
 /// What the segment answers next.
@@ -112,8 +112,13 @@ impl Steps {
                 out.push(model(ProviderEvent::Usage(usage)));
                 out.push(Out::Event(SegmentEvent::Finished));
             }
-            Parsed::Failed(error) => {
+            Parsed::Failed(error, usage) => {
                 self.over = true;
+                // The engine counts a step's usage when the step ends: a step carries it.
+                if usage != Usage::default() {
+                    self.open_step(&mut out);
+                    out.push(model(ProviderEvent::Usage(usage)));
+                }
                 self.close_step(&mut out);
                 out.push(Out::Fail(error));
             }

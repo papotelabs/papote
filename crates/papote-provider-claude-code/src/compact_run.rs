@@ -1,15 +1,17 @@
 //! The process of Claude Code's own compaction ([`crate::compact`]), run to its end under the
 //! segments' memory cap (`claudeMaxMemoryMb`, wiki: Claude Code provider › Limits): the same
-//! [`Watch`] reads its tree every [`crate::memory::POLL`] and a reading past the cap kills it,
+//! [`crate::memory::Watch`] reads its tree every `POLL` (two seconds) and a reading past the cap
+//! kills it,
 //! and on Windows its Job object refuses an allocation past the cap ([`Spec::memory_limit`]).
 //!
 //! It starts no tool and no MCP server, so nothing outside `claude` holds its stdout: the
 //! reading ends with `claude`, and the timeout bounds one that never does.
 
-use crate::memory::Watch;
+use crate::memory::new_watch;
 use crate::segment::Item;
 use papote_core::process_owners::Registration;
 use papote_process::{Io, ProcessError, Spec, spawn};
+use papote_provider_cli_common::guard::AbortOnDrop;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
@@ -21,7 +23,7 @@ pub(crate) enum Ran {
     Printed {
         /// What it printed, up to the bytes kept.
         stdout: Vec<u8>,
-        /// Its tree came within a tenth of the cap ([`Watch::reached`]): on Windows `claude`
+        /// Its tree came within a tenth of the cap (`Watch::reached`): on Windows `claude`
         /// then ends early when the Job object refused an allocation.
         near_cap: bool,
     },
@@ -60,14 +62,15 @@ pub(crate) async fn run(
         let _ = stdin.write_all(input).await;
         let _ = stdin.shutdown().await;
     }
-    let mut watch = Watch::new(cap);
+    let mut watch = new_watch(cap);
     // One report at most: the watch ends with it.
     let (tx, mut over) = mpsc::channel(1);
-    let watching = watch.start(child.memory_meter(), tx);
+    // Tied to this run: a run cancelled mid-way (its caller dropped) ends the watch too.
+    let watching = AbortOnDrop(watch.start(child.memory_meter(), tx));
     let ended = settle(stdout, &mut over, limit, keep).await;
     // While the tree lives: on Windows the Job object's peak goes with it.
     let near_cap = watch.reached();
-    watching.abort();
+    drop(watching);
     // Exited, over the cap or too long: the rest of the tree goes either way.
     let _ = child.kill().await;
     drop(registration);
@@ -216,6 +219,45 @@ mod tests {
         let owned = |pid| owners.register(pid, ProcessOwner::ServerChild);
         let size = std::mem::size_of_val(&run(&spec, b"", MIB, LONG, 1, owned));
         assert!(size < READ_CHUNK, "a compaction's future is {size} bytes");
+    }
+
+    /// A process that outlives the test unless its tree is killed.
+    fn sleeper() -> Spec {
+        if cfg!(windows) {
+            Spec::new("ping.exe").args(["-n", "60", "127.0.0.1"])
+        } else {
+            Spec::new("sleep").args(["60"])
+        }
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_compaction_leaves_no_memory_watch_polling() {
+        let metrics = tokio::runtime::Handle::current().metrics();
+        let owners = ProcessOwners::detached();
+        let spec = sleeper();
+        let running = tokio::spawn(async move {
+            let owned = |pid| owners.register(pid, ProcessOwner::ServerChild);
+            let _ = run(&spec, b"", 4096 * MIB, LONG, 64, owned).await;
+        });
+        // The run's task, and the watch it started.
+        let started = async {
+            while metrics.num_alive_tasks() < 2 {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(LONG, started)
+            .await
+            .expect("the watch started");
+        running.abort();
+        let _ = running.await;
+        let gone = async {
+            while metrics.num_alive_tasks() > 0 {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(LONG, gone)
+            .await
+            .expect("the watch ended with the cancelled run");
     }
 
     #[tokio::test]
