@@ -55,6 +55,11 @@ pub(super) fn papotes_source() -> (World, Arc<Disk>) {
         crate::agents::SETTINGS_SOURCE,
         crate::agents::SETTINGS_FILE,
     );
+    put(
+        &disk,
+        crate::agents::WORKSPACE_CONFIGURATOR_SOURCE,
+        crate::agents::WORKSPACE_CONFIGURATOR_FILE,
+    );
     put(&disk, TEACHER_SOURCE, TEACHER_FILE);
     (w, disk)
 }
@@ -363,8 +368,8 @@ fn in_papotes_source_a_lesson_edits_the_shipped_files() {
                 s,
                 m,
                 HOME_SOURCE,
-                "- Ask the person only what you cannot infer.",
-                "- Ask the person only what you cannot infer, in one question.",
+                "Answer what they asked, then stop.",
+                "Answer what they asked, then stop. Say what you checked.",
             ),
         ]
     });
@@ -376,8 +381,8 @@ fn in_papotes_source_a_lesson_edits_the_shipped_files() {
     assert_eq!(
         file(&disk, HOME_SOURCE).unwrap(),
         HOME_FILE.replace(
-            "- Ask the person only what you cannot infer.",
-            "- Ask the person only what you cannot infer, in one question."
+            "Answer what they asked, then stop.",
+            "Answer what they asked, then stop. Say what you checked."
         )
     );
 

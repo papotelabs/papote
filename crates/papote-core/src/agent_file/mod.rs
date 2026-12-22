@@ -24,7 +24,7 @@ pub use edit::{FileEdit, edit_tools};
 pub use filter::{ALWAYS_PRESENT, ToolFilter};
 pub use list::{
     agent_writer_agent, assemble, assemble_with, assistant_agent, assistant_entry, settings_agent,
-    teacher_agent,
+    teacher_agent, workspace_configurator_agent,
 };
 pub use parse::{ParsedAgent, parse, parse_override};
 

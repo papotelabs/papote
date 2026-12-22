@@ -43,7 +43,9 @@ so your last message still arrives.";
 pub const GUIDE_DESCRIPTION: &str = "Read the full guide of a plugin added to this workspace: \
 how its files and tools are used and what it must not do. Read it before using a plugin whose \
 guide you do not have. With plugin `papote`: Papote's guide to writing plugins (the manifest, \
-slots, views, the workspace's power plugin); read it before writing or changing a plugin.";
+slots, views, the workspace's power plugin); read it before writing or changing a plugin. With plugin `workspaces`: the use cases that pair what \
+people asked for with the workspace that served them; read it before setting up or reworking a \
+workspace.";
 
 /// The id `papote.guide` answers with [`PLUGIN_AUTHORING`] rather than a plugin's guide. It is
 /// reserved ([`crate::plugin::names::RESERVED_IDS`]), so no plugin can take it.
@@ -52,6 +54,14 @@ pub const PAPOTE_GUIDE_ID: &str = "papote";
 /// Papote's own guide to writing a plugin (the workspace's power plugin first), shipped with
 /// the core: `papote.guide { plugin: "papote" }` answers it without asking the plugin host.
 pub const PLUGIN_AUTHORING: &str = include_str!("plugin_authoring.md");
+
+/// The id `papote.guide` answers with [`WORKSPACE_RECIPES`]. Reserved like [`PAPOTE_GUIDE_ID`]
+/// ([`crate::plugin::names::RESERVED_IDS`]), so no plugin can take it.
+pub const WORKSPACES_GUIDE_ID: &str = "workspaces";
+
+/// A catalogue of use cases, each pairing what people asked for with the workspace that served
+/// it: `papote.guide { plugin: "workspaces" }` answers it without asking the plugin host.
+pub const WORKSPACE_RECIPES: &str = include_str!("workspace_recipes.md");
 
 /// Most characters of a tag.
 pub const TAG_MAX: usize = 32;
@@ -109,7 +119,8 @@ pub fn guide_schema() -> Value {
         "properties": {
             "plugin": { "type": "string", "minLength": 1,
                 "description": "The id of a plugin added to this workspace, or `papote` for \
-    the guide to writing plugins (manifest, slots, views, the workspace's power plugin)." }
+    the guide to writing plugins (manifest, slots, views, the workspace's power plugin), or `workspaces` for the use cases of \
+    workspaces." }
         }
     })
 }
@@ -314,9 +325,13 @@ pub fn parse_guide(input: &Value) -> Result<String, String> {
 }
 
 /// The guide Papote itself answers for `plugin`, with no plugin behind it: [`PLUGIN_AUTHORING`]
-/// for [`PAPOTE_GUIDE_ID`]; `None` for any other id, whose guide is its manifest's.
+/// for [`PAPOTE_GUIDE_ID`], [`WORKSPACE_RECIPES`] for [`WORKSPACES_GUIDE_ID`]; `None` for any other id, whose guide is its manifest's.
 pub fn builtin_guide(plugin: &str) -> Option<&'static str> {
-    (plugin == PAPOTE_GUIDE_ID).then_some(PLUGIN_AUTHORING)
+    match plugin {
+        PAPOTE_GUIDE_ID => Some(PLUGIN_AUTHORING),
+        WORKSPACES_GUIDE_ID => Some(WORKSPACE_RECIPES),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -424,6 +439,15 @@ mod tests {
         assert!(parse_guide(&json!({})).is_err());
     }
 
+    /// `workspaces` is Papote's catalogue of use cases, and no plugin can take that id.
+    #[test]
+    fn workspaces_names_the_use_case_catalogue() {
+        assert!(crate::plugin::names::RESERVED_IDS.contains(&WORKSPACES_GUIDE_ID));
+        assert!(crate::plugin::names::PluginId::parse("workspaces").is_err());
+        assert_eq!(builtin_guide("workspaces"), Some(WORKSPACE_RECIPES));
+        assert!(!WORKSPACE_RECIPES.trim().is_empty());
+    }
+
     /// `papote` is Papote's own guide to writing plugins, and no plugin can take that id.
     #[test]
     fn papote_names_the_plugin_authoring_guide() {
@@ -432,6 +456,9 @@ mod tests {
         assert_eq!(builtin_guide("papote"), Some(PLUGIN_AUTHORING));
         assert!(PLUGIN_AUTHORING.contains("plugin.json"));
         assert_eq!(builtin_guide("git"), None);
+        assert!(GUIDE_DESCRIPTION.contains("`workspaces`"));
+        let said = guide_schema()["properties"]["plugin"]["description"].to_string();
+        assert!(said.contains("`workspaces`"), "{said}");
         assert!(GUIDE_DESCRIPTION.contains("`papote`"));
         let said = guide_schema()["properties"]["plugin"]["description"].to_string();
         assert!(said.contains("`papote`"), "{said}");
