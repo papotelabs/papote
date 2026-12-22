@@ -9,7 +9,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { ReleaseError } from "../release-common/common.mjs";
 import { CARGO_ABOUT_VERSION } from "./notices.mjs";
-import { NPM_LICENCES, SOURCES, backendTarget, pluginProduct, writePluginNotices } from "./plugin.mjs";
+import { NPM_LICENCES, SOURCES, backendTarget, pluginNotices, pluginProduct, writePluginNotices } from "./plugin.mjs";
 
 const MIT = "MIT License\n\nPermission is hereby granted...\n";
 
@@ -72,6 +72,19 @@ test("a plugin's notices hold its backend's crates and its bundled npm packages,
     const text = fs.readFileSync(out, "utf8");
     assert.match(text, /^THIRD-PARTY NOTICES: Papote's P plugin 1\.2\.3\n/);
     assert.match(text, /mermaid 1\.0\.0 {2}\[MIT\]/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("with a fake run, neither pnpm nor cargo is looked up on PATH", () => {
+  const { root, dir, run } = fixture({ backend: true, npm: true });
+  try {
+    const seen = [];
+    const spy = (/** @type {string} */ c, /** @type {string[]} */ a, /** @type {string} */ _cwd) => (seen.push(c), run(c, a));
+    const { notices } = pluginNotices(dir, { env: { PATH: "" }, run: spy });
+    assert.ok(notices.components.length > 0);
+    assert.deepEqual([...new Set(seen)].sort(), ["cargo", "pnpm"]);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

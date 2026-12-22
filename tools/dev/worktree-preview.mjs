@@ -36,7 +36,7 @@ import { fileURLToPath } from "node:url";
 import { configuredTargetDir } from "../cargo-target-dir.mjs";
 import { putCargoOnPath } from "../release-common/which.mjs";
 import {
-  COMMON_INPUTS, RUST_INPUTS, contentHash, fingerprintOf, formatDuration, installNeeded, lockHeld, mainCheckoutOf,
+  COMMON_INPUTS, RUST_INPUTS, confirmedGone, contentHash, fingerprintOf, formatDuration, installNeeded, lockHeld, mainCheckoutOf,
   outputStale, pluginAction, pluginFingerprints, previewName, readDevLine, readyLine, sameFolder, tailLines,
 } from "./worktree-preview-lib.mjs";
 import { SYSTEM32, alive, freePort, killTree, pageAnswers } from "./worktree-preview-proc.mjs";
@@ -110,7 +110,7 @@ function housekeeping() {
       if (pid !== null && pid !== process.pid && alive(pid)) {
         throw new Failure(`a preview of this checkout already runs (pid ${pid}); stop it first (or delete ${infoFile} if that process is not one)`);
       }
-    } else if (!fs.existsSync(info.root) && (pid === null || !alive(pid))) {
+    } else if (confirmedGone(info.root, (p) => fs.statSync(p)) && (pid === null || !alive(pid))) {
       fs.rmSync(dir, { recursive: true, force: true });
       say(`removed the preview folder of ${info.root}, which is gone`);
     }

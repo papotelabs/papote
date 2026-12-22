@@ -95,12 +95,23 @@ function kindTone(finding: Finding): Tone {
   return sectionOf(finding.kind) === "secrets" ? "danger" : "warning";
 }
 
+/** Whether a scanner's link is an https URL, the only kind drawn as a link. */
+export function isHttpsLink(link: string): boolean {
+  try {
+    return new URL(link).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 /** The links and buttons under a finding. */
-function findingActions(ui: Ui, finding: Finding): Child[] {
+export function findingActions(ui: Ui, finding: Finding): Child[] {
   const { w } = ui;
   const actions: Child[] = [];
   if (isRepoPath(finding.path) && finding.kind !== "imageVulnerability") actions.push(el("ui-link", { href: `file:${finding.path}` }, [w.t("openInFiles")]));
-  if (finding.link) actions.push(el("ui-link", { href: finding.link }, [w.t("readMore")]));
+  if (finding.link) {
+    actions.push(isHttpsLink(finding.link) ? el("ui-link", { href: finding.link }, [w.t("readMore")]) : el("ui-text", { size: "small" }, [finding.link]));
+  }
   if (!finding.accepted) actions.push(el("ui-button", { size: "small", emphasis: "low" }, [w.t("markSafe")], { press: () => ui.startMark(finding) }));
   else if (finding.accepted.rule !== "line") actions.push(el("ui-button", { size: "small", emphasis: "low" }, [w.t("takeBack")], { press: () => ui.takeBack(finding) }));
   return actions;

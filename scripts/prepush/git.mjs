@@ -92,10 +92,13 @@ export function mergeBase(cwd, base) {
  * @param {string} cwd
  * @param {string} mergeBaseSha
  * @returns {Change[]}
+ * @throws {Error} when a git command fails
  */
 export function changedFiles(cwd, mergeBaseSha) {
   const tracked = git(cwd, ["diff", "--name-status", "-z", "--no-renames", mergeBaseSha, "--"]);
+  if (tracked.code !== 0) throw new Error(`git diff --name-status failed (exit ${tracked.code})`);
   const others = git(cwd, ["ls-files", "-z", "--others", "--exclude-standard"]);
+  if (others.code !== 0) throw new Error(`git ls-files failed (exit ${others.code})`);
   return mergeChanges(parseNameStatus(tracked.stdout), parseUntracked(others.stdout));
 }
 
@@ -106,7 +109,9 @@ export function changedFiles(cwd, mergeBaseSha) {
  * @returns {string}
  */
 export function diffText(cwd, mergeBaseSha) {
-  return git(cwd, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", mergeBaseSha, "--"]).stdout;
+  const r = git(cwd, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", mergeBaseSha, "--"]);
+  if (r.code !== 0) throw new Error(`git diff failed (exit ${r.code})`);
+  return r.stdout;
 }
 
 /**

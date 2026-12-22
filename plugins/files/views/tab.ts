@@ -29,7 +29,7 @@ import type { Mode } from "./mode.ts";
 import { OpenFiles } from "./openFiles.ts";
 import { PlaceHistory } from "./placeHistory.ts";
 import { QuickOpen, SYMBOL_PREFIX, type Pick } from "./quickOpen.ts";
-import { call, noticePath, onGone, rootKey, setWorktree, worktree } from "./root.ts";
+import { call, noticePath, onGone, setWorktree, worktree } from "./root.ts";
 import { savedText } from "./savedText.ts";
 import { SearchSide } from "./searchSide.ts";
 import { isSent, noteSent } from "./sent.ts";

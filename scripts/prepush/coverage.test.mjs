@@ -20,6 +20,7 @@ test("which files Sonar measures", () => {
   assert.ok(isCoverageSource("plugins/files/src/a b.ts"));
   assert.ok(isCoverageSource("plugins/files/scripts/build.mjs"));
   assert.ok(!isCoverageSource("plugins/files/scripts/x-smoke.mjs"));
+  assert.ok(!isCoverageSource("plugins/files/scripts/build-backend.mjs"));
   assert.ok(!isCoverageSource("packages/plugin-common/src/testing/h.ts"));
   assert.ok(!isCoverageSource("plugins/files/test/a.ts"));
   assert.ok(!isCoverageSource("packages/plugin/src/a.test.ts"));
