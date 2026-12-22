@@ -256,10 +256,12 @@ pub fn tier_defaults(offered: &[ModelOption]) -> BTreeMap<Tier, String> {
 
 /// The network to Mistral at `base_url` with `api_key`: the provider's, and the one Detect lists
 /// models with. `stream_options` is not sent (Mistral refuses fields it does not know); its
-/// last streamed chunk carries the usage anyway.
+/// last streamed chunk carries the usage anyway. Tool-call ids are sent as nine letters and
+/// digits, which Mistral requires: the ids other providers made are mapped to such ids.
 pub fn network(api_key: Option<String>, base_url: &str) -> Result<CompatNetwork, ProviderError> {
     let mut config = CompatConfig::new(base_url, api_key);
     config.include_usage = false;
+    config.short_tool_ids = true;
     config.missing_key_message = format!(
         "no Mistral API key: set {KEY_VARIABLE} before starting Papote, or the Mistral plugin's API key, then press Detect in Settings › Providers & models"
     );

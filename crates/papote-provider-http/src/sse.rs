@@ -1,4 +1,5 @@
-//! A server-sent events decoder: bytes in, [`RawFrame`]s out.
+//! A server-sent events decoder: bytes in, [`RawFrame`]s out. Messages and chat-completions
+//! streams are both `data:` lines (the latter ending in `data: [DONE]`).
 
 use papote_core::provider::RawFrame;
 

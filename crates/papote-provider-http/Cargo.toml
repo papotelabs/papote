@@ -1,0 +1,21 @@
+[package]
+name = "papote-provider-http"
+description = "What the HTTP model providers share: the server-sent events decoder, the retry policy before a stream starts, and the helpers that read and scrub error bodies."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+papote-core.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

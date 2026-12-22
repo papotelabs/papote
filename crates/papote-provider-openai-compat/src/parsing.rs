@@ -2,14 +2,25 @@
 //!
 //! Text passes through as deltas (reasoning too, when a service streams it). Tool calls arrive
 //! in pieces keyed by `index`; each is emitted whole once `finish_reason` comes (or at
-//! `[DONE]`). Usage is read from whichever chunk carries it and emitted once at `[DONE]`, or
-//! before the error when the answer fails first ([`Parser::salvage`]).
+//! `[DONE]`).
+//!
+//! Usage is emitted as soon as it is known and again when it changes, each time the whole usage
+//! so far (the last one counts, none is added to another): first the input tokens the network
+//! estimated ([`ESTIMATE`]), so a call the person stops is charged at least that, then the
+//! service's own counts from whichever chunk carries them. A service that reports none leaves
+//! the estimate, with the output estimated from what streamed. When the answer fails first,
+//! [`Parser::salvage`] gives what has not been given yet.
+//!
+//! A reply cut at the token limit (`finish_reason: length`) inside a tool call is an error that
+//! says so, given once the stream has ended so that the usage after the cut is read first.
 
 use crate::errors::error_from_body;
-use crate::network::DONE;
+use crate::estimate::tokens_of_chars;
+use crate::network::{DONE, ESTIMATE};
 use papote_core::provider::{
     Parser, Parsing, ProviderError, ProviderErrorKind, ProviderEvent, RawFrame, Usage,
 };
+use papote_provider_http::text::cut_in_tool_call;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -39,7 +50,15 @@ pub struct CompatParser {
     /// Where in `tools` the call of each `index` is.
     by_index: HashMap<u64, usize>,
     usage: Usage,
+    /// The usage given last: only a change is given again.
+    reported: Usage,
+    /// The service reported its own counts: the estimates stop applying.
+    counted: bool,
+    /// Characters of text, reasoning and tool arguments received, for the output estimate.
+    produced: usize,
     finish_reason: Option<String>,
+    /// The tool a cut at the token limit left unfinished, to fail with once the stream ends.
+    cut: Option<String>,
     finished: bool,
 }
 
@@ -61,10 +80,25 @@ impl CompatParser {
         if let Some(n) = count(u, "/prompt_tokens") {
             self.usage.input_tokens = n.saturating_sub(cached);
             self.usage.cache_read_tokens = cached.min(n);
+            self.counted = true;
         }
         if let Some(n) = count(u, "/completion_tokens") {
             self.usage.output_tokens = n;
+            self.counted = true;
         }
+    }
+
+    /// The usage so far, when it is not what was last given (and is not nothing). Without
+    /// counts from the service, the output is estimated from what streamed.
+    fn usage_event(&mut self) -> Option<ProviderEvent> {
+        if !self.counted {
+            self.usage.output_tokens = tokens_of_chars(self.produced);
+        }
+        if self.usage == self.reported || self.usage == Usage::default() {
+            return None;
+        }
+        self.reported = self.usage;
+        Some(ProviderEvent::Usage(self.usage))
     }
 
     /// One piece of a tool call. A piece names its call by `index` (its place in the list when
@@ -101,21 +135,33 @@ impl CompatParser {
             call.name.push_str(name);
         }
         call.arguments.push_str(&arguments);
+        self.produced = self.produced.saturating_add(arguments.len());
     }
 
     /// The calls received so far, whole, in the order they began. Their arguments must be a
-    /// JSON object once joined (none is `{}`).
-    fn take_tools(&mut self) -> Result<Vec<ProviderEvent>, ProviderError> {
+    /// JSON object once joined (none is `{}`). When the reply was `cut` at the token limit, a
+    /// call that is not whole is not an error here: it is noted ([`Self::cut`]) and the error
+    /// comes when the stream ends, after the usage.
+    fn take_tools(&mut self, cut: bool) -> Result<Vec<ProviderEvent>, ProviderError> {
         self.by_index.clear();
         let mut out = Vec::with_capacity(self.tools.len());
         for (n, call) in std::mem::take(&mut self.tools).into_iter().enumerate() {
             if call.name.is_empty() {
+                if cut {
+                    self.cut = Some(String::new());
+                    break;
+                }
                 return Err(bad("tool call without a name"));
             }
             let input = if call.arguments.trim().is_empty() {
                 Value::Object(Default::default())
+            } else if let Ok(input) = serde_json::from_str(&call.arguments) {
+                input
+            } else if cut {
+                self.cut = Some(call.name);
+                break;
             } else {
-                serde_json::from_str(&call.arguments).map_err(|_| bad("tool input not JSON"))?
+                return Err(bad("tool input not JSON"));
             };
             let id = if call.id.is_empty() {
                 format!("call_{n}")
@@ -133,9 +179,14 @@ impl CompatParser {
 
     /// The answer is whole: its last tool calls, its usage, its finish reason.
     fn end(&mut self) -> Result<Vec<ProviderEvent>, ProviderError> {
-        let mut out = self.take_tools()?;
+        let cut = self.finish_reason.as_deref() == Some("length");
+        let mut out = self.take_tools(cut)?;
+        // A failed answer gives its usage through `salvage`, not here.
+        if let Some(name) = self.cut.take() {
+            return Err(cut_in_tool_call(&name));
+        }
         self.finished = true;
-        out.push(ProviderEvent::Usage(self.usage));
+        out.extend(self.usage_event());
         let reason = self.finish_reason.take().unwrap_or_else(|| "stop".into());
         out.push(ProviderEvent::Finished(reason));
         Ok(out)
@@ -194,6 +245,12 @@ fn part(p: &Value) -> Vec<ProviderEvent> {
 
 impl Parser for CompatParser {
     fn feed(&mut self, frame: RawFrame) -> Result<Vec<ProviderEvent>, ProviderError> {
+        if frame.event.as_deref() == Some(ESTIMATE) {
+            if !self.counted {
+                self.usage.input_tokens = frame.data.trim().parse().unwrap_or(0);
+            }
+            return Ok(self.usage_event().into_iter().collect());
+        }
         if frame.data.trim() == DONE {
             return if self.finished {
                 Ok(Vec::new())
@@ -208,9 +265,6 @@ impl Parser for CompatParser {
         if chunk.get("error").is_some_and(|e| !e.is_null()) {
             return Err(error_from_body(None, &chunk));
         }
-        if let Some(u) = chunk.get("usage").filter(|u| u.is_object()) {
-            self.read_usage(u);
-        }
         let mut out = Vec::new();
         let first = chunk
             .get("choices")
@@ -219,23 +273,33 @@ impl Parser for CompatParser {
         if let Some(choice) = first {
             if let Some(delta) = choice.get("delta") {
                 self.delta(delta, &mut out);
+                self.produced = out.iter().fold(self.produced, |n, e| match e {
+                    ProviderEvent::TextDelta(t) | ProviderEvent::ThinkingDelta(t) => {
+                        n.saturating_add(t.chars().count())
+                    }
+                    _ => n,
+                });
             }
             if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
                 self.finish_reason = Some(reason.to_owned());
                 // Every piece of every call came before the finish reason.
-                out.extend(self.take_tools()?);
+                out.extend(self.take_tools(reason == "length")?);
             }
+        }
+        if let Some(u) = chunk.get("usage").filter(|u| u.is_object()) {
+            self.read_usage(u);
+            out.extend(self.usage_event());
         }
         Ok(out)
     }
 
-    /// The usage read so far, once, when the answer did not reach its end.
+    /// The usage read and not yet given, when the answer did not reach its end.
     fn salvage(&mut self) -> Vec<ProviderEvent> {
-        if self.finished || self.usage == Usage::default() {
+        if self.finished {
             return Vec::new();
         }
         self.finished = true;
-        vec![ProviderEvent::Usage(self.usage)]
+        self.usage_event().into_iter().collect()
     }
 
     /// A stream that ends without `[DONE]` is whole when a finish reason came (some services
