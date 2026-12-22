@@ -2,6 +2,7 @@
 //! it is the first line of standard input.
 
 use crate::auth::TAURI_ORIGINS;
+use crate::network::{Network, RawNetwork};
 use papote_core::provider_pick::Picked;
 use std::path::PathBuf;
 
@@ -42,6 +43,9 @@ pub struct Args {
     /// Papote runs in its dev loop (`--dev-loop`, passed by the app when its dev script asks
     /// for it): agents are offered `papote.request_restart`. Debug builds only.
     pub dev_loop: bool,
+    /// Where it listens and what it serves there (`--listen`, `--tls-cert`, ...): the local
+    /// sidecar on `127.0.0.1:<port>` unless told otherwise.
+    pub network: Network,
 }
 
 /// Usage text for `--help` and errors.
@@ -50,6 +54,13 @@ pub const USAGE: &str =
 [--provider anthropic|claude-code|codex|gemini-cli|openai|mistral|mammouth|demo] [--provider-reason <text>] \
 [--claude-path <path>] [--model <id>] [--anthropic-base-url <url>] [--exit-on-stdin-close] \
 [--plugins-dir <dir>]... [--catalogue-url <url>] [--catalogue-root <file>] [--dev-loop]
+[--listen <ip>:<port>] [--tls-cert <file.pem> --tls-key <file.pem> | --behind-tls-proxy]
+[--public-origin <https://host[:port]>] [--trusted-proxy <ip>]... [--shell-dir <dir>]
+Remote backend: --listen on a non-loopback address needs TLS (--tls-cert and --tls-key) or
+--behind-tls-proxy (a TLS proxy in front terminates it), and --public-origin (the address people
+open: the only Host and Origin accepted besides the desktop app's). --shell-dir serves the built
+shell (shell/dist) over HTTP(S) on the same port. --trusted-proxy names the peers whose
+X-Forwarded-For is read for rate limiting. --listen replaces --port (default 127.0.0.1:<port>).
 --plugins-dir defaults to the repository's plugins/ in debug builds.
 --allow-origin, --catalogue-url, --catalogue-root, --anthropic-base-url and --dev-loop are accepted
 by debug builds only: the second and third replace the Papote catalogue's address and root.json,
@@ -111,7 +122,10 @@ pub fn parse(
         catalogue_url: None,
         catalogue_root: None,
         dev_loop: false,
+        network: Network::local(0),
     };
+    let mut raw_network = RawNetwork::default();
+    let mut port_given = None;
     let mut data_dir = None;
     let mut model = model_env;
     let mut args = args.into_iter();
@@ -120,10 +134,19 @@ pub fn parse(
         match flag.as_str() {
             "--data-dir" => data_dir = Some(PathBuf::from(value()?)),
             "--port" => {
-                out.port = value()?
-                    .parse()
-                    .map_err(|_| "--port takes a number".to_owned())?
+                port_given = Some(
+                    value()?
+                        .parse()
+                        .map_err(|_| "--port takes a number".to_owned())?,
+                )
             }
+            "--listen" => raw_network.listen = Some(value()?),
+            "--tls-cert" => raw_network.tls_cert = Some(PathBuf::from(value()?)),
+            "--tls-key" => raw_network.tls_key = Some(PathBuf::from(value()?)),
+            "--behind-tls-proxy" => raw_network.behind_tls_proxy = true,
+            "--public-origin" => raw_network.public_origin = Some(value()?),
+            "--trusted-proxy" => raw_network.trusted_proxies.push(value()?),
+            "--shell-dir" => raw_network.shell_dir = Some(PathBuf::from(value()?)),
             // A release build serves only the Tauri webview: another origin is a dev server.
             "--allow-origin" if cfg!(debug_assertions) => out.origins.push(value()?),
             "--allow-origin" => {
@@ -156,6 +179,8 @@ pub fn parse(
     }
     out.data_dir = data_dir.ok_or("--data-dir is required")?;
     out.model = model;
+    out.network = raw_network.finish(port_given)?;
+    out.port = out.network.listen.port();
     if out.origins.is_empty() {
         out.origins = TAURI_ORIGINS.iter().map(|o| (*o).to_owned()).collect();
     }

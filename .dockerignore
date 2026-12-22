@@ -1,12 +1,33 @@
 # The context of the papote-server image (Dockerfile at the root). A list of what goes in, not
-# of what stays out: target/ (many GB), node_modules/, .papote/, .sonar/, shell/ and the
-# plugins never reach the daemon, and a new folder at the root stays out until named here.
+# of what stays out: target/ (many GB), node_modules/, .papote/, .sonar/, deploy/ and the rest
+# never reach the daemon, and a new folder at the root stays out until named here.
 *
+# The Rust build.
 !Cargo.toml
 !Cargo.lock
 !crates/
 !tools/rtk/pin.json
+# The shell's build: the pnpm workspace (every member's manifest, for the lockfile), the shell,
+# the plugin contract's sources (the shell imports them) and the generated bindings.
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!shell/
+!bindings/
+!packages/
+!plugins/*/package.json
 
 # Inside crates/: build output and Tauri's generated schemas.
 crates/**/target/
 crates/papote-app/gen/
+
+# Never in the context, wherever they sit: dependencies, build output, local state, secrets.
+**/node_modules/
+**/dist/
+**/target/
+**/.papote/
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/secrets/

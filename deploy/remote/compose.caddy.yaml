@@ -1,0 +1,91 @@
+# Papote's backend behind Caddy, which gets and renews the HTTPS certificate by itself.
+# Only Caddy is published (ports 80 and 443); the server sits on an internal network.
+#   PAPOTE_DOMAIN=papote.example.org docker compose -f compose.caddy.yaml up -d
+# The domain must point at this host, and ports 80 and 443 must be reachable (Let's Encrypt).
+name: papote-caddy
+
+services:
+  papote:
+    image: ${PAPOTE_IMAGE:-ghcr.io/papotelabs/papote-server:stable}
+    restart: unless-stopped
+    environment:
+      PAPOTE_PUBLIC_ORIGIN: https://${PAPOTE_DOMAIN:?set PAPOTE_DOMAIN, e.g. papote.example.org}
+      PAPOTE_PORT: "7420"
+      # Caddy terminates TLS; the server then speaks plain HTTP on the internal network only.
+      PAPOTE_BEHIND_TLS_PROXY: "1"
+      # Caddy's address on the internal network (fixed below): the only peer trusted for X-Forwarded-For.
+      PAPOTE_TRUSTED_PROXIES: 172.30.0.2
+    secrets:
+      - papote_token
+    networks:
+      internal:
+        ipv4_address: 172.30.0.10
+    volumes:
+      - papote-data:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      # Not noexec: build tools and CLI providers may run helpers they unpack in /tmp.
+      - /tmp:size=512m,mode=1777,nosuid,nodev
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    pids_limit: 512
+    mem_limit: 4g
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      papote:
+        condition: service_healthy
+    environment:
+      PAPOTE_DOMAIN: ${PAPOTE_DOMAIN:?set PAPOTE_DOMAIN, e.g. papote.example.org}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      internal:
+        ipv4_address: 172.30.0.2
+      public: {}
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    pids_limit: 256
+    mem_limit: 512m
+
+secrets:
+  papote_token:
+    file: ./secrets/papote_token
+
+networks:
+  # The server publishes no port: it is reachable only through Caddy. (The network is not
+  # `internal: true`, since the server needs outbound access to reach the model providers.)
+  internal:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  public: {}
+
+volumes:
+  papote-data:
+  caddy-data:
+  caddy-config:

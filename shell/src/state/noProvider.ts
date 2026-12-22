@@ -9,6 +9,7 @@ import type { ProviderProblem } from "@bindings/ProviderProblem";
 import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
 import { createSignal, type Accessor } from "solid-js";
+import { isLoopbackHost } from "../api/launch";
 import { createProvidersPage, type ProvidersDeps, type ProvidersPageState } from "./providers";
 import { pt, type ProviderStringKey } from "./providerStrings";
 import { withoutTrailingDots } from "./trailingDots";
@@ -72,15 +73,11 @@ export type ServerPlace = { kind: "local" } | { kind: "remote"; host: string | n
 
 export const LOCAL_SERVER: ServerPlace = { kind: "local" };
 
-/** Loopback names: the server is this machine. `[::1]` as a URL writes it. */
-function isLoopback(host: string): boolean {
-  const h = host.trim().toLowerCase().replace(/^\[(.*)\]$/, "$1").replace(/\.$/, "");
-  return h === "localhost" || h.endsWith(".localhost") || h === "::1" || /^127(\.\d{1,3}){3}$/.test(h);
-}
+const isLoopback = isLoopbackHost;
 
 /**
  * Local when the Tauri app started the server as its sidecar, or when the connection address
- * (`host`) is loopback; remote otherwise. A remote server is named by the host name its `hello`
+ * (`host`, from the launch url) is loopback; remote otherwise. A remote server is named by the host name its `hello`
  * gave (`helloHost`), else by the address; locality never depends on the host name.
  */
 export function serverPlace(input: { sidecar: boolean; host: string | null; helloHost?: string | null }): ServerPlace {

@@ -11,7 +11,7 @@ const TOKEN = "cd".repeat(32);
 
 interface Timer { fn: () => void; ms: number }
 
-function setup(getLaunch: ConnectionDeps["getLaunch"] = () => Promise.resolve({ port: 4200, token: TOKEN })) {
+function setup(getLaunch: ConnectionDeps["getLaunch"] = () => Promise.resolve({ url: "ws://127.0.0.1:4200", token: TOKEN })) {
   const sockets: FakeSocket[] = [];
   const timers: Timer[] = [];
   const connection = new Connection({

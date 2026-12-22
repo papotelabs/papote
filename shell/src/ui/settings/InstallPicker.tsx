@@ -12,6 +12,7 @@
 import { Show, createSignal } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { isTauri } from "../../state/external";
+import { serverIsRemote } from "../../state/remoteServer";
 import { developFolderAndTell } from "../../state/folderDevelop";
 import { shellBrowser } from "../../state/fs";
 import { installPickRule, type Picked } from "../../state/installStrings";
@@ -39,7 +40,9 @@ export function InstallPicker(props: {
   tone?: "primary";
   size?: "large";
 }) {
-  const native = isTauri();
+  // The system dialog returns a path on this computer: right only when the server reads this
+  // computer's disk. With a remote server the server-side file dialog browses its machine instead.
+  const native = () => isTauri() && !serverIsRemote();
   const [menuOpen, setMenuOpen] = createSignal(false);
   const [browsing, setBrowsing] = createSignal(false);
   const [folder, setFolder] = createSignal<string | null>(null);
@@ -72,20 +75,20 @@ export function InstallPicker(props: {
         size={props.size}
         tone={props.tone}
         icon="folder"
-        aria-haspopup={native ? "menu" : "dialog"}
-        aria-expanded={native ? menuOpen() : undefined}
+        aria-haspopup={native() ? "menu" : "dialog"}
+        aria-expanded={native() ? menuOpen() : undefined}
         data-action="install-from-file"
-        onPress={() => (native ? setMenuOpen(!menuOpen()) : setBrowsing(true))}
+        onPress={() => (native() ? setMenuOpen(!menuOpen()) : setBrowsing(true))}
       >
         {props.label ?? ins("pick.button")}
       </Button>
-      <Show when={native}>
+      <Show when={native()}>
         <Menu open={menuOpen()} anchor={button()} label={ins("pick.menu")} onClose={() => setMenuOpen(false)}>
           <MenuItem label={ins("pick.folder")} icon="folder" data-action="install-pick-folder" onSelect={() => void pickSystem("folder")} />
           <MenuItem label={ins("pick.zip")} icon="package" data-action="install-pick-zip" onSelect={() => void pickSystem("zip")} />
         </Menu>
       </Show>
-      <Show when={!native && browsing()}>
+      <Show when={!native() && browsing()}>
         <FileDialog
           open
           title={ins("pick.dialogTitle")}

@@ -43,6 +43,8 @@ semver.workspace = true
 png.workspace = true
 ts-rs.workspace = true
 thiserror.workspace = true
+# The remote backend's access key in the OS keychain (`remote`); already used by papote-secret-store.
+keyring.workspace = true
 tokio = { workspace = true, features = ["io-util", "sync", "time", "macros"] }
 # The redirect policy of the updater's HTTP client (`download_redirect`), given through its
 # `configure_client`: the reqwest tauri-plugin-updater 2.12 builds with (already in the lock),

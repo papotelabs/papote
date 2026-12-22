@@ -13,7 +13,7 @@ const TOKEN = "ab".repeat(32);
 
 interface Timer { fn: () => void; ms: number }
 
-function setup(getLaunch: ConnectionDeps["getLaunch"] = () => Promise.resolve({ port: 4100, token: TOKEN })) {
+function setup(getLaunch: ConnectionDeps["getLaunch"] = () => Promise.resolve({ url: "ws://127.0.0.1:4100", token: TOKEN })) {
   const sockets: FakeSocket[] = [];
   const timers: Timer[] = [];
   const connection = new Connection({
@@ -238,7 +238,7 @@ describe("Connection: a socket that goes away", () => {
   it("retries a socket the browser refuses to open", async () => {
     const timers: Timer[] = [];
     const connection = new Connection({
-      getLaunch: () => Promise.resolve({ port: 4100, token: TOKEN }),
+      getLaunch: () => Promise.resolve({ url: "ws://127.0.0.1:4100", token: TOKEN }),
       openSocket: () => { throw new SyntaxError("bad url"); },
       setTimer: (fn, ms) => timers.push({ fn, ms }),
       clearTimer: () => undefined,
@@ -275,8 +275,8 @@ describe("Connection: reconnect storms", () => {
 
   it("asks for the port and token again on each reconnect, and uses the new ones", async () => {
     const launches: Launch[] = [
-      { port: 4100, token: "a1".repeat(16) },
-      { port: 4200, token: "b2".repeat(16) },
+      { url: "ws://127.0.0.1:4100", token: "a1".repeat(16) },
+      { url: "ws://127.0.0.1:4200", token: "b2".repeat(16) },
     ];
     let calls = 0;
     const { connection, socket, runTimers } = setup(() => Promise.resolve(launches[Math.min(calls++, 1)] as Launch));
@@ -319,8 +319,8 @@ describe("Connection: reconnect storms", () => {
     connection.stop();
     connection.start();
     const second = release;
-    first({ port: 4100, token: TOKEN });
-    second({ port: 4100, token: TOKEN });
+    first({ url: "ws://127.0.0.1:4100", token: TOKEN });
+    second({ url: "ws://127.0.0.1:4100", token: TOKEN });
     await settle();
     expect(sockets).toHaveLength(1);
   });
@@ -330,7 +330,7 @@ describe("Connection: reconnect storms", () => {
     const { connection, sockets } = setup(() => new Promise<Launch>((resolve) => { release = resolve; }));
     connection.start();
     connection.stop();
-    release({ port: 4100, token: TOKEN });
+    release({ url: "ws://127.0.0.1:4100", token: TOKEN });
     await settle();
     expect(sockets).toHaveLength(0);
   });

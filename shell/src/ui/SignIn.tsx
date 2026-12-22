@@ -1,0 +1,50 @@
+// The browser's sign-in screen: shown instead of the shell when Papote runs as a page served by a
+// remote papote-server and holds no live session (api/session.ts). One field for the access key
+// (masked, never autofilled or remembered by the browser) and Sign in. The logic is
+// state/signIn.ts, the words state/signInStrings.ts.
+
+import { Show, untrack } from "solid-js";
+import { signIn } from "../api/session";
+import { createSignIn } from "../state/signIn";
+import { sit } from "../state/signInStrings";
+import { Button, Heading, Stack, Text, TextField } from "./lib";
+import { SIGNIN_ERROR, SIGNIN_FORM, SIGNIN_SCREEN } from "./signInLook";
+
+export function SignIn(props: { onDone: () => void; notice?: string }) {
+  // Read once, at the screen's start: neither changes while it shows.
+  const form = untrack(() => createSignIn({ signIn: (key) => signIn(key), onDone: props.onDone, ...(props.notice === undefined ? {} : { notice: props.notice }) }));
+  return (
+    <main class={SIGNIN_SCREEN} data-screen="sign-in">
+      <form
+        class={SIGNIN_FORM}
+        autocomplete="off"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void form.submit();
+        }}
+      >
+        <Stack gap={3}>
+          <Heading level={1}>{sit("title")}</Heading>
+          <Text emphasis="low">{sit("lead")}</Text>
+          <TextField
+            label={sit("key.label")}
+            type="password"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck={false}
+            name="papote-access-key"
+            value={form.key()}
+            disabled={form.busy()}
+            autoFocus
+            onInput={(value) => { form.setKey(value); }}
+            aria-invalid={form.error() !== null && form.key() !== "" ? true : undefined}
+          />
+          <Show when={form.error()}>{(message) => <p class={SIGNIN_ERROR} role="alert" data-sign-in-error>{message()}</p>}</Show>
+          <Button type="submit" tone="primary" disabled={form.busy()}>
+            {form.busy() ? sit("button.busy") : sit("button")}
+          </Button>
+        </Stack>
+      </form>
+    </main>
+  );
+}

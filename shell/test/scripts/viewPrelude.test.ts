@@ -42,6 +42,32 @@ describe("a view that shadows globalThis (a real module run)", () => {
     expect(JSON.parse(out.stdout.trim())).toEqual({ shadowed: "function", fetch: "undefined", WebSocket: "undefined", BroadcastChannel: "undefined" });
   });
 
+  it("cannot reach the server's origin, nor the session kept for the browser sign-in", () => {
+    // A page served by a remote papote-server: its origin is where a same-origin worker would call.
+    const view = [
+      'const origin = "https://papote.example.test";',
+      "const tried = {};",
+      'for (const [name, run] of Object.entries({',
+      '  fetch: () => fetch(origin + "/papote/session", { method: "DELETE" }),',
+      '  socket: () => new WebSocket("wss://papote.example.test", ["papote.v1", "token.x"]),',
+      '  xhr: () => new XMLHttpRequest(),',
+      '  events: () => new EventSource(origin),',
+      '  session: () => sessionStorage.getItem("papote.session"),',
+      '  local: () => localStorage.getItem("papote.session"),',
+      "})) {",
+      "  try { run(); tried[name] = \"reached\"; } catch (e) { tried[name] = e.name; }",
+      "}",
+      "console.log(JSON.stringify(tried));",
+    ].join("\n");
+    // The page's storage, as a runtime that exposed it: still gone behind the prelude.
+    const setup = 'for (const n of ["sessionStorage", "localStorage"]) Object.defineProperty(globalThis, n, { value: { getItem: () => "secret-session" }, configurable: true, writable: true });';
+    const out = runView(view, setup);
+    expect(out.stderr).toBe("");
+    const tried = JSON.parse(out.stdout.trim()) as Record<string, string>;
+    // Every attempt throws a ReferenceError (the name is not defined): none was reached.
+    expect(tried).toEqual({ fetch: "ReferenceError", socket: "ReferenceError", xhr: "ReferenceError", events: "ReferenceError", session: "ReferenceError", local: "ReferenceError" });
+  });
+
   it("is stopped before its body runs when a global survives", () => {
     const out = runView(VIEW, 'Object.defineProperty(globalThis, "WebSocket", { value: function () {}, configurable: false, writable: false });');
     expect(out.status).not.toBe(0);

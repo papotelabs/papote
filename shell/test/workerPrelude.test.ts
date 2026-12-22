@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import PRELUDE from "../public/view-prelude.js?raw";
-import { REMOVED_GLOBALS, REMOVED_NAVIGATOR, preludeUrl, withPrelude } from "../src/plugins/workerPrelude";
+import { REMOVED_GLOBALS, REMOVED_NAVIGATOR, REMOVED_STORAGE, preludeUrl, withPrelude } from "../src/plugins/workerPrelude";
 
 /** A worker-like global: the network on a prototype (as `fetch` is on WorkerGlobalScope), the rest own. */
 function fakeScope() {
@@ -34,6 +34,22 @@ describe("the view worker prelude", () => {
     for (const name of REMOVED_NAVIGATOR) expect(nav[name], name).toBeUndefined();
     expect((scope.postMessage as () => string)()).toBe("kept");
     expect(nav.userAgent).toBe("kept");
+  });
+
+  it("takes the page's Web Storage away without reading it (the browser sign-in's session)", () => {
+    const { scope } = fakeScope();
+    let reads = 0;
+    // A runtime that exposed the page's storage to the worker, as a getter that counts its reads.
+    for (const name of REMOVED_STORAGE) Object.defineProperty(scope, name, { get: () => { reads += 1; return { getItem: () => "session" }; }, configurable: true });
+    run(scope);
+    for (const name of REMOVED_STORAGE) expect(Object.getOwnPropertyDescriptor(scope, name), name).toBeUndefined();
+    expect(reads).toBe(0);
+  });
+
+  it("fails the view when Web Storage cannot be removed", () => {
+    const { scope } = fakeScope();
+    Object.defineProperty(scope, "sessionStorage", { get: () => ({}), configurable: false });
+    expect(() => { run(scope); }).toThrow(/could not close this view's way out: sessionStorage/);
   });
 
   it("fails the view when one cannot be removed", () => {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-remote-backend-clear"
+description = "Enables the remote_backend_clear command without any pre-configured scope."
+commands.allow = ["remote_backend_clear"]
+
+[[permission]]
+identifier = "deny-remote-backend-clear"
+description = "Denies the remote_backend_clear command without any pre-configured scope."
+commands.deny = ["remote_backend_clear"]

@@ -1,0 +1,9 @@
+# Caddy in front of papote-server (compose.caddy.yaml). HTTPS and its certificate are automatic.
+# One site: the shell, the sign-in POST and the WebSocket all go to the server on the same host.
+{$PAPOTE_DOMAIN} {
+	# WebSocket upgrades are proxied as they are; Caddy sets X-Forwarded-For itself.
+	reverse_proxy papote:7420 {
+		# The server checks Host against its public origin: pass the one the browser sent.
+		header_up Host {host}
+	}
+}

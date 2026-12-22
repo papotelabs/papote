@@ -22,6 +22,7 @@ Colours in the diagrams of these pages: blue client, orange plugin slot, green c
 - [[Backend › Topics and notifications]]: the topics, the server notifications and the bell.
 - [[Backend › Storage]]: files, SQLite and the secret store; conversations outside a workspace; export.
 - [[Backend › Local API security]]: token, Host and Origin checks; the server's start-up lines and graceful stop.
+- [[Remote backend]]: running the server on another machine or in a container, and reaching it from the desktop app or a browser.
 - [[Backend › A turn and an agent run]]: one turn end to end, the four layers of a run, stopping.
 - [[Backend › Calls between the parts]]: plugin calls, core calls, plugin network access and slot claims.
 - [[Plugin isolation]]: what keeps a plugin apart from the machine, Papote and other plugins, and where that stops.

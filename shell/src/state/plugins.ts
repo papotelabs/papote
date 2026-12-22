@@ -23,6 +23,7 @@ import { nativeAttachShadow } from "../api/guard";
 import { preludeUrl, withPrelude } from "../plugins/workerPrelude";
 import { backgroundTracker } from "./backgroundTrack";
 import { connection, useTopic } from "./client";
+import { serverIsRemote } from "./remoteServer";
 import { forgetAssets } from "./pluginDetails";
 import { createPromiseCache } from "./promiseCache";
 import { bumpReload } from "./reloadCount";
@@ -242,6 +243,7 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
       watch: (params) => connection.request("fs.watch", params),
       unwatch: (params) => connection.request("fs.unwatch", params),
       reveal: (params) => connection.request("plugin.reveal", params),
+      remote: serverIsRemote,
     },
     workspace,
     plugin,

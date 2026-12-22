@@ -58,6 +58,11 @@ papote-browser.workspace = true
 papote-terminal.workspace = true
 papote-secret-store.workspace = true
 anyhow.workspace = true
+# The remote backend's TLS (src/tls.rs) and its sessions' random values (src/sessions.rs); both
+# already in the lock (the plugin runner and the OAuth crate use them).
+rustls.workspace = true
+tokio-rustls.workspace = true
+getrandom.workspace = true
 base64.workspace = true
 async-trait.workspace = true
 futures-util.workspace = true

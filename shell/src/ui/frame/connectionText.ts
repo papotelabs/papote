@@ -10,6 +10,8 @@ export interface ConnectionBannerText {
   /** An alert interrupts a screen reader; a status waits its turn. */
   role: "status" | "alert";
   bad: boolean;
+  /** The setting that mends it, when the banner can open it (a refused access key). */
+  fix?: "remote-backend";
 }
 
 /** The banner under the top bar, or null while connected. */
@@ -20,6 +22,8 @@ export function connectionBanner(status: ConnectionStatus): ConnectionBannerText
     case "connecting":
       return { kind: "connecting", text: "Connecting to Papote's backend…", role: "status", bad: false };
     case "reconnecting":
+      // A remote backend that keeps refusing says so itself, and offers the key's setting.
+      if (status.fix !== undefined) return { kind: "reconnecting", text: status.reason, role: "alert", bad: true, fix: status.fix };
       return {
         kind: "reconnecting",
         text: `${status.reason} Reconnecting (attempt ${status.attempt})… What you see may be out of date.`,

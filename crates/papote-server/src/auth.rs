@@ -4,13 +4,18 @@
 //! WebSocket), as the entry `token.<hex>` beside the protocol name `papote.v1`; the server
 //! answers with `papote.v1` only, so the token is never echoed. It is never logged either.
 
+use crate::sessions::{SessionWatch, Sessions, constant_time_eq};
 use std::fmt;
+use std::sync::Arc;
 
 /// The subprotocol the server selects.
 pub const PROTOCOL: &str = "papote.v1";
 
 /// Prefix of the subprotocol entry carrying the token.
 pub const TOKEN_PREFIX: &str = "token.";
+
+/// Most `token.*` entries a handshake may carry: the key and a session.
+pub const MAX_TOKEN_ENTRIES: usize = 2;
 
 /// Origins of the Tauri webview: `http://tauri.localhost` on Windows, `tauri://localhost` on
 /// macOS and Linux.
@@ -28,7 +33,8 @@ pub struct BadToken;
 impl Token {
     /// Checks the token's shape.
     pub fn parse(text: &str) -> Result<Self, BadToken> {
-        let t = text.trim();
+        // A key file saved by Notepad starts with a byte order mark.
+        let t = text.strip_prefix('\u{feff}').unwrap_or(text).trim();
         let ok = (32..=128).contains(&t.len())
             && t.chars()
                 .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c));
@@ -40,9 +46,8 @@ impl Token {
     }
 
     /// Compares in time independent of where the first difference is.
-    fn matches(&self, other: &str) -> bool {
-        let (a, b) = (self.0.as_bytes(), other.as_bytes());
-        a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+    pub(crate) fn matches(&self, other: &str) -> bool {
+        constant_time_eq(&self.0, other)
     }
 }
 
@@ -55,144 +60,153 @@ impl fmt::Debug for Token {
 /// What the handshake is checked against.
 #[derive(Debug, Clone)]
 pub struct Gate {
-    /// The port the server listens on (for the `Host` check).
-    pub port: u16,
-    /// The token of this launch.
+    /// The `Host` accepted: `127.0.0.1:<port>` for the local sidecar, the public origin's
+    /// `host[:port]` in remote mode.
+    pub host: String,
+    /// The access key (the desktop app's token).
     pub token: Token,
     /// Allowed `Origin` values.
     pub origins: Vec<String>,
+    /// The browser sessions that open a socket too; `None`: only the key does.
+    pub sessions: Option<Arc<Sessions>>,
+}
+
+/// What opened the socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Credential {
+    /// The access key.
+    Key,
+    /// A live browser session.
+    Session,
 }
 
 /// Why a handshake was refused. The text is safe to log: it never holds the token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
-    /// HTTP status: 403 for `Host`/`Origin`, 401 for the token.
+    /// HTTP status: 403 for `Host`/`Origin`, 401 for the token (the front door answers 429
+    /// instead while the rate limit is on).
     pub status: u16,
     /// For the log line.
     pub reason: String,
+    /// A credential was presented and was wrong (or absent): counts for the rate limit.
+    pub bad_credential: bool,
+    /// How many failures the limiter counts for it: one for each wrong `token.*` entry (at
+    /// least one when a credential was wrong or absent), none when `bad_credential` is false.
+    pub failures: u32,
+    /// The failures count for the address only, not in the global total (a crafted request:
+    /// too many `token.*` entries).
+    pub ip_only: bool,
+}
+
+impl Refusal {
+    /// A refusal that is no failed credential (a wrong `Host` or `Origin`): never counted.
+    pub fn not_a_credential(status: u16, reason: String) -> Self {
+        Self {
+            status,
+            reason,
+            bad_credential: false,
+            failures: 0,
+            ip_only: false,
+        }
+    }
 }
 
 impl Gate {
-    /// Checks the three headers (values as received, `None` if absent).
+    /// The gate of the local sidecar: `Host` is `127.0.0.1:<port>`, no sessions.
+    pub fn local(port: u16, token: Token, origins: Vec<String>) -> Self {
+        Self {
+            host: format!("127.0.0.1:{port}"),
+            token,
+            origins,
+            sessions: None,
+        }
+    }
+
+    /// Checks the three headers (values as received, `None` if absent). A right credential
+    /// always passes: the rate limiter only decides how a wrong one is answered, never whether a
+    /// right one opens.
     pub fn check(
         &self,
         host: Option<&str>,
         origin: Option<&str>,
         protocols: Option<&str>,
-    ) -> Result<(), Refusal> {
-        let expected_host = format!("127.0.0.1:{}", self.port);
-        if host != Some(expected_host.as_str()) {
-            return Err(Refusal {
-                status: 403,
-                reason: format!("bad Host {host:?}"),
-            });
+    ) -> Result<Credential, Refusal> {
+        if !host.is_some_and(|h| h.eq_ignore_ascii_case(&self.host)) {
+            return Err(Refusal::not_a_credential(403, format!("bad Host {host:?}")));
         }
         if !origin.is_some_and(|o| self.origins.iter().any(|a| a == o)) {
-            return Err(Refusal {
-                status: 403,
-                reason: format!("bad Origin {origin:?}"),
-            });
+            return Err(Refusal::not_a_credential(
+                403,
+                format!("bad Origin {origin:?}"),
+            ));
         }
         let entries: Vec<&str> = protocols
             .unwrap_or_default()
             .split(',')
             .map(str::trim)
             .collect();
-        let token_ok = entries
+        let presented: Vec<&str> = entries
             .iter()
             .filter_map(|e| e.strip_prefix(TOKEN_PREFIX))
-            .any(|t| self.token.matches(t));
-        if !entries.contains(&PROTOCOL) || !token_ok {
+            .collect();
+        // More than a key and a session is a crafted request, not a guess: refused unread, and
+        // counted as one failure of its address (never more, never in the global total: a
+        // request must not be a cheap way to lock anyone out).
+        if presented.len() > MAX_TOKEN_ENTRIES {
             return Err(Refusal {
                 status: 401,
-                reason: "missing or wrong token".into(),
+                reason: format!(
+                    "{} token entries: at most {MAX_TOKEN_ENTRIES}",
+                    presented.len()
+                ),
+                bad_credential: true,
+                failures: 1,
+                ip_only: true,
             });
         }
-        Ok(())
+        let mut credential = None;
+        let mut wrong = 0u32;
+        // Every entry is compared with every credential: no early exit.
+        for presented in presented {
+            let is_key = self.token.matches(presented);
+            let is_session = self.sessions.as_ref().is_some_and(|s| s.is_live(presented));
+            if is_key {
+                credential = Some(Credential::Key);
+            } else if is_session {
+                credential = credential.or(Some(Credential::Session));
+            } else {
+                wrong += 1;
+            }
+        }
+        match credential {
+            Some(c) if entries.contains(&PROTOCOL) => Ok(c),
+            _ => Err(Refusal {
+                status: 401,
+                reason: "missing or wrong token".into(),
+                bad_credential: true,
+                failures: wrong.max(1),
+                ip_only: false,
+            }),
+        }
+    }
+
+    /// The watch on the session that opened a socket, among the `token.*` entries of
+    /// `protocols`; `None` when no entry is a live session.
+    pub fn watch_session(&self, protocols: Option<&str>) -> Option<SessionWatch> {
+        let sessions = self.sessions.as_ref()?;
+        let mut found = None;
+        for entry in protocols.unwrap_or_default().split(',').map(str::trim) {
+            if let Some(w) = entry
+                .strip_prefix(TOKEN_PREFIX)
+                .and_then(|t| sessions.watch(t))
+            {
+                found = Some(w);
+            }
+        }
+        found
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const T: &str = "0123456789abcdef0123456789abcdef";
-
-    fn gate() -> Gate {
-        Gate {
-            port: 4100,
-            token: Token::parse(T).unwrap(),
-            origins: vec!["http://tauri.localhost".into()],
-        }
-    }
-
-    fn protocols(token: &str) -> String {
-        format!("{PROTOCOL}, {TOKEN_PREFIX}{token}")
-    }
-
-    #[test]
-    fn accepts_the_right_headers() {
-        let p = protocols(T);
-        assert!(
-            gate()
-                .check(
-                    Some("127.0.0.1:4100"),
-                    Some("http://tauri.localhost"),
-                    Some(&p)
-                )
-                .is_ok()
-        );
-    }
-
-    #[test]
-    fn refuses_host_origin_and_token() {
-        let g = gate();
-        let p = protocols(T);
-        let host = g.check(
-            Some("localhost:4100"),
-            Some("http://tauri.localhost"),
-            Some(&p),
-        );
-        assert_eq!(host.unwrap_err().status, 403);
-        let origin = g.check(
-            Some("127.0.0.1:4100"),
-            Some("https://evil.example"),
-            Some(&p),
-        );
-        assert_eq!(origin.unwrap_err().status, 403);
-        assert_eq!(
-            g.check(Some("127.0.0.1:4100"), None, Some(&p))
-                .unwrap_err()
-                .status,
-            403
-        );
-        let wrong = protocols(&T.replace('0', "1"));
-        let refused = g
-            .check(
-                Some("127.0.0.1:4100"),
-                Some("http://tauri.localhost"),
-                Some(&wrong),
-            )
-            .unwrap_err();
-        assert_eq!(refused.status, 401);
-        assert!(!refused.reason.contains(T));
-        let bare = format!("{TOKEN_PREFIX}{T}");
-        assert_eq!(
-            g.check(
-                Some("127.0.0.1:4100"),
-                Some("http://tauri.localhost"),
-                Some(&bare)
-            )
-            .unwrap_err()
-            .status,
-            401
-        );
-    }
-
-    #[test]
-    fn tokens_are_hex_and_hidden() {
-        assert!(Token::parse("short").is_err());
-        assert!(Token::parse(&T.to_uppercase()).is_err());
-        assert_eq!(format!("{:?}", Token::parse(T).unwrap()), "Token([hidden])");
-    }
-}
+#[path = "auth_tests.rs"]
+mod tests;

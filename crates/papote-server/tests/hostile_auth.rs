@@ -23,14 +23,14 @@ const HOST: &str = "127.0.0.1:4100";
 const ORIGIN_OK: &str = "http://tauri.localhost";
 
 fn gate() -> Gate {
-    Gate {
-        port: PORT,
-        token: Token::parse(T).unwrap(),
-        origins: papote_server::auth::TAURI_ORIGINS
+    Gate::local(
+        PORT,
+        Token::parse(T).unwrap(),
+        papote_server::auth::TAURI_ORIGINS
             .iter()
             .map(|o| (*o).to_owned())
             .collect(),
-    }
+    )
 }
 
 fn protocols(token: &str) -> String {
@@ -39,7 +39,7 @@ fn protocols(token: &str) -> String {
 
 fn status(host: Option<&str>, origin: Option<&str>, protocols: Option<&str>) -> u16 {
     match gate().check(host, origin, protocols) {
-        Ok(()) => 101,
+        Ok(_) => 101,
         Err(refusal) => {
             assert!(
                 !refusal.reason.contains(T),

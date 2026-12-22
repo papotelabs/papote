@@ -6,7 +6,10 @@ use crate::boot_status::{BootStatus, Tracker};
 use crate::init_scripts::LaunchKey;
 use crate::log_file::LogFile;
 use crate::main_window::main_only;
+use crate::remote::Resolved;
+use crate::remote_commands::RemoteState;
 use crate::supervisor::{Handle, Launch};
+use serde::Serialize;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Runtime, State, Webview};
@@ -22,20 +25,68 @@ const FOLLOW: &str = "follow Papote's start";
 /// Where the log file stands: open, or why it could not be.
 pub type Logs = Result<LogFile, String>;
 
-/// The sidecar's current port and token, reached by `window.__PAPOTE_LAUNCH__()`, which passes
-/// this start's `key` ([`LaunchKey`]): a call without it, or with another, is refused with
-/// [`crate::init_scripts::WRONG_KEY`]. Waits while it (re)starts; fails with a sentence for the
-/// person when it could not be started.
+/// What `launch` answers: the backend's WebSocket address and the credential for it, the shape
+/// `shell/src/api/launch.ts` checks. `Debug` hides the token.
+#[derive(Serialize)]
+pub struct LaunchAnswer {
+    /// `ws://127.0.0.1:<port>` for the sidecar, `wss://host[:port]` for a remote backend.
+    url: String,
+    /// This start's token (sidecar) or the remote backend's access key.
+    token: String,
+}
+
+impl std::fmt::Debug for LaunchAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LaunchAnswer")
+            .field("url", &self.url)
+            .field("token", &"[hidden]")
+            .finish()
+    }
+}
+
+impl LaunchAnswer {
+    /// The remote backend of `running`; the sentence of a broken setting; `None` for the sidecar.
+    pub(crate) fn remote(running: &Resolved) -> Option<Result<Self, String>> {
+        match running {
+            Resolved::Local => None,
+            Resolved::Broken(why) => Some(Err(why.clone())),
+            Resolved::Remote { address, key, .. } => Some(Ok(Self {
+                url: address.wss(),
+                token: key.expose().to_owned(),
+            })),
+        }
+    }
+
+    fn sidecar(launch: &Launch) -> Self {
+        Self {
+            url: format!("ws://127.0.0.1:{}", launch.port),
+            token: launch.token.expose().to_owned(),
+        }
+    }
+}
+
+/// The backend's address and token, reached by `window.__PAPOTE_LAUNCH__()`, which passes this
+/// start's `key` ([`LaunchKey`]): a call without it, or with another, is refused with
+/// [`crate::init_scripts::WRONG_KEY`]. A remote backend (the setting the app started with,
+/// [`crate::remote`]) answers at once; the sidecar's answer waits while it (re)starts. Fails with
+/// a sentence for the person when there is no usable backend.
 #[tauri::command]
 pub async fn launch<R: Runtime>(
     webview: Webview<R>,
     key: Option<String>,
     launch_key: State<'_, LaunchKey>,
+    remote: State<'_, Arc<RemoteState>>,
     sidecar: State<'_, Handle>,
-) -> Result<Launch, String> {
+) -> Result<LaunchAnswer, String> {
     main_only(webview.label(), "ask for the backend")?;
     launch_key.check(key.as_deref())?;
-    sidecar.launch(LAUNCH_WAIT).await
+    if let Some(answer) = LaunchAnswer::remote(&remote.running) {
+        return answer;
+    }
+    sidecar
+        .launch(LAUNCH_WAIT)
+        .await
+        .map(|l| LaunchAnswer::sidecar(&l))
 }
 
 /// The boot status now (the page reads it once, then follows the `boot-status` event).
@@ -115,6 +166,14 @@ mod tests {
             .invoke_handler(tauri::generate_handler![launch])
             .manage(key)
             .manage(handle)
+            .manage(Arc::new(RemoteState {
+                remote: crate::remote::Remote::new(
+                    std::path::Path::new("."),
+                    Arc::new(crate::remote::MemoryKeys::default()),
+                    crate::remote::Env::default(),
+                ),
+                running: Resolved::Local,
+            }))
             .build(mock_context(noop_assets()))
             .unwrap_or_else(|e| panic!("{e}"));
         let main = window(&app, MAIN);

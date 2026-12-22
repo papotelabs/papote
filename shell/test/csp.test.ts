@@ -13,6 +13,12 @@ import indexHtml from "../index.html?raw";
 /** Directives a `<meta http-equiv="Content-Security-Policy">` cannot carry (CSP3 §3.3). */
 const META_IGNORED = ["frame-ancestors", "report-uri", "sandbox"];
 
+/**
+ * Sources the meta names beyond tauri.conf.json's, by directive: the meta also serves a browser tab
+ * (`wss:` to its own server); the desktop app narrows the policy by its own runtime header.
+ */
+const META_EXTRA: Record<string, string[]> = { "connect-src": ["wss:"] };
+
 /** A policy's directives, each with its sources sorted, by lower-case name. */
 function directivesOf(policy: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
@@ -49,8 +55,17 @@ describe("the window's content security policies", () => {
     expect(app.size, "tauri.conf.json has a csp").toBeGreaterThan(0);
     const names = [...new Set([...meta.keys(), ...app.keys()])].filter((n) => !META_IGNORED.includes(n)).sort();
     for (const name of names) {
-      expect(meta.get(name) ?? null, `${name} in index.html's meta`).toEqual(app.get(name) ?? null);
+      const extra = META_EXTRA[name] ?? [];
+      const expected = app.get(name) === undefined ? null : [...new Set([...(app.get(name) ?? []), ...extra])].sort();
+      expect(meta.get(name) ?? null, `${name} in index.html's meta`).toEqual(expected);
     }
+  });
+
+  it("let the meta's connect-src name `wss:` for a page served by a remote backend, which the app's runtime header narrows", () => {
+    // A browser tab opens `wss://<its own host>` (api/launch.ts); the desktop app's own header
+    // (crates/papote-app/src/remote_csp.rs) allows only the configured remote origin.
+    expect(sourcesOf(metaPolicy(), "connect-src")).toContain("wss:");
+    expect(sourcesOf(appPolicy(), "connect-src")).not.toContain("wss:");
   });
 
   it("keep out of the meta the directives a browser ignores there", () => {
