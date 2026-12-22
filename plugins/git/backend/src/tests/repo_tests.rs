@@ -25,7 +25,7 @@ fn tools_list_has_eleven_closed_object_schemas() {
     let answer: Value = serde_json::from_str(&p.handle(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#).unwrap()).unwrap();
     let tools = answer["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["status", "diff", "log", "show", "blame", "stage", "unstage", "commit", "push", "create_pull_request", "finish"]);
+    assert_eq!(names, ["status", "diff", "log", "show", "blame", "stage", "unstage", "commit", "push", "create_pull_request"]);
     for tool in tools {
         assert_eq!(tool["inputSchema"]["type"], "object");
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);

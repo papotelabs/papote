@@ -2,7 +2,7 @@
 // the card's `data`. While the view loads, when the plugin declares none, is gone or has failed,
 // and when the view fails, the card's plain-text `fallback` shows instead. A card this shell
 // cannot draw offers Copy text and Copy JSON on a right-click (cardMenus.ts). The view may
-// `navigate` with a `route`, as a pane does (Git's finish card opens the end dialog through the
+// `navigate` with a `route`, as a pane does (a button may open the end dialog through the
 // shell key `end`); its `path` and `query` are a tab's alone and are ignored.
 
 import type { Card } from "@bindings/Card";
@@ -20,7 +20,6 @@ import { Glyph } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
 import { fallbackCardEntries } from "./cardMenus";
-import { InlineEnd } from "../dock/EndDialog";
 
 export function PluginCardView(props: { card: Card; workspace: string }) {
   const plugins = usePlugins(() => props.workspace);
@@ -72,8 +71,6 @@ export function PluginCardView(props: { card: Card; workspace: string }) {
         <Show when={plugin()?.state === "failed"}>
           <p class="text-xs text-muted">{name()} has failed; its card shows as text until it is reloaded.</p>
         </Show>
-        {/* The end form a button of this card opened (Git's finish card): here, not in a dialog. */}
-        <InlineEnd card={props.card.id} />
       </div>
     </fieldset>
   );

@@ -1,6 +1,6 @@
 //! The plugin's part of the protocol (wiki: Plugin runtime › Protocol), on `papote-plugin-sdk`'s
 //! [`Plugin`]: the agent's tools (five that read, four that write: `tools.rs`; `create_pull_request`,
-//! which asks GitHub: `pull_request.rs`; `finish`, which asks the person: `finish_tool.rs`), and the Git tab's
+//! which asks GitHub: `pull_request.rs`), and the Git tab's
 //! handlers (`handlers.rs`), whose notices go out as `view.event` through the SDK's [`Outbox`],
 //! and the methods of the core's `conversation.workingFolder` slot (`worktree.rs`).
 
@@ -8,7 +8,6 @@ use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::Value;
 
 use crate::finish;
-use crate::finish_tool;
 use crate::git::{Git, Refusal, deadline_in, open_repo, working_folder, workspace_host_path};
 use crate::handlers::{self, State};
 use crate::host::Host;
@@ -71,13 +70,6 @@ impl GitPlugin {
             }
         }
         answer
-    }
-
-    /// `git.finish`: checks the worktree and leaves its card (`finish_tool.rs`); changes nothing.
-    fn run_finish(&mut self, arguments: &Value, meta: &Value) -> Result<ToolResult, String> {
-        tools::check(finish_tool::NAME, arguments)?;
-        let workspace = self.workspace_path(None)?;
-        finish_tool::call(self.host.as_mut(), &workspace, &self.limits, arguments, meta)
     }
 
     /// The workspace folder's host path, asked of git once per start.
@@ -159,9 +151,6 @@ impl Plugin for GitPlugin {
 
     /// A tool's failure is a result with `isError`.
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
-        if call.name == finish_tool::NAME {
-            return self.run_finish(call.arguments, call.meta);
-        }
         self.run_tool(call.name, call.arguments, call.meta, out).map(|value| ToolResult::json(&value))
     }
 
