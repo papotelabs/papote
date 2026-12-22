@@ -2,5 +2,8 @@
 //! a program; the Git and the Security plugins) and [`paths`] (host paths, compared and checked
 //! against the workspace folder; the Git, the Security and the Files plugins).
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod hardening;
 pub mod paths;
