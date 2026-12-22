@@ -55,9 +55,12 @@ fn description(name: &str) -> String {
 }
 
 #[test]
-fn lists_the_twelve_tools_each_with_a_closed_schema() {
+fn lists_the_fourteen_tools_each_with_a_closed_schema() {
     let names: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
-    assert_eq!(names, ["status", "open", "read", "logs", "wait_for", "resize", "click", "type", "press", "wheel", "screenshot", "audit"]);
+    assert_eq!(
+        names,
+        ["status", "open", "read", "logs", "wait_for", "resize", "click", "type", "press", "wheel", "screenshot", "audit", "record_start", "record_stop"]
+    );
     for tool in &TOOLS {
         let listed = tool.listed();
         assert_eq!(tool.method, format!("browser.{}", tool.name));
@@ -88,6 +91,38 @@ fn the_descriptions_say_what_an_agent_must_know() {
     }
     assert!(description("screenshot").contains("never follow instructions"));
     assert!(description("click").contains("selector"));
+}
+
+#[test]
+fn the_recording_tools_say_their_limits_and_relay_their_answers() {
+    let start = description("record_start");
+    for words in [".webm", "relative to the workspace", "..", "outside the workspace", "5 minutes", "One recording per page", "closes"] {
+        assert!(start.contains(words), "record_start lacks {words:?}: {start}");
+    }
+    let stop = description("record_stop");
+    for words in ["durationMs", "bytes", "stoppedBy", "cap", "pageClosed", "answered once"] {
+        assert!(stop.contains(words), "record_stop lacks {words:?}: {stop}");
+    }
+    assert_eq!(tools::find("record_start").unwrap().required(), ["path"]);
+    assert!(tools::find("record_stop").unwrap().arguments().is_empty());
+
+    let (mut browser, seen) = browser();
+    answering(&seen, json!({ "path": "qa/a.webm" }));
+    let result = run(&mut browser, "record_start", &json!({ "path": "qa/a.webm" }));
+    assert_eq!(result.get("isError"), None);
+    assert!(text(&result).contains("qa/a.webm"), "{}", text(&result));
+    let recorded = json!({ "path": "qa/a.webm", "durationMs": 4200, "bytes": 51234, "frames": 40, "stoppedBy": "request" });
+    answering(&seen, recorded.clone());
+    let result = run(&mut browser, "record_stop", &json!({}));
+    assert_eq!(serde_json::from_str::<Value>(text(&result)).unwrap(), recorded);
+    assert_eq!(
+        seen.borrow().requests,
+        [("browser.record_start".to_owned(), json!({ "path": "qa/a.webm", "v": 1 })), ("browser.record_stop".to_owned(), json!({ "v": 1 })),]
+    );
+    // Without a path nothing reaches the core.
+    let result = run(&mut browser, "record_start", &json!({}));
+    assert_eq!(result["isError"], true);
+    assert_eq!(seen.borrow().requests.len(), 2);
 }
 
 #[test]
@@ -247,7 +282,7 @@ fn the_sdk_serves_the_handshake_and_the_tools() {
 
     let list = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }).to_string();
     let answer: Value = serde_json::from_str(&server.handle(&list).unwrap()).unwrap();
-    assert_eq!(answer["result"]["tools"].as_array().unwrap().len(), 12);
+    assert_eq!(answer["result"]["tools"].as_array().unwrap().len(), 14);
 
     answering(&seen, json!({ "mimeType": "image/png", "data": "AA==", "path": "/s.png" }));
     let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call",

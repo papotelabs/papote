@@ -5,7 +5,7 @@
 
 use papote_core::plugin::browser::{
     AuditParams, BrowserRequest, ClickParams, NavigateParams, OpenParams, PressParams, ReadParams,
-    ResizeParams, ScreenshotParams, TypeParams, WaitForParams, WheelParams,
+    RecordStartParams, ResizeParams, ScreenshotParams, TypeParams, WaitForParams, WheelParams,
 };
 
 /// A request answered without the owner's page.
@@ -33,6 +33,8 @@ pub(crate) enum OnPage {
     Audit(AuditParams),
     History,
     Navigate(NavigateParams),
+    RecordStart(RecordStartParams),
+    RecordStop,
 }
 
 /// `request` as what it acts on.
@@ -53,5 +55,7 @@ pub(crate) fn split(request: BrowserRequest) -> Result<OnPage, Overview> {
         BrowserRequest::Audit(p) => OnPage::Audit(p),
         BrowserRequest::History => OnPage::History,
         BrowserRequest::Navigate(p) => OnPage::Navigate(p),
+        BrowserRequest::RecordStart(p) => OnPage::RecordStart(p),
+        BrowserRequest::RecordStop => OnPage::RecordStop,
     })
 }

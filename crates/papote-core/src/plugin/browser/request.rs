@@ -9,8 +9,9 @@ use super::capture::{self, AuditParams, ScreenshotParams};
 use super::input::{self, ClickParams, PressParams, TypeParams, WheelParams};
 use super::{
     BROWSER_API, BROWSER_AUDIT, BROWSER_CLICK, BROWSER_HISTORY, BROWSER_LOGS, BROWSER_NAVIGATE,
-    BROWSER_OPEN, BROWSER_PAGES, BROWSER_PRESS, BROWSER_READ, BROWSER_RESIZE, BROWSER_SCREENSHOT,
-    BROWSER_STATUS, BROWSER_TYPE, BROWSER_WAIT_FOR, BROWSER_WHEEL, BrowserFailure,
+    BROWSER_OPEN, BROWSER_PAGES, BROWSER_PRESS, BROWSER_READ, BROWSER_RECORD_START,
+    BROWSER_RECORD_STOP, BROWSER_RESIZE, BROWSER_SCREENSHOT, BROWSER_STATUS, BROWSER_TYPE,
+    BROWSER_WAIT_FOR, BROWSER_WHEEL, BrowserFailure, RecordStartParams, record,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -237,6 +238,10 @@ pub enum BrowserRequest {
     Navigate(NavigateParams),
     /// [`BROWSER_PAGES`].
     Pages,
+    /// [`BROWSER_RECORD_START`].
+    RecordStart(RecordStartParams),
+    /// [`BROWSER_RECORD_STOP`].
+    RecordStop,
 }
 
 impl BrowserRequest {
@@ -276,6 +281,8 @@ impl BrowserRequest {
             BROWSER_HISTORY => fields_of::<NoParams>(fields).map(|_| Self::History),
             BROWSER_NAVIGATE => fields_of(fields).map(Self::Navigate),
             BROWSER_PAGES => fields_of::<NoParams>(fields).map(|_| Self::Pages),
+            BROWSER_RECORD_START => record::parse_record_start(fields).map(Self::RecordStart),
+            BROWSER_RECORD_STOP => fields_of::<NoParams>(fields).map(|_| Self::RecordStop),
             _ => {
                 return Err(BrowserFailure::Invalid(format!(
                     "the core answers no {method:?}"
@@ -303,6 +310,8 @@ impl BrowserRequest {
             Self::History => BROWSER_HISTORY,
             Self::Navigate(_) => BROWSER_NAVIGATE,
             Self::Pages => BROWSER_PAGES,
+            Self::RecordStart(_) => BROWSER_RECORD_START,
+            Self::RecordStop => BROWSER_RECORD_STOP,
         }
     }
 }

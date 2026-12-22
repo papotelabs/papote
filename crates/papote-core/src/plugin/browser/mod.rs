@@ -27,7 +27,8 @@
 //! [`BROWSER_WAIT_FOR`] and [`BROWSER_RESIZE`]; the input, [`BROWSER_CLICK`], [`BROWSER_TYPE`],
 //! [`BROWSER_PRESS`] and [`BROWSER_WHEEL`]; [`BROWSER_SCREENSHOT`] and [`BROWSER_AUDIT`]
 //! (axe-core); the page's history, [`BROWSER_HISTORY`] and [`BROWSER_NAVIGATE`]; and
-//! [`BROWSER_PAGES`], the agents' pages open now. The streams to the shell and the person's
+//! [`BROWSER_PAGES`], the agents' pages open now; [`BROWSER_RECORD_START`] and
+//! [`BROWSER_RECORD_STOP`], a video of a page ([`record`]). The streams to the shell and the person's
 //! input to a page are in [`screencast`].
 //!
 //! Apart from the pages: [`BROWSER_CHECK`], whether a URL answers, for a view of the plugin, in
@@ -39,6 +40,7 @@ pub mod check;
 mod desk;
 mod input;
 pub mod origin;
+mod record;
 mod request;
 pub mod save_path;
 pub mod screencast;
@@ -62,6 +64,9 @@ pub use capture::{
 pub use input::{
     ClickParams, DEFAULT_HOLD_MS, DEFAULT_WHEEL_STEPS, Locator, MAX_DELTA, MAX_HOLD_MS, MAX_TYPED,
     MAX_WHEEL_STEPS, Modifier, MouseButton, PressParams, TypeParams, WheelAt, WheelParams,
+};
+pub use record::{
+    MAX_RECORDING, RECORD_EXTENSIONS, RecordStartParams, RecordStarted, Recorded, StoppedBy,
 };
 pub use request::{
     BrowserRequest, DEFAULT_HEIGHT, DEFAULT_OPEN_TIMEOUT_MS, DEFAULT_WAIT_MS, DEFAULT_WIDTH,
@@ -114,6 +119,12 @@ pub const BROWSER_HISTORY: &str = "browser.history";
 pub const BROWSER_NAVIGATE: &str = "browser.navigate";
 /// The agents' pages open now, for the person's view only: no params, answered [`AgentPages`].
 pub const BROWSER_PAGES: &str = "browser.pages";
+/// Starts a video of the owner's page, saved as a `.webm` file: [`RecordStartParams`], answered
+/// [`RecordStarted`].
+pub const BROWSER_RECORD_START: &str = "browser.record_start";
+/// Stops the owner's recording and saves it: no params, answered [`Recorded`]. A recording that
+/// stopped by itself (the cap, a page that closed) is answered once.
+pub const BROWSER_RECORD_STOP: &str = "browser.record_stop";
 /// Whether a URL answers, in a throwaway page of no owner, for a view: [`CheckParams`],
 /// answered [`Checked`]. Not a [`BrowserRequest`]: it acts on no owner's page.
 pub const BROWSER_CHECK: &str = "browser.check";

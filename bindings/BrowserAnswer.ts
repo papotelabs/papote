@@ -7,6 +7,8 @@ import type { BrowserLogs } from "./BrowserLogs";
 import type { BrowserOpened } from "./BrowserOpened";
 import type { BrowserPressed } from "./BrowserPressed";
 import type { BrowserRead } from "./BrowserRead";
+import type { BrowserRecordStarted } from "./BrowserRecordStarted";
+import type { BrowserRecorded } from "./BrowserRecorded";
 import type { BrowserResized } from "./BrowserResized";
 import type { BrowserScreenshot } from "./BrowserScreenshot";
 import type { BrowserStatus } from "./BrowserStatus";
@@ -17,4 +19,4 @@ import type { BrowserWheeled } from "./BrowserWheeled";
 /**
  * One answer of the family, as the method gives it. Serialized as the inner answer alone.
  */
-export type BrowserAnswer = BrowserStatus | BrowserOpened | BrowserRead | BrowserLogs | BrowserWaited | BrowserResized | BrowserClicked | BrowserTyped | BrowserPressed | BrowserWheeled | BrowserScreenshot | BrowserAudit | BrowserHistory | BrowserAgentPages;
+export type BrowserAnswer = BrowserStatus | BrowserOpened | BrowserRead | BrowserLogs | BrowserWaited | BrowserResized | BrowserClicked | BrowserTyped | BrowserPressed | BrowserWheeled | BrowserScreenshot | BrowserAudit | BrowserHistory | BrowserAgentPages | BrowserRecordStarted | BrowserRecorded;

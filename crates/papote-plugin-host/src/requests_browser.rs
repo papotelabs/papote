@@ -15,7 +15,8 @@
 //!    desk ([`OriginDesk::hold`]): the engine then holds the agent's call on the gate's card
 //!    and runs it again once the person allows it. The person's page is not limited.
 //!    A screenshot's `saveTo` is resolved against the workspace folder here too
-//!    ([`crate::requests_browser_save`]), for either owner.
+//!    ([`crate::requests_browser_save`]), for either owner; so is a recording's `path`
+//!    ([`crate::requests_browser_record`]), for an agent's page only.
 //! 4. **The request,** parsed and checked by the core's rules, then done by the core's browser
 //!    ([`crate::Sandbox::browser`]) with what the page may reach ([`PageAccess`]). Bad params
 //!    are `-32602`; a request that could not be done (no browser, a page that failed to load,
@@ -270,7 +271,7 @@ pub(crate) async fn answer(
         })?
         .page_owner()
         .map_err(|why| (REFUSED, format!("{method}: {why}")))?;
-    let request = BrowserRequest::parse(&method, &relayed.params).map_err(code)?;
+    let mut request = BrowserRequest::parse(&method, &relayed.params).map_err(code)?;
     let served = |s: &Served| {
         s.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -305,6 +306,8 @@ pub(crate) async fn answer(
     }
     let page_access = access_for(&access, &plugin, &method, &owner, &request)?;
     let saving = crate::requests_browser_save::plan((access.folder)(), &request)?;
+    let recording =
+        crate::requests_browser_record::prepare((access.folder)(), &owner, &mut request)?;
     // The engine is shared: this workspace's setting is what a start caused by this call uses.
     (access.link.program)((access.program)());
     // Not logged: a failure names the URL, which may carry a token (the dev shell's).
@@ -313,13 +316,19 @@ pub(crate) async fn answer(
         .source
         .call(owner, page_access, request)
         .await
-        .map_err(code)?;
+        .map_err(|failure| {
+            let failure = code(failure);
+            crate::requests_browser_record::relativize_failure(recording.as_deref(), failure)
+        })?;
     if let BrowserAnswer::Pages(list) = &mut answer {
         let mine = served(&access.served);
         list.pages.retain(|p| mine.contains(&p.conversation));
     }
     if let (Some(plan), BrowserAnswer::Screenshot(shot)) = (saving, &mut answer) {
         crate::requests_browser_save::save(plan, shot).await?;
+    }
+    if let Some(folder) = recording {
+        crate::requests_browser_record::relativize(&folder, &mut answer);
     }
     serde_json::to_value(answer).map_err(|e| (REFUSED, e.to_string()))
 }

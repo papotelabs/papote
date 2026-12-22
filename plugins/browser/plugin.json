@@ -98,6 +98,8 @@
     "press": {},
     "wheel": {},
     "screenshot": {},
-    "audit": {}
+    "audit": {},
+    "record_start": {},
+    "record_stop": {}
   }
 }

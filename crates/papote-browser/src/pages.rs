@@ -7,6 +7,7 @@ use crate::page::{Page, lock};
 use crate::page_idle::{self, Slots, Sweep, Sweeper};
 use crate::popups::{self, Openers, Watch};
 use crate::profile::TEMPORARY_PROFILE_NOTICE;
+use crate::record::Films;
 use crate::resolve::{Lookup, Resolver, system_lookup, unresolved};
 use crate::screencast::Casts;
 use crate::service::BrowserService;
@@ -43,6 +44,8 @@ pub struct Browser {
     slots: Slots,
     /// The streams of the pages' frames to the shell (piece 9).
     casts: Arc<Casts>,
+    /// The videos of the pages ([`crate::record`]).
+    films: Films,
     /// Resolves the names agents' pages reach, shared by every page.
     resolver: Resolver,
 }
@@ -72,6 +75,7 @@ impl Browser {
     pub fn new(service: BrowserService) -> Self {
         Self {
             casts: Arc::new(Casts::new(service.clone())),
+            films: Films::default(),
             service,
             client: tokio::sync::Mutex::new(None),
             openers: Openers::default(),
@@ -101,6 +105,8 @@ impl Browser {
     /// Closes `owner`'s page and forgets its size: its conversation ended. Nothing when it has
     /// none.
     pub async fn close(&self, owner: &PageOwner) {
+        // Its video is saved first, while its page still casts.
+        self.films.close(owner).await;
         let slot = lock(&self.slots).remove(owner);
         if let Some(slot) = slot
             && let Some(page) = slot.lock().await.page.take()
@@ -410,6 +416,13 @@ impl Browser {
                     .await
                     .map(BrowserAnswer::Screenshot)
             }
+            OnPage::RecordStart(params) => {
+                let client = slot.page()?.client.clone();
+                let films = &self.films;
+                let started = films.start(&owner, &client, &self.casts, params).await;
+                started.map(BrowserAnswer::RecordStarted)
+            }
+            OnPage::RecordStop => self.films.stop(&owner).await.map(BrowserAnswer::Recorded),
             OnPage::History => slot.page()?.history().await.map(BrowserAnswer::History),
             OnPage::Navigate(params) => slot
                 .page()?

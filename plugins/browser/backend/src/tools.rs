@@ -1,4 +1,4 @@
-//! The twelve tools as `tools/list` answers them: each one's name, the core request it sends
+//! The fourteen tools as `tools/list` answers them: each one's name, the core request it sends
 //! (`browser.*`, wiki: Browser plugin, pieces 2, 3 and 6) and the description and input schema an
 //! agent reads. The schema's properties are also the arguments the tool accepts
 //! ([`Tool::arguments`]); the core checks the values' bounds again.
@@ -182,8 +182,14 @@ fn audit_properties() -> Value {
     })
 }
 
+fn record_start_properties() -> Value {
+    json!({
+        "path": string("Where to save the video: a path relative to the workspace folder ending in .webm (for example .papote/qa/runs/<runId>/login.webm). Refused when absolute, when it holds .., or when it leads outside the workspace. Folders are created and an existing file is replaced."),
+    })
+}
+
 /// Every tool, in the order `tools/list` gives them.
-pub static TOOLS: [Tool; 12] = [
+pub static TOOLS: [Tool; 14] = [
     Tool {
         name: "status",
         method: "browser.status",
@@ -283,6 +289,20 @@ pub static TOOLS: [Tool; 12] = [
             untrusted!()
         ),
         properties: audit_properties,
+        required: &[],
+    },
+    Tool {
+        name: "record_start",
+        method: "browser.record_start",
+        description: "Starts a video of this conversation's open page, saved as a WebM file at `path`: a path relative to the workspace folder ending in .webm, refused when absolute, when it holds .. or when it leads outside the workspace. Folders are created and an existing file is replaced when the video is saved. Everything the page shows from now on is filmed (about 12 frames a second at most, at most 1280 px a side) until record_stop. One recording per page: starting a second is refused, naming the first. A recording stops and saves itself after 5 minutes, and is saved too when the page or the conversation closes. Answers the path and that it started.",
+        properties: record_start_properties,
+        required: &["path"],
+    },
+    Tool {
+        name: "record_stop",
+        method: "browser.record_stop",
+        description: "Stops this conversation's recording and saves the video where record_start said. Answers the file (path relative to the workspace folder), how long it runs (durationMs), its size (bytes), the page's frames in it, and what stopped it: stoppedBy is request (this call), cap (the 5 minute limit) or pageClosed (the page closed first). A recording that already stopped by itself is answered once, here. An error when nothing is recorded.",
+        properties: none,
         required: &[],
     },
 ];

@@ -18,7 +18,17 @@ use std::path::{Path, PathBuf};
 /// The reason, worded for the agent: a form `check_relative` refuses, a `folder` that cannot
 /// be read, a way that leads outside the workspace, or a target that is a folder.
 pub(crate) fn resolve(folder: &Path, rel: &str, extensions: &[&str]) -> Result<PathBuf, String> {
-    let rel = check_relative("saveTo", rel, extensions)?;
+    resolve_field("saveTo", folder, rel, extensions)
+}
+
+/// [`resolve`] for the parameter `field` (a recording's `path`), which the reasons name.
+pub(crate) fn resolve_field(
+    field: &str,
+    folder: &Path,
+    rel: &str,
+    extensions: &[&str],
+) -> Result<PathBuf, String> {
+    let rel = check_relative(field, rel, extensions)?;
     let root = folder.canonicalize().map_err(|e| {
         format!(
             "the workspace folder {} cannot be read: {e}",
@@ -27,7 +37,7 @@ pub(crate) fn resolve(folder: &Path, rel: &str, extensions: &[&str]) -> Result<P
     })?;
     let outside = || {
         format!(
-            "saveTo leads outside the workspace folder: {}",
+            "{field} leads outside the workspace folder: {}",
             rel.display()
         )
     };
@@ -43,17 +53,17 @@ pub(crate) fn resolve(folder: &Path, rel: &str, extensions: &[&str]) -> Result<P
                     _ => return Err(outside()),
                 }
             }
-            Err(e) => return Err(format!("saveTo {} cannot be checked: {e}", rel.display())),
+            Err(e) => return Err(format!("{field} {} cannot be checked: {e}", rel.display())),
         }
     }
     let mut target = existing
         .canonicalize()
-        .map_err(|e| format!("saveTo {} cannot be followed: {e}", rel.display()))?;
+        .map_err(|e| format!("{field} {} cannot be followed: {e}", rel.display()))?;
     if !target.starts_with(&root) {
         return Err(outside());
     }
     if tail.is_empty() && target.is_dir() {
-        return Err(format!("saveTo {} is a folder", rel.display()));
+        return Err(format!("{field} {} is a folder", rel.display()));
     }
     target.extend(tail.iter().rev());
     Ok(target)

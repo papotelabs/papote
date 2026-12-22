@@ -126,6 +126,10 @@ impl Browser {
             "status" => ToolResult::json(&self.status(answer)),
             "read" => ToolResult::text(read_text(answer)),
             "screenshot" => screenshot(answer),
+            "record_start" => ToolResult::text(format!(
+                "Recording started: the video will be saved at {} (in the workspace) when you call record_stop; it stops and saves itself after 5 minutes.",
+                answer["path"].as_str().unwrap_or_default()
+            )),
             _ => ToolResult::json(answer),
         }
     }
