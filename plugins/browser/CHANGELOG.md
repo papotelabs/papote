@@ -6,6 +6,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Added
+
+- `screenshot` takes an optional `saveTo`, a path relative to the workspace folder (`.papote/qa/runs/<run>/login-error.png`): the image is also written there, folders created, an existing file replaced, and the answer names it (`savedTo`). The extension chooses the format: `.png`, or `.jpg`/`.jpeg` for JPEG; a PNG over 2 MiB is refused with a `.png` name. An absolute path, a `..`, or a path that leads outside the workspace (through a link or junction too) is refused. Without `saveTo`, nothing changes.
+- `record_start { path }` and `record_stop`: a WebM video of the conversation's page, saved at `path` (relative to the workspace, `.webm`, the same checks). The recording joins the page's screencast as one more viewer (about 12 frames a second, at most 1280 px a side), encoded by the browser itself (`MediaRecorder`, VP8) in a hidden page, and written to disk every second. One recording per page; capped at 5 minutes, after which it stops and saves itself; a page that closes or a conversation that ends saves it too. `record_stop` answers the path, the duration, the size, the frames and what stopped it (`request`, `cap` or `pageClosed`). Agents' pages only. No new permission: the core writes the file under `capability:browser`.
+
 ### Fixed
 
 - The **URL check** panel shows its wide layout (the facts inline, the thumbnail beside them) from two columns, at Half and Three quarters width too, not at Full width only; a failed check's words no longer start with the core method's name (`browser.check: `), which agents' answers keep.

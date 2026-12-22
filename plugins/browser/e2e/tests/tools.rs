@@ -1,4 +1,4 @@
-//! The Browser plugin's twelve tools, called as the engine calls them (`call_tool_for`, a turn of
+//! The Browser plugin's tools, called as the engine calls them (`call_tool_for`, a turn of
 //! one conversation), through the real plugin host and runner, on the core's real browser.
 
 // A failed unwrap here is a failing test.

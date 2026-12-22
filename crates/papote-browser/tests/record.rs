@@ -114,6 +114,18 @@ fn assert_webm(file: &Path, recorded: &Recorded) {
         bytes[..64].windows(4).any(|w| w == b"webm"),
         "the doctype is webm"
     );
+    // The length is in Segment > Info (the patch), in milliseconds.
+    let head = &bytes[..bytes.len().min(4096)];
+    let at = head
+        .windows(3)
+        .position(|w| w == [0x44, 0x89, 0x88])
+        .expect("a Duration in the head");
+    let ms = f64::from_be_bytes(head[at + 3..at + 11].try_into().expect("8 bytes"));
+    assert!(
+        (ms - f64::from(recorded.duration_ms)).abs() < 100.0,
+        "Duration {ms} ms, recorded {} ms",
+        recorded.duration_ms
+    );
     assert_eq!(bytes.len() as u64, recorded.bytes);
     assert!(recorded.bytes > 1000, "{} bytes", recorded.bytes);
     assert!(!part_of(file).exists(), "the part file is renamed");

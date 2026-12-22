@@ -21,6 +21,7 @@ use crate::client::CdpClient;
 use crate::page::lock;
 use crate::record_encoder::PageEncoder;
 use crate::screencast::Casts;
+use crate::webm_duration::patch_file;
 use async_trait::async_trait;
 use papote_core::plugin::browser::screencast::{
     CastSettings, Frame, FrameSink, Screencasts, StreamId,
@@ -302,9 +303,14 @@ async fn film(job: Job) -> Result<Recorded, String> {
             "nothing was filmed: the page sent no frame to the recording".into()
         }));
     }
-    tokio::fs::rename(&part, &path)
-        .await
-        .map_err(|e| format!("could not save {}: {e}", path.display()))?;
+    let duration_ms = u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX);
+    // The encoder writes no length: set it. When that fails the file is saved as it is.
+    match patch_file(&part, &path, duration_ms).await {
+        Ok(size) => bytes = size,
+        Err(_) => tokio::fs::rename(&part, &path)
+            .await
+            .map_err(|e| format!("could not save {}: {e}", path.display()))?,
+    }
     if let Some(why) = failure {
         return Err(format!(
             "{why}; what was filmed before ({bytes} bytes) is saved at {}",
@@ -313,7 +319,7 @@ async fn film(job: Job) -> Result<Recorded, String> {
     }
     Ok(Recorded {
         path: path.to_string_lossy().into_owned(),
-        duration_ms: u32::try_from(elapsed.as_millis()).unwrap_or(u32::MAX),
+        duration_ms,
         bytes,
         frames,
         stopped_by: by.unwrap_or(StoppedBy::PageClosed),

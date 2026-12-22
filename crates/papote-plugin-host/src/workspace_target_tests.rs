@@ -18,13 +18,32 @@ pub(crate) fn link(at: &Path, to: &Path) {
 
 #[cfg(windows)]
 pub(crate) fn link(at: &Path, to: &Path) {
-    let made = std::process::Command::new("cmd")
-        .args(["/d", "/c", "mklink", "/J"])
-        .arg(at)
-        .arg(to)
-        .output()
-        .expect("cmd runs");
-    assert!(made.status.success(), "junction made");
+    let spec = papote_process::Spec::new("cmd").args([
+        std::ffi::OsStr::new("/D"),
+        "/C".as_ref(),
+        "mklink".as_ref(),
+        "/J".as_ref(),
+        at.as_os_str(),
+        to.as_os_str(),
+    ]);
+    let limits = papote_process::Limits {
+        timeout: std::time::Duration::from_secs(20),
+        max_output: 4096,
+    };
+    // Run on a thread of its own: the tests may run within a runtime already.
+    let done = std::thread::scope(|s| {
+        s.spawn(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("runtime")
+                .block_on(papote_process::run(&spec, limits))
+        })
+        .join()
+        .expect("thread")
+    })
+    .expect("cmd runs");
+    assert!(done.status.is_some_and(|s| s.success()), "{done:?}");
 }
 
 #[test]
