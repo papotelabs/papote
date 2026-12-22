@@ -17,6 +17,8 @@ const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
 pub mod authorize;
 pub mod listener;
+#[cfg(test)]
+mod listener_tests;
 pub mod net;
 pub mod pinned;
 pub mod pkce;

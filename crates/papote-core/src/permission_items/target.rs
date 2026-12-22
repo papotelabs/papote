@@ -95,9 +95,28 @@ fn program(raw: &str, os: HostOs) -> Result<String, String> {
     }
     let name = name(raw, "._-+*")?;
     Ok(match os {
-        HostOs::Windows => name.to_lowercase(),
+        HostOs::Windows => strip_pathext(&name.to_lowercase()).to_owned(),
         HostOs::Unix => name.to_owned(),
     })
+}
+
+/// The extensions Windows runs a program by (its `PATHEXT`, and the scripts it starts).
+const PATHEXT: [&str; 14] = [
+    "exe", "cmd", "bat", "com", "vbs", "vbe", "js", "jse", "wsf", "wsh", "msc", "ps1", "py", "lnk",
+];
+
+/// `name`, lower case, without its Windows program extension (`pwsh.exe` is `pwsh`), however
+/// many it has (`pwsh.exe.cmd`); a name that is only an extension is kept. On Windows
+/// `pwsh` and `pwsh.exe` start the same program, so a rule and a size for one hold for both.
+pub(crate) fn strip_pathext(name: &str) -> &str {
+    let mut name = name;
+    while let Some((stem, ext)) = name.rsplit_once('.') {
+        if stem.is_empty() || !PATHEXT.contains(&ext) {
+            break;
+        }
+        name = stem;
+    }
+    name
 }
 
 fn secret(raw: &str) -> Result<String, String> {

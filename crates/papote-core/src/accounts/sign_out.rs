@@ -42,6 +42,9 @@ impl AccountService {
             .await?
             .ok_or_else(|| AccountError::NotFound(id.clone()))?;
         let tokens_key = AccountSecret::Tokens(id.clone());
+        // Every workspace's grants are held before anything is revoked: a busy workspace
+        // fails the sign-out here, with the account still signed in at the provider.
+        let reservation = self.ports.grants.reserve().await?;
         let (revoked, words) = match (revoke, provider(account.provider.as_str())) {
             (true, Some(entry)) => {
                 let tokens = self
@@ -65,8 +68,9 @@ impl AccountService {
         let grants_removed = self
             .ports
             .grants
-            .remove_all(&account.provider, &account.key)
+            .remove_reserved(&account.provider, &account.key, &reservation)
             .await?;
+        drop(reservation);
         self.ports.secrets.put(&tokens_key, None).await?;
         self.forget(id);
         self.ports.store.remove_account(id).await?;

@@ -107,4 +107,13 @@ power: boolean,
  * Computed by the core from the manifest; [`AddPlan::same_grants`] ignores it, as the
  * grant records only `power`.
  */
-ui?: UiClaims, };
+ui?: UiClaims, 
+/**
+ * The SHA-256 of its wasm component as `plugin.addPlan` read it: what the person
+ * confirms with the rest of the plan. The add is refused when the artifact's digest is
+ * another then ([`PluginGateway::add`](crate::plugin::gateway::PluginGateway::add)).
+ * `None` for a native or backend-less plugin, and in a plan that was not pinned (a card's):
+ * that add records the digest it reads. [`AddPlan::same_grants`] ignores it: the gateway
+ * compares it apart.
+ */
+componentSha256?: string, };

@@ -34,7 +34,11 @@ fn the_four_presets_are_the_pages_table() {
     assert_eq!(shells.everything_else, State::Allow);
     let v = verdict(&shells, "program:bash");
     assert_eq!((v.state, v.once_a_turn), (State::Ask, true));
-    assert_eq!(ask(&shells, "program:cargo"), State::Allow);
+    assert_eq!(ask(&shells, "program:ffmpeg"), State::Allow);
+    for p in ["program:cargo", "program:git.exe"] {
+        let v = verdict(&shells, p);
+        assert_eq!((v.state, v.once_a_turn), (State::Ask, true), "{p}");
+    }
     assert_eq!(ask(&shells, "page:https://github.com"), State::Allow);
     assert_eq!(ask(&shells, "tool:git.push"), State::Ask);
     assert_eq!(ask(&shells, "tool:git.status"), State::Allow);

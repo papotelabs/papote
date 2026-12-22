@@ -320,14 +320,14 @@ impl Engine {
     }
 
     /// Whether this session already made or found the folder of `id`.
-    fn folder_known(&self, id: &ConversationId) -> bool {
+    pub(super) fn folder_known(&self, id: &ConversationId) -> bool {
         self.folders_known
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .contains(id)
     }
 
-    fn remember_folder(&self, id: &ConversationId) {
+    pub(super) fn remember_folder(&self, id: &ConversationId) {
         self.folders_known
             .lock()
             .unwrap_or_else(|p| p.into_inner())

@@ -71,6 +71,10 @@ impl SignInSession for HttpSession {
         self.request.url.as_str()
     }
 
+    fn state(&self) -> Option<&str> {
+        Some(self.request.state.as_str())
+    }
+
     async fn finish(&self, query: &str) -> Result<(), LinkError> {
         self.client
             .finish_sign_in(&self.link, &self.request, query)

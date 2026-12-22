@@ -92,7 +92,8 @@ fn the_add_card_lists_each_request_with_its_size_and_each_tool_with_its_own() {
     let m = parse(&text).expect("it loads");
     let rows = requests_of(&m, &RiskSizes::shipped());
     let row = |item: &str| rows.iter().find(|r| r.item == item).expect("a row");
-    assert_eq!(row("program:git").size, Size::Medium);
+    // A build tool runs what the repository says: the shipped sizes make it large.
+    assert_eq!(row("program:git").size, Size::Large);
     assert_eq!(row("program:git").version.as_deref(), Some(">=2.38"));
     assert_eq!(row("program:git").words, "Runs `git` as you");
     assert!(row("program:git-lfs").optional);

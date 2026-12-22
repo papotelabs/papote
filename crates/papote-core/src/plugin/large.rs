@@ -7,6 +7,7 @@
 //! without regard to case: `Docker.exe`, `/usr/bin/bash` and `python3` are all caught.
 
 use super::permissions::{Permissions, parse_program};
+use crate::permission_items::strip_pathext;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -38,14 +39,21 @@ impl LargePermission {
     }
 }
 
-/// The large list: (names, class). Names are lowercase, without extension.
+/// The large list: (names, class). Names are lowercase, without extension. It is also the
+/// programs the Risk sizes table ships large.
 const LARGE: [(&[&str], LargePermission); 5] = [
     (
-        &["docker", "podman", "nerdctl", "kubectl", "helm"],
-        LargePermission::MachineControl,
-    ),
-    (
-        &["sh", "bash", "zsh", "cmd", "powershell", "pwsh"],
+        &[
+            "bash",
+            "sh",
+            "zsh",
+            "cmd",
+            "powershell",
+            "pwsh",
+            "mshta",
+            "cscript",
+            "wscript",
+        ],
         LargePermission::AnyCode,
     ),
     (
@@ -54,23 +62,72 @@ const LARGE: [(&[&str], LargePermission); 5] = [
         ],
         LargePermission::AnyCode,
     ),
+    (
+        &["docker", "podman", "nerdctl", "kubectl", "helm", "wsl"],
+        LargePermission::MachineControl,
+    ),
     (&["ssh", "scp"], LargePermission::RemoteAccess),
     (&["sudo", "doas", "runas"], LargePermission::Elevation),
 ];
 
+/// Build tools, package managers and launchers: they run the scripts, hooks and plugins of the
+/// project they start in (`git` its hooks, aliases and configured programs), so a plugin that
+/// is granted one runs any code. Large for a plugin's grant and as rows of the Risk sizes table.
+const BUILD_TOOLS: [&str; 17] = [
+    "git", "cargo", "npm", "npx", "pnpm", "yarn", "make", "gmake", "nmake", "java", "dotnet",
+    "env", "xargs", "gradle", "mvn", "pip", "msbuild",
+];
+
 /// The class of the program `name` (a granted name, or a path to one), or `None` when it is
-/// not on the large list. Only the file name counts, without its extension and its case.
+/// not on the large list. Only the file name counts, without its extension, its case and its
+/// version (`python3.12`, `node22` and `Python3.12.exe` are `python`, `node`). Build tools
+/// (`git`, `cargo`, `npm`, `make`, `java`…) are `AnyCode`.
 pub fn classify_program(name: &str) -> Option<LargePermission> {
+    classify_core(name).or_else(|| {
+        stems(name)
+            .into_iter()
+            .any(|stem| BUILD_TOOLS.contains(&stem.as_str()))
+            .then_some(LargePermission::AnyCode)
+    })
+}
+
+/// The class of `name` on the main list, without the build tools.
+fn classify_core(name: &str) -> Option<LargePermission> {
+    stems(name).into_iter().find_map(|stem| {
+        LARGE
+            .iter()
+            .find(|(names, _)| names.contains(&stem.as_str()))
+            .map(|(_, class)| *class)
+    })
+}
+
+/// The names `name` may stand for, lower case: its file name without its program extension,
+/// with any one other extension off, and each without a version suffix.
+fn stems(name: &str) -> Vec<String> {
     let file = name.rsplit(['/', '\\']).next().unwrap_or(name);
-    let stem = match file.rsplit_once('.') {
+    let file = file.to_ascii_lowercase();
+    let without_ext = strip_pathext(&file);
+    let other_ext = match without_ext.rsplit_once('.') {
         Some((stem, _)) if !stem.is_empty() => stem,
-        _ => file,
+        _ => without_ext,
     };
-    let stem = stem.to_ascii_lowercase();
+    let mut out = Vec::new();
+    for stem in [without_ext, other_ext] {
+        out.push(stem.to_owned());
+        let bare = stem.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+        if !bare.is_empty() {
+            out.push(bare.to_owned());
+        }
+    }
+    out
+}
+
+/// The names of the large list, for the Risk sizes table that ships a row for each.
+pub(crate) fn large_names() -> impl Iterator<Item = &'static str> {
     LARGE
         .iter()
-        .find(|(names, _)| names.contains(&stem.as_str()))
-        .map(|(_, class)| *class)
+        .flat_map(|(names, _)| names.iter().copied())
+        .chain(BUILD_TOOLS)
 }
 
 /// One program a plugin asks for, with its large-permission class.
@@ -149,6 +206,13 @@ mod tests {
     }
 
     #[test]
+    fn build_tools_are_in_the_shipped_names_but_not_the_core_list() {
+        assert!(classify_core("git").is_none() && classify_core("python3.12").is_some());
+        assert!(large_names().all(|n| classify_program(n).is_some()));
+        assert!(large_names().any(|n| n == "cargo"));
+    }
+
+    #[test]
     fn the_name_is_matched_without_extension_folder_or_case() {
         assert_eq!(
             classify_program("Docker.EXE"),
@@ -174,11 +238,32 @@ mod tests {
             classify_program("/usr/bin/Python3"),
             Some(LargePermission::AnyCode)
         );
-        assert_eq!(classify_program("cargo.exe"), None);
-        for ordinary in [
+        for name in [
             "git",
+            "git.exe",
             "cargo",
+            "npm.cmd",
             "pnpm",
+            "make",
+            "java",
+            "dotnet",
+            "wsl.exe",
+            "mshta.exe",
+            "python3.12",
+            "Python3.12.exe",
+            "python3.12.1",
+            "node22",
+            "node22.exe",
+            "ruby3.2",
+            "C:\\Python312\\python.exe",
+            "/usr/bin/python3.11",
+        ] {
+            assert!(classify_program(name).is_some(), "{name}");
+        }
+        for ordinary in [
+            "rg",
+            "ffmpeg",
+            "ffmpeg6",
             "bashful",
             "nodejs-tool",
             "sshd2",
@@ -193,8 +278,8 @@ mod tests {
     fn every_program_is_listed_once_with_its_class() {
         let permissions = Permissions {
             programs: ProgramPermissions {
-                always: vec!["git>=2.40".into(), "Docker".into(), "git".into()],
-                detect: vec!["python3>=3.11".into(), "cargo".into()],
+                always: vec!["rg>=2.40".into(), "Docker".into(), "rg".into()],
+                detect: vec!["python3>=3.11".into(), "ffmpeg".into()],
                 homes: None,
             },
             ..Default::default()
@@ -205,10 +290,10 @@ mod tests {
         assert_eq!(
             seen,
             vec![
-                ("git", None),
+                ("rg", None),
                 ("Docker", Some(LargePermission::MachineControl)),
                 ("python3", Some(LargePermission::AnyCode)),
-                ("cargo", None),
+                ("ffmpeg", None),
             ]
         );
         let json = serde_json::to_value(&flags[1]).unwrap_or_default();
@@ -227,7 +312,7 @@ mod tests {
         use serde_json::json;
         let m = json!({ "id": "ops", "name": "Ops", "version": "1.0.0", "api": 1,
             "backend": { "kind": "wasm", "component": "plugin.wasm" },
-            "permissions": { "programs": { "always": ["kubectl", "git"] } } });
+            "permissions": { "programs": { "always": ["kubectl", "rg"] } } });
         let m = parse(&m.to_string()).unwrap();
         let place = HostPlace::os_only();
         let plan = AddPlan::of(&[&m], &place);

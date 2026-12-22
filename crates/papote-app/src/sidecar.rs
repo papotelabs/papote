@@ -19,6 +19,7 @@ use async_trait::async_trait;
 use papote_core::boot::FailureKind;
 use papote_core::provider_pick::Picked;
 use papote_process::{ChildStderr, ChildStdin, Io, Spec, Supervised, spawn};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -158,7 +159,14 @@ impl Starter for SidecarStarter {
 /// Copies the server's stderr, line by line, to the log file and this process's stderr,
 /// until it closes.
 async fn keep_stderr(stderr: ChildStderr, log: Option<LogFile>) {
-    let mut reader = BufReader::new(stderr);
+    copy_lines(stderr, log).await;
+}
+
+/// [`keep_stderr`] over any reader. A read error is logged and ends the copy; it never panics
+/// (`eprintln!` does when this process's own stderr is closed, so the write ignores its
+/// failure).
+async fn copy_lines<R: tokio::io::AsyncRead + Unpin>(source: R, log: Option<LogFile>) {
+    let mut reader = BufReader::new(source);
     let mut buf = Vec::new();
     loop {
         buf.clear();
@@ -167,12 +175,20 @@ async fn keep_stderr(stderr: ChildStderr, log: Option<LogFile>) {
             .read_until(b'\n', &mut buf)
             .await
         {
-            Ok(0) | Err(_) => return,
+            Ok(0) => return,
+            Err(e) => {
+                let text = format!("the server's stderr could not be read, no longer copied: {e}");
+                let _ = writeln!(std::io::stderr(), "papote-app: {text}");
+                if let Some(log) = &log {
+                    log.write(now_ms(), "app", &text);
+                }
+                return;
+            }
             Ok(_) => {}
         }
         let text = String::from_utf8_lossy(&buf);
         let text = text.trim_end();
-        eprintln!("{text}");
+        let _ = writeln!(std::io::stderr(), "{text}");
         if let Some(log) = &log {
             log.write(now_ms(), "stderr", text);
         }
@@ -238,6 +254,36 @@ mod tests {
                 .to_string_lossy()
                 .starts_with("papote-server")
         );
+    }
+
+    /// Yields `lines`, then fails as a broken pipe would.
+    struct Breaks(Option<&'static [u8]>);
+
+    impl tokio::io::AsyncRead for Breaks {
+        fn poll_read(
+            mut self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+            buf: &mut tokio::io::ReadBuf<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(match self.0.take() {
+                Some(bytes) => {
+                    buf.put_slice(bytes);
+                    Ok(())
+                }
+                None => Err(std::io::Error::other("pipe broke")),
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stderr_read_error_is_logged_and_ends_the_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = LogFile::open(&dir.path().join("papote.log")).unwrap();
+        copy_lines(Breaks(Some(b"first line\n")), Some(log.clone())).await;
+        assert!(log.flush(Duration::from_secs(5)));
+        let text = std::fs::read_to_string(log.path()).unwrap();
+        assert!(text.contains("first line"));
+        assert!(text.contains("could not be read") && text.contains("pipe broke"));
     }
 
     #[tokio::test]

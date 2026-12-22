@@ -229,7 +229,7 @@ fn a_level_that_lets_it_through_applies_a_stricter_one_at_once_and_asks_for_a_lo
     assert!(
         pending_data(&w)
             .details
-            .contains("- other programs (cargo, git…)\n")
+            .contains("- other programs (ffmpeg, rg…)\n")
     );
 }
 
