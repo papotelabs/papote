@@ -35,6 +35,7 @@ const EN = {
   "delete.deleting": "Deleting…",
   "delete.running.one": "It cannot be deleted while {count} of its conversations is working or waiting for you: {names}. Stop or answer it first.",
   "delete.running.other": "It cannot be deleted while {count} of its conversations are working or waiting for you: {names}. Stop or answer them first.",
+  "delete.folderChanged": "The workspace's folder changed since this dialog opened. Nothing was deleted: close this and check the folder first.",
   "delete.busy": "A plugin is being added or removed there. Try again once it is done.",
   "new.button": "New workspace",
   "new.title": "New workspace",

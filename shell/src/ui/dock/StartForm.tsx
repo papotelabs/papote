@@ -48,13 +48,18 @@ type Shrunk = { ok: true; blob: Blob; src: string } | { ok: false; error: string
  * whole as a `data:` URL. Its type by its first bytes, as there.
  */
 export async function shrink(blob: Blob): Promise<Shrunk> {
-  const mime = sniffMime(new Uint8Array(await blob.slice(0, 16).arrayBuffer()));
-  if (mime === null) return { ok: false, error: WORDS.notImage };
-  const prepared = await prepareImage(blob, mime, browserCodec);
-  if (!prepared.ok) return prepared;
-  const src = dataUrl(prepared.mime, toBase64(prepared.bytes));
-  if (src === null) return { ok: false, error: WORDS.unreadable };
-  return { ok: true, blob: new Blob([prepared.bytes.slice()], { type: prepared.mime }), src };
+  try {
+    const mime = sniffMime(new Uint8Array(await blob.slice(0, 16).arrayBuffer()));
+    if (mime === null) return { ok: false, error: WORDS.notImage };
+    const prepared = await prepareImage(blob, mime, browserCodec);
+    if (!prepared.ok) return prepared;
+    const src = dataUrl(prepared.mime, toBase64(prepared.bytes));
+    if (src === null) return { ok: false, error: WORDS.unreadable };
+    return { ok: true, blob: new Blob([prepared.bytes.slice()], { type: prepared.mime }), src };
+  } catch {
+    // Bytes that cannot be read: refused with a reason, never left "uploading".
+    return { ok: false, error: WORDS.unreadable };
+  }
 }
 
 let nextStaged = 0;

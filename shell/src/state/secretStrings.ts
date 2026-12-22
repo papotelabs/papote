@@ -142,6 +142,7 @@ const EN = {
   "card.copied": "✓ Copied",
   "card.clearsIn": "the clipboard is cleared in {seconds} s, if it still holds it",
   "card.cleared": "The clipboard was cleared.",
+  "card.clearFailed": "Papote could not clear the clipboard: clear it yourself.",
   "card.kept": "The clipboard changed since, so it was left as it is.",
   "card.copyFailed": "The value could not be put on the clipboard: {message}",
   "card.locked": "The secret store is locked",

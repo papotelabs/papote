@@ -24,6 +24,7 @@ import { RpcFailure, codes } from "../api/rpc";
 import { Topics, type TopicState } from "../api/topics";
 import { pruneDrafts, setDraft } from "./drafts";
 import { pruneNotes } from "./preparedNotes";
+import { reportFirstMessageFailure } from "./startFailure";
 import { stopTurn } from "./stop";
 import { useTopicOf } from "./useTopic";
 import { findWorkspaceOf } from "./workspaceOf";
@@ -169,8 +170,9 @@ export async function startConversation(
     // Sent before opening it: its first patches land in the snapshot the view loads.
     await sendMessage(id, text, attachments);
     attached?.sent(id);
-  } catch {
+  } catch (error) {
     setDraft(id, text);
+    reportFirstMessageFailure(id, messageOf(error));
   }
   return id;
 }
@@ -317,6 +319,12 @@ export async function createWorkspace(name: string, folder: string | null): Prom
 export async function renameWorkspace(workspace: string, name: string): Promise<Workspace> {
   const result = await connection.request("workspace.rename", { workspace, name });
   return result.workspace;
+}
+
+/** A workspace as the server has it now (a fresh `workspace.list`), or null when it is gone. */
+export async function readWorkspace(slug: string): Promise<Workspace | null> {
+  const result = await connection.request("workspace.list", {});
+  return result.workspaces.find((w) => w.slug === slug) ?? null;
 }
 
 /**

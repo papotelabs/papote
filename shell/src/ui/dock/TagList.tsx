@@ -5,8 +5,8 @@
 // right-click on a tag offers Copy tag and Remove tag; Remove tag sends the list without it to
 // `conversation.setTags` (state/conversationTagsToast.ts), disabled with why while a turn runs or a
 // card waits, and on a hidden automated run. With `onPick` (Home's list) a click on a tag picks it
-// in the list's tag filter rather than select the row: a shortcut for the mouse, the filter's own
-// picker (ListTools.tsx) being the way by keyboard.
+// in the list's tag filter rather than select the row; the tag is then a button the keyboard
+// reaches too (Tab, then Enter or Space), besides the filter's own picker (ListTools.tsx).
 
 import type { Conversation } from "@bindings/Conversation";
 import { For, Show } from "solid-js";
@@ -50,6 +50,16 @@ export function TagList(props: {
                 title={props.onPick === undefined ? `#${tag}` : clt("tag.pick", { tag: `#${tag}` })}
                 onClick={(e) => { pick(e, tag); }}
                 onDblClick={(e) => { pick(e, tag); }}
+                role={props.onPick === undefined ? undefined : "button"}
+                tabIndex={props.onPick === undefined ? undefined : 0}
+                onKeyDown={(e) => {
+                  const onPick = props.onPick;
+                  if (onPick === undefined || (e.key !== "Enter" && e.key !== " ")) return;
+                  // The tag's alone: the row around it neither selects nor opens.
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onPick(tag);
+                }}
                 ref={(el) => {
                   // Read as the menu opens, so it acts on the conversation's tags and state of now.
                   contextMenu(el, () => {
