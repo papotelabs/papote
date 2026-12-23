@@ -61,6 +61,8 @@ export class BranchSwitcher {
   private readonly chip: ElementNode<"ui-chip">;
   /** Holds the branch chip, the quick buttons and the folder chip: a `ui-chip` sends no `contextmenu`, the row around it does. */
   private readonly holder: ElementNode<"ui-row">;
+  /** The branch chip and, when drawn, the folder chip: one joined block. */
+  private readonly group: ElementNode<"ui-row">;
   /** The quick Pull and Push buttons after the chip, with their tooltips. */
   private readonly quick: ElementNode<"ui-row"> = el("ui-row", { gap: 1, align: "center" });
   /** The right-click menu is drawn, as the root's last node. */
@@ -91,9 +93,12 @@ export class BranchSwitcher {
     this.w = words(locale);
     this.size = size;
     this.chip = el("ui-chip", { caret: true, size: "small", icon: BRANCH_ICON, label: "", mono: true }, [], { press: () => this.toggle() });
-    this.holder = el("ui-row", { align: "center", gap: 1 }, [this.chip, this.quick], { contextmenu: ({ x, y }) => this.openMenu({ x, y }) });
-    // The folder chip comes third in the row, when there is a folder to choose.
-    this.folder = new FolderPicker(this.w, size, this.picks, { row: this.holder, at: 2, beside: this.chip.id }, () => this.yieldTo());
+    this.group = el("ui-row", { align: "center", gap: 0 }, [this.chip]);
+    this.holder = el("ui-row", { align: "center", gap: 1 }, [this.group, this.quick], { contextmenu: ({ x, y }) => this.openMenu({ x, y }) });
+    // The folder chip comes right after the branch chip in the group, when there is a folder to
+    // choose: the two are one block (`join`), the quick buttons stand after it.
+    const place = { row: this.group, at: 1, beside: this.chip.id, joined: (on: boolean) => { send(setProp(this.chip, "join", on ? "start" : null)); } };
+    this.folder = new FolderPicker(this.w, size, this.picks, place, () => this.yieldTo());
     this.tooltip = el("ui-tooltip", { for: this.chip.id, text: "" });
     // Escape with text in it sends an empty `input`: the filter resets the same way.
     this.filterField = el("ui-text-field", { label: this.w.t("filterBranches"), labelHidden: true, placeholder: this.w.t("filterBranches"), search: true, keyHint: this.w.t("br.escKey") }, [], {

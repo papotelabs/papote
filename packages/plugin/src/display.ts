@@ -201,5 +201,7 @@ export interface ChipProps {
   label?: string;
   mono?: boolean;
   dashed?: boolean;
+  /** `start` or `end`: one half of two chips drawn as one block, a divider between them. */
+  join?: "start" | "end";
   maxWidth?: number;
 }

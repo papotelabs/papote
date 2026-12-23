@@ -6,7 +6,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { preload, type FakeShell, type Handler, type Node } from "./fakeShell.ts";
-import { branchChip, branchPopover, folderBox, folderChip, folderChips, folderPopover, tipOf, w } from "./branchFixtures.ts";
+import { branchChip, branchPopover, chipsRow, folderBox, folderChip, folderChips, folderPopover, tipOf, w } from "./branchFixtures.ts";
 import { CHIP_CONTEXT, CHIP_SLOT, FREE, branches, initView, row, startSelectors, trees, worktreeBranches } from "./worktreeFixtures.ts";
 
 await preload(() => import("../views/branch.ts"));
@@ -189,16 +189,22 @@ describe("the folder selector", () => {
     await start({ branches: () => (held ? branches() : branches({ local: FREE, localTotal: 2 })), worktrees: () => trees() });
     expect(shell.all("ui-chip")).toHaveLength(1);
     expect(folderChips(shell)).toHaveLength(0);
-    // A conversation starts in a worktree of its own: the folder chip comes.
+    // Alone, the branch chip is a standalone chip: no half of a joined block.
+    expect(chip().props.join).toBeUndefined();
+    // A conversation starts in a worktree of its own: the folder chip comes, joined to the branch chip.
     held = true;
     await notice();
-    expect(folder().props).toMatchObject({ label: "Main checkout", caret: true });
+    expect(folder().props).toMatchObject({ label: "Main checkout", caret: true, join: "end" });
+    expect(chip().props.join).toBe("start");
+    expect(chipsRow(shell).children.slice(0, 2)).toEqual([chip().id, folder().id]);
     await act(folder(), "press");
     expect(folderPopover(shell).props.open).toBe(true);
     // The last worktree ends while the dropdown is open: the chip goes, its dropdown with it.
     held = false;
     await notice();
     expect(folderChips(shell)).toHaveLength(0);
+    // `join` is taken off (set to null), so the chip is whole again.
+    expect(chip().props.join ?? null).toBeNull();
     expect(folderPopover(shell).props.open).toBe(false);
     // A chip taken out is gone for good: the next one is a new node, pressed and anchored on as the first.
     held = true;

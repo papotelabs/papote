@@ -46,7 +46,7 @@ export const COMPONENTS = {
   "ui-heading": { props: ["level", "tone", "size", "emphasis"], events: [], children: true },
   "ui-code": { props: [], events: [], children: true },
   "ui-badge": { props: ["icon", "tone", "mark"], events: [], children: true },
-  "ui-chip": { props: ["icon", "tone", "selected", "disabled", "caret", "size", "label", "mono", "dashed", "maxWidth"], events: ["press"], children: true },
+  "ui-chip": { props: ["icon", "tone", "selected", "disabled", "caret", "size", "label", "mono", "dashed", "join", "maxWidth"], events: ["press"], children: true },
   "ui-button": { props: ["tone", "size", "emphasis", "icon", "disabled", "label", "keys"], events: ["press", ...KEY_EVENTS], children: true },
   "ui-icon-button": { props: ["icon", "label", "tone", "size", "disabled", "keys"], events: ["press", ...KEY_EVENTS], children: false },
   "ui-link": { props: ["href", "tone", "emphasis", "truncate"], events: [], children: true },

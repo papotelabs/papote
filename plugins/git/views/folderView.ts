@@ -34,14 +34,16 @@ export interface FolderFacts {
 }
 
 /**
- * Where the folder chip and its tooltip go: children `at` and `at + 1` of `row`, the branch chip's
- * own row. `beside`: the id of the branch chip, which the dropdown opens under while the folder
+ * Where the folder chip and its tooltip go: children `at` and `at + 1` of `row`, the group row
+ * holding the branch chip (the two are drawn as one block, `join`). `beside`: the id of the branch chip, which the dropdown opens under while the folder
  * chip is not drawn (phone width).
  */
 export interface FolderPlace {
   row: ElementNode<"ui-row">;
   at: number;
   beside: string;
+  /** Called when the folder chip enters or leaves the row: the branch chip then joins it as the first half of one block, or stands alone. */
+  joined: (on: boolean) => void;
 }
 
 export class FolderPicker {
@@ -96,7 +98,7 @@ export class FolderPicker {
   }
 
   private newChip(): ElementNode<"ui-chip"> {
-    return el("ui-chip", { caret: true, size: "small", icon: MAIN_ICON, label: "", maxWidth: FOLDER_REM }, [], { press: () => this.toggle() });
+    return el("ui-chip", { caret: true, size: "small", icon: MAIN_ICON, label: "", join: "end", maxWidth: FOLDER_REM }, [], { press: () => this.toggle() });
   }
 
   /** What the folder looked at is called and drawn with, or null while there is no folder to choose: one checkout, no worktree. */
@@ -195,10 +197,12 @@ export class FolderPicker {
       this.tooltip = el("ui-tooltip", { for: this.chip.id, text: "" });
       this.shown = false;
       send(...gone);
+      this.place.joined(false);
     }
     if (inBar && !this.shown) {
       send(insert(row, at, this.chip), insert(row, at + 1, this.tooltip));
       this.shown = true;
+      this.place.joined(true);
     }
     const anchor = inBar ? this.chip.id : beside;
     if (anchor !== this.anchor) send(setProp(this.popover, "anchor", anchor));

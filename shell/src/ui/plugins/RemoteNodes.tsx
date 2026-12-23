@@ -186,6 +186,7 @@ const Chip: Part = (props) => {
       label={textOf(props.node.props.label) || undefined}
       mono={flag(props.node.props.mono)}
       dashed={flag(props.node.props.dashed)}
+      join={props.node.props.join === "start" || props.node.props.join === "end" ? props.node.props.join : undefined}
       maxWidth={chipMaxWidthOf(props.node.props.maxWidth)}
       ref={(el) => { bind(el, props.node.id, props.ctx); }}
       data-node={props.node.id}
