@@ -446,14 +446,17 @@ export const MESSAGES_FRAME = "relative flex min-block-0 flex-1 flex-col";
 export const MESSAGES_CLEAR = "pbe-[3.25rem]! max-regular:pbe-[4rem]!";
 /** The two buttons, side by side, in the corner; the room between them lets clicks through to the messages. */
 export const ENDS = "pointer-events-none absolute inset-be-3 end-4 z-2 flex gap-1 @max-[26rem]/dock:end-3";
-/** A button: a round tile over the text, faded out when there is nowhere to go (never focusable then). */
+/**
+ * A button: a round tile over the text, faded out when there is nowhere to go (never focusable then),
+ * and out of the row, so the other one keeps the corner rather than a gap where this one was.
+ */
 const END_BUTTON = cx(
   "pointer-events-auto rounded-full! border-border! bg-surface! shadow-pop hover:bg-surface-2!",
   "transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
 );
 export const END: Record<"shown" | "hidden", string> = {
   shown: cx(END_BUTTON, "visible opacity-100"),
-  hidden: cx(END_BUTTON, "invisible opacity-0"),
+  hidden: cx(END_BUTTON, "invisible absolute! opacity-0"),
 };
 /** The panel: the conversation's body under its head, scrolled when the task is long. */
 export const REVIEW = "flex min-block-0 flex-1 flex-col gap-3 overflow-auto p-4 @max-[26rem]/dock:p-3";
