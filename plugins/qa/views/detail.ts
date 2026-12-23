@@ -4,12 +4,11 @@
 // plugin's grant `host: ["clipboard.write"]` lets it).
 
 import { el, type WireElement } from "@papote/plugin/view";
-import type { Evidence, Finding, Run } from "../shared/types.ts";
+import type { Finding, Run } from "../shared/types.ts";
+import { evidenceView } from "./evidence.ts";
 import { specLink, stepsText } from "./model.ts";
 import { fixingLink, kindBadge, severityBadge, stateBadge } from "./parts.ts";
-import type { Key, Strings } from "./strings.ts";
-
-const EVIDENCE_KEY = { screenshot: "evidenceKind_screenshot", video: "evidenceKind_video", log: "evidenceKind_log" } as const satisfies Record<Evidence["kind"], Key>;
+import type { Strings } from "./strings.ts";
 
 /** What the detail's buttons do. */
 export interface DetailActions {
@@ -17,16 +16,6 @@ export interface DetailActions {
   markFixed(finding: Finding): void;
   ignore(finding: Finding): void;
   restore(finding: Finding): void;
-}
-
-function evidenceItem(s: Strings, item: Evidence): WireElement {
-  const head = el("ui-row", { gap: 2, wrap: true, align: "center" }, [
-    el("ui-badge", {}, [s.t(EVIDENCE_KEY[item.kind])]),
-    ...(item.caption ? [el("ui-text", {}, [item.caption])] : []),
-    ...(item.path ? [el("ui-code", {}, [item.path])] : []),
-  ]);
-  if (item.kind !== "log" || !item.text) return head;
-  return el("ui-stack", { gap: 1 }, [head, el("ui-code-block", { text: item.text, label: item.caption ?? s.t("evidenceKind_log"), wrap: true, copyLabel: s.t("copy") })]);
 }
 
 function section(title: string, body: WireElement[]): WireElement {
@@ -69,7 +58,7 @@ export function detailView(s: Strings, finding: Finding, actions: DetailActions,
       el("ui-row", { gap: 2, wrap: true }, [kindBadge(s, finding.kind), severityBadge(s, finding.severity), stateBadge(s, finding.state)]),
       ...(fixing ? [fixing] : []),
       ...(fixed ? [fixed] : []),
-      section(s.t("evidence"), finding.evidence.length > 0 ? finding.evidence.map((e) => evidenceItem(s, e)) : [el("ui-text", { size: "small", emphasis: "low" }, [s.t("noEvidence")])]),
+      section(s.t("evidence"), finding.evidence.length > 0 ? finding.evidence.map((e) => evidenceView(s, e)) : [el("ui-text", { size: "small", emphasis: "low" }, [s.t("noEvidence")])]),
       section(s.t("expected"), [
         el("ui-text", {}, [finding.expected]),
         ...(finding.specPage ? [el("ui-text", { size: "small", emphasis: "low" }, [s.t("specPage", { page: finding.specPage })])] : []),

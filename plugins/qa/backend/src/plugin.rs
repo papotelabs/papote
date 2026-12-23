@@ -1,13 +1,13 @@
-//! The QA plugin's handlers and tools, on `papote-plugin-sdk`. The views call `overview`, `runs`,
-//! `findings`, `ignore`, `restore`, `markFixing` and `markFixed`, and, for the automation Run QA,
-//! `automation` (`{ state, unavailable?, refused? }`) and `stopRun { runId? }` (`{ run,
-//! stoppedAutomation }`); the QA agent gets the tools `begin_run`, `add_finding`, `end_run`,
-//! `last_run`, `list_findings` and `mark_fixed`. After each change every open view of the plugin
-//! hears the event [`CHANGED`] and reads again; the core's `automation.changed` is relayed as the
-//! event `automation { states }`. The core calls `automation.current` and `automation.finished`.
-//! The work is in [`crate::ops`] and [`crate::automate`].
+//! The QA plugin's handlers and tools, on `papote-plugin-sdk`. The wire contract is
+//! `plugins/qa/shared/types.ts`. The views call `scenarios`, `saveScenario`, `deleteScenario`,
+//! `createRun`, `attachConversation`, `dropRun`, `runs`, `findings`, `overview`, `evidence`,
+//! `ignore`, `restore`, `markFixing` and `markFixed`; the QA agent gets the tools `list_scenarios`,
+//! `save_scenario`, `begin_run`, `add_finding`, `end_run`, `last_run`, `list_findings` and
+//! `mark_fixed`. A scenario is run by the agent `qa.tester`, in a conversation the tab starts with
+//! the task `createRun` answers. After each change every open view of the plugin hears the event
+//! [`CHANGED`] and reads again. The work is in [`crate::scenario_ops`], [`crate::run_ops`],
+//! [`crate::ops`] and [`crate::evidence`].
 
-use crate::automate::{Automations, NoCore, RETRY, Synced};
 use crate::prompt::Settings;
 use crate::store::Store;
 use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
@@ -32,11 +32,8 @@ pub struct Qa {
     pub(crate) store: Store,
     pub(crate) sources: Sources,
     pub(crate) keep_runs: usize,
-    /// The settings the automation's prompt is made of.
+    /// The settings a run's task is made of.
     pub(crate) settings: Settings,
-    /// The core's `automation.*` requests; without one ([`NoCore`]) nothing is listed.
-    pub(crate) automations: Box<dyn Automations>,
-    pub(crate) synced: Synced,
 }
 
 impl Qa {
@@ -46,15 +43,7 @@ impl Qa {
             sources,
             keep_runs: DEFAULT_KEEP_RUNS,
             settings: Settings::default(),
-            automations: Box::new(NoCore),
-            synced: Synced::default(),
         }
-    }
-
-    /// With the core's automations (`papote:plugin/automation` in the component).
-    pub fn with_automations(mut self, automations: Box<dyn Automations>) -> Qa {
-        self.automations = automations;
-        self
     }
 }
 
@@ -71,124 +60,148 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
     })
 }
 
+fn text(what: &str) -> Value {
+    json!({ "type": "string", "description": what })
+}
+
+fn scenario_tools() -> [Value; 2] {
+    [
+        tool(
+            "list_scenarios",
+            "Lists the QA scenarios, by name, each with the result of its last run (last: null when it never ran). Answers { scenarios, problems }: problems are the scenario files that could not be read. Look at it before you propose a new scenario.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "save_scenario",
+            "Proposes a new QA scenario, written as a file the person reviews (it is marked as proposed by the agent until they save it). Its id is made of its name; a name whose id already exists is refused: it never overwrites. Answers the scenario.",
+            json!({
+                "name": text("The scenario's name, 1 to 120 characters, one line."),
+                "script": text("The Runner script that serves the app (runner.list_scripts), up to 60 characters."),
+                "tags": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 30 }, "description": "Short labels, at most 10." },
+                "goal": text("What the scenario checks, up to 4000 characters."),
+                "steps": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 500 }, "description": "What to do, one step each, at most 50." },
+                "expected": text("What should happen at the end, up to 4000 characters."),
+            }),
+            &["name", "script", "goal", "steps", "expected"],
+        ),
+    ]
+}
+
+fn run_tools() -> [Value; 3] {
+    [
+        tool(
+            "begin_run",
+            "Begins a QA run. Call it first, before you look at anything. With runId (the pending run you were given in your task) it turns that run running; it is refused when that run is unknown or not pending. Without a runId, for a QA pass the person asked for in chat, give scenario (a scenario's id, from list_scenarios): the run is created and begun in one call. Several runs may go at once. Answers { runId }.",
+            json!({
+                "runId": text("The pending run's id, from your task."),
+                "scenario": text("A scenario's id, to create a run of it and begin it, when you have no runId."),
+                "branch": text("The branch you test."),
+                "toCommit": text("The commit you test."),
+                "target": text("What you run and look at: an address or a short description."),
+            }),
+            &["branch"],
+        ),
+        tool(
+            "end_run",
+            "Ends the run you began and answers it. state: done when you went through the scenario, stopped when a limit or the person stopped you, failed when you could not go on. Only a running run ends. summary: what you saw, in a few sentences. costMicros is what the run cost, in millionths of a US dollar, when you know it. Stop the Runner run you started before you call it.",
+            json!({
+                "runId": text("The run's id."),
+                "state": { "enum": ["done", "stopped", "failed"] },
+                "summary": text("What you saw and concluded, up to 4000 characters."),
+                "costMicros": { "type": "integer", "minimum": 0 },
+            }),
+            &["runId", "state"],
+        ),
+        tool(
+            "last_run",
+            "Answers the newest run that was begun, of one scenario when you give it, or null when there is none. Take its toCommit as the start of your next comparison.",
+            json!({ "scenario": text("A scenario's id.") }),
+            &[],
+        ),
+    ]
+}
+
+fn finding_tools() -> [Value; 3] {
+    let evidence = json!({
+        "type": "array",
+        "maxItems": 20,
+        "description": "What shows the problem. A screenshot or a video is a file you saved under .papote/qa/ (give its path relative to that folder, such as runs/<runId>/home.png); a log is its text.",
+        "items": {
+            "type": "object",
+            "properties": {
+                "kind": { "enum": ["screenshot", "video", "log"] },
+                "path": text("The file, relative to .papote/qa/, never absolute and never with `..`."),
+                "caption": text("One line saying what it shows."),
+                "text": text("The log's text."),
+            },
+            "required": ["kind"],
+            "additionalProperties": false,
+        },
+    });
+    [
+        tool(
+            "add_finding",
+            "Reports one problem you found in the run you began. Answers { id }; or { skipped: \"ignored\" } when the person already ignored the same problem, or { skipped: \"duplicate\", id } when it is already reported and still open. Report each problem once, in plain words. Give files, the source files the problem points at, when you know them.",
+            json!({
+                "runId": text("The run's id."),
+                "kind": { "enum": ["bug", "spec", "ui"], "description": "bug: something broken. spec: the app differs from its spec. ui: something looks or feels wrong." },
+                "severity": { "enum": ["high", "medium", "low"] },
+                "title": text("A short title, at most 200 characters. The same problem keeps the same title."),
+                "expected": text("What should happen."),
+                "actual": text("What happens."),
+                "steps": { "type": "array", "items": { "type": "string" }, "maxItems": 50, "description": "The steps that lead to it, one text each." },
+                "specPage": text("The wiki page that says what should happen, if any."),
+                "evidence": evidence,
+                "files": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 300 }, "description": "The source files the problem points at (where the bug is, or the code of the screen), relative to the workspace, never absolute and never with `..`. At most 20. They help whoever fixes it." },
+            }),
+            &[
+                "runId", "kind", "severity", "title", "expected", "actual", "steps",
+            ],
+        ),
+        tool(
+            "list_findings",
+            "Lists the findings, newest first, optionally only those in one state. Look at them before you report, to avoid repeating what is known.",
+            json!({ "state": { "enum": ["new", "fixing", "fixed", "ignored"] } }),
+            &[],
+        ),
+        tool(
+            "mark_fixed",
+            "Marks a finding fixed, because a later run rechecked it and it no longer happens. Call it only after you re-ran the finding's steps in this run and the problem did not appear. Works on a finding in state new or fixing; an ignored or an already fixed finding is refused. Answers the finding.",
+            json!({
+                "id": text("The finding's id, from list_findings."),
+                "runId": text("The run that rechecked it: your running run."),
+            }),
+            &["id", "runId"],
+        ),
+    ]
+}
+
 impl Plugin for Qa {
     const NAME: &'static str = "qa";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
     const SETTINGS: bool = true;
 
-    /// A setting that changes the automation's entry lists it again.
-    fn settings(&mut self, values: &Value, out: &mut Outbox) {
+    fn settings(&mut self, values: &Value, _out: &mut Outbox) {
         self.keep_runs = values
             .get("keepRuns")
             .and_then(Value::as_u64)
             .map_or(DEFAULT_KEEP_RUNS, |n| n.clamp(1, 200) as usize);
         self.settings = Settings::from_values(values);
-        self.sync(out);
-    }
-
-    fn notification(&mut self, method: &str, params: &Value, out: &mut Outbox) {
-        self.start(out);
-        if method == "automation.changed" {
-            self.relay_changed(params, out);
-        }
-    }
-
-    fn timer(&mut self, id: &str, out: &mut Outbox) {
-        self.start(out);
-        if id == RETRY {
-            self.retry(out);
-        }
     }
 
     fn tools(&self) -> Value {
-        let text = |what: &str| json!({ "type": "string", "description": what });
-        let evidence = json!({
-            "type": "array",
-            "maxItems": 20,
-            "description": "What shows the problem. A screenshot or a video is a file you saved under .papote/qa/ (give its path relative to that folder, such as runs/<runId>/home.png); a log is its text.",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "kind": { "enum": ["screenshot", "video", "log"] },
-                    "path": text("The file, relative to .papote/qa/, never absolute and never with `..`."),
-                    "caption": text("One line saying what it shows."),
-                    "text": text("The log's text."),
-                },
-                "required": ["kind"],
-                "additionalProperties": false,
-            },
-        });
-        json!([
-            tool(
-                "begin_run",
-                "Starts a QA run and answers its runId. Call it once, before you look at anything. It is refused while an earlier run is still running: end that one with end_run first.",
-                json!({
-                    "branch": text("The branch you test."),
-                    "fromCommit": text("The commit your comparison starts from (the toCommit of last_run)."),
-                    "toCommit": text("The commit you test."),
-                    "commits": { "type": "array", "description": "The commits between the two, as you list them (text or small objects)." },
-                    "target": text("What you run and look at: an address or a short description."),
-                    "instances": { "type": "integer", "minimum": 1, "maximum": 4, "description": "How many copies of the app you run at once." },
-                }),
-                &["branch", "target", "instances"],
-            ),
-            tool(
-                "add_finding",
-                "Reports one problem you found in the run. Answers { id }; or { skipped: \"ignored\" } when the person already ignored the same problem, or { skipped: \"duplicate\", id } when it is already reported and still open. Report each problem once, in plain words. Give files, the source files the problem points at, when you know them.",
-                json!({
-                    "runId": text("The run's id, from begin_run."),
-                    "kind": { "enum": ["bug", "spec", "ui"], "description": "bug: something broken. spec: the app differs from its spec. ui: something looks or feels wrong." },
-                    "severity": { "enum": ["high", "medium", "low"] },
-                    "title": text("A short title, at most 200 characters. The same problem keeps the same title."),
-                    "expected": text("What should happen."),
-                    "actual": text("What happens."),
-                    "steps": { "type": "array", "items": { "type": "string" }, "maxItems": 50, "description": "The steps that lead to it, one text each." },
-                    "specPage": text("The wiki page that says what should happen, if any."),
-                    "evidence": evidence,
-                    "files": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 300 }, "description": "The source files the problem points at (where the bug is, or the code of the screen), relative to the workspace, never absolute and never with `..`. At most 20. They help whoever fixes it." },
-                }),
-                &[
-                    "runId", "kind", "severity", "title", "expected", "actual", "steps"
-                ],
-            ),
-            tool(
-                "end_run",
-                "Ends the run and answers it. state: done when you finished, stopped when a limit or the person stopped you, failed when you could not go on. costMicros is what the run cost, in millionths of a US dollar.",
-                json!({
-                    "runId": text("The run's id."),
-                    "state": { "enum": ["done", "stopped", "failed"] },
-                    "costMicros": { "type": "integer", "minimum": 0 },
-                }),
-                &["runId", "state"],
-            ),
-            tool(
-                "last_run",
-                "Answers the newest run, or null when there is none. Take its toCommit as the start of your next comparison.",
-                json!({}),
-                &[],
-            ),
-            tool(
-                "list_findings",
-                "Lists the findings, newest first, optionally only those in one state. Look at them before you report, to avoid repeating what is known.",
-                json!({ "state": { "enum": ["new", "fixing", "fixed", "ignored"] } }),
-                &[],
-            ),
-            tool(
-                "mark_fixed",
-                "Marks a finding fixed, because a later run rechecked it and it no longer happens. Call it only after you re-ran the finding's steps in this run and the problem did not appear. Works on a finding in state new or fixing; an ignored or an already fixed finding is refused. Answers the finding.",
-                json!({
-                    "id": text("The finding's id, from list_findings."),
-                    "runId": text("The run that rechecked it: your running run, from begin_run."),
-                }),
-                &["id", "runId"],
-            ),
-        ])
+        let [list, save] = scenario_tools();
+        let [begin, end, last] = run_tools();
+        let [add, findings, fixed] = finding_tools();
+        json!([list, save, begin, add, end, last, findings, fixed])
     }
 
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
-        self.start(out);
         let args = call.arguments;
         let answer = match call.name {
+            "list_scenarios" => self.scenarios(args)?,
+            "save_scenario" => self.save_scenario_tool(args, out)?,
             "begin_run" => self.begin_run(args, out)?,
             "add_finding" => self.add_finding(args, out)?,
             "end_run" => self.end_run(args, out)?,
@@ -206,14 +219,16 @@ impl Plugin for Qa {
         params: &Value,
         out: &mut Outbox,
     ) -> Result<Value, RpcError> {
-        self.start(out);
         match method {
-            "automation" => self.automation_view(params, out),
-            "stopRun" => self.stop_run(params, out),
-            "automation.current" => self.current(params),
-            "automation.finished" => self.finished(params, out),
-            "overview" => self.overview(params),
+            "scenarios" => self.scenarios(params),
+            "saveScenario" => self.save_scenario_handler(params, out),
+            "deleteScenario" => self.delete_scenario(params, out),
+            "createRun" => self.create_run(params, out),
+            "attachConversation" => self.attach_conversation(params, out),
+            "dropRun" => self.drop_run(params, out),
             "runs" => self.runs(params),
+            "overview" => self.overview(params),
+            "evidence" => self.evidence(params),
             "findings" => self.findings(params),
             "ignore" => self.ignore(params, out),
             "restore" => self.restore(params, out),

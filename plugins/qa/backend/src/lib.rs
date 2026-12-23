@@ -2,24 +2,26 @@
 //! (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`: the SDK speaks the
 //! protocol and exports the component, [`plugin::Qa`] holds the handlers and tools.
 //!
-//! It keeps what a QA agent finds in the workspace, under `.papote/qa/` (`/workspace/.papote/qa`
-//! in the component, `files.write`): the findings, the ignored ones and one folder per run. The
-//! Run QA is an automation (`capability:automation`): [`automate`] lists it for the core, which
-//! runs the plugin's agent `qa.tester` with the prompt [`prompt`] makes of the settings, and ends
-//! the run the agent left open. The views' handlers and the tools are in [`plugin`]. The
-//! logic is in plain modules, tested natively (`cargo test`); only the entry below is compiled for
-//! the component. Never print to stdout: `eprintln!` is the log.
+//! It is a scenario runner. It keeps, in the workspace under `.papote/qa/` (`/workspace/.papote/qa`
+//! in the component, `files.write`): the scenarios ([`scenario`], one Markdown file each), the
+//! findings, the ignored ones and one folder per run. The tab creates a pending run of a scenario
+//! and starts the agent `qa.tester` with the task [`prompt`] makes; the agent begins the run, reports
+//! findings and ends it. The wire contract is `plugins/qa/shared/types.ts`. The handlers and the tools
+//! are in [`plugin`]. The logic is in plain modules, tested natively (`cargo test`); only the
+//! entry below is compiled for the component. Never print to stdout: `eprintln!` is the log.
 
 // Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
 const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
-pub mod automate;
-#[cfg(target_arch = "wasm32")]
-mod host;
+pub mod evidence;
 pub mod model;
 mod ops;
 pub mod plugin;
 pub mod prompt;
+mod run_ops;
+pub mod scenario;
+mod scenario_ops;
+mod scenario_store;
 pub mod store;
 
 /// The QA folder inside the component.
@@ -42,5 +44,4 @@ papote_plugin_sdk::export_plugin!(plugin::Qa => plugin::Qa::new(
             format!("{:04x}", papote_plugin_sdk::ids::random_u64() & 0xffff)
         }),
     },
-)
-.with_automations(Box::new(host::HostAutomations)));
+));

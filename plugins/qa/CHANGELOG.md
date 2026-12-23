@@ -2,6 +2,24 @@
 
 All notable changes to the QA plugin are listed here. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the plugin follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-22
+
+### Added
+
+- Scenarios: one Markdown file each in `.papote/qa/scenarios/` (name, Runner script, tags; goal, steps, expected result), created, edited and deleted in the tab's form. Agent tools `list_scenarios` and `save_scenario`; a scenario the agent wrote shows **Proposed by agent** until the person saves it.
+- The tab lists the scenarios with their last result, and shows the selected one's runs, newest first: status, duration, cost, summary, conversation, and the findings with their screenshots inline and their videos as links.
+- **Run** and **Run all** (10 at most per press) start one `qa.tester` conversation per scenario, after the shell's go-ahead card, each in its own Git worktree; several runs may go at once.
+- `end_run` takes the agent's `summary`; `last_run` takes a `scenario`.
+
+### Changed
+
+- `begin_run` begins the run the tab created (`runId`), or a run of a `scenario` asked for in chat.
+- `qa.tester` runs one scenario: starts its Runner script in its worktree, drives the app with the browser tools, saves screenshots and videos under `.papote/qa/runs/<runId>/`.
+
+### Removed
+
+- **Run QA**, the unattended automation, with its permission `capability:automation` and its settings what to test, copies of the app and what to check.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

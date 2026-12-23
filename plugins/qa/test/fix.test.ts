@@ -59,7 +59,7 @@ describe("the task", () => {
     const task = fixTask({ ...bug, files: ["a.rs"] });
     for (const part of [
       "Fix this QA finding (f_1).", "Title: Save does nothing", "Kind: bug", "Severity: high", "Expected: The page loads.", "Actual: The page stays blank.",
-      "Spec page: Saving", "1. Open the tab", "2. Press Save", "- a.rs", "- screenshot (After the press): shots/save.png", "paths relative to .papote/qa/",
+      "Spec page: Saving", "1. Open the tab", "2. Press Save", "- a.rs", "- screenshot (After the press): runs/r_2/save.png", "- video: runs/r_2/login.webm", "paths relative to .papote/qa/",
       "TypeError: x is undefined", "smallest fix", "fails before the fix and passes after it", "Do not commit unless you are asked to.", "Finding id: f_1",
     ]) expect(task).toContain(part);
   });
@@ -97,10 +97,12 @@ describe("the task", () => {
 
 describe("the optional fields the backend may add", () => {
   it("reads them when they are right, and refuses an answer when one is not", () => {
-    const run = { ...lastRun, conversation: "c_1", summary: "ok", note: "n" };
+    const run = { ...lastRun, conversation: { id: "c_1", title: "t" }, summary: "ok", note: "n" };
     expect(readRuns({ runs: [{ ...run, findingCount: 1 }] })).toHaveLength(1);
     expect(readRuns({ runs: [{ ...run, summary: 3, findingCount: 1 }] })).toBeNull();
+    expect(readRuns({ runs: [{ ...run, conversation: "c_1", findingCount: 1 }] })).toBeNull();
     expect(readRuns({ runs: [{ ...lastRun, costMicros: "1", findingCount: 1 }] })).toBeNull();
+    expect(readRuns({ runs: [{ ...lastRun, state: "pending", findingCount: 0 }] })).toHaveLength(1);
     const finding = { ...bug, files: ["a"], fixConversation: { id: "c", title: "t" }, fixedAt: 1, fixedInRun: "r" };
     expect(readFindings({ findings: [finding] })).toHaveLength(1);
     for (const bad of [{ files: "a" }, { files: [1] }, { fixConversation: { id: 1 } }, { fixedAt: "1" }, { fixedInRun: 2 }]) {

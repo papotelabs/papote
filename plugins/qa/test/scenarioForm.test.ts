@@ -1,0 +1,138 @@
+// New scenario, Edit and Delete (views/scenarioForm.ts, scenarioDetail.ts, tab.ts): the form's
+// fields and what Save sends, the backend's refusal told inline, accepting a proposed scenario,
+// Cancel, and the confirmation of Delete.
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { inputOf, splitSteps, splitTags } from "../views/scenarioForm.ts";
+import { act, boot, header, rowKeys, showRows } from "./harness.ts";
+import { signIn } from "./fixtures.ts";
+import type { FakeShell } from "./fakeShell.ts";
+
+afterEach(() => vi.useRealTimers());
+
+const field = (shell: FakeShell, label: string) => shell.all("ui-text-field", { label }).concat(shell.all("ui-text-area", { label }))[0]!;
+const type = (shell: FakeShell, label: string, value: string) => act(shell, field(shell, label), "input", { value });
+const saves = (shell: FakeShell) => shell.calls.filter((c) => c.handler === "saveScenario").map((c) => c.args);
+
+describe("the form's values", () => {
+  it("splits tags on commas and steps on lines, trimmed, without empties or repeats", () => {
+    expect(splitTags(" auth, smoke ,, auth,")).toEqual(["auth", "smoke"]);
+    expect(splitSteps("Open\r\n\n  Press  \n")).toEqual(["Open", "Press"]);
+    expect(inputOf({ name: " N ", script: " dev ", tags: "a", goal: " g ", steps: "1\n2", expected: " e " }, null))
+      .toEqual({ name: "N", script: "dev", tags: ["a"], goal: "g", steps: ["1", "2"], expected: "e" });
+    expect(inputOf({ name: "N", script: "dev", tags: "", goal: "", steps: "", expected: "" }, "n")).toMatchObject({ id: "n", tags: [], steps: [] });
+  });
+});
+
+describe("New scenario", () => {
+  it("saves what the fields hold, then shows the new scenario", async () => {
+    const { shell } = await boot();
+    await act(shell, header(shell).newScenario);
+    expect(shell.one("ui-page-header", { title: "New scenario" })).toBeTruthy();
+    expect(shell.all("ui-text-field", { label: "Name" })[0]?.props.value).toBe("");
+    await type(shell, "Name", "Brand new");
+    await type(shell, "Runner script", "dev");
+    await type(shell, "Tags", "a, b");
+    await type(shell, "Goal", "Do it");
+    await type(shell, "Steps (one per line)", "One\nTwo");
+    await type(shell, "Expected result", "Done");
+    await act(shell, shell.byText("ui-button", "Save"));
+    expect(saves(shell)).toEqual([{ name: "Brand new", script: "dev", tags: ["a", "b"], goal: "Do it", steps: ["One", "Two"], expected: "Done" }]);
+    await showRows(shell);
+    expect(rowKeys(shell)).toContain("brand-new");
+    expect(shell.all("ui-text-field", { label: "Name" })).toEqual([]);
+    expect(shell.one("ui-page-header", { title: "Brand new" })).toBeTruthy();
+  });
+
+  it("shows the backend's refusal in the form and keeps what was typed", async () => {
+    const { shell, backend } = await boot();
+    await act(shell, header(shell).newScenario);
+    await type(shell, "Name", "Nope");
+    backend.refuse = "The script dev does not exist.";
+    await act(shell, shell.byText("ui-button", "Save"));
+    expect(shell.text()).toContain("Could not save the scenario: The script dev does not exist.");
+    expect(shell.toasts()).toEqual([]);
+    expect(shell.byText("ui-button", "Save").props.disabled).toBe(false);
+    await act(shell, shell.byText("ui-button", "Save"));
+    expect(shell.text()).not.toContain("Could not save the scenario");
+    expect(saves(shell)).toHaveLength(2);
+  });
+
+  it("saves on Enter in a text field, and Cancel closes the form with nothing saved", async () => {
+    const { shell } = await boot();
+    await act(shell, header(shell).newScenario);
+    await type(shell, "Name", "Quick");
+    await act(shell, field(shell, "Name"), "submit");
+    expect(saves(shell)).toHaveLength(1);
+    await act(shell, header(shell).newScenario);
+    await act(shell, shell.byText("ui-button", "Cancel"));
+    expect(shell.all("ui-text-field", { label: "Name" })).toEqual([]);
+    expect(saves(shell)).toHaveLength(1);
+  });
+
+  it("keeps what is typed when a language change builds the tab again", async () => {
+    const { shell } = await boot();
+    await act(shell, header(shell).newScenario);
+    await type(shell, "Name", "Typed");
+    shell.init("shell.tab", { tab: "qa", path: [], query: {} }, "regular", "fr");
+    await shell.settle();
+    expect(field(shell, "Name").props.value).toBe("Typed");
+  });
+});
+
+describe("Edit", () => {
+  it("fills the fields from the scenario and saves with its id, following a rename", async () => {
+    const { shell } = await boot();
+    await act(shell, shell.byText("ui-button", "Edit"));
+    expect(shell.one("ui-page-header", { title: "Edit scenario" })).toBeTruthy();
+    expect(field(shell, "Name").props.value).toBe("Sign in");
+    expect(field(shell, "Runner script").props.value).toBe("dev");
+    expect(field(shell, "Tags").props.value).toBe("auth, smoke");
+    expect(field(shell, "Steps (one per line)").props.value).toBe("Open the app\nEnter the password\nSubmit");
+    await type(shell, "Name", "Log in");
+    await act(shell, shell.byText("ui-button", "Save"));
+    expect(saves(shell)[0]).toMatchObject({ id: "sign-in", name: "Log in", tags: ["auth", "smoke"] });
+    await showRows(shell);
+    expect(rowKeys(shell)).toContain("log-in");
+    expect(rowKeys(shell)).not.toContain("sign-in");
+    expect(shell.one("ui-page-header", { title: "Log in" })).toBeTruthy();
+  });
+
+  it("accepts a proposed scenario once it is saved", async () => {
+    const { shell } = await boot();
+    await act(shell, shell.one("ui-list"), "select", { selected: ["reset-password"], via: "click" });
+    expect(shell.text()).toContain("Proposed by agent");
+    await act(shell, shell.byText("ui-button", "Edit"));
+    await act(shell, shell.byText("ui-button", "Save"));
+    await showRows(shell);
+    expect(shell.text()).not.toContain("Proposed by agent");
+  });
+});
+
+describe("Delete", () => {
+  it("asks first, and deletes only once confirmed", async () => {
+    const { shell } = await boot();
+    await act(shell, shell.byText("ui-button", "Delete"));
+    expect(shell.one("ui-confirm").props).toMatchObject({ open: true, title: "Delete Sign in?", confirmLabel: "Delete scenario", tone: "danger" });
+    expect(String(shell.one("ui-confirm").props.text)).toContain(".papote/qa/scenarios/sign-in.md");
+    await act(shell, shell.one("ui-confirm"), "close");
+    expect(shell.all("ui-confirm")).toEqual([]);
+    expect(shell.calls.some((c) => c.handler === "deleteScenario")).toBe(false);
+    await act(shell, shell.byText("ui-button", "Delete"));
+    await act(shell, shell.one("ui-confirm"), "confirm");
+    expect(shell.calls.find((c) => c.handler === "deleteScenario")?.args).toEqual({ id: "sign-in" });
+    expect(shell.toasts().at(-1)).toMatchObject({ id: "qa-delete", text: "Deleted Sign in." });
+    await showRows(shell);
+    expect(rowKeys(shell)).toEqual(["sign-out", "reset-password"]);
+    expect(shell.one("ui-page-header", { title: "Sign out" })).toBeTruthy();
+  });
+
+  it("tells a refusal in a toast and keeps the scenario", async () => {
+    const { shell, backend } = await boot();
+    await act(shell, shell.byText("ui-button", "Delete"));
+    backend.refuse = "denied";
+    await act(shell, shell.one("ui-confirm"), "confirm");
+    expect(shell.told("danger")).toEqual(["Could not delete Sign in: denied"]);
+    expect(rowKeys(shell)).toContain(signIn.id);
+  });
+});
