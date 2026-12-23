@@ -13,11 +13,13 @@
 // Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
 const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
+mod batch_ops;
 pub mod evidence;
 pub mod model;
 mod ops;
 pub mod plugin;
 pub mod prompt;
+pub mod prompt_batch;
 mod run_ops;
 pub mod scenario;
 mod scenario_ops;

@@ -128,17 +128,16 @@ describe("the form's error", () => {
 });
 
 describe("Run when the runs cannot be prepared or dropped", () => {
-  it("starts the scenarios whose run was created, and tells the one that was not", async () => {
+  it("tells the runs of a batch it could not drop after a cancelled card, one by one", async () => {
     const { shell } = await boot();
-    const real = shell.handlers.createRun!;
-    shell.handlers.createRun = (a) => {
-      if (a.scenario === "sign-out") throw new Error("denied");
-      return real(a);
-    };
+    shell.startError = () => ({ code: "declined", message: "The person pressed Cancel." });
+    shell.handlers.dropRun = (a) => { throw new Error(`locked ${String(a.runId)}`); };
     await act(shell, header(shell).runAll);
-    expect(shell.told("danger")).toEqual(["Could not prepare a run of Sign out: denied"]);
-    expect(shell.starts().map((c) => c.title)).toEqual(["QA: Sign in", "QA: Reset password"]);
-    expect(calls(shell, "attachConversation")).toHaveLength(2);
+    expect(shell.told("danger")).toEqual([
+      "Could not keep the run of Sign in: locked r_new1",
+      "Could not keep the run of Sign out: locked r_new2",
+      "Could not keep the run of Reset password: locked r_new3",
+    ]);
   });
 
   it("tells an answer of createRun that is not a run, and starts nothing", async () => {

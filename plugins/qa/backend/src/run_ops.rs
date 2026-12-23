@@ -63,7 +63,7 @@ impl Qa {
 
     /// Keeps the newest `keepRuns` runs: deletes the older folders and the findings of them. A
     /// pending or a running run is never deleted.
-    fn prune(&self) -> Result<(), String> {
+    pub(crate) fn prune(&self) -> Result<(), String> {
         let runs = self.runs_now()?;
         let old: Vec<&str> = runs
             .iter()
@@ -83,11 +83,18 @@ impl Qa {
         old.iter().try_for_each(|id| self.store.remove_run(id))
     }
 
-    /// Saves a new pending run of `scenario`.
-    fn new_pending(&mut self, scenario: &Scenario) -> Result<Value, String> {
+    /// Saves a new pending run of `scenario`, of the batch `batch` when it is one.
+    pub(crate) fn new_pending(
+        &mut self,
+        scenario: &Scenario,
+        batch: Option<&str>,
+    ) -> Result<Value, String> {
         let started = (self.sources.now)();
         let id = format!("r{started}{}", (self.sources.run_suffix)());
-        let run = pending_run(&id, started, &scenario.id, &scenario.name);
+        let mut run = pending_run(&id, started, &scenario.id, &scenario.name);
+        if let Some(batch) = batch {
+            run["batch"] = json!(batch);
+        }
         self.store.save_run(&run)?;
         Ok(run)
     }
@@ -98,7 +105,7 @@ impl Qa {
         a.only(&["scenario"])?;
         let id = a.string("scenario")?;
         let scenario = self.store.scenario(id)?.ok_or_else(|| no_scenario(id))?;
-        let run = self.new_pending(&scenario)?;
+        let run = self.new_pending(&scenario, None)?;
         self.prune()?;
         Self::changed(out);
         Ok(json!({
@@ -156,7 +163,7 @@ impl Qa {
             }
             (None, Some(id)) => {
                 let scenario = self.store.scenario(id)?.ok_or_else(|| no_scenario(id))?;
-                self.new_pending(&scenario)?
+                self.new_pending(&scenario, None)?
             }
             (None, None) => return Err("runId or scenario is required".into()),
         };

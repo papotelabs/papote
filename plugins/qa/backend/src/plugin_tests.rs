@@ -333,3 +333,6 @@ mod prompt_more;
 
 #[path = "evidence_tests.rs"]
 mod evidence_tests;
+
+#[path = "batch_ops_tests.rs"]
+mod batch_tests;

@@ -25,9 +25,10 @@ import {
 } from "./model.ts";
 import { Place } from "./place.ts";
 import { runScenarios } from "./runScenarios.ts";
-import { deleteDialog, scenarioDetail, type ScenarioActions } from "./scenarioDetail.ts";
+import { deleteDialog, scenarioDetail, selectionPane, type ScenarioActions } from "./scenarioDetail.ts";
 import { ScenarioForm } from "./scenarioForm.ts";
 import { ScenarioList, type ListHooks } from "./scenarioList.ts";
+import { scenarioMenu, type MenuActions } from "./scenarioMenu.ts";
 import { strings, type Key, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -49,7 +50,13 @@ let filters: Filters = NO_FILTERS;
 let selectedFinding: string | null = null;
 let form: { form: ScenarioForm; id: number } | null = null;
 let formCount = 0;
-let deleting: ScenarioRow | null = null;
+/** What the Delete confirmation is about: one scenario, or the selection. */
+let deleting: ScenarioRow[] = [];
+/** Every scenario selected in the list (`selected` is the last of them, which the centre shows). */
+let picked: string[] = [];
+/** The right-click menu open: what it acts on and where. */
+let menu: { targets: ScenarioRow[]; at: { x: number; y: number }; id: number } | null = null;
+let menuCount = 0;
 let readSeq = 0;
 const loadRead = new ReadTeller(TOAST.load);
 
@@ -58,10 +65,16 @@ let layoutKey = "";
 let list: ScenarioList | null = null;
 let centre: Place | null = null;
 let dialog: Place | null = null;
+let menuPlace: Place | null = null;
 let ignorePrompt: IgnoreDialog | null = null;
 
 const current = (): ScenarioRow | undefined => scenarios.find((x) => x.id === selected);
 const shown = (): ScenarioRow[] => filterScenarios(scenarios, filter);
+/** The selected scenarios the list shows, in its order. */
+const pickedRows = (): ScenarioRow[] => shown().filter((x) => picked.includes(x.id));
+/** The ids the list draws selected: the selection, in the order the list reported it. */
+const marked = (): string[] => (showFindings ? [] : picked.filter((id) => scenarios.some((x) => x.id === id)));
+const named = (rows: readonly ScenarioRow[]) => rows.map((x) => ({ id: x.id, name: x.name }));
 /** The new findings the filters show: what Fix all sends. */
 const fixable = (): Finding[] => applyFilters(findings, filters).filter((f) => f.state === "new");
 
@@ -111,8 +124,12 @@ async function refresh(asked = false): Promise<void> {
     // The person selected another scenario while this was read: its runs are read for it.
     void loadRuns(selected);
   } else {
+    const before = selected;
     selected = answer.pick;
     runs = answer.runs;
+    picked = picked.filter((id) => scenarios.some((x) => x.id === id));
+    // A scenario chosen for the centre (the first, at the start) is selected too.
+    if (selected !== before && selected !== null && picked.length === 0) picked = [selected];
   }
   if (selectedFinding && !findings.some((f) => f.id === selectedFinding)) selectedFinding = null;
   render();
@@ -134,15 +151,37 @@ async function loadRuns(id: string): Promise<void> {
 
 // ---- actions ---------------------------------------------------------------------------------
 
-/** Shows scenario `id` (null: none) in the centre. */
-function select(id: string | null): void {
+/** Shows scenario `id` (null: none) in the centre, and selects it alone unless `keep` (it is one of the selection). */
+function select(id: string | null, keep = false): void {
   form = null;
   showFindings = false;
   if (id !== selected) runs = [];
   selected = id;
+  if (!keep) picked = id === null ? [] : [id];
   render();
   if (id !== null) void loadRuns(id);
 }
+
+/** The list's selection changed: the centre shows the last one. Nothing selected leaves the centre as it is. */
+function pick(ids: string[]): void {
+  const last = ids.at(-1);
+  picked = ids;
+  if (last === undefined) return;
+  select(last, true);
+}
+
+/** A right-click on row `key`: the menu acts on the selection when the row is part of it, else on that row, which becomes the selection. */
+function openMenu(key: string | undefined, at: { x: number; y: number }): void {
+  const row = key === undefined ? undefined : scenarios.find((x) => x.id === key);
+  if (!row) return;
+  if (!picked.includes(row.id)) select(row.id);
+  const rows = pickedRows();
+  menu = { targets: rows.length > 0 ? rows : [row], at, id: ++menuCount };
+  render();
+}
+
+/** Runs `rows`: one conversation each for one, one for all of them for several. */
+const runRows = (rows: readonly ScenarioRow[]): Promise<number> => runScenarios(s, named(rows));
 
 function openFindings(): void {
   form = null;
@@ -172,6 +211,7 @@ async function save(input: ScenarioInput): Promise<void> {
       showFindings = false;
       if (id !== selected) runs = [];
       selected = id;
+      picked = id === null ? [] : [id];
     }
     render();
     await refresh();
@@ -183,29 +223,41 @@ async function save(input: ScenarioInput): Promise<void> {
   }
 }
 
+/** Deletes what the confirmation was about, one by one: each failure is told, the others still go. */
 async function confirmDelete(): Promise<void> {
   const gone = deleting;
-  deleting = null;
+  deleting = [];
   render();
-  if (!gone) return;
-  try {
-    await call("deleteScenario", { id: gone.id });
-    toast(s.t("deleted", { name: gone.name }), { id: TOAST.delete });
-    if (selected === gone.id) select(null);
-    await refresh();
-  } catch (error) {
-    fail(s.t("deleteFailed", { name: gone.name, reason: reason(error) }), { id: TOAST.delete });
+  const removed: ScenarioRow[] = [];
+  for (const scenario of gone) {
+    try {
+      await call("deleteScenario", { id: scenario.id });
+      removed.push(scenario);
+    } catch (error) {
+      fail(s.t("deleteFailed", { name: scenario.name, reason: reason(error) }), { id: TOAST.delete });
+    }
   }
+  const first = removed[0];
+  if (!first) return;
+  toast(removed.length === 1 ? s.t("deleted", { name: first.name }) : s.plural("deletedMany", removed.length), { id: TOAST.delete });
+  picked = picked.filter((id) => !removed.some((x) => x.id === id));
+  if (selected !== null && removed.some((x) => x.id === selected)) select(picked.at(-1) ?? null, true);
+  await refresh();
 }
 
-const runOne = (scenario: ScenarioRow): Promise<number> => runScenarios(s, [{ id: scenario.id, name: scenario.name }]);
-
 const scenarioActions: ScenarioActions = {
-  run: (scenario) => void runOne(scenario),
+  run: (scenario) => void runRows([scenario]),
   edit: (scenario) => openForm(scenario),
-  askDelete: (scenario) => { deleting = scenario; render(); },
+  askDelete: (scenario) => { deleting = [scenario]; render(); },
   confirmDelete: () => void confirmDelete(),
-  cancelDelete: () => { deleting = null; render(); },
+  cancelDelete: () => { deleting = []; render(); },
+};
+
+const menuActions: MenuActions = {
+  run: (rows) => void runRows(rows),
+  edit: (scenario) => openForm(scenario),
+  askDelete: (rows) => { deleting = [...rows]; render(); },
+  close: () => { menu = null; render(); },
 };
 
 function change(next: Partial<Filters>): void {
@@ -230,9 +282,12 @@ const findingActions: FindingsActions & DetailActions = {
 
 const listHooks: ListHooks = {
   select: (id) => select(id),
-  run: (scenario) => void runOne(scenario),
+  pick,
+  selectAll: () => pick(shown().map((x) => x.id)),
+  menu: openMenu,
+  run: (scenario) => void runRows([scenario]),
   newScenario: () => openForm(null),
-  runAll: () => void runScenarios(s, shown().map((x) => ({ id: x.id, name: x.name }))),
+  runAll: () => void runRows(shown()),
   fixAll: () => void fixFindings(s, fixable()),
   showFindings: () => openFindings(),
   setText: (text) => {
@@ -278,13 +333,15 @@ function render(): void {
   if (key !== layoutKey) build(layout, key);
   const rows = shown();
   list?.update({
-    rows, total: scenarios.length, selected: showFindings ? null : selected, tags: tagsOf(scenarios), chosenTags: filter.tags,
+    rows, total: scenarios.length, selected: marked(), tags: tagsOf(scenarios), chosenTags: filter.tags,
     filterText: filter.text, problems, runCount: rows.length, fixCount: fixable().length,
     findingCount: applyFilters(findings, NO_FILTERS).length, findingsOpen: showFindings,
   });
   drawCentre();
   const gone = deleting;
-  dialog?.set(gone ? `delete:${gone.id}` : "", () => (gone ? deleteDialog(s, gone, scenarioActions) : null));
+  dialog?.set(gone.length > 0 ? `delete:${gone.map((x) => x.id).join(",")}` : "", () => (gone.length > 0 ? deleteDialog(s, gone, scenarioActions) : null));
+  const open = menu;
+  menuPlace?.set(open ? `menu:${open.id}` : "", () => (open ? scenarioMenu(open.targets, open.at, menuActions, s) : null));
 }
 
 /** Builds the tab's whole tree for `layout`. A form already drawn is made again with what it holds. */
@@ -296,12 +353,14 @@ function build(layout: Layout, key: string): void {
   if (form) form = { form: makeForm(form.form.editing, form.form.values()), id: ++formCount };
   const dialogNode = el("ui-stack", { gap: 0 }, []);
   dialog = new Place(dialogNode);
+  const menuNode = el("ui-stack", { gap: 0 }, []);
+  menuPlace = new Place(menuNode);
   ignorePrompt = ignoreDialog(s, ignore);
   const body = layout.kind === "split" ? split(layout.panes) : layout.node(s, () => openForm(null), () => void refresh(true));
   // The body straight under the root: a `ui-scroll` or `ui-splitter` fills the tab only there.
   send(
-    ...(hadRoot ? [remove(ROOT_ID, 2), remove(ROOT_ID, 1), remove(ROOT_ID, 0)] : []),
-    insert(ROOT_ID, 0, body), insert(ROOT_ID, 1, dialogNode), insert(ROOT_ID, 2, ignorePrompt.node),
+    ...(hadRoot ? [remove(ROOT_ID, 3), remove(ROOT_ID, 2), remove(ROOT_ID, 1), remove(ROOT_ID, 0)] : []),
+    insert(ROOT_ID, 0, body), insert(ROOT_ID, 1, dialogNode), insert(ROOT_ID, 2, ignorePrompt.node), insert(ROOT_ID, 3, menuNode),
   );
 }
 
@@ -342,6 +401,11 @@ function drawCentre(): void {
   if (showFindings) {
     const sig = JSON.stringify(["findings", findings, [...filters.kinds], [...filters.severities], filters.state, filters.showIgnored, selectedFinding, runs]);
     centre.set(sig, findingsPane);
+    return;
+  }
+  const several = pickedRows();
+  if (several.length > 1) {
+    centre.set(JSON.stringify(["selection", several.map((x) => x.name)]), () => selectionPane(s, several, { run: (rows) => void runRows(rows), askDelete: menuActions.askDelete }));
     return;
   }
   const scenario = current();

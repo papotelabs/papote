@@ -1,13 +1,15 @@
-// What a press on Run or Run all does: `createRun` for each scenario, ONE `startConversations` call
-// (the shell shows its own go-ahead card; each conversation gets its own worktree), then
-// `attachConversation` for each run whose conversation started and `dropRun` for each that did not
-// (a Cancel, an error, a partial start). A Cancel says nothing. The toasts are fixRun.ts's.
+// What a press on Run or Run all does. One scenario: `createRun`, ONE `startConversations` call (the
+// shell shows its own go-ahead card; the conversation gets its own worktree), then
+// `attachConversation` for its run, or `dropRun` when it did not start (a Cancel, an error). Two or
+// more: `createBatch`, ONE conversation with ONE environment for all, `attachConversation` of every
+// run to it, and `dropRun` of every run on a Cancel or a failure. A Cancel says nothing. The toasts
+// are fixRun.ts's.
 
 import { call, fail, reason, toast, type StartConversation } from "@papote/plugin/view";
-import { RUN_ALL_MAX, type CreatedRun } from "../shared/types.ts";
+import { RUN_ALL_MAX, type CreatedBatch, type CreatedRun } from "../shared/types.ts";
 import { TOAST } from "./failures.ts";
 import { attempt } from "./fixRun.ts";
-import { readCreatedRun } from "./model.ts";
+import { readCreatedBatch, readCreatedRun } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
 /** The agent that plays a scenario. */
@@ -44,26 +46,70 @@ async function prepare(s: Strings, targets: readonly Target[]): Promise<Prepared
   return out;
 }
 
-/** Drops the pending run of each of `prepared`, telling what could not be dropped. */
-async function drop(s: Strings, prepared: readonly Prepared[]): Promise<void> {
-  for (const { target, created } of prepared) {
+/** Drops the pending run `runId` of each of `runs`, telling what could not be dropped. */
+async function dropRuns(s: Strings, runs: readonly { name: string; runId: string }[]): Promise<void> {
+  for (const { name, runId } of runs) {
     try {
-      await call("dropRun", { runId: created.runId });
+      await call("dropRun", { runId });
     } catch (error) {
-      fail(s.t("runKeepFailed", { name: target.name, reason: reason(error) }), { id: TOAST.run });
+      fail(s.t("runKeepFailed", { name, reason: reason(error) }), { id: TOAST.run });
     }
   }
 }
 
+const drop = (s: Strings, prepared: readonly Prepared[]): Promise<void> =>
+  dropRuns(s, prepared.map(({ target, created }) => ({ name: target.name, runId: created.runId })));
+
+/**
+ * Two or more scenarios: ONE `createBatch`, ONE conversation (so one environment) that plays them
+ * all, and every run attached to it. A Cancel or a failure drops every run.
+ */
+async function runBatch(s: Strings, chosen: readonly Target[], rest: number): Promise<number> {
+  const names = chosen.map((t) => t.name).join(", ");
+  let batch: CreatedBatch;
+  try {
+    const answer = readCreatedBatch(await call("createBatch", { scenarios: chosen.map((t) => t.id) }));
+    if (answer === null || answer.runIds.length !== chosen.length) throw new Error(s.t("unreadable"));
+    batch = answer;
+  } catch (error) {
+    fail(s.t("runCreateFailed", { name: names, reason: reason(error) }), { id: TOAST.run });
+    return 0;
+  }
+  const runs = batch.runIds.map((runId, i) => ({ runId, name: chosen[i]?.name ?? runId }));
+  const done = await attempt([{ agent: TESTER, task: batch.task, title: batch.title }]);
+  const conversation = "cancelled" in done ? undefined : done.started[0];
+  if (!conversation) {
+    await dropRuns(s, runs);
+    if ("error" in done) fail(s.t("runStartFailed", { reason: reason(done.error) }), { id: TOAST.run });
+    return 0;
+  }
+  let failures = 0;
+  for (const run of runs) {
+    try {
+      await call("attachConversation", { runId: run.runId, conversation: { id: conversation.id, title: conversation.title } });
+    } catch (error) {
+      failures += 1;
+      fail(s.t("runKeepFailed", { name: run.name, reason: reason(error) }), { id: TOAST.run });
+    }
+  }
+  if (failures === 0) {
+    const text = s.plural("runStarted", runs.length);
+    toast(rest > 0 ? `${text} ${s.t("runRest", { rest })}` : text, { id: TOAST.run });
+  }
+  return runs.length;
+}
+
 /**
  * Starts a QA run for each of `targets` (the first {@link RUN_ALL_MAX}; the toast says when more
- * remain). Answers the number of conversations that started.
+ * remain). One target: a conversation of its own. Two or more: all in one conversation. Answers
+ * the number of runs started.
  */
 export async function runScenarios(s: Strings, targets: readonly Target[]): Promise<number> {
   if (busy || targets.length === 0) return 0;
   busy = true;
   try {
     const chosen = targets.slice(0, RUN_ALL_MAX);
+    if (chosen.length > 1) return await runBatch(s, chosen, targets.length - chosen.length);
     const prepared = await prepare(s, chosen);
     if (prepared.length === 0) return 0;
     const entries: StartConversation[] = prepared.map(({ created }) => ({ agent: TESTER, task: created.task, title: created.title }));

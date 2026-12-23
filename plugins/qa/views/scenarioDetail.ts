@@ -65,13 +65,30 @@ export function scenarioDetail(
   ]);
 }
 
-/** Delete's confirmation for `scenario`. */
-export function deleteDialog(s: Strings, scenario: ScenarioRow, a: Pick<ScenarioActions, "confirmDelete" | "cancelDelete">): ElementNode {
+/** The centre while several scenarios are selected: how many, and Run and Delete for all of them. */
+export function selectionPane(s: Strings, scenarios: readonly ScenarioRow[], a: { run(scenarios: readonly ScenarioRow[]): void; askDelete(scenarios: readonly ScenarioRow[]): void }): ElementNode {
+  return el("ui-stack", { gap: 0 }, [
+    el("ui-page-header", { title: s.plural("selectedMany", scenarios.length) }, [
+      el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions") }, [
+        el("ui-button", { tone: "primary", icon: "play" }, [s.plural("runMany", scenarios.length)], { press: () => a.run(scenarios) }),
+        el("ui-button", { icon: "trash-2", tone: "danger", emphasis: "low" }, [s.plural("deleteMany", scenarios.length)], { press: () => a.askDelete(scenarios) }),
+      ]),
+    ]),
+    el("ui-stack", { gap: 2, pad: 4 }, [
+      el("ui-text", { size: "small", emphasis: "low" }, [s.t("selectedManyText")]),
+      ...scenarios.map((x) => el("ui-text", {}, [x.name])),
+    ]),
+  ]);
+}
+
+/** Delete's confirmation for `scenarios` (one or several). */
+export function deleteDialog(s: Strings, scenarios: readonly ScenarioRow[], a: Pick<ScenarioActions, "confirmDelete" | "cancelDelete">): ElementNode {
+  const one = scenarios.length === 1 ? scenarios[0] : undefined;
   return el("ui-confirm", {
     open: true,
-    title: s.t("deleteTitle", { name: scenario.name }),
-    text: s.t("deleteText", { id: scenario.id }),
-    confirmLabel: s.t("deleteConfirm"),
+    title: one ? s.t("deleteTitle", { name: one.name }) : s.t("deleteManyTitle", { count: scenarios.length }),
+    text: one ? s.t("deleteText", { id: one.id }) : s.t("deleteManyText"),
+    confirmLabel: one ? s.t("deleteConfirm") : s.plural("deleteMany", scenarios.length),
     cancelLabel: s.t("cancel"),
     tone: "danger",
   }, [], { confirm: () => a.confirmDelete(), close: () => a.cancelDelete() });

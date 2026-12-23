@@ -1,6 +1,6 @@
 //! The QA plugin's handlers and tools, on `papote-plugin-sdk`. The wire contract is
 //! `plugins/qa/shared/types.ts`. The views call `scenarios`, `saveScenario`, `deleteScenario`,
-//! `createRun`, `attachConversation`, `dropRun`, `runs`, `findings`, `overview`, `evidence`,
+//! `createRun`, `createBatch`, `attachConversation`, `dropRun`, `runs`, `findings`, `overview`, `evidence`,
 //! `ignore`, `restore`, `markFixing` and `markFixed`; the QA agent gets the tools `list_scenarios`,
 //! `save_scenario`, `begin_run`, `add_finding`, `end_run`, `last_run`, `list_findings` and
 //! `mark_fixed`. A scenario is run by the agent `qa.tester`, in a conversation the tab starts with
@@ -224,6 +224,7 @@ impl Plugin for Qa {
             "saveScenario" => self.save_scenario_handler(params, out),
             "deleteScenario" => self.delete_scenario(params, out),
             "createRun" => self.create_run(params, out),
+            "createBatch" => self.create_batch(params, out),
             "attachConversation" => self.attach_conversation(params, out),
             "dropRun" => self.drop_run(params, out),
             "runs" => self.runs(params),
