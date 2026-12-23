@@ -16,6 +16,8 @@ mod rpc_tests;
 mod search_tests;
 mod store_tests;
 mod tools_tests;
+mod working_tests;
+mod worktree_tests;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};

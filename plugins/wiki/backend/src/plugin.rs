@@ -1,5 +1,7 @@
 //! The wiki's part of the protocol (wiki: Plugin runtime › Protocol), on `papote-plugin-sdk`: the
-//! four tools; the tab's handlers (wiki: Wiki plugin › Backend); the `shell.link` handler
+//! four tools, which work in the calling conversation's working folder (its Git worktree under
+//! `.papote/work/<slug>` when it has one, else the workspace folder: see `working`); the tab's
+//! handlers, which always use the workspace folder (wiki: Wiki plugin › Backend); the `shell.link` handler
 //! `resolveLink`, the Ctrl K provider `search.palette` and the command `newPage`; the
 //! `shell.menu` handler `menu.run`; and the settings. A tool's refusal is a result with
 //! `isError`; a handler's is a JSON-RPC error whose message the tab shows, with `data.reason`
@@ -21,6 +23,7 @@ use crate::lock::Clock;
 use crate::search::{MAX_HITS, search};
 use crate::store::{DocError, Mint, Store, StoredDoc};
 use crate::tools;
+use crate::working;
 
 /// What every call says when the workspace has no folder (wiki: Wiki plugin › Permissions).
 pub(crate) const NO_FOLDER: &str = "the workspace has no folder, so it has no wiki";
@@ -31,6 +34,8 @@ pub struct Wiki {
     root: PathBuf,
     /// The granted root, `<root>/.papote`: absent when the workspace has no folder.
     grant: PathBuf,
+    /// The Folder setting in use, to make a tool call's layout in its working folder.
+    folder: String,
     /// `searchMaxResults`.
     pub(crate) search_max: usize,
     /// Why the Folder setting cannot be used: it is outside the granted root. Every call says so.
@@ -107,6 +112,7 @@ impl Wiki {
                 mint,
             },
             grant: root.join(".papote"),
+            folder: DEFAULT_FOLDER.to_owned(),
             root,
             search_max: MAX_HITS,
             folder_refused: None,
@@ -167,7 +173,15 @@ impl papote_plugin_sdk::Plugin for Wiki {
         if let Some(why) = &self.folder_refused {
             return Err(why.clone());
         }
-        let value = tools::call(&mut self.store, call.name, call.arguments)?;
+        let value = match working::layout_for(&self.root, &self.grant, &self.folder, call.meta)? {
+            None => tools::call(&mut self.store, call.name, call.arguments)?,
+            Some(layout) => {
+                let own = std::mem::replace(&mut self.store.layout, layout);
+                let answer = tools::call(&mut self.store, call.name, call.arguments);
+                self.store.layout = own;
+                answer?
+            }
+        };
         if tools::writes(call.name) {
             Self::changed(out);
         }
@@ -206,6 +220,9 @@ impl papote_plugin_sdk::Plugin for Wiki {
         self.folder_refused = (!layout.state().starts_with(&self.grant)).then(|| outside_grant(folder));
         if let Some(why) = &self.folder_refused {
             eprintln!("wiki: {why}");
+        }
+        if self.folder_refused.is_none() {
+            folder.clone_into(&mut self.folder);
         }
         let moved = layout != self.store.layout;
         self.store.layout = layout;
