@@ -37,6 +37,16 @@ describe("chipLook", () => {
     expect(classes(chipLook(base))).not.toContain("border-dashed");
   });
 
+  it("squares the shared edge of a joined pair: the first keeps its end border as the divider, the second drops its start border", () => {
+    const start = classes(chipLook({ ...base, join: "start" }));
+    expect(start).toEqual(expect.arrayContaining(["rounded-s-pill", "rounded-e-none", "border"]));
+    expect(start).not.toContain("rounded-pill");
+    const end = classes(chipLook({ ...base, join: "end" }));
+    expect(end).toEqual(expect.arrayContaining(["rounded-e-pill", "rounded-s-none", "border-s-0"]));
+    expect(end).not.toContain("rounded-pill");
+    expect(classes(chipLook(base))).toContain("rounded-pill");
+  });
+
   it("lets the chip shrink, and gives a pressable one a touch target", () => {
     expect(classes(chipLook(base))).toContain("min-inline-0");
     expect(classes(chipLook(base))).toContain("max-regular:min-block-[44px]");

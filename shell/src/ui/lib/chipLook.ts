@@ -50,13 +50,27 @@ export interface ChipLook {
   size: Size;
   pressable: boolean;
   dashed: boolean;
+  /** Drawn as one half of a joined pair: `start` the first, `end` the second. */
+  join?: ChipJoin;
 }
+
+/** Which half of a joined pair of chips a chip is. */
+export type ChipJoin = "start" | "end";
+
+/**
+ * A joined pair is one rounded block: the first half keeps its end border as the divider, the
+ * second drops its start border and both square the edge they share.
+ */
+const JOINED: Record<ChipJoin, string> = {
+  start: "rounded-s-pill rounded-e-none",
+  end: "rounded-e-pill rounded-s-none border-s-0",
+};
 
 /** The chip's classes. */
 export function chipLook(look: ChipLook): string {
   const filled = !look.selected && FILLED[look.tone] !== undefined;
   return cx(
-    CHIP,
+    look.join ? CHIP.replace("rounded-pill", JOINED[look.join]) : CHIP,
     CHIP_SIZE[look.size],
     chipFrame(look.tone, look.selected),
     chipText(look.tone, look.selected, look.size),

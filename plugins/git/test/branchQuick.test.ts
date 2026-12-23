@@ -7,7 +7,7 @@ import type { BranchesOk } from "../shared/branches.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
 import { quickButtons } from "../views/branchQuick.ts";
 import { FakeShell, preload, type Handler, type Node } from "./fakeShell.ts";
-import { actOn, branchChip, branchPopover, folderChip, folderChips, list, startSwitcher, tipOf, w } from "./branchFixtures.ts";
+import { actOn, branchChip, branchPopover, chipsRow, folderChip, folderChips, holderRow, list, startSwitcher, tipOf, w } from "./branchFixtures.ts";
 
 await preload(() => import("../views/branch.ts"));
 
@@ -62,14 +62,13 @@ const toasts = (): string[] => shell.toasts().filter((t) => t.tone !== "neutral"
 const pushed = { ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: false, upstream: "origin/main", upstreamSet: false };
 
 describe("the quick buttons in the chip's row", () => {
-  it("draw after the branch chip and before the folder chip, each with its tooltip, in the chips' row", async () => {
+  it("draw after the joined block of the branch and folder chips, each with its tooltip", async () => {
     shell = await startSwitcher({ branches: () => list() });
-    const holder = shell.all("ui-row")[0] as Node;
-    expect(holder.children[0]).toBe(chip().id);
-    // The counts are the branch's: the buttons stand right after it, the folder chip after them.
+    const holder = holderRow(shell);
+    expect(chipsRow(shell).children[0]).toBe(chip().id);
+    // The two chips are one joined block; the buttons stand after it.
+    expect(chipsRow(shell).children.slice(1)).toEqual([folderChip(shell).id, shell.one("ui-tooltip", { for: folderChip(shell).id }).id]);
     expect(shell.find("ui-row", (n) => n.id === holder.children[1]).children).toContain(pullButton().id);
-    // A child of the same row as the branch chip: at a narrow width the two share the room and each cuts its own label.
-    expect(holder.children.slice(2)).toEqual([folderChip(shell).id, shell.one("ui-tooltip", { for: folderChip(shell).id }).id]);
     expect(shell.textOf(pullButton())).toBe("1");
     expect(pullButton().props).toMatchObject({ size: "small", emphasis: "low", disabled: false, label: "Pull 1 commit from origin/main (fast-forward only)" });
     expect(shell.one("ui-tooltip", { for: pullButton().id }).props.text).toBe("Pull 1 commit from origin/main (fast-forward only)");

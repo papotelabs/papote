@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The top bar draws the branch selector and the folder selector as one joined block: one rounded border, a thin divider between the two halves, each half keeping its own dropdown, tooltip and accent. The quick Pull and Push buttons now stand after the block. Without a folder selector the branch chip stays a standalone chip.
+
 ### Added
 
 - `git.create_pull_request` enables GitHub auto-merge (squash) once the pull request is open: the new `autoMerge` argument is on by default and off for a draft. The answer's `autoMerge` is `{ "enabled": true }` or `{ "enabled": false, "reason": … }`; a refusal by GitHub never fails the tool.

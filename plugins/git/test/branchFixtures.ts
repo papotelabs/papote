@@ -57,8 +57,10 @@ export async function startSwitcher(handlers: Record<string, Handler>, size = "r
 /** The folder selector's dropdown, and the branch selector's: the view draws the two, closed or open. */
 export const folderPopover = (shell: FakeShell): Node => shell.one("ui-popover", { label: w.t("fd.label") });
 export const branchPopover = (shell: FakeShell): Node => shell.find("ui-popover", (n) => n.props.label !== w.t("fd.label"));
-/** The chips' row in the top bar, the first row the view draws: the branch chip, its quick buttons, then the folder chip. */
-export const chipsRow = (shell: FakeShell): Node => shell.all("ui-row")[0] as Node;
+/** The top bar's first row, the holder: the chips' group, then the quick buttons. */
+export const holderRow = (shell: FakeShell): Node => shell.all("ui-row")[0] as Node;
+/** The chips' group, the holder's first child: the branch chip, then the folder chip when drawn. */
+export const chipsRow = (shell: FakeShell): Node => shell.find("ui-row", (n) => n.id === holderRow(shell).children[0]);
 /** The branch chip: the row's first child. */
 export const branchChip = (shell: FakeShell): Node => shell.find("ui-chip", (n) => n.id === chipsRow(shell).children[0]);
 /** The folder chips drawn in the row: one, or none (no conversation's worktree, or phone width). */
