@@ -38,6 +38,7 @@ const COMMANDS: &[&str] = &[
     "notify_clickable",
     "notification_click_ack",
     "notification_remove",
+    "request_attention",
 ];
 
 /// The Tauri resource (`bundle.resources` of tauri.conf.json): the offline export of the plugins

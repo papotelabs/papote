@@ -12,7 +12,7 @@ import { appInFront, checkAppFront, followAppFront, onPersonInput } from "./appF
 import { createBell } from "./bell";
 import { desktopText, entryHref } from "./bellLinks";
 import { connection, messageOf, workspaces } from "./client";
-import { checkDesktopPermission, onDesktopClick, showDesktop, withdrawDesktop } from "./desktopNotify";
+import { checkDesktopPermission, onDesktopClick, requestAttention, showDesktop, withdrawDesktop } from "./desktopNotify";
 import { dndEnd, followPrefsAcrossWindows, notificationPrefs } from "./notificationPrefs";
 import { reactionTo, seenToMark } from "./notificationRules";
 import { conversationParam, framedWorkspace, navigate } from "./router";
@@ -112,6 +112,8 @@ function raise(n: NotificationParams, front: boolean): void {
   // reacts as any other and stays unread.
   const r = untrack(() => reactionTo(n, prefs, { now: Date.now(), front, onScreen: onScreen() }));
   if (r.markRead) void bell.markRead([n.id]);
+  // Behind another program and the entry reacts: the taskbar button stays lit until the window opens.
+  if (!front && (r.toast || r.sound !== null || r.desktop)) requestAttention();
   if (r.toast) toasts.pushBell(n, r.toastMs);
   if (r.sound) sounds.play(r.sound, prefs.volume);
   if (r.desktop) {

@@ -211,6 +211,35 @@ describe("withdrawing in the app", () => {
   });
 });
 
+describe("asking for attention", () => {
+  const ATTENTION = "request_attention";
+
+  it("invokes request_attention, with no arguments, in the app", async () => {
+    const { deps, sent } = appDeps(GRANTED);
+    createDesktopNotify(deps).requestAttention();
+    await vi.waitFor(() => { expect(sent(ATTENTION)).toHaveLength(1); });
+    expect(sent(ATTENTION)[0]?.args).toBeUndefined();
+  });
+
+  it("does nothing in a browser", async () => {
+    const { deps, calls } = appDeps(GRANTED);
+    const bridge = vi.fn(deps.bridge);
+    createDesktopNotify({ ...deps, inApp: () => false, bridge }).requestAttention();
+    await Promise.resolve();
+    expect(bridge).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
+  });
+
+  it("ignores an app that refuses the command, or a bridge that is not there", async () => {
+    const refused = appDeps(GRANTED, [ATTENTION]);
+    createDesktopNotify(refused.deps).requestAttention();
+    await vi.waitFor(() => { expect(refused.sent(ATTENTION)).toHaveLength(1); });
+    const bridge = vi.fn(() => Promise.reject(new Error("no bridge")));
+    expect(() => { createDesktopNotify({ ...refused.deps, bridge }).requestAttention(); }).not.toThrow();
+    await vi.waitFor(() => { expect(bridge).toHaveBeenCalledTimes(1); });
+  });
+});
+
 describe("desktop notifications in a browser", () => {
   function browserDeps(permission: NotificationPermission, answer: NotificationPermission = permission) {
     const made: { title: string; options: NotificationOptions | undefined }[] = [];
