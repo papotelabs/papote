@@ -16,6 +16,7 @@ mod input;
 mod origin;
 mod page_idle;
 mod pages;
+mod record;
 mod screencast;
 mod screencast_cost;
 mod temp_profile;

@@ -120,15 +120,7 @@ impl Inner {
             secrets: sandbox.secrets.clone(),
             claude: sandbox.claude.clone(),
             providers: sandbox.providers.clone(),
-            browser: browser::BrowserAccess {
-                link: sandbox.browser.clone(),
-                granted: browser::granted(me.clone(), ws.clone(), plugin.clone()),
-                person_granted: browser::person_granted(me.clone(), ws.clone(), plugin.clone()),
-                callers: callers.clone(),
-                program: browser::program(me.clone(), ws.clone(), plugin.clone()),
-                rules: browser::rules(me.clone(), ws.clone(), plugin.clone(), &sandbox.browser),
-                ..Default::default()
-            },
+            browser: browser::access(me, ws, plugin, &sandbox.browser, callers),
             terminal: self.terminal_access(ws, plugin, callers),
             run: self.run_access(ws, plugin, callers),
             conversation: self.conversation_access(ws, plugin, callers),

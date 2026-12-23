@@ -50,6 +50,8 @@ mod page_log;
 mod pages;
 mod popups;
 mod profile;
+mod record;
+mod record_encoder;
 mod relay;
 mod resolve;
 mod screencast;
@@ -57,6 +59,7 @@ mod scripts;
 mod service;
 mod slot;
 mod top;
+mod webm_duration;
 mod wheel;
 mod world;
 

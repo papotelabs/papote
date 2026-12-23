@@ -1,4 +1,4 @@
-//! The Browser plugin's backend (wiki: Browser plugin, piece 8): the agent's twelve browser tools,
+//! The Browser plugin's backend (wiki: Browser plugin, piece 8): the agent's fourteen browser tools,
 //! each one request of the core's `browser.*` family sent through the SDK's `browser` import; the
 //! Browser tab's calls (`page.*`); the URL check panel's (`url.*`, check.rs); and the `browser:`
 //! links' resolver (links.rs). The engine, the

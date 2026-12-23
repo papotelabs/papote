@@ -57,4 +57,9 @@ cut: boolean,
 /**
  * The saved file, in Papote's data folder.
  */
-path: string, };
+path: string, 
+/**
+ * When `saveTo` was given: the file the image was also written to, relative to the
+ * workspace folder and `/`-separated.
+ */
+savedTo?: string, };

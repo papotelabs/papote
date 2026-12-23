@@ -5,7 +5,7 @@
 //! ([`crate::popups`]), and closed when the check ends, fails, or is dropped at its deadline
 //! ([`Throwaway`]). The thumbnail stays in memory: nothing is saved.
 
-use crate::capture::{Region, encode_within};
+use crate::capture::{Region, Wanted, encode_within};
 use crate::client::CdpClient;
 use crate::page::Page;
 use crate::popups::Openers;
@@ -117,14 +117,21 @@ async fn thumbnail(page: &Page, budget: Duration) -> Result<Thumbnail, BrowserFa
         height,
     };
     let scale = (f64::from(THUMBNAIL_MAX_SIDE) / width.max(height)).min(1.0);
-    let shot = encode_within(clip, scale, false, budget, |params, timeout| {
-        page.client.call(
-            Some(page.session()),
-            "Page.captureScreenshot",
-            params,
-            timeout,
-        )
-    })
+    let shot = encode_within(
+        clip,
+        scale,
+        false,
+        Wanted::Any,
+        budget,
+        |params, timeout| {
+            page.client.call(
+                Some(page.session()),
+                "Page.captureScreenshot",
+                params,
+                timeout,
+            )
+        },
+    )
     .await?;
     let facts = check_image(&shot.bytes, &ImageLimits::default())
         .map_err(|e| BrowserFailure::Failed(format!("the thumbnail is unusable: {e}")))?;

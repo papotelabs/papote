@@ -126,6 +126,10 @@ impl Browser {
             "status" => ToolResult::json(&self.status(answer)),
             "read" => ToolResult::text(read_text(answer)),
             "screenshot" => screenshot(answer),
+            "record_start" => ToolResult::text(format!(
+                "Recording started: the video will be saved at {} (in the workspace) when you call record_stop; it stops and saves itself after 5 minutes.",
+                answer["path"].as_str().unwrap_or_default()
+            )),
             _ => ToolResult::json(answer),
         }
     }
@@ -263,8 +267,11 @@ pub fn screenshot(answer: &Value) -> ToolResult {
     if answer["cut"].as_bool() == Some(true) {
         what.push_str(", cut at 8000 CSS px");
     }
-    let line =
+    let mut line =
         format!("Screenshot of {} ({what}, {}×{} {mime}), saved at {path}", answer["url"].as_str().unwrap_or_default(), answer["width"], answer["height"],);
+    if let Some(saved_to) = answer["savedTo"].as_str() {
+        line.push_str(&format!(" and in the workspace at {saved_to}"));
+    }
     ToolResult::text(line).with_image(mime, data, Some(path.to_owned()))
 }
 

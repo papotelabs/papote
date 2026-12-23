@@ -16,4 +16,10 @@ text?: string,
 /**
  * The whole page rather than the window, cut at 8000 CSS pixels. Not with an element.
  */
-fullPage?: boolean, };
+fullPage?: boolean, 
+/**
+ * Also write the image to this file, a path relative to the workspace folder ending in
+ * `.png`, `.jpg` or `.jpeg` (see [`SAVE_TO_EXTENSIONS`]). Checked here for its form, and by
+ * the host for where it lands.
+ */
+saveTo?: string, };

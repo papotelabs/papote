@@ -106,10 +106,45 @@ fn a_screenshot_serializes_as_a_plugin_relays_it() {
         scale: 1.0,
         cut: false,
         path: "C:/data/browser/screenshots/person/1.png".into(),
+        saved_to: None,
     };
-    let wire =
-        serde_json::to_value(super::super::BrowserAnswer::Screenshot(answer)).expect("serializes");
+    let wire = serde_json::to_value(super::super::BrowserAnswer::Screenshot(answer.clone()))
+        .expect("serializes");
     assert_eq!(wire["of"], "fullPage");
     assert_eq!(wire["mimeType"], "image/png");
     assert!(wire.get("element").is_none());
+    assert!(wire.get("savedTo").is_none());
+    let saved = Screenshot {
+        saved_to: Some("qa/a.png".into()),
+        ..answer
+    };
+    let wire =
+        serde_json::to_value(super::super::BrowserAnswer::Screenshot(saved)).expect("serializes");
+    assert_eq!(wire["savedTo"], "qa/a.png");
+}
+
+#[test]
+fn save_to_is_checked_for_its_form() {
+    let ok = shot(json!({ "saveTo": ".papote/qa/runs/r1/login-error.png" }));
+    assert_eq!(
+        ok.save_to.as_deref(),
+        Some(".papote/qa/runs/r1/login-error.png")
+    );
+    assert_eq!(
+        shot(json!({ "saveTo": "a/b.JPEG" })).target(),
+        ShotTarget::Viewport
+    );
+    assert_eq!(shot(json!({})).save_to, None);
+    for (bad, why) in [
+        ("/tmp/x.png", "relative"),
+        ("C:\\x.png", "relative"),
+        ("../x.png", "`..`"),
+        ("a/../../x.png", "`..`"),
+        ("", "empty"),
+        ("x.gif", "ending in"),
+        ("x", "ending in"),
+    ] {
+        let message = invalid(BROWSER_SCREENSHOT, json!({ "saveTo": bad }));
+        assert!(message.contains(why), "{bad}: {message}");
+    }
 }

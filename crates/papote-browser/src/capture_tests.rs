@@ -75,6 +75,69 @@ async fn only_the_last_screenshots_are_kept() {
     assert!(dir.path().join("notes.txt").exists());
 }
 
+fn wanted(save_to: Option<&str>) -> Wanted {
+    Wanted::of(&ScreenshotParams {
+        save_to: save_to.map(str::to_owned),
+        ..ScreenshotParams::default()
+    })
+}
+
+#[test]
+fn the_extension_of_save_to_chooses_the_ladder() {
+    assert_eq!(wanted(None), Wanted::Any);
+    assert_eq!(wanted(Some("a/b.PNG")), Wanted::Png);
+    assert_eq!(wanted(Some("a/b.jpg")), Wanted::Jpeg);
+    assert_eq!(wanted(Some("b.JPEG")), Wanted::Jpeg);
+    assert_eq!(Wanted::Jpeg.ladder().len(), 3);
+    assert!(Wanted::Jpeg.ladder().iter().all(|(f, _)| *f == "jpeg"));
+    assert_eq!(Wanted::Png.ladder()[0], ("png", None));
+    assert_eq!(Wanted::Any.ladder().len(), 4);
+}
+
+/// The formats asked of the browser for `wanted`, an image too large each time.
+async fn asked_formats(wanted: Wanted) -> (Vec<String>, Result<Shot, BrowserFailure>) {
+    let too_large = STANDARD.encode(vec![0u8; SCREENSHOT_MAX_BYTES + 1]);
+    let asked = std::sync::Mutex::new(Vec::new());
+    let answer = encode_within(
+        region(100.0, 100.0),
+        1.0,
+        false,
+        wanted,
+        Duration::from_secs(5),
+        |params, _timeout| {
+            asked
+                .lock()
+                .unwrap()
+                .push(params["format"].as_str().unwrap().to_owned());
+            let data = too_large.clone();
+            async move { Ok(serde_json::json!({ "data": data })) }
+        },
+    )
+    .await;
+    (asked.into_inner().unwrap(), answer)
+}
+
+#[tokio::test]
+async fn a_jpeg_name_asks_the_browser_for_jpeg_only() {
+    let (asked, answer) = asked_formats(Wanted::Jpeg).await;
+    assert_eq!(asked, ["jpeg", "jpeg", "jpeg"]);
+    assert!(matches!(&answer, Err(BrowserFailure::Failed(m)) if m.contains("quality 50")));
+}
+
+#[tokio::test]
+async fn a_png_name_refuses_to_fall_to_jpeg() {
+    let (asked, answer) = asked_formats(Wanted::Png).await;
+    assert_eq!(asked, ["png"]);
+    assert!(
+        matches!(&answer, Err(BrowserFailure::Failed(m))
+            if m.contains(".jpg") && m.contains("smaller part")),
+        "{:?}",
+        answer.as_ref().map(|s| s.bytes.len())
+    );
+    let (asked, _) = asked_formats(Wanted::Any).await;
+    assert_eq!(asked, ["png", "jpeg", "jpeg", "jpeg"]);
+}
+
 #[tokio::test]
 async fn every_encoding_of_one_screenshot_shares_one_deadline() {
     // Each encoding takes 60 ms and is too large: four would take 240 ms; the budget is 100.
@@ -84,6 +147,7 @@ async fn every_encoding_of_one_screenshot_shares_one_deadline() {
         region(100.0, 100.0),
         1.0,
         false,
+        Wanted::Any,
         Duration::from_millis(100),
         |_params, timeout| {
             let data = too_large.clone();
