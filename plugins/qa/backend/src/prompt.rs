@@ -52,7 +52,7 @@ impl Settings {
     }
 }
 
-fn video_line(video: &str, run_id: &str) -> String {
+pub(crate) fn video_line(video: &str, run_id: &str) -> String {
     match video {
         "off" => "Videos: never record one.".into(),
         "always" => format!(
@@ -64,7 +64,8 @@ fn video_line(video: &str, run_id: &str) -> String {
     }
 }
 
-fn caps_line(usd: f64, minutes: u64) -> String {
+/// The limits line: `whole` names what the limits cover ("the run", "the batch").
+pub(crate) fn caps_line_of(whole: &str, usd: f64, minutes: u64, then: &str) -> String {
     let cost = if usd > 0.0 {
         format!("has cost more than ${usd:.2} or ")
     } else {
@@ -72,12 +73,16 @@ fn caps_line(usd: f64, minutes: u64) -> String {
     };
     let unit = if minutes == 1 { "minute" } else { "minutes" };
     format!(
-        "Limits: as soon as the run {cost}lasted more than {minutes} {unit}, stop what you do and end the run with state stopped."
+        "Limits: as soon as {whole} {cost}lasted more than {minutes} {unit}, stop what you do and {then}."
     )
 }
 
+fn caps_line(usd: f64, minutes: u64) -> String {
+    caps_line_of("the run", usd, minutes, "end the run with state stopped")
+}
+
 /// The first `max` characters of `text`, with `…` when it was cut.
-fn cut(text: &str, max: usize) -> String {
+pub(crate) fn cut(text: &str, max: usize) -> String {
     match text.char_indices().nth(max) {
         Some((end, _)) => format!("{}…", text[..end].trim_end()),
         None => text.to_owned(),
@@ -85,7 +90,7 @@ fn cut(text: &str, max: usize) -> String {
 }
 
 /// The numbered steps that fit in `room` characters, and a line saying how many were left out.
-fn steps_text(steps: &[String], room: usize) -> String {
+pub(crate) fn steps_text(steps: &[String], room: usize) -> String {
     let mut text = String::new();
     let mut used = 0;
     for (i, step) in steps.iter().enumerate() {

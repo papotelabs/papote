@@ -13,9 +13,19 @@ import { Place } from "./place.ts";
 import { resultBadge } from "./parts.ts";
 import type { Strings } from "./strings.ts";
 
+/** The key that selects every scenario, as the Runner's list names it. */
+const SELECT_ALL = "Mod+A";
+
 /** What the list asks of the tab. */
 export interface ListHooks {
+  /** A scenario was activated (a double-click, Enter): the centre shows it alone. */
   select(id: string): void;
+  /** The person's selection changed (a click, Ctrl/Cmd or Shift+click, a key): every id selected, in the list's order. */
+  pick(ids: string[]): void;
+  /** Ctrl/Cmd+A on the list. */
+  selectAll(): void;
+  /** A right-click or the Menu key on the row `key` (none: below the rows), at `at`. */
+  menu(key: string | undefined, at: { x: number; y: number }): void;
   run(scenario: ScenarioRow): void;
   newScenario(): void;
   runAll(): void;
@@ -31,7 +41,8 @@ export interface ListState {
   rows: readonly ScenarioRow[];
   /** How many scenarios there are, filtered or not. */
   total: number;
-  selected: string | null;
+  /** The selected scenarios' ids. */
+  selected: readonly string[];
   tags: readonly string[];
   chosenTags: ReadonlySet<string>;
   filterText: string;
@@ -74,7 +85,7 @@ export class ScenarioList {
   private rows: readonly ScenarioRow[] = [];
   private sig = "";
   /** The selection the shell shows, as far as this view knows. */
-  private shown: string | null = null;
+  private shown: readonly string[] = [];
 
   constructor(hooks: ListHooks, s: Strings, filterText: string) {
     this.hooks = hooks;
@@ -83,17 +94,17 @@ export class ScenarioList {
       const row = this.rows[i];
       return row ? this.row(row, i) : null;
     }, { margin: 10 });
-    const pick = (p: Pick<SelectPayload, "selected">) => {
-      const id = p.selected.at(-1);
-      if (id !== undefined) hooks.select(id);
-    };
-    this.list = el("ui-list", { count: 0, label: s.t("scenarioList"), density: "regular", typeahead: true }, [], {
+    this.list = el("ui-list", { count: 0, label: s.t("scenarioList"), density: "regular", typeahead: true, multiselect: true, keys: [SELECT_ALL] }, [], {
       range: ({ from, to }) => send(...this.virtual.range(from, to)),
-      select: (p) => {
-        this.shown = p.selected.at(-1) ?? null;
-        pick(p);
+      select: (p: Pick<SelectPayload, "selected">) => {
+        this.shown = p.selected;
+        hooks.pick(p.selected);
       },
       activate: ({ key }) => hooks.select(key),
+      contextmenu: ({ key, x, y }) => hooks.menu(key, { x, y }),
+      key: ({ name }) => {
+        if (name === SELECT_ALL) hooks.selectAll();
+      },
     });
     this.virtual.attach(this.list);
     this.runText = text(s.t("runAll", { count: 0 }));
@@ -139,9 +150,9 @@ export class ScenarioList {
       this.sig = sig;
       records.push(setProp(this.list, "count", state.rows.length), ...this.virtual.refresh());
     }
-    if (state.selected !== this.shown) {
+    if (state.selected.length !== this.shown.length || state.selected.some((id, i) => id !== this.shown[i])) {
       this.shown = state.selected;
-      records.push(setProp(this.list, "selected", state.selected === null ? [] : [state.selected]));
+      records.push(setProp(this.list, "selected", [...state.selected]));
     }
     records.push(
       setText(this.runText, s.t("runAll", { count: state.runCount })),

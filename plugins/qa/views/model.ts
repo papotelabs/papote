@@ -4,7 +4,7 @@
 
 import { workspaceLink } from "@papote/plugin/view";
 import type {
-  CreatedRun, Finding, FindingKind, FindingState, LastResult, RunRow, RunState, ScenarioList, ScenarioRow, Severity,
+  CreatedBatch, CreatedRun, Finding, FindingKind, FindingState, LastResult, RunRow, RunState, ScenarioList, ScenarioRow, Severity,
 } from "../shared/types.ts";
 
 const KINDS: readonly FindingKind[] = ["bug", "spec", "ui"];
@@ -75,6 +75,13 @@ export function readFindings(v: unknown): Finding[] | null {
 export function readCreatedRun(v: unknown): CreatedRun | null {
   if (!isRecord(v) || typeof v.runId !== "string" || typeof v.title !== "string" || typeof v.task !== "string") return null;
   return { runId: v.runId, title: v.title, task: v.task };
+}
+
+/** The `createBatch` answer, or null when it is not one (no run id, or not one per text). */
+export function readCreatedBatch(v: unknown): CreatedBatch | null {
+  if (!isRecord(v) || !Array.isArray(v.runIds) || typeof v.title !== "string" || typeof v.task !== "string") return null;
+  if (v.runIds.length === 0 || !isTexts(v.runIds)) return null;
+  return { runIds: v.runIds as string[], title: v.title, task: v.task };
 }
 
 /** What a run's outcome is called: the list's badge and a run's own. */

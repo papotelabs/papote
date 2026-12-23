@@ -89,6 +89,23 @@ export class FakeBackend {
         this.changed();
         return { runId, title: `QA: ${scenario.name}`, task: `Play ${scenario.id} as run ${runId}` };
       },
+      createBatch: (a) => {
+        this.refused();
+        const ids = a.scenarios as string[];
+        const found = ids.map((id) => {
+          const scenario = this.scenarios.find((x) => x.id === id);
+          if (!scenario) throw new Error(`No scenario has the id ${id}`);
+          return scenario;
+        });
+        const runIds = found.map((scenario) => {
+          this.created += 1;
+          const runId = `r_new${this.created}`;
+          this.runs.push({ id: runId, scenario: scenario.id, scenarioName: scenario.name, startedAt: Date.now(), state: "pending", findingIds: [] });
+          return runId;
+        });
+        this.changed();
+        return { runIds, title: `QA: ${found.length} scenarios`, task: found.map((x, i) => `Play ${x.id} as run ${runIds[i]}`).join("\n") };
+      },
       attachConversation: (a) => {
         this.refused();
         const run = this.run(a.runId);

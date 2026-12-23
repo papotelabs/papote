@@ -1,6 +1,7 @@
-// Run and Run all (views/runScenarios.ts, views/tab.ts): `createRun` for each scenario, one
-// `startConversations` (agent qa.tester), `attachConversation` for each conversation that started and
-// `dropRun` for each run that did not, a Cancel that changes nothing, and the guard against a second press.
+// Run and Run all (views/runScenarios.ts, views/tab.ts): `createRun` for one scenario, `createBatch`
+// for several, one `startConversations` (agent qa.tester) either way, `attachConversation` of the
+// conversation to every run and `dropRun` of every run when it did not start, a Cancel that changes
+// nothing, and the guard against a second press.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RUN_ALL_MAX, type Scenario } from "../shared/types.ts";
@@ -86,13 +87,16 @@ describe("Run", () => {
 });
 
 describe("Run all", () => {
-  it("runs the scenarios the list shows, in one start, and attaches each conversation in order", async () => {
+  it("runs the scenarios the list shows in ONE conversation, and attaches it to every run in order", async () => {
     const { shell } = await boot();
     await act(shell, header(shell).runAll);
-    expect(calls(shell, "createRun").map((a) => a.scenario)).toEqual(["sign-in", "sign-out", "reset-password"]);
+    expect(calls(shell, "createBatch")).toEqual([{ scenarios: ["sign-in", "sign-out", "reset-password"] }]);
+    expect(calls(shell, "createRun")).toEqual([]);
     expect(shell.sent("start")).toHaveLength(1);
-    expect(shell.starts().map((c) => [c.agent, c.title])).toEqual([["qa.tester", "QA: Sign in"], ["qa.tester", "QA: Sign out"], ["qa.tester", "QA: Reset password"]]);
-    expect(calls(shell, "attachConversation").map((a) => a.runId)).toEqual(["r_new1", "r_new2", "r_new3"]);
+    expect(shell.starts()).toHaveLength(1);
+    expect(shell.starts()[0]).toMatchObject({ agent: "qa.tester", title: "QA: 3 scenarios", task: expect.stringContaining("Play sign-out as run r_new2") });
+    const conversation = { id: expect.stringMatching(/^c_fakestart/), title: "QA: 3 scenarios" };
+    expect(calls(shell, "attachConversation")).toEqual(["r_new1", "r_new2", "r_new3"].map((runId) => ({ runId, conversation })));
     expect(shell.toasts().at(-1)?.text).toBe("Started 3 QA runs.");
   });
 
@@ -107,19 +111,57 @@ describe("Run all", () => {
     const { shell } = await boot({ scenarios: many(13), runs: [], findings: [] });
     expect(shell.textOf(header(shell).runAll)).toBe("Run all (13)");
     await act(shell, header(shell).runAll);
-    expect(shell.starts()).toHaveLength(RUN_ALL_MAX);
+    expect(calls(shell, "createBatch")[0]?.scenarios).toHaveLength(RUN_ALL_MAX);
+    expect(shell.starts()).toHaveLength(1);
     expect(calls(shell, "attachConversation")).toHaveLength(RUN_ALL_MAX);
     expect(shell.toasts().at(-1)?.text).toBe("Started 10 QA runs. 3 more scenarios remain: press Run all again.");
   });
 
-  it("attaches the conversations that did start after a partial failure, and drops the other runs", async () => {
+  it("drops every run and says nothing when the person cancels the card", async () => {
     const { shell, backend } = await boot();
-    shell.startError = () => ({ code: -32001, message: "the second was refused", data: { started: [{ id: "c_first", title: "QA: Sign in" }] } });
+    shell.startError = () => ({ code: "declined", message: "The person pressed Cancel." });
+    const before = shell.toasts().length;
     await act(shell, header(shell).runAll);
-    expect(calls(shell, "attachConversation")).toEqual([{ runId: "r_new1", conversation: { id: "c_first", title: "QA: Sign in" } }]);
-    expect(calls(shell, "dropRun")).toEqual([{ runId: "r_new2" }, { runId: "r_new3" }]);
-    expect(backend.runs.filter((r) => r.id.startsWith("r_new")).map((r) => r.id)).toEqual(["r_new1"]);
-    expect(shell.told("danger")).toEqual(["Could not start the QA run: the second was refused"]);
+    expect(calls(shell, "dropRun")).toEqual([{ runId: "r_new1" }, { runId: "r_new2" }, { runId: "r_new3" }]);
+    expect(calls(shell, "attachConversation")).toEqual([]);
+    expect(backend.runs.some((r) => r.id.startsWith("r_new"))).toBe(false);
+    expect(shell.toasts()).toHaveLength(before);
+  });
+
+  it("drops every run and tells why when the start fails", async () => {
+    const { shell } = await boot();
+    shell.startError = () => ({ code: -32001, message: "too many conversations" });
+    await act(shell, header(shell).runAll);
+    expect(calls(shell, "dropRun").map((a) => a.runId)).toEqual(["r_new1", "r_new2", "r_new3"]);
+    expect(shell.told("danger")).toEqual(["Could not start the QA run: too many conversations"]);
+  });
+
+  it("tells a batch it could not prepare, and starts nothing", async () => {
+    const { shell, backend } = await boot();
+    backend.refuse = "denied";
+    await act(shell, header(shell).runAll);
+    expect(shell.told("danger")).toEqual(["Could not prepare a run of Sign in, Sign out, Reset password: denied"]);
+    expect(shell.sent("start")).toEqual([]);
+    expect(backend.runs.some((r) => r.id.startsWith("r_new"))).toBe(false);
+  });
+
+  it("tells a batch answer that is not one", async () => {
+    const { shell } = await boot({ handlers: { createBatch: () => ({ runIds: ["r_x"], title: "t", task: "k" }) } });
+    await act(shell, header(shell).runAll);
+    expect(shell.told("danger")).toEqual(["Could not prepare a run of Sign in, Sign out, Reset password: the backend answered something else"]);
+    expect(shell.sent("start")).toEqual([]);
+  });
+
+  it("tells each run it could not attach, and keeps the others", async () => {
+    const { shell } = await boot();
+    shell.handlers.attachConversation = (a) => {
+      if (a.runId === "r_new2") throw new Error("denied");
+      return {};
+    };
+    await act(shell, header(shell).runAll);
+    expect(calls(shell, "attachConversation")).toHaveLength(3);
+    expect(shell.told("danger")).toEqual(["Could not keep the run of Sign out: denied"]);
+    expect(shell.toasts().some((t) => t.text === "Started 3 QA runs.")).toBe(false);
   });
 
   it("is disabled at zero scenarios and does nothing", async () => {

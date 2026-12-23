@@ -25,6 +25,7 @@
 //   saveScenario ScenarioInput                     -> Scenario   (creates, edits, renames; clears proposedBy)
 //   deleteScenario { id }                          -> {}         (its runs and findings stay)
 //   createRun { scenario: id }                     -> CreatedRun (a `pending` run, with the agent's task)
+//   createBatch { scenarios: id[] }                -> CreatedBatch (one `pending` run per scenario, in that order, sharing one conversation)
 //   attachConversation { runId, conversation }     -> Run        (the conversation started for it)
 //   dropRun { runId }                              -> {}         (a `pending` run whose start was cancelled or failed)
 //   runs { scenario?: id, limit? }                 -> { runs: RunRow[] } newest first
@@ -96,6 +97,15 @@ export interface CreatedRun {
   /** The conversation's title. */
   title: string;
   /** The whole task for `qa.tester`: the scenario, the run id, the limits. */
+  task: string;
+}
+
+/** `createBatch`'s answer: a pending run for each scenario, `runIds` in the order given, and what ONE `startConversations` entry is given for all of them. */
+export interface CreatedBatch {
+  runIds: string[];
+  /** The conversation's title. */
+  title: string;
+  /** The whole task for `qa.tester`: every scenario with its run id, the limits. */
   task: string;
 }
 

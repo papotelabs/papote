@@ -2,6 +2,13 @@
 
 All notable changes to the QA plugin are listed here. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the plugin follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Batch run: the backend's `createBatch` makes one pending run per scenario (2 to 10, all with the same `batch` id) and one task for a single `qa.tester` conversation that sets up one environment (one worktree, one app start, one browser) for all of them.
+- The scenario list takes several selected scenarios (Ctrl/Cmd+click, Shift+click, Ctrl/Cmd+A) and a right-click menu (Run, Edit, Delete) that acts on the selection; two or more scenarios, and Run all, run in ONE conversation with one environment through `createBatch`, one scenario keeps its own conversation.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added
