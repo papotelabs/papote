@@ -75,7 +75,7 @@ describe("headEntries", () => {
       headEntries(conversationOffers({ workspace: "dev", state: "your-turn", workingFolder }, { frame, full: false, worktree: shown }), { ...act, worktree }, "l", "c", noop);
     const show = make(null, null);
     expect(ids(show).slice(0, 2)).toEqual(["open-full-view", "worktree"]);
-    expect(action(show, "worktree").label).toBe("Switch to branch");
+    expect(action(show, "worktree").label).toBe("Switch to branch / worktree");
     expect(action(show, "worktree").icon).toBe("folder-git-2");
     action(show, "worktree").run();
     expect(worktree).toHaveBeenLastCalledWith("feature-x");
@@ -84,7 +84,7 @@ describe("headEntries", () => {
     action(main, "worktree").run();
     expect(worktree).toHaveBeenLastCalledWith(null);
     // On Home the tabs are no workspace's: the worktree is not shown there, whatever `wt` says.
-    expect(action(make("feature-x", null), "worktree").label).toBe("Switch to branch");
+    expect(action(make("feature-x", null), "worktree").label).toBe("Switch to branch / worktree");
   });
   it("leaves the worktree item out without a worktree folder", () => {
     const offers = conversationOffers({ workspace: "dev", state: "your-turn" }, { frame: "dev", full: false });

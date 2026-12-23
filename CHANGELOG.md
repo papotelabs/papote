@@ -10,6 +10,10 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 - **OpenAI** as a provider: Papote calls OpenAI's API itself with an API key (`OPENAI_API_KEY`, else the key typed in the OpenAI plugin's settings, kept in Papote's secret store), offers the chat models the API lists with their effort, and maps the tiers to GPT-5 mini, GPT-5.1 and GPT-5.2. A new bundled plugin, **OpenAI** (experimental), shows its state, key, models and prices on a tab and a Dashboard panel. Built from OpenAI's documentation and not yet tried against the real API.
 
+### Changed
+
+- A conversation's worktree item in its right-click menu now reads **Switch to branch / worktree**.
+
 ## [0.1.17] - 2026-12-18
 
 ### Added
