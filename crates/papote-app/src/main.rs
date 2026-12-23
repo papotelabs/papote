@@ -27,6 +27,7 @@ const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
 mod app_events;
 mod app_logger;
+mod attention;
 mod boot_commands;
 mod boot_read;
 mod boot_status;
@@ -190,6 +191,7 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             notify_click::notify_clickable,
             notify_click::notification_click_ack,
             notify_remove::notification_remove,
+            attention::request_attention,
         ]))
         .setup(|app| {
             // The log first, so that a failed setup is in it.

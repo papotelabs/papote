@@ -26,6 +26,11 @@
 // An entry read leaves the system's notification centre: `withdraw(tags)` asks the app's
 // `notification_remove` (an app built before it refuses: ignored) or, in a browser, closes the
 // `Notification`s kept by tag (the last `CLICKS_KEPT`, dropped on close or click).
+//
+// An entry that reacts while Papote is behind keeps the taskbar button lit: `requestAttention()`
+// asks the app's `request_attention`, which flashes it until the window is focused (and does
+// nothing when it is focused already). An app built before it refuses: ignored. In a browser
+// there is nothing to ask.
 
 import type { NotificationClick } from "@bindings/NotificationClick";
 import { createSignal } from "solid-js";
@@ -85,6 +90,8 @@ export const NOTIFICATION_CLICK_EVENT = "papote://notification-click";
 export const NOTIFICATION_CLICK_ACK = "notification_click_ack";
 /** The app's own command: `{ tags }`; removes the Windows toasts shown with those tags. */
 const NOTIFICATION_REMOVE = "notification_remove";
+/** The app's own command, no arguments: flashes the taskbar button until the window is focused. */
+const REQUEST_ATTENTION = "request_attention";
 /** How many of the app's notifications keep what their click does: the newest ones. */
 export const CLICKS_KEPT = 50;
 
@@ -280,7 +287,16 @@ export function createDesktopNotify(deps: DesktopDeps) {
     }
   };
 
-  return { permission, check, request, show, withdraw };
+  /** In the app, flashes the taskbar button until the window is focused; a refusal is ignored. */
+  const requestAttention = (): void => {
+    if (!deps.inApp()) return;
+    void deps
+      .bridge()
+      .then((bridge) => bridge.invoke(REQUEST_ATTENTION))
+      .catch(() => undefined);
+  };
+
+  return { permission, check, request, show, withdraw, requestAttention };
 }
 
 function webNotification(): NotificationCtor | null {
@@ -305,6 +321,7 @@ export const checkDesktopPermission = desktop.check;
 export const requestDesktopPermission = desktop.request;
 export const showDesktop = desktop.show;
 export const withdrawDesktop = desktop.withdraw;
+export const requestAttention = desktop.requestAttention;
 
 /** Tells `fn` of every click on a desktop notification, before the window comes to the front. */
 export function onDesktopClick(fn: () => void): void {

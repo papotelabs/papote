@@ -27,6 +27,7 @@
     "allow-notify-clickable",
     "allow-notification-click-ack",
     "allow-notification-remove",
+    "allow-request-attention",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "notification:default",
