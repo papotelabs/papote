@@ -6,7 +6,8 @@
 //! `attachment.addFile` announces its name and size and answers its id, then
 //! `attachment.addFilePart` sends its bytes in order, at most 4 MiB each, until `complete`.
 //! `conversation.send` names it among `attachments` like an image; `attachment.remove` removes
-//! either kind while unsent. `attachment.get` reads images only.
+//! either kind while unsent. `attachment.get` reads images only; `attachment.getFile` reads
+//! any other file the agent showed the person (`papote.show_file`), in slices of at most 4 MiB.
 //!
 //! Codes: `-32602` for an image or a file refused (type by its first bytes, size, pixels,
 //! corrupt or broken base64; a file over 50 MB, a part too big, past the size or out of order,
@@ -120,6 +121,41 @@ pub struct AttachmentGetResult {
     pub data: String,
 }
 
+/// `attachment.getFile` params: a slice of a file shown by `papote.show_file` (a `file` card)
+/// that is no image.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct AttachmentGetFileParams {
+    /// The conversation the file belongs to.
+    pub conversation: ConversationId,
+    /// The file: the `attachment` of a `ShownFile` whose `image` is false.
+    pub attachment: AttachmentId,
+    /// Where the slice starts, in bytes; 0 when absent. The next slice starts at
+    /// `offset` plus the bytes received.
+    #[serde(default)]
+    #[ts(optional, as = "Option<u32>")]
+    pub offset: u32,
+}
+
+/// `attachment.getFile` result: a slice of at most 4 MiB.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AttachmentGetFileResult {
+    /// The file's name.
+    pub name: String,
+    /// The file's whole size in bytes.
+    pub size: u32,
+    /// Where this slice starts.
+    pub offset: u32,
+    /// The slice in standard base64.
+    pub data: String,
+    /// Whether it reaches the end of the file; otherwise ask again from `offset` plus the
+    /// bytes of `data`.
+    pub complete: bool,
+}
+
 impl App {
     /// The `attachment.*` methods; `None` for another method.
     pub(crate) async fn call_attachment_method(
@@ -133,6 +169,7 @@ impl App {
             "attachment.addFilePart" => self.attachment_add_file_part(params).await,
             "attachment.remove" => self.attachment_remove(params).await,
             "attachment.get" => self.attachment_get(params).await,
+            "attachment.getFile" => self.attachment_get_file(params).await,
             _ => return None,
         })
     }
@@ -177,6 +214,23 @@ impl App {
             .await?;
         let data = STANDARD.encode(bytes);
         to_json(&AttachmentGetResult { mime, data })
+    }
+
+    async fn attachment_get_file(&self, params: Value) -> Result<Value, RpcError> {
+        let p: AttachmentGetFileParams = parse_params(params)?;
+        let part = self
+            .engine
+            .file_data(&p.conversation, &p.attachment, u64::from(p.offset))
+            .await?;
+        let end = part.offset + part.bytes.len() as u64;
+        let narrow = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+        to_json(&AttachmentGetFileResult {
+            name: part.name,
+            size: narrow(part.size),
+            offset: p.offset,
+            complete: end >= part.size,
+            data: STANDARD.encode(part.bytes),
+        })
     }
 }
 

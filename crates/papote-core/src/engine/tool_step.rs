@@ -29,6 +29,13 @@ pub(super) enum ToolStep {
     Agent(Box<crate::call_agent::CallPlan>),
     /// The call's result and a card that waits for nobody, saved with it.
     Shown { content: String, card: Box<Card> },
+    /// The call's result and a card that waits for nobody, with the attachments kept for it:
+    /// all are tied to the result's message in its commit (`papote.show_file`).
+    ShownKept {
+        content: String,
+        card: Box<Card>,
+        kept: Vec<crate::ids::AttachmentId>,
+    },
     /// The call's result and the conversation's header it changed, saved with it.
     Header {
         content: String,
