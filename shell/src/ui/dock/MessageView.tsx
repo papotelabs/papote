@@ -17,6 +17,8 @@ import type { ToolResult } from "../../state/command";
 import { linksOf } from "../../state/linkText";
 import { LinkedText, useLinkResolution } from "../links/LinkedText";
 import { BlockView } from "./Blocks";
+import { IncomingBubble } from "./IncomingBubble";
+import { parseIncoming } from "./incomingMessage";
 import { MessageFiles } from "./MessageFiles";
 import { MessageImages } from "./MessageImages";
 import { ToolGroup, type ToolsView } from "./ToolGroup";
@@ -79,11 +81,20 @@ export function MessageView(props: {
     return linksOf(texts);
   });
   useLinkResolution(links);
+  /** The message read as one another conversation's agent sent (a lone text block; not a nested run's task). */
+  const incoming = createMemo(() => {
+    const [only, ...more] = props.message.blocks;
+    if (props.message.role !== "user" || props.task !== undefined || only?.type !== "text" || more.length > 0) return null;
+    return parseIncoming(only.text);
+  });
   /** The instructions its model call was given (on the turn's name line), drawn alone on a later reply when they changed. */
   const prompt = () => props.prompt?.(props.message.id);
   const changedPrompt = () => { const v = prompt(); return v?.changes ? v : undefined; };
   return (
     <Switch>
+      <Match when={incoming()}>
+        {(m) => <IncomingBubble message={m()} id={props.message.id} ref={(el) => { messageMenu(el, () => props.message); }} />}
+      </Match>
       <Match when={props.message.role === "user"}>
         <div
           ref={(el) => { messageMenu(el, () => props.message); }}
