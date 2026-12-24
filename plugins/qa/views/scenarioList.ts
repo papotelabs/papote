@@ -12,6 +12,7 @@ import { resultOf } from "./model.ts";
 import { Place } from "./place.ts";
 import { resultBadge } from "./parts.ts";
 import type { Strings } from "./strings.ts";
+import { tagChips } from "./tagChips.ts";
 import { dirOfKey, treeRows, type TreeRow } from "./tree.ts";
 
 /** The key that selects every scenario, as the Runner's list names it. */
@@ -38,6 +39,8 @@ export interface ListHooks {
   showFindings(): void;
   setText(text: string): void;
   toggleTag(tag: string): void;
+  /** The "+N more" or "Show less" chip was pressed. */
+  toggleTagsOpen(): void;
 }
 
 /** What the list shows. */
@@ -53,6 +56,8 @@ export interface ListState {
   selected: readonly string[];
   tags: readonly string[];
   chosenTags: ReadonlySet<string>;
+  /** The chips show every tag, not one line of them. */
+  tagsOpen: boolean;
   filterText: string;
   problems: readonly { file: string; problem: string }[];
   /** The header's counts. */
@@ -179,16 +184,22 @@ export class ScenarioList {
       setProp(this.findingsButton, "tone", state.findingsOpen ? "primary" : null),
     );
     send(...records);
-    this.chips.set(JSON.stringify([state.tags, [...state.chosenTags]]), () => this.chipRow(state));
+    this.chips.set(JSON.stringify([state.tags, [...state.chosenTags], state.tagsOpen]), () => this.chipRow(state));
     const missing = state.total > 0 && state.rows.length === 0;
     this.notes.set(JSON.stringify([state.problems, missing]), () => this.noteStack(state.problems, missing));
   }
 
   private chipRow(state: ListState): ElementNode | null {
     if (state.tags.length === 0) return null;
-    return el("ui-row", { gap: 1, wrap: true }, state.tags.map((tag) => (
+    const { shown, hidden, toggle } = tagChips(state.tags, state.chosenTags, state.tagsOpen);
+    const chips = shown.map((tag) => (
       el("ui-chip", { label: tag, selected: state.chosenTags.has(tag), size: "small" }, [], { press: () => this.hooks.toggleTag(tag) })
-    )));
+    ));
+    if (toggle !== null) {
+      const label = toggle === "more" ? this.s.t("tagsMore", { count: hidden }) : this.s.t("tagsLess");
+      chips.push(el("ui-chip", { label, size: "small" }, [], { press: () => this.hooks.toggleTagsOpen() }));
+    }
+    return el("ui-row", { gap: 1, wrap: true }, chips);
   }
 
   private noteStack(problems: ListState["problems"], missing: boolean): ElementNode | null {
