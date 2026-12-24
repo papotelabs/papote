@@ -81,6 +81,14 @@ describe("All findings", () => {
     expect(iconButton("Fix Save does nothing").props.disabled).toBeUndefined();
   });
 
+  it("opens a screenshot in Files when the picture itself is clicked", async () => {
+    await start();
+    await act(shell, table(), "select", { key: "f_1" });
+    await act(shell, shell.all("ui-image")[0]!, "click", { x: 1, y: 1, button: 0, shift: false, ctrl: false, alt: false, meta: false });
+    const route = shell.sent("navigate").at(-1)?.route;
+    expect(typeof route === "string" && route.startsWith("papote:files/.papote/qa/runs/")).toBe(true);
+  });
+
   it("leaves out what a finding does not have", async () => {
     await start();
     await act(shell, table(), "select", { key: "f_3" });
