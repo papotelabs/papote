@@ -47,7 +47,7 @@ describe("the Folder field", () => {
 
   it("starts at the scenario's own folder when editing, and sends it back", async () => {
     const { shell } = await boot({ scenarios: [{ ...signIn, id: "auth/sign-in", dir: "auth" }] });
-    await act(shell, shell.one("ui-list"), "select", { selected: ["auth/sign-in"], via: "click", mods: {} });
+    await act(shell, shell.one("ui-tree"), "select", { selected: ["auth/sign-in"], via: "click", mods: {} });
     expect(shell.text()).toContain("auth");
     await act(shell, shell.byText("ui-button", "Edit"));
     expect(shell.one("ui-combobox", { label: "Folder" }).props.value).toBe("auth");
@@ -133,7 +133,7 @@ describe("Edit", () => {
 
   it("accepts a proposed scenario once it is saved", async () => {
     const { shell } = await boot();
-    await act(shell, shell.one("ui-list"), "select", { selected: ["reset-password"], via: "click" });
+    await act(shell, shell.one("ui-tree"), "select", { selected: ["reset-password"], via: "click" });
     expect(shell.text()).toContain("Proposed by agent");
     await act(shell, shell.byText("ui-button", "Edit"));
     await act(shell, shell.byText("ui-button", "Save"));

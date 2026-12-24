@@ -10,7 +10,7 @@ import type { FakeShell } from "./fakeShell.ts";
 
 afterEach(() => vi.useRealTimers());
 
-const list = (shell: FakeShell) => shell.all("ui-list")[0]!;
+const list = (shell: FakeShell) => shell.all("ui-tree")[0]!;
 const choose = (shell: FakeShell, id: string) => act(shell, list(shell), "select", { selected: [id], via: "click" });
 const filterField = (shell: FakeShell) => shell.one("ui-text-field", { label: "Filter" });
 const buttons = (shell: FakeShell, label: string) => shell.all("ui-button").filter((b) => shell.textOf(b) === label);
@@ -82,7 +82,7 @@ describe("the scenario list", () => {
     const { shell } = await boot({ scenarios: [], runs: [], findings: [] });
     expect(shell.one("ui-empty").props).toMatchObject({ title: "No QA scenario yet" });
     expect(String(shell.one("ui-empty").props.text)).toContain(".papote/qa/scenarios/");
-    expect(shell.all("ui-list")).toEqual([]);
+    expect(shell.all("ui-tree")).toEqual([]);
     await act(shell, shell.byText("ui-button", "New scenario"));
     expect(shell.one("ui-text-field", { label: "Name" })).toBeTruthy();
     expect(shell.all("ui-empty")).toEqual([]);
@@ -225,7 +225,7 @@ describe("what the tab reads and when", () => {
     expect(shell.all("ui-page-header", { title: "Sign in" })).toEqual([]);
     await choose(shell, "sign-out");
     expect(shell.one("ui-page-header", { title: "Sign out" })).toBeTruthy();
-    expect(shell.all("ui-list")).toEqual([]);
+    expect(shell.all("ui-tree")).toEqual([]);
     await act(shell, shell.byText("ui-button", "Back"));
     await showRows(shell);
     expect(rowKeys(shell)).toEqual(["sign-in", "sign-out", "reset-password"]);

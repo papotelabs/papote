@@ -1,5 +1,5 @@
 // The left side of the QA tab: its header (QA; New scenario, Run all, Fix all), the filter (text and
-// tag chips), the scenarios as a virtual `ui-list` (name, the last result's badge, a mark for
+// tag chips), the scenarios as a virtual `ui-tree` of folders (name, the last result's badge, a mark for
 // a proposed one, a Run button) and the files the backend could not read. The tab owns the data and
 // the selection: this draws them, and sends only what changed.
 
@@ -85,7 +85,7 @@ export class ScenarioList {
   readonly node: ElementNode;
   private readonly s: Strings;
   private readonly hooks: ListHooks;
-  private readonly list: ElementNode<"ui-list">;
+  private readonly list: ElementNode<"ui-tree">;
   private readonly virtual: VirtualRows;
   private readonly runText: WireText;
   private readonly fixText: WireText;
@@ -107,7 +107,9 @@ export class ScenarioList {
       const row = this.rows[i];
       return row ? this.row(row, i) : null;
     }, { margin: 10 });
-    this.list = el("ui-list", { count: 0, label: s.t("scenarioList"), density: "regular", typeahead: true, multiselect: true, keys: [SELECT_ALL] }, [], {
+    // A `ui-tree`, not a `ui-list`: only a tree draws a folder's open/close arrow and opens and
+    // closes it with the Right and Left keys.
+    this.list = el("ui-tree", { count: 0, label: s.t("scenarioList"), density: "regular", typeahead: true, multiselect: true, keys: [SELECT_ALL] }, [], {
       range: ({ from, to }) => send(...this.virtual.range(from, to)),
       select: (p: Pick<SelectPayload, "selected" | "via"> & Partial<Pick<SelectPayload, "mods">>) => {
         this.shown = p.selected;

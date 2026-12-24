@@ -125,7 +125,6 @@ const EN = {
   // Running
   "runStarted.one": "Started {count} QA run.",
   "runStarted.other": "Started {count} QA runs.",
-  runRest: "{rest} more scenarios remain: press Run all again.",
   runStartFailed: "Could not start the QA run: {reason}",
   runCreateFailed: "Could not prepare a run of {name}: {reason}",
   runKeepFailed: "Could not keep the run of {name}: {reason}",

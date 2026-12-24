@@ -47,7 +47,7 @@ fn a_run_of_createrun_has_no_batch() {
 }
 
 #[test]
-fn a_batch_is_refused_whole_for_an_unknown_id_a_short_or_long_or_odd_list() {
+fn a_batch_is_refused_whole_for_an_unknown_id_a_short_or_odd_list() {
     let mut f = fixture();
     two_scenarios(&f);
     let why = f.error("createBatch", json!({ "scenarios": ["sign-in", "nope"] }));
@@ -57,9 +57,10 @@ fn a_batch_is_refused_whole_for_an_unknown_id_a_short_or_long_or_odd_list() {
     assert!(why.contains("at least 2"), "{why}");
     let why = f.error("createBatch", json!({ "scenarios": ["sign-in"] }));
     assert!(why.contains("at least 2"), "{why}");
-    let many: Vec<String> = (0..11).map(|i| format!("s{i}")).collect();
+    // No upper bound: a long list gets as far as checking its ids.
+    let many: Vec<String> = (0..50).map(|i| format!("s{i}")).collect();
     let why = f.error("createBatch", json!({ "scenarios": many }));
-    assert!(why.contains("10 scenarios at most"), "{why}");
+    assert!(why.contains("No scenario has the id s0"), "{why}");
     let why = f.error(
         "createBatch",
         json!({ "scenarios": ["sign-in", "sign-in"] }),

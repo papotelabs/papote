@@ -196,6 +196,3 @@ export const CHANGED = "changed";
 
 /** The QA tab's id (plugin.json), the first segment of its address. */
 export const TAB = "qa";
-
-/** The most runs one Run all starts (`startConversations`' own limit). */
-export const RUN_ALL_MAX = 10;
