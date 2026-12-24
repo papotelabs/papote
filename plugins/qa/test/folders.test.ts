@@ -15,7 +15,7 @@ const inAuth = { ...signIn, id: "auth/sign-in", dir: "auth" };
 const inLogin = { ...signOut, id: "auth/login/sign-out", dir: "auth/login" };
 const options = { scenarios: [inAuth, inLogin, reset], runs: [], findings: [], prepare: (b: { dirs: string[] }) => { b.dirs = ["empty"]; } };
 
-const list = (shell: FakeShell): Node => shell.one("ui-list");
+const list = (shell: FakeShell): Node => shell.one("ui-tree");
 const rightClick = (shell: FakeShell, key: string) => act(shell, list(shell), "contextmenu", { key, x: 10, y: 20, via: "mouse" });
 /** The prompt open (the Ignore dialog is always there, closed). */
 const dialog = (shell: FakeShell): Node => shell.one("ui-form-dialog", { open: true });

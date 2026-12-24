@@ -9,7 +9,7 @@ import type { FakeShell, Node } from "./fakeShell.ts";
 afterEach(() => vi.useRealTimers());
 
 const calls = (shell: FakeShell, handler: string) => shell.calls.filter((c) => c.handler === handler).map((c) => c.args);
-const list = (shell: FakeShell): Node => shell.one("ui-list");
+const list = (shell: FakeShell): Node => shell.one("ui-tree");
 const choose = (shell: FakeShell, selected: string[]) => act(shell, list(shell), "select", { selected });
 const rightClick = (shell: FakeShell, key: string) => act(shell, list(shell), "contextmenu", { key, x: 10, y: 20, via: "mouse" });
 const entry = (shell: FakeShell, label: string): Node => shell.one("ui-menu-item", { label });

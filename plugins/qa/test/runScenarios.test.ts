@@ -4,7 +4,7 @@
 // nothing, and the guard against a second press.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RUN_ALL_MAX, type Scenario } from "../shared/types.ts";
+import type { Scenario } from "../shared/types.ts";
 import { act, boot, header } from "./harness.ts";
 import { signIn } from "./fixtures.ts";
 import type { FakeShell } from "./fakeShell.ts";
@@ -107,14 +107,14 @@ describe("Run all", () => {
     expect(calls(shell, "createRun")).toEqual([{ scenario: "sign-in" }]);
   });
 
-  it("runs the first ten and says the rest remain", async () => {
+  it("runs every scenario the list shows, past ten, in one press", async () => {
     const { shell } = await boot({ scenarios: many(13), runs: [], findings: [] });
     expect(shell.textOf(header(shell).runAll)).toBe("Run all (13)");
     await act(shell, header(shell).runAll);
-    expect(calls(shell, "createBatch")[0]?.scenarios).toHaveLength(RUN_ALL_MAX);
+    expect(calls(shell, "createBatch")[0]?.scenarios).toHaveLength(13);
     expect(shell.starts()).toHaveLength(1);
-    expect(calls(shell, "attachConversation")).toHaveLength(RUN_ALL_MAX);
-    expect(shell.toasts().at(-1)?.text).toBe("Started 10 QA runs. 3 more scenarios remain: press Run all again.");
+    expect(calls(shell, "attachConversation")).toHaveLength(13);
+    expect(shell.toasts().at(-1)?.text).toBe("Started 13 QA runs.");
   });
 
   it("drops every run and says nothing when the person cancels the card", async () => {
