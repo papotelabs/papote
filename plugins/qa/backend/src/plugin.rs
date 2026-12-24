@@ -142,7 +142,7 @@ fn finding_tools() -> [Value; 3] {
     [
         tool(
             "add_finding",
-            "Reports one problem you found in the run you began. Answers { id }; or { skipped: \"ignored\" } when the person already ignored the same problem, or { skipped: \"duplicate\", id } when it is already reported and still open. Report each problem once, in plain words. Give files, the source files the problem points at, when you know them.",
+            "Reports one problem you found in the run you began. Answers { id }; or { skipped: \"ignored\" } when the person already ignored the same problem, or { skipped: \"duplicate\", id } when it is already reported and still open. Report each problem once, in plain words. Give files, the source files the problem points at, when you know them. Evidence: attach the screenshot taken at that moment, saved with browser.screenshot saveTo .papote/qa/runs/<runId>/<name>.png (highlight the faulty element for a display issue), as { kind: screenshot, path: runs/<runId>/<name>.png }; add a short clip ({ kind: video }) for a problem that shows over time. A screenshot or video path must be in runs/<runId>/ and its file must exist, or the call is refused. A ui finding with no screenshot or video is refused; a bug or spec one is added with a `warning` in the answer. When the browser could not save files, give a log evidence whose caption says no screenshot could be saved (it holds \"no screenshot\"): it stands for the screenshot.",
             json!({
                 "runId": text("The run's id."),
                 "kind": { "enum": ["bug", "spec", "ui"], "description": "bug: something broken. spec: the app differs from its spec. ui: something looks or feels wrong." },

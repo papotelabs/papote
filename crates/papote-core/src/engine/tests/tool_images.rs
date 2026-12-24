@@ -250,6 +250,7 @@ fn a_browser_screenshot_relayed_by_its_plugin_reaches_the_model_as_an_image() {
         cut: false,
         path: SAVED.into(),
         saved_to: None,
+        highlighted: Vec::new(),
     }))
     .unwrap();
     // What the plugin's tool returns, built from the answer alone.

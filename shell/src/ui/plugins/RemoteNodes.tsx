@@ -23,6 +23,7 @@ import { RemoteMarkdown } from "./RemoteMarkdown";
 import { RemoteSvg } from "./RemoteSvg";
 import { RemoteImage } from "./RemoteImage";
 import { RemotePdf } from "./RemotePdf";
+import { RemoteVideo } from "./RemoteVideo";
 import { RemoteGraph } from "./RemoteGraph";
 import { Dialog, Tooltip } from "./RemoteDialog";
 import { Menu, Popover } from "./RemoteOverlays";
@@ -247,6 +248,7 @@ function partFor(tag: string): Part {
     "ui-svg": RemoteSvg,
     "ui-image": RemoteImage,
     "ui-pdf": RemotePdf,
+    "ui-video": RemoteVideo,
     "ui-graph": RemoteGraph,
     "ui-list": List,
     "ui-tree": List,

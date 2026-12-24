@@ -1,4 +1,4 @@
-//! The handler `evidence { path }`: the `source` of a view's `ui-image`. It answers an image kept
+//! The handler `evidence { path }`: the `source` of a view's `ui-image` or `ui-video`. It answers an image or a WebM video kept
 //! under `.papote/qa/` as `{ mime, data }`, `data` in standard base64 with padding.
 
 use crate::model::check_evidence_path;
@@ -7,7 +7,7 @@ use crate::store::SHOWN_DIR;
 use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
 
-/// The largest image the handler answers, in bytes (the `ui-image` limit).
+/// The largest image or video the handler answers, in bytes (the `ui-image` and `ui-video` limit).
 pub const MAX_IMAGE: u64 = 2_621_440;
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -31,7 +31,7 @@ pub fn base64(bytes: &[u8]) -> String {
     text
 }
 
-/// The MIME type of an image file name, by its extension; `None` for any other file.
+/// The MIME type of an image or WebM video file name, by its extension; `None` for any other file.
 pub fn mime_of(path: &str) -> Option<&'static str> {
     let (_, extension) = path.rsplit_once('.')?;
     match extension.to_ascii_lowercase().as_str() {
@@ -39,21 +39,23 @@ pub fn mime_of(path: &str) -> Option<&'static str> {
         "jpg" | "jpeg" => Some("image/jpeg"),
         "webp" => Some("image/webp"),
         "gif" => Some("image/gif"),
+        "webm" => Some("video/webm"),
         _ => None,
     }
 }
 
 impl Qa {
-    /// `evidence { path }`: the image at `path`, relative to `.papote/qa/`, as `{ mime, data }`.
-    /// Refuses a path that leaves the folder, a file that is not a `.png`, `.jpg`, `.jpeg`, `.webp`
-    /// or `.gif`, a file that does not exist and one over [`MAX_IMAGE`] bytes (not read then).
+    /// `evidence { path }`: the image or video at `path`, relative to `.papote/qa/`, as
+    /// `{ mime, data }`. Refuses a path that leaves the folder, a file that is not a `.png`, `.jpg`,
+    /// `.jpeg`, `.webp`, `.gif` or `.webm`, a file that does not exist and one over [`MAX_IMAGE`]
+    /// bytes (not read then).
     pub(crate) fn evidence(&self, args: &Value) -> Result<Value, String> {
         let a = Args::new(args);
         a.only(&["path"])?;
         let path = a.string("path")?;
         check_evidence_path(path)?;
         let mime = mime_of(path).ok_or_else(|| {
-            format!("The evidence {path:?} is not an image: only .png, .jpg, .jpeg, .webp and .gif are shown.")
+            format!("The evidence {path:?} is not an image or a WebM video: only .png, .jpg, .jpeg, .webp, .gif and .webm are shown.")
         })?;
         let too_big = |size: u64| {
             if size > MAX_IMAGE {
@@ -100,7 +102,8 @@ mod tests {
         assert_eq!(mime_of("a.jpg"), Some("image/jpeg"));
         assert_eq!(mime_of("a.webp"), Some("image/webp"));
         assert_eq!(mime_of("a.gif"), Some("image/gif"));
-        for other in ["a.svg", "a.webm", "findings.json", "png"] {
+        assert_eq!(mime_of("runs/r1/rec.WebM"), Some("video/webm"));
+        for other in ["a.svg", "a.mp4", "findings.json", "png"] {
             assert_eq!(mime_of(other), None, "{other}");
         }
     }
