@@ -169,6 +169,9 @@ export const specLink = (page: string): string => `wiki:${page}`;
 /** The link to a file kept under .papote/qa/, as the shell's `file:` scheme writes it. */
 export const evidenceLink = (path: string): string => `file:.papote/qa/${path}`;
 
+/** The same file as a route of the Files tab, for `navigate` (a click on the screenshot itself). */
+export const evidenceRoute = (path: string): string => workspaceLink(["files", ".papote", "qa", ...path.split("/").filter((p) => p !== "")]);
+
 /** The last segment of a path. */
 export const baseName = (path: string): string => path.split(/[\\/]/).pop() ?? path;
 
