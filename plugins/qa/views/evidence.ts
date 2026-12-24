@@ -20,8 +20,8 @@ export function evidenceView(s: Strings, item: Evidence): WireElement {
   const { path } = item;
   if (item.kind === "screenshot" && path) {
     return el("ui-stack", { gap: 1 }, [
-      // A click on the picture opens it, as the link below does.
-      el("ui-image", { label, source: "evidence", args: { path } }, [], { click: () => { navigate(evidenceRoute(path)); } }),
+      // A primary click on the picture opens it, as the link below does; right and middle clicks do not.
+      el("ui-image", { label, source: "evidence", args: { path } }, [], { click: ({ button }) => { if (button === 0) navigate(evidenceRoute(path)); } }),
       el("ui-row", { gap: 2, wrap: true, align: "center" }, [
         el("ui-text", { size: "small", emphasis: "low" }, [label]),
         el("ui-link", { href: evidenceLink(path) }, [s.t("openImage")]),
