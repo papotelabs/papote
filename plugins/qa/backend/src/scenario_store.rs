@@ -1,62 +1,132 @@
-//! The scenario files, `.papote/qa/scenarios/<id>.md`, read and written by [`Store`]. The
-//! list never fails for one bad file: a file that cannot be read is a problem of the list, and is
-//! left as it is.
+//! The scenario files, `.papote/qa/scenarios/<id>.md` (the id may hold folders, see
+//! [`crate::scenario_dirs`]), read and written by [`Store`]. The list never fails for one bad
+//! file: a file that cannot be read is a problem of the list, and is left as it is.
 
 use crate::scenario::{Scenario, check_id};
+use crate::scenario_dirs::{FOLDER, MAX_DEPTH, check_dir, check_scenario_id, dir_of, join_id};
 use crate::store::{Store, shown, write_atomic};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-const FOLDER: &str = "scenarios";
 const EXTENSION: &str = ".md";
+
+/// What [`Store::scenarios`] found.
+#[derive(Debug, Default)]
+pub struct Listing {
+    /// By folder, then name.
+    pub scenarios: Vec<Scenario>,
+    /// The files and folders that could not be read, as `{ file, problem }`.
+    pub problems: Vec<Value>,
+    /// Every folder under `scenarios/` (`a`, `a/b`), the empty ones too, sorted.
+    pub dirs: Vec<String>,
+}
+
+fn problem(shown: &str, why: &str) -> Value {
+    json!({ "file": shown, "problem": why })
+}
 
 impl Store {
     fn scenario_file(&self, id: &str) -> Result<(PathBuf, String), String> {
-        check_id(id)?;
+        check_scenario_id(id)?;
         let name = format!("{id}{EXTENSION}");
         Ok((self.dir.join(FOLDER).join(&name), shown(&[FOLDER, &name])))
     }
 
-    /// Every scenario by name, and the files that could not be read as `{ file, problem }`.
-    pub fn scenarios(&self) -> Result<(Vec<Scenario>, Vec<Value>), String> {
-        let folder = self.dir.join(FOLDER);
-        let entries = match fs::read_dir(&folder) {
-            Ok(entries) => entries,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok((Vec::new(), Vec::new())),
+    /// Every scenario in every folder, and what could not be read. Links are skipped.
+    pub fn scenarios(&self) -> Result<Listing, String> {
+        let mut found = Listing::default();
+        let top = self.dir.join(FOLDER);
+        match fs::read_dir(&top) {
+            Ok(_) => self.walk(&top, "", &mut found),
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(found),
             Err(e) => return Err(format!("Could not read {}: {e}.", shown(&[FOLDER]))),
+        }
+        found.scenarios.sort_by_cached_key(|s| {
+            (
+                dir_of(&s.id).to_owned(),
+                s.name.to_lowercase(),
+                s.id.clone(),
+            )
+        });
+        found
+            .problems
+            .sort_by_key(|p| p["file"].as_str().map(str::to_owned));
+        found.dirs.sort();
+        Ok(found)
+    }
+
+    /// Reads folder `path` (`rel` under `scenarios/`, `""` at the top) and the ones in it.
+    fn walk(&self, path: &Path, rel: &str, found: &mut Listing) {
+        let Ok(entries) = fs::read_dir(path) else {
+            let why = "The folder could not be read.";
+            found.problems.push(problem(&shown(&[FOLDER, rel]), why));
+            return;
         };
-        let (mut scenarios, mut problems) = (Vec::new(), Vec::new());
         for entry in entries.flatten() {
             let file = entry.file_name().to_string_lossy().into_owned();
-            let Some(id) = file.strip_suffix(EXTENSION) else {
+            let Ok(kind) = entry.file_type() else {
                 continue;
             };
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            let here = if rel.is_empty() {
+                file.clone()
+            } else {
+                format!("{rel}/{file}")
+            };
+            if kind.is_symlink() {
                 continue;
             }
-            let shown = shown(&[FOLDER, &file]);
-            let read = check_id(id)
-                .map_err(|_| {
-                    "The file's name is not a scenario id: use lower case letters, digits and `-`."
-                        .to_owned()
-                })
-                .and_then(|()| {
-                    fs::read_to_string(entry.path())
-                        .map_err(|e| format!("The file could not be read: {e}."))
-                })
-                .and_then(|text| {
-                    Scenario::parse(id, &text).map_err(|why| format!("The file {why}."))
-                });
-            match read {
-                Ok(scenario) => scenarios.push(scenario),
-                Err(problem) => problems.push(json!({ "file": shown, "problem": problem })),
+            if kind.is_dir() {
+                self.walk_folder(&entry.path(), &here, found);
+            } else if let Some(name) = file.strip_suffix(EXTENSION) {
+                Self::read_scenario_file(&entry.path(), rel, name, found);
             }
         }
-        scenarios.sort_by_cached_key(|s| (s.name.to_lowercase(), s.id.clone()));
-        problems.sort_by_key(|p| p["file"].as_str().map(str::to_owned));
-        Ok((scenarios, problems))
+    }
+
+    fn walk_folder(&self, path: &Path, here: &str, found: &mut Listing) {
+        let shown = shown(&[FOLDER, here]);
+        if check_dir(here).is_err() {
+            let why = if here.split('/').count() >= MAX_DEPTH {
+                "The folder is too deep: a scenario's id has at most 8 parts, its name included."
+            } else {
+                "The folder's name is not valid: use lower case letters, digits and `-`."
+            };
+            found.problems.push(problem(&shown, why));
+            return;
+        }
+        found.dirs.push(here.to_owned());
+        self.walk(path, here, found);
+    }
+
+    fn read_scenario_file(path: &Path, dir: &str, name: &str, found: &mut Listing) {
+        let shown = shown(&[
+            FOLDER,
+            &if dir.is_empty() {
+                format!("{name}{EXTENSION}")
+            } else {
+                format!("{dir}/{name}{EXTENSION}")
+            },
+        ]);
+        let read = check_id(name)
+            .map_err(|_| {
+                "The file's name is not a scenario id: use lower case letters, digits and `-`."
+                    .to_owned()
+            })
+            .and_then(|()| join_id(dir, name))
+            .and_then(|id| {
+                fs::read_to_string(path)
+                    .map_err(|e| format!("The file could not be read: {e}."))
+                    .map(|text| (id, text))
+            })
+            .and_then(|(id, text)| {
+                Scenario::parse(&id, &text).map_err(|why| format!("The file {why}."))
+            });
+        match read {
+            Ok(scenario) => found.scenarios.push(scenario),
+            Err(why) => found.problems.push(problem(&shown, &why)),
+        }
     }
 
     /// The scenario `id`; `None` while its file does not exist. A file that cannot be read is an

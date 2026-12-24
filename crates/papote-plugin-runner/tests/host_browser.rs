@@ -102,6 +102,7 @@ fn page_shot() -> Screenshot {
         cut: false,
         path: SAVED.into(),
         saved_to: None,
+        highlighted: Vec::new(),
     }
 }
 

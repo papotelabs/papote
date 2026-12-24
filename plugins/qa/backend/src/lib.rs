@@ -15,6 +15,7 @@ const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
 mod batch_ops;
 pub mod evidence;
+mod evidence_check;
 pub mod model;
 mod ops;
 pub mod plugin;
@@ -22,6 +23,9 @@ pub mod prompt;
 pub mod prompt_batch;
 mod run_ops;
 pub mod scenario;
+mod scenario_dir_ops;
+pub mod scenario_dirs;
+pub mod scenario_input;
 mod scenario_ops;
 mod scenario_store;
 pub mod store;

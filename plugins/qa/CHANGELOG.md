@@ -6,6 +6,7 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 
 ### Added
 
+- Scenarios in folders (backend): a scenario file may sit in sub-folders of `.papote/qa/scenarios/` (`auth/login/sign-in.md`), and its id is then its path without `.md` (`auth/login/sign-in`; each part lower case letters, digits and `-`, at most 8 parts). Top-level ids are unchanged. The list answer gains `dirs` (every folder, empty ones too) and each scenario a `dir`. `saveScenario` and `save_scenario` take an optional `dir`; new `moveScenario` / tool `move_scenario` (move and/or rename, the runs follow the new id), `createScenarioDir`, `renameScenarioDir` and `deleteScenarioDir` (empty folders only).
 - Batch run: the backend's `createBatch` makes one pending run per scenario (2 to 10, all with the same `batch` id) and one task for a single `qa.tester` conversation that sets up one environment (one worktree, one app start, one browser) for all of them.
 - The scenario list takes several selected scenarios (Ctrl/Cmd+click, Shift+click, Ctrl/Cmd+A) and a right-click menu (Run, Edit, Delete) that acts on the selection; two or more scenarios, and Run all, run in ONE conversation with one environment through `createBatch`, one scenario keeps its own conversation.
 

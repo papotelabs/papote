@@ -171,6 +171,25 @@ fn the_cross_volume_copy_replaces_a_plain_file_and_refuses_a_link() {
 }
 
 #[tokio::test]
+async fn a_staged_file_is_read_in_slices_and_stays() {
+    let data = tempfile::tempdir().unwrap();
+    let staging = DiskFileStaging::new(data.path().to_path_buf());
+    assert_eq!(staging.read(&id(4), 0, 10).await.unwrap(), None);
+    staging.create(&id(4)).await.unwrap();
+    staging
+        .append(&id(4), 0, b"hello world".to_vec())
+        .await
+        .unwrap();
+    let hello = staging.read(&id(4), 0, 5).await.unwrap();
+    assert_eq!(hello, Some(b"hello".to_vec()));
+    let world = staging.read(&id(4), 6, 100).await.unwrap();
+    assert_eq!(world, Some(b"world".to_vec()));
+    let past = staging.read(&id(4), 99, 5).await.unwrap();
+    assert_eq!(past, Some(Vec::new()));
+    assert_eq!(staging.len(&id(4)).await.unwrap(), Some(11));
+}
+
+#[tokio::test]
 async fn only_attachment_ids_are_listed() {
     let data = tempfile::tempdir().unwrap();
     fs::write(data.path().join("notes.txt"), b"x").unwrap();

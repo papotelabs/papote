@@ -20,12 +20,12 @@ fn a_scenario_is_saved_as_a_file_and_listed_by_name() {
     let mut f = fixture();
     assert_eq!(
         f.result("scenarios", json!({})),
-        json!({ "scenarios": [], "problems": [] })
+        json!({ "scenarios": [], "problems": [], "dirs": [] })
     );
     let saved = f.result("saveScenario", input("Sign in"));
     assert_eq!(
         saved,
-        json!({ "id": "sign-in", "name": "Sign in", "script": "dev", "tags": ["auth"], "goal": "A goal", "steps": ["One", "Two"], "expected": "It works", "proposed": false })
+        json!({ "id": "sign-in", "dir": "", "name": "Sign in", "script": "dev", "tags": ["auth"], "goal": "A goal", "steps": ["One", "Two"], "expected": "It works", "proposed": false })
     );
     assert_eq!(f.events(), 1);
     let text = std::fs::read_to_string(f.qa_dir().join("scenarios/sign-in.md")).unwrap();
@@ -152,7 +152,10 @@ fn the_list_shows_the_last_result_and_the_files_it_cannot_read() {
 fn the_agent_proposes_a_scenario_until_the_person_saves_it() {
     let mut f = fixture();
     let listed = f.tool("list_scenarios", json!({}));
-    assert_eq!(listed, json!({ "scenarios": [], "problems": [] }));
+    assert_eq!(
+        listed,
+        json!({ "scenarios": [], "problems": [], "dirs": [] })
+    );
     let proposed = f.tool("save_scenario", input("Checkout"));
     assert_eq!(proposed["proposed"], true);
     let text = std::fs::read_to_string(f.qa_dir().join("scenarios/checkout.md")).unwrap();

@@ -133,6 +133,7 @@ mod settings_agent;
 mod settings_hostile;
 mod settings_reconfirm;
 mod settings_tool;
+mod show_file;
 mod shutdown;
 mod started_cache;
 mod stop;

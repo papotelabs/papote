@@ -1,6 +1,7 @@
 //! A stand-in provider for working on the shell without a key: it streams back what the
 //! person wrote, word by word, calls `papote.ask` when the message contains "ask", and calls the
-//! demo plugin's `demo.roll_dice` when it contains "dice" or "roll" (and the plugin is offered).
+//! demo plugin's `demo.roll_dice` when it contains "dice" or "roll" (and the plugin is offered),
+//! and calls `papote.show_file` on the path of a message starting with "show " (when offered).
 //! An image in the message is echoed as `[image]`.
 //! Costs nothing. Started with `--provider demo`.
 //!
@@ -60,6 +61,8 @@ use std::time::Duration;
 
 /// The demo plugin's tool, as the model sees it.
 const DICE_TOOL: &str = "demo__roll_dice";
+/// `papote.show_file`, as the model sees it.
+const SHOW_TOOL: &str = "papote__show_file";
 /// The same, as the history keeps it.
 const DICE_DOTTED: &str = "demo.roll_dice";
 
@@ -191,7 +194,19 @@ impl Provider for DemoProvider {
         let lower = text.to_lowercase();
         let wants_dice = lower.contains("dice") || lower.contains("roll");
         let has_dice = request.tools.iter().any(|t| t.name == DICE_TOOL);
-        if role == Role::User && wants_dice && has_dice {
+        let has_show = request.tools.iter().any(|t| t.name == SHOW_TOOL);
+        let shown = text
+            .get(..5)
+            .filter(|head| head.eq_ignore_ascii_case("show "))
+            .map(|_| text[5..].trim())
+            .filter(|path| !path.is_empty());
+        if let (Role::User, true, Some(path)) = (role, has_show, shown) {
+            events.push_back(ProviderEvent::ToolCall {
+                id: format!("demo_{}", request.messages.len()),
+                name: SHOW_TOOL.into(),
+                input: json!({ "paths": [path], "caption": "The demo shows this file" }),
+            });
+        } else if role == Role::User && wants_dice && has_dice {
             events.push_back(ProviderEvent::ToolCall {
                 id: format!("demo_{}", request.messages.len()),
                 name: DICE_TOOL.into(),

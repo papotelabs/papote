@@ -1,8 +1,8 @@
 //! The QA plugin's handlers and tools, on `papote-plugin-sdk`. The wire contract is
 //! `plugins/qa/shared/types.ts`. The views call `scenarios`, `saveScenario`, `deleteScenario`,
-//! `createRun`, `createBatch`, `attachConversation`, `dropRun`, `runs`, `findings`, `overview`, `evidence`,
+//! `moveScenario`, `createScenarioDir`, `renameScenarioDir`, `deleteScenarioDir`, `createRun`, `createBatch`, `attachConversation`, `dropRun`, `runs`, `findings`, `overview`, `evidence`,
 //! `ignore`, `restore`, `markFixing` and `markFixed`; the QA agent gets the tools `list_scenarios`,
-//! `save_scenario`, `begin_run`, `add_finding`, `end_run`, `last_run`, `list_findings` and
+//! `save_scenario`, `move_scenario`, `begin_run`, `add_finding`, `end_run`, `last_run`, `list_findings` and
 //! `mark_fixed`. A scenario is run by the agent `qa.tester`, in a conversation the tab starts with
 //! the task `createRun` answers. After each change every open view of the plugin hears the event
 //! [`CHANGED`] and reads again. The work is in [`crate::scenario_ops`], [`crate::run_ops`],
@@ -64,18 +64,21 @@ fn text(what: &str) -> Value {
     json!({ "type": "string", "description": what })
 }
 
-fn scenario_tools() -> [Value; 2] {
+const DIR_HELP: &str = "A folder, `/`-separated, at most 7 parts, each lower case letters, digits and `-` (`auth/login`); empty for the top.";
+
+fn scenario_tools() -> [Value; 3] {
     [
         tool(
             "list_scenarios",
-            "Lists the QA scenarios, by name, each with the result of its last run (last: null when it never ran). Answers { scenarios, problems }: problems are the scenario files that could not be read. Look at it before you propose a new scenario.",
+            "Lists the QA scenarios, by folder then name, each with its folder (dir, empty at the top) and the result of its last run (last: null when it never ran). Answers { scenarios, problems, dirs }: problems are the scenario files that could not be read; dirs are all the folders, the empty ones too. A scenario's id is its folder and its name made a slug (`auth/login/sign-in`). Look at it before you propose a new scenario.",
             json!({}),
             &[],
         ),
         tool(
             "save_scenario",
-            "Proposes a new QA scenario, written as a file the person reviews (it is marked as proposed by the agent until they save it). Its id is made of its name; a name whose id already exists is refused: it never overwrites. Answers the scenario.",
+            "Proposes a new QA scenario, written as a file the person reviews (it is marked as proposed by the agent until they save it). Its id is its folder (dir) and its name made a slug; a name whose id already exists is refused: it never overwrites. Answers the scenario.",
             json!({
+                "dir": text(DIR_HELP),
                 "name": text("The scenario's name, 1 to 120 characters, one line."),
                 "script": text("The Runner script that serves the app (runner.list_scripts), up to 60 characters."),
                 "tags": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 1, "maxLength": 30 }, "description": "Short labels, at most 10." },
@@ -84,6 +87,16 @@ fn scenario_tools() -> [Value; 2] {
                 "expected": text("What should happen at the end, up to 4000 characters."),
             }),
             &["name", "script", "goal", "steps", "expected"],
+        ),
+        tool(
+            "move_scenario",
+            "Moves a QA scenario to another folder and/or renames it. Give dir, name or both. Its id changes (the folder and the slug of the name), and its runs follow it. Refused when a scenario already has the new id. Answers the scenario with its new id.",
+            json!({
+                "id": text("The scenario's id, from list_scenarios."),
+                "dir": text(DIR_HELP),
+                "name": text("The new name, 1 to 120 characters, one line."),
+            }),
+            &["id"],
         ),
     ]
 }
@@ -142,7 +155,7 @@ fn finding_tools() -> [Value; 3] {
     [
         tool(
             "add_finding",
-            "Reports one problem you found in the run you began. Answers { id }; or { skipped: \"ignored\" } when the person already ignored the same problem, or { skipped: \"duplicate\", id } when it is already reported and still open. Report each problem once, in plain words. Give files, the source files the problem points at, when you know them.",
+            "Reports one problem you found in the run you began. Answers { id }; or { skipped: \"ignored\" } when the person already ignored the same problem, or { skipped: \"duplicate\", id } when it is already reported and still open. Report each problem once, in plain words. Give files, the source files the problem points at, when you know them. Evidence: attach the screenshot taken at that moment, saved with browser.screenshot saveTo .papote/qa/runs/<runId>/<name>.png (highlight the faulty element for a display issue), as { kind: screenshot, path: runs/<runId>/<name>.png }; add a short clip ({ kind: video }) for a problem that shows over time. A screenshot or video path must be in runs/<runId>/ and its file must exist, or the call is refused. A ui finding with no screenshot or video is refused; a bug or spec one is added with a `warning` in the answer. When the browser could not save files, give a log evidence whose caption says no screenshot could be saved (it holds \"no screenshot\"): it stands for the screenshot.",
             json!({
                 "runId": text("The run's id."),
                 "kind": { "enum": ["bug", "spec", "ui"], "description": "bug: something broken. spec: the app differs from its spec. ui: something looks or feels wrong." },
@@ -191,16 +204,17 @@ impl Plugin for Qa {
     }
 
     fn tools(&self) -> Value {
-        let [list, save] = scenario_tools();
+        let [list, save, mv] = scenario_tools();
         let [begin, end, last] = run_tools();
         let [add, findings, fixed] = finding_tools();
-        json!([list, save, begin, add, end, last, findings, fixed])
+        json!([list, save, mv, begin, add, end, last, findings, fixed])
     }
 
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
         let args = call.arguments;
         let answer = match call.name {
             "list_scenarios" => self.scenarios(args)?,
+            "move_scenario" => self.move_scenario(args, out)?,
             "save_scenario" => self.save_scenario_tool(args, out)?,
             "begin_run" => self.begin_run(args, out)?,
             "add_finding" => self.add_finding(args, out)?,
@@ -223,6 +237,10 @@ impl Plugin for Qa {
             "scenarios" => self.scenarios(params),
             "saveScenario" => self.save_scenario_handler(params, out),
             "deleteScenario" => self.delete_scenario(params, out),
+            "moveScenario" => self.move_scenario(params, out),
+            "createScenarioDir" => self.create_scenario_dir(params, out),
+            "renameScenarioDir" => self.rename_scenario_dir(params, out),
+            "deleteScenarioDir" => self.delete_scenario_dir(params, out),
             "createRun" => self.create_run(params, out),
             "createBatch" => self.create_batch(params, out),
             "attachConversation" => self.attach_conversation(params, out),

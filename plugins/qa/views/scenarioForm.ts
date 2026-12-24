@@ -9,10 +9,13 @@
 import { el, insert, remove, send, setProp, setText, text, type ElementNode, type WireText } from "@papote/plugin/view";
 import type { ScenarioInput, ScenarioRow } from "../shared/types.ts";
 import type { Strings } from "./strings.ts";
+import { cleanDir } from "./tree.ts";
 
 /** What the fields hold. */
 export interface Draft {
   name: string;
+  /** The folder, `/`-separated, as typed. */
+  dir: string;
   script: string;
   /** Comma separated, as typed. */
   tags: string;
@@ -22,11 +25,11 @@ export interface Draft {
   expected: string;
 }
 
-/** The form's start for a new scenario, or for editing `scenario`. */
-export function draftOf(scenario: ScenarioRow | null): Draft {
-  if (!scenario) return { name: "", script: "", tags: "", goal: "", steps: "", expected: "" };
+/** The form's start for a new scenario (in folder `dir`), or for editing `scenario`. */
+export function draftOf(scenario: ScenarioRow | null, dir = ""): Draft {
+  if (!scenario) return { name: "", dir, script: "", tags: "", goal: "", steps: "", expected: "" };
   return {
-    name: scenario.name, script: scenario.script, tags: scenario.tags.join(", "),
+    name: scenario.name, dir: scenario.dir, script: scenario.script, tags: scenario.tags.join(", "),
     goal: scenario.goal, steps: scenario.steps.join("\n"), expected: scenario.expected,
   };
 }
@@ -41,10 +44,12 @@ export function splitSteps(typed: string): string[] {
   return typed.split(/\r?\n/).map((t) => t.trim()).filter((t) => t !== "");
 }
 
-/** The `saveScenario` arguments for what the form holds; the backend checks the rest and says why not. */
+/** The `saveScenario` arguments for what the form holds; the backend checks the rest and says why not. The folder is sent for an edited scenario even when empty (moved to the top level). */
 export function inputOf(d: Draft, id: string | null): ScenarioInput {
+  const dir = cleanDir(d.dir);
   return {
     ...(id !== null ? { id } : {}),
+    ...(id !== null || dir !== "" ? { dir } : {}),
     name: d.name.trim(), script: d.script.trim(), tags: splitTags(d.tags),
     goal: d.goal.trim(), steps: splitSteps(d.steps), expected: d.expected.trim(),
   };
@@ -62,16 +67,19 @@ export class ScenarioForm {
   private readonly s: Strings;
   private readonly actions: FormActions;
   private readonly draft: Draft;
+  /** The folders offered in the Folder field. */
+  private readonly folders: readonly string[];
   private readonly messageHost: ElementNode;
   private readonly saveLabel: WireText;
   private readonly saveButton: ElementNode<"ui-button">;
   private message: ElementNode | null = null;
 
   /** `start`: what the fields hold, the scenario's own by default. */
-  constructor(editing: ScenarioRow | null, s: Strings, actions: FormActions, start: Draft = draftOf(editing)) {
+  constructor(editing: ScenarioRow | null, s: Strings, actions: FormActions, start: Draft = draftOf(editing), folders: readonly string[] = []) {
     this.editing = editing;
     this.s = s;
     this.actions = actions;
+    this.folders = folders;
     this.draft = { ...start };
     this.messageHost = el("ui-stack", { gap: 0 }, []);
     this.saveLabel = text(s.t("save"));
@@ -111,6 +119,16 @@ export class ScenarioForm {
     return el("ui-text-field", props, [], { input: onInput, submit: () => this.actions.save(this.input()) });
   }
 
+  /** The Folder field: free text, the existing folders offered as options that narrow as one types. */
+  private folderField(): ElementNode {
+    return el(
+      "ui-combobox",
+      { label: this.s.t("fFolder"), value: this.draft.dir, options: this.folders.map((value) => ({ value, icon: "folder" })), hint: this.s.t("fFolderHint") },
+      [],
+      { input: ({ value }: { value: string }) => { this.draft.dir = value; }, submit: () => this.actions.save(this.input()) },
+    );
+  }
+
   private draw(): ElementNode {
     const s = this.s;
     const title = this.editing ? s.t("formEdit") : s.t("formNew");
@@ -118,6 +136,7 @@ export class ScenarioForm {
       el("ui-page-header", { title, meta: s.t("formNote") }, []),
       el("ui-stack", { gap: 4, pad: 4 }, [
         this.field(s.t("fName"), s.t("fNameHint"), "name"),
+        this.folderField(),
         this.field(s.t("fScript"), s.t("fScriptHint"), "script"),
         this.field(s.t("fTags"), s.t("fTagsHint"), "tags"),
         this.field(s.t("fGoal"), null, "goal", 3),

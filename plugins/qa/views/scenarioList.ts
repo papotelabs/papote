@@ -12,19 +12,24 @@ import { resultOf } from "./model.ts";
 import { Place } from "./place.ts";
 import { resultBadge } from "./parts.ts";
 import type { Strings } from "./strings.ts";
+import { dirOfKey, treeRows, type TreeRow } from "./tree.ts";
 
 /** The key that selects every scenario, as the Runner's list names it. */
 const SELECT_ALL = "Mod+A";
 
 /** What the list asks of the tab. */
 export interface ListHooks {
-  /** A scenario was activated (a double-click, Enter): the centre shows it alone. */
-  select(id: string): void;
-  /** The person's selection changed (a click, Ctrl/Cmd or Shift+click, a key): every id selected, in the list's order. */
-  pick(ids: string[]): void;
+  /** A row was activated (a double-click, Enter): a scenario's `key` (its id) is shown alone, a folder's opens or closes. */
+  select(key: string): void;
+  /** The person's selection changed (a click, Ctrl/Cmd or Shift+click, a key): every key selected (scenario ids and folder keys), in the list's order; `plain`: a click with no modifier. */
+  pick(keys: string[], plain: boolean): void;
+  /** Folder `path` was opened or closed by its arrow. */
+  toggleDir(path: string, open: boolean): void;
+  /** Run on a folder's row: every scenario under it. */
+  runDir(path: string): void;
   /** Ctrl/Cmd+A on the list. */
   selectAll(): void;
-  /** A right-click or the Menu key on the row `key` (none: below the rows), at `at`. */
+  /** A right-click or the Menu key on the row `key` (a scenario's id or a folder's key; none: below the rows), at `at`. */
   menu(key: string | undefined, at: { x: number; y: number }): void;
   run(scenario: ScenarioRow): void;
   newScenario(): void;
@@ -39,6 +44,9 @@ export interface ListHooks {
 export interface ListState {
   /** The scenarios the filter lets through. */
   rows: readonly ScenarioRow[];
+  /** Every folder that exists, and the ones the person closed. */
+  dirs: readonly string[];
+  collapsed: ReadonlySet<string>;
   /** How many scenarios there are, filtered or not. */
   total: number;
   /** The selected scenarios' ids. */
@@ -82,7 +90,7 @@ export class ScenarioList {
   private readonly findingsButton: ElementNode<"ui-button">;
   private readonly chips: Place;
   private readonly notes: Place;
-  private rows: readonly ScenarioRow[] = [];
+  private rows: readonly TreeRow[] = [];
   private sig = "";
   /** The selection the shell shows, as far as this view knows. */
   private shown: readonly string[] = [];
@@ -96,11 +104,12 @@ export class ScenarioList {
     }, { margin: 10 });
     this.list = el("ui-list", { count: 0, label: s.t("scenarioList"), density: "regular", typeahead: true, multiselect: true, keys: [SELECT_ALL] }, [], {
       range: ({ from, to }) => send(...this.virtual.range(from, to)),
-      select: (p: Pick<SelectPayload, "selected">) => {
+      select: (p: Pick<SelectPayload, "selected" | "via"> & Partial<Pick<SelectPayload, "mods">>) => {
         this.shown = p.selected;
-        hooks.pick(p.selected);
+        hooks.pick(p.selected, p.via === "click" && !p.mods?.ctrl && !p.mods?.shift);
       },
       activate: ({ key }) => hooks.select(key),
+      toggle: ({ key, expanded }) => hooks.toggleDir(dirOfKey(key), expanded),
       contextmenu: ({ key, x, y }) => hooks.menu(key, { x, y }),
       key: ({ name }) => {
         if (name === SELECT_ALL) hooks.selectAll();
@@ -131,9 +140,16 @@ export class ScenarioList {
     ]);
   }
 
-  private row(scenario: ScenarioRow, index: number): ElementNode<"ui-list-item"> {
+  private row(row: TreeRow, index: number): ElementNode<"ui-list-item"> {
     const s = this.s;
-    return el("ui-list-item", { index, key: scenario.id, label: scenario.name }, [
+    if (row.kind === "dir") {
+      return el("ui-list-item", { index, key: row.key, depth: row.depth, label: row.name, icon: row.expanded ? "folder-open" : "folder", expandable: true, expanded: row.expanded }, [
+        el("ui-text", { emphasis: "low", size: "small" }, [String(row.count)]),
+        el("ui-icon-button", { icon: "play", size: "small", label: s.t("runFolder", { name: row.name }), disabled: row.count === 0 }, [], { press: () => this.hooks.runDir(row.path) }),
+      ]);
+    }
+    const scenario = row.scenario;
+    return el("ui-list-item", { index, key: scenario.id, depth: row.depth, label: scenario.name }, [
       ...(scenario.proposed ? [el("ui-badge", { tone: "primary", icon: "sparkles" }, [s.t("proposed")])] : []),
       resultBadge(s, resultOf(scenario.last)),
       el("ui-icon-button", { icon: "play", size: "small", label: s.t("runRow", { name: scenario.name }) }, [], { press: () => this.hooks.run(scenario) }),
@@ -143,12 +159,12 @@ export class ScenarioList {
   /** Sends what changed since the last call. */
   update(state: ListState): void {
     const s = this.s;
-    this.rows = state.rows;
+    this.rows = treeRows(state.rows, state.dirs, state.collapsed, state.filterText.trim() !== "" || state.chosenTags.size > 0);
     const records = [];
-    const sig = JSON.stringify(state.rows);
+    const sig = JSON.stringify(this.rows);
     if (sig !== this.sig) {
       this.sig = sig;
-      records.push(setProp(this.list, "count", state.rows.length), ...this.virtual.refresh());
+      records.push(setProp(this.list, "count", this.rows.length), ...this.virtual.refresh());
     }
     if (state.selected.length !== this.shown.length || state.selected.some((id, i) => id !== this.shown[i])) {
       this.shown = state.selected;

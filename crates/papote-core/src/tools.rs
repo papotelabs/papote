@@ -68,6 +68,7 @@ use crate::settings_tool::{
     GET_SETTINGS, GET_SETTINGS_DESCRIPTION, SET_SETTINGS, SET_SETTINGS_DESCRIPTION,
     get_settings_schema, set_settings_schema,
 };
+use crate::show_file::{SHOW_FILE, SHOW_FILE_DESCRIPTION, show_file_schema};
 use crate::show_secret::{SHOW_SECRET, SHOW_SECRET_DESCRIPTION, show_secret_schema};
 use crate::start_tools::{
     CLOSE_CONVERSATION, CLOSE_CONVERSATION_DESCRIPTION, STOP_CONVERSATION,
@@ -108,6 +109,7 @@ pub fn core_tools() -> Vec<ToolSpec> {
         ),
         tool(FIND_PLACE, FIND_PLACE_DESCRIPTION, find_place_schema()),
         tool(SHOW_SECRET, SHOW_SECRET_DESCRIPTION, show_secret_schema()),
+        tool(SHOW_FILE, SHOW_FILE_DESCRIPTION, show_file_schema()),
         tool(GUIDE, GUIDE_DESCRIPTION, guide_schema()),
         tool(
             PROPOSE_PLUGIN,
@@ -273,6 +275,7 @@ pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     SET_CONVERSATION_STATE,
     DELETE_CONVERSATION,
     SHOW_SECRET,
+    SHOW_FILE,
     CALL_AGENT,
     WAIT_CONVERSATION,
     STOP_CONVERSATION,
@@ -438,8 +441,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            38,
-            "the ten, the three that control a started conversation, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, edit_conversation, set_conversation_state, delete_conversation, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
+            39,
+            "the ten, the three that control a started conversation, window_console, find_place, show_file, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, edit_conversation, set_conversation_state, delete_conversation, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);

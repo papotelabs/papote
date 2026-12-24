@@ -135,6 +135,42 @@ fn the_demo_is_free_and_has_one_model_without_effort() {
 }
 
 #[tokio::test]
+async fn show_calls_show_file_and_leaves_ask_and_dice_alone() -> Result<(), ProviderError> {
+    let offered = |text: &str, with_dice: bool| {
+        let mut r = request(text, with_dice);
+        r.tools.push(ToolSpec {
+            name: SHOW_TOOL.into(),
+            description: String::new(),
+            input_schema: json!({ "type": "object" }),
+        });
+        r
+    };
+    let mut stream = DemoProvider
+        .stream(&offered("SHOW  notes/ask.md ", true))
+        .await?;
+    let first = stream.next_event().await.transpose()?;
+    let Some(ProviderEvent::ToolCall { name, input, .. }) = first else {
+        panic!("expected a tool call");
+    };
+    assert_eq!(name, SHOW_TOOL);
+    assert_eq!(
+        input,
+        json!({ "paths": ["notes/ask.md"], "caption": "The demo shows this file" })
+    );
+
+    // Not offered, or no path: the echo, as before.
+    assert_eq!(said(&request("show a.md", false)).await?.1, None);
+    assert_eq!(said(&offered("show ", false)).await?.1, None);
+    assert_eq!(said(&offered("shower", false)).await?.1, None);
+    // The others keep their tool.
+    let (_, called) = said(&offered("please ask me", false)).await?;
+    assert_eq!(called.as_deref(), Some("papote__ask"));
+    let (_, called) = said(&offered("roll the dice", true)).await?;
+    assert_eq!(called.as_deref(), Some(DICE_TOOL));
+    Ok(())
+}
+
+#[tokio::test]
 async fn dice_call_the_plugin_when_it_is_offered() -> Result<(), ProviderError> {
     let mut stream = DemoProvider.stream(&request("Roll the dice", true)).await?;
     let first = stream.next_event().await.transpose()?;

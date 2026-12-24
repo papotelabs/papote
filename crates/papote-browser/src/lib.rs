@@ -36,6 +36,7 @@ mod choose;
 mod client;
 mod dialog;
 mod guard;
+mod highlight;
 mod input;
 mod input_scripts;
 mod keys;

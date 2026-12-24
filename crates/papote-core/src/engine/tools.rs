@@ -9,6 +9,7 @@
 use super::call_agent::AgentEnd;
 use super::core_tools::NEEDS_ADDED;
 use super::drive::{Flow, Run};
+use super::show_file::kept_ties;
 use super::signal::{Flag, race};
 use super::tool_images::tool_image_ties;
 pub(super) use super::tool_step::{ToolStep, plugin_tool, unknown};
@@ -17,7 +18,7 @@ use crate::ask::{ASK, fallback, parse_ask};
 use crate::card::{Card, CardBody};
 use crate::conversation::{ConversationState, TurnStatus};
 use crate::history::CUT_OFF;
-use crate::ids::{MessageId, ToolCallId};
+use crate::ids::{AttachmentId, MessageId, ToolCallId};
 use crate::link_mcp::LINK_MCP;
 use crate::message::{Block, CommandMeta, Message, MessageStatus, Role, ToolFailure, ToolImage};
 use crate::plugin::added::PluginGrant;
@@ -56,6 +57,8 @@ pub(super) struct CallResult {
     pub(super) cards: Vec<Card>,
     failure: Option<ToolFailure>,
     images: Vec<ToolImage>,
+    /// Attachments kept for a card of the result, tied with it (`papote.show_file`).
+    kept: Vec<AttachmentId>,
     command: Option<CommandMeta>,
     /// The step changed the conversation's header (`run.conv`): saved with the result.
     header_changed: bool,
@@ -71,6 +74,7 @@ impl CallResult {
             cards,
             failure: None,
             images: Vec::new(),
+            kept: Vec::new(),
             command: None,
             header_changed: false,
             handed_off: false,
@@ -176,7 +180,8 @@ impl Engine {
         }
         let mut retried = false;
         loop {
-            let ties = tool_image_ties(&r.images, &run.conv.id, &run.history[i].id);
+            let mut ties = tool_image_ties(&r.images, &run.conv.id, &run.history[i].id);
+            ties.extend(kept_ties(&r.kept, &run.conv.id, &run.history[i].id));
             let saved = self
                 .commit(ChangeSet {
                     messages: vec![run.history[i].clone()],
@@ -256,6 +261,14 @@ impl Engine {
                 ..CallResult::new(content, true, Vec::new())
             },
             ToolStep::Shown { content, card } => CallResult::new(content, false, vec![*card]),
+            ToolStep::ShownKept {
+                content,
+                card,
+                kept,
+            } => CallResult {
+                kept,
+                ..CallResult::new(content, false, vec![*card])
+            },
             ToolStep::Header { content, conv } => {
                 run.conv = *conv;
                 CallResult {
