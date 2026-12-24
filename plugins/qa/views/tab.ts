@@ -360,10 +360,8 @@ const listHooks: ListHooks = {
     filter = { ...filter, text };
     render();
   },
-  toggleTag: (tag) => {
-    filter = { ...filter, tags: toggled(filter.tags, tag) };
-    render();
-  },
+  toggleTag: (tag) => { filter = { ...filter, tags: toggled(filter.tags, tag) }; render(); },
+  toggleTagsOpen: () => { filter = { ...filter, tagsOpen: !filter.tagsOpen }; render(); },
 };
 
 /** Ignores `finding` for `why`; answers whether the backend took it. Not ignored, the toast says why and the dialog stays. */
@@ -383,7 +381,7 @@ function render(): void {
   if (key !== layoutKey) build(layout, key);
   const rows = shown();
   list?.update({
-    rows, dirs, collapsed, total: scenarios.length, selected: marked(), tags: tagsOf(scenarios), chosenTags: filter.tags,
+    rows, dirs, collapsed, total: scenarios.length, selected: marked(), tags: tagsOf(scenarios), chosenTags: filter.tags, tagsOpen: filter.tagsOpen,
     filterText: filter.text, problems, runCount: rows.length, fixCount: fixable().length,
     findingCount: applyFilters(findings, NO_FILTERS).length, findingsOpen: showFindings,
   });

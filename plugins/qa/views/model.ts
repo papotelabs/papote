@@ -98,13 +98,14 @@ export function resultOf(run: { state: RunState; findingCount: number } | null):
   return { kind: "failed", findings: run.findingCount };
 }
 
-/** What narrows the scenario list: some text (a name or a tag) and tags, which a scenario must all carry. */
+/** What narrows the scenario list: some text (a name or a tag) and tags, which a scenario must all carry. `tagsOpen`: the tag chips show every tag, not one line of them (it narrows nothing). */
 export interface ScenarioFilter {
   text: string;
   tags: ReadonlySet<string>;
+  tagsOpen: boolean;
 }
 
-export const NO_SCENARIO_FILTER: ScenarioFilter = { text: "", tags: new Set() };
+export const NO_SCENARIO_FILTER: ScenarioFilter = { text: "", tags: new Set(), tagsOpen: false };
 
 /** The scenarios that pass `f`, in their order. */
 export function filterScenarios<T extends { name: string; tags: readonly string[] }>(scenarios: readonly T[], f: ScenarioFilter): T[] {

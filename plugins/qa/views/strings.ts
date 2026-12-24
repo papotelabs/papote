@@ -17,6 +17,8 @@ const EN = {
   scenarioList: "Scenarios",
   filter: "Filter",
   filterPlaceholder: "Search name or tag",
+  tagsMore: "+{count} more",
+  tagsLess: "Show less",
   allFindings: "All findings ({count})",
   noScenarioMatch: "No scenario matches the filter.",
   proposed: "Proposed by agent",
