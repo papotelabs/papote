@@ -10,6 +10,11 @@
 //! `pty_front_tests`). The only child of the program, when it has the program's file name,
 //! counts as the program; one level only.
 //!
+//! **Start-up.** What a shell runs while it starts is in front while it runs: Git Bash's login
+//! profile and prompt fork `bash.exe` subshells of the real shell and run `git.exe`, for under
+//! a second here and longer on a slow machine (*verified* 2026-12-24). Its job holds them, and
+//! they are its children, not a launcher's: they count, as a program the person typed would.
+//!
 //! **Helpers.** A console host in the job (`conhost.exe`, `OpenConsole.exe`) serves another
 //! process of it and is never what the person would stop; `wsl.exe` keeps `wslhost.exe` and a
 //! `conhost.exe` in its job for as long as it runs (*verified* 2026-12-04). They are not
