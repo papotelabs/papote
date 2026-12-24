@@ -392,9 +392,9 @@ describe("an agent's tab", () => {
     expect(calls("page.navigate")).toEqual([]);
   });
 
-  it("is named by a short id when no conversation title is known", async () => {
+  it("is named as an untitled conversation with its short id when no title is known", async () => {
     await start(backend(world({ tabs: [person(1), agent] }), { "page.conversations": () => { throw new Error("no method"); } }));
-    expect(tabByLabel("serde").props.mark).toMatchObject({ text: "Agent 123def" });
+    expect(tabByLabel("serde").props.mark).toMatchObject({ text: "Untitled conversation (…123def)" });
   });
 
   it("goes back to the person's tab on a select, and when the agent's page closes", async () => {
