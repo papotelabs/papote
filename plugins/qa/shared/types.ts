@@ -17,13 +17,19 @@
 //   ## Expected
 //   <text>
 //
-// Its id is its file name without `.md`: the name in lower case, runs of other characters made
-// one `-`, at most 60 characters ([a-z0-9-], no leading or trailing `-`).
+// Its id is its path under `.papote/qa/scenarios/` without `.md`, `/`-separated (`auth/login/sign-in`):
+// the folder (`dir`, "" at the top level) and a file name made of the name in lower case, runs of
+// other characters made one `-`, at most 60 characters ([a-z0-9-], no leading or trailing `-`).
+// Folders nest; a folder is a directory of that tree, empty ones included (`ScenarioList.dirs`).
 //
 // Handlers the views call (backend `handle`):
 //   scenarios {}                                   -> ScenarioList
-//   saveScenario ScenarioInput                     -> Scenario   (creates, edits, renames; clears proposedBy)
+//   saveScenario ScenarioInput                     -> Scenario   (creates, edits, renames; clears proposedBy; `dir` places it)
+//   moveScenario { id, dir?, name? }               -> { id }     (the new id; `dir` the new folder, `name` the new name)
 //   deleteScenario { id }                          -> {}         (its runs and findings stay)
+//   createFolder { path }                          -> {}         (`path` as `auth/login`, parents made)
+//   renameFolder { path, name }                    -> { path }   (`name`: the new last segment; the new path)
+//   deleteFolder { path }                          -> {}         (refused unless empty)
 //   createRun { scenario: id }                     -> CreatedRun (a `pending` run, with the agent's task)
 //   createBatch { scenarios: id[] }                -> CreatedBatch (one `pending` run per scenario, in that order, sharing one conversation)
 //   attachConversation { runId, conversation }     -> Run        (the conversation started for it)
@@ -50,8 +56,10 @@ export interface ConversationRef {
 
 /** A scenario as read from its file. */
 export interface Scenario {
-  /** The file's name without `.md`. */
+  /** The file's path under the scenarios folder without `.md`, `/`-separated. */
   id: string;
+  /** The folder it is in, `/`-separated: "" at the top level. */
+  dir: string;
   name: string;
   /** The Runner script that serves the app. */
   script: string;
@@ -74,15 +82,19 @@ export interface LastResult {
 
 export type ScenarioRow = Scenario & { last: LastResult | null };
 
-/** The backend's `scenarios` answer: the scenarios by name, and the files it could not read. */
+/** The backend's `scenarios` answer: the scenarios by name, every folder (empty ones too), and the files it could not read. */
 export interface ScenarioList {
   scenarios: ScenarioRow[];
+  /** Every folder that exists, `/`-separated, parents included. */
+  dirs: string[];
   problems: { file: string; problem: string }[];
 }
 
 /** `saveScenario`'s arguments. `id`: the scenario edited (absent for a new one); a new name renames its file. */
 export interface ScenarioInput {
   id?: string;
+  /** The folder, created when new; absent: the top level for a new scenario, where it is for an edited one. */
+  dir?: string;
   name: string;
   script: string;
   tags: string[];

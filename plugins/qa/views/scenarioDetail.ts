@@ -40,6 +40,7 @@ function head(s: Strings, scenario: ScenarioRow, a: ScenarioActions): WireElemen
   return el("ui-page-header", { title: scenario.name }, [
     el("ui-page-meta", {}, [
       el("ui-row", { gap: 2, wrap: true, align: "center" }, [
+        ...(scenario.dir !== "" ? [el("ui-text", { size: "small" }, [s.t("folder")]), el("ui-code", {}, [scenario.dir])] : []),
         el("ui-text", { size: "small" }, [s.t("script")]),
         el("ui-code", {}, [scenario.script]),
         ...scenario.tags.map((tag) => el("ui-badge", {}, [tag])),

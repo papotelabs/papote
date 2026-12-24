@@ -1,6 +1,6 @@
 // A finding's evidence as it is drawn: a screenshot inline (`ui-image`, whose bytes the shell reads
-// from this plugin's `evidence` handler) with a link to its file, a video as a link to its file, a
-// log as preformatted text. The files live under .papote/qa/.
+// from this plugin's `evidence` handler) with a link to its file, a video inline as a looping muted
+// clip (`ui-video`, same handler) with its caption and a link to its file, a log as preformatted text. The files live under .papote/qa/.
 
 import { el, type WireElement } from "@papote/plugin/view";
 import type { Evidence } from "../shared/types.ts";
@@ -28,7 +28,13 @@ export function evidenceView(s: Strings, item: Evidence): WireElement {
     ]);
   }
   if (item.kind === "video" && path) {
-    return el("ui-link", { href: evidenceLink(path) }, [s.t("openVideo", { name: baseName(path) })]);
+    return el("ui-stack", { gap: 1 }, [
+      el("ui-video", { label, source: "evidence", args: { path }, loop: true, muted: true, autoplay: true, controls: true, maxHeight: 240 }, []),
+      el("ui-row", { gap: 2, wrap: true, align: "center" }, [
+        ...(item.caption ? [el("ui-text", { size: "small", emphasis: "low" }, [label])] : []),
+        el("ui-link", { href: evidenceLink(path) }, [s.t("openVideo", { name: baseName(path) })]),
+      ]),
+    ]);
   }
   if (item.kind === "log" && item.text) {
     return el("ui-code-block", { text: item.text, label, wrap: true, copyLabel: s.t("copy") });

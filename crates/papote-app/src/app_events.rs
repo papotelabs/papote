@@ -44,6 +44,8 @@ fn on_window_event(app: &tauri::AppHandle, label: &str, event: &WindowEvent) {
                 window_keeper::closing(app);
             }
         }
+        // The taskbar button stops flashing once the window is looked at.
+        WindowEvent::Focused(true) if label == MAIN => crate::attention::clear(app),
         WindowEvent::Destroyed => say(app, &format!("window {label}: destroyed")),
         // Its size, place and maximised state are remembered for the next start.
         WindowEvent::Moved(_) | WindowEvent::Resized(_) if label == MAIN => {

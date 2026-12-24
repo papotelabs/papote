@@ -67,6 +67,10 @@ describe("the window's content security policies", () => {
     for (const policy of [metaPolicy(), appPolicy()]) expect(sourcesOf(policy, "img-src")).toEqual(["'self'", "data:", "https:"]);
   });
 
+  it("let ui-video's clip come from the app or a `data:` URL, and nowhere else", () => {
+    for (const policy of [metaPolicy(), appPolicy()]) expect(sourcesOf(policy, "media-src")).toEqual(["'self'", "data:"]);
+  });
+
   it("let ui-pdf's pdf.js worker come from the app, with no eval nor WebAssembly", () => {
     // The worker is a module Vite emits beside the shell (ui/plugins/pdfEngine.ts, `?url`).
     for (const policy of [metaPolicy(), appPolicy()]) {

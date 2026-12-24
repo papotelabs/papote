@@ -152,7 +152,7 @@ fn the_person_saving_clears_the_agents_mark_even_on_a_rename() {
 fn a_bad_edit_names_what_is_wrong() {
     let mut f = fixture();
     f.result("saveScenario", input("Sign in"));
-    for id in ["../x", "Sign In", "", "a/b"] {
+    for id in ["../x", "Sign In", "", "a//b"] {
         let why = f.error("saveScenario", edit(id, "Sign in"));
         assert!(why.contains("not a scenario id"), "{id:?}: {why}");
     }
@@ -179,7 +179,7 @@ fn deleting_is_quiet_about_a_scenario_that_is_gone_and_refuses_a_bad_id() {
         f.result("deleteScenario", json!({ "id": "nothing" })),
         json!({})
     );
-    for id in ["..", "a/b", "A", ""] {
+    for id in ["..", "a//b", "A", ""] {
         let why = f.error("deleteScenario", json!({ "id": id }));
         assert!(why.contains("not a scenario id"), "{id:?}: {why}");
     }
@@ -235,6 +235,7 @@ fn a_broken_file_is_a_problem_and_the_others_still_list() {
         [
             ".papote/qa/scenarios/binary.md",
             ".papote/qa/scenarios/empty.md",
+            ".papote/qa/scenarios/folder.md",
             ".papote/qa/scenarios/noname.md",
             ".papote/qa/scenarios/noscript.md",
             ".papote/qa/scenarios/unclosed.md",
@@ -351,11 +352,11 @@ fn the_last_result_comes_from_the_newest_run_of_the_scenario() {
 }
 
 #[test]
-fn the_tools_are_the_eight_of_the_contract_and_the_agent_cannot_rename() {
+fn the_tools_are_the_nine_of_the_contract_and_the_agent_cannot_rename() {
     let mut f = fixture();
     let listed = f.result("tools/list", json!({}));
     let tools = listed["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 8);
+    assert_eq!(tools.len(), 9);
     for tool in tools {
         let schema = &tool["inputSchema"];
         assert_eq!(schema["additionalProperties"], false, "{}", tool["name"]);

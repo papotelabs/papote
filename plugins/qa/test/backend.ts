@@ -41,6 +41,18 @@ export class FakeBackend {
     return { ...found };
   }
 
+  /** Folders made on their own (empty ones); the others come from the scenarios. */
+  dirs: string[] = [];
+
+  /** Every folder, parents included, sorted. */
+  private allDirs(): string[] {
+    const all = new Set<string>();
+    for (const dir of [...this.dirs, ...this.scenarios.map((x) => x.dir)]) {
+      for (let d = dir; d !== ""; d = d.slice(0, Math.max(0, d.lastIndexOf("/")))) all.add(d);
+    }
+    return [...all].sort();
+  }
+
   private rowOf(scenario: Scenario): ScenarioRow {
     const last = this.runs.filter((r) => r.scenario === scenario.id).sort((a, b) => b.startedAt - a.startedAt)[0];
     return {
@@ -57,7 +69,7 @@ export class FakeBackend {
 
   handlers(): Record<string, Handler> {
     return {
-      scenarios: () => ({ scenarios: this.scenarios.map((x) => this.rowOf(x)), problems: this.problems }),
+      scenarios: () => ({ scenarios: this.scenarios.map((x) => this.rowOf(x)), dirs: this.allDirs(), problems: this.problems }),
       runs: (a) => ({
         runs: this.runs.filter((r) => a.scenario === undefined || r.scenario === a.scenario)
           .sort((x, y) => y.startedAt - x.startedAt).map((r): RunRow => ({ ...r, findingCount: r.findingIds.length })),
@@ -65,13 +77,56 @@ export class FakeBackend {
       findings: () => ({ findings: this.findings.map((f) => ({ ...f })) }),
       saveScenario: (a) => {
         this.refused();
-        const input = a as unknown as Omit<Scenario, "proposed" | "id"> & { id?: string };
-        const id = input.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-        if (id === "") throw new Error("A scenario needs a name.");
-        const saved: Scenario = { ...input, id, proposed: false };
+        const input = a as unknown as Omit<Scenario, "proposed" | "id" | "dir"> & { id?: string; dir?: string };
+        const slug = input.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        if (slug === "") throw new Error("A scenario needs a name.");
+        const before = this.scenarios.find((x) => x.id === input.id);
+        const dir = input.dir ?? before?.dir ?? "";
+        const id = dir === "" ? slug : `${dir}/${slug}`;
+        const saved: Scenario = { ...input, id, dir, proposed: false };
         this.scenarios = [...this.scenarios.filter((x) => x.id !== (input.id ?? id)), saved];
+        this.dirs = this.dirs.filter((d) => d !== dir);
         this.changed();
         return saved;
+      },
+      moveScenario: (a) => {
+        this.refused();
+        const found = this.scenarios.find((x) => x.id === a.id);
+        if (!found) throw new Error(`No scenario has the id ${String(a.id)}`);
+        const dir = typeof a.dir === "string" ? a.dir : found.dir;
+        const slug = typeof a.name === "string" ? a.name : found.id.slice(found.id.lastIndexOf("/") + 1);
+        found.dir = dir;
+        found.id = dir === "" ? slug : `${dir}/${slug}`;
+        this.changed();
+        return { id: found.id };
+      },
+      createScenarioDir: (a) => {
+        this.refused();
+        this.dirs.push(String(a.dir));
+        this.changed();
+        return { dir: String(a.dir) };
+      },
+      renameScenarioDir: (a) => {
+        this.refused();
+        const path = String(a.dir);
+        const to = String(a.to);
+        const moved = (p: string): string => (p === path || p.startsWith(`${path}/`) ? to + p.slice(path.length) : p);
+        this.dirs = this.dirs.map(moved);
+        for (const x of this.scenarios) {
+          x.dir = moved(x.dir);
+          x.id = x.dir === "" ? x.id.slice(x.id.lastIndexOf("/") + 1) : `${x.dir}/${x.id.slice(x.id.lastIndexOf("/") + 1)}`;
+        }
+        this.changed();
+        return { dir: to };
+      },
+      deleteScenarioDir: (a) => {
+        this.refused();
+        const path = String(a.dir);
+        const inside = (p: string): boolean => p === path || p.startsWith(`${path}/`);
+        if (this.scenarios.some((x) => inside(x.dir)) || this.dirs.some((d) => d !== path && inside(d))) throw new Error("The folder is not empty.");
+        this.dirs = this.dirs.filter((d) => d !== path);
+        this.changed();
+        return {};
       },
       deleteScenario: (a) => {
         this.refused();

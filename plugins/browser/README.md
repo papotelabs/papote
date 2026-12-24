@@ -1,6 +1,6 @@
 # Browser
 
-Lets each conversation's agent drive its own headless browser page, with seventeen browser tools: it can save a screenshot into the workspace (`saveTo`) and record the page as a WebM video (`record_start`, `record_stop`), to illustrate a problem. It also adds a Browser tab, where you use several tabs of your own with an address bar, share a tab with an agent, and watch the agents' pages, `browser:` links, and a **URL check** panel for the Dashboard, which checks one address every few minutes while shown.
+Lets each conversation's agent drive its own headless browser page, with seventeen browser tools: it can save a screenshot into the workspace (`saveTo`) and record the page as a WebM video (`record_start`, `record_stop`), to illustrate a problem. A screenshot can also outline elements (`highlight`: up to 10 selectors, each with an optional label) so a display issue shows exactly where it is; the outlines are drawn for the shot only and removed right after. It also adds a Browser tab, where you use several tabs of your own with an address bar, share a tab with an agent, and watch the agents' pages, `browser:` links, and a **URL check** panel for the Dashboard, which checks one address every few minutes while shown.
 
 ## API for the Browser tab's views
 

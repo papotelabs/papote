@@ -80,12 +80,14 @@ fn the_mime_comes_from_the_extension_alone() {
         ("a.webp", "image/webp"),
         ("a.gif", "image/gif"),
         ("dir.v2/a.b.png", "image/png"),
+        ("runs/r1a/rec.webm", "video/webm"),
+        ("rec.WEBM", "video/webm"),
     ] {
         assert_eq!(mime_of(path), Some(mime), "{path}");
     }
     for path in [
         "a.svg",
-        "a.webm",
+        "a.mkv",
         "a.mp4",
         "a.png.txt",
         "a.pngx",
@@ -117,6 +119,37 @@ fn each_image_kind_is_answered_with_its_mime_and_its_bytes() {
 }
 
 #[test]
+fn a_webm_recording_is_answered_as_video_webm_with_its_bytes() {
+    let mut f = fixture();
+    let bytes: Vec<u8> = (0..=255).rev().collect();
+    put(&f, "runs/r1a/rec.webm", &bytes);
+    let answer = f.result("evidence", json!({ "path": "runs/r1a/rec.webm" }));
+    assert_eq!(answer["mime"], "video/webm");
+    assert_eq!(decode(answer["data"].as_str().unwrap()), bytes);
+}
+
+#[test]
+fn a_webm_over_the_cap_or_outside_the_folder_is_refused() {
+    let mut f = fixture();
+    put(&f, "runs/r1a/big.webm", &vec![1u8; MAX_IMAGE as usize + 1]);
+    let why = f.error("evidence", json!({ "path": "runs/r1a/big.webm" }));
+    assert!(why.contains("at most 2621440"), "{why}");
+    for path in [
+        "../rec.webm",
+        "/tmp/rec.webm",
+        "runs/../../rec.webm",
+        "runs\\r1a\\rec.webm",
+    ] {
+        let error = f.error("evidence", json!({ "path": path }));
+        assert!(error.contains("The evidence path"), "{path:?}: {error}");
+    }
+    assert!(
+        f.error("evidence", json!({ "path": "runs/r1a/none.webm" }))
+            .contains("does not exist")
+    );
+}
+
+#[test]
 fn an_empty_image_is_answered_with_empty_data() {
     let mut f = fixture();
     put(&f, "runs/r1a/empty.png", b"");
@@ -137,7 +170,7 @@ fn a_file_that_is_not_an_image_is_refused_whatever_it_holds() {
     let mut f = fixture();
     for name in [
         "x.svg",
-        "x.webm",
+        "x.mkv",
         "x.mp4",
         "x.txt",
         "x",

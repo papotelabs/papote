@@ -10,7 +10,7 @@ describe("the component list", () => {
     type Events<T extends Tag> = (typeof COMPONENTS)[T]["events"][number];
     expectTypeOf<{ [T in Tag]: Listed<T> }>().toEqualTypeOf<{ [T in Tag]: keyof ComponentProps[T] }>();
     expectTypeOf<{ [T in Tag]: Events<T> }>().toEqualTypeOf<{ [T in Tag]: keyof ComponentEvents[T] }>();
-    expect(Object.keys(COMPONENTS)).toHaveLength(103);
+    expect(Object.keys(COMPONENTS)).toHaveLength(104);
   });
 
   it("has ui-browser: page, label and quality in; live and error out; no pixels either way", () => {

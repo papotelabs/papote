@@ -8,7 +8,7 @@ One Markdown file per scenario, `.papote/qa/scenarios/<id>.md`: front matter (`n
 
 ## The tab
 
-Left, the scenarios, filtered by text and tags, each with its last result: passed, failed with N findings, running, or never run. Centre, the selected scenario and its results, newest run first: status, duration, cost when the agent gave it, the agent's summary, a link to the run's conversation, and the run's findings with their evidence (screenshots drawn inline through the `evidence` handler, videos as links to their file).
+Left, the scenarios, filtered by text and tags, each with its last result: passed, failed with N findings, running, or never run. Centre, the selected scenario and its results, newest run first: status, duration, cost when the agent gave it, the agent's summary, a link to the run's conversation, and the run's findings with their evidence (screenshots drawn inline through the `evidence` handler, videos as looping clips, both with a link to their file).
 
 ## Run and Run all
 
@@ -22,10 +22,12 @@ The agent calls `begin_run` with the run id, starts the scenario's Runner script
 
 ## Agent tools
 
-`list_scenarios`, `save_scenario`, `begin_run { runId | scenario, branch, toCommit?, target? }`, `add_finding` (evidence paths relative to `.papote/qa/`, such as `runs/<runId>/home.png`), `end_run { runId, state, summary?, costMicros? }`, `last_run { scenario? }`, `list_findings`, `mark_fixed { id, runId }`.
+`list_scenarios`, `save_scenario`, `begin_run { runId | scenario, branch, toCommit?, target? }`, `add_finding` (see Evidence below), `end_run { runId, state, summary?, costMicros? }`, `last_run { scenario? }`, `list_findings`, `mark_fixed { id, runId }`.
+
+**Evidence.** Each finding carries the screenshot taken at that moment (`browser.screenshot` with `saveTo .papote/qa/runs/<runId>/<name>.png`, `highlight: [{ selector, label }]` for a display issue), and a short clip (`browser.record_start` / `record_stop`) for a problem over time. Evidence paths are relative to `.papote/qa/`: `{ kind: screenshot | video, path: runs/<runId>/<name> }`. `add_finding` checks that a screenshot or video path is in the finding's own run folder and that the file exists, and refuses it otherwise. A `ui` finding with no screenshot or video is refused; a `bug` or `spec` one is added and answered with a `warning`. When the browser could not save files, a `log` evidence whose caption holds "no screenshot" (any case) stands for it.
 
 ## Limits
 
-- Videos are not drawn in the tab: the plugin views have no video component, so a video is a link that opens its file.
+- A video (WebM) plays inline as a looping, muted clip (`ui-video`, fed by the same `evidence` handler) and still has its link. Over 2.5 MB it is not drawn inline; its link still opens it. It does not start by itself when the person prefers reduced motion.
 - Screenshots over 2.5 MB are not drawn inline (the `ui-image` limit); their link still opens them.
 - The cost of a run is the one the agent reports to `end_run`; a run whose agent did not give it shows none.

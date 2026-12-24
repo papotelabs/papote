@@ -76,6 +76,23 @@ fn len_sync(path: &Path) -> Result<Option<u64>, StagingError> {
     }
 }
 
+/// Up to `max` bytes of `path` from `offset`; `None` when it is no file.
+fn read_sync(path: &Path, offset: u64, max: usize) -> Result<Option<Vec<u8>>, StagingError> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = match fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(io(e)),
+    };
+    if !file.metadata().map_err(io)?.is_file() {
+        return Ok(None);
+    }
+    file.seek(SeekFrom::Start(offset)).map_err(io)?;
+    let mut bytes = Vec::new();
+    file.take(max as u64).read_to_end(&mut bytes).map_err(io)?;
+    Ok(Some(bytes))
+}
+
 fn remove_sync(path: &Path) -> Result<(), StagingError> {
     match fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
@@ -136,6 +153,16 @@ impl FileStaging for DiskFileStaging {
         let (staged, folder, relative) =
             (self.path_of(id), folder.to_path_buf(), relative.to_owned());
         blocking(move || place(&staged, &folder, &relative)).await
+    }
+
+    async fn read(
+        &self,
+        id: &AttachmentId,
+        offset: u64,
+        max: usize,
+    ) -> Result<Option<Vec<u8>>, StagingError> {
+        let path = self.path_of(id);
+        blocking(move || read_sync(&path, offset, max)).await
     }
 
     async fn staged(&self) -> Result<Vec<AttachmentId>, StagingError> {

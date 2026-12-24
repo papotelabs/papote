@@ -45,9 +45,11 @@ describe("the model", () => {
     expect(readCreatedRun({ runId: "r", title: "t", task: "k", more: 1 })).toEqual({ runId: "r", title: "t", task: "k" });
     expect(readRuns({ runs: "x" })).toBeNull();
     expect(readRuns({ runs: [{ id: "r" }] })).toBeNull();
-    expect(readScenarios({ scenarios: [], problems: [{ file: "a.md" }] })).toBeNull();
-    expect(readScenarios({ scenarios: [{ id: 1 }], problems: [] })).toBeNull();
-    expect(readScenarios({ scenarios: [], problems: [{ file: "a.md", problem: "bad" }] })).toEqual({ scenarios: [], problems: [{ file: "a.md", problem: "bad" }] });
+    expect(readScenarios({ scenarios: [], dirs: [], problems: [{ file: "a.md" }] })).toBeNull();
+    expect(readScenarios({ scenarios: [{ id: 1 }], dirs: [], problems: [] })).toBeNull();
+    expect(readScenarios({ scenarios: [], problems: [] })).toBeNull();
+    expect(readScenarios({ scenarios: [], dirs: [1], problems: [] })).toBeNull();
+    expect(readScenarios({ scenarios: [], dirs: ["a"], problems: [{ file: "a.md", problem: "bad" }] })).toEqual({ scenarios: [], dirs: ["a"], problems: [{ file: "a.md", problem: "bad" }] });
   });
 });
 
@@ -56,6 +58,14 @@ describe("evidence", () => {
     expect(evidenceLabel(s, { kind: "log", caption: "Console" })).toBe("Console");
     expect(evidenceLabel(s, { kind: "video", path: "runs/r/a\\b.webm" })).toBe("b.webm");
     expect(evidenceLabel(s, { kind: "screenshot" })).toBe("Screenshot");
+  });
+
+  it("draws a video with its caption above its link, and no caption line without one", async () => {
+    const evidence: Evidence[] = [{ kind: "video", path: "runs/r_2/a.webm", caption: "The checkout" }, { kind: "video", path: "runs/r_2/b.webm" }];
+    const { shell } = await boot({ findings: [{ ...bug, evidence }] });
+    expect(shell.all("ui-video").map((v) => [v.props.label, v.props.args])).toEqual([["The checkout", { path: "runs/r_2/a.webm" }], ["b.webm", { path: "runs/r_2/b.webm" }]]);
+    expect(shell.text()).toContain("The checkout");
+    expect(shell.all("ui-link").map((l) => shell.textOf(l))).toEqual(expect.arrayContaining(["Open video (a.webm)", "Open video (b.webm)"]));
   });
 
   it("draws a screenshot without a file, a log without text and a video without a file as a plain badge", async () => {

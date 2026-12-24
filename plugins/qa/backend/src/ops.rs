@@ -55,6 +55,12 @@ impl Qa {
         {
             return Ok(json!({ "skipped": "duplicate", "id": str_of(same, "id") }));
         }
+        let evidence = finding["evidence"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
+        let warning =
+            self.store
+                .check_finding_evidence(str_of(&finding, "kind"), run_id, evidence)?;
         let id = (self.sources.finding_id)();
         finding["id"] = json!(id);
         findings.push(finding);
@@ -64,7 +70,10 @@ impl Qa {
         }
         self.store.save_run(&run)?;
         Self::changed(out);
-        Ok(json!({ "id": id }))
+        Ok(match warning {
+            Some(warning) => json!({ "id": id, "warning": warning }),
+            None => json!({ "id": id }),
+        })
     }
 
     /// The findings, newest first.

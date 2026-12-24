@@ -132,7 +132,7 @@ pub fn task(settings: &Settings, run_id: &str, scenario: &Scenario) -> String {
              1. Call qa.begin_run first, with runId \"{run_id}\" and the branch you test (toCommit and target when you know them).\n\
              2. Start the Runner script {script:?} in its own worktree with runner.start, and wait until the app is ready.\n\
              3. Drive the app with the browser tools and follow the steps, checking what is expected.\n\
-             4. Record each problem you find with qa.add_finding (runId \"{run_id}\"), once each. Save its screenshots under .papote/qa/runs/{run_id}/ and give them as evidence with the path runs/{run_id}/<file>.\n\
+             4. Record each problem you find with qa.add_finding (runId \"{run_id}\"), once each. Save its screenshots under .papote/qa/runs/{run_id}/ and give them as evidence with the path runs/{run_id}/<file>: each finding gets the screenshot taken at that moment (a ui finding without one is refused). For a display issue, take it with browser.screenshot highlight [{{selector, label}}] on the faulty element; for a problem over time (animation, flicker, jump, scroll, wrong sequence), also attach a few seconds of browser.record_start/record_stop as video evidence.\n\
              5. Stop the Runner run you started with runner.stop.\n\
              6. Call qa.end_run last, whatever happens: state done when you went through the scenario, stopped when a limit stopped you, failed when you could not go on; a summary of what you saw, and the cost when you know it.\n\
              Never edit a file, commit or push: you only look and report.",

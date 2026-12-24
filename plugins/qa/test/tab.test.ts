@@ -150,8 +150,11 @@ describe("the selected scenario", () => {
     expect(shell.textOf(shell.one("ui-panel", { label: "Run" }))).toContain("No findings.");
   });
 
-  it("draws a run's findings with their evidence: a screenshot inline and as a link, a video link, a log", async () => {
+  it("draws a run's findings with their evidence: a screenshot inline and as a link, a video inline with its link, a log", async () => {
     const { shell } = await boot();
+    expect(shell.all("ui-video").map((v) => v.props)).toEqual([
+      { label: "login.webm", source: "evidence", args: { path: "runs/r_2/login.webm" }, loop: true, muted: true, autoplay: true, controls: true, maxHeight: 240 },
+    ]);
     const images = shell.all("ui-image");
     expect(images.map((i) => i.props)).toEqual([
       { label: "After the press", source: "evidence", args: { path: "runs/r_2/save.png" } },

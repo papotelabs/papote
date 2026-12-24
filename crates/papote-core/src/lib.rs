@@ -101,6 +101,7 @@ pub mod send_message;
 pub mod send_message_wait;
 pub mod set_conversation_state;
 pub mod settings_tool;
+pub mod show_file;
 pub mod show_link;
 pub mod show_secret;
 pub mod slug;

@@ -57,6 +57,51 @@ fn a_screenshot_names_one_thing() {
 }
 
 #[test]
+fn a_screenshot_takes_up_to_ten_highlights_with_a_short_label() {
+    let params = shot(json!({ "fullPage": true, "highlight": [
+        { "selector": ".price", "label": "too wide" }, { "selector": "#a" }] }));
+    assert_eq!(params.highlight.len(), 2);
+    assert_eq!(params.highlight[0].label.as_deref(), Some("too wide"));
+    assert_eq!(params.highlight[1].label, None);
+    assert!(shot(json!({})).highlight.is_empty());
+
+    let ten: Vec<Value> = (0..10)
+        .map(|n| json!({ "selector": format!("#e{n}") }))
+        .collect();
+    assert_eq!(shot(json!({ "highlight": ten })).highlight.len(), 10);
+    let eleven: Vec<Value> = (0..11)
+        .map(|n| json!({ "selector": format!("#e{n}") }))
+        .collect();
+    let why = invalid(BROWSER_SCREENSHOT, json!({ "highlight": eleven }));
+    assert!(why.contains("at most 10"), "{why}");
+
+    let why = invalid(
+        BROWSER_SCREENSHOT,
+        json!({ "highlight": [{ "selector": "" }] }),
+    );
+    assert!(why.contains("highlight selector"), "{why}");
+    let why = invalid(
+        BROWSER_SCREENSHOT,
+        json!({ "highlight": [{ "label": "x" }] }),
+    );
+    assert!(why.contains("selector"), "{why}");
+    let sixty = "é".repeat(60);
+    let entry = json!({ "selector": "a", "label": sixty });
+    assert_eq!(shot(json!({ "highlight": [entry] })).highlight.len(), 1);
+    let long = "x".repeat(61);
+    let why = invalid(
+        BROWSER_SCREENSHOT,
+        json!({ "highlight": [{ "selector": "a", "label": long }] }),
+    );
+    assert!(why.contains("at most 60"), "{why}");
+    let why = invalid(
+        BROWSER_SCREENSHOT,
+        json!({ "highlight": [{ "selector": "a", "color": "blue" }] }),
+    );
+    assert!(why.contains("unknown field"), "{why}");
+}
+
+#[test]
 fn an_audit_takes_a_part_and_tags() {
     let Ok(BrowserRequest::Audit(audit)) = parse(
         BROWSER_AUDIT,
@@ -107,6 +152,7 @@ fn a_screenshot_serializes_as_a_plugin_relays_it() {
         cut: false,
         path: "C:/data/browser/screenshots/person/1.png".into(),
         saved_to: None,
+        highlighted: Vec::new(),
     };
     let wire = serde_json::to_value(super::super::BrowserAnswer::Screenshot(answer.clone()))
         .expect("serializes");
@@ -118,9 +164,23 @@ fn a_screenshot_serializes_as_a_plugin_relays_it() {
         saved_to: Some("qa/a.png".into()),
         ..answer
     };
-    let wire =
-        serde_json::to_value(super::super::BrowserAnswer::Screenshot(saved)).expect("serializes");
+    let wire = serde_json::to_value(super::super::BrowserAnswer::Screenshot(saved.clone()))
+        .expect("serializes");
     assert_eq!(wire["savedTo"], "qa/a.png");
+    assert!(wire.get("highlighted").is_none());
+    let marked = Screenshot {
+        highlighted: vec![Highlighted {
+            selector: ".a".into(),
+            matched: 0,
+        }],
+        ..saved
+    };
+    let wire =
+        serde_json::to_value(super::super::BrowserAnswer::Screenshot(marked)).expect("serializes");
+    assert_eq!(
+        wire["highlighted"],
+        json!([{ "selector": ".a", "matched": 0 }])
+    );
 }
 
 #[test]
