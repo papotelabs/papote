@@ -60,6 +60,7 @@ const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 pub mod accounts;
 pub mod args;
 pub mod background;
+pub mod folders;
 #[cfg(feature = "http")]
 pub mod http;
 pub mod ids;

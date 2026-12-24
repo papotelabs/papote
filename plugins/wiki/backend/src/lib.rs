@@ -24,6 +24,7 @@ mod relink;
 mod search;
 mod store;
 mod tools;
+mod working;
 mod write;
 
 #[cfg(test)]
