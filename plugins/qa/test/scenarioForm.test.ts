@@ -18,9 +18,42 @@ describe("the form's values", () => {
   it("splits tags on commas and steps on lines, trimmed, without empties or repeats", () => {
     expect(splitTags(" auth, smoke ,, auth,")).toEqual(["auth", "smoke"]);
     expect(splitSteps("Open\r\n\n  Press  \n")).toEqual(["Open", "Press"]);
-    expect(inputOf({ name: " N ", script: " dev ", tags: "a", goal: " g ", steps: "1\n2", expected: " e " }, null))
+    expect(inputOf({ name: " N ", dir: "", script: " dev ", tags: "a", goal: " g ", steps: "1\n2", expected: " e " }, null))
       .toEqual({ name: "N", script: "dev", tags: ["a"], goal: "g", steps: ["1", "2"], expected: "e" });
-    expect(inputOf({ name: "N", script: "dev", tags: "", goal: "", steps: "", expected: "" }, "n")).toMatchObject({ id: "n", tags: [], steps: [] });
+    expect(inputOf({ name: "N", dir: "", script: "dev", tags: "", goal: "", steps: "", expected: "" }, "n")).toMatchObject({ id: "n", dir: "", tags: [], steps: [] });
+  });
+
+  it("sends the folder cleaned of stray slashes and spaces, for a new scenario only when it is not the top level", () => {
+    const base = { name: "N", script: "dev", tags: "", goal: "", steps: "", expected: "" };
+    expect(inputOf({ ...base, dir: " /auth//login\\ " }, null).dir).toBe("auth/login");
+    expect(inputOf({ ...base, dir: "  " }, null)).not.toHaveProperty("dir");
+  });
+});
+
+describe("the Folder field", () => {
+  it("offers the existing folders and saves the typed path with the scenario", async () => {
+    const { shell } = await boot({ prepare: (backend) => { backend.dirs = ["auth/login", "billing"]; } });
+    await act(shell, header(shell).newScenario);
+    const folder = shell.one("ui-combobox", { label: "Folder" });
+    expect(folder.props.options).toEqual([{ value: "auth", icon: "folder" }, { value: "auth/login", icon: "folder" }, { value: "billing", icon: "folder" }]);
+    await type(shell, "Name", "Deep one");
+    await act(shell, folder, "input", { value: "auth/login/new" });
+    await act(shell, shell.byText("ui-button", "Save"));
+    expect(saves(shell)[0]).toMatchObject({ name: "Deep one", dir: "auth/login/new" });
+    await showRows(shell);
+    expect(rowKeys(shell)).toContain("dir:auth/login/new");
+    expect(rowKeys(shell)).toContain("auth/login/new/deep-one");
+  });
+
+  it("starts at the scenario's own folder when editing, and sends it back", async () => {
+    const { shell } = await boot({ scenarios: [{ ...signIn, id: "auth/sign-in", dir: "auth" }] });
+    await act(shell, shell.one("ui-list"), "select", { selected: ["auth/sign-in"], via: "click", mods: {} });
+    expect(shell.text()).toContain("auth");
+    await act(shell, shell.byText("ui-button", "Edit"));
+    expect(shell.one("ui-combobox", { label: "Folder" }).props.value).toBe("auth");
+    await act(shell, shell.one("ui-combobox", { label: "Folder" }), "input", { value: "" });
+    await act(shell, shell.byText("ui-button", "Save"));
+    expect(saves(shell)[0]).toMatchObject({ id: "auth/sign-in", dir: "" });
   });
 });
 

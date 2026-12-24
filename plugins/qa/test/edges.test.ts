@@ -45,9 +45,11 @@ describe("the model", () => {
     expect(readCreatedRun({ runId: "r", title: "t", task: "k", more: 1 })).toEqual({ runId: "r", title: "t", task: "k" });
     expect(readRuns({ runs: "x" })).toBeNull();
     expect(readRuns({ runs: [{ id: "r" }] })).toBeNull();
-    expect(readScenarios({ scenarios: [], problems: [{ file: "a.md" }] })).toBeNull();
-    expect(readScenarios({ scenarios: [{ id: 1 }], problems: [] })).toBeNull();
-    expect(readScenarios({ scenarios: [], problems: [{ file: "a.md", problem: "bad" }] })).toEqual({ scenarios: [], problems: [{ file: "a.md", problem: "bad" }] });
+    expect(readScenarios({ scenarios: [], dirs: [], problems: [{ file: "a.md" }] })).toBeNull();
+    expect(readScenarios({ scenarios: [{ id: 1 }], dirs: [], problems: [] })).toBeNull();
+    expect(readScenarios({ scenarios: [], problems: [] })).toBeNull();
+    expect(readScenarios({ scenarios: [], dirs: [1], problems: [] })).toBeNull();
+    expect(readScenarios({ scenarios: [], dirs: ["a"], problems: [{ file: "a.md", problem: "bad" }] })).toEqual({ scenarios: [], dirs: ["a"], problems: [{ file: "a.md", problem: "bad" }] });
   });
 });
 

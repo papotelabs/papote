@@ -3,15 +3,15 @@
 import type { Finding, Run, Scenario } from "../shared/types.ts";
 
 export const signIn: Scenario = {
-  id: "sign-in", name: "Sign in", script: "dev", tags: ["auth", "smoke"], proposed: false,
+  id: "sign-in", dir: "", name: "Sign in", script: "dev", tags: ["auth", "smoke"], proposed: false,
   goal: "Check that a user can sign in.", steps: ["Open the app", "Enter the password", "Submit"], expected: "The dashboard shows.",
 };
 export const signOut: Scenario = {
-  id: "sign-out", name: "Sign out", script: "dev", tags: ["auth"], proposed: false,
+  id: "sign-out", dir: "", name: "Sign out", script: "dev", tags: ["auth"], proposed: false,
   goal: "Check that a user can sign out.", steps: ["Press Sign out"], expected: "The login page shows.",
 };
 export const reset: Scenario = {
-  id: "reset-password", name: "Reset password", script: "preview", tags: ["billing"], proposed: true,
+  id: "reset-password", dir: "", name: "Reset password", script: "preview", tags: ["billing"], proposed: true,
   goal: "", steps: [], expected: "",
 };
 

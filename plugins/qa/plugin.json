@@ -26,6 +26,7 @@
   "tools": {
     "list_scenarios": {},
     "save_scenario": {},
+    "move_scenario": {},
     "begin_run": {},
     "add_finding": {},
     "end_run": {},

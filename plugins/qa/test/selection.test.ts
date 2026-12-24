@@ -124,12 +124,13 @@ describe("the right-click menu", () => {
     expect(backend.scenarios.map((x) => x.id)).toEqual(["sign-in", "reset-password"]);
   });
 
-  it("closes on its own close event, and ignores a right-click below the rows", async () => {
+  it("closes on its own close event, and gives a right-click below the rows the top level's menu", async () => {
     const { shell } = await boot();
     await rightClick(shell, "sign-in");
     await act(shell, shell.one("ui-menu"), "close");
     expect(shell.all("ui-menu")).toEqual([]);
     await act(shell, list(shell), "contextmenu", { x: 1, y: 300, via: "mouse" });
-    expect(shell.all("ui-menu")).toEqual([]);
+    expect(shell.one("ui-menu").props.label).toBe("QA");
+    expect(shell.all("ui-menu-item").map((i) => i.props.label)).toEqual(["New scenario here", "New folder"]);
   });
 });

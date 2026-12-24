@@ -6,7 +6,9 @@
 use crate::model::str_of;
 use crate::plugin::Qa;
 use crate::run_ops::{finding_count, no_scenario};
-use crate::scenario::{Input, Scenario, check_id};
+use crate::scenario::{Input, Scenario};
+use crate::scenario_dirs::{check_scenario_id, dir_of};
+use crate::scenario_store::Listing;
 use papote_plugin_sdk::{Args, Outbox};
 use serde_json::{Value, json};
 
@@ -30,7 +32,11 @@ impl Qa {
     /// The scenarios by name, each with the result of its newest run, and the files that could
     /// not be read.
     pub(crate) fn scenario_list(&self) -> Done {
-        let (scenarios, problems) = self.store.scenarios()?;
+        let Listing {
+            scenarios,
+            problems,
+            dirs,
+        } = self.store.scenarios()?;
         let runs = self.runs_now()?;
         let findings = self.store.findings()?;
         let rows: Vec<Value> = scenarios
@@ -42,7 +48,7 @@ impl Qa {
                 row
             })
             .collect();
-        Ok(json!({ "scenarios": rows, "problems": problems }))
+        Ok(json!({ "scenarios": rows, "problems": problems, "dirs": dirs }))
     }
 
     /// `scenarios {}`.
@@ -70,9 +76,17 @@ impl Qa {
     }
 
     /// The runs of scenario `from` are the runs of `to` (best effort: the scenario is saved).
-    fn move_runs(&self, from: &str, to: &str) {
+    pub(crate) fn move_runs(&self, from: &str, to: &str) {
+        self.rewrite_runs(|id| (id == from).then(|| to.to_owned()));
+    }
+
+    /// Each run whose scenario id `new_id` answers `Some` for gets that id (best effort).
+    pub(crate) fn rewrite_runs(&self, new_id: impl Fn(&str) -> Option<String>) {
         let runs = self.store.runs().unwrap_or_default();
-        for mut run in runs.into_iter().filter(|r| str_of(r, "scenario") == from) {
+        for mut run in runs {
+            let Some(to) = new_id(str_of(&run, "scenario")) else {
+                continue;
+            };
             run["scenario"] = json!(to);
             if let Err(e) = self.store.save_run(&run) {
                 eprintln!("{e}");
@@ -83,10 +97,12 @@ impl Qa {
     /// `saveScenario`: a new scenario, or the scenario `id` edited or renamed. Whoever saves it
     /// is the person: `proposedBy` is dropped.
     pub(crate) fn save_scenario_handler(&mut self, args: &Value, out: &mut Outbox) -> Done {
-        let input = Input::from_args(args, true)?;
+        let mut input = Input::from_args(args, true)?;
         let old = input.id.clone();
         if let Some(id) = &old {
-            check_id(id)?;
+            check_scenario_id(id)?;
+            // Saved with no `dir`, a scenario stays in its folder.
+            input.dir.get_or_insert_with(|| dir_of(id).to_owned());
             if !self.store.scenario_exists(id)? {
                 return Err(no_scenario(id));
             }
