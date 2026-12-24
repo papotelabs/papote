@@ -55,6 +55,31 @@ async fn an_agent_opens_localhost_and_allowed_hosts_with_its_rules() -> Result<(
     Ok(())
 }
 
+#[test]
+fn the_tell_sites_setting_is_on_unless_the_person_turned_it_off() {
+    assert!(tell_sites_in(&json!({})));
+    assert!(tell_sites_in(&json!({ "tellSites": true })));
+    assert!(
+        tell_sites_in(&json!({ "tellSites": "no" })),
+        "not a boolean: the default"
+    );
+    assert!(!tell_sites_in(&json!({ "tellSites": false })));
+}
+
+#[tokio::test]
+async fn an_agents_page_carries_the_tell_sites_setting_and_the_persons_never_does()
+-> Result<(), String> {
+    let recorder = Arc::new(Recorder::default());
+    let callers = Callers::default();
+    let requests = runner_allowing(link(&recorder), true, &callers, &[])?;
+    let _call = callers.enter(1, Caller::Tool(conversation(A)?, None));
+    let _ = requests("browser.open".into(), open("http://localhost:1430/")).await;
+    let accesses = recorder.accesses();
+    assert!(accesses[0].tells_sites(), "{accesses:?}");
+    assert!(!PageAccess::Unrestricted.tells_sites());
+    Ok(())
+}
+
 #[tokio::test]
 async fn private_addresses_and_files_are_refused_before_the_browser() -> Result<(), String> {
     let recorder = Arc::new(Recorder::default());

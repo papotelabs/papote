@@ -69,6 +69,9 @@ pub(crate) struct BrowserAccess {
     pub rules: Rules,
     /// The plugin's `browser` setting in its workspace now, read at each request.
     pub program: Program,
+    /// The plugin's `tellSites` setting now, read at each request: whether an agent's page
+    /// loads carry the transparency header.
+    pub tell_sites: TellSites,
     /// The conversations whose agents' calls this runner served: all of its one workspace.
     /// `browser.pages` lists only theirs, so a view never learns another workspace's pages.
     pub served: Served,
@@ -101,6 +104,30 @@ pub(crate) fn program(inner: Weak<Inner>, ws: WorkspaceSlug, plugin: PluginId) -
     })
 }
 
+/// Whether the plugin's setting `tellSites` is on now.
+pub(crate) type TellSites = Arc<dyn Fn() -> bool + Send + Sync>;
+
+/// The `tellSites` setting of `plugin` in `ws`, read from the host `inner` like `allowedHosts`:
+/// on unless the person turned it off (its default; a missing or non-boolean value is on).
+/// Off once the host is gone.
+pub(crate) fn tell_sites(inner: Weak<Inner>, ws: WorkspaceSlug, plugin: PluginId) -> TellSites {
+    Arc::new(move || {
+        inner.upgrade().is_some_and(|inner| {
+            inner
+                .settings_answer(&ws, plugin.as_str())
+                .is_none_or(|values| tell_sites_in(&values))
+        })
+    })
+}
+
+/// The `tellSites` value of the plugin's settings `values`: on unless it is `false`.
+pub(crate) fn tell_sites_in(values: &Value) -> bool {
+    values
+        .get("tellSites")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
 impl Default for BrowserAccess {
     /// No browser, nothing granted, no callers: every request is refused.
     fn default() -> Self {
@@ -111,6 +138,7 @@ impl Default for BrowserAccess {
             callers: Callers::default(),
             rules: Arc::new(|_| OriginRules::default()),
             program: Arc::new(|| None),
+            tell_sites: Arc::new(|| false),
             served: Served::default(),
             folder: Arc::new(|| None),
             checking: Default::default(),
@@ -147,6 +175,7 @@ pub(crate) fn access(
         person_granted: person_granted(me.clone(), ws.clone(), plugin.clone()),
         callers: callers.clone(),
         program: program(me.clone(), ws.clone(), plugin.clone()),
+        tell_sites: tell_sites(me.clone(), ws.clone(), plugin.clone()),
         rules: rules(me.clone(), ws.clone(), plugin.clone(), link),
         folder: crate::requests_terminal::folder(me.clone(), ws.clone()),
         ..Default::default()
@@ -236,7 +265,9 @@ fn access_for(
             }
         }
     }
-    Ok(PageAccess::Limited(rules))
+    Ok(PageAccess::Limited(
+        rules.with_tell_sites((access.tell_sites)()),
+    ))
 }
 
 /// Answers `method` with `params` (a [`RelayedRequest`]) for a runner of `plugin`.
@@ -319,7 +350,7 @@ pub(crate) async fn answer(
     let route = tabs::route(&access, &method, &caller, owner, tab.as_deref(), &request).await?;
     let owner = route.owner;
     let page_access = match route.shared {
-        Some(_) => PageAccess::Lent,
+        Some(_) => PageAccess::lent((access.tell_sites)()),
         None => access_for(&access, &plugin, &method, &owner, &request)?,
     };
     let saving = crate::requests_browser_save::plan((access.folder)(), &request)?;
