@@ -2,7 +2,7 @@
 //! environment (one worktree, one app start, one browser). It is what the tab starts that
 //! conversation with (`createBatch`'s `task`).
 
-use crate::prompt::{MAX_TASK, Settings, caps_line_of, cut, steps_text, video_line};
+use crate::prompt::{MAX_TASK, Settings, caps_line_of, video_line};
 use crate::scenario::Scenario;
 use crate::store::shown;
 
@@ -14,48 +14,27 @@ pub fn scenario_path(id: &str) -> String {
     shown(&["scenarios", &format!("{id}.md")])
 }
 
-/// How a scenario is written in the task.
-enum Form {
-    /// Goal, steps and expected result, whole.
-    Whole,
-    /// Goal and expected result cut to `room` characters each, the steps left to the file.
-    Paths { room: usize },
-}
-
-fn block(i: usize, n: usize, run_id: &str, s: &Scenario, form: &Form) -> String {
+/// One scenario of the task: its identity and the path of its file, never its text, so the task
+/// stays small however long the scenarios are.
+fn block(i: usize, n: usize, run_id: &str, s: &Scenario) -> String {
     let tags = if s.tags.is_empty() {
         "none".to_owned()
     } else {
         s.tags.join(", ")
-    };
-    let (goal, steps, expected) = match form {
-        Form::Whole => (
-            s.goal.clone(),
-            steps_text(&s.steps, usize::MAX),
-            s.expected.clone(),
-        ),
-        Form::Paths { room } => (
-            cut(&s.goal, *room),
-            format!(
-                "(too long to give here: read them with files.read in {})\n",
-                scenario_path(&s.id)
-            ),
-            cut(&s.expected, *room),
-        ),
     };
     format!(
         "### Scenario {num} of {n}: {name}\n\
          Run id: {run_id}\n\
          Scenario id: {id}\n\
          Runner script: {script}\n\
-         Tags: {tags}\n\n\
-         Goal:\n{goal}\n\n\
-         Steps:\n{steps}\n\
-         Expected:\n{expected}\n\n",
+         Tags: {tags}\n\
+         File: {path}\n\
+         Read its goal, steps and expected result with files.read on that file just before you play it, not before.\n\n",
         num = i + 1,
         name = s.name,
         id = s.id,
         script = s.script,
+        path = scenario_path(&s.id),
     )
 }
 
@@ -89,7 +68,7 @@ fn head(settings: &Settings, runs: &[(&str, &Scenario)]) -> String {
     let delegation = if n > DELEGATE_ABOVE {
         "\nSplitting the work: as there are more than 3 scenarios, you may split them among child conversations. \
          Start each with papote.call_agent, mode \"start\", agent \"qa.tester\" and workingFolder \"caller\" (so it shares your folder and your app). \
-         Give each child its run ids, its scenarios (whole, with their steps), the app's URL and this rule: a child never starts or stops the app, never opens a worktree of its own, and calls qa.begin_run, qa.add_finding and qa.end_run itself, for its own runs only. \
+         Give each child its run ids, its scenario ids and scenario file paths (for the child to read with files.read, not their text), the app's URL and this rule: a child never starts or stops the app, never opens a worktree of its own, and calls qa.begin_run, qa.add_finding and qa.end_run itself, for its own runs only. \
          Then wait for the children with papote.wait_conversation, and stop the app yourself once they are all done. \
          Keep for yourself the scenarios you do not give away, and end the run of a scenario a child could not finish.\n"
     } else {
@@ -115,25 +94,16 @@ fn head(settings: &Settings, runs: &[(&str, &Scenario)]) -> String {
 }
 
 /// The task for `qa.tester` to run `scenarios` in one conversation, `runs` being their run ids in
-/// the same order, at most [`MAX_TASK`] characters. When the whole would be longer, each
-/// scenario keeps its goal and its expected result (cut when it must be) and its steps are
-/// replaced by the path of its file, for the agent to read.
+/// the same order, at most [`MAX_TASK`] characters. Each scenario is given by its identity and
+/// the path of its file: the agent reads its goal, steps and expected result when it plays it.
 pub fn batch_task(settings: &Settings, runs: &[(&str, &Scenario)]) -> String {
     let n = runs.len();
-    let head = head(settings, runs);
-    let blocks = |form: &Form| -> String {
-        runs.iter()
-            .enumerate()
-            .map(|(i, (run_id, s))| block(i, n, run_id, s, form))
-            .collect()
-    };
-    let full = format!("{head}{}", blocks(&Form::Whole));
-    if full.chars().count() <= MAX_TASK {
-        return full;
-    }
-    let fixed = head.chars().count() + blocks(&Form::Paths { room: 0 }).chars().count();
-    let paths = MAX_TASK.saturating_sub(fixed).saturating_sub(200) / n.max(1);
-    let text = format!("{head}{}", blocks(&Form::Paths { room: paths / 2 }));
+    let blocks: String = runs
+        .iter()
+        .enumerate()
+        .map(|(i, (run_id, s))| block(i, n, run_id, s))
+        .collect();
+    let text = format!("{}{blocks}", head(settings, runs));
     // A last guard: what is cut here is the end.
     text.char_indices()
         .nth(MAX_TASK)
