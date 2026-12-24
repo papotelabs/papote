@@ -130,6 +130,69 @@ async fn a_screenshot_is_also_saved_in_the_workspace_and_a_path_outside_it_is_re
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_highlighted_screenshot_differs_from_a_plain_one_and_leaves_nothing_behind() {
+    let Lab { agent, browser, .. } = lab().await;
+
+    let before = agent.call("screenshot", json!({})).await;
+    assert!(!before.is_error, "{}", before.content);
+    let marked = agent
+        .call(
+            "screenshot",
+            json!({ "highlight": [{ "selector": "#go", "label": "Send" }, { "selector": ".nope" }] }),
+        )
+        .await;
+    assert!(!marked.is_error, "{}", marked.content);
+    assert!(
+        marked
+            .content
+            .contains("Highlighted: #go (1 matched), .nope (0 matched)"),
+        "{}",
+        marked.content
+    );
+    assert_ne!(
+        marked.images[0].bytes, before.images[0].bytes,
+        "the outline is in the image"
+    );
+
+    // The overlay is gone right after: the page shoots as it did, and holds nothing of ours.
+    let after = agent.call("screenshot", json!({})).await;
+    assert_eq!(after.images[0].bytes, before.images[0].bytes);
+    // An element shot scrolls the page (a plain one too): the baseline is taken after it.
+    let plain_element = agent.call("screenshot", json!({ "selector": "#go" })).await;
+    assert!(!plain_element.is_error, "{}", plain_element.content);
+    let before = agent.call("screenshot", json!({})).await;
+    let element = agent
+        .call(
+            "screenshot",
+            json!({ "selector": "#go", "highlight": [{ "selector": "#go" }] }),
+        )
+        .await;
+    assert!(!element.is_error, "{}", element.content);
+    let full = agent
+        .call(
+            "screenshot",
+            json!({ "fullPage": true, "highlight": [{ "selector": "#go", "label": "x" }] }),
+        )
+        .await;
+    assert!(!full.is_error, "{}", full.content);
+    let again = agent.call("screenshot", json!({})).await;
+    assert_eq!(again.images[0].bytes, before.images[0].bytes);
+
+    // A shot that fails still takes the overlay down.
+    let failed = agent
+        .call(
+            "screenshot",
+            json!({ "selector": "#absent", "highlight": [{ "selector": "#go" }] }),
+        )
+        .await;
+    assert!(failed.is_error);
+    let last = agent.call("screenshot", json!({})).await;
+    assert_eq!(last.images[0].bytes, before.images[0].bytes);
+
+    browser.service().stop().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_recording_of_the_page_is_saved_as_a_webm_in_the_workspace() {
     let Lab {
         agent,

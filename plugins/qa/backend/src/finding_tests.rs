@@ -50,6 +50,7 @@ fn the_files_of_a_finding_are_checked() {
         assert!(why.contains(expected), "{files}: {why}");
     }
     assert_eq!(f.tool("list_findings", json!({}))["findings"], json!([]));
+    f.shot(&run, "a.png");
     let mut at_most = finding_args(&run, "T");
     at_most["files"] = json!(vec!["a"; 20]);
     f.tool("add_finding", at_most);

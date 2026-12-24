@@ -143,9 +143,24 @@ impl Page {
                 None => "the page has no size to take".into(),
             }));
         };
-        let shot = self
-            .capture(clip, scale, beyond, Wanted::of(params))
-            .await?;
+        // Outlines go up after the target is measured (an element was scrolled into view) and
+        // come down whatever the capture answers.
+        let mut highlighted = Vec::new();
+        let taken = if params.highlight.is_empty() {
+            self.capture(clip, scale, beyond, Wanted::of(params)).await
+        } else {
+            let drawn = self.highlight(&params.highlight, !beyond).await;
+            let taken = match drawn {
+                Ok(done) => {
+                    highlighted = done;
+                    self.capture(clip, scale, beyond, Wanted::of(params)).await
+                }
+                Err(e) => Err(e),
+            };
+            self.clear_highlight().await;
+            taken
+        };
+        let shot = taken?;
         let facts = check_image(&shot.bytes, &ImageLimits::default())
             .map_err(|e| BrowserFailure::Failed(format!("the screenshot is unusable: {e}")))?;
         let path = save(folder, &shot).await?;
@@ -164,6 +179,7 @@ impl Page {
             cut,
             path: path.to_string_lossy().into_owned(),
             saved_to: None,
+            highlighted,
         })
     }
 

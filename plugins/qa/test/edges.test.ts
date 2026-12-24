@@ -60,6 +60,14 @@ describe("evidence", () => {
     expect(evidenceLabel(s, { kind: "screenshot" })).toBe("Screenshot");
   });
 
+  it("draws a video with its caption above its link, and no caption line without one", async () => {
+    const evidence: Evidence[] = [{ kind: "video", path: "runs/r_2/a.webm", caption: "The checkout" }, { kind: "video", path: "runs/r_2/b.webm" }];
+    const { shell } = await boot({ findings: [{ ...bug, evidence }] });
+    expect(shell.all("ui-video").map((v) => [v.props.label, v.props.args])).toEqual([["The checkout", { path: "runs/r_2/a.webm" }], ["b.webm", { path: "runs/r_2/b.webm" }]]);
+    expect(shell.text()).toContain("The checkout");
+    expect(shell.all("ui-link").map((l) => shell.textOf(l))).toEqual(expect.arrayContaining(["Open video (a.webm)", "Open video (b.webm)"]));
+  });
+
   it("draws a screenshot without a file, a log without text and a video without a file as a plain badge", async () => {
     const evidence: Evidence[] = [{ kind: "screenshot", caption: "Missing shot" }, { kind: "log", path: "runs/r_2/out.log" }, { kind: "video" }];
     const { shell } = await boot({ findings: [{ ...bug, evidence }] });

@@ -15,6 +15,7 @@ import type { GridEvents } from "./display.js";
 import type { GraphEvents } from "./graph.js";
 import type { ImageEvents } from "./image.js";
 import type { PdfEvents } from "./pdf.js";
+import type { VideoEvents } from "./video.js";
 import type { DiffEvents } from "./diff.js";
 import type { BlameEvents, CommitListEvents, ConflictEvents } from "./git.js";
 import type { ComboboxEvents, IconPickerEvents, KvEditorEvents, MultiPickerEvents, NumberFieldEvents, RangeSliderEvents, SliderEvents, TagInputEvents } from "./forms.js";
@@ -95,6 +96,8 @@ export interface ComponentEvents {
   "ui-image": ImageEvents;
   /** `load`: the number of pages of each document opened; `error`: none could be (see `PdfErrorCode`). */
   "ui-pdf": PdfEvents;
+  /** `load`: the natural size of each clip fetched; `error`: none could be shown (see `VideoErrorCode`). */
+  "ui-video": VideoEvents;
   /** `select`: a node was pressed (or Enter on it): its `id`. */
   "ui-graph": GraphEvents;
   "ui-list": FlatListEvents;

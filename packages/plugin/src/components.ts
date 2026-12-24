@@ -32,6 +32,7 @@ import type { MarkdownProps } from "./markdown.js";
 import type { GraphProps } from "./graph.js";
 import type { ImageProps } from "./image.js";
 import type { PdfProps } from "./pdf.js";
+import type { VideoProps } from "./video.js";
 import type { SlotProps } from "./slot.js";
 import type { TerminalProps } from "./terminal.js";
 import type { Align, Gap, Emphasis, Inset, Justify, Keyed, Look, MenuProps, Placement, Scoped, SharedProps, Size } from "./componentShared.js";
@@ -296,6 +297,14 @@ export interface ComponentProps {
    * it with no script nor link. See {@link PdfProps}, {@link PdfChunk} and `MAX_PDF_BYTES`.
    */
   "ui-pdf": PdfProps;
+  /**
+   * A short video clip (WebM) drawn inline as a `<video>` whose `aria-label` is `label`, looping,
+   * muted and playing by itself by default (never by itself when the person prefers reduced
+   * motion), at most `maxHeight` tall. The shell fetches it through the plugin's handler `source`
+   * with `args`, so no bytes cross the worker. See {@link VideoProps}, `VideoEvents`,
+   * {@link VideoAnswer} and `MAX_VIDEO_BYTES`.
+   */
+  "ui-video": VideoProps;
   /**
    * Boxes and arrows the shell lays out and draws (wiki: Graph widget): services and who calls
    * whom, a pipeline, dependencies. Laid out in layers along `direction`, with zoom, pan and

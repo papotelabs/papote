@@ -272,6 +272,10 @@ pub fn screenshot(answer: &Value) -> ToolResult {
     if let Some(saved_to) = answer["savedTo"].as_str() {
         line.push_str(&format!(" and in the workspace at {saved_to}"));
     }
+    if let Some(entries) = answer["highlighted"].as_array().filter(|e| !e.is_empty()) {
+        let each: Vec<String> = entries.iter().map(|e| format!("{} ({} matched)", e["selector"].as_str().unwrap_or_default(), e["matched"])).collect();
+        line.push_str(&format!(". Highlighted: {}", each.join(", ")));
+    }
     ToolResult::text(line).with_image(mime, data, Some(path.to_owned()))
 }
 

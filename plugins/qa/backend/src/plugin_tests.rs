@@ -95,7 +95,17 @@ impl Fixture {
         r["runId"].as_str().unwrap().to_owned()
     }
 
+    /// Saves an (empty) file of the run `run`, as the browser would, and answers its evidence path.
+    pub(super) fn shot(&self, run: &str, name: &str) -> String {
+        let path = format!("runs/{run}/{name}");
+        let file = self.qa_dir().join(&path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, b"x").unwrap();
+        path
+    }
+
     pub(super) fn report(&mut self, run: &str, title: &str) -> Value {
+        self.shot(run, "a.png");
         self.tool("add_finding", finding_args(run, title))
     }
 
@@ -127,7 +137,7 @@ pub(super) fn finding_args(run: &str, title: &str) -> Value {
     json!({
         "runId": run, "kind": "bug", "severity": "high", "title": title,
         "expected": "It opens", "actual": "It crashes", "steps": ["Open the tab", "Click Save"],
-        "evidence": [{ "kind": "screenshot", "path": "runs/x/a.png", "caption": "The crash" }],
+        "evidence": [{ "kind": "screenshot", "path": format!("runs/{run}/a.png"), "caption": "The crash" }],
     })
 }
 
@@ -275,12 +285,16 @@ fn evidence_must_stay_inside_the_qa_folder() {
         assert!(why.contains("evidence path"), "{path}: {why}");
     }
     let mut args = finding_args(&run, "T");
+    let video = f.shot(&run, "b.webm");
     args["evidence"] = json!([
         { "kind": "log", "text": "boom" },
-        { "kind": "video", "path": "runs/a/b.webm" },
+        { "kind": "video", "path": video },
     ]);
     f.tool("add_finding", args);
 }
+
+#[path = "evidence_check_tests.rs"]
+mod evidence_check_tests;
 
 #[test]
 fn a_finding_goes_only_to_a_running_run() {
