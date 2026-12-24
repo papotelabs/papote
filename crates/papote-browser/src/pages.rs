@@ -78,13 +78,14 @@ impl Browser {
     /// The pages of `service`'s engine.
     pub fn new(service: BrowserService) -> Self {
         let tabs = Arc::new(Tabs::default());
+        let slots = Slots::default();
         Self {
-            casts: Arc::new(Casts::new(service.clone(), tabs.clone())),
+            casts: Arc::new(Casts::new(service.clone(), tabs.clone(), slots.clone())),
             films: Films::default(),
             service,
             client: tokio::sync::Mutex::new(None),
             openers: Openers::default(),
-            slots: Slots::default(),
+            slots,
             resolver: Resolver::new(system_lookup()),
             tabs,
         }

@@ -36,6 +36,12 @@ maxWidth: number,
  */
 maxHeight: number, 
 /**
+ * The ratio the two sizes above were multiplied by (the shell's `devicePixelRatio`; 1 when
+ * absent). For the person's own page and its tabs, the page's viewport follows the stream:
+ * `maxWidth` × `maxHeight` over this, in CSS pixels. An agent's page keeps its size.
+ */
+devicePixelRatio?: number, 
+/**
  * JPEG quality, 1 to 100; 70 when absent.
  */
 quality?: number, };

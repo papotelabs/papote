@@ -185,13 +185,14 @@ async fn the_shell_watches_a_page_paced_by_its_acknowledgements() {
     assert_eq!(r["result"]["live"], true, "{r}");
     let stream = r["result"]["stream"].clone();
 
-    // A frame: a JPEG within 640×400, of the 1280×800 page.
+    // A frame: a JPEG within 640×400, of a page that took the stream's size (ratio 1).
     let first = frame_within(&mut c, Duration::from_secs(10))
         .await
         .expect("a frame");
     assert_eq!(first["stream"], stream);
     assert_eq!(first["mime"], "image/jpeg");
-    assert_eq!(first["meta"]["deviceWidth"], 1280.0);
+    assert_eq!(first["meta"]["deviceWidth"], 640.0);
+    assert_eq!(first["meta"]["deviceHeight"], 400.0);
     let jpeg = base64::engine::general_purpose::STANDARD
         .decode(first["data"].as_str().unwrap())
         .unwrap();

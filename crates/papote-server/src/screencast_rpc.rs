@@ -42,6 +42,12 @@ pub struct ScreencastStartParams {
     pub max_width: u32,
     /// The tallest frame, in pixels (16 to 2160).
     pub max_height: u32,
+    /// The ratio the two sizes above were multiplied by (the shell's `devicePixelRatio`; 1 when
+    /// absent). For the person's own page and its tabs, the page's viewport follows the stream:
+    /// `maxWidth` × `maxHeight` over this, in CSS pixels. An agent's page keeps its size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub device_pixel_ratio: Option<f64>,
     /// JPEG quality, 1 to 100; 70 when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
