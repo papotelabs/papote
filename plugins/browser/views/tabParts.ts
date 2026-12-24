@@ -82,8 +82,8 @@ export function buildWindow(w: Words, h: WindowHandlers, reloadAction: () => "re
 export interface ShareDeps {
   w: Words;
   dialogSlot: ReturnType<typeof slot>;
-  /** Reads the conversations the backend lists, and answers the ones known. */
-  readKnown(): Promise<Candidate[]>;
+  /** Reads the conversations the backend lists, and answers the ones known, with why none were listed (in words) when the read failed. */
+  readKnown(): Promise<{ conversations: Candidate[]; problem: string | null }>;
   tabs(): Tabs | null;
   nameOf(conversation: string): string;
   applyTabs(answer: unknown, what: string): void;
@@ -92,14 +92,15 @@ export interface ShareDeps {
 
 /** Opens the dialog that shares tab `t` with a conversation. */
 export async function openShareDialog(t: Tab, d: ShareDeps): Promise<void> {
-  const known = await d.readKnown();
+  const { conversations: known, problem } = await d.readKnown();
   const { w, dialogSlot } = d;
   const close = () => { if (dialogSlot.filled()) send(...dialogSlot.set(null)); };
   const names = new Map(known.map((c) => [c.id, c.title]));
-  const list = candidates(known, d.tabs()?.tabs ?? [], names, (id) => w.t("conversationFallback", { agent: w.t("agentWord"), id })).map((c) => ({ ...c, title: c.title.trim() === "" ? d.nameOf(c.id) : c.title }));
+  const list = candidates(known, d.tabs()?.tabs ?? [], names, (id) => w.t("conversationFallback", { id })).map((c) => ({ ...c, title: c.title.trim() === "" ? d.nameOf(c.id) : c.title }));
   send(...dialogSlot.set(shareDialog({
     w,
     conversations: list,
+    note: problem,
     close,
     submit: async (draft) => {
       const params = shareParams(t, draft);
