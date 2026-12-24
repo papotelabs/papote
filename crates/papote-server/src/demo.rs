@@ -16,6 +16,8 @@ use std::time::Duration;
 
 /// The demo plugin's tool, as the model sees it.
 const DICE_TOOL: &str = "demo__roll_dice";
+/// `papote.show_file`, as the model sees it.
+const SHOW_TOOL: &str = "papote__show_file";
 /// The same, as the history keeps it.
 const DICE_DOTTED: &str = "demo.roll_dice";
 
@@ -102,7 +104,19 @@ impl Provider for DemoProvider {
         let lower = text.to_lowercase();
         let wants_dice = lower.contains("dice") || lower.contains("roll");
         let has_dice = request.tools.iter().any(|t| t.name == DICE_TOOL);
-        if role == Role::User && wants_dice && has_dice {
+        let has_show = request.tools.iter().any(|t| t.name == SHOW_TOOL);
+        let shown = text
+            .get(..5)
+            .filter(|head| head.eq_ignore_ascii_case("show "))
+            .map(|_| text[5..].trim())
+            .filter(|path| !path.is_empty());
+        if let (Role::User, true, Some(path)) = (role, has_show, shown) {
+            events.push_back(ProviderEvent::ToolCall {
+                id: format!("demo_{}", request.messages.len()),
+                name: SHOW_TOOL.into(),
+                input: json!({ "paths": [path], "caption": "The demo shows this file" }),
+            });
+        } else if role == Role::User && wants_dice && has_dice {
             events.push_back(ProviderEvent::ToolCall {
                 id: format!("demo_{}", request.messages.len()),
                 name: DICE_TOOL.into(),
@@ -272,6 +286,42 @@ look"
         assert_eq!(models.len(), 1);
         assert_eq!(models[0].id, DEMO_MODEL);
         assert!(!models[0].takes_effort && !models[0].takes_images);
+    }
+
+    #[tokio::test]
+    async fn show_calls_show_file_and_leaves_ask_and_dice_alone() -> Result<(), ProviderError> {
+        let offered = |text: &str, with_dice: bool| {
+            let mut r = request(text, with_dice);
+            r.tools.push(ToolSpec {
+                name: SHOW_TOOL.into(),
+                description: String::new(),
+                input_schema: json!({ "type": "object" }),
+            });
+            r
+        };
+        let mut stream = DemoProvider
+            .stream(&offered("SHOW  notes/ask.md ", true))
+            .await?;
+        let first = stream.next_event().await.transpose()?;
+        let Some(ProviderEvent::ToolCall { name, input, .. }) = first else {
+            panic!("expected a tool call");
+        };
+        assert_eq!(name, SHOW_TOOL);
+        assert_eq!(
+            input,
+            json!({ "paths": ["notes/ask.md"], "caption": "The demo shows this file" })
+        );
+
+        // Not offered, or no path: the echo, as before.
+        assert_eq!(said(&request("show a.md", false)).await?.1, None);
+        assert_eq!(said(&offered("show ", false)).await?.1, None);
+        assert_eq!(said(&offered("shower", false)).await?.1, None);
+        // The others keep their tool.
+        let (_, called) = said(&offered("please ask me", false)).await?;
+        assert_eq!(called.as_deref(), Some("papote__ask"));
+        let (_, called) = said(&offered("roll the dice", true)).await?;
+        assert_eq!(called.as_deref(), Some(DICE_TOOL));
+        Ok(())
     }
 
     #[tokio::test]

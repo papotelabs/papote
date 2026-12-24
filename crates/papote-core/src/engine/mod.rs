@@ -109,6 +109,7 @@ mod settings;
 mod settings_claude;
 mod settings_command;
 mod settings_reconfirm;
+mod show_file;
 mod shutdown;
 mod side_call;
 mod signal;
@@ -149,6 +150,7 @@ pub use plugin_start::StartRun;
 pub use queue::Sent;
 pub use risk_sizes::MAX_SIZE_ROWS;
 pub use secret_reveal::{RevealError, Revealed};
+pub use show_file::FilePart;
 pub use unattended::OpenFailed;
 
 use crate::attachment::ImageLimits;
@@ -266,6 +268,9 @@ pub struct Engine {
     /// Where attached files wait until placed ([`Engine::with_file_staging`]); none by default,
     /// so every file is refused.
     file_staging: Arc<dyn crate::attachment::file::FileStaging>,
+    /// Where `papote.show_file` reads the working folder's files ([`Engine::with_folder_files`]);
+    /// none by default, so the tool answers that it is not available.
+    folder_files: Arc<dyn crate::show_file::FolderFiles>,
     /// The names being given to files whose record is not saved yet ([`file_attachments`]).
     file_names: file_attachments::NamesInFlight,
     /// The answers still streaming, as published so far ([`Engine::with_streaming`]).
@@ -372,6 +377,7 @@ impl Engine {
             purge_timer: None,
             image_limits: ImageLimits::default(),
             file_staging: Arc::new(crate::attachment::file::NoFileStaging),
+            folder_files: Arc::new(crate::show_file::NoFolderFiles),
             file_names: Default::default(),
             streaming: Default::default(),
             closing: signal::Flag::default(),

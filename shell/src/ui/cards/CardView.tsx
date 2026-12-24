@@ -21,6 +21,7 @@ import { LinkMcpCard } from "./LinkMcpCard";
 import { CARD_FRAME, LINE_MUTED } from "./look";
 import { BudgetPausedCard } from "./BudgetPausedCard";
 import { ConfirmationCard } from "./ConfirmationCard";
+import { FileCard } from "./FileCard";
 import { LessonsCard } from "./LessonsCard";
 import { NotificationCard } from "./NotificationCard";
 import { SecretCard } from "./SecretCard";
@@ -38,6 +39,7 @@ type CoreKind =
   | "confirmation"
   | "notification"
   | "secret"
+  | "file"
   | "turn-failed"
   | "working-folder-failed"
   | "budget-paused"
@@ -128,6 +130,7 @@ function CardBody(props: {
         {(c) => <NotificationCard card={c()} workspace={props.workspace} workspaceName={props.workspaceName} />}
       </Match>
       <Match when={core(props.card, "secret")}>{(c) => <SecretCard card={c()} />}</Match>
+      <Match when={core(props.card, "file")}>{(c) => <FileCard card={c()} />}</Match>
       <Match when={core(props.card, "turn-failed")}>{(c) => <TurnFailedCard card={c()} />}</Match>
       <Match when={core(props.card, "working-folder-failed")}>
         {(c) => <WorkingFolderFailedCard card={c()} workspace={props.workspace} />}

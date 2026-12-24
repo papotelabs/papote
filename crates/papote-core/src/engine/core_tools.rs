@@ -1,7 +1,7 @@
 //! The core's tools that do not wait on the person, plus `papote.confirm`'s card: the
 //! dispatch of every core tool of this kind, `papote.window_console` (reads the window's
 //! console, offered always), `papote.find_place` (ready `show:` links, offered always),
-//! `papote.show_secret` (a card that waits for nobody),
+//! `papote.show_secret` and `papote.show_file` (cards that wait for nobody),
 //! `papote.guide` (a plugin's guide, or Papote's guide to writing one), the workspace's settings, and the housekeeping on the
 //! conversation (`papote.close`; `papote.tag` and `papote.list_conversations` are run in
 //! `tag_tools`, `papote.rename` in `rename_tools`). The notifications
@@ -43,6 +43,7 @@ use crate::security_settings_tool::{GET_SECURITY_SETTINGS, SET_SECURITY_SETTINGS
 use crate::send_message::SEND_MESSAGE;
 use crate::set_conversation_state::SET_CONVERSATION_STATE;
 use crate::settings_tool::{self, GET_SETTINGS, SET_SETTINGS};
+use crate::show_file::SHOW_FILE;
 use crate::show_secret::{
     self, LOCKED, NOT_SET, SHOW_SECRET, SecretRef, UNKNOWN_REFERENCE, parse_show_secret,
 };
@@ -136,6 +137,7 @@ impl Engine {
             | LIST_AGENTS
             | CALL_AGENT
             | SHOW_SECRET
+            | SHOW_FILE
             | GUIDE
             | SEARCH_PLUGINS
             | ADD_PLUGIN_SOURCE
@@ -200,6 +202,7 @@ impl Engine {
             LIST_AGENTS => self.list_agents_tool(run, ws, input).await,
             CALL_AGENT => self.call_agent_tool(run, id, input).await,
             SHOW_SECRET => self.show_secret(run, ws, id, input, added).await,
+            SHOW_FILE => self.show_file_tool(run, id, input).await,
             GUIDE => self.guide(ws, input).await,
             SEARCH_PLUGINS => self.search_plugins_tool(input, added).await,
             // The gate's card, at every approval level but one that never asks.
