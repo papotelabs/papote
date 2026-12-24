@@ -9,7 +9,7 @@
 // elsewhere (failures.ts). Bundled into dist/views/tab.js by `pnpm build`.
 
 import {
-  ROOT_ID, ReadTeller, call, el, fail, insert, onEnvironmentChange, onInit, onViewEvent, reason, remove, send, tellWrite, toast,
+  ROOT_ID, ReadTeller, call, el, fail, insert, onEnvironmentChange, onInit, onViewEvent, reason, remove, send, toast,
   type ElementNode,
 } from "@papote/plugin/view";
 import { CHANGED, type Finding, type FindingKind, type FindingState, type RunRow, type ScenarioInput, type ScenarioRow, type Severity } from "../shared/types.ts";
@@ -17,6 +17,7 @@ import { detailView, type DetailActions } from "./detail.ts";
 import { TOAST, again } from "./failures.ts";
 import { filterBar, findingsTable, type FindingsActions } from "./findings.ts";
 import { fixFindings } from "./fixRun.ts";
+import { writeFinding } from "./findingWrite.ts";
 import { ignoreDialog, type IgnoreDialog } from "./ignoreDialog.ts";
 import { layoutOf, type Layout } from "./layout.ts";
 import {
@@ -26,10 +27,16 @@ import {
 import { Place } from "./place.ts";
 import { runScenarios } from "./runScenarios.ts";
 import { deleteDialog, scenarioDetail, selectionPane, type ScenarioActions } from "./scenarioDetail.ts";
-import { ScenarioForm } from "./scenarioForm.ts";
+import { createFolder, deleteFolder, moveScenarios, renameFolder } from "./folderOps.ts";
+import { movePrompt, newFolderPrompt, renameFolderPrompt } from "./folderPrompts.ts";
+import { promptDialog, type Prompt } from "./promptDialog.ts";
+import { ScenarioForm, draftOf } from "./scenarioForm.ts";
 import { ScenarioList, type ListHooks } from "./scenarioList.ts";
-import { scenarioMenu, type MenuActions } from "./scenarioMenu.ts";
-import { strings, type Key, type Strings } from "./strings.ts";
+import { folderMenu, scenarioMenu, type FolderActions, type MenuActions } from "./scenarioMenu.ts";
+import { strings, type Strings } from "./strings.ts";
+import { dirOfKey, idsOfKeys, isDirKey, isEmptyDir, underDir, withParents } from "./tree.ts";
+
+type Tail<T extends unknown[]> = T extends [unknown, ...infer R] ? R : never;
 
 let s: Strings = strings("en");
 let compact = false;
@@ -54,9 +61,14 @@ let formCount = 0;
 let deleting: ScenarioRow[] = [];
 /** Every scenario selected in the list (`selected` is the last of them, which the centre shows). */
 let picked: string[] = [];
-/** The right-click menu open: what it acts on and where. */
-let menu: { targets: ScenarioRow[]; at: { x: number; y: number }; id: number } | null = null;
-let menuCount = 0;
+/** The right-click menu open: what it acts on (scenarios, or the folder `folder`, "" below the rows) and where. */
+let menu: { targets: ScenarioRow[]; folder: string | null; at: { x: number; y: number }; id: number } | null = null;
+/** Every folder that exists, and the ones the person closed (kept for the session). */
+let dirs: string[] = [];
+const collapsed = new Set<string>();
+/** The one-field dialog open (move, new folder, rename). */
+let prompt: { prompt: Prompt; id: number } | null = null;
+let openCount = 0; // numbers each menu and prompt opened, so each draws anew
 let readSeq = 0;
 const loadRead = new ReadTeller(TOAST.load);
 
@@ -66,6 +78,7 @@ let list: ScenarioList | null = null;
 let centre: Place | null = null;
 let dialog: Place | null = null;
 let menuPlace: Place | null = null;
+let promptPlace: Place | null = null;
 let ignorePrompt: IgnoreDialog | null = null;
 
 const current = (): ScenarioRow | undefined => scenarios.find((x) => x.id === selected);
@@ -86,7 +99,7 @@ function chosen(list: readonly ScenarioRow[]): string | null {
   return !compact && !showFindings && form === null ? (list[0]?.id ?? null) : null;
 }
 
-type Read = { problems: typeof problems; scenarios: ScenarioRow[]; findings: Finding[]; runs: RunRow[]; pick: string | null } | string;
+type Read = { problems: typeof problems; scenarios: ScenarioRow[]; dirs: string[]; findings: Finding[]; runs: RunRow[]; pick: string | null } | string;
 
 /** The backend's answers, checked; or why they could not be read, as the toast says it. */
 async function readNow(): Promise<Read> {
@@ -99,7 +112,7 @@ async function readNow(): Promise<Read> {
     const pick = chosen(list.scenarios);
     const got = pick === null ? [] : readRuns(await call("runs", { scenario: pick }));
     if (got === null) return unreadable;
-    return { problems: list.problems, scenarios: list.scenarios, findings: all, runs: got, pick };
+    return { problems: list.problems, scenarios: list.scenarios, dirs: list.dirs, findings: all, runs: got, pick };
   } catch (error) {
     return s.t("loadFailed", { reason: reason(error) });
   }
@@ -119,7 +132,7 @@ async function refresh(asked = false): Promise<void> {
   }
   loadError = null;
   loaded = true;
-  ({ problems, scenarios, findings } = answer);
+  ({ problems, scenarios, dirs, findings } = answer);
   if (selected !== null && selected !== answer.pick && scenarios.some((x) => x.id === selected)) {
     // The person selected another scenario while this was read: its runs are read for it.
     void loadRuns(selected);
@@ -162,22 +175,62 @@ function select(id: string | null, keep = false): void {
   if (id !== null) void loadRuns(id);
 }
 
-/** The list's selection changed: the centre shows the last one. Nothing selected leaves the centre as it is. */
-function pick(ids: string[]): void {
-  const last = ids.at(-1);
-  picked = ids;
-  if (last === undefined) return;
-  select(last, true);
+/** Opens (`open`) or closes folder `path` in the list. */
+function toggleDir(path: string, open: boolean): void {
+  if (open) collapsed.delete(path);
+  else collapsed.add(path);
+  render();
 }
 
-/** A right-click on row `key`: the menu acts on the selection when the row is part of it, else on that row, which becomes the selection. */
+/**
+ * The list's selection changed (`keys`: scenario ids and folder keys; a folder stands for the scenarios
+ * under it): the centre shows the last scenario. Nothing selected leaves the centre as it is. A plain
+ * click on a folder also opens or closes it.
+ */
+function pick(keys: string[], plain = false): void {
+  const only = keys.length === 1 ? keys[0] : undefined;
+  if (plain && only !== undefined && isDirKey(only)) toggleDir(dirOfKey(only), collapsed.has(dirOfKey(only)));
+  const ids = idsOfKeys(keys, shown());
+  const last = ids.at(-1);
+  picked = ids;
+  if (last === undefined) render();
+  else select(last, true);
+}
+
+/** A right-click on row `key`: a folder (or below the rows) opens the folder menu; a scenario's acts on the selection when the row is part of it, else on that row, which becomes the selection. */
 function openMenu(key: string | undefined, at: { x: number; y: number }): void {
-  const row = key === undefined ? undefined : scenarios.find((x) => x.id === key);
+  if (key === undefined || isDirKey(key)) {
+    menu = { targets: [], folder: key === undefined ? "" : dirOfKey(key), at, id: ++openCount };
+    render();
+    return;
+  }
+  const row = scenarios.find((x) => x.id === key);
   if (!row) return;
   if (!picked.includes(row.id)) select(row.id);
   const rows = pickedRows();
-  menu = { targets: rows.length > 0 ? rows : [row], at, id: ++menuCount };
+  menu = { targets: rows.length > 0 ? rows : [row], folder: null, at, id: ++openCount };
   render();
+}
+
+/** Opens the one-field dialog for `next`. */
+function ask(next: Prompt): void {
+  prompt = { prompt: next, id: ++openCount };
+  render();
+}
+
+/** Moves `rows` to folder `dir`; the selection follows them to their new ids. */
+async function moveTo(rows: readonly ScenarioRow[], dir: string): Promise<void> {
+  const moved = await moveScenarios(s, rows, dir);
+  const next = (id: string): string => moved.get(id) ?? id;
+  picked = picked.map(next);
+  if (selected !== null) selected = next(selected);
+  await refresh();
+}
+
+/** Runs a folder change, then reads again. */
+async function inFolders(change: Promise<void>): Promise<void> {
+  await change;
+  await refresh();
 }
 
 /** Runs `rows`: one conversation each for one, one for all of them for several. */
@@ -189,13 +242,15 @@ function openFindings(): void {
   render();
 }
 
-function openForm(editing: ScenarioRow | null): void {
-  form = { form: makeForm(editing), id: ++formCount };
+/** Opens the form for `editing`, or a new scenario in folder `dir`. */
+function openForm(editing: ScenarioRow | null, dir = ""): void {
+  form = { form: makeForm(editing, draftOf(editing, dir)), id: ++formCount };
   render();
 }
 
-function makeForm(editing: ScenarioRow | null, start?: ConstructorParameters<typeof ScenarioForm>[3]): ScenarioForm {
-  return new ScenarioForm(editing, s, { save: (input) => void save(input), cancel: () => { form = null; render(); } }, start);
+function makeForm(editing: ScenarioRow | null, start: ConstructorParameters<typeof ScenarioForm>[3]): ScenarioForm {
+  const folders = withParents([...dirs, ...scenarios.map((x) => x.dir)]);
+  return new ScenarioForm(editing, s, { save: (input) => void save(input), cancel: () => { form = null; render(); } }, start, folders);
 }
 
 /** Saves through the backend; its refusal stays in the form. A saved scenario is shown, a proposed one accepted. */
@@ -256,7 +311,16 @@ const scenarioActions: ScenarioActions = {
 const menuActions: MenuActions = {
   run: (rows) => void runRows(rows),
   edit: (scenario) => openForm(scenario),
+  move: (rows) => ask(movePrompt(s, rows, dirs, (dir) => void moveTo(rows, dir))),
   askDelete: (rows) => { deleting = [...rows]; render(); },
+  close: () => { menu = null; render(); },
+};
+
+const folderActions: FolderActions = {
+  newHere: (path) => openForm(null, path),
+  newFolder: (path) => ask(newFolderPrompt(s, path, (made) => void inFolders(createFolder(s, made)))),
+  rename: (path) => ask(renameFolderPrompt(s, path, (name) => void inFolders(renameFolder(s, path, name)))),
+  remove: (path) => void inFolders(deleteFolder(s, path)),
   close: () => { menu = null; render(); },
 };
 
@@ -281,8 +345,10 @@ const findingActions: FindingsActions & DetailActions = {
 };
 
 const listHooks: ListHooks = {
-  select: (id) => select(id),
+  select: (key) => (isDirKey(key) ? toggleDir(dirOfKey(key), collapsed.has(dirOfKey(key))) : select(key)),
   pick,
+  toggleDir,
+  runDir: (path) => void runRows(underDir(shown(), path)),
   selectAll: () => pick(shown().map((x) => x.id)),
   menu: openMenu,
   run: (scenario) => void runRows([scenario]),
@@ -305,23 +371,7 @@ async function ignore(finding: Finding, why: string): Promise<boolean> {
   return write("ignore", { id: finding.id, reason: why }, finding, "ignoring", "ignored", "ignoreFailed", TOAST.ignore);
 }
 
-/** Calls the backend's `method`, telling its start when slow and how it ended; answers whether it worked. */
-async function write(
-  method: string, args: Record<string, unknown>, finding: Finding,
-  starting: Key, done: Key, failed: Key, id: string,
-): Promise<boolean> {
-  const telling = tellWrite(id, s.t(starting, { title: finding.title }));
-  try {
-    await call(method, args);
-    const text = s.t(done, { title: finding.title });
-    if (!telling.done(text)) toast(text, { id });
-    // The backend's `changed` event redraws.
-    return true;
-  } catch (error) {
-    telling.failed(s.t(failed, { title: finding.title, reason: reason(error) }));
-    return false;
-  }
-}
+const write = (...args: Tail<Parameters<typeof writeFinding>>): Promise<boolean> => writeFinding(s, ...args);
 
 // ---- drawing ---------------------------------------------------------------------------------
 
@@ -333,7 +383,7 @@ function render(): void {
   if (key !== layoutKey) build(layout, key);
   const rows = shown();
   list?.update({
-    rows, total: scenarios.length, selected: marked(), tags: tagsOf(scenarios), chosenTags: filter.tags,
+    rows, dirs, collapsed, total: scenarios.length, selected: marked(), tags: tagsOf(scenarios), chosenTags: filter.tags,
     filterText: filter.text, problems, runCount: rows.length, fixCount: fixable().length,
     findingCount: applyFilters(findings, NO_FILTERS).length, findingsOpen: showFindings,
   });
@@ -341,7 +391,19 @@ function render(): void {
   const gone = deleting;
   dialog?.set(gone.length > 0 ? `delete:${gone.map((x) => x.id).join(",")}` : "", () => (gone.length > 0 ? deleteDialog(s, gone, scenarioActions) : null));
   const open = menu;
-  menuPlace?.set(open ? `menu:${open.id}` : "", () => (open ? scenarioMenu(open.targets, open.at, menuActions, s) : null));
+  menuPlace?.set(open ? `menu:${open.id}` : "", () => {
+    if (!open) return null;
+    if (open.folder === null) return scenarioMenu(open.targets, open.at, menuActions, s);
+    const path = open.folder;
+    return folderMenu(path, isEmptyDir(path, scenarios, dirs), open.at, folderActions, s);
+  });
+  const asking = prompt;
+  promptPlace?.set(asking ? `prompt:${asking.id}` : "", () => (asking ? promptDialog(s, asking.prompt, closePrompt, closePrompt) : null));
+}
+
+function closePrompt(): void {
+  prompt = null;
+  render();
 }
 
 /** Builds the tab's whole tree for `layout`. A form already drawn is made again with what it holds. */
@@ -355,12 +417,14 @@ function build(layout: Layout, key: string): void {
   dialog = new Place(dialogNode);
   const menuNode = el("ui-stack", { gap: 0 }, []);
   menuPlace = new Place(menuNode);
+  const promptNode = el("ui-stack", { gap: 0 }, []);
+  promptPlace = new Place(promptNode);
   ignorePrompt = ignoreDialog(s, ignore);
   const body = layout.kind === "split" ? split(layout.panes) : layout.node(s, () => openForm(null), () => void refresh(true));
   // The body straight under the root: a `ui-scroll` or `ui-splitter` fills the tab only there.
   send(
-    ...(hadRoot ? [remove(ROOT_ID, 3), remove(ROOT_ID, 2), remove(ROOT_ID, 1), remove(ROOT_ID, 0)] : []),
-    insert(ROOT_ID, 0, body), insert(ROOT_ID, 1, dialogNode), insert(ROOT_ID, 2, ignorePrompt.node), insert(ROOT_ID, 3, menuNode),
+    ...(hadRoot ? [4, 3, 2, 1, 0].map((i) => remove(ROOT_ID, i)) : []),
+    insert(ROOT_ID, 0, body), insert(ROOT_ID, 1, dialogNode), insert(ROOT_ID, 2, ignorePrompt.node), insert(ROOT_ID, 3, menuNode), insert(ROOT_ID, 4, promptNode),
   );
 }
 

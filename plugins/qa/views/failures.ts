@@ -16,6 +16,8 @@ export const TOAST = {
   fix: "qa-fix",
   run: "qa-run",
   delete: "qa-delete",
+  folder: "qa-folder",
+  move: "qa-move",
 } as const;
 
 /** The tellers in the QA's words: `again` is Retry as a `ReadTeller` takes it. */

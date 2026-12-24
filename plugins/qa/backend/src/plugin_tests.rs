@@ -153,6 +153,7 @@ fn lists_its_tools_and_refuses_an_unknown_method() {
         [
             "list_scenarios",
             "save_scenario",
+            "move_scenario",
             "begin_run",
             "add_finding",
             "end_run",
@@ -324,6 +325,9 @@ mod scenario_parse;
 
 #[path = "scenario_ops_tests.rs"]
 mod scenario_ops;
+
+#[path = "scenario_dir_ops_tests.rs"]
+mod scenario_dir_ops;
 
 #[path = "run_more_tests.rs"]
 mod runs_more;

@@ -31,18 +31,18 @@ function isLast(v: unknown): v is LastResult {
 }
 
 function isScenarioRow(v: unknown): v is ScenarioRow {
-  return isRecord(v) && typeof v.id === "string" && typeof v.name === "string" && typeof v.script === "string"
+  return isRecord(v) && typeof v.id === "string" && typeof v.dir === "string" && typeof v.name === "string" && typeof v.script === "string"
     && isTexts(v.tags) && typeof v.goal === "string" && isTexts(v.steps) && typeof v.expected === "string"
     && typeof v.proposed === "boolean" && (v.last === null || isLast(v.last));
 }
 
 /** The `scenarios` answer, or null when it is not one. */
 export function readScenarios(v: unknown): ScenarioList | null {
-  if (!isRecord(v) || !Array.isArray(v.scenarios) || !Array.isArray(v.problems)) return null;
+  if (!isRecord(v) || !Array.isArray(v.scenarios) || !Array.isArray(v.problems) || !isTexts(v.dirs)) return null;
   const problems = v.problems as unknown[];
   if (!v.scenarios.every(isScenarioRow)) return null;
   if (!problems.every((p) => isRecord(p) && typeof p.file === "string" && typeof p.problem === "string")) return null;
-  return { scenarios: v.scenarios, problems: problems as ScenarioList["problems"] };
+  return { scenarios: v.scenarios, dirs: v.dirs as string[], problems: problems as ScenarioList["problems"] };
 }
 
 function isRun(v: unknown): v is RunRow {
