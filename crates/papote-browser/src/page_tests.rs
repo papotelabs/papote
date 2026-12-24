@@ -167,8 +167,9 @@ async fn a_page_that_fails_to_be_made_closes_its_window() {
     use crate::test_pipe::{client, sent, write};
     let (client, mut reads, mut writes, _pumps) = client();
     let service = crate::BrowserService::new(crate::EngineConfig::new(&std::env::temp_dir()));
-    let cast =
-        crate::screencast::Casts::new(service).of(&papote_core::plugin::browser::PageOwner::Person);
+    let tabs = std::sync::Arc::new(crate::tabs::Tabs::default());
+    let cast = crate::screencast::Casts::new(service, tabs)
+        .of(&papote_core::plugin::browser::PageOwner::Person);
     let resolver = crate::resolve::Resolver::new(crate::resolve::system_lookup());
     let browser = async {
         let create = sent(&mut reads).await;

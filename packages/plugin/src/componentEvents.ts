@@ -67,6 +67,8 @@ export interface ComponentEvents {
     close: { key: string };
     reorder: { key: string; to: number };
     activate: { key: string };
+    /** The "+" of a `look` `browser` strip was pressed. */
+    add: null;
     rename: { key: string; value: string };
     renamecancel: { key: string };
   };

@@ -324,7 +324,7 @@ pub struct RelayRefusal(pub String);
 /// [`super::Screencasts::holds_page`]).
 pub fn may_relay(page: &PageOwner, taken_over: bool) -> Result<(), RelayRefusal> {
     match page {
-        PageOwner::Person => Ok(()),
+        PageOwner::Person | PageOwner::Tab(_) => Ok(()),
         PageOwner::Conversation(_) if taken_over => Ok(()),
         PageOwner::Conversation(id) => Err(RelayRefusal(format!(
             "conversation {id}'s page is the agent's: it is watched read-only, and takes the \

@@ -34,7 +34,7 @@ async fn ask(
     params: Value,
 ) -> Result<BrowserAnswer, BrowserFailure> {
     let access = match owner {
-        PageOwner::Person => PageAccess::Unrestricted,
+        PageOwner::Person | PageOwner::Tab(_) => PageAccess::Unrestricted,
         PageOwner::Conversation(_) => PageAccess::Limited(OriginRules::default()),
     };
     let request = BrowserRequest::parse(method, &params)?;

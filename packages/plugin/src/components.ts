@@ -119,6 +119,8 @@ export interface ComponentProps {
     keyHint?: string;
     autoFocus?: boolean;
     maxLength?: number;
+    /** Grows to fill the free width of the row it is in (an address bar). */
+    grow?: boolean;
   };
   "ui-spinner": { label?: string };
   /**
@@ -144,8 +146,13 @@ export interface ComponentProps {
   /** A list of choices, inline or as a picker; see {@link ListboxProps}. */
   "ui-listbox": ListboxProps;
   "ui-switch": { checked?: boolean; label: string; disabled?: boolean };
-  /** A strip of `ui-tab`s (and nothing else). `label`: its accessible name. */
-  "ui-tabs": Keyed & Scoped & { label: string; reorderable?: boolean; collapse?: boolean };
+  /**
+   * A strip of `ui-tab`s (and nothing else). `label`: its accessible name. `look` `browser`: a
+   * browser's tabs, rounded on a darker strip, the current one joined to what is below, each
+   * tab shrinking as more open and the strip scrolling when they no longer fit; with `addLabel`
+   * (the "+" button's name) and a listener for `add`, a "+" follows the last tab.
+   */
+  "ui-tabs": Keyed & Scoped & { label: string; reorderable?: boolean; collapse?: boolean; look?: "browser"; addLabel?: string };
   /**
    * One tab of a `ui-tabs`. `key`: its id in the strip's events. `dot`: not saved. `lock`: read
    * only. `preview`: in italics. A label longer than 16rem is cut with an ellipsis; the tab's

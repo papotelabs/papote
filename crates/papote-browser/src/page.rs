@@ -8,10 +8,12 @@ pub(crate) use crate::page_log::PageLog;
 use crate::resolve::Resolver;
 use crate::screencast::Cast;
 use crate::top::SharedTop;
+use crate::typing::PersonTyping;
 use crate::world::{self, Worlds};
 use papote_core::plugin::browser::{BrowserFailure, PageAccess, Size};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -81,6 +83,10 @@ pub(crate) struct Page {
     pub(crate) acting: Acting,
     /// Made for an agent: its requests pass the guard.
     limited: bool,
+    /// The page was an agent's and became a tab of the person's: nothing limits it now.
+    lifted: AtomicBool,
+    /// When the person last typed in this page, so an agent's action on that field gives way.
+    pub(crate) typing: PersonTyping,
     _watcher: Watcher,
 }
 
@@ -176,6 +182,7 @@ impl Page {
         } else {
             None
         };
+        let typing = cast.typing();
         let (loaded, loads) = watch::channel(VecDeque::new());
         let (navigated, navigations) = watch::channel(Navigation::default());
         let worlds = Arc::new(watch::Sender::new(Worlds::new()));
@@ -212,6 +219,8 @@ impl Page {
             worlds,
             acting,
             limited,
+            lifted: AtomicBool::new(false),
+            typing,
             _watcher: watcher,
         };
         page.resize(size).await?;
@@ -231,9 +240,16 @@ impl Page {
         *lock(&self.access) = access;
     }
 
-    /// Whether the page was made for an agent, its requests guarded.
+    /// Whether the page is an agent's, its requests guarded.
     pub(crate) fn limited(&self) -> bool {
-        self.limited
+        self.limited && !self.lifted.load(Ordering::SeqCst)
+    }
+
+    /// The page is the person's now (its conversation ended): its guard lets everything pass
+    /// from this request on, and it counts as a page made for the person.
+    pub(crate) fn lift_limits(&self) {
+        self.set_access(PageAccess::Unrestricted);
+        self.lifted.store(true, Ordering::SeqCst);
     }
 
     /// The page's target id.

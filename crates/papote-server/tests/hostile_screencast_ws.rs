@@ -91,7 +91,7 @@ impl Screencasts for FakeBrowser {
         let mut seen = self.seen();
         match seen.running.get(&stream.0) {
             Some((PageOwner::Conversation(_), _)) => {}
-            Some((PageOwner::Person, _)) => {
+            Some((PageOwner::Person | PageOwner::Tab(_), _)) => {
                 return Err(BrowserFailure::Failed("the person's page is theirs".into()));
             }
             None => return Err(BrowserFailure::Failed("not running".into())),

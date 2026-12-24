@@ -26,6 +26,11 @@ pub trait Core {
     /// The plugin's settings (`papote:plugin/settings`.`get`), for a component started again
     /// after a trap, which lost those `initialize` carried: a JSON object as text, or why not.
     fn settings(&mut self) -> Result<String, String>;
+    /// Sends the `conversation.*` request `method` (`papote:plugin/conversation`, which needs
+    /// `capability:conversations.read`): the core's answer as JSON text, or why not.
+    fn conversations(&mut self, method: &str, _params: &str) -> Result<String, String> {
+        Err(format!("{method}: no core answers here"))
+    }
 }
 
 pub struct Browser {
@@ -125,6 +130,9 @@ impl Browser {
         match tool.name {
             "status" => ToolResult::json(&self.status(answer)),
             "read" => ToolResult::text(read_text(answer)),
+            "list_tabs" => crate::tabs::list_tabs(answer),
+            "request_access" => crate::tabs::access_granted(answer),
+            "release" => crate::tabs::released(answer),
             "screenshot" => screenshot(answer),
             "record_start" => ToolResult::text(format!(
                 "Recording started: the video will be saved at {} (in the workspace) when you call record_stop; it stops and saves itself after 5 minutes.",
@@ -138,7 +146,14 @@ impl Browser {
     /// `forward`, `reload`, `stop`) and `page.history`, `page.status` and `page.agents` (the agents' pages of the workspace), each one `browser.*` request on the
     /// person's page. An address without a scheme gets `https://` (`http://` for a local host).
     pub fn view_call(&mut self, method: &str, params: &Value) -> Result<Value, RpcError> {
-        let (core_method, core_params) = match method {
+        if let Some(managing) = crate::tabs::view_request(method, params) {
+            let (core_method, core_params) = managing?;
+            return self.ask(core_method, &core_params).map_err(|why| RpcError::new(-32002, why));
+        }
+        if method == "page.conversations" {
+            return self.open_conversations(params);
+        }
+        let (core_method, mut core_params) = match method {
             "page.open" => {
                 let url = params["url"].as_str().map(str::trim).unwrap_or_default();
                 if url.is_empty() {
@@ -162,7 +177,29 @@ impl Browser {
             "page.agents" => ("browser.pages", json!({ "v": BROWSER_API })),
             _ => return Err(RpcError::no_method(method)),
         };
+        // `page.agents` lists the agents' pages; the others may name the tab they act on.
+        if method != "page.agents" {
+            match &params["tab"] {
+                Value::Null => {}
+                Value::String(tab) => core_params["tab"] = json!(tab),
+                _ => return Err(RpcError::invalid_params(format!("{method}: tab must be a string such as \"t3\""))),
+            }
+        }
         self.ask(core_method, &core_params).map_err(|why| RpcError::new(-32002, why))
+    }
+
+    /// `page.conversations`: the workspace's open conversations (all but ended), newest activity
+    /// first, as `{ conversations: [{ id, title }] }`, for the share dialog.
+    fn open_conversations(&mut self, params: &Value) -> Result<Value, RpcError> {
+        // `_meta` is what the host adds to every call; it is not a parameter.
+        if let Some(stray) = params.as_object().and_then(|p| p.keys().find(|k| *k != "_meta")) {
+            return Err(RpcError::invalid_params(format!("page.conversations: unknown parameter {stray}")));
+        }
+        let text =
+            self.core.conversations(crate::conversations::LIST, &crate::conversations::list_params().to_string()).map_err(|why| RpcError::new(-32002, why))?;
+        let answer: Value =
+            serde_json::from_str(&text).map_err(|e| RpcError::new(-32002, format!("{}: the core's answer is not JSON: {e}", crate::conversations::LIST)))?;
+        Ok(crate::conversations::shape(&answer))
     }
 
     /// Takes the resolved settings, an object by setting key.
@@ -190,7 +227,7 @@ impl Browser {
 
 /// Whether an address is one the tab opens: `http:`, `https:` or `about:blank`. The core refuses the
 /// others too (`file:`, `javascript:`, `data:`…); the tab does not send them on.
-fn has_web_scheme(address: &str) -> bool {
+pub(crate) fn has_web_scheme(address: &str) -> bool {
     let lower = address.to_ascii_lowercase();
     lower.starts_with("http://") || lower.starts_with("https://") || lower == "about:blank"
 }
@@ -291,6 +328,10 @@ impl Core for Runner {
 
     fn settings(&mut self) -> Result<String, String> {
         papote_plugin_sdk::component::settings::get()
+    }
+
+    fn conversations(&mut self, method: &str, params: &str) -> Result<String, String> {
+        papote_plugin_sdk::component::conversation::request(method, params)
     }
 }
 

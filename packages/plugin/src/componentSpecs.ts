@@ -50,7 +50,7 @@ export const COMPONENTS = {
   "ui-button": { props: ["tone", "size", "emphasis", "icon", "disabled", "label", "keys"], events: ["press", ...KEY_EVENTS], children: true },
   "ui-icon-button": { props: ["icon", "label", "tone", "size", "disabled", "keys"], events: ["press", ...KEY_EVENTS], children: false },
   "ui-link": { props: ["href", "tone", "emphasis", "truncate"], events: [], children: true },
-  "ui-text-field": { props: ["label", "labelHidden", "placeholder", "value", "disabled", "search", "keyHint", "autoFocus", "maxLength", "keys", "hint", "error"], events: ["input", "submit", "pick", ...KEY_EVENTS], children: false },
+  "ui-text-field": { props: ["label", "labelHidden", "placeholder", "value", "disabled", "search", "keyHint", "autoFocus", "maxLength", "grow", "keys", "hint", "error"], events: ["input", "submit", "pick", ...KEY_EVENTS], children: false },
   "ui-spinner": { props: ["label"], events: [], children: false },
   "ui-text-area": { props: ["label", "placeholder", "value", "disabled", "rows", "keys", "hint", "error"], events: ["input", "submit", ...KEY_EVENTS], children: false },
   "ui-segmented": { props: ["value", "options", "label", "disabled", "collapse"], events: ["change"], children: false },
@@ -59,7 +59,7 @@ export const COMPONENTS = {
   "ui-radio-group": { props: ["value", "options", "label", "disabled"], events: ["change"], children: false },
   "ui-listbox": { props: ["value", "options", "label", "disabled", "mono", "check", "groups"], events: ["change", "toggle"], children: false },
   "ui-switch": { props: ["checked", "label", "disabled"], events: ["change"], children: false },
-  "ui-tabs": { props: ["label", "reorderable", "collapse", "keys", "scope"], events: ["select", "close", "reorder", "activate", "rename", "renamecancel", ...KEY_EVENTS], children: true, only: ["ui-tab"] },
+  "ui-tabs": { props: ["label", "reorderable", "collapse", "look", "addLabel", "keys", "scope"], events: ["select", "close", "reorder", "activate", "add", "rename", "renamecancel", ...KEY_EVENTS], children: true, only: ["ui-tab"] },
   "ui-tab": {
     props: ["key", "label", "icon", "dot", "lock", "preview", "closable", "current", "menu", "menuContext", "editing", "maxLength", "mark"],
     events: [],

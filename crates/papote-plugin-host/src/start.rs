@@ -116,11 +116,12 @@ impl Inner {
     ) -> Requests {
         use crate::requests_browser as browser;
         let (me, ws, plugin) = (&self.me, &slot.ws, &grant.plugin);
+        let confirm = self.confirm_access(ws, plugin, &slot.manifest.name, callers);
         let base = crate::requests::runner(crate::requests::RunnerSources {
             secrets: sandbox.secrets.clone(),
             claude: sandbox.claude.clone(),
             providers: sandbox.providers.clone(),
-            browser: browser::access(me, ws, plugin, &sandbox.browser, callers),
+            browser: browser::access(me, ws, plugin, &sandbox.browser, callers, confirm.clone()),
             terminal: self.terminal_access(ws, plugin, callers),
             run: self.run_access(ws, plugin, callers),
             conversation: self.conversation_access(ws, plugin, callers),
@@ -131,7 +132,6 @@ impl Inner {
             settings: self.settings_now(slot),
             slots: self.slot_calls(slot),
         });
-        let confirm = self.confirm_access(ws, plugin, &slot.manifest.name, callers);
         let base = crate::requests_confirm::with_confirms(base, confirm, true);
         let automation = self.automation_access(ws, plugin);
         let base = crate::requests_automation::with_automations(base, automation);

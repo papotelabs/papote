@@ -92,8 +92,10 @@ export function streamSizeOf(cssWidth: number, cssHeight: number, dpr: number): 
 
 const sameSize = (a: StreamSize, b: StreamSize) => a.width === b.width && a.height === b.height;
 
-function samePage(a: BrowserPageOwner, b: BrowserPageOwner): boolean {
+/** Whether two page owners name the same page: the person's active tab, one numbered tab, or one conversation's page. */
+export function samePage(a: BrowserPageOwner, b: BrowserPageOwner): boolean {
   if (a === "person" || b === "person") return a === b;
+  if ("tab" in a || "tab" in b) return "tab" in a && "tab" in b && a.tab === b.tab;
   return a.conversation === b.conversation;
 }
 

@@ -79,6 +79,9 @@ pub enum PageAccess {
     Unrestricted,
     /// An agent's page: limited by these rules.
     Limited(OriginRules),
+    /// An agent acting on a person's tab that was shared with it: the tab is the person's, so
+    /// its own requests are not limited, but what the agent reads from it is marked untrusted.
+    Lent,
 }
 
 impl PageAccess {
@@ -92,7 +95,7 @@ impl PageAccess {
     /// page, else [`OriginRules::name_to_resolve`].
     pub fn name_to_resolve(&self, url: &str) -> Option<String> {
         match self {
-            Self::Unrestricted => None,
+            Self::Unrestricted | Self::Lent => None,
             Self::Limited(rules) => rules.name_to_resolve(url),
         }
     }
@@ -101,14 +104,15 @@ impl PageAccess {
     /// [`OriginRules::check_request_resolved`] for an agent.
     pub fn check_request_resolved(&self, url: &str, resolved: &[IpAddr]) -> Result<(), String> {
         match self {
-            Self::Unrestricted => Ok(()),
+            Self::Unrestricted | Self::Lent => Ok(()),
             Self::Limited(rules) => rules.check_request_resolved(url, resolved),
         }
     }
 
-    /// Whether what the page shows is marked untrusted when read: an agent's page only.
+    /// Whether what the page shows is marked untrusted when read: an agent's page, or a tab
+    /// lent to an agent.
     pub fn marks_content(&self) -> bool {
-        matches!(self, Self::Limited(_))
+        matches!(self, Self::Limited(_) | Self::Lent)
     }
 }
 

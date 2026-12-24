@@ -143,6 +143,18 @@ impl Drop for Asking<'_> {
 
 /// Answers a [`CONFIRM_ASK`] made serving `serving`.
 async fn answer(access: ConfirmAccess, serving: Option<u64>, params: Value) -> Answer {
+    let answer = ask(access, serving, params).await?;
+    serde_json::to_value(answer).map_err(|e| (REFUSED, e.to_string()))
+}
+
+/// Puts a card of `params` to the person for the tool call `serving` and waits for their
+/// answer: what [`CONFIRM_ASK`] does, also used by the host for a card of its own (the Browser's
+/// `request_access`).
+pub(crate) async fn ask(
+    access: ConfirmAccess,
+    serving: Option<u64>,
+    params: Value,
+) -> Result<ConfirmAskAnswer, (i64, String)> {
     let caller = serving.and_then(|id| Some((id, access.callers.of(id)?)));
     let Some((serving, Caller::Tool(conversation, _))) = caller else {
         return Err(refused(
@@ -199,7 +211,7 @@ async fn answer(access: ConfirmAccess, serving: Option<u64>, params: Value) -> A
         return Err(refused(&access, &target, &ConfirmRefusal::Unattended));
     }
     logged_outcome(&access, &target, &action, &answer);
-    serde_json::to_value(answer).map_err(|e| (REFUSED, e.to_string()))
+    Ok(answer)
 }
 
 fn logged_outcome(access: &ConfirmAccess, target: &str, action: &str, answer: &ConfirmAskAnswer) {

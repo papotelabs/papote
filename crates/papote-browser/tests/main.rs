@@ -19,5 +19,6 @@ mod pages;
 mod record;
 mod screencast;
 mod screencast_cost;
+mod tabs;
 mod temp_profile;
 mod worker_origin;

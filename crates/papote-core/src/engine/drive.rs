@@ -367,8 +367,10 @@ impl Engine {
         self.end_mark_saved(&run.conv.id, cleared);
         self.publish_conversation(&run.conv);
         self.turn_ended(&run.conv, &run.turn);
+        // What was shared for this turn only ends with it.
+        self.origins.tabs.end_turn(&run.conv.id);
         if run.conv.state == ConversationState::Ended {
-            self.close_page(&run.conv.id).await;
+            self.end_page(&run.conv.id).await;
         }
         if run.conv.state == ConversationState::YourTurn {
             self.tell_turn_finished(&run.conv, &run.history, &run.turn.id)

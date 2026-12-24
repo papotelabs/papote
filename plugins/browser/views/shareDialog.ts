@@ -1,0 +1,78 @@
+// The share dialog (mockup 3a): a conversation, an access level and a duration. The agent then
+// works in the tab the person is looking at.
+
+import { el, setProp, send, text, type Child, type ElementNode } from "@papote/plugin/view";
+import type { Candidate, ShareDraft } from "./tabsModel.ts";
+import type { Words } from "./strings.ts";
+
+export interface ShareDialogOptions {
+  w: Words;
+  /** The conversations to offer, already named. */
+  conversations: readonly Candidate[];
+  /** Shares the draft: the failure's words, or `null` when it was done (the caller then closes the dialog). */
+  submit: (draft: ShareDraft) => Promise<string | null>;
+  close: () => void;
+}
+
+/** The dialog, open, with the first conversation chosen, read only, until stopped. */
+export function shareDialog(o: ShareDialogOptions): ElementNode<"ui-form-dialog"> {
+  const { w } = o;
+  const draft: ShareDraft = { conversation: o.conversations[0]?.id ?? "", level: "read", duration: "untilStopped" };
+  const submitLabel = () => w.t(draft.level === "read" ? "shSubmitRead" : "shSubmitControl");
+
+  const body: Child[] = [];
+  if (o.conversations.length === 0) {
+    body.push(el("ui-text", { tone: "warning" }, [text(w.t("shNone"))]));
+  } else {
+    body.push(el("ui-select", {
+      label: w.t("shConversation"),
+      value: draft.conversation,
+      options: o.conversations.map((c) => ({ value: c.id, label: c.title })),
+    }, [], { change: (e) => { draft.conversation = e.value; refresh(); } }));
+  }
+  body.push(
+    el("ui-radio-group", {
+      label: w.t("shAccess"),
+      value: draft.level,
+      options: [
+        { value: "read", label: w.t("shRead"), detail: w.t("shReadDetail") },
+        { value: "control", label: w.t("shControl"), detail: w.t("shControlDetail") },
+      ],
+    }, [], { change: (e) => { draft.level = e.value === "control" ? "control" : "read"; refresh(); } }),
+    el("ui-radio-group", {
+      label: w.t("shDuration"),
+      value: draft.duration,
+      options: [
+        { value: "untilStopped", label: w.t("shUntil") },
+        { value: "turn", label: w.t("shTurn") },
+      ],
+    }, [], { change: (e) => { draft.duration = e.value === "turn" ? "turn" : "untilStopped"; } }),
+    el("ui-callout", { tone: "warning", icon: "shield-alert" }, [text(w.t("shProfile"))]),
+  );
+
+  const dialog: ElementNode<"ui-form-dialog"> = el("ui-form-dialog", {
+    open: true,
+    title: w.t("shTitle"),
+    size: "regular",
+    submitLabel: submitLabel(),
+    cancelLabel: w.t("shCancel"),
+    submitDisabled: draft.conversation === "",
+  }, [el("ui-text", { emphasis: "low" }, [text(w.t("shSub"))]), ...body], {
+    submit: () => { void submit(); },
+    close: () => { o.close(); },
+  });
+
+  function refresh(): void {
+    send(setProp(dialog, "submitLabel", submitLabel()), setProp(dialog, "submitDisabled", draft.conversation === ""));
+  }
+
+  async function submit(): Promise<void> {
+    if (draft.conversation === "") return;
+    send(setProp(dialog, "busy", true), setProp(dialog, "error", null));
+    const failure = await o.submit({ ...draft });
+    if (failure === null) return;
+    send(setProp(dialog, "busy", false), setProp(dialog, "error", failure));
+  }
+
+  return dialog;
+}
