@@ -15,7 +15,7 @@ describe("the component list", () => {
 
   it("has ui-browser: page, label and quality in; live and error out; no pixels either way", () => {
     expect(COMPONENTS["ui-browser"]).toEqual({ props: ["page", "label", "quality", "takeOver"], events: ["live", "held", "error"], children: false });
-    expectTypeOf<ComponentProps["ui-browser"]["page"]>().toEqualTypeOf<"person" | { conversation: string } | undefined>();
+    expectTypeOf<ComponentProps["ui-browser"]["page"]>().toEqualTypeOf<"person" | { tab: number } | { conversation: string } | undefined>();
     expectTypeOf<ComponentEvents["ui-browser"]["live"]>().toEqualTypeOf<{ live: boolean }>();
   });
 

@@ -36,7 +36,7 @@ pub(crate) fn prepare(
         BrowserRequest::RecordStop => None,
         _ => return Ok(None),
     };
-    if matches!(owner, PageOwner::Person) {
+    if owner.is_person() {
         return Err(refused(
             "an agent's page is recorded, not the person's".into(),
         ));

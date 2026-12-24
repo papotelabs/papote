@@ -1,3 +1,30 @@
 # Browser
 
-Lets each conversation's agent drive its own headless browser page, with fourteen browser tools: it can save a screenshot into the workspace (`saveTo`) and record the page as a WebM video (`record_start`, `record_stop`), to illustrate a problem. It also adds a Browser tab, where you use a page of your own with an address bar and watch the agents' pages read-only, `browser:` links, and a **URL check** panel for the Dashboard, which checks one address every few minutes while shown.
+Lets each conversation's agent drive its own headless browser page, with seventeen browser tools: it can save a screenshot into the workspace (`saveTo`) and record the page as a WebM video (`record_start`, `record_stop`), to illustrate a problem. It also adds a Browser tab, where you use several tabs of your own with an address bar, share a tab with an agent, and watch the agents' pages, `browser:` links, and a **URL check** panel for the Dashboard, which checks one address every few minutes while shown.
+
+## API for the Browser tab's views
+
+The views call the backend with `plugin.call`; the view must be marked `actsForPerson`. Polling is the way to follow state (no push events): call `page.tabs` every second or so, and after each action (every answer below that lists tabs is a fresh `page.tabs`).
+
+| Call | Params | Answer |
+| --- | --- | --- |
+| `page.tabs` | none | `BrowserTabs` `{ tabs: BrowserTab[], active: "t3" \| null }` |
+| `page.tab_new` | `{ url? }` (http, https or `about:blank`; a bare host gets a scheme) | `BrowserTab` (the new tab, now active) |
+| `page.tab_close` | `{ tab }` | `BrowserTabs` |
+| `page.tab_activate` | `{ tab }` | `BrowserTabs` |
+| `page.tab_duplicate` | `{ tab }` | `BrowserTab` (new, behind the original, active) |
+| `page.share` | `{ tab, conversation, level: "read" \| "control", duration?: "turn" \| "untilStopped" }` | `BrowserTabs`; refused when the tab is not on an http(s) page or another conversation controls it |
+| `page.unshare` | `{ tab, conversation? }` (every share of the tab when left out) | `BrowserTabs`; also drops the site permission, so the agent asks again |
+| `page.open`, `page.navigate`, `page.history`, `page.status` | as before, plus optional `tab` (`"t3"`); none: the active tab | as before |
+| `page.agents` | none | as before |
+| `page.conversations` | none | `{ conversations: [{ id, title }] }`: the workspace's open conversations (ended ones left out), last active first, to share a tab with; needs `capability:conversations.read` |
+
+`BrowserTab` (`bindings/BrowserTab.ts`): `id` (`"t3"` for a person's tab, the conversation id for an agent's page), `page` (what a stream names: `{ tab: 3 }` or `{ conversation: "c_…" }`), `owner` (`"person"` or `{ conversation }`), `url`, `title` (page content), `favicon` (an address, or `null`), `loading`, `active`, `closed`, `shares` (`BrowserTabShare[]`: `conversation`, `level`, `site`, `duration`; person tabs only) and `access` (`null` for the person's list). Order: the person's tabs, then the agents' pages.
+
+Streams (`ui-browser`): `page` is `"person"` (the active tab), `{ tab: 3 }` or `{ conversation: "c_…" }`. The person's keys and text over a stream mark them as typing: an agent acting on the same field then fails with "the person wins" and retries.
+
+When a conversation ends, its shares end and its page becomes a tab of the person's (behind the active one).
+
+## Agent tools of tabs
+
+`list_tabs`, `request_access { tab, level, reason }` (a card: **Allow once**, **Allow on `<site>` until restart**, **Deny**) and `release { tab? }`; `status`, `open`, `read`, `logs`, `wait_for`, `click`, `type`, `press`, `wheel`, `screenshot` and `audit` take an optional `tab`.

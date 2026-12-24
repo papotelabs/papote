@@ -12,6 +12,8 @@ use crate::page::lock;
 use crate::page_idle::Watched;
 use crate::relay::Relay;
 use crate::service::{BrowserService, InUse};
+use crate::tabs::Tabs;
+use crate::typing::PersonTyping;
 use papote_core::plugin::browser::screencast::{
     CastAction, CastSettings, FrameMeta, FrameSink, Pacer, RelayInput, Screencasts, StreamId,
     Watching,
@@ -69,6 +71,11 @@ impl Cast {
             service,
             relay: Relay::new(),
         })
+    }
+
+    /// When the person last typed in this owner's page (their keys relayed over a stream).
+    pub(crate) fn typing(&self) -> PersonTyping {
+        self.relay.typing()
     }
 
     /// The owner's page is now `session` of `client`: cast it when watched.
@@ -260,6 +267,8 @@ fn frame_of(mut event: Event) -> Option<(i64, Arc<str>, FrameMeta)> {
 /// Every owner's cast, and which owner each stream watches.
 pub(crate) struct Casts {
     service: BrowserService,
+    /// The person's tabs: a stream of `Person` watches the active one.
+    tabs: Arc<Tabs>,
     casts: Mutex<HashMap<PageOwner, Arc<Cast>>>,
     streams: Mutex<HashMap<StreamId, PageOwner>>,
     /// The agents' pages the person holds (piece 13), and the stream that took each over.
@@ -268,13 +277,31 @@ pub(crate) struct Casts {
 }
 
 impl Casts {
-    pub(crate) fn new(service: BrowserService) -> Self {
+    pub(crate) fn new(service: BrowserService, tabs: Arc<Tabs>) -> Self {
         Self {
             service,
+            tabs,
             casts: Mutex::new(HashMap::new()),
             streams: Mutex::new(HashMap::new()),
             taken: Mutex::new(HashMap::new()),
             next: AtomicU64::new(1),
+        }
+    }
+
+    /// `from`'s page goes on as `to`'s (a conversation's page adopted as a tab): its cast, its
+    /// viewers and the person's hold on it follow, so a stream watching it keeps its frames.
+    pub(crate) fn rekey(&self, from: &PageOwner, to: &PageOwner) {
+        let mut casts = lock(&self.casts);
+        if let Some(cast) = casts.remove(from) {
+            casts.insert(to.clone(), cast);
+        }
+        drop(casts);
+        for owner in lock(&self.streams).values_mut().filter(|o| *o == from) {
+            *owner = to.clone();
+        }
+        let mut taken = lock(&self.taken);
+        if let Some(stream) = taken.remove(from) {
+            taken.insert(to.clone(), stream);
         }
     }
 
@@ -319,6 +346,8 @@ impl Screencasts for Casts {
         settings: CastSettings,
         sink: Arc<dyn FrameSink>,
     ) -> Result<Watching, BrowserFailure> {
+        // The person's page is the active tab: the stream watches that one.
+        let page = self.tabs.resolve(&page, true);
         let stream = StreamId(self.next.fetch_add(1, Ordering::Relaxed));
         lock(&self.streams).insert(stream, page.clone());
         let live = self.of(&page).join(stream, settings, sink);
@@ -354,7 +383,7 @@ impl Screencasts for Casts {
             .get(&stream)
             .cloned()
             .ok_or_else(|| BrowserFailure::Failed(format!("{stream} is not running")))?;
-        if owner == PageOwner::Person {
+        if owner.is_person() {
             return Err(BrowserFailure::Invalid(
                 "the person's own page takes their input already: there is nothing to take over"
                     .into(),

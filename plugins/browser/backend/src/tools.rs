@@ -1,4 +1,4 @@
-//! The fourteen tools as `tools/list` answers them: each one's name, the core request it sends
+//! The seventeen tools as `tools/list` answers them: each one's name, the core request it sends
 //! (`browser.*`, wiki: Browser plugin, pieces 2, 3 and 6) and the description and input schema an
 //! agent reads. The schema's properties are also the arguments the tool accepts
 //! ([`Tool::arguments`]); the core checks the values' bounds again.
@@ -31,10 +31,31 @@ pub struct Tool {
     required: &'static [&'static str],
 }
 
+/// The tools that act on a page and so take an optional `tab`: a person's tab shared with the
+/// conversation. Left out, they act on the conversation's own page.
+const TABBED: [&str; 11] = ["status", "open", "read", "logs", "wait_for", "click", "type", "press", "wheel", "screenshot", "audit"];
+
+fn tab_property() -> Value {
+    string(
+        "A tab of the person's that was shared with you (`t3`, as list_tabs names it), instead of your own page. read, logs, wait_for, screenshot, audit and status need read access; open, click, type, press and wheel need control, and open stays on the site the person allowed. Without access, call request_access first.",
+    )
+}
+
 impl Tool {
+    /// Its input schema's properties: its own, and `tab` for the tools that act on a page.
+    fn properties_of(&self) -> Value {
+        let mut properties = (self.properties)();
+        if TABBED.contains(&self.name)
+            && let Value::Object(map) = &mut properties
+        {
+            map.insert("tab".into(), tab_property());
+        }
+        properties
+    }
+
     /// The entry of `tools/list`.
     pub fn listed(&self) -> Value {
-        let mut schema = json!({ "type": "object", "properties": (self.properties)(),
+        let mut schema = json!({ "type": "object", "properties": self.properties_of(),
             "additionalProperties": false });
         if !self.required.is_empty() {
             schema["required"] = json!(self.required);
@@ -44,7 +65,7 @@ impl Tool {
 
     /// The arguments it accepts, sorted.
     pub fn arguments(&self) -> Vec<String> {
-        match (self.properties)() {
+        match self.properties_of() {
             Value::Object(map) => map.keys().cloned().collect(),
             _ => Vec::new(),
         }
@@ -188,8 +209,21 @@ fn record_start_properties() -> Value {
     })
 }
 
+fn request_access_properties() -> Value {
+    json!({
+        "tab": string("The person's tab to ask for (`t3`)."),
+        "level": { "type": "string", "enum": ["read", "control"],
+            "description": "read: see the page; control: also click, type, press and scroll." },
+        "reason": string("Why you need it, one line of at most 300 characters; the person reads it on the card."),
+    })
+}
+
+fn release_properties() -> Value {
+    json!({ "tab": string("The tab to give up (`t3`); every tab shared with you if left out.") })
+}
+
 /// Every tool, in the order `tools/list` gives them.
-pub static TOOLS: [Tool; 14] = [
+pub static TOOLS: [Tool; 17] = [
     Tool {
         name: "status",
         method: "browser.status",
@@ -303,6 +337,30 @@ pub static TOOLS: [Tool; 14] = [
         method: "browser.record_stop",
         description: "Stops this conversation's recording and saves the video where record_start said. Answers the file (path relative to the workspace folder), how long it runs (durationMs), its size (bytes), the page's frames in it, and what stopped it: stoppedBy is request (this call), cap (the 5 minute limit) or pageClosed (the page closed first). A recording that already stopped by itself is answered once, here. An error when nothing is recorded.",
         properties: none,
+        required: &[],
+    },
+    Tool {
+        name: "list_tabs",
+        method: "browser.tabs",
+        description: concat!(
+            "The tabs you may use: your own page, and the tabs of the person's browser that were shared with you, each with its id (`t3`), title, address and your access (read or control). A tab that is not listed is not yours to touch: ask for it with request_access. Give a tab's id as `tab` to read, logs, click and the other tools to act on it. The person keeps using a tab you control: if you both act on the same field, the person wins and your action fails; try again. Access ends when the tab goes to another site, when you release it, when the person stops sharing, or when your conversation ends. ",
+            untrusted!()
+        ),
+        properties: none,
+        required: &[],
+    },
+    Tool {
+        name: "request_access",
+        method: "browser.request_access",
+        description: "Asks the person for access to one of their browser tabs, on a card with Allow once (until the end of your turn), Allow on the site until Papote restarts, or Deny. `read` lets you see the page (read, screenshot, logs); `control` also lets you click, type, press keys and scroll, while the person keeps using the tab. Access covers the tab's site only: if the tab goes to another site, ask again. One conversation controls a tab at a time; several may read it. Give the tab the person named, and a short reason they read on the card. Answers the access you hold; a denial is an error: do not ask again unless the person asks you to.",
+        properties: request_access_properties,
+        required: &["tab", "level", "reason"],
+    },
+    Tool {
+        name: "release",
+        method: "browser.release",
+        description: "Gives up your access to a shared tab (every tab shared with you when `tab` is left out) as soon as you are done with it, so the person and other agents have it back. Your permission for the site stays until Papote restarts: a later request_access for it needs no card.",
+        properties: release_properties,
         required: &[],
     },
 ];

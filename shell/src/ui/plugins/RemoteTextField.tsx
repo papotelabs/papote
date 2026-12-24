@@ -59,6 +59,7 @@ export const TextField: Part = (props) => {
       <LibTextField
         {...noteAttrs(noteId(), notes())}
         ref={(el) => { setInput(el); bind(el, id(), props.ctx); }}
+        class={flag(props.node.props.grow) ? "flex-1 min-inline-0" : undefined}
         label={label()}
         labelHidden={flag(props.node.props.labelHidden)}
         placeholder={textOf(props.node.props.placeholder)}

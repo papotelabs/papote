@@ -135,7 +135,7 @@ impl Engine {
         })
         .await?;
         self.publish_conversation(&conv);
-        self.close_page(id).await;
+        self.end_page(id).await;
         Ok((conv, done))
     }
 

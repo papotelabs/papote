@@ -47,7 +47,7 @@ impl Route {
 /// agent, everything for the person.
 pub fn access_of(owner: &PageOwner) -> PageAccess {
     match owner {
-        PageOwner::Person => PageAccess::Unrestricted,
+        PageOwner::Person | PageOwner::Tab(_) => PageAccess::Unrestricted,
         PageOwner::Conversation(_) => PageAccess::Limited(OriginRules::default()),
     }
 }

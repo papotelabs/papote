@@ -24,6 +24,18 @@ import { moveSettled, orderOf, type PendingMove } from "./tabMoveFocus";
 
 /** The strip: the Files mockup's editor tabs (`.edtabs`), scrolling sideways without a bar. */
 const STRIP = "ui-tabs flex items-stretch overflow-x-auto border-be border-border bg-surface-2 [scrollbar-width:none]";
+/** The browser look: rounded tabs on a darker strip, the current one joined to the surface below it. */
+const STRIP_BROWSER = "ui-tabs flex items-end gap-px overflow-x-auto bg-surface-2 px-2 pt-1.5 [scrollbar-width:none]";
+const TAB_BROWSER = cx(
+  "ui-tab group inline-flex min-inline-0 flex-[0_1_15rem] items-center whitespace-nowrap rounded-t-md text-xs text-muted hover:bg-surface",
+  "data-current:bg-surface data-current:text-text",
+);
+/** The "+" after the last tab of the browser look. */
+const TAB_ADD = cx(
+  "ui-tab-add ms-1 inline-grid inline-[1.75rem] block-[1.75rem] flex-none place-items-center self-center rounded-pill border-0 bg-transparent p-0 text-muted hover:bg-surface hover:text-text",
+  "[&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]",
+  FOCUS_INSET,
+);
 /** A tab; the current one on the surface, the accent on its top edge. */
 const TAB = cx(
   "ui-tab group inline-flex flex-none items-center whitespace-nowrap border-e border-border text-xs text-muted",
@@ -93,6 +105,11 @@ export interface TabsProps extends Native<HTMLDivElement> {
   label: string;
   tabs: readonly TabItem[];
   reorderable?: boolean;
+  /** `browser`: the look of a browser's tabs (rounded, joined to the page below, a flexible width). */
+  look?: "browser";
+  /** With the browser look: the accessible name of the "+" after the last tab, drawn when `onAdd` is set. */
+  addLabel?: string;
+  onAdd?: () => void;
   onSelect?: (key: string) => void;
   onClose?: (key: string) => void;
   onReorder?: (key: string, to: number) => void;
@@ -106,7 +123,8 @@ export interface TabsProps extends Native<HTMLDivElement> {
 }
 
 export function Tabs(props: TabsProps) {
-  const [own, rest] = splitProps(props, ["label", "tabs", "reorderable", "onSelect", "onClose", "onReorder", "onContextMenu", "onActivate", "onRename", "focusRoot", "class"]);
+  const [own, rest] = splitProps(props, ["label", "tabs", "reorderable", "look", "addLabel", "onAdd", "onSelect", "onClose", "onReorder", "onContextMenu", "onActivate", "onRename", "focusRoot", "class"]);
+  const browser = () => own.look === "browser";
   const hasCurrent = () => own.tabs.some((t) => t.current === true);
   let strip: HTMLElement | undefined;
 
@@ -195,7 +213,7 @@ export function Tabs(props: TabsProps) {
         strip = el;
         if (typeof rest.ref === "function") rest.ref(el);
       }}
-      class={classes(STRIP, own.class)}
+      class={classes(browser() ? STRIP_BROWSER : STRIP, own.class)}
       role="tablist"
       aria-label={own.label}
       {...drag.handlers}
@@ -203,11 +221,11 @@ export function Tabs(props: TabsProps) {
     >
       <For each={own.tabs}>
         {(tab, i) => (
-          <div class={TAB} role="presentation" data-current={tab.current === true ? "" : undefined} data-key={tab.key}>
+          <div class={browser() ? TAB_BROWSER : TAB} role="presentation" data-current={tab.current === true ? "" : undefined} data-key={tab.key}>
             <Show when={tab.editing === true} fallback={<button
               type="button"
               role="tab"
-              class={cx(TAB_BUTTON, tab.closable === true && "pe-1")}
+              class={cx(TAB_BUTTON, tab.closable === true && "pe-1", browser() && "flex-1 justify-start text-start")}
               data-preview={tab.preview === true ? "" : undefined}
               aria-selected={tab.current === true ? "true" : "false"}
               tabindex={tab.current === true || (!hasCurrent() && i() === 0) ? 0 : -1}
@@ -232,7 +250,7 @@ export function Tabs(props: TabsProps) {
                 <Icon name="lock" class="ui-tab-lock" />
                 <span class="sr-only">{tabText("readOnly")}</span>
               </Show>
-              <span class={cx(TAB_LABEL, tab.preview === true && "italic")}>{tab.label}</span>
+              <span class={cx(TAB_LABEL, tab.preview === true && "italic", browser() && "flex-1 text-start")}>{tab.label}</span>
               <Show when={tab.dot === true}>
                 <span class="ui-tab-dot mx-[0.2rem] inline-[7px] block-[7px] rounded-[50%] bg-pending-text" aria-hidden="true" />
                 <span class="sr-only">{tabText("notSaved")}</span>
@@ -291,6 +309,11 @@ export function Tabs(props: TabsProps) {
           </div>
         )}
       </For>
+      <Show when={browser() && own.onAdd !== undefined}>
+        <button type="button" class={TAB_ADD} aria-label={own.addLabel} title={own.addLabel} data-action="add-tab" onClick={() => { own.onAdd?.(); }}>
+          <Icon name="plus" />
+        </button>
+      </Show>
     </div>
   );
 }

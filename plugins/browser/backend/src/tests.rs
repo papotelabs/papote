@@ -55,15 +55,35 @@ fn description(name: &str) -> String {
 }
 
 #[test]
-fn lists_the_fourteen_tools_each_with_a_closed_schema() {
+fn lists_the_seventeen_tools_each_with_a_closed_schema() {
     let names: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
     assert_eq!(
         names,
-        ["status", "open", "read", "logs", "wait_for", "resize", "click", "type", "press", "wheel", "screenshot", "audit", "record_start", "record_stop"]
+        [
+            "status",
+            "open",
+            "read",
+            "logs",
+            "wait_for",
+            "resize",
+            "click",
+            "type",
+            "press",
+            "wheel",
+            "screenshot",
+            "audit",
+            "record_start",
+            "record_stop",
+            "list_tabs",
+            "request_access",
+            "release"
+        ]
     );
     for tool in &TOOLS {
         let listed = tool.listed();
-        assert_eq!(tool.method, format!("browser.{}", tool.name));
+        // `list_tabs` is the core's `browser.tabs`; every other tool has the method of its name.
+        let method = if tool.name == "list_tabs" { "browser.tabs".to_owned() } else { format!("browser.{}", tool.name) };
+        assert_eq!(tool.method, method);
         assert_eq!(listed["inputSchema"]["type"], "object", "{}", tool.name);
         assert_eq!(listed["inputSchema"]["additionalProperties"], false);
         assert!(listed["description"].as_str().unwrap().len() > 60);
@@ -141,6 +161,8 @@ fn arguments_become_the_cores_params_with_the_version() {
     }
     assert_eq!(params_of(open, &json!({})).unwrap_err(), "open: url is required");
     let why = params_of(tools::find("logs").unwrap(), &json!({ "v": 2 })).unwrap_err();
+    assert!(why.ends_with("it takes tab"), "{why}");
+    let why = params_of(tools::find("record_stop").unwrap(), &json!({ "v": 2 })).unwrap_err();
     assert!(why.ends_with("it takes no argument"), "{why}");
 }
 
@@ -282,7 +304,7 @@ fn the_sdk_serves_the_handshake_and_the_tools() {
 
     let list = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }).to_string();
     let answer: Value = serde_json::from_str(&server.handle(&list).unwrap()).unwrap();
-    assert_eq!(answer["result"]["tools"].as_array().unwrap().len(), 14);
+    assert_eq!(answer["result"]["tools"].as_array().unwrap().len(), 17);
 
     answering(&seen, json!({ "mimeType": "image/png", "data": "AA==", "path": "/s.png" }));
     let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call",
@@ -303,7 +325,12 @@ fn the_manifest_matches_the_backend() {
     expected.sort_unstable();
     assert_eq!(listed, expected);
     // `browser.person`: the tab is `actsForPerson`, which the core's manifest reader requires it for.
-    assert_eq!(manifest["permissions"], json!(["capability:browser", "capability:browser.person"]));
+    // `conversations.read`: the share dialog lists the open conversations (`page.conversations`).
+    assert_eq!(
+        manifest["permissions"],
+        json!(["capability:browser", "capability:browser.person", { "item": "capability:conversations.read", "why": manifest["permissions"][2]["why"] }])
+    );
+    assert!(manifest["permissions"][2]["why"].as_str().is_some_and(|w| !w.is_empty()));
     assert_eq!(manifest["backend"]["component"], "dist/backend/browser.wasm");
     assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"));
     // The core holds an `open` outside the rules itself (piece 4): no gate on any tool.

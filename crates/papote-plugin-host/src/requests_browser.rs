@@ -40,6 +40,8 @@ use std::sync::{Arc, Mutex, Weak};
 use crate::callers::Callers;
 use crate::host::Inner;
 use crate::requests::Answer;
+use crate::requests_browser_tabs as tabs;
+use crate::requests_confirm::ConfirmAccess;
 use crate::sandbox::BrowserLink;
 
 use crate::rpc_codes::{INVALID_PARAMS, REFUSED};
@@ -75,6 +77,8 @@ pub(crate) struct BrowserAccess {
     /// Whether a `browser.check` of this runner (one plugin in one workspace) runs now: a
     /// second one is refused meanwhile.
     pub checking: crate::requests_browser_check::Checking,
+    /// What puts a card to the person, for an agent's `request_access`; none: it is refused.
+    pub confirm: Option<ConfirmAccess>,
 }
 
 /// The conversations a runner served a `browser.*` call for (piece 13). Kept for the runner's
@@ -110,6 +114,7 @@ impl Default for BrowserAccess {
             served: Served::default(),
             folder: Arc::new(|| None),
             checking: Default::default(),
+            confirm: None,
         }
     }
 }
@@ -133,8 +138,10 @@ pub(crate) fn access(
     plugin: &PluginId,
     link: &BrowserLink,
     callers: &Callers,
+    confirm: ConfirmAccess,
 ) -> BrowserAccess {
     BrowserAccess {
+        confirm: Some(confirm),
         link: link.clone(),
         granted: granted(me.clone(), ws.clone(), plugin.clone()),
         person_granted: person_granted(me.clone(), ws.clone(), plugin.clone()),
@@ -257,7 +264,7 @@ pub(crate) async fn answer(
     if method == BROWSER_CHECK {
         return crate::requests_browser_check::answer(&access, relayed).await;
     }
-    let owner = relayed
+    let caller = relayed
         .serving
         .and_then(|id| access.callers.of(id))
         .ok_or_else(|| {
@@ -268,10 +275,12 @@ pub(crate) async fn answer(
                      the person's view"
                 ),
             )
-        })?
+        })?;
+    let owner = caller
         .page_owner()
         .map_err(|why| (REFUSED, format!("{method}: {why}")))?;
-    let mut request = BrowserRequest::parse(&method, &relayed.params).map_err(code)?;
+    let (tab, mut request) =
+        BrowserRequest::parse_tabbed(&method, &relayed.params).map_err(code)?;
     let served = |s: &Served| {
         s.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -291,7 +300,7 @@ pub(crate) async fn answer(
                 ));
             }
         }
-        PageOwner::Person => {
+        PageOwner::Person | PageOwner::Tab(_) => {
             if !(access.person_granted)() {
                 return Err((
                     REFUSED,
@@ -304,22 +313,33 @@ pub(crate) async fn answer(
             }
         }
     }
-    let page_access = access_for(&access, &plugin, &method, &owner, &request)?;
+    if tabs::is_family(&request) {
+        return tabs::family(&access, &method, &caller, relayed.serving, request).await;
+    }
+    let route = tabs::route(&access, &method, &caller, owner, tab.as_deref(), &request).await?;
+    let owner = route.owner;
+    let page_access = match route.shared {
+        Some(_) => PageAccess::Lent,
+        None => access_for(&access, &plugin, &method, &owner, &request)?,
+    };
     let saving = crate::requests_browser_save::plan((access.folder)(), &request)?;
     let recording =
         crate::requests_browser_record::prepare((access.folder)(), &owner, &mut request)?;
     // The engine is shared: this workspace's setting is what a start caused by this call uses.
     (access.link.program)((access.program)());
     // Not logged: a failure names the URL, which may carry a token (the dev shell's).
-    let mut answer = access
-        .link
-        .source
-        .call(owner, page_access, request)
-        .await
-        .map_err(|failure| {
-            let failure = code(failure);
-            crate::requests_browser_record::relativize_failure(recording.as_deref(), failure)
-        })?;
+    let call = async {
+        access
+            .link
+            .source
+            .call(owner, page_access, request)
+            .await
+            .map_err(|failure| {
+                let failure = code(failure);
+                crate::requests_browser_record::relativize_failure(recording.as_deref(), failure)
+            })
+    };
+    let mut answer = tabs::revocable(&access, &method, route.shared.as_ref(), call).await?;
     if let BrowserAnswer::Pages(list) = &mut answer {
         let mine = served(&access.served);
         list.pages.retain(|p| mine.contains(&p.conversation));
@@ -351,3 +371,11 @@ mod origin_tests;
 #[cfg(test)]
 #[path = "requests_browser_check_tests.rs"]
 mod check_tests;
+
+#[cfg(test)]
+#[path = "requests_browser_tabs_tests.rs"]
+mod tabs_tests;
+
+#[cfg(test)]
+#[path = "requests_browser_tabs_card_tests.rs"]
+mod tabs_card_tests;

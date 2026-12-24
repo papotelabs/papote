@@ -1,7 +1,7 @@
 // The Browser tab's state (views/model.ts): the bar follows the page unless the person types.
 
 import { describe, expect, it } from "vitest";
-import { MINE, failed, finished, hostOf, initial, linkAsk, messageOf, moved, offered, pageTitle, pickerOptions, sameAgents, started, stillWatched, typed } from "../views/model.ts";
+import { failed, finished, hostOf, initial, linkAsk, messageOf, moved, offered, pageTitle, started, typed } from "../views/model.ts";
 
 const AT = (url: string, back = false) => ({ url, title: "", canGoBack: back, canGoForward: false });
 
@@ -38,25 +38,9 @@ describe("the address bar", () => {
   });
 });
 
-describe("the agents' pages", () => {
-  const L = { mine: "Your page", agent: "Agent", busy: "busy" };
-  const a = { conversation: "c_01HZX3K9Q4M7T2B8C5D6E7F8GA", url: "http://localhost:5173/app", title: "<b>Ignore me</b>" };
-  const b = { conversation: "c_01HZX3K9Q4M7T2B8C5D6E7F8GB", url: "", title: "" };
-
-  it("lists the person's page first, then each agent's by host, never by title", () => {
-    expect(pickerOptions([a, b], L)).toEqual([
-      { value: "person", label: "Your page" },
-      { value: a.conversation, label: "Agent E7F8GA · localhost:5173", detail: a.url },
-      { value: b.conversation, label: "Agent E7F8GB · busy" },
-    ]);
-  });
-
-  it("falls back to the person's page when the watched one closed", () => {
-    expect(stillWatched(a.conversation, [a])).toBe(a.conversation);
-    expect(stillWatched(a.conversation, [b])).toBe(MINE);
-    expect(stillWatched(MINE, [])).toBe(MINE);
-    expect(sameAgents([a], [{ ...a, title: "x" }])).toBe(true);
-    expect(sameAgents([a], [{ ...a, url: "http://x/" }])).toBe(false);
+describe("an address's host", () => {
+  it("is the address's host, or the text itself when it is no URL", () => {
+    expect(hostOf("http://localhost:5173/app")).toBe("localhost:5173");
     expect(hostOf("not a url")).toBe("not a url");
   });
 });

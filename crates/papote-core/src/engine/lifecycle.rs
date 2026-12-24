@@ -112,16 +112,27 @@ impl Engine {
         .await?;
         self.publish_conversation(&conv);
         if target == ConversationState::Ended {
-            self.close_page(id).await;
+            self.end_page(id).await;
         }
         Ok(conv)
     }
 
-    /// Closes the page conversation `id`'s agent drove, if any: the conversation ended or was
-    /// purged. A browser that does not run has nothing to close.
+    /// Closes the page conversation `id`'s agent drove, if any: the conversation was purged, or
+    /// its turn was stopped. What it held of the person's tabs is revoked. A browser that does
+    /// not run has nothing to close.
     pub(super) async fn close_page(&self, id: &ConversationId) {
+        self.origins.tabs.end_conversation(id);
         self.browser
             .close(&PageOwner::Conversation(id.clone()))
+            .await;
+    }
+
+    /// The conversation `id` ended: its access to the person's tabs is revoked, and the page its
+    /// agent drove, if any, stays open as one of the person's tabs.
+    pub(super) async fn end_page(&self, id: &ConversationId) {
+        self.origins.tabs.end_conversation(id);
+        self.browser
+            .adopt(&PageOwner::Conversation(id.clone()))
             .await;
     }
 

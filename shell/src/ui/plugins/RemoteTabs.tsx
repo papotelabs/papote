@@ -76,6 +76,9 @@ export const Tabs: Part = (props) => {
           label={label()}
           tabs={tabs()}
           reorderable={flag(props.node.props.reorderable)}
+          look={props.node.props.look === "browser" ? "browser" : undefined}
+          addLabel={textOf(props.node.props.addLabel) || undefined}
+          onAdd={props.ctx.rt.tree.listens(props.node.id, "add") ? () => { send("add", null); } : undefined}
           focusRoot={() => props.ctx.root()}
           data-node={props.node.id}
           data-key-scope={scopeOf(props.ctx, props.node.props.scope)}

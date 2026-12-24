@@ -31,9 +31,19 @@
 //! [`BROWSER_RECORD_STOP`], a video of a page ([`record`]). The streams to the shell and the person's
 //! input to a page are in [`screencast`].
 //!
+//! **Tabs** ([`tabs`], [`TabAccess`]): the person has several pages. [`BROWSER_TABS`],
+//! [`BROWSER_TAB_NEW`], [`BROWSER_TAB_CLOSE`], [`BROWSER_TAB_ACTIVATE`] and
+//! [`BROWSER_TAB_DUPLICATE`] list and manage them (the person's view; an agent's `tabs` lists its
+//! own page and what is shared with it); [`BROWSER_SHARE`] and [`BROWSER_UNSHARE`] share a tab with
+//! a conversation (read or control; the person's view); [`BROWSER_REQUEST_ACCESS`] and
+//! [`BROWSER_RELEASE`] are the agent's side. Every ordinary request may name the `tab` it acts on
+//! beside its params. The host answers the family of tabs and checks the shares at each call; the
+//! engine only keys its pages by [`PageOwner::Tab`].
+//!
 //! Apart from the pages: [`BROWSER_CHECK`], whether a URL answers, for a view of the plugin, in
 //! a throwaway page that no owner has ([`check`], [`BrowserSource::check`]).
 
+mod access;
 mod answer;
 mod capture;
 pub mod check;
@@ -44,11 +54,18 @@ mod record;
 mod request;
 pub mod save_path;
 pub mod screencast;
+pub mod tabs;
 mod untrusted;
 
+pub use access::{AccessRefusal, Revoked, TabAccess};
 pub use check::{CHECK_TIMEOUT_MS, CheckParams, Checked, THUMBNAIL_MAX_SIDE, Thumbnail, check_url};
 pub use desk::{Held, HoldTicket, OriginDesk, OriginHold};
 pub use origin::{OriginRules, PageAccess, Verdict, is_local_address};
+pub use tabs::{
+    AccessGranted, AccessLevel, GrantScope, MAX_TABS, ReleaseParams, Released, RequestAccessParams,
+    ShareDuration, ShareParams, TabId, TabInfo, TabList, TabNewParams, TabParams, TabRef, TabShare,
+    UnshareParams, site_of,
+};
 pub use untrusted::{UNTRUSTED_CLOSE, UNTRUSTED_OPEN, mark_untrusted};
 
 pub use answer::{
@@ -128,6 +145,33 @@ pub const BROWSER_RECORD_STOP: &str = "browser.record_stop";
 /// Whether a URL answers, in a throwaway page of no owner, for a view: [`CheckParams`],
 /// answered [`Checked`]. Not a [`BrowserRequest`]: it acts on no owner's page.
 pub const BROWSER_CHECK: &str = "browser.check";
+/// The tabs the caller may see: no params, answered [`TabList`]. The person sees theirs and
+/// every agent page of the workspace; an agent sees its own page and the tabs shared with it.
+pub const BROWSER_TABS: &str = "browser.tabs";
+/// Opens a tab of the person's, the active one: [`TabNewParams`], answered [`TabInfo`]. The
+/// person's view only.
+pub const BROWSER_TAB_NEW: &str = "browser.tab_new";
+/// Closes a tab: [`TabParams`], answered [`TabList`]. A person's tab ends its shares; an agent's
+/// page closes. The person's view only.
+pub const BROWSER_TAB_CLOSE: &str = "browser.tab_close";
+/// Makes a person's tab the active one (the one `browser.*` requests of the view without a `tab`
+/// act on): [`TabParams`], answered [`TabList`]. The person's view only.
+pub const BROWSER_TAB_ACTIVATE: &str = "browser.tab_activate";
+/// Opens a new tab at the address of a person's tab: [`TabParams`], answered [`TabInfo`]. The
+/// person's view only.
+pub const BROWSER_TAB_DUPLICATE: &str = "browser.tab_duplicate";
+/// The person shares a tab with a conversation: [`ShareParams`], answered [`TabList`]. The
+/// person's view only.
+pub const BROWSER_SHARE: &str = "browser.share";
+/// The person stops sharing a tab: [`UnshareParams`], answered [`TabList`]. The person's view
+/// only.
+pub const BROWSER_UNSHARE: &str = "browser.unshare";
+/// An agent asks the person for access to a tab, on a card: [`RequestAccessParams`], answered
+/// [`AccessGranted`]. Agents only.
+pub const BROWSER_REQUEST_ACCESS: &str = "browser.request_access";
+/// An agent gives up its access to a tab: [`ReleaseParams`], answered [`Released`]. Agents
+/// only.
+pub const BROWSER_RELEASE: &str = "browser.release";
 
 /// A `browser.*` request as a plugin's runner sends it to the host: the plugin's params as it
 /// wrote them, and the JSON-RPC id of the host's message the runner was serving when the plugin
@@ -146,14 +190,18 @@ pub struct RelayedRequest {
 /// conversation gets its own page, so two agents never fight over one"); the person's pages are
 /// apart from every agent's. On the wire `"person"` or `{ "conversation": "c_…" }`.
 ///
-/// The person has one page for now; the Browser tab's several pages (at most 8, decision 9)
-/// come with the tab (piece 12).
+/// The person has several pages, their **tabs** ([`tabs`], at most [`MAX_TABS`]); each is a
+/// [`PageOwner::Tab`]. `Person` is the person's page without a tab named: the engine resolves it
+/// to the **active** tab (making one when they have none), so a caller that knows nothing of tabs
+/// acts on the page the person sees.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, rename = "BrowserPageOwner")]
 pub enum PageOwner {
-    /// The person, browsing in the Browser tab.
+    /// The person, browsing in the Browser tab: their active tab.
     Person,
+    /// One of the person's tabs.
+    Tab(TabId),
     /// A conversation's agent, driving its page headlessly.
     Conversation(ConversationId),
 }
@@ -162,8 +210,17 @@ impl std::fmt::Display for PageOwner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Person => f.write_str("the person's page"),
+            Self::Tab(id) => write!(f, "the person's tab {id}"),
             Self::Conversation(id) => write!(f, "the page of conversation {id}"),
         }
+    }
+}
+
+impl PageOwner {
+    /// Whether this is one of the person's own pages (their active tab, or a tab): not an
+    /// agent's.
+    pub fn is_person(&self) -> bool {
+        matches!(self, Self::Person | Self::Tab(_))
     }
 }
 
@@ -206,6 +263,14 @@ pub trait BrowserSource: Send + Sync {
     /// stop. Nothing when the owner has no page or no browser runs; it never starts one.
     /// By default nothing, for sources that keep no pages.
     async fn close(&self, _owner: &PageOwner) {}
+
+    /// `owner`'s conversation ended: its page stays open as one of the person's tabs, no longer
+    /// guarded, and the tab's number is answered. By default the page is closed, for sources
+    /// that keep no tabs (nothing is answered).
+    async fn adopt(&self, owner: &PageOwner) -> Option<TabId> {
+        self.close(owner).await;
+        None
+    }
 
     /// Loads `params.url` in a throwaway page of no owner, held to `rules` (the plugin's
     /// `allowedHosts`, nothing lent) as an agent's approved page is, answers what it found and
