@@ -403,6 +403,11 @@ impl Browser {
         if let Some(page) = slot.page.as_ref() {
             page.set_access(access.clone());
         }
+        // On a tab lent to the agent, what it navigates to tells the site an agent asked.
+        let _agent_call = match slot.page.as_ref() {
+            Some(page) if request.may_navigate() => page.agent_acts(&access).await,
+            _ => None,
+        };
         let answer = match &request {
             OnPage::Open(params) => self.open(&owner, &mut slot, access, params).await,
             OnPage::Read(params) => {
