@@ -2,7 +2,7 @@
 
 use crate::check;
 use crate::client::CdpClient;
-use crate::marked::{marked_audit, marked_if, marked_logs, marked_read};
+use crate::marked::{marked_audit, marked_if, marked_layout, marked_logs, marked_read};
 use crate::on_page::{self, OnPage, Overview};
 use crate::page::{Page, lock};
 use crate::page_idle::{self, Slots, Sweep, Sweeper};
@@ -457,6 +457,14 @@ impl Browser {
             OnPage::Audit(params) => {
                 let audit = slot.page()?.audit(params).await?;
                 Ok(BrowserAnswer::Audit(marked_if(marks, audit, marked_audit)))
+            }
+            OnPage::Layout(params) => {
+                let layout = slot.page()?.layout(params).await?;
+                Ok(BrowserAnswer::Layout(marked_if(
+                    marks,
+                    layout,
+                    marked_layout,
+                )))
             }
         };
         // The call's own time is not idle time, for the engine nor for the page.

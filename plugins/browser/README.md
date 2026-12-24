@@ -1,6 +1,6 @@
 # Browser
 
-Lets each conversation's agent drive its own headless browser page, with seventeen browser tools: it can save a screenshot into the workspace (`saveTo`) and record the page as a WebM video (`record_start`, `record_stop`), to illustrate a problem. A screenshot can also outline elements (`highlight`: up to 10 selectors, each with an optional label) so a display issue shows exactly where it is; the outlines are drawn for the shot only and removed right after. It also adds a Browser tab, where you use several tabs of your own with an address bar, share a tab with an agent, and watch the agents' pages, `browser:` links, and a **URL check** panel for the Dashboard, which checks one address every few minutes while shown.
+Lets each conversation's agent drive its own headless browser page, with eighteen browser tools: it can save a screenshot into the workspace (`saveTo`) and record the page as a WebM video (`record_start`, `record_stop`), to illustrate a problem. A screenshot can also outline elements (`highlight`: up to 10 selectors, each with an optional label) so a display issue shows exactly where it is; the outlines are drawn for the shot only and removed right after. It also adds a Browser tab, where you use several tabs of your own with an address bar, share a tab with an agent, and watch the agents' pages, `browser:` links, and a **URL check** panel for the Dashboard, which checks one address every few minutes while shown.
 
 ## API for the Browser tab's views
 
@@ -27,4 +27,4 @@ When a conversation ends, its shares end and its page becomes a tab of the perso
 
 ## Agent tools of tabs
 
-`list_tabs`, `request_access { tab, level, reason }` (a card: **Allow once**, **Allow on `<site>` until restart**, **Deny**) and `release { tab? }`; `status`, `open`, `read`, `logs`, `wait_for`, `click`, `type`, `press`, `wheel`, `screenshot` and `audit` take an optional `tab`.
+`list_tabs`, `request_access { tab, level, reason }` (a card: **Allow once**, **Allow on `<site>` until restart**, **Deny**) and `release { tab? }`; `status`, `open`, `read`, `logs`, `wait_for`, `click`, `type`, `press`, `wheel`, `screenshot`, `audit` and `layout` take an optional `tab`. `layout { selector? }` is a heuristic check for display defects (the page wider than the window, images and icons that did not load, text cut off, a control covered or outside the window, content spilling out, overlaps, near-misses in alignment): it answers the kinds found worst first, each with a count and up to five examples, and never replaces a look at a screenshot.
