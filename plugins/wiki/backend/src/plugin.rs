@@ -202,9 +202,12 @@ impl papote_plugin_sdk::Plugin for Wiki {
 
     /// Takes the plugin's settings; a value that is not one keeps the default (Papote checked it).
     fn settings(&mut self, settings: &Value, out: &mut Outbox) {
-        let folder = settings["folder"].as_str().unwrap_or(DEFAULT_FOLDER);
+        // The folder the layout is made of, kept for the tool calls in a worktree: the default
+        // when the setting is not one, so the workspace's wiki and a worktree's agree.
+        let mut folder = settings["folder"].as_str().unwrap_or(DEFAULT_FOLDER);
         let layout = Layout::new(self.root.clone(), folder).unwrap_or_else(|why| {
             eprintln!("wiki: {why}; using {DEFAULT_FOLDER}");
+            folder = DEFAULT_FOLDER;
             Layout::new(self.root.clone(), DEFAULT_FOLDER).expect("the default folder is one")
         });
         let count = |key: &str, default: usize| {

@@ -68,6 +68,24 @@ fn a_worktree_call_writes_its_index_and_pages_in_the_worktree() {
 }
 
 #[test]
+fn a_folder_setting_that_falls_back_to_the_default_is_the_worktrees_too() {
+    let dir = TempDir::new();
+    let mut server = server_in(&dir);
+    let settings = json!({ "jsonrpc": "2.0", "method": "papote/settings.changed", "params": { "settings": { "folder": " " } } });
+    assert!(server.handle(&settings.to_string()).is_none(), "a notification is not answered");
+
+    data(&tool(
+        &mut server,
+        "create",
+        json!({ "name": "Idea", "description": "d" }),
+        Some(WORK),
+        Some(WS),
+    ));
+
+    assert!(dir.path().join(".papote/work/a/.papote/wiki/idea.md").is_file());
+}
+
+#[test]
 fn list_update_and_delete_work_in_the_worktree() {
     let dir = TempDir::new();
     let mut server = server_in(&dir);
