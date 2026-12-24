@@ -25,6 +25,7 @@
   ],
   "tools": {
     "list_scenarios": {},
+    "read_scenario": {},
     "save_scenario": {},
     "move_scenario": {},
     "begin_run": {},

@@ -162,6 +162,7 @@ fn lists_its_tools_and_refuses_an_unknown_method() {
         names,
         [
             "list_scenarios",
+            "read_scenario",
             "save_scenario",
             "move_scenario",
             "begin_run",
@@ -342,6 +343,9 @@ mod scenario_ops;
 
 #[path = "scenario_dir_ops_tests.rs"]
 mod scenario_dir_ops;
+
+#[path = "scenario_read_tests.rs"]
+mod scenario_read;
 
 #[path = "run_more_tests.rs"]
 mod runs_more;

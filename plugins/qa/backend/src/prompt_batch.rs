@@ -29,7 +29,7 @@ fn block(i: usize, n: usize, run_id: &str, s: &Scenario) -> String {
          Runner script: {script}\n\
          Tags: {tags}\n\
          File: {path}\n\
-         Read its goal, steps and expected result with files.read on that file just before you play it, not before.\n\n",
+         Read its goal, steps and expected result with qa.read_scenario (id {id}) just before you play it, not before: the file is not in your worktree. Never play it from its name or goal alone; when you cannot read it, end its run failed with that reason.\n\n",
         num = i + 1,
         name = s.name,
         id = s.id,
@@ -68,7 +68,7 @@ fn head(settings: &Settings, runs: &[(&str, &Scenario)]) -> String {
     let delegation = if n > DELEGATE_ABOVE {
         "\nSplitting the work: as there are more than 3 scenarios, you may split them among child conversations. \
          Start each with papote.call_agent, mode \"start\", agent \"qa.tester\" and workingFolder \"caller\" (so it shares your folder and your app). \
-         Give each child its run ids, its scenario ids and scenario file paths (for the child to read with files.read, not their text), the app's URL and this rule: a child never starts or stops the app, never opens a worktree of its own, and calls qa.begin_run, qa.add_finding and qa.end_run itself, for its own runs only. \
+         Give each child its run ids, its scenario ids and scenario file paths (for the child to read with qa.read_scenario, not their text), the app's URL and this rule: a child never starts or stops the app, never opens a worktree of its own, and calls qa.begin_run, qa.add_finding and qa.end_run itself, for its own runs only. \
          Then wait for the children with papote.wait_conversation, and stop the app yourself once they are all done. \
          Keep for yourself the scenarios you do not give away, and end the run of a scenario a child could not finish.\n"
     } else {

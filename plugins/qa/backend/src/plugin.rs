@@ -2,7 +2,7 @@
 //! `plugins/qa/shared/types.ts`. The views call `scenarios`, `saveScenario`, `deleteScenario`,
 //! `moveScenario`, `createScenarioDir`, `renameScenarioDir`, `deleteScenarioDir`, `createRun`, `createBatch`, `attachConversation`, `dropRun`, `runs`, `findings`, `overview`, `evidence`,
 //! `ignore`, `restore`, `markFixing` and `markFixed`; the QA agent gets the tools `list_scenarios`,
-//! `save_scenario`, `move_scenario`, `begin_run`, `add_finding`, `end_run`, `last_run`, `list_findings` and
+//! `read_scenario`, `save_scenario`, `move_scenario`, `begin_run`, `add_finding`, `end_run`, `last_run`, `list_findings` and
 //! `mark_fixed`. A scenario is run by the agent `qa.tester`, in a conversation the tab starts with
 //! the task `createRun` answers. After each change every open view of the plugin hears the event
 //! [`CHANGED`] and reads again. The work is in [`crate::scenario_ops`], [`crate::run_ops`],
@@ -66,13 +66,19 @@ fn text(what: &str) -> Value {
 
 const DIR_HELP: &str = "A folder, `/`-separated, at most 7 parts, each lower case letters, digits and `-` (`auth/login`); empty for the top.";
 
-fn scenario_tools() -> [Value; 3] {
+fn scenario_tools() -> [Value; 4] {
     [
         tool(
             "list_scenarios",
-            "Lists the QA scenarios, by folder then name, each with its folder (dir, empty at the top) and the result of its last run (last: null when it never ran). Answers { scenarios, problems, dirs }: problems are the scenario files that could not be read; dirs are all the folders, the empty ones too. A scenario's id is its folder and its name made a slug (`auth/login/sign-in`). Look at it before you propose a new scenario.",
+            "Lists the QA scenarios, by folder then name, compactly: each with its id, name, folder (dir, empty at the top), tags, Runner script, proposed and the result of its last run (last: null when it never ran), but not its goal, steps or expected result: read those with read_scenario. Answers { scenarios, problems, dirs }: problems are the scenario files that could not be read; dirs are all the folders, the empty ones too. A scenario's id is its folder and its name made a slug (`auth/login/sign-in`). Look at it before you propose a new scenario.",
             json!({}),
             &[],
+        ),
+        tool(
+            "read_scenario",
+            "Reads one QA scenario whole: name, dir, tags, script, proposed, goal, steps, expected and its last run. Call it before you play a scenario, and play exactly its steps: list_scenarios does not give them, and the scenario files are not in your worktree. Refused with a clear error when no scenario has the id.",
+            json!({ "id": text("The scenario's id, as list_scenarios gives it (`auth/login/sign-in`).") }),
+            &["id"],
         ),
         tool(
             "save_scenario",
@@ -105,7 +111,7 @@ fn run_tools() -> [Value; 3] {
     [
         tool(
             "begin_run",
-            "Begins a QA run. Call it first, before you look at anything. With runId (the pending run you were given in your task) it turns that run running; it is refused when that run is unknown or not pending. Without a runId, for a QA pass the person asked for in chat, give scenario (a scenario's id, from list_scenarios): the run is created and begun in one call. Several runs may go at once. Answers { runId }.",
+            "Begins a QA run. Call it first, before you look at anything. With runId (the pending run you were given in your task) it turns that run running; it is refused when that run is unknown or not pending. Without a runId, for a QA pass the person asked for in chat, give scenario (a scenario's id, from list_scenarios): the run is created and begun in one call. Several runs may go at once. Answers { runId, scenario }: scenario is the scenario's full text (goal, steps, expected), to play exactly.",
             json!({
                 "runId": text("The pending run's id, from your task."),
                 "scenario": text("A scenario's id, to create a run of it and begin it, when you have no runId."),
@@ -204,16 +210,17 @@ impl Plugin for Qa {
     }
 
     fn tools(&self) -> Value {
-        let [list, save, mv] = scenario_tools();
+        let [list, read, save, mv] = scenario_tools();
         let [begin, end, last] = run_tools();
         let [add, findings, fixed] = finding_tools();
-        json!([list, save, mv, begin, add, end, last, findings, fixed])
+        json!([list, read, save, mv, begin, add, end, last, findings, fixed])
     }
 
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
         let args = call.arguments;
         let answer = match call.name {
-            "list_scenarios" => self.scenarios(args)?,
+            "list_scenarios" => self.list_scenarios_tool(args)?,
+            "read_scenario" => self.read_scenario(args)?,
             "move_scenario" => self.move_scenario(args, out)?,
             "save_scenario" => self.save_scenario_tool(args, out)?,
             "begin_run" => self.begin_run(args, out)?,

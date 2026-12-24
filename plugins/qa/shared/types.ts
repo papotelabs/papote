@@ -40,7 +40,7 @@
 //   evidence { path }                              -> ImageAnswer, the `source` of a `ui-image` (path relative to .papote/qa/)
 //   ignore { id, reason } / restore { id } / markFixing { id, conversation } / markFixed { id } -> Finding
 //
-// Agent tools: list_scenarios, save_scenario, begin_run, add_finding, end_run, last_run,
+// Agent tools: list_scenarios (compact: no goal, steps, expected), read_scenario, save_scenario, begin_run, add_finding, end_run, last_run,
 // list_findings, mark_fixed.
 
 /** `pending`: created by the tab, its conversation started, the agent has not called begin_run yet. */
