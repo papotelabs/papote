@@ -102,10 +102,19 @@ export function createFollowEnd(list: () => HTMLElement | undefined): FollowEnd 
         setEnds(endsOf(el));
       });
     };
-    const mutations = new MutationObserver(update);
-    mutations.observe(el, { childList: true, subtree: true, characterData: true });
+    // The list's own size, and each message's: one that grows late (an image loads, markdown or a
+    // tool card settles, a block opens) moves the end without any node being added.
     const sizes = new ResizeObserver(update);
     sizes.observe(el);
+    for (const child of Array.from(el.children)) sizes.observe(child);
+    const mutations = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.target !== el) continue;
+        for (const node of Array.from(record.addedNodes)) if (node instanceof Element) sizes.observe(node);
+      }
+      update();
+    });
+    mutations.observe(el, { childList: true, subtree: true, characterData: true });
     const input = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
     el.addEventListener("scroll", onScroll, { passive: true });
     for (const name of input) el.addEventListener(name, manual, { passive: true });
