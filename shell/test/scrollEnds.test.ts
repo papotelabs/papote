@@ -39,11 +39,12 @@ function scroller(height: { scroll: number; client: number }) {
 }
 
 const sizes: (() => void)[] = [];
+const observed: Element[] = [];
 let dispose: (() => void) | undefined;
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class {
     constructor(private readonly cb: () => void) {}
-    observe(): void { sizes.push(this.cb); }
+    observe(target: Element): void { sizes.push(this.cb); observed.push(target); }
     disconnect(): void { /* none */ }
   });
 });
@@ -51,6 +52,7 @@ afterEach(() => {
   dispose?.();
   dispose = undefined;
   sizes.length = 0;
+  observed.length = 0;
   document.body.innerHTML = "";
 });
 
@@ -173,6 +175,34 @@ describe("the buttons", () => {
     expect(m.follow.ends()).toEqual({ top: false, end: true, overflows: true });
     m.follow.unstick();
     expect(m.follow.following()).toBe(false);
+  });
+});
+
+describe("content that grows without a node added", () => {
+  const start = (s: ReturnType<typeof scroller>) => {
+    document.body.append(s.el);
+    dispose = render(() => { createFollowEnd(() => s.el); return null; }, document.createElement("div"));
+  };
+
+  it("observes the messages present at mount and keeps the end when one grows late", async () => {
+    const s = scroller({ scroll: 1000, client: 300 });
+    const message = document.createElement("div");
+    s.el.append(message);
+    start(s);
+    expect(observed).toContain(s.el);
+    expect(observed).toContain(message);
+    // An image above settles: the list grows, nothing was added.
+    s.height.scroll = 1400;
+    for (const cb of sizes) cb();
+    await vi.waitFor(() => { expect(s.el.scrollTop).toBe(1100); });
+  });
+
+  it("observes a message added later too", async () => {
+    const s = scroller({ scroll: 1000, client: 300 });
+    start(s);
+    const added = document.createElement("div");
+    s.el.append(added);
+    await vi.waitFor(() => { expect(observed).toContain(added); });
   });
 });
 
