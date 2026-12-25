@@ -4,7 +4,21 @@ All notable changes to the Browser plugin are listed here. The format follows [K
 
 The store page (`releaseNotes` in `plugin.json`) holds the notes of the current version only, at most 5,000 characters (wiki: Plugin manifest › Store page); this file holds all versions, newest first.
 
-## [Unreleased]
+## [0.3.0] - Unreleased
+
+### Added
+
+- **Tabs.** The person has several pages: the core's `browser.tabs`, `tab_new`, `tab_close`, `tab_activate` and `tab_duplicate` (the person's view only) list and manage them (id `t3`, address, title, favicon address, loading, active, owner), and the Browser tab's backend answers `page.tabs`, `page.tab_new`, `page.tab_close`, `page.tab_activate` and `page.tab_duplicate`. `page.open`, `page.navigate`, `page.history` and `page.status` take an optional `tab`. The agents' pages are listed as tabs too, marked with their conversation. A stream names a tab as `{ "tab": 3 }`; `"person"` is the active tab.
+- **Sharing a tab with an agent.** `page.share { tab, conversation, level: read | control, duration? }` and `page.unshare { tab, conversation? }`: the agent drives the same tab, at read (see the page) or control (click, type, press, wheel, open on the same site). Control is shared with the person: when both act on the same field, the person wins and the agent's call fails saying so. One controller per tab, several readers. Revoking drops a call in flight. A share covers the tab's site only and ends when the tab goes to another. When a conversation ends its shares end and its page stays open as a tab of the person's.
+- **Agent tools** `list_tabs`, `request_access { tab, level, reason }` and `release { tab? }`; `request_access` puts a card to the person (**Allow once**, **Allow on the site until restart**, **Deny**) through `confirm.ask`'s mechanism; the permission lasts for the Papote session. `status`, `open`, `read`, `logs`, `wait_for`, `click`, `type`, `press`, `wheel`, `screenshot` and `audit` take an optional `tab`, checked against the grant at each call (read refuses click, type, press, wheel and a cross-site open).
+
+- `screenshot` takes an optional `saveTo`, a path relative to the workspace folder (`.papote/qa/runs/<run>/login-error.png`): the image is also written there, folders created, an existing file replaced, and the answer names it (`savedTo`). The extension chooses the format: `.png`, or `.jpg`/`.jpeg` for JPEG; a PNG over 2 MiB is refused with a `.png` name. An absolute path, a `..`, or a path that leads outside the workspace (through a link or junction too) is refused. Without `saveTo`, nothing changes.
+- `screenshot` takes an optional `highlight`, an array of at most 10 `{ selector, label? }` (a label is at most 60 characters), to show exactly where a display problem is. Before the image is taken, every element each selector matches gets a 3 px solid outline in #e11d48 with a 2 px offset, and a label adds a badge (white on the same red, 12 px) just above its top-left corner, kept inside the window. The outlines are drawn in a container the plugin adds to the page (in the browser's top layer, above everything, taking no pointer event, its content in a closed shadow root and made by a script of the core's own world), never by changing the page's own elements, and are removed right after the shot, also when it fails. They line up with a window, a `fullPage` or an element shot. The answer adds `highlighted`: each entry's selector and how many elements it matched; a selector that matches nothing (or is not valid) is reported with 0, not refused. The page can still see that the container is in its document while the shot is taken.
+- `record_start { path }` and `record_stop`: a WebM video of the conversation's page, saved at `path` (relative to the workspace, `.webm`, the same checks). The recording joins the page's screencast as one more viewer (about 12 frames a second, at most 1280 px a side), encoded by the browser itself (`MediaRecorder`, VP8) in a hidden page, and written to disk every second. One recording per page; capped at 5 minutes, after which it stops and saves itself; a page that closes or a conversation that ends saves it too. `record_stop` answers the path, the duration, the size, the frames and what stopped it (`request`, `cap` or `pageClosed`). Agents' pages only. No new permission: the core writes the file under `capability:browser`.
+
+### Changed
+
+- The Browser tab's "Not yet: several pages in the tab" is gone from the plugin's description.
 
 ### Fixed
 

@@ -1,112 +1,100 @@
 use super::*;
 use serde_json::json;
 
-fn of(values: Value) -> String {
-    prompt(&Settings::from_values(&values))
-}
-
-#[test]
-fn the_defaults_are_the_manifests() {
-    let s = Settings::from_values(&json!({}));
-    assert_eq!(s, Settings::default());
-    assert_eq!(
-        (s.instances, s.video, s.time_cap_minutes),
-        (1, "failures", 20)
-    );
-    assert_eq!(s.checks.len(), 5);
-    let text = prompt(&s);
-    assert!(text.contains("pick the Runner script that serves the app (runner.list_scripts)"));
-    assert!(text.contains("1 copy of the app"));
-    assert!(text.contains("$2.00") && text.contains("20 minutes"));
-    assert!(text.contains("only when something fails"));
-}
-
-#[test]
-fn the_target_names_a_script_the_plugin_or_nothing() {
-    assert!(of(json!({ "target": "plugin" })).contains("workspace's own plugin (.papote/plugin)"));
-    let named = of(json!({ "target": " dev-agent-test " }));
-    assert!(
-        named.contains("the Runner script \"dev-agent-test\""),
-        "{named}"
-    );
-    assert!(!named.contains("runner.list_scripts"));
-    let long = of(json!({ "target": "x".repeat(100) }));
-    assert!(long.contains(&"x".repeat(60)) && !long.contains(&"x".repeat(61)));
-    let lines = of(json!({ "target": "a\nb" }));
-    assert!(lines.contains("\"ab\""), "{lines}");
-}
-
-#[test]
-fn the_copies_are_counted_and_kept_in_range() {
-    assert!(of(json!({ "instances": 3 })).contains("3 copies of the app at once"));
-    assert!(of(json!({ "instances": 9 })).contains("4 copies"));
-    assert!(of(json!({ "instances": 0 })).contains("1 copy"));
-    assert!(of(json!({ "instances": "two" })).contains("1 copy"));
-}
-
-#[test]
-fn only_the_ticked_checks_are_named() {
-    let text = of(json!({ "checks": ["accessibility", "bugs", "nonsense"] }));
-    assert!(text.contains("bugs (something broken)"));
-    assert!(text.contains("accessibility"));
-    assert!(!text.contains("differences from the spec"));
-    assert!(!text.contains("small window widths"));
-    assert!(!text.contains("how the screens look"));
-    let none = of(json!({ "checks": [] }));
-    assert!(none.contains("No check is ticked"));
-    assert!(!none.contains("Check only these"));
-}
-
-#[test]
-fn videos_are_never_on_failures_or_always() {
-    assert!(of(json!({ "video": "off" })).contains("never record one"));
-    assert!(of(json!({ "video": "always" })).contains("every scenario"));
-    assert!(of(json!({ "video": "failures" })).contains("only when something fails"));
-    assert!(of(json!({ "video": "other" })).contains("only when something fails"));
-}
-
-#[test]
-fn the_caps_say_when_to_stop() {
-    let text = of(json!({ "costCapUsd": 0.5, "timeCapMinutes": 7 }));
-    assert!(
-        text.contains("$0.50 or lasted more than 7 minutes"),
-        "{text}"
-    );
-    assert!(text.contains("end_run with state stopped"));
-    let free = of(json!({ "costCapUsd": 0, "timeCapMinutes": 0 }));
-    assert!(
-        !free.contains('$') && free.contains("more than 1 minute,"),
-        "{free}"
-    );
-    assert!(of(json!({ "costCapUsd": -3 })).contains("$2.00"));
-}
-
-#[test]
-fn the_rules_of_an_unattended_run_are_always_there() {
-    let text = of(json!({}));
-    for part in [
-        "unattended run",
-        "nobody answers cards",
-        "kind bug, severity medium",
-        "QA could not <what you tried to do>",
-        "begin_run first and end_run last",
-        "Stop every Runner run you started",
-        "Never fix anything",
-        "mark_fixed",
-    ] {
-        assert!(text.contains(part), "{part}");
+fn scenario() -> Scenario {
+    Scenario {
+        id: "sign-in".into(),
+        name: "Sign in".into(),
+        script: "dev".into(),
+        tags: vec!["auth".into(), "smoke".into()],
+        goal: "A user signs in.".into(),
+        steps: vec!["Open the app".into(), "Click Sign in".into()],
+        expected: "The home page opens.".into(),
+        proposed: false,
     }
 }
 
+fn of(values: serde_json::Value) -> Settings {
+    Settings::from_values(&values)
+}
+
 #[test]
-fn the_prompt_is_stable_and_within_the_core_s_cap() {
-    let values = json!({
-        "target": "y".repeat(500), "instances": 4, "video": "always",
-        "costCapUsd": 123456.789, "timeCapMinutes": 99999,
-    });
-    let (a, b) = (of(values.clone()), of(values));
-    assert_eq!(a, b);
-    assert!(!a.is_empty() && a.chars().count() <= MAX_PROMPT);
-    assert_eq!(of(json!({})), of(json!({ "unknown": 1 })));
-    assert_ne!(of(json!({})), of(json!({ "instances": 2 })));
+fn settings_default_and_stay_in_range() {
+    assert_eq!(of(json!({})), Settings::default());
+    assert_eq!(of(json!({ "video": "always" })).video, "always");
+    assert_eq!(of(json!({ "video": "off" })).video, "off");
+    assert_eq!(of(json!({ "video": "odd" })).video, "failures");
+    assert_eq!(of(json!({ "costCapUsd": 0 })).cost_cap_usd, 0.0);
+    assert_eq!(of(json!({ "costCapUsd": 0.5 })).cost_cap_usd, 0.5);
+    assert_eq!(of(json!({ "costCapUsd": -1 })).cost_cap_usd, 2.0);
+    assert_eq!(of(json!({ "timeCapMinutes": 0 })).time_cap_minutes, 1);
+    assert_eq!(of(json!({ "timeCapMinutes": 45 })).time_cap_minutes, 45);
+    // The settings of the automation are gone: they change nothing.
+    let old = json!({ "target": "plugin", "instances": 3, "checks": ["ui"] });
+    assert_eq!(of(old), Settings::default());
+}
+
+#[test]
+fn the_task_holds_the_run_the_scenario_and_the_orders() {
+    let text = task(&Settings::default(), "r1766300000000ab12", &scenario());
+    for part in [
+        "qa.tester",
+        "Run id: r1766300000000ab12",
+        "Scenario: Sign in",
+        "Runner script: dev",
+        "Tags: auth, smoke",
+        "Goal:\nA user signs in.",
+        "Steps:\n1. Open the app\n2. Click Sign in\n",
+        "Expected:\nThe home page opens.",
+        "qa.begin_run first, with runId \"r1766300000000ab12\"",
+        "runner.start",
+        "own worktree",
+        "browser tools",
+        "qa.add_finding",
+        ".papote/qa/runs/r1766300000000ab12/",
+        "runs/r1766300000000ab12/<file>",
+        "runner.stop",
+        "qa.end_run",
+        "Never edit a file, commit or push",
+        "more than $2.00",
+        "more than 20 minutes",
+        "only when something fails",
+    ] {
+        assert!(text.contains(part), "missing {part:?} in\n{text}");
+    }
+    let mut bare = scenario();
+    bare.tags.clear();
+    assert!(task(&Settings::default(), "r1a", &bare).contains("Tags: none"));
+}
+
+#[test]
+fn the_video_and_the_caps_follow_the_settings() {
+    let mut s = Settings {
+        video: "off",
+        cost_cap_usd: 0.0,
+        time_cap_minutes: 1,
+    };
+    let text = task(&s, "r1a", &scenario());
+    assert!(text.contains("never record one"));
+    assert!(text.contains("lasted more than 1 minute,"));
+    assert!(!text.contains('$'));
+    s.video = "always";
+    let text = task(&s, "r1a", &scenario());
+    assert!(text.contains("record a video of the whole scenario"));
+    assert!(text.contains("runs/r1a/<file>"));
+}
+
+#[test]
+fn a_task_stays_under_the_limit_and_keeps_the_run_id() {
+    let mut long = scenario();
+    long.goal = "g".repeat(4000);
+    long.expected = "e".repeat(4000);
+    long.steps = vec!["s".repeat(500); 50];
+    let text = task(&Settings::default(), "r1766300000000ab12", &long);
+    assert!(text.chars().count() <= MAX_TASK, "{}", text.chars().count());
+    assert!(text.starts_with("You are qa.tester."));
+    assert!(text.matches("r1766300000000ab12").count() >= 7);
+    assert!(text.contains("left out here"));
+    assert!(text.contains(&"e".repeat(4000)));
+    assert!(text.ends_with("you only look and report."));
 }

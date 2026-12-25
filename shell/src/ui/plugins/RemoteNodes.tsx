@@ -23,6 +23,7 @@ import { RemoteMarkdown } from "./RemoteMarkdown";
 import { RemoteSvg } from "./RemoteSvg";
 import { RemoteImage } from "./RemoteImage";
 import { RemotePdf } from "./RemotePdf";
+import { RemoteVideo } from "./RemoteVideo";
 import { RemoteGraph } from "./RemoteGraph";
 import { Dialog, Tooltip } from "./RemoteDialog";
 import { Menu, Popover } from "./RemoteOverlays";
@@ -186,6 +187,7 @@ const Chip: Part = (props) => {
       label={textOf(props.node.props.label) || undefined}
       mono={flag(props.node.props.mono)}
       dashed={flag(props.node.props.dashed)}
+      join={props.node.props.join === "start" || props.node.props.join === "end" ? props.node.props.join : undefined}
       maxWidth={chipMaxWidthOf(props.node.props.maxWidth)}
       ref={(el) => { bind(el, props.node.id, props.ctx); }}
       data-node={props.node.id}
@@ -246,6 +248,7 @@ function partFor(tag: string): Part {
     "ui-svg": RemoteSvg,
     "ui-image": RemoteImage,
     "ui-pdf": RemotePdf,
+    "ui-video": RemoteVideo,
     "ui-graph": RemoteGraph,
     "ui-list": List,
     "ui-tree": List,

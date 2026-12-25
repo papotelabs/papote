@@ -7,7 +7,7 @@ import type { Pushed } from "../shared/types.ts";
 import { refusalBox } from "../views/branchModel.ts";
 import { pulledWords, pushedWords } from "../views/branchPanels.ts";
 import type { FakeShell, Handler, Node } from "./fakeShell.ts";
-import { actOn, list, startSwitcher, w } from "./branchFixtures.ts";
+import { actOn, branchChip, branchPopover, folderChip, folderPopover, list, startSwitcher, w } from "./branchFixtures.ts";
 
 let shell: FakeShell;
 
@@ -19,7 +19,8 @@ const act = (n: Node, name: string, payload: unknown = null): Promise<void> => a
 
 afterEach(() => { vi.useRealTimers(); });
 
-const chip = (): Node => shell.one("ui-chip");
+const chip = (): Node => branchChip(shell);
+const popover = (): Node => branchPopover(shell);
 const openIt = (): Promise<void> => act(chip(), "press");
 
 describe("the chip's right-click menu", () => {
@@ -62,12 +63,12 @@ describe("the chip's right-click menu", () => {
     await act(item("Merge"), "select");
     expect(shell.calls.at(-1)).toEqual({ handler: "pull", args: { mode: "merge" } });
     expect(shell.all("ui-menu")).toHaveLength(0);
-    expect(shell.one("ui-popover").props.open).toBe(false);
+    expect(popover().props.open).toBe(false);
     refuse = true;
     await rightClick();
     await act(item("Rebase"), "select");
     expect(shell.calls.at(-1)).toEqual({ handler: "pull", args: { mode: "rebase" } });
-    expect(shell.one("ui-popover").props.open).toBe(false);
+    expect(popover().props.open).toBe(false);
     expect(shell.all("ui-callout")).toEqual([]);
     // The refusal took the place of the pull's start.
     expect(shell.toasts().slice(-2).map((t) => [t.id, t.tone, t.text])).toEqual([
@@ -127,11 +128,11 @@ describe("the chip's right-click menu", () => {
     await rightClick();
     await act(item("Fetch"), "select");
     expect(shell.told()).toEqual(["Fetch of origin started", "✓ Fetched origin just now: nothing new"]);
-    expect(shell.one("ui-popover").props.open).toBe(false);
+    expect(popover().props.open).toBe(false);
     refuse = true;
     await rightClick();
     await act(item("Fetch"), "select");
-    expect(shell.one("ui-popover").props.open).toBe(false);
+    expect(popover().props.open).toBe(false);
     expect(shell.told("danger")).toEqual(["Can't fetch origin. This remote's host is not in Git's network permission: only github.com, local folders and the hosts you grant are reached."]);
     expect(new Set(shell.toasts().map((t) => t.id))).toEqual(new Set(["git-branch-fetch"]));
   });
@@ -140,7 +141,7 @@ describe("the chip's right-click menu", () => {
     await start({ branches: () => list(), push: () => ({ ok: false, reason: "no-remote", message: "no remote to push to" }) });
     await rightClick();
     await act(item("Push ↑3"), "select");
-    expect(shell.one("ui-popover").props.open).toBe(false);
+    expect(popover().props.open).toBe(false);
     expect(shell.all("ui-callout")).toEqual([]);
     expect(shell.toasts().map((t) => [t.id, t.tone, t.text])).toEqual([
       ["git-branch-push", "neutral", "Push of main started"],
@@ -163,7 +164,7 @@ describe("the chip's right-click menu", () => {
     await start({ branches: () => list(), pull: () => ({ ok: "maybe" }), push: () => "nope" });
     await rightClick();
     await act(item("Merge"), "select");
-    expect(shell.one("ui-popover").props.open).toBe(false);
+    expect(popover().props.open).toBe(false);
     expect(toasts()).toEqual(["Can't pull into main. git refused: Git's backend answered something this view cannot read"]);
   });
 
@@ -172,7 +173,7 @@ describe("the chip's right-click menu", () => {
     await rightClick();
     await act(item("New branch…"), "select");
     expect(shell.all("ui-menu")).toHaveLength(0);
-    expect(shell.one("ui-popover").props.open).toBe(true);
+    expect(popover().props.open).toBe(true);
     expect(shell.text()).toContain("New branch, from main at 4e1c2a9");
     const reads = (): number => shell.calls.filter((c) => c.handler === "branches").length;
     const before = reads();
@@ -181,17 +182,22 @@ describe("the chip's right-click menu", () => {
     expect(reads()).toBe(before + 1);
   });
 
-  it("takes the menu away when it closes, and shows one at a time, closing the dropdown", async () => {
-    await start({ branches: () => list() });
+  it("takes the menu away when it closes, and shows one at a time, closing the dropdowns", async () => {
+    await start({ branches: () => list(), worktrees: () => null });
     await rightClick();
     await act(shell.one("ui-menu"), "close");
     expect(shell.all("ui-menu")).toHaveLength(0);
     await openIt();
-    expect(shell.one("ui-popover").props.open).toBe(true);
+    expect(popover().props.open).toBe(true);
     await rightClick();
-    expect(shell.one("ui-popover").props.open).toBe(false);
+    expect(popover().props.open).toBe(false);
     await rightClick();
     expect(shell.all("ui-menu")).toHaveLength(1);
+    // The folder's dropdown takes the menu's place, and the menu the folder dropdown's.
+    await act(folderChip(shell), "press");
+    expect([shell.all("ui-menu").length, folderPopover(shell).props.open]).toEqual([0, true]);
+    await rightClick();
+    expect([shell.all("ui-menu").length, folderPopover(shell).props.open]).toEqual([1, false]);
   });
 
   it("greys what cannot run: during a rebase and with no remote, New branch too", async () => {

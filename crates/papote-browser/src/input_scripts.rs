@@ -154,6 +154,13 @@ pub(crate) const FOCUS: &str = "function () { \
       return true; } \
     this.focus(); const a = document.activeElement; return a === this || this.contains(a); }";
 
+/// On an element: whether it is, or holds, the element that has the focus (a field the person
+/// may be typing in). The page's body holds every focused field, as it takes the focus off one.
+pub(crate) const HOLDS_FOCUS: &str = "function () { \
+    const a = document.activeElement; \
+    if (!a || a === document.body || a === document.documentElement) return false; \
+    return a === this || this.contains(a); }";
+
 /// On a field: selects all it holds, so the next key replaces it; answers whether it held
 /// anything.
 pub(crate) const SELECT_ALL: &str = "function () { \

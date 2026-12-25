@@ -32,7 +32,7 @@ impl PluginGateway {
             None => Err(format!("plugin {plugin} is not found")),
         };
         let conversation = match page {
-            PageOwner::Person => None,
+            PageOwner::Person | PageOwner::Tab(_) => None,
             PageOwner::Conversation(id) => self.store.conversation(id).await?.map(|c| c.workspace),
         };
         let facts = WatchFacts {

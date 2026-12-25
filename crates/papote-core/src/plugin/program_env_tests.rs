@@ -101,12 +101,16 @@ fn a_plugin_sets_any_variable_off_the_denylist() {
         "GIT_TERMINAL_PROMPT",
         "git_optional_locks",
         "GIT_OPTIONAL_LOCKS",
+        // The Git plugin's own credential helper reads it; git never does.
+        "GIT_PLUGIN_TOKEN",
+        "git_plugin_token",
     ] {
         assert!(check_name(good).is_ok(), "{good}");
     }
     for bad in [
         // Variables by which a granted program runs code of the plugin's choosing.
         "GIT_SSH_COMMAND",
+        "GIT_CONFIG_PARAMETERS",
         "git_config_count",
         "GIT_CONFIG_GLOBAL",
         "GIT_EXEC_PATH",

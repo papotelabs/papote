@@ -2,6 +2,45 @@
 
 All notable changes to the QA plugin are listed here. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the plugin follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Scenarios in folders (backend): a scenario file may sit in sub-folders of `.papote/qa/scenarios/` (`auth/login/sign-in.md`), and its id is then its path without `.md` (`auth/login/sign-in`; each part lower case letters, digits and `-`, at most 8 parts). Top-level ids are unchanged. The list answer gains `dirs` (every folder, empty ones too) and each scenario a `dir`. `saveScenario` and `save_scenario` take an optional `dir`; new `moveScenario` / tool `move_scenario` (move and/or rename, the runs follow the new id), `createScenarioDir`, `renameScenarioDir` and `deleteScenarioDir` (empty folders only).
+- Batch run: the backend's `createBatch` makes one pending run per scenario (2 or more, all with the same `batch` id) and one task for a single `qa.tester` conversation that sets up one environment (one worktree, one app start, one browser) for all of them.
+- The scenario list takes several selected scenarios (Ctrl/Cmd+click, Shift+click, Ctrl/Cmd+A) and a right-click menu (Run, Edit, Delete) that acts on the selection; two or more scenarios, and Run all, run in ONE conversation with one environment through `createBatch`, one scenario keeps its own conversation.
+- Batch task: each scenario is given by its run id, scenario id, Runner script, tags and file path instead of its whole text; the tester reads its goal, steps and expected with `files.read` when it plays it, which keeps the agent's context small. Children of a split batch get paths too.
+
+### Changed
+
+- **Run all** runs every scenario the filter shows in one press: the 10-per-press cap is gone, in the tab and in `createBatch`.
+- The **Proposed by agent** badge is gone from the scenario list and the scenario's header; the detail's note still says the agent proposed it.
+- New permission `capability:conversations.read`: the backend reads the workspace's conversation metadata (titles, states, tags, agents, dates, costs and turn counters, never what is said in them), to settle runs whose agent stopped.
+
+### Fixed
+
+- A run no longer shows **Running** for ever when its agent's turn ended without `end_run` (a crash, a stop, a closed or deleted conversation, a batch that skipped some of its runs): it is shown stopped, with a note, once its conversation (the one that called `begin_run`, else the one attached) is listed with no turn in progress, or with a turn started after its agent last acted on the run. When that cannot be checked (no grant, a deleted conversation, an automation's hidden one), after 24 hours with no act of its agent. The tab reads again on `conversations.changed` while a run goes on. An agent that comes back to such a run (`add_finding`, `mark_fixed`, `end_run`) finds it running again, and pruning keeps it a week for that.
+
+- The scenario list is a `ui-tree`, not a `ui-list`: only a tree draws a folder's open/close arrow and opens and closes it with Right and Left, so folders can now be collapsed.
+
+## [0.2.0] - 2026-12-22
+
+### Added
+
+- Scenarios: one Markdown file each in `.papote/qa/scenarios/` (name, Runner script, tags; goal, steps, expected result), created, edited and deleted in the tab's form. Agent tools `list_scenarios` and `save_scenario`; a scenario the agent wrote shows **Proposed by agent** until the person saves it.
+- The tab lists the scenarios with their last result, and shows the selected one's runs, newest first: status, duration, cost, summary, conversation, and the findings with their screenshots inline and their videos as links.
+- **Run** and **Run all** (10 at most per press) start one `qa.tester` conversation per scenario, after the shell's go-ahead card, each in its own Git worktree; several runs may go at once.
+- `end_run` takes the agent's `summary`; `last_run` takes a `scenario`.
+
+### Changed
+
+- `begin_run` begins the run the tab created (`runId`), or a run of a `scenario` asked for in chat.
+- `qa.tester` runs one scenario: starts its Runner script in its worktree, drives the app with the browser tools, saves screenshots and videos under `.papote/qa/runs/<runId>/`.
+
+### Removed
+
+- **Run QA**, the unattended automation, with its permission `capability:automation` and its settings what to test, copies of the app and what to check.
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

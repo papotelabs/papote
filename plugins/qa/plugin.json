@@ -2,10 +2,10 @@
   "$schema": "https://papote.dev/schema/plugin/1.json",
   "id": "qa",
   "name": "QA",
-  "description": "What a QA agent finds when it runs the project and compares it with its spec: findings to read, ignore or send to be fixed, kept in .papote/qa/.",
+  "description": "QA scenarios, each a Markdown file, run by a QA agent that drives the app as a person would: each run's result, findings, screenshots and videos, kept in .papote/qa/.",
   "category": "Development",
   "icon": "bug",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "api": 1,
   "experimental": true,
   "publisher": {
@@ -13,18 +13,21 @@
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "keywords": ["qa", "testing", "bugs", "findings", "spec"],
-  "about": "A **QA** tab for what a QA agent finds. The agent runs the project, compares it with its spec and reports each problem as a finding: what should happen, what happens, the steps, and screenshots, videos or logs as evidence. You read the findings, ignore the ones you do not care about (the agent will not report them again), and send the others to be fixed.\n\nEverything is saved in the workspace, under `.papote/qa/`: `findings.json`, `ignored.json` and one folder per run in `runs/`. Only the newest runs are kept, as many as the **Runs kept** setting says. Agents get six tools: `begin_run`, `add_finding`, `end_run`, `last_run`, `list_findings` and `mark_fixed`.\n\n**Run QA** runs the plugin's agent, **qa.tester**, on its own as an automation: you approve it once on this computer (and again when the settings it is told change), then each press runs it, with **Stop** while it runs. An unattended run gets no cards: what your approval level would ask is refused, and the agent reports it as a finding. **Fix** and **Fix all** start one conversation per finding, after a go-ahead card.\n\nIts backend runs in Papote's sandbox and reaches only `.papote/qa/`.",
+  "keywords": ["qa", "testing", "scenarios", "bugs", "findings"],
+  "about": "A **QA** tab of scenarios. Each scenario is a Markdown file in `.papote/qa/scenarios/`: its name, the Runner script that serves the app, tags, then its goal, steps and expected result. You write them in the tab, and the QA agent may propose new ones.\n\nSelect one scenario or several (Ctrl or Shift and click, or Ctrl+A), then **Run**, from the scenario or its right-click menu; **Run all** runs every scenario the filter shows. After a go-ahead card, they run in one conversation with the plugin's agent **qa.tester**, in one Git worktree, with the app started once for all of them; a large batch may be shared out to child conversations on that same app. The agent starts the Runner scripts there, drives the app with the browser tools as a person would, saves screenshots and videos under `.papote/qa/runs/<run>/` and records each problem as a finding. The tab shows each scenario's results, newest first: status, duration, cost, the agent's summary, the findings with their screenshots and videos, and a link to the run's conversation.\n\nYou ignore the findings you do not care about (the agent will not report them again) and send the others to be fixed with **Fix** or **Fix all**. Only the newest runs are kept, as many as the **Runs kept** setting says.\n\nIts backend runs in Papote's sandbox and reaches only `.papote/qa/`.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/qa.wasm"
   },
   "permissions": [
-    { "item": "files.write:${workspace}/.papote/qa", "why": "Saves the findings, the ignored ones and the runs in .papote/qa/" },
+    { "item": "files.write:${workspace}/.papote/qa", "why": "Saves the scenarios, the runs, their findings, screenshots and videos in .papote/qa/" },
     { "item": "capability:clipboard.write", "why": "Copy steps puts a finding's steps to reproduce on the clipboard" },
-    { "item": "capability:automation", "why": "Run QA runs the QA agent on its own, as an automation you approve on this computer" }
+    { "item": "capability:conversations.read", "why": "Reads the workspace's conversation metadata (states and turns, never what is said), so a run whose agent stopped without ending it is shown stopped, not running for ever" }
   ],
   "tools": {
+    "list_scenarios": {},
+    "save_scenario": {},
+    "move_scenario": {},
     "begin_run": {},
     "add_finding": {},
     "end_run": {},
@@ -34,37 +37,6 @@
   },
   "agents": ["agents/*.md"],
   "settings": {
-    "target": {
-      "type": "string",
-      "pattern": "^.{0,60}$",
-      "default": "",
-      "title": "What to test",
-      "description": "The Runner script that serves the app, by its name, or `plugin` for the workspace's own plugin. Empty: the QA agent picks the Runner script that serves the app."
-    },
-    "instances": {
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 4,
-      "default": 1,
-      "title": "Copies of the app",
-      "description": "How many copies of the app the QA agent runs at once."
-    },
-    "checks": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "oneOf": [
-          { "const": "bugs", "title": "Bugs" },
-          { "const": "spec", "title": "Differences from the spec" },
-          { "const": "ui", "title": "How screens look and feel" },
-          { "const": "accessibility", "title": "Accessibility" },
-          { "const": "smallWidths", "title": "Small window widths" }
-        ]
-      },
-      "default": ["bugs", "spec", "ui", "accessibility", "smallWidths"],
-      "title": "What to check",
-      "description": "An unticked check is left out of a run."
-    },
     "video": {
       "type": "string",
       "oneOf": [
@@ -98,7 +70,7 @@
       "maximum": 200,
       "default": 20,
       "title": "Runs kept",
-      "description": "Older runs are deleted, with their screenshots, videos and findings."
+      "description": "Older runs are deleted, with their screenshots, videos and findings. A run going on is never deleted."
     }
   },
   "contribute": {

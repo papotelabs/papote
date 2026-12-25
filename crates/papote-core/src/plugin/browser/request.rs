@@ -9,8 +9,12 @@ use super::capture::{self, AuditParams, ScreenshotParams};
 use super::input::{self, ClickParams, PressParams, TypeParams, WheelParams};
 use super::{
     BROWSER_API, BROWSER_AUDIT, BROWSER_CLICK, BROWSER_HISTORY, BROWSER_LOGS, BROWSER_NAVIGATE,
-    BROWSER_OPEN, BROWSER_PAGES, BROWSER_PRESS, BROWSER_READ, BROWSER_RESIZE, BROWSER_SCREENSHOT,
-    BROWSER_STATUS, BROWSER_TYPE, BROWSER_WAIT_FOR, BROWSER_WHEEL, BrowserFailure,
+    BROWSER_OPEN, BROWSER_PAGES, BROWSER_PRESS, BROWSER_READ, BROWSER_RECORD_START,
+    BROWSER_RECORD_STOP, BROWSER_RELEASE, BROWSER_REQUEST_ACCESS, BROWSER_RESIZE,
+    BROWSER_SCREENSHOT, BROWSER_SHARE, BROWSER_STATUS, BROWSER_TAB_ACTIVATE, BROWSER_TAB_CLOSE,
+    BROWSER_TAB_DUPLICATE, BROWSER_TAB_NEW, BROWSER_TABS, BROWSER_TYPE, BROWSER_UNSHARE,
+    BROWSER_WAIT_FOR, BROWSER_WHEEL, BrowserFailure, RecordStartParams, ReleaseParams,
+    RequestAccessParams, ShareParams, TabNewParams, TabParams, UnshareParams, record, tabs,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -93,6 +97,17 @@ pub struct OpenParams {
 }
 
 impl OpenParams {
+    /// An open of `url` with everything else left to its defaults.
+    pub fn to(url: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            width: None,
+            height: None,
+            local_storage: BTreeMap::new(),
+            timeout_ms: None,
+        }
+    }
+
     /// The wait for `load`, its default filled in.
     pub fn timeout_ms(&self) -> u32 {
         self.timeout_ms.unwrap_or(DEFAULT_OPEN_TIMEOUT_MS)
@@ -237,6 +252,28 @@ pub enum BrowserRequest {
     Navigate(NavigateParams),
     /// [`BROWSER_PAGES`].
     Pages,
+    /// [`BROWSER_RECORD_START`].
+    RecordStart(RecordStartParams),
+    /// [`BROWSER_RECORD_STOP`].
+    RecordStop,
+    /// [`BROWSER_TABS`].
+    Tabs,
+    /// [`BROWSER_TAB_NEW`].
+    TabNew(TabNewParams),
+    /// [`BROWSER_TAB_CLOSE`].
+    TabClose(TabParams),
+    /// [`BROWSER_TAB_ACTIVATE`].
+    TabActivate(TabParams),
+    /// [`BROWSER_TAB_DUPLICATE`].
+    TabDuplicate(TabParams),
+    /// [`BROWSER_SHARE`]: answered by the host, never by the engine.
+    Share(ShareParams),
+    /// [`BROWSER_UNSHARE`]: answered by the host.
+    Unshare(UnshareParams),
+    /// [`BROWSER_REQUEST_ACCESS`]: answered by the host.
+    RequestAccess(RequestAccessParams),
+    /// [`BROWSER_RELEASE`]: answered by the host.
+    Release(ReleaseParams),
 }
 
 impl BrowserRequest {
@@ -276,6 +313,19 @@ impl BrowserRequest {
             BROWSER_HISTORY => fields_of::<NoParams>(fields).map(|_| Self::History),
             BROWSER_NAVIGATE => fields_of(fields).map(Self::Navigate),
             BROWSER_PAGES => fields_of::<NoParams>(fields).map(|_| Self::Pages),
+            BROWSER_RECORD_START => record::parse_record_start(fields).map(Self::RecordStart),
+            BROWSER_RECORD_STOP => fields_of::<NoParams>(fields).map(|_| Self::RecordStop),
+            BROWSER_TABS => fields_of::<NoParams>(fields).map(|_| Self::Tabs),
+            BROWSER_TAB_NEW => fields_of(fields).map(Self::TabNew),
+            BROWSER_TAB_CLOSE => fields_of(fields).map(Self::TabClose),
+            BROWSER_TAB_ACTIVATE => fields_of(fields).map(Self::TabActivate),
+            BROWSER_TAB_DUPLICATE => fields_of(fields).map(Self::TabDuplicate),
+            BROWSER_SHARE => fields_of(fields).map(Self::Share),
+            BROWSER_UNSHARE => fields_of(fields).map(Self::Unshare),
+            BROWSER_REQUEST_ACCESS => fields_of(fields)
+                .and_then(tabs::check_reason)
+                .map(Self::RequestAccess),
+            BROWSER_RELEASE => fields_of(fields).map(Self::Release),
             _ => {
                 return Err(BrowserFailure::Invalid(format!(
                     "the core answers no {method:?}"
@@ -303,6 +353,17 @@ impl BrowserRequest {
             Self::History => BROWSER_HISTORY,
             Self::Navigate(_) => BROWSER_NAVIGATE,
             Self::Pages => BROWSER_PAGES,
+            Self::RecordStart(_) => BROWSER_RECORD_START,
+            Self::RecordStop => BROWSER_RECORD_STOP,
+            Self::Tabs => BROWSER_TABS,
+            Self::TabNew(_) => BROWSER_TAB_NEW,
+            Self::TabClose(_) => BROWSER_TAB_CLOSE,
+            Self::TabActivate(_) => BROWSER_TAB_ACTIVATE,
+            Self::TabDuplicate(_) => BROWSER_TAB_DUPLICATE,
+            Self::Share(_) => BROWSER_SHARE,
+            Self::Unshare(_) => BROWSER_UNSHARE,
+            Self::RequestAccess(_) => BROWSER_REQUEST_ACCESS,
+            Self::Release(_) => BROWSER_RELEASE,
         }
     }
 }

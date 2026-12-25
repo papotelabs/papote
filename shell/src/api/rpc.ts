@@ -11,6 +11,8 @@ import type { AttachmentAddFilePartParams } from "@bindings/AttachmentAddFilePar
 import type { AttachmentAddFileResult } from "@bindings/AttachmentAddFileResult";
 import type { AttachmentAddParams } from "@bindings/AttachmentAddParams";
 import type { AttachmentAddResult } from "@bindings/AttachmentAddResult";
+import type { AttachmentGetFileParams } from "@bindings/AttachmentGetFileParams";
+import type { AttachmentGetFileResult } from "@bindings/AttachmentGetFileResult";
 import type { AttachmentGetParams } from "@bindings/AttachmentGetParams";
 import type { AttachmentGetResult } from "@bindings/AttachmentGetResult";
 import type { AttachmentRemoveParams } from "@bindings/AttachmentRemoveParams";
@@ -224,6 +226,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "attachment.remove": { params: AttachmentRemoveParams; result: unknown };
   /** An image's bytes, base64, shown as a `data:` URL (the page's policy allows no `blob:`). */
   "attachment.get": { params: AttachmentGetParams; result: AttachmentGetResult };
+  /** A slice (at most 4 MiB, base64) of a file a `file` card shows that is no image; ask again from the next offset until `complete`. */
+  "attachment.getFile": { params: AttachmentGetFileParams; result: AttachmentGetFileResult };
   /** Into a workspace, from outside any: one way only, on the person's turn. */
   "conversation.move": { params: ConversationMoveParams; result: ConversationMoveResult };
   /** Mark done, End or Reopen: `-32002` while `working` or `needs-you`, and from `ended` to `done`. */

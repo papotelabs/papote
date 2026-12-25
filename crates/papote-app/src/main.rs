@@ -27,6 +27,7 @@ const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
 mod app_events;
 mod app_logger;
+mod attention;
 mod boot_commands;
 mod boot_read;
 mod boot_status;
@@ -203,6 +204,7 @@ fn builder(csp_backend: remote::Resolved) -> tauri::Builder<tauri::Wry> {
             remote_commands::remote_backend_set,
             remote_commands::remote_backend_clear,
             remote_commands::remote_backend_restart,
+            attention::request_attention,
         ]))
         .setup(move |app| {
             // The log first, so that a failed setup is in it.

@@ -3,15 +3,18 @@
 
 use crate::client::{CALL_TIMEOUT, CdpClient, CdpError, Event};
 use crate::dialog::{self, Acting};
+use crate::disclose::{self, AgentCall, AgentWindow};
 use crate::guard::{Guard, SharedAccess, Ward};
 pub(crate) use crate::page_log::PageLog;
 use crate::resolve::Resolver;
 use crate::screencast::Cast;
 use crate::top::SharedTop;
+use crate::typing::PersonTyping;
 use crate::world::{self, Worlds};
 use papote_core::plugin::browser::{BrowserFailure, PageAccess, Size};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -79,8 +82,14 @@ pub(crate) struct Page {
     pub(crate) worlds: Arc<watch::Sender<Worlds>>,
     /// Whether the owner's input call runs now, for the dialogs it causes ([`crate::dialog`]).
     pub(crate) acting: Acting,
+    /// When an agent's action runs on the page, for the transparency header ([`crate::disclose`]).
+    agent: AgentWindow,
     /// Made for an agent: its requests pass the guard.
     limited: bool,
+    /// The page was an agent's and became a tab of the person's: nothing limits it now.
+    lifted: AtomicBool,
+    /// When the person last typed in this page, so an agent's action on that field gives way.
+    pub(crate) typing: PersonTyping,
     _watcher: Watcher,
 }
 
@@ -168,6 +177,7 @@ impl Page {
             top: SharedTop::default(),
             log: Arc::new(Mutex::new(PageLog::new())),
             resolver,
+            agent: AgentWindow::default(),
         };
         let guard = if limited {
             let guard = Guard::new(ward.clone(), &session, &main_frame);
@@ -176,6 +186,7 @@ impl Page {
         } else {
             None
         };
+        let typing = cast.typing();
         let (loaded, loads) = watch::channel(VecDeque::new());
         let (navigated, navigations) = watch::channel(Navigation::default());
         let worlds = Arc::new(watch::Sender::new(Worlds::new()));
@@ -192,6 +203,10 @@ impl Page {
                 acting: acting.clone(),
                 main_frame: main_frame.clone(),
                 guard,
+                disclosure: Disclosure {
+                    access: ward.access.clone(),
+                    window: ward.agent.clone(),
+                },
                 cast: CastLink {
                     cast,
                     session: session.clone(),
@@ -211,7 +226,10 @@ impl Page {
             top: ward.top,
             worlds,
             acting,
+            agent: ward.agent,
             limited,
+            lifted: AtomicBool::new(false),
+            typing,
             _watcher: watcher,
         };
         page.resize(size).await?;
@@ -231,9 +249,30 @@ impl Page {
         *lock(&self.access) = access;
     }
 
-    /// Whether the page was made for an agent, its requests guarded.
+    /// An agent's action starts on this page, with `access` (what the host said for the call).
+    /// On a tab lent to an agent, with the setting on, the navigations it causes will carry the
+    /// transparency header until the returned value is dropped, and a little after
+    /// ([`crate::disclose`]). Nothing for any other access.
+    pub(crate) async fn agent_acts(&self, access: &PageAccess) -> Option<AgentCall> {
+        if !matches!(access, PageAccess::Lent { tell_sites: true }) {
+            return None;
+        }
+        let call = self
+            .agent
+            .begin_call(&self.client, &self.session, self.limited);
+        Some(call.await)
+    }
+
+    /// Whether the page is an agent's, its requests guarded.
     pub(crate) fn limited(&self) -> bool {
-        self.limited
+        self.limited && !self.lifted.load(Ordering::SeqCst)
+    }
+
+    /// The page is the person's now (its conversation ended): its guard lets everything pass
+    /// from this request on, and it counts as a page made for the person.
+    pub(crate) fn lift_limits(&self) {
+        self.set_access(PageAccess::Unrestricted);
+        self.lifted.store(true, Ordering::SeqCst);
     }
 
     /// The page's target id.
@@ -300,7 +339,15 @@ struct Listeners {
     acting: Acting,
     main_frame: String,
     guard: Option<Guard>,
+    disclosure: Disclosure,
     cast: CastLink,
+}
+
+/// What a page without a guard needs to let its paused document requests go
+/// ([`crate::disclose`]): they are paused only while an agent acts on the shared tab.
+struct Disclosure {
+    access: SharedAccess,
+    window: AgentWindow,
 }
 
 /// Records each event of the page in `log`, each main-frame load in `loaded`, each main-frame
@@ -320,6 +367,7 @@ async fn watch_events(
         acting,
         main_frame,
         mut guard,
+        disclosure,
         cast,
     } = listeners;
     while let Some(event) = events.recv().await {
@@ -333,6 +381,11 @@ async fn watch_events(
         }
         if let Some(guard) = guard.as_mut() {
             guard.on_event(&event);
+        } else if event.method == "Fetch.requestPaused" {
+            let access = lock(&disclosure.access).clone();
+            let tell = disclose::telling(&access, &disclosure.window);
+            disclose::release(&client, &session, &event.params, &main_frame, tell);
+            continue;
         }
         world::track(&worlds, &event, &main_frame);
         let now = *navigated.borrow();

@@ -32,6 +32,7 @@ import type { MarkdownProps } from "./markdown.js";
 import type { GraphProps } from "./graph.js";
 import type { ImageProps } from "./image.js";
 import type { PdfProps } from "./pdf.js";
+import type { VideoProps } from "./video.js";
 import type { SlotProps } from "./slot.js";
 import type { TerminalProps } from "./terminal.js";
 import type { Align, Gap, Emphasis, Inset, Justify, Keyed, Look, MenuProps, Placement, Scoped, SharedProps, Size } from "./componentShared.js";
@@ -118,6 +119,8 @@ export interface ComponentProps {
     keyHint?: string;
     autoFocus?: boolean;
     maxLength?: number;
+    /** Grows to fill the free width of the row it is in (an address bar). */
+    grow?: boolean;
   };
   "ui-spinner": { label?: string };
   /**
@@ -143,8 +146,13 @@ export interface ComponentProps {
   /** A list of choices, inline or as a picker; see {@link ListboxProps}. */
   "ui-listbox": ListboxProps;
   "ui-switch": { checked?: boolean; label: string; disabled?: boolean };
-  /** A strip of `ui-tab`s (and nothing else). `label`: its accessible name. */
-  "ui-tabs": Keyed & Scoped & { label: string; reorderable?: boolean; collapse?: boolean };
+  /**
+   * A strip of `ui-tab`s (and nothing else). `label`: its accessible name. `look` `browser`: a
+   * browser's tabs, rounded on a darker strip, the current one joined to what is below, each
+   * tab shrinking as more open and the strip scrolling when they no longer fit; with `addLabel`
+   * (the "+" button's name) and a listener for `add`, a "+" follows the last tab.
+   */
+  "ui-tabs": Keyed & Scoped & { label: string; reorderable?: boolean; collapse?: boolean; look?: "browser"; addLabel?: string };
   /**
    * One tab of a `ui-tabs`. `key`: its id in the strip's events. `dot`: not saved. `lock`: read
    * only. `preview`: in italics. A label longer than 16rem is cut with an ellipsis; the tab's
@@ -296,6 +304,14 @@ export interface ComponentProps {
    * it with no script nor link. See {@link PdfProps}, {@link PdfChunk} and `MAX_PDF_BYTES`.
    */
   "ui-pdf": PdfProps;
+  /**
+   * A short video clip (WebM) drawn inline as a `<video>` whose `aria-label` is `label`, looping,
+   * muted and playing by itself by default (never by itself when the person prefers reduced
+   * motion), at most `maxHeight` tall. The shell fetches it through the plugin's handler `source`
+   * with `args`, so no bytes cross the worker. See {@link VideoProps}, `VideoEvents`,
+   * {@link VideoAnswer} and `MAX_VIDEO_BYTES`.
+   */
+  "ui-video": VideoProps;
   /**
    * Boxes and arrows the shell lays out and draws (wiki: Graph widget): services and who calls
    * whom, a pipeline, dependencies. Laid out in layers along `direction`, with zoom, pan and

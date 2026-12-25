@@ -18,6 +18,7 @@
 
 use super::input::{Locator, check_locator, locator};
 use super::request::{check_query, fields_of};
+use super::save_path::check_relative;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use ts_rs::TS;
@@ -32,6 +33,12 @@ pub const SCREENSHOT_CUT: u32 = 8000;
 /// holding it stays well under a plugin's 4 MiB message line, and under the core's 5 MiB an
 /// image.
 pub const SCREENSHOT_MAX_BYTES: usize = 2 * 1024 * 1024;
+/// The extensions `saveTo` may end in.
+pub const SAVE_TO_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg"];
+/// The most `highlight` entries a screenshot takes.
+pub const MAX_HIGHLIGHTS: usize = 10;
+/// The longest `highlight` label, in characters.
+pub const MAX_HIGHLIGHT_LABEL: usize = 60;
 /// How many failing elements `audit` gives of each violation; `nodes` counts them all.
 pub const AUDIT_EXAMPLES: usize = 5;
 /// The longest summary of one failing element, in characters.
@@ -59,6 +66,42 @@ pub struct ScreenshotParams {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub full_page: bool,
+    /// Also write the image to this file, a path relative to the workspace folder ending in
+    /// `.png`, `.jpg` or `.jpeg` (see [`SAVE_TO_EXTENSIONS`]). Checked here for its form, and by
+    /// the host for where it lands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub save_to: Option<String>,
+    /// Elements to outline before the image is taken, at most [`MAX_HIGHLIGHTS`]; each
+    /// selector outlines every element it matches.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Highlight>>", optional)]
+    pub highlight: Vec<Highlight>,
+}
+
+/// One `highlight` entry of a screenshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export, rename = "BrowserHighlight")]
+pub struct Highlight {
+    /// A CSS selector: every element it matches is outlined.
+    pub selector: String,
+    /// A short text shown in a badge above the outline, at most [`MAX_HIGHLIGHT_LABEL`]
+    /// characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub label: Option<String>,
+}
+
+/// What one `highlight` entry matched, in a screenshot's answer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "BrowserHighlighted")]
+pub struct Highlighted {
+    /// The entry's selector, as given.
+    pub selector: String,
+    /// How many elements it matched; 0 is not an error.
+    pub matched: u32,
 }
 
 /// What a screenshot takes, checked.
@@ -132,6 +175,15 @@ pub struct Screenshot {
     pub cut: bool,
     /// The saved file, in Papote's data folder.
     pub path: String,
+    /// When `saveTo` was given: the file the image was also written to, relative to the
+    /// workspace folder and `/`-separated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub saved_to: Option<String>,
+    /// When `highlight` was given: each entry's selector and how many elements it matched.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Highlighted>>", optional)]
+    pub highlighted: Vec<Highlighted>,
 }
 
 /// `browser.audit`: an axe-core run on the page, or on one element and what it holds.
@@ -209,6 +261,21 @@ pub(super) fn parse_screenshot(fields: Map<String, Value>) -> Result<ScreenshotP
     check_locator(&params.selector, ("text", &params.text), false)?;
     if params.full_page && (params.selector.is_some() || params.text.is_some()) {
         return Err("fullPage takes the whole page: give it or an element, not both".into());
+    }
+    if let Some(save_to) = &params.save_to {
+        check_relative("saveTo", save_to, SAVE_TO_EXTENSIONS)?;
+    }
+    if params.highlight.len() > MAX_HIGHLIGHTS {
+        return Err(format!("give at most {MAX_HIGHLIGHTS} highlight entries"));
+    }
+    for entry in &params.highlight {
+        check_query("highlight selector", &entry.selector)?;
+        let long = entry.label.as_deref().map(|l| l.chars().count());
+        if long.is_some_and(|n| n > MAX_HIGHLIGHT_LABEL) {
+            return Err(format!(
+                "a highlight label must be at most {MAX_HIGHLIGHT_LABEL} characters"
+            ));
+        }
     }
     Ok(params)
 }

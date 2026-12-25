@@ -29,6 +29,7 @@
 //! The person's page has no guard: it is not limited.
 
 use crate::client::{CALL_TIMEOUT, CdpClient, CdpError, Event};
+use crate::disclose::{self, AgentWindow};
 use crate::page::lock;
 use crate::page_log::PageLog;
 use crate::resolve::Resolver;
@@ -74,6 +75,8 @@ pub(crate) struct Ward {
     pub(crate) top: SharedTop,
     pub(crate) log: Arc<Mutex<PageLog>>,
     pub(crate) resolver: Resolver,
+    /// When an agent's action runs on the page, for the transparency header ([`crate::disclose`]).
+    pub(crate) agent: AgentWindow,
 }
 
 /// The guard of one session (the page's or a child target's): decides its paused requests and
@@ -195,6 +198,10 @@ impl Guard {
         // Judged now, in the order the page made them: where the page is changes with events.
         let local = lock(&self.ward.top).check(&url, navigation);
         let access = lock(&self.ward.access).clone();
+        // Only a main-frame document load tells the site it is an agent's.
+        let tell = navigation && disclose::telling(&access, &self.ward.agent);
+        let paused = params.clone();
+        let main_frame = self.main_frame.clone().unwrap_or_default();
         let ward = self.ward.clone();
         let session = self.session.clone();
         self.tasks.spawn(async move {
@@ -203,7 +210,10 @@ impl Guard {
                 refused => refused,
             };
             let (method, params) = match verdict {
-                Ok(()) => ("Fetch.continueRequest", json!({ "requestId": id })),
+                Ok(()) => (
+                    "Fetch.continueRequest",
+                    disclose::continue_params(&paused, &main_frame, tell),
+                ),
                 Err(why) => {
                     lock(&ward.log).blocked(&url, &method, &why, network.as_deref());
                     (

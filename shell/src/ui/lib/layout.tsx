@@ -7,7 +7,7 @@ import { Dynamic } from "solid-js/web";
 import type { Align, Emphasis, Gap, Justify, Size, Tone } from "@papote/plugin";
 import { gapStepOf } from "../../plugins/components";
 import { Icon } from "./Icon";
-import { chipCaretLook, chipLabelLook, chipLook, chipMaxWidthStyle } from "./chipLook";
+import { chipCaretLook, chipLabelLook, chipLook, chipMaxWidthStyle, type ChipJoin } from "./chipLook";
 import { GAP, TONE_FILL, TONE_TEXT, inset, type Inset } from "./look";
 import { lib } from "./libStrings";
 import { classes, cx, toneAttr, type Native } from "./native";
@@ -187,6 +187,8 @@ export interface ChipProps extends Native<HTMLElement> {
   mono?: boolean;
   /** A dashed border: a state apart (a detached HEAD). */
   dashed?: boolean;
+  /** One half of a joined pair of chips: `start` the first, `end` the second. */
+  join?: ChipJoin;
   /** Its widest, in rem (bounded by the caller: plugins/components.ts's chipMaxWidthOf). */
   maxWidth?: number;
   /** Makes it a button. */
@@ -199,7 +201,7 @@ export interface ChipProps extends Native<HTMLElement> {
  * With `caret` it is a picker's trigger: its children may be any nodes (an icon, a name).
  */
 export function Chip(props: ChipProps) {
-  const [own, rest] = splitProps(props, ["icon", "tone", "selected", "disabled", "caret", "size", "label", "mono", "dashed", "maxWidth", "onPress", "children", "class"]);
+  const [own, rest] = splitProps(props, ["icon", "tone", "selected", "disabled", "caret", "size", "label", "mono", "dashed", "join", "maxWidth", "onPress", "children", "class"]);
   const tone = () => toneAttr(own.tone);
   const selected = () => own.selected === true;
   const inner = () => (
@@ -212,12 +214,12 @@ export function Chip(props: ChipProps) {
       <Show when={own.caret}><span class={chipCaretLook(tone(), selected())} aria-hidden="true">▾</span></Show>
     </>
   );
-  const look = (pressable: boolean) => chipLook({ tone: tone(), selected: selected(), size: own.size ?? "small", pressable, dashed: own.dashed === true });
+  const look = (pressable: boolean) => chipLook({ tone: tone(), selected: selected(), size: own.size ?? "small", pressable, dashed: own.dashed === true, join: own.join });
   const style = (): JSX.CSSProperties | undefined => {
     const max = chipMaxWidthStyle(own.maxWidth);
     return max === undefined ? undefined : { "max-inline-size": max };
   };
-  const data = () => ({ "data-tone": tone(), "data-size": own.size, "data-dashed": own.dashed === true ? "" : undefined, "data-mono": own.mono === true ? "" : undefined });
+  const data = () => ({ "data-tone": tone(), "data-size": own.size, "data-dashed": own.dashed === true ? "" : undefined, "data-mono": own.mono === true ? "" : undefined, "data-join": own.join });
   return (
     <Show when={own.onPress} fallback={<span {...rest} {...data()} class={classes(look(false), own.class)} style={style()}>{inner()}</span>}>
       {(press) => (

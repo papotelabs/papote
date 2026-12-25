@@ -6,9 +6,20 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The top bar draws the branch selector and the folder selector as one joined block: one rounded border, a thin divider between the two halves, each half keeping its own dropdown, tooltip and accent. The quick Pull and Push buttons now stand after the block. Without a folder selector the branch chip stays a standalone chip.
+
 ### Added
 
 - `git.create_pull_request` enables GitHub auto-merge (squash) once the pull request is open: the new `autoMerge` argument is on by default and off for a draft. The answer's `autoMerge` is `{ "enabled": true }` or `{ "enabled": false, "reason": … }`; a refusal by GitHub never fails the tool.
+
+### Changed
+
+- The branch chip in the top bar is now two controls side by side. The **branch selector** shows the branch of the folder looked at and its dropdown (favorites, recent, local and remote branches, filter, create). The **folder selector**, after it, says which folder Git and Files show, **Main checkout** or a conversation's worktree, and its dropdown lists the main checkout and the worktrees; it is drawn only when a conversation has a worktree. The worktrees are no longer rows of the branch dropdown, which opens without reading them.
+- While a conversation's worktree is looked at, the branch selector is visibly locked: a lock on the chip, the reason in its tooltip and at the top of the dropdown with **Back to the main checkout**, and the branch rows drawn disabled with a lock and no star. Before, the rows looked as usual and a click did nothing.
+- The branch dropdown has **Pull** and **Push** beside **Fetch**: Pull (fast-forward only) while the branch is behind its upstream, Push while it is ahead, **Publish branch** when it has no upstream. One that cannot run is greyed and a line under the buttons says why (nothing to pull or push, a write under way, an operation in progress, a detached HEAD, no remote). They work in a conversation's worktree too, on its own branch.
+- A branch another worktree has checked out is listed in its own section, **In worktrees**; seen from a worktree, the main checkout's branch reads "checked out in the main checkout".
 
 ### Fixed
 

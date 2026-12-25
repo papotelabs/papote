@@ -661,7 +661,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-browser"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -826,7 +826,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-qa"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -894,6 +894,14 @@ version = "0.1.1"
 dependencies = [
  "papote-language-server-plugin",
  "papote-plugin-common",
+ "papote-plugin-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "papote-plugin-web-search"
+version = "0.1.0"
+dependencies = [
  "papote-plugin-sdk",
  "serde_json",
 ]

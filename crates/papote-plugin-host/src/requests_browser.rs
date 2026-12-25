@@ -14,6 +14,9 @@
 //!    one of any other host neither local nor allowed is refused too, and held on the engine's
 //!    desk ([`OriginDesk::hold`]): the engine then holds the agent's call on the gate's card
 //!    and runs it again once the person allows it. The person's page is not limited.
+//!    A screenshot's `saveTo` is resolved against the workspace folder here too
+//!    ([`crate::requests_browser_save`]), for either owner; so is a recording's `path`
+//!    ([`crate::requests_browser_record`]), for an agent's page only.
 //! 4. **The request,** parsed and checked by the core's rules, then done by the core's browser
 //!    ([`crate::Sandbox::browser`]) with what the page may reach ([`PageAccess`]). Bad params
 //!    are `-32602`; a request that could not be done (no browser, a page that failed to load,
@@ -37,6 +40,8 @@ use std::sync::{Arc, Mutex, Weak};
 use crate::callers::Callers;
 use crate::host::Inner;
 use crate::requests::Answer;
+use crate::requests_browser_tabs as tabs;
+use crate::requests_confirm::ConfirmAccess;
 use crate::sandbox::BrowserLink;
 
 use crate::rpc_codes::{INVALID_PARAMS, REFUSED};
@@ -64,12 +69,19 @@ pub(crate) struct BrowserAccess {
     pub rules: Rules,
     /// The plugin's `browser` setting in its workspace now, read at each request.
     pub program: Program,
+    /// The plugin's `tellSites` setting now, read at each request: whether an agent's page
+    /// loads carry the transparency header.
+    pub tell_sites: TellSites,
     /// The conversations whose agents' calls this runner served: all of its one workspace.
     /// `browser.pages` lists only theirs, so a view never learns another workspace's pages.
     pub served: Served,
+    /// The workspace's folder now, where a screenshot's `saveTo` lands.
+    pub folder: crate::requests_terminal::FolderNow,
     /// Whether a `browser.check` of this runner (one plugin in one workspace) runs now: a
     /// second one is refused meanwhile.
     pub checking: crate::requests_browser_check::Checking,
+    /// What puts a card to the person, for an agent's `request_access`; none: it is refused.
+    pub confirm: Option<ConfirmAccess>,
 }
 
 /// The conversations a runner served a `browser.*` call for (piece 13). Kept for the runner's
@@ -92,6 +104,30 @@ pub(crate) fn program(inner: Weak<Inner>, ws: WorkspaceSlug, plugin: PluginId) -
     })
 }
 
+/// Whether the plugin's setting `tellSites` is on now.
+pub(crate) type TellSites = Arc<dyn Fn() -> bool + Send + Sync>;
+
+/// The `tellSites` setting of `plugin` in `ws`, read from the host `inner` like `allowedHosts`:
+/// on unless the person turned it off (its default; a missing or non-boolean value is on).
+/// Off once the host is gone.
+pub(crate) fn tell_sites(inner: Weak<Inner>, ws: WorkspaceSlug, plugin: PluginId) -> TellSites {
+    Arc::new(move || {
+        inner.upgrade().is_some_and(|inner| {
+            inner
+                .settings_answer(&ws, plugin.as_str())
+                .is_none_or(|values| tell_sites_in(&values))
+        })
+    })
+}
+
+/// The `tellSites` value of the plugin's settings `values`: on unless it is `false`.
+pub(crate) fn tell_sites_in(values: &Value) -> bool {
+    values
+        .get("tellSites")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
 impl Default for BrowserAccess {
     /// No browser, nothing granted, no callers: every request is refused.
     fn default() -> Self {
@@ -102,8 +138,11 @@ impl Default for BrowserAccess {
             callers: Callers::default(),
             rules: Arc::new(|_| OriginRules::default()),
             program: Arc::new(|| None),
+            tell_sites: Arc::new(|| false),
             served: Served::default(),
+            folder: Arc::new(|| None),
             checking: Default::default(),
+            confirm: None,
         }
     }
 }
@@ -118,6 +157,29 @@ pub(crate) fn granted(inner: Weak<Inner>, ws: WorkspaceSlug, plugin: PluginId) -
 /// The `browser.person` check of `plugin` in `ws`, read like [`granted`].
 pub(crate) fn person_granted(inner: Weak<Inner>, ws: WorkspaceSlug, plugin: PluginId) -> Granted {
     holds(inner, ws, plugin, HostCapability::BrowserPerson)
+}
+
+/// What the runner of `plugin` in `ws` is answered with, read from the host `inner`.
+pub(crate) fn access(
+    me: &Weak<Inner>,
+    ws: &WorkspaceSlug,
+    plugin: &PluginId,
+    link: &BrowserLink,
+    callers: &Callers,
+    confirm: ConfirmAccess,
+) -> BrowserAccess {
+    BrowserAccess {
+        confirm: Some(confirm),
+        link: link.clone(),
+        granted: granted(me.clone(), ws.clone(), plugin.clone()),
+        person_granted: person_granted(me.clone(), ws.clone(), plugin.clone()),
+        callers: callers.clone(),
+        program: program(me.clone(), ws.clone(), plugin.clone()),
+        tell_sites: tell_sites(me.clone(), ws.clone(), plugin.clone()),
+        rules: rules(me.clone(), ws.clone(), plugin.clone(), link),
+        folder: crate::requests_terminal::folder(me.clone(), ws.clone()),
+        ..Default::default()
+    }
 }
 
 /// Whether the grant of `plugin` in `ws` holds `capability` now, read from the host `inner`.
@@ -203,7 +265,9 @@ fn access_for(
             }
         }
     }
-    Ok(PageAccess::Limited(rules))
+    Ok(PageAccess::Limited(
+        rules.with_tell_sites((access.tell_sites)()),
+    ))
 }
 
 /// Answers `method` with `params` (a [`RelayedRequest`]) for a runner of `plugin`.
@@ -231,7 +295,7 @@ pub(crate) async fn answer(
     if method == BROWSER_CHECK {
         return crate::requests_browser_check::answer(&access, relayed).await;
     }
-    let owner = relayed
+    let caller = relayed
         .serving
         .and_then(|id| access.callers.of(id))
         .ok_or_else(|| {
@@ -242,10 +306,12 @@ pub(crate) async fn answer(
                      the person's view"
                 ),
             )
-        })?
+        })?;
+    let owner = caller
         .page_owner()
         .map_err(|why| (REFUSED, format!("{method}: {why}")))?;
-    let request = BrowserRequest::parse(&method, &relayed.params).map_err(code)?;
+    let (tab, mut request) =
+        BrowserRequest::parse_tabbed(&method, &relayed.params).map_err(code)?;
     let served = |s: &Served| {
         s.lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -265,7 +331,7 @@ pub(crate) async fn answer(
                 ));
             }
         }
-        PageOwner::Person => {
+        PageOwner::Person | PageOwner::Tab(_) => {
             if !(access.person_granted)() {
                 return Err((
                     REFUSED,
@@ -278,19 +344,42 @@ pub(crate) async fn answer(
             }
         }
     }
-    let page_access = access_for(&access, &plugin, &method, &owner, &request)?;
+    if tabs::is_family(&request) {
+        return tabs::family(&access, &method, &caller, relayed.serving, request).await;
+    }
+    let route = tabs::route(&access, &method, &caller, owner, tab.as_deref(), &request).await?;
+    let owner = route.owner;
+    let page_access = match route.shared {
+        Some(_) => PageAccess::lent((access.tell_sites)()),
+        None => access_for(&access, &plugin, &method, &owner, &request)?,
+    };
+    let saving = crate::requests_browser_save::plan((access.folder)(), &request)?;
+    let recording =
+        crate::requests_browser_record::prepare((access.folder)(), &owner, &mut request)?;
     // The engine is shared: this workspace's setting is what a start caused by this call uses.
     (access.link.program)((access.program)());
     // Not logged: a failure names the URL, which may carry a token (the dev shell's).
-    let mut answer = access
-        .link
-        .source
-        .call(owner, page_access, request)
-        .await
-        .map_err(code)?;
+    let call = async {
+        access
+            .link
+            .source
+            .call(owner, page_access, request)
+            .await
+            .map_err(|failure| {
+                let failure = code(failure);
+                crate::requests_browser_record::relativize_failure(recording.as_deref(), failure)
+            })
+    };
+    let mut answer = tabs::revocable(&access, &method, route.shared.as_ref(), call).await?;
     if let BrowserAnswer::Pages(list) = &mut answer {
         let mine = served(&access.served);
         list.pages.retain(|p| mine.contains(&p.conversation));
+    }
+    if let (Some(plan), BrowserAnswer::Screenshot(shot)) = (saving, &mut answer) {
+        crate::requests_browser_save::save(plan, shot).await?;
+    }
+    if let Some(folder) = recording {
+        crate::requests_browser_record::relativize(&folder, &mut answer);
     }
     serde_json::to_value(answer).map_err(|e| (REFUSED, e.to_string()))
 }
@@ -313,3 +402,11 @@ mod origin_tests;
 #[cfg(test)]
 #[path = "requests_browser_check_tests.rs"]
 mod check_tests;
+
+#[cfg(test)]
+#[path = "requests_browser_tabs_tests.rs"]
+mod tabs_tests;
+
+#[cfg(test)]
+#[path = "requests_browser_tabs_card_tests.rs"]
+mod tabs_card_tests;

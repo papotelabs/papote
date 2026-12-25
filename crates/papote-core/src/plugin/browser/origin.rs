@@ -79,9 +79,32 @@ pub enum PageAccess {
     Unrestricted,
     /// An agent's page: limited by these rules.
     Limited(OriginRules),
+    /// An agent acting on a person's tab that was shared with it: the tab is the person's, so
+    /// its own requests are not limited, but what the agent reads from it is marked untrusted.
+    Lent {
+        /// Whether the navigations the agent's actions cause carry the transparency header (the
+        /// setting `tellSites`).
+        tell_sites: bool,
+    },
 }
 
 impl PageAccess {
+    /// A tab lent to an agent; `tell_sites` is the setting `tellSites` as the host read it.
+    pub fn lent(tell_sites: bool) -> Self {
+        Self::Lent { tell_sites }
+    }
+
+    /// Whether an agent's page loads of this page may carry the transparency header: never for
+    /// the person's page, the rules' say for an agent's page, the setting's for a lent tab (and
+    /// then only for the navigations the agent's own actions cause: the engine decides which).
+    pub fn tells_sites(&self) -> bool {
+        match self {
+            Self::Unrestricted => false,
+            Self::Limited(rules) => rules.tells_sites(),
+            Self::Lent { tell_sites } => *tell_sites,
+        }
+    }
+
     /// Whether a request of the page to `url` may go: always for the person; by
     /// [`OriginRules::check_request`] for an agent.
     pub fn check_request(&self, url: &str) -> Result<(), String> {
@@ -92,7 +115,7 @@ impl PageAccess {
     /// page, else [`OriginRules::name_to_resolve`].
     pub fn name_to_resolve(&self, url: &str) -> Option<String> {
         match self {
-            Self::Unrestricted => None,
+            Self::Unrestricted | Self::Lent { .. } => None,
             Self::Limited(rules) => rules.name_to_resolve(url),
         }
     }
@@ -101,14 +124,15 @@ impl PageAccess {
     /// [`OriginRules::check_request_resolved`] for an agent.
     pub fn check_request_resolved(&self, url: &str, resolved: &[IpAddr]) -> Result<(), String> {
         match self {
-            Self::Unrestricted => Ok(()),
+            Self::Unrestricted | Self::Lent { .. } => Ok(()),
             Self::Limited(rules) => rules.check_request_resolved(url, resolved),
         }
     }
 
-    /// Whether what the page shows is marked untrusted when read: an agent's page only.
+    /// Whether what the page shows is marked untrusted when read: an agent's page, or a tab
+    /// lent to an agent.
     pub fn marks_content(&self) -> bool {
-        matches!(self, Self::Limited(_))
+        matches!(self, Self::Limited(_) | Self::Lent { .. })
     }
 }
 
@@ -122,9 +146,25 @@ pub struct OriginRules {
     /// lent that resolves to a local address is still refused.
     lent: BTreeSet<String>,
     files: bool,
+    /// Whether the agent's page tells sites it is an agent's (the setting `tellSites`). Off by
+    /// default here: only the host, reading the setting, turns it on, so a page made for
+    /// anything else (the Dashboard's URL check) never tells.
+    tell_sites: bool,
 }
 
 impl OriginRules {
+    /// These rules, with the agent's page telling sites it is an agent's when `on`.
+    #[must_use]
+    pub fn with_tell_sites(mut self, on: bool) -> Self {
+        self.tell_sites = on;
+        self
+    }
+
+    /// Whether the agent's page tells sites it is an agent's ([`OriginRules::with_tell_sites`]).
+    pub fn tells_sites(&self) -> bool {
+        self.tell_sites
+    }
+
     /// The rules of a workspace whose `allowedHosts` holds `allowed` (entries that are not a
     /// host are left out: [`host_entry`]).
     pub fn new<'a>(allowed: impl IntoIterator<Item = &'a str>) -> Self {

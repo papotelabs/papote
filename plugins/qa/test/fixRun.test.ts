@@ -4,11 +4,18 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { START_MAX } from "@papote/plugin/view";
-import { act, boot, header, newFindings } from "./harness.ts";
+import { act, boot as bootTab, header, newFindings, openFindings, type Options } from "./harness.ts";
 import { bug, hidden, lastRun, spec, ui } from "./fixtures.ts";
 import type { FakeShell } from "./fakeShell.ts";
 
 afterEach(() => vi.useRealTimers());
+
+/** The tab with the findings of every run in the centre: their table, rows and detail. */
+async function boot(options: Options = {}) {
+  const rig = await bootTab(options);
+  await openFindings(rig.shell);
+  return rig;
+}
 
 const marks = (shell: FakeShell) => shell.calls.filter((c) => c.handler === "markFixing").map((c) => c.args);
 const chip = (shell: FakeShell, label: string) => shell.one("ui-chip", { label });
@@ -135,7 +142,7 @@ describe("Fix all", () => {
   });
 
   it("sends the first ten and says the rest remain", async () => {
-    const { shell } = await boot({ runs: [lastRun], findings: newFindings(13) });
+    const { shell } = await boot({ findings: newFindings(13) });
     expect(shell.textOf(header(shell).fixAll)).toBe("Fix all (13)");
     await act(shell, header(shell).fixAll);
     expect(shell.starts()).toHaveLength(START_MAX);
@@ -202,7 +209,7 @@ describe("a finding being fixed, and one fixed", () => {
     const { shell } = await boot({ findings: [fixed, { ...ui, state: "fixed", fixedInRun: "r_gone" }, { ...spec, state: "fixed" }] });
     await select(shell, "f_1");
     expect(shell.text()).toContain("Fixed in run");
-    expect(shell.all("ui-time", { at: lastRun.startedAt }).length).toBeGreaterThan(1);
+    expect(shell.all("ui-time", { at: lastRun.startedAt }).length).toBeGreaterThan(0);
     expect(shell.all("ui-button").filter((b) => ["Fix", "Mark fixed"].includes(shell.textOf(b)))).toEqual([]);
     await select(shell, "f_3");
     expect(shell.text()).toContain("Fixed in run r_gone");

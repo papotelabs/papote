@@ -4,7 +4,9 @@
 //! exception messages of `logs` arrive marked untrusted ([`super::mark_untrusted`], piece 4).
 
 use super::capture::{Audit, Screenshot};
+use super::record::{RecordStarted, Recorded};
 use super::request::{ReadForm, Size};
+use super::tabs::{AccessGranted, Released, TabInfo, TabList};
 use crate::ids::ConversationId;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -42,6 +44,18 @@ pub enum BrowserAnswer {
     History(History),
     /// `browser.pages`.
     Pages(AgentPages),
+    /// `browser.record_start`.
+    RecordStarted(RecordStarted),
+    /// `browser.record_stop`.
+    Recorded(Recorded),
+    /// `browser.tabs`, `tab_close`, `tab_activate`, `share` and `unshare`.
+    Tabs(TabList),
+    /// `browser.tab_new` and `tab_duplicate`.
+    Tab(TabInfo),
+    /// `browser.request_access`.
+    Access(AccessGranted),
+    /// `browser.release`.
+    Released(Released),
 }
 
 /// `browser.status`: the family's version, the engine when one runs, and the owner's page.

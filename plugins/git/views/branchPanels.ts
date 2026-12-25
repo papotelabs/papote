@@ -1,13 +1,15 @@
-// What the branch switcher's dropdown says around its lists (branchView.ts): the panel of an
-// operation under way, the place of a branch list not read, the Fetch row, the link to
-// Git › Changes, and the words of the toasts after a pull or a push. A refused write and why the
-// list was not read are toasts (branchTell.ts), never drawn here.
+// What the branch selector's dropdown says around its lists (branchView.ts): the panel of an
+// operation under way, why the branch is locked in a conversation's worktree, the place of a
+// branch list not read, the link to Git › Changes, and the words of the toasts after a pull or a
+// push. A refused write and why the list was not read are toasts (branchTell.ts), never drawn
+// here. The row of Fetch, Pull and Push is branchSync.ts's.
 
 import { el, type ElementNode } from "@papote/plugin/view";
 import { asBranches, type Branches, type BranchesOk, type Pulled, type Refusal } from "../shared/branches.ts";
 import { asPushed, type Pushed } from "../shared/types.ts";
-import { fetchNote, fetchRemote, operationTitle } from "./branchModel.ts";
+import { operationTitle } from "./branchModel.ts";
 import { notLoaded } from "./failures.ts";
+import type { FolderFace } from "./folderModel.ts";
 import type { Words } from "./strings.ts";
 
 /** Where "Open Git › Changes" goes: the Git tab with its Changes pane. */
@@ -46,14 +48,25 @@ function changesLink(w: Words): ElementNode {
   return el("ui-text", { size: "small" }, [el("ui-link", { href: CHANGES_ROUTE, tone: "primary" }, [w.t("br.busy.open")])]);
 }
 
-/** Fetch, and when the remote was last fetched; it stays on while an operation is in progress: it moves no branch of this folder. */
-export function fetchRow(w: Words, b: BranchesOk, working: "write" | "fetch" | null, fetch: () => void): ElementNode {
-  const remote = fetchRemote(b);
-  const note = working === "fetch" ? w.t("br.fetching", { remote: remote?.name ?? "" }) : fetchNote(w, b, Date.now());
-  return el("ui-row", { gap: 2, align: "center", justify: "between" }, [
-    el("ui-button", { emphasis: "low", icon: "refresh-cw", disabled: working !== null || remote === null }, [w.t("fetch")], { press: fetch }),
-    small(note),
+/**
+ * The branch of a conversation's worktree is locked: why, at the top of the dropdown, and the way
+ * back to the main checkout, where a branch is switched, created and tracked.
+ */
+export function lockedPanel(w: Words, back: () => void): ElementNode {
+  return el("ui-callout", { icon: "lock", title: w.t("br.locked.title") }, [
+    el("ui-stack", { gap: 1 }, [
+      small(w.t("br.why.worktree"), false),
+      el("ui-row", {}, [el("ui-button", { size: "small", emphasis: "low", icon: "arrow-left" }, [w.t("wt.back")], { press: back })]),
+    ]),
   ]);
+}
+
+/**
+ * At phone width, the folder looked at as the dropdown's first row: the bar has no room there for
+ * the folder selector's chip, so this button opens its dropdown (the main checkout and the worktrees).
+ */
+export function folderRow(w: Words, face: FolderFace, open: () => void): ElementNode {
+  return el("ui-row", {}, [el("ui-button", { emphasis: "low", icon: face.icon }, [w.t("fd.row", { name: face.name })], { press: open })]);
 }
 
 /** The branch list not read, with Retry (why is a toast); Back to the main checkout stays above it while a worktree is looked at. */

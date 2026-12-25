@@ -1,26 +1,33 @@
 # QA
 
-A Papote plugin: a **QA** tab for what a QA agent finds when it runs the project and compares it with its spec, each problem a finding to read, ignore or send to be fixed, kept in `.papote/qa/` (`findings.json`, `ignored.json`, `runs/<runId>/run.json`). The backend is `backend/` (crate `papote-plugin-qa`), the tab `views/`, the agent `agents/tester.md` (`qa.tester`).
+A Papote plugin: a **QA** tab of scenarios that a QA agent runs against the app, as a person would, each run's problems recorded as findings to read, ignore or send to be fixed. Everything is kept in `.papote/qa/`: `scenarios/<id>.md`, `findings.json`, `ignored.json` and `runs/<runId>/` (`run.json`, with the run's screenshots and videos). The backend is `backend/` (crate `papote-plugin-qa`, a wasm component), the tab `views/`, the agent `agents/tester.md` (`qa.tester`). The handlers, the tools and the shapes they answer are listed in `shared/types.ts`.
 
-## Run QA
+## Scenarios
 
-Run QA runs `qa.tester` unattended, as an automation the backend lists with `automation.sync` (key `run-qa`, manual trigger; permission `capability:automation`). The prompt is built from the settings (what to test, copies, checks, videos, cost and time caps), so a change to them asks for approval again. In the tab:
+One Markdown file per scenario, `.papote/qa/scenarios/<id>.md`: front matter (`name`, `script` the Runner script that serves the app, `tags`, and `proposedBy: agent` when the QA agent wrote it), then `## Goal`, `## Steps` (a list, one step per item) and `## Expected`. The id is the name in lower case with other characters made `-`. The tab creates, edits, renames and deletes them in its form; a hand-edited file is read too, and one that cannot be read is named in the tab. The agent proposes new ones with `save_scenario`; their detail says so until the person saves them.
 
-- not approved on this computer: the button reads **Approve Run QA** and approves it;
-- approved: **Run QA** starts a run (Run now);
-- while a run goes on: the run panel shows the elapsed time, the cost once known and the findings so far, with **Stop run**, which stops the automation and ends the QA run `stopped` (handler `stopRun { runId? }`; it also ends a run a crashed agent left `running`).
+## The tab
 
-An unattended run gets no cards: what the approval level would ask is refused, and the agent records each refusal as a finding titled "QA could not …". When the automation ends, a QA run still `running` is ended `stopped` or `failed`, and the run keeps the agent's conversation and its last message as `summary`.
+Left, the scenarios, filtered by text and tags, each with its last result: passed, failed with N findings, running, or never run. Centre, the selected scenario and its results, newest run first: status, duration, cost when the agent gave it, the agent's summary, a link to the run's conversation, and the run's findings with their evidence (screenshots drawn inline through the `evidence` handler, videos as looping clips, both with a link to their file).
+
+## Run and Run all
+
+**Run** starts one scenario, **Run all** every scenario the filter shows, in one press (two or more run in one conversation through `createBatch`). For each, the backend's `createRun` writes a `pending` run and the agent's task (the run id, the whole scenario, the video rule and the cost and time caps from the settings); then one `startConversations` call starts a `qa.tester` conversation per run, after the shell's go-ahead card, each in its own Git worktree. A started run keeps its conversation (`attachConversation`); a cancelled or failed one is dropped (`dropRun`).
+
+The agent calls `begin_run` with the run id, starts the scenario's Runner script with `runner.start` (a script marked worktree runs in the agent's worktree, as a run of its own, so each run tests a fresh copy of the app), drives the app with the browser tools, saves screenshots (`browser.screenshot` with `saveTo`) and videos (`browser.record_start` / `record_stop`) under `.papote/qa/runs/<runId>/`, records each problem with `add_finding`, stops its Runner run and calls `end_run` with its state, summary and cost. A pending run the agent never begins is shown failed after an hour. A running run whose agent's turn ended without `end_run` (a crash, a stop, a closed or deleted conversation, a batch that skipped some) is shown stopped, with a note saying so: the backend reads the workspace's conversations (`conversation.list`, behind `capability:conversations.read`) and watches the conversation that called `begin_run`, else the one the run is attached to. The run stops once that conversation is listed with no turn in progress, or with a turn started after the agent last acted on the run; a conversation waiting on the person mid-turn keeps its runs. When that cannot be checked (no grant, a deleted conversation, an automation's hidden one), a run whose agent has not acted on it for 24 hours is stopped. Should the agent come back to a run stopped so (`add_finding`, `mark_fixed`, `end_run`), it runs again; pruning keeps such a run a week for that. Several runs may go at once.
 
 ## Fix and Fix all
 
-**Fix** starts one conversation for a finding, **Fix all** one per New finding the filters show (10 at most per press), in one `startConversations` call: the shell shows its go-ahead card, and Cancel changes nothing. A bug goes to `rust.debugger` or `typescript.debugger` when the files it names are all Rust or all TypeScript/JavaScript, else to `assistant`; a spec gap and a UI issue go to `assistant`. The task holds the whole finding and asks for a fix with a test, then a report. A started finding is marked `fixing` with its conversation ("Fixing in: …"). It becomes `fixed` when the person marks it, or when a later QA run reruns its steps and calls `mark_fixed`.
+**Fix** starts one conversation for a finding, **Fix all** one per New finding the filters show (10 at most per press), in one `startConversations` call. A bug goes to `rust.debugger` or `typescript.debugger` when the files it names are all Rust or all TypeScript/JavaScript, else to `assistant`; a spec gap and a UI issue go to `assistant`. A started finding is marked `fixing` with its conversation. It becomes `fixed` when the person marks it, or when a later run rechecks it and calls `mark_fixed`.
 
 ## Agent tools
 
-`begin_run`, `add_finding` (with optional `files`), `end_run`, `last_run`, `list_findings`, `mark_fixed { id, runId }`.
+`list_scenarios`, `save_scenario`, `begin_run { runId | scenario, branch, toCommit?, target? }`, `add_finding` (see Evidence below), `end_run { runId, state, summary?, costMicros? }`, `last_run { scenario? }`, `list_findings`, `mark_fixed { id, runId }`.
+
+**Evidence.** Each finding carries the screenshot taken at that moment (`browser.screenshot` with `saveTo .papote/qa/runs/<runId>/<name>.png`, `highlight: [{ selector, label }]` for a display issue), and a short clip (`browser.record_start` / `record_stop`) for a problem over time. Evidence paths are relative to `.papote/qa/`: `{ kind: screenshot | video, path: runs/<runId>/<name> }`. `add_finding` checks that a screenshot or video path is in the finding's own run folder and that the file exists, and refuses it otherwise. A `ui` finding with no screenshot or video is refused; a `bug` or `spec` one is added and answered with a `warning`. When the browser could not save files, a `log` evidence whose caption holds "no screenshot" (any case) stands for it.
 
 ## Limits
 
-- Screenshots and videos: the browser saves screenshots outside the workspace and nothing records video, so the agent gives log lines and captions as evidence for now.
-- The cost of a run going on is not readable by the plugin (an automation's conversation is hidden); the panel shows the cost once the run ends with one.
+- A video (WebM) plays inline as a looping, muted clip (`ui-video`, fed by the same `evidence` handler) and still has its link. Over 2.5 MB it is not drawn inline; its link still opens it. It does not start by itself when the person prefers reduced motion.
+- Screenshots over 2.5 MB are not drawn inline (the `ui-image` limit); their link still opens them.
+- The cost of a run is the one the agent reports to `end_run`; a run whose agent did not give it shows none.

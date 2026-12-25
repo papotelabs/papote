@@ -144,6 +144,8 @@ pub(super) fn runner_full(
             callers: callers.clone(),
             rules,
             program: Arc::new(move || program.clone()),
+            // The setting's default.
+            tell_sites: Arc::new(|| true),
             ..Default::default()
         },
         terminal: crate::requests_terminal::TerminalAccess::refusing(

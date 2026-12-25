@@ -122,6 +122,19 @@ fn one_day_of_a_repeating_event_is_skipped_or_changed_alone() {
 }
 
 #[test]
+fn removing_a_repeating_event_removes_its_days_changed_alone() {
+    let mut book = Book::default();
+    book.add("w".into(), weekly("QA weekly", "2026-12-25")).unwrap();
+    book.add("o".into(), f("Other", "2026-12-25")).unwrap();
+    book.detach("w", "2026-12-25", "m".into(), f("QA weekly changed", "2026-12-25")).unwrap();
+    // Through the file, as the plugin reads it again before each change.
+    let mut book = parse(&book.to_text()).unwrap();
+    book.remove("w").unwrap();
+    let ids: Vec<&str> = book.events.iter().map(|e| e.id.as_str()).collect();
+    assert_eq!(ids, ["o"]);
+}
+
+#[test]
 fn a_full_calendar_or_list_of_skipped_days_refuses_more() {
     let mut book = Book::default();
     book.add("w".into(), weekly("Standup", "2026-12-07")).unwrap();

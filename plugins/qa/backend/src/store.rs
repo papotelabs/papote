@@ -3,8 +3,11 @@
 //! - `findings.json`: `{ "version": 1, "findings": [Finding] }`
 //! - `ignored.json`: `{ "version": 1, "ignored": [{ fingerprint, title, kind, reason, ignoredAt }] }`
 //! - `runs/<runId>/run.json`: one Run.
+//! - `scenarios/<id>.md`: one scenario ([`crate::scenario`]; its reads and writes are in
+//!   [`crate::scenario_store`]).
 //!
-//! Every path is fixed, or made of a run id this module checked ([`check_run_id`]). A file is
+//! Every path is fixed, or made of a run id or a scenario id this module checked
+//! ([`check_run_id`], [`crate::scenario::check_id`]). A file is
 //! written whole beside itself and renamed over, so no reader sees half a file. A file this
 //! plugin cannot read (not JSON, a newer `version`, an entry out of shape) is never written over:
 //! the change is refused with the file and what is wrong.
@@ -25,10 +28,10 @@ const RUN: &str = "run.json";
 
 /// The QA folder (`/workspace/.papote/qa` in the component).
 pub struct Store {
-    dir: PathBuf,
+    pub(crate) dir: PathBuf,
 }
 
-fn shown(parts: &[&str]) -> String {
+pub(crate) fn shown(parts: &[&str]) -> String {
     format!("{SHOWN_DIR}/{}", parts.join("/"))
 }
 
@@ -57,7 +60,7 @@ impl Store {
     }
 
     /// The text of `path`; `None` while it does not exist.
-    fn read(path: &Path, shown: &str) -> Result<Option<String>, String> {
+    pub(crate) fn read(path: &Path, shown: &str) -> Result<Option<String>, String> {
         match fs::read_to_string(path) {
             Ok(text) => Ok(Some(text)),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
@@ -133,7 +136,7 @@ impl Store {
     fn parse_run(text: &str, shown: &str) -> Result<Value, String> {
         let run: Value =
             serde_json::from_str(text).map_err(|e| format!("{shown} is not valid JSON: {e}."))?;
-        check_stored(&run, shown, "the run", &["id", "branch"], &RUN_STATES)?;
+        check_stored(&run, shown, "the run", &["id"], &RUN_STATES)?;
         if run.get("startedAt").and_then(Value::as_u64).is_none() {
             return Err(format!("{shown}: the run has no startedAt."));
         }
@@ -178,6 +181,25 @@ impl Store {
             key(b).cmp(&key(a))
         });
         Ok(runs)
+    }
+
+    /// The size of the file `path` (relative to the QA folder, checked by the caller), and its
+    /// bytes read only when `fits` accepts the size. `None` when the file does not exist.
+    pub fn read_file(
+        &self,
+        path: &str,
+        fits: impl FnOnce(u64) -> Result<(), String>,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let (file, shown) = (self.dir.join(path), shown(&[path]));
+        let fail = |e: std::io::Error| format!("Could not read {shown}: {e}.");
+        let size = match fs::metadata(&file) {
+            Ok(meta) if meta.is_file() => meta.len(),
+            Ok(_) => return Ok(None),
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(fail(e)),
+        };
+        fits(size)?;
+        fs::read(&file).map(Some).map_err(fail)
     }
 
     /// Deletes the folder of run `id`, with its evidence.

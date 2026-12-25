@@ -41,6 +41,7 @@ pub mod experimental;
 mod experimental_methods;
 mod feedback_methods;
 pub mod file_staging;
+pub mod folder_files;
 mod folder_probe;
 mod folder_sources;
 mod folder_trash;
@@ -388,6 +389,7 @@ pub fn app(
         experimental: stores.experimental.clone(),
     }))
     .with_file_staging(stores.file_staging.clone())
+    .with_folder_files(Arc::new(folder_files::DiskFolderFiles))
     .with_workspace_folders(Arc::new(
         workspace_folders::DiskWorkspaceFolders::new(stores.general.clone(), stores.git.clone())
             .with_background(background.clone()),

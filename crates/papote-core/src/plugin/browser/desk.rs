@@ -47,6 +47,10 @@ pub enum Held {
 #[derive(Debug, Default)]
 pub struct OriginDesk {
     state: Mutex<State>,
+    /// What the person shared of their tabs, and the sites they allowed for the session: the
+    /// host and the engine share it with the hosts lent, as both read a conversation's rights
+    /// over a page.
+    pub tabs: super::TabAccess,
 }
 
 #[derive(Debug, Default)]
@@ -116,8 +120,10 @@ impl OriginDesk {
     }
 
     /// Forgets what was lent to `conversation`: it was purged, and its id is never used again.
+    /// Its access to the person's tabs ends too.
     pub fn forget(&self, conversation: &ConversationId) {
         self.lock().lent.remove(conversation);
+        self.tabs.end_conversation(conversation);
     }
 
     /// The hosts lent to `conversation`.

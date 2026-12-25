@@ -1,182 +1,118 @@
-// The QA tab: a page header (the branch and last run, Run QA and Fix all), what Run QA cannot do
-// and why, the panel of a run under way (with Stop), the findings (filters, table, the selected
-// one's detail), the past runs, or an empty state before the first run. Ignoring a finding asks why
-// in a dialog; Fix and Fix all start conversations (views/fixRun.ts); Run QA approves and runs the
-// QA agent as an automation (views/runQa.ts). The backend sends `changed` after each change and
-// `automation` when the core's state of Run QA changes: the tab reads again, or takes the state.
-// What fails (a read, an ignore, a restore) is told in a toast, never drawn here (failures.ts).
-// Bundled into dist/views/tab.js by `pnpm build`.
+// The QA tab: a scenario runner modelled on the Runner's. On the left (scenarioList.ts) the header
+// (New scenario, Run all, Fix all), a filter and the scenarios, each with its last result and a Run
+// button; in the centre the selected scenario with its results and their findings
+// (scenarioDetail.ts), the form of New scenario and Edit (scenarioForm.ts), or the findings of every
+// run (filters, table, detail). At the compact size the list and the centre take turns. Run starts
+// the QA agent in a conversation of its own (runScenarios.ts); Fix and Fix all start fix
+// conversations (fixRun.ts). The backend sends `changed` after each change: the tab reads again.
+// What fails (a read, a save, an ignore) is told in a toast or inline in the form, never drawn
+// elsewhere (failures.ts). Bundled into dist/views/tab.js by `pnpm build`.
 
 import {
-  ROOT_ID, ReadTeller, call, el, fail, insert, onEnvironmentChange, onInit, onViewEvent, onVisibilityChange, reason, remove, send, setProp, setText, tellWrite, text, toast, visible,
-  type MutationRecord, type WireElement,
+  ROOT_ID, ReadTeller, call, el, fail, insert, onEnvironmentChange, onInit, onViewEvent, reason, remove, send, toast,
+  type ElementNode,
 } from "@papote/plugin/view";
-import { CHANGED, type Finding, type FindingKind, type FindingState, type Overview, type RunRow, type Severity } from "../shared/types.ts";
-import { UNKNOWN, applyEvent, readAutomation, runQaLook, settingsHref, type Known, type RunQaLook } from "./automation.ts";
-import { detailView } from "./detail.ts";
-import { TOAST, again, notLoadedPage } from "./failures.ts";
+import { CHANGED, type Finding, type FindingKind, type FindingState, type RunRow, type ScenarioInput, type ScenarioRow, type Severity } from "../shared/types.ts";
+import { detailView, type DetailActions } from "./detail.ts";
+import { TOAST, again } from "./failures.ts";
 import { filterBar, findingsTable, type FindingsActions } from "./findings.ts";
 import { fixFindings } from "./fixRun.ts";
-import { ignoreDialog } from "./ignoreDialog.ts";
-import { NO_FILTERS, applyFilters, readFindings, readOverview, readRuns, toggled, type Filters } from "./model.ts";
-import { lastRunLine, runsTable } from "./runs.ts";
-import { clock, runPanel, type RunPanel } from "./runPanel.ts";
-import { pressRunQa, stopRun } from "./runQa.ts";
-import { strings, type Key, type Strings } from "./strings.ts";
+import { writeFinding } from "./findingWrite.ts";
+import { ignoreDialog, type IgnoreDialog } from "./ignoreDialog.ts";
+import { layoutOf, type Layout } from "./layout.ts";
+import {
+  CONVERSATIONS_CHANGED, NO_FILTERS, NO_SCENARIO_FILTER, applyFilters, filterScenarios, readFindings, readRuns, readScenarios, runGoingOn, tagsOf,
+  toggled, type Filters, type ScenarioFilter,
+} from "./model.ts";
+import { Place } from "./place.ts";
+import { runScenarios } from "./runScenarios.ts";
+import { deleteDialog, scenarioDetail, selectionPane, type ScenarioActions } from "./scenarioDetail.ts";
+import { createFolder, deleteFolder, moveScenarios, renameFolder } from "./folderOps.ts";
+import { movePrompt, newFolderPrompt, renameFolderPrompt } from "./folderPrompts.ts";
+import { promptDialog, type Prompt } from "./promptDialog.ts";
+import { ScenarioForm, draftOf } from "./scenarioForm.ts";
+import { ScenarioList, type ListHooks } from "./scenarioList.ts";
+import { folderMenu, scenarioMenu, type FolderActions, type MenuActions } from "./scenarioMenu.ts";
+import { strings, type Strings } from "./strings.ts";
+import { dirOfKey, idsOfKeys, isDirKey, isEmptyDir, underDir, withParents } from "./tree.ts";
 
-const CONVERSATION = /^c_[A-Za-z0-9_-]{1,64}$/;
+type Tail<T extends unknown[]> = T extends [unknown, ...infer R] ? R : never;
 
 let s: Strings = strings("en");
-let overview: Overview | null = null;
+let compact = false;
+let scenarios: ScenarioRow[] = [];
+let problems: { file: string; problem: string }[] = [];
+/** The runs of the selected scenario, newest first. */
 let runs: RunRow[] = [];
 let findings: Finding[] = [];
-let automation: Known = UNKNOWN;
-let filters: Filters = NO_FILTERS;
-let selected: string | null = null;
 let loaded = false;
-/** Nothing was ever read and the last read failed: the page says it is not loaded. */
-let unread = false;
-let page: ReturnType<typeof build> | null = null;
-/** The panel of the run drawn now, and the timer that keeps its elapsed time. */
-let panel: RunPanel | null = null;
-let timer: ReturnType<typeof setInterval> | null = null;
+/** The last read failed (and nothing was read before). */
+let loadError: string | null = null;
+/** The selected scenario's id. */
+let selected: string | null = null;
+/** The centre shows the findings of every run instead of a scenario. */
+let showFindings = false;
+let filter: ScenarioFilter = NO_SCENARIO_FILTER;
+let filters: Filters = NO_FILTERS;
+let selectedFinding: string | null = null;
+let form: { form: ScenarioForm; id: number } | null = null;
+let formCount = 0;
+/** What the Delete confirmation is about: one scenario, or the selection. */
+let deleting: ScenarioRow[] = [];
+/** Every scenario selected in the list (`selected` is the last of them, which the centre shows). */
+let picked: string[] = [];
+/** The right-click menu open: what it acts on (scenarios, or the folder `folder`, "" below the rows) and where. */
+let menu: { targets: ScenarioRow[]; folder: string | null; at: { x: number; y: number }; id: number } | null = null;
+/** Every folder that exists, and the ones the person closed (kept for the session). */
+let dirs: string[] = [];
+const collapsed = new Set<string>();
+/** The one-field dialog open (move, new folder, rename). */
+let prompt: { prompt: Prompt; id: number } | null = null;
+let openCount = 0; // numbers each menu and prompt opened, so each draws anew
+let readSeq = 0;
 const loadRead = new ReadTeller(TOAST.load);
 
-const actions: FindingsActions = {
-  toggleKind: (kind: FindingKind) => change({ kinds: toggled(filters.kinds, kind) }),
-  toggleSeverity: (severity: Severity) => change({ severities: toggled(filters.severities, severity) }),
-  setState: (state: FindingState | "all") => change({ state }),
-  setShowIgnored: (showIgnored: boolean) => change({ showIgnored }),
-  select: (id: string) => {
-    selected = id;
-    drawContent();
-  },
-  fix: (finding) => void fixFindings(s, [finding]),
-  ignore: (finding) => page?.dialog.open(finding),
-  restore: (finding) => void restore(finding),
-};
+/** What is drawn now; the whole tree is built again when the layout changes. */
+let layoutKey = "";
+let list: ScenarioList | null = null;
+let centre: Place | null = null;
+let dialog: Place | null = null;
+let menuPlace: Place | null = null;
+let promptPlace: Place | null = null;
+let ignorePrompt: IgnoreDialog | null = null;
 
-function change(next: Partial<Filters>): void {
-  filters = { ...filters, ...next };
-  drawContent();
-}
-
+const current = (): ScenarioRow | undefined => scenarios.find((x) => x.id === selected);
+const shown = (): ScenarioRow[] => filterScenarios(scenarios, filter);
+/** The selected scenarios the list shows, in its order. */
+const pickedRows = (): ScenarioRow[] => shown().filter((x) => picked.includes(x.id));
+/** The ids the list draws selected: the selection, in the order the list reported it. */
+const marked = (): string[] => (showFindings ? [] : picked.filter((id) => scenarios.some((x) => x.id === id)));
+const named = (rows: readonly ScenarioRow[]) => rows.map((x) => ({ id: x.id, name: x.name }));
 /** The new findings the filters show: what Fix all sends. */
 const fixable = (): Finding[] => applyFilters(findings, filters).filter((f) => f.state === "new");
-const look = (): RunQaLook => runQaLook(s, automation, overview?.running ?? null);
 
-function build() {
-  const dialog = ignoreDialog(s, ignore);
-  const runQaText = text(s.t("runQa"));
-  const fixAllText = text(s.t("fixAll", { count: fixable().length }));
-  const runQa = el("ui-button", { icon: "play", disabled: true }, [runQaText], { press: () => void pressRunQa({ s, put: putAutomation, reread: readAutomationNow }, automation, look()) });
-  const fixAll = el("ui-button", { icon: "wrench", disabled: true }, [fixAllText], { press: () => void fixFindings(s, fixable()) });
-  const header = el("ui-page-header", { title: s.t("title"), icon: "bug" }, [
-    el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions") }, [runQa, fixAll]),
-  ]);
-  const content = el("ui-stack", { gap: 3, pad: 3 }, []);
-  const root = el("ui-stack", { gap: 0 }, [header, content, dialog.node]);
-  return { root, header, content, dialog, runQa, runQaText, fixAll, fixAllText, drawn: 0 };
+// ---- reading -------------------------------------------------------------------------------
+
+/** The scenario the centre shows after a read: the selected one when it is still there, else (at a regular width) the first. */
+function chosen(list: readonly ScenarioRow[]): string | null {
+  if (selected !== null && list.some((x) => x.id === selected)) return selected;
+  return !compact && !showFindings && form === null ? (list[0]?.id ?? null) : null;
 }
 
-function drawPage(): MutationRecord[] {
-  const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
-  page = build();
-  out.push(insert(ROOT_ID, 0, page.root));
-  return out;
-}
+type Read = { problems: typeof problems; scenarios: ScenarioRow[]; dirs: string[]; findings: Finding[]; runs: RunRow[]; pick: string | null } | string;
 
-function findingsParts(): WireElement[] {
-  const shown = applyFilters(findings, filters);
-  const chosen = findings.find((f) => f.id === selected);
-  return [
-    el("ui-heading", { level: 3 }, [s.t("findings")]),
-    filterBar(s, filters, overview?.counts.ignored ?? 0, actions),
-    findingsTable(s, shown, selected, actions),
-    ...(chosen ? [detailView(s, chosen, { fix: actions.fix, markFixed: (f) => void markFixed(f), ignore: actions.ignore, restore: actions.restore }, runs)] : []),
-  ];
-}
-
-/** Why Run QA cannot run, under the header, with the link to the plugin's settings when a grant is missing. */
-function noticeParts(now: RunQaLook): WireElement[] {
-  if (now.notice === null) return [];
-  return [
-    el("ui-row", { gap: 2, wrap: true, align: "center" }, [
-      el("ui-text", { size: "small", emphasis: "low" }, [now.notice]),
-      ...(now.link ? [el("ui-link", { href: settingsHref() }, [s.t("linkGrant")])] : []),
-    ]),
-  ];
-}
-
-/** The run panel: the QA run going, or the automation's alone while the agent has not begun a run. */
-function panelNow(): RunPanel | null {
-  const running = overview?.running ?? null;
-  const going = automation.state?.running;
-  if (!running && !going) return null;
-  const conversation = [going?.conversation, running?.conversation].find((c) => c !== undefined && CONVERSATION.test(c));
-  const findingCount = running ? (runs.find((r) => r.id === running.id)?.findingCount ?? running.findingIds.length) : 0;
-  return runPanel(s, { run: running, findingCount, conversation, now: Date.now() }, () => void stopRun(s, running?.id));
-}
-
-/** What stands in the page's body: the not-loaded place, the empty state, or the run, findings and past runs. */
-function contentParts(): WireElement[] {
-  if (!loaded) return unread ? [notLoadedPage(s, "notLoaded", () => void refresh(true))] : [];
-  const last = overview?.lastRun ?? null;
-  if (runs.length === 0 && !panel) return [el("ui-empty", { title: s.t("emptyTitle"), text: s.t("emptyText"), icon: "bug" })];
-  return [
-    lastRunLine(s, last),
-    ...(panel ? [panel.node] : []),
-    ...findingsParts(),
-    ...(runs.length > 0 ? [el("ui-heading", { level: 3 }, [s.t("runs")]), runsTable(s, runs)] : []),
-  ];
-}
-
-/** Keeps the panel's elapsed time each second, while the run goes and the view shows. */
-function syncTimer(): void {
-  const want = panel?.elapsed != null && visible();
-  if (!want && timer !== null) {
-    clearInterval(timer);
-    timer = null;
-  } else if (want && timer === null) {
-    timer = setInterval(tick, 1000);
-  }
-}
-
-function tick(): void {
-  if (!panel?.elapsed || panel.startedAt === null) return;
-  send(setText(panel.elapsed, clock(Date.now() - panel.startedAt)));
-}
-
-/** Draws the body again, and the header's buttons. */
-function drawContent(): void {
-  if (!page) return;
-  const { content, header } = page;
-  const out: MutationRecord[] = [];
-  for (let i = page.drawn - 1; i >= 0; i -= 1) out.push(remove(content, i));
-  panel = loaded ? panelNow() : null;
-  const now = look();
-  const parts = [...noticeParts(now), ...contentParts()];
-  parts.forEach((part, i) => out.push(insert(content, i, part)));
-  page.drawn = parts.length;
-  const fixCount = fixable().length;
-  send(
-    ...out,
-    setProp(header, "meta", overview?.running?.branch ?? overview?.lastRun?.branch ?? null),
-    setText(page.runQaText, s.t(now.label)),
-    setProp(page.runQa, "disabled", now.disabled),
-    setText(page.fixAllText, s.t("fixAll", { count: fixCount })),
-    setProp(page.fixAll, "disabled", fixCount === 0),
-  );
-  syncTimer();
-}
-
-/** The backend's three answers, checked; or why they could not be read, as the toast says it. */
-async function readNow(): Promise<{ overview: Overview; runs: RunRow[]; findings: Finding[] } | string> {
+/** The backend's answers, checked; or why they could not be read, as the toast says it. */
+async function readNow(): Promise<Read> {
+  const unreadable = s.t("loadFailed", { reason: s.t("unreadable") });
   try {
-    const [o, r, f] = await Promise.all([call("overview", {}), call("runs", {}), call("findings", {})]);
-    const read = { overview: readOverview(o), runs: readRuns(r), findings: readFindings(f) };
-    if (read.overview === null || read.runs === null || read.findings === null) return s.t("loadFailed", { reason: s.t("unreadable") });
-    return { overview: read.overview, runs: read.runs, findings: read.findings };
+    const [a, b] = await Promise.all([call("scenarios", {}), call("findings", {})]);
+    const list = readScenarios(a);
+    const all = readFindings(b);
+    if (list === null || all === null) return unreadable;
+    const pick = chosen(list.scenarios);
+    const got = pick === null ? [] : readRuns(await call("runs", { scenario: pick }));
+    if (got === null) return unreadable;
+    return { problems: list.problems, scenarios: list.scenarios, dirs: list.dirs, findings: all, runs: got, pick };
   } catch (error) {
     return s.t("loadFailed", { reason: reason(error) });
   }
@@ -184,87 +120,380 @@ async function readNow(): Promise<{ overview: Overview; runs: RunRow[]; findings
 
 /** Reads, then draws. `asked`: by the person (Retry), so a failure is told again. */
 async function refresh(asked = false): Promise<void> {
+  const seq = ++readSeq;
   const answer = await readNow();
+  if (seq !== readSeq) return;
   loadRead.end(typeof answer === "string" ? answer : null, asked, again(s, () => void refresh(true)));
   if (typeof answer === "string") {
     // What was read before stays; with nothing, the page says it is not loaded.
-    unread = !loaded;
-    if (unread) drawContent();
+    loadError = loaded ? null : answer;
+    if (loadError !== null) render();
     return;
   }
-  unread = false;
+  loadError = null;
   loaded = true;
-  ({ overview, runs, findings } = answer);
-  if (selected && !findings.some((f) => f.id === selected)) selected = null;
-  drawContent();
+  ({ problems, scenarios, dirs, findings } = answer);
+  if (selected !== null && selected !== answer.pick && scenarios.some((x) => x.id === selected)) {
+    // The person selected another scenario while this was read: its runs are read for it.
+    void loadRuns(selected);
+  } else {
+    const before = selected;
+    selected = answer.pick;
+    runs = answer.runs;
+    picked = picked.filter((id) => scenarios.some((x) => x.id === id));
+    // A scenario chosen for the centre (the first, at the start) is selected too.
+    if (selected !== before && selected !== null && picked.length === 0) picked = [selected];
+  }
+  if (selectedFinding && !findings.some((f) => f.id === selectedFinding)) selectedFinding = null;
+  render();
 }
 
-/** Keeps what is known of Run QA, and draws. */
-function putAutomation(next: Known): void {
-  automation = next;
-  drawContent();
-}
-
-/** Reads the backend's `automation`; a failure is told in a toast and leaves Run QA disabled. */
-async function readAutomationNow(): Promise<void> {
+/** Reads the runs of scenario `id`, for the centre. */
+async function loadRuns(id: string): Promise<void> {
   try {
-    const known = readAutomation(await call("automation", {}));
-    if (known === null) throw new Error(s.t("unreadable"));
-    putAutomation(known);
+    const got = readRuns(await call("runs", { scenario: id }));
+    if (got === null) throw new Error(s.t("unreadable"));
+    if (selected === id) {
+      runs = got;
+      render();
+    }
   } catch (error) {
-    fail(s.t("automationFailed", { reason: reason(error) }), { id: TOAST.automation });
-    putAutomation({ ...UNKNOWN, read: true });
+    loadRead.end(s.t("runsFailed", { reason: reason(error) }), false, again(s, () => void loadRuns(id)));
   }
 }
+
+// ---- actions ---------------------------------------------------------------------------------
+
+/** Shows scenario `id` (null: none) in the centre, and selects it alone unless `keep` (it is one of the selection). */
+function select(id: string | null, keep = false): void {
+  form = null;
+  showFindings = false;
+  if (id !== selected) runs = [];
+  selected = id;
+  if (!keep) picked = id === null ? [] : [id];
+  render();
+  if (id !== null) void loadRuns(id);
+}
+
+/** Opens (`open`) or closes folder `path` in the list. */
+function toggleDir(path: string, open: boolean): void {
+  if (open) collapsed.delete(path);
+  else collapsed.add(path);
+  render();
+}
+
+/**
+ * The list's selection changed (`keys`: scenario ids and folder keys; a folder stands for the scenarios
+ * under it): the centre shows the last scenario. Nothing selected leaves the centre as it is. A plain
+ * click on a folder also opens or closes it.
+ */
+function pick(keys: string[], plain = false): void {
+  const only = keys.length === 1 ? keys[0] : undefined;
+  if (plain && only !== undefined && isDirKey(only)) toggleDir(dirOfKey(only), collapsed.has(dirOfKey(only)));
+  const ids = idsOfKeys(keys, shown());
+  const last = ids.at(-1);
+  picked = ids;
+  if (last === undefined) render();
+  else select(last, true);
+}
+
+/** A right-click on row `key`: a folder (or below the rows) opens the folder menu; a scenario's acts on the selection when the row is part of it, else on that row, which becomes the selection. */
+function openMenu(key: string | undefined, at: { x: number; y: number }): void {
+  if (key === undefined || isDirKey(key)) {
+    menu = { targets: [], folder: key === undefined ? "" : dirOfKey(key), at, id: ++openCount };
+    render();
+    return;
+  }
+  const row = scenarios.find((x) => x.id === key);
+  if (!row) return;
+  if (!picked.includes(row.id)) select(row.id);
+  const rows = pickedRows();
+  menu = { targets: rows.length > 0 ? rows : [row], folder: null, at, id: ++openCount };
+  render();
+}
+
+/** Opens the one-field dialog for `next`. */
+function ask(next: Prompt): void {
+  prompt = { prompt: next, id: ++openCount };
+  render();
+}
+
+/** Moves `rows` to folder `dir`; the selection follows them to their new ids. */
+async function moveTo(rows: readonly ScenarioRow[], dir: string): Promise<void> {
+  const moved = await moveScenarios(s, rows, dir);
+  const next = (id: string): string => moved.get(id) ?? id;
+  picked = picked.map(next);
+  if (selected !== null) selected = next(selected);
+  await refresh();
+}
+
+/** Runs a folder change, then reads again. */
+async function inFolders(change: Promise<void>): Promise<void> {
+  await change;
+  await refresh();
+}
+
+/** Runs `rows`: one conversation each for one, one for all of them for several. */
+const runRows = (rows: readonly ScenarioRow[]): Promise<number> => runScenarios(s, named(rows));
+
+function openFindings(): void {
+  form = null;
+  showFindings = true;
+  render();
+}
+
+/** Opens the form for `editing`, or a new scenario in folder `dir`. */
+function openForm(editing: ScenarioRow | null, dir = ""): void {
+  form = { form: makeForm(editing, draftOf(editing, dir)), id: ++formCount };
+  render();
+}
+
+function makeForm(editing: ScenarioRow | null, start: ConstructorParameters<typeof ScenarioForm>[3]): ScenarioForm {
+  const folders = withParents([...dirs, ...scenarios.map((x) => x.dir)]);
+  return new ScenarioForm(editing, s, { save: (input) => void save(input), cancel: () => { form = null; render(); } }, start, folders);
+}
+
+/** Saves through the backend; its refusal stays in the form. A saved scenario is shown, a proposed one accepted. */
+async function save(input: ScenarioInput): Promise<void> {
+  const open = form;
+  if (!open) return;
+  open.form.setSaving(true);
+  try {
+    const saved = await call<{ id?: unknown }>("saveScenario", { ...input });
+    const id = typeof saved?.id === "string" ? saved.id : (input.id ?? null);
+    if (form === open) {
+      form = null;
+      showFindings = false;
+      if (id !== selected) runs = [];
+      selected = id;
+      picked = id === null ? [] : [id];
+    }
+    render();
+    await refresh();
+  } catch (error) {
+    if (form === open) {
+      open.form.setSaving(false);
+      open.form.showError(s.t("saveFailed", { reason: reason(error) }));
+    }
+  }
+}
+
+/** Deletes what the confirmation was about, one by one: each failure is told, the others still go. */
+async function confirmDelete(): Promise<void> {
+  const gone = deleting;
+  deleting = [];
+  render();
+  const removed: ScenarioRow[] = [];
+  for (const scenario of gone) {
+    try {
+      await call("deleteScenario", { id: scenario.id });
+      removed.push(scenario);
+    } catch (error) {
+      fail(s.t("deleteFailed", { name: scenario.name, reason: reason(error) }), { id: TOAST.delete });
+    }
+  }
+  const first = removed[0];
+  if (!first) return;
+  toast(removed.length === 1 ? s.t("deleted", { name: first.name }) : s.plural("deletedMany", removed.length), { id: TOAST.delete });
+  picked = picked.filter((id) => !removed.some((x) => x.id === id));
+  if (selected !== null && removed.some((x) => x.id === selected)) select(picked.at(-1) ?? null, true);
+  await refresh();
+}
+
+const scenarioActions: ScenarioActions = {
+  run: (scenario) => void runRows([scenario]),
+  edit: (scenario) => openForm(scenario),
+  askDelete: (scenario) => { deleting = [scenario]; render(); },
+  confirmDelete: () => void confirmDelete(),
+  cancelDelete: () => { deleting = []; render(); },
+};
+
+const menuActions: MenuActions = {
+  run: (rows) => void runRows(rows),
+  edit: (scenario) => openForm(scenario),
+  move: (rows) => ask(movePrompt(s, rows, dirs, (dir) => void moveTo(rows, dir))),
+  askDelete: (rows) => { deleting = [...rows]; render(); },
+  close: () => { menu = null; render(); },
+};
+
+const folderActions: FolderActions = {
+  newHere: (path) => openForm(null, path),
+  newFolder: (path) => ask(newFolderPrompt(s, path, (made) => void inFolders(createFolder(s, made)))),
+  rename: (path) => ask(renameFolderPrompt(s, path, (name) => void inFolders(renameFolder(s, path, name)))),
+  remove: (path) => void inFolders(deleteFolder(s, path)),
+  close: () => { menu = null; render(); },
+};
+
+function change(next: Partial<Filters>): void {
+  filters = { ...filters, ...next };
+  render();
+}
+
+const findingActions: FindingsActions & DetailActions = {
+  toggleKind: (kind: FindingKind) => change({ kinds: toggled(filters.kinds, kind) }),
+  toggleSeverity: (severity: Severity) => change({ severities: toggled(filters.severities, severity) }),
+  setState: (state: FindingState | "all") => change({ state }),
+  setShowIgnored: (showIgnored: boolean) => change({ showIgnored }),
+  select: (id: string) => {
+    selectedFinding = id;
+    render();
+  },
+  fix: (finding) => void fixFindings(s, [finding]),
+  markFixed: (finding) => void write("markFixed", { id: finding.id }, finding, "markingFixed", "markedFixed", "markFixedFailed", TOAST.markFixed),
+  ignore: (finding) => ignorePrompt?.open(finding),
+  restore: (finding) => void write("restore", { id: finding.id }, finding, "restoring", "restored", "restoreFailed", TOAST.restore),
+};
+
+const listHooks: ListHooks = {
+  select: (key) => (isDirKey(key) ? toggleDir(dirOfKey(key), collapsed.has(dirOfKey(key))) : select(key)),
+  pick,
+  toggleDir,
+  runDir: (path) => void runRows(underDir(shown(), path)),
+  selectAll: () => pick(shown().map((x) => x.id)),
+  menu: openMenu,
+  run: (scenario) => void runRows([scenario]),
+  newScenario: () => openForm(null),
+  runAll: () => void runRows(shown()),
+  fixAll: () => void fixFindings(s, fixable()),
+  showFindings: () => openFindings(),
+  setText: (text) => {
+    filter = { ...filter, text };
+    render();
+  },
+  toggleTag: (tag) => { filter = { ...filter, tags: toggled(filter.tags, tag) }; render(); },
+  toggleTagsOpen: () => { filter = { ...filter, tagsOpen: !filter.tagsOpen }; render(); },
+};
 
 /** Ignores `finding` for `why`; answers whether the backend took it. Not ignored, the toast says why and the dialog stays. */
 async function ignore(finding: Finding, why: string): Promise<boolean> {
   return write("ignore", { id: finding.id, reason: why }, finding, "ignoring", "ignored", "ignoreFailed", TOAST.ignore);
 }
 
-async function restore(finding: Finding): Promise<void> {
-  await write("restore", { id: finding.id }, finding, "restoring", "restored", "restoreFailed", TOAST.restore);
+const write = (...args: Tail<Parameters<typeof writeFinding>>): Promise<boolean> => writeFinding(s, ...args);
+
+// ---- drawing ---------------------------------------------------------------------------------
+
+function render(): void {
+  const layout = layoutOf({
+    loaded, loadError, scenarioCount: scenarios.length, compact, formOpen: form !== null, centre: selected !== null || showFindings,
+  });
+  const key = JSON.stringify([layout.kind, s.locale, layout.kind === "split" ? layout.panes : layout.text]);
+  if (key !== layoutKey) build(layout, key);
+  const rows = shown();
+  list?.update({
+    rows, dirs, collapsed, total: scenarios.length, selected: marked(), tags: tagsOf(scenarios), chosenTags: filter.tags, tagsOpen: filter.tagsOpen,
+    filterText: filter.text, problems, runCount: rows.length, fixCount: fixable().length,
+    findingCount: applyFilters(findings, NO_FILTERS).length, findingsOpen: showFindings,
+  });
+  drawCentre();
+  const gone = deleting;
+  dialog?.set(gone.length > 0 ? `delete:${gone.map((x) => x.id).join(",")}` : "", () => (gone.length > 0 ? deleteDialog(s, gone, scenarioActions) : null));
+  const open = menu;
+  menuPlace?.set(open ? `menu:${open.id}` : "", () => {
+    if (!open) return null;
+    if (open.folder === null) return scenarioMenu(open.targets, open.at, menuActions, s);
+    const path = open.folder;
+    return folderMenu(path, isEmptyDir(path, scenarios, dirs), open.at, folderActions, s);
+  });
+  const asking = prompt;
+  promptPlace?.set(asking ? `prompt:${asking.id}` : "", () => (asking ? promptDialog(s, asking.prompt, closePrompt, closePrompt) : null));
 }
 
-async function markFixed(finding: Finding): Promise<void> {
-  await write("markFixed", { id: finding.id }, finding, "markingFixed", "markedFixed", "markFixedFailed", TOAST.markFixed);
+function closePrompt(): void {
+  prompt = null;
+  render();
 }
 
-/** Calls the backend's `method`, telling its start when slow and how it ended; answers whether it worked. */
-async function write(
-  method: string, args: Record<string, unknown>, finding: Finding,
-  starting: Key, done: Key, failed: Key, id: string,
-): Promise<boolean> {
-  const telling = tellWrite(id, s.t(starting, { title: finding.title }));
-  try {
-    await call(method, args);
-    const text = s.t(done, { title: finding.title });
-    if (!telling.done(text)) toast(text, { id });
-    // The backend's `changed` event redraws.
-    return true;
-  } catch (error) {
-    telling.failed(s.t(failed, { title: finding.title, reason: reason(error) }));
-    return false;
+/** Builds the tab's whole tree for `layout`. A form already drawn is made again with what it holds. */
+function build(layout: Layout, key: string): void {
+  const hadRoot = layoutKey !== "";
+  layoutKey = key;
+  list = null;
+  centre = null;
+  if (form) form = { form: makeForm(form.form.editing, form.form.values()), id: ++formCount };
+  const dialogNode = el("ui-stack", { gap: 0 }, []);
+  dialog = new Place(dialogNode);
+  const menuNode = el("ui-stack", { gap: 0 }, []);
+  menuPlace = new Place(menuNode);
+  const promptNode = el("ui-stack", { gap: 0 }, []);
+  promptPlace = new Place(promptNode);
+  ignorePrompt = ignoreDialog(s, ignore);
+  const body = layout.kind === "split" ? split(layout.panes) : layout.node(s, () => openForm(null), () => void refresh(true));
+  // The body straight under the root: a `ui-scroll` or `ui-splitter` fills the tab only there.
+  send(
+    ...(hadRoot ? [4, 3, 2, 1, 0].map((i) => remove(ROOT_ID, i)) : []),
+    insert(ROOT_ID, 0, body), insert(ROOT_ID, 1, dialogNode), insert(ROOT_ID, 2, ignorePrompt.node), insert(ROOT_ID, 3, menuNode), insert(ROOT_ID, 4, promptNode),
+  );
+}
+
+function split(panes: "both" | "list" | "detail"): ElementNode {
+  const left = (): ElementNode => {
+    list = new ScenarioList(listHooks, s, filter.text);
+    return list.node;
+  };
+  if (panes === "list") return left();
+  const host = el("ui-stack", { gap: 0 }, []);
+  centre = new Place(host);
+  if (panes === "both") return el("ui-splitter", { label: s.t("splitter"), value: 34, min: 20, max: 60 }, [left(), el("ui-scroll", { label: s.t("title") }, [host])]);
+  // The centre alone: the way back scrolls with it.
+  const back = el("ui-row", { padInline: 4, padBlock: 2 }, [el("ui-button", { size: "small", emphasis: "low", icon: "arrow-left" }, [s.t("back")], { press: () => select(null) })]);
+  return el("ui-scroll", { label: s.t("title") }, [back, host]);
+}
+
+/** The findings of every run: the filters, the table and the selected one's detail. */
+function findingsPane(): ElementNode {
+  const chosenOne = findings.find((f) => f.id === selectedFinding);
+  const rows = applyFilters(findings, filters);
+  return el("ui-stack", { gap: 3, pad: 4 }, [
+    el("ui-heading", { level: 3 }, [s.t("findings")]),
+    filterBar(s, filters, findings.filter((f) => f.state === "ignored").length, findingActions),
+    findingsTable(s, rows, selectedFinding, findingActions),
+    ...(chosenOne ? [detailView(s, chosenOne, findingActions, runs)] : []),
+  ]);
+}
+
+/** Draws what the centre shows: the form, the findings, the selected scenario, or a hint. */
+function drawCentre(): void {
+  if (!centre) return;
+  const open = form;
+  if (open) {
+    centre.set(`form:${open.id}`, () => open.form.node);
+    return;
   }
+  if (showFindings) {
+    const sig = JSON.stringify(["findings", findings, [...filters.kinds], [...filters.severities], filters.state, filters.showIgnored, selectedFinding, runs]);
+    centre.set(sig, findingsPane);
+    return;
+  }
+  const several = pickedRows();
+  if (several.length > 1) {
+    centre.set(JSON.stringify(["selection", several.map((x) => x.name)]), () => selectionPane(s, several, { run: (rows) => void runRows(rows), askDelete: menuActions.askDelete }));
+    return;
+  }
+  const scenario = current();
+  if (scenario) {
+    centre.set(JSON.stringify(["scenario", scenario, runs, findings]), () => scenarioDetail(s, scenario, runs, findings, { ...scenarioActions, ...findingActions }));
+    return;
+  }
+  centre.set("hint", () => el("ui-empty", { title: s.t("selectTitle"), text: s.t("selectText"), icon: "bug" }, []));
 }
+
+// ---- the shell -------------------------------------------------------------------------------
 
 onViewEvent(CHANGED, () => refresh());
-onViewEvent("automation", (data) => putAutomation(applyEvent(automation, data)));
+// A run's agent may have ended its turn without end_run: the backend then answers that run stopped.
+onViewEvent(CONVERSATIONS_CHANGED, () => (runGoingOn(scenarios, runs) ? refresh() : undefined));
 
-onVisibilityChange((shown) => {
-  if (shown) tick();
-  syncTimer();
-});
-
-onEnvironmentChange(({ locale }, changed) => {
-  if (!changed.includes("locale")) return;
+onEnvironmentChange(({ locale, size }) => {
   s = strings(locale);
-  send(...drawPage());
-  drawContent();
+  compact = size === "compact";
+  layoutKey = layoutKey === "" ? "" : "changed";
+  render();
 });
 
 onInit(async (_context, init) => {
   s = strings(init.locale);
-  send(...drawPage());
-  await Promise.all([refresh(), readAutomationNow()]);
+  compact = init.size === "compact";
+  render();
+  await refresh();
 });

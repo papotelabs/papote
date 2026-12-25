@@ -130,9 +130,10 @@ export function matches(filter: string, name: string): boolean {
   return filter.toLowerCase().split(/\s+/).filter((s) => s !== "").every((word) => lower.includes(word));
 }
 
-/** A conversation's worktree is named by its slug; words of the slug stand for its title. */
+/** A conversation's worktree is named by its slug; words of the slug stand for its title. Seen from a worktree, the workspace folder itself (no path under it) is the main checkout. */
 export function worktreeWords(w: Words, worktree: Worktree): string {
   if (worktree.papote && worktree.slug) return w.t("br.inConversation", { name: worktree.slug.replace(/[-_]+/g, " ") });
+  if (worktree.inWorkspace && worktree.path === "") return w.t("br.inMain");
   return w.t("br.inWorktree", { path: worktree.path });
 }
 

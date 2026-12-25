@@ -31,6 +31,7 @@
     "allow-remote-backend-set",
     "allow-remote-backend-clear",
     "allow-remote-backend-restart",
+    "allow-request-attention",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "notification:default",

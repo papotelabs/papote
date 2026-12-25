@@ -42,6 +42,7 @@ const COMMANDS: &[&str] = &[
     "remote_backend_set",
     "remote_backend_clear",
     "remote_backend_restart",
+    "request_attention",
 ];
 
 /// The Tauri resource (`bundle.resources` of tauri.conf.json): the offline export of the plugins

@@ -7,6 +7,7 @@ use crate::input_scripts as js;
 use crate::keys::{Strokes, browser_chord, strokes};
 use crate::locate::added;
 use crate::page::Page;
+use crate::typing::{PERSON_TYPING, person_is_typing};
 use papote_core::plugin::browser::{
     BrowserFailure, ClickParams, Clicked, PressParams, Pressed, TypeParams, Typed,
 };
@@ -14,6 +15,8 @@ use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::time::Instant;
 
+/// What [`Page::focused`] says when no field has the focus: the keys go to the page itself.
+const BODY_FOCUS: &str = "the page (body)";
 /// How long a click waits for a navigation to start before answering it did not navigate.
 const NAVIGATION_START: Duration = Duration::from_millis(500);
 /// How long a click waits for the document it navigated to, to finish loading.
@@ -44,9 +47,28 @@ impl Page {
         answer
     }
 
+    /// The person wins: fails when they typed a moment ago in the field `element` is or holds,
+    /// where this call's click, text or key would land.
+    async fn yield_to_person(
+        &self,
+        element: &crate::locate::Element,
+    ) -> Result<(), BrowserFailure> {
+        if !self.typing.within(PERSON_TYPING) {
+            return Ok(());
+        }
+        let busy = self
+            .call_on(&element.object_id, js::HOLDS_FOCUS, &[])
+            .await?;
+        match busy == Value::Bool(true) {
+            true => Err(person_is_typing(&element.description)),
+            false => Ok(()),
+        }
+    }
+
     async fn click_element(&self, params: &ClickParams) -> Result<Clicked, BrowserFailure> {
         let locator = params.locator().ok_or_else(|| invalid("click"))?;
         let element = self.element(&locator).await?;
+        self.yield_to_person(&element).await?;
         let at = self.actionable_point(&element).await?;
         let before = self.problems();
         let mut navigations = self.navigations.clone();
@@ -107,6 +129,7 @@ impl Page {
                 element.description
             )));
         }
+        self.yield_to_person(&element).await?;
         self.actionable_point(&element).await?;
         let before = self.problems();
         let focused = self.call_on(&element.object_id, js::FOCUS, &[]).await?;
@@ -166,6 +189,7 @@ impl Page {
         }
         if let Some(locator) = params.locator() {
             let element = self.element(&locator).await?;
+            self.yield_to_person(&element).await?;
             let focused = self.call_on(&element.object_id, js::FOCUS, &[]).await?;
             if focused != Value::Bool(true) {
                 return Err(BrowserFailure::Failed(format!(
@@ -176,6 +200,10 @@ impl Page {
             }
         }
         let to = self.focused().await;
+        // No element named: the keys go to the focused field, which the person may be typing in.
+        if params.locator().is_none() && self.typing.within(PERSON_TYPING) && to != BODY_FOCUS {
+            return Err(person_is_typing(&to));
+        }
         let before = self.problems();
         let hold = Duration::from_millis(u64::from(params.hold_ms()));
         let held = self.send_keys(&keys, hold).await?;

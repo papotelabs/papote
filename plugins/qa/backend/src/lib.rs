@@ -2,25 +2,37 @@
 //! (crates/papote-plugin-runner/wit/plugin.wit), built on `papote-plugin-sdk`: the SDK speaks the
 //! protocol and exports the component, [`plugin::Qa`] holds the handlers and tools.
 //!
-//! It keeps what a QA agent finds in the workspace, under `.papote/qa/` (`/workspace/.papote/qa`
-//! in the component, `files.write`): the findings, the ignored ones and one folder per run. The
-//! Run QA is an automation (`capability:automation`): [`automate`] lists it for the core, which
-//! runs the plugin's agent `qa.tester` with the prompt [`prompt`] makes of the settings, and ends
-//! the run the agent left open. The views' handlers and the tools are in [`plugin`]. The
-//! logic is in plain modules, tested natively (`cargo test`); only the entry below is compiled for
-//! the component. Never print to stdout: `eprintln!` is the log.
+//! It is a scenario runner. It keeps, in the workspace under `.papote/qa/` (`/workspace/.papote/qa`
+//! in the component, `files.write`): the scenarios ([`scenario`], one Markdown file each), the
+//! findings, the ignored ones and one folder per run. The tab creates a pending run of a scenario
+//! and starts the agent `qa.tester` with the task [`prompt`] makes; the agent begins the run, reports
+//! findings and ends it. The wire contract is `plugins/qa/shared/types.ts`. The handlers and the tools
+//! are in [`plugin`]. The logic is in plain modules, tested natively (`cargo test`); only the
+//! entry below is compiled for the component. Never print to stdout: `eprintln!` is the log.
 
 // Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
 const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
-pub mod automate;
-#[cfg(target_arch = "wasm32")]
-mod host;
+mod batch_ops;
+pub mod evidence;
+mod evidence_check;
 pub mod model;
 mod ops;
 pub mod plugin;
 pub mod prompt;
+pub mod prompt_batch;
+mod run_ops;
+pub mod run_watch;
+pub mod scenario;
+mod scenario_dir_ops;
+pub mod scenario_dirs;
+pub mod scenario_input;
+mod scenario_ops;
+mod scenario_store;
 pub mod store;
+
+#[cfg(target_arch = "wasm32")]
+mod host;
 
 /// The QA folder inside the component.
 pub const QA_DIR: &str = "/workspace/.papote/qa";
@@ -43,4 +55,4 @@ papote_plugin_sdk::export_plugin!(plugin::Qa => plugin::Qa::new(
         }),
     },
 )
-.with_automations(Box::new(host::HostAutomations)));
+.with_conversations(Box::new(host::HostConversations)));

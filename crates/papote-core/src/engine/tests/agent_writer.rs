@@ -66,9 +66,18 @@ fn every_workspace_lists_it_second_and_home_offers_the_assistant_alone() {
     let names: Vec<&str> = snapshot.agents.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(
         names,
-        ["assistant", "papote.agent-writer", "papote.settings"]
+        [
+            "assistant",
+            "papote.agent-writer",
+            "papote.settings",
+            "papote.workspace-configurator"
+        ]
     );
     assert_eq!(snapshot.agents[2], settings_agent().entry);
+    assert_eq!(
+        snapshot.agents[3],
+        crate::agent_file::workspace_configurator_agent().entry
+    );
     let entry = &snapshot.agents[1];
     assert_eq!(entry, &agent_writer_agent().entry);
     assert_eq!(entry.origin, AgentOrigin::Papote);
@@ -86,11 +95,20 @@ fn every_workspace_lists_it_second_and_home_offers_the_assistant_alone() {
             ("assistant".to_owned(), "Assistant".to_owned()),
             ("papote.agent-writer".to_owned(), "Agent writer".to_owned()),
             ("papote.settings".to_owned(), "Settings".to_owned()),
+            (
+                "papote.workspace-configurator".to_owned(),
+                "Workspace configurator".to_owned()
+            ),
         ]
     );
     // Settings › Agents: its row, resolved through its file.
     let rows = block_on(w.engine.agent_defaults(&w.slug)).unwrap();
-    assert_eq!(rows.len(), 3);
+    assert_eq!(rows.len(), 4);
+    assert_eq!(
+        (rows[3].name.as_str(), rows[3].label.as_str()),
+        ("papote.workspace-configurator", "Workspace configurator")
+    );
+    assert_eq!(rows[3].resolved.effort, Some(Effort::High));
     assert_eq!(
         (rows[2].name.as_str(), rows[2].label.as_str()),
         ("papote.settings", "Settings")
