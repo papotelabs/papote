@@ -161,6 +161,18 @@ export function durationText(ms: number): string {
   return m > 0 ? `${m} min ${sec} s` : `${sec} s`;
 }
 
+/** The core's view event: the workspace's conversations changed (the plugin holds `capability:conversations.read`). */
+export const CONVERSATIONS_CHANGED = "conversations.changed";
+
+/**
+ * Whether a run is going on among the scenarios' last results and the runs shown: only then can a
+ * conversation's change (its turn ended without end_run) change what the backend answers.
+ */
+export function runGoingOn(scenarios: readonly ScenarioRow[], runs: readonly RunRow[]): boolean {
+  const live = (state: RunState | undefined) => state === "pending" || state === "running";
+  return scenarios.some((x) => live(x.last?.state)) || runs.some((r) => live(r.state));
+}
+
 /** The address of a conversation of this workspace, `papote:?c=<id>`, as the Dashboard builds it. */
 export const conversationLink = (id: string): string => workspaceLink([], { c: id });
 

@@ -134,11 +134,13 @@ describe("Edit", () => {
   it("accepts a proposed scenario once it is saved", async () => {
     const { shell } = await boot();
     await act(shell, shell.one("ui-tree"), "select", { selected: ["reset-password"], via: "click" });
-    expect(shell.text()).toContain("Proposed by agent");
+    const note = "The QA agent proposed this scenario. Edit then Save accepts it.";
+    expect(shell.text()).toContain(note);
+    expect(shell.text()).not.toContain("Proposed by agent");
     await act(shell, shell.byText("ui-button", "Edit"));
     await act(shell, shell.byText("ui-button", "Save"));
     await showRows(shell);
-    expect(shell.text()).not.toContain("Proposed by agent");
+    expect(shell.text()).not.toContain(note);
   });
 });
 

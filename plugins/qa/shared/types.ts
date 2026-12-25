@@ -136,11 +136,20 @@ export interface Run {
   target?: string;
   costMicros?: number;
   findingIds: string[];
+  /** The conversation the tab started for it; for a run begun from chat, the one that began it. */
   conversation?: ConversationRef;
+  /** The conversation that called begin_run (a child of a split batch for its own runs): its turn is the run's life. */
+  begunIn?: ConversationRef;
   /** What the agent said at the end (end_run's summary). */
   summary?: string;
-  /** Why a run ended as it did, when the backend says (a pending run the agent never began). */
+  /** Why a run ended as it did, when the backend says (a pending run the agent never began, a turn that ended without end_run). */
   note?: string;
+  /** The backend stopped it: its agent's turn ended without end_run. Running again should the agent come back to it. */
+  autoStopped?: boolean;
+  /** When the backend stopped it; pruning keeps it a week after. */
+  autoStoppedAt?: number;
+  /** When its agent last acted on it (begin_run, add_finding, mark_fixed). */
+  agentAt?: number;
 }
 
 /** A run as `runs` lists it. */

@@ -44,7 +44,6 @@ function head(s: Strings, scenario: ScenarioRow, a: ScenarioActions): WireElemen
         el("ui-text", { size: "small" }, [s.t("script")]),
         el("ui-code", {}, [scenario.script]),
         ...scenario.tags.map((tag) => el("ui-badge", {}, [tag])),
-        ...(scenario.proposed ? [el("ui-badge", { tone: "primary", icon: "sparkles" }, [s.t("proposed")])] : []),
       ]),
     ]),
     el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions") }, buttons),

@@ -21,8 +21,8 @@ import { writeFinding } from "./findingWrite.ts";
 import { ignoreDialog, type IgnoreDialog } from "./ignoreDialog.ts";
 import { layoutOf, type Layout } from "./layout.ts";
 import {
-  NO_FILTERS, NO_SCENARIO_FILTER, applyFilters, filterScenarios, readFindings, readRuns, readScenarios, tagsOf, toggled,
-  type Filters, type ScenarioFilter,
+  CONVERSATIONS_CHANGED, NO_FILTERS, NO_SCENARIO_FILTER, applyFilters, filterScenarios, readFindings, readRuns, readScenarios, runGoingOn, tagsOf,
+  toggled, type Filters, type ScenarioFilter,
 } from "./model.ts";
 import { Place } from "./place.ts";
 import { runScenarios } from "./runScenarios.ts";
@@ -481,6 +481,8 @@ function drawCentre(): void {
 // ---- the shell -------------------------------------------------------------------------------
 
 onViewEvent(CHANGED, () => refresh());
+// A run's agent may have ended its turn without end_run: the backend then answers that run stopped.
+onViewEvent(CONVERSATIONS_CHANGED, () => (runGoingOn(scenarios, runs) ? refresh() : undefined));
 
 onEnvironmentChange(({ locale, size }) => {
   s = strings(locale);

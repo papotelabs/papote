@@ -21,7 +21,6 @@ const EN = {
   tagsLess: "Show less",
   allFindings: "All findings ({count})",
   noScenarioMatch: "No scenario matches the filter.",
-  proposed: "Proposed by agent",
   proposedNote: "The QA agent proposed this scenario. Edit then Save accepts it.",
   resultPassed: "Passed",
   resultFailed: "Failed",
