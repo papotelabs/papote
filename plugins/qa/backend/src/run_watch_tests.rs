@@ -1,11 +1,16 @@
-// A running run whose agent's turn ended without end_run: stopped, with a note, once the core says
-// its conversation has no turn in progress; kept while it has one. A child of plugin_tests.rs,
-// which holds the fixture.
+// A running run whose agent's turn ended without end_run: stopped, with a note, once the core lists
+// its conversation with no turn in progress (or a later turn); kept while its turn goes on, and
+// left to the age limit when the core cannot tell. A child of plugin_tests.rs, which holds the
+// fixture.
 use super::*;
-use crate::run_watch::{AUTO_STOPPED, LIST, RUNNING_HOURS, TURN_ENDED, caller_ref, live_ids};
+use crate::run_watch::{
+    AGENT_AT, AUTO_STOPPED, AUTO_STOPPED_AT, KEEP_STOPPED_DAYS, LIST, RUNNING_HOURS, Seen,
+    TURN_ENDED, caller_ref, seen,
+};
 use std::cell::RefCell;
 
 const SETTINGS: &str = "---\nname: Settings\nscript: dev\n---\n## Goal\nA user opens the settings.\n## Steps\n1. Open the settings\n## Expected\nThe settings open.\n";
+const HOUR: u64 = 3_600_000;
 
 /// A core whose `conversation.list` answers what the test set, and counts the requests.
 #[derive(Clone)]
@@ -17,10 +22,7 @@ struct Core {
 impl Conversations for Core {
     fn request(&self, method: &str, params: &Value) -> Result<Value, String> {
         assert_eq!(method, LIST);
-        assert_eq!(
-            *params,
-            json!({ "states": ["working", "needs-you"], "limit": 200 })
-        );
+        assert_eq!(*params, json!({ "limit": 200 }));
         self.asked.set(self.asked.get() + 1);
         self.answer.borrow().clone()
     }
@@ -34,7 +36,7 @@ impl Core {
         }
     }
 
-    /// The conversations listed now, every one of them.
+    /// The conversations listed now.
     fn lists(&self, rows: Value) {
         *self.answer.borrow_mut() = Ok(list(rows));
     }
@@ -49,10 +51,20 @@ fn list(rows: Value) -> Value {
     json!({ "conversations": rows, "total": total, "caps": { "maxStepsPerTurn": 40, "maxCostPerTurn": 2.5 } })
 }
 
-const TURN: &str = r#"{ "status": "running", "startedAt": 1, "steps": 3, "stepAllowance": 0, "costMicros": 0, "costAllowanceMicros": 0 }"#;
+/// A conversation working in a turn started at `started`.
+fn turn_since(id: &str, started: u64) -> Value {
+    let turn = json!({ "status": "running", "startedAt": started, "steps": 3, "stepAllowance": 0, "costMicros": 0, "costAllowanceMicros": 0 });
+    json!({ "id": id, "title": "QA", "state": "working", "turn": turn })
+}
 
+/// A conversation working in a turn started long before the fixture's clock.
 fn working(id: &str) -> Value {
-    json!({ "id": id, "title": "QA", "state": "working", "turn": serde_json::from_str::<Value>(TURN).unwrap() })
+    turn_since(id, 1)
+}
+
+/// A conversation listed with no turn in progress: the person's turn.
+fn idle(id: &str) -> Value {
+    json!({ "id": id, "title": "QA", "state": "your-turn" })
 }
 
 fn watched() -> (Fixture, Core) {
@@ -88,8 +100,7 @@ fn a_run_stays_running_while_its_conversation_works_and_stops_when_its_turn_ends
     let id = begun_in(&mut f, "c_1");
     assert_eq!(f.result("runs", json!({}))["runs"][0]["state"], "running");
     assert_eq!(f.result("overview", json!({}))["active"], 1);
-    // The person's turn: the conversation is no longer listed as working.
-    core.lists(json!([]));
+    core.lists(json!([idle("c_1")]));
     f.clock.set(f.clock.get() + 5000);
     let run = &f.result("runs", json!({}))["runs"][0];
     assert_eq!(run["state"], "stopped");
@@ -101,6 +112,7 @@ fn a_run_stays_running_while_its_conversation_works_and_stops_when_its_turn_ends
     let saved = state(&f, &id);
     assert_eq!(saved["state"], "stopped");
     assert_eq!(saved[AUTO_STOPPED], true);
+    assert_eq!(saved[AUTO_STOPPED_AT], f.clock.get());
     assert_eq!(f.result("overview", json!({}))["active"], 0);
     let scenario = &f.result("scenarios", json!({}))["scenarios"][0];
     assert_eq!(scenario["last"]["state"], "stopped");
@@ -123,7 +135,25 @@ fn a_conversation_waiting_on_the_person_mid_turn_keeps_its_run_one_with_no_turn_
 }
 
 #[test]
-fn every_running_run_of_a_batch_stops_with_its_conversation_and_ended_ones_stay() {
+fn a_later_turn_of_the_same_conversation_ends_the_run_until_its_agent_acts_on_it_there() {
+    let (mut f, core) = watched();
+    core.lists(json!([working("c_1")]));
+    let id = begun_in(&mut f, "c_1");
+    // The turn that began the run ended; the person sent a message, a new turn works.
+    let begun = state(&f, &id)[AGENT_AT].as_u64().unwrap();
+    f.clock.set(begun + 60_000);
+    core.lists(json!([turn_since("c_1", begun + 30_000)]));
+    f.result("runs", json!({}));
+    assert_eq!(state(&f, &id)["state"], "stopped");
+    // The agent goes on with the run in that turn: it runs again, and stays so.
+    f.report(&id, "Save crashes");
+    f.clock.set(f.clock.get() + 1000);
+    f.result("runs", json!({}));
+    assert_eq!(state(&f, &id)["state"], "running");
+}
+
+#[test]
+fn every_running_run_of_a_batch_stops_with_its_conversations_turn_and_ended_ones_stay() {
     let (mut f, core) = watched();
     f.ensure_scenario();
     std::fs::write(f.qa_dir().join("scenarios/settings.md"), SETTINGS).unwrap();
@@ -148,8 +178,8 @@ fn every_running_run_of_a_batch_stops_with_its_conversation_and_ended_ones_stay(
         "end_run",
         json!({ "runId": ids[0], "state": "done" }),
     );
-    // The conversation was deleted before the agent ended the second run.
-    core.lists(json!([]));
+    // The agent's turn ended before it ended the second run.
+    core.lists(json!([idle("c_b")]));
     f.result("runs", json!({}));
     assert_eq!(state(&f, &ids[0])["state"], "done");
     assert!(state(&f, &ids[0]).get("note").is_none());
@@ -177,10 +207,10 @@ fn a_run_follows_the_conversation_that_began_it_a_child_of_a_split_batch() {
     let run = state(&f, &id);
     assert_eq!(run["begunIn"], json!({ "id": "c_child", "title": "QA" }));
     assert_eq!(run["conversation"], parent, "the tab's link stays");
-    core.lists(json!([working("c_child")]));
+    core.lists(json!([idle("c_parent"), working("c_child")]));
     f.result("runs", json!({}));
     assert_eq!(state(&f, &id)["state"], "running");
-    core.lists(json!([working("c_parent")]));
+    core.lists(json!([working("c_parent"), idle("c_child")]));
     f.result("runs", json!({}));
     assert_eq!(state(&f, &id)["state"], "stopped");
 }
@@ -200,21 +230,20 @@ fn a_run_begun_from_chat_is_linked_to_its_conversation() {
 }
 
 #[test]
-fn when_the_core_cannot_tell_a_run_stops_only_after_the_age_limit() {
+fn a_conversation_the_list_lacks_or_a_refusal_proves_nothing_until_the_age_limit() {
     let (mut f, core) = watched();
-    core.lists(json!([working("c_1")]));
-    let id = begun_in(&mut f, "c_1");
-    let started = state(&f, &id)["startedAt"].as_u64().unwrap();
-    let limit = RUNNING_HOURS * 3_600_000;
+    core.lists(json!([working("c_hidden")]));
+    let id = begun_in(&mut f, "c_hidden");
+    let acted = state(&f, &id)[AGENT_AT].as_u64().unwrap();
+    // An automation's hidden run, a deleted conversation or one past the rows answered.
+    core.lists(json!([working("c_other")]));
+    f.clock.set(acted + RUNNING_HOURS * HOUR);
+    f.result("runs", json!({}));
+    assert_eq!(state(&f, &id)["state"], "running");
     core.refuses();
-    f.clock.set(started + limit);
     f.result("runs", json!({}));
     assert_eq!(state(&f, &id)["state"], "running");
-    // An answer cut at its limit cannot say the conversation is gone either.
-    *core.answer.borrow_mut() = Ok(json!({ "conversations": [working("c_other")], "total": 201 }));
-    f.result("runs", json!({}));
-    assert_eq!(state(&f, &id)["state"], "running");
-    f.clock.set(started + limit + 1);
+    f.clock.set(acted + RUNNING_HOURS * HOUR + 1);
     f.result("runs", json!({}));
     let run = state(&f, &id);
     assert_eq!(run["state"], "stopped");
@@ -222,15 +251,20 @@ fn when_the_core_cannot_tell_a_run_stops_only_after_the_age_limit() {
 }
 
 #[test]
-fn a_run_with_no_conversation_stops_after_the_age_limit_even_when_the_core_answers() {
+fn the_age_limit_counts_from_the_agents_last_act_on_the_run() {
     let (mut f, core) = watched();
+    core.refuses();
     let id = f.begin();
     let started = state(&f, &id)["startedAt"].as_u64().unwrap();
-    f.clock.set(started + RUNNING_HOURS * 3_600_000);
+    f.clock.set(started + RUNNING_HOURS * HOUR + 1);
+    f.result("runs", json!({}));
+    assert_eq!(state(&f, &id)["state"], "stopped");
+    // The agent comes back: the run runs again, and the limit starts over from now.
+    f.report(&id, "Save crashes");
+    f.clock.set(f.clock.get() + HOUR);
     f.result("runs", json!({}));
     assert_eq!(state(&f, &id)["state"], "running");
-    f.clock.set(started + RUNNING_HOURS * 3_600_000 + 1);
-    core.lists(json!([]));
+    f.clock.set(f.clock.get() + RUNNING_HOURS * HOUR);
     f.result("runs", json!({}));
     assert_eq!(state(&f, &id)["state"], "stopped");
 }
@@ -251,22 +285,24 @@ fn the_core_is_asked_only_when_a_run_is_running() {
 }
 
 #[test]
-fn an_agent_back_at_a_run_stopped_so_finds_it_running_again() {
+fn an_agent_back_at_a_run_stopped_so_finds_it_running_again_and_the_views_hear_it() {
     let (mut f, core) = watched();
     core.lists(json!([working("c_1")]));
     let (a, b) = (begun_in(&mut f, "c_1"), begun_in(&mut f, "c_1"));
-    core.lists(json!([]));
+    f.report(&a, "Save crashes");
+    core.lists(json!([idle("c_1")]));
     f.result("runs", json!({}));
     assert_eq!(state(&f, &a)["state"], "stopped");
-    // The person said "go on": the agent reports, then ends its runs.
+    // The person said "go on": the agent reports again (a duplicate, which changes nothing else).
     core.lists(json!([working("c_1")]));
-    f.report(&a, "Save crashes");
+    f.events();
+    assert_eq!(f.report(&a, "Save crashes")["skipped"], "duplicate");
+    assert_eq!(f.events(), 1, "the reopened run is told to the views");
     let run = state(&f, &a);
     assert_eq!(run["state"], "running");
-    assert!(
-        run.get("note").is_none() && run.get(AUTO_STOPPED).is_none(),
-        "{run}"
-    );
+    for key in ["note", AUTO_STOPPED, AUTO_STOPPED_AT] {
+        assert!(run.get(key).is_none(), "{key}: {run}");
+    }
     let ended = f.tool(
         "end_run",
         json!({ "runId": b, "state": "done", "summary": "Fine" }),
@@ -282,7 +318,26 @@ fn an_agent_back_at_a_run_stopped_so_finds_it_running_again() {
 }
 
 #[test]
-fn the_callers_conversation_and_the_live_ones_are_read_with_care() {
+fn pruning_keeps_a_run_stopped_so_for_a_week_then_drops_it() {
+    let (mut f, core) = watched();
+    f.settings(json!({ "keepRuns": 1 }));
+    core.lists(json!([working("c_1")]));
+    let stopped = begun_in(&mut f, "c_1");
+    core.lists(json!([idle("c_1")]));
+    f.result("runs", json!({}));
+    assert_eq!(state(&f, &stopped)["state"], "stopped");
+    let exists = |f: &Fixture| f.qa_dir().join("runs").join(&stopped).exists();
+    let ended = f.begin();
+    f.tool("end_run", json!({ "runId": ended, "state": "done" }));
+    assert!(exists(&f), "its agent may still come back to it");
+    f.clock.set(f.clock.get() + KEEP_STOPPED_DAYS * 24 * HOUR);
+    let newer = f.begin();
+    f.tool("end_run", json!({ "runId": newer, "state": "done" }));
+    assert!(!exists(&f));
+}
+
+#[test]
+fn the_callers_conversation_and_the_listed_ones_are_read_with_care() {
     assert_eq!(
         caller_ref(&json!({ "id": " c_1 ", "title": " QA " })),
         Some(json!({ "id": "c_1", "title": "QA" }))
@@ -299,11 +354,12 @@ fn the_callers_conversation_and_the_live_ones_are_read_with_care() {
     ] {
         assert_eq!(caller_ref(&odd), None, "{odd}");
     }
-    let live = live_ids(&list(
-        json!([working("c_1"), { "id": "c_2", "state": "needs-you" }]),
-    ))
-    .unwrap();
-    assert!(live.contains("c_1") && !live.contains("c_2"));
-    assert_eq!(live_ids(&json!({ "conversations": [] })), None);
-    assert_eq!(live_ids(&json!("no")), None);
+    let waiting = json!({ "id": "c_3", "state": "needs-you", "turn": {} });
+    let rows = json!([turn_since("c_1", 9), { "id": "c_2", "state": "needs-you" }, waiting, { "state": "done" }]);
+    let got = seen(&list(rows)).unwrap();
+    assert_eq!(got.len(), 3);
+    assert_eq!(got["c_1"], Seen::Turn(Some(9)));
+    assert_eq!(got["c_2"], Seen::Idle);
+    assert_eq!(got["c_3"], Seen::Turn(None));
+    assert_eq!(seen(&json!("no")), None);
 }

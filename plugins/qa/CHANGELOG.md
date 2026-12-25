@@ -15,11 +15,11 @@ All notable changes to the QA plugin are listed here. The format follows [Keep a
 
 - **Run all** runs every scenario the filter shows in one press: the 10-per-press cap is gone, in the tab and in `createBatch`.
 - The **Proposed by agent** badge is gone from the scenario list and the scenario's header; the detail's note still says the agent proposed it.
-- New permission `capability:conversations.read`: the backend sees which conversations still have a turn in progress (titles and states only, never what is said), to settle runs whose agent stopped.
+- New permission `capability:conversations.read`: the backend reads the workspace's conversation metadata (titles, states, tags, agents, dates, costs and turn counters, never what is said in them), to settle runs whose agent stopped.
 
 ### Fixed
 
-- A run no longer shows **Running** for ever when its agent's turn ended without `end_run` (a crash, a stop, a closed or deleted conversation, a batch that skipped some of its runs): it is shown stopped, with a note, once its conversation (the one that called `begin_run`, else the one attached) has no turn in progress; when that cannot be checked, after 24 hours. The tab reads again on `conversations.changed` while a run goes on. An agent that comes back to such a run (`add_finding`, `mark_fixed`, `end_run`) finds it running again.
+- A run no longer shows **Running** for ever when its agent's turn ended without `end_run` (a crash, a stop, a closed or deleted conversation, a batch that skipped some of its runs): it is shown stopped, with a note, once its conversation (the one that called `begin_run`, else the one attached) is listed with no turn in progress, or with a turn started after its agent last acted on the run. When that cannot be checked (no grant, a deleted conversation, an automation's hidden one), after 24 hours with no act of its agent. The tab reads again on `conversations.changed` while a run goes on. An agent that comes back to such a run (`add_finding`, `mark_fixed`, `end_run`) finds it running again, and pruning keeps it a week for that.
 
 - The scenario list is a `ui-tree`, not a `ui-list`: only a tree draws a folder's open/close arrow and opens and closes it with Right and Left, so folders can now be collapsed.
 

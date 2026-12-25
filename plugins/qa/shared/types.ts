@@ -146,6 +146,10 @@ export interface Run {
   note?: string;
   /** The backend stopped it: its agent's turn ended without end_run. Running again should the agent come back to it. */
   autoStopped?: boolean;
+  /** When the backend stopped it; pruning keeps it a week after. */
+  autoStoppedAt?: number;
+  /** When its agent last acted on it (begin_run, add_finding, mark_fixed). */
+  agentAt?: number;
 }
 
 /** A run as `runs` lists it. */

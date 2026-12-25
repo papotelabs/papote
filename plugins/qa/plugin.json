@@ -22,7 +22,7 @@
   "permissions": [
     { "item": "files.write:${workspace}/.papote/qa", "why": "Saves the scenarios, the runs, their findings, screenshots and videos in .papote/qa/" },
     { "item": "capability:clipboard.write", "why": "Copy steps puts a finding's steps to reproduce on the clipboard" },
-    { "item": "capability:conversations.read", "why": "Sees which QA conversations still have a turn in progress, so a run whose agent stopped without ending it is shown stopped, not running for ever" }
+    { "item": "capability:conversations.read", "why": "Reads the workspace's conversation metadata (states and turns, never what is said), so a run whose agent stopped without ending it is shown stopped, not running for ever" }
   ],
   "tools": {
     "list_scenarios": {},

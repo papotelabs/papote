@@ -9,7 +9,7 @@
 use crate::model::{Begin, check_run_id, conversation, pending_run, str_of};
 use crate::plugin::Qa;
 use crate::prompt::task;
-use crate::run_watch::caller_ref;
+use crate::run_watch::{AGENT_AT, caller_ref, resumable};
 use crate::scenario::Scenario;
 use papote_plugin_sdk::{Args, Outbox};
 use serde_json::{Value, json};
@@ -68,13 +68,15 @@ impl Qa {
     }
 
     /// Keeps the newest `keepRuns` runs: deletes the older folders and the findings of them. A
-    /// pending or a running run is never deleted.
+    /// pending or a running run is never deleted, nor one whose agent may still come back to it
+    /// ([`resumable`]).
     pub(crate) fn prune(&self) -> Result<(), String> {
         let runs = self.runs_now()?;
+        let now = (self.sources.now)();
         let old: Vec<&str> = runs
             .iter()
             .skip(self.keep_runs)
-            .filter(|r| !active(r))
+            .filter(|r| !active(r) && !resumable(r, now))
             .map(|r| str_of(r, "id"))
             .collect();
         if old.is_empty() {
@@ -175,6 +177,7 @@ impl Qa {
             (None, None) => return Err("runId or scenario is required".into()),
         };
         begin.apply(&mut run);
+        run[AGENT_AT] = json!((self.sources.now)());
         if let Some(caller) = caller_ref(caller) {
             if run.get("conversation").is_none() {
                 run["conversation"] = caller.clone();
@@ -205,7 +208,7 @@ impl Qa {
         }
         let run_id = a.string("runId")?;
         check_run_id(run_id)?;
-        let mut run = self.fresh(self.run_for_agent(run_id)?)?;
+        let mut run = self.fresh(self.run_for_agent(run_id, out)?)?;
         match str_of(&run, "state") {
             "running" => {}
             "pending" => {
