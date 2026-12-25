@@ -1,6 +1,6 @@
 // The left side of the QA tab: its header (QA; New scenario, Run all, Fix all), the filter (text and
-// tag chips), the scenarios as a virtual `ui-tree` of folders (name, the last result's badge, a mark for
-// a proposed one, a Run button) and the files the backend could not read. The tab owns the data and
+// tag chips), the scenarios as a virtual `ui-tree` of folders (name, the last result's badge, a Run
+// button) and the files the backend could not read. The tab owns the data and
 // the selection: this draws them, and sends only what changed.
 
 import {
@@ -157,7 +157,6 @@ export class ScenarioList {
     }
     const scenario = row.scenario;
     return el("ui-list-item", { index, key: scenario.id, depth: row.depth, label: scenario.name }, [
-      ...(scenario.proposed ? [el("ui-badge", { tone: "primary", icon: "sparkles" }, [s.t("proposed")])] : []),
       resultBadge(s, resultOf(scenario.last)),
       el("ui-icon-button", { icon: "play", size: "small", label: s.t("runRow", { name: scenario.name }) }, [], { press: () => this.hooks.run(scenario) }),
     ]);

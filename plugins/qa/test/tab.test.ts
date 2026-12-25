@@ -1,11 +1,11 @@
 // The QA tab (views/tab.ts) against a stand-in shell and backend: the scenario list and its filter, the
 // selected scenario with its results and their findings and evidence, the empty and compact states,
-// and the redraw on the backend's `changed`. The form and Delete: test/scenarioForm.test.ts; Run:
+// and the redraw on the backend's `changed` (and the core's `conversations.changed` while a run goes on). The form and Delete: test/scenarioForm.test.ts; Run:
 // test/runScenarios.test.ts; the findings of every run: test/findingsView.test.ts.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, boot, changed, header, rowKeys, showRows } from "./harness.ts";
-import { lastRun, reset, signIn } from "./fixtures.ts";
+import { lastRun, reset, runningRun, signIn } from "./fixtures.ts";
 import type { FakeShell } from "./fakeShell.ts";
 
 afterEach(() => vi.useRealTimers());
@@ -29,8 +29,9 @@ describe("the scenario list", () => {
     expect(shell.textOf(rows[0]!)).toContain("Failed · 3 findings");
     expect(shell.textOf(rows[1]!)).toContain("Passed");
     expect(shell.textOf(rows[2]!)).toContain("Never run");
-    expect(shell.textOf(rows[2]!)).toContain("Proposed by agent");
-    expect(shell.textOf(rows[0]!)).not.toContain("Proposed by agent");
+    // A proposed scenario's row carries no mark: its detail says it was proposed.
+    expect(shell.textOf(rows[2]!)).not.toContain("Proposed");
+    expect(shell.all("ui-badge").filter((b) => b.props.icon === "sparkles")).toEqual([]);
     expect(shell.one("ui-icon-button", { label: "Run Sign in" })).toBeTruthy();
     expect(list(shell).props.selected).toEqual(["sign-in"]);
     expect(shell.one("ui-page-header", { title: "Sign in" })).toBeTruthy();
@@ -209,6 +210,26 @@ describe("what the tab reads and when", () => {
     expect(reads()).toBe(2);
     expect(rowKeys(shell)).toEqual(["sign-out", "reset-password"]);
     expect(shell.one("ui-page-header", { title: "Sign out" })).toBeTruthy();
+  });
+
+  it("reads again on the core's `conversations.changed` only while a run is going on", async () => {
+    const { shell, backend } = await boot({ runs: [lastRun, { ...runningRun }] });
+    const reads = () => shell.calls.filter((c) => c.handler === "scenarios").length;
+    const conversationsChanged = async () => {
+      shell.viewEvent("conversations.changed", null);
+      await shell.settle();
+      await showRows(shell);
+    };
+    const resetRow = () => shell.all("ui-list-item").find((r) => r.props.key === "reset-password")!;
+    expect(shell.textOf(resetRow())).toContain("Running");
+    // The run's agent ended its turn without end_run: the backend now answers the run stopped.
+    backend.runs = backend.runs.map((r) => (r.id === runningRun.id ? { ...r, state: "stopped" as const } : r));
+    await conversationsChanged();
+    expect(reads()).toBe(2);
+    expect(shell.textOf(resetRow())).not.toContain("Running");
+    // No run goes on any more: another conversation's change reads nothing.
+    await conversationsChanged();
+    expect(reads()).toBe(2);
   });
 
   it("takes a new scenario of the backend into the list", async () => {

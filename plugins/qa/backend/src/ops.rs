@@ -30,7 +30,7 @@ impl Qa {
     pub(crate) fn add_finding(&mut self, args: &Value, out: &mut Outbox) -> Done {
         let run_id = Args::new(args).string("runId")?;
         check_run_id(run_id)?;
-        let mut run = self.store.run(run_id)?;
+        let mut run = self.run_for_agent(run_id)?;
         if str_of(&run, "state") != "running" {
             return Err(format!(
                 "Run {run_id} is {}, not running: findings are added to a run before end_run.",
@@ -204,7 +204,7 @@ impl Qa {
         a.only(&["id", "runId"])?;
         let run_id = a.string("runId")?;
         check_run_id(run_id)?;
-        let run = self.store.run(run_id)?;
+        let run = self.run_for_agent(run_id)?;
         if str_of(&run, "state") != "running" {
             return Err(format!(
                 "Run {run_id} is {}, not running: a finding is marked fixed by the run that rechecked it, before end_run.",

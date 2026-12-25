@@ -1,13 +1,15 @@
 //! What the handlers and the tools do on the runs. A run is made `pending` by the tab (`createRun`)
 //! with the agent's task, begun by the agent (`begin_run`) and ended by it (`end_run`); several may
 //! be pending or running at once. A pending run the agent never began, for more than
-//! [`PENDING_MINUTES`], is a failed one ([`Qa::runs_now`] says so and saves it). Like
+//! [`PENDING_MINUTES`], is a failed one ([`Qa::runs_now`] says so and saves it); a running run
+//! whose agent's turn ended without `end_run` is a stopped one ([`crate::run_watch`]). Like
 //! [`crate::ops`], each reads the files again and ends a change with the event
 //! [`CHANGED`](crate::plugin::CHANGED).
 
 use crate::model::{Begin, check_run_id, conversation, pending_run, str_of};
 use crate::plugin::Qa;
 use crate::prompt::task;
+use crate::run_watch::caller_ref;
 use crate::scenario::Scenario;
 use papote_plugin_sdk::{Args, Outbox};
 use serde_json::{Value, json};
@@ -52,13 +54,17 @@ impl Qa {
         Ok(run)
     }
 
-    /// Every run, newest first, the pending ones that are too old made failed.
+    /// Every run, newest first, the pending ones that are too old made failed and the running ones
+    /// whose agent's turn is over made stopped ([`crate::run_watch`]).
     pub(crate) fn runs_now(&self) -> Result<Vec<Value>, String> {
-        self.store
+        let mut runs = self
+            .store
             .runs()?
             .into_iter()
             .map(|run| self.fresh(run))
-            .collect()
+            .collect::<Result<Vec<_>, String>>()?;
+        self.settle(&mut runs);
+        Ok(runs)
     }
 
     /// Keeps the newest `keepRuns` runs: deletes the older folders and the findings of them. A
@@ -146,8 +152,9 @@ impl Qa {
     }
 
     /// The tool `begin_run`: turns the pending run `runId` running, or, given a `scenario`
-    /// instead, creates a run of it and begins it.
-    pub(crate) fn begin_run(&mut self, args: &Value, out: &mut Outbox) -> Done {
+    /// instead, creates a run of it and begins it. `caller` is the conversation the host says
+    /// calls (`_meta["papote/conversation"]`), kept as `begunIn`: its turn is the run's life.
+    pub(crate) fn begin_run(&mut self, args: &Value, caller: &Value, out: &mut Outbox) -> Done {
         let begin = Begin::from_args(args)?;
         let mut run = match (&begin.run_id, &begin.scenario) {
             (Some(id), _) => {
@@ -168,6 +175,12 @@ impl Qa {
             (None, None) => return Err("runId or scenario is required".into()),
         };
         begin.apply(&mut run);
+        if let Some(caller) = caller_ref(caller) {
+            if run.get("conversation").is_none() {
+                run["conversation"] = caller.clone();
+            }
+            run["begunIn"] = caller;
+        }
         self.store.save_run(&run)?;
         self.prune()?;
         Self::changed(out);
@@ -192,7 +205,7 @@ impl Qa {
         }
         let run_id = a.string("runId")?;
         check_run_id(run_id)?;
-        let mut run = self.fresh(self.store.run(run_id)?)?;
+        let mut run = self.fresh(self.run_for_agent(run_id)?)?;
         match str_of(&run, "state") {
             "running" => {}
             "pending" => {
