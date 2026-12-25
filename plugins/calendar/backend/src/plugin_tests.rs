@@ -207,14 +207,14 @@ fn a_repeating_event_is_listed_on_each_day_and_changed_by_day_or_whole() {
     );
     assert!(f.error("remove", json!({ "id": "ev_1", "occurrence": "someday" })).1.contains("not a day"));
 
-    // The whole series: a new rule; deleting it leaves the day moved out of it.
+    // The whole series: a new rule; deleting it deletes the day changed alone too.
     f.ok(
         "update",
         json!({ "id": "ev_1", "title": "Standup", "date": "2026-12-14", "repeat": { "every": "daily", "count": 2 } }),
     );
     assert_eq!(days(&mut f), ["ev_1 2026-12-14", "ev_1 2026-12-15", "ev_2 2026-12-22"]);
     f.ok("remove", json!({ "id": "ev_1" }));
-    assert_eq!(days(&mut f), ["ev_2 2026-12-22"]);
+    assert!(days(&mut f).is_empty());
 }
 
 #[test]

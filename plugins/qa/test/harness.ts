@@ -28,7 +28,7 @@ export interface Options {
 
 /** Asks the scenario list for its rows, as the shell does once the list is drawn. */
 export async function showRows(shell: FakeShell): Promise<void> {
-  const list = shell.all("ui-list")[0];
+  const list = shell.all("ui-tree")[0];
   if (list) shell.event(list, "range", { from: 0, to: 50, seq: 1 });
   await shell.settle();
 }

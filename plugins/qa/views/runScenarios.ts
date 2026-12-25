@@ -6,7 +6,7 @@
 // are fixRun.ts's.
 
 import { call, fail, reason, toast, type StartConversation } from "@papote/plugin/view";
-import { RUN_ALL_MAX, type CreatedBatch, type CreatedRun } from "../shared/types.ts";
+import type { CreatedBatch, CreatedRun } from "../shared/types.ts";
 import { TOAST } from "./failures.ts";
 import { attempt } from "./fixRun.ts";
 import { readCreatedBatch, readCreatedRun } from "./model.ts";
@@ -64,7 +64,7 @@ const drop = (s: Strings, prepared: readonly Prepared[]): Promise<void> =>
  * Two or more scenarios: ONE `createBatch`, ONE conversation (so one environment) that plays them
  * all, and every run attached to it. A Cancel or a failure drops every run.
  */
-async function runBatch(s: Strings, chosen: readonly Target[], rest: number): Promise<number> {
+async function runBatch(s: Strings, chosen: readonly Target[]): Promise<number> {
   const names = chosen.map((t) => t.name).join(", ");
   let batch: CreatedBatch;
   try {
@@ -92,25 +92,20 @@ async function runBatch(s: Strings, chosen: readonly Target[], rest: number): Pr
       fail(s.t("runKeepFailed", { name: run.name, reason: reason(error) }), { id: TOAST.run });
     }
   }
-  if (failures === 0) {
-    const text = s.plural("runStarted", runs.length);
-    toast(rest > 0 ? `${text} ${s.t("runRest", { rest })}` : text, { id: TOAST.run });
-  }
+  if (failures === 0) toast(s.plural("runStarted", runs.length), { id: TOAST.run });
   return runs.length;
 }
 
 /**
- * Starts a QA run for each of `targets` (the first {@link RUN_ALL_MAX}; the toast says when more
- * remain). One target: a conversation of its own. Two or more: all in one conversation. Answers
- * the number of runs started.
+ * Starts a QA run for each of `targets`, all of them. One target: a conversation of its own. Two
+ * or more: all in one conversation. Answers the number of runs started.
  */
 export async function runScenarios(s: Strings, targets: readonly Target[]): Promise<number> {
   if (busy || targets.length === 0) return 0;
   busy = true;
   try {
-    const chosen = targets.slice(0, RUN_ALL_MAX);
-    if (chosen.length > 1) return await runBatch(s, chosen, targets.length - chosen.length);
-    const prepared = await prepare(s, chosen);
+    if (targets.length > 1) return await runBatch(s, targets);
+    const prepared = await prepare(s, targets);
     if (prepared.length === 0) return 0;
     const entries: StartConversation[] = prepared.map(({ created }) => ({ agent: TESTER, task: created.task, title: created.title }));
     const done = await attempt(entries);
@@ -132,9 +127,7 @@ export async function runScenarios(s: Strings, targets: readonly Target[]): Prom
       fail(s.t("runStartFailed", { reason: reason(done.error) }), { id: TOAST.run });
       return started.length;
     }
-    const rest = targets.length - chosen.length;
-    const text = s.plural("runStarted", started.length);
-    if (failures === 0) toast(rest > 0 ? `${text} ${s.t("runRest", { rest })}` : text, { id: TOAST.run });
+    if (failures === 0) toast(s.plural("runStarted", started.length), { id: TOAST.run });
     return started.length;
   } finally {
     busy = false;

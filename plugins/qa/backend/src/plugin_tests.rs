@@ -11,6 +11,11 @@ pub(super) struct Fixture {
 }
 
 pub(super) fn fixture() -> Fixture {
+    fixture_with(Box::new(NoConversations))
+}
+
+/// A fixture whose core answers `conversation.list` with `core`.
+pub(super) fn fixture_with(core: Box<dyn Conversations>) -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let clock = Rc::new(Cell::new(1_000_000));
     let (now, mut n, mut m) = (Rc::clone(&clock), 0, 0);
@@ -27,7 +32,8 @@ pub(super) fn fixture() -> Fixture {
                 format!("a{m}")
             }),
         },
-    );
+    )
+    .with_conversations(core);
     Fixture {
         dir,
         server: Server::new(qa),
@@ -62,9 +68,19 @@ impl Fixture {
 
     /// A tool's answer: its JSON when it worked, its error text when it did not.
     pub(super) fn call(&mut self, name: &str, arguments: Value) -> Result<Value, String> {
+        self.call_with(name, arguments, json!({}))
+    }
+
+    /// [`Fixture::call`] made by the conversation `conversation`, as the host says in `_meta`.
+    pub(super) fn call_in(&mut self, conversation: &str, name: &str, arguments: Value) -> Value {
+        let meta = json!({ "papote/conversation": { "id": conversation, "title": "QA" } });
+        self.call_with(name, arguments, meta).unwrap()
+    }
+
+    fn call_with(&mut self, name: &str, arguments: Value, meta: Value) -> Result<Value, String> {
         let r = self.result(
             "tools/call",
-            json!({ "name": name, "arguments": arguments }),
+            json!({ "name": name, "arguments": arguments, "_meta": meta }),
         );
         let text = r["content"][0]["text"].as_str().unwrap().to_owned();
         if r["isError"] == true {
@@ -162,6 +178,7 @@ fn lists_its_tools_and_refuses_an_unknown_method() {
         names,
         [
             "list_scenarios",
+            "read_scenario",
             "save_scenario",
             "move_scenario",
             "begin_run",
@@ -343,6 +360,9 @@ mod scenario_ops;
 #[path = "scenario_dir_ops_tests.rs"]
 mod scenario_dir_ops;
 
+#[path = "scenario_read_tests.rs"]
+mod scenario_read;
+
 #[path = "run_more_tests.rs"]
 mod runs_more;
 
@@ -354,3 +374,6 @@ mod evidence_tests;
 
 #[path = "batch_ops_tests.rs"]
 mod batch_tests;
+
+#[path = "run_watch_tests.rs"]
+mod run_watch_tests;

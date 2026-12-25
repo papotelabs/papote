@@ -40,7 +40,7 @@
 //   evidence { path }                              -> ImageAnswer, the `source` of a `ui-image` (path relative to .papote/qa/)
 //   ignore { id, reason } / restore { id } / markFixing { id, conversation } / markFixed { id } -> Finding
 //
-// Agent tools: list_scenarios, save_scenario, begin_run, add_finding, end_run, last_run,
+// Agent tools: list_scenarios (compact: no goal, steps, expected), read_scenario, save_scenario, begin_run, add_finding, end_run, last_run,
 // list_findings, mark_fixed.
 
 /** `pending`: created by the tab, its conversation started, the agent has not called begin_run yet. */
@@ -136,11 +136,20 @@ export interface Run {
   target?: string;
   costMicros?: number;
   findingIds: string[];
+  /** The conversation the tab started for it; for a run begun from chat, the one that began it. */
   conversation?: ConversationRef;
+  /** The conversation that called begin_run (a child of a split batch for its own runs): its turn is the run's life. */
+  begunIn?: ConversationRef;
   /** What the agent said at the end (end_run's summary). */
   summary?: string;
-  /** Why a run ended as it did, when the backend says (a pending run the agent never began). */
+  /** Why a run ended as it did, when the backend says (a pending run the agent never began, a turn that ended without end_run). */
   note?: string;
+  /** The backend stopped it: its agent's turn ended without end_run. Running again should the agent come back to it. */
+  autoStopped?: boolean;
+  /** When the backend stopped it; pruning keeps it a week after. */
+  autoStoppedAt?: number;
+  /** When its agent last acted on it (begin_run, add_finding, mark_fixed). */
+  agentAt?: number;
 }
 
 /** A run as `runs` lists it. */
@@ -196,6 +205,3 @@ export const CHANGED = "changed";
 
 /** The QA tab's id (plugin.json), the first segment of its address. */
 export const TAB = "qa";
-
-/** The most runs one Run all starts (`startConversations`' own limit). */
-export const RUN_ALL_MAX = 10;

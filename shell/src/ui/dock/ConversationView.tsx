@@ -66,7 +66,10 @@ import { FORM_ERROR, VIEW_ERROR } from "../look";
 export function ConversationView(props: { id: string; frame: Workspace | null; full: boolean }) {
   const topic = useConversation(() => props.id);
   const back = () => { navigate(withConversation(null)); };
+  // Keyed on the id: another conversation gets its own messages list, so it opens at its end
+  // and follows it afresh, whatever the previous one's scroll and following were.
   return (
+    <Show when={props.id} keyed>
     <Switch>
       <Match when={topic().status === "error"}>
         <section class={L.CV} aria-label="Conversation">
@@ -94,6 +97,7 @@ export function ConversationView(props: { id: string; frame: Workspace | null; f
         </section>
       </Match>
     </Switch>
+    </Show>
   );
 }
 

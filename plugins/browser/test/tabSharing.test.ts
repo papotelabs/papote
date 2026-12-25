@@ -21,6 +21,17 @@ const menuItem = (label: string): Node => shell.all("ui-menu-item").find((i) => 
 const dialog = () => shell.one("ui-form-dialog");
 const rightClick = (key: string) => send(strip(), "contextmenu", { key, x: 40, y: 30, via: "mouse" });
 
+describe("the window's layout", () => {
+  it("adds no padding of its own, in the root stack or in the slots that may stay empty", async () => {
+    await start(backend(world()));
+    const stacks = shell.all("ui-stack");
+    expect(stacks.length).toBeGreaterThan(1);
+    for (const s of stacks) expect(s.props).not.toHaveProperty("pad");
+    for (const s of stacks) expect(s.props).not.toHaveProperty("padInline");
+    for (const s of stacks) expect(s.props).not.toHaveProperty("padBlock");
+  });
+});
+
 describe("a tab's right-click menu", () => {
   it("opens at the pointer with Reload, Duplicate, Share, Close and Close other tabs", async () => {
     await start(backend(world()));
@@ -141,10 +152,26 @@ describe("the share dialog", () => {
     expect(shell.all("ui-form-dialog")).toEqual([]);
   });
 
-  it("offers the conversations the tabs know when the backend lists none", async () => {
+  it("offers the conversations the tabs know when the backend lists none, and says why there are no titles", async () => {
     await start(backend(world({ tabs: [person(1), agent], conversations: [] }), { "page.conversations": () => { throw new Error("no method"); } }));
     await press("Share with an agent…");
-    expect(shell.one("ui-select").props.options).toEqual([{ value: "c_fixlayout", label: "Agent layout" }]);
+    expect(shell.one("ui-select").props.options).toEqual([{ value: "c_fixlayout", label: "Untitled conversation (…layout)" }]);
+    expect(shell.text(dialog())).toContain("Conversation titles can't be read right now: no method");
+    expect(shell.text(dialog())).not.toContain("capability:conversations.read");
+  });
+
+  it("names the missing permission when the listing is refused for want of the grant", async () => {
+    const refused = () => { throw new Error("conversation.list: plugin browser is not granted the workspace's conversations"); };
+    await start(backend(world({ tabs: [person(1), agent], conversations: [] }), { "page.conversations": refused }));
+    await press("Share with an agent…");
+    expect(shell.text(dialog())).toContain("the Browser plugin lacks the permission to list conversations. Grant `capability:conversations.read` in the plugin's settings.");
+  });
+
+  it("shows no note when the conversations are listed, and an empty title is not a bare id", async () => {
+    await start(backend(world({ conversations: [{ id: "c_fixlayout", title: "Fix layout" }, { id: "c_brandnew", title: "" }] })));
+    await press("Share with an agent…");
+    expect((shell.one("ui-select").props.options as { label: string }[]).map((o) => o.label)).toEqual(["Fix layout", "Untitled conversation (…andnew)"]);
+    expect(shell.text(dialog())).not.toContain("Conversation titles can't be read");
   });
 
   it("says there is no one to share with, and cannot submit", async () => {

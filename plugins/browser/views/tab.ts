@@ -23,7 +23,7 @@ import { buildWindow, openShareDialog } from "./tabParts.ts";
 import { words, type Words } from "./strings.ts";
 import { tabMenu, type TabAction } from "./tabMenu.ts";
 import {
-  agentName, isNewTab, pageProp, readCandidates, readTabs, recentSites, sameTabs, securityOf,
+  agentName, isNewTab, listFailure, pageProp, readCandidates, readTabs, recentSites, sameTabs, securityOf,
   type Candidate, type Tab, type Tabs,
 } from "./tabsModel.ts";
 
@@ -82,7 +82,7 @@ const tabArg = (): Record<string, string> => {
   return own(t) ? { tab: t.id } : {};
 };
 const nameOf = (conversation: string): string =>
-  agentName(conversation, new Map(known.map((c) => [c.id, c.title])), (id) => w.t("conversationFallback", { agent: w.t("agentWord"), id }));
+  agentName(conversation, new Map(known.map((c) => [c.id, c.title])), (id) => w.t("conversationFallback", { id }));
 
 function build(): void {
   ({ strip, backBtn, forwardBtn, reloadBtn, moreBtn, field, root, siteSlot, noteSlot, bannerSlot, bodySlot, chipSlot, menuSlot, dialogSlot } = buildWindow(
@@ -384,11 +384,14 @@ async function choose(t: Tab, action: TabAction): Promise<void> {
 }
 
 /** Reads the conversations the backend lists for the share dialog; a backend that lists none leaves the tabs' own. */
-async function readNames(): Promise<void> {
+async function readNames(): Promise<string | null> {
   try {
     known = readCandidates(await call("page.conversations"));
-  } catch {
-    // Not listed: the dialog offers the conversations the tabs know.
+    return null;
+  } catch (error) {
+    // Not listed: the dialog offers the conversations the tabs know, and says why it has no titles.
+    const message = messageOf(error);
+    return listFailure(message) === "denied" ? w.t("shNamesDenied") : w.t("shNamesFailed", { reason: message });
   }
 }
 
@@ -396,7 +399,7 @@ function openShare(t: Tab): Promise<void> {
   return openShareDialog(t, {
     w,
     dialogSlot,
-    readKnown: async () => { await readNames(); return known; },
+    readKnown: async () => { const problem = await readNames(); return { conversations: known, problem }; },
     tabs: () => tabs,
     nameOf,
     applyTabs,

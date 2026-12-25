@@ -189,6 +189,11 @@ export function candidates(listed: readonly Candidate[], tabs: readonly Tab[], n
   return [...out.values()];
 }
 
+/** Why `page.conversations` failed: the plugin's missing grant (the core says "not granted"), or something else. */
+export function listFailure(message: string): "denied" | "other" {
+  return /not granted|permission/i.test(message) ? "denied" : "other";
+}
+
 /** `page.conversations`' answer checked (`{ conversations: [{ id, title }] }`); rows of another shape are left out. */
 export function readCandidates(v: unknown): Candidate[] {
   if (!isRecord(v) || !Array.isArray(v.conversations)) return [];

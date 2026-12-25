@@ -36,7 +36,8 @@ fn the_batch_task_holds_every_run_and_the_path_of_each_scenario_not_its_text() {
         "Runner script: dev",
         "File: .papote/qa/scenarios/s0.md",
         "File: .papote/qa/scenarios/s1.md",
-        "files.read on that file just before you play it",
+        "qa.read_scenario (id s0) just before you play it",
+        "qa.read_scenario (id s1) just before you play it",
         "- r170000ab: Videos: record one only when something fails",
         "Call qa.begin_run for every run",
     ] {

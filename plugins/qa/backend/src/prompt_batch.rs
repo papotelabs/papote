@@ -29,7 +29,7 @@ fn block(i: usize, n: usize, run_id: &str, s: &Scenario) -> String {
          Runner script: {script}\n\
          Tags: {tags}\n\
          File: {path}\n\
-         Read its goal, steps and expected result with files.read on that file just before you play it, not before.\n\n",
+         Read its goal, steps and expected result with qa.read_scenario (id {id}) just before you play it, not before: the file is not in your worktree. Never play it from its name or goal alone; when you cannot read it, end its run failed with that reason.\n\n",
         num = i + 1,
         name = s.name,
         id = s.id,
@@ -68,7 +68,7 @@ fn head(settings: &Settings, runs: &[(&str, &Scenario)]) -> String {
     let delegation = if n > DELEGATE_ABOVE {
         "\nSplitting the work: as there are more than 3 scenarios, you may split them among child conversations. \
          Start each with papote.call_agent, mode \"start\", agent \"qa.tester\" and workingFolder \"caller\" (so it shares your folder and your app). \
-         Give each child its run ids, its scenario ids and scenario file paths (for the child to read with files.read, not their text), the app's URL and this rule: a child never starts or stops the app, never opens a worktree of its own, and calls qa.begin_run, qa.add_finding and qa.end_run itself, for its own runs only. \
+         Give each child its run ids, its scenario ids and scenario file paths (for the child to read with qa.read_scenario, not their text), the app's URL and this rule: a child never starts or stops the app, never opens a worktree of its own, and calls qa.begin_run, qa.add_finding and qa.end_run itself, for its own runs only. \
          Then wait for the children with papote.wait_conversation, and stop the app yourself once they are all done. \
          Keep for yourself the scenarios you do not give away, and end the run of a scenario a child could not finish.\n"
     } else {
@@ -83,7 +83,7 @@ fn head(settings: &Settings, runs: &[(&str, &Scenario)]) -> String {
          Orders, in this order:\n\
          1. Call qa.begin_run for every run you do yourself (all of them unless you give some to children), each with its own runId and the branch you test (toCommit and target when you know them).\n\
          2. Set up the environment ONCE: start each Runner script the scenarios need ({scripts}) once, in its own worktree, with runner.start (never once per scenario), and wait until the app is ready. Open the browser once.\n\
-         3. Go through the scenarios one after another, in the same app and the same browser: follow the steps, checking what is expected, and bring the app back to a known state between two scenarios instead of restarting it.\n\
+         3. Go through the scenarios one after another, in the same app and the same browser: follow the steps, checking what is expected, and bring the app back to a known state between two scenarios instead of restarting it. On each screen you reach, run browser.audit and browser.layout, and look at a browser.screenshot of the window for what neither can see (a wrong or missing icon, a wrong colour, odd spacing, text hidden by a neighbour). browser.layout guesses: report a defect it names only once the screenshot shows it, and never take a clean answer as proof the screen looks right.\n\
          4. Record each problem you find with qa.add_finding, with the runId of the scenario it belongs to, once each. Save its screenshots under .papote/qa/runs/<runId>/ and give them as evidence with the path runs/<runId>/<file>: each finding gets the screenshot taken at that moment (a ui finding without one is refused). For a display issue, take it with browser.screenshot highlight [{{selector, label}}] on the faulty element; for a problem over time (animation, flicker, jump, scroll, wrong sequence), also attach a few seconds of browser.record_start/record_stop as video evidence.\n\
          5. End each run with qa.end_run as soon as its scenario is done, without waiting for the others: state done when you went through the scenario, stopped when a limit stopped you, failed when you could not go on; a summary of what you saw, and the cost when you know it.\n\
          6. Once every scenario is done, stop what you started (the Runner runs) with runner.stop, once.\n\

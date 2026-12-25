@@ -118,9 +118,9 @@ test("a link is never packed: not a named file, not one under dist/, not a folde
   }
 });
 
-test("the list is the twenty-four, without the test plugins", () => {
+test("the list is the twenty-five, without the test plugins", () => {
   const ids = loadList();
-  assert.equal(ids.length, 24);
+  assert.equal(ids.length, 25);
   assert.ok(ids.includes("openai"));
   for (const never of NEVER) assert.ok(!ids.includes(never), never);
   assert.deepEqual(NEVER, ["demo", "dice-faces"]);

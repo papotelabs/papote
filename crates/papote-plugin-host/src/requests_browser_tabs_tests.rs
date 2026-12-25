@@ -142,6 +142,8 @@ pub(super) fn setup() -> Setup {
         person_granted: Arc::new(|| true),
         callers: callers.clone(),
         confirm: Some(confirm),
+        // The setting's default.
+        tell_sites: Arc::new(|| true),
         ..Default::default()
     };
     Setup { access, fake, desk }
@@ -250,7 +252,7 @@ async fn an_agent_acts_only_on_a_tab_shared_with_it_at_a_level_that_allows_the_c
     );
     assert_eq!(
         s.fake.reached(),
-        [(PageOwner::Tab(TabId(1)), PageAccess::Lent)]
+        [(PageOwner::Tab(TabId(1)), PageAccess::lent(true))]
     );
 
     // Control, one conversation at a time.

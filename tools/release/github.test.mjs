@@ -257,8 +257,13 @@ test("a differing asset is refused, never replaced; an unfinished one is sent ag
     const release = { id: 7, tag_name: "v0.1.11", target_commitish: COMMIT, name: "Papote 0.1.11", body: "Papote 0.1.11.", draft: false, prerelease: false, html_url: "x" };
     const exe = installerName("0.1.11");
     const gh = fakeGitHub({ tags: { "v0.1.11": COMMIT }, releases: [{ ...release, assets: [{ id: 1, name: exe, size: 999, state: "uploaded" }] }] });
-    await assert.rejects(run(s, [], gh), new RegExp(`${exe.replace(/\./g, "\\.")} on GitHub \\(999 bytes\\) differs .*not replaced`));
-    assert.ok(!gh.calls.some((c) => c.method === "DELETE" || c.url.includes("uploads.github.com")));
+    await assert.rejects(run(s, [], gh), (err) => {
+      const m = String(err instanceof Error ? err.message : err);
+      assert.ok(m.includes(`${exe} on GitHub (999 bytes) differs `));
+      assert.ok(m.includes("not replaced"));
+      return true;
+    });
+    assert.ok(!gh.calls.some((c) => c.method === "DELETE" || new URL(c.url).host === "uploads.github.com"));
 
     const gh2 = fakeGitHub({ tags: { "v0.1.11": COMMIT }, releases: [{ ...release, assets: [{ id: 1, name: exe, size: 0, state: "starter" }] }] });
     await run(s, [], gh2);
