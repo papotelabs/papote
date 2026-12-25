@@ -8,7 +8,6 @@ import type { CalendarEvent, Every, Problem, Repeat } from "./model.ts";
 
 const EN = {
   title: "Calendar",
-  meta: "Events kept in .papote/calendar/events.json",
   actions: "Calendar actions",
   moreActions: "More actions",
   previous: "Previous month",
