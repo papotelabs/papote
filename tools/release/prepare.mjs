@@ -212,8 +212,9 @@ export function cargoUpdate(dir) {
  * @param {string} lock The file's text. @param {string} pkg @param {string} version @param {string} file
  */
 export function checkLock(lock, pkg, version, file) {
-  const re = new RegExp(`^name = "${pkg}"\\r?\\nversion = "${version.replace(/\./g, "\\.")}"`, "m");
-  if (!re.test(lock)) fail(`${file} does not name ${pkg} ${version} after cargo update`);
+  const lines = lock.split(/\r?\n/);
+  const found = lines.some((line, i) => line === `name = "${pkg}"` && lines[i + 1] === `version = "${version}"`);
+  if (!found) fail(`${file} does not name ${pkg} ${version} after cargo update`);
 }
 
 /**
