@@ -22,6 +22,7 @@
 // plugin's page view) finds no seam to ask for the token. A reload evaluates this again first.
 
 import { createSignal } from "solid-js";
+import { isHexToken } from "./hexText";
 import { lnt } from "./launchStrings";
 import { loadSession } from "./session";
 
@@ -30,6 +31,11 @@ export interface Launch {
   url: string;
   /** The access key (the app) or the live session (a browser), 32 to 128 lowercase hex characters. */
   token: string;
+  /**
+   * Set (true) only when the app says it connected to a saved remote backend, whatever the host
+   * name: an SSH tunnel to `https://127.0.0.1` is still another machine's server.
+   */
+  remote?: boolean;
 }
 
 declare global {
@@ -64,7 +70,6 @@ export function isClearTextHost(host: string): boolean {
   return h === "localhost" || h === "::1" || /^127(\.\d{1,3}){3}$/.test(h);
 }
 
-const TOKEN = /^[0-9a-f]{32,128}$/;
 const MAX_URL = 2048;
 
 /**
@@ -96,8 +101,10 @@ function checkedUrl(value: unknown): { url: string } | { reason: string } {
 
 /**
  * The launch an app, the dev server or the browser mode gave, checked: `{ url, token }`, or the
- * older app's `{ port, token }` as `ws://127.0.0.1:<port>`. Other fields are dropped. Throws
- * `LaunchUnavailable` for anything else, with a reason that names no token.
+ * older app's `{ port, token }` as `ws://127.0.0.1:<port>`, with `remote: true` when the app says
+ * so (only the value `true` counts). Other fields are dropped. Throws `LaunchUnavailable` for
+ * anything else, with a reason that names no token. The token is checked without a RegExp, so a
+ * replaced `RegExp.prototype.exec` never receives it.
  */
 export function parseLaunch(value: unknown): Launch {
   if (typeof value !== "object" || value === null) throw new LaunchUnavailable(lnt("app.noLaunch"));
@@ -106,7 +113,8 @@ export function parseLaunch(value: unknown): Launch {
   const token = v.token;
   const url = v.url;
   const port = v.port;
-  if (typeof token !== "string" || !TOKEN.test(token)) throw new LaunchUnavailable(lnt("app.noLaunch"));
+  const remote = v.remote === true;
+  if (typeof token !== "string" || !isHexToken(token)) throw new LaunchUnavailable(lnt("app.noLaunch"));
   let address: unknown = url;
   if (address === undefined && typeof port === "number") {
     if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new LaunchUnavailable(lnt("app.noLaunch"));
@@ -114,11 +122,18 @@ export function parseLaunch(value: unknown): Launch {
   }
   const checked = checkedUrl(address);
   if ("reason" in checked) throw new LaunchUnavailable(checked.reason);
-  return { url: checked.url, token };
+  return remote ? { url: checked.url, token, remote } : { url: checked.url, token };
 }
 
 /** The host name of the server the shell last got a launch for; null before the first one. Reactive. */
 const [launchHostSignal, setLaunchHost] = createSignal<string | null>(null);
+/** Whether the last launch said the server is a remote backend, whatever its host name. Reactive. */
+const [launchRemoteSignal, setLaunchRemote] = createSignal(false);
+
+/** Whether the app said, in the last launch, that the server is a saved remote backend. */
+export function launchSaysRemote(): boolean {
+  return launchRemoteSignal();
+}
 
 /**
  * The host (name only) of the server the shell reaches, as the last launch gave it: what
@@ -131,6 +146,7 @@ export function launchHost(): string | null {
 /** Remembers the host of `launch`, and answers it. */
 function remember(launch: Launch): Launch {
   setLaunchHost(new URL(launch.url).hostname);
+  setLaunchRemote(launch.remote === true);
   return launch;
 }
 
@@ -166,14 +182,25 @@ export function isBrowserModeOf(facts: ModeFacts): boolean {
   return !facts.hasApp && !facts.dev && !facts.tauri && (facts.protocol === "https:" || facts.protocol === "http:");
 }
 
-/** Whether the shell runs as a page served by papote-server in a browser (it then signs in). */
+/** Whether the app's hook was taken off `window`. */
+const hasAppHook = (): boolean => fromApp !== null;
+
+/** Browser mode as it was when this module was evaluated: page code that sets `isTauri` later flips nothing. */
+const browserModeAtBoot = isBrowserModeOf({
+  hasApp: hasAppHook(),
+  dev: import.meta.env.DEV,
+  tauri: (globalThis as { isTauri?: unknown }).isTauri === true,
+  protocol: typeof location === "undefined" ? "" : location.protocol,
+});
+
+/** Whether the shell runs as a page served by papote-server in a browser (it then signs in). Decided once, at boot. */
 export function isBrowserMode(): boolean {
-  return isBrowserModeOf({
-    hasApp: fromApp !== null,
-    dev: import.meta.env.DEV,
-    tauri: (globalThis as { isTauri?: unknown }).isTauri === true,
-    protocol: typeof location === "undefined" ? "" : location.protocol,
-  });
+  return browserModeAtBoot;
+}
+
+/** Whether a page at `place` may send the access key: `https:`, or `http:` on a clear-text-safe host (this machine). */
+export function pageMaySignIn(place: { protocol: string; hostname: string }): boolean {
+  return place.protocol === "https:" || (place.protocol === "http:" && isClearTextHost(place.hostname));
 }
 
 /**
@@ -182,9 +209,8 @@ export function isBrowserMode(): boolean {
  * that is neither.
  */
 export function browserLaunch(session: string, place: { protocol: string; host: string; hostname: string }): Launch {
-  if (place.protocol === "https:") return parseLaunch({ url: `wss://${place.host}`, token: session });
-  if (place.protocol === "http:" && isClearTextHost(place.hostname)) return parseLaunch({ url: `ws://${place.host}`, token: session });
-  throw new LaunchUnavailable(lnt("browser.notHttps"));
+  if (!pageMaySignIn(place)) throw new LaunchUnavailable(lnt("browser.notHttps"));
+  return parseLaunch({ url: `${place.protocol === "https:" ? "wss" : "ws"}://${place.host}`, token: session });
 }
 
 /** Asks for the address and token; called again on each reconnect, as the sidecar may restart. */

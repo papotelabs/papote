@@ -78,12 +78,14 @@ const isLoopback = isLoopbackHost;
 /**
  * Local when the Tauri app started the server as its sidecar, or when the connection address
  * (`host`, from the launch url) is loopback; remote otherwise. A remote server is named by the host name its `hello`
- * gave (`helloHost`), else by the address; locality never depends on the host name.
+ * gave (`helloHost`), else by the address; locality never depends on the host name. A launch that
+ * says `remote` (the app connected to a saved remote backend) is remote even at a loopback address:
+ * that is an SSH tunnel to another machine's server.
  */
-export function serverPlace(input: { sidecar: boolean; host: string | null; helloHost?: string | null }): ServerPlace {
+export function serverPlace(input: { sidecar: boolean; host: string | null; helloHost?: string | null; remote?: boolean }): ServerPlace {
   if (input.sidecar) return LOCAL_SERVER;
   const address = input.host?.trim() ?? "";
-  if (address !== "" && isLoopback(address)) return LOCAL_SERVER;
+  if (input.remote !== true && address !== "" && isLoopback(address)) return LOCAL_SERVER;
   const named = input.helloHost?.trim() ?? "";
   const host = named !== "" ? named : address;
   return { kind: "remote", host: host === "" ? null : host };

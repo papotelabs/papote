@@ -1,17 +1,21 @@
 // Where a plugin's view entry runs: in a worker (every view, by default), or in Papote's own window
 // as a page view (`"runtime": "page"`), read from the `workspace/<slug>/plugins` snapshot
 // (wiki: Plugin sandbox › The page runtime). A page view runs only for a plugin added here whose grant records
-// `power`, and never in safe mode, where its place says it is off. Pure.
+// `power`, and never in safe mode, where its place says it is off. Nor where page code is off (a
+// browser tab, or the app connected to a remote server: state/pageCode.ts): its place says so. It
+// reads that when it answers, so a new caller cannot skip it.
 
 import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { ViewRuntime } from "@bindings/ViewRuntime";
+import { pageCodeAllowed } from "../state/pageCode";
 
-/** How a view entry is drawn: `off` is a page view in safe mode, which runs nothing. */
+/** How a view entry is drawn: `off` is a page view in safe mode, which runs nothing; `blocked` is one where page code is off. */
 export type ViewRunner =
   | { kind: "worker" }
   | { kind: "page"; shadow: boolean }
-  | { kind: "off" };
+  | { kind: "off" }
+  | { kind: "blocked" };
 
 /** What an entry says of where it runs. */
 interface RunsAs {
@@ -48,7 +52,9 @@ export function viewRunnerOf(snapshot: PluginsSnapshot | undefined, plugin: stri
   if (!view || view.added?.power !== true) return { kind: "worker" };
   const entry = entryOf(view, slot, viewId);
   if (entry?.runtime !== "page") return { kind: "worker" };
-  return safe ? { kind: "off" } : { kind: "page", shadow: entry.shadow !== false };
+  if (safe) return { kind: "off" };
+  if (!pageCodeAllowed()) return { kind: "blocked" };
+  return { kind: "page", shadow: entry.shadow !== false };
 }
 
 /** Same runner: a new snapshot that changes nothing for the entry keeps the view running. */

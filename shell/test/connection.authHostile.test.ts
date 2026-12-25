@@ -68,6 +68,17 @@ describe("a session the server did not refuse", () => {
     connection.stop();
   });
 
+  it("treats a loopback address the app says is a remote backend (an SSH tunnel) as remote: slow retries, the key's setting", async () => {
+    const tunnel = { url: "wss://127.0.0.1:9", token: TOKEN, remote: true } as typeof LAUNCH;
+    const { connection, delays, failRound } = setup({ withAuth: false, getLaunch: () => Promise.resolve(tunnel) });
+    connection.start();
+    for (let i = 0; i < REFUSED_AFTER; i += 1) await failRound();
+    await settle();
+    expect(connection.status()).toMatchObject({ kind: "reconnecting", reason: cnt("key.refused"), fix: "remote-backend" });
+    expect(delays.at(-1)).toBe(SLOW_RETRY_MS);
+    connection.stop();
+  });
+
   it("keeps retrying a remote backend that refuses the desktop app's key, slowly, and offers the key's setting", async () => {
     const { connection, sockets, timers, delays, lost, failRound } = setup({ withAuth: false });
     connection.start();

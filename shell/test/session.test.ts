@@ -7,6 +7,8 @@ import { SESSION_PATH, SESSION_STORAGE_KEY, clearSession, hideSessionFromStorage
 const KEY = "ab".repeat(32);
 const SESSION = "cd".repeat(32);
 const NOW = 1_000_000;
+/** A page served over https: the only kind a key is typed on (apart from this machine). */
+const HTTPS = { protocol: "https:", hostname: "papote.example.com" };
 
 /** An in-memory Storage. */
 function memory(): Pick<Storage, "getItem" | "setItem" | "removeItem"> & { data: Map<string, string> } {
@@ -25,7 +27,7 @@ function answer(status: number, body?: unknown): Response {
 
 function deps(over: Partial<SessionDeps> = {}) {
   const store = memory();
-  const d: SessionDeps = { store, now: () => NOW, ...over };
+  const d: SessionDeps = { store, now: () => NOW, place: HTTPS, ...over };
   return { d, store };
 }
 
@@ -161,7 +163,7 @@ describe("signIn", () => {
 
   it("keeps the session in memory when the storage refuses writes", async () => {
     const refusing = { getItem: () => null, setItem: () => { throw new Error("quota"); }, removeItem: () => undefined };
-    const d: SessionDeps = { store: refusing, now: () => NOW, fetch: fetchOf(answer(200, { session: SESSION, expiresIn: 60 })) };
+    const d: SessionDeps = { store: refusing, now: () => NOW, place: HTTPS, fetch: fetchOf(answer(200, { session: SESSION, expiresIn: 60 })) };
     expect((await signIn(KEY, d)).kind).toBe("ok");
     expect(loadSession(d)?.session).toBe(SESSION);
   });

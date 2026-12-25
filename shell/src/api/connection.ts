@@ -230,7 +230,7 @@ export class Connection extends PushedEvents {
             void this.checkSession(launch, run);
             return;
           }
-          if (!isLoopbackHost(new URL(launch.url).hostname)) {
+          if (launch.remote === true || !isLoopbackHost(new URL(launch.url).hostname)) {
             // The desktop app at a remote backend: a wrong or rotated key looks like this, and so
             // does a server that reboots. Keep trying, slowly, and offer the key's setting.
             this.slow = true;

@@ -4,11 +4,27 @@
 // state/signIn.ts, the words state/signInStrings.ts.
 
 import { Show, untrack } from "solid-js";
+import { lnt } from "../api/launchStrings";
 import { signIn } from "../api/session";
 import { createSignIn } from "../state/signIn";
 import { sit } from "../state/signInStrings";
 import { Button, Heading, Stack, Text, TextField } from "./lib";
 import { SIGNIN_ERROR, SIGNIN_FORM, SIGNIN_SCREEN } from "./signInLook";
+
+/**
+ * The sign-in screen's refusal for a page that is not https (and not this machine): the key would
+ * cross the network in clear, so there is no form to type it in.
+ */
+export function SignInRefused() {
+  return (
+    <main class={SIGNIN_SCREEN} data-screen="sign-in" data-sign-in-refused="">
+      <Stack gap={3}>
+        <Heading level={1}>{sit("title")}</Heading>
+        <p class={SIGNIN_ERROR} role="alert" data-sign-in-error>{lnt("browser.notHttps")}</p>
+      </Stack>
+    </main>
+  );
+}
 
 export function SignIn(props: { onDone: () => void; notice?: string }) {
   // Read once, at the screen's start: neither changes while it shows.

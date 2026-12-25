@@ -3,17 +3,24 @@
 // (64 hex, 12 h on the server). The key is never stored, logged or kept after the request. The
 // session is what the WebSocket's `token.<hex>` subprotocol carries.
 //
-// Where the session lives: in this module's memory while the page runs. `sessionStorage` (this tab,
-// never `localStorage`, never a cookie) holds it only between pages, so a reload keeps the person
-// signed in: it is read once when this module is evaluated (guard.ts imports it before any plugin
-// code runs), removed from the storage at once, written back on `pagehide` and removed again on
-// `pageshow`. Page code of a power plugin that reads the storage while the page runs finds nothing;
-// the requests go through the `fetch` guard.ts took at boot, so a patched `fetch` sees none either.
+// Where the session lives: in this module's memory while the page runs, and in this tab's
+// `sessionStorage` (never `localStorage`, never a cookie) between two pages, so a reload keeps the
+// person signed in. It is read once when this module is evaluated (guard.ts imports it before any
+// plugin code runs), removed from the storage at once, written back on a trusted `pagehide` and
+// removed again on `pageshow`. The browser's "reopen closed tab" can bring the stored session back
+// until it expires or the person signs out; closing the tab does not sign out. Page code of a power
+// plugin that reads the storage while the page runs finds nothing; the requests go through the
+// `fetch` guard.ts took at boot, and the storage, JSON and `Reflect.apply` are the ones taken at
+// boot too (bootNative.ts), so a patched function sees none of it. A synthetic `pagehide` from page
+// code (`isTrusted` false) writes nothing.
 //
 // Nothing here runs in the desktop app or in `pnpm dev`: launch.ts asks for a session only in
-// browser mode.
+// browser mode. A remote server's page code is not run in a browser tab at all (state/pageCode.ts).
 
+import { type Store, bootStorage, nativeParse, nativeResponseJson, nativeStringify } from "./bootNative";
 import { nativeFetch } from "./guard";
+import { isHexToken, trimmedLower } from "./hexText";
+import { pageMaySignIn } from "./launch";
 
 /** The path of the server's session endpoint, on the page's own origin. */
 export const SESSION_PATH = "/papote/session";
@@ -32,16 +39,14 @@ export type SignInResult =
   | { kind: "wrong-key" }
   | { kind: "too-many" }
   | { kind: "unreachable" }
-  | { kind: "unexpected" };
+  | { kind: "unexpected" }
+  /** The page is not https (nor loopback): the key would cross the network in clear; nothing was sent. */
+  | { kind: "not-https" };
 
-/** Access keys and sessions are 32 to 128 lowercase hex characters. */
-const HEX = /^[0-9a-f]{32,128}$/;
 /** A session longer than this is not believed (the server gives 12 h). */
 const MAX_LIFETIME_S = 7 * 24 * 3600;
 /** How long a sign-in or sign-out request may take. */
 const REQUEST_TIMEOUT_MS = 15_000;
-
-type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 /** The pieces the functions below use; tests pass fakes. */
 export interface SessionDeps {
@@ -50,24 +55,21 @@ export interface SessionDeps {
   now?: () => number;
   /** The tab's `sessionStorage`; null where there is none. */
   store?: Store | null;
+  /** The page's protocol and host name; by default `location`. */
+  place?: { protocol: string; hostname: string };
 }
 
 /** The live session, held for the page's life. */
 let held: Session | null = null;
 
 function storeOf(deps: SessionDeps): Store | null {
-  if (deps.store !== undefined) return deps.store;
-  try {
-    return typeof sessionStorage === "undefined" ? null : sessionStorage;
-  } catch {
-    return null; // access denied by the browser's settings
-  }
+  return deps.store !== undefined ? deps.store : bootStorage();
 }
 
 function parseSession(raw: unknown): Session | null {
   if (typeof raw !== "object" || raw === null) return null;
   const v = raw as Record<string, unknown>;
-  if (typeof v.session !== "string" || !HEX.test(v.session)) return null;
+  if (typeof v.session !== "string" || !isHexToken(v.session)) return null;
   if (typeof v.expiresAt !== "number" || !Number.isFinite(v.expiresAt)) return null;
   return { session: v.session, expiresAt: v.expiresAt };
 }
@@ -95,7 +97,7 @@ export function takeStoredSession(deps: SessionDeps = {}): void {
   let found: Session | null = null;
   try {
     const text = store?.getItem(SESSION_STORAGE_KEY) ?? null;
-    if (text !== null) found = parseSession(JSON.parse(text));
+    if (text !== null) found = parseSession(nativeParse(text));
   } catch {
     found = null;
   }
@@ -111,7 +113,11 @@ export function writeSessionBack(deps: SessionDeps = {}): void {
     return;
   }
   try {
-    store?.setItem(SESSION_STORAGE_KEY, JSON.stringify(held));
+    // No prototype: an `Object.prototype.toJSON` added by page code is never called on it.
+    const entry: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+    entry.session = held.session;
+    entry.expiresAt = held.expiresAt;
+    store?.setItem(SESSION_STORAGE_KEY, nativeStringify(entry));
   } catch {
     // Kept in memory only: a reload then asks for the key again.
   }
@@ -142,7 +148,7 @@ export function loadSession(deps: SessionDeps = {}): Session | null {
 function readAnswer(body: unknown, now: number): Session | null {
   if (typeof body !== "object" || body === null) return null;
   const v = body as Record<string, unknown>;
-  if (typeof v.session !== "string" || !HEX.test(v.session)) return null;
+  if (typeof v.session !== "string" || !isHexToken(v.session)) return null;
   const s = v.expiresIn;
   if (typeof s !== "number" || !Number.isFinite(s) || s <= 0) return null;
   return { session: v.session, expiresAt: now + Math.min(s, MAX_LIFETIME_S) * 1000 };
@@ -150,20 +156,25 @@ function readAnswer(body: unknown, now: number): Session | null {
 
 /**
  * Signs in with the access key `key`: POST `/papote/session` (same origin, no cookies, no
- * referrer), then keeps the session in memory. A key that is not 32 to 128 hex characters (after
- * trimming and lowercasing) is refused here as a wrong key without a request, so a typo spends none
- * of the server's failure allowance. Never throws; the key is not kept.
+ * referrer), then keeps the session in memory. A page that is not https (nor on this machine) is
+ * refused as `not-https` before any request: the key would cross the network in clear. A key that is
+ * not 32 to 128 hex characters (after trimming and lowercasing, done without a String method) is
+ * refused here as a wrong key without a request, so a typo spends none of the server's failure
+ * allowance. Never throws; the key is not kept.
  */
 export async function signIn(key: string, deps: SessionDeps = {}): Promise<SignInResult> {
-  const trimmed = key.trim().toLowerCase();
-  if (!HEX.test(trimmed)) return { kind: "wrong-key" };
+  const place = deps.place ?? (typeof location === "undefined" ? null : location);
+  if (place === null || !pageMaySignIn(place)) return { kind: "not-https" };
+  const typed = trimmedLower(key);
+  if (!isHexToken(typed)) return { kind: "wrong-key" };
   const now = (deps.now ?? Date.now)();
   let response: Response;
   try {
     response = await (deps.fetch ?? nativeFetch)(SESSION_PATH, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ key: trimmed }),
+      // Hex only (checked above), so it needs no escaping, and no `JSON.stringify` sees it.
+      body: `{"key":"${typed}"}`,
       credentials: "omit",
       cache: "no-store",
       redirect: "error",
@@ -178,7 +189,7 @@ export async function signIn(key: string, deps: SessionDeps = {}): Promise<SignI
   if (response.status !== 200) return { kind: "unexpected" };
   let session: Session | null;
   try {
-    session = readAnswer(await response.json(), now);
+    session = readAnswer(await nativeResponseJson(response), now);
   } catch {
     session = null;
   }
@@ -212,12 +223,27 @@ export async function signOut(deps: SessionDeps = {}): Promise<void> {
   }
 }
 
+/** What the page's lifecycle handlers need of an event: only a browser's own (`isTrusted`) is believed. */
+export type PageEvent = Pick<Event, "isTrusted">;
+
+/** `pagehide`: writes the session back, but only for the browser's own event; a synthetic one from page code writes nothing. */
+export function onPageHide(event: PageEvent, deps: SessionDeps = {}): void {
+  if (!event.isTrusted) return;
+  writeSessionBack(deps);
+}
+
+/** `pageshow`: takes the session out of the storage again, but only for the browser's own event. */
+export function onPageShow(event: PageEvent, deps: SessionDeps = {}): void {
+  if (!event.isTrusted) return;
+  hideSessionFromStorage(deps);
+}
+
 /** Starts the page's hand-over: reads the stored session now, writes it back on `pagehide`, takes it out again on `pageshow`. */
 function watchPage(): void {
   if (typeof window === "undefined") return;
   takeStoredSession();
   // Registered now, at boot, before any plugin code runs: page code that patches `addEventListener` later changes nothing here.
-  window.addEventListener("pagehide", () => { writeSessionBack(); });
-  window.addEventListener("pageshow", () => { hideSessionFromStorage(); });
+  window.addEventListener("pagehide", (event) => { onPageHide(event); });
+  window.addEventListener("pageshow", (event) => { onPageShow(event); });
 }
 watchPage();

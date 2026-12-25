@@ -26,11 +26,11 @@ import { BootPanel } from "./ui/boot/BootPanel";
 import { setSpelling, startContextMenus } from "./ui/lib/contextMenuListener";
 import { createSpelling } from "./ui/lib/spelling";
 import { isTauri } from "./state/external";
-import { isBrowserMode } from "./api/launch";
+import { isBrowserMode, pageMaySignIn } from "./api/launch";
 import { loadSession } from "./api/session";
 import { takeEndedNote } from "./state/browserAuth";
 import { sit } from "./state/signInStrings";
-import { SignIn } from "./ui/SignIn";
+import { SignIn, SignInRefused } from "./ui/SignIn";
 import { tauriBridge } from "./state/tauriBridge";
 // base.css, theme.css and boot.css are linked by index.html, for the boot screen's first paint.
 // Tailwind, then the keys pass's two stylesheets (Keyboard shortcuts and the palette, not migrated
@@ -107,7 +107,12 @@ if (isBrowserMode() && loadSession() === null) {
   // the connection, starts only once it is signed in.
   screen?.remove();
   const notice = takeEndedNote() ? sit("expired") : undefined;
-  const disposeSignIn = render(() => <SignIn {...(notice === undefined ? {} : { notice })} onDone={() => { disposeSignIn(); root.replaceChildren(); startShell(root); }} />, root);
+  if (pageMaySignIn(location)) {
+    const disposeSignIn = render(() => <SignIn {...(notice === undefined ? {} : { notice })} onDone={() => { disposeSignIn(); root.replaceChildren(); startShell(root); }} />, root);
+  } else {
+    // http: to a host that is not this machine: no form, so the key is never typed for the network to carry in clear.
+    render(() => <SignInRefused />, root);
+  }
 } else if (!transport || !screen || !live) {
   screen?.remove();
   startShell(root);

@@ -9,6 +9,7 @@
 //
 // It also evaluates launch.ts, which takes the app's launch seam off `window` at once.
 
+import { apply } from "./bootNative";
 import "./launch";
 
 /** Stands in for a function this environment lacks (a test without a DOM): calling it throws. */
@@ -22,12 +23,8 @@ const hasSocket = typeof WebSocket !== "undefined";
 /** The browser's `WebSocket` constructor, as it was at boot. */
 export const NativeWebSocket: typeof WebSocket | null = hasSocket ? WebSocket : null;
 
-/**
- * `Reflect.apply` as it was at boot: calling a function through `fn.call` would use whatever
- * `Function.prototype.call` is by then, which later code can replace.
- */
-const reflectApply = Reflect.apply;
-const apply = <R>(fn: (...args: never[]) => R, self: unknown, args: readonly unknown[]): R => reflectApply(fn, self, args) as R;
+// `apply` is `Reflect.apply` as it was at boot (bootNative.ts): calling a function through `fn.call`
+// would use whatever `Function.prototype.call` is by then, which later code can replace.
 
 /* eslint-disable @typescript-eslint/unbound-method -- each is called below with `apply`, on its own kind of object. */
 const socketSend = hasSocket ? WebSocket.prototype.send : null;
@@ -56,7 +53,7 @@ export function openNativeSocket(url: string, protocols: string[]): WebSocket {
  */
 export function nativeFetch(input: string, init?: RequestInit): Promise<Response> {
   if (!bootFetch) return missing("fetch");
-  return bootFetch.call(globalThis, input, init);
+  return apply(bootFetch, globalThis, [input, init]);
 }
 
 /** `socket.send(data)` with the `send` taken at boot. Throws as `send` does (a closed socket). */

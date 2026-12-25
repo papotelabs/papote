@@ -18,6 +18,7 @@ import { forgetViews, listenToViewEvents, reloadsOf, usePlugins, viewDeps } from
 import { sameRunner, viewRunnerOf, type ViewRunner } from "../../plugins/pageEntry";
 import { safeMode } from "../../state/safeMode";
 import { appInFront } from "../../state/appFront";
+import { BrowserUnavailable } from "./BrowserUnavailable";
 import { PageView } from "./PageView";
 import { ViewFailed } from "./ViewFailed";
 import { themeMode } from "../../state/theme";
@@ -110,6 +111,9 @@ export function RemoteView(props: RemoteViewProps) {
       </Match>
       <Match when={(() => { const r = runner(); return r?.kind === "page" ? r : null; })()}>
         {(r) => <PageView {...props} shadow={r().shadow} />}
+      </Match>
+      <Match when={runner()?.kind === "blocked"}>
+        <BrowserUnavailable what="view" pluginName={props.pluginName} />
       </Match>
       <Match when={runner()?.kind === "off"}>
         <p class={props.compact ? SAFE_MODE_OFF_COMPACT : SAFE_MODE_OFF} role="note" data-plugin={props.plugin} data-view={props.path} data-view-state="safe-mode">

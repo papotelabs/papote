@@ -27,7 +27,7 @@ const fetchOf = (response: Response | Error) => vi.fn<typeof fetch>(() => (respo
 
 function deps(over: Partial<SessionDeps> = {}) {
   const store = memory();
-  return { d: { store, now: () => NOW, ...over } as SessionDeps, store };
+  return { d: { store, now: () => NOW, place: { protocol: "https:", hostname: "papote.example.com" }, ...over } as SessionDeps, store };
 }
 
 beforeEach(() => {
@@ -227,7 +227,7 @@ describe("signing out", () => {
 
   it("forgets a session held in memory (storage refused writes) as well", async () => {
     const refusing = { getItem: () => null, setItem: () => { throw new Error("quota"); }, removeItem: () => undefined };
-    const d: SessionDeps = { store: refusing, now: () => NOW, fetch: fetchOf(ok()) };
+    const d: SessionDeps = { store: refusing, now: () => NOW, place: { protocol: "https:", hostname: "papote.example.com" }, fetch: fetchOf(ok()) };
     await signIn(KEY, d);
     expect(loadSession(d)?.session).toBe(SESSION);
     const del = fetchOf(answer(204));

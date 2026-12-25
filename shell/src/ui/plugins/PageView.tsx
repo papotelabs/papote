@@ -23,6 +23,7 @@ import { viewOpened } from "../../state/viewsOpen";
 import type { SizeClass } from "../../styles/breakpoints";
 import { LOADING_LINE } from "../look";
 import { framesAvailable } from "../../state/frames";
+import { pageCodeAllowed } from "../../state/pageCode";
 import { BrowserUnavailable } from "./BrowserUnavailable";
 import { frameElement } from "./frameElement";
 import { watchFrame } from "./frameWatch";
@@ -53,7 +54,7 @@ const keepsPluginUp = (slot: string) =>
 /** The view, or in a browser tab (no app, a server policy with no frame) a short "not available" line and nothing mounted. */
 export function PageView(props: PageViewProps) {
   return (
-    <Show when={framesAvailable()} fallback={<BrowserUnavailable what="view" pluginName={props.pluginName} onUnavailable={(reason) => props.onFailed?.(reason)} />}>
+    <Show when={framesAvailable() && pageCodeAllowed()} fallback={<BrowserUnavailable what="view" pluginName={props.pluginName} onUnavailable={(reason) => props.onFailed?.(reason)} />}>
       <RunningPageView {...props} />
     </Show>
   );
