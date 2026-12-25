@@ -12,7 +12,7 @@
     "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary"
   },
   "dependencies": {
-    "mermaid": "12.4.1"
+    "mermaid": "13.0.0"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
