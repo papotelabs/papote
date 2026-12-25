@@ -49,11 +49,18 @@ jobs:
 
       # It scans its working folder, the checkout, where it reads .semgrepignore. The SARIF goes
       # to stdout, so the container's user needs no write access to the checkout.
+      # One rule is left out: detect-insecure-websocket flags every `ws://` text, in any language,
+      # strings and tests included. Papote's local sidecar speaks ws:// on loopback by design, and
+      # the code that keeps it there is what the rule flags: the shell refuses ws:// to any host
+      # but loopback (shell/src/api/launch.ts) and the server refuses to listen beyond loopback
+      # without TLS (crates/papote-server/src/network.rs), both under test.
       - name: Semgrep scan
         run: |
           docker run --rm -v "$PWD:/src:ro" -w /src \
             semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8 \
-            semgrep scan --config p/default --sarif --metrics=off --disable-version-check --timeout 30 . \
+            semgrep scan --config p/default \
+            --exclude-rule javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket \
+            --sarif --metrics=off --disable-version-check --timeout 30 . \
             > semgrep.sarif
 
       - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6

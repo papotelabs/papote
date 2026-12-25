@@ -31,3 +31,6 @@ crates/papote-app/gen/
 **/*.pem
 **/*.key
 **/secrets/
+# ...but not the shell's own source folder of that name (the secret cards and the unlock prompt):
+# the shell's build imports it, and it holds code, never a secret.
+!shell/src/ui/secrets/

@@ -2534,42 +2534,139 @@
       "page": "wiki/wip/roadmap.md"
     },
     {
+      "id": "3f6c1d0a-8b52-4e7a-9c41-5d2e7a90b6f3",
       "name": "Remote backend",
       "description": "Running papote-server on another machine or in a container, and reaching it from the desktop app or a browser: flags, Docker, sign-in, the security model, tests and limits. 1 backend = 1 person. Checked against the code on 2026-12-22.",
       "dir": "backend",
       "sources": [
-        { "kind": "file", "path": "crates/papote-core/src/experimental.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/config.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/network.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/front.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/http.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/session_http.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/sessions.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/rate_limit.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/seats.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/static_files.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/tls.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/auth.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/log_throttle.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/connection.rs" },
-        { "kind": "file", "path": "crates/papote-server/src/listen.rs" },
-        { "kind": "file", "path": "crates/papote-app/src/remote.rs" },
-        { "kind": "file", "path": "crates/papote-app/src/remote_address.rs" },
-        { "kind": "file", "path": "crates/papote-app/src/remote_commands.rs" },
-        { "kind": "file", "path": "crates/papote-app/src/remote_csp.rs" },
-        { "kind": "file", "path": "shell/src/api/launch.ts" },
-        { "kind": "file", "path": "shell/src/api/session.ts" },
-        { "kind": "file", "path": "shell/src/api/sessionProbe.ts" },
-        { "kind": "file", "path": "shell/src/api/connection.ts" },
-        { "kind": "file", "path": "shell/src/state/signIn.ts" },
-        { "kind": "file", "path": "shell/src/state/browserAuth.ts" },
-        { "kind": "file", "path": "shell/src/state/remoteServer.ts" },
-        { "kind": "file", "path": "shell/src/state/remoteBackend.ts" },
-        { "kind": "file", "path": "shell/src/ui/settings/RemoteBackend.tsx" },
-        { "kind": "file", "path": "Dockerfile" },
-        { "kind": "file", "path": "deploy/remote/README.md" },
-        { "kind": "file", "path": "deploy/remote/compose.yaml" },
-        { "kind": "file", "path": "deploy/remote/compose.caddy.yaml" }
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/experimental.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/config.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/network.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/front.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/http.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/session_http.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/sessions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/rate_limit.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/seats.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/static_files.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/tls.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/auth.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/log_throttle.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/connection.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/listen.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote_address.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote_commands.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote_csp.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/launch.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/session.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/sessionProbe.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/connection.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/signIn.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/browserAuth.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/remoteServer.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/remoteBackend.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/RemoteBackend.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "Dockerfile"
+        },
+        {
+          "kind": "file",
+          "path": "deploy/remote/README.md"
+        },
+        {
+          "kind": "file",
+          "path": "deploy/remote/compose.yaml"
+        },
+        {
+          "kind": "file",
+          "path": "deploy/remote/compose.caddy.yaml"
+        }
       ],
       "page": "wiki/backend/remote-backend.md"
     },

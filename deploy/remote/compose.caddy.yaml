@@ -13,7 +13,8 @@ services:
       PAPOTE_PORT: "7420"
       # Caddy terminates TLS; the server then speaks plain HTTP on the internal network only.
       PAPOTE_BEHIND_TLS_PROXY: "1"
-      # Caddy's address on the internal network (fixed below): the only peer trusted for X-Forwarded-For.
+      # Caddy's address on the internal network (fixed below): the only peer the server answers,
+      # and the only one whose X-Forwarded-For it reads. Required behind a TLS proxy.
       PAPOTE_TRUSTED_PROXIES: 172.30.0.2
     secrets:
       - papote_token
@@ -39,7 +40,9 @@ services:
     mem_limit: 4g
 
   caddy:
-    image: caddy:2-alpine
+    # Pinned by digest, as the server's own base images are. Digest of caddy:2-alpine (the
+    # multi-platform index) read on 2026-12-25 from Docker Hub; set CADDY_IMAGE to use another.
+    image: ${CADDY_IMAGE:-caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0}
     restart: unless-stopped
     depends_on:
       papote:
@@ -79,6 +82,9 @@ secrets:
 networks:
   # The server publishes no port: it is reachable only through Caddy. (The network is not
   # `internal: true`, since the server needs outbound access to reach the model providers.)
+  # The subnet is fixed so that Caddy's address can be named as the trusted proxy. If
+  # 172.30.0.0/24 is already taken on this host (`docker network create` then fails with "pool
+  # overlaps"), change it here together with the two ipv4_address lines and PAPOTE_TRUSTED_PROXIES.
   internal:
     ipam:
       config:

@@ -78,17 +78,28 @@ Data lives in the `papote-data` volume and survives updates. Back it up before a
 
 ## Client addresses and rate limiting
 
-Docker's userland proxy (the default for published ports) makes every client appear as the bridge gateway, notably over IPv6. The server then sees one address, so all clients, you and an attacker, share one rate-limit bucket. Fix it on the host, in `/etc/docker/daemon.json`, then restart Docker:
+The server limits failed sign-ins and waiting connections per client address, so it must see each client's real address. Three Docker setups hide it and make every client, you and an attacker, one address that shares one allowance:
+
+- Docker's userland proxy (the default for published ports), notably for IPv6 clients reaching a network that only has IPv4;
+- rootless Docker;
+- Docker Desktop (Windows and macOS).
+
+On a Linux host with rootful Docker, turn the userland proxy off in `/etc/docker/daemon.json`, then restart Docker:
 
 ```json
 { "userland-proxy": false }
 ```
 
-or use host networking (`network_mode: host`; then the compose `ports:` are dropped). With Caddy, the same applies to Caddy's own published ports 80 and 443. Caddy puts the real client IP in `X-Forwarded-For`, and the server reads it only from Caddy's address (`PAPOTE_TRUSTED_PROXIES: 172.30.0.2`, the only trusted proxy); a header sent by anyone else is ignored.
+or use host networking (`network_mode: host`; then the compose `ports:` are dropped). With Caddy, the same applies to Caddy's own published ports 80 and 443: Caddy puts the address it sees in `X-Forwarded-For`, so if Docker hid the client from Caddy, the server gets the gateway's address for everyone. Rootless Docker and Docker Desktop have no such switch: use them for a try-out, not for a server on the internet.
+
+The server reads `X-Forwarded-For` only from Caddy's address (`PAPOTE_TRUSTED_PROXIES: 172.30.0.2`); a header sent by anyone else is ignored.
 
 ## Notes
 
 - The root filesystem is read-only. `HOME` is `/data/home` (created at start, mode 700) so CLI providers, git and npm can keep their config; `/tmp` is a 512 MB tmpfs (mode 1777, `nosuid,nodev`, not `noexec`, since tools may run helpers they unpack there). The container's logs rotate at 3 files of 10 MB.
 - Remote mode refuses to start without TLS, or `PAPOTE_BEHIND_TLS_PROXY=1`, or without `PAPOTE_PUBLIC_ORIGIN`; the container exits with code 64 and says why.
-- `PAPOTE_TRUSTED_PROXIES` (comma-separated IPs) names the peers whose `X-Forwarded-For` is read for rate limiting. Leave it unset without a proxy.
+- `PAPOTE_TRUSTED_PROXIES` (comma-separated IPs or ranges such as `172.30.0.0/24`) names the proxies in front. With `PAPOTE_BEHIND_TLS_PROXY=1` it is required: the port then speaks plain HTTP, so the server answers only those peers and drops anyone else who reaches the port. Their `X-Forwarded-For` gives the client's address for rate limiting. Leave it unset without a proxy.
+- The access key and the sessions travel in the `Sec-WebSocket-Protocol` request header. A proxy's access log that records request headers would hold them in clear: the Caddyfile here has no `log` directive for that reason, and says how to filter the header if you add one. Do the same on any other proxy or load balancer in front.
+- The server sends `Strict-Transport-Security`, which browsers apply to the host name whatever the port. With an origin such as `https://papote.example.org:7420`, a plain-http site on another port of the same host name stops opening in browsers that visited Papote. Give Papote a host name of its own.
+- A TLS-inspecting proxy whose root certificate is installed on your computer (some company networks) can read the access key. Do not sign in through one.
 - Do not expose the server over plain HTTP on the internet. For single sign-on (OIDC), put oauth2-proxy in front of the Caddy variant; the access key stays required.

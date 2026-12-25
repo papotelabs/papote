@@ -203,12 +203,15 @@ if [ -n "$cert" ] || [ -n "$key" ]; then
   [ -r "$key" ] || unreadable "$key" "the TLS private key" "TLS private key not readable: $key"
   set -- --tls-cert "$cert" --tls-key "$key" "$@"
 elif [ "${PAPOTE_BEHIND_TLS_PROXY:-}" = 1 ]; then
+  # The port then speaks plain HTTP: only the proxy may reach it, so the proxy must be named.
+  [ -n "${PAPOTE_TRUSTED_PROXIES:-}" ] || fail "PAPOTE_BEHIND_TLS_PROXY=1 needs PAPOTE_TRUSTED_PROXIES: the proxy's address or range (such as 172.30.0.2 or 172.30.0.0/24), the only peer the server then answers"
   set -- --behind-tls-proxy "$@"
 else
   fail "no TLS: mount a certificate and key (PAPOTE_TLS_CERT and PAPOTE_TLS_KEY, default /run/secrets/papote_tls_cert and papote_tls_key), or set PAPOTE_BEHIND_TLS_PROXY=1 when a TLS proxy in front terminates it"
 fi
 
-# PAPOTE_TRUSTED_PROXIES: comma-separated IPs whose X-Forwarded-For is read.
+# PAPOTE_TRUSTED_PROXIES: comma-separated IPs or ranges (10.0.0.0/8) whose X-Forwarded-For is
+# read; behind a TLS proxy they are also the only peers the server answers.
 if [ -n "${PAPOTE_TRUSTED_PROXIES:-}" ]; then
   old_ifs=$IFS
   IFS=,
