@@ -19,7 +19,8 @@
 //! viewer takes a frame only once it has acknowledged its previous one. So a viewer that stops
 //! reading holds at most one frame on its way and the browser at most one more, never a queue.
 
-use super::{BrowserFailure, PageOwner};
+use super::request::{HEIGHTS, WIDTHS};
+use super::{BrowserFailure, PageOwner, Size};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use ts_rs::TS;
@@ -68,6 +69,9 @@ pub struct CastSettings {
     pub max_height: u32,
     /// JPEG quality, 1 to 100.
     pub quality: u8,
+    /// The size the viewer's page should have, in CSS pixels, when the viewer asked the person's
+    /// own page to follow its box ([`CastSettings::following`]). An agent's page ignores it.
+    pub viewport: Option<Size>,
 }
 
 impl CastSettings {
@@ -98,17 +102,53 @@ impl CastSettings {
             max_width: side("maxWidth", max_width, MAX_FRAME_WIDTH)?,
             max_height: side("maxHeight", max_height, MAX_FRAME_HEIGHT)?,
             quality,
+            viewport: None,
         })
+    }
+
+    /// The same settings, asking the person's own page (and its tabs) to take the frame's size in
+    /// CSS pixels as its viewport: `max_width` × `max_height` over `pixel_ratio` (the shell's
+    /// `devicePixelRatio`; 1 when it is not a positive number), within a page's size bounds.
+    pub fn following(self, pixel_ratio: f64) -> Self {
+        Self {
+            viewport: Some(Size {
+                width: css_side(self.max_width, pixel_ratio, &WIDTHS),
+                height: css_side(self.max_height, pixel_ratio, &HEIGHTS),
+            }),
+            ..self
+        }
     }
 
     /// The settings that serve both: the larger of each.
     pub fn widest(self, other: Self) -> Self {
+        let viewport = match (self.viewport, other.viewport) {
+            (Some(a), Some(b)) => Some(Size {
+                width: a.width.max(b.width),
+                height: a.height.max(b.height),
+            }),
+            (a, b) => a.or(b),
+        };
         Self {
             max_width: self.max_width.max(other.max_width),
             max_height: self.max_height.max(other.max_height),
             quality: self.quality.max(other.quality),
+            viewport,
         }
     }
+}
+
+/// `pixels` device pixels as CSS pixels at `pixel_ratio` (1 when it is not a positive number,
+/// at most 8), held to `bounds`.
+fn css_side(pixels: u32, pixel_ratio: f64, bounds: &std::ops::RangeInclusive<u32>) -> u32 {
+    let ratio = if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
+        pixel_ratio.min(8.0)
+    } else {
+        1.0
+    };
+    // At most a frame's side (4 digits) over a ratio of 1/8 at worst: never negative nor huge.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let css = (f64::from(pixels) / ratio).round() as u32;
+    css.clamp(*bounds.start(), *bounds.end())
 }
 
 /// Where the page was when the browser drew a frame: what the shell needs to map a point of

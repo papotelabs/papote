@@ -111,6 +111,7 @@ describe("ScreencastReader", () => {
       page: { conversation: "c_1" },
       maxWidth: 800,
       maxHeight: 600,
+      devicePixelRatio: 2,
       quality: 60,
     });
     expect(reader.state.phase).toBe("starting");
@@ -378,9 +379,10 @@ describe("take over (piece 13)", () => {
 
 describe("sizes", () => {
   it("turns a CSS box into device pixels within the server's bounds", () => {
-    expect(streamSizeOf(640, 400, 1.5)).toEqual({ width: 960, height: 600 });
-    expect(streamSizeOf(5000, 3000, 1)).toEqual({ width: 3840, height: 2160 });
-    expect(streamSizeOf(4, 4, 1)).toEqual({ width: 16, height: 16 });
+    expect(streamSizeOf(640, 400, 1.5)).toEqual({ width: 960, height: 600, dpr: 1.5 });
+    expect(streamSizeOf(5000, 3000, 1)).toEqual({ width: 3840, height: 2160, dpr: 1 });
+    expect(streamSizeOf(4, 4, 1)).toEqual({ width: 16, height: 16, dpr: 1 });
+    expect(streamSizeOf(4, 4, Number.NaN)?.dpr).toBe(1);
     expect(streamSizeOf(0, 300, 1)).toBeNull();
   });
 

@@ -56,6 +56,68 @@ fn settings_are_bounded_and_quality_defaults() {
 }
 
 #[test]
+fn a_following_stream_asks_a_viewport_in_css_pixels_within_a_pages_bounds() {
+    assert_eq!(settings(1280, 800).viewport, None);
+    let follows = |w, h, ratio| settings(w, h).following(ratio).viewport;
+    assert_eq!(
+        follows(1786, 1726, 2.0),
+        Some(Size {
+            width: 893,
+            height: 863
+        })
+    );
+    assert_eq!(
+        follows(1000, 700, 1.5),
+        Some(Size {
+            width: 667,
+            height: 467
+        })
+    );
+    // A bad ratio counts as 1; a tiny or huge box is held to a page's bounds.
+    for bad in [0.0, -2.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            follows(900, 600, bad),
+            Some(Size {
+                width: 900,
+                height: 600
+            })
+        );
+    }
+    assert_eq!(
+        follows(100, 100, 1.0),
+        Some(Size {
+            width: 320,
+            height: 240
+        })
+    );
+    assert_eq!(
+        follows(3840, 2160, 0.5),
+        Some(Size {
+            width: 3840,
+            height: 2160
+        })
+    );
+    let wide = settings(800, 600)
+        .following(1.0)
+        .widest(settings(640, 900).following(1.0));
+    assert_eq!(
+        wide.viewport,
+        Some(Size {
+            width: 800,
+            height: 900
+        })
+    );
+    let one = settings(800, 600).widest(settings(640, 900).following(1.0));
+    assert_eq!(
+        one.viewport,
+        Some(Size {
+            width: 640,
+            height: 900
+        })
+    );
+}
+
+#[test]
 fn nothing_is_cast_until_a_page_is_open_and_watched() {
     let mut p = Pacer::default();
     assert_eq!(p.join(A, settings(800, 600)), vec![]);
