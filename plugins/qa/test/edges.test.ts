@@ -93,7 +93,7 @@ describe("the list's last-result badge", () => {
 
   it("selects a scenario the person activates", async () => {
     const { shell } = await boot();
-    await act(shell, shell.all("ui-list")[0]!, "activate", { key: "sign-out" });
+    await act(shell, shell.all("ui-tree")[0]!, "activate", { key: "sign-out" });
     expect(shell.one("ui-page-header", { title: "Sign out" })).toBeTruthy();
   });
 });
@@ -107,7 +107,7 @@ describe("a failed read of the runs", () => {
       if (broken) throw new Error("denied");
       return real(a);
     };
-    await act(shell, shell.all("ui-list")[0]!, "select", { selected: ["sign-out"], via: "click" });
+    await act(shell, shell.all("ui-tree")[0]!, "select", { selected: ["sign-out"], via: "click" });
     expect(shell.told("danger")).toEqual(["Could not read the runs: denied"]);
     expect(shell.one("ui-page-header", { title: "Sign out" })).toBeTruthy();
     broken = false;

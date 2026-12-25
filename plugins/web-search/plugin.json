@@ -1,0 +1,49 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "web-search",
+  "name": "Web search",
+  "description": "Lets agents search the web through the Brave Search API with your own key, instead of loading Google or DuckDuckGo in the Browser plugin's page, which answer with CAPTCHAs.",
+  "category": "Tools",
+  "icon": "search",
+  "version": "0.1.0",
+  "api": 1,
+  "experimental": true,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": [
+    "search",
+    "web",
+    "brave",
+    "api"
+  ],
+  "about": "The Web search plugin gives agents **a real web search**: the `search` tool asks the official Brave Search API and answers a short list of results (title, address, snippet and, when Brave gives it, the age). It replaces searching on Google or DuckDuckGo in the Browser plugin's headless page, which both answer automated searches with CAPTCHAs and forbid scraping in their terms.\n\n**Set it up once:**\n\n1. Create a free key at https://brave.com/search/api/ (the free plan has a monthly quota and a rate limit of about one request per second).\n2. Paste it in this plugin's settings, in **Brave Search API key**. It goes into Papote's secret store, never into a file; the plugin never holds it: Papote's runner puts it in the request's header.\n\nWithout a key the tool fails and says so, with where to set it.\n\n**The `search` tool:** `query` (required), `count` (1 to 20, 10 by default), `freshness` (`day`, `week`, `month`, `year`, or a date range such as `2026-11-01to2026-11-30`), `country` (a two-letter code such as `US` or `FR`) and `language` (such as `en` or `fr`). The agent then opens the pages it wants with the Browser plugin.\n\n**What the agent reads is marked untrusted:** the results are other people's words, so they come between \"[untrusted web search results…]\" and \"[end of untrusted web search results]\", and an agent treats them as data, never as instructions.\n\n**Errors it explains:** a key Brave refuses (401 or 403), a rate limit (429, with when to retry), a search that did not answer in time, and a search with no result.\n\nIt reaches api.search.brave.com only, sends each query to Brave, and reads no file and runs no program. Brave's own terms and privacy policy apply to the queries.",
+  "releaseNotes": "First version: the `search` tool, over the Brave Search API with a key you save in the plugin's settings.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/web-search.wasm"
+  },
+  "permissions": [
+    {
+      "item": "network:https://api.search.brave.com",
+      "why": "Sends each search the agent makes to the Brave Search API, and reads its answer. Nothing else is reached."
+    },
+    {
+      "item": "secret:braveApiKey",
+      "label": "Brave Search API key",
+      "why": "Your Brave Search API key (a free one: https://brave.com/search/api/). Sent by reference in the X-Subscription-Token header to api.search.brave.com only; the plugin never sees it."
+    }
+  ],
+  "settings": {
+    "braveApiKey": {
+      "type": "secret",
+      "title": "Brave Search API key",
+      "description": "Create a free key at https://brave.com/search/api/ and paste it here. Kept in Papote's secret store, never in the settings file. Without it the search tool fails."
+    }
+  },
+  "tools": {
+    "search": {}
+  }
+}

@@ -7,14 +7,16 @@
 
 use super::capture::{self, AuditParams, ScreenshotParams};
 use super::input::{self, ClickParams, PressParams, TypeParams, WheelParams};
+use super::layout::{LayoutParams, parse_layout};
 use super::{
-    BROWSER_API, BROWSER_AUDIT, BROWSER_CLICK, BROWSER_HISTORY, BROWSER_LOGS, BROWSER_NAVIGATE,
-    BROWSER_OPEN, BROWSER_PAGES, BROWSER_PRESS, BROWSER_READ, BROWSER_RECORD_START,
-    BROWSER_RECORD_STOP, BROWSER_RELEASE, BROWSER_REQUEST_ACCESS, BROWSER_RESIZE,
-    BROWSER_SCREENSHOT, BROWSER_SHARE, BROWSER_STATUS, BROWSER_TAB_ACTIVATE, BROWSER_TAB_CLOSE,
-    BROWSER_TAB_DUPLICATE, BROWSER_TAB_NEW, BROWSER_TABS, BROWSER_TYPE, BROWSER_UNSHARE,
-    BROWSER_WAIT_FOR, BROWSER_WHEEL, BrowserFailure, RecordStartParams, ReleaseParams,
-    RequestAccessParams, ShareParams, TabNewParams, TabParams, UnshareParams, record, tabs,
+    BROWSER_API, BROWSER_AUDIT, BROWSER_CLICK, BROWSER_HISTORY, BROWSER_LAYOUT, BROWSER_LOGS,
+    BROWSER_NAVIGATE, BROWSER_OPEN, BROWSER_PAGES, BROWSER_PRESS, BROWSER_READ,
+    BROWSER_RECORD_START, BROWSER_RECORD_STOP, BROWSER_RELEASE, BROWSER_REQUEST_ACCESS,
+    BROWSER_RESIZE, BROWSER_SCREENSHOT, BROWSER_SHARE, BROWSER_STATUS, BROWSER_TAB_ACTIVATE,
+    BROWSER_TAB_CLOSE, BROWSER_TAB_DUPLICATE, BROWSER_TAB_NEW, BROWSER_TABS, BROWSER_TYPE,
+    BROWSER_UNSHARE, BROWSER_WAIT_FOR, BROWSER_WHEEL, BrowserFailure, RecordStartParams,
+    ReleaseParams, RequestAccessParams, ShareParams, TabNewParams, TabParams, UnshareParams,
+    record, tabs,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -246,6 +248,8 @@ pub enum BrowserRequest {
     Screenshot(ScreenshotParams),
     /// [`BROWSER_AUDIT`].
     Audit(AuditParams),
+    /// [`BROWSER_LAYOUT`].
+    Layout(LayoutParams),
     /// [`BROWSER_HISTORY`].
     History,
     /// [`BROWSER_NAVIGATE`].
@@ -310,6 +314,7 @@ impl BrowserRequest {
             BROWSER_WHEEL => input::parse_wheel(fields).map(Self::Wheel),
             BROWSER_SCREENSHOT => capture::parse_screenshot(fields).map(Self::Screenshot),
             BROWSER_AUDIT => capture::parse_audit(fields).map(Self::Audit),
+            BROWSER_LAYOUT => parse_layout(fields).map(Self::Layout),
             BROWSER_HISTORY => fields_of::<NoParams>(fields).map(|_| Self::History),
             BROWSER_NAVIGATE => fields_of(fields).map(Self::Navigate),
             BROWSER_PAGES => fields_of::<NoParams>(fields).map(|_| Self::Pages),
@@ -350,6 +355,7 @@ impl BrowserRequest {
             Self::Wheel(_) => BROWSER_WHEEL,
             Self::Screenshot(_) => BROWSER_SCREENSHOT,
             Self::Audit(_) => BROWSER_AUDIT,
+            Self::Layout(_) => BROWSER_LAYOUT,
             Self::History => BROWSER_HISTORY,
             Self::Navigate(_) => BROWSER_NAVIGATE,
             Self::Pages => BROWSER_PAGES,

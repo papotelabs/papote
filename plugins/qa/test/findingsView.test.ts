@@ -29,13 +29,13 @@ describe("All findings", () => {
     expect(keys()).toEqual(["f_1", "f_2", "f_3"]);
     expect(shell.one("ui-switch").props.label).toBe("Show ignored (1)");
     expect(shell.all("ui-panel", { label: "Run" })).toEqual([]);
-    expect(shell.one("ui-list").props.selected).toEqual([]);
+    expect(shell.one("ui-tree").props.selected).toEqual([]);
     expect(shell.reds()).toEqual([]);
   });
 
   it("goes back to a scenario when one is selected", async () => {
     await start();
-    await act(shell, shell.one("ui-list"), "select", { selected: ["sign-out"], via: "click" });
+    await act(shell, shell.one("ui-tree"), "select", { selected: ["sign-out"], via: "click" });
     expect(shell.all("ui-table")).toEqual([]);
     expect(shell.one("ui-page-header", { title: "Sign out" })).toBeTruthy();
   });

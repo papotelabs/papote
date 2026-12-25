@@ -70,7 +70,8 @@ pub(crate) async fn run(
 ) -> Result<Checked, BrowserFailure> {
     let size = Size::default();
     let cast = Cast::new(engine.service.clone());
-    let access = PageAccess::Limited(rules);
+    // A check is the person's, not an agent's: it never tells the site it is one.
+    let access = PageAccess::Limited(rules.with_tell_sites(false));
     let page = Page::create(engine.client, size, access, cast, engine.resolver.clone()).await?;
     engine.openers.add(page.target(), page.log.clone());
     let mut held = Throwaway {

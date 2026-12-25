@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { navButtons, siteMark, stripTabs } from "../views/chromeModel.ts";
 import { words } from "../views/strings.ts";
 import {
-  activeOf, agentName, candidates, controllerOf, isNewTab, pageProp, readCandidates, readTab, readTabs, recentSites, sameTabs, securityOf, shareParams, sharedWith, tabTitle,
+  activeOf, agentName, candidates, controllerOf, isNewTab, listFailure, pageProp, readCandidates, readTab, readTabs, recentSites, sameTabs, securityOf, shareParams, sharedWith, tabTitle,
   type Tab,
 } from "../views/tabsModel.ts";
 import { agentPage, person } from "./harness.ts";
@@ -70,10 +70,16 @@ describe("naming", () => {
   });
 
   it("names an agent by its conversation's title, else a short id", () => {
-    const fallback = (id: string) => `Agent ${id}`;
+    const fallback = (id: string) => `Untitled conversation (…${id})`;
     expect(agentName("c_0123456789", new Map([["c_0123456789", " Fix "]]), fallback)).toBe("Fix");
-    expect(agentName("c_0123456789", new Map([["c_0123456789", "  "]]), fallback)).toBe("Agent 456789");
-    expect(agentName("c_0123456789", new Map(), fallback)).toBe("Agent 456789");
+    expect(agentName("c_0123456789", new Map([["c_0123456789", "  "]]), fallback)).toBe("Untitled conversation (…456789)");
+    expect(agentName("c_0123456789", new Map(), fallback)).toBe("Untitled conversation (…456789)");
+  });
+
+  it("tells a missing grant from another failure of the conversation list", () => {
+    expect(listFailure("conversation.list: plugin browser is not granted the workspace's conversations")).toBe("denied");
+    expect(listFailure("Permission denied")).toBe("denied");
+    expect(listFailure("no method")).toBe("other");
   });
 
   it("lists who a tab is shared with, the controller first", () => {

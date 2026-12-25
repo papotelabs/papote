@@ -1,6 +1,6 @@
 // The left side of the QA tab: its header (QA; New scenario, Run all, Fix all), the filter (text and
-// tag chips), the scenarios as a virtual `ui-list` (name, the last result's badge, a mark for
-// a proposed one, a Run button) and the files the backend could not read. The tab owns the data and
+// tag chips), the scenarios as a virtual `ui-tree` of folders (name, the last result's badge, a Run
+// button) and the files the backend could not read. The tab owns the data and
 // the selection: this draws them, and sends only what changed.
 
 import {
@@ -12,6 +12,7 @@ import { resultOf } from "./model.ts";
 import { Place } from "./place.ts";
 import { resultBadge } from "./parts.ts";
 import type { Strings } from "./strings.ts";
+import { tagChips } from "./tagChips.ts";
 import { dirOfKey, treeRows, type TreeRow } from "./tree.ts";
 
 /** The key that selects every scenario, as the Runner's list names it. */
@@ -38,6 +39,8 @@ export interface ListHooks {
   showFindings(): void;
   setText(text: string): void;
   toggleTag(tag: string): void;
+  /** The "+N more" or "Show less" chip was pressed. */
+  toggleTagsOpen(): void;
 }
 
 /** What the list shows. */
@@ -53,6 +56,8 @@ export interface ListState {
   selected: readonly string[];
   tags: readonly string[];
   chosenTags: ReadonlySet<string>;
+  /** The chips show every tag, not one line of them. */
+  tagsOpen: boolean;
   filterText: string;
   problems: readonly { file: string; problem: string }[];
   /** The header's counts. */
@@ -80,7 +85,7 @@ export class ScenarioList {
   readonly node: ElementNode;
   private readonly s: Strings;
   private readonly hooks: ListHooks;
-  private readonly list: ElementNode<"ui-list">;
+  private readonly list: ElementNode<"ui-tree">;
   private readonly virtual: VirtualRows;
   private readonly runText: WireText;
   private readonly fixText: WireText;
@@ -102,7 +107,9 @@ export class ScenarioList {
       const row = this.rows[i];
       return row ? this.row(row, i) : null;
     }, { margin: 10 });
-    this.list = el("ui-list", { count: 0, label: s.t("scenarioList"), density: "regular", typeahead: true, multiselect: true, keys: [SELECT_ALL] }, [], {
+    // A `ui-tree`, not a `ui-list`: only a tree draws a folder's open/close arrow and opens and
+    // closes it with the Right and Left keys.
+    this.list = el("ui-tree", { count: 0, label: s.t("scenarioList"), density: "regular", typeahead: true, multiselect: true, keys: [SELECT_ALL] }, [], {
       range: ({ from, to }) => send(...this.virtual.range(from, to)),
       select: (p: Pick<SelectPayload, "selected" | "via"> & Partial<Pick<SelectPayload, "mods">>) => {
         this.shown = p.selected;
@@ -150,7 +157,6 @@ export class ScenarioList {
     }
     const scenario = row.scenario;
     return el("ui-list-item", { index, key: scenario.id, depth: row.depth, label: scenario.name }, [
-      ...(scenario.proposed ? [el("ui-badge", { tone: "primary", icon: "sparkles" }, [s.t("proposed")])] : []),
       resultBadge(s, resultOf(scenario.last)),
       el("ui-icon-button", { icon: "play", size: "small", label: s.t("runRow", { name: scenario.name }) }, [], { press: () => this.hooks.run(scenario) }),
     ]);
@@ -179,16 +185,22 @@ export class ScenarioList {
       setProp(this.findingsButton, "tone", state.findingsOpen ? "primary" : null),
     );
     send(...records);
-    this.chips.set(JSON.stringify([state.tags, [...state.chosenTags]]), () => this.chipRow(state));
+    this.chips.set(JSON.stringify([state.tags, [...state.chosenTags], state.tagsOpen]), () => this.chipRow(state));
     const missing = state.total > 0 && state.rows.length === 0;
     this.notes.set(JSON.stringify([state.problems, missing]), () => this.noteStack(state.problems, missing));
   }
 
   private chipRow(state: ListState): ElementNode | null {
     if (state.tags.length === 0) return null;
-    return el("ui-row", { gap: 1, wrap: true }, state.tags.map((tag) => (
+    const { shown, hidden, toggle } = tagChips(state.tags, state.chosenTags, state.tagsOpen);
+    const chips = shown.map((tag) => (
       el("ui-chip", { label: tag, selected: state.chosenTags.has(tag), size: "small" }, [], { press: () => this.hooks.toggleTag(tag) })
-    )));
+    ));
+    if (toggle !== null) {
+      const label = toggle === "more" ? this.s.t("tagsMore", { count: hidden }) : this.s.t("tagsLess");
+      chips.push(el("ui-chip", { label, size: "small" }, [], { press: () => this.hooks.toggleTagsOpen() }));
+    }
+    return el("ui-row", { gap: 1, wrap: true }, chips);
   }
 
   private noteStack(problems: ListState["problems"], missing: boolean): ElementNode | null {

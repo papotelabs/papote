@@ -208,7 +208,7 @@ async fn the_person_wins_when_both_act_on_one_field() {
     // The agent acts on the person's tab (lent to it), and focuses the name field.
     let lent = |request: &str, params: Value| {
         let request = BrowserRequest::parse(request, &params).expect("a request");
-        browser.call(tab.clone(), PageAccess::Lent, request)
+        browser.call(tab.clone(), PageAccess::lent(false), request)
     };
     lent(
         "browser.type",

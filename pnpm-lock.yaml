@@ -696,6 +696,12 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@22.20.8)(@vitest/coverage-v8@5.1.2)(jsdom@29.1.1)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0))
 
+  plugins/web-search:
+    devDependencies:
+      '@papote/plugin-common':
+        specifier: workspace:*
+        version: link:../../packages/plugin-common
+
   plugins/wiki:
     dependencies:
       '@papote/plugin':

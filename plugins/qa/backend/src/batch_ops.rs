@@ -9,10 +9,8 @@ use crate::scenario::Scenario;
 use papote_plugin_sdk::{Args, Outbox};
 use serde_json::{Value, json};
 
-/// The most scenarios in one batch: the tab's "Run all" cap (`RUN_ALL_MAX` in `shared/types.ts`).
-pub const MAX_BATCH: usize = 10;
-
-/// The scenario ids of `createBatch`'s args: 2 to [`MAX_BATCH`] distinct texts.
+/// The scenario ids of `createBatch`'s args: 2 or more distinct texts, with no upper bound (Run all
+/// sends every scenario the filter shows).
 fn ids_of(args: &Value) -> Result<Vec<&str>, String> {
     let a = Args::new(args);
     a.only(&["scenarios"])?;
@@ -31,12 +29,6 @@ fn ids_of(args: &Value) -> Result<Vec<&str>, String> {
     if ids.len() < 2 {
         return Err(format!(
             "a batch needs at least 2 scenarios, got {}: use createRun for one",
-            ids.len()
-        ));
-    }
-    if ids.len() > MAX_BATCH {
-        return Err(format!(
-            "a batch holds {MAX_BATCH} scenarios at most, got {}",
             ids.len()
         ));
     }

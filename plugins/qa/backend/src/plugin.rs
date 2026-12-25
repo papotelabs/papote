@@ -9,6 +9,7 @@
 //! [`crate::ops`] and [`crate::evidence`].
 
 use crate::prompt::Settings;
+use crate::run_watch::{CALLER_META, Conversations, NoConversations};
 use crate::store::Store;
 use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::{Value, json};
@@ -34,6 +35,8 @@ pub struct Qa {
     pub(crate) keep_runs: usize,
     /// The settings a run's task is made of.
     pub(crate) settings: Settings,
+    /// The core's conversations, to know whose turn is over ([`crate::run_watch`]).
+    pub(crate) conversations: Box<dyn Conversations>,
 }
 
 impl Qa {
@@ -43,7 +46,14 @@ impl Qa {
             sources,
             keep_runs: DEFAULT_KEEP_RUNS,
             settings: Settings::default(),
+            conversations: Box::new(NoConversations),
         }
+    }
+
+    /// With the core's conversations (`papote:plugin/conversation` in the component).
+    pub fn with_conversations(mut self, conversations: Box<dyn Conversations>) -> Qa {
+        self.conversations = conversations;
+        self
     }
 }
 
@@ -223,7 +233,7 @@ impl Plugin for Qa {
             "read_scenario" => self.read_scenario(args)?,
             "move_scenario" => self.move_scenario(args, out)?,
             "save_scenario" => self.save_scenario_tool(args, out)?,
-            "begin_run" => self.begin_run(args, out)?,
+            "begin_run" => self.begin_run(args, &call.meta[CALLER_META], out)?,
             "add_finding" => self.add_finding(args, out)?,
             "end_run" => self.end_run(args, out)?,
             "last_run" => self.last_run(args)?,

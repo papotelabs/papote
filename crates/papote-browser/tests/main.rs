@@ -13,6 +13,7 @@ mod capture;
 mod check;
 mod engine;
 mod input;
+mod layout;
 mod origin;
 mod page_idle;
 mod pages;

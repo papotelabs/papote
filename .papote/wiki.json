@@ -2956,6 +2956,206 @@
         }
       ],
       "page": "wiki/features/background-activities.md"
+    },
+    {
+      "id": "d57cbd66-64f3-444b-b0b7-4f51cd3277cf",
+      "name": "Full code review 2026-12-21",
+      "description": "The findings of a full review of the whole codebase at dev 40593c5 (2026-12-21), done by seven reviewer agents, one per area, sorted by severity with the place in the code and the fix for each. Remove an item once it is fixed.",
+      "dir": "wip",
+      "sources": [
+        {
+          "kind": "text",
+          "text": "Seven review conversations run on 2026-12-21 against dev at 40593c5 by rust.reviewer and typescript.reviewer: papote-core; server, store, runs, process, terminal, proxy, app; plugin system and security crates; providers; plugin Rust backends; shell; plugin views, tools and prepush."
+        }
+      ],
+      "page": "wiki/wip/full-code-review-2026-12-21.md"
+    },
+    {
+      "id": "a4dbf5d5-59b9-42ef-b5a0-b0b866254d4d",
+      "name": "Git plugin redesign",
+      "description": "Proposed redesign of the Git plugin: the Review tool as a manual, GitHub-like review (compare picker over branches, worktrees and conversations, a file tree with viewed marks, one file's diff at a time, unified or split, folded files), and one improved screen each for the Git tab, Branch view, Dashboard panels and End-worktree card. Decisions as of 2026-12-21.",
+      "dir": "design",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "plugins/git/shared/compare.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/shared/worktrees.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/compare.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/compare.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/review.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/viewed.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/review.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/strings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/finishCard.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/panels/strings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/pane.ts"
+        }
+      ],
+      "page": "wiki/design/git-plugin-redesign.md"
+    },
+    {
+      "id": "a8071416-fa12-48d2-829e-59e9cc7b4a1e",
+      "name": "PAME selectors redesign",
+      "description": "Design spec, decided 2026-12-21 and not built, for redesigning the controls that pick an Agent, Provider, Model and Effort: one shared model list, an agent picker with recent agents, one \"not set\" wording, and the same design in the chip panel, in forms and in model-only pickers.",
+      "dir": "features",
+      "sources": [
+        {
+          "kind": "file",
+          "path": ".papote/mockups/pame/Overview - current selectors.ui.json"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/pame/Proposal 1 - Chip and panel (conversation).html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/pame/Proposal 2 - Key states.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/pame/Proposal 3 - Form fields (inherited states).ui.json"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/pame/Proposal 4 - Model-only picker and tiers.html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/pame/Alternative - Forms use the chip (B).html"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pame.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pameStrings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentChip.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/AgentPanel.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ToolsSection.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/StartForm.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ReviewSetup.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/ConversationMenu.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/LearnDialog.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/HomePrompt.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/plugins/RemoteAgentChip.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/dashboard/views/automationForm.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/AgentDefaults.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/AgentRow.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/PreparedEditor.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/Tiers.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/AutoTitle.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/TurnFailedCard.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/turnFailedStrings.ts"
+        }
+      ],
+      "page": "wiki/features/pame-selectors-redesign.md"
+    },
+    {
+      "id": "ebab5d5a-2738-4946-bab7-02ae2c3b7eae",
+      "name": "Browser plugin redesign",
+      "description": "Proposed redesign of the Browser plugin's tab: a Chrome-like window with its own tabs inside Papote's Browser tab, sharing the same tab with an agent, and agents asking for control. Mockups and proposed behaviour; not built. Revised 2026-12-24 with the person's decisions.",
+      "dir": "design",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "plugins/browser/README.md"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/browser/plugin.json"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/browser/views/tab.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/browser/views/strings.ts"
+        }
+      ],
+      "page": "wiki/design/browser-plugin-redesign.md"
     }
   ]
 }

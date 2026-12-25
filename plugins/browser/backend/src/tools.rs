@@ -1,4 +1,4 @@
-//! The seventeen tools as `tools/list` answers them: each one's name, the core request it sends
+//! The eighteen tools as `tools/list` answers them: each one's name, the core request it sends
 //! (`browser.*`, wiki: Browser plugin, pieces 2, 3 and 6) and the description and input schema an
 //! agent reads. The schema's properties are also the arguments the tool accepts
 //! ([`Tool::arguments`]); the core checks the values' bounds again.
@@ -33,11 +33,11 @@ pub struct Tool {
 
 /// The tools that act on a page and so take an optional `tab`: a person's tab shared with the
 /// conversation. Left out, they act on the conversation's own page.
-const TABBED: [&str; 11] = ["status", "open", "read", "logs", "wait_for", "click", "type", "press", "wheel", "screenshot", "audit"];
+const TABBED: [&str; 12] = ["status", "open", "read", "logs", "wait_for", "click", "type", "press", "wheel", "screenshot", "audit", "layout"];
 
 fn tab_property() -> Value {
     string(
-        "A tab of the person's that was shared with you (`t3`, as list_tabs names it), instead of your own page. read, logs, wait_for, screenshot, audit and status need read access; open, click, type, press and wheel need control, and open stays on the site the person allowed. Without access, call request_access first.",
+        "A tab of the person's that was shared with you (`t3`, as list_tabs names it), instead of your own page. read, logs, wait_for, screenshot, audit, layout and status need read access; open, click, type, press and wheel need control, and open stays on the site the person allowed. Without access, call request_access first.",
     )
 }
 
@@ -210,6 +210,12 @@ fn audit_properties() -> Value {
     })
 }
 
+fn layout_properties() -> Value {
+    json!({
+        "selector": string("The part of the page to check: every element it matches and what they hold; the whole page if left out."),
+    })
+}
+
 fn record_start_properties() -> Value {
     json!({
         "path": string("Where to save the video: a path relative to the workspace folder ending in .webm (for example .papote/qa/runs/<runId>/login.webm). Refused when absolute, when it holds .., or when it leads outside the workspace. Folders are created and an existing file is replaced."),
@@ -230,7 +236,7 @@ fn release_properties() -> Value {
 }
 
 /// Every tool, in the order `tools/list` gives them.
-pub static TOOLS: [Tool; 17] = [
+pub static TOOLS: [Tool; 18] = [
     Tool {
         name: "status",
         method: "browser.status",
@@ -330,6 +336,18 @@ pub static TOOLS: [Tool; 17] = [
             untrusted!()
         ),
         properties: audit_properties,
+        required: &[],
+    },
+    Tool {
+        name: "layout",
+        method: "browser.layout",
+        description: concat!(
+            "Looks for display defects in the page's boxes, or the part a selector names, by a script over the visible elements' sizes and styles (hidden, zero-size and aria-hidden off-screen elements are skipped), and answers the kinds found worst first (page-overflow, broken-image, clipped-text, covered, off-viewport, overflowing, overlap, misaligned, truncated), each with how many elements show it and up to five examples (a CSS selector, a short summary, the element's box in page pixels), and counts of the elements checked. ",
+            "It finds: the page wider than the window; images, SVGs, backgrounds and icon fonts that did not load, and links or buttons of size 0; text cut off by its box with no ellipsis; a control whose centre another element covers; a control partly outside the window; a box spilling out of its container; sibling text or controls that overlap; siblings 1 to 3 px out of line. `truncated` (an ellipsis or a line clamp) is usually intended and comes last.\n\n",
+            "It is a heuristic, not a review. It reads boxes, never pixels: a wrong or missing-looking icon, a wrong colour, odd spacing or a broken animation pass unseen, and a clean answer does not mean the page looks right. It also guesses wrong: carousels, overlays, menus and deliberate overlaps can be reported, and a defect it cannot place (shadow DOM, frames, canvas) is not seen. Pair it with a screenshot of the same screen, and report a defect only once the screenshot shows it. Resize to a narrow window and run it again: overflow often shows only there. The page's scripts cannot see the check. ",
+            untrusted!()
+        ),
+        properties: layout_properties,
         required: &[],
     },
     Tool {
