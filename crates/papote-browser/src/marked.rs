@@ -1,7 +1,7 @@
 //! What an agent reads from a page comes marked untrusted ([`mark_untrusted`]): the text of
-//! `read`, the messages of `logs`, the summaries of `audit`.
+//! `read`, the messages of `logs`, the summaries of `audit` and `layout`.
 
-use papote_core::plugin::browser::{Audit, LogEntry, Logs, ReadAnswer, mark_untrusted};
+use papote_core::plugin::browser::{Audit, Layout, LogEntry, Logs, ReadAnswer, mark_untrusted};
 
 /// `read`'s text marked untrusted: page content an agent reads ([`mark_untrusted`]).
 pub(crate) fn marked_read(mut read: ReadAnswer) -> ReadAnswer {
@@ -34,6 +34,19 @@ pub(crate) fn marked_audit(mut audit: Audit) -> Audit {
         node.summary = mark_untrusted(&node.summary);
     }
     audit
+}
+
+/// `layout` with each example's summary marked untrusted: it quotes the page's text, ids and
+/// addresses.
+pub(crate) fn marked_layout(mut layout: Layout) -> Layout {
+    for example in layout
+        .defects
+        .iter_mut()
+        .flat_map(|d| d.examples.iter_mut())
+    {
+        example.summary = mark_untrusted(&example.summary);
+    }
+    layout
 }
 
 /// `value` passed through `mark` when `marks` (the access says what the page shows is to be

@@ -153,6 +153,23 @@ async fn an_agent_opens_reads_clicks_screenshots_and_audits_a_local_page() {
         .collect();
     assert!(ids.contains(&"image-alt"), "{audit}");
 
+    // The layout check finds the page's image that never loaded, its summary marked untrusted.
+    let layout = agent.json("layout", json!({})).await;
+    assert!(layout["checked"]["elements"].as_u64() > Some(0), "{layout}");
+    let broken = layout["defects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["kind"] == "broken-image")
+        .unwrap_or_else(|| panic!("no broken image: {layout}"));
+    let example = &broken["examples"][0];
+    assert!(example["target"].as_str().unwrap().contains("img"), "{layout}");
+    assert!(
+        example["summary"].as_str().unwrap().contains("missing.png")
+            && example["summary"].as_str().unwrap().starts_with("[untrusted page content"),
+        "{layout}"
+    );
+
     // The core's origin rules hold: a private address is refused, another host needs the
     // person (asked only during an engine's turn, which this test is not), and a page is never
     // named by the plugin.

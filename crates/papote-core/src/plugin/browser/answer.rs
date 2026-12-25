@@ -4,6 +4,7 @@
 //! exception messages of `logs` arrive marked untrusted ([`super::mark_untrusted`], piece 4).
 
 use super::capture::{Audit, Screenshot};
+use super::layout::Layout;
 use super::record::{RecordStarted, Recorded};
 use super::request::{ReadForm, Size};
 use super::tabs::{AccessGranted, Released, TabInfo, TabList};
@@ -40,6 +41,8 @@ pub enum BrowserAnswer {
     Screenshot(Screenshot),
     /// `browser.audit`.
     Audit(Audit),
+    /// `browser.layout`.
+    Layout(Layout),
     /// `browser.history` and `browser.navigate`.
     History(History),
     /// `browser.pages`.
