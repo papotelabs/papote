@@ -40,6 +40,11 @@ const textCutBy = (el, box, cx, cy) => {
   const overlaps = (q) => q.right > box.left && q.bottom > box.top && q.left < box.right && q.top < box.bottom;
   const beyond = (q) => (cx && q.right > box.right + 1) || (cy && q.bottom > box.bottom + 1);
   let looked = 0;
+  // Visible and cut text may sit in different text nodes (two block children): track both
+  // across every eligible node of the clipper.
+  let cutText = null;
+  let cutShows = false;
+  let anyInside = false;
   for (let t = walker.nextNode(); t && looked < 400; t = walker.nextNode()) {
     if (t.data.trim().length === 0) continue;
     looked += 1;
@@ -52,11 +57,13 @@ const textCutBy = (el, box, cx, cy) => {
     const lines = Array.from(range.getClientRects()).filter((q) => q.width > 0 && q.height > 0);
     const cut = lines.filter(beyond);
     const inside = lines.filter((q) => !beyond(q) && overlaps(q));
-    if (cut.length > 0 && (inside.length > 0 || cut.some(overlaps))) {
-      return t.data.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (inside.length > 0) anyInside = true;
+    if (cut.length > 0) {
+      if (cutText === null) cutText = t.data.trim().replace(/\s+/g, ' ').slice(0, 40);
+      if (cut.some(overlaps)) cutShows = true;
     }
   }
-  return null;
+  return cutText !== null && (anyInside || cutShows) ? cutText : null;
 };
 for (const n of nodes) {
   const { el, s, r } = n;

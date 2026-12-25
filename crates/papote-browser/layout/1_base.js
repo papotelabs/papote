@@ -24,15 +24,25 @@ if (selector === null) {
 }
 const all = new Set();
 let capped = false;
+const addBounded = (el) => {
+  if (all.has(el)) return true;
+  if (all.size >= MAX_ELEMENTS) {
+    capped = true;
+    return false;
+  }
+  all.add(el);
+  return true;
+};
 for (const scope of scopes) {
-  all.add(scope);
+  if (!addBounded(scope)) break;
+  let full = false;
   for (const el of scope.querySelectorAll('*')) {
-    if (all.size >= MAX_ELEMENTS) {
-      capped = true;
+    if (!addBounded(el)) {
+      full = true;
       break;
     }
-    all.add(el);
   }
+  if (full) break;
 }
 
 const SKIP = new Set(['script', 'style', 'noscript', 'template', 'head', 'meta', 'link', 'title',

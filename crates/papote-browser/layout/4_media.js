@@ -6,11 +6,29 @@
 const shorten = (text, max = 60) => (text.length > max ? text.slice(0, max) + '…' : text);
 const isSvgImage = (src) => /\.svg([?#]|$)/i.test(src) || src.startsWith('data:image/svg');
 
-// Images that finished and have no pixels.
+// Failed loads, from the page's own resource timing (best effort: only same-origin loads can be
+// told, and the browser keeps the last few hundred entries).
+let failedUrls = null;
+const failedResources = () => {
+  if (failedUrls) return failedUrls;
+  failedUrls = new Set();
+  for (const e of performance.getEntriesByType('resource')) {
+    if (!e.name.startsWith(location.origin + '/')) continue;
+    if (e.responseStatus >= 400 || (e.responseStatus === 0 && e.decodedBodySize === 0 && e.transferSize === 0)) {
+      failedUrls.add(e.name);
+    }
+  }
+  return failedUrls;
+};
+
+// Images that finished and have no pixels. A loaded SVG with no intrinsic size also has
+// naturalWidth 0 and, synchronously, looks like a failed load (both are `complete`). So an
+// SVG-looking URL is skipped unless the resource timing proves the request failed (an HTTP error
+// or an empty response); a failed SVG that timing cannot see (cross-origin, data:) is not reported.
 for (const el of all) {
   if (el.localName !== 'img' || !rendered(el) || !el.complete || el.naturalWidth > 0) continue;
   const src = el.currentSrc || el.getAttribute('src') || '';
-  if (isSvgImage(src)) continue;
+  if (isSvgImage(src) && !failedResources().has(el.currentSrc)) continue;
   report('broken-image', el, src === '' ? 'an <img> with no src' : 'the image failed to load: ' + shorten(src));
 }
 
@@ -41,20 +59,7 @@ for (const el of all) {
   }
 }
 
-// CSS backgrounds that failed, from the page's own resource timing (best effort: only same-origin
-// loads can be told, and the browser keeps the last few hundred entries).
-let failedUrls = null;
-const failedResources = () => {
-  if (failedUrls) return failedUrls;
-  failedUrls = new Set();
-  for (const e of performance.getEntriesByType('resource')) {
-    if (!e.name.startsWith(location.origin + '/')) continue;
-    if (e.responseStatus >= 400 || (e.responseStatus === 0 && e.decodedBodySize === 0 && e.transferSize === 0)) {
-      failedUrls.add(e.name);
-    }
-  }
-  return failedUrls;
-};
+// CSS backgrounds that failed (failedResources is defined at the top of this part).
 for (const n of nodes) {
   const bg = n.s.backgroundImage;
   if (bg === 'none' || !bg.includes('url(')) continue;
@@ -85,11 +90,34 @@ const glyphOf = (el) => {
 };
 const SYSTEM_ICONS = /^(segoe (mdl2|fluent)|apple|sf )/i;
 const faces = [];
-if (doc.fonts) doc.fonts.forEach((f) => faces.push({ family: unquote(f.family).toLowerCase(), status: f.status }));
-const fontState = (s) => {
+if (doc.fonts) {
+  doc.fonts.forEach((f) => faces.push({
+    family: unquote(f.family).toLowerCase(), status: f.status, range: f.unicodeRange || '' }));
+}
+// Whether a face's unicode-range (default: everything) includes the code point.
+const covers = (range, cp) => {
+  const parts = range.split(',').map((p) => p.trim()).filter((p) => p.length > 0);
+  if (parts.length === 0) return true;
+  return parts.some((p) => {
+    const m = /^u\+([0-9a-f?]+)(?:-([0-9a-f]+))?$/i.exec(p);
+    if (!m) return false;
+    if (m[1].includes('?')) {
+      return cp >= parseInt(m[1].replace(/\?/g, '0'), 16) && cp <= parseInt(m[1].replace(/\?/g, 'f'), 16);
+    }
+    const lo = parseInt(m[1], 16);
+    return cp >= lo && cp <= (m[2] ? parseInt(m[2], 16) : lo);
+  });
+};
+// The page's own text families: a loaded text face in an icon's font list is a fallback, not proof
+// that the icon font loaded.
+const textFamilies = new Set(getComputedStyle(doc.body || html).fontFamily.split(',')
+  .map((f) => unquote(f).toLowerCase()));
+const fontState = (s, glyph) => {
   const families = s.fontFamily.split(',').map((f) => unquote(f).toLowerCase());
   if (families.some((f) => SYSTEM_ICONS.test(f))) return 'loaded';
-  const mine = faces.filter((f) => families.includes(f.family));
+  const cp = glyph.codePointAt(0);
+  const mine = faces.filter((f) => families.includes(f.family) && !textFamilies.has(f.family)
+    && covers(f.range, cp));
   if (mine.some((f) => f.status === 'loaded')) return 'loaded';
   if (mine.some((f) => f.status === 'loading' || f.status === 'unloaded')) return 'pending';
   return mine.length > 0 ? 'error' : 'missing';
@@ -99,7 +127,7 @@ for (const n of nodes) {
   if (n.el.localName !== 'i' && !ICON_CLASS.test(cls)) continue;
   const icon = glyphOf(n.el);
   if (!icon) continue;
-  const state = fontState(icon.s);
+  const state = fontState(icon.s, icon.glyph);
   if (state === 'loaded' || state === 'pending') continue;
   const code = 'U+' + icon.glyph.codePointAt(0).toString(16).toUpperCase();
   report('broken-image', n.el, 'icon glyph ' + code + ' shows in a fallback font: its icon font '

@@ -56,6 +56,16 @@ fn defects_come_worst_first_with_their_words_and_cut() {
 }
 
 #[test]
+fn the_address_and_title_come_from_the_same_run() {
+    let run = json!({ "url": "http://localhost/a", "title": "A", "defects": [], "checked": {} });
+    assert_eq!(
+        place_of(&run),
+        ("http://localhost/a".to_owned(), "A".to_owned())
+    );
+    assert_eq!(place_of(&json!({})), (String::new(), String::new()));
+}
+
+#[test]
 fn an_unreadable_result_is_said() {
     let why = summarise(&json!({ "defects": "no", "checked": {} })).unwrap_err();
     assert!(why.contains("unreadable"), "{why}");

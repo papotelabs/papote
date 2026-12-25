@@ -37,6 +37,7 @@ for (const [parent, list] of children) {
   if ((!flex && !grid) || (flex && ps.flexDirection.startsWith('column')) || list.length < 2) continue;
   if (ps.alignItems === 'baseline' || ps.alignItems === 'first baseline' || ps.alignItems === 'last baseline') continue;
   const start = placeable(ps.alignItems);
+  if (list.length > 300) capped = true;
   const byTop = list.slice(0, 300).sort((a, b) => a.r.top - b.r.top);
   // Rows: an item joins the row of the first item it shares half its height with.
   const rows = [];
@@ -75,11 +76,21 @@ for (const [parent, list] of children) {
 
 // Columns: among three or more siblings whose left edges chain within 3.5px of each other, the
 // ones 1 to 3px off the edge most of them share.
+const JUSTIFY_START = /^(normal|auto|stretch|start|flex-start|self-start|left|baseline|first baseline)$/;
 for (const [parent, list] of children) {
   const ps = cs(parent);
   if (list.length < 3 || /^(center|right|end|-webkit-center)$/.test(ps.textAlign)
     || /^(center|end|flex-end|right)$/.test(ps.alignItems)) continue;
-  const items = list.slice(0, 300).filter((n) => n.r.width >= 8 && n.r.height >= 8)
+  if (list.length > 300) capped = true;
+  // In a grid, justify-items / justify-self place an item inside its cell: only start-like ones
+  // line up on the left edge.
+  const grid = ps.display.includes('grid');
+  const leftPlaced = (n) => {
+    if (!grid) return true;
+    const js = n.s.justifySelf;
+    return JUSTIFY_START.test(js === 'auto' || js === '' ? ps.justifyItems : js);
+  };
+  const items = list.slice(0, 300).filter((n) => n.r.width >= 8 && n.r.height >= 8 && leftPlaced(n))
     .sort((a, b) => a.r.left - b.r.left);
   let cluster = [];
   const flush = () => {

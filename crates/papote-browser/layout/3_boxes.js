@@ -24,6 +24,7 @@ for (const n of nodes) {
 }
 for (const list of siblings.values()) {
   if (list.length < 2) continue;
+  if (list.length > 400) capped = true;
   const group = list.slice(0, 400).sort((a, b) => a.r.top - b.r.top);
   for (let i = 0; i < group.length; i++) {
     for (let j = i + 1; j < group.length; j++) {
@@ -82,10 +83,13 @@ for (const n of nodes) {
     if (!n.interactive) continue;
     const shown = shownRect(n.el);
     if (shown === null) continue;
-    const left = shown.left < -1 && shown.right > 1;
+    // The page scrolls sideways by scrollX when it is not fixed: a box at document x >= 0 is
+    // reachable. Only what sits left of the document's origin (or of the window, when fixed) is not.
+    const reach = inFixed(n.el) ? 0 : scrollX;
+    const left = shown.left + reach < -1 && shown.right + reach > 1;
     const right = shown.right > vw + 1 && shown.left < vw - 1 && (inFixed(n.el) || !canScrollX);
     if (left) {
-      report('off-viewport', n.el, 'starts ' + px(-shown.left) + ' left of the window and the page cannot scroll there', shown);
+      report('off-viewport', n.el, 'starts ' + px(-(shown.left + reach)) + ' left of the window and the page cannot scroll there', shown);
     } else if (right) {
       report('off-viewport', n.el, 'ends ' + px(shown.right - vw) + ' past the right edge of the '
         + vw + 'px window and the page cannot scroll there', shown);

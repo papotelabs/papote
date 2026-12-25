@@ -67,6 +67,18 @@ pub(crate) fn summarise(run: &Value) -> Result<(Vec<LayoutDefect>, LayoutChecked
     Ok((defects, checked))
 }
 
+/// The address and title the script read in the same run as the defects, so both name the same
+/// document even when the page navigates between two calls; empty when the run lacks them.
+pub(crate) fn place_of(run: &Value) -> (String, String) {
+    let text = |key: &str| {
+        run.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    (text("url"), text("title"))
+}
+
 impl Page {
     /// Checks the page, or the part `params.selector` names, for display defects.
     pub(crate) async fn layout(&self, params: &LayoutParams) -> Result<Layout, BrowserFailure> {
@@ -91,10 +103,10 @@ impl Page {
             )));
         }
         let (defects, checked) = summarise(run).map_err(BrowserFailure::Failed)?;
-        let place = self.place().await?;
+        let (url, title) = place_of(run);
         Ok(Layout {
-            url: place.url,
-            title: place.title,
+            url,
+            title,
             defects,
             checked,
         })

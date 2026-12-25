@@ -24,6 +24,7 @@ body { margin: 0; font: 16px/20px Arial, sans-serif }
 p, .i { margin: 0 }
 #clip { width: 80px; overflow: hidden; white-space: nowrap }
 #ell { width: 80px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#clip2 { width: 200px; height: 20px; overflow: hidden }
 #spill { width: 100px; height: 40px; background: #eee }
 #spill .wide { width: 220px; height: 20px; background: #ccf }
 #o2 { position: relative; top: -14px }
@@ -40,6 +41,7 @@ p, .i { margin: 0 }
 </style></head><body>
 <div id="clip">This text is far too long for its box</div>
 <div id="ell">This text is far too long for its box</div>
+<div id="clip2"><div>Seen line</div><div>Hidden line below</div></div>
 <div id="spill"><div class="wide"></div></div>
 <p id="o1">First paragraph</p><p id="o2">Second paragraph</p>
 <button id="cov">Pay</button><div id="cover"></div>
@@ -74,6 +76,8 @@ h1, p, ul, .row { margin: 0 }
 .card { overflow: hidden; width: 200px; height: 20px }
 .stack { display: flex; flex-direction: column }
 .float { float: left; width: 50px; height: 50px; background: #ccc }
+.centered { display: grid; justify-items: center; width: 200px }
+.centered div { height: 10px; background: #eee }
 </style></head><body>
 <h1>Clean page</h1>
 <div class="row"><button id="a">Save</button><button id="b">Cancel</button><span>Aligned row</span></div>
@@ -87,7 +91,8 @@ h1, p, ul, .row { margin: 0 }
 <div class="card">Fits</div>
 <img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="20" height="20" alt="dot">
 <div class="float"></div><p>Text that runs beside the float and under its box.</p>
-<div style="clear: both" class="stack"><span>x</span><span>y</span></div>
+<div style="clear: both" class="centered"><div style="width: 100px"></div><div style="width: 98px"></div><div style="width: 96px"></div></div>
+<div class="stack"><span>x</span><span>y</span></div>
 </body></html>"##;
 
 /// Pictures that fail without an `<img>`: a CSS background that is a 404 and an icon glyph from a
@@ -162,6 +167,7 @@ async fn each_kind_of_defect_is_found_on_the_element_that_has_it() {
     let said = format!("{lab:#?}");
     assert!(found(&lab, "page-overflow", "#wide"), "{said}");
     assert!(found(&lab, "clipped-text", "#clip"), "{said}");
+    assert!(found(&lab, "clipped-text", "#clip2"), "{said}");
     assert!(found(&lab, "truncated", "#ell"), "{said}");
     assert!(!found(&lab, "clipped-text", "#ell"), "{said}");
     assert!(found(&lab, "overflowing", "#spill > div.wide"), "{said}");
