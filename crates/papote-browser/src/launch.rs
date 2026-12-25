@@ -46,6 +46,9 @@ pub struct EngineInfo {
     /// The browser's own name and version, as `Browser.getVersion` gives it
     /// (`HeadlessChrome/131.0.6778.86`); empty when it gave none.
     pub product: String,
+    /// The browser's own user agent, as `Browser.getVersion` gives it (it names
+    /// `HeadlessChrome`); empty when it gave none. What [`crate::disguise`] rewrites.
+    pub user_agent: String,
     /// The OS process id of the browser's main process, for diagnostics and for checking its
     /// tree (the tests look for listening sockets under it).
     pub pid: Option<u32>,
@@ -133,6 +136,8 @@ pub(crate) fn args(profile: &Path, proxy: Option<SocketAddr>) -> Vec<OsString> {
         profile_arg,
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
+        // `navigator.webdriver` stays false, as in a browser nobody automates.
+        "--disable-blink-features=AutomationControlled".into(),
         "--force-webrtc-ip-handling-policy=disable_non_proxied_udp".into(),
     ];
     if let Some(address) = proxy {
@@ -148,18 +153,32 @@ pub(crate) fn probe() -> String {
     serde_json::json!({ "id": PROBE_ID, "method": "Browser.getVersion" }).to_string()
 }
 
-/// What an answer to the probe says: `Some(product)` for the probe's answer (the product empty
-/// when missing), `None` for any other message.
-pub(crate) fn probe_answer(message: &str) -> Option<String> {
+/// What the probe's answer says of the browser: its product and its own user agent, each empty
+/// when missing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Version {
+    pub(crate) product: String,
+    pub(crate) user_agent: String,
+}
+
+/// What an answer to the probe says: `Some(version)` for the probe's answer, `None` for any
+/// other message.
+pub(crate) fn probe_answer(message: &str) -> Option<Version> {
     let value: serde_json::Value = serde_json::from_str(message).ok()?;
     if value.get("id")?.as_i64()? != PROBE_ID {
         return None;
     }
-    let product = value
-        .pointer("/result/product")
-        .and_then(|p| p.as_str())
-        .unwrap_or_default();
-    Some(product.to_owned())
+    let text = |key: &str| {
+        value
+            .pointer(&format!("/result/{key}"))
+            .and_then(|p| p.as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    Some(Version {
+        product: text("product"),
+        user_agent: text("userAgent"),
+    })
 }
 
 /// The last lines of the browser's error output, prefixed for an error message.
@@ -194,13 +213,13 @@ fn drain(stderr: ChildStderr, tail: Arc<Mutex<VecDeque<String>>>) -> JoinHandle<
     })
 }
 
-/// Sends the probe and waits for its answer: `Some(product)`, or `None` when the channel
+/// Sends the probe and waits for its answer: `Some(version)`, or `None` when the channel
 /// ended first.
-async fn handshake(cdp: &CdpPipe) -> Option<String> {
+async fn handshake(cdp: &CdpPipe) -> Option<Version> {
     cdp.send(probe()).await.ok()?;
     while let Some(message) = cdp.recv().await {
-        if let Some(product) = probe_answer(&message) {
-            return Some(product);
+        if let Some(version) = probe_answer(&message) {
+            return Some(version);
         }
     }
     None
@@ -247,8 +266,8 @@ pub async fn launch(
         return Err(BrowserError::ChannelClosed);
     };
     let (cdp, pumps) = cdp::open(to_browser, from_browser);
-    let product = match tokio::time::timeout(timeout, handshake(&cdp)).await {
-        Ok(Some(product)) => product,
+    let version = match tokio::time::timeout(timeout, handshake(&cdp)).await {
+        Ok(Some(version)) => version,
         Ok(None) => {
             // The channel ended: the browser exited, or closed the pipe without using it.
             let status = tokio::time::timeout(Duration::from_secs(5), child.wait()).await;
@@ -278,7 +297,8 @@ pub async fn launch(
         child,
         info: EngineInfo {
             browser: choice,
-            product,
+            product: version.product,
+            user_agent: version.user_agent,
             pid,
             temporary_profile: false,
             cdp,

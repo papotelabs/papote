@@ -157,6 +157,10 @@ impl Page {
                 .await
                 .map_err(failed)
         };
+        // Before anything loads: the page reads as a headed browser's (`crate::disguise`).
+        if let Some(disguise) = client.disguise() {
+            disguise.apply(client, on_page).await.map_err(failed)?;
+        }
         for method in ["Page.enable", "Runtime.enable", "Network.enable"] {
             call(method, json!({})).await?;
         }

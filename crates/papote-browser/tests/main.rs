@@ -11,6 +11,7 @@ mod common;
 
 mod capture;
 mod check;
+mod disguise;
 mod engine;
 mod input;
 mod origin;

@@ -2,6 +2,7 @@
 
 use crate::check;
 use crate::client::CdpClient;
+use crate::disguise::Disguise;
 use crate::marked::{marked_audit, marked_if, marked_logs, marked_read};
 use crate::on_page::{self, OnPage, Overview};
 use crate::page::{Page, lock};
@@ -139,12 +140,13 @@ impl Browser {
         {
             return Ok((held.client.clone(), held.temporary_profile));
         }
-        let client = CdpClient::new(info.cdp);
+        let disguise = Disguise::new(&info.user_agent, &info.product).map(Arc::new);
+        let client = CdpClient::new(info.cdp).with_disguise(disguise.clone());
         // A new engine: the pages of the one before are gone with it. What was kept for them
         // goes now, not when each owner next calls (which an idle conversation never does).
         self.openers.clear();
         self.drop_dead_pages();
-        let watch = popups::watch(&client, self.openers.clone())
+        let watch = popups::watch(&client, self.openers.clone(), disguise)
             .await
             .map_err(BrowserFailure::Failed)?;
         let sweep = Sweep {
