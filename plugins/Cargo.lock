@@ -899,6 +899,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-plugin-web-search"
+version = "0.1.0"
+dependencies = [
+ "papote-plugin-sdk",
+ "serde_json",
+]
+
+[[package]]
 name = "papote-plugin-wiki"
 version = "0.3.16"
 dependencies = [

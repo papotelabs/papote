@@ -43,7 +43,9 @@ export const Browser: Part = (props) => {
   return (
     // A definite height, not a minimum: the picture fills 100% of it, which a min-height alone
     // leaves at zero (no size, so no stream). The window's height less the tab's bar, 20rem at least.
-    <div class="relative inline-full flex-none" style={{ "block-size": "max(20rem, calc(100dvh - 12rem))" }} data-browser="" ref={(el) => { props.ctx.setEl(id(), el); }}>
+    // `ui-browser` marks the view as one that fills (tailwind.css's `fills`): the box then grows
+    // into the room the page leaves instead of stopping at that height, which left a band under it.
+    <div class="ui-browser relative inline-full flex-[1_1_auto]" style={{ "block-size": "max(20rem, calc(100dvh - 12rem))" }} data-browser="" ref={(el) => { props.ctx.setEl(id(), el); }}>
       <Screencast
         port={connection}
         workspace={props.ctx.workspace}

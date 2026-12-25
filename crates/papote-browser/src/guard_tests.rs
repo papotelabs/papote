@@ -53,8 +53,59 @@ fn agent_guard(client: &CdpClient, table: &[(&str, &str)]) -> (Guard, Arc<Mutex<
         top: SharedTop::default(),
         log: log.clone(),
         resolver: Resolver::new(lookup(table)),
+        agent: AgentWindow::default(),
     };
     (Guard::new(ward, "PAGE", "MAIN"), log)
+}
+
+/// The guard of a page `PAGE` of `https://site.example/` with `access` and `window`.
+fn guard_for(client: &CdpClient, access: PageAccess, window: &AgentWindow) -> Guard {
+    let ward = Ward {
+        client: client.clone(),
+        access: Arc::new(Mutex::new(access)),
+        top: SharedTop::default(),
+        log: Arc::new(Mutex::new(PageLog::new())),
+        resolver: Resolver::new(lookup(&[("site.example", "93.184.215.14")])),
+        agent: window.clone(),
+    };
+    let mut guard = Guard::new(ward, "PAGE", "MAIN");
+    guard.on_event(&committed("https://site.example/"));
+    guard
+}
+
+/// A request paused with the headers the browser had given it.
+fn paused_in(frame: &str, id: &str, kind: &str) -> Event {
+    event(
+        "Fetch.requestPaused",
+        json!({ "requestId": id, "frameId": frame, "resourceType": kind,
+                "request": { "url": "https://site.example/x", "method": "GET",
+                    "headers": { "Accept": "text/html", "User-Agent": "Chrome/1",
+                                 "papote-agent": "stale" } } }),
+    )
+}
+
+/// The `Fetch.continueRequest` the guard sent next, as its params.
+async fn continued(reads: &mut Reads) -> Value {
+    let (command, method, _) = next(reads).await;
+    assert_eq!(method, "Fetch.continueRequest");
+    command["params"].clone()
+}
+
+/// The `name: value` pairs a continued request carries, `None` when it keeps its own headers.
+fn headers_of(params: &Value) -> Option<Vec<(String, String)>> {
+    let list = params.get("headers")?.as_array()?;
+    Some(
+        list.iter()
+            .map(|h| {
+                let text = |key: &str| h[key].as_str().expect("a string").to_owned();
+                (text("name"), text("value"))
+            })
+            .collect(),
+    )
+}
+
+fn tells(on: bool) -> PageAccess {
+    PageAccess::Limited(OriginRules::default().with_tell_sites(on))
 }
 
 /// The decision the guard sent for the next request: its method and request id.
@@ -269,4 +320,83 @@ async fn a_dedicated_worker_whose_auto_attach_fails_stays_paused_and_is_logged()
     assert_eq!(method, "Target.setAutoAttach");
     not_found(&mut writes, &command).await;
     left_paused(&log, &mut reads).await;
+}
+
+#[tokio::test]
+async fn an_agent_pages_main_document_load_tells_the_site() {
+    let (client, mut reads, _writes, _pumps) = client();
+    let mut guard = guard_for(&client, tells(true), &AgentWindow::default());
+    guard.on_event(&paused_in("MAIN", "1", "Document"));
+    let headers = headers_of(&continued(&mut reads).await).expect("the headers are sent");
+    let own = |name: &str| {
+        headers
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
+    };
+    assert_eq!(own("Papote-Agent"), Some("1"));
+    // The browser's own headers go on, the User-Agent untouched; a stale one of ours is replaced.
+    assert_eq!(own("User-Agent"), Some("Chrome/1"));
+    assert_eq!(own("Accept"), Some("text/html"));
+    let ours = headers
+        .iter()
+        .filter(|(n, _)| n.eq_ignore_ascii_case("papote-agent"));
+    assert_eq!(ours.count(), 1, "{headers:?}");
+}
+
+#[tokio::test]
+async fn only_the_main_frames_document_carries_it() {
+    let (client, mut reads, _writes, _pumps) = client();
+    let mut guard = guard_for(&client, tells(true), &AgentWindow::default());
+    for (frame, kind) in [
+        ("MAIN", "Script"),
+        ("MAIN", "XHR"),
+        ("MAIN", "Fetch"),
+        ("MAIN", "Image"),
+        ("MAIN", "Stylesheet"),
+        ("CHILD", "Document"),
+    ] {
+        guard.on_event(&paused_in(frame, "1", kind));
+        let params = continued(&mut reads).await;
+        assert_eq!(headers_of(&params), None, "{frame} {kind}");
+        assert_eq!(params["requestId"], "1");
+    }
+}
+
+#[tokio::test]
+async fn with_the_setting_off_no_load_tells_the_site() {
+    let (client, mut reads, _writes, _pumps) = client();
+    let window = AgentWindow::default();
+    // An agent's own page, and a lent tab while an agent acts on it.
+    let _acting = window.begin_call(&client, "TAB", true).await;
+    for access in [tells(false), PageAccess::lent(false)] {
+        let mut guard = guard_for(&client, access, &window);
+        guard.on_event(&paused_in("MAIN", "1", "Document"));
+        assert_eq!(headers_of(&continued(&mut reads).await), None);
+    }
+}
+
+#[tokio::test]
+async fn a_shared_tab_tells_only_for_what_the_agent_does() {
+    let (client, mut reads, _writes, _pumps) = client();
+    let window = AgentWindow::with_grace(Duration::ZERO);
+    let mut guard = guard_for(&client, PageAccess::lent(true), &window);
+    // The person's own navigation: no agent acts.
+    guard.on_event(&paused_in("MAIN", "1", "Document"));
+    assert_eq!(headers_of(&continued(&mut reads).await), None);
+    // An agent's action under way: its navigation is marked, a sub-resource is not.
+    let acting = window.begin_call(&client, "PAGE", true).await;
+    guard.on_event(&paused_in("MAIN", "2", "Document"));
+    assert!(headers_of(&continued(&mut reads).await).is_some());
+    guard.on_event(&paused_in("MAIN", "3", "XHR"));
+    assert_eq!(headers_of(&continued(&mut reads).await), None);
+    // The action over: the person's next navigation is not.
+    drop(acting);
+    guard.on_event(&paused_in("MAIN", "4", "Document"));
+    assert_eq!(headers_of(&continued(&mut reads).await), None);
+    // And the person's own page never tells, even while an agent's action runs on another.
+    let _acting = window.begin_call(&client, "PAGE", true).await;
+    let mut person = guard_for(&client, PageAccess::Unrestricted, &window);
+    person.on_event(&paused_in("MAIN", "5", "Document"));
+    assert_eq!(headers_of(&continued(&mut reads).await), None);
 }

@@ -231,6 +231,14 @@ export const MSG_USER = cx(
   "max-inline-[94%] self-end rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm bg-accent px-3 py-2 text-sm text-on-accent [&_a]:text-on-accent",
   "@max-[26rem]/dock:max-inline-[88%]",
 );
+/** A message another conversation's agent sent (IncomingMessage.tsx): the person's bubble's place and shape, in the warning tint. */
+export const MSG_INCOMING = cx(
+  MSG_SKIPPED,
+  "flex max-inline-[94%] flex-col gap-1 self-end rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm border border-pending-border bg-pending-bg px-3 py-2 text-sm text-pending-text",
+  "@max-[26rem]/dock:max-inline-[88%]",
+);
+export const MSG_INCOMING_HEAD = "flex min-inline-0 items-center gap-1 text-xs font-medium";
+export const MSG_INCOMING_LINK = "min-inline-0 truncate text-pending-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";
 export const MSG_AGENT = cx(
   MSG_SKIPPED,
   "flex inline-[94%] max-inline-[94%] gap-2 self-start text-sm",

@@ -24,7 +24,6 @@ const EN = {
   tabs: "Browser tabs",
   newTabButton: "New tab",
   newTab: "New tab",
-  agentWord: "Agent",
   agentTabTitle: "An agent's page",
   openedBy: "Opened by an agent: {name}",
   sharedRead: "Shared with {name}, read only",
@@ -80,7 +79,11 @@ const EN = {
   shSubmitRead: "Share read only",
   shSubmitControl: "Share with control",
   shCancel: "Cancel",
-  conversationFallback: "{agent} {id}",
+  // A conversation whose title is unknown (or still empty): its id's last characters tell them apart.
+  conversationFallback: "Untitled conversation (…{id})",
+  // Why the dialog has no titles: the backend could not list the conversations.
+  shNamesDenied: "Conversation titles can't be read: the Browser plugin lacks the permission to list conversations. Grant `capability:conversations.read` in the plugin's settings.",
+  shNamesFailed: "Conversation titles can't be read right now: {reason}",
 } as const;
 
 export type Key = keyof typeof EN;

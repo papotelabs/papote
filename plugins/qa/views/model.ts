@@ -98,13 +98,14 @@ export function resultOf(run: { state: RunState; findingCount: number } | null):
   return { kind: "failed", findings: run.findingCount };
 }
 
-/** What narrows the scenario list: some text (a name or a tag) and tags, which a scenario must all carry. */
+/** What narrows the scenario list: some text (a name or a tag) and tags, which a scenario must all carry. `tagsOpen`: the tag chips show every tag, not one line of them (it narrows nothing). */
 export interface ScenarioFilter {
   text: string;
   tags: ReadonlySet<string>;
+  tagsOpen: boolean;
 }
 
-export const NO_SCENARIO_FILTER: ScenarioFilter = { text: "", tags: new Set() };
+export const NO_SCENARIO_FILTER: ScenarioFilter = { text: "", tags: new Set(), tagsOpen: false };
 
 /** The scenarios that pass `f`, in their order. */
 export function filterScenarios<T extends { name: string; tags: readonly string[] }>(scenarios: readonly T[], f: ScenarioFilter): T[] {
@@ -160,6 +161,18 @@ export function durationText(ms: number): string {
   return m > 0 ? `${m} min ${sec} s` : `${sec} s`;
 }
 
+/** The core's view event: the workspace's conversations changed (the plugin holds `capability:conversations.read`). */
+export const CONVERSATIONS_CHANGED = "conversations.changed";
+
+/**
+ * Whether a run is going on among the scenarios' last results and the runs shown: only then can a
+ * conversation's change (its turn ended without end_run) change what the backend answers.
+ */
+export function runGoingOn(scenarios: readonly ScenarioRow[], runs: readonly RunRow[]): boolean {
+  const live = (state: RunState | undefined) => state === "pending" || state === "running";
+  return scenarios.some((x) => live(x.last?.state)) || runs.some((r) => live(r.state));
+}
+
 /** The address of a conversation of this workspace, `papote:?c=<id>`, as the Dashboard builds it. */
 export const conversationLink = (id: string): string => workspaceLink([], { c: id });
 
@@ -168,6 +181,9 @@ export const specLink = (page: string): string => `wiki:${page}`;
 
 /** The link to a file kept under .papote/qa/, as the shell's `file:` scheme writes it. */
 export const evidenceLink = (path: string): string => `file:.papote/qa/${path}`;
+
+/** The same file as a route of the Files tab, for `navigate` (a click on the screenshot itself). */
+export const evidenceRoute = (path: string): string => workspaceLink(["files", ".papote", "qa", ...path.split("/").filter((p) => p !== "")]);
 
 /** The last segment of a path. */
 export const baseName = (path: string): string => path.split(/[\\/]/).pop() ?? path;

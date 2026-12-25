@@ -2,9 +2,9 @@
 // from this plugin's `evidence` handler) with a link to its file, a video inline as a looping muted
 // clip (`ui-video`, same handler) with its caption and a link to its file, a log as preformatted text. The files live under .papote/qa/.
 
-import { el, type WireElement } from "@papote/plugin/view";
+import { el, navigate, type WireElement } from "@papote/plugin/view";
 import type { Evidence } from "../shared/types.ts";
-import { baseName, evidenceLink } from "./model.ts";
+import { baseName, evidenceLink, evidenceRoute } from "./model.ts";
 import type { Key, Strings } from "./strings.ts";
 
 const KIND_KEY = { screenshot: "evidenceKind_screenshot", video: "evidenceKind_video", log: "evidenceKind_log" } as const satisfies Record<Evidence["kind"], Key>;
@@ -20,7 +20,8 @@ export function evidenceView(s: Strings, item: Evidence): WireElement {
   const { path } = item;
   if (item.kind === "screenshot" && path) {
     return el("ui-stack", { gap: 1 }, [
-      el("ui-image", { label, source: "evidence", args: { path } }, []),
+      // A primary click on the picture opens it, as the link below does; right and middle clicks do not.
+      el("ui-image", { label, source: "evidence", args: { path } }, [], { click: ({ button }) => { if (button === 0) navigate(evidenceRoute(path)); } }),
       el("ui-row", { gap: 2, wrap: true, align: "center" }, [
         el("ui-text", { size: "small", emphasis: "low" }, [label]),
         el("ui-link", { href: evidenceLink(path) }, [s.t("openImage")]),

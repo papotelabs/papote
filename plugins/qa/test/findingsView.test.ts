@@ -29,13 +29,13 @@ describe("All findings", () => {
     expect(keys()).toEqual(["f_1", "f_2", "f_3"]);
     expect(shell.one("ui-switch").props.label).toBe("Show ignored (1)");
     expect(shell.all("ui-panel", { label: "Run" })).toEqual([]);
-    expect(shell.one("ui-list").props.selected).toEqual([]);
+    expect(shell.one("ui-tree").props.selected).toEqual([]);
     expect(shell.reds()).toEqual([]);
   });
 
   it("goes back to a scenario when one is selected", async () => {
     await start();
-    await act(shell, shell.one("ui-list"), "select", { selected: ["sign-out"], via: "click" });
+    await act(shell, shell.one("ui-tree"), "select", { selected: ["sign-out"], via: "click" });
     expect(shell.all("ui-table")).toEqual([]);
     expect(shell.one("ui-page-header", { title: "Sign out" })).toBeTruthy();
   });
@@ -79,6 +79,18 @@ describe("All findings", () => {
     expect(shell.one("ui-link", { href: "wiki:Saving" })).toBeTruthy();
     expect(shell.byText("ui-button", "Fix").props.disabled).toBeUndefined();
     expect(iconButton("Fix Save does nothing").props.disabled).toBeUndefined();
+  });
+
+  it("opens a screenshot in Files when the picture itself is clicked", async () => {
+    await start();
+    await act(shell, table(), "select", { key: "f_1" });
+    const picture = shell.all("ui-image")[0]!;
+    const pointer = { x: 1, y: 1, shift: false, ctrl: false, alt: false, meta: false };
+    await act(shell, picture, "click", { ...pointer, button: 2 });
+    await act(shell, picture, "click", { ...pointer, button: 1 });
+    expect(shell.sent("navigate")).toEqual([]);
+    await act(shell, picture, "click", { ...pointer, button: 0 });
+    expect(shell.sent("navigate").at(-1)?.route).toBe("papote:files/.papote/qa/runs/r_2/save.png");
   });
 
   it("leaves out what a finding does not have", async () => {

@@ -24,7 +24,7 @@ fn pairs<'a>(ids: &'a [String], s: &'a [Scenario]) -> Vec<(&'a str, &'a Scenario
 }
 
 #[test]
-fn the_batch_task_holds_every_run_and_scenario_whole() {
+fn the_batch_task_holds_every_run_and_the_path_of_each_scenario_not_its_text() {
     let (ids, s) = many(2);
     let text = batch_task(&Settings::default(), &pairs(&ids, &s));
     for part in [
@@ -34,13 +34,16 @@ fn the_batch_task_holds_every_run_and_scenario_whole() {
         "Run id: r170001ab",
         "Scenario id: s1",
         "Runner script: dev",
-        "Goal:\nGoal of s0.",
-        "Steps:\n1. Open s1\n2. Click\n",
-        "Expected:\nExpected of s1.",
+        "File: .papote/qa/scenarios/s0.md",
+        "File: .papote/qa/scenarios/s1.md",
+        "files.read on that file just before you play it",
         "- r170000ab: Videos: record one only when something fails",
         "Call qa.begin_run for every run",
     ] {
         assert!(text.contains(part), "{part:?} is missing in\n{text}");
+    }
+    for gone in ["Goal of s0", "Open s1", "Expected of s1", "Steps:"] {
+        assert!(!text.contains(gone), "{gone:?} should not be in\n{text}");
     }
     assert!(text.chars().count() <= MAX_TASK);
 }
@@ -85,6 +88,7 @@ fn more_than_three_scenarios_may_go_to_child_conversations() {
         "agent \"qa.tester\"",
         "workingFolder \"caller\"",
         "never starts or stops the app",
+        "scenario file paths",
         "the app's URL",
         "papote.wait_conversation",
         "stop the app yourself",
@@ -117,8 +121,8 @@ fn the_caps_are_the_runs_caps_times_the_number_of_scenarios() {
 }
 
 #[test]
-fn a_long_batch_keeps_goals_and_expected_and_gives_the_steps_as_paths() {
-    let (ids, mut s) = many(6);
+fn a_long_batch_stays_within_the_limit_and_keeps_every_path() {
+    let (ids, mut s) = many(10);
     for (i, sc) in s.iter_mut().enumerate() {
         sc.steps = (0..50)
             .map(|n| format!("step {n} {}", "x".repeat(400)))
@@ -130,9 +134,8 @@ fn a_long_batch_keeps_goals_and_expected_and_gives_the_steps_as_paths() {
     assert!(text.chars().count() <= MAX_TASK);
     for (i, id) in ids.iter().enumerate() {
         assert!(text.contains(&format!("Run id: {id}")));
-        assert!(text.contains(&format!("Goal {i} g")));
-        assert!(text.contains(&format!("Expected {i} e")));
-        assert!(text.contains(&format!("files.read in .papote/qa/scenarios/s{i}.md")));
+        assert!(text.contains(&format!("File: .papote/qa/scenarios/s{i}.md")));
     }
+    assert!(!text.contains("Goal 0 g") && !text.contains("Expected 0 e"));
     assert!(!text.contains("step 0 xxx"));
 }

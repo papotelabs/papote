@@ -1,0 +1,16 @@
+{
+  "name": "papote-plugin-web-search",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Papote's Web search plugin: a `search` tool for agents over the Brave Search API with the person's own key; its backend a WebAssembly component in Rust.",
+  "license": "BUSL-1.1",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-backend.mjs",
+    "test": "cargo fmt --check --manifest-path backend/Cargo.toml && cargo test --manifest-path backend/Cargo.toml",
+    "lint": "cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings"
+  },
+  "devDependencies": {
+    "@papote/plugin-common": "workspace:*"
+  }
+}

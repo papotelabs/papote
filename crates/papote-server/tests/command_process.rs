@@ -116,40 +116,55 @@ async fn a_program_runs_with_a_clean_environment_and_the_proxy() {
     assert!(left.is_empty(), "{left:?}");
 }
 
+/// The program `a_windows_program_gets_pathext_and_comspec` runs: it prints `PATHEXT`, `ComSpec`
+/// and `PATH` as this process sees them, each line behind a prefix that tells it from libtest's
+/// own output. Harmless when run by hand: it only prints.
+#[cfg(windows)]
+#[test]
+#[ignore = "the program a_windows_program_gets_pathext_and_comspec runs, not a test of its own"]
+fn print_the_windows_env() {
+    for name in ["PATHEXT", "ComSpec", "PATH"] {
+        let value = std::env::var_os(name).unwrap_or_default();
+        println!("papote-env:[{}]", value.to_string_lossy());
+    }
+}
+
 /// A command can start `.cmd` shims and `cmd.exe`: it has the server's `PATHEXT` and `ComSpec`
-/// (or Windows' defaults). Read through PowerShell, which invents neither (it only appends
-/// `.CPL` to `PATHEXT`), where `cmd.exe`'s own `set` would show its defaults for both.
+/// (or Windows' defaults). Read by this test binary itself (`print_the_windows_env`), which
+/// invents nothing: PowerShell occasionally hung at startup on CI under load, and `cmd.exe`'s
+/// own `set` would show its defaults for both.
 #[cfg(windows)]
 #[tokio::test]
 async fn a_windows_program_gets_pathext_and_comspec() {
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-    let powershell = Path::new(&root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-    if !powershell.is_file() {
-        eprintln!("no Windows PowerShell on this machine: skipped");
-        return;
-    }
+    let program = std::env::current_exe().unwrap();
     let app_data = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();
     let ports = commands(app_data.path(), None);
-    let args = ["-NoProfile", "-NonInteractive", "-Command"]
-        .into_iter()
-        .map(String::from)
-        .chain(["'['+$env:PATHEXT+']'; '['+$env:ComSpec+']'; '['+$env:PATH+']'".to_owned()])
-        .collect();
-    let program_dir = powershell.parent().unwrap().to_owned();
-    let done = ports
-        .run(request(powershell, args, cwd.path()))
-        .await
-        .unwrap();
+    let args = [
+        "--ignored",
+        "--exact",
+        "command_process::print_the_windows_env",
+        "--nocapture",
+        "--test-threads=1",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
+    let program_dir = program.parent().unwrap().to_owned();
+    let done = ports.run(request(program, args, cwd.path())).await.unwrap();
     assert_eq!(done.exit_code, Some(0), "{done:?}");
-    let lines: Vec<&str> = done.stdout.lines().map(str::trim).collect();
+    let lines: Vec<&str> = done
+        .stdout
+        .lines()
+        // libtest's `test <name> ... ` precedes the first one on its line.
+        .filter_map(|l| l.split_once("papote-env:").map(|(_, rest)| rest.trim()))
+        .collect();
+    assert_eq!(lines.len(), 3, "{done:?}");
     let own = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let pathext = own("PATHEXT").unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".into());
     let comspec = own("ComSpec").unwrap_or_else(|| format!(r"{root}\System32\cmd.exe"));
-    assert!(
-        lines[0] == format!("[{pathext}]") || lines[0] == format!("[{pathext};.CPL]"),
-        "{done:?}"
-    );
+    assert_eq!(lines[0], format!("[{pathext}]"), "{done:?}");
     assert_eq!(lines[1], format!("[{comspec}]"), "{done:?}");
     // PATH stays the folders of the programs run, never the server's own.
     assert_eq!(lines[2], format!("[{}]", program_dir.display()), "{done:?}");

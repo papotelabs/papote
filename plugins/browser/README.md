@@ -2,6 +2,10 @@
 
 Lets each conversation's agent drive its own headless browser page, with eighteen browser tools: it can save a screenshot into the workspace (`saveTo`) and record the page as a WebM video (`record_start`, `record_stop`), to illustrate a problem. A screenshot can also outline elements (`highlight`: up to 10 selectors, each with an optional label) so a display issue shows exactly where it is; the outlines are drawn for the shot only and removed right after. It also adds a Browser tab, where you use several tabs of your own with an address bar, share a tab with an agent, and watch the agents' pages, `browser:` links, and a **URL check** panel for the Dashboard, which checks one address every few minutes while shown.
 
+## Telling sites an agent browses
+
+By default (setting **Tell sites when an agent browses**, `tellSites`), the page loads an agent makes carry the request header `Papote-Agent: 1`, so a site can tell an agent's visit from a person's. It goes on main-frame document loads only, never on images, scripts, `fetch`/XHR or frames (a custom header there could trigger CORS preflights), and the User-Agent is never changed. On an agent's own page, every main-frame navigation carries it. On a tab you shared with an agent, only the navigations the agent's own `open`, `click`, `type`, `press` or `navigate` causes: those that start while the call runs or within 1.5 s after it (one you make in that window is marked too). Your own tabs, and the Dashboard's URL check, never send it. It is a disclosure, not a way around bot checks: it does not avoid CAPTCHAs.
+
 ## API for the Browser tab's views
 
 The views call the backend with `plugin.call`; the view must be marked `actsForPerson`. Polling is the way to follow state (no push events): call `page.tabs` every second or so, and after each action (every answer below that lists tabs is a fresh `page.tabs`).

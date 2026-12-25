@@ -59,6 +59,18 @@ pub(crate) enum OnPage {
     RecordStop,
 }
 
+impl OnPage {
+    /// Whether the request may make the page navigate: an `open`, a `click`, `type` or `press`
+    /// (a link, a submit), `back`, `forward` or `reload`. What an agent's call on a shared tab
+    /// marks its navigations for ([`crate::disclose`]).
+    pub(crate) fn may_navigate(&self) -> bool {
+        matches!(
+            self,
+            Self::Open(_) | Self::Click(_) | Self::Type(_) | Self::Press(_) | Self::Navigate(_)
+        )
+    }
+}
+
 /// `request` as what it acts on.
 pub(crate) fn split(request: BrowserRequest) -> Result<OnPage, Overview> {
     Ok(match request {

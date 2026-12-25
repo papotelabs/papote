@@ -356,12 +356,16 @@ fn a_stale_pending_run_shows_failed_in_the_scenario_list_too() {
 }
 
 #[test]
-fn a_running_run_never_goes_stale() {
+fn a_running_run_no_conversation_tells_of_goes_stale_only_after_a_day() {
     let mut f = fixture();
     let id = f.begin();
-    f.clock.set(f.clock.get() + 100 * 60 * 60_000);
+    f.clock.set(f.clock.get() + 24 * 60 * 60_000);
     assert_eq!(f.result("runs", json!({}))["runs"][0]["state"], "running");
     assert_eq!(f.result("overview", json!({}))["active"], 1);
+    f.clock.set(f.clock.get() + 1);
+    assert_eq!(f.result("runs", json!({}))["runs"][0]["state"], "stopped");
+    assert_eq!(f.result("overview", json!({}))["active"], 0);
+    // Its agent may still end it.
     f.tool("end_run", json!({ "runId": id, "state": "done" }));
 }
 

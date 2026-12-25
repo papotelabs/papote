@@ -9,6 +9,8 @@ export interface ShareDialogOptions {
   w: Words;
   /** The conversations to offer, already named. */
   conversations: readonly Candidate[];
+  /** Why the conversations carry no titles, shown as a warning; `null` when nothing went wrong. */
+  note?: string | null;
   /** Shares the draft: the failure's words, or `null` when it was done (the caller then closes the dialog). */
   submit: (draft: ShareDraft) => Promise<string | null>;
   close: () => void;
@@ -21,6 +23,7 @@ export function shareDialog(o: ShareDialogOptions): ElementNode<"ui-form-dialog"
   const submitLabel = () => w.t(draft.level === "read" ? "shSubmitRead" : "shSubmitControl");
 
   const body: Child[] = [];
+  if (o.note) body.push(el("ui-callout", { tone: "warning", icon: "triangle-alert" }, [text(o.note)]));
   if (o.conversations.length === 0) {
     body.push(el("ui-text", { tone: "warning" }, [text(w.t("shNone"))]));
   } else {

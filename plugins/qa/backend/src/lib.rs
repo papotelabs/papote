@@ -22,6 +22,7 @@ pub mod plugin;
 pub mod prompt;
 pub mod prompt_batch;
 mod run_ops;
+pub mod run_watch;
 pub mod scenario;
 mod scenario_dir_ops;
 pub mod scenario_dirs;
@@ -29,6 +30,9 @@ pub mod scenario_input;
 mod scenario_ops;
 mod scenario_store;
 pub mod store;
+
+#[cfg(target_arch = "wasm32")]
+mod host;
 
 /// The QA folder inside the component.
 pub const QA_DIR: &str = "/workspace/.papote/qa";
@@ -50,4 +54,5 @@ papote_plugin_sdk::export_plugin!(plugin::Qa => plugin::Qa::new(
             format!("{:04x}", papote_plugin_sdk::ids::random_u64() & 0xffff)
         }),
     },
-));
+)
+.with_conversations(Box::new(host::HostConversations)));
