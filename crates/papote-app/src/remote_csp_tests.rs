@@ -101,6 +101,12 @@ fn the_data_folder_is_found_as_the_setup_finds_it() {
     } else {
         "app.papote"
     }));
+    // A relative XDG_DATA_HOME is ignored, as Tauri ignores it (it is read on Linux only).
+    let relative = |name: &str| match name {
+        "XDG_DATA_HOME" => Some(OsString::from("data")),
+        other => vars(other),
+    };
+    assert_eq!(data_dir(relative), data_dir(vars));
     assert_eq!(data_dir(|_| None), None);
 }
 

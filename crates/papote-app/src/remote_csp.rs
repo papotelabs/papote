@@ -61,8 +61,12 @@ pub fn data_dir(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
         PathBuf::from(var("APPDATA")?)
     } else if cfg!(target_os = "macos") {
         PathBuf::from(var("HOME")?).join("Library/Application Support")
-    } else if let Some(xdg) = var("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
-        PathBuf::from(xdg)
+    } else if let Some(xdg) = var("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        // A relative one is ignored, as Tauri (and the XDG rule) ignore it.
+        .filter(|dir| dir.is_absolute())
+    {
+        xdg
     } else {
         PathBuf::from(var("HOME")?).join(".local/share")
     };
