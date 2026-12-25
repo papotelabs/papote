@@ -6,6 +6,7 @@
 
 import { el, type Child, type ElementNode } from "@papote/plugin/view";
 import { ALL, BUILTIN, groupNotes, isActive, splitNotes, summaryOf, type Answer, type ChecksState, type ImageState, type NoteLine, type ScanState } from "./model.ts";
+import { FAILURE_MENU, failureFacts } from "./failure.ts";
 import type { Ui } from "./parts.ts";
 import { checksBadge, runButton, scannerActions, stateBadge, stopButton } from "./scanners.ts";
 import { timeOf, type SecurityWords } from "./strings.ts";
@@ -113,7 +114,10 @@ function scanProblem(ui: Ui, scan: ScanState): Problem | null {
   const title = all ? w.t("problemOf", { scanner: scan.label, problem }) : problem;
   // Under All scanners the callout carries the run button the selected scanner's head would.
   const actions = all && scan.on && !isActive(scan) ? [runButton(ui, scan)] : [];
-  return { kind: "callout", node: callout(w, tone, title, message, actions) };
+  const node = callout(w, tone, title, message, actions);
+  // A failed run names the place `security.scan-failure`'s wand: "Fix this scan", a prepared conversation with security.operator.
+  if (scan.state === "failed") return { kind: "callout", node: el("ui-stack", { gap: 0, menu: FAILURE_MENU, menuContext: failureFacts(scan, message) }, [node]) };
+  return { kind: "callout", node };
 }
 
 /** A list of note lines, small, each with its files in a code block when it groups several. */
