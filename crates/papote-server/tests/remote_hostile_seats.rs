@@ -111,7 +111,7 @@ async fn no_kind_of_refusal_keeps_its_seat() {
 async fn a_frame_sent_before_the_handshake_ends_is_refused_or_answered_never_lost() {
     let rig = Rig::start(Opts::default()).await;
     let origin = rig.origin();
-    let protocols = format!("papote.v1, token.{KEY}");
+    let protocols = format!("papote.v1, token.{}", rig.session().await);
     let mut bytes = rig.upgrade_bytes(Some(&rig.host), Some(&origin), Some(&protocols), "");
     let hello = json!({ "jsonrpc": "2.0", "id": 7, "method": "hello", "params": { "api": 1 } });
     bytes.extend(masked_text_frame(&hello.to_string()));
@@ -121,7 +121,7 @@ async fn a_frame_sent_before_the_handshake_ends_is_refused_or_answered_never_los
     // with the request must be served, not dropped.
     if reply.status != 101 {
         assert!(reply.status == 0 || reply.status == 400, "{}", reply.head);
-        assert_eq!(rig.ws_status(KEY).await, 101, "the server went on");
+        assert_eq!(rig.ws_status_signed_in().await, 101, "the server went on");
         return;
     }
     let mut ws = WebSocketStream::from_raw_socket(stream, Role::Client, None).await;
@@ -154,7 +154,7 @@ async fn bytes_that_follow_a_refused_upgrade_are_never_read_as_a_request() {
     );
     // And a plain request with an upgrade-looking one behind it: only the first is answered.
     let mut bytes = format!("GET / HTTP/1.1\r\nHost: {}\r\n\r\n", rig.host).into_bytes();
-    let protocols = format!("papote.v1, token.{KEY}");
+    let protocols = format!("papote.v1, token.{}", rig.session().await);
     bytes.extend(rig.upgrade_bytes(Some(&rig.host), Some(&origin), Some(&protocols), ""));
     let r = rig.exchange(&bytes).await;
     assert_eq!(r.status, 200);

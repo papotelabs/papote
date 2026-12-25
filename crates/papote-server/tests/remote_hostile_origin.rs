@@ -5,7 +5,7 @@
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use crate::remote_harness::{KEY, Opts, Rig, TAURI};
+use crate::remote_harness::{KEY, Opts, Rig, TAURI, ws_key};
 
 const PUBLIC: &str = "https://papote.example.com:8443";
 const HOST: &str = "papote.example.com:8443";
@@ -17,9 +17,9 @@ fn named(public: &'static str) -> Opts {
     }
 }
 
-/// The status of a handshake with the right key and `Origin` lines `origins`.
+/// The status of a handshake with a session of its own and `Origin` lines `origins`.
 async fn ws_origins(rig: &Rig, origins: &[&str]) -> u16 {
-    let protocols = format!("papote.v1, token.{KEY}");
+    let protocols = format!("papote.v1, token.{}", rig.session().await);
     let extra: String = origins.iter().map(|o| format!("Origin: {o}\r\n")).collect();
     let bytes = rig.upgrade_bytes(Some(HOST), None, Some(&protocols), &extra);
     rig.handshake(&bytes).await.0.status
@@ -146,27 +146,28 @@ async fn the_socket_takes_the_public_and_the_tauri_origins_only() {
         403
     );
     // A refused Host or Origin is no failed sign-in: the owner is not locked out by them.
-    assert_eq!(rig.ws_status(KEY).await, 101);
+    assert_eq!(rig.ws_status_signed_in().await, 101);
 }
 
 #[tokio::test]
 async fn the_protocol_header_may_come_in_several_lines() {
     let rig = Rig::start(named(PUBLIC)).await;
-    let extra = format!("Sec-WebSocket-Protocol: token.{KEY}\r\n");
+    let session = rig.session().await;
+    let extra = format!("Sec-WebSocket-Protocol: token.{session}\r\n");
     let bytes = rig.upgrade_bytes(Some(HOST), Some(PUBLIC), Some("papote.v1"), &extra);
     assert_eq!(rig.handshake(&bytes).await.0.status, 101);
     // Without Sec-WebSocket-Key the handshake is a 400 whatever the credential, never a 101.
     let bytes = String::from_utf8(rig.upgrade_bytes(
         Some(HOST),
         Some(PUBLIC),
-        Some(&format!("papote.v1, token.{KEY}")),
+        Some(&format!("papote.v1, token.{session}")),
         "",
     ))
     .unwrap()
-    .replace("Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n", "");
+    .replace(&format!("Sec-WebSocket-Key: {}\r\n", ws_key()), "");
     let r = rig.handshake(bytes.as_bytes()).await.0;
     assert!(r.status == 400 || r.status == 0, "{}", r.head);
-    assert_eq!(rig.ws_status(KEY).await, 101, "the server went on");
+    assert_eq!(rig.ws_status(&session).await, 101, "the server went on");
 }
 
 #[tokio::test]

@@ -1,5 +1,6 @@
 //! `POST /papote/session` (the access key in, a session out), `GET /papote/session` (is the
-//! bearer session live: `{"expiresIn": seconds}`) and `DELETE /papote/session` (sign out). No
+//! bearer session live: `{"expiresIn": seconds}`), `DELETE /papote/session` (sign out) and
+//! `DELETE /papote/sessions` (sign out everywhere: every session ends, 204). No
 //! cookie is ever set: the browser keeps the session itself and sends it as `token.<session>` on
 //! the WebSocket, so a page's worker never inherits a credential.
 //!
@@ -24,6 +25,9 @@ use tokio::time::Instant;
 /// The path of the session endpoint.
 pub const SESSION_PATH: &str = "/papote/session";
 
+/// The path that ends every session (`DELETE` only).
+pub const SESSIONS_PATH: &str = "/papote/sessions";
+
 /// Most bytes of the JSON body of a sign-in.
 pub const MAX_BODY: usize = 4096;
 
@@ -46,9 +50,14 @@ pub async fn handle<R: AsyncRead + Unpin>(
         return Response::text(404, "not found");
     };
     if !matches!(head.method.as_str(), "POST" | "DELETE" | "GET") {
-        return Response::text(405, "use POST to sign in, GET to check, DELETE to sign out")
-            .with("Allow", "GET, POST, DELETE");
+        return Response::text(
+            405,
+            "use POST to sign in, GET to check, DELETE to sign out \
+             (DELETE /papote/sessions signs out everywhere)",
+        )
+        .with("Allow", "GET, POST, DELETE");
     }
+
     // Exactly the page's own origin: another site's page, or no page at all, is refused. A GET
     // of the page itself (fetch, same origin) carries no `Origin` (the Fetch spec leaves it out
     // there), and the check sends no cookie and changes nothing: a missing one is let through, a
@@ -142,6 +151,36 @@ fn check_session(front: &Front, head: &Head, ip: IpAddr) -> Response {
             Response::json(200, &json!({ "expiresIn": left.as_secs() }))
         }
         None => wrong_credential(front, ip, "wrong session at a session check"),
+    }
+}
+
+/// Answers a request to [`SESSIONS_PATH`]: only `DELETE`, with the `Host` and `Origin` rules of
+/// the sign-out of one session. `Host` is already checked.
+pub fn handle_all(front: &Front, head: &Head, ip: IpAddr) -> Response {
+    let Some(public) = front.public_origin.as_ref() else {
+        return Response::text(404, "not found");
+    };
+    if head.method != "DELETE" {
+        return Response::text(405, "use DELETE to sign out everywhere").with("Allow", "DELETE");
+    }
+    if head.single("origin") != Ok(Some(public.origin().as_str())) {
+        return Response::text(403, "bad origin");
+    }
+    let Some(session) = bearer(head) else {
+        return Response::json(401, &json!({ "error": "unauthorized" }));
+    };
+    let live = front
+        .gate
+        .sessions
+        .as_ref()
+        .filter(|s| s.is_live(session))
+        .is_some_and(|s| s.end_all() > 0);
+    if live {
+        front.limiter.success(ip);
+        Response::new(204, "text/plain", Vec::new())
+    } else {
+        // As a sign-out with a session that is gone: no guess at a key, nothing counted.
+        refused(front.limiter.door(ip))
     }
 }
 

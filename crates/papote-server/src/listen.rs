@@ -72,7 +72,12 @@ pub fn build_front(
         .map(ShellDir::open)
         .transpose()
         .map_err(|e| format!("--shell-dir cannot be served ({e})"))?;
-    let tls = network.tls.as_ref().map(tls::acceptor).transpose()?;
+    let tls = network
+        .tls
+        .as_ref()
+        .map(tls::TlsHandle::open)
+        .transpose()?
+        .map(Arc::new);
     // The local sidecar's only peer is the person's own machine; a remote backend counts the
     // connections of each client address.
     let limits = match network.public_origin {
@@ -115,6 +120,15 @@ pub fn serve(
     serve_front(listener, app, Arc::new(front))
 }
 
+/// Aborts its task when dropped.
+struct AbortOnDrop(JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// Accepts connections until the task is aborted. Each is checked by `front` before any
 /// socket of the server's opens.
 pub fn serve_front(
@@ -124,7 +138,13 @@ pub fn serve_front(
 ) -> std::io::Result<JoinHandle<()>> {
     let next = AtomicU64::new(1);
     let seats = Seats::new(front.limits.seats, front.limits.per_ip_seats);
+    // A renewed certificate is picked up without a restart; the look ends with the accept loop.
+    let reload = front
+        .tls
+        .clone()
+        .map(|tls| AbortOnDrop(tokio::spawn(tls.watch(tls::RELOAD_EVERY))));
     Ok(tokio::spawn(async move {
+        let _reload = reload;
         let mut pause = AcceptPause::default();
         loop {
             match listener.accept().await {
@@ -135,7 +155,7 @@ pub fn serve_front(
                     // before anything is read or answered.
                     if front.proxy_peers_only && !front.is_trusted(peer.ip()) {
                         let ip = peer.ip();
-                        front.logs.log("not a proxy", || {
+                        front.logs.log_from("not a proxy", ip, || {
                             format!("papote-server: closed {ip}: not a trusted proxy")
                         });
                         continue;

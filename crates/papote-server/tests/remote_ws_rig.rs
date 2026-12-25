@@ -7,6 +7,7 @@
 
 use crate::common::{self, ORIGIN, TOKEN};
 use crate::remote_cert::{self, TestCert};
+use crate::remote_harness::ws_key;
 use futures_util::{SinkExt, StreamExt};
 use papote_plugin_host::Catalog;
 use papote_server::auth::Token;
@@ -239,8 +240,9 @@ impl Remote {
         let mut s = self.connect().await;
         let req = format!(
             "GET / HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
-             Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\
-             Origin: {origin}\r\nSec-WebSocket-Protocol: papote.v1, token.{token}\r\n{extra}\r\n"
+             Sec-WebSocket-Key: {}\r\nSec-WebSocket-Version: 13\r\n\
+             Origin: {origin}\r\nSec-WebSocket-Protocol: papote.v1, token.{token}\r\n{extra}\r\n",
+            ws_key()
         );
         s.write_all(req.as_bytes()).await.unwrap();
         let mut head = Vec::new();

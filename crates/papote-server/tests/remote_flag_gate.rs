@@ -19,6 +19,16 @@ fn free_port() -> u16 {
 /// given) with `extra` after the arguments of a remote start on 127.0.0.1; answers whether it
 /// reached `ready`, and what it said on `failed`.
 async fn start(file: Option<&str>, extra: &[&str], remote: bool) -> (bool, String) {
+    start_keyed(file, extra, remote, TOKEN).await
+}
+
+/// [`start`] with `key` as the first line of standard input.
+async fn start_keyed(
+    file: Option<&str>,
+    extra: &[&str],
+    remote: bool,
+    key: &str,
+) -> (bool, String) {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
     std::fs::create_dir_all(&data).unwrap();
@@ -45,7 +55,7 @@ async fn start(file: Option<&str>, extra: &[&str], remote: bool) -> (bool, Strin
     let mut child = papote_process::spawn(&spec).unwrap();
     let mut stdin = child.take_stdin().unwrap();
     // The refusal comes before the key is read: the pipe may already be closed.
-    let _ = stdin.write_all(format!("{TOKEN}\n").as_bytes()).await;
+    let _ = stdin.write_all(format!("{key}\n").as_bytes()).await;
     let _ = stdin.flush().await;
     let mut lines = BufReader::new(child.take_stdout().unwrap()).lines();
     let verdict = tokio::time::timeout(Duration::from_secs(120), async {
@@ -82,6 +92,24 @@ async fn remote_mode_starts_with_the_flag_in_the_file_or_on_the_command_line() {
     assert!(started, "the file: {said}");
     let (started, said) = start(None, &["--experimental", "remote-backend"], true).await;
     assert!(started, "the command line: {said}");
+}
+
+#[tokio::test]
+async fn a_remote_backend_refuses_a_key_that_is_plainly_not_random_and_the_sidecar_does_not() {
+    let flag = ["--experimental", "remote-backend"];
+    let weak = ["0".repeat(64), "ab".repeat(32), "12345678".repeat(8)];
+    for key in &weak {
+        let (started, said) = start_keyed(None, &flag, true, key).await;
+        assert!(!started, "a weak key started a remote backend");
+        assert!(said.contains("openssl rand -hex 32"), "{said}");
+        assert!(!said.contains(&key[..32]), "the refusal shows the key");
+    }
+    // The sidecar's token is made by the app: any well-formed one is taken.
+    let (started, said) = start_keyed(None, &[], false, &weak[0]).await;
+    assert!(started, "{said}");
+    // A random-looking key starts the remote backend.
+    let (started, said) = start_keyed(None, &flag, true, TOKEN).await;
+    assert!(started, "{said}");
 }
 
 #[tokio::test]

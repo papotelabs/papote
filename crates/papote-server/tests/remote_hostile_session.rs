@@ -223,7 +223,11 @@ async fn a_handshake_with_many_token_entries_is_one_failure_of_its_address_only(
         429,
         "a wrong one waits"
     );
-    assert_eq!(rig.ws_status(KEY).await, 101, "the right key never does");
+    assert_eq!(
+        rig.ws_status_signed_in().await,
+        101,
+        "a session made with the right key is never blocked"
+    );
 }
 
 #[tokio::test]

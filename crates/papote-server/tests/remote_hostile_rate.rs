@@ -70,11 +70,11 @@ async fn a_forged_forwarded_for_from_an_untrusted_peer_is_ignored() {
     // The same on the WebSocket door.
     let origin = rig.origin();
     let wrong = format!("papote.v1, token.{}", "1".repeat(64));
-    let protocols = format!("papote.v1, token.{KEY}");
+    let protocols = format!("papote.v1, token.{}", rig.session().await);
     let extra = "X-Forwarded-For: 192.0.2.99\r\n";
     let bytes = rig.upgrade_bytes(Some(&rig.host), Some(&origin), Some(&wrong), extra);
     assert_eq!(rig.handshake(&bytes).await.0.status, 429);
-    // The right key from the same blocked peer opens: a block never locks the person out.
+    // A live session from the same blocked peer opens: a block never locks the person out.
     let bytes = rig.upgrade_bytes(Some(&rig.host), Some(&origin), Some(&protocols), extra);
     assert_eq!(rig.handshake(&bytes).await.0.status, 101);
 }
@@ -233,9 +233,10 @@ async fn once_every_address_has_failed_wrong_guesses_wait_but_the_right_credenti
     );
     let r = rig.exchange(signed.as_bytes()).await;
     assert_eq!(r.status, 200, "{}", r.head);
+    // The key itself is no socket credential in a remote backend: refused, and told to wait.
     let key_protocols = format!("papote.v1, token.{KEY}");
     let bytes = rig.upgrade_bytes(Some(&rig.host), Some(&origin), Some(&key_protocols), fresh);
-    assert_eq!(rig.handshake(&bytes).await.0.status, 101);
+    assert_eq!(rig.handshake(&bytes).await.0.status, 429);
     assert_eq!(rig.ws_status(&session).await, 101);
     assert_eq!(
         rig.delete_session(Some(&format!("Bearer {open}")))

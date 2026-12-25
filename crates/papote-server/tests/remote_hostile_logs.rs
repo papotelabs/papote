@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::common::TOKEN;
+use crate::remote_harness::ws_key;
 use papote_process::{Io, Spec, Supervised};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -117,8 +118,9 @@ async fn nothing_the_server_prints_holds_a_key_a_session_or_a_guess() {
     let upgrade = |protocols: &str, origin: &str| {
         format!(
             "GET / HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
-             Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\
-             Origin: {origin}\r\nSec-WebSocket-Protocol: {protocols}\r\n\r\n"
+             Sec-WebSocket-Key: {}\r\nSec-WebSocket-Version: 13\r\n\
+             Origin: {origin}\r\nSec-WebSocket-Protocol: {protocols}\r\n\r\n",
+            ws_key()
         )
     };
     // The right key first, for a session; then failures of every kind until the address is blocked.

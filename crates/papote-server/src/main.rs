@@ -116,6 +116,19 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
         .await
         .context("reading the token from stdin")?;
     let token = Token::parse(&line).context("the first line of stdin must be the token")?;
+    // A remote backend's key is what keeps a guess out (the limiter never slows one): refused
+    // when it is plainly not random. The local sidecar's token is made by the app.
+    if args.network.public_origin.is_some() && token.is_plainly_not_random() {
+        return Err(
+            anyhow::anyhow!(papote_server::auth::WEAK_KEY_ADVICE).context(StartFailure::new(
+                FailureKind::Other,
+                format!(
+                    "the server cannot start in remote mode ({}).",
+                    papote_server::auth::WEAK_KEY_ADVICE
+                ),
+            )),
+        );
+    }
 
     tokio::fs::create_dir_all(&args.data_dir)
         .await

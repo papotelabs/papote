@@ -4,6 +4,7 @@
 //!
 //! No keep-alive, no chunked bodies, no pipelining: one request, one answer, close.
 
+use std::fmt;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf};
@@ -15,8 +16,9 @@ pub const MAX_HEADERS: usize = 64;
 /// Longest request target.
 pub const MAX_TARGET: usize = 2048;
 
-/// A request head read from a socket.
-#[derive(Debug)]
+/// A request head read from a socket. Its `Debug` shows the method, the target, the names of
+/// the headers with the length of each value, and the byte counts: the raw bytes hold the key,
+/// a session and a sign-in body.
 pub struct Head {
     /// `GET`, `POST`, ...
     pub method: String,
@@ -27,6 +29,24 @@ pub struct Head {
     pub raw: Vec<u8>,
     /// Where the head ends in `raw` (the body, if any, begins there).
     pub head_len: usize,
+}
+
+impl fmt::Debug for Head {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The target may carry a query: it is shown, a credential is never sent in one.
+        let headers: Vec<String> = self
+            .headers
+            .iter()
+            .map(|(name, value)| format!("{name}: [{} bytes]", value.len()))
+            .collect();
+        f.debug_struct("Head")
+            .field("method", &self.method)
+            .field("target", &self.target)
+            .field("headers", &headers)
+            .field("raw", &format_args!("[{} bytes]", self.raw.len()))
+            .field("head_len", &self.head_len)
+            .finish()
+    }
 }
 
 /// Why a head could not be read.
@@ -170,7 +190,6 @@ fn parse(head: &[u8]) -> Result<Parsed, HeadError> {
 }
 
 /// What an answer carries.
-#[derive(Debug)]
 enum Body {
     Bytes(Vec<u8>),
     /// An open file, sent in chunks: `len` bytes, the length announced. The file is taken out
@@ -191,13 +210,22 @@ impl Body {
 }
 
 /// An answer. Always sent with `Connection: close`, a `Content-Length` and the security headers
-/// of [`Policy`].
-#[derive(Debug)]
+/// of [`Policy`]. Its `Debug` shows the status and the body's length only: a body may hold a
+/// new session.
 pub struct Response {
     status: u16,
     headers: Vec<(&'static str, String)>,
     body: Body,
     head_only: bool,
+}
+
+impl fmt::Debug for Response {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Response")
+            .field("status", &self.status)
+            .field("body_len", &self.body.len())
+            .finish()
+    }
 }
 
 impl Response {

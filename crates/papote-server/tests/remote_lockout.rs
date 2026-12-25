@@ -81,7 +81,7 @@ async fn the_right_key_and_a_live_session_pass_while_blocked_and_a_wrong_one_kee
     let first: u64 = blocked.header("Retry-After").unwrap().parse().unwrap();
     // The key signs in, opens the socket; so does the session: all while blocked.
     assert_eq!(rig.sign_in(KEY).await.status, 200);
-    assert_eq!(rig.ws_status(KEY).await, 101);
+    assert_eq!(rig.ws_status_signed_in().await, 101);
     assert_eq!(rig.ws_status(&session).await, 101);
     // A wrong one is counted even now: five more start a longer block.
     for _ in 0..IP_FAILURES {
@@ -94,7 +94,13 @@ async fn the_right_key_and_a_live_session_pass_while_blocked_and_a_wrong_one_kee
         "the block did not grow: {first} then {later}"
     );
     assert_eq!(rig.ws_status(&wrong).await, 429);
-    assert_eq!(rig.ws_status(KEY).await, 101, "still never locked out");
+    assert_eq!(
+        rig.ws_status_signed_in().await,
+        101,
+        "still never locked out"
+    );
+    // The key is no socket credential in a remote backend: it waits like any wrong one.
+    assert_eq!(rig.ws_status(KEY).await, 429);
 }
 
 #[tokio::test]
@@ -111,6 +117,12 @@ async fn the_headers_pin_the_host_only_and_allow_no_frames() {
     assert!(csp.contains("frame-src 'none'"), "{csp}");
     assert!(!csp.contains("frame-src http"), "{csp}");
     assert!(csp.contains("frame-ancestors 'none'"), "{csp}");
+    // Nothing is fetched from another site, and no script runs from a `blob:` in a tab.
+    assert!(csp.contains("media-src 'self' data:"), "{csp}");
+    assert!(csp.contains("img-src 'self' data: blob:;"), "{csp}");
+    assert!(!csp.contains("https:"), "{csp}");
+    assert!(csp.contains("script-src 'self';"), "{csp}");
+    assert!(csp.contains("worker-src 'self' blob:"), "{csp}");
 }
 
 #[tokio::test]

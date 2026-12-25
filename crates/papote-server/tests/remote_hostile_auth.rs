@@ -50,6 +50,8 @@ fn with(token: &str) -> String {
 fn a_session_lives_to_the_millisecond_before_twelve_hours_and_not_after() {
     let (g, sessions, ms) = gate();
     let s = sessions.create().unwrap();
+    // A socket held open: only the twelve hours end it, not the idle limit.
+    let _open = sessions.watch(&s).unwrap();
     ms.store(SESSION_LIFE.as_millis() as u64 - 1, Ordering::SeqCst);
     assert_eq!(check(&g, &with(&s)).unwrap(), Credential::Session);
     ms.store(SESSION_LIFE.as_millis() as u64, Ordering::SeqCst);
@@ -164,10 +166,11 @@ fn many_token_entries_with_one_right_and_the_rest_wrong() {
         }
     }
     // One right entry beside one wrong one opens, and the wrong one is not a failure.
-    for right in [format!("token.{KEY}"), format!("token.{s}")] {
-        let protocols = format!("papote.v1, {}, {right}", wrong(1));
-        assert!(check(&g, &protocols).is_ok());
-    }
+    let protocols = format!("papote.v1, {}, token.{s}", wrong(1));
+    assert!(check(&g, &protocols).is_ok());
+    // The key is no credential here, beside a wrong entry or alone: two failures, none opens.
+    let protocols = format!("papote.v1, {}, token.{KEY}", wrong(1));
+    assert_eq!(check(&g, &protocols).unwrap_err().failures, 2);
     // Wrong guesses are one failure each, up to the two allowed, and 1000 are still just one.
     let two = format!("papote.v1, {}, {}", wrong(1), wrong(2));
     assert_eq!(check(&g, &two).unwrap_err().failures, 2);
@@ -189,13 +192,14 @@ fn many_token_entries_with_one_right_and_the_rest_wrong() {
     assert!(
         check(
             &g,
-            &format!("papote.v1, token.{KEY}, token.{}", "1".repeat(64))
+            &format!("papote.v1, token.{s}, token.{}", "1".repeat(64))
         )
         .is_ok()
     );
-    // A key entry beside a live session: the key opens (the gate knows nothing of the limiter).
+    // A key entry beside a live session: the session opens, the key adds nothing (the gate
+    // knows nothing of the limiter).
     let both = format!("papote.v1, token.{KEY}, token.{s}");
-    assert_eq!(check(&g, &both).unwrap(), Credential::Key);
+    assert_eq!(check(&g, &both).unwrap(), Credential::Session);
 }
 
 #[test]

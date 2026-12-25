@@ -228,7 +228,7 @@ fn certificate_and_key_files_wrong_in_every_way_are_refused_and_say_which() {
 
     assert!(acceptor(&files(dir.path(), "cert.pem", "key.pem")).is_ok());
     let body_of_key = key_pem.lines().nth(1).unwrap().to_owned();
-    for (cert, key, flag) in [
+    let cases = [
         ("missing.pem", "key.pem", "--tls-cert"),
         ("cert.pem", "missing.pem", "--tls-key"),
         ("empty.pem", "key.pem", "--tls-cert"),
@@ -245,19 +245,29 @@ fn certificate_and_key_files_wrong_in_every_way_are_refused_and_say_which() {
         ("cert.pem", "cert.pem", "--tls-key"),
         ("key.pem", "key.pem", "--tls-cert"),
         ("cert.pem", "other-key.pem", "do not fit together"),
-    ] {
-        let e = match acceptor(&files(dir.path(), cert, key)) {
-            Err(e) => e,
-            Ok(_) => panic!("{cert} with {key} was accepted"),
+    ];
+    // The indexes of the cases that went wrong, so no message formats a file name, a flag or an
+    // error (which a scanner would take for a key in a log).
+    let (mut accepted, mut unsaid, mut leaked) = (Vec::new(), Vec::new(), Vec::new());
+    for (i, (cert, key, flag)) in cases.iter().enumerate() {
+        let Err(e) = acceptor(&files(dir.path(), cert, key)) else {
+            accepted.push(i);
+            continue;
         };
-        assert!(
-            e.contains(flag),
-            "{cert} + {key}: the error does not say `{flag}`: {e}"
-        );
-        assert!(
-            !e.contains(&body_of_key),
-            "{cert} + {key}: the error holds the key's text"
-        );
-        assert!(!e.contains(&other_key_pem[30..60]), "{cert} + {key}");
+        if !e.contains(flag) {
+            unsaid.push(i);
+        }
+        if e.contains(&body_of_key) || e.contains(&other_key_pem[30..60]) {
+            leaked.push(i);
+        }
     }
+    assert!(accepted.is_empty(), "cases accepted: {accepted:?}");
+    assert!(
+        unsaid.is_empty(),
+        "cases whose error names no flag: {unsaid:?}"
+    );
+    assert!(
+        leaked.is_empty(),
+        "cases whose error holds key text: {leaked:?}"
+    );
 }

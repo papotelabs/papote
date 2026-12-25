@@ -111,8 +111,7 @@ pub async fn serve<S>(
             }
             // Signed out, or past its twelve hours: close with a policy violation.
             () = &mut session_ended => {
-                eprintln!("papote-server: connection {conn} closed: its session ended");
-                end_session(&closing, &mut requests);
+                session_over(conn, &closing, &mut requests);
                 break;
             }
         };
@@ -134,11 +133,24 @@ pub async fn serve<S>(
         }
         match lanes.of(&req.method) {
             Some(lane) => {
-                // A lane whose task has ended (the connection closing) drops it.
-                let _ = lane.send(req).await;
+                // A lane whose task has ended (the connection closing) drops it. A full lane
+                // makes this wait: the end of the session is not left waiting behind it.
+                if unless_ended(lane.send(req), &mut session_ended)
+                    .await
+                    .is_none()
+                {
+                    session_over(conn, &closing, &mut requests);
+                    break;
+                }
             }
             None => {
-                make_room(&mut requests).await;
+                if unless_ended(make_room(&mut requests), &mut session_ended)
+                    .await
+                    .is_none()
+                {
+                    session_over(conn, &closing, &mut requests);
+                    break;
+                }
                 let Some(req) = streams.send(&mut requests, req) else {
                     continue;
                 };
@@ -311,6 +323,24 @@ fn reap(requests: &mut JoinSet<()>) {
     }
 }
 
+/// What `wait` gives, or `None` when the session ended first (the end wins when both are ready).
+async fn unless_ended<T>(
+    wait: impl std::future::Future<Output = T>,
+    ended: &mut (impl std::future::Future<Output = ()> + Unpin),
+) -> Option<T> {
+    tokio::select! {
+        biased;
+        () = ended => None,
+        out = wait => Some(out),
+    }
+}
+
+/// Logs the end of the socket's session and closes it.
+fn session_over(conn: ConnId, closing: &Notify, requests: &mut JoinSet<()>) {
+    eprintln!("papote-server: connection {conn} closed: its session ended");
+    end_session(closing, requests);
+}
+
 /// The session of the socket is over: the writer closes it with a close frame, and the requests
 /// still in flight are aborted (nobody can read their replies, and one that runs for minutes must
 /// not keep the connection's state alive).
@@ -411,6 +441,44 @@ mod tests {
         closing.notified().await;
         // And an aborted request is not logged as a failure (nothing to see here but no panic).
         log_panic(Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_session_that_ends_while_the_loop_waits_for_room_is_noticed() {
+        let mut requests = JoinSet::new();
+        for _ in 0..MAX_IN_FLIGHT {
+            requests.spawn(std::future::pending::<()>());
+        }
+        let (end, ended) = tokio::sync::oneshot::channel::<()>();
+        let mut ended = Box::pin(async move {
+            let _ = ended.await;
+        });
+        let waiting = unless_ended(make_room(&mut requests), &mut ended);
+        let (waited, _) = tokio::join!(waiting, async {
+            let _ = end.send(());
+        });
+        assert!(
+            waited.is_none(),
+            "the end of the session cut the wait short"
+        );
+        requests.abort_all();
+    }
+
+    #[tokio::test]
+    async fn a_session_that_ends_while_a_lane_is_full_is_noticed() {
+        let (lane, _queued) = tokio::sync::mpsc::channel::<u8>(1);
+        lane.send(0).await.unwrap();
+        let (end, ended) = tokio::sync::oneshot::channel::<()>();
+        let mut ended = Box::pin(async move {
+            let _ = ended.await;
+        });
+        let (sent, _) = tokio::join!(unless_ended(lane.send(1), &mut ended), async {
+            let _ = end.send(());
+        });
+        assert!(sent.is_none());
+        // A wait that is over before the session is gives its answer.
+        let mut never = Box::pin(std::future::pending::<()>());
+        assert_eq!(unless_ended(async { 7 }, &mut never).await, Some(7));
     }
 
     #[tokio::test]

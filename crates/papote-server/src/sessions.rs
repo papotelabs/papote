@@ -1,7 +1,8 @@
 //! Browser sessions: what `POST /papote/session` gives in exchange for the access key, and the
 //! WebSocket takes as `token.<session>`. Memory only (a restart signs the browser out), 64
-//! lowercase hex characters from the system's CSPRNG, a fixed life of 12 hours, at most 16 live
-//! (the oldest is dropped for a new one). A session value is never in a log, a `Debug` or an error.
+//! lowercase hex characters from the system's CSPRNG, a fixed life of 12 hours (4 hours with no
+//! open WebSocket and no probe ends it sooner), at most 16 live (the oldest is dropped for a new
+//! one). A session value is never in a log, a `Debug` or an error.
 
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -32,19 +33,67 @@ pub fn constant_time_eq(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
+/// How long a session may go with no open WebSocket and no successful `GET /papote/session`
+/// before it ends (the twelve hours stay its maximum).
+pub const SESSION_IDLE: Duration = Duration::from_secs(4 * 60 * 60);
+
+/// What keeps a session from idling out.
+struct Activity {
+    /// WebSockets open with it.
+    open: usize,
+    /// The last moment one closed, or a probe succeeded, or the session was made.
+    last: Instant,
+}
+
 struct Entry {
     value: String,
     created: Instant,
+    activity: Arc<Mutex<Activity>>,
     /// Dropped with the entry (signed out, evicted or swept), which the watches see.
     gone: watch::Sender<()>,
 }
 
+impl Entry {
+    /// Whether the session is within its twelve hours and not idle.
+    fn alive(&self, now: Instant) -> bool {
+        if now.saturating_duration_since(self.created) >= SESSION_LIFE {
+            return false;
+        }
+        let a = self.activity.lock().unwrap_or_else(PoisonError::into_inner);
+        a.open > 0 || now.saturating_duration_since(a.last) < SESSION_IDLE
+    }
+
+    fn left(&self, now: Instant) -> Duration {
+        SESSION_LIFE.saturating_sub(now.saturating_duration_since(self.created))
+    }
+}
+
+/// Counts a WebSocket as open on its session while it is held; the close starts the idle time.
+struct OpenSocket {
+    activity: Arc<Mutex<Activity>>,
+    now: NowFn,
+}
+
+impl Drop for OpenSocket {
+    fn drop(&mut self) {
+        let mut a = self.activity.lock().unwrap_or_else(PoisonError::into_inner);
+        a.open = a.open.saturating_sub(1);
+        a.last = (self.now)();
+    }
+}
+
 /// What a WebSocket opened with a session holds: it ends when the session is signed out or
-/// dropped, or when its life is over.
-#[derive(Debug)]
+/// dropped, or when its life is over. Held, it keeps the session from idling out.
 pub struct SessionWatch {
     gone: watch::Receiver<()>,
     left: Duration,
+    _open: Option<OpenSocket>,
+}
+
+impl fmt::Debug for SessionWatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SessionWatch([hidden])")
+    }
 }
 
 impl SessionWatch {
@@ -93,13 +142,14 @@ impl Sessions {
         let value = hex(&bytes);
         let now = (self.now)();
         let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
-        live.retain(|e| now.saturating_duration_since(e.created) < SESSION_LIFE);
+        live.retain(|e| e.alive(now));
         while live.len() >= MAX_SESSIONS {
             live.remove(0);
         }
         live.push(Entry {
             value: value.clone(),
             created: now,
+            activity: Arc::new(Mutex::new(Activity { open: 0, last: now })),
             gone: watch::channel(()).0,
         });
         Some(value)
@@ -110,38 +160,46 @@ impl Sessions {
         let now = (self.now)();
         let live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
         live.iter().fold(false, |found, e| {
-            let fresh = now.saturating_duration_since(e.created) < SESSION_LIFE;
-            (constant_time_eq(&e.value, candidate) & fresh) | found
+            (constant_time_eq(&e.value, candidate) & e.alive(now)) | found
         })
     }
 
-    /// How long `candidate` has still to live; `None` when it is not a live session. Every live
-    /// one is compared, none stops the loop.
+    /// A probe: how long `candidate` has still to live, `None` when it is not a live session. A
+    /// live one counts as used, so it does not idle out. Every live one is compared, none stops
+    /// the loop.
     pub fn time_left(&self, candidate: &str) -> Option<Duration> {
         let now = (self.now)();
         let live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
         let mut left = None;
         for e in live.iter() {
-            let age = now.saturating_duration_since(e.created);
-            if constant_time_eq(&e.value, candidate) & (age < SESSION_LIFE) {
-                left = Some(SESSION_LIFE - age);
+            if constant_time_eq(&e.value, candidate) & e.alive(now) {
+                let mut a = e.activity.lock().unwrap_or_else(PoisonError::into_inner);
+                a.last = now;
+                left = Some(e.left(now));
             }
         }
         left
     }
 
     /// A watch on the live session `candidate`, to close what was opened with it; `None` when it
-    /// is not live.
+    /// is not live. Held, it counts as an open WebSocket of the session.
     pub fn watch(&self, candidate: &str) -> Option<SessionWatch> {
         let now = (self.now)();
         let live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
         let mut found = None;
         for e in live.iter() {
-            let age = now.saturating_duration_since(e.created);
-            if constant_time_eq(&e.value, candidate) & (age < SESSION_LIFE) {
+            if constant_time_eq(&e.value, candidate) & e.alive(now) {
+                e.activity
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .open += 1;
                 found = Some(SessionWatch {
                     gone: e.gone.subscribe(),
-                    left: SESSION_LIFE - age,
+                    left: e.left(now),
+                    _open: Some(OpenSocket {
+                        activity: e.activity.clone(),
+                        now: self.now.clone(),
+                    }),
                 });
             }
         }
@@ -156,10 +214,19 @@ impl Sessions {
         let mut was_live = false;
         live.retain(|e| {
             let same = constant_time_eq(&e.value, candidate);
-            was_live |= same && now.saturating_duration_since(e.created) < SESSION_LIFE;
+            was_live |= same && e.alive(now);
             !same
         });
         was_live && live.len() < before
+    }
+
+    /// Ends every session, closing their WebSockets; how many were live.
+    pub fn end_all(&self) -> usize {
+        let now = (self.now)();
+        let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+        let ended = live.iter().filter(|e| e.alive(now)).count();
+        live.clear();
+        ended
     }
 
     /// How many sessions are kept (expired ones not yet removed count).

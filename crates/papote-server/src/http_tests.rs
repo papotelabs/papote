@@ -34,6 +34,25 @@ async fn an_answer_to_a_peer_that_reads_nothing_is_given_up_on() {
 }
 
 #[tokio::test]
+async fn debug_of_a_head_and_of_a_response_shows_no_credential() {
+    // A marker that stands for a key, a bearer and a session in each place they travel.
+    let marker = ["hidden", "-", "value"].concat();
+    let raw = format!(
+        "POST /papote/session HTTP/1.1\r\nHost: a.example\r\nAuthorization: Bearer {marker}\r\n\
+         Sec-WebSocket-Protocol: papote.v1, token.{marker}\r\nContent-Length: 2\r\n\r\n{marker}"
+    );
+    let head = head_of(raw.as_bytes()).await.unwrap();
+    let shown = format!("{head:?}");
+    assert!(!shown.contains(&marker), "a head shows no value");
+    assert!(shown.contains("POST") && shown.contains("/papote/session"));
+    assert!(shown.contains("Authorization") && shown.contains("Sec-WebSocket-Protocol"));
+    let answer = Response::json(200, &serde_json::json!({ "session": marker }));
+    let shown = format!("{answer:?}");
+    assert!(!shown.contains(&marker), "a response shows no body");
+    assert!(shown.contains("200") && shown.contains(&answer.body_len().to_string()));
+}
+
+#[tokio::test]
 async fn reads_a_head_and_keeps_what_follows() {
     let h = head_of(
         b"POST /papote/session?x=1 HTTP/1.1\r\nHost: a.example\r\nContent-Length: 2\r\n\r\n{}",

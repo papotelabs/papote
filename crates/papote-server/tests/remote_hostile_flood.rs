@@ -74,7 +74,7 @@ async fn idle_sockets_holding_every_seat_do_not_shut_out_the_right_key() {
         idle.push(rig.tcp().await);
     }
     // And a handshake with the right key opens a WebSocket in the same state.
-    assert_eq!(rig.ws_status(KEY).await, 101);
+    assert_eq!(rig.ws_status_signed_in().await, 101);
     // The sockets given up were the oldest ones.
     until_closed(&mut idle[0]).await;
 }

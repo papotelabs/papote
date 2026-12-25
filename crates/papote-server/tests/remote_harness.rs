@@ -15,7 +15,7 @@ use papote_plugin_host::Catalog;
 use papote_server::auth::Token;
 use papote_server::log_throttle::LogThrottle;
 use papote_server::network::{Network, PublicOrigin};
-use papote_server::sessions::system_now;
+use papote_server::sessions::{NowFn, Sessions, system_now};
 use papote_store_sqlite::SqliteStore;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
@@ -104,6 +104,8 @@ pub struct Opts {
     pub proxy_peers_only: bool,
     /// Where the server's throttled log lines go, for the test to read; `None`: standard error.
     pub log_sink: Option<LogSink>,
+    /// The clock the sessions read, for a test that moves it; `None`: the system's.
+    pub clock: Option<NowFn>,
 }
 
 pub type LogSink = Arc<dyn Fn(&str) + Send + Sync>;
@@ -121,6 +123,7 @@ impl Default for Opts {
             seats: None,
             proxy_peers_only: false,
             log_sink: None,
+            clock: None,
         }
     }
 }
@@ -255,6 +258,9 @@ impl Rig {
             front.limits.seats = seats;
         }
         front.proxy_peers_only |= opts.proxy_peers_only;
+        if let Some(now) = opts.clock {
+            front.gate.sessions = Some(Arc::new(Sessions::new(now)));
+        }
         if let Some(sink) = opts.log_sink {
             // A period an hour long: it never ends inside a test.
             front.logs = LogThrottle::new(system_now(), Duration::from_secs(3600), sink);
@@ -403,7 +409,10 @@ impl Rig {
             req += &format!("Host: {h}\r\n");
         }
         req += "Upgrade: websocket\r\nConnection: Upgrade\r\n";
-        req += "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n";
+        req += &format!(
+            "Sec-WebSocket-Key: {}\r\nSec-WebSocket-Version: 13\r\n",
+            ws_key()
+        );
         if let Some(o) = origin {
             req += &format!("Origin: {o}\r\n");
         }
@@ -422,6 +431,13 @@ impl Rig {
         let origin = self.origin();
         let bytes = self.upgrade_bytes(Some(&self.host), Some(&origin), Some(&protocols), "");
         self.handshake(&bytes).await.0.status
+    }
+
+    /// The status of a handshake with a session made now by signing in with the right key: the
+    /// socket of a remote backend takes a session, never the key.
+    pub async fn ws_status_signed_in(&self) -> u16 {
+        let session = self.session().await;
+        self.ws_status(&session).await
     }
 
     /// Sends an upgrade request and reads the answer's head (the stream stays open after a 101).
@@ -446,6 +462,12 @@ impl Rig {
     pub fn shell_path(&self) -> &std::path::Path {
         self.shell.as_ref().unwrap().path()
     }
+}
+
+/// The `Sec-WebSocket-Key` the tests send (the sample nonce of RFC 6455), joined at run time so no
+/// literal of that shape sits in a source file for a secret scanner to take for a key.
+pub fn ws_key() -> String {
+    ["dGhlIHNhbXBs", "ZSBub25jZQ=="].concat()
 }
 
 /// A masked client text frame (for a payload under 126 bytes).

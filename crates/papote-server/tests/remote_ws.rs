@@ -70,8 +70,9 @@ async fn a_session_signs_in_opens_the_socket_and_signs_out() {
     };
     assert!(answer.as_str().contains("\"result\""));
 
-    // The access key opens a socket too (the desktop app), and a second session is another one.
-    drop(r.open(TOKEN).await);
+    // The access key opens no socket in a remote backend (the desktop app trades it for a session
+    // too), and a second session is another one.
+    assert_eq!(r.ws_status(&r.host, &r.origin(), TOKEN).await, 401);
     assert_ne!(session_of(&r.sign_in(TOKEN).await.2), session);
 
     let bearer = format!("Authorization: Bearer {session}\r\n");
@@ -155,9 +156,15 @@ async fn the_session_endpoint_checks_origin_type_size_and_key() {
 async fn the_socket_is_refused_for_a_wrong_key_host_or_origin() {
     let r = start(tls_setup()).await;
     let (host, origin) = (r.host.clone(), r.origin());
+    let session = session_of(&r.sign_in(TOKEN).await.2);
     assert_eq!(
         r.ws_status(&host, &origin, &TOKEN.replace('0', "1")).await,
         401
+    );
+    assert_eq!(
+        r.ws_status(&host, &origin, TOKEN).await,
+        401,
+        "the access key is no socket credential here"
     );
     assert_eq!(
         r.ws_status(&host, &origin, &"ab".repeat(32)).await,
@@ -172,10 +179,10 @@ async fn the_socket_is_refused_for_a_wrong_key_host_or_origin() {
         r.ws_status(&host, "http://127.0.0.1", TOKEN).await,
     ];
     assert_eq!(statuses, [403; 4]);
-    let (_, head) = r.upgrade(&host, &origin, TOKEN, "Cookie: a=b\r\n").await;
+    let (_, head) = r.upgrade(&host, &origin, &session, "Cookie: a=b\r\n").await;
     assert!(head.starts_with("HTTP/1.1 101"), "{head}");
-    // The desktop app's origin is accepted with the key.
-    let app_status = r.ws_status(&host, ORIGIN, TOKEN).await;
+    // The desktop app's origin is accepted with a session.
+    let app_status = r.ws_status(&host, ORIGIN, &session).await;
     assert_eq!(app_status, 101);
     // A plain-text client of the TLS port is dropped, not served.
     let mut plain = TcpStream::connect(("127.0.0.1", r.port)).await.unwrap();
@@ -195,7 +202,8 @@ async fn the_socket_is_refused_for_a_wrong_key_host_or_origin() {
 #[tokio::test]
 async fn too_many_failures_block_wrong_guesses_but_never_the_right_key_or_an_open_socket() {
     let r = start(tls_setup()).await;
-    let mut open = r.open(TOKEN).await;
+    let first = session_of(&r.sign_in(TOKEN).await.2);
+    let mut open = r.open(&first).await;
     for _ in 0..5 {
         assert_eq!(r.sign_in(&TOKEN.replace('0', "1")).await.0, 401);
     }
@@ -208,7 +216,11 @@ async fn too_many_failures_block_wrong_guesses_but_never_the_right_key_or_an_ope
     let session = session_of(&body);
     let by_key = r.ws_status(&r.host, &r.origin(), TOKEN).await;
     let by_session = r.ws_status(&r.host, &r.origin(), &session).await;
-    assert_eq!((by_key, by_session), (101, 101));
+    assert_eq!(
+        (by_key, by_session),
+        (429, 101),
+        "the key is no socket credential, a session passes"
+    );
     assert_eq!(
         r.ws_status(&r.host, &r.origin(), &TOKEN.replace('0', "2"))
             .await,

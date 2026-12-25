@@ -53,6 +53,7 @@ async fn a_watch_ends_when_the_twelve_hours_are_over() {
     let short = SessionWatch {
         gone,
         left: Duration::from_millis(50),
+        _open: None,
     };
     tokio::time::timeout(Duration::from_secs(5), short.ended())
         .await
@@ -70,6 +71,8 @@ async fn a_watch_ends_when_the_twelve_hours_are_over() {
 fn a_session_lives_twelve_hours_from_its_creation_whatever_its_use() {
     let (s, clock) = store();
     let a = s.create().unwrap();
+    // A socket held open the whole time: no idle end, only the twelve hours.
+    let _open = s.watch(&a).unwrap();
     clock.advance(SESSION_LIFE - Duration::from_secs(1));
     assert!(s.is_live(&a), "used late, still live");
     clock.advance(Duration::from_secs(1));
@@ -111,6 +114,81 @@ fn ending_a_session_ends_only_it_and_only_once() {
     assert!(s.end(&a));
     assert!(!s.end(&a));
     assert!(!s.is_live(&a) && s.is_live(&b));
+}
+
+const HOUR: Duration = Duration::from_secs(60 * 60);
+
+#[test]
+fn a_session_with_no_socket_and_no_probe_ends_after_four_hours() {
+    let (s, clock) = store();
+    let a = s.create().unwrap();
+    clock.advance(SESSION_IDLE - Duration::from_secs(1));
+    assert!(s.is_live(&a));
+    clock.advance(Duration::from_secs(1));
+    assert!(!s.is_live(&a), "idle for four hours");
+    assert!(s.time_left(&a).is_none() && s.watch(&a).is_none());
+    assert!(!s.end(&a), "an idle session is not one to sign out");
+}
+
+#[test]
+fn a_probe_keeps_a_session_alive_but_not_past_the_twelve_hours() {
+    let (s, clock) = store();
+    let a = s.create().unwrap();
+    for _ in 0..2 {
+        clock.advance(3 * HOUR);
+        assert!(s.time_left(&a).is_some(), "the probe finds it");
+    }
+    clock.advance(3 * HOUR);
+    assert!(s.is_live(&a), "nine hours on, probed three hours ago");
+    assert!(s.time_left(&a).is_some());
+    clock.advance(3 * HOUR);
+    assert!(
+        !s.is_live(&a),
+        "probed, but the twelve hours are the maximum"
+    );
+}
+
+#[test]
+fn an_open_socket_keeps_a_session_alive_and_its_close_starts_the_idle_time() {
+    let (s, clock) = store();
+    let a = s.create().unwrap();
+    let watch = s.watch(&a).unwrap();
+    clock.advance(6 * HOUR);
+    assert!(s.is_live(&a), "a socket is open");
+    drop(watch);
+    clock.advance(SESSION_IDLE - Duration::from_secs(1));
+    assert!(s.is_live(&a), "idle since the close, not since the start");
+    clock.advance(Duration::from_secs(1));
+    assert!(!s.is_live(&a));
+}
+
+#[test]
+fn a_failed_probe_of_another_value_keeps_nothing_alive() {
+    let (s, clock) = store();
+    let a = s.create().unwrap();
+    clock.advance(3 * HOUR);
+    assert!(s.time_left(&"0".repeat(64)).is_none());
+    clock.advance(HOUR);
+    assert!(!s.is_live(&a));
+}
+
+#[tokio::test]
+async fn ending_every_session_ends_their_watches_and_counts_the_live_ones() {
+    let (s, clock) = store();
+    let (a, b) = (s.create().unwrap(), s.create().unwrap());
+    let stale = s.create().unwrap();
+    let (wa, wb) = (s.watch(&a).unwrap(), s.watch(&b).unwrap());
+    // The third idled out before the others were used.
+    clock.advance(SESSION_IDLE);
+    assert!(!s.is_live(&stale));
+    assert_eq!(s.end_all(), 2);
+    assert!(s.is_empty());
+    for watch in [wa, wb] {
+        tokio::time::timeout(Duration::from_secs(5), watch.ended())
+            .await
+            .expect("signing out everywhere ends the watch");
+    }
+    assert_eq!(s.end_all(), 0);
 }
 
 #[test]

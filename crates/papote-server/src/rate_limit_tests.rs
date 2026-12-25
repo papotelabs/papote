@@ -269,3 +269,68 @@ fn the_rightmost_untrusted_address_is_the_client() {
         ip("198.51.100.9")
     );
 }
+
+#[test]
+fn failures_of_an_address_already_blocked_stay_out_of_the_global_total() {
+    let (l, _) = limiter();
+    let (a, b) = (ip("203.0.113.7"), ip("203.0.113.8"));
+    assert!(fail_times(&l, a, IP_FAILURES).is_some());
+    assert!(matches!(l.door(a), Door::Blocked(_)));
+    // One address alone, blocked, hammers on: nobody else is slowed.
+    fail_times(&l, a, GLOBAL_FAILURES * 3);
+    assert_eq!(l.door(b), Door::Open);
+    // The failures that came before the block did count: with the rest, the total is reached.
+    for i in 0..GLOBAL_FAILURES - IP_FAILURES {
+        l.failure(IpAddr::V4(Ipv4Addr::from(0x0a00_0000 + i)));
+    }
+    assert!(matches!(l.door(b), Door::KeyRefused(_)));
+}
+
+fn fill(l: &RateLimiter) {
+    for i in 0..MAX_TRACKED as u32 {
+        l.failure_of_ip(IpAddr::V4(Ipv4Addr::from(0x0a00_0000 + i)));
+    }
+    assert_eq!(l.tracked(), MAX_TRACKED);
+}
+
+fn newcomer(n: u32) -> IpAddr {
+    IpAddr::V4(Ipv4Addr::from(0xc000_0000 + n))
+}
+
+#[test]
+fn a_full_table_is_not_scanned_again_until_an_entry_can_have_expired() {
+    let (l, clock) = limiter();
+    fill(&l);
+    l.failure_of_ip(newcomer(0));
+    assert_eq!(l.scans(), 1, "the first failure of a newcomer looks");
+    for n in 1..50 {
+        l.failure_of_ip(newcomer(n));
+        l.door(newcomer(n));
+        l.success(newcomer(n));
+    }
+    assert_eq!(l.scans(), 1, "nothing could have expired: no new scan");
+    assert_eq!(l.tracked(), MAX_TRACKED, "and a newcomer is not remembered");
+    clock.advance(MAX_BLOCK - Duration::from_secs(1));
+    l.failure_of_ip(newcomer(50));
+    assert_eq!(l.scans(), 1, "a second short of the first expiry");
+    clock.advance(Duration::from_secs(1));
+    l.failure_of_ip(newcomer(51));
+    assert_eq!(l.scans(), 2);
+    assert_eq!(l.tracked(), 1, "the idle ones went, the newcomer is kept");
+}
+
+#[test]
+fn a_scan_that_dropped_some_leaves_the_next_failure_free_to_scan() {
+    let (l, clock) = limiter();
+    fill(&l);
+    clock.advance(MAX_BLOCK);
+    l.failure_of_ip(newcomer(0));
+    assert_eq!((l.scans(), l.tracked()), (1, 1));
+    // Filled again with live ones, the table is looked at once more, and then left alone.
+    for i in 0..MAX_TRACKED as u32 {
+        l.failure_of_ip(IpAddr::V4(Ipv4Addr::from(0x0b00_0000 + i)));
+    }
+    assert_eq!(l.scans(), 2);
+    l.failure_of_ip(newcomer(1));
+    assert_eq!(l.scans(), 2);
+}

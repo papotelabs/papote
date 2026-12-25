@@ -21,15 +21,15 @@ use crate::network::PublicOrigin;
 use crate::proxy_range::ProxyRange;
 use crate::rate_limit::{RateLimiter, client_ip};
 use crate::seats::Seat;
-use crate::session_http::{self, SESSION_PATH};
+use crate::session_http::{self, SESSION_PATH, SESSIONS_PATH};
 use crate::static_files::{self, Lookup, ShellDir};
+use crate::tls::TlsHandle;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, timeout_at};
-use tokio_rustls::TlsAcceptor;
 use tokio_tungstenite::tungstenite::handshake::server::{
     ErrorResponse, Request as WsRequest, Response as WsResponse,
 };
@@ -101,7 +101,7 @@ pub struct Front {
     /// The headers of every HTTP answer.
     pub policy: Policy,
     /// TLS, when this port speaks it.
-    pub tls: Option<TlsAcceptor>,
+    pub tls: Option<Arc<TlsHandle>>,
     /// What a connection may hold before its handshake has passed.
     pub limits: Limits,
     /// The log lines an outsider can make at will.
@@ -110,12 +110,16 @@ pub struct Front {
 
 /// The `Content-Security-Policy` of every answer: the page's own origin, the socket to the
 /// server (`connect`), nothing inline but styles, no framing of the page and no frames in it (a
-/// page of another site is never drawn in one, here), no forms.
+/// page of another site is never drawn in one, here), no forms. Images and videos come from the
+/// origin or inline (`data:`), never from another site: a script that ran in the page could send
+/// the session out in an image address. Scripts are the origin's own: the plugins' workers (from a
+/// `blob:`) are `worker-src`, and no module of a browser tab imports a `blob:` script (the shell
+/// refuses page code there: `importPageModule` in shell/src/state/plugins.ts).
 pub fn content_security_policy(connect: &str) -> String {
     format!(
         "default-src 'self'; connect-src 'self' {connect}; worker-src 'self' blob:; \
-         frame-src 'none'; img-src 'self' data: blob: https:; \
-         style-src 'self' 'unsafe-inline'; script-src 'self' blob:; font-src 'self' data:; \
+         frame-src 'none'; img-src 'self' data: blob:; media-src 'self' data:; \
+         style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; \
          object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     )
 }
@@ -137,7 +141,7 @@ impl Front {
     /// alone, not in the global total.
     pub fn bad_credentials(&self, ip: IpAddr, what: &'static str, count: u32, ip_only: bool) {
         self.logs
-            .log(what, || format!("papote-server: refused {ip}: {what}"));
+            .log_from(what, ip, || format!("papote-server: refused {ip}: {what}"));
         let mut blocked = None;
         for _ in 0..count.max(1) {
             let started = if ip_only {
@@ -148,7 +152,7 @@ impl Front {
             blocked = started.or(blocked);
         }
         if let Some(wait) = blocked {
-            self.logs.log("address blocked", || {
+            self.logs.log_from("address blocked", ip, || {
                 format!(
                     "papote-server: {ip} blocked for {}s after repeated failed sign-ins",
                     wait.as_secs()
@@ -170,10 +174,10 @@ impl Front {
     ) {
         let deadline = Instant::now() + self.limits.deadline;
         match &self.tls {
-            Some(acceptor) => {
+            Some(handle) => {
                 // The handshake has a limit of its own, inside the whole.
                 let by = deadline.min(Instant::now() + self.limits.tls_deadline);
-                let hello = timeout_at(by, acceptor.accept(stream));
+                let hello = timeout_at(by, handle.current().accept(stream));
                 let hello = tokio::select! {
                     hello = hello => hello,
                     () = seat.evicted() => return,
@@ -220,7 +224,7 @@ impl Front {
                     .await;
             }
             Ok(Err(HeadError::Malformed(why))) => {
-                self.logs.log("malformed head", || {
+                self.logs.log_from("malformed head", peer, || {
                     format!("papote-server: refused a malformed request from {peer}: {why}")
                 });
                 return self
@@ -229,7 +233,7 @@ impl Front {
             }
             Ok(Err(HeadError::Closed)) => return,
             Err(_) => {
-                self.logs.log("head too slow", || {
+                self.logs.log_from("head too slow", peer, || {
                     format!("papote-server: gave up on {peer}: no request head in time")
                 });
                 return;
@@ -240,7 +244,7 @@ impl Front {
         match head.single("host") {
             Ok(Some(h)) if h.eq_ignore_ascii_case(&self.gate.host) => {}
             _ => {
-                self.logs.log("bad host", || {
+                self.logs.log_from("bad host", peer, || {
                     format!("papote-server: refused a request from {peer}: bad Host")
                 });
                 return self
@@ -265,7 +269,7 @@ impl Front {
         );
         // Behind a trusted proxy the seat is counted per client from here on.
         if ip != peer && !seat.move_to(ip) {
-            self.logs.log("seats of an address", || {
+            self.logs.log_from("seats of an address", ip, || {
                 format!("papote-server: refused {ip}: too many connections at once")
             });
             let busy = Response::text(503, "too many connections from your address");
@@ -340,7 +344,7 @@ impl Front {
                 let what = "wrong key or session at a WebSocket handshake";
                 self.bad_credentials(ip, what, refusal.failures, refusal.ip_only);
             } else {
-                self.logs.log("refused handshake", || {
+                self.logs.log_from("refused handshake", ip, || {
                     format!(
                         "papote-server: refused a WebSocket from {ip} ({}): {}",
                         refusal.status, refusal.reason
@@ -371,6 +375,8 @@ impl Front {
         let path = head.target.split('?').next().unwrap_or_default();
         let response = if path == SESSION_PATH {
             session_http::handle(self, head, reader, ip, deadline).await
+        } else if path == SESSIONS_PATH {
+            session_http::handle_all(self, head, ip)
         } else if let Some(shell) = &self.shell {
             serve_static(shell, head).await
         } else {

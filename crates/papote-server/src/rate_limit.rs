@@ -73,6 +73,10 @@ struct State {
     global_start: Instant,
     global_failures: u32,
     global_until: Option<Instant>,
+    /// When a scan for idle addresses found none: not before this can one go.
+    scan_after: Option<Instant>,
+    /// How many scans were made.
+    scans: u64,
 }
 
 /// The limiter. Cheap to share behind an `Arc`.
@@ -162,6 +166,8 @@ impl RateLimiter {
                 global_start: start,
                 global_failures: 0,
                 global_until: None,
+                scan_after: None,
+                scans: 0,
             }),
             now,
         }
@@ -202,7 +208,15 @@ impl RateLimiter {
     fn record(&self, ip: IpAddr, global: bool) -> Option<Duration> {
         let now = (self.now)();
         let mut st = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if global {
+        let key = key_of(ip);
+        // A failure from an address already blocked counts for it, not in the global total: one
+        // address alone must not be able to start the block that slows everyone.
+        let blocked = st
+            .by_ip
+            .get(&key)
+            .and_then(|t| t.blocked_until)
+            .is_some_and(|u| u > now);
+        if global && !blocked {
             if now.saturating_duration_since(st.global_start) >= WINDOW {
                 st.global_start = now;
                 st.global_failures = 0;
@@ -212,9 +226,8 @@ impl RateLimiter {
                 st.global_until = Some(now + GLOBAL_BLOCK);
             }
         }
-        let key = key_of(ip);
         if !st.by_ip.contains_key(&key) && st.by_ip.len() >= MAX_TRACKED {
-            forget_idle(&mut st.by_ip, now);
+            forget_idle(&mut st, now);
             if st.by_ip.len() >= MAX_TRACKED {
                 return None; // full of blocked addresses: the global count still runs
             }
@@ -259,6 +272,14 @@ impl RateLimiter {
         }
     }
 
+    /// How many times a full table was scanned for addresses to forget.
+    pub fn scans(&self) -> u64 {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .scans
+    }
+
     /// How many addresses are remembered.
     pub fn tracked(&self) -> usize {
         self.state
@@ -269,12 +290,31 @@ impl RateLimiter {
     }
 }
 
-/// Drops the addresses with no block running and nothing seen for a block's longest time.
-fn forget_idle(by_ip: &mut HashMap<IpAddr, Tracked>, now: Instant) {
-    by_ip.retain(|_, t| {
+/// Drops the addresses with no block running and nothing seen for a block's longest time. A scan
+/// that finds none remembers when the first can go, and no scan is made before: a table full of
+/// live addresses is not walked again for each failure from a new one.
+fn forget_idle(st: &mut State, now: Instant) {
+    if st.scan_after.is_some_and(|after| now < after) {
+        return;
+    }
+    st.scans += 1;
+    let before = st.by_ip.len();
+    st.by_ip.retain(|_, t| {
         let blocked = t.blocked_until.is_some_and(|u| u > now);
         blocked || now.saturating_duration_since(t.last_seen) < MAX_BLOCK
     });
+    st.scan_after = if st.by_ip.len() < before {
+        None
+    } else {
+        // An entry only ever gets later (seen or blocked again), so this is the earliest.
+        st.by_ip
+            .values()
+            .map(|t| {
+                let quiet = t.last_seen + MAX_BLOCK;
+                t.blocked_until.map_or(quiet, |u| u.max(quiet))
+            })
+            .min()
+    };
 }
 
 #[cfg(test)]

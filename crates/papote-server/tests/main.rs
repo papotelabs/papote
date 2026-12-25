@@ -92,6 +92,8 @@ mod remote_hostile_static;
 mod remote_hostile_tls;
 mod remote_list_ws;
 mod remote_lockout;
+mod remote_sessions_end;
+mod remote_tls_reload;
 mod remote_ws;
 mod remote_ws_rig;
 mod screencast_ws;

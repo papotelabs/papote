@@ -118,20 +118,20 @@ fn local_refuses_host_origin_and_token() {
 
 #[test]
 fn remote_host_is_the_public_authority_and_origins_are_tauri_plus_public() {
-    let (g, _, _) = remote_gate();
-    let p = protocols(T);
+    let (g, sessions, _) = remote_gate();
+    let p = protocols(&sessions.create().unwrap());
     let ok = |host, origin| g.check(host, origin, Some(&p));
     assert_eq!(
         ok(Some("papote.example.com"), Some(PUBLIC)),
-        Ok(Credential::Key)
+        Ok(Credential::Session)
     );
     assert_eq!(
         ok(Some("papote.example.com"), Some(TAURI)),
-        Ok(Credential::Key)
+        Ok(Credential::Session)
     );
     assert_eq!(
         ok(Some("PAPOTE.example.com"), Some(PUBLIC)),
-        Ok(Credential::Key)
+        Ok(Credential::Session)
     );
     assert_eq!(
         ok(Some("127.0.0.1:4100"), Some(PUBLIC)).unwrap_err().status,
@@ -171,6 +171,8 @@ fn a_live_session_opens_a_socket_and_an_ended_or_expired_one_does_not() {
     let p = protocols(&s);
     let go = || g.check(Some("papote.example.com"), Some(PUBLIC), Some(&p));
     assert_eq!(go(), Ok(Credential::Session));
+    // Held open, so only the twelve hours end it (the idle end has its own tests).
+    let _open = sessions.watch(&s).unwrap();
     clock.advance(SESSION_LIFE - Duration::from_secs(1));
     assert_eq!(go(), Ok(Credential::Session));
     clock.advance(Duration::from_secs(2));
@@ -192,14 +194,14 @@ fn a_session_is_not_taken_by_a_local_gate_without_sessions() {
 
 #[test]
 fn the_gate_never_refuses_a_right_credential_and_a_wrong_one_is_a_counted_401() {
-    // The gate knows nothing of the rate limiter: the key and a live session both open it, the
-    // same way every time, and a wrong one is always a 401 that counts (the front door turns it
-    // into a 429 while the address or everyone is throttled).
+    // The gate knows nothing of the rate limiter: the key (local) and a live session (remote)
+    // open it, the same way every time, and a wrong one is always a 401 that counts (the front
+    // door turns it into a 429 while the address or everyone is throttled).
     let (g, sessions, _) = remote_gate();
     let s = sessions.create().unwrap();
     for _ in 0..3 {
         let key = protocols(T);
-        let ok = g.check(Some("papote.example.com"), Some(PUBLIC), Some(&key));
+        let ok = local_gate().check(Some("127.0.0.1:4100"), Some(TAURI), Some(&key));
         assert_eq!(ok, Ok(Credential::Key));
         let session = protocols(&s);
         let ok = g.check(Some("papote.example.com"), Some(PUBLIC), Some(&session));
@@ -210,6 +212,50 @@ fn the_gate_never_refuses_a_right_credential_and_a_wrong_one_is_a_counted_401() 
         .check(Some("papote.example.com"), Some(PUBLIC), Some(&wrong))
         .unwrap_err();
     assert!(refused.status == 401 && refused.bad_credential);
+}
+
+#[test]
+fn a_remote_backend_refuses_the_key_on_a_socket_as_a_counted_wrong_credential() {
+    let (g, sessions, _) = remote_gate();
+    let s = sessions.create().unwrap();
+    let check = |p: String| g.check(Some("papote.example.com"), Some(PUBLIC), Some(&p));
+    for origin in [PUBLIC, TAURI] {
+        let key = protocols(T);
+        let refused = g
+            .check(Some("papote.example.com"), Some(origin), Some(&key))
+            .unwrap_err();
+        assert!(refused.status == 401 && refused.bad_credential);
+        assert_eq!((refused.failures, refused.ip_only), (1, false));
+        assert!(!refused.reason.contains(T));
+    }
+    // The key beside a live session adds nothing: the session opens it. Alone it counts once.
+    let both = format!("{PROTOCOL}, {TOKEN_PREFIX}{T}, {TOKEN_PREFIX}{s}");
+    assert_eq!(check(both), Ok(Credential::Session));
+    let key_only = check(protocols(T)).unwrap_err();
+    assert_eq!(key_only.failures, 1);
+    assert!(g.watch_session(Some(&protocols(T))).is_none());
+}
+
+#[test]
+fn a_key_that_is_plainly_not_random_is_known() {
+    let weak = |t: &str| Token::parse(t).unwrap().is_plainly_not_random();
+    assert!(weak(&"0".repeat(32)));
+    assert!(weak(&"ab".repeat(16)));
+    assert!(
+        !weak(&"0123456789abcdef".repeat(4)),
+        "a block of 16 is past the rule"
+    );
+    assert!(weak(&"12345678".repeat(8)));
+    assert!(
+        weak(&format!("{}{}", "a".repeat(30), "bc")),
+        "two digits only"
+    );
+    // Eight different digits, no short block repeated to the end: passes.
+    assert!(!weak("0123456789abcdefaf19b7c3d5e2480f"));
+    assert!(
+        !weak(&format!("{}9", "12345678".repeat(4))),
+        "the block breaks at the end"
+    );
 }
 
 #[test]

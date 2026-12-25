@@ -339,7 +339,7 @@ async fn refused_requests_are_logged_once_per_reason_not_once_each() {
             Some(&rig.host),
             Some("https://evil.example"),
             Some(&protocols),
-            "",
+            "X-Forwarded-For: 203.0.113.5\r\n",
         );
         assert_eq!(rig.handshake(&bytes).await.0.status, 403);
     }
@@ -350,15 +350,21 @@ async fn refused_requests_are_logged_once_per_reason_not_once_each() {
     assert_eq!(count("refused a WebSocket"), 1, "{logged:?}");
     // And what they say holds no secret: nothing sent is repeated but the peer and the reason.
     assert!(logged.iter().all(|l| !l.contains(&"1".repeat(64))));
-    // Wrong keys, again and again: one "refused" line, however many.
+    // Wrong keys, again and again from one address: one "refused" line, however many.
     let body = json!({ "key": "1".repeat(64) }).to_string();
+    let from = |ip: &str| format!("X-Forwarded-For: {ip}\r\n");
     for _ in 0..12 {
-        rig.post_session(&body, "").await;
+        rig.post_session(&body, &from("203.0.113.7")).await;
     }
-    let logged = lines.lock().unwrap().clone();
-    let wrong = logged
-        .iter()
-        .filter(|l| l.contains("wrong access key at sign-in"))
-        .count();
-    assert_eq!(wrong, 1, "{logged:?}");
+    let count_wrong = || {
+        let logged = lines.lock().unwrap().clone();
+        let wrong = logged
+            .iter()
+            .filter(|l| l.contains("wrong access key at sign-in"));
+        wrong.count()
+    };
+    assert_eq!(count_wrong(), 1);
+    // Another address is not hidden by it: its first refusal has its line.
+    rig.post_session(&body, &from("203.0.113.8")).await;
+    assert_eq!(count_wrong(), 2);
 }

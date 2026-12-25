@@ -21,6 +21,12 @@ pub const MAX_TOKEN_ENTRIES: usize = 2;
 /// macOS and Linux.
 pub const TAURI_ORIGINS: [&str; 2] = ["http://tauri.localhost", "tauri://localhost"];
 
+/// Fewest different hex digits a remote backend's key must hold.
+pub const MIN_DISTINCT_DIGITS: usize = 8;
+
+/// What the start says of a key that is plainly not random; it never shows the key.
+pub const WEAK_KEY_ADVICE: &str = "the access key is plainly not random (too few different digits, or a short block repeated): make one with `openssl rand -hex 32`";
+
 /// The per-launch token: 32 to 128 lowercase hex characters. Its `Debug` never shows it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Token(String);
@@ -45,6 +51,22 @@ impl Token {
         }
     }
 
+    /// Whether the key is plainly not random: fewer than [`MIN_DISTINCT_DIGITS`] different
+    /// digits, or one block of 1 to 8 characters repeated to the end (`0000…`, `abab…`). Only a
+    /// remote backend asks: the rate limiter never slows guessing there, so the key's entropy is
+    /// what keeps it safe.
+    pub fn is_plainly_not_random(&self) -> bool {
+        let t = self.0.as_bytes();
+        let distinct = (0..16u8)
+            .filter(|d| {
+                t.iter()
+                    .any(|b| char::from(*b).to_digit(16) == Some(u32::from(*d)))
+            })
+            .count();
+        let repeated = (1..=8).any(|n| (n..t.len()).all(|i| t[i] == t[i - n]));
+        distinct < MIN_DISTINCT_DIGITS || repeated
+    }
+
     /// Compares in time independent of where the first difference is.
     pub(crate) fn matches(&self, other: &str) -> bool {
         constant_time_eq(&self.0, other)
@@ -63,11 +85,13 @@ pub struct Gate {
     /// The `Host` accepted: `127.0.0.1:<port>` for the local sidecar, the public origin's
     /// `host[:port]` in remote mode.
     pub host: String,
-    /// The access key (the desktop app's token).
+    /// The access key (the desktop app's token). A gate with `sessions` takes it at the session
+    /// endpoint only, never on a WebSocket.
     pub token: Token,
     /// Allowed `Origin` values.
     pub origins: Vec<String>,
-    /// The browser sessions that open a socket too; `None`: only the key does.
+    /// The sessions that open a socket in a remote backend, where the key does not; `None` (the
+    /// local sidecar): only the key does.
     pub sessions: Option<Arc<Sessions>>,
 }
 
@@ -76,7 +100,7 @@ pub struct Gate {
 pub enum Credential {
     /// The access key.
     Key,
-    /// A live browser session.
+    /// A live session (a remote backend).
     Session,
 }
 
@@ -168,7 +192,10 @@ impl Gate {
         let mut wrong = 0u32;
         // Every entry is compared with every credential: no early exit.
         for presented in presented {
-            let is_key = self.token.matches(presented);
+            // A remote backend (the one with sessions) takes a session only: its key is traded
+            // for one with `POST /papote/session`, so it never travels in this header, which
+            // proxies log. The key is still compared, so the time does not tell it apart.
+            let is_key = self.token.matches(presented) & self.sessions.is_none();
             let is_session = self.sessions.as_ref().is_some_and(|s| s.is_live(presented));
             if is_key {
                 credential = Some(Credential::Key);
