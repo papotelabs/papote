@@ -52,7 +52,7 @@ Set `PAPOTE_IMAGE=ghcr.io/papotelabs/papote-server@sha256:<digest>` to deploy by
 
 ## 3. Connect
 
-- Browser: open the public origin and enter the access key. The session lasts 12 hours, then you sign in again; a server restart signs you out.
+- Browser: open the public origin and enter the access key. The session lasts 12 hours at most, and ends after 4 hours with no tab open; then you sign in again. A server restart signs you out. Closing the tab does not (the browser can reopen it, still signed in): use Sign out, or Sign out everywhere to end the sessions of every browser and of the desktop app at once.
 - Desktop app: first turn on Settings › Experimental › Remote backend; then, in Settings, Remote backend, set the address (`https://papote.example.org:7420`) and the access key (kept in the OS keychain); then restart the app.
 
 Terminal, browser and files act on the server's machine, not on yours.
@@ -99,7 +99,7 @@ The server reads `X-Forwarded-For` only from Caddy's address (`PAPOTE_TRUSTED_PR
 - The root filesystem is read-only. `HOME` is `/data/home` (created at start, mode 700) so CLI providers, git and npm can keep their config; `/tmp` is a 512 MB tmpfs (mode 1777, `nosuid,nodev`, not `noexec`, since tools may run helpers they unpack there). The container's logs rotate at 3 files of 10 MB.
 - Remote mode refuses to start without TLS, or `PAPOTE_BEHIND_TLS_PROXY=1`, or without `PAPOTE_PUBLIC_ORIGIN`; the container exits with code 64 and says why.
 - `PAPOTE_TRUSTED_PROXIES` (comma-separated IPs or ranges such as `172.30.0.0/24`) names the proxies in front. With `PAPOTE_BEHIND_TLS_PROXY=1` it is required: the port then speaks plain HTTP, so the server answers only those peers and drops anyone else who reaches the port. Their `X-Forwarded-For` gives the client's address for rate limiting. Leave it unset without a proxy.
-- The access key and the sessions travel in the `Sec-WebSocket-Protocol` request header. A proxy's access log that records request headers would hold them in clear: the Caddyfile here has no `log` directive for that reason, and says how to filter the header if you add one. Do the same on any other proxy or load balancer in front.
+- The access key travels only in the body of the sign-in request (`POST /papote/session`), from the browser and from the desktop app alike. What it is traded for, the session (12 hours at most), travels in the `Sec-WebSocket-Protocol` request header. A proxy's access log that records request headers would hold sessions in clear: the Caddyfile here has no `log` directive for that reason, and says how to filter the header if you add one. Do the same on any other proxy or load balancer in front, and never log request bodies.
 - The server sends `Strict-Transport-Security`, which browsers apply to the host name whatever the port. With an origin such as `https://papote.example.org:7420`, a plain-http site on another port of the same host name stops opening in browsers that visited Papote. Give Papote a host name of its own.
 - A TLS-inspecting proxy whose root certificate is installed on your computer (some company networks) can read the access key. Do not sign in through one.
 - Do not expose the server over plain HTTP on the internet. For single sign-on (OIDC), put oauth2-proxy in front of the Caddy variant; the access key stays required.

@@ -7,8 +7,9 @@
 	reverse_proxy papote:7420
 
 	# No `log` directive on purpose. Caddy's access log writes every request header but
-	# Authorization and Cookie, and the access key and the sessions travel in
-	# Sec-WebSocket-Protocol. If you turn the log on, delete that header from it:
+	# Authorization and Cookie, and the sessions travel in Sec-WebSocket-Protocol (the access
+	# key itself only in the sign-in request's body). If you turn the log on, delete that
+	# header from it:
 	#   log {
 	#       format filter {
 	#           request>headers>Sec-Websocket-Protocol delete

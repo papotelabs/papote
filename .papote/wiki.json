@@ -2536,7 +2536,7 @@
     {
       "id": "3f6c1d0a-8b52-4e7a-9c41-5d2e7a90b6f3",
       "name": "Remote backend",
-      "description": "Running papote-server on another machine or in a container, and reaching it from the desktop app or a browser: flags, Docker, sign-in, the security model, tests and limits. 1 backend = 1 person. Checked against the code on 2026-12-22.",
+      "description": "Running papote-server on another machine or in a container, and reaching it from the desktop app or a browser: flags, Docker, sign-in, the security model, tests and limits. 1 backend = 1 person. Checked against the code on 2026-12-25.",
       "dir": "backend",
       "sources": [
         {
@@ -2549,7 +2549,15 @@
         },
         {
           "kind": "file",
+          "path": "crates/papote-server/src/main.rs"
+        },
+        {
+          "kind": "file",
           "path": "crates/papote-server/src/network.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/proxy_range.rs"
         },
         {
           "kind": "file",
@@ -2605,6 +2613,18 @@
         },
         {
           "kind": "file",
+          "path": "crates/papote-app/src/remote_keys.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote_key_file.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote_session.rs"
+        },
+        {
+          "kind": "file",
           "path": "crates/papote-app/src/remote_address.rs"
         },
         {
@@ -2614,6 +2634,18 @@
         {
           "kind": "file",
           "path": "crates/papote-app/src/remote_csp.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/boot_commands.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/init_scripts.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/main_window.rs"
         },
         {
           "kind": "file",
@@ -2629,7 +2661,23 @@
         },
         {
           "kind": "file",
+          "path": "shell/src/api/bootNative.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/hexText.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/guard.ts"
+        },
+        {
+          "kind": "file",
           "path": "shell/src/api/connection.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pageCode.ts"
         },
         {
           "kind": "file",
@@ -2658,6 +2706,10 @@
         {
           "kind": "file",
           "path": "deploy/remote/README.md"
+        },
+        {
+          "kind": "file",
+          "path": "deploy/remote/Caddyfile"
         },
         {
           "kind": "file",
