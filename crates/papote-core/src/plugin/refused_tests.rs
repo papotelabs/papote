@@ -211,9 +211,9 @@ fn always_allow_adds_each_kind_once_and_checks_the_result() {
             access: FileAccess::Read,
         },
     ];
-    for a in &additions {
-        assert_eq!(a.add_to(&mut p), Ok(true), "{a:?}");
-        assert_eq!(a.add_to(&mut p), Ok(false), "{a:?} twice");
+    for (i, a) in additions.iter().enumerate() {
+        assert_eq!(a.add_to(&mut p), Ok(true), "addition #{i}");
+        assert_eq!(a.add_to(&mut p), Ok(false), "addition #{i} twice");
     }
     assert_eq!(p.network, vec!["https://h.org".to_owned()]);
     assert_eq!(p.programs.always, vec!["docker".to_owned()]);

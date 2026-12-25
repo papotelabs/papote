@@ -318,7 +318,10 @@ async fn network_programs_and_secrets_go_through_the_grant() {
 
     // papote:plugin/secrets: the core is asked, while the component waits inside its call.
     let secret = r.tool("secret", json!({ "id": "token" })).await;
-    assert_eq!(text(&secret), "s3cret", "{secret}");
+    assert!(
+        text(&secret) == "s3cret",
+        "the broker returned a wrong secret"
+    );
     let undeclared = r.tool("secret", json!({ "id": "other" })).await;
     assert!(is_error(&undeclared), "{undeclared}");
 
