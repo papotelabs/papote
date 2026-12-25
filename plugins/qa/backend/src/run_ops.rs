@@ -187,7 +187,14 @@ impl Qa {
         self.store.save_run(&run)?;
         self.prune()?;
         Self::changed(out);
-        Ok(json!({ "runId": str_of(&run, "id") }))
+        let mut answer = json!({ "runId": str_of(&run, "id") });
+        // The steps in hand right away (best effort: the run is begun).
+        match self.store.scenario(str_of(&run, "scenario")) {
+            Ok(Some(scenario)) => answer["scenario"] = scenario.to_json(),
+            Ok(None) => {}
+            Err(e) => answer["scenarioError"] = json!(e),
+        }
+        Ok(answer)
     }
 
     /// The tool `end_run`: ends a running run, with the cost and a summary when given.

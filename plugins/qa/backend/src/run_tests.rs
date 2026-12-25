@@ -37,7 +37,10 @@ fn a_pending_run_is_begun_by_the_agent_and_only_once() {
     let id = created(&mut f)["runId"].as_str().unwrap().to_owned();
     f.events();
     let begin = json!({ "runId": id, "branch": "dev", "toCommit": "bbb", "target": "http://x" });
-    assert_eq!(f.tool("begin_run", begin.clone()), json!({ "runId": id }));
+    let begun = f.tool("begin_run", begin.clone());
+    assert_eq!(begun["runId"], id);
+    assert_eq!(begun["scenario"]["id"], "sign-in");
+    assert!(begun["scenario"]["steps"].is_array());
     assert_eq!(f.events(), 1);
     let run = f.file(&format!("runs/{id}/run.json"));
     assert_eq!(run["state"], "running");
