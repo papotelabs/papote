@@ -278,6 +278,7 @@ fn the_shipped_plugins_still_load() {
             "files:explain-file@files.editor",
             "files:explain-lines@files.editor-selection",
             "files:write-tests@files.editor-selection",
+            "security:fix-scan@security.scan-failure",
             "security:investigate-all@security.findings",
             "wiki:summarise-page@wiki.page",
             "wiki:update-page@wiki.page",
