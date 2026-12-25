@@ -11,6 +11,9 @@ use serde_json::{Map, Value, json};
 pub const FORMAT: u64 = 1;
 /// The most events the file holds.
 pub const MAX_EVENTS: usize = 5000;
+/// The key of a day changed alone ([`Book::detach`]) naming the repeating event it came from, so
+/// removing that event removes it too. Kept as an unknown key by the event.
+const OF: &str = "of";
 
 /// Why the file's text cannot be used.
 #[derive(Debug, PartialEq)]
@@ -74,10 +77,12 @@ impl Book {
         Ok(e)
     }
 
-    /// Removes the event `id` (all its repeats), answering it.
+    /// Removes the event `id` (all its repeats, the days changed alone included), answering it.
     pub fn remove(&mut self, id: &str) -> Result<Event, String> {
         let at = self.events.iter().position(|e| e.id == id).ok_or_else(|| gone(id))?;
-        Ok(self.events.remove(at))
+        let removed = self.events.remove(at);
+        self.events.retain(|e| e.extra.get(OF).and_then(Value::as_str) != Some(id));
+        Ok(removed)
     }
 
     /// Skips the day `day` of the repeating event `id`, answering the event.
@@ -107,7 +112,10 @@ impl Book {
             return Err(format!("the calendar already holds {MAX_EVENTS} events, the most it keeps; remove some first"));
         }
         self.skip(id, day)?;
-        self.add(new_id, fields)
+        let at = self.events.len();
+        self.add(new_id, fields)?;
+        self.events[at].extra.insert(OF.into(), json!(id));
+        Ok(&self.events[at])
     }
 
     /// The file's text: pretty JSON ending with a new line, the events in calendar order.
