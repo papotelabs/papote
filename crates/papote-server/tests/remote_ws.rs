@@ -144,8 +144,11 @@ async fn the_session_endpoint_checks_origin_type_size_and_key() {
         .await;
     assert_eq!(status, 200);
     let get = format!("GET /papote/session HTTP/1.1\r\nHost: {}\r\n\r\n", r.host);
-    // GET checks a session now, and like POST wants the page's own origin: none is refused.
-    assert_eq!(r.http(&get).await.0, 403);
+    // GET checks a session: a browser's fetch sends no Origin there, so none is let through (and
+    // with no session to check it is a 401), while a wrong one is refused.
+    assert_eq!(r.http(&get).await.0, 401);
+    let foreign = get.replace("\r\n\r\n", "\r\nOrigin: https://evil.example\r\n\r\n");
+    assert_eq!(r.http(&foreign).await.0, 403);
 }
 
 #[tokio::test]

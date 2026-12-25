@@ -116,7 +116,7 @@ async fn behind_a_trusted_proxy_only_the_rightmost_untrusted_entry_counts() {
     );
     // An entry that is not an address makes every client behind the proxy one (the proxy's own
     // count): that errs on the side of blocking, never of letting a forger pick its own count.
-    let junk = "X-Forwarded-For: 198.51.100.200:443\r\n";
+    let junk = "X-Forwarded-For: not-an-address\r\n";
     for _ in 0..IP_FAILURES {
         assert_eq!(wrong_key(&rig, junk).await, 401);
     }
@@ -318,9 +318,9 @@ fn forwarded_lists_of_every_shape_give_the_peer_or_a_real_client_and_never_hang(
         ",",
         "198.51.100.1,",
         ", 198.51.100.1,",
-        "198.51.100.1:80",
+        "198.51.100.1:",
         "fe80::1%eth0",
-        "[2001:db8::1]",
+        "[2001:db8::1",
         "1.2.3",
         "1.2.3.4.5",
         "0x7f.1",
@@ -338,7 +338,7 @@ fn forwarded_lists_of_every_shape_give_the_peer_or_a_real_client_and_never_hang(
         ip("203.0.113.5")
     );
     assert_eq!(
-        client_ip(ip("203.0.113.5"), Some("198.51.100.1"), &[]),
+        client_ip(ip("203.0.113.5"), Some("198.51.100.1"), &[] as &[IpAddr]),
         ip("203.0.113.5")
     );
     // Long lists end at the first thing that is not an address, or run through at no cost.

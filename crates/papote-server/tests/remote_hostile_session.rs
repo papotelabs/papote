@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::remote_harness::{KEY, Opts, Rig, TAURI};
+use papote_server::rate_limit::IP_FAILURES;
 use papote_server::sessions::MAX_SESSIONS;
 use serde_json::json;
 use std::time::Duration;
@@ -359,4 +360,94 @@ async fn get_session_says_how_long_a_live_session_has_left() {
     );
     let after = get(Some(format!("Bearer {session}")), origin, "10.9.0.4");
     assert_eq!(rig.exchange(after.as_bytes()).await.status, 401);
+}
+
+/// A same-origin `fetch()` GET carries no `Origin` (the Fetch spec): the shell's probe is
+/// answered, and learns that a session is dead.
+#[tokio::test]
+async fn get_session_without_an_origin_is_answered_like_a_browsers_fetch() {
+    let rig = Rig::start(Opts::default()).await;
+    let session = rig.session().await;
+    let get = |auth: &str, origin: Option<&str>, ip: &str| {
+        let origin = origin
+            .map(|o| format!("Origin: {o}\r\n"))
+            .unwrap_or_default();
+        format!(
+            "GET /papote/session HTTP/1.1\r\nHost: {}\r\n{origin}X-Forwarded-For: {ip}\r\n\
+             Authorization: Bearer {auth}\r\n\r\n",
+            rig.host
+        )
+    };
+    let live = rig
+        .exchange(get(&session, None, "10.9.1.1").as_bytes())
+        .await;
+    assert_eq!(live.status, 200, "{}", live.head);
+    assert!(live.text().contains("expiresIn"));
+    let dead = "1".repeat(64);
+    let r = rig.exchange(get(&dead, None, "10.9.1.2").as_bytes()).await;
+    assert_eq!(r.status, 401, "{}", r.head);
+    // A wrong Origin is still refused, however right the session; so is a repeated one.
+    let r = rig
+        .exchange(get(&session, Some("https://evil.example"), "10.9.1.3").as_bytes())
+        .await;
+    assert_eq!(r.status, 403, "{}", r.head);
+    assert!(!r.text().contains("expiresIn"));
+    let twice = format!("Origin: {}\r\n", rig.origin());
+    let both = get(&session, Some(&rig.origin()), "10.9.1.4")
+        .replace("\r\n\r\n", &format!("\r\n{twice}\r\n"));
+    assert_eq!(rig.exchange(both.as_bytes()).await.status, 403);
+    // The Origin stays required where a browser always sends it.
+    let post = format!(
+        "POST /papote/session HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\n\
+         X-Forwarded-For: 10.9.1.5\r\nContent-Length: 2\r\n\r\n{{}}",
+        rig.host
+    );
+    assert_eq!(rig.exchange(post.as_bytes()).await.status, 403);
+    let delete = format!(
+        "DELETE /papote/session HTTP/1.1\r\nHost: {}\r\nX-Forwarded-For: 10.9.1.6\r\n\
+         Authorization: Bearer {session}\r\n\r\n",
+        rig.host
+    );
+    assert_eq!(rig.exchange(delete.as_bytes()).await.status, 403);
+    // So the refused DELETE did not end the session.
+    let still = rig
+        .exchange(get(&session, None, "10.9.1.7").as_bytes())
+        .await;
+    assert_eq!(still.status, 200, "{}", still.head);
+}
+
+/// A dead probe is a failed credential, as it has to be (it is a guess at a session); a sign-out
+/// of a session that is already gone is not: the shell signs out with whatever it kept.
+#[tokio::test]
+async fn signing_out_a_session_that_is_gone_counts_no_failure() {
+    let rig = Rig::start(Opts::default()).await;
+    let session = rig.session().await;
+    let delete = |auth: &str| {
+        format!(
+            "DELETE /papote/session HTTP/1.1\r\nHost: {}\r\nOrigin: {}\r\n\
+             X-Forwarded-For: 10.9.2.1\r\nAuthorization: Bearer {auth}\r\n\r\n",
+            rig.host,
+            rig.origin()
+        )
+    };
+    assert_eq!(rig.exchange(delete(&session).as_bytes()).await.status, 204);
+    // Gone now (the same case as an expired one), and one that never was: answered as before,
+    // far more often than the five failures that block an address.
+    let never = "2".repeat(64);
+    for text in [session.as_str(), never.as_str()] {
+        for _ in 0..IP_FAILURES * 2 {
+            let r = rig.exchange(delete(text).as_bytes()).await;
+            assert_eq!(r.status, 401, "{}", r.head);
+        }
+    }
+    // The address is not blocked: it was never counted.
+    let probe = format!(
+        "GET /papote/session HTTP/1.1\r\nHost: {}\r\nX-Forwarded-For: 10.9.2.1\r\n\
+         Authorization: Bearer {never}\r\n\r\n",
+        rig.host
+    );
+    for _ in 0..IP_FAILURES {
+        assert_eq!(rig.exchange(probe.as_bytes()).await.status, 401);
+    }
+    assert_eq!(rig.exchange(probe.as_bytes()).await.status, 429);
 }

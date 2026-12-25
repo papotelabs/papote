@@ -122,7 +122,13 @@ fn tls_and_proxy_flags_in_every_unsafe_combination() {
     assert!(on(&[]).unwrap_err().contains("without TLS"));
     let tls = on(&["--tls-cert", &c, "--tls-key", &k]).unwrap();
     assert!(tls.network.hsts() && tls.network.is_remote());
-    let proxy = on(&["--behind-tls-proxy"]).unwrap();
+    // Beyond loopback the proxy flag needs the proxy's address (see network_tests).
+    assert!(
+        on(&["--behind-tls-proxy"])
+            .unwrap_err()
+            .contains("--trusted-proxy")
+    );
+    let proxy = on(&["--behind-tls-proxy", "--trusted-proxy", "10.0.0.0/8"]).unwrap();
     assert!(proxy.network.behind_tls_proxy && proxy.network.tls.is_none() && proxy.network.hsts());
     // The proxy flag alone on loopback is harmless; TLS on loopback is allowed.
     assert!(parse(&["--behind-tls-proxy"]).is_ok());
@@ -152,7 +158,13 @@ fn tls_and_proxy_flags_in_every_unsafe_combination() {
 #[test]
 fn a_public_origin_is_a_bare_https_origin_and_required_beyond_loopback() {
     let remote = |origin: Option<&str>| {
-        let mut all = vec!["--listen", "0.0.0.0:7420", "--behind-tls-proxy"];
+        let mut all = vec![
+            "--listen",
+            "0.0.0.0:7420",
+            "--behind-tls-proxy",
+            "--trusted-proxy",
+            "10.0.0.1",
+        ];
         if let Some(o) = origin {
             all.extend(["--public-origin", o]);
         }
@@ -285,7 +297,7 @@ fn trusted_proxies_are_addresses_and_nothing_else() {
     for bad in [
         "",
         "localhost",
-        "1.2.3.4/24",
+        "1.2.3.4/33",
         "1.2.3.4:80",
         "1.2.3",
         "::1%1",

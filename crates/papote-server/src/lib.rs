@@ -96,6 +96,7 @@ pub mod provider_keyed;
 mod provider_keyed_run;
 mod provider_methods;
 mod provider_status;
+pub mod proxy_range;
 mod pty_input;
 pub mod pty_methods;
 mod pty_rpc;

@@ -1,4 +1,4 @@
-//! The unauthenticated seats (64 at once) after every kind of refusal, and the first bytes of a
+//! The unauthenticated seats (few at once here) after every kind of refusal, and the first bytes of a
 //! WebSocket sent in the same segment as its upgrade request (the router has read them off the
 //! wire before the handshake: they must not be lost or reordered).
 
@@ -15,6 +15,9 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::Role;
 
+/// The seats of the rig in the first test.
+const SEATS: usize = 16;
+
 /// Whether the server closed `s` (end or reset) within 1.5 s.
 async fn closed(s: &mut TcpStream) -> bool {
     let mut byte = [0u8; 1];
@@ -26,7 +29,11 @@ async fn closed(s: &mut TcpStream) -> bool {
 
 #[tokio::test]
 async fn no_kind_of_refusal_keeps_its_seat() {
-    let rig = Rig::start(Opts::default()).await;
+    let rig = Rig::start(Opts {
+        seats: Some(SEATS),
+        ..Opts::default()
+    })
+    .await;
     let origin = rig.origin();
     let wrong = format!("papote.v1, token.{}", "1".repeat(64));
     let right = format!("papote.v1, token.{KEY}");
@@ -79,21 +86,24 @@ async fn no_kind_of_refusal_keeps_its_seat() {
             drop(stream);
         }
     }
-    // All 64 seats are free: 64 idle sockets stay open and the 65th is dropped.
+    // All the seats are free: that many idle sockets stay open. One more takes the seat of the
+    // oldest, which is closed, and is held itself.
     let mut idle = Vec::new();
-    for _ in 0..64 {
+    for _ in 0..SEATS {
         idle.push(rig.tcp().await);
     }
     let mut over = rig.tcp().await;
     assert!(
-        closed(&mut over).await,
-        "the 65th was held: the seats were not all free"
+        closed(&mut idle[0]).await,
+        "the oldest idle socket kept its seat when the house was full"
     );
-    let checks = futures_util::future::join_all(idle.iter_mut().map(closed)).await;
+    // Together, inside the server's own head deadline: none of these is closed.
+    let rest = idle.iter_mut().skip(1).chain(std::iter::once(&mut over));
+    let checks = futures_util::future::join_all(rest.map(closed)).await;
     assert_eq!(
         checks.iter().filter(|c| **c).count(),
         0,
-        "a seat was missing before the 64 were taken: one leaked"
+        "a seat was missing before they were all taken (one leaked), or the newcomer was dropped"
     );
 }
 

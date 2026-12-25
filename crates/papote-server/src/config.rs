@@ -58,7 +58,7 @@ pub const USAGE: &str =
 [--claude-path <path>] [--model <id>] [--anthropic-base-url <url>] [--exit-on-stdin-close] \
 [--plugins-dir <dir>]... [--catalogue-url <url>] [--catalogue-root <file>] [--dev-loop]
 [--listen <ip>:<port>] [--tls-cert <file.pem> --tls-key <file.pem> | --behind-tls-proxy]
-[--public-origin <https://host[:port]>] [--trusted-proxy <ip>]... [--shell-dir <dir>]
+[--public-origin <https://host[:port]>] [--trusted-proxy <ip|ip/len>]... [--shell-dir <dir>]
 [--experimental remote-backend]...
 Remote backend (experimental, off by default): it starts only when remoteBackend is on in
 <data-dir>/experimental.json (Settings > Experimental) or --experimental remote-backend is given;
@@ -67,8 +67,9 @@ a non-loopback address, --public-origin, --shell-dir, --tls-cert/--tls-key, --be
 --trusted-proxy is remote mode; the local sidecar on 127.0.0.1 needs nothing. --listen on a non-loopback address needs TLS (--tls-cert and --tls-key) or
 --behind-tls-proxy (a TLS proxy in front terminates it), and --public-origin (the address people
 open: the only Host and Origin accepted besides the desktop app's). --shell-dir serves the built
-shell (shell/dist) over HTTP(S) on the same port. --trusted-proxy names the peers whose
-X-Forwarded-For is read for rate limiting. --listen replaces --port (default 127.0.0.1:<port>).
+shell (shell/dist) over HTTP(S) on the same port. --trusted-proxy (an IP or a range such as
+10.0.0.0/8) names the peers whose X-Forwarded-For is read for rate limiting; with --behind-tls-proxy
+on a non-loopback --listen it is required, and no other peer is served. --listen replaces --port (default 127.0.0.1:<port>).
 --plugins-dir defaults to the repository's plugins/ in debug builds.
 --allow-origin, --catalogue-url, --catalogue-root, --anthropic-base-url and --dev-loop are accepted
 by debug builds only: the second and third replace the Papote catalogue's address and root.json,

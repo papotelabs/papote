@@ -132,7 +132,10 @@ fn forwarded_for_is_read_only_from_a_trusted_peer() {
     );
     assert_eq!(client_ip(ip("10.0.0.1"), xff, &trusted), ip("198.51.100.9"));
     assert_eq!(client_ip(ip("10.0.0.1"), None, &trusted), ip("10.0.0.1"));
-    assert_eq!(client_ip(ip("10.0.0.1"), xff, &[]), ip("10.0.0.1"));
+    assert_eq!(
+        client_ip(ip("10.0.0.1"), xff, &[] as &[IpAddr]),
+        ip("10.0.0.1")
+    );
 }
 
 #[test]
@@ -190,6 +193,49 @@ fn the_door_only_says_how_long_a_wrong_credential_waits() {
     let w = Duration::from_secs(7);
     assert_eq!(Door::Blocked(w).wait(), Some(w));
     assert_eq!(Door::KeyRefused(w).wait(), Some(w));
+}
+
+#[test]
+fn a_forwarded_entry_with_a_port_or_brackets_is_still_the_client() {
+    let trusted = [ip("10.0.0.1")];
+    let peer = ip("10.0.0.1");
+    for (entry, client) in [
+        ("1.2.3.4:5678", "1.2.3.4"),
+        ("1.2.3.4", "1.2.3.4"),
+        ("[2001:db8::1]", "2001:db8::1"),
+        ("[2001:db8::1]:443", "2001:db8::1"),
+        ("2001:db8::1", "2001:db8::1"),
+        (" 198.51.100.7:80 ", "198.51.100.7"),
+    ] {
+        assert_eq!(
+            client_ip(peer, Some(entry), &trusted),
+            ip(client),
+            "{entry}"
+        );
+    }
+    // Behind another proxy that writes ports: the rightmost non-proxy is the client.
+    assert_eq!(
+        client_ip(peer, Some("1.2.3.4:1, 10.0.0.1:2"), &trusted),
+        ip("1.2.3.4")
+    );
+    // Not an address: the proxy itself, as for any garbage.
+    for entry in [
+        "unknown",
+        "1.2.3.4:",
+        "1.2.3.4:port",
+        "1.2.3.4:123456",
+        "1.2.3.4:5:6",
+        "[2001:db8::1",
+        "[2001:db8::1]x",
+        "[2001:db8::1]:",
+        "[2001:db8::1]:44x",
+        "[1.2.3.4]",
+        "[]",
+        ":80",
+        "_hidden",
+    ] {
+        assert_eq!(client_ip(peer, Some(entry), &trusted), peer, "{entry}");
+    }
 }
 
 #[test]

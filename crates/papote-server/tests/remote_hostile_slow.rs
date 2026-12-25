@@ -143,11 +143,12 @@ async fn a_client_that_says_nothing_is_dropped_at_the_deadline_and_its_seat_come
     until_served(&rig).await;
 }
 
-/// A client that asks for a big file and never reads it must not hold its seat for ever: the
-/// server gives up on it when the connection's deadline is over. One seat for an address, so the
-/// seat coming back is what says the server has given up.
+/// A client that asks for a big file and never reads it does not hold its seat: the seat goes back
+/// before the answer is written (the write has a limit of its own, which the connection's short
+/// deadline of the rig does not cut). One seat for an address, so another request being served is
+/// what says the seat is back. The write's own limit for a client that takes nothing is tested in
+/// http_tests (an_answer_to_a_peer_that_reads_nothing_is_given_up_on).
 #[tokio::test]
-#[ignore = "Windows loopback takes the whole 60 MiB into the system's buffers in milliseconds, so no write ever blocks; the answer's timeout is tested in http_tests (an_answer_to_a_peer_that_reads_nothing_is_given_up_on). Run with --ignored on Linux/macOS."]
 async fn a_client_that_never_reads_a_big_answer_does_not_hold_its_seat() {
     let opts = Opts {
         deadline: Some(SHORT),
@@ -161,19 +162,55 @@ async fn a_client_that_never_reads_a_big_answer_does_not_hold_its_seat() {
     let mut s = rig.tcp().await;
     let req = format!("GET /big.bin HTTP/1.1\r\nHost: {}\r\n\r\n", rig.host);
     s.write_all(req.as_bytes()).await.unwrap();
-    // Another request is served once the server has given up on `s`.
+    // The answer has begun when its first byte is here; `s` then reads nothing more.
+    let mut first = [0u8; 1];
+    tokio::time::timeout(HANG, s.read_exact(&mut first))
+        .await
+        .expect("no answer")
+        .unwrap();
     until_served(&rig).await;
-    let mut got = 0usize;
-    let mut buf = vec![0u8; 1 << 20];
-    while let Ok(n) = s.read(&mut buf).await {
-        if n == 0 {
-            break;
+}
+
+/// A slow link must be able to finish a big file: its download is longer than the connection's
+/// deadline before a handshake, which does not apply to the write of a static answer. The reader
+/// takes a chunk, then waits a little (it is slow by nature), and the test waits on its bytes: all
+/// of them must come. (Where the system's buffers take the whole file at once, as Windows'
+/// loopback does, no write ever blocks and this only checks the answer is whole.)
+#[tokio::test]
+async fn a_big_file_reaches_a_reader_slower_than_the_deadline() {
+    const LEN: usize = 24 * 1024 * 1024;
+    let opts = Opts {
+        deadline: Some(SHORT),
+        per_ip_seats: Some(1),
+        ..Opts::untrusted()
+    };
+    let rig = Rig::start(opts).await;
+    let file = std::fs::File::create(rig.shell_path().join("big.bin")).unwrap();
+    file.set_len(LEN as u64).unwrap();
+    let mut s = rig.tcp().await;
+    let req = format!("GET /big.bin HTTP/1.1\r\nHost: {}\r\n\r\n", rig.host);
+    s.write_all(req.as_bytes()).await.unwrap();
+    let started = tokio::time::Instant::now();
+    let mut got = Vec::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    let reading = async {
+        loop {
+            match s.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => got.extend_from_slice(&buf[..n]),
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
         }
-        got += n;
-    }
+    };
+    tokio::time::timeout(HANG, reading)
+        .await
+        .expect("the download never ended");
+    let reply = Reply::parse(&got);
+    assert_eq!(reply.status, 200, "{}", reply.head);
+    assert_eq!(reply.body.len(), LEN, "the answer was cut");
     assert!(
-        got < 60 * 1024 * 1024,
-        "the server waited for a client that read nothing"
+        started.elapsed() > SHORT,
+        "the reader was not slower than the deadline: the test proved nothing"
     );
 }
 

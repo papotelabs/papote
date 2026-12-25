@@ -8,9 +8,10 @@
 //! or not: the person is never locked out by someone else's guesses; a wrong one keeps counting.
 //! A socket already open is never touched: the limiter is asked at the door only.
 
+use crate::proxy_range::Trusts;
 use crate::sessions::NowFn;
 use std::collections::HashMap;
-use std::net::{IpAddr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -107,12 +108,12 @@ pub fn key_of(ip: IpAddr) -> IpAddr {
 /// right and the first one that is not itself a trusted proxy is the client. An entry that is
 /// not an address ends the reading: the peer is returned (the proxy, so every client behind it
 /// shares one count, which errs on the side of blocking).
-pub fn client_ip(peer: IpAddr, forwarded: Option<&str>, trusted: &[IpAddr]) -> IpAddr {
+pub fn client_ip<T: Trusts>(peer: IpAddr, forwarded: Option<&str>, trusted: &[T]) -> IpAddr {
     let Some(list) = forwarded.filter(|_| is_trusted(peer, trusted)) else {
         return peer;
     };
     for entry in list.rsplit(',') {
-        let Ok(ip) = entry.trim().parse::<IpAddr>() else {
+        let Some(ip) = forwarded_entry(entry) else {
             return peer;
         };
         if !is_trusted(ip, trusted) {
@@ -122,12 +123,33 @@ pub fn client_ip(peer: IpAddr, forwarded: Option<&str>, trusted: &[IpAddr]) -> I
     peer
 }
 
-/// Whether `ip` is one of the `trusted` proxies: its exact address (an IPv4-mapped IPv6 address
-/// is the IPv4 one), never its /64: a neighbour in a proxy's prefix is no proxy.
-pub fn is_trusted(ip: IpAddr, trusted: &[IpAddr]) -> bool {
-    trusted
-        .iter()
-        .any(|t| t.to_canonical() == ip.to_canonical())
+/// The address an `X-Forwarded-For` entry names: a bare address, or one with a port
+/// (`1.2.3.4:5678`) or in brackets (`[2001:db8::1]`, `[2001:db8::1]:443`), as some load
+/// balancers write it. `None` for anything else (`unknown`, garbage).
+fn forwarded_entry(entry: &str) -> Option<IpAddr> {
+    let entry = entry.trim();
+    if let Ok(ip) = entry.parse::<IpAddr>() {
+        return Some(ip);
+    }
+    let is_port = |p: &str| !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit());
+    if let Some(rest) = entry.strip_prefix('[') {
+        let (inner, after) = rest.split_once(']')?;
+        if !after.is_empty() && !after.strip_prefix(':').is_some_and(is_port) {
+            return None;
+        }
+        return inner.parse::<Ipv6Addr>().ok().map(IpAddr::V6);
+    }
+    let (host, port) = entry.rsplit_once(':')?;
+    if !is_port(port) {
+        return None;
+    }
+    host.parse::<Ipv4Addr>().ok().map(IpAddr::V4)
+}
+
+/// Whether `ip` is one of the `trusted` proxies: an exact address (an IPv4-mapped IPv6 address is
+/// the IPv4 one, never its /64: a neighbour in a proxy's prefix is no proxy) or a range.
+pub fn is_trusted<T: Trusts>(ip: IpAddr, trusted: &[T]) -> bool {
+    trusted.iter().any(|t| t.covers(ip))
 }
 
 impl RateLimiter {

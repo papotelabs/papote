@@ -136,7 +136,7 @@ pub async fn start(setup: Setup) -> Remote {
         tls: cert.as_ref().map(|c| c.files.clone()),
         behind_tls_proxy: cert.is_none(),
         public_origin: Some(public.clone()),
-        trusted_proxies: setup.trusted,
+        trusted_proxies: setup.trusted.into_iter().map(Into::into).collect(),
         shell_dir: shell.as_ref().map(|d| d.path().to_owned()),
     };
     let front = papote_server::build_front(

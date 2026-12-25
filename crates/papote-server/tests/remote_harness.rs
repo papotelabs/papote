@@ -97,6 +97,11 @@ pub struct Opts {
     pub deadline: Option<Duration>,
     /// Most connections one client address may hold before its handshake; `None`: the server's.
     pub per_ip_seats: Option<usize>,
+    /// Most connections in all before their handshake; `None`: the server's.
+    pub seats: Option<usize>,
+    /// Serve only the trusted peers, as a clear-text port beyond loopback behind a TLS proxy
+    /// does (the rig itself listens on loopback).
+    pub proxy_peers_only: bool,
     /// Where the server's throttled log lines go, for the test to read; `None`: standard error.
     pub log_sink: Option<LogSink>,
 }
@@ -113,6 +118,8 @@ impl Default for Opts {
             trusted: vec!["127.0.0.1".parse().unwrap()],
             deadline: None,
             per_ip_seats: None,
+            seats: None,
+            proxy_peers_only: false,
             log_sink: None,
         }
     }
@@ -225,7 +232,7 @@ impl Rig {
             tls: cert.as_ref().map(|c| c.files.clone()),
             behind_tls_proxy: cert.is_none(),
             public_origin: Some(public.clone()),
-            trusted_proxies: opts.trusted,
+            trusted_proxies: opts.trusted.into_iter().map(Into::into).collect(),
             shell_dir: shell.as_ref().map(|d| d.path().to_owned()),
         };
         let mut front = papote_server::build_front(
@@ -244,6 +251,10 @@ impl Rig {
         if let Some(seats) = opts.per_ip_seats {
             front.limits.per_ip_seats = seats;
         }
+        if let Some(seats) = opts.seats {
+            front.limits.seats = seats;
+        }
+        front.proxy_peers_only |= opts.proxy_peers_only;
         if let Some(sink) = opts.log_sink {
             // A period an hour long: it never ends inside a test.
             front.logs = LogThrottle::new(system_now(), Duration::from_secs(3600), sink);

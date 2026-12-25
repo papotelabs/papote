@@ -4,14 +4,21 @@
 //!
 //! Every refusal is answered before any socket of the server's is opened, and the limiter is
 //! asked here only: a socket already open is never closed by it. A connection has one deadline
-//! for all that comes before its handshake has passed ([`Limits::deadline`]).
+//! for all that comes before its handshake has passed ([`Limits::deadline`]), and inside it a
+//! shorter one for the TLS handshake and one for the request head: an idle socket frees its seat
+//! in seconds, and loses it at once to a newcomer when the seats are all taken. A big static
+//! answer gives its seat back and is written under a limit of its own ([`write_limit`]).
 
 use crate::auth::{Credential, Gate, PROTOCOL, Refusal};
-use crate::connection::{self, MAX_UNAUTHENTICATED_PER_IP, PRE_AUTH_DEADLINE};
+use crate::connection::{
+    self, HEAD_DEADLINE, MAX_UNAUTHENTICATED, MAX_UNAUTHENTICATED_PER_IP, PRE_AUTH_DEADLINE,
+    TLS_DEADLINE,
+};
 use crate::http::{self, Head, HeadError, Policy, Replay, Response};
 use crate::log_throttle::LogThrottle;
 use crate::methods::App;
 use crate::network::PublicOrigin;
+use crate::proxy_range::ProxyRange;
 use crate::rate_limit::{RateLimiter, client_ip};
 use crate::seats::Seat;
 use crate::session_http::{self, SESSION_PATH};
@@ -33,6 +40,13 @@ use tokio_tungstenite::tungstenite::http::{HeaderValue, header};
 pub struct Limits {
     /// How long it has in all: TLS, the head, a body, the answer's write.
     pub deadline: Duration,
+    /// How long the TLS handshake has, from the accept.
+    pub tls_deadline: Duration,
+    /// How long the request head has to arrive whole, from the accept (the end of the TLS
+    /// handshake on a TLS port).
+    pub head_deadline: Duration,
+    /// How many such connections there may be at once.
+    pub seats: usize,
     /// How many such connections one client address may hold at once.
     pub per_ip_seats: usize,
 }
@@ -41,8 +55,8 @@ impl Limits {
     /// A remote backend: the clients are the network's.
     pub fn remote() -> Self {
         Self {
-            deadline: PRE_AUTH_DEADLINE,
             per_ip_seats: MAX_UNAUTHENTICATED_PER_IP,
+            ..Self::local()
         }
     }
 
@@ -51,9 +65,22 @@ impl Limits {
     pub fn local() -> Self {
         Self {
             deadline: PRE_AUTH_DEADLINE,
+            tls_deadline: TLS_DEADLINE,
+            head_deadline: HEAD_DEADLINE,
+            seats: MAX_UNAUTHENTICATED,
             per_ip_seats: usize::MAX,
         }
     }
+}
+
+/// An answer longer than this is given back its seat before it is written, and its write has a
+/// limit of its own ([`write_limit`]).
+const BIG_ANSWER: u64 = 32 * 1024;
+
+/// How long the write of a static answer of `len` bytes may take: 30 s and 1 s more per 16 KiB,
+/// at most 5 minutes. A client that takes nothing for that long is given up on.
+fn write_limit(len: u64) -> Duration {
+    Duration::from_secs((30 + len / (16 * 1024)).min(5 * 60))
 }
 
 /// What the front door serves and checks.
@@ -62,8 +89,11 @@ pub struct Front {
     pub gate: Gate,
     /// Failed sign-ins per client and overall.
     pub limiter: RateLimiter,
-    /// Peers whose `X-Forwarded-For` is read.
-    pub trusted: Vec<IpAddr>,
+    /// Peers whose `X-Forwarded-For` is read: addresses and ranges.
+    pub trusted: Vec<ProxyRange>,
+    /// Only the trusted peers may connect (a TLS proxy in front, clear text beyond this
+    /// machine): any other is closed at accept.
+    pub proxy_peers_only: bool,
     /// The origin of the browser shell; with it the session endpoint exists.
     pub public_origin: Option<PublicOrigin>,
     /// The shell's files, when served.
@@ -141,8 +171,14 @@ impl Front {
         let deadline = Instant::now() + self.limits.deadline;
         match &self.tls {
             Some(acceptor) => {
-                let hello = timeout_at(deadline, acceptor.accept(stream));
-                if let Ok(Ok(tls)) = hello.await {
+                // The handshake has a limit of its own, inside the whole.
+                let by = deadline.min(Instant::now() + self.limits.tls_deadline);
+                let hello = timeout_at(by, acceptor.accept(stream));
+                let hello = tokio::select! {
+                    hello = hello => hello,
+                    () = seat.evicted() => return,
+                };
+                if let Ok(Ok(tls)) = hello {
                     self.route(app, tls, peer.ip(), conn, seat, deadline).await;
                 }
             }
@@ -164,7 +200,14 @@ impl Front {
     ) where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        let read = timeout_at(deadline, http::read_head(&mut stream)).await;
+        // The head has a short limit of its own, inside the whole, so an idle socket frees its
+        // seat in seconds; and the seat may be taken from it while it has not sent a whole head.
+        let head_by = deadline.min(Instant::now() + self.limits.head_deadline);
+        let read = tokio::select! {
+            read = timeout_at(head_by, http::read_head(&mut stream)) => read,
+            () = seat.evicted() => return,
+        };
+        seat.head_in();
         let head = match read {
             Ok(Ok(head)) => head,
             Ok(Err(HeadError::TooLarge)) => {
@@ -234,6 +277,15 @@ impl Front {
             return;
         }
         let response = self.plain(&head, &mut stream, ip, deadline).await;
+        if response.body_len() > BIG_ANSWER {
+            // A big answer (the shell's bundle) may take longer than the whole to reach a slow
+            // link: the seat goes back first, and the write has its own limit, growing with the
+            // size.
+            drop(seat);
+            let by = Instant::now() + write_limit(response.body_len());
+            self.answer(&mut stream, response, by).await;
+            return;
+        }
         self.answer(&mut stream, response, deadline).await;
         drop(seat);
     }
@@ -375,3 +427,7 @@ async fn serve_static(shell: &ShellDir, head: &Head) -> Response {
     };
     Response::file(200, static_files::content_type(&path), file, len).with("Cache-Control", cache)
 }
+
+#[cfg(test)]
+#[path = "front_tests.rs"]
+mod tests;

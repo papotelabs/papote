@@ -49,8 +49,16 @@ pub async fn handle<R: AsyncRead + Unpin>(
         return Response::text(405, "use POST to sign in, GET to check, DELETE to sign out")
             .with("Allow", "GET, POST, DELETE");
     }
-    // Exactly the page's own origin: another site's page, or no page at all, is refused.
-    if head.single("origin") != Ok(Some(public.origin().as_str())) {
+    // Exactly the page's own origin: another site's page, or no page at all, is refused. A GET
+    // of the page itself (fetch, same origin) carries no `Origin` (the Fetch spec leaves it out
+    // there), and the check sends no cookie and changes nothing: a missing one is let through, a
+    // wrong or repeated one is not. The browser sends `Origin` on POST and DELETE.
+    let origin = head.single("origin");
+    let fine = match (head.method.as_str(), origin) {
+        ("GET", Ok(None)) => true,
+        (_, origin) => origin == Ok(Some(public.origin().as_str())),
+    };
+    if !fine {
         return Response::text(403, "bad origin");
     }
     match head.method.as_str() {
@@ -145,7 +153,9 @@ fn sign_out(front: &Front, head: &Head, ip: IpAddr) -> Response {
         front.limiter.success(ip);
         Response::new(204, "text/plain", Vec::new())
     } else {
-        wrong_credential(front, ip, "wrong session at sign-out")
+        // A session that expired or never was: signing out is no guess at a key, so nothing is
+        // counted (the shell signs out with whatever it kept).
+        refused(front.limiter.door(ip))
     }
 }
 

@@ -2,6 +2,7 @@
 //! `--tls-cert`, `--tls-key`, `--behind-tls-proxy`, `--public-origin`, `--trusted-proxy` and
 //! `--shell-dir`, checked together (an unsafe mix is refused at start with what to do).
 
+use crate::proxy_range::ProxyRange;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 
@@ -154,8 +155,8 @@ pub struct Network {
     pub behind_tls_proxy: bool,
     /// The origin the shell is served from.
     pub public_origin: Option<PublicOrigin>,
-    /// Peers whose `X-Forwarded-For` is read.
-    pub trusted_proxies: Vec<IpAddr>,
+    /// Peers whose `X-Forwarded-For` is read: addresses and ranges.
+    pub trusted_proxies: Vec<ProxyRange>,
     /// The built shell served over HTTP.
     pub shell_dir: Option<PathBuf>,
 }
@@ -189,6 +190,13 @@ impl Network {
             || self.public_origin.is_some()
             || !self.trusted_proxies.is_empty()
             || self.shell_dir.is_some()
+    }
+
+    /// Whether only the trusted proxies may connect: a TLS proxy terminates TLS and the port
+    /// speaks clear text beyond this machine, so a key sent by anyone else would travel in the
+    /// clear.
+    pub fn proxy_peers_only(&self) -> bool {
+        self.behind_tls_proxy && self.is_remote()
     }
 
     /// Whether answers carry `Strict-Transport-Security`: TLS here or in front.
@@ -290,11 +298,16 @@ impl RawNetwork {
         let trusted_proxies = self
             .trusted_proxies
             .iter()
-            .map(|t| {
-                t.parse::<IpAddr>()
-                    .map_err(|_| format!("--trusted-proxy takes an IP address, not {t:?}"))
-            })
+            .map(|t| t.parse::<ProxyRange>())
             .collect::<Result<Vec<_>, _>>()?;
+        if self.behind_tls_proxy && !loopback && trusted_proxies.is_empty() {
+            return Err(format!(
+                "--behind-tls-proxy on {listen} needs --trusted-proxy <ip or range> (such as \
+                 172.30.0.2 or 10.0.0.0/8): the port speaks clear text, so only the proxy that \
+                 terminates TLS may reach it, and without its address every client would count \
+                 as the proxy"
+            ));
+        }
         if let Some(dir) = self.shell_dir.as_ref().filter(|d| !d.is_dir()) {
             return Err(format!(
                 "--shell-dir {} is not a folder: give the built shell (shell/dist)",

@@ -247,7 +247,7 @@ fn the_command_line_refuses_what_it_does_not_know() {
 }
 
 /// The server's cap on connections that have not passed the handshake (`connection::MAX_UNAUTHENTICATED`).
-const UNAUTHENTICATED_CAP: usize = 64;
+const UNAUTHENTICATED_CAP: usize = 256;
 
 /// Whether `stream` was closed by the server (EOF or a reset) within two seconds.
 async fn closed_by_server(stream: &mut TcpStream) -> bool {
@@ -259,22 +259,22 @@ async fn closed_by_server(stream: &mut TcpStream) -> bool {
 }
 
 #[tokio::test]
-async fn idle_connections_over_the_cap_are_dropped_and_their_seats_come_back() {
+async fn idle_connections_over_the_cap_give_their_seats_up_and_the_seats_come_back() {
     let (port, _provider) = start().await;
     let mut idle = Vec::new();
     for _ in 0..UNAUTHENTICATED_CAP {
         idle.push(TcpStream::connect(("127.0.0.1", port)).await.unwrap());
     }
-    // The accept loop takes the seats in order: the next connection finds none and is closed
-    // at once, while those holding a seat are still waiting for their handshake.
+    // The accept loop takes the seats in order: the next connection finds none, so the oldest
+    // idle one (which has sent no request) is closed and the newcomer holds its seat.
     let mut over = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     assert!(
-        closed_by_server(&mut over).await,
-        "the connection over the cap stayed open"
+        closed_by_server(&mut idle[0]).await,
+        "the oldest idle connection kept its seat for a newcomer"
     );
     assert!(
-        !closed_by_server(&mut idle[0]).await,
-        "an idle one inside the cap was closed"
+        !closed_by_server(&mut over).await,
+        "the newcomer was closed instead of the oldest idle one"
     );
 
     // Hanging up frees the seats: a real client gets in again.

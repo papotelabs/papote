@@ -80,6 +80,7 @@ mod remote_flag_gate;
 mod remote_harness;
 mod remote_hostile_auth;
 mod remote_hostile_config;
+mod remote_hostile_flood;
 mod remote_hostile_http;
 mod remote_hostile_logs;
 mod remote_hostile_origin;

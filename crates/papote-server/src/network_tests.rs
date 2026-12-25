@@ -1,5 +1,6 @@
 use super::*;
 use crate::config::parse;
+use crate::proxy_range::Trusts;
 
 fn args(list: &[&str]) -> Vec<String> {
     let mut all = vec!["--data-dir".to_owned(), "d".to_owned()];
@@ -77,6 +78,8 @@ fn a_remote_listen_needs_a_public_origin() {
             "--listen",
             "0.0.0.0:7420",
             "--behind-tls-proxy",
+            "--trusted-proxy",
+            "172.30.0.2",
             "--public-origin",
             "https://p.example",
         ]),
@@ -85,6 +88,33 @@ fn a_remote_listen_needs_a_public_origin() {
     .unwrap();
     assert!(proxy.network.hsts() && proxy.network.tls.is_none());
     assert_eq!(proxy.network.describe(), "plain HTTP behind a TLS proxy");
+    assert!(proxy.network.proxy_peers_only());
+}
+
+#[test]
+fn a_tls_proxy_beyond_loopback_needs_its_address_so_that_only_it_is_served() {
+    let public = ["--public-origin", "https://p.example"];
+    for listen in ["0.0.0.0:7420", "[::]:7420", "192.0.2.10:7420"] {
+        let mut all = vec!["--listen", listen, "--behind-tls-proxy"];
+        all.extend(public);
+        let e = refused(&all);
+        // It says why and what to give.
+        assert!(
+            e.contains("--trusted-proxy") && e.contains("clear text") && e.contains("172.30.0.2"),
+            "{listen}: {e}"
+        );
+        all.extend(["--trusted-proxy", "fd00::/8"]);
+        assert!(parse(args(&all), None).unwrap().network.proxy_peers_only());
+    }
+    // On loopback nothing changes: no proxy address needed, every peer is the machine's own.
+    let local = parse(args(&["--behind-tls-proxy"]), None).unwrap().network;
+    assert!(!local.proxy_peers_only());
+    let with_tls = parse(
+        args(&["--listen", "127.0.0.2:7420", "--behind-tls-proxy"]),
+        None,
+    )
+    .unwrap();
+    assert!(!with_tls.network.proxy_peers_only());
 }
 
 #[test]
@@ -119,14 +149,58 @@ fn listen_and_port_are_two_ways_to_say_one_thing() {
 }
 
 #[test]
-fn trusted_proxies_are_addresses() {
+fn trusted_proxies_are_addresses_or_ranges() {
     let a = parse(
-        args(&["--trusted-proxy", "10.0.0.1", "--trusted-proxy", "fd00::1"]),
+        args(&[
+            "--trusted-proxy",
+            "10.0.0.1",
+            "--trusted-proxy",
+            "fd00::1",
+            "--trusted-proxy",
+            "10.0.0.0/8",
+        ]),
         None,
     )
     .unwrap();
-    assert_eq!(a.network.trusted_proxies.len(), 2);
+    assert_eq!(a.network.trusted_proxies.len(), 3);
     assert!(refused(&["--trusted-proxy", "proxy.local"]).contains("IP address"));
+    // The message names the value that was refused.
+    for bad in [
+        "10.0.0.0/33",
+        "fd00::/129",
+        "10.0.0.0/",
+        "10.0.0.0/x",
+        "10.0.0.0/0",
+        "/8",
+    ] {
+        let e = refused(&["--trusted-proxy", bad]);
+        assert!(e.contains(&format!("{bad:?}")), "{bad}: {e}");
+    }
+}
+
+#[test]
+fn a_range_covers_the_addresses_of_its_prefix_and_no_others() {
+    let range = |text: &str| text.parse::<ProxyRange>().unwrap();
+    let covers = |text: &str, ip: &str| range(text).covers(ip.parse().unwrap());
+    assert!(covers("10.0.0.0/8", "10.255.255.255"));
+    assert!(!covers("10.0.0.0/8", "11.0.0.0"));
+    assert!(covers("172.30.0.2/32", "172.30.0.2"));
+    assert!(!covers("172.30.0.2/32", "172.30.0.3"));
+    assert!(covers("172.30.0.2", "172.30.0.2"));
+    assert!(!covers("172.30.0.2", "172.30.0.3"));
+    assert!(covers("fd00::/8", "fd12:3456::1"));
+    assert!(!covers("fd00::/8", "fe00::1"));
+    assert!(covers("2001:db8::/32", "2001:db8:ffff::1"));
+    assert!(!covers("2001:db8::/32", "2001:db9::1"));
+    // Host bits in the address are ignored; a range of one family never covers the other.
+    assert!(covers("10.1.2.3/8", "10.9.9.9"));
+    assert!(!covers("10.0.0.0/8", "fd00::1"));
+    assert!(!covers("fd00::/8", "10.0.0.1"));
+    // An IPv4-mapped address is the IPv4 one, on either side.
+    assert!(covers("10.0.0.0/8", "::ffff:10.1.1.1"));
+    assert!(covers("::ffff:10.0.0.0/104", "10.1.1.1"));
+    assert!(!covers("::ffff:10.0.0.0/104", "11.1.1.1"));
+    assert!(covers("::ffff:10.0.0.1", "10.0.0.1"));
 }
 
 #[test]

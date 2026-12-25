@@ -3,7 +3,6 @@
 
 use crate::accept_pause::AcceptPause;
 use crate::auth::{Gate, Token};
-use crate::connection;
 use crate::front::{Front, Limits, content_security_policy};
 use crate::http::Policy;
 use crate::log_throttle::{LOG_GAP, LogThrottle};
@@ -30,6 +29,18 @@ pub async fn bind_addr(addr: SocketAddr) -> std::io::Result<TcpListener> {
     TcpListener::bind(addr).await
 }
 
+/// The `Host` of a loopback listen with no public origin: the address bound (`--listen
+/// 127.0.0.2:7420` is reached as `127.0.0.2:7420`). An unspecified address has no name to be
+/// reached by: it keeps the loopback one.
+fn loopback_host(bound: IpAddr, port: u16) -> String {
+    match bound {
+        IpAddr::V6(v6) if !v6.is_unspecified() => format!("[{v6}]:{port}"),
+        IpAddr::V6(_) => format!("[::1]:{port}"),
+        IpAddr::V4(v4) if !v4.is_unspecified() => format!("{v4}:{port}"),
+        IpAddr::V4(_) => format!("{}:{port}", Ipv4Addr::LOCALHOST),
+    }
+}
+
 /// The front door for `network`: the gate (its `Host`: the public origin's authority, else the
 /// loopback address), the limiter, the shell's files and TLS, all read now, so a missing
 /// certificate or folder fails the start rather than the first request. `port` is the port
@@ -40,10 +51,9 @@ pub fn build_front(
     mut origins: Vec<String>,
     port: u16,
 ) -> Result<Front, String> {
-    let host = match (&network.public_origin, network.listen.ip()) {
-        (Some(public), _) => public.authority(),
-        (None, IpAddr::V6(_)) => format!("[::1]:{port}"),
-        (None, IpAddr::V4(_)) => format!("{}:{port}", Ipv4Addr::LOCALHOST),
+    let host = match &network.public_origin {
+        Some(public) => public.authority(),
+        None => loopback_host(network.listen.ip(), port),
     };
     let connect = match &network.public_origin {
         Some(public) => public.socket_origin(),
@@ -78,6 +88,7 @@ pub fn build_front(
         },
         limiter: RateLimiter::new(system_now()),
         trusted: network.trusted_proxies.clone(),
+        proxy_peers_only: network.proxy_peers_only(),
         public_origin: network.public_origin.clone(),
         shell,
         policy: Policy {
@@ -112,18 +123,30 @@ pub fn serve_front(
     front: Arc<Front>,
 ) -> std::io::Result<JoinHandle<()>> {
     let next = AtomicU64::new(1);
-    let seats = Seats::new(connection::MAX_UNAUTHENTICATED, front.limits.per_ip_seats);
+    let seats = Seats::new(front.limits.seats, front.limits.per_ip_seats);
     Ok(tokio::spawn(async move {
         let mut pause = AcceptPause::default();
         loop {
             match listener.accept().await {
                 Ok((stream, peer)) => {
                     pause.reset();
+                    // Clear text beyond this machine, a TLS proxy in front: no one else may
+                    // talk to this port (a key sent to it would travel in the clear). Closed
+                    // before anything is read or answered.
+                    if front.proxy_peers_only && !front.is_trusted(peer.ip()) {
+                        let ip = peer.ip();
+                        front.logs.log("not a proxy", || {
+                            format!("papote-server: closed {ip}: not a trusted proxy")
+                        });
+                        continue;
+                    }
                     // Too many connections still before their handshake, in all or from this
                     // address (only the peer is known now: a trusted proxy is counted per client
-                    // later): drop this one (its socket closes here) rather than let idle ones use
-                    // up the descriptors.
-                    let seat = match seats.take(peer.ip(), front.is_trusted(peer.ip())) {
+                    // later). When all are taken, the oldest one without a whole request head
+                    // gives its seat up; only when there is none is this one dropped (its socket
+                    // closes here), rather than let idle ones use up the descriptors.
+                    let trusted = front.is_trusted(peer.ip());
+                    let seat = match seats.take_or_evict(peer.ip(), trusted).await {
                         Ok(seat) => seat,
                         Err(full) => {
                             let ip = peer.ip();
@@ -160,3 +183,7 @@ pub fn serve_front(
         }
     }))
 }
+
+#[cfg(test)]
+#[path = "listen_tests.rs"]
+mod tests;

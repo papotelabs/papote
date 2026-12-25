@@ -53,9 +53,12 @@ async fn a_wrong_well_formed_bearer_counts_and_a_live_session_still_checks_and_s
     let rig = Rig::start(Opts::untrusted()).await;
     let session = rig.session().await;
     let wrong = wrong_bearer();
-    for i in 0..IP_FAILURES {
-        let method = if i % 2 == 0 { "GET" } else { "DELETE" };
-        assert_eq!(session_request(&rig, method, Some(&wrong)).await, 401);
+    // A wrong session that is checked counts; one that is signed out does not (the shell signs
+    // out with whatever it kept, and it may be gone): the DELETEs here take nothing off the
+    // five that block the address.
+    for _ in 0..IP_FAILURES {
+        assert_eq!(session_request(&rig, "DELETE", Some(&wrong)).await, 401);
+        assert_eq!(session_request(&rig, "GET", Some(&wrong)).await, 401);
     }
     // Blocked: a wrong one waits, the right session is still answered, on GET and on DELETE.
     assert_eq!(session_request(&rig, "GET", Some(&wrong)).await, 429);

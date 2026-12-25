@@ -40,12 +40,20 @@ use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 /// one per step: a client that is slow at each step still cannot hold its seat for long.
 pub const PRE_AUTH_DEADLINE: Duration = Duration::from_secs(15);
 
-/// How many connections may be between accept and a passed handshake (which checks the token)
-/// at once; one over the cap is dropped at accept.
-pub const MAX_UNAUTHENTICATED: usize = 64;
+/// How long the request head has to arrive whole, from the accept (the end of the TLS handshake
+/// on a TLS port). Shorter than the whole: an idle socket gives its seat back in seconds.
+pub const HEAD_DEADLINE: Duration = Duration::from_secs(3);
 
-/// How many of them one client address may hold in a remote backend (an address is counted as
-/// the rate limiter counts it: an IPv6 /64 is one).
+/// How long the TLS handshake has, from the accept.
+pub const TLS_DEADLINE: Duration = Duration::from_secs(5);
+
+/// How many connections may be between accept and a passed handshake (which checks the token)
+/// at once. Past it the oldest one that has not sent a whole request head is closed for the
+/// newcomer; the newcomer is dropped only when there is none.
+pub const MAX_UNAUTHENTICATED: usize = 256;
+
+/// How many of them one client address may hold in a remote backend (an IPv4 address, an IPv6
+/// /56 is one).
 pub const MAX_UNAUTHENTICATED_PER_IP: usize = 8;
 
 /// Most requests one lane of a connection holds waiting their turn; past it the socket is not
