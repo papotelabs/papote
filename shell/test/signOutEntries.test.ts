@@ -8,9 +8,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const signedIn = vi.hoisted(() => ({ value: true }));
 const signOutAndReload = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const signOutEverywhereAndReload = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 vi.mock("../src/state/browserAuth", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/state/browserAuth")>();
-  return { ...real, signedInBrowser: () => signedIn.value, signOutAndReload };
+  return { ...real, signedInBrowser: () => signedIn.value, signOutAndReload, signOutEverywhereAndReload };
 });
 
 import { sit } from "../src/state/signInStrings";
@@ -23,6 +24,7 @@ afterEach(() => {
   dispose = undefined;
   document.body.replaceChildren();
   signOutAndReload.mockClear();
+  signOutEverywhereAndReload.mockClear();
   signedIn.value = true;
 });
 
@@ -40,9 +42,19 @@ describe("the palette's Sign out", () => {
     expect(signOutAndReload).toHaveBeenCalledOnce();
   });
 
+  it("lists Sign out everywhere beside it, and runs that one when picked", async () => {
+    const command = shellCommands("dev").find((c) => c.def.id === "signOutEverywhere");
+    expect(command?.def.title).toBe(sit("signOutEverywhere"));
+    expect(command?.def.palette).toBe(true);
+    expect(command?.def.defaults).toEqual([]);
+    await command?.run({}, "palette");
+    expect(signOutEverywhereAndReload).toHaveBeenCalledOnce();
+    expect(signOutAndReload).not.toHaveBeenCalled();
+  });
+
   it("is not listed in the desktop app or the dev server", () => {
     signedIn.value = false;
-    expect(shellCommands(null).some((c) => c.def.id === "signOut")).toBe(false);
+    expect(shellCommands(null).some((c) => c.def.id === "signOut" || c.def.id === "signOutEverywhere")).toBe(false);
   });
 });
 

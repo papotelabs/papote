@@ -14,6 +14,7 @@ const EN = {
   "address.clearText": "Refused: ws:// to a host that is not this machine sends the key in clear. Use wss://.",
   "address.unread": "The backend's address could not be read.",
   "app.noLaunch": "The app gave no valid address and token.",
+  "app.noSeam": "This version of the app cannot change the remote backend from here. Update Papote.",
   "browser.signIn": "Sign in to continue.",
   "browser.notHttps": "Refused: this page is not served over https, so the sign-in would cross the network in clear.",
   "none.dev": "No backend: start the shell with `pnpm dev`, which starts papote-server first.",

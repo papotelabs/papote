@@ -7,7 +7,8 @@ import type { HelloResult } from "@bindings/HelloResult";
 import { createSignal, type Accessor } from "solid-js";
 import { openWebSocket, type SocketLike } from "./socket";
 import { MALFORMED_HELLO_REASON, MalformedHello, askHello } from "./helloAnswer";
-import { LaunchUnavailable, SignInRequired, isLoopbackHost, launchFailureText, type Launch } from "./launch";
+import { LaunchUnavailable, SignInRequired, launchFailureText, type Launch } from "./launch";
+import { LaunchRefused } from "./launchError";
 import { probeSession, type SessionProbe } from "./sessionProbe";
 import { REFUSED_AFTER, type ConnectionDeps, type RequestOptions } from "./connectionDeps";
 import { PushedEvents, type Pushed } from "./connectionEvents";
@@ -18,8 +19,11 @@ import { API_VERSION, RpcFailure, codes, encodeRequest, type Method, type Method
 export type ConnectionStatus =
   | { kind: "connecting" }
   | { kind: "ready"; server: HelloResult }
-  /** `fix`: the setting that may mend it (a remote backend that does not accept the key: the Remote backend setting). */
-  | { kind: "reconnecting"; attempt: number; reason: string; fix?: "remote-backend" }
+  /**
+   * `fix`: the setting that may mend it (a remote backend that refused the key: the Remote backend
+   * setting). `until`: when the next attempt may be made (a server that blocked this address), epoch ms.
+   */
+  | { kind: "reconnecting"; attempt: number; reason: string; fix?: "remote-backend"; until?: number }
   | { kind: "failed"; reason: string }
   /** After `stop()`, until `start()`: no socket is open and nothing reconnects. */
   | { kind: "stopped" };
@@ -30,8 +34,12 @@ export { REFUSED_AFTER, type ConnectionDeps, type RequestOptions } from "./conne
 export const PROTOCOL = "papote.v1";
 const BACKOFF_MS = [300, 1000, 2000, 4000, 8000];
 const MAX_BACKOFF_MS = 10000;
-/** The pace against a remote backend that keeps refusing: 3 a minute, under its 5 failed credentials. */
+/** The pace after a launch the app could not make sense of or a setting that is broken: 3 a minute. */
 export const SLOW_RETRY_MS = 20000;
+/** How long a server that blocked this address is left alone when it says no time (`too-many` with no `retryAfterS`). */
+export const BLOCKED_WAIT_S = 60;
+/** The least time between two presses of "Retry now", so a person cannot get their own address blocked. */
+export const RETRY_NOW_GAP_MS = 5000;
 /** A server that took the socket but does not answer `hello` in this time is closed, and retried. */
 export const HELLO_TIMEOUT_MS = 10000;
 
@@ -59,8 +67,13 @@ export class Connection extends PushedEvents {
   private readonly onAuthLost: (() => void) | undefined;
   /** Sockets closed in a row without ever opening; zero at each `start` and `stop`. */
   private neverOpened = 0;
-  /** A remote backend closed {@link REFUSED_AFTER} sockets before opening: retries are slow until one opens. */
-  private slow = false;
+  /** A remote backend's socket closed before opening and launch was asked again at once: only once until one opens. */
+  private reasked = false;
+  /** A refused access key: nothing retries by itself, only "Retry now" does. */
+  private parked = false;
+  /** When "Retry now" may next be used (epoch ms): after a press, and while a blocked address waits. Reactive. */
+  readonly retryAt: Accessor<number>;
+  private readonly setRetryAt: (at: number) => void;
   private socket: SocketLike | null = null;
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
@@ -88,6 +101,17 @@ export class Connection extends PushedEvents {
     const [status, setStatus] = createSignal<ConnectionStatus>({ kind: "connecting" });
     this.status = status;
     this.setStatus = setStatus;
+    const [retryAt, setRetryAt] = createSignal(0);
+    this.retryAt = retryAt;
+    this.setRetryAt = setRetryAt;
+  }
+
+  /** Forgets what the last run learned about refusals. */
+  private resetRun(): void {
+    this.neverOpened = 0;
+    this.reasked = false;
+    this.parked = false;
+    this.setRetryAt(0);
   }
 
   /** Opens the socket; reconnects by itself until `stop`. */
@@ -96,8 +120,7 @@ export class Connection extends PushedEvents {
     this.stopped = false;
     this.run += 1;
     this.attempt = 0;
-    this.neverOpened = 0;
-    this.slow = false;
+    this.resetRun();
     this.setStatus({ kind: "connecting" });
     void this.open();
   }
@@ -106,8 +129,7 @@ export class Connection extends PushedEvents {
   stop(): void {
     this.stopped = true;
     this.run += 1;
-    this.neverOpened = 0;
-    this.slow = false;
+    this.resetRun();
     this.setStatus({ kind: "stopped" });
     if (this.timer !== null) this.deps.clearTimer(this.timer);
     this.timer = null;
@@ -177,17 +199,20 @@ export class Connection extends PushedEvents {
     return waiting;
   }
 
-  private async open(): Promise<void> {
+  /** Opens the socket. `retry`: the person pressed "Retry now", so the app may ask the server again after a refused key. */
+  private async open(retry = false): Promise<void> {
     const run = this.run;
     let launch: Launch;
     try {
-      launch = await this.deps.getLaunch();
+      launch = await (retry ? this.deps.getLaunch(true) : this.deps.getLaunch());
     } catch (error) {
       if (run !== this.run) return;
       if (error instanceof LaunchUnavailable) {
         this.setStatus({ kind: "failed", reason: error.message });
         this.stopped = true;
         if (error instanceof SignInRequired) this.onAuthLost?.();
+      } else if (error instanceof LaunchRefused) {
+        this.launchRefused(error);
       } else {
         // The app says why (the sidecar would not start, it is restarting…): show its words.
         this.retry(launchFailureText(error));
@@ -210,7 +235,7 @@ export class Connection extends PushedEvents {
     socket.onopen = () => {
       opened = true;
       this.neverOpened = 0;
-      this.slow = false;
+      this.reasked = false;
       void this.hello(socket);
     };
     socket.onmessage = (event) => {
@@ -230,14 +255,12 @@ export class Connection extends PushedEvents {
             void this.checkSession(launch, run);
             return;
           }
-          if (launch.remote === true || !isLoopbackHost(new URL(launch.url).hostname)) {
-            // The desktop app at a remote backend: a wrong or rotated key looks like this, and so
-            // does a server that reboots. Keep trying, slowly, and offer the key's setting.
-            this.slow = true;
-          }
         }
-        if (this.slow) {
-          this.retrySlowly();
+        if (launch.remote === true && !this.reasked) {
+          // A remote backend's socket that never opened may be a session that died (a 401 has no
+          // status in a browser's WebSocket): the app checks its session, so ask launch again at once, this once.
+          this.reasked = true;
+          void this.open();
           return;
         }
       }
@@ -246,24 +269,52 @@ export class Connection extends PushedEvents {
   }
 
   /**
-   * Retries a remote backend that keeps closing sockets before they open, one attempt per
-   * {@link SLOW_RETRY_MS} (under the server's 5 failed credentials a minute per IP).
+   * What each refusal of a remote backend's launch does: a refused key waits for the person, a
+   * blocked address waits as long as the server says, an unreachable server backs off as usual
+   * (an outage never asks for the key), anything else is shown and retried slowly.
    */
-  private retrySlowly(): void {
+  private launchRefused(refused: LaunchRefused): void {
+    if (refused.kind === "unreachable") {
+      this.retry(launchFailureText(refused));
+      return;
+    }
     this.attempt += 1;
-    this.setStatus({ kind: "reconnecting", attempt: this.attempt, reason: cnt("key.refused"), fix: "remote-backend" });
+    if (refused.kind === "wrong-key") {
+      this.parked = true;
+      this.setStatus({ kind: "reconnecting", attempt: this.attempt, reason: cnt("key.wrong"), fix: "remote-backend" });
+    } else if (refused.kind === "too-many") {
+      const wait = (refused.retryAfterS ?? BLOCKED_WAIT_S) * 1000;
+      const until = Date.now() + wait;
+      this.setRetryAt(until);
+      this.setStatus({ kind: "reconnecting", attempt: this.attempt, reason: cnt("key.tooMany"), until });
+      this.wait(wait);
+    } else {
+      this.setStatus({ kind: "reconnecting", attempt: this.attempt, reason: launchFailureText(refused) });
+      this.wait(SLOW_RETRY_MS);
+    }
+  }
+
+  /** Opens again after `ms`. */
+  private wait(ms: number): void {
     this.timer = this.deps.setTimer(() => {
       this.timer = null;
       void this.open();
-    }, SLOW_RETRY_MS);
+    }, ms);
   }
 
-  /** Skips the wait of a pending retry and opens the socket now; nothing when none is waiting. */
+  /**
+   * "Retry now": opens the socket at once, asking the app to ask the server again after a refused
+   * key. Nothing while stopped, nothing within {@link RETRY_NOW_GAP_MS} of the last press or while a
+   * blocked address waits, and nothing when no retry waits for it.
+   */
   retryNow(): void {
-    if (this.stopped || this.timer === null) return;
-    this.deps.clearTimer(this.timer);
+    if (this.stopped || Date.now() < this.retryAt()) return;
+    if (this.timer === null && !this.parked) return;
+    if (this.timer !== null) this.deps.clearTimer(this.timer);
     this.timer = null;
-    void this.open();
+    this.parked = false;
+    this.setRetryAt(Date.now() + RETRY_NOW_GAP_MS);
+    void this.open(true);
   }
 
   private retryAfterClose(): void {

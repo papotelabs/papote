@@ -26,8 +26,8 @@ export function isHexToken(text: string): boolean {
   return true;
 }
 
-/** `text` without its leading and trailing white space, its A to Z in lowercase: what `trim().toLowerCase()` gives a key. */
-export function trimmedLower(text: string): string {
+/** `text` without its leading and trailing white space, its A to Z in lowercase when `lower`. */
+function cleaned(text: string, lower: boolean): string {
   if (text.length > LONGEST) return text;
   let from = 0;
   let to = text.length;
@@ -37,7 +37,7 @@ export function trimmedLower(text: string): string {
   for (let i = from; i < to; i += 1) {
     const c = text[i] ?? "";
     let mapped = c;
-    for (let j = 0; j < UPPER.length; j += 1) {
+    for (let j = 0; lower && j < UPPER.length; j += 1) {
       if (UPPER[j] === c) {
         mapped = LOWER[j] ?? c;
         break;
@@ -46,4 +46,14 @@ export function trimmedLower(text: string): string {
     out += mapped;
   }
   return out;
+}
+
+/** `text` without its leading and trailing white space, its A to Z in lowercase: what `trim().toLowerCase()` gives a key. */
+export function trimmedLower(text: string): string {
+  return cleaned(text, true);
+}
+
+/** `text` without its leading and trailing white space: what `trim()` gives a key. */
+export function trimmedText(text: string): string {
+  return cleaned(text, false);
 }

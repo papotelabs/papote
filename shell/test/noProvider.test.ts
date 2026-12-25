@@ -230,7 +230,7 @@ describe("serverPlace: the setup lines say where to act", () => {
 });
 
 describe("howKey: the line follows the problem", () => {
-  const remote = serverPlace({ sidecar: false, host: "10.0.0.5", helloHost: "build-box" });
+  const remote = serverPlace({ sidecar: false, host: "build-box" });
   const parts = { server: "the server (build-box)", login: "claude auth login", update: "claude update", version: "claude --version" };
   it("says each Claude Code problem, locally", () => {
     expect(pt(howKey("claude-code", LOCAL_SERVER, "not-found"), parts)).toBe("Install it, then sign in with claude auth login. No key needed.");
@@ -268,10 +268,19 @@ describe("howKey: the line follows the problem", () => {
   });
 });
 
-describe("serverPlace: the host from hello", () => {
-  it("prefers the hello host name to the address", () => {
-    expect(serverPlace({ sidecar: false, host: "10.0.0.5", helloHost: "build-box" })).toEqual({ kind: "remote", host: "build-box" });
+describe("serverPlace: named by the address the shell connects to", () => {
+  it("never takes the name from hello alone: it follows the address in parentheses when it differs", () => {
+    expect(serverPlace({ sidecar: false, host: "10.0.0.5", helloHost: "trusted-box" })).toEqual({ kind: "remote", host: "10.0.0.5 (trusted-box)" });
+    expect(serverPlace({ sidecar: false, host: "build-box.lan", helloHost: "BUILD-BOX.lan" })).toEqual({ kind: "remote", host: "build-box.lan" });
+    expect(serverPlace({ sidecar: false, host: "127.0.0.1", helloHost: "x", remote: true })).toEqual({ kind: "remote", host: "127.0.0.1 (x)" });
   });
+  it("cuts a long name a server gave, and names the host from hello only when there is no address yet", () => {
+    expect(serverPlace({ sidecar: false, host: "a.example", helloHost: "n".repeat(200) })).toEqual({ kind: "remote", host: `a.example (${"n".repeat(64)})` });
+    expect(serverPlace({ sidecar: false, host: null, helloHost: "build-box" })).toEqual({ kind: "remote", host: "build-box" });
+  });
+});
+
+describe("serverPlace: the host from hello", () => {
   it("falls back to the address when hello gave none", () => {
     expect(serverPlace({ sidecar: false, host: "10.0.0.5", helloHost: null })).toEqual({ kind: "remote", host: "10.0.0.5" });
     expect(serverPlace({ sidecar: false, host: "10.0.0.5", helloHost: " " })).toEqual({ kind: "remote", host: "10.0.0.5" });
@@ -279,6 +288,6 @@ describe("serverPlace: the host from hello", () => {
   it("never lets the host name decide locality", () => {
     expect(serverPlace({ sidecar: true, host: "10.0.0.5", helloHost: "build-box" })).toEqual({ kind: "local" });
     expect(serverPlace({ sidecar: false, host: "127.0.0.1", helloHost: "build-box" })).toEqual({ kind: "local" });
-    expect(serverPlace({ sidecar: false, host: "10.0.0.5", helloHost: "localhost" })).toEqual({ kind: "remote", host: "localhost" });
+    expect(serverPlace({ sidecar: false, host: "10.0.0.5", helloHost: "localhost" })).toEqual({ kind: "remote", host: "10.0.0.5 (localhost)" });
   });
 });

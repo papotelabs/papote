@@ -8,9 +8,11 @@ import { REMOVED_GLOBALS, REMOVED_NAVIGATOR, REMOVED_PATTERN, REMOVED_STORAGE } 
 
 /** The string list `var <name> = [ ... ];` of the prelude's text. */
 function listIn(name: string): string[] {
-  const match = new RegExp(`var ${name} = \\[([^\\]]*)\\]`).exec(PRELUDE);
-  if (!match?.[1]) throw new Error(`no list ${name} in the prelude`);
-  return [...match[1].matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? "");
+  const open = `var ${name} = [`;
+  const from = PRELUDE.indexOf(open);
+  const to = from < 0 ? -1 : PRELUDE.indexOf("]", from + open.length);
+  if (to < 0 || to === from + open.length) throw new Error(`no list ${name} in the prelude`);
+  return [...PRELUDE.slice(from + open.length, to).matchAll(/"([^"]+)"/g)].map((m) => m[1] ?? "");
 }
 
 function run(scope: Record<string, unknown>): void {

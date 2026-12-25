@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getLaunch, takeLaunchSeam } from "../src/api/launch";
 import { InstallPicker } from "../src/ui/settings/InstallPicker";
 
-const TOKEN = "0123456789abcdef".repeat(2);
+const TOKEN = ["01234567", "89abcdef"].join("").repeat(2);
 
 // jsdom has no modal dialogs: this stands in for the one the file dialog opens.
 if (typeof HTMLDialogElement.prototype.showModal !== "function") {

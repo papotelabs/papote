@@ -2,6 +2,7 @@
 // status added to ConnectionStatus fails the type check here until it is worded.
 
 import type { ConnectionStatus } from "../../api/connection";
+import { cnt } from "../../api/connectionStrings";
 
 export interface ConnectionBannerText {
   /** `data-connection` on the banner, for tests and links. */
@@ -12,18 +13,27 @@ export interface ConnectionBannerText {
   bad: boolean;
   /** The setting that mends it, when the banner can open it (a refused access key). */
   fix?: "remote-backend";
+  /** The banner carries "Retry now" (a refused key, a blocked address). */
+  retry?: true;
 }
 
-/** The banner under the top bar, or null while connected. */
-export function connectionBanner(status: ConnectionStatus): ConnectionBannerText | null {
+/**
+ * The banner under the top bar, or null while connected. `now` (epoch ms) counts down the wait of a
+ * server that blocked this address.
+ */
+export function connectionBanner(status: ConnectionStatus, now: number = Date.now()): ConnectionBannerText | null {
   switch (status.kind) {
     case "ready":
       return null;
     case "connecting":
       return { kind: "connecting", text: "Connecting to Papote's backend…", role: "status", bad: false };
     case "reconnecting":
-      // A remote backend that keeps refusing says so itself, and offers the key's setting.
-      if (status.fix !== undefined) return { kind: "reconnecting", text: status.reason, role: "alert", bad: true, fix: status.fix };
+      // A server that refused the access key says so itself, and offers the key's setting.
+      if (status.fix !== undefined) return { kind: "reconnecting", text: status.reason, role: "alert", bad: true, fix: status.fix, retry: true };
+      if (status.until !== undefined) {
+        const seconds = Math.max(0, Math.ceil((status.until - now) / 1000));
+        return { kind: "reconnecting", text: cnt("wait.tooMany", { seconds: String(seconds) }), role: "status", bad: false, retry: true };
+      }
       return {
         kind: "reconnecting",
         text: `${status.reason} Reconnecting (attempt ${status.attempt})… What you see may be out of date.`,

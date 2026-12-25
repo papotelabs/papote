@@ -2,8 +2,10 @@
 // goes quiet. Nothing shows while connected. The words per status are in connectionText.ts. A
 // refused access key (the desktop app at a remote backend) carries a button that opens the Remote
 // backend setting in a dialog: Settings itself needs the backend this strip says is out of reach.
+// "Retry now" is disabled while the connection says it may not be used yet (it is limited, so a
+// person pressing it cannot get their own address blocked by the server).
 
-import { Show, createSignal } from "solid-js";
+import { Show, createEffect, createSignal, onCleanup } from "solid-js";
 import { cnt } from "../../api/connectionStrings";
 import { connection } from "../../state/client";
 import { rbt } from "../../state/remoteBackendStrings";
@@ -19,7 +21,19 @@ const WAITING = cx(STRIP, "border-pending-border bg-pending-bg text-pending-text
 const BAD = cx(STRIP, "border-bad-border bg-bad-bg text-bad-text");
 
 export function ConnectionBanner() {
-  const banner = () => connectionBanner(connection.status());
+  // The clock only ticks while a wait runs, to count it down and to enable the button when it ends.
+  const [now, setNow] = createSignal(Date.now());
+  createEffect(() => {
+    const until = connection.retryAt();
+    setNow(Date.now());
+    if (until <= Date.now()) return;
+    const ticker = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= until) clearInterval(ticker);
+    }, 500);
+    onCleanup(() => { clearInterval(ticker); });
+  });
+  const banner = () => connectionBanner(connection.status(), now());
   const [fixing, setFixing] = createSignal(false);
   return (
     <Show when={banner()}>
@@ -27,8 +41,10 @@ export function ConnectionBanner() {
         <>
           <div class={b().bad ? BAD : WAITING} role={b().role} data-connection={b().kind}>
             {b().text}
+            <Show when={b().retry}>
+              <Button data-action="retry-connection" disabled={now() < connection.retryAt()} onPress={() => { connection.retryNow(); }}>{cnt("key.retryNow")}</Button>
+            </Show>
             <Show when={b().fix}>
-              <Button data-action="retry-connection" onPress={() => { connection.retryNow(); }}>{cnt("key.retryNow")}</Button>
               <Button data-action="open-remote-backend" onPress={() => { setFixing(true); }}>{cnt("key.change")}</Button>
             </Show>
           </div>

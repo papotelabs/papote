@@ -28,7 +28,7 @@ import { createSpelling } from "./ui/lib/spelling";
 import { isTauri } from "./state/external";
 import { isBrowserMode, pageMaySignIn } from "./api/launch";
 import { loadSession } from "./api/session";
-import { takeEndedNote } from "./state/browserAuth";
+import { takeEndedNote, takeNotReachedNote } from "./state/browserAuth";
 import { sit } from "./state/signInStrings";
 import { SignIn, SignInRefused } from "./ui/SignIn";
 import { tauriBridge } from "./state/tauriBridge";
@@ -106,7 +106,9 @@ if (isBrowserMode() && loadSession() === null) {
   // A browser tab with no live session: the access key first (api/session.ts); the shell, and so
   // the connection, starts only once it is signed in.
   screen?.remove();
-  const notice = takeEndedNote() ? sit("expired") : undefined;
+  const ended = takeEndedNote();
+  const notReached = takeNotReachedNote();
+  const notice = ended ? sit("expired") : notReached ? sit("everywhere.notReached") : undefined;
   if (pageMaySignIn(location)) {
     const disposeSignIn = render(() => <SignIn {...(notice === undefined ? {} : { notice })} onDone={() => { disposeSignIn(); root.replaceChildren(); startShell(root); }} />, root);
   } else {

@@ -8,8 +8,8 @@ import { LaunchUnavailable, getLaunch, launchHost, parseLaunch, takeLaunchSeam }
 import { openLogUrl } from "../src/log/open";
 import { serverIsRemote } from "../src/state/remoteServer";
 
-const TOKEN = "0123456789abcdef".repeat(2);
-const OTHER = "fedcba9876543210".repeat(2);
+const TOKEN = ["01234567", "89abcdef"].join("").repeat(2);
+const OTHER = ["fedcba98", "76543210"].join("").repeat(2);
 
 afterEach(() => {
   vi.unstubAllGlobals();

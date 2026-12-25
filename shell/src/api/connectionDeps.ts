@@ -15,7 +15,8 @@ export interface RequestOptions {
 }
 
 export interface ConnectionDeps {
-  getLaunch: () => Promise<Launch>;
+  /** `retry` (true only after the person pressed "Retry now"): the app asks the server again after a refused key. */
+  getLaunch: (retry?: boolean) => Promise<Launch>;
   /** Opens the socket; by default the browser's, with the functions taken at boot (`openWebSocket`). Tests pass a fake. */
   openSocket?: (url: string, protocols: string[]) => SocketLike;
   setTimer?: (fn: () => void, ms: number) => unknown;

@@ -24,6 +24,8 @@ import { pageMaySignIn } from "./launch";
 
 /** The path of the server's session endpoint, on the page's own origin. */
 export const SESSION_PATH = "/papote/session";
+/** The path that ends every session of the server (`DELETE`, with a live session as the bearer). */
+export const SESSIONS_PATH = "/papote/sessions";
 /** The storage key of the session between two pages. */
 export const SESSION_STORAGE_KEY = "papote.session";
 
@@ -37,7 +39,8 @@ export interface Session {
 export type SignInResult =
   | { kind: "ok"; session: Session }
   | { kind: "wrong-key" }
-  | { kind: "too-many" }
+  /** `retryAfterS`: the server's `Retry-After` in seconds, when it gave a whole number. */
+  | { kind: "too-many"; retryAfterS?: number }
   | { kind: "unreachable" }
   | { kind: "unexpected" }
   /** The page is not https (nor loopback): the key would cross the network in clear; nothing was sent. */
@@ -154,6 +157,26 @@ function readAnswer(body: unknown, now: number): Session | null {
   return { session: v.session, expiresAt: now + Math.min(s, MAX_LIFETIME_S) * 1000 };
 }
 
+/** The longest `Retry-After` the sign-in obeys, in seconds. */
+const MAX_RETRY_AFTER_S = 3600;
+
+/** The `too-many` result for a 429: its `Retry-After` when it is a whole number of seconds (anything else, a date included, is ignored). */
+function retryAfterOf(response: Response): SignInResult {
+  let text = "";
+  try {
+    text = response.headers.get("Retry-After") ?? "";
+  } catch {
+    // No header read: the sign-in then shows no wait.
+  }
+  if (text === "" || text.length > 7) return { kind: "too-many" };
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i] ?? "";
+    if (c < "0" || c > "9") return { kind: "too-many" };
+  }
+  const seconds = Number(text);
+  return seconds < 1 ? { kind: "too-many" } : { kind: "too-many", retryAfterS: Math.min(seconds, MAX_RETRY_AFTER_S) };
+}
+
 /**
  * Signs in with the access key `key`: POST `/papote/session` (same origin, no cookies, no
  * referrer), then keeps the session in memory. A page that is not https (nor on this machine) is
@@ -185,7 +208,7 @@ export async function signIn(key: string, deps: SessionDeps = {}): Promise<SignI
     return { kind: "unreachable" };
   }
   if (response.status === 401) return { kind: "wrong-key" };
-  if (response.status === 429) return { kind: "too-many" };
+  if (response.status === 429) return retryAfterOf(response);
   if (response.status !== 200) return { kind: "unexpected" };
   let session: Session | null;
   try {
@@ -207,20 +230,47 @@ export async function signOut(deps: SessionDeps = {}): Promise<void> {
   const current = loadSession(deps);
   try {
     if (current === null) return;
-    await (deps.fetch ?? nativeFetch)(SESSION_PATH, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${current.session}` },
-      credentials: "omit",
-      cache: "no-store",
-      redirect: "error",
-      referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    await deleteOnServer(SESSION_PATH, current, deps);
   } catch {
     // Unreachable: the session ends by itself.
   } finally {
     clearSession(deps);
   }
+}
+
+/** `DELETE path` with `current` as the bearer, through the `fetch` taken at boot. */
+function deleteOnServer(path: string, current: Session, deps: SessionDeps): Promise<Response> {
+  return (deps.fetch ?? nativeFetch)(path, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${current.session}` },
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+}
+
+/** How "Sign out everywhere" ended on the server: every session ended, or the server did not say so (not reached, or another answer than 204). */
+export type SignOutEverywhereResult = "ended" | "unreachable";
+
+/**
+ * Signs out everywhere: `DELETE /papote/sessions` with the bearer ends every session of the server
+ * and closes their sockets (204), then this one is forgotten here whatever the request came to. A
+ * server that does not answer 204 (unreachable, a dead session's 401) leaves the other sessions to
+ * expire by themselves (12 h): `unreachable`. Never throws. The caller stops the connection first.
+ */
+export async function signOutEverywhere(deps: SessionDeps = {}): Promise<SignOutEverywhereResult> {
+  const current = loadSession(deps);
+  let result: SignOutEverywhereResult = "unreachable";
+  try {
+    if (current !== null) result = (await deleteOnServer(SESSIONS_PATH, current, deps)).status === 204 ? "ended" : "unreachable";
+  } catch {
+    // Unreachable: the other sessions end by themselves.
+  } finally {
+    clearSession(deps);
+  }
+  return result;
 }
 
 /** What the page's lifecycle handlers need of an event: only a browser's own (`isTrusted`) is believed. */

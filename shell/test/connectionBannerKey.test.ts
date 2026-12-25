@@ -9,14 +9,19 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ConnectionStatus } from "../src/api/connection";
 import { cnt } from "../src/api/connectionStrings";
 
-const current = vi.hoisted((): { status: ConnectionStatus } => ({ status: { kind: "connecting" } }));
-// The real client (its connection is never started here), with the status the test sets.
+const current = vi.hoisted((): { status: ConnectionStatus; setRetryAt: (at: number) => void } => ({ status: { kind: "connecting" }, setRetryAt: () => undefined }));
+// The real client (its connection is never started here), with the status the test sets and a
+// "Retry now" time the test moves.
 vi.mock("../src/state/client", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/state/client")>();
+  const { createSignal } = await import("solid-js");
+  const [retryAt, setRetryAt] = createSignal(0);
+  current.setRetryAt = setRetryAt;
   Object.defineProperty(real.connection, "status", { value: () => current.status });
+  Object.defineProperty(real.connection, "retryAt", { value: retryAt });
   return real;
 });
-const invoke = vi.hoisted(() => vi.fn(() => Promise.resolve({ address: "https://h.example", keySet: true, active: "saved", activeAddress: "https://h.example", problem: null, restartRequired: false })));
+const invoke = vi.hoisted(() => vi.fn(() => Promise.resolve({ address: "https://h.example", keySet: true, active: "saved", activeAddress: "https://h.example", problem: null, restartRequired: false, enabled: true })));
 vi.mock("../src/state/tauriBridge", () => ({ tauriBridge: () => Promise.resolve({ invoke }) }));
 
 import { connection } from "../src/state/client";
@@ -37,18 +42,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const refused: ConnectionStatus = { kind: "reconnecting", attempt: 4, reason: cnt("key.refused"), fix: "remote-backend" };
+const refused: ConnectionStatus = { kind: "reconnecting", attempt: 4, reason: cnt("key.wrong"), fix: "remote-backend" };
 
 describe("connectionBanner", () => {
-  it("gives a refusing remote backend's reason as it is, with the setting that may mend it", () => {
-    expect(connectionBanner(refused)).toEqual({ kind: "reconnecting", text: cnt("key.refused"), role: "alert", bad: true, fix: "remote-backend" });
-    expect(cnt("key.refused")).toBe("The remote backend did not accept the connection: it may be down, or the access key was refused");
+  it("gives a refused key's reason as it is, with the setting that may mend it and Retry now", () => {
+    expect(connectionBanner(refused)).toEqual({ kind: "reconnecting", text: cnt("key.wrong"), role: "alert", bad: true, fix: "remote-backend", retry: true });
+    expect(cnt("key.wrong")).toContain("refused the access key");
+  });
+
+  it("counts down a blocked address's wait, with Retry now and no setting", () => {
+    const status: ConnectionStatus = { kind: "reconnecting", attempt: 1, reason: cnt("key.tooMany"), until: 100_000 };
+    expect(connectionBanner(status, 70_000)).toEqual({ kind: "reconnecting", text: cnt("wait.tooMany", { seconds: 30 }), role: "status", bad: false, retry: true });
+    expect(connectionBanner(status, 70_000)?.text).toContain("30 s");
+    expect(connectionBanner(status, 100_001)?.text).toContain("0 s");
   });
 
   it("keeps 'cannot be reached' and no setting for other failures", () => {
     const banner = connectionBanner({ kind: "failed", reason: "The backend refused the session." });
     expect(banner?.text).toBe("Papote's backend cannot be reached. The backend refused the session.");
     expect(banner?.fix).toBeUndefined();
+    expect(banner?.retry).toBeUndefined();
   });
 });
 
@@ -64,7 +77,7 @@ describe("the banner on screen", () => {
     vi.stubGlobal("isTauri", true);
     current.status = refused;
     const host = mount();
-    expect(host.querySelector("[data-connection=reconnecting]")?.textContent).toContain(cnt("key.refused"));
+    expect(host.querySelector("[data-connection=reconnecting]")?.textContent).toContain(cnt("key.wrong"));
     const retry = host.querySelector<HTMLButtonElement>("[data-action=retry-connection]");
     expect(retry?.textContent).toBe("Retry now");
     const spy = vi.spyOn(connection, "retryNow").mockImplementation(() => undefined);
@@ -75,6 +88,28 @@ describe("the banner on screen", () => {
     button?.click();
     await vi.waitFor(() => { expect(host.querySelector<HTMLDialogElement>("dialog[data-dialog=remote-backend]")?.open).toBe(true); });
     await vi.waitFor(() => { expect(host.querySelector("[data-settings-section=remote-backend] [data-part=remote-now]")?.textContent).toBe(rbt("now.remote", { address: "https://h.example" })); });
+  });
+
+  it("keeps Retry now off while a wait runs, counts it down, and turns it on when it ends", () => {
+    vi.useFakeTimers();
+    try {
+      const until = Date.now() + 3000;
+      current.status = { kind: "reconnecting", attempt: 1, reason: cnt("key.tooMany"), until };
+      current.setRetryAt(until);
+      const host = mount();
+      const retry = host.querySelector<HTMLButtonElement>("[data-action=retry-connection]");
+      expect(retry?.disabled).toBe(true);
+      expect(host.querySelector("[data-connection=reconnecting]")?.textContent).toContain(cnt("wait.tooMany", { seconds: 3 }));
+      expect(host.querySelector("[data-action=open-remote-backend]")).toBeNull();
+      vi.advanceTimersByTime(1000);
+      expect(host.querySelector("[data-connection=reconnecting]")?.textContent).toContain(cnt("wait.tooMany", { seconds: 2 }));
+      expect(retry?.disabled).toBe(true);
+      vi.advanceTimersByTime(2000);
+      expect(retry?.disabled).toBe(false);
+    } finally {
+      current.setRetryAt(0);
+      vi.useRealTimers();
+    }
   });
 
   it("offers no button for another failure", () => {

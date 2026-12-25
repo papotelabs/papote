@@ -1,12 +1,12 @@
 // What the shell does around the browser sign-in (api/session.ts, ui/SignIn.tsx): the session
-// lost (the server refused it, or it expired), and Sign out. Both end in a reload of the page: it
+// lost (the server refused it, or it expired), Sign out and Sign out everywhere. All end in a reload of the page: it
 // drops every store the previous session filled (nothing of it survives for the next sign-in) and
 // boots into the sign-in screen, which main.tsx shows while no session is live.
 //
 // Nothing here does anything in the desktop app or `pnpm dev`: `signedInBrowser()` is false there.
 
 import { isBrowserMode } from "../api/launch";
-import { clearSession, loadSession, signOut } from "../api/session";
+import { clearSession, loadSession, signOut, signOutEverywhere, type SignOutEverywhereResult } from "../api/session";
 
 /** The tab's note, in `sessionStorage`, that the page reloaded because the session ended. */
 export const ENDED_NOTE_KEY = "papote.session-ended";
@@ -79,16 +79,51 @@ export async function signOutAndReload(
   end: () => Promise<void> = () => signOut(),
   stop: () => void = () => { stopConnection(); },
 ): Promise<void> {
+  await leave(p, stop, async () => { await end(); return false; });
+}
+
+/** The tab's note, in `sessionStorage`, that "Sign out everywhere" could not reach the server. */
+export const NOT_REACHED_NOTE_KEY = "papote.signout-not-reached";
+
+/**
+ * Sign out everywhere: the same as {@link signOutAndReload}, but the server ends every session
+ * (`DELETE /papote/sessions`). A server that could not be reached leaves the others to expire by
+ * themselves: this tab is signed out all the same, and the sign-in screen says so (the note).
+ */
+export async function signOutEverywhereAndReload(
+  p: AuthPage = page(),
+  end: () => Promise<SignOutEverywhereResult> = () => signOutEverywhere(),
+  stop: () => void = () => { stopConnection(); },
+): Promise<void> {
+  await leave(p, stop, async () => (await end()) === "unreachable");
+}
+
+/** Reads and clears the note that "Sign out everywhere" could not reach the server. */
+export function takeNotReachedNote(p: Pick<AuthPage, "note"> = page()): boolean {
+  try {
+    const had = p.note?.getItem(NOT_REACHED_NOTE_KEY) === "1";
+    p.note?.removeItem(NOT_REACHED_NOTE_KEY);
+    return had;
+  } catch {
+    return false;
+  }
+}
+
+/** Stops the connection, runs `end` (true: the server was not reached), forgets the session and loads the page again. */
+async function leave(p: AuthPage, stop: () => void, end: () => Promise<boolean>): Promise<void> {
   signingOut = true;
+  let notReached = false;
   try {
     stop();
-    await end();
+    notReached = await end();
   } finally {
     clearSession();
     try {
       p.note?.removeItem(ENDED_NOTE_KEY);
+      if (notReached) p.note?.setItem(NOT_REACHED_NOTE_KEY, "1");
+      else p.note?.removeItem(NOT_REACHED_NOTE_KEY);
     } catch {
-      // The storage refuses: the note was never written by a sign-out.
+      // The storage refuses: the sign-in screen then shows no note.
     }
     p.reload();
     // The connection is stopped, so nothing reports a lost session while the page unloads.

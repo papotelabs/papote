@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LaunchUnavailable, browserLaunch, getLaunch, isBrowserModeOf, isClearTextHost, isLoopbackHost, launchHost, parseLaunch, takeLaunchSeam } from "../src/api/launch";
 
-const TOKEN = "0123456789abcdef".repeat(2);
+const TOKEN = ["01234567", "89abcdef"].join("").repeat(2);
 
 afterEach(() => {
   vi.unstubAllGlobals();

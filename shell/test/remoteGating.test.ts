@@ -9,7 +9,7 @@ import { HostCalls, type HostPorts } from "../src/plugins/hostCalls";
 import { openBuildLog } from "../src/state/devLoopStart";
 import { serverIsRemote } from "../src/state/remoteServer";
 
-const TOKEN = "0123456789abcdef".repeat(2);
+const TOKEN = ["01234567", "89abcdef"].join("").repeat(2);
 
 /** The app's hook answers `url`; getLaunch has then recorded the server's host. */
 async function launchedOn(url: string) {

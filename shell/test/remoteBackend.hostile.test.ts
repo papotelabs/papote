@@ -8,7 +8,7 @@ import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearSession } from "../src/api/session";
 import { FLAGS_OFF, takeFlags } from "../src/state/experimental";
-import { addressProblem, keyProblem, type RemoteStatus } from "../src/state/remoteBackend";
+import { addressProblem, keyProblem, type RemoteSeam, type RemoteStatus } from "../src/state/remoteBackend";
 import { rbt } from "../src/state/remoteBackendStrings";
 import { sit } from "../src/state/signInStrings";
 import { SignIn } from "../src/ui/SignIn";
@@ -44,7 +44,13 @@ function drawn(handler: Handler): { host: HTMLElement; invoke: ReturnType<typeof
   vi.stubGlobal("isTauri", true);
   takeFlags({ ...FLAGS_OFF, remoteBackend: true });
   const invoke = vi.fn(handler);
-  const host = mount(() => createComponent(RemoteBackend, { bridge: () => Promise.resolve({ invoke: invoke as never }) }));
+  // The read goes through invoke; the changes through the seam, which this adapter records on the same mock.
+  const seam: RemoteSeam = {
+    set: (address, key) => invoke("remote_backend_set", key == null ? { address } : { address, key }),
+    clear: () => invoke("remote_backend_clear", undefined),
+    restart: () => invoke("remote_backend_restart"),
+  };
+  const host = mount(() => createComponent(RemoteBackend, { bridge: () => Promise.resolve({ invoke: invoke as never }), seam }));
   return { host, invoke };
 }
 
@@ -90,13 +96,30 @@ describe("text from the app is text", () => {
     expect(host.querySelector("img, script")).toBeNull();
   });
 
-  it("survives a status with the wrong types, without drawing a key or throwing", async () => {
+  it("refuses a status with the wrong types as a failed read, without drawing a key or throwing", async () => {
     const weird = { address: 7, keySet: "yes", active: "nonsense", activeAddress: { toString: () => "x" }, problem: 0, restartRequired: "true", key: KEY, token: KEY };
     const { host } = drawn(() => Promise.resolve(weird));
-    await until(() => host.querySelector("[data-settings-section=remote-backend]") !== null);
-    await vi.waitFor(() => { expect(host.querySelector("[data-part=remote-now]")).not.toBeNull(); });
+    await until(() => host.querySelector("[data-action=retry-remote-backend]") !== null);
+    expect(host.querySelector("[data-part=remote-now]")).toBeNull();
+    expect(host.textContent).toContain(rbt("loadFailed", { message: rbt("error.unknown") }));
     expect(host.textContent).not.toContain(KEY);
     expect(host.innerHTML).not.toContain(KEY);
+  });
+
+  it("drops the answer of an older read when a newer one was asked for: the latest call wins", async () => {
+    const answers: ((s: RemoteStatus) => void)[] = [];
+    const { host, invoke } = drawn(() => new Promise<RemoteStatus>((resolve) => { answers.push(resolve); }));
+    await until(() => answers.length === 1);
+    // The flag changing asks again while the first read is still out.
+    takeFlags({ ...FLAGS_OFF, remoteBackend: false });
+    await until(() => answers.length === 2);
+    answers[1]?.(status({ address: "https://new.example", active: "saved", activeAddress: "https://new.example", restartRequired: true, enabled: false }));
+    await until(() => host.querySelector("[data-part=remote-restart]") !== null);
+    // The first read answers last, with a status that has no restart waiting: it must change nothing.
+    answers[0]?.(status({ address: "https://old.example" }));
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(host.querySelector("[data-part=remote-restart]")).not.toBeNull();
   });
 });
 

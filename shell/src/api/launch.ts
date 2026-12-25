@@ -2,9 +2,10 @@
 // whatever started it.
 //
 // - In Tauri: the app starts papote-server as its sidecar (or, set to a remote backend, reads the
-//   remote address and key), and hands `{ url, token }` to the page. The hook is
-//   `window.__PAPOTE_LAUNCH__`, a function the app provides, a Tauri command behind it. An older
-//   app answers `{ port, token }`: that is `ws://127.0.0.1:<port>`.
+//   remote address, trades the key for a session itself), and hands `{ url, token }` to the page. The
+//   hook is `window.__PAPOTE_LAUNCH__`, a frozen function the app provides, a Tauri command behind
+//   it, with the three commands that change the remote backend as members. An older app answers
+//   `{ port, token }`: that is `ws://127.0.0.1:<port>`.
 // - In `pnpm dev`: scripts/papote-dev.mjs starts the sidecar and Vite serves the values as a virtual
 //   module. The import sits under `import.meta.env.DEV`, so a production build drops it.
 // - In a browser (production build, no hook, page served over http(s) by papote-server itself):
@@ -23,13 +24,14 @@
 
 import { createSignal } from "solid-js";
 import { isHexToken } from "./hexText";
+import { parseLaunchRefusal } from "./launchError";
 import { lnt } from "./launchStrings";
 import { loadSession } from "./session";
 
 export interface Launch {
   /** The server's WebSocket address: `ws://127.0.0.1:<port>` or `wss://host[:port]`, nothing after the host. */
   url: string;
-  /** The access key (the app) or the live session (a browser), 32 to 128 lowercase hex characters. */
+  /** The live session (the app and a browser; the shell never sees an access key), 32 to 128 lowercase hex characters. */
   token: string;
   /**
    * Set (true) only when the app says it connected to a saved remote backend, whatever the host
@@ -38,10 +40,18 @@ export interface Launch {
   remote?: boolean;
 }
 
+/** The app's launch seam: a frozen function, with the commands that change the remote backend as members. */
+export interface LaunchSeam {
+  (retry?: boolean): Promise<unknown>;
+  remoteBackendSet?: (address: string, accessKey?: string | null) => Promise<unknown>;
+  remoteBackendClear?: () => Promise<unknown>;
+  remoteBackendRestart?: () => Promise<unknown>;
+}
+
 declare global {
   interface Window {
     /** Provided by the Tauri app: the server's address and the credential for it. */
-    __PAPOTE_LAUNCH__?: () => Promise<unknown>;
+    __PAPOTE_LAUNCH__?: LaunchSeam;
   }
 }
 
@@ -151,21 +161,56 @@ function remember(launch: Launch): Launch {
 }
 
 /** The app's hook, taken off `window` at boot; null where the app gave none (a browser, `pnpm dev`). */
-let fromApp: (() => Promise<unknown>) | null = null;
+let fromApp: LaunchSeam | null = null;
+/** The seam's remote backend commands, read once with it; null in an older app that lacks them. */
+let seamSet: LaunchSeam["remoteBackendSet"] = undefined;
+let seamClear: LaunchSeam["remoteBackendClear"] = undefined;
+let seamRestart: LaunchSeam["remoteBackendRestart"] = undefined;
+
+/** The member `value` is, when it is a function. */
+function member<T>(value: T | undefined): T | undefined {
+  return typeof value === "function" ? value : undefined;
+}
 
 /**
- * Takes the app's hook off `window` and keeps it here: run once when this module is evaluated.
- * A hook that cannot be deleted (an app that defined it non-configurable) is still taken. Tests
- * call it again after putting a fake hook on `window`; nothing else does.
+ * Takes the app's hook and its three remote backend members off `window` and keeps them here: run
+ * once when this module is evaluated, never read from `window` again. A hook that cannot be deleted
+ * (an app that defined it non-configurable) is still taken. Tests call it again after putting a
+ * fake hook on `window`; nothing else does.
  */
 export function takeLaunchSeam(): void {
   if (typeof window === "undefined") return;
   const hook = window.__PAPOTE_LAUNCH__;
   if (typeof hook !== "function") return;
   fromApp = hook;
+  seamSet = member(hook.remoteBackendSet);
+  seamClear = member(hook.remoteBackendClear);
+  seamRestart = member(hook.remoteBackendRestart);
   Reflect.deleteProperty(window, "__PAPOTE_LAUNCH__");
 }
 takeLaunchSeam();
+
+/** The reason (a plain string, as the app's own errors) when the seam has no such command. */
+// eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a string, like the app's own errors, so one handler words both
+const missing = (): Promise<never> => Promise.reject(lnt("app.noSeam"));
+
+/**
+ * The app's `remote_backend_set` through the seam, which alone holds the launch key it needs. Rejects
+ * with a string: the app's error, or one saying this app is too old to have the command.
+ */
+export function seamRemoteSet(address: string, accessKey?: string | null): Promise<unknown> {
+  return seamSet ? seamSet(address, accessKey ?? null) : missing();
+}
+
+/** The app's `remote_backend_clear` through the seam; rejects like {@link seamRemoteSet}. */
+export function seamRemoteClear(): Promise<unknown> {
+  return seamClear ? seamClear() : missing();
+}
+
+/** The app's `remote_backend_restart` through the seam; rejects like {@link seamRemoteSet}. */
+export function seamRemoteRestart(): Promise<unknown> {
+  return seamRestart ? seamRestart() : missing();
+}
 
 /** What decides browser mode. */
 export interface ModeFacts {
@@ -213,9 +258,26 @@ export function browserLaunch(session: string, place: { protocol: string; host: 
   return parseLaunch({ url: `${place.protocol === "https:" ? "wss" : "ws"}://${place.host}`, token: session });
 }
 
-/** Asks for the address and token; called again on each reconnect, as the sidecar may restart. */
-export async function getLaunch(): Promise<Launch> {
-  if (fromApp) return remember(parseLaunch(await fromApp()));
+/**
+ * Asks the app, and turns a remote backend's refusal object into a `LaunchRefused`; any other
+ * rejection (the sidecar's plain string) passes as it is. `retry` is the person's "Retry now": the
+ * app then asks the server again after a refused key.
+ */
+async function askApp(app: LaunchSeam, retry: boolean): Promise<unknown> {
+  try {
+    return await (retry ? app(true) : app());
+  } catch (error: unknown) {
+    // The sidecar's plain-string error passes as it is: launchFailureText words it.
+    throw parseLaunchRefusal(error) ?? error;
+  }
+}
+
+/**
+ * Asks for the address and token; called again on each reconnect, as the sidecar may restart.
+ * Rejects with `LaunchRefused` when the app says why a remote backend gave no session.
+ */
+export async function getLaunch(retry = false): Promise<Launch> {
+  if (fromApp) return remember(parseLaunch(await askApp(fromApp, retry)));
   if (import.meta.env.DEV) {
     const dev = (await import("virtual:papote-dev-launch")).default;
     if (dev !== null) return remember(parseLaunch(dev));

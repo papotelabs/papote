@@ -6,7 +6,7 @@
 import { Show, createEffect, createSignal, on, onMount, untrack } from "solid-js";
 import { remoteBackendOn } from "../../state/experimental";
 import { isTauri } from "../../state/external";
-import { addressProblem, createRemoteBackend, keyProblem, savedKeyApplies, type RemoteBridge, type RemoteOutcome, type RemoteStatus } from "../../state/remoteBackend";
+import { addressProblem, createRemoteBackend, keyProblem, savedKeyApplies, type RemoteBridge, type RemoteOutcome, type RemoteSeam, type RemoteStatus } from "../../state/remoteBackend";
 import { rbt } from "../../state/remoteBackendStrings";
 import { Button, Heading, Text, TextField } from "../lib";
 import { FORM_ERROR, NOTICE_BAD } from "../look";
@@ -17,16 +17,17 @@ import { CARD, RB_FORM, RB_SAID, WS_ACTIONS } from "./look";
  * `always` (the key-refused dialog of ConnectionBanner, reached only with a remote active) draws it
  * whatever the flag says now. Flag off with a change waiting for a restart, only that notice shows.
  */
-export function RemoteBackend(props: { bridge?: RemoteBridge; always?: boolean }) {
+export function RemoteBackend(props: { bridge?: RemoteBridge; seam?: RemoteSeam; always?: boolean }) {
   return (
     <Show when={isTauri()}>
-      <RemoteBackendCard bridge={props.bridge} always={props.always === true} />
+      <RemoteBackendCard bridge={props.bridge} seam={props.seam} always={props.always === true} />
     </Show>
   );
 }
 
-function RemoteBackendCard(props: { bridge?: RemoteBridge; always: boolean }) {
-  const api = createRemoteBackend(untrack(() => props.bridge));
+/** `bridge` and `seam` are for tests: the Tauri bridge for the read, the launch seam for the changes. */
+function RemoteBackendCard(props: { bridge?: RemoteBridge; seam?: RemoteSeam; always: boolean }) {
+  const api = createRemoteBackend(untrack(() => props.bridge), untrack(() => props.seam));
   const [status, setStatus] = createSignal<RemoteStatus | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [address, setAddress] = createSignal<string | null>(null);
@@ -49,9 +50,13 @@ function RemoteBackendCard(props: { bridge?: RemoteBridge; always: boolean }) {
     }
   };
 
+  // The latest load wins: an answer that arrives after a newer call was made is dropped.
+  let loads = 0;
   const load = async () => {
+    const mine = ++loads;
     setLoadError(null);
     const outcome = await api.get();
+    if (mine !== loads) return;
     if (outcome.ok) setStatus(outcome.status);
     else setLoadError(outcome.message);
   };

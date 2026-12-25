@@ -2,8 +2,7 @@
 // other end is hostile or simply down. browserAuth.test.ts has the plain cases.
 
 import { describe, expect, it, vi } from "vitest";
-import { Connection, REFUSED_AFTER, SLOW_RETRY_MS } from "../src/api/connection";
-import { cnt } from "../src/api/connectionStrings";
+import { Connection, REFUSED_AFTER, RETRY_NOW_GAP_MS, SLOW_RETRY_MS } from "../src/api/connection";
 import { LaunchUnavailable } from "../src/api/launch";
 import type { SessionProbe } from "../src/api/sessionProbe";
 import { FakeSocket, settle } from "./fakes";
@@ -68,45 +67,64 @@ describe("a session the server did not refuse", () => {
     connection.stop();
   });
 
-  it("treats a loopback address the app says is a remote backend (an SSH tunnel) as remote: slow retries, the key's setting", async () => {
+  it("asks launch again at once, once, when a remote backend's socket never opens (a dead session), then backs off as usual", async () => {
     const tunnel = { url: "wss://127.0.0.1:9", token: TOKEN, remote: true } as typeof LAUNCH;
-    const { connection, delays, failRound } = setup({ withAuth: false, getLaunch: () => Promise.resolve(tunnel) });
+    const getLaunch = vi.fn(() => Promise.resolve(tunnel));
+    const { connection, sockets, timers, delays } = setup({ withAuth: false, getLaunch });
     connection.start();
-    for (let i = 0; i < REFUSED_AFTER; i += 1) await failRound();
     await settle();
-    expect(connection.status()).toMatchObject({ kind: "reconnecting", reason: cnt("key.refused"), fix: "remote-backend" });
-    expect(delays.at(-1)).toBe(SLOW_RETRY_MS);
+    sockets[0]?.drop();
+    await settle();
+    // The first close: no wait, launch is asked again and a second socket opens.
+    expect(timers).toHaveLength(0);
+    expect(getLaunch).toHaveBeenCalledTimes(2);
+    expect(sockets).toHaveLength(2);
+    sockets[1]?.drop();
+    await settle();
+    // The second close in a row: the usual backoff, no key's setting offered.
+    expect(timers).toHaveLength(1);
+    expect(delays.at(-1)).toBeLessThan(SLOW_RETRY_MS);
+    expect(connection.status()).toMatchObject({ kind: "reconnecting" });
+    expect(connection.status()).not.toHaveProperty("fix");
     connection.stop();
   });
 
-  it("keeps retrying a remote backend that refuses the desktop app's key, slowly, and offers the key's setting", async () => {
-    const { connection, sockets, timers, delays, lost, failRound } = setup({ withAuth: false });
+  it("asks launch again at once only for a remote backend: this machine's sidecar backs off at once", async () => {
+    const { connection, sockets, timers } = setup({ withAuth: false, getLaunch: () => Promise.resolve({ url: "ws://127.0.0.1:7420", token: TOKEN }) });
     connection.start();
-    for (let i = 0; i < REFUSED_AFTER; i += 1) await failRound();
     await settle();
-    // The banner's words and the setting that may mend it; one attempt every 20 s from now on.
-    expect(connection.status()).toMatchObject({ kind: "reconnecting", reason: cnt("key.refused"), fix: "remote-backend" });
-    expect(delays.at(-1)).toBe(SLOW_RETRY_MS);
-    expect(SLOW_RETRY_MS).toBe(20000);
-    for (let round = 0; round < 3; round += 1) {
-      const count = sockets.length;
-      await failRound();
-      await settle();
-      expect(sockets).toHaveLength(count + 1);
-      expect(delays.at(-1)).toBe(SLOW_RETRY_MS);
-      expect(connection.status()).toMatchObject({ kind: "reconnecting", fix: "remote-backend" });
-    }
+    sockets[0]?.drop();
+    await settle();
+    expect(timers).toHaveLength(1);
+    expect(sockets).toHaveLength(1);
+    connection.stop();
+  });
+
+  it("allows that one fresh ask again after a socket opened", async () => {
+    const tunnel = { url: "wss://127.0.0.1:9", token: TOKEN, remote: true } as typeof LAUNCH;
+    const { connection, sockets, timers } = setup({ withAuth: false, getLaunch: () => Promise.resolve(tunnel) });
+    connection.start();
+    await settle();
+    sockets[0]?.drop();
+    await settle();
+    sockets[1]?.open();
+    sockets[1]?.drop();
+    await settle();
+    // It had opened: that close is an ordinary loss with its backoff; the timer fires and a third socket never opens.
+    for (const fn of timers.splice(0)) fn();
+    await settle();
+    sockets.at(-1)?.drop();
+    await settle();
+    expect(sockets.length).toBeGreaterThan(3);
     expect(timers).toHaveLength(0);
-    expect(lost).not.toHaveBeenCalled();
     connection.stop();
   });
 
   it("retries at once on retryNow(), and does nothing when no retry waits", async () => {
-    const { connection, sockets, timers, failRound } = setup({ withAuth: false });
+    const { connection, sockets, timers } = setup({ withAuth: false, getLaunch: () => Promise.resolve({ url: "ws://127.0.0.1:7420", token: TOKEN }) });
     connection.start();
-    for (let i = 0; i < REFUSED_AFTER; i += 1) await failRound();
     await settle();
-    sockets.at(-1)?.drop(); // the next attempt now waits for its 20 s
+    sockets[0]?.drop(); // the next attempt now waits
     const count = sockets.length;
     expect(timers).toHaveLength(1);
     connection.retryNow();
@@ -122,37 +140,44 @@ describe("a session the server did not refuse", () => {
     expect(sockets).toHaveLength(count + 1);
   });
 
-  it("recovers when the server comes back: a socket that opens ends the slow pace and the banner", async () => {
-    const { connection, sockets, delays, failRound } = setup({ withAuth: false });
-    connection.start();
-    for (let i = 0; i < REFUSED_AFTER; i += 1) await failRound();
-    await settle();
-    expect(connection.status()).toMatchObject({ fix: "remote-backend" });
-    await settle();
-    sockets.at(-1)?.open();
-    sockets.at(-1)?.drop();
-    await settle();
-    expect(connection.status()).toMatchObject({ kind: "reconnecting" });
-    expect(connection.status()).not.toHaveProperty("fix");
-    expect(delays.at(-1)).not.toBe(SLOW_RETRY_MS);
-    // Closes before opening count from zero again.
-    for (let i = 0; i < REFUSED_AFTER - 1; i += 1) await failRound();
-    expect(connection.status()).not.toHaveProperty("fix");
-    connection.stop();
+  it("lets 'Retry now' through once per RETRY_NOW_GAP_MS, whatever the state", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const { connection, sockets } = setup({ withAuth: false, getLaunch: () => Promise.resolve({ url: "ws://127.0.0.1:7420", token: TOKEN }) });
+      connection.start();
+      await settle();
+      sockets[0]?.drop();
+      connection.retryNow();
+      await settle();
+      expect(sockets).toHaveLength(2);
+      expect(connection.retryAt()).toBe(Date.now() + RETRY_NOW_GAP_MS);
+      sockets[1]?.drop(); // another retry waits, but the press is too soon
+      connection.retryNow();
+      await settle();
+      expect(sockets).toHaveLength(2);
+      vi.advanceTimersByTime(RETRY_NOW_GAP_MS);
+      connection.retryNow();
+      await settle();
+      expect(sockets).toHaveLength(3);
+      connection.stop();
+      expect(connection.retryAt()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("counts refusals from zero after stop(), not from the closes before it", async () => {
-    const { connection, timers, failRound } = setup({ withAuth: false });
+    const { connection, timers, failRound, lost } = setup();
     connection.start();
     for (let i = 0; i < REFUSED_AFTER - 1; i += 1) await failRound();
     connection.stop();
     timers.length = 0; // the fake clock cannot cancel the retry stop() cancelled
     connection.start();
     for (let i = 0; i < REFUSED_AFTER - 1; i += 1) await failRound();
-    expect(connection.status()).not.toHaveProperty("fix");
+    expect(lost).not.toHaveBeenCalled();
     await failRound();
     await settle();
-    expect(connection.status()).toMatchObject({ kind: "reconnecting", fix: "remote-backend" });
+    expect(lost).toHaveBeenCalledOnce();
     connection.stop();
   });
 

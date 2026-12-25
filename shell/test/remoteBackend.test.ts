@@ -7,7 +7,7 @@ import { createComponent, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLAGS_OFF, takeFlags } from "../src/state/experimental";
-import { addressProblem, createRemoteBackend, keyProblem, savedKeyApplies, type RemoteStatus } from "../src/state/remoteBackend";
+import { addressProblem, createRemoteBackend, isRemoteStatus, keyProblem, savedKeyApplies, type RemoteSeam, type RemoteStatus } from "../src/state/remoteBackend";
 import { rbt } from "../src/state/remoteBackendStrings";
 import { RemoteBackend } from "../src/ui/settings/RemoteBackend";
 
@@ -22,7 +22,7 @@ function status(over: Partial<RemoteStatus> = {}): RemoteStatus {
 }
 
 describe("addressProblem", () => {
-  it.each(["https://papote.example.com", "https://papote.example.com/", "HTTPS://Host.example:8443", "https://10.0.0.1:7420", "https://[::1]:7420", "https://localhost"])(
+  it.each(["https://papote.example.com", "https://papote.example.com/", "HTTPS://Host.example:8443", "https://10.0.0.1:7420", "https://localhost"])(
     "accepts %s",
     (text) => { expect(addressProblem(text)).toBeNull(); },
   );
@@ -48,14 +48,20 @@ describe("addressProblem", () => {
     ["https://", "error.address.host"],
     ["https://-bad.example", "error.address.host"],
     ["https://host_name.example", "error.address.host"],
-    ["https://[::1", "error.address.host"],
-    ["https://[zz]", "error.address.host"],
+    ["https://[::1]:7420", "error.address.ipv6"],
+    ["https://[::1", "error.address.ipv6"],
+    ["https://[zz]", "error.address.ipv6"],
+    ["https://[2001:db8::1]", "error.address.ipv6"],
     ["https://host.example:", "error.address.port"],
     ["https://host.example:0", "error.address.port"],
     ["https://host.example:65536", "error.address.port"],
     ["https://host.example:80a", "error.address.port"],
-    ["https://[::1]x", "error.address.port"],
+    ["https://[::1]x", "error.address.ipv6"],
   ] as const)("refuses %j with %s", (text, key) => { expect(addressProblem(text)).toBe(key); });
+
+  it("tells a person who typed an IPv6 literal to use a host name", () => {
+    expect(rbt("error.address.ipv6")).toContain("host name");
+  });
 });
 
 describe("keyProblem", () => {
@@ -84,29 +90,53 @@ describe("savedKeyApplies", () => {
 });
 
 describe("the commands", () => {
-  it("sends the key only when typed, trims, and answers the status", async () => {
-    const invoke = vi.fn(() => Promise.resolve(status({ address: "https://h.example", keySet: true })));
-    const api = createRemoteBackend(() => Promise.resolve({ invoke: invoke as never }));
+  /** A seam whose members are recorded; each answers `answer`. */
+  function seamOf(answer: () => Promise<unknown>): RemoteSeam & { set: ReturnType<typeof vi.fn>; clear: ReturnType<typeof vi.fn>; restart: ReturnType<typeof vi.fn> } {
+    return { set: vi.fn(answer), clear: vi.fn(answer), restart: vi.fn(answer) };
+  }
+  const bridgeOf = (invoke: unknown) => () => Promise.resolve({ invoke: invoke as never });
+
+  it("reads the status with a plain invoke, and changes it through the launch seam, never a direct invoke", async () => {
+    const invoke = vi.fn(() => Promise.resolve(status()));
+    const seam = seamOf(() => Promise.resolve(status({ address: "https://h.example", keySet: true })));
+    const api = createRemoteBackend(bridgeOf(invoke), seam);
     expect((await api.save(" https://h.example ", "")).ok).toBe(true);
-    expect(invoke).toHaveBeenLastCalledWith("remote_backend_set", { address: "https://h.example" });
+    expect(seam.set).toHaveBeenLastCalledWith("https://h.example");
     await api.save("https://h.example", ` ${KEY} `);
-    expect(invoke).toHaveBeenLastCalledWith("remote_backend_set", { address: "https://h.example", key: KEY });
+    expect(seam.set).toHaveBeenLastCalledWith("https://h.example", KEY);
     await api.get();
-    expect(invoke).toHaveBeenLastCalledWith("remote_backend_get", undefined);
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("remote_backend_get");
     await api.clear();
-    expect(invoke).toHaveBeenLastCalledWith("remote_backend_clear", undefined);
+    expect(seam.clear).toHaveBeenCalledOnce();
+    await api.restart();
+    expect(seam.restart).toHaveBeenCalledOnce();
+    // Nothing but the read went through invoke.
+    expect(invoke).toHaveBeenCalledTimes(1);
   });
 
   it("gives the error text as is, whatever was thrown", async () => {
     for (const [thrown, text] of [["The key was refused.", "The key was refused."], [new Error("boom"), "boom"], [42, rbt("error.unknown")]] as const) {
-      const api = createRemoteBackend(() => Promise.resolve({ invoke: (() => tauriRefuses(thrown)) as never }));
+      const seam = seamOf(() => tauriRefuses(thrown));
+      const api = createRemoteBackend(bridgeOf(() => tauriRefuses(thrown)), seam);
       expect(await api.get()).toEqual({ ok: false, message: text });
+      expect(await api.save("https://h.example", KEY)).toEqual({ ok: false, message: text });
+      expect(await api.clear()).toEqual({ ok: false, message: text });
       expect(await api.restart()).toBe(text);
     }
   });
 
+  it("refuses an answer that is not a status, instead of casting it", async () => {
+    const answers: unknown[] = [null, "ok", 3, {}, status({ active: "other" as never }), { ...status(), keySet: "yes" }, { ...status(), address: 7 }, { ...status(), enabled: undefined }, { ...status(), restartRequired: null }];
+    for (const answer of answers) {
+      const api = createRemoteBackend(bridgeOf(() => Promise.resolve(answer)), seamOf(() => Promise.resolve(answer)));
+      expect(await api.get(), JSON.stringify(answer)).toEqual({ ok: false, message: rbt("error.unknown") });
+      expect(await api.clear(), JSON.stringify(answer)).toEqual({ ok: false, message: rbt("error.unknown") });
+    }
+    expect(isRemoteStatus(status({ active: "env", address: "https://h.example", problem: "p" }))).toBe(true);
+  });
+
   it("restart answers a sentence even when the call returns", async () => {
-    const api = createRemoteBackend(() => Promise.resolve({ invoke: (() => Promise.resolve(null)) as never }));
+    const api = createRemoteBackend(bridgeOf(() => Promise.resolve(null)), seamOf(() => Promise.resolve(null)));
     expect(await api.restart()).toBe(rbt("error.restart"));
   });
 });
@@ -133,7 +163,13 @@ function drawn(handler: Handler, inTauri = true, flagOn = true, always = false):
   vi.stubGlobal("isTauri", inTauri ? true : undefined);
   takeFlags({ ...FLAGS_OFF, remoteBackend: flagOn });
   const invoke = vi.fn(handler);
-  const host = mount(() => createComponent(RemoteBackend, { bridge: () => Promise.resolve({ invoke: invoke as never }), always }));
+  // The read goes through invoke; the changes through the seam, which this adapter records on the same mock.
+  const seam: RemoteSeam = {
+    set: (address, key) => invoke("remote_backend_set", key == null ? { address } : { address, key }),
+    clear: () => invoke("remote_backend_clear", undefined),
+    restart: () => invoke("remote_backend_restart"),
+  };
+  const host = mount(() => createComponent(RemoteBackend, { bridge: () => Promise.resolve({ invoke: invoke as never }), seam, always }));
   return { host, invoke };
 }
 

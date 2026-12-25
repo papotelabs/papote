@@ -1,9 +1,10 @@
 // The browser's sign-in screen: shown instead of the shell when Papote runs as a page served by a
 // remote papote-server and holds no live session (api/session.ts). One field for the access key
-// (masked, never autofilled or remembered by the browser) and Sign in. The logic is
-// state/signIn.ts, the words state/signInStrings.ts.
+// (masked, in a real form, so a password manager can save and fill it: the key is a long random
+// secret a person cannot remember) and Sign in. The logic is state/signIn.ts, the words
+// state/signInStrings.ts.
 
-import { Show, untrack } from "solid-js";
+import { Show, onCleanup, untrack } from "solid-js";
 import { lnt } from "../api/launchStrings";
 import { signIn } from "../api/session";
 import { createSignIn } from "../state/signIn";
@@ -26,14 +27,17 @@ export function SignInRefused() {
   );
 }
 
+/** The id of the error text, which the key field is described by. */
+const ERROR_ID = "sign-in-error";
+
 export function SignIn(props: { onDone: () => void; notice?: string }) {
   // Read once, at the screen's start: neither changes while it shows.
   const form = untrack(() => createSignIn({ signIn: (key) => signIn(key), onDone: props.onDone, ...(props.notice === undefined ? {} : { notice: props.notice }) }));
+  onCleanup(form.dispose);
   return (
     <main class={SIGNIN_SCREEN} data-screen="sign-in">
       <form
         class={SIGNIN_FORM}
-        autocomplete="off"
         onSubmit={(e) => {
           e.preventDefault();
           void form.submit();
@@ -45,7 +49,7 @@ export function SignIn(props: { onDone: () => void; notice?: string }) {
           <TextField
             label={sit("key.label")}
             type="password"
-            autocomplete="off"
+            autocomplete="current-password"
             autocapitalize="off"
             spellcheck={false}
             name="papote-access-key"
@@ -53,10 +57,11 @@ export function SignIn(props: { onDone: () => void; notice?: string }) {
             disabled={form.busy()}
             autoFocus
             onInput={(value) => { form.setKey(value); }}
-            aria-invalid={form.error() !== null && form.key() !== "" ? true : undefined}
+            aria-invalid={form.invalid() ? true : undefined}
+            aria-describedby={form.error() === null ? undefined : ERROR_ID}
           />
-          <Show when={form.error()}>{(message) => <p class={SIGNIN_ERROR} role="alert" data-sign-in-error>{message()}</p>}</Show>
-          <Button type="submit" tone="primary" disabled={form.busy()}>
+          <Show when={form.error()}>{(message) => <p id={ERROR_ID} class={SIGNIN_ERROR} role="alert" data-sign-in-error>{message()}</p>}</Show>
+          <Button type="submit" tone="primary" disabled={form.busy() || form.wait() > 0}>
             {form.busy() ? sit("button.busy") : sit("button")}
           </Button>
         </Stack>

@@ -35,6 +35,7 @@ const EN = {
   "error.address.user": "The address must not carry a user or password.",
   "error.address.path": "The address must be a host and an optional port only, with no path, query or fragment.",
   "error.address.host": "The address has no valid host name.",
+  "error.address.ipv6": "An IPv6 address is not accepted: use the server's host name.",
   "error.address.port": "The port must be a number from 1 to 65535.",
   "error.key.required": "Enter the access key.",
   "error.key.shape": "The access key must be 32 to 128 lowercase hexadecimal characters.",
