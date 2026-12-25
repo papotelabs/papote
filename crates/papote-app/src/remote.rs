@@ -5,21 +5,30 @@
 //! 1. The environment: `PAPOTE_REMOTE_URL` (`https://host[:port]`) and `PAPOTE_REMOTE_KEY_FILE`
 //!    (a file holding the access key). Nothing is saved; for scripts and tests.
 //! 2. The saved setting: the address in `remote.json` in the app's data folder, the access key
-//!    in the OS keychain ([`KeyStore`]). Never the key in a file, a log, an argument or an error.
+//!    in the OS keychain ([`KeyStore`]), saved with the origin it is for. Never the key in a file,
+//!    a log, an argument or an error.
 //!
-//! All of it is behind the experimental `remoteBackend` flag (`experimental.json`, read at start):
-//! while it is off both are ignored, whatever is set, and the app runs its own sidecar
-//! ([`Remote::resolve_enabled`]).
+//! All of it is behind the experimental `remoteBackend` flag (`experimental.json`): while it is
+//! off nothing is read, not the keychain, not the key file, and the app runs its own sidecar
+//! ([`Remote::plan`]).
 //!
-//! With neither, the app runs its own sidecar. A setting that is there but unusable (a key file
+//! What the app connects to ([`Resolved`]) is the address only, found without the keychain, so
+//! the window's policy and the first window do not wait for it. The key is read when it is needed,
+//! to trade it for a session ([`Remote::key_for`]), and only for the address it was saved with.
+//!
+//! With no setting, the app runs its own sidecar. A setting that is there but unusable (a key file
 //! that cannot be read, a key missing from the keychain) is [`Resolved::Broken`]: the app starts
 //! no sidecar and `launch` says why, rather than quietly running a local backend the person did
 //! not ask for.
 
 use crate::remote_address::{AccessKey, Address, parse_address};
+use crate::remote_key_file::read_key_file;
+use crate::remote_keys::{KeyStore, Stored};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 /// The environment variable naming the remote backend's address.
 pub const ENV_URL: &str = "PAPOTE_REMOTE_URL";
@@ -28,90 +37,29 @@ pub const ENV_KEY_FILE: &str = "PAPOTE_REMOTE_KEY_FILE";
 
 /// The address file's name, in the app's data folder.
 const FILE_NAME: &str = "remote.json";
-/// The keychain entry's service and account.
-const SERVICE: &str = "Papote remote backend";
-const ACCOUNT: &str = "access-key";
-/// A key file is a few dozen bytes; a bigger one is not one.
-const MAX_KEY_FILE: u64 = 4096;
 
-/// Where the access key is kept. Blocking. Errors never hold key material.
-pub trait KeyStore: Send + Sync {
-    /// The saved key, `None` when there is none.
-    fn get(&self) -> Result<Option<AccessKey>, String>;
-    /// Saves the key, replacing any.
-    fn set(&self, key: &AccessKey) -> Result<(), String>;
-    /// Removes the key (nothing when there is none).
-    fn delete(&self) -> Result<(), String>;
-}
+/// What is said while the experimental flag is off.
+pub const FLAG_OFF: &str = "The remote backend is experimental and its remoteBackend flag is off (Settings › Experimental).";
 
-/// The OS keychain (Windows Credential Manager, macOS Keychain, the Secret Service on Linux).
-#[derive(Debug, Default, Clone, Copy)]
-pub struct OsKeys;
+/// What is said of a key saved for another address than the one in use.
+const OTHER_ADDRESS: &str = "The access key saved in the OS keychain belongs to another address than the remote backend's: type the access key again, or clear the remote backend.";
 
-/// A keychain error as a sentence: its platform text names no key.
-fn said(e: &keyring::v1::Error) -> String {
-    match e {
-        keyring::v1::Error::NoDefaultStore => "There is no OS keychain on this computer.".into(),
-        keyring::v1::Error::BadEncoding(_) | keyring::v1::Error::BadDataFormat(..) => {
-            "The keychain's entry for the remote backend is not a key.".into()
-        }
-        other => format!("The OS keychain refused: {other}."),
-    }
-}
+/// How long a failed read of the keychain waits before it is tried again: it may be locked, or
+/// the Secret Service not up yet.
+const READ_BACKOFF: [Duration; 4] = [
+    Duration::from_millis(250),
+    Duration::from_millis(500),
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+];
 
-impl KeyStore for OsKeys {
-    fn get(&self) -> Result<Option<AccessKey>, String> {
-        let entry = keyring::v1::Entry::new(SERVICE, ACCOUNT).map_err(|e| said(&e))?;
-        match entry.get_secret() {
-            Ok(bytes) => {
-                let text = String::from_utf8(bytes)
-                    .map_err(|_| "The keychain's entry for the remote backend is not a key.")?;
-                AccessKey::parse(&text)
-                    .map(Some)
-                    .map_err(|_| "The keychain's entry for the remote backend is not a key.".into())
-            }
-            Err(keyring::v1::Error::NoEntry) => Ok(None),
-            Err(e) => Err(said(&e)),
-        }
-    }
+/// What waits between two reads of the keychain (a thread's sleep; tests give their own).
+pub type Sleeper = Arc<dyn Fn(Duration) + Send + Sync>;
 
-    fn set(&self, key: &AccessKey) -> Result<(), String> {
-        let entry = keyring::v1::Entry::new(SERVICE, ACCOUNT).map_err(|e| said(&e))?;
-        entry
-            .set_secret(key.expose().as_bytes())
-            .map_err(|e| said(&e))
-    }
-
-    fn delete(&self) -> Result<(), String> {
-        let entry = keyring::v1::Entry::new(SERVICE, ACCOUNT).map_err(|e| said(&e))?;
-        match entry.delete_credential() {
-            Ok(()) | Err(keyring::v1::Error::NoEntry) => Ok(()),
-            Err(e) => Err(said(&e)),
-        }
-    }
-}
-
-/// A keychain in memory, for tests.
-#[cfg(test)]
-#[derive(Default)]
-pub struct MemoryKeys(std::sync::Mutex<Option<AccessKey>>);
-
-#[cfg(test)]
-impl KeyStore for MemoryKeys {
-    fn get(&self) -> Result<Option<AccessKey>, String> {
-        Ok(self.0.lock().map_err(|e| e.to_string())?.clone())
-    }
-
-    fn set(&self, key: &AccessKey) -> Result<(), String> {
-        *self.0.lock().map_err(|e| e.to_string())? = Some(key.clone());
-        Ok(())
-    }
-
-    fn delete(&self) -> Result<(), String> {
-        *self.0.lock().map_err(|e| e.to_string())? = None;
-        Ok(())
-    }
-}
+/// One save or clear at a time in the process, whatever the [`Remote`] that makes it.
+static WRITING: Mutex<()> = Mutex::new(());
+/// Makes each temporary file's name its own.
+static STAGED: AtomicU64 = AtomicU64::new(0);
 
 /// The two environment variables, as read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -143,7 +91,7 @@ pub enum Source {
     Saved,
 }
 
-/// What the app should connect to.
+/// What the app should connect to. Holds no key: see [`Remote::key_for`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolved {
     /// No remote backend: the app's own sidecar.
@@ -152,8 +100,6 @@ pub enum Resolved {
     Remote {
         /// Its address.
         address: Address,
-        /// The access key.
-        key: AccessKey,
         /// Where the setting is from.
         source: Source,
     },
@@ -174,8 +120,9 @@ pub struct Remote {
     file: PathBuf,
     /// The server's `experimental.json` in the same folder, for the `remoteBackend` flag.
     flags_file: PathBuf,
-    keys: Arc<dyn KeyStore>,
+    pub(crate) keys: Arc<dyn KeyStore>,
     env: Env,
+    sleep: Sleeper,
 }
 
 impl Remote {
@@ -186,7 +133,15 @@ impl Remote {
             flags_file: data_dir.join(papote_core::experimental::FILE_NAME),
             keys,
             env,
+            sleep: Arc::new(std::thread::sleep),
         }
+    }
+
+    /// The same setting, with `sleep` between two reads of the keychain (for tests).
+    #[cfg(test)]
+    pub fn with_sleeper(mut self, sleep: Sleeper) -> Self {
+        self.sleep = sleep;
+        self
     }
 
     /// Whether the experimental `remoteBackend` flag is on in `experimental.json`, read now
@@ -198,63 +153,84 @@ impl Remote {
             .remote_backend
     }
 
-    /// What the app connects to if it started now: [`Remote::resolve`] while the flag is on,
-    /// else [`Resolved::Local`], whatever is saved or in the environment. Blocking.
-    pub fn resolve_enabled(&self) -> Resolved {
+    /// What the app connects to if it started now: [`Remote::setting`] while the flag is on, else
+    /// [`Resolved::Local`], whatever is saved or in the environment, and nothing else read.
+    /// Blocking (files).
+    pub fn plan(&self) -> Resolved {
         if self.enabled() {
-            self.resolve()
+            self.setting()
         } else {
             Resolved::Local
         }
     }
 
-    /// Whether a saved or environment setting exists that the flag being off keeps unused.
-    /// Blocking.
+    /// Whether a saved or environment setting exists that the flag being off keeps unused. Looks
+    /// for the files and the variable only. Blocking.
     pub fn set_aside(&self) -> bool {
-        !self.enabled() && self.resolve() != Resolved::Local
+        !self.enabled() && (self.env.url.is_some() || self.file.exists())
     }
 
-    /// What the app connects to now: the environment, else the saved setting, else local.
-    /// Blocking (a file and the keychain).
-    pub fn resolve(&self) -> Resolved {
+    /// The address to connect to: the environment, else the saved setting, else local, whatever
+    /// the flag says. Never reads the keychain or the key file. Blocking (a file).
+    pub fn setting(&self) -> Resolved {
         if let Some(url) = &self.env.url {
-            return self.resolve_env(url);
+            return self.setting_env(url);
         }
-        let address = match self.saved_address() {
-            Ok(None) => return Resolved::Local,
-            Ok(Some(address)) => address,
-            Err(why) => return Resolved::Broken(why),
-        };
-        match self.keys.get() {
-            Ok(Some(key)) => Resolved::Remote {
+        match self.saved_address() {
+            Ok(None) => Resolved::Local,
+            Ok(Some(address)) => Resolved::Remote {
                 address,
-                key,
                 source: Source::Saved,
             },
-            Ok(None) => Resolved::Broken(
-                "The remote backend's access key is missing from the OS keychain: set the remote backend again, or clear it.".into(),
-            ),
             Err(why) => Resolved::Broken(why),
         }
     }
 
-    fn resolve_env(&self, url: &str) -> Resolved {
+    fn setting_env(&self, url: &str) -> Resolved {
         let broken = |why: String| Resolved::Broken(format!("{ENV_URL}: {why}"));
-        let address = match parse_address(url) {
-            Ok(a) => a,
-            Err(why) => return broken(why),
-        };
-        let Some(file) = &self.env.key_file else {
-            return broken(format!("{ENV_KEY_FILE} is not set."));
-        };
-        match read_key_file(file) {
-            Ok(key) => Resolved::Remote {
+        match parse_address(url) {
+            Err(why) => broken(why),
+            Ok(_) if self.env.key_file.is_none() => broken(format!("{ENV_KEY_FILE} is not set.")),
+            Ok(address) => Resolved::Remote {
                 address,
-                key,
                 source: Source::Env,
             },
-            Err(why) => broken(why),
         }
+    }
+
+    /// The access key for the backend at `address` from `source`: the key file, or the keychain's
+    /// entry when it was saved for this very origin (never a key saved for another). A failed read
+    /// of the keychain is tried again after a short wait, a few times, and is never "no key".
+    /// Refused while the flag is off. Blocking.
+    pub fn key_for(&self, address: &Address, source: Source) -> Result<AccessKey, String> {
+        if !self.enabled() {
+            return Err(FLAG_OFF.into());
+        }
+        match source {
+            Source::Env => {
+                let file = (self.env.key_file.as_deref())
+                    .ok_or_else(|| format!("{ENV_URL}: {ENV_KEY_FILE} is not set."))?;
+                read_key_file(file).map_err(|why| format!("{ENV_URL}: {why}"))
+            }
+            Source::Saved => match self.read_entry()? {
+                None => Err("The remote backend's access key is missing from the OS keychain: set the remote backend again, or clear it.".into()),
+                Some(stored) if stored.origin == address.https() => Ok(stored.key),
+                Some(_) => Err(OTHER_ADDRESS.into()),
+            },
+        }
+    }
+
+    /// The keychain's entry, read again after a wait when the read fails.
+    fn read_entry(&self) -> Result<Option<Stored>, String> {
+        let mut read = self.keys.get();
+        for wait in READ_BACKOFF {
+            if read.is_ok() {
+                break;
+            }
+            (self.sleep)(wait);
+            read = self.keys.get();
+        }
+        read
     }
 
     /// The saved address: `None` when there is none.
@@ -275,86 +251,105 @@ impl Remote {
         }
     }
 
-    /// Whether a key is saved in the keychain.
+    /// Whether a key is saved in the keychain for the saved address; an error when the one saved
+    /// there is for another address.
     pub fn key_saved(&self) -> Result<bool, String> {
-        self.keys.get().map(|k| k.is_some())
+        let Some(stored) = self.keys.get()? else {
+            return Ok(false);
+        };
+        match self.saved_address() {
+            Ok(Some(address)) if address.https() == stored.origin => Ok(true),
+            Ok(Some(_)) => Err(OTHER_ADDRESS.into()),
+            // No address, or a damaged file the status says of itself.
+            Ok(None) | Err(_) => Ok(false),
+        }
     }
 
     /// Saves `address` and, when given, `key`; without one the saved key stays, which needs one to
-    /// exist and the address to keep its origin (scheme, host and port: [`Address`] is
-    /// normalised, so equality is origin equality). The saved key never goes to another host: a
-    /// new address comes with a new key.
+    /// exist and to be for this origin (scheme, host and port: [`Address`] is normalised, so
+    /// equality is origin equality). The saved key never goes to another host: a new address comes
+    /// with a new key.
     ///
-    /// Address and key change together: the address file is written aside first, then the key
-    /// is set, then the file is moved over; a failure puts the previous key back, so the new key
-    /// is never paired with the old address.
+    /// The keychain's entry holds the origin with the key, and [`Remote::key_for`] gives a key to
+    /// its own origin only, so a crash between the two writes, a failed rollback or another
+    /// program's rewrite of the address file leaves a setting that reads as broken, never a key
+    /// paired with another host. Still the address file is written aside first (under a name of its
+    /// own), then the entry is set, then the file is moved over; a failure puts back the previous
+    /// entry when it could be read, and touches nothing else.
     pub fn save(&self, address: &Address, key: Option<&AccessKey>) -> Result<(), String> {
-        // With a new key, an unreadable old entry only means nothing to put back.
-        let previous_key = match key {
-            Some(_) => self.keys.get().ok().flatten(),
-            None => self.keys.get()?,
-        };
-        if key.is_none() {
-            if previous_key.is_none() {
-                return Err("Enter the access key: none is saved yet.".into());
-            }
-            if !matches!(self.saved_address(), Ok(Some(old)) if &old == address) {
-                return Err("Type the access key again for a new address.".into());
-            }
-        }
+        let _one_at_a_time = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+        let origin = address.https();
         let text = serde_json::to_string_pretty(&Saved {
-            address: Some(address.https()),
+            address: Some(origin.clone()),
         })
         .map_err(|e| e.to_string())?;
-        let tmp = stage(&self.file, &text)?;
         let Some(key) = key else {
+            match self.keys.get()? {
+                None => return Err("Enter the access key: none is saved yet.".into()),
+                Some(stored) if stored.origin != origin => {
+                    return Err("Type the access key again for a new address.".into());
+                }
+                Some(_) => {}
+            }
+            let tmp = stage(&self.file, &text)?;
             return commit(&tmp, &self.file);
         };
-        if let Err(why) = self.keys.set(key) {
+        // `None`: the old entry could not be read, so there is nothing known to put back.
+        let previous = self.keys.get().ok();
+        let tmp = stage(&self.file, &text)?;
+        if let Err(why) = self.keys.set(&Stored {
+            origin,
+            key: key.clone(),
+        }) {
             let _ = std::fs::remove_file(&tmp);
             return Err(why);
         }
         commit(&tmp, &self.file).inspect_err(|_| {
             // Best effort: the failure to report is the file's.
-            let _ = match &previous_key {
-                Some(old) => self.keys.set(old),
-                None => self.keys.delete(),
+            let _ = match &previous {
+                Some(Some(old)) => self.keys.set(old),
+                Some(None) => self.keys.delete(),
+                None => Ok(()),
             };
         })
     }
 
-    /// Forgets the saved address and key.
+    /// Forgets the saved address and key: the address file first, so the app is back to its own
+    /// sidecar even when the keychain refuses.
     pub fn clear(&self) -> Result<(), String> {
-        self.keys.delete()?;
+        let _one_at_a_time = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
         match std::fs::remove_file(&self.file) {
-            Ok(()) => Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(format!("{} could not be removed: {e}", self.file.display())),
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("{} could not be removed: {e}", self.file.display())),
+        }
+        self.keys.delete()
+    }
+
+    /// The setting with its key, as `launch` ends up with it: `None` for the sidecar, the reason
+    /// when the setting or its key is unusable. For tests.
+    #[cfg(test)]
+    pub fn keyed(&self) -> Result<Option<(Address, AccessKey, Source)>, String> {
+        match self.setting() {
+            Resolved::Local => Ok(None),
+            Resolved::Broken(why) => Err(why),
+            Resolved::Remote { address, source } => {
+                let key = self.key_for(&address, source)?;
+                Ok(Some((address, key, source)))
+            }
         }
     }
 }
 
-/// Reads an access key from the file named by the environment. The error names the file, never
-/// its content.
-fn read_key_file(path: &Path) -> Result<AccessKey, String> {
-    let shown = path.display();
-    let meta = std::fs::metadata(path).map_err(|e| format!("{shown} could not be read: {e}"))?;
-    if !meta.is_file() || meta.len() > MAX_KEY_FILE {
-        return Err(format!("{shown} is not a key file."));
-    }
-    let bytes = std::fs::read(path).map_err(|e| format!("{shown} could not be read: {e}"))?;
-    let text = String::from_utf8(bytes).map_err(|_| format!("{shown} is not a key file."))?;
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-    AccessKey::parse(text).map_err(|why| format!("{shown}: {why}"))
-}
-
-/// Writes `text` beside `path` and returns that temporary file, for [`commit`].
+/// Writes `text` beside `path`, under a name of its own, and returns that temporary file, for
+/// [`commit`].
 fn stage(path: &Path, text: &str) -> Result<PathBuf, String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)
             .map_err(|e| format!("{} could not be created: {e}", dir.display()))?;
     }
-    let tmp = path.with_extension("json.tmp");
+    let n = STAGED.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("json.{}.{n}.tmp", std::process::id()));
     std::fs::write(&tmp, text)
         .map_err(|e| format!("{} could not be written: {e}", tmp.display()))?;
     Ok(tmp)
@@ -379,3 +374,7 @@ mod hostile_tests;
 #[cfg(test)]
 #[path = "remote_origin_tests.rs"]
 mod origin_tests;
+
+#[cfg(test)]
+#[path = "remote_bind_tests.rs"]
+mod bind_tests;

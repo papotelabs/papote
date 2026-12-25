@@ -3,20 +3,39 @@
 //! window, so [`apply`] reads the remote backend setting first and, only when one is set, adds
 //! exactly its `wss://host[:port]` to `connect-src`. A change of setting already needs a restart.
 
-use crate::remote::{Env, KeyStore, OsKeys, Remote, Resolved};
+use crate::remote::{Env, Remote, Resolved};
 use crate::remote_address::Address;
+use crate::remote_keys::OsKeys;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// `csp` with `address`'s WebSocket origin added to its `connect-src` (nothing else changes).
+/// What the connection policy is built from, read once before the app exists, and handed to the
+/// app's state: the data folder it was found in and what it plans there (the address, never a key).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Startup {
+    /// The data folder the setting was read in; none when it could not be found.
+    pub dir: Option<PathBuf>,
+    /// What the app connects to.
+    pub running: Resolved,
+}
+
+/// The local sidecar's WebSocket source in `connect-src`, which a remote backend has no use for.
+const LOCAL_WS: &str = "ws://127.0.0.1:*";
+
+/// `csp` for a remote backend at `address`: its WebSocket origin is added to `connect-src`, which
+/// gives up the local sidecar's (nothing connects there). Nothing else changes.
 pub fn with_remote(csp: &str, address: &Address) -> String {
     csp.split(';')
         .map(str::trim)
         .filter(|directive| !directive.is_empty())
         .map(|directive| {
             if directive == "connect-src" || directive.starts_with("connect-src ") {
-                format!("{directive} {}", address.wss())
+                let kept: Vec<&str> = directive
+                    .split_whitespace()
+                    .filter(|source| *source != LOCAL_WS)
+                    .collect();
+                format!("{} {}", kept.join(" "), address.wss())
             } else {
                 directive.to_owned()
             }
@@ -35,7 +54,8 @@ pub fn for_backend(csp: &str, running: &Resolved) -> String {
 }
 
 /// Where the app keeps its data, as [`crate::main`]'s setup does, but before the app exists:
-/// the platform's data folder, the release identifier and, in a debug build, `dev`.
+/// the platform's data folder, the release identifier and, in a debug build, `dev`. A test holds
+/// it equal to the folder Tauri gives (`app_data_dir`).
 pub fn data_dir(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     let base = if cfg!(windows) {
         PathBuf::from(var("APPDATA")?)
@@ -53,20 +73,31 @@ pub fn data_dir(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     Some(dir)
 }
 
-/// Sets the policy of `config` for the backend the app will use, and returns that backend (the
-/// setup resolves it again, from the folder Tauri gives it). Blocking (a file and the keychain).
-pub fn apply(config: &mut tauri::Config) -> Resolved {
+/// Sets the policy of `config` for the backend the app will use, from the address alone (the key
+/// is not read here, or anywhere before the first `launch`), and returns what it planned, for the
+/// app's state: the setting is read once. Blocking (files).
+pub fn apply(config: &mut tauri::Config) -> Startup {
     let Some(dir) = data_dir(|name| std::env::var_os(name)) else {
-        return Resolved::Local;
+        return Startup {
+            dir: None,
+            running: Resolved::Local,
+        };
     };
-    let keys: Arc<dyn KeyStore> = Arc::new(OsKeys);
     // With the `remoteBackend` flag off the setting is ignored: no `wss:` is added.
-    let running = Remote::new(&dir, keys, Env::from_process()).resolve_enabled();
+    let remote = Remote::new(
+        &dir,
+        Arc::new(OsKeys::for_folder(&dir)),
+        Env::from_process(),
+    );
+    let running = remote.plan();
     if let Some(csp) = &config.app.security.csp {
         let csp = for_backend(&csp.to_string(), &running);
         config.app.security.csp = Some(tauri::utils::config::Csp::Policy(csp));
     }
-    running
+    Startup {
+        dir: Some(dir),
+        running,
+    }
 }
 
 #[cfg(test)]

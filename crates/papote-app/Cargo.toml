@@ -45,6 +45,13 @@ ts-rs.workspace = true
 thiserror.workspace = true
 # The remote backend's access key in the OS keychain (`remote`); already used by papote-secret-store.
 keyring.workspace = true
+# The remote backend's session: traded for the access key in Rust, so the key never reaches the
+# webview (`remote_session`); the workspace's reqwest (rustls, the OS's root certificates).
+reqwest.workspace = true
+# The keychain entry's account is named after the data folder (`remote_keys`).
+sha2.workspace = true
+# The access key, the session and the launch token are zeroed when dropped.
+zeroize.workspace = true
 tokio = { workspace = true, features = ["io-util", "sync", "time", "macros"] }
 # The redirect policy of the updater's HTTP client (`download_redirect`), given through its
 # `configure_client`: the reqwest tauri-plugin-updater 2.12 builds with (already in the lock),

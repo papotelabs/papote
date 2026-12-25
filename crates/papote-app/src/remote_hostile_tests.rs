@@ -4,19 +4,14 @@
 //! into one.
 
 use super::*;
-use crate::boot_commands::LaunchAnswer;
 use crate::remote_address::{AccessKey, parse_address};
-use crate::remote_commands::{Active, RemoteState, status};
+use crate::remote_commands::{RemoteState, status};
+use crate::remote_key_file::write_private;
+use crate::remote_keys::MemoryKeys;
+use crate::remote_testing::{folder, set_flag};
 
 const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const OTHER: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
-
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("papote-hostile-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
 
 fn env_of(url: Option<&str>, key_file: Option<PathBuf>) -> Env {
     Env {
@@ -25,13 +20,18 @@ fn env_of(url: Option<&str>, key_file: Option<PathBuf>) -> Env {
     }
 }
 
-fn resolve_env(dir: &Path, url: &str, file: PathBuf) -> Resolved {
-    Remote::new(
-        dir,
-        Arc::new(MemoryKeys::default()),
-        env_of(Some(url), Some(file)),
-    )
-    .resolve()
+/// A setting with the flag on, over a keychain in memory.
+fn on(dir: &Path, keys: Arc<dyn KeyStore>, env: Env) -> Remote {
+    set_flag(dir, true);
+    Remote::new(dir, keys, env)
+}
+
+/// Why the environment's setting (its address, then its key file) cannot be used.
+fn env_error(dir: &Path, url: &str, file: PathBuf) -> String {
+    let keys = Arc::new(MemoryKeys::default());
+    on(dir, keys, env_of(Some(url), Some(file)))
+        .keyed()
+        .expect_err("an unusable environment was accepted")
 }
 
 #[test]
@@ -44,6 +44,8 @@ fn more_hostile_addresses_are_refused() {
         "https://[::1]:",
         "https://[]",
         "https://[::1]]",
+        "https://[::FFFF:1.2.3.4]:9",
+        "https://[2001:0DB8:0:0:0:0:0:1]",
         "https://[::1]:80:90",
         "https://[::ffff:1.2.3.4",
         "https://[example.com]",
@@ -90,8 +92,6 @@ fn accepted_addresses_are_what_the_server_will_match() {
     for (text, https) in [
         ("HTTPS://EXAMPLE.COM:8443", "https://example.com:8443"),
         ("https://Example.Com/", "https://example.com"),
-        ("https://[::FFFF:1.2.3.4]:9", "https://[::ffff:1.2.3.4]:9"),
-        ("https://[2001:0DB8:0:0:0:0:0:1]", "https://[2001:db8::1]"),
         ("https://127.0.0.1:1", "https://127.0.0.1:1"),
         ("https://a--b.example", "https://a--b.example"),
         (
@@ -172,7 +172,7 @@ fn a_key_file_in_every_shape() {
     let d = folder("shapes");
     let write = |name: &str, bytes: &[u8]| {
         let p = d.join(name);
-        std::fs::write(&p, bytes).unwrap();
+        write_private(&p, bytes);
         p
     };
     let ok = |bytes: &[u8]| {
@@ -234,7 +234,7 @@ fn a_key_file_in_every_shape() {
     }
     // The path is named; a folder, a missing file and an unreadable name are refused.
     let why = read_key_file(&d).unwrap_err();
-    assert!(why.contains("not a key file") && why.contains("papote-hostile-shapes"));
+    assert!(why.contains("not a key file") && why.contains("papote-remote-shapes"));
     assert!(
         read_key_file(&d.join("missing"))
             .unwrap_err()
@@ -252,7 +252,7 @@ fn a_key_file_in_every_shape() {
 fn an_unreadable_key_file_is_broken_and_never_falls_back_to_local() {
     let d = folder("unreadable");
     let file = d.join("key.txt");
-    std::fs::write(&file, KEY).unwrap();
+    write_private(&file, KEY);
     #[cfg(windows)]
     let _hold = {
         use std::os::windows::fs::OpenOptionsExt;
@@ -273,9 +273,7 @@ fn an_unreadable_key_file_is_broken_and_never_falls_back_to_local() {
             return;
         }
     }
-    let Resolved::Broken(why) = resolve_env(&d, "https://example.com", file) else {
-        panic!("an unreadable key file was not an error");
-    };
+    let why = env_error(&d, "https://example.com", file);
     assert!(why.contains(ENV_URL) && !why.contains(KEY), "{why}");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -284,13 +282,10 @@ fn an_unreadable_key_file_is_broken_and_never_falls_back_to_local() {
 fn the_environment_in_every_odd_state() {
     let d = folder("env-odd");
     let file = d.join("key.txt");
-    std::fs::write(&file, format!("{KEY}\n")).unwrap();
-    let r = |env: Env| Remote::new(&d, Arc::new(MemoryKeys::default()), env);
+    write_private(&file, format!("{KEY}\n"));
+    let r = |env: Env| on(&d, Arc::new(MemoryKeys::default()), env);
     // A key file alone, with no address, changes nothing: the saved setting or local.
-    assert_eq!(
-        r(env_of(None, Some(file.clone()))).resolve(),
-        Resolved::Local
-    );
+    assert_eq!(r(env_of(None, Some(file.clone()))).plan(), Resolved::Local);
     // An address of only spaces is an address (a bad one), not "no address".
     for url in [
         "   ",
@@ -298,14 +293,11 @@ fn the_environment_in_every_odd_state() {
         " https://example.com/x ",
         "https://example.com/\n/",
     ] {
-        let verdict = r(env_of(Some(url), Some(file.clone()))).resolve();
+        let verdict = r(env_of(Some(url), Some(file.clone()))).plan();
         assert!(matches!(verdict, Resolved::Broken(_)), "{url:?}");
     }
     // Every Broken says which variable it is about, and holds neither key.
-    let why = |env: Env| match r(env).resolve() {
-        Resolved::Broken(w) => w,
-        other => panic!("not broken: {other:?}"),
-    };
+    let why = |env: Env| r(env).keyed().unwrap_err();
     assert!(why(env_of(Some("http://x.example"), Some(file.clone()))).starts_with(ENV_URL));
     assert!(why(env_of(Some("https://x.example"), None)).contains(ENV_KEY_FILE));
     let missing = why(env_of(Some("https://x.example"), Some(d.join("nope"))));
@@ -313,15 +305,9 @@ fn the_environment_in_every_odd_state() {
     // The environment beats a saved setting that is itself broken, and a saved good one.
     std::fs::write(d.join("remote.json"), "garbage").unwrap();
     let env = env_of(Some("https://env.example"), Some(file.clone()));
-    assert!(matches!(
-        r(env).resolve(),
-        Resolved::Remote {
-            source: Source::Env,
-            ..
-        }
-    ));
+    assert!(matches!(r(env).keyed(), Ok(Some((_, _, Source::Env)))));
     // Without the environment, the garbage is a problem, not a quiet local.
-    assert!(matches!(r(Env::default()).resolve(), Resolved::Broken(_)));
+    assert!(matches!(r(Env::default()).plan(), Resolved::Broken(_)));
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -329,8 +315,12 @@ fn the_environment_in_every_odd_state() {
 fn the_saved_file_in_every_odd_state() {
     let d = folder("saved-odd");
     let keys = Arc::new(MemoryKeys::default());
-    keys.set(&AccessKey::parse(KEY).unwrap()).unwrap();
-    let r = Remote::new(&d, keys.clone(), Env::default());
+    let entry = Stored {
+        origin: "https://saved.example".into(),
+        key: AccessKey::parse(KEY).unwrap(),
+    };
+    keys.set(&entry).unwrap();
+    let r = on(&d, keys.clone(), Env::default());
     let put = |text: &[u8]| std::fs::write(d.join("remote.json"), text).unwrap();
     // Usable: with a BOM (an editor on Windows), with unknown fields (one holding a key),
     // with the address in other case.
@@ -340,12 +330,8 @@ fn the_saved_file_in_every_odd_state() {
         "  {\"address\":\"https://saved.example\"}\r\n".to_owned(),
     ] {
         put(text.as_bytes());
-        match r.resolve() {
-            Resolved::Remote {
-                address,
-                key,
-                source,
-            } => {
+        match r.keyed() {
+            Ok(Some((address, key, source))) => {
                 assert_eq!(address.https(), "https://saved.example");
                 assert_eq!(
                     key.expose(),
@@ -372,23 +358,20 @@ fn the_saved_file_in_every_odd_state() {
         tailed.as_bytes(),
     ] {
         put(text);
-        let Resolved::Broken(why) = r.resolve() else {
+        let Resolved::Broken(why) = r.plan() else {
             panic!("{:?} was not a problem", String::from_utf8_lossy(text));
         };
         assert!(!why.contains(KEY) && !why.contains(OTHER));
-        let shown = status(&RemoteState {
-            remote: r.clone(),
-            running: Resolved::Local,
-        });
+        let shown = status(&RemoteState::new(r.clone(), Resolved::Local));
         assert!(shown.problem.is_some(), "the status hides the problem");
     }
     // A big file is read (and refused) without trouble.
     put(&vec![b' '; 5_000_000]);
-    assert!(matches!(r.resolve(), Resolved::Broken(_)));
+    assert!(matches!(r.plan(), Resolved::Broken(_)));
     // A folder where the file should be is a problem, and clearing it is an error not a loop.
     std::fs::remove_file(d.join("remote.json")).unwrap();
     std::fs::create_dir(d.join("remote.json")).unwrap();
-    assert!(matches!(r.resolve(), Resolved::Broken(_)));
+    assert!(matches!(r.plan(), Resolved::Broken(_)));
     assert!(r.clear().is_err());
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -397,32 +380,33 @@ fn the_saved_file_in_every_odd_state() {
 fn saving_never_leaves_a_key_in_a_file_or_a_half_written_one() {
     let d = folder("save");
     let keys = Arc::new(MemoryKeys::default());
-    let r = Remote::new(&d, keys.clone(), Env::default());
+    let r = on(&d, keys.clone(), Env::default());
     let address = parse_address("https://example.com").unwrap();
     let key = AccessKey::parse(KEY).unwrap();
     r.save(&address, Some(&key)).unwrap();
-    // Saving over and over, with the other key, and from a read-only name beside it.
+    // Saving over and over, with the other key.
     r.save(&address, Some(&AccessKey::parse(OTHER).unwrap()))
         .unwrap();
     for entry in std::fs::read_dir(&d).unwrap() {
-        let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
         assert!(
             !text.contains(KEY) && !text.contains(OTHER),
             "a key reached a file"
         );
+        assert!(
+            path.extension().is_none_or(|e| e != "tmp"),
+            "a temporary file was left"
+        );
     }
-    assert!(
-        !d.join("remote.json.tmp").exists(),
-        "a temporary file was left"
-    );
-    assert!(matches!(r.resolve(), Resolved::Remote { key, .. } if key.expose() == OTHER));
+    assert!(matches!(r.keyed(), Ok(Some((_, key, _))) if key.expose() == OTHER));
     // A key store that fails stops the save before any address is written.
     struct Failing;
     impl KeyStore for Failing {
-        fn get(&self) -> Result<Option<AccessKey>, String> {
+        fn get(&self) -> Result<Option<Stored>, String> {
             Err("The OS keychain refused: locked.".into())
         }
-        fn set(&self, _: &AccessKey) -> Result<(), String> {
+        fn set(&self, _: &Stored) -> Result<(), String> {
             Err("The OS keychain refused: locked.".into())
         }
         fn delete(&self) -> Result<(), String> {
@@ -430,7 +414,7 @@ fn saving_never_leaves_a_key_in_a_file_or_a_half_written_one() {
         }
     }
     let d2 = folder("save-failing");
-    let r2 = Remote::new(&d2, Arc::new(Failing), Env::default());
+    let r2 = on(&d2, Arc::new(Failing), Env::default());
     assert!(r2.save(&address, Some(&key)).is_err());
     assert!(r2.save(&address, None).is_err());
     assert!(
@@ -438,49 +422,15 @@ fn saving_never_leaves_a_key_in_a_file_or_a_half_written_one() {
         "an address was saved without its key"
     );
     assert!(r2.clear().is_err());
-    // A saved address with a locked keychain is a problem, not local.
+    // A saved address with a locked keychain is a problem, not local (the read is tried again
+    // after a wait: here nothing waits).
     std::fs::write(
         d2.join("remote.json"),
         "{\"address\":\"https://example.com\"}",
     )
     .unwrap();
-    assert!(matches!(r2.resolve(), Resolved::Broken(_)));
+    let r2 = r2.with_sleeper(Arc::new(|_| {}));
+    assert!(r2.keyed().is_err());
     let _ = std::fs::remove_dir_all(&d);
     let _ = std::fs::remove_dir_all(&d2);
-}
-
-#[test]
-fn the_launch_answer_and_the_status_hold_the_key_only_where_it_must_be() {
-    let address = parse_address("https://example.com:8443").unwrap();
-    let running = Resolved::Remote {
-        address,
-        key: AccessKey::parse(KEY).unwrap(),
-        source: Source::Env,
-    };
-    let answer = LaunchAnswer::remote(&running).unwrap().unwrap();
-    let shown = format!("{answer:?}");
-    assert!(!shown.contains(KEY) && shown.contains("wss://example.com:8443"));
-    // The one place the key goes: the launch answer's own token, to the shell.
-    let json = serde_json::to_string(&answer).unwrap();
-    assert!(json.contains(KEY) && json.contains("\"url\":\"wss://example.com:8443\""));
-    // A broken setting answers a sentence, a local one nothing.
-    let broken = LaunchAnswer::remote(&Resolved::Broken("why".into())).unwrap();
-    assert_eq!(broken.unwrap_err(), "why");
-    assert!(LaunchAnswer::remote(&Resolved::Local).is_none());
-    // The status never carries the key, in any state.
-    let d = folder("status");
-    // The flag on, as a remote running implies.
-    std::fs::write(d.join("experimental.json"), "{\"remoteBackend\":true}").unwrap();
-    let keys = Arc::new(MemoryKeys::default());
-    keys.set(&AccessKey::parse(KEY).unwrap()).unwrap();
-    let state = RemoteState {
-        remote: Remote::new(&d, keys, env_of(None, None)),
-        running,
-    };
-    let status = status(&state);
-    let json = serde_json::to_string(&status).unwrap();
-    assert!(!json.contains(KEY) && json.contains("\"keySet\":true"));
-    assert_eq!(status.active, Active::Env);
-    assert!(!format!("{status:?}").contains(KEY));
-    let _ = std::fs::remove_dir_all(&d);
 }

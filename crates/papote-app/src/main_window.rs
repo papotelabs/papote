@@ -30,6 +30,21 @@ pub(crate) fn dev_origin(config: &tauri::Config) -> Option<String> {
     Some(url.origin().ascii_serialization())
 }
 
+/// The origins of the app's own pages: where the shell is served from, by platform.
+const OWN_ORIGINS: [&str; 2] = ["tauri://localhost", "http://tauri.localhost"];
+
+/// Whether the main window may navigate to `url`: only the app's own origins, and the dev
+/// server's (`dev`, [`dev_origin`]) in a debug build, plus the empty page. Anything else (a plugin
+/// frame setting `top.location`) would show another site in the Papote window, which has no
+/// address bar to say so.
+pub(crate) fn allows_navigation(url: &Url, dev: Option<&str>) -> bool {
+    url.as_str() == "about:blank"
+        || OWN_ORIGINS
+            .into_iter()
+            .chain(dev)
+            .any(|own| from_the_page(Some(url), Some(own)))
+}
+
 /// What a request from another origin than the shell's page is answered.
 pub(crate) const NOT_THE_SHELL: &str = "Only Papote's own page may call Papote's commands.";
 
@@ -146,6 +161,35 @@ mod tests {
             !from_the_page(None, Some("http://tauri.localhost")),
             "a page that cannot be read"
         );
+    }
+
+    #[test]
+    fn the_main_window_navigates_to_its_own_origins_only() {
+        for own in [
+            "tauri://localhost/index.html",
+            "http://tauri.localhost/w/demo/chat?x=1",
+            "http://TAURI.localhost:80/",
+            "about:blank",
+        ] {
+            assert!(allows_navigation(&url(own), None), "{own}");
+        }
+        let dev = Some("http://127.0.0.1:1420");
+        assert!(allows_navigation(&url("http://127.0.0.1:1420/w/dev"), dev));
+        for other in [
+            "http://127.0.0.1:1420/",
+            "https://example.com/",
+            "https://tauri.localhost/",
+            "http://tauri.localhost:8080/",
+            "http://tauri.localhost.evil.example/",
+            "http://papote-frame.localhost/",
+            "papote-frame://localhost/",
+            "file:///etc/passwd",
+            "data:text/html,hi",
+            "javascript:alert(1)",
+        ] {
+            assert!(!allows_navigation(&url(other), None), "{other}");
+        }
+        assert!(!allows_navigation(&url("http://127.0.0.1:1421/"), dev));
     }
 
     #[tauri::command]

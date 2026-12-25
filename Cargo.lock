@@ -3811,10 +3811,12 @@ dependencies = [
  "papote-core",
  "papote-process",
  "png",
+ "reqwest 0.12.28",
  "reqwest 0.13.5",
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -3830,6 +3832,7 @@ dependencies = [
  "ts-rs",
  "windows 0.62.2",
  "windows-registry",
+ "zeroize",
 ]
 
 [[package]]

@@ -1,21 +1,23 @@
 use super::*;
 use crate::remote_address::{AccessKey, parse_address};
+use crate::remote_key_file::write_private;
+use crate::remote_keys::MemoryKeys;
+use crate::remote_testing::{folder, set_flag};
 
 const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const OTHER_KEY: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
 fn dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("papote-remote-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+    folder(name)
 }
 
 fn key(text: &str) -> AccessKey {
     AccessKey::parse(text).unwrap()
 }
 
+/// A setting with the flag on, over a keychain in memory.
 fn remote(dir: &Path, env: Env) -> Remote {
+    set_flag(dir, true);
     Remote::new(dir, Arc::new(MemoryKeys::default()), env)
 }
 
@@ -47,7 +49,6 @@ fn good_addresses_are_normalised() {
             "https://192.168.1.20:7420",
             "wss://192.168.1.20:7420",
         ),
-        ("https://[::1]:9", "https://[::1]:9", "wss://[::1]:9"),
         ("https://localhost", "https://localhost", "wss://localhost"),
         (
             "https://xn--bcher-kva.example",
@@ -113,10 +114,16 @@ fn hostile_addresses_are_refused() {
         "https://[::1",
         "https://[::1]x",
         "https://[fe80::1%25eth0]",
+        // IPv6 literals: the window's policy has no grammar for one.
+        "https://[::1]",
+        "https://[::1]:9",
+        "https://[2001:db8::1]",
         "https://example.com.123",
     ] {
         assert!(parse_address(bad).is_err(), "{bad:?} was accepted");
     }
+    let why = parse_address("https://[::1]:9").unwrap_err();
+    assert!(why.contains("host name"), "{why}");
     let long = format!("https://{}.example", "a".repeat(300));
     assert!(parse_address(&long).is_err());
     let label = format!("https://{}.example", "a".repeat(64));
@@ -147,12 +154,11 @@ fn keys_have_the_server_shape() {
 fn no_debug_or_error_text_holds_the_key() {
     let k = key(KEY);
     assert!(!format!("{k:?}").contains(KEY));
-    let resolved = Resolved::Remote {
-        address: parse_address("https://example.com").unwrap(),
+    let entry = Stored {
+        origin: "https://example.com".into(),
         key: k,
-        source: Source::Saved,
     };
-    assert!(!format!("{resolved:?}").contains(KEY));
+    assert!(!format!("{entry:?}").contains(KEY));
     // A refusal never repeats what was typed (a key in the address box, a password in the URL).
     for text in [
         KEY.to_owned(),
@@ -167,14 +173,12 @@ fn no_debug_or_error_text_holds_the_key() {
     // A key file that is not a key: its path is named, never its content.
     let d = dir("errors");
     let file = d.join("key.txt");
-    std::fs::write(&file, format!("{KEY}-not-a-key!")).unwrap();
+    write_private(&file, format!("{KEY}-not-a-key!"));
     let env = Env {
         url: Some("https://example.com".into()),
         key_file: Some(file),
     };
-    let Resolved::Broken(why) = remote(&d, env).resolve() else {
-        panic!("a bad key file was accepted");
-    };
+    let why = remote(&d, env).keyed().unwrap_err();
     assert!(!why.contains(KEY), "{why}");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -182,7 +186,7 @@ fn no_debug_or_error_text_holds_the_key() {
 #[test]
 fn nothing_set_is_local() {
     let d = dir("local");
-    assert_eq!(remote(&d, Env::default()).resolve(), Resolved::Local);
+    assert_eq!(remote(&d, Env::default()).plan(), Resolved::Local);
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -193,22 +197,22 @@ fn a_saved_setting_resolves_and_clears() {
     let address = parse_address("https://example.com:8443").unwrap();
     r.save(&address, Some(&key(KEY))).unwrap();
     assert_eq!(
-        r.resolve(),
+        r.plan(),
         Resolved::Remote {
-            address,
-            key: key(KEY),
+            address: address.clone(),
             source: Source::Saved
         }
     );
+    assert_eq!(r.keyed(), Ok(Some((address, key(KEY), Source::Saved))));
     // The key is in the keychain only.
     let file = std::fs::read_to_string(d.join(FILE_NAME)).unwrap();
     assert!(file.contains("https://example.com:8443") && !file.contains(KEY));
     // Without a key given, the saved one stays, for the same origin.
     let same = parse_address("HTTPS://Example.COM:8443/").unwrap();
     r.save(&same, None).unwrap();
-    assert!(matches!(r.resolve(), Resolved::Remote { key: k, .. } if k == key(KEY)));
+    assert!(matches!(r.keyed(), Ok(Some((_, k, _))) if k == key(KEY)));
     r.clear().unwrap();
-    assert_eq!(r.resolve(), Resolved::Local);
+    assert_eq!(r.plan(), Resolved::Local);
     assert!(!r.key_saved().unwrap());
     assert!(r.clear().is_ok(), "clearing nothing is no failure");
     let _ = std::fs::remove_dir_all(&d);
@@ -229,17 +233,19 @@ fn a_saved_address_whose_key_is_gone_or_whose_file_is_damaged_is_broken_not_loca
     let d = dir("broken");
     let r = remote(&d, Env::default());
     std::fs::write(d.join(FILE_NAME), r#"{"address":"https://example.com"}"#).unwrap();
-    assert!(matches!(r.resolve(), Resolved::Broken(_)));
+    // The address is usable; its key is missing from the keychain.
+    assert!(matches!(r.plan(), Resolved::Remote { .. }));
+    assert!(r.keyed().unwrap_err().contains("missing"));
     for bad in [
         "not json",
         r#"{"address":"http://example.com"}"#,
         r#"{"address":7}"#,
     ] {
         std::fs::write(d.join(FILE_NAME), bad).unwrap();
-        assert!(matches!(r.resolve(), Resolved::Broken(_)), "{bad}");
+        assert!(matches!(r.plan(), Resolved::Broken(_)), "{bad}");
     }
     std::fs::write(d.join(FILE_NAME), "{}").unwrap();
-    assert_eq!(r.resolve(), Resolved::Local);
+    assert_eq!(r.plan(), Resolved::Local);
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -247,7 +253,7 @@ fn a_saved_address_whose_key_is_gone_or_whose_file_is_damaged_is_broken_not_loca
 fn the_environment_wins_over_the_saved_setting() {
     let d = dir("env");
     let file = d.join("key.txt");
-    std::fs::write(&file, format!("{OTHER_KEY}\r\n")).unwrap();
+    write_private(&file, format!("{OTHER_KEY}\r\n"));
     let env = Env {
         url: Some("https://env.example".into()),
         key_file: Some(file.clone()),
@@ -259,12 +265,12 @@ fn the_environment_wins_over_the_saved_setting() {
     )
     .unwrap();
     assert_eq!(
-        r.resolve(),
-        Resolved::Remote {
-            address: parse_address("https://env.example").unwrap(),
-            key: key(OTHER_KEY),
-            source: Source::Env
-        }
+        r.keyed(),
+        Ok(Some((
+            parse_address("https://env.example").unwrap(),
+            key(OTHER_KEY),
+            Source::Env
+        )))
     );
     // A bad environment is an error, never a quiet fall back to the saved setting or the sidecar.
     for env in [
@@ -286,7 +292,7 @@ fn the_environment_wins_over_the_saved_setting() {
         },
     ] {
         let r = Remote { env, ..r.clone() };
-        assert!(matches!(r.resolve(), Resolved::Broken(_)));
+        assert!(r.keyed().is_err());
     }
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -295,13 +301,30 @@ fn the_environment_wins_over_the_saved_setting() {
 fn a_key_file_that_is_big_or_not_text_is_refused() {
     let d = dir("keyfile");
     let big = d.join("big");
-    std::fs::write(&big, "a".repeat(5000)).unwrap();
+    write_private(&big, "a".repeat(5000));
     assert!(read_key_file(&big).is_err());
     let bin = d.join("bin");
-    std::fs::write(&bin, [0xff, 0xfe, 0x00]).unwrap();
+    write_private(&bin, [0xff, 0xfe, 0x00]);
     assert!(read_key_file(&bin).is_err());
     let bom = d.join("bom");
-    std::fs::write(&bom, format!("\u{feff}{KEY}")).unwrap();
+    write_private(&bom, format!("\u{feff}{KEY}"));
     assert_eq!(read_key_file(&bom).unwrap().expose(), KEY);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A key file that group or others can read is refused, with the command to run.
+#[cfg(unix)]
+#[test]
+fn a_key_file_others_can_read_is_refused_with_the_chmod() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = dir("keyfile-mode");
+    let file = d.join("key.txt");
+    write_private(&file, KEY);
+    assert!(read_key_file(&file).is_ok());
+    for mode in [0o644, 0o640, 0o604, 0o660] {
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
+        let why = read_key_file(&file).unwrap_err();
+        assert!(why.contains("chmod 600") && !why.contains(KEY), "{mode:o}");
+    }
     let _ = std::fs::remove_dir_all(&d);
 }

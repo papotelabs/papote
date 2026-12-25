@@ -4,13 +4,15 @@
 //! password in the address, cannot reach a log through an error.
 
 use std::fmt;
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::Ipv4Addr;
+use zeroize::Zeroize;
 
 /// The longest address text read.
 const MAX_ADDRESS: usize = 300;
 
-/// A checked `https://host[:port]`: a lowercase host name, an IPv4 address or a bracketed IPv6
-/// one, and the port when one was given (1 to 65535). No user, path, query or fragment.
+/// A checked `https://host[:port]`: a lowercase host name or an IPv4 address, and the port when
+/// one was given (1 to 65535). No IPv6 literal (the window's policy has no grammar for one), user,
+/// path, query or fragment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Address {
     host: String,
@@ -67,6 +69,12 @@ pub fn parse_address(text: &str) -> Result<Address, String> {
     if rest.contains(['/', '?', '#', '\\', '%']) {
         return Err("The address must be a host and an optional port only, with no path, query or fragment.".into());
     }
+    if rest.starts_with('[') {
+        return Err(
+            "Use a host name, not an IPv6 address: the window's connection policy cannot name one."
+                .into(),
+        );
+    }
     let (host, port) = split_host_port(rest)?;
     Ok(Address {
         host: check_host(host)?,
@@ -84,21 +92,9 @@ fn strip_https(text: &str) -> Option<&str> {
 
 /// The host text and the port of `authority`.
 fn split_host_port(authority: &str) -> Result<(&str, Option<u16>), String> {
-    let (host, port) = if authority.starts_with('[') {
-        let end = authority
-            .find(']')
-            .ok_or("The address has an unclosed [ for an IPv6 host.")?;
-        let after = &authority[end + 1..];
-        match after.strip_prefix(':') {
-            Some(port) => (&authority[..=end], Some(port)),
-            None if after.is_empty() => (&authority[..=end], None),
-            None => return Err("The address has text after its IPv6 host.".into()),
-        }
-    } else {
-        match authority.split_once(':') {
-            Some((host, port)) => (host, Some(port)),
-            None => (authority, None),
-        }
+    let (host, port) = match authority.split_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (authority, None),
     };
     let port = port.map(parse_port).transpose()?;
     Ok((host, port))
@@ -115,15 +111,9 @@ fn parse_port(text: &str) -> Result<u16, String> {
     }
 }
 
-/// The normalised host: lowercase name, dotted-quad IPv4 or `[IPv6]`.
+/// The normalised host: lowercase name or dotted-quad IPv4.
 fn check_host(host: &str) -> Result<String, String> {
     const BAD: &str = "The address has no valid host name.";
-    if let Some(inner) = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')) {
-        return match inner.parse::<Ipv6Addr>() {
-            Ok(ip) if !ip.is_unspecified() => Ok(format!("[{ip}]")),
-            _ => Err(BAD.into()),
-        };
-    }
     if host.is_empty() || host.len() > 253 {
         return Err(BAD.into());
     }
@@ -161,9 +151,16 @@ fn check_ipv4(host: &str) -> Option<String> {
 }
 
 /// A checked access key: 32 to 128 lowercase hex characters. `Debug` hides it and there is no
-/// `Display`; [`AccessKey::expose`] is for the keychain and the launch answer only.
+/// `Display`; [`AccessKey::expose`] is for the keychain and the session request only. Zeroed when
+/// dropped.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AccessKey(String);
+
+impl Drop for AccessKey {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
 
 impl AccessKey {
     /// Checks `text` as an access key (as `openssl rand -hex 32` makes). The refusal never

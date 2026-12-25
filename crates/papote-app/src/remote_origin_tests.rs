@@ -3,23 +3,27 @@
 
 use super::*;
 use crate::remote_address::{AccessKey, parse_address};
+use crate::remote_keys::MemoryKeys;
+use crate::remote_testing::folder;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const OTHER: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
-fn folder(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("papote-origin-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-fn saved_pair(r: &Remote) -> (Option<String>, Option<AccessKey>) {
+/// The address file's address and the keychain's entry.
+fn saved_pair(r: &Remote) -> (Option<String>, Option<Stored>) {
     (
         r.saved_address().unwrap().map(|a| a.https()),
         r.keys.get().unwrap(),
     )
+}
+
+/// The key of an entry; a test asserts on it as a boolean, never formats it.
+fn stored(origin: &str, key: &str) -> Option<Stored> {
+    Some(Stored {
+        origin: origin.into(),
+        key: AccessKey::parse(key).unwrap(),
+    })
 }
 
 #[test]
@@ -61,10 +65,14 @@ fn the_saved_key_never_goes_to_another_origin() {
         Some(&new_key),
     )
     .unwrap();
-    assert_eq!(
-        saved_pair(&r),
-        (Some("https://other.example".into()), Some(new_key))
+    assert!(
+        saved_pair(&r)
+            == (
+                Some("https://other.example".into()),
+                stored("https://other.example", OTHER)
+            )
     );
+
     // Clearing removes the key too; a new address then needs a key.
     r.clear().unwrap();
     assert_eq!(saved_pair(&r), (None, None));
@@ -79,14 +87,14 @@ fn the_saved_key_never_goes_to_another_origin() {
 struct Locked(MemoryKeys, AtomicBool);
 
 impl KeyStore for Locked {
-    fn get(&self) -> Result<Option<AccessKey>, String> {
+    fn get(&self) -> Result<Option<Stored>, String> {
         self.0.get()
     }
-    fn set(&self, key: &AccessKey) -> Result<(), String> {
+    fn set(&self, entry: &Stored) -> Result<(), String> {
         if self.1.load(Ordering::SeqCst) {
             return Err("The OS keychain refused: locked.".into());
         }
-        self.0.set(key)
+        self.0.set(entry)
     }
     fn delete(&self) -> Result<(), String> {
         self.0.delete()

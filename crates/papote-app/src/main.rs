@@ -59,6 +59,13 @@ mod remote;
 mod remote_address;
 mod remote_commands;
 mod remote_csp;
+#[cfg(test)]
+mod remote_http_testing;
+mod remote_key_file;
+mod remote_keys;
+mod remote_session;
+#[cfg(test)]
+mod remote_testing;
 mod safe_mode;
 mod screen_capture;
 mod screenshot_commands;
@@ -115,8 +122,9 @@ fn main() -> anyhow::Result<()> {
     let mut context = tauri::generate_context!();
     flavour::prepare(context.config_mut());
     // The window's connection policy allows only the backend in use: fixed before the app builds.
-    let csp_backend = remote_csp::apply(context.config_mut());
-    let app = match builder(csp_backend)
+    // The remote backend setting is read here, once (its address only), and handed to the setup.
+    let startup = remote_csp::apply(context.config_mut());
+    let app = match builder(startup)
         .build(context)
         .context("building the Tauri app")
     {
@@ -133,7 +141,7 @@ fn main() -> anyhow::Result<()> {
 }
 
 /// The app: its plugins, its state and its commands.
-fn builder(csp_backend: remote::Resolved) -> tauri::Builder<tauri::Wry> {
+fn builder(startup: remote_csp::Startup) -> tauri::Builder<tauri::Wry> {
     tauri::Builder::default()
         // Must come first: a second launch is turned away before any other plugin or window
         // exists. It exits at once and this instance's window comes forward; the server holds
@@ -210,7 +218,7 @@ fn builder(csp_backend: remote::Resolved) -> tauri::Builder<tauri::Wry> {
             // The log first, so that a failed setup is in it.
             let logs = open_log(app);
             let log = logs.as_ref().ok().cloned();
-            if let Err(e) = setup(app, logs, &csp_backend) {
+            if let Err(e) = setup(app, logs, &startup) {
                 if let Some(log) = log {
                     log.write(now_ms(), "app", &start_failure::message(&e));
                     log.flush(LOG_FLUSH);
@@ -233,7 +241,7 @@ fn say<R: tauri::Runtime>(app: &tauri::AppHandle<R>, text: &str) {
 fn setup(
     app: &mut tauri::App,
     logs: boot_commands::Logs,
-    csp_backend: &remote::Resolved,
+    startup: &remote_csp::Startup,
 ) -> anyhow::Result<()> {
     // Read first, while the key the person holds to ask for it is still down.
     let safe_mode = safe_mode::requested(
@@ -265,14 +273,11 @@ fn setup(
     // The dev server's origin, allowed only in a debug build that loads the dev server.
     let dev_origin = main_window::dev_origin(app.config());
 
-    // The remote backend setting, read once: the window is connected to it until the app restarts.
-    let remote = Arc::new(remote_commands::RemoteState::start(&data_dir));
+    // The remote backend setting, read once (before the app was built, for the window's policy):
+    // the window is connected to it until the app restarts. No key is read here.
+    let (remote, remote_notes) = remote_commands::RemoteState::start(&data_dir, startup);
+    let remote = Arc::new(remote);
     let remote_in_use = remote.running != remote::Resolved::Local;
-    if remote.running != *csp_backend {
-        // The policy was built for another backend (the data folder was found two ways): the
-        // window's connection to this one may be refused.
-        eprintln!("papote-app: the connection policy was built for another remote backend setting");
-    }
 
     let exe = std::env::current_exe().context("finding the app's executable")?;
     let program = match sidecar::server_beside(&exe) {
@@ -284,7 +289,7 @@ fn setup(
     let starter = sidecar::SidecarStarter {
         program,
         data_dir: data_dir.clone(),
-        dev_origin,
+        dev_origin: dev_origin.clone(),
         // The sidecar detects and chooses the providers; only a force is passed on.
         forced,
         dev_loop: dev_loop.active(),
@@ -351,11 +356,13 @@ fn setup(
     app.manage(sidecar);
     app.manage(tracker);
     app.manage::<boot_commands::Logs>(logs);
+    // In the app's log, which a release build has (stderr it has not).
+    for note in &remote_notes {
+        say(app.handle(), note);
+    }
     match &remote.running {
         remote::Resolved::Local => {}
-        remote::Resolved::Remote {
-            address, source, ..
-        } => say(
+        remote::Resolved::Remote { address, source } => say(
             app.handle(),
             &format!("using the remote backend {address} ({source:?} setting); no sidecar"),
         ),
@@ -384,6 +391,8 @@ fn setup(
         builder = builder.initialization_script(script);
     }
     let window = builder
+        // The window never shows another origin than the app's own (and the dev server's).
+        .on_navigation(move |url| main_window::allows_navigation(url, dev_origin.as_deref()))
         // A reload or navigation: the new page registers its system-wide keys again.
         .on_page_load(|window, page| {
             if page.event() == PageLoadEvent::Started {

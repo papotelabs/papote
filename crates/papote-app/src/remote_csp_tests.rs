@@ -1,14 +1,12 @@
 use super::*;
 use crate::remote::Source;
-use crate::remote_address::{AccessKey, parse_address};
+use crate::remote_address::parse_address;
 
 const STATIC: &str = "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:*; img-src 'self' data: https:; frame-ancestors 'none'";
-const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 fn remote(url: &str) -> Resolved {
     Resolved::Remote {
         address: parse_address(url).unwrap(),
-        key: AccessKey::parse(KEY).unwrap(),
         source: Source::Saved,
     }
 }
@@ -40,7 +38,6 @@ fn a_remote_backend_adds_exactly_its_own_origin() {
     for (url, wss) in [
         ("https://example.com", "wss://example.com"),
         ("HTTPS://Example.COM:8443/", "wss://example.com:8443"),
-        ("https://[::1]:9", "wss://[::1]:9"),
     ] {
         let csp = for_backend(STATIC, &remote(url));
         assert!(
@@ -53,6 +50,26 @@ fn a_remote_backend_adds_exactly_its_own_origin() {
         assert!(csp.contains("img-src 'self' data: https:; frame-ancestors 'none'"));
         assert!(csp.starts_with("default-src 'self'; connect-src 'self' ipc:"));
     }
+}
+
+#[test]
+fn a_remote_backend_gives_up_the_local_sidecars_websocket_and_nothing_else() {
+    let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    let shipped = conf["app"]["security"]["csp"].as_str().unwrap();
+    let csp = for_backend(shipped, &remote("https://example.com"));
+    assert!(!csp.contains("ws://127.0.0.1"), "{csp}");
+    assert!(connect_src(&csp).ends_with(" wss://example.com"), "{csp}");
+    // Every other directive of the shipped policy, as it is (the media one of a dev build too).
+    let others = |text: &str| -> Vec<String> {
+        text.split(';')
+            .map(|d| d.trim().to_owned())
+            .filter(|d| !d.starts_with("connect-src"))
+            .collect()
+    };
+    assert_eq!(others(&csp), others(shipped));
+    assert!(csp.contains("media-src 'self' data:"));
+    // A local backend keeps its own websocket.
+    assert!(for_backend(shipped, &Resolved::Local).contains("ws://127.0.0.1:*"));
 }
 
 #[test]
@@ -85,4 +102,45 @@ fn the_data_folder_is_found_as_the_setup_finds_it() {
         "app.papote"
     }));
     assert_eq!(data_dir(|_| None), None);
+}
+
+/// The folder found before the app exists is the one Tauri gives the setup (`app_data_dir`),
+/// apart from the identifier the setup's `flavour::release_folder` maps back.
+#[test]
+fn the_data_folder_agrees_with_the_one_tauri_gives() {
+    use tauri::Manager;
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    let Some(ours) = data_dir(|name| std::env::var_os(name)) else {
+        return;
+    };
+    let app = mock_builder()
+        .build(mock_context(noop_assets()))
+        .unwrap_or_else(|e| panic!("{e}"));
+    // Tauri's rule: the platform's data folder, then the identifier.
+    let base = app.path().data_dir().unwrap_or_else(|e| panic!("{e}"));
+    let theirs = app.path().app_data_dir().unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(theirs, base.join(&app.config().identifier));
+    let mut ours = ours;
+    if cfg!(debug_assertions) {
+        assert!(ours.ends_with("dev"));
+        ours.pop();
+    }
+    assert_eq!(ours, base.join(crate::flavour::RELEASE_IDENTIFIER));
+}
+
+#[test]
+fn what_is_planned_before_the_app_is_built_is_the_address_only() {
+    let startup = Startup {
+        dir: None,
+        running: remote("https://example.com"),
+    };
+    // No key is part of it: the plan holds an address and where it came from.
+    assert!(matches!(
+        startup.running,
+        Resolved::Remote {
+            source: Source::Saved,
+            ..
+        }
+    ));
+    assert!(!format!("{startup:?}").to_lowercase().contains("key"));
 }
