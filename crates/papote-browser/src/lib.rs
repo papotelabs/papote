@@ -36,6 +36,7 @@ mod choose;
 mod client;
 mod dialog;
 mod disclose;
+mod disguise;
 mod guard;
 mod highlight;
 mod input;

@@ -51,9 +51,14 @@ async fn get_version(cdp: &CdpPipe, id: u32) -> String {
         .expect("an answer within 10 s")
 }
 
-/// Runs a PowerShell script and returns its output lines.
+/// Runs a PowerShell script and returns its output lines. Windows PowerShell is named by its
+/// full path under `SystemRoot`: a PATH without `System32\WindowsPowerShell` (a sandbox's) would
+/// not find `powershell` by name.
 async fn powershell(script: &str) -> Vec<String> {
-    let spec = Spec::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", script]);
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let program =
+        std::path::Path::new(&root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let spec = Spec::new(program).args(["-NoProfile", "-NonInteractive", "-Command", script]);
     let limits = Limits {
         timeout: Duration::from_secs(60),
         max_output: 1 << 20,
