@@ -9,6 +9,7 @@ import type { ProviderProblem } from "@bindings/ProviderProblem";
 import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
 import { createSignal, type Accessor } from "solid-js";
+import { isLoopbackHost } from "../api/launch";
 import { createProvidersPage, type ProvidersDeps, type ProvidersPageState } from "./providers";
 import { pt, type ProviderStringKey } from "./providerStrings";
 import { withoutTrailingDots } from "./trailingDots";
@@ -72,24 +73,29 @@ export type ServerPlace = { kind: "local" } | { kind: "remote"; host: string | n
 
 export const LOCAL_SERVER: ServerPlace = { kind: "local" };
 
-/** Loopback names: the server is this machine. `[::1]` as a URL writes it. */
-function isLoopback(host: string): boolean {
-  const h = host.trim().toLowerCase().replace(/^\[(.*)\]$/, "$1").replace(/\.$/, "");
-  return h === "localhost" || h.endsWith(".localhost") || h === "::1" || /^127(\.\d{1,3}){3}$/.test(h);
-}
+const isLoopback = isLoopbackHost;
+
+/** The longest host name a server's `hello` may add to its address in the dialog. */
+const MAX_HELLO_NAME = 64;
 
 /**
  * Local when the Tauri app started the server as its sidecar, or when the connection address
- * (`host`) is loopback; remote otherwise. A remote server is named by the host name its `hello`
- * gave (`helloHost`), else by the address; locality never depends on the host name.
+ * (`host`, from the launch url) is loopback; remote otherwise. A remote server is named by the address
+ * the shell connects to, with the host name its `hello` gave (`helloHost`) after it in parentheses
+ * when it differs (a server can claim any name); locality never depends on the host name. A launch that
+ * says `remote` (the app connected to a saved remote backend) is remote even at a loopback address:
+ * that is an SSH tunnel to another machine's server.
  */
-export function serverPlace(input: { sidecar: boolean; host: string | null; helloHost?: string | null }): ServerPlace {
+export function serverPlace(input: { sidecar: boolean; host: string | null; helloHost?: string | null; remote?: boolean }): ServerPlace {
   if (input.sidecar) return LOCAL_SERVER;
   const address = input.host?.trim() ?? "";
-  if (address !== "" && isLoopback(address)) return LOCAL_SERVER;
-  const named = input.helloHost?.trim() ?? "";
-  const host = named !== "" ? named : address;
-  return { kind: "remote", host: host === "" ? null : host };
+  if (input.remote !== true && address !== "" && isLoopback(address)) return LOCAL_SERVER;
+  // Named by the address the shell connects to: the server's own `hello` can claim any name. What
+  // it says follows in parentheses when it differs.
+  const named = (input.helloHost?.trim() ?? "").slice(0, MAX_HELLO_NAME);
+  if (address === "") return { kind: "remote", host: named === "" ? null : named };
+  const differs = named !== "" && named.toLowerCase() !== address.toLowerCase();
+  return { kind: "remote", host: differs ? `${address} (${named})` : address };
 }
 
 /**

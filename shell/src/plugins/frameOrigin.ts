@@ -11,6 +11,7 @@
 import type { FrameEntry } from "@bindings/FrameEntry";
 import type { PluginView } from "@bindings/PluginView";
 import { FRAME_HEIGHT } from "@papote/plugin";
+import { pageCodeAllowed } from "../state/pageCode";
 
 /** What the frame of a plugin that is not power may do: it keeps its own (cross-site) origin. */
 export const FRAME_SANDBOX = "allow-scripts allow-forms allow-popups allow-same-origin";
@@ -28,11 +29,16 @@ export interface FrameGrant {
   frames: Readonly<Record<string, FrameEntry>>;
 }
 
-/** A plugin's frame grant from its view on the plugins topic: nothing granted when it is not added. */
+/**
+ * A plugin's frame grant from its view on the plugins topic: nothing granted when it is not added.
+ * Where page code is off (a remote server, a browser tab: state/pageCode.ts) no plugin is power
+ * here, so every frame is sandboxed as a plugin's that is not power: what the server's snapshot
+ * says of `power` cannot lift it.
+ */
 export function frameGrantOf(plugin: PluginView | undefined): FrameGrant {
   const added = plugin?.added ?? null;
   if (!plugin || added === null) return { power: false, embed: [], frames: {} };
-  return { power: added.power, embed: added.permissions.embed, frames: plugin.frames };
+  return { power: added.power && pageCodeAllowed(), embed: added.permissions.embed, frames: plugin.frames };
 }
 
 /** What a view asked for, as the props of its node (any type: they come from plugin code). */

@@ -5,7 +5,8 @@
 // one too where `draw.httpLinks` is on, its tooltip saying it is not encrypted; a local link
 // (relative, `#anchor`) never navigates the page: it goes to `draw.local`. A file of the workspace
 // is an image `draw.fileImage` fetches; an `https:` image loads on a click of its placeholder
-// where `draw.webImages` is on; any other image is a placeholder with its alt text. A code block
+// where `draw.webImages` is on (in a browser tab, a link and a note: the server's page policy blocks
+// web images there); any other image is a placeholder with its alt text. A code block
 // that stays code (no diagram) has a copy button in its corner only where the caller gives
 // `draw.copyCode`, the write its press makes: the clipboard is the caller's choice, never a
 // default. The shell's own text (a settled reply) gives `copyShownCode`; a text a plugin wrote,
@@ -20,7 +21,8 @@ import { CopyButton } from "./copy/Copy";
 import { clipboardFailed, copyShown, type CopyFailure } from "./copy/copyModel";
 import { Glyph } from "./Icon";
 import { lib } from "./libStrings";
-import { MdPicture, MdWebImage } from "./MarkdownImages";
+import { isBrowserMode } from "../../api/launch";
+import { MdPicture, MdWebImage, MdWebImageLink } from "./MarkdownImages";
 import { mdt } from "./markdownStrings";
 import { wikiSource } from "./markdownLook";
 import { cx } from "./native";
@@ -244,6 +246,9 @@ export function MdInlines(props: { nodes: MdInline[]; draw: MdDraw }) {
           <Match when={n.t === "image" && n}>{(i) => props.draw.image(i().path, i().alt)}</Match>
           <Match when={n.t === "fileImage" && n}>
             {(i) => props.draw.fileImage?.(i().path, i().alt) ?? <MdPicture class={look().picture} alt={i().alt} />}
+          </Match>
+          <Match when={n.t === "webImage" && props.draw.webImages === true && isBrowserMode() && n}>
+            {(i) => <MdWebImageLink class={look().link} src={i().src} alt={i().alt} />}
           </Match>
           <Match when={n.t === "webImage" && props.draw.webImages === true && n}>
             {(i) => <MdWebImage class={look().picture} src={i().src} host={i().host} alt={i().alt} />}

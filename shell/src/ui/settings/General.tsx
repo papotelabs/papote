@@ -10,6 +10,8 @@ import { SETTINGS_MAIN } from "./look";
 import { NewWorkspaces } from "./NewWorkspaces";
 import { gs } from "./generalStrings";
 import { SettingsHead } from "./SettingsHead";
+import { RemoteBackend } from "./RemoteBackend";
+import { SignOut } from "./SignOut";
 import { pageLabel } from "./settingsViewStrings";
 
 // Takes no snapshot: the settings are the same in every workspace (Settings passes one; it is unused).
@@ -21,6 +23,8 @@ export function General() {
       <NewWorkspaces />
       <AutoTitle />
       <AutomationLimits />
+      <RemoteBackend />
+      <SignOut />
     </div>
   );
 }

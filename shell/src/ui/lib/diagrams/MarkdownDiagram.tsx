@@ -5,10 +5,10 @@
 // stays its source, as any code block, with the reason under it. The shell draws no diagram of its
 // own: with no plugin for a language, the block is plain code.
 
-import { Match, Switch, createResource, type JSX } from "solid-js";
+import { Match, Show, Switch, createResource, type JSX } from "solid-js";
 import type { WireNode } from "@papote/plugin";
 import { drawSafely, type Drawn } from "../../../state/diagram";
-import { drawInFrame } from "../../../state/frames";
+import { drawInFrame, framesAvailable } from "../../../state/frames";
 import { themeMode } from "../../../state/theme";
 import { DOC_LOOK } from "../markdownLook";
 import { DiagramViewer } from "./DiagramViewer";
@@ -27,7 +27,7 @@ const BUSY = "py-3 text-sm text-muted";
 function Undrawn(props: { lang: string; source: string; reason: string }) {
   return (
     <div class="flex flex-col gap-2" data-diagram-failed={props.lang}>
-      <pre class={DOC_LOOK.pre} tabindex="0" data-lang={props.lang}><code class={DOC_LOOK.preCode}>{props.source}</code></pre>
+      <PlainCode lang={props.lang} source={props.source} />
       <p class={NOTE}>{diagramWords.t(props.lang === "salt" ? "fence.failedWireframe" : "fence.failed", { reason: props.reason })}</p>
     </div>
   );
@@ -68,7 +68,21 @@ async function pictureOf(drawer: FenceDrawer, lang: string, source: string, othe
   return pictureOf(to, answer.lang, answer.source, others, true);
 }
 
+/** The block as plain code, nothing drawn and nothing said: where there are no frames (a browser tab). */
+function PlainCode(props: { lang: string; source: string }) {
+  return <pre class={DOC_LOOK.pre} tabindex="0" data-lang={props.lang}><code class={DOC_LOOK.preCode}>{props.source}</code></pre>;
+}
+
 export function FrameDiagram(props: { lang: string; source: string; drawer: FenceDrawer; others?: (lang: string) => FenceDrawer | undefined }) {
+  // Decided once per block: the mode of the page never changes.
+  return (
+    <Show when={framesAvailable()} fallback={<PlainCode lang={props.lang} source={props.source} />}>
+      <DrawnDiagram {...props} />
+    </Show>
+  );
+}
+
+function DrawnDiagram(props: { lang: string; source: string; drawer: FenceDrawer; others?: (lang: string) => FenceDrawer | undefined }) {
   const [drawing] = createResource(
     () => ({ lang: props.lang, source: props.source, drawer: props.drawer, theme: themeMode() }),
     (key): Promise<Drawn<Picture>> => drawSafely(() => pictureOf(key.drawer, key.lang, key.source, props.others ?? (() => undefined))),

@@ -3,10 +3,18 @@
 //! 1. The app writes the per-launch token, then a newline, to the sidecar's standard input.
 //! 2. The sidecar prints its start-up lines on standard output (`papote_core::boot`: the
 //!    steps, the plugins read, what it waits on), binding 127.0.0.1 early (port 0 unless
-//!    `--port`), and ends them with one JSON line: `{"event":"ready","port":<n>,"api":<n>}`,
-//!    or `{"event":"failed",...}` before exiting when it cannot start.
+//!    `--port`; `--listen <ip>:<port>` binds another address, see below), and ends them with
+//!    one JSON line: `{"event":"ready","port":<n>,"api":<n>}`, or `{"event":"failed",...}`
+//!    before exiting when it cannot start.
 //! 3. The app hands the port and token to the shell, which opens
 //!    `ws://127.0.0.1:<port>` with subprotocols `papote.v1` and `token.<token>`.
+//!
+//! Remote mode: with `--listen` on an address beyond loopback the server is a remote backend.
+//! It then needs TLS (`--tls-cert` and `--tls-key`, or `--behind-tls-proxy`) and
+//! `--public-origin https://<host>[:<port>]`, the only `Host` and `Origin` it accepts; it can
+//! serve the built shell (`--shell-dir`), trust a proxy's `X-Forwarded-For` (`--trusted-proxy`)
+//! and give browsers a session (`/papote/session`) in exchange for the access key. Failed
+//! sign-ins are rate limited. Without these flags it listens on 127.0.0.1 only.
 //!
 //! Plugins are read from `--plugins-dir` folders (in a debug build, the repository's `plugins/`
 //! by default); each runs in a workspace only once it is added there, started on demand.
@@ -83,6 +91,24 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
         ))
     })?;
 
+    // Remote mode is experimental: refused before anything is bound or opened. The flag is read
+    // here only, so turning it off later does not stop a server already running.
+    let flags_file = papote_server::experimental::path_in(&args.data_dir);
+    // A file that cannot be read counts as the defaults: remote mode off, unless the argument
+    // turns it on.
+    let flags =
+        tokio::task::spawn_blocking(move || papote_server::experimental::load_file(&flags_file))
+            .await?
+            .map(|(flags, _)| flags)
+            .unwrap_or_default();
+    papote_server::experimental::check_remote_backend(&args.network, args.remote_backend, flags)
+        .map_err(|e| {
+            anyhow::anyhow!("{e}").context(StartFailure::new(
+                FailureKind::Other,
+                format!("the server cannot start in remote mode ({e})."),
+            ))
+        })?;
+
     let mut stdin = BufReader::new(tokio::io::stdin());
     let mut line = String::new();
     stdin
@@ -90,6 +116,19 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
         .await
         .context("reading the token from stdin")?;
     let token = Token::parse(&line).context("the first line of stdin must be the token")?;
+    // A remote backend's key is what keeps a guess out (the limiter never slows one): refused
+    // when it is plainly not random. The local sidecar's token is made by the app.
+    if args.network.public_origin.is_some() && token.is_plainly_not_random() {
+        return Err(
+            anyhow::anyhow!(papote_server::auth::WEAK_KEY_ADVICE).context(StartFailure::new(
+                FailureKind::Other,
+                format!(
+                    "the server cannot start in remote mode ({}).",
+                    papote_server::auth::WEAK_KEY_ADVICE
+                ),
+            )),
+        );
+    }
 
     tokio::fs::create_dir_all(&args.data_dir)
         .await
@@ -114,12 +153,29 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
                 anyhow::Error::new(failure)
             })?;
     // Bound first, so a port in use fails the start before the slower steps.
-    let listener = papote_server::bind(args.port)
+    let network = &args.network;
+    let listener = papote_server::bind_addr(network.listen)
         .await
-        .map_err(|e| anyhow::Error::new(StartFailure::of_bind(args.port, &e)))?;
-    let port = listener.local_addr()?.port();
-    boot.log(format_args!("listening on 127.0.0.1:{port}"));
-    eprintln!("papote-server: bound 127.0.0.1:{port}");
+        .map_err(|e| anyhow::Error::new(StartFailure::of_listen(network.listen, &e)))?;
+    let bound = listener.local_addr()?;
+    let port = bound.port();
+    // The certificate, the key and the shell's folder are read now: a wrong path stops the
+    // start here, saying which flag.
+    let front =
+        papote_server::build_front(network, token, args.origins.clone(), port).map_err(|e| {
+            anyhow::Error::new(StartFailure::new(
+                FailureKind::Other,
+                format!("the server cannot serve as asked ({e})."),
+            ))
+        })?;
+    let mode = network.describe();
+    let shell = if network.shell_dir.is_some() {
+        ", serving the shell"
+    } else {
+        ""
+    };
+    boot.log(format_args!("listening on {bound} ({mode}{shell})"));
+    eprintln!("papote-server: bound {bound} ({mode}{shell})");
 
     // The core proxy for the programs wasm plugins run and for native plugins, on loopback; it
     // lives as long as the server. Its activity is logged here and goes to the core's Activity
@@ -281,7 +337,7 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     // Listened to before serving, so a signal from the first connection on stops it gracefully.
     let trigger = Trigger::default();
     stop_on_signals(trigger.clone());
-    let mut server = papote_server::serve(listener, app.clone(), token, args.origins.clone())?;
+    let mut server = papote_server::serve_front(listener, app.clone(), Arc::new(front))?;
     boot.ready(port)?;
     // In the background: a slow or unreachable source never holds up the start.
     app.start_source_checks().await;
@@ -299,7 +355,7 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
             }
         }));
     }
-    eprintln!("papote-server: listening on 127.0.0.1:{port}");
+    eprintln!("papote-server: listening on {bound}");
 
     if args.exit_on_stdin_close {
         let trigger = trigger.clone();

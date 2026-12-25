@@ -5,11 +5,15 @@
 // Automated notes, "Links in a note"), so the loopback rule is this check's alone (`logUrlOf`).
 
 import { openExternal, type OpenResult } from "../state/external";
+import { serverIsRemote } from "../state/remoteServer";
 import { logUrlOf } from "./links";
 
 export async function openLogUrl(url: string): Promise<OpenResult> {
   const href = logUrlOf(url);
   if (href === null) return "refused";
+  // A loopback address a process printed is the server's machine's: opened here with a remote
+  // server it would reach this computer's own port, another program.
+  if (href.startsWith("http:") && serverIsRemote()) return "refused";
   // `http` is allowed only for what `logUrlOf` passed: a loopback host.
   return openExternal(href, { http: href.startsWith("http:") });
 }

@@ -19,7 +19,8 @@ import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import type { WorkspacesSnapshot } from "@bindings/WorkspacesSnapshot";
 import { createEffect, createMemo, createRoot, untrack, type Accessor } from "solid-js";
 import { Connection } from "../api/connection";
-import { getLaunch } from "../api/launch";
+import { getLaunch, isBrowserMode } from "../api/launch";
+import { sessionLost, setConnectionStop } from "./browserAuth";
 import { RpcFailure, codes } from "../api/rpc";
 import { Topics, type TopicState } from "../api/topics";
 import { pruneDrafts, setDraft } from "./drafts";
@@ -31,7 +32,10 @@ import { findWorkspaceOf } from "./workspaceOf";
 import { workspaceListOf, type WorkspaceList } from "./workspaceList";
 
 // The browser's socket, opened with the constructor taken at boot (api/guard.ts, connection.ts's `openWebSocket`).
-export const connection = new Connection({ getLaunch });
+// In a browser tab (no app, no dev server) a refused or ended session goes back to the sign-in screen.
+export const connection = new Connection({ getLaunch, ...(isBrowserMode() ? { onAuthLost: () => { sessionLost(); } } : {}) });
+// Sign out stops this connection first (state/browserAuth.ts).
+setConnectionStop(() => { connection.stop(); });
 export const topics = new Topics(connection);
 
 /**

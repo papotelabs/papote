@@ -1,0 +1,3 @@
+# Real keys and certificates never go in git.
+secrets/
+.env

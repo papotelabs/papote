@@ -21,6 +21,8 @@ const EN = {
   /** A web image's placeholder, a button: its accessible name, and its tooltip. */
   "picture.load": "Load the image “{alt}” from {host}",
   "picture.loadUnnamed": "Load an image from {host}",
+  /** A web image in a browser tab, drawn as a link: the note after it. */
+  "picture.notInBrowser": "(web images are not loaded in the browser)",
   "picture.web": "Not loaded: loading it tells {host} that it is read here. Click to load it.",
 } as const;
 

@@ -14,35 +14,47 @@
 //! that sends faster than the server answers waits (TCP's own backpressure) rather than growing
 //! the server's memory without end. Every request is still answered.
 
-use crate::auth::{Gate, PROTOCOL};
 use crate::hub::{ConnId, Outbox};
 use crate::methods::App;
 use crate::outbox::OUTBOX_CAPACITY;
 use crate::rpc::{HelloParams, HelloResult, Request, RpcError, codes, response};
+use crate::seats::Seat;
+use crate::sessions::SessionWatch;
 use crate::stream_lanes::StreamLanes;
 use futures_util::{SinkExt, StreamExt};
 use papote_core::API_VERSION;
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::net::TcpStream;
-use tokio::sync::OwnedSemaphorePermit;
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::Notify;
 use tokio::sync::mpsc::{Sender, channel};
 use tokio::task::JoinSet;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::tungstenite::handshake::server::{
-    ErrorResponse, Request as HttpRequest, Response,
-};
-use tokio_tungstenite::tungstenite::http::{HeaderValue, StatusCode, header};
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
-/// How long a client may take to finish the WebSocket handshake. Without it a local process
-/// could hold the listener's file descriptors with connections that never speak.
-pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a connection has, in all, to get through everything before its WebSocket handshake
+/// has passed: TLS, the request head, a body, the answer's write. One deadline for the lot, not
+/// one per step: a client that is slow at each step still cannot hold its seat for long.
+pub const PRE_AUTH_DEADLINE: Duration = Duration::from_secs(15);
+
+/// How long the request head has to arrive whole, from the accept (the end of the TLS handshake
+/// on a TLS port). Shorter than the whole: an idle socket gives its seat back in seconds.
+pub const HEAD_DEADLINE: Duration = Duration::from_secs(3);
+
+/// How long the TLS handshake has, from the accept.
+pub const TLS_DEADLINE: Duration = Duration::from_secs(5);
 
 /// How many connections may be between accept and a passed handshake (which checks the token)
-/// at once; one over the cap is dropped at accept.
-pub const MAX_UNAUTHENTICATED: usize = 64;
+/// at once. Past it the oldest one that has not sent a whole request head is closed for the
+/// newcomer; the newcomer is dropped only when there is none.
+pub const MAX_UNAUTHENTICATED: usize = 256;
+
+/// How many of them one client address may hold in a remote backend (an IPv4 address, an IPv6
+/// /56 is one).
+pub const MAX_UNAUTHENTICATED_PER_IP: usize = 8;
 
 /// Most requests one lane of a connection holds waiting their turn; past it the socket is not
 /// read until the lane takes one.
@@ -52,22 +64,30 @@ pub const MAX_QUEUED: usize = 1024;
 /// Past it the socket is not read until one ends.
 pub const MAX_IN_FLIGHT: usize = 1024;
 
-/// Serves one TCP connection until it closes. `seat` is one of the [`MAX_UNAUTHENTICATED`]
-/// and is given back once the handshake has passed.
-pub async fn serve(
+/// Serves one WebSocket, its handshake passed (see [`crate::front`]), until it closes. `seat`
+/// is one of the [`MAX_UNAUTHENTICATED`] and is given back here.
+pub async fn serve<S>(
     app: Arc<App>,
-    gate: Arc<Gate>,
-    stream: TcpStream,
+    ws: WebSocketStream<S>,
     conn: ConnId,
-    seat: OwnedSemaphorePermit,
-) {
-    let Some(ws) = handshake(&gate, stream, HANDSHAKE_TIMEOUT).await else {
-        return;
-    };
+    seat: Seat,
+    session: Option<SessionWatch>,
+) where
+    S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
+{
     drop(seat);
     let (sink, mut source) = ws.split();
     let (outbox, outgoing) = Outbox::new(OUTBOX_CAPACITY);
-    let writer = tokio::spawn(write_out(sink, outgoing));
+    let closing = Arc::new(Notify::new());
+    let writer = tokio::spawn(write_out(sink, outgoing, closing.clone()));
+    // A socket opened with the access key has no session: it never ends this way.
+    let session_ended = async {
+        match session {
+            Some(watch) => watch.ended().await,
+            None => std::future::pending().await,
+        }
+    };
+    tokio::pin!(session_ended);
 
     let mut greeted = false;
     let mut requests = JoinSet::new();
@@ -89,6 +109,11 @@ pub async fn serve(
                 writer.abort();
                 break;
             }
+            // Signed out, or past its twelve hours: close with a policy violation.
+            () = &mut session_ended => {
+                session_over(conn, &closing, &mut requests);
+                break;
+            }
         };
         let text = match message {
             Message::Text(t) => t,
@@ -108,11 +133,24 @@ pub async fn serve(
         }
         match lanes.of(&req.method) {
             Some(lane) => {
-                // A lane whose task has ended (the connection closing) drops it.
-                let _ = lane.send(req).await;
+                // A lane whose task has ended (the connection closing) drops it. A full lane
+                // makes this wait: the end of the session is not left waiting behind it.
+                if unless_ended(lane.send(req), &mut session_ended)
+                    .await
+                    .is_none()
+                {
+                    session_over(conn, &closing, &mut requests);
+                    break;
+                }
             }
             None => {
-                make_room(&mut requests).await;
+                if unless_ended(make_room(&mut requests), &mut session_ended)
+                    .await
+                    .is_none()
+                {
+                    session_over(conn, &closing, &mut requests);
+                    break;
+                }
                 let Some(req) = streams.send(&mut requests, req) else {
                     continue;
                 };
@@ -155,60 +193,28 @@ pub async fn serve(
     let _ = writer.await;
 }
 
-/// The WebSocket after its handshake, or `None` when the client was refused (already logged),
-/// is not speaking WebSocket, or took longer than `wait`.
-async fn handshake(
-    gate: &Gate,
-    stream: TcpStream,
-    wait: Duration,
-) -> Option<WebSocketStream<TcpStream>> {
-    let check = |req: &HttpRequest, resp: Response| {
-        refusal_of(gate, req).map_or_else(|| Ok(accepted(resp)), Err)
-    };
-    tokio::time::timeout(wait, tokio_tungstenite::accept_hdr_async(stream, check))
-        .await
-        .ok()?
-        .ok()
-}
-
-/// The handshake's refusal by [`Gate::check`], with the gate's status, logged without the
-/// token; `None` when it passes.
-fn refusal_of(gate: &Gate, req: &HttpRequest) -> Option<ErrorResponse> {
-    let get = |name: header::HeaderName| req.headers().get(name).and_then(|v| v.to_str().ok());
-    let refusal = gate
-        .check(
-            get(header::HOST),
-            get(header::ORIGIN),
-            get(header::SEC_WEBSOCKET_PROTOCOL),
-        )
-        .err()?;
-    // The reason never holds the token.
-    eprintln!(
-        "papote-server: refused a WebSocket ({}): {}",
-        refusal.status, refusal.reason
-    );
-    let mut err = ErrorResponse::new(Some("refused".to_owned()));
-    *err.status_mut() = StatusCode::from_u16(refusal.status).unwrap_or(StatusCode::FORBIDDEN);
-    Some(err)
-}
-
-/// The handshake's answer once it passed: Papote's subprotocol, chosen.
-fn accepted(mut resp: Response) -> Response {
-    resp.headers_mut().insert(
-        header::SEC_WEBSOCKET_PROTOCOL,
-        HeaderValue::from_static(PROTOCOL),
-    );
-    resp
-}
-
-/// Writes the outbox's texts to the socket until either ends, then closes it.
+/// Writes the outbox's texts to the socket until either ends, then closes it. `closing` ends it
+/// at once with a close frame (policy violation): the session of the socket is over.
 async fn write_out(
     mut sink: impl futures_util::Sink<Message> + Unpin,
     mut outgoing: tokio::sync::mpsc::Receiver<String>,
+    closing: Arc<Notify>,
 ) {
-    while let Some(text) = outgoing.recv().await {
-        if sink.send(Message::Text(text.into())).await.is_err() {
-            break;
+    loop {
+        // `biased`: the close comes first, so replies still queued never delay it.
+        tokio::select! {
+            biased;
+            () = closing.notified() => {
+                let frame = CloseFrame { code: CloseCode::Policy, reason: "session ended".into() };
+                let _ = sink.send(Message::Close(Some(frame))).await;
+                break;
+            }
+            next = outgoing.recv() => {
+                let Some(text) = next else { break };
+                if sink.send(Message::Text(text.into())).await.is_err() {
+                    break;
+                }
+            }
         }
     }
     let _ = sink.close().await;
@@ -317,8 +323,37 @@ fn reap(requests: &mut JoinSet<()>) {
     }
 }
 
+/// What `wait` gives, or `None` when the session ended first (the end wins when both are ready).
+async fn unless_ended<T>(
+    wait: impl std::future::Future<Output = T>,
+    ended: &mut (impl std::future::Future<Output = ()> + Unpin),
+) -> Option<T> {
+    tokio::select! {
+        biased;
+        () = ended => None,
+        out = wait => Some(out),
+    }
+}
+
+/// Logs the end of the socket's session and closes it.
+fn session_over(conn: ConnId, closing: &Notify, requests: &mut JoinSet<()>) {
+    eprintln!("papote-server: connection {conn} closed: its session ended");
+    end_session(closing, requests);
+}
+
+/// The session of the socket is over: the writer closes it with a close frame, and the requests
+/// still in flight are aborted (nobody can read their replies, and one that runs for minutes must
+/// not keep the connection's state alive).
+pub(crate) fn end_session(closing: &Notify, requests: &mut JoinSet<()>) {
+    closing.notify_one();
+    requests.abort_all();
+}
+
 fn log_panic(done: Result<(), tokio::task::JoinError>) {
-    if let Err(e) = done {
+    // An aborted request (the session ended) is not a failure.
+    if let Err(e) = done
+        && !e.is_cancelled()
+    {
         eprintln!("papote-server: a request failed without a reply: {e}");
     }
 }
@@ -358,8 +393,6 @@ fn host_name() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::auth::Token;
-    use tokio::net::TcpListener;
 
     #[tokio::test]
     async fn a_full_connection_waits_for_a_task_to_end_before_the_next() {
@@ -379,20 +412,86 @@ mod tests {
         requests.abort_all();
     }
 
+    /// Sets a flag when it is dropped: seen by the test when its task is aborted.
+    struct Dropped(Arc<std::sync::atomic::AtomicBool>);
+
+    impl Drop for Dropped {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
     #[tokio::test]
-    async fn a_client_that_never_speaks_is_given_up_on_after_the_wait() {
-        let gate = Gate {
-            port: 1,
-            token: Token::parse(&"ab".repeat(32)).unwrap(),
-            origins: Vec::new(),
-        };
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-        let idle = TcpStream::connect(listener.local_addr().unwrap());
-        let (idle, served) = tokio::join!(idle, listener.accept());
-        let (_idle, served) = (idle.unwrap(), served.unwrap().0);
-        let started = std::time::Instant::now();
-        let ws = handshake(&gate, served, Duration::from_millis(100)).await;
-        assert!(ws.is_none());
-        assert!(started.elapsed() < Duration::from_secs(5));
+    async fn a_session_that_ends_aborts_the_requests_in_flight_and_closes_the_socket() {
+        let mut requests = JoinSet::new();
+        let dropped = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let held = Dropped(dropped.clone());
+        requests.spawn(async move {
+            let _held = held;
+            std::future::pending::<()>().await;
+        });
+        // Let the task start, so the abort cancels a running one.
+        tokio::task::yield_now().await;
+        let closing = Notify::new();
+        end_session(&closing, &mut requests);
+        let done = requests.join_next().await.unwrap();
+        assert!(done.unwrap_err().is_cancelled());
+        assert!(dropped.load(std::sync::atomic::Ordering::SeqCst));
+        // The close was asked for: it is there to be taken at once.
+        closing.notified().await;
+        // And an aborted request is not logged as a failure (nothing to see here but no panic).
+        log_panic(Ok(()));
+    }
+
+    #[tokio::test]
+    async fn a_session_that_ends_while_the_loop_waits_for_room_is_noticed() {
+        let mut requests = JoinSet::new();
+        for _ in 0..MAX_IN_FLIGHT {
+            requests.spawn(std::future::pending::<()>());
+        }
+        let (end, ended) = tokio::sync::oneshot::channel::<()>();
+        let mut ended = Box::pin(async move {
+            let _ = ended.await;
+        });
+        let waiting = unless_ended(make_room(&mut requests), &mut ended);
+        let (waited, _) = tokio::join!(waiting, async {
+            let _ = end.send(());
+        });
+        assert!(
+            waited.is_none(),
+            "the end of the session cut the wait short"
+        );
+        requests.abort_all();
+    }
+
+    #[tokio::test]
+    async fn a_session_that_ends_while_a_lane_is_full_is_noticed() {
+        let (lane, _queued) = tokio::sync::mpsc::channel::<u8>(1);
+        lane.send(0).await.unwrap();
+        let (end, ended) = tokio::sync::oneshot::channel::<()>();
+        let mut ended = Box::pin(async move {
+            let _ = ended.await;
+        });
+        let (sent, _) = tokio::join!(unless_ended(lane.send(1), &mut ended), async {
+            let _ = end.send(());
+        });
+        assert!(sent.is_none());
+        // A wait that is over before the session is gives its answer.
+        let mut never = Box::pin(std::future::pending::<()>());
+        assert_eq!(unless_ended(async { 7 }, &mut never).await, Some(7));
+    }
+
+    #[tokio::test]
+    async fn the_writer_closes_before_it_sends_the_replies_still_queued() {
+        let (outbox, outgoing) = tokio::sync::mpsc::channel(8);
+        for n in 0..5 {
+            outbox.send(format!("reply {n}")).await.unwrap();
+        }
+        let closing = Arc::new(Notify::new());
+        closing.notify_one();
+        let mut sent: Vec<Message> = Vec::new();
+        write_out(&mut sent, outgoing, closing).await;
+        assert_eq!(sent.len(), 1, "only the close frame: {sent:?}");
+        assert!(matches!(sent[0], Message::Close(Some(_))));
     }
 }

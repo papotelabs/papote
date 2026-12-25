@@ -55,6 +55,17 @@ mod policy;
 #[cfg(windows)]
 mod quiet_open;
 mod release_mirrors;
+mod remote;
+mod remote_address;
+mod remote_commands;
+mod remote_csp;
+#[cfg(test)]
+mod remote_http_testing;
+mod remote_key_file;
+mod remote_keys;
+mod remote_session;
+#[cfg(test)]
+mod remote_testing;
 mod safe_mode;
 mod screen_capture;
 mod screenshot_commands;
@@ -110,7 +121,13 @@ fn main() -> anyhow::Result<()> {
     papote_process::quiet_error_boxes();
     let mut context = tauri::generate_context!();
     flavour::prepare(context.config_mut());
-    let app = match builder().build(context).context("building the Tauri app") {
+    // The window's connection policy allows only the backend in use: fixed before the app builds.
+    // The remote backend setting is read here, once (its address only), and handed to the setup.
+    let startup = remote_csp::apply(context.config_mut());
+    let app = match builder(startup)
+        .build(context)
+        .context("building the Tauri app")
+    {
         Ok(app) => app,
         Err(e) => {
             // No console in a release build: say it where the person looks.
@@ -124,7 +141,7 @@ fn main() -> anyhow::Result<()> {
 }
 
 /// The app: its plugins, its state and its commands.
-fn builder() -> tauri::Builder<tauri::Wry> {
+fn builder(startup: remote_csp::Startup) -> tauri::Builder<tauri::Wry> {
     tauri::Builder::default()
         // Must come first: a second launch is turned away before any other plugin or window
         // exists. It exits at once and this instance's window comes forward; the server holds
@@ -191,13 +208,17 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             notify_click::notify_clickable,
             notify_click::notification_click_ack,
             notify_remove::notification_remove,
+            remote_commands::remote_backend_get,
+            remote_commands::remote_backend_set,
+            remote_commands::remote_backend_clear,
+            remote_commands::remote_backend_restart,
             attention::request_attention,
         ]))
-        .setup(|app| {
+        .setup(move |app| {
             // The log first, so that a failed setup is in it.
             let logs = open_log(app);
             let log = logs.as_ref().ok().cloned();
-            if let Err(e) = setup(app, logs) {
+            if let Err(e) = setup(app, logs, &startup) {
                 if let Some(log) = log {
                     log.write(now_ms(), "app", &start_failure::message(&e));
                     log.flush(LOG_FLUSH);
@@ -217,7 +238,11 @@ fn say<R: tauri::Runtime>(app: &tauri::AppHandle<R>, text: &str) {
 }
 
 /// Everything the app needs before its window opens; `logs` is `papote.log`, already open.
-fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> {
+fn setup(
+    app: &mut tauri::App,
+    logs: boot_commands::Logs,
+    startup: &remote_csp::Startup,
+) -> anyhow::Result<()> {
     // Read first, while the key the person holds to ask for it is still down.
     let safe_mode = safe_mode::requested(
         std::env::args_os(),
@@ -248,12 +273,23 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
     // The dev server's origin, allowed only in a debug build that loads the dev server.
     let dev_origin = main_window::dev_origin(app.config());
 
+    // The remote backend setting, read once (before the app was built, for the window's policy):
+    // the window is connected to it until the app restarts. No key is read here.
+    let (remote, remote_notes) = remote_commands::RemoteState::start(&data_dir, startup);
+    let remote = Arc::new(remote);
+    let remote_in_use = remote.running != remote::Resolved::Local;
+
     let exe = std::env::current_exe().context("finding the app's executable")?;
-    let program = sidecar::server_beside(&exe).context("finding papote-server")?;
+    let program = match sidecar::server_beside(&exe) {
+        Some(program) => program,
+        // Never started with a remote backend: its absence is no failure.
+        None if remote_in_use => std::path::PathBuf::new(),
+        None => return Err(anyhow::anyhow!("finding papote-server")),
+    };
     let starter = sidecar::SidecarStarter {
         program,
         data_dir: data_dir.clone(),
-        dev_origin,
+        dev_origin: dev_origin.clone(),
         // The sidecar detects and chooses the providers; only a force is passed on.
         forced,
         dev_loop: dev_loop.active(),
@@ -283,7 +319,14 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
         tracker.clone(),
         move |failure| gave_up(&handle, &shown_by, failure, log_path.as_deref()),
     );
+    if remote_in_use {
+        // No sidecar: the boot screen has nothing to wait for, and `launch` answers (or says why
+        // the setting is unusable) from the page.
+        sidecar.hold_back();
+        tracker.ready();
+    }
     tauri::async_runtime::spawn(task);
+    app.manage(remote.clone());
 
     let pubkey = app
         .config()
@@ -313,6 +356,21 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
     app.manage(sidecar);
     app.manage(tracker);
     app.manage::<boot_commands::Logs>(logs);
+    // In the app's log, which a release build has (stderr it has not).
+    for note in &remote_notes {
+        say(app.handle(), note);
+    }
+    match &remote.running {
+        remote::Resolved::Local => {}
+        remote::Resolved::Remote { address, source } => say(
+            app.handle(),
+            &format!("using the remote backend {address} ({source:?} setting); no sidecar"),
+        ),
+        remote::Resolved::Broken(why) => say(
+            app.handle(),
+            &format!("the remote backend setting is unusable: {why}"),
+        ),
+    }
 
     // As the window was left: maximised or not, its size and place (`window_memory`).
     let opening = window_keeper::start(app, &data_dir);
@@ -333,6 +391,8 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
         builder = builder.initialization_script(script);
     }
     let window = builder
+        // The window never shows another origin than the app's own (and the dev server's).
+        .on_navigation(move |url| main_window::allows_navigation(url, dev_origin.as_deref()))
         // A reload or navigation: the new page registers its system-wide keys again.
         .on_page_load(|window, page| {
             if page.event() == PageLoadEvent::Started {

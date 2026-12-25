@@ -172,7 +172,7 @@ fn an_unknown_feature_or_tier_is_refused_with_the_valid_ones() {
     assert_eq!(
         parse_set(&json!({ "experimental": { "teleport": true } })).unwrap_err(),
         "unknown experimental feature \"teleport\"; the features: remoteMarketplace, updates, \
-         experimentalPlugins, mcpServers, connectedAccounts"
+         experimentalPlugins, mcpServers, connectedAccounts, remoteBackend"
     );
     let tiers = json!({ "providers": { "tiers": [
         { "provider": "claude", "tier": "smartest", "model": null } ] } });
@@ -235,7 +235,7 @@ fn the_list_shows_each_area_as_its_settings_page_does() {
     assert_eq!(
         out["experimental"],
         json!({ "remoteMarketplace": false, "updates": true, "experimentalPlugins": false,
-            "mcpServers": false, "connectedAccounts": false })
+            "mcpServers": false, "connectedAccounts": false, "remoteBackend": false })
     );
 
     let providers = &out["providers"];

@@ -6,6 +6,7 @@
 //! The file is written beside, then renamed over, so the app, which reads it too (Papote's own
 //! updates), never meets half a file.
 
+use crate::network::Network;
 use papote_core::experimental::{self, ExperimentalFlag, ExperimentalFlags, FILE_NAME};
 use std::path::{Path, PathBuf};
 use tokio::sync::watch;
@@ -116,6 +117,29 @@ impl experimental::FlagSource for Experimental {
     }
 }
 
+/// What a start in remote mode without the `remoteBackend` flag is refused with.
+pub const REMOTE_BACKEND_REFUSAL: &str = "the remote backend is experimental: turn it on in Settings › Experimental, or pass --experimental remote-backend";
+
+/// The `--experimental` name of [`ExperimentalFlag::RemoteBackend`].
+pub const REMOTE_BACKEND_ARG: &str = "remote-backend";
+
+/// Whether a server with `network` may start: always for the local sidecar; in remote mode
+/// ([`Network::uses_remote_options`]) only with `opted_in` (`--experimental remote-backend`) or
+/// `remoteBackend` on in `flags` (`experimental.json`, read once at start).
+///
+/// The flag is read at start only: turning it off in Settings while a server runs in remote
+/// mode does not stop it; it applies at the next start.
+pub fn check_remote_backend(
+    network: &Network,
+    opted_in: bool,
+    flags: ExperimentalFlags,
+) -> Result<(), String> {
+    if network.uses_remote_options() && !opted_in && !flags.remote_backend {
+        return Err(REMOTE_BACKEND_REFUSAL.to_owned());
+    }
+    Ok(())
+}
+
 /// The file's path in `data_dir`.
 pub fn path_in(data_dir: &Path) -> PathBuf {
     data_dir.join(FILE_NAME)
@@ -172,6 +196,47 @@ mod tests {
         std::fs::write(path_in(dir), "{\"updates\": false}").unwrap();
         let (flags, _) = load_file(&path_in(dir)).unwrap();
         assert!(!flags.updates);
+    }
+
+    #[test]
+    fn remote_mode_needs_the_flag_or_the_command_line_and_the_sidecar_needs_neither() {
+        let off = ExperimentalFlags::default();
+        let on = off.with(ExperimentalFlag::RemoteBackend, true);
+        let local = Network::local(0);
+        assert_eq!(check_remote_backend(&local, false, off), Ok(()));
+        let remote = |edit: fn(&mut Network)| {
+            let mut n = Network::local(7420);
+            edit(&mut n);
+            n
+        };
+        let each: [fn(&mut Network); 6] = [
+            |n| n.listen = "0.0.0.0:7420".parse().unwrap(),
+            |n| n.behind_tls_proxy = true,
+            |n| {
+                n.public_origin =
+                    Some(crate::network::PublicOrigin::parse("http://127.0.0.1:1").unwrap())
+            },
+            |n| n.trusted_proxies = vec!["10.0.0.1".parse().unwrap()],
+            |n| n.shell_dir = Some(PathBuf::from("dist")),
+            |n| {
+                n.tls = Some(crate::network::TlsFiles {
+                    cert: "c.pem".into(),
+                    key: "k.pem".into(),
+                })
+            },
+        ];
+        for edit in each {
+            let n = remote(edit);
+            assert!(n.uses_remote_options(), "{n:?}");
+            let refused = check_remote_backend(&n, false, off).unwrap_err();
+            assert!(
+                refused.contains("--experimental remote-backend"),
+                "{refused}"
+            );
+            assert!(refused.contains("Settings › Experimental"), "{refused}");
+            assert_eq!(check_remote_backend(&n, true, off), Ok(()), "command line");
+            assert_eq!(check_remote_backend(&n, false, on), Ok(()), "the file");
+        }
     }
 
     #[tokio::test]

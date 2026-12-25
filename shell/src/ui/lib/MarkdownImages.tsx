@@ -5,11 +5,15 @@
 //   sent without a referrer; a broken one calls `onBroken`, and its owner draws the placeholder;
 // - `MdWebImage`: an `https:` image. A remote image tells its host who reads, so it is a button
 //   showing the alt text and the host until the person clicks it; then that address is loaded,
-//   here and wherever it is drawn again until the window closes.
+//   here and wherever it is drawn again until the window closes;
+// - `MdWebImageLink`: the same image in a browser tab, where the server's page policy blocks it: a
+//   link and a note instead.
 // A file of the workspace is MarkdownFileImage.tsx's, which fetches it.
 
 import { Match, Switch, createSignal } from "solid-js";
+import { externalTitle, onExternalClick } from "../../state/external";
 import { Glyph } from "./Icon";
+import { lib } from "./libStrings";
 import { MD_IMAGE, MD_PICTURE_HOST, MD_PICTURE_LOAD } from "./markdownLook";
 import { mdt } from "./markdownStrings";
 import { cx } from "./native";
@@ -49,6 +53,33 @@ export function MdShownImage(props: { src: string; alt: string; onBroken: () => 
       data-md-image=""
       onError={() => { props.onBroken(); }}
     />
+  );
+}
+
+/**
+ * A web image in a browser tab: the server's page policy blocks `https:` images there, so it would
+ * draw broken. It is a link (the alt text, or the address) with a note, under the rules of any other
+ * link (`onExternalClick`). `class`: the link's look (MdLook's `link`); `src` an address the policy parsed.
+ */
+export function MdWebImageLink(props: { class: string; src: string; alt: string }) {
+  return (
+    <>
+      <a
+        class={props.class}
+        href={props.src}
+        title={externalTitle(props.src, null)}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-md-picture="web-link"
+        onClick={(e) => { onExternalClick(e, props.src); }}
+        onAuxClick={(e) => { onExternalClick(e, props.src); }}
+      >
+        {props.alt || props.src}
+        <span class="sr-only">{" "}{lib("link.outside")}</span>
+      </a>
+      {" "}
+      <span class={MD_PICTURE_HOST}>{mdt("picture.notInBrowser")}</span>
+    </>
   );
 }
 

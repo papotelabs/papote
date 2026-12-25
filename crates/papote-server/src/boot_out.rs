@@ -140,7 +140,13 @@ impl StartFailure {
 
     /// Why binding 127.0.0.1:`port` failed. Port 0 (the OS chooses) cannot be in use.
     pub fn of_bind(port: u16, error: &std::io::Error) -> Self {
+        Self::of_listen((std::net::Ipv4Addr::LOCALHOST, port).into(), error)
+    }
+
+    /// Why binding `addr` failed. Port 0 (the OS chooses) cannot be in use.
+    pub fn of_listen(addr: std::net::SocketAddr, error: &std::io::Error) -> Self {
         use std::io::ErrorKind;
+        let port = addr.port();
         match error.kind() {
             ErrorKind::AddrInUse => Self::new(
                 FailureKind::PortInUse,
@@ -153,7 +159,7 @@ impl StartFailure {
             ),
             _ => Self::new(
                 FailureKind::Other,
-                format!("the server could not listen on 127.0.0.1 ({error})."),
+                format!("the server could not listen on {addr} ({error})."),
             ),
         }
     }

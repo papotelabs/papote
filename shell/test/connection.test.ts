@@ -6,7 +6,7 @@ import { FakeSocket, settle } from "./fakes";
 
 const TOKEN = "ab".repeat(32);
 
-function setup(getLaunch = () => Promise.resolve({ port: 4100, token: TOKEN })) {
+function setup(getLaunch = () => Promise.resolve({ url: "ws://127.0.0.1:4100", token: TOKEN })) {
   const sockets: FakeSocket[] = [];
   const timers: (() => void)[] = [];
   const reported: unknown[] = [];

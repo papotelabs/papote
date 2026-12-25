@@ -1,0 +1,53 @@
+# Papote's backend on a server, with its own TLS (no proxy in front).
+# Put the files named under `secrets:` in ./secrets/ (see README.md), then:
+#   PAPOTE_PUBLIC_ORIGIN=https://papote.example.org:7420 docker compose up -d
+name: papote
+
+services:
+  papote:
+    # Pin by digest in production (the digest `papote-publish add-image` recorded).
+    image: ${PAPOTE_IMAGE:-ghcr.io/papotelabs/papote-server:stable}
+    restart: unless-stopped
+    environment:
+      # The address people open in the browser or the desktop app, exactly as typed there.
+      PAPOTE_PUBLIC_ORIGIN: ${PAPOTE_PUBLIC_ORIGIN:?set PAPOTE_PUBLIC_ORIGIN, e.g. https://papote.example.org:7420}
+      PAPOTE_PORT: "7420"
+      PAPOTE_TLS_CERT: /run/secrets/papote_tls_cert
+      PAPOTE_TLS_KEY: /run/secrets/papote_tls_key
+    secrets:
+      - papote_token
+      - papote_tls_cert
+      - papote_tls_key
+    ports:
+      # The one published port. Bind to one address (e.g. "203.0.113.10:7420:7420") if the host has several.
+      - "${PAPOTE_HOST_PORT:-7420}:7420"
+    volumes:
+      - papote-data:/data
+    # Hardening.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      # Not noexec: build tools and CLI providers may run helpers they unpack in /tmp.
+      - /tmp:size=512m,mode=1777,nosuid,nodev
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    pids_limit: 512
+    mem_limit: 4g
+
+secrets:
+  # Secrets are files, never environment variables.
+  papote_token:
+    file: ./secrets/papote_token
+  papote_tls_cert:
+    file: ./secrets/tls-cert.pem
+  papote_tls_key:
+    file: ./secrets/tls-key.pem
+
+volumes:
+  papote-data:

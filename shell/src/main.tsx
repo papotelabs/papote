@@ -26,6 +26,11 @@ import { BootPanel } from "./ui/boot/BootPanel";
 import { setSpelling, startContextMenus } from "./ui/lib/contextMenuListener";
 import { createSpelling } from "./ui/lib/spelling";
 import { isTauri } from "./state/external";
+import { isBrowserMode, pageMaySignIn } from "./api/launch";
+import { loadSession } from "./api/session";
+import { takeEndedNote, takeNotReachedNote } from "./state/browserAuth";
+import { sit } from "./state/signInStrings";
+import { SignIn, SignInRefused } from "./ui/SignIn";
 import { tauriBridge } from "./state/tauriBridge";
 // base.css, theme.css and boot.css are linked by index.html, for the boot screen's first paint.
 // Tailwind, then the keys pass's two stylesheets (Keyboard shortcuts and the palette, not migrated
@@ -97,7 +102,20 @@ function startShell(host: HTMLElement) {
 const screen = document.getElementById("boot");
 const live = document.getElementById("boot-live");
 const transport = bootTransport();
-if (!transport || !screen || !live) {
+if (isBrowserMode() && loadSession() === null) {
+  // A browser tab with no live session: the access key first (api/session.ts); the shell, and so
+  // the connection, starts only once it is signed in.
+  screen?.remove();
+  const ended = takeEndedNote();
+  const notReached = takeNotReachedNote();
+  const notice = ended ? sit("expired") : notReached ? sit("everywhere.notReached") : undefined;
+  if (pageMaySignIn(location)) {
+    const disposeSignIn = render(() => <SignIn {...(notice === undefined ? {} : { notice })} onDone={() => { disposeSignIn(); root.replaceChildren(); startShell(root); }} />, root);
+  } else {
+    // http: to a host that is not this machine: no form, so the key is never typed for the network to carry in clear.
+    render(() => <SignInRefused />, root);
+  }
+} else if (!transport || !screen || !live) {
   screen?.remove();
   startShell(root);
 } else {

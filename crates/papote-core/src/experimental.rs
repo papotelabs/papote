@@ -48,16 +48,22 @@ pub enum ExperimentalFlag {
     /// to use (Settings › Connected accounts, `accounts.*`). While off the accounts stay saved,
     /// but every `accounts.*` method is refused and no sign-in starts.
     ConnectedAccounts,
+    /// The remote backend: the server in remote mode (a non-loopback listen address, a public
+    /// origin, TLS, a proxy, the shell folder) and the app connecting to a remote server. While
+    /// off the server refuses to start in remote mode and the app starts its local sidecar.
+    /// Read at start: turning it off does not stop a server already running in remote mode.
+    RemoteBackend,
 }
 
 impl ExperimentalFlag {
     /// Every flag, in the order Settings › Experimental lists them.
-    pub const ALL: [ExperimentalFlag; 5] = [
+    pub const ALL: [ExperimentalFlag; 6] = [
         ExperimentalFlag::RemoteMarketplace,
         ExperimentalFlag::Updates,
         ExperimentalFlag::ExperimentalPlugins,
         ExperimentalFlag::McpServers,
         ExperimentalFlag::ConnectedAccounts,
+        ExperimentalFlag::RemoteBackend,
     ];
 
     /// Its wire name (`mcpServers`), also its field in [`ExperimentalFlags`].
@@ -68,6 +74,7 @@ impl ExperimentalFlag {
             ExperimentalFlag::ExperimentalPlugins => "experimentalPlugins",
             ExperimentalFlag::McpServers => "mcpServers",
             ExperimentalFlag::ConnectedAccounts => "connectedAccounts",
+            ExperimentalFlag::RemoteBackend => "remoteBackend",
         }
     }
 
@@ -98,6 +105,9 @@ pub struct ExperimentalFlags {
     /// [`ExperimentalFlag::ConnectedAccounts`]. Optional in TypeScript, absent reading as off.
     #[ts(as = "Option<bool>", optional)]
     pub connected_accounts: bool,
+    /// [`ExperimentalFlag::RemoteBackend`]. Optional in TypeScript, absent reading as off.
+    #[ts(as = "Option<bool>", optional)]
+    pub remote_backend: bool,
 }
 
 impl Default for ExperimentalFlags {
@@ -109,6 +119,7 @@ impl Default for ExperimentalFlags {
             experimental_plugins: false,
             mcp_servers: false,
             connected_accounts: false,
+            remote_backend: false,
         }
     }
 }
@@ -121,6 +132,7 @@ impl ExperimentalFlags {
         experimental_plugins: true,
         mcp_servers: true,
         connected_accounts: true,
+        remote_backend: true,
     };
 
     /// Whether `flag` is on.
@@ -131,6 +143,7 @@ impl ExperimentalFlags {
             ExperimentalFlag::ExperimentalPlugins => self.experimental_plugins,
             ExperimentalFlag::McpServers => self.mcp_servers,
             ExperimentalFlag::ConnectedAccounts => self.connected_accounts,
+            ExperimentalFlag::RemoteBackend => self.remote_backend,
         }
     }
 
@@ -142,6 +155,7 @@ impl ExperimentalFlags {
             ExperimentalFlag::ExperimentalPlugins => self.experimental_plugins = enabled,
             ExperimentalFlag::McpServers => self.mcp_servers = enabled,
             ExperimentalFlag::ConnectedAccounts => self.connected_accounts = enabled,
+            ExperimentalFlag::RemoteBackend => self.remote_backend = enabled,
         }
         self
     }
@@ -227,8 +241,12 @@ mod tests {
         let text = serde_json::to_string(&ExperimentalFlags::ALL_ON).unwrap();
         assert_eq!(
             text,
-            r#"{"remoteMarketplace":true,"updates":true,"experimentalPlugins":true,"mcpServers":true,"connectedAccounts":true}"#
+            r#"{"remoteMarketplace":true,"updates":true,"experimentalPlugins":true,"mcpServers":true,"connectedAccounts":true,"remoteBackend":true}"#
         );
+        let flag: ExperimentalFlag = serde_json::from_str("\"remoteBackend\"").unwrap();
+        assert_eq!(flag, ExperimentalFlag::RemoteBackend);
+        assert!(!ExperimentalFlags::default().remote_backend);
+        assert!(parse("{\"remoteBackend\":true}").unwrap().remote_backend);
         let flag: ExperimentalFlag = serde_json::from_str("\"mcpServers\"").unwrap();
         assert_eq!(flag, ExperimentalFlag::McpServers);
         let on = ExperimentalFlags::default().with(flag, true);
