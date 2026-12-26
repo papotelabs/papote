@@ -1,6 +1,7 @@
 //! The endpoint: calls matched to the stream by tool and arguments, and the guards of a route.
 
 use super::*;
+use crate::fake::Fake;
 use papote_core::outside::ToolAnswer;
 use papote_core::provider::ToolSpec;
 use serde_json::json;
@@ -41,7 +42,9 @@ async fn send(
 
 #[tokio::test]
 async fn a_route_lists_its_tools_and_hands_a_matched_call_to_the_segment() {
-    let endpoint = Endpoint::start().await.unwrap();
+    let endpoint = CliEndpoint::<Fake>::serve(ByOrder::default())
+        .await
+        .unwrap();
     let (tx, mut rx) = mpsc::channel(8);
     let tool = ToolSpec {
         name: "files__read".into(),

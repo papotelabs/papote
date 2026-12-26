@@ -15,6 +15,8 @@
 //! whole run, in `result`.
 
 use papote_core::provider::{ProviderError, ProviderErrorKind, Usage};
+use papote_provider_cli_common::seen::Announced;
+use papote_provider_cli_common::stream::Parse;
 use serde_json::Value;
 
 /// What one line said.
@@ -190,6 +192,25 @@ pub(crate) fn classify(kind: Option<&str>, message: &str) -> ProviderError {
         ProviderErrorKind::Other
     };
     ProviderError::new(kind, format!("Gemini CLI: {message}"))
+}
+
+impl Parse for Parser {
+    type Parsed = Parsed;
+
+    fn line(&self, text: &str) -> Option<Parsed> {
+        Parser::line(self, text)
+    }
+
+    fn announced(parsed: &Parsed) -> Option<Announced> {
+        let Parsed::ToolUse { id, name, input } = parsed else {
+            return None;
+        };
+        Some(Announced {
+            id: id.clone(),
+            name: name.clone(),
+            input: input.clone(),
+        })
+    }
 }
 
 #[cfg(test)]
