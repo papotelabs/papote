@@ -3156,6 +3156,154 @@
         }
       ],
       "page": "wiki/design/browser-plugin-redesign.md"
+    },
+    {
+      "id": "a6cbaeb4-6e92-465f-9444-58ea6cb1207b",
+      "name": "UI guidelines › Plugin tab anatomy",
+      "description": "The one layout every plugin tab follows: header, toolbar, sub-navigation, main area, detail pane and status, with the ui-* component for each part, spacing, status and wording rules. Written 2026-12-26 from a survey of the shell and twelve plugins.",
+      "dir": "interface/ui-guidelines",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/componentSpecs.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/views/layout.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/views/scriptList.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/views/detail.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/security/views/tab.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/monitor/views/frame.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/parts.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/qa/views/layout.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/wiki/views/wikiTab.ts"
+        }
+      ],
+      "page": "wiki/interface/ui-guidelines/ui-guidelines-plugin-tab-anatomy.md"
+    },
+    {
+      "id": "32c3d417-2bf3-45ed-b81d-19fad5535415",
+      "name": "UI guidelines › Patterns",
+      "description": "The standard patterns that fill a plugin tab: loading, empty and not-loaded states, lists, detail panes, forms, settings and confirmations, each with the ui-* component to use. Written 2026-12-26.",
+      "dir": "interface/ui-guidelines",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/componentSpecs.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/views/layout.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/views/detail.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/qa/views/scenarioDetail.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/wiki/views/forms.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/terminal/views/empty.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/security/views/parts.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/feedback/Feedback.tsx"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/ui-design.md"
+        }
+      ],
+      "page": "wiki/interface/ui-guidelines/ui-guidelines-patterns.md"
+    },
+    {
+      "id": "cc70874c-d78e-4780-a049-372e044154ca",
+      "name": "UI consistency audit",
+      "description": "Audit of 2026-12-26 of where the shell and twelve plugins diverge from one design language, ranked by how much each breaks the unified feeling, with the plugins and files concerned. Remove an item once fixed.",
+      "dir": "interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/componentSpecs.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/views/layout.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/security/views/tab.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/docker/views/tab.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/wiki/views/wikiTab.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/monitor/views/frame.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/brand/EmptyState.tsx"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/ux-guidelines/ux-guidelines-interaction.md"
+        }
+      ],
+      "page": "wiki/interface/ui-consistency-audit.md"
+    },
+    {
+      "id": "bd23779f-b70d-477d-9e75-1466a3e291a9",
+      "name": "UI design",
+      "description": "Where a form or confirmation opens: never a modal from a conversation card, under the card instead; a modal stays fine for actions started outside a conversation. Links to the tab patterns for dialogs and forms in plugin tabs.",
+      "dir": "",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/EndDialog.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/PluginCardView.tsx"
+        }
+      ],
+      "page": "wiki/ui-design-2.md"
     }
   ]
 }
