@@ -2,6 +2,7 @@
 //! credential, the inherited environment and the `--model` flag.
 
 use std::ffi::OsString;
+use std::path::Path;
 
 /// The variable the MCP config's `Authorization` header is expanded from: the credential never
 /// appears in an argument nor in a file.
@@ -63,9 +64,24 @@ pub fn model_flag<'a>(model: &'a str, default: &str) -> Option<&'a str> {
     (model != default && !model.is_empty()).then_some(model)
 }
 
+/// A `.cmd` or `.bat` launcher (Windows' npm install of a CLI).
+pub fn is_batch(program: &Path) -> bool {
+    program
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_cmd_or_bat_file_is_a_batch_launcher() {
+        assert!(is_batch(Path::new("C:\\npm\\tool.CMD")));
+        assert!(is_batch(Path::new("tool.bat")));
+        assert!(!is_batch(Path::new("C:\\x\\tool.exe")));
+        assert!(!is_batch(Path::new("tool")));
+    }
 
     fn var(k: &str) -> (OsString, OsString) {
         (k.into(), "v".into())

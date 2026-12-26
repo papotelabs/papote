@@ -14,6 +14,8 @@ use papote_process::{Io, Spec};
 use std::ffi::OsString;
 use std::path::Path;
 
+use papote_provider_cli_common::command::is_batch;
+
 pub(crate) use papote_provider_cli_common::command::CREDENTIAL_VAR;
 
 /// The variable naming the file whose text replaces the CLI's system prompt.
@@ -144,13 +146,6 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
     }
 }
 
-/// A `.cmd` or `.bat` launcher (Windows' npm install of the CLI).
-fn is_batch(program: &Path) -> bool {
-    program
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
-}
-
 /// The settings of a segment: Papote's endpoint, the credential taken from the environment,
 /// trusted (the CLI asks nothing; Papote's gates decide), every built-in tool off, no context
 /// file, no checkpoints.
@@ -172,4 +167,4 @@ pub(crate) fn settings(port: u16, run: &str) -> serde_json::Value {
 
 #[cfg(test)]
 #[path = "command_tests.rs"]
-mod tests;
+pub(crate) mod tests;
