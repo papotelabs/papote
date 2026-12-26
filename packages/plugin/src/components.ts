@@ -270,8 +270,12 @@ export interface ComponentProps {
   "ui-terminal": TerminalProps;
   /**
    * A Markdown document (a README, a wiki page), drawn by the shell: headings, lists, tables,
-   * code blocks, quotes and links, never HTML. In a tab's main area it fills the room left and
-   * scrolls alone, as the code editor does. See {@link MarkdownProps} and {@link MarkdownLinkPayload}.
+   * code blocks, quotes, links and GitHub's alerts (`> [!NOTE]`). The HTML a README uses is drawn
+   * too, from an allowlist (`<div align>`, `<p>`, `<h1>`-`<h6>`, `<img width height>`, `<a>`,
+   * `<details>`, `<kbd>`, `<sub>`, `<sup>`, simple tables), under the same link and image checks
+   * as Markdown; any other tag shows as its text, and the text is never given to the page as HTML.
+   * In a tab's main area it fills the room left and scrolls alone, as the code editor does. See
+   * {@link MarkdownProps} and {@link MarkdownLinkPayload}.
    */
   "ui-markdown": MarkdownProps;
   /**

@@ -22,6 +22,14 @@ const EN = {
   "picture.load": "Load the image “{alt}” from {host}",
   "picture.loadUnnamed": "Load an image from {host}",
   "picture.web": "Not loaded: loading it tells {host} that it is read here. Click to load it.",
+  /** A GitHub alert's label (`> [!NOTE]`), by kind. */
+  "alert.note": "Note",
+  "alert.tip": "Tip",
+  "alert.important": "Important",
+  "alert.warning": "Warning",
+  "alert.caution": "Caution",
+  /** The first line of a `<details>` that has no `<summary>`. */
+  "details": "Details",
 } as const;
 
 type MarkdownStringKey = keyof typeof EN;
