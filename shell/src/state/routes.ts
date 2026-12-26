@@ -271,9 +271,19 @@ function framedBy(pathname: string, search: string): string | null {
  * for the main checkout).
  */
 export function keepConversationAcross(to: string, here: { pathname: string; search: string }, carryWorktree = true): string {
+  return new URL(to, "https://papote.invalid").pathname === here.pathname ? to : keepConversationWithin(to, here, carryWorktree);
+}
+
+/**
+ * `keepConversationAcross` for a route that is not the address rebuilt, so one to the path already
+ * shown keeps `c` and `wt` too: a plugin view's `navigate { route }` names a place of its own and
+ * knows neither parameter, and it may name the place shown (the same file opened twice by a
+ * double-click, the file's other side). Still `to` unchanged for another workspace, Home, or a
+ * parameter `to` sets itself.
+ */
+export function keepConversationWithin(to: string, here: { pathname: string; search: string }, carryWorktree = true): string {
   const kept = new URLSearchParams(here.search);
   const target = new URL(to, "https://papote.invalid");
-  if (target.pathname === here.pathname) return to;
   const frame = framedBy(here.pathname, here.search);
   if (frame === null || frame !== framedBy(target.pathname, target.search)) return to;
   let changed = false;
