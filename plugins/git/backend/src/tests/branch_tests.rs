@@ -3,11 +3,10 @@
 //! panes, decision 11; slice G1b).
 
 use std::path::Path;
-use std::process::Command;
 
 use serde_json::{Value, json};
 
-use super::{TempDir, handler, plugin, repo, sh, write};
+use super::{TempDir, git_command, handler, plugin, repo, sh, write};
 use crate::branches::{iso_utc, parse_track};
 use crate::fetch::classify;
 
@@ -39,7 +38,7 @@ pub fn commit(dir: &Path, file: &str, text: &str, subject: &str) {
 /// Runs git in `dir` without asserting it worked (a merge left in conflict).
 pub fn sh_any(dir: &Path, args: &[&str]) {
     let home = dir.ancestors().find(|p| p.join("home").is_dir()).unwrap().join("home");
-    Command::new("git")
+    git_command()
         .args(["-c", "user.name=Ada", "-c", "user.email=ada@example.com"])
         .args(args)
         .current_dir(dir)
