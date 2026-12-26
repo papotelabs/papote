@@ -5,7 +5,11 @@
 //
 // - Parsed as CommonMark with GitHub's extensions (tables, task lists, strikethrough, autolinks,
 //   footnotes) by mdast-util-from-markdown.
-// - Raw HTML is off: an HTML block or tag stays visible as its literal text.
+// - Raw HTML is off in a store page and a reply: an HTML block or tag stays visible as its
+//   literal text. A document reads the few elements a README uses (`<div align>`, `<p>`, `<h1>`,
+//   `<img width>`, `<a>`, `<details>`…) into the same safe nodes, under the same link and image
+//   checks, and draws a quote that starts with `[!NOTE]` as a GitHub alert (markdownHtml.ts);
+//   any other tag stays text there too. No HTML string ever reaches the page.
 // - Links open only `https:` addresses, after the parser has decoded entities and escapes. A
 //   document also keeps its relative links and `#anchors` as `local` links (markdownLinks.ts);
 //   any other (javascript:, data:, vbscript:, file:, http:, mailto:) keeps its text and loses
@@ -33,66 +37,27 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { chipLink } from "./linkText";
 import { limitStrayClosers } from "./markdownGuard";
+import { alertOf, htmlBlocks, htmlInlines, inlineText, type HtmlEnv } from "./markdownHtml";
 import { headingSlug, imagePath, localHref } from "./markdownLinks";
+import { MAX_COLUMNS, MAX_DEPTH, MAX_IMAGES, type MdAlign, type MdBlock, type MdHeadingLevel, type MdInline } from "./markdownNodes";
 import { codeSource, sourceLines, type SourceLines } from "./markdownSource";
 import { aboutImagePath, hostOf, safeHttpsUrl, safeWebUrl } from "./storePage";
 import { MAX_WIKI_LINKS, splitWikiLinks, type WikiBudget } from "./wikiLinks";
 
-export type MdInline =
-  | { t: "text"; value: string }
-  | { t: "code"; value: string }
-  | { t: "strong" | "em" | "del"; children: MdInline[] }
-  /** `external`: an `https:` address (`http:` too with `httpLinks`), opened outside Papote; `local`: relative or `#anchor`, for the view. */
-  | { t: "link"; kind: "external" | "local"; href: string; title: string | null; children: MdInline[] }
-  /** A store page's image: `path` as the manifest lists it in `aboutImages`. */
-  | { t: "image"; path: string; alt: string }
-  /** A file of the workspace, loaded as an image at once: `path` from the workspace's root, `/`-separated, never above it. */
-  | { t: "fileImage"; path: string; alt: string }
-  /** An `https:` image, loaded only once the person clicks its placeholder: `src` the parsed address, `host` its host. */
-  | { t: "webImage"; src: string; host: string; alt: string }
-  /** An image that is never loaded (any other address, or past MAX_IMAGES): a placeholder with its alt text. */
-  | { t: "picture"; alt: string }
-  /** `[[target]]` or `[[target|label]]` (state/wikiLinks.ts): `href` the target as written, resolved through `shell.link`. */
-  | { t: "wiki"; href: string; label: string | null }
-  | { t: "break" };
-
-export type MdHeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
-export type MdAlign = "start" | "center" | "end" | null;
-
-/** A list item; `checked` is a task list's box, null for a plain item. */
-export interface MdItem {
-  checked: boolean | null;
-  blocks: MdBlock[];
-}
-
-export type MdBlock =
-  | { t: "p"; children: MdInline[] }
-  /** `slug`: its anchor in the document (`install` for `## Install`), unique in it; `""` when its text has none. */
-  | { t: "heading"; level: MdHeadingLevel; slug: string; children: MdInline[] }
-  /** `value`: the code as parsed, drawn; `source`: as written, when the parser's safeguards (`tame`) changed it: what a copy takes. */
-  | { t: "pre"; value: string; lang: string | null; source?: string }
-  | { t: "quote"; children: MdBlock[] }
-  | { t: "list"; ordered: boolean; start: number | null; items: MdItem[] }
-  /** `head`: the first row's cells; `rows`: the others, each as long as `head`. */
-  | { t: "table"; align: MdAlign[]; head: MdInline[][]; rows: MdInline[][][] }
-  | { t: "hr" };
+// The tree's nodes and its caps are markdownNodes.ts's; they are imported from here too.
+export { MAX_COLUMNS, MAX_DEPTH, MAX_IMAGES, MAX_IMAGE_SIDE } from "./markdownNodes";
+export type { MdAlertKind, MdAlign, MdBlock, MdHeadingLevel, MdImageSize, MdInline, MdItem, MdTextAlign } from "./markdownNodes";
 
 /** Longest store-page text read; the rest is cut (the manifest's own limit is 20,000). */
 export const MAX_MARKDOWN = 20_000;
 /** Longest document read (`ui-markdown`'s `text`), 512 KiB as the editor's first part; the rest is cut. */
 export const MAX_DOCUMENT = 512 * 1024;
-/** Deepest nesting of quotes and lists kept; deeper content shows as plain text. */
-export const MAX_DEPTH = 8;
 /** Most container markers (`>`, `-`, `1.`) read at the start of one line. */
 export const MAX_MARKERS = 12;
 /** Widest leading indentation read, in columns. */
 export const MAX_INDENT = 40;
 /** Longest run of `*` or `_` read. */
 export const MAX_RUN = 24;
-/** Most columns of a table drawn; the cells past them are dropped. */
-export const MAX_COLUMNS = 64;
-/** Most images one document or reply may load (files and web images together); the ones past it are placeholders. */
-export const MAX_IMAGES = 64;
 /** Longest code block language kept (` ```rust `). */
 const MAX_LANG = 32;
 
@@ -147,6 +112,8 @@ interface Policy {
   level: (depth: MdHeadingLevel) => MdHeadingLevel;
   /** Whether a `[words](url)` link is a plugin's, drawn as a link chip (a `wiki` node); none: never. */
   chip?: (url: string) => boolean;
+  /** Whether the allowed HTML and GitHub's alerts are read (markdownHtml.ts): a document only. */
+  html?: boolean;
 }
 
 const external = (url: string) => {
@@ -209,6 +176,7 @@ function documentPolicy(headingOffset: number, path: string | undefined, httpLin
     },
     image: imagePolicy(path),
     level: (depth) => Math.min(6, depth + headingOffset) as MdHeadingLevel,
+    html: true,
   };
 }
 
@@ -224,7 +192,11 @@ interface Context {
   inLink: boolean;
   /** The text's lines as written and as tamed, for a code block's source; null when taming changed nothing. */
   source: SourceLines | null;
+  /** In a document: what its HTML is read with (markdownHtml.ts); null where HTML stays text. */
+  html: HtmlEnv | null;
 }
+
+const isHtml = (node: Nodes): boolean => node.type === "html";
 
 /** CommonMark's label matching: case-folded, inner whitespace collapsed. */
 function label(identifier: string): string {
@@ -302,7 +274,7 @@ function imageNodes(node: Extract<Nodes, { type: "image" | "imageReference" }>, 
 function inlineNode(node: Nodes, ctx: Context, depth: number): MdInline[] {
   if (depth > MAX_DEPTH) return [{ t: "text", value: textOf(node) }];
   switch (node.type) {
-    // Raw HTML is off: the tag is text.
+    // Raw HTML is off: the tag is text (a document's tags are read before, in inlineNodes).
     case "text":
     case "html":
       return [{ t: "text", value: node.value }];
@@ -330,6 +302,7 @@ function inlineNode(node: Nodes, ctx: Context, depth: number): MdInline[] {
 }
 
 function inlineNodes(nodes: readonly Nodes[], ctx: Context, depth: number): MdInline[] {
+  if (ctx.html !== null && nodes.some(isHtml)) return htmlInlines(nodes, ctx.html, depth, ctx.inLink);
   const out: MdInline[] = [];
   const push = (n: MdInline) => {
     const last = out.at(-1);
@@ -377,24 +350,27 @@ function blockNodes(node: Nodes, ctx: Context, depth: number): MdBlock[] {
   switch (node.type) {
     case "paragraph":
       return [{ t: "p", children: inlines(node.children, ctx, depth) }];
-    case "heading":
-      return [{
-        t: "heading",
-        level: ctx.policy.level(node.depth),
-        slug: headingSlug(textOf(node), ctx.slugs),
-        children: inlines(node.children, ctx, depth),
-      }];
+    case "heading": {
+      const children = inlines(node.children, ctx, depth);
+      // With tags among its words (`## Title <sub>beta</sub>`), the anchor is made of the words drawn, as GitHub's.
+      const text = ctx.html !== null && node.children.some(isHtml) ? inlineText(children) : textOf(node);
+      return [{ t: "heading", level: ctx.policy.level(node.depth), slug: headingSlug(text, ctx.slugs), children }];
+    }
     case "code": {
       // As written, where taming changed a line of it (markdownSource.ts): the parsed text is drawn, the source copied.
       const at = node.position;
       const source = ctx.source !== null && at ? codeSource(node.value, at.start.line, at.end.line, ctx.source) : undefined;
       return [{ t: "pre", value: node.value, lang: node.lang ? node.lang.slice(0, MAX_LANG) : null, ...(source === undefined ? {} : { source }) }];
     }
-    // Raw HTML is off: an HTML block shows as its text.
+    // Raw HTML is off: an HTML block shows as its text (a document's is read before, in blocks).
     case "html":
       return [{ t: "p", children: [{ t: "text", value: node.value }] }];
-    case "blockquote":
+    case "blockquote": {
+      // In a document, a quote that starts with `[!NOTE]` is a GitHub alert.
+      const alert = ctx.html === null ? null : alertOf(node);
+      if (alert !== null) return [{ t: "alert", kind: alert.kind, children: blocks(alert.children, ctx, depth + 1) }];
       return [{ t: "quote", children: blocks(node.children, ctx, depth + 1) }];
+    }
     case "list":
       return [listBlock(node, ctx, depth)];
     case "table":
@@ -415,6 +391,7 @@ function blockNodes(node: Nodes, ctx: Context, depth: number): MdBlock[] {
 }
 
 function blocks(nodes: readonly Nodes[], ctx: Context, depth: number): MdBlock[] {
+  if (ctx.html !== null && nodes.some(isHtml)) return htmlBlocks(nodes, ctx.html, depth);
   const out: MdBlock[] = [];
   for (const node of nodes) out.push(...blockNodes(node, ctx, depth));
   return out;
@@ -431,7 +408,29 @@ function render(text: string, policy: Policy, wikiLinks = false): MdBlock[] {
   }
   const wiki = wikiLinks ? { left: MAX_WIKI_LINKS } : null;
   const source = sourceLines(text.slice(0, policy.max), tamed);
-  return blocks(root.children, { policy, definitions: collectDefinitions(root), slugs: new Map(), wiki, inLink: false, source }, 0);
+  const ctx: Context = { policy, definitions: collectDefinitions(root), slugs: new Map(), wiki, inLink: false, source, html: null };
+  if (policy.html === true) ctx.html = htmlEnv(ctx);
+  return blocks(root.children, ctx, 0);
+}
+
+/** What a document's HTML is read with: the document's own link, image and heading rules, and this file's Markdown. */
+function htmlEnv(ctx: Context): HtmlEnv {
+  return {
+    link: ctx.policy.link,
+    image: ctx.policy.image,
+    level: ctx.policy.level,
+    slug: (text) => headingSlug(text, ctx.slugs),
+    block: (node, depth) => blockNodes(node, ctx, depth),
+    inline: (node, depth, inLink) => {
+      const outer = ctx.inLink;
+      ctx.inLink = outer || inLink;
+      const made = inlineNode(node, ctx, depth);
+      ctx.inLink = outer;
+      return made;
+    },
+    text: textOf,
+    wiki: (nodes) => (ctx.wiki === null ? nodes : splitWikiLinks(nodes, ctx.wiki)),
+  };
 }
 
 /** The blocks of a plugin's store-page Markdown, safe to render; none for a blank or unreadable text. */
@@ -450,6 +449,8 @@ export function renderableMarkdown(text: string, aboutImages: readonly string[] 
  * loaded on a click; any other a `picture`, never loaded (`imagePolicy`).
  * `httpLinks`: an `http:` link (`[words](http://…)`, a bare `http://…`) is an `external` link too,
  * under the checks of an `https:` one; an `http:` image stays a `picture` with or without it.
+ * HTML: the elements a README uses become the same nodes, their links and images under the same
+ * checks, and a quote that starts with `[!NOTE]` an `alert` (markdownHtml.ts); any other tag is text.
  */
 export function documentMarkdown(text: string, headingOffset = 0, wikiLinks = false, path?: string, httpLinks = false): MdBlock[] {
   const offset = Number.isFinite(headingOffset) ? Math.min(5, Math.max(0, Math.trunc(headingOffset))) : 0;

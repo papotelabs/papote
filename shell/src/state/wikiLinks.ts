@@ -105,7 +105,13 @@ function visitBlock(b: MdBlock, blockStack: MdBlock[], seen: Set<string>): void 
     case "heading":
       collectInlineHrefs(b.children, seen);
       break;
+    case "details":
+      collectInlineHrefs(b.summary, seen);
+      pushReversed(blockStack, b.children);
+      break;
     case "quote":
+    case "div":
+    case "alert":
       pushReversed(blockStack, b.children);
       break;
     case "list":
