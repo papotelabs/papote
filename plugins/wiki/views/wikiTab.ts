@@ -6,23 +6,23 @@
 // the shell's menu on a page asks for (`menuAction`). What fails is told in a toast
 // (views/failures.ts): a read's place says what is not loaded, a form refused stays open.
 
+import { Localized } from "@papote/plugin-common/localized";
 import { ROOT_ID, ReadTeller, allFolders, announce, el, findFolder, folderPath, insert, navigate, remove, send, tellWrite, fileLink, type ElementNode, type MutationRecord, type Telling } from "@papote/plugin/view";
 import type { DocRecord, Listing, Orphan, Source } from "../shared/types.ts";
-import { Backend, type Outcome } from "./data.ts";
+import { bindLocale } from "./bind.ts";
+import type { Backend, Outcome } from "./data.ts";
 import { TOAST, again, notLoadedPage, tell } from "./failures.ts";
 import { emptySource, newPageForm, settingsDialog, sourceDialog, sourceOf, type PageForm, type SettingsForm, type SourceForm } from "./forms.ts";
 import { FOLDER_SETTING, breadcrumb, folderMenuNode, listingBody, listingHeader, orphanMenuNode, pageMenu, plainHeader, type MenuAt } from "./listing.ts";
 import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, sameSource, sourceName, type WikiRoute } from "./model.ts";
 import { pageBody, pageHeader, type PageActions } from "./pageView.ts";
 import { headingSlug } from "./slug.ts";
-import { words, type Words } from "./strings.ts";
+import type { Words } from "./strings.ts";
 
 /** The page open: `record` is its last read that worked; `failed`: its last read did not. */
 type Opened = { id: string; record: DocRecord | null; failed: boolean };
 
-export class WikiTab implements PageActions {
-  private w: Words;
-  private backend: Backend;
+export class WikiTab extends Localized<Words, Backend> implements PageActions {
   private route: WikiRoute = { kind: "listing", folder: "" };
   private listing: Listing | null = null;
   /** Whether the last read of the listing failed: with no listing, its place says so. */
@@ -49,13 +49,11 @@ export class WikiTab implements PageActions {
   private asked = 0;
 
   constructor(locale: string) {
-    this.w = words(locale);
-    this.backend = new Backend(this.w.t("answerUnreadable"));
+    super(locale, bindLocale);
   }
 
   setLocale(locale: string): void {
-    this.w = words(locale);
-    this.backend = new Backend(this.w.t("answerUnreadable"));
+    this.rebind(locale);
     this.render();
   }
 
