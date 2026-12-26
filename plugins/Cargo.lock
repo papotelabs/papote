@@ -635,10 +635,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-cli-provider-plugin"
+version = "0.0.1"
+dependencies = [
+ "papote-plugin-sdk",
+ "papote-plugin-support",
+ "serde_json",
+]
+
+[[package]]
 name = "papote-keyed-provider-plugin"
 version = "0.0.1"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
 ]
 
@@ -679,6 +689,7 @@ dependencies = [
 name = "papote-plugin-claude"
 version = "0.1.16"
 dependencies = [
+ "papote-cli-provider-plugin",
  "papote-plugin-sdk",
  "serde_json",
 ]
@@ -687,6 +698,7 @@ dependencies = [
 name = "papote-plugin-codex"
 version = "0.1.0"
 dependencies = [
+ "papote-cli-provider-plugin",
  "papote-plugin-sdk",
  "serde_json",
 ]
@@ -759,6 +771,7 @@ dependencies = [
 name = "papote-plugin-gemini"
 version = "0.1.2"
 dependencies = [
+ "papote-cli-provider-plugin",
  "papote-plugin-sdk",
  "serde_json",
 ]
@@ -812,6 +825,7 @@ name = "papote-plugin-ollama"
 version = "0.1.3"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
 ]
 
@@ -879,6 +893,10 @@ dependencies = [
 [[package]]
 name = "papote-plugin-support"
 version = "0.0.1"
+dependencies = [
+ "papote-plugin-sdk",
+ "serde_json",
+]
 
 [[package]]
 name = "papote-plugin-terminal"
