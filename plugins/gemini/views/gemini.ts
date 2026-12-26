@@ -5,8 +5,8 @@
 // others. Refresh reads all three again; Look again runs `gemini --version` again. Bundled into
 // dist/views/gemini.js.
 
-import { drawSource, refreshItems, startTab, statusAside, tabActions } from "@papote/plugin/provider";
-import { ROOT_ID, el, insert, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { drawSource, drawStatusSource, refreshItems, section, startTab, swapPage, tabActions } from "@papote/plugin/provider";
+import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { DEFAULT_REFRESH_MINUTES, type GeminiAuth, type GeminiCli, type StatusRead } from "../shared/types.ts";
 import {
   Region, STATUS_PAGE, overall, pluginSettingsLink, providersLink, reader, service, signInAdvice, signInBadge, small, type Source,
@@ -22,16 +22,6 @@ let every = DEFAULT_REFRESH_MINUTES;
 let page: ReturnType<typeof build> | null = null;
 
 const now = () => Date.now();
-
-/** A section of the page: a panel with its heading (level 3), what stands beside it, and its body. */
-function section(label: string, beside: ElementNode[], body: ElementNode) {
-  return el("ui-panel", { label }, [
-    el("ui-stack", { gap: 3, pad: 4 }, [
-      el("ui-row", { gap: 2, justify: "between", wrap: true }, [el("ui-heading", { level: 3 }, [label]), ...beside]),
-      body,
-    ]),
-  ]);
-}
 
 function quota(): ElementNode {
   return el("ui-stack", { gap: 2 }, [el("ui-status", { state: "idle" }, [s.t("noQuota")]), small(s.t("noQuotaText"))]);
@@ -130,14 +120,13 @@ function drawStatus(read: StatusRead): ElementNode {
 
 const drawCliRegion = () => (page ? drawSource(page.cliBody, cli, s, drawCli, (r) => s.t("cliFailed", { reason: r })) : []);
 const drawAuthRegion = () => (page ? drawSource(page.authBody, auth, s, drawAuth, (r) => s.t("authFailed", { reason: r })) : []);
-const drawStatusRegion = (): MutationRecord[] => (page
-  ? [...drawSource(page.statusBody, status, s, drawStatus, (r) => s.t("svcFailed", { reason: r })), ...statusAside(page, status, s, STATUS_PAGE)]
-  : []);
+const drawStatusRegion = () => (page ? drawStatusSource(page, status, s, drawStatus, STATUS_PAGE) : []);
 
 function drawPage(): MutationRecord[] {
-  const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
-  page = build();
-  out.push(insert(ROOT_ID, 0, page.root), ...drawCliRegion(), ...drawAuthRegion(), ...drawStatusRegion());
+  const next = build();
+  const out = swapPage(page, next);
+  page = next;
+  out.push(...drawCliRegion(), ...drawAuthRegion(), ...drawStatusRegion());
   return out;
 }
 
