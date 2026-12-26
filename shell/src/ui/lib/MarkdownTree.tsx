@@ -176,7 +176,7 @@ function MdCode(props: { code: Extract<MdBlock, { t: "pre" }>; draw: MdDraw }) {
   return (
     <div class={CODE_BOX} data-md-code="">
       {/* Focusable, so a long line scrolls by the keyboard too. */}
-      <pre class={cx(props.draw.look.pre, CODE_ROOM)} tabindex="0" data-lang={props.code.lang ?? undefined}><code class={props.draw.look.preCode}>{props.code.value}</code></pre>
+      <pre class={cx(props.draw.look.pre, CODE_ROOM)} role="group" aria-label={mdt("code.block")} tabindex="0" data-lang={props.code.lang ?? undefined}><code class={props.draw.look.preCode}>{props.code.value}</code></pre>
       <Show when={props.draw.copyCode !== undefined}>
         {/* The button and its status for a screen reader ("Copied") are no part of the block's text (shownText.ts's NOT_TEXT). */}
         <span class={CODE_COPY} data-not-text="">
@@ -204,7 +204,7 @@ function MdTable(props: { table: Extract<MdBlock, { t: "table" }>; draw: MdDraw 
   const look = () => props.draw.look;
   return (
     // Scrolls sideways when wider than the text; focusable for the keyboard.
-    <div class={look().tableWrap} tabindex="0">
+    <div class={look().tableWrap} role="region" aria-label={mdt("table")} tabindex="0">
       <table class={look().table}>
         {/* A document's `<table>` may have no header row. */}
         <Show when={props.table.head.length > 0}>

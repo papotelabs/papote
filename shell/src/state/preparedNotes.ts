@@ -7,7 +7,7 @@
 import type { SetupField } from "@bindings/SetupField";
 import { createSignal } from "solid-js";
 import { createStore } from "solid-js/store";
-import { browserStorage, readStored, writeStored } from "./browserStorage";
+import { browserStorage, readStored, storedIds, writeStored } from "./browserStorage";
 import type { SetupReplacement } from "./preparedFlow";
 
 const KEY_PREFIX = "papote.prepared-note.";
@@ -62,16 +62,7 @@ export function dropNote(conversation: string): void {
  * the `conversations` snapshot, which lists every conversation there is, as drafts.ts's pruneDrafts.
  */
 export function pruneNotes(listed: (conversation: string) => boolean, store: Storage | null = browserStorage()): void {
-  const stored: string[] = [];
-  try {
-    for (let i = 0; store !== null && i < store.length; i += 1) {
-      const k = store.key(i);
-      if (k?.startsWith(KEY_PREFIX)) stored.push(k.slice(KEY_PREFIX.length));
-    }
-  } catch {
-    // A storage that refuses to be read holds nothing to prune.
-  }
-  for (const conversation of new Set([...stored, ...Object.keys(notes)])) {
+  for (const conversation of new Set([...storedIds(KEY_PREFIX, store), ...Object.keys(notes)])) {
     if (listed(conversation)) continue;
     setNotes(conversation, undefined);
     writeStored(key(conversation), null, store);

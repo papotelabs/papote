@@ -90,6 +90,11 @@ class ChangesPane {
     });
   }
 
+  /** Reads what the person kept for the tree; never rejects. */
+  start(): Promise<void> {
+    return this.list.start();
+  }
+
   setLocale(locale: string): void {
     this.w = words(locale);
     this.backend = new Backend(this.w.t("answerUnreadable"));
@@ -393,8 +398,9 @@ onInit(async (context, init) => {
   setViewedFolder(worktreeOf(init));
   pane = new ChangesPane(init.locale);
   pane.setRoute(context);
+  const kept = pane.start();
   pane.mount();
-  await pane.load();
+  await Promise.all([kept, pane.load()]);
 });
 
 onContext((context) => {
