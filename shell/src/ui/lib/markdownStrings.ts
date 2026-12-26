@@ -12,6 +12,9 @@ const EN = {
   /** A code block's copy button: its accessible name and tooltip, then what it says once copied. */
   "code.copy": "Copy code",
   "code.copied": "Copied",
+  /** The names of a code block and a table, both focusable so the keyboard scrolls them. */
+  "code.block": "Code",
+  "table": "Table",
   /** An image without alt text. */
   "picture": "Image",
   /** A placeholder's tooltip: an image that is never loaded, one being fetched, one that could not be shown. */

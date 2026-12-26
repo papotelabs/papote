@@ -13,6 +13,7 @@ import { useTopic } from "../../../state/client";
 import { route } from "../../../state/router";
 import { DOC_LOOK } from "../markdownLook";
 import type { MdDraw } from "../MarkdownTree";
+import { diagramWords } from "./diagramStrings";
 import { FenceWorkspaceContext, fenceSlug } from "./fenceWorkspace";
 import { FrameDiagram, type FenceDrawer } from "./MarkdownDiagram";
 
@@ -48,7 +49,7 @@ export function useFenceDiagrams(): Accessor<DiagramDraw | undefined> {
   );
   // A language whose plugin just went is code until the document is drawn again.
   const draw = (lang: string, source: string) => (
-    <Show when={fences().get(lang)} fallback={<pre class={DOC_LOOK.pre} tabindex="0" data-lang={lang}><code class={DOC_LOOK.preCode}>{source}</code></pre>}>
+    <Show when={fences().get(lang)} fallback={<pre class={DOC_LOOK.pre} role="group" aria-label={diagramWords.t("fence.source")} tabindex="0" data-lang={lang}><code class={DOC_LOOK.preCode}>{source}</code></pre>}>
       {(o) => <FrameDiagram lang={lang} source={source} drawer={o()} others={(other) => fences().get(other)} />}
     </Show>
   );
