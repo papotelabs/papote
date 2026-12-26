@@ -4,9 +4,10 @@
 //! The sidecar owns this choice; the app only passes a force (`--provider`).
 
 use papote_core::agent_file::Tier;
+use papote_core::choice::ModelOption;
 use papote_core::provider_list::{
-    ApiKeyFound, ClaudeCheck, Decision, Detection, Force, ForcedBy, KeyedCheck, Listing,
-    ProviderDefaultStore, ProviderStatus, ProvidersView, can_be_default, decide, view,
+    ApiKeyCheck, ApiKeyFound, ClaudeCheck, Decision, Detection, Force, ForcedBy, KeyedCheck,
+    Listing, ProviderDefaultStore, ProviderStatus, ProvidersView, can_be_default, decide, view,
 };
 use papote_core::provider_pick::{BadProvider, Picked};
 use papote_core::providers::{ProviderSet, Providers};
@@ -37,6 +38,12 @@ pub trait Detector: Send + Sync {
 pub trait ProviderFactory: Send + Sync {
     /// The set for `decision`, made from `detection` (where `claude` is).
     fn build(&self, decision: &Decision, detection: &Detection) -> Result<Providers, BuildError>;
+
+    /// The models to show on the row of `provider` while it is not offered (no key, not found):
+    /// its built-in list, or what a Detect listed. Empty for a provider with none to show.
+    fn unoffered_models(&self, _provider: Picked, _detection: &Detection) -> Vec<ModelOption> {
+        Vec::new()
+    }
 }
 
 /// A provider could not be made (the Anthropic client failed to build).
@@ -268,8 +275,10 @@ impl ProviderAdmin {
         let Some(found) = found.filter(|f| *f != held) else {
             return Ok((held, false));
         };
+        // A key in another place is a key the API has not been asked about.
         let detection = Detection {
             anthropic_key: found,
+            anthropic_check: ApiKeyCheck::NotChecked,
             ..state.detection.clone()
         };
         let saved = self.store.provider_default().await?;
@@ -381,14 +390,22 @@ impl ProviderAdmin {
     }
 
     fn view(&self, state: &State) -> ProvidersView {
-        view(&Listing {
+        let mut listed = view(&Listing {
             detection: &state.detection,
             decision: &state.decision,
             options: &self.set.options(),
             detected_at: state.detected_at,
             force: self.config.force.as_ref(),
             saved: state.saved.as_deref(),
-        })
+        });
+        // A provider not offered has no models in the engine's set: its row shows the built-in
+        // list all the same, so the person sees what a key or a sign-in would give.
+        for row in listed.providers.iter_mut().filter(|r| r.models.is_empty()) {
+            if let Some(provider) = Picked::parse(&row.id) {
+                row.models = self.factory.unoffered_models(provider, &state.detection);
+            }
+        }
+        listed
     }
 }
 

@@ -251,8 +251,7 @@ fn a_folder_is_normalised_and_may_be_empty() {
     };
 
     assert_eq!(filed("").expect("top level").dir(), "");
-    assert_eq!(filed(" / ").expect("top level").dir(), "");
-    assert_eq!(filed("\\backend\\api\\").expect("valid").dir(), "backend/api");
+    assert_eq!(filed("backend\\api\\").expect("valid").dir(), "backend/api");
     assert_eq!(filed("./Server / Routes//").expect("valid").dir(), "Server/Routes");
 }
 
@@ -273,8 +272,39 @@ fn a_folder_that_climbs_is_rejected() {
     );
     assert_eq!(
         error.to_string(),
-        "a doc's folder must be a path like backend/api, without .., got \"backend/../api\""
+        "a doc's folder must be a relative path like backend/api, without .., a drive (C:) or a leading / or \\, got \"backend/../api\""
     );
+}
+
+/// An absolute path, a drive or a UNC path is a place on disk, not a folder.
+#[test]
+fn an_absolute_folder_is_rejected() {
+    for dir in [
+        "C:\\Windows\\Temp\\qaesc",
+        "C:",
+        "c:/x",
+        "/abs",
+        "\\abs",
+        "\\\\server\\share",
+        "//server/share",
+        " / ",
+        "\\backend\\api",
+    ] {
+        let error = new(DocDetails {
+            dir: dir.to_owned(),
+            ..details("Git tab", "")
+        })
+        .expect_err(dir);
+        assert_eq!(error, InvalidDoc::InvalidDir { dir: dir.to_owned() });
+        assert!(error.to_string().contains("a drive (C:)"), "{error}");
+    }
+}
+
+#[test]
+fn a_name_over_the_limit_is_rejected_with_it() {
+    let error = new(details(&"a".repeat(Doc::MAX_NAME_LENGTH + 1), "")).expect_err("too long");
+    assert_eq!(error.to_string(), "a doc's name must be at most 200 characters");
+    assert!(new(details(&"a".repeat(Doc::MAX_NAME_LENGTH), "")).is_ok());
 }
 
 #[test]

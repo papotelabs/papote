@@ -26,8 +26,8 @@ use crate::error_data::{NotFoundData, data};
 use crate::hub::{ConnId, Outbox};
 use crate::methods::App;
 use crate::pty_rpc::{
-    PTY_DETACHED, PtyAckParams, PtyAttachParams, PtyAttachResult, PtyDetachParams,
-    PtyDetachedParams, PtyMode, PtyStreamId,
+    MAX_WINDOW_ID, PTY_DETACHED, PtyAckParams, PtyAttachParams, PtyAttachResult, PtyDetachParams,
+    PtyDetachedParams, PtyMode, PtyStreamId, window_id_ok,
 };
 use crate::pty_sender::{Sender, hold_of, run_state};
 use crate::rpc::{Request, RpcError, codes, notification, parse_params, response, to_json};
@@ -35,7 +35,7 @@ use papote_core::ids::{TerminalSessionId, WorkspaceSlug};
 use papote_core::plugin::gateway::terminal::AttachRefusal;
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::view_ref::ViewRef;
-use papote_terminal::session::{Seat, Session};
+use papote_terminal::session::{Seat, SeatId, Session};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -66,6 +66,9 @@ pub(crate) struct Held {
     task: AbortHandle,
     outbox: Outbox,
     whose: Whose,
+    /// The window that attached it, and the session, for [`PtyStreams::held_by_window`].
+    window: Option<String>,
+    session: TerminalSessionId,
 }
 
 /// The view a stream was attached for: checked again before each act ([`App::acting_seat`]).
@@ -94,6 +97,26 @@ impl PtyStreams {
             .get(stream)
             .filter(|h| h.conn == conn)
             .map(|h| h.seat.clone())
+    }
+
+    /// Whether `holder` is the seat of a stream of another connection, attached by the window
+    /// `window` for the same session of the same plugin and workspace as `p`.
+    fn held_by_window(
+        &self,
+        conn: ConnId,
+        p: &PtyAttachParams,
+        window: &str,
+        holder: Option<SeatId>,
+    ) -> bool {
+        let Some(holder) = holder else { return false };
+        self.lock().values().any(|h| {
+            h.conn != conn
+                && h.seat.id() == holder
+                && h.window.as_deref() == Some(window)
+                && h.session == p.session
+                && h.whose.workspace == p.workspace
+                && h.whose.plugin == p.plugin
+        })
     }
 
     /// The seat of `stream` and what it was attached for, if `conn` holds it.
@@ -216,6 +239,12 @@ impl App {
         let p: PtyAttachParams = parse_params(req.params.clone())?;
         let plugin =
             PluginId::parse(&p.plugin).map_err(|why| RpcError::new(codes::INVALID_PARAMS, why))?;
+        if p.window.as_deref().is_some_and(|w| !window_id_ok(w)) {
+            return Err(RpcError::new(
+                codes::INVALID_PARAMS,
+                format!("window: 1 to {MAX_WINDOW_ID} characters of letters, digits, _ and -"),
+            ));
+        }
         self.plugins
             .may_attach_terminal(conn, &p.workspace, &p.plugin, &p.view)
             .await??;
@@ -233,6 +262,15 @@ impl App {
             PtyMode::Hold => session.seat(),
             PtyMode::View => session.viewer_seat(),
         });
+        // The same window's old connection still holds (a reload): its seat gives way.
+        if p.mode == PtyMode::Hold
+            && !seat.holds()
+            && p.window
+                .as_deref()
+                .is_some_and(|w| self.pty.held_by_window(conn, &p, w, session.holder()))
+        {
+            seat.hold();
+        }
         let attach = seat.attach(p.from);
         let (state, exit_code) = run_state(attach.state);
         let size = session.size();
@@ -279,6 +317,8 @@ impl App {
                 task,
                 outbox,
                 whose,
+                window: p.window,
+                session: p.session,
             },
         );
         Ok(())

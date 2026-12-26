@@ -17,6 +17,15 @@ import { pageBody, pageHeader, type PageActions } from "./pageView.ts";
 import { headingSlug } from "./slug.ts";
 import { words, type Words } from "./strings.ts";
 
+/** The longest page name the backend accepts (`Doc::MAX_NAME_LENGTH`). */
+const MAX_NAME_LENGTH = 200;
+
+/** A name as a toast shows it: cut after 40 characters, so a long one never fills the toast. */
+function shortName(name: string): string {
+  const chars = [...name];
+  return chars.length > 40 ? `${chars.slice(0, 40).join("")}…` : name;
+}
+
 /** The page open: `record` is its last read that worked; `failed`: its last read did not. */
 type Opened = { id: string; record: DocRecord | null; failed: boolean };
 
@@ -305,6 +314,7 @@ export class WikiTab implements PageActions {
   /** Why `name` cannot be a page's (`except`: the page that has it already); null when it can. */
   private nameProblem(name: string, except?: string): string | null {
     if (name.trim() === "") return this.w.t("nameRequired");
+    if ([...name.trim()].length > MAX_NAME_LENGTH) return this.w.t("nameTooLong", { max: String(MAX_NAME_LENGTH) });
     const taken = nameTaken(this.docs(), name, except);
     return taken ? this.w.t("nameTaken", { name: taken.name }) : null;
   }
@@ -315,7 +325,7 @@ export class WikiTab implements PageActions {
     const w = this.w;
     const problem = this.nameProblem(form.name);
     if (problem !== null) return tell(w, TOAST.newPage, problem);
-    const name = form.name.trim();
+    const name = shortName(form.name.trim());
     const telling = tellWrite(TOAST.newPage, w.t("creating", { name }));
     const created = await this.backend.create({ name: form.name, dir: form.dir, description: form.description });
     // Refused: the form stays as it is, with what was typed.

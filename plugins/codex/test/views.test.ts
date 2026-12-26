@@ -87,7 +87,7 @@ describe("the Codex tab", () => {
   });
 
   it("says the CLI is not found, and why when the runner said", async () => {
-    await start("codex", backend({ "cli.inspect": () => ({ cli: { found: false, version: null, problem: "codex is not among the programs granted to the Codex plugin: add the plugin again to grant it", detectedAt: NOW } }) }));
+    await start("codex", backend({ "cli.inspect": () => ({ cli: { found: false, version: null, problem: "codex is not among the programs granted to the Codex plugin: press Grant again under What it may touch in Codex's settings (Settings › Plugins › Codex)", detectedAt: NOW } }) }));
     const t = shell.text();
     expect(t).toContain("Not found");
     expect(t).toContain("No codex program was found for this plugin.");
@@ -216,7 +216,7 @@ describe("the Codex panel", () => {
   });
 
   it("says why the CLI is not found when the backend said, on a small quiet line under the sentence, at every width", async () => {
-    const problem = "codex is not among the programs granted to the Codex plugin: add the plugin again to grant it";
+    const problem = "codex is not among the programs granted to the Codex plugin: press Grant again under What it may touch in Codex's settings (Settings › Plugins › Codex)";
     for (const columns of [1, 2, 4]) {
       await start("panel", backend({ "cli.inspect": () => ({ cli: { found: false, version: null, problem, detectedAt: NOW } }) }), { columns });
       const sentence = shell.byText("ui-text", "The Codex CLI is not found.");

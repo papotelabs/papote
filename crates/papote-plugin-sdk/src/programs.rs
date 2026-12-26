@@ -115,10 +115,10 @@ impl RunError {
     pub fn sentence(&self, program: &str, plugin: &str, cwd: &str) -> String {
         match self {
             RunError::ProgramMissing(_) => format!(
-                "{program} was not found: install it, then use Detect again in {plugin}'s permissions (Settings › Marketplace › {plugin})"
+                "{program} was not found: install it, then use Detect again on {plugin}'s Marketplace page (Settings › Marketplace › {plugin})"
             ),
             RunError::NotGranted(_) => format!(
-                "{program} is not among the programs granted to the {plugin} plugin: add the plugin again to grant it"
+                "{program} is not among the programs granted to the {plugin} plugin: press Grant again under What it may touch in {plugin}'s settings (Settings › Plugins › {plugin})"
             ),
             RunError::CwdRefused(_) => format!(
                 "the working folder {cwd} is outside the folders granted to the {plugin} plugin"
@@ -223,11 +223,11 @@ mod tests {
         let s = |e: RunError| e.sentence("git", "Git", "/workspace/sub");
         assert_eq!(
             s(RunError::ProgramMissing(String::new())),
-            "git was not found: install it, then use Detect again in Git's permissions (Settings › Marketplace › Git)"
+            "git was not found: install it, then use Detect again on Git's Marketplace page (Settings › Marketplace › Git)"
         );
         assert_eq!(
             s(RunError::NotGranted(String::new())),
-            "git is not among the programs granted to the Git plugin: add the plugin again to grant it"
+            "git is not among the programs granted to the Git plugin: press Grant again under What it may touch in Git's settings (Settings › Plugins › Git)"
         );
         assert_eq!(
             s(RunError::CwdRefused("no".into())),

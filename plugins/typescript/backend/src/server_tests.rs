@@ -60,7 +60,11 @@ fn a_server_or_a_typescript_inside_the_workspace_is_never_run() {
 #[test]
 fn without_the_server_or_typescript_it_says_what_to_install() {
     let (refused, _) = start(json!({}), output(Some(0), &printed(Value::Null, json!(GLOBAL))));
-    assert!(refused.expect_err("refused").contains("typescript-language-server was not found"));
+    let why = refused.expect_err("refused");
+    assert!(why.contains("typescript-language-server was not found"));
+    // The server is looked for at each start, not recorded as a granted program: the panel's
+    // Try again is the control that exists, never a Detect again.
+    assert!(why.contains("press Try again") && !why.contains("Detect again"), "{why}");
     let (refused, _) = start(json!({}), output(Some(0), &printed(json!(SERVER_JS), Value::Null)));
     assert!(refused.expect_err("refused").contains("npm install -g typescript-language-server typescript"));
 }

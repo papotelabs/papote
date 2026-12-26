@@ -151,6 +151,30 @@ fn a_refusal_is_a_tool_error_with_the_message() {
     assert!(wrong_type.expect_err("not a string").starts_with("invalid arguments: "));
     assert_eq!(
         climbing,
-        Err("a doc's folder must be a path like backend/api, without .., got \"a/../b\"".to_owned())
+        Err("a doc's folder must be a relative path like backend/api, without .., a drive (C:) or a leading / or \\, got \"a/../b\"".to_owned())
     );
+}
+
+/// `create` and `update` share the folder's validation: an absolute folder is refused by both.
+#[test]
+fn an_absolute_folder_is_refused_by_create_and_update() {
+    let mut fixture = Fixture::new();
+    let created = run(&mut fixture, "create", json!({ "name": "Git tab", "description": "", "markdown": "" })).expect("created");
+    let id = created["id"].as_str().expect("an id").to_owned();
+
+    for dir in ["C:\\Windows\\Temp\\qaesc", "/abs", "\\\\server\\share"] {
+        let on_create = run(&mut fixture, "create", json!({ "name": "x", "description": "", "markdown": "", "dir": dir }));
+        let on_update = run(&mut fixture, "update", json!({ "id": id, "dir": dir }));
+        for refused in [on_create, on_update] {
+            let message = refused.expect_err(dir);
+            assert!(message.starts_with("a doc's folder must be a relative path"), "{message}");
+        }
+    }
+}
+
+#[test]
+fn a_name_over_the_limit_is_refused_by_create() {
+    let mut fixture = Fixture::new();
+    let long = run(&mut fixture, "create", json!({ "name": "a".repeat(400), "description": "", "markdown": "" }));
+    assert_eq!(long, Err("a doc's name must be at most 200 characters".to_owned()));
 }
