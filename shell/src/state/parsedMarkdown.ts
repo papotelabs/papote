@@ -10,9 +10,11 @@
 //   showing its latest parse rather than waiting for the stream to end.
 // - A parse past its budget, or a failed worker, shows the text plain (`plain`), with its reason.
 
-import { createComputed, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import { createComputed, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
 import type { MdBlock } from "./markdown";
+import { markdownCache } from "./markdownCache";
 import { jobMax, parseJob, parsesInline, type MarkdownJob } from "./markdownJob";
+import { keepBlocks } from "./sameBlocks";
 import { createMarkdownPool, type MarkdownPool, type ParseResult } from "./markdownPool";
 
 export interface ParsedMarkdown {
@@ -45,11 +47,39 @@ export function shownOf(job: MarkdownJob, result: ParseResult): ParsedMarkdown {
 
 const NOTHING_YET: ParsedMarkdown = { blocks: [], plain: null, ready: false };
 
-/** The blocks of `job()`, kept up to date; call in a component (it cleans up with its owner). */
-export function createParsedMarkdown(job: Accessor<MarkdownJob>, pool: () => MarkdownPool = markdownPool): Accessor<ParsedMarkdown> {
+/** Empties the cache of parsed texts (tests, and a way to free memory). */
+export function clearParsedMarkdownCache(): void {
+  markdownCache().clear();
+}
+
+/**
+ * The blocks of `job()`, kept up to date; call in a component (it cleans up with its owner).
+ * `options.cache` (default on) says whether a result is read from and kept in the shared cache:
+ * a stream's partial texts turn it off.
+ */
+export function createParsedMarkdown(
+  job: Accessor<MarkdownJob>,
+  pool: () => MarkdownPool = markdownPool,
+  options: { cache?: () => boolean } = {},
+): Accessor<ParsedMarkdown> {
+  // What this surface showed last: a re-parse keeps the identity of the blocks that did not change.
+  let last: MdBlock[] = [];
+  const keep = (blocks: MdBlock[]): MdBlock[] => (last = keepBlocks(last, blocks));
+  const cache = markdownCache();
+
   const routed = createMemo(() => {
     const j = job();
-    return { job: j, blocks: parsesInline(j.text) ? parseJob(j) : null };
+    // Not tracked: a stream ending must not parse its text again.
+    const cached = untrack(options.cache ?? (() => true));
+    let blocks: MdBlock[] | null = null;
+    const hit = cached ? cache.get(j) : undefined;
+    if (hit !== undefined) blocks = keep(hit);
+    else if (parsesInline(j.text)) {
+      const parsed = parseJob(j);
+      if (cached) cache.set(j, parsed);
+      blocks = keep(parsed);
+    }
+    return { job: j, blocks, cached };
   });
   const [late, setLate] = createSignal<ParsedMarkdown>(NOTHING_YET);
 
@@ -57,18 +87,20 @@ export function createParsedMarkdown(job: Accessor<MarkdownJob>, pool: () => Mar
   let seq = 0;
   let shownSeq = 0;
   let running: (() => void) | null = null;
-  let waiting: { seq: number; job: MarkdownJob } | null = null;
+  let waiting: { seq: number; job: MarkdownJob; cached: boolean } | null = null;
 
-  const send = (n: number, j: MarkdownJob) => {
+  const send = (n: number, j: MarkdownJob, cached: boolean) => {
     running = pool().parse(j, (result) => {
       running = null;
       if (n > shownSeq) {
         shownSeq = n;
-        setLate(shownOf(j, result));
+        const shown = shownOf(j, result);
+        if (result.status === "ok" && cached) cache.set(j, result.blocks);
+        setLate({ ...shown, blocks: keep(shown.blocks) });
       }
       const next = waiting;
       waiting = null;
-      if (next) send(next.seq, next.job);
+      if (next) send(next.seq, next.job, next.cached);
     });
   };
   const stop = () => {
@@ -88,8 +120,8 @@ export function createParsedMarkdown(job: Accessor<MarkdownJob>, pool: () => Mar
     // in the worker keeps its last answer.
     if (before?.blocks) setLate({ blocks: before.blocks, plain: null, ready: true });
     seq += 1;
-    if (running) waiting = { seq, job: r.job };
-    else send(seq, r.job);
+    if (running) waiting = { seq, job: r.job, cached: r.cached };
+    else send(seq, r.job, r.cached);
   }));
   onCleanup(stop);
 
