@@ -83,28 +83,6 @@ impl Parser {
         }
     }
 
-    /// What `line` says; `None` for a line to skip.
-    pub fn line(&self, line: &str) -> Option<Parsed> {
-        let v: Value = serde_json::from_str(line.trim()).ok()?;
-        match v.get("type")?.as_str()? {
-            "thread.started" => Some(Parsed::Started {
-                thread_id: text(&v, "thread_id")?,
-            }),
-            "item.started" => self.item_started(v.get("item")?),
-            "item.completed" => self.item_completed(v.get("item")?),
-            "turn.completed" => Some(Parsed::Done(usage(v.get("usage")))),
-            "turn.failed" => {
-                let message = v
-                    .pointer("/error/message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("the run failed and said nothing more");
-                Some(Parsed::Failed(classify(message), usage(v.get("usage"))))
-            }
-            "error" => Some(Parsed::StreamError(text(&v, "message")?)),
-            _ => None,
-        }
-    }
-
     fn id(&self, item: &Value) -> Option<String> {
         Some(format!("{}{}", self.prefix, text(item, "id")?))
     }
@@ -186,6 +164,39 @@ impl Parser {
     }
 }
 
+impl Parse for Parser {
+    type Parsed = Parsed;
+
+    /// What `line` says; `None` for a line to skip.
+    fn line(&self, line: &str) -> Option<Parsed> {
+        let v: Value = serde_json::from_str(line.trim()).ok()?;
+        match v.get("type")?.as_str()? {
+            "thread.started" => Some(Parsed::Started {
+                thread_id: text(&v, "thread_id")?,
+            }),
+            "item.started" => self.item_started(v.get("item")?),
+            "item.completed" => self.item_completed(v.get("item")?),
+            "turn.completed" => Some(Parsed::Done(usage(v.get("usage")))),
+            "turn.failed" => {
+                let message = v
+                    .pointer("/error/message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("the run failed and said nothing more");
+                Some(Parsed::Failed(classify(message), usage(v.get("usage"))))
+            }
+            "error" => Some(Parsed::StreamError(text(&v, "message")?)),
+            _ => None,
+        }
+    }
+
+    fn announced(parsed: &Parsed) -> Option<Announced> {
+        match parsed {
+            Parsed::ToolUse { id, name, input } => Some(Announced::new(id, name, input)),
+            _ => None,
+        }
+    }
+}
+
 fn text(v: &Value, key: &str) -> Option<String> {
     v.get(key).and_then(Value::as_str).map(str::to_owned)
 }
@@ -264,25 +275,6 @@ pub(crate) fn classify(message: &str) -> ProviderError {
         ProviderErrorKind::Other
     };
     ProviderError::new(kind, format!("Codex CLI: {message}"))
-}
-
-impl Parse for Parser {
-    type Parsed = Parsed;
-
-    fn line(&self, text: &str) -> Option<Parsed> {
-        Parser::line(self, text)
-    }
-
-    fn announced(parsed: &Parsed) -> Option<Announced> {
-        let Parsed::ToolUse { id, name, input } = parsed else {
-            return None;
-        };
-        Some(Announced {
-            id: id.clone(),
-            name: name.clone(),
-            input: input.clone(),
-        })
-    }
 }
 
 #[cfg(test)]
