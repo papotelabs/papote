@@ -8,6 +8,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
+- **Largest file the editor opens** is now 20 MB by default (it was 10 MB); a value you set yourself is kept. It still goes up to 32 MB.
 - **Find references** (Shift F12) now lists its results in the Search tab, under a “References to …” header with **Back to search**; a row opens the file at that line. The References and Outline tabs of the side are gone, and so are the two “+” buttons of the file list’s header: **New file** and **New folder** stay in a row’s right-click menu. The header now sits right under the Explorer | Search tabs.
 
 ### Added
