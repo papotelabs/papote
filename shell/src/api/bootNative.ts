@@ -22,7 +22,9 @@ const hasStorage = typeof Storage !== "undefined";
 const getItem = hasStorage ? Storage.prototype.getItem : null;
 const setItem = hasStorage ? Storage.prototype.setItem : null;
 const removeItem = hasStorage ? Storage.prototype.removeItem : null;
-const responseJson = typeof Response !== "undefined" ? Response.prototype.json : null;
+const hasResponse = typeof Response !== "undefined";
+const responseJson = hasResponse ? Response.prototype.json : null;
+const responseBodyUsed = hasResponse ? (Object.getOwnPropertyDescriptor(Response.prototype, "bodyUsed")?.get ?? null) : null;
 /* eslint-enable @typescript-eslint/unbound-method */
 
 /** This tab's `sessionStorage`, as it was at boot; null where there is none or the browser refuses it. */
@@ -55,20 +57,27 @@ export function bootStorage(): Store | null {
   };
 }
 
-/** `response.json()` with the `json` taken at boot; a `Response` of another kind (a test's fake) answers its own. */
-export function nativeResponseJson(response: Response): Promise<unknown> {
-  if (responseJson !== null) {
-    // Only the call's own refusal is caught here: the promise it answers is handed back as it is.
-    let answer: unknown = null;
-    let refused = false;
-    try {
-      answer = apply(responseJson, response, []);
-    } catch (error) {
-      // Not a real `Response` (the method refuses it): only a test's fake gets here.
-      if (!(error instanceof TypeError)) throw error;
-      refused = true;
-    }
-    if (!refused) return answer as Promise<unknown>;
+/**
+ * Whether `value` is certainly not a browser `Response`: the `bodyUsed` getter taken at boot refuses
+ * it. A getter throws at once, where `json` on the wrong object answers a rejected promise, so this
+ * is told apart from a real `Response` whose body cannot be read.
+ */
+function notAResponse(value: unknown): boolean {
+  if (responseBodyUsed === null) return false;
+  try {
+    apply(responseBodyUsed, value, []);
+    return false;
+  } catch {
+    return true;
   }
-  return response.json() as Promise<unknown>;
+}
+
+/**
+ * `response.json()` with the `json` taken at boot. Its rejection (a body that cannot be read or is
+ * not JSON) is the caller's to catch: a real `Response` is never read through the `json` the page
+ * has now. Only an object that is no `Response` (a test's fake) answers its own.
+ */
+export function nativeResponseJson(response: Response): Promise<unknown> {
+  if (responseJson === null || notAResponse(response)) return response.json() as Promise<unknown>;
+  return apply(responseJson, response, []) as Promise<unknown>;
 }
