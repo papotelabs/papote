@@ -68,9 +68,12 @@ async function pictureOf(drawer: FenceDrawer, lang: string, source: string, othe
   return pictureOf(to, answer.lang, answer.source, others, true);
 }
 
+/** A scrollable box the keyboard reaches: a named group, as a document's code blocks are. */
+const SCROLL_FOCUS = { tabindex: 0 } as const;
+
 /** The block as plain code, nothing drawn and nothing said: where there are no frames (a browser tab). */
 function PlainCode(props: { lang: string; source: string }) {
-  return <pre class={DOC_LOOK.pre} role="region" aria-label={diagramWords.t("fence.source")} tabindex="0" data-lang={props.lang}><code class={DOC_LOOK.preCode}>{props.source}</code></pre>;
+  return <pre class={DOC_LOOK.pre} role="group" aria-label={diagramWords.t("fence.source")} {...SCROLL_FOCUS} data-lang={props.lang}><code class={DOC_LOOK.preCode}>{props.source}</code></pre>;
 }
 
 export function FrameDiagram(props: { lang: string; source: string; drawer: FenceDrawer; others?: (lang: string) => FenceDrawer | undefined }) {

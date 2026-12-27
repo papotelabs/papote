@@ -72,6 +72,10 @@ describe("a fenced block in a browser tab", () => {
     const code = host.querySelector("pre code");
     expect(code?.textContent).toBe(source);
     expect(host.querySelector("pre")?.getAttribute("data-lang")).toBe("mermaid");
+    // A scrollable box the keyboard reaches, named for a screen reader.
+    expect(host.querySelector("pre")?.getAttribute("tabindex")).toBe("0");
+    expect(host.querySelector("pre")?.getAttribute("role")).toBe("group");
+    expect(host.querySelector("pre")?.getAttribute("aria-label")).toBeTruthy();
     expect(host.querySelector("figure, [data-diagram], [data-diagram-failed], iframe, script")).toBeNull();
     expect(host.querySelector("p")).toBeNull();
   });
