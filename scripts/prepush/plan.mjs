@@ -48,6 +48,22 @@ const cmd = (id, label, cmd, args, cwd = "") => ({ id, label, kind: "cmd", cmd, 
 const inline = (id, label, kind) => ({ id, label, kind });
 
 const ROOT_RUST = /^(?:Cargo\.(?:toml|lock)|rust-toolchain(?:\.toml)?|\.cargo\/.*)$/u;
+/**
+ * Folders outside crates/ that a crate is compiled from (`include_str!`), with that crate, as in
+ * tools/ci/affected-crates.mjs: docs/use-cases/ holds the pages of papote-core's `workspaces` guide.
+ */
+export const COMPILED_IN = { "docs/use-cases/": "papote-core" };
+
+/**
+ * The crate a path is a source of: the one whose folder holds it, or the one compiled from it.
+ * @param {string} path
+ * @returns {string | undefined}
+ */
+function crateOf(path) {
+  if (path.startsWith("crates/")) return path.split("/")[1];
+  const dir = Object.keys(COMPILED_IN).find((d) => path.startsWith(d));
+  return dir === undefined ? undefined : COMPILED_IN[dir];
+}
 
 /**
  * The cargo steps for the Rust files touched, mirroring ci.yml's rust job.
@@ -57,10 +73,10 @@ const ROOT_RUST = /^(?:Cargo\.(?:toml|lock)|rust-toolchain(?:\.toml)?|\.cargo\/.
  * @returns {Step[]}
  */
 function rustSteps(paths, opts, env) {
-  const touched = paths.filter((p) => p.startsWith("crates/") || ROOT_RUST.test(p));
+  const touched = paths.filter((p) => crateOf(p) !== undefined || ROOT_RUST.test(p));
   if (touched.length === 0) return [];
   const rootChange = touched.some((p) => ROOT_RUST.test(p));
-  const crates = [...new Set(touched.filter((p) => p.startsWith("crates/")).map((p) => p.split("/")[1]))]
+  const crates = [...new Set(touched.map(crateOf))]
     .filter((c) => c !== undefined && c !== "papote-guards" && env.exists(`crates/${c}/Cargo.toml`))
     .sort();
   /** @type {Step[]} */

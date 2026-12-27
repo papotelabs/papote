@@ -1,9 +1,10 @@
 // node --test tools/dev/worktree-preview.test.mjs
 import assert from "node:assert/strict";
-import { join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, posix, resolve } from "node:path";
 import { test } from "node:test";
 import {
-  contentHash, fingerprintOf, formatDuration, installNeeded, lockHeld, mainCheckoutOf, outputStale, pluginAction, pluginFingerprints,
+  RUST_INPUTS, contentHash, fingerprintOf, formatDuration, installNeeded, lockHeld, mainCheckoutOf, outputStale, pluginAction, pluginFingerprints,
   pluginOf, previewName, readDevLine, readyLine, sameFolder, tailLines,
 } from "./worktree-preview-lib.mjs";
 
@@ -90,6 +91,14 @@ test("a set of files has one fingerprint whatever their order, another when one 
   assert.equal(fingerprintOf(files), fingerprintOf([...files].reverse()));
   assert.notEqual(fingerprintOf(files), fingerprintOf([["crates/a/src/lib.rs", "1"], ["Cargo.lock", "3"]]));
   assert.notEqual(fingerprintOf(files), fingerprintOf(files.slice(1)));
+});
+
+test("the Rust inputs hold every file the workspaces guide is compiled from, the use-case pages included", () => {
+  const source = "crates/papote-core/src/housekeeping.rs";
+  const text = readFileSync(new URL(`../../${source}`, import.meta.url), "utf8");
+  const compiledIn = [...text.matchAll(/include_str!\("([^"]+)"\)/g)].map((m) => posix.join(posix.dirname(source), m[1]));
+  assert.ok(compiledIn.includes("docs/use-cases/trip-planning.md"), compiledIn.join(" "));
+  for (const file of compiledIn) assert.ok(RUST_INPUTS.some((input) => file.startsWith(`${input}/`)), file);
 });
 
 test("a file's hash ignores CRLF against LF, nothing else", () => {

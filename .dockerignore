@@ -5,6 +5,8 @@
 !Cargo.toml
 !Cargo.lock
 !crates/
+# Compiled into papote-core (include_str!): the pages of its `workspaces` guide.
+!docs/use-cases/
 !tools/rtk/pin.json
 
 # Inside crates/: build output and Tauri's generated schemas.
