@@ -15,6 +15,7 @@ import { Backend, type Outcome } from "./data.ts";
 import { failureOf, notLoaded, tell } from "./failures.ts";
 import { setViewedFolder, worktreeOf } from "./folder.ts";
 import { readOnNotices } from "./parts.ts";
+import { listNotes } from "./reviewHeader.ts";
 import { SOURCE_KEY, defaultBase, progress, readKept, readTarget, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
 import { applyPick, pairOf, sourceOf, withUncommitted, type Lists, type Pair, type Side } from "./reviewPair.ts";
 import { comparePicker } from "./reviewPicker.ts";
@@ -293,8 +294,7 @@ class ReviewPane {
     if (p.modified > 0) facts.push(el("ui-text", { tone: "warning", size: "small" }, [w.t("rv.modified", { count: p.modified })]));
     const out: ElementNode[] = [el("ui-row", { gap: 2, align: "center", wrap: true }, facts)];
     if (r.files.length === 0) return [...out, el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.none")])];
-    if (r.truncated) out.push(el("ui-text", { tone: "warning", size: "small" }, [w.t("rv.truncated", { listed: r.files.length, total: r.total })]));
-    out.push(el("ui-row", {}, [el("ui-button", { size: "small", icon: "file-check" }, [w.t("rv.openReview")], { press: () => this.openTab() })]));
+    out.push(...listNotes(w, r), el("ui-row", {}, [el("ui-button", { size: "small", icon: "file-check" }, [w.t("rv.openReview")], { press: () => this.openTab() })]));
     return out;
   }
 

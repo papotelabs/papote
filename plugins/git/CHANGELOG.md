@@ -14,7 +14,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Changed
 
 - The Review pane takes the pair its address names: a link to a review (the card's **See diff**, the conversation's menu) fills the two pickers, is kept as the last choice and is read once. Before, the pane kept showing the pair picked last.
-- The Review screen's address follows the file shown, so that a link to a file of the review selects it also when the review is already open on another file, and when the same link is opened again after moving to another file.
+- The Review screen's address follows the file shown, so that a link to a file of the review selects it also when the review is already open on another file, and when the same link is opened again after moving to another file. The screen writes one address at a time, 5 a second at most (the shell drops a view's navigations above 10 a second), and stops writing once the tab shows another page: a review or a mark that answers late no longer brings the person back to the Review screen.
+- A link to a file of a review opens that file wherever it sorts: `review.open` takes the file's `path` and keeps its row in the list past `maxStatusFiles`. A file the change no longer holds (committed or reverted since the card was shown) is said, "… is not in this review.", beside the list; before, another file opened in its place and the address was rewritten.
+- A branch wins over a tag of the same name wherever a comparison or a review names a ref (`main` the branch, not a tag called `main`); the tag is still reached by `refs/tags/<name>`, and a tag with no such branch resolves as before.
+- The Review pane and screen say when git's own list of files was cut ("More files than git's answer could hold"), for the working folder's changes too; `git.show_changes` then answers that a `path` the cut list lacks could not be checked, instead of refusing it as not changed, and its card's data says `cut`.
+- The manifest names the Papote it needs (`"papote": ">=0.2.0-beta.1"`): an older Papote, which knows neither the `conversation/item` menu place nor a route's `pane`, refuses to install or load this version instead of failing on them.
 - A full commit hash is shown by its first 7 characters in the Review's pair line, its pickers and the diff's head label.
 
 ### Fixed

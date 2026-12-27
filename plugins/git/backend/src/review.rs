@@ -166,6 +166,8 @@ fn say(reason: &str, message: impl Into<String>) -> Value {
 pub(crate) struct Target {
     pub(crate) base_name: String,
     pub(crate) head_name: String,
+    /// The base's commit, as `compare::resolve` found it.
+    pub(crate) base: String,
     pub(crate) merge_base: String,
     /// The head's commit; None for the working folder.
     pub(crate) head: Option<String>,
@@ -208,7 +210,7 @@ pub(crate) fn target(git: &mut Git, source: &Source) -> Result<Result<Target, Va
         }
     }
     let head = if source.working() { None } else { Some(head.commit) };
-    Ok(Ok(Target { base_name, head_name, merge_base, head }))
+    Ok(Ok(Target { base_name, head_name, base: base.commit, merge_base, head }))
 }
 
 // ---- GitHub ----
@@ -262,16 +264,20 @@ pub fn pulls(git: &mut Git, params: &Value) -> Result<Value, String> {
 
 // ---- the file list ----
 
-/// `review.open { source }`: `{ state: "ok", key, source, base, head, mergeBase, files: [{ path,
+/// `review.open { source, path? }`: `{ state: "ok", key, source, base, head, mergeBase, files: [{ path,
 /// letter, added, removed, binary?, from?, untracked?, folded?: { reason: "pattern" | "rename" |
 /// "large", pattern? }, review, id, reviewedAt? }], total, listed,
-/// truncated, added, removed, counts: { unreviewed, reviewed, modified }, pull? }`. `review` is the
-/// file's state, `id` its current identity. Other states (`missing-ref`, `bad-ref`,
-/// `no-merge-base`, `refused`) say why in `message`.
+/// truncated, more, added, removed, counts: { unreviewed, reviewed, modified }, pull? }`. `review` is the
+/// file's state, `id` its current identity. `path` is the file the screen opens on: when it is one
+/// of the files changed, its row is among `files` even past `maxStatusFiles` (`compare::capped`).
+/// `more`: git's own list was cut, so there are files `total` does not count. Other states
+/// (`missing-ref`, `bad-ref`, `no-merge-base`, `refused`) say why in `message`.
 pub fn open(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, String> {
     let args = Args::new(params);
-    args.only(&["source"])?;
+    args.only(&["source", "path"])?;
     let source = parse_source(&params["source"])?;
+    let keep = args.opt_string("path")?.map(repo_path).transpose()?;
+    let keep = keep.as_deref();
     let mut pull = None;
     if let Source::Pull { number, remote } = &source {
         let fetched = github_remote(git, remote.as_deref()).and_then(|(remote, urls, repository)| {
@@ -290,7 +296,7 @@ pub fn open(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, Str
         Ok(t) => t,
         Err(answer) => return Ok(answer),
     };
-    let mut out = if source.working() { folder_list(git, limits, &t)? } else { compare::compare(git, limits, &t.base_name, &t.head_name)? };
+    let mut out = if source.working() { folder_list(git, limits, &t, keep)? } else { compare::compare(git, limits, &t.base_name, &t.head_name, keep)? };
     if out["state"] != json!("ok") {
         return Ok(out);
     }

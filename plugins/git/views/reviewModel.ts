@@ -3,9 +3,9 @@
 // Folder source names a worktree (`null`: the main checkout), the other two read the folder the
 // view looks at.
 
-import { workspaceLink, type ChoiceOption } from "@papote/plugin/view";
+import { workspaceLink, type ChoiceOption, type Outcome } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
-import { asSource, type ReviewCounts, type ReviewRow, type ReviewSource } from "../shared/review.ts";
+import { asSource, type ReviewCounts, type ReviewFile, type ReviewOk, type ReviewRefused, type ReviewRow, type ReviewSource } from "../shared/review.ts";
 import type { ChangeRow, ChangesOk } from "../shared/types.ts";
 import { treeRows, type TreeRow } from "./changeTree.ts";
 
@@ -142,4 +142,19 @@ export function recount(counts: ReviewCounts, was: ReviewRow["review"], now: Rev
   next[was] -= 1;
   next[now] += 1;
   return next;
+}
+
+/**
+ * The file `read` is what the backend now knows of the row of `path` (a Folder review's file can
+ * change after `review.open`): the row and the counts of `state` follow. True when the row changed.
+ */
+export function reconcileRow(state: ReviewOk | null, path: string, read: Outcome<ReviewFile | ReviewRefused>): boolean {
+  const row = state?.files.find((f) => f.path === path);
+  if (state === null || row === undefined || !read.ok || !("a" in read.value)) return false;
+  const f = read.value;
+  if (row.id === f.id && row.review === f.review) return false;
+  if (row.review !== f.review) state.counts = recount(state.counts, row.review, f.review);
+  row.id = f.id;
+  row.review = f.review;
+  return true;
 }

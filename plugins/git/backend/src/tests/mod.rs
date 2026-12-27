@@ -35,6 +35,7 @@ mod push_tests;
 mod repo_tests;
 mod repo_tests_more;
 mod review_fold_tests;
+mod review_list_tests;
 mod review_tests;
 mod review_worktree_tests;
 mod show_tests;
@@ -136,11 +137,14 @@ pub struct NativeHost {
     home: PathBuf,
     /// When set, every run answers this instead (git missing, not granted).
     pub refuse: Option<RunError>,
+    /// When set, a run with this argument keeps only that many bytes of its output and says the
+    /// rest was dropped, as the runner does past its cap.
+    pub cut: Option<(&'static str, usize)>,
 }
 
 impl NativeHost {
     pub fn new(lab: &TempDir) -> Self {
-        Self { workspace: lab.ws(), data: lab.path().join("data"), home: lab.path().join("home"), refuse: None }
+        Self { workspace: lab.ws(), data: lab.path().join("data"), home: lab.path().join("home"), refuse: None, cut: None }
     }
 
     /// Points `/workspace` elsewhere (a folder inside another repository).
@@ -192,8 +196,11 @@ impl Host for NativeHost {
             // Written, then closed as the handle goes out of scope.
             child.stdin.take().unwrap().write_all(bytes).unwrap();
         }
-        let out = child.wait_with_output().map_err(|e| RunError::Failed(e.to_string()))?;
-        Ok(RunOutput { exit_code: out.status.code(), timed_out: false, stdout: out.stdout, stderr: out.stderr, dropped: 0 })
+        let mut out = child.wait_with_output().map_err(|e| RunError::Failed(e.to_string()))?;
+        let keep = self.cut.filter(|(flag, keep)| args.iter().any(|a| a == flag) && out.stdout.len() > *keep).map(|(_, keep)| keep);
+        let dropped = keep.map_or(0, |keep| (out.stdout.len() - keep) as u64);
+        out.stdout.truncate(keep.unwrap_or(usize::MAX));
+        Ok(RunOutput { exit_code: out.status.code(), timed_out: false, stdout: out.stdout, stderr: out.stderr, dropped })
     }
 
     fn file_size(&self, path: &str) -> Option<u64> {

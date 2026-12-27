@@ -234,6 +234,9 @@ fn the_manifest_declares_the_tool_its_card_and_the_menu_item() {
     let item = items.iter().find(|item| item["place"] == "conversation/item").unwrap();
     assert_eq!((item["handler"].as_str(), item["title"].as_str()), (Some(shown::MENU), Some("See diff")), "{item}");
     assert!(handlers::NAMES.contains(&shown::MENU));
+    // An older core refuses the menu place and the route's `pane`: the manifest keeps the plugin off it
+    // (0.1.17 is out; dev's own 0.2.0-beta.1 is in, so not a later beta).
+    assert_eq!(manifest["papote"], ">=0.2.0-beta.1");
     // Sorted: an object keeps its keys in order only under serde_json's `preserve_order`.
     let mut properties = show_tool::schema()["inputSchema"]["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
     let mut keys = show_tool::KEYS.to_vec();

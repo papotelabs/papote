@@ -114,7 +114,8 @@ fn list(git: &mut Git, limits: &Limits, source: &Source) -> Result<Listed, Strin
         Err(answer) => return Err(said(&answer)),
     };
     let whole = Limits { max_status_files: usize::MAX, ..limits.clone() };
-    let out = if source.working() { folder_list(git, &whole, &target)? } else { compare::compare(git, &whole, &target.base_name, &target.head_name)? };
+    let out =
+        if source.working() { folder_list(git, &whole, &target, None)? } else { compare::compare(git, &whole, &target.base_name, &target.head_name, None)? };
     if out["state"] != json!("ok") {
         return Err(said(&out));
     }

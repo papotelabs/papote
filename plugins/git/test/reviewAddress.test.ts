@@ -158,6 +158,8 @@ describe("the Review pane opened by an address", () => {
 const FLAT = [rowOf("a.ts"), rowOf("b.ts"), rowOf("c.ts")];
 const keyOf = (path: string): string => `file:unstaged:${path}`;
 const opens = (b: FakeBackend): number => b.reviewCalls.filter((c) => c.handler === "review.open").length;
+/** The file each `review.open` asked the list to hold. */
+const asked = (b: FakeBackend): unknown[] => b.reviewCalls.filter((c) => c.handler === "review.open").map((c) => c.path);
 const written = (s: FakeShell): unknown => s.sent("navigate").at(-1);
 
 /** The tab's address moved to `path` of the same review. */
@@ -198,17 +200,42 @@ describe("the Review screen opened by an address", () => {
     // A link to another file while the review is open on one.
     await at(s, ["a.ts"]);
     expect([shown(s), s.one("ui-tree").props.selected]).toEqual(["a.ts", [keyOf("a.ts")]]);
-    // A link to the review's list keeps the file shown; a file the review lacks does too. The address follows.
+    // A link to the review's list keeps the file shown, and the address follows.
     await at(s, []);
-    expect([shown(s), written(s)]).toEqual(["a.ts", expect.objectContaining({ path: ["a.ts"], replace: true })]);
-    await at(s, ["ghost.ts"]);
     expect([shown(s), written(s)]).toEqual(["a.ts", expect.objectContaining({ path: ["a.ts"], replace: true })]);
   });
 
+  it("says a file the review lacks instead of opening another, until the person picks one", async () => {
+    const { shell: s, backend: b } = await startScreen(FLAT, { route: ["b.ts"] });
+    const said = (): unknown[] => [shown(s), screenTexts(s).includes("ghost.ts is not in this review."), s.one("ui-tree").props.selected, s.sent("navigate")];
+    // A card named a file committed or reverted since: no other file opens in its place, and the address stays the card's.
+    await at(s, ["ghost.ts"]);
+    expect(said()).toEqual([undefined, true, [], []]);
+    expect(fileCalls(b).map((c) => c.path)).toEqual(["b.ts"]);
+    // Reading again (Refresh, a notice) keeps saying it, and asks for that file in case it is back.
+    await actOn(s, s.one("ui-page-toolbar"), "press", { key: "refresh" });
+    expect(said()).toEqual([undefined, true, [], []]);
+    expect(asked(b)).toEqual(["b.ts", "ghost.ts", "ghost.ts"]);
+    // The list is there to pick from.
+    await actOn(s, s.one("ui-tree"), "select", { key: keyOf("c.ts"), via: "click" });
+    expect([shown(s), written(s)]).toEqual(["c.ts", expect.objectContaining({ path: ["c.ts"], replace: true })]);
+  });
+
+  it("asks the review for the file it opens on, which a list cut at its limit then still holds", async () => {
+    const { shell: s, backend: b } = await startScreen(FLAT, { route: ["c.ts"] });
+    expect(asked(b)).toEqual(["c.ts"]);
+    // Refresh asks for the file shown, and stays on it.
+    await actOn(s, s.one("ui-tree"), "select", { key: keyOf("b.ts"), via: "click" });
+    await actOn(s, s.one("ui-page-toolbar"), "press", { key: "refresh" });
+    expect([asked(b), shown(s)]).toEqual([["c.ts", "b.ts"], "b.ts"]);
+    // An address that names no file asks for none.
+    expect(asked((await startScreen(FLAT)).backend)).toEqual([undefined]);
+  });
+
   it("reads another review an address names, on its file", async () => {
-    const { shell: s, backend: b } = await startScreen(FLAT);
-    b.reviews.set(JSON.stringify(COMMIT), { ...review(COMMIT), files: [rowOf("x.ts"), rowOf("c.ts")], counts: { unreviewed: 2, reviewed: 0, modified: 0 }, total: 2 });
-    b.reviewFiles.set("x.ts", { ...(b.reviewFiles.get("c.ts") as Record<string, unknown>), path: "x.ts" });
+    // The address names c.ts already: the other review's link names the same path, and it is that file which opens, not the review's first.
+    const { shell: s, backend: b } = await startScreen(FLAT, { route: ["c.ts"] });
+    b.reviews.set(JSON.stringify(COMMIT), { ...review(COMMIT), files: [rowOf("a.ts"), rowOf("c.ts")], counts: { unreviewed: 2, reviewed: 0, modified: 0 }, total: 2 });
     await at(s, ["c.ts"], COMMIT_QUERY);
     expect(shown(s)).toBe("c.ts");
     // The pair and the head side are shown by their short hashes.

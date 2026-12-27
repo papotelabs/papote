@@ -254,7 +254,7 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
         "compare" => {
             let args = Args::new(params);
             args.only(&["base", "head"])?;
-            match compare::compare(git, limits, args.string("base")?, args.string("head")?) {
+            match compare::compare(git, limits, args.string("base")?, args.string("head")?, None) {
                 Ok(answer) => Ok(answer),
                 Err(message) => refused(method, git.refusal(message)),
             }

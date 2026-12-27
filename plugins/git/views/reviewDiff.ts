@@ -17,12 +17,12 @@ import { editorHref, type Place } from "./model.ts";
 import { pageHead, type HeadBar, type Page } from "./parts.ts";
 import { FollowedAddress } from "./reviewAddress.ts";
 import { foldedNote } from "./reviewFolded.ts";
-import { endState, fileHeader, summaryBar } from "./reviewHeader.ts";
-import { recount, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
+import { endState, fileHeader, listNotes, summaryBar } from "./reviewHeader.ts";
+import { reconcileRow, recount, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
 import { pairLine } from "./reviewPair.ts";
 import { reviewSides } from "./reviewSides.ts";
 import { ReviewList } from "./reviewTree.ts";
-import { DEFAULT_OPTIONS, OPTIONS_KEY, allFolders, allViewed, fileOrder, filterFiles, foldersAbove, isViewed, neighbour, nextUnviewed, readOptions, summarize, viewedFolders, type ListFilter, type ReviewOptions } from "./reviewTreeModel.ts";
+import { DEFAULT_OPTIONS, OPTIONS_KEY, allFolders, allViewed, fileOrder, filterFiles, firstShown, foldersAbove, isViewed, neighbour, nextUnviewed, readOptions, summarize, viewedFolders, type ListFilter, type ReviewOptions } from "./reviewTreeModel.ts";
 import type { Words } from "./strings.ts";
 
 /** What the page needs from the tab. */
@@ -62,6 +62,10 @@ export class ReviewSection {
   private readonly list: ReviewList;
   /** The address follows the file shown (reviewAddress.ts). */
   private readonly address = new FollowedAddress();
+  /** The file a new address asks for, until a load shows it; null: none, the load keeps the file shown. */
+  private asked: string | null = null;
+  /** Whether the tab shows this screen: once it left, nothing here writes the address. */
+  private active = false;
 
   constructor(host: ReviewHost) {
     this.host = host;
@@ -113,11 +117,15 @@ export class ReviewSection {
     return this.ok()?.files ?? [];
   }
 
-  /** Reads the review the address names, then the file to show. */
+  /**
+   * Reads the review the address names, then the file to show: the one a new address asked for
+   * (`told`), else the one shown (Refresh, a notice), else the first not viewed.
+   */
   async load(place: Place): Promise<void> {
     const seq = ++this.loads;
     const before = this.place;
     this.place = place;
+    this.active = true;
     await this.restoreOptions();
     const target = this.target();
     if (target === null) {
@@ -130,7 +138,9 @@ export class ReviewSection {
       this.seeded = false;
       this.collapsed.clear();
     }
-    const read = await this.host.backend().reviewOpen(target.source, target.folder);
+    // A file the address named and the review lacks stays said until the person moves: no read swaps it for another.
+    const missing = this.ok() !== null && this.current !== null && !this.files().some((f) => f.path === this.current) ? this.current : null;
+    const read = await this.host.backend().reviewOpen(target.source, target.folder, this.asked ?? this.current);
     if (seq !== this.loads) return;
     this.review = read;
     this.file = null;
@@ -143,64 +153,55 @@ export class ReviewSection {
       this.seeded = true;
       for (const key of viewedFolders(state.files, this.options.compact)) this.collapsed.add(key);
     }
-    this.current = this.firstFile(state, place.path !== "" && place.path !== before.path ? place.path : null);
+    this.current = firstShown(state.files, fileOrder(state.files, this.options, w.locale), this.asked ?? missing, this.current);
+    this.asked = null;
     this.follow();
     // The file may sit in a folder seeded as closed: open it, so that the tree has its row selected.
     this.reveal(this.current);
     await this.readFile(++this.reads);
   }
 
-  /** The address takes the file shown, so that a link to any file of this review, the one it first opened on too, is another address. */
+  /** The address takes the file shown, so that a link to any file of this review, the one it first opened on too, is another address. Not once the tab left this screen. */
   private follow(): void {
     const target = this.target();
-    const path = this.current ?? "";
-    if (target === null || path === this.place.path) return;
-    this.place = { ...this.place, path };
-    this.address.write(target, path);
+    if (target !== null && this.active) this.address.want(target, this.current ?? "");
   }
 
-  /** Whether `place` is the address this screen wrote for the file it shows: nothing is read again for it. */
-  echoed(place: Place): boolean {
-    return this.address.echoed(place.view === "review" && sameTarget(place.review ?? null, this.target()), place.path);
-  }
-
-  /** The file to show: the one asked, else the one shown while it is still there, else the first not viewed; null when all are viewed. */
-  private firstFile(state: ReviewOk, asked: string | null): string | null {
-    const has = (p: string | null): p is string => p !== null && state.files.some((f) => f.path === p);
-    if (has(asked)) return asked;
-    if (has(this.current)) return this.current;
-    const byPath = new Map(state.files.map((f) => [f.path, f]));
-    const first = nextUnviewed(fileOrder(state.files, this.options, this.host.words().locale), byPath, null);
-    return first ?? (allViewed(state.files) ? null : (state.files[0]?.path ?? null));
+  /**
+   * The shell told the tab's address. False when nothing is to be read for it: it is this screen's
+   * own write, or names the file it shows (reviewAddress.ts). Any other address of a review is
+   * read, on the file it names. An address of another page: what is under way here is dropped, so
+   * that no late answer writes this screen's address and brings the person back to it.
+   */
+  told(place: Place): boolean {
+    if (place.view !== "review") {
+      this.active = false;
+      this.loads += 1;
+      this.reads += 1;
+      this.asked = null;
+      this.address.forget();
+      return true;
+    }
+    if (this.address.told(this.active && sameTarget(place.review ?? null, this.target()), place.path, this.current ?? "")) return false;
+    this.asked = place.path === "" ? null : place.path;
+    return true;
   }
 
   /** Reads the file shown; true when the answer changed the file's row (its id or review state). */
   private async readFile(seq: number): Promise<boolean> {
     const target = this.target();
     const path = this.current;
-    if (target === null || path === null || this.foldedOf(path) !== undefined) return false;
+    const row = this.files().find((f) => f.path === path);
+    if (target === null || path === null || row === undefined || this.foldedOf(path) !== undefined) return false;
     const loads = this.loads;
-    const from = this.files().find((f) => f.path === path)?.from;
+    const from = row.from;
     const read = await this.host.backend().reviewFile(target.source, target.folder, path, from, this.diff.whitespace);
     if (seq !== this.reads || loads !== this.loads) return false;
     this.file = read;
     const w = this.host.words();
     const why = failureOf(w, read);
     if (why !== null) tell(w, "git-review-file", w.t("fileFailed", { path, reason: why }), () => void this.show(path));
-    return this.reconcile(path, read);
-  }
-
-  /** The file read is what the backend now knows of the row (a Folder review's file can change after `review.open`): the row, the counts follow. */
-  private reconcile(path: string, read: Outcome<ReviewFile | ReviewRefused>): boolean {
-    const state = this.ok();
-    const row = state?.files.find((f) => f.path === path);
-    if (state === null || row === undefined || !read.ok || !("a" in read.value)) return false;
-    const f = read.value;
-    if (row.id === f.id && row.review === f.review) return false;
-    if (row.review !== f.review) state.counts = recount(state.counts, row.review, f.review);
-    row.id = f.id;
-    row.review = f.review;
-    return true;
+    return reconcileRow(this.ok(), path, read);
   }
 
   /** Why `path` is shown folded (its diff not read yet), undefined when its diff is to be read. */
@@ -403,7 +404,7 @@ export class ReviewSection {
   /** The pair in a line ("dev ← chat/refactor-queue"); pressing it brings the Review pane, where the pair is changed, to the front. */
   private what(w: Words, t: ReviewTarget): ElementNode {
     const line = pairLine(w, t.source);
-    return el("ui-chip", { label: line, size: "small", mono: true }, [], { press: () => navigate(reviewHref(t, this.place.path)) });
+    return el("ui-chip", { label: line, size: "small", mono: true }, [], { press: () => navigate(reviewHref(t, this.current ?? "")) });
   }
 
   private screen(w: Words): ElementNode[] {
@@ -414,8 +415,7 @@ export class ReviewSection {
     const state = review.value;
     if (state.state !== "ok") return [el("ui-text", { tone: "warning" }, [w.maybe(`rv.state.${state.state}`, state.message)]), el("ui-text", { size: "small" }, [state.message])];
     if (state.files.length === 0) return [el("ui-text", { emphasis: "low" }, [w.t("rv.none")])];
-    const out: ElementNode[] = [];
-    if (state.truncated) out.push(el("ui-text", { tone: "warning", size: "small" }, [w.t("rv.truncated", { listed: state.files.length, total: state.total })]));
+    const out = listNotes(w, state);
     this.summary = el("ui-stack", { gap: 0 }, [this.summaryNode(w, state)]);
     this.right = el("ui-stack", { gap: 2 }, [this.rightNode()]);
     const direction = this.direction();

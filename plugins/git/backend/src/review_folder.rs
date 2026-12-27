@@ -11,17 +11,20 @@ use crate::limits::{Limits, Whitespace};
 use crate::review::Target;
 
 /// The working folder's files against the merge base: the files git diffs, then the untracked ones.
-pub(crate) fn folder_list(git: &mut Git, limits: &Limits, t: &Target) -> Result<Value, String> {
+/// `keep` is a file the list keeps past the limit (`compare::capped`); `more` says that one of
+/// git's three lists was cut (`compare::listing`), so that there are files it does not name.
+pub(crate) fn folder_list(git: &mut Git, limits: &Limits, t: &Target, keep: Option<&str>) -> Result<Value, String> {
     let mut names = compare::diff_base(Whitespace::All);
     names.extend(["--name-status", "-z", &t.merge_base, "--"]);
-    let names = git.ok(&names)?;
+    let (names, names_cut) = compare::listing(git, &names)?;
     let mut stats = compare::diff_base(Whitespace::All);
     stats.extend(["--numstat", "-z", &t.merge_base, "--"]);
-    let counted = parse_numstat(&git.ok(&stats)?);
+    let (stats, stats_cut) = compare::listing(git, &stats)?;
+    let counted = parse_numstat(&stats);
     let mut rows = compare::rows(&compare::parse_name_status(&names), &counted);
     let mut added: u64 = counted.iter().filter_map(|f| f.added).sum();
     let removed: u64 = counted.iter().filter_map(|f| f.removed).sum();
-    let untracked = git.ok(&["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let (untracked, untracked_cut) = compare::listing(git, &["ls-files", "--others", "--exclude-standard", "-z"])?;
     let cwd = git.cwd.clone();
     for path in String::from_utf8_lossy(&untracked).split('\0').filter(|p| !p.is_empty()) {
         let file = format!("{cwd}/{path}");
@@ -37,12 +40,12 @@ pub(crate) fn folder_list(git: &mut Git, limits: &Limits, t: &Target) -> Result<
         rows.push(row);
     }
     let total = rows.len();
-    rows.truncate(limits.max_status_files);
-    let (listed, base) = (rows.len(), git.ok(&["rev-parse", "--verify", "--end-of-options", &format!("{}^{{commit}}", t.base_name)]).unwrap_or_default());
-    let base = String::from_utf8_lossy(&base).trim().to_owned();
+    let rows = compare::capped(rows, limits.max_status_files, keep);
+    // The commit the base was resolved to (`review::target`), never its name read again.
+    let (listed, base) = (rows.len(), &t.base);
     Ok(json!({
         "state": "ok",
-        "base": { "ref": t.base_name, "commit": base, "short": base.get(..7).unwrap_or(&base) },
+        "base": { "ref": t.base_name, "commit": base, "short": base.get(..7).unwrap_or(base) },
         "head": { "ref": "worktree" },
         "mergeBase": t.merge_base,
         "files": rows,
@@ -50,7 +53,7 @@ pub(crate) fn folder_list(git: &mut Git, limits: &Limits, t: &Target) -> Result<
         "listed": listed,
         "max": limits.max_status_files,
         "truncated": listed < total,
-        "more": false,
+        "more": names_cut || stats_cut || untracked_cut,
         "added": added,
         "removed": removed,
     }))

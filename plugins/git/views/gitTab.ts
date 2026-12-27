@@ -14,7 +14,6 @@ import type { Changes, ChangesOk, DiffSideName, FileDiff } from "../shared/types
 import { Backend, type Outcome } from "./data.ts";
 import { CompareSection } from "./compare.ts";
 import { ReviewSection } from "./reviewDiff.ts";
-import { sameTarget } from "./reviewModel.ts";
 import { BlameSection, ConflictSection, HistorySection, type SectionHost } from "./explore.ts";
 import { failedState, failureOf, notLoaded, notLoadedPage, repositoryNotLoaded, tell } from "./failures.ts";
 import { WHITESPACE, changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, viewHref, type Place } from "./model.ts";
@@ -84,16 +83,14 @@ export class GitTab {
     if (mode === "review") this.review.resized();
   }
 
+  /**
+   * Takes the address the shell told. False when nothing is to be read for it: the Review screen wrote
+   * it itself, following the file it shows (reviewAddress.ts). The Review screen is told every address,
+   * so that it knows when the tab left it.
+   */
   setPlace(place: Place): boolean {
-    const moved =
-      place.path !== this.place.path || place.side !== this.place.side || (place.view ?? null) !== (this.place.view ?? null) || place.base !== this.place.base || place.head !== this.place.head || !sameTarget(place.review ?? null, this.place.review ?? null);
     this.place = place;
-    return moved;
-  }
-
-  /** Whether the address is the Review screen's own, which follows the file it shows (reviewAddress.ts). */
-  echoed(place: Place): boolean {
-    return this.review.echoed(place);
+    return this.review.told(place);
   }
 
   get fingerprint(): string | null {

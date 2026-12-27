@@ -4,9 +4,15 @@
 // every file is viewed. Pure builders: reviewDiff.ts owns the state and passes what to do.
 
 import { el, type DiffLayout, type ElementNode } from "@papote/plugin/view";
-import type { ReviewRow } from "../shared/review.ts";
+import type { ReviewOk, ReviewRow } from "../shared/review.ts";
 import type { Summary } from "./reviewTreeModel.ts";
 import type { Words } from "./strings.ts";
+
+/** What the list lacks, said above it: the files past the limit, and those git's own answer was too long to name. */
+export function listNotes(w: Words, r: ReviewOk): ElementNode[] {
+  const note = (text: string): ElementNode => el("ui-text", { tone: "warning", size: "small" }, [text]);
+  return [...(r.truncated ? [note(w.t("rv.truncated", { listed: r.files.length, total: r.total }))] : []), ...(r.more ? [note(w.t("cmp.more"))] : [])];
+}
 
 /** What the summary bar shows and does. */
 export interface SummaryHooks {
