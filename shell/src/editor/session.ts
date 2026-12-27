@@ -7,6 +7,7 @@
 import type { EditorOpenResult, EditorReadResult, EditorSaveResult, TextChange } from "@papote/plugin";
 import { isRecord } from "../api/patch";
 import { callError } from "../plugins/runtime";
+import { onPluginRemoved } from "../state/pluginRemoval";
 import { EditorDocument, type Call, type PageText } from "./document";
 
 /** Tries of a load whose file changed between two parts (`changed`), before it fails. */
@@ -88,6 +89,8 @@ export function closePluginDocuments(workspace: string, plugin: string): void {
     if (key.startsWith(prefix)) closeDocument(key);
   }
 }
+
+onPluginRemoved(closePluginDocuments);
 
 /** The document `key` when the store has it (a `ui-diff` side names one). */
 export function findDocument(key: string): EditorDocument | undefined {

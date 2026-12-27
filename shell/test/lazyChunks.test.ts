@@ -20,15 +20,22 @@ describe("lazy chunks", () => {
     expect(remoteNodesSource).toContain('import("../../editor/DiffView")');
   });
 
+  it("RemoteNodes does not import the log widget statically", () => {
+    expect(staticImport(remoteNodesSource, "../../log/RemoteLog")).toBe(false);
+    expect(remoteNodesSource).toContain('import("../../log/RemoteLog")');
+  });
+
   it("the modules load with the names the lazy components pick", async () => {
-    const [settings, editor, diff] = await Promise.all([
+    const [settings, editor, diff, log] = await Promise.all([
       import("../src/ui/settings/SettingsView"),
       import("../src/editor/CodeEditor"),
       import("../src/editor/DiffView"),
+      import("../src/log/RemoteLog"),
     ]);
     expect(typeof settings.SettingsView).toBe("function");
     expect(typeof editor.CodeEditor).toBe("function");
     expect(typeof diff.DiffView).toBe("function");
+    expect(typeof log.RemoteLog).toBe("function");
     // The first import transforms the whole Settings area and the editor: a ceiling, not a wait.
   }, 60_000);
 });

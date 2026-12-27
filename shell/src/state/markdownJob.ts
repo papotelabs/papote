@@ -4,6 +4,7 @@
 // `parseJob` builds the policy on whichever side runs it. Pure.
 
 import { MAX_DOCUMENT, MAX_MARKDOWN, documentMarkdown, messageMarkdown, renderableMarkdown, type MdBlock } from "./markdown";
+import type { MarkdownStream } from "./markdownTail";
 
 export type MarkdownJob =
   /** A plugin's store page (`about`, `releaseNotes`): renderableMarkdown. */
@@ -14,14 +15,14 @@ export type MarkdownJob =
   | { kind: "message"; text: string };
 
 /** The blocks of `job`, as markdown.ts makes them. */
-export function parseJob(job: MarkdownJob): MdBlock[] {
+export function parseJob(job: MarkdownJob, stream?: MarkdownStream): MdBlock[] {
   switch (job.kind) {
     case "store":
       return renderableMarkdown(job.text, job.aboutImages);
     case "document":
       return documentMarkdown(job.text, job.headingOffset, job.wikiLinks, job.path, job.httpLinks === true);
     case "message":
-      return messageMarkdown(job.text);
+      return messageMarkdown(job.text, stream);
   }
 }
 
