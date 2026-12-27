@@ -5,7 +5,7 @@
 // conversations no longer listed (deleted in another window, purged) are forgotten (pruneDrafts).
 
 import { createStore } from "solid-js/store";
-import { browserStorage, readStored, writeStored } from "./browserStorage";
+import { browserStorage, readStored, storedIds, writeStored } from "./browserStorage";
 
 const KEY_PREFIX = "papote.draft.";
 const WRITE_DELAY_MS = 300;
@@ -74,16 +74,7 @@ export function dropDraft(conversation: string): void {
  * the `conversations` snapshot, which lists every conversation there is.
  */
 export function pruneDrafts(listed: (conversation: string) => boolean, store: Storage | null = browserStorage()): void {
-  const stored: string[] = [];
-  try {
-    for (let i = 0; store !== null && i < store.length; i += 1) {
-      const k = store.key(i);
-      if (k?.startsWith(KEY_PREFIX)) stored.push(k.slice(KEY_PREFIX.length));
-    }
-  } catch {
-    // A storage that refuses to be read holds nothing to prune.
-  }
-  for (const conversation of new Set([...stored, ...Object.keys(drafts)])) {
+  for (const conversation of new Set([...storedIds(KEY_PREFIX, store), ...Object.keys(drafts)])) {
     if (listed(conversation)) continue;
     const timer = pending.get(conversation);
     if (timer !== undefined) clearTimeout(timer);

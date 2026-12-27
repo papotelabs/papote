@@ -4,8 +4,10 @@
 //! Code Assist serves a Google-account sign-in; the Vertex Gemini API serves Vertex AI. The
 //! Gemini API reached with an AI Studio key has no public machine-readable status page
 //! (`aistudio.google.com/status` is a page drawn by a script), so it is not watched. The feed
-//! is read in `lib.rs` over `wasi:http`; this module only turns it into what the views draw.
+//! is read over `wasi:http` by `papote-cli-provider-plugin`; this module names it and turns it
+//! into what the views draw.
 
+use papote_cli_provider_plugin::StatusPage;
 use serde_json::{Value, json};
 
 /// The feed of incidents, the past year's and the open ones.
@@ -14,6 +16,8 @@ pub const FEED_URL: &str = "https://status.cloud.google.com/incidents.json";
 pub const PAGE_URL: &str = "https://status.cloud.google.com";
 /// The most of the feed read: it was 300 KB in December 2026.
 pub const MAX_BODY: usize = 8 * 1024 * 1024;
+/// The feed, as the views read it.
+pub const PAGE: StatusPage = StatusPage::new(FEED_URL, "status.cloud.google.com", MAX_BODY, parse);
 /// The products watched: their stable id in the feed, and their name.
 pub const WATCHED: [(&str, &str); 2] = [
     ("deUeOEPYanfJ9w8cpyBJ", "Gemini Code Assist"),

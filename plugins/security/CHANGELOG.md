@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Added
+
+- A failed scanner's error card in the Security tab has a magic wand, **Fix this scan**: it opens a new conversation with the operator agent, the prompt unsent, filled with the scanner's name and id and the end of its error, asking it to find the cause, fix it (handing a fault in Papote's own code to the right agent) and run the scan again.
+
 ### Fixed
 
 - The **Security** panel says "No open findings" (with its check-marked shield) only once the leak checks have read the repository; before, with nothing open, a neutral state says why (not run yet, running, failed, cut short) and what to do: opening the Security tab runs them, Scan again there runs them again.

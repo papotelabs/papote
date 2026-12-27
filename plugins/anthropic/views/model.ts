@@ -62,26 +62,6 @@ function toneOf(left: number | null): Tone {
   return left <= SOME ? "warning" : "neutral";
 }
 
-/** A service's state on the shared vocabulary; maintenance keeps its wrench. */
-export function serviceLook(status: string): { state: StatusState; icon?: string } {
-  switch (status) {
-    case "operational": return { state: "succeeded" };
-    case "degraded_performance": return { state: "warning" };
-    case "under_maintenance": return { state: "idle", icon: "wrench" };
-    default: return { state: "error" };
-  }
-}
-
-/** The status page's overall indicator on the shared vocabulary. */
-export function overallLook(indicator: string): { state: StatusState; icon?: string } {
-  switch (indicator) {
-    case "none": return { state: "succeeded" };
-    case "minor": return { state: "warning" };
-    case "maintenance": return { state: "idle", icon: "wrench" };
-    default: return { state: "error" };
-  }
-}
-
 /**
  * The API's own line: its service's state when the page lists one (the worst of them), else the
  * page's overall indicator mapped to a service state.
@@ -101,21 +81,3 @@ export function apiStatus(api: readonly Service[], indicator: string): string {
 
 /** Whether the read has a key the API took (the models and the limits then mean something). */
 export const keyAccepted = (read: ApiRead): boolean => read.state === "configured";
-
-/** An `https://` address, or null: only these become links. */
-export function httpsOnly(url: string | null | undefined): string | null {
-  return typeof url === "string" && url.startsWith("https://") ? url : null;
-}
-
-/** An ISO time in ms, or null. */
-export function isoMs(iso: string | null): number | null {
-  if (!iso) return null;
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) ? ms : null;
-}
-
-/** `columns` of the Dashboard's context, 1 to 4; 1 when it says none. */
-export function columnsOf(context: unknown): number {
-  const c = typeof context === "object" && context !== null ? (context as Record<string, unknown>).columns : undefined;
-  return typeof c === "number" && Number.isInteger(c) && c >= 1 && c <= 4 ? c : 1;
-}

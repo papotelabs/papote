@@ -147,10 +147,13 @@ export function Palette() {
       <div
         id={rowId(index())}
         role="option"
+        tabIndex={-1}
         class="pal-row"
         classList={{ sel: isSel(), secondary: secondary() }}
         aria-selected={isSel()}
         data-row={dataRow()}
+        // The field keeps focus: a press chooses, it does not blur.
+        onPointerDown={(e) => { e.preventDefault(); }}
         onPointerMove={() => { if (!isSel()) setChosen(row().key); }}
         onClick={() => { run(row()); }}
       >

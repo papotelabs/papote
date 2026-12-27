@@ -15,6 +15,7 @@
 //! request it makes at once may leave before the close.
 
 use crate::client::{CALL_TIMEOUT, CdpClient, Event};
+use crate::disguise::Disguise;
 use crate::page::lock;
 use crate::page_log::PageLog;
 use serde_json::{Value, json};
@@ -86,7 +87,13 @@ impl Drop for Watch {
 }
 
 /// Watches the new targets of `client`'s browser and closes the windows of `openers`' pages.
-pub(crate) async fn watch(client: &CdpClient, openers: Openers) -> Result<Watch, String> {
+///
+/// A window a page of the person's opens is given `disguise` ([`crate::disguise`]).
+pub(crate) async fn watch(
+    client: &CdpClient,
+    openers: Openers,
+    disguise: Option<Arc<Disguise>>,
+) -> Result<Watch, String> {
     let events = client.browser_events();
     client
         .call(
@@ -101,6 +108,7 @@ pub(crate) async fn watch(client: &CdpClient, openers: Openers) -> Result<Watch,
         client.clone(),
         events,
         openers,
+        disguise,
     ))))
 }
 
@@ -108,9 +116,15 @@ async fn close_windows(
     client: CdpClient,
     mut events: tokio::sync::mpsc::UnboundedReceiver<Event>,
     openers: Openers,
+    disguise: Option<Arc<Disguise>>,
 ) {
     while let Some(event) = events.recv().await {
         let Some((target, log)) = to_close(&event, &openers) else {
+            if let Some(disguise) = &disguise
+                && let Some(window) = person_window(&event, &openers)
+            {
+                disguise.follow(&client, window);
+            }
             continue;
         };
         let url = event
@@ -162,6 +176,23 @@ fn to_close(event: &Event, openers: &Openers) -> Option<(String, Arc<Mutex<PageL
     Some((target, log))
 }
 
+/// The target id of the window `event` tells of when it is a page opened by another page that
+/// is not an agent's (nor a window of one): a window of the person's.
+fn person_window<'a>(event: &'a Event, openers: &Openers) -> Option<&'a str> {
+    if event.method != "Target.targetCreated" {
+        return None;
+    }
+    let info = event.params.get("targetInfo")?;
+    if info.get("type").and_then(Value::as_str) != Some("page") {
+        return None;
+    }
+    let opener = info.get("openerId").and_then(Value::as_str)?;
+    if openers.log_of(opener).is_some() {
+        return None;
+    }
+    info.get("targetId").and_then(Value::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,5 +232,14 @@ mod tests {
         assert!(openers.log_of("A").is_none() && openers.log_of("B").is_none());
         assert!(openers.log_of("AGENT").is_some());
         assert!(to_close(&created("C", "PERSON"), &openers).is_none());
+    }
+
+    #[test]
+    fn only_a_window_a_page_of_the_persons_opened_is_followed() {
+        let openers = Openers::default();
+        openers.add("AGENT", Arc::new(Mutex::new(PageLog::new())));
+        assert_eq!(person_window(&created("C", "PERSON"), &openers), Some("C"));
+        assert_eq!(person_window(&created("D", "AGENT"), &openers), None);
+        assert_eq!(person_window(&destroyed("C"), &openers), None);
     }
 }

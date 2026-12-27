@@ -6,7 +6,8 @@
 // `input` and is built once, so the tab's reads never redraw it. Only the message and the Save
 // button change, each in a place of its own.
 
-import { el, insert, remove, send, setProp, setText, text, type ElementNode, type WireText } from "@papote/plugin/view";
+import { el, type ElementNode } from "@papote/plugin/view";
+import { SaveFeedback } from "@papote/plugin-common/saveform";
 import type { ScenarioInput, ScenarioRow } from "../shared/types.ts";
 import type { Strings } from "./strings.ts";
 import { cleanDir } from "./tree.ts";
@@ -69,10 +70,7 @@ export class ScenarioForm {
   private readonly draft: Draft;
   /** The folders offered in the Folder field. */
   private readonly folders: readonly string[];
-  private readonly messageHost: ElementNode;
-  private readonly saveLabel: WireText;
-  private readonly saveButton: ElementNode<"ui-button">;
-  private message: ElementNode | null = null;
+  private readonly feedback: SaveFeedback;
 
   /** `start`: what the fields hold, the scenario's own by default. */
   constructor(editing: ScenarioRow | null, s: Strings, actions: FormActions, start: Draft = draftOf(editing), folders: readonly string[] = []) {
@@ -81,9 +79,7 @@ export class ScenarioForm {
     this.actions = actions;
     this.folders = folders;
     this.draft = { ...start };
-    this.messageHost = el("ui-stack", { gap: 0 }, []);
-    this.saveLabel = text(s.t("save"));
-    this.saveButton = el("ui-button", { tone: "primary", icon: "save" }, [this.saveLabel], { press: () => this.actions.save(this.input()) });
+    this.feedback = new SaveFeedback({ save: s.t("save"), saving: s.t("saving") }, () => this.actions.save(this.input()));
     this.node = this.draw();
   }
 
@@ -99,16 +95,12 @@ export class ScenarioForm {
 
   /** Shows `error` (or nothing) above the buttons. */
   showError(error: string | null): void {
-    const records = [];
-    if (this.message) records.push(remove(this.messageHost, 0));
-    this.message = error === null ? null : el("ui-panel", { tone: "danger" }, [el("ui-text", { size: "small" }, [error])]);
-    if (this.message) records.push(insert(this.messageHost, 0, this.message));
-    if (records.length > 0) send(...records);
+    this.feedback.showError(error);
   }
 
   /** Save is pressed and waits for the backend, or is free again. */
   setSaving(saving: boolean): void {
-    send(setProp(this.saveButton, "disabled", saving), setText(this.saveLabel, this.s.t(saving ? "saving" : "save")));
+    this.feedback.setSaving(saving);
   }
 
   private field(label: string, hint: string | null, key: keyof Draft, area?: number): ElementNode {
@@ -142,11 +134,7 @@ export class ScenarioForm {
         this.field(s.t("fGoal"), null, "goal", 3),
         this.field(s.t("fSteps"), null, "steps", 5),
         this.field(s.t("fExpected"), null, "expected", 3),
-        this.messageHost,
-        el("ui-row", { gap: 2, justify: "end" }, [
-          el("ui-button", { emphasis: "low" }, [s.t("cancel")], { press: () => this.actions.cancel() }),
-          this.saveButton,
-        ]),
+        ...this.feedback.footer(s.t("cancel"), () => this.actions.cancel()),
       ]),
     ]);
   }

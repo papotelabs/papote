@@ -6,8 +6,12 @@ export const MAX_MARKDOWN_TEXT = 512 * 1024;
 
 /**
  * The props of a `ui-markdown`. `text`: the Markdown (CommonMark with GitHub's tables, task
- * lists, strikethrough and autolinks), at most {@link MAX_MARKDOWN_TEXT} characters drawn; raw
- * HTML shows as text, no image is loaded (each shows its alt text). `path`: the document's own
+ * lists, strikethrough, autolinks and alerts), at most {@link MAX_MARKDOWN_TEXT} characters drawn.
+ * The HTML a README uses (`<div align>`, `<p>`, headings, `<img width height>`, `<a>`,
+ * `<details>`, `<kbd>`, `<sub>`, `<sup>`, simple tables) is drawn under the checks of Markdown's
+ * own links and images; any other tag, and every other attribute, is not: the tag shows as text.
+ * An image that is a file of the workspace is loaded, an `https:` one once the person clicks its
+ * placeholder, any other never (each shows its alt text). `path`: the document's own
  * path (`docs/README.md`, at most 4,096 characters), which its relative links resolve against.
  * A code block has a copy button only while the plugin's grant holds `clipboard.write`, as a
  * `ui-code-block` needs it.

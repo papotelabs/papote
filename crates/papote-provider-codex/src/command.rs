@@ -19,7 +19,12 @@ use std::path::Path;
 
 /// The variable the CLI reads the MCP bearer credential from (`bearer_token_env_var`): the
 /// credential never appears in an argument nor in a file.
-pub(crate) const CREDENTIAL_VAR: &str = "PAPOTE_MCP_CREDENTIAL";
+pub(crate) use papote_provider_cli_common::command::CREDENTIAL_VAR;
+
+/// A `.cmd` or `.bat` launcher: started through `cmd.exe`, which would read the overrides'
+/// `=`, quotes and braces, so Papote never starts one ([`crate::detect`] looks for the
+/// program it launches instead).
+pub(crate) use papote_provider_cli_common::command::is_batch;
 
 /// The name Papote's server has in the CLI's `mcp_servers`.
 pub(crate) const SERVER: &str = "papote";
@@ -234,15 +239,6 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
         .memory_limit(request.limits.max_memory)
 }
 
-/// A `.cmd` or `.bat` launcher: started through `cmd.exe`, which would read the overrides'
-/// `=`, quotes and braces, so Papote never starts one ([`crate::detect`] looks for the
-/// program it launches instead).
-pub(crate) fn is_batch(program: &Path) -> bool {
-    program
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
-}
-
 #[cfg(test)]
 #[path = "command_tests.rs"]
-mod tests;
+pub(crate) mod tests;

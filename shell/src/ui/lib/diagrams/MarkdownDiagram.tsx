@@ -27,7 +27,7 @@ const BUSY = "py-3 text-sm text-muted";
 function Undrawn(props: { lang: string; source: string; reason: string }) {
   return (
     <div class="flex flex-col gap-2" data-diagram-failed={props.lang}>
-      <pre class={DOC_LOOK.pre} tabindex="0" data-lang={props.lang}><code class={DOC_LOOK.preCode}>{props.source}</code></pre>
+      <pre class={DOC_LOOK.pre} role="group" aria-label={diagramWords.t("fence.source")} tabindex="0" data-lang={props.lang}><code class={DOC_LOOK.preCode}>{props.source}</code></pre>
       <p class={NOTE}>{diagramWords.t(props.lang === "salt" ? "fence.failedWireframe" : "fence.failed", { reason: props.reason })}</p>
     </div>
   );

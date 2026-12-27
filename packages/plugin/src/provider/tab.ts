@@ -5,14 +5,14 @@
 import {
   onEnvironmentChange, onInit, send, setProp, type ElementNode, type MutationRecord, type Region, type ToolbarItem,
 } from "../view/index.js";
-import { failure, loading, small, type CommonStrings, type ProviderReader, type Source } from "./draw.js";
+import { failure, loading, small, type CommonStrings, type ProviderReader, type ReadingStrings, type Source } from "./draw.js";
 import { httpsOnly } from "./model.js";
 import { startRefresher } from "./refresher.js";
 import type { StatusReadOf } from "./types.js";
 
 /** Draws `source` into `region`: the spinner, the failure in `failed`'s words, or `ok`'s node. */
 export function drawSource<T>(
-  region: Region, source: Source<T>, s: CommonStrings, ok: (v: T) => ElementNode, failed: (reason: string) => string,
+  region: Region, source: Source<T>, s: ReadingStrings, ok: (v: T) => ElementNode, failed: (reason: string) => string,
 ): MutationRecord[] {
   if (source.state === "loading") return region.fill(loading(s));
   if (source.state === "failed") return region.fill(failure(failed(source.reason)));
@@ -20,7 +20,7 @@ export function drawSource<T>(
 }
 
 /** The header's one action, Refresh, disabled while a refresh runs. */
-export const refreshItems = (s: CommonStrings, busy: boolean): ToolbarItem[] => [
+export const refreshItems = (s: { t(key: "refresh"): string }, busy: boolean): ToolbarItem[] => [
   { key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(busy ? { disabled: true } : {}) },
 ];
 
@@ -43,6 +43,17 @@ export function statusAside(
   ];
 }
 
+/** The status source drawn into the page's services body, with its read line and link (see `statusAside`). */
+export function drawStatusSource<S extends StatusReadOf>(
+  page: Pick<TabPage, "readLine" | "statusLink"> & { statusBody: Region }, status: Source<S>, s: CommonStrings,
+  ok: (v: S) => ElementNode, statusPage: string,
+): MutationRecord[] {
+  return [
+    ...drawSource(page.statusBody, status, s, ok, (reason) => s.t("svcFailed", { reason })),
+    ...statusAside(page, status, s, statusPage),
+  ];
+}
+
 /** What the tab's actions need. */
 export interface TabActionsHooks {
   /** The page on screen, or null before it is drawn. */
@@ -50,8 +61,8 @@ export interface TabActionsHooks {
   /** The words in the locale as of now. */
   strings(): CommonStrings;
   reads: Pick<ProviderReader, "all" | "cli">;
-  /** Reads the plugin's one more source again (a quota, a sign-in), once a Look again has read the CLI. */
-  readExtra(): Promise<void>;
+  /** Reads the plugin's one more source again (a quota, a sign-in), once a Look again has read the CLI; none when it has none. */
+  readExtra?(): Promise<void>;
   /** Draws the CLI's region again (its spinner follows `looking`). */
   drawCli(): MutationRecord[];
 }
@@ -94,7 +105,7 @@ export function tabActions(h: TabActionsHooks): TabActions {
     looking = false;
     const now = h.page();
     if (now) send(setProp(now.lookAgain, "disabled", null), ...h.drawCli());
-    await h.readExtra();
+    await h.readExtra?.();
   }
   return { looking: () => looking, readAll, refreshNow, detect };
 }
@@ -109,7 +120,9 @@ export interface TabHooks<S> {
   drawPage(): MutationRecord[];
   readAll(fresh: boolean): Promise<void>;
   /** The interval of the reads again, in minutes, as the setting says. */
-  setEvery: (minutes: number) => void;
+  setEvery?: (minutes: number) => void;
+  /** Starts the reads again by itself, instead of the refresher that follows the setting. */
+  startReads?: (read: () => Promise<void>) => void;
 }
 
 /** Starts the tab: redraws on a new locale, reads when shown, then again by itself. */
@@ -122,7 +135,9 @@ export function startTab<S extends { locale: string }>(h: TabHooks<S>): void {
   onInit(async (_context, init) => {
     h.setStrings(h.strings(init.locale));
     send(...h.drawPage());
-    startRefresher(h.name, () => h.readAll(false), h.setEvery);
-    await h.readAll(false);
+    const read = () => h.readAll(false);
+    if (h.startReads) h.startReads(read);
+    else startRefresher(h.name, read, h.setEvery ?? (() => undefined));
+    await read();
   });
 }

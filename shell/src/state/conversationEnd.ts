@@ -242,7 +242,10 @@ export function endOutcome(result: Pick<ConversationEndResult, "message" | "link
   const message = (result.message ?? "").trim();
   const url = result.link?.url;
   if (url === undefined || !message.endsWith(url)) return message;
-  return message.slice(0, -url.length).replace(/[\s:—-]+$/u, "");
+  const head = message.slice(0, -url.length);
+  let end = head.length;
+  while (end > 0 && /[\s:—-]/u.test(head.charAt(end - 1))) end--;
+  return head.slice(0, end);
 }
 
 /**

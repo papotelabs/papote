@@ -46,9 +46,9 @@ pub const MAX_WAIT_MS: u32 = 60_000;
 /// The longest CSS selector or text to wait for, in characters.
 const MAX_QUERY: usize = 1024;
 /// Width bounds: the plugin's `viewportWidth` setting's.
-const WIDTHS: std::ops::RangeInclusive<u32> = 320..=3840;
+pub(super) const WIDTHS: std::ops::RangeInclusive<u32> = 320..=3840;
 /// Height bounds: the plugin's `viewportHeight` setting's.
-const HEIGHTS: std::ops::RangeInclusive<u32> = 240..=2160;
+pub(super) const HEIGHTS: std::ops::RangeInclusive<u32> = 240..=2160;
 
 /// A page's size in CSS pixels. Kept per owner: a size given to `open` or `resize` holds for
 /// the owner's later pages (the size is kept for the conversation).

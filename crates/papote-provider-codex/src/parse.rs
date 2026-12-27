@@ -20,6 +20,8 @@
 //! so a newer CLI that adds events still runs.
 
 use papote_core::provider::{ProviderError, ProviderErrorKind, Usage};
+use papote_provider_cli_common::seen::Announced;
+use papote_provider_cli_common::stream::Parse;
 use serde_json::Value;
 
 /// What one line said.
@@ -78,28 +80,6 @@ impl Parser {
         Self {
             tools,
             prefix: prefix.into(),
-        }
-    }
-
-    /// What `line` says; `None` for a line to skip.
-    pub fn line(&self, line: &str) -> Option<Parsed> {
-        let v: Value = serde_json::from_str(line.trim()).ok()?;
-        match v.get("type")?.as_str()? {
-            "thread.started" => Some(Parsed::Started {
-                thread_id: text(&v, "thread_id")?,
-            }),
-            "item.started" => self.item_started(v.get("item")?),
-            "item.completed" => self.item_completed(v.get("item")?),
-            "turn.completed" => Some(Parsed::Done(usage(v.get("usage")))),
-            "turn.failed" => {
-                let message = v
-                    .pointer("/error/message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("the run failed and said nothing more");
-                Some(Parsed::Failed(classify(message), usage(v.get("usage"))))
-            }
-            "error" => Some(Parsed::StreamError(text(&v, "message")?)),
-            _ => None,
         }
     }
 
@@ -181,6 +161,39 @@ impl Parser {
             .find(|rest| self.tools.iter().any(|t| t == rest))
             .map(str::to_owned);
         Some(unprefixed.unwrap_or(tool))
+    }
+}
+
+impl Parse for Parser {
+    type Parsed = Parsed;
+
+    /// What `line` says; `None` for a line to skip.
+    fn line(&self, line: &str) -> Option<Parsed> {
+        let v: Value = serde_json::from_str(line.trim()).ok()?;
+        match v.get("type")?.as_str()? {
+            "thread.started" => Some(Parsed::Started {
+                thread_id: text(&v, "thread_id")?,
+            }),
+            "item.started" => self.item_started(v.get("item")?),
+            "item.completed" => self.item_completed(v.get("item")?),
+            "turn.completed" => Some(Parsed::Done(usage(v.get("usage")))),
+            "turn.failed" => {
+                let message = v
+                    .pointer("/error/message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("the run failed and said nothing more");
+                Some(Parsed::Failed(classify(message), usage(v.get("usage"))))
+            }
+            "error" => Some(Parsed::StreamError(text(&v, "message")?)),
+            _ => None,
+        }
+    }
+
+    fn announced(parsed: &Parsed) -> Option<Announced> {
+        match parsed {
+            Parsed::ToolUse { id, name, input } => Some(Announced::new(id, name, input)),
+            _ => None,
+        }
     }
 }
 

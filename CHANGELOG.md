@@ -13,6 +13,7 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 ### Changed
 
 - A conversation's worktree item in its right-click menu now reads **Switch to branch / worktree**.
+- A Markdown document (a README in Files, a wiki page) draws the common HTML GitHub READMEs use (centred blocks, images with a size, links, `<details>`, `<kbd>`, simple tables) and GitHub's alerts (`> [!NOTE]`), instead of showing the tags as text. Scripts, styles, frames and any other tag still show as text, and web images still load only on a click.
 
 ## [0.1.17] - 2026-12-18
 

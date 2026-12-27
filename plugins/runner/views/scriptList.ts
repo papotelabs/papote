@@ -6,7 +6,7 @@
 
 import { el, insert, remove, send, setProp, virtualRows, type ElementNode, type SelectPayload, type VirtualRows } from "@papote/plugin/view";
 import { keyOf, type Listing } from "./model.ts";
-import { Place } from "./place.ts";
+import { Place } from "@papote/plugin-common/place";
 import { scriptRow, type RowActions } from "./rows.ts";
 import { sameKeys } from "./selection.ts";
 import type { Strings } from "./strings.ts";

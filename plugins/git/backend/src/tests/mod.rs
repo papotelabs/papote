@@ -44,6 +44,7 @@ mod worktree_tests;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::{Value, json};
@@ -99,7 +100,34 @@ impl Drop for TempDir {
     }
 }
 
-/// Runs the `git` on PATH as the runner would: `/workspace` and `/data` are the lab's folders.
+/// A command of the git the tests run: the `git` on PATH, but on Windows the program behind it.
+/// There, `git` is Git for Windows' launcher (`cmd\git.exe`), which starts the real one
+/// (`mingw64\bin\git.exe`) as a second process each time: half the processes of a run. The real
+/// one is found once per test process and started directly.
+pub fn git_command() -> Command {
+    static GIT: OnceLock<PathBuf> = OnceLock::new();
+    Command::new(GIT.get_or_init(|| real_git().unwrap_or_else(|| PathBuf::from("git"))))
+}
+
+/// The real git behind the launcher: the launcher says where git's programs are
+/// (`<root>/libexec/git-core`), and the real one is `<root>/bin/git.exe`. Kept only when it runs a
+/// shell by itself, as it does behind the launcher (it puts `sh` and its tools on PATH): a test of
+/// a hook that must not run would else pass for the wrong reason. None: the tests run plain `git`.
+#[cfg(windows)]
+fn real_git() -> Option<PathBuf> {
+    let out = Command::new("git").arg("--exec-path").output().ok().filter(|out| out.status.success())?;
+    let programs = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+    let real = programs.parent()?.parent()?.join("bin").join("git.exe");
+    let shell = Command::new(&real).args(["-c", "alias.papote-shell=!echo shell", "papote-shell"]).output().ok()?;
+    shell.stdout.starts_with(b"shell").then_some(real)
+}
+
+#[cfg(not(windows))]
+fn real_git() -> Option<PathBuf> {
+    None
+}
+
+/// Runs git as the runner would: `/workspace` and `/data` are the lab's folders.
 pub struct NativeHost {
     workspace: PathBuf,
     data: PathBuf,
@@ -142,7 +170,7 @@ impl Host for NativeHost {
         let workspace = self.workspace.display().to_string();
         let data = self.data.display().to_string();
         let args: Vec<String> = run.args.iter().map(|a| a.replace("${workspace}", &workspace).replace("${data}", &data)).collect();
-        let mut command = Command::new("git");
+        let mut command = git_command();
         // A null stdin when there is nothing to write, so git never waits on one left open.
         let stdin = if run.stdin.is_some() { Stdio::piped() } else { Stdio::null() };
         command.args(&args).current_dir(cwd).env_clear().stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -210,7 +238,7 @@ impl Host for NativeHost {
 /// Runs git in `dir` for the test's own setup, with an identity and no global config.
 pub fn sh(dir: &Path, args: &[&str]) -> String {
     let home = dir.ancestors().find(|p| p.join("home").is_dir()).map(|p| p.join("home")).unwrap_or_else(std::env::temp_dir);
-    let out = Command::new("git")
+    let out = git_command()
         .args(["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "init.defaultBranch=main", "-c", "core.autocrlf=false"])
         .args(args)
         .current_dir(dir)
@@ -231,15 +259,54 @@ pub fn write(dir: &Path, path: &str, text: &str) {
     std::fs::write(file, text).unwrap();
 }
 
-/// A lab whose workspace is a repository with one commit of `a.txt`.
+/// A file or a folder of a repository, by its path from the workspace: a file's bytes and
+/// permissions (git's objects are read-only), nothing for a folder.
+type Entry = (PathBuf, Option<(Vec<u8>, std::fs::Permissions)>);
+
+/// Lists `dir` of the workspace `ws` into `entries`, a folder before what it holds.
+fn snapshot(ws: &Path, dir: &Path, entries: &mut Vec<Entry>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let inside = path.strip_prefix(ws).unwrap().to_owned();
+        if path.is_dir() {
+            entries.push((inside, None));
+            snapshot(ws, &path, entries);
+        } else {
+            entries.push((inside, Some((std::fs::read(&path).unwrap(), std::fs::metadata(&path).unwrap().permissions()))));
+        }
+    }
+}
+
+/// A lab whose workspace is a repository with one commit of `a.txt`. Git makes that repository
+/// once per test process (init, config, add, commit); each lab gets its own copy of its files, then
+/// one git run reads the copies' times into the index, which `git add` had left up to date.
 pub fn repo() -> TempDir {
+    static FIRST: OnceLock<Vec<Entry>> = OnceLock::new();
+    let first = FIRST.get_or_init(|| {
+        let lab = TempDir::new();
+        let ws = lab.ws();
+        sh(&ws, &["init", "-q"]);
+        sh(&ws, &["config", "core.autocrlf", "false"]);
+        write(&ws, "a.txt", "one\ntwo\nthree\n");
+        sh(&ws, &["add", "a.txt"]);
+        sh(&ws, &["commit", "-q", "-m", "First"]);
+        let mut entries = Vec::new();
+        snapshot(&ws, &ws, &mut entries);
+        entries
+    });
     let lab = TempDir::new();
     let ws = lab.ws();
-    sh(&ws, &["init", "-q"]);
-    sh(&ws, &["config", "core.autocrlf", "false"]);
-    write(&ws, "a.txt", "one\ntwo\nthree\n");
-    sh(&ws, &["add", "a.txt"]);
-    sh(&ws, &["commit", "-q", "-m", "First"]);
+    for (inside, file) in first {
+        let path = ws.join(inside);
+        match file {
+            Some((bytes, permissions)) => {
+                std::fs::write(&path, bytes).unwrap();
+                std::fs::set_permissions(&path, permissions.clone()).unwrap();
+            }
+            None => std::fs::create_dir(&path).unwrap(),
+        }
+    }
+    sh(&ws, &["update-index", "-q", "--refresh"]);
     lab
 }
 

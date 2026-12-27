@@ -20,9 +20,8 @@ mod tests;
 #[cfg(target_arch = "wasm32")]
 mod component {
     use crate::plugin::{Claude, Host};
+    use papote_cli_provider_plugin::component::Network;
     use papote_plugin_sdk::component::claude;
-    use papote_plugin_sdk::http::Get;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     struct Imports;
 
@@ -30,23 +29,7 @@ mod component {
         fn claude_status(&mut self, params: &str) -> Result<String, String> {
             claude::status(params)
         }
-
-        fn get(&mut self, url: &str, max: usize) -> Result<(u16, Vec<u8>), String> {
-            Get::new(url)
-                .header("accept", "application/json")
-                .max_bytes(max)
-                .total_timeout(crate::plugin::GET_TOTAL)
-                .send()
-                .map(|r| (r.status, r.body))
-        }
-
-        fn now_ms(&mut self) -> u64 {
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0)
-        }
     }
 
-    papote_plugin_sdk::export_plugin!(Claude => Claude::new(Box::new(Imports)));
+    papote_plugin_sdk::export_plugin!(Claude => Claude::new(Box::new(Imports), Box::new(Network)));
 }

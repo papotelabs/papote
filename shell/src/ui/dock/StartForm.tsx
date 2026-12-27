@@ -5,7 +5,7 @@
 // choice is sent with `conversation.create`. Images and other files come by Ctrl+V, a drop or
 // Attach, held here until Start created the conversation to upload them into.
 
-import { Show, createEffect, createSignal, untrack } from "solid-js";
+import { Show, createEffect, createSignal } from "solid-js";
 import { admitFiles, admitImages, attachmentCache, draftFiles, draftImages } from "../../state/attach";
 import { sortAttachments } from "../../state/attachSort";
 import { messageOf, startConversation, useWorkspace, workspaces, type FirstAttachments } from "../../state/client";
@@ -22,7 +22,7 @@ import { AgentChip } from "./AgentChip";
 import { DraftFileStrip } from "./DraftFileStrip";
 import { DraftImageStrip } from "./DraftImageStrip";
 import { createImageDrop } from "./imageDrop";
-import { createStagedFiles } from "./stagedFiles";
+import { createStagedFiles, stagedReads } from "./stagedFiles";
 import { OwnFolderSwitch } from "./OwnFolderSwitch";
 import { DemoStrip } from "./ProviderNotes";
 import { Button, Chip, IconButton, Select, TextArea, pickFiles } from "../lib";
@@ -101,15 +101,7 @@ function createStagedImages(admit: () => { ok: true } | { ok: false; reason: str
   /** As the composer's strip draws them. */
   const shown = (): DraftImage[] =>
     list().map((s) => ({ key: s.key, state: s.src === null ? "uploading" : "ready", src: s.src, mime: null, width: 0, height: 0, attachment: null, error: null }));
-  /** What Start uploads, read once. */
-  const blobs = (): Blob[] => untrack(() => list().map((s) => s.blob));
-  /** Why the images cannot go with the agent chosen now (it may have changed since they were added). */
-  const refused = (): string | null => {
-    if (list().length === 0) return null;
-    const a = admit();
-    return a.ok ? null : a.reason;
-  };
-  return { list, notice, refused, add, remove, shown, blobs };
+  return { list, notice, add, remove, shown, ...stagedReads(() => list(), admit) };
 }
 
 const OK = { ok: true } as const;

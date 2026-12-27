@@ -6,6 +6,7 @@
 //! with it, so one reader serves every page.
 
 use crate::CdpPipe;
+use crate::disguise::Disguise;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -75,6 +76,8 @@ pub(crate) struct CdpClient {
     pipe: CdpPipe,
     next_id: Arc<AtomicU64>,
     shared: Arc<Shared>,
+    /// The user agent each page of the engine is given, when it has one ([`crate::disguise`]).
+    disguise: Option<Arc<Disguise>>,
     _reader: Arc<Reader>,
 }
 
@@ -88,8 +91,20 @@ impl CdpClient {
             // The engine's start used id 0.
             next_id: Arc::new(AtomicU64::new(1)),
             shared,
+            disguise: None,
             _reader: Arc::new(Reader(reader)),
         }
+    }
+
+    /// The same client, whose pages are given `disguise` as they are attached.
+    pub(crate) fn with_disguise(mut self, disguise: Option<Arc<Disguise>>) -> Self {
+        self.disguise = disguise;
+        self
+    }
+
+    /// The user agent each page of the engine is given, if any.
+    pub(crate) fn disguise(&self) -> Option<&Arc<Disguise>> {
+        self.disguise.as_ref()
     }
 
     /// Whether the channel has ended.
