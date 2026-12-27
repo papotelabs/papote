@@ -71,6 +71,13 @@ pub(super) struct Segment {
     pub(super) msg: Option<Message>,
     /// That step's usage.
     pub(super) usage: Usage,
+    /// What the steps counted since the agent last gave its own cost
+    /// ([`crate::outside::SegmentEvent::Cost`]), or since the segment started, were estimated
+    /// at: the part of the turn's and the conversation's cost its next figure replaces.
+    pub(super) estimated: u64,
+    /// The agent's own cost came while the step was open, so it holds this step: its usage
+    /// adds nothing when the step is counted.
+    pub(super) priced: bool,
     /// Calls the agent asked for while a step was open: served once it is whole.
     pub(super) queued: VecDeque<ToolRequest>,
     /// Results the agent made itself while a step was open (it refused a call, a name it does
@@ -238,6 +245,8 @@ impl Engine {
             model,
             msg: None,
             usage: Usage::default(),
+            estimated: 0,
+            priced: false,
             queued: VecDeque::new(),
             agent_results: Vec::new(),
             cap: None,
@@ -373,9 +382,11 @@ impl Engine {
     }
 
     /// Adds the open step's usage, at the price of the model that ran, to the turn and the
-    /// conversation; once (the usage is then cleared).
+    /// conversation; once (the usage is then cleared). An estimate, until the agent gives its
+    /// own cost of the same steps ([`Engine::take_agent_cost`]); a step that figure already
+    /// holds adds nothing.
     /// A step that was open or used tokens also has its Activity entry (one for each step of
-    /// the agent): `failure` is the error that cut it off.
+    /// the agent), at the estimate: `failure` is the error that cut it off.
     pub(super) fn count_step(
         &self,
         run: &mut Run,
@@ -384,12 +395,17 @@ impl Engine {
         failure: Option<String>,
     ) {
         let usage = std::mem::take(&mut seg.usage);
-        let cost = provider.price(&seg.model).cost_micros(&usage);
+        let cost = if std::mem::take(&mut seg.priced) {
+            0
+        } else {
+            provider.price(&seg.model).cost_micros(&usage)
+        };
         if seg.msg.is_some() || usage != Usage::default() {
             let purpose = ModelPurpose::Turn;
             let used = model_use(provider, &run.conv, purpose, &seg.model, usage);
             self.log_model(&run.conv, used, failure);
         }
+        seg.estimated = seg.estimated.saturating_add(cost);
         run.turn.cost_micros = run.turn.cost_micros.saturating_add(cost);
         run.conv.cost_micros = run.conv.cost_micros.saturating_add(cost);
         let context = usage.context_tokens();

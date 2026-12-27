@@ -282,6 +282,16 @@ pub enum SegmentEvent {
     /// The message the agent predicts the person will send next (Claude Code's
     /// `prompt_suggestion`): kept on the conversation once the turn ends well.
     Suggestion(String),
+    /// The agent's own cost of the model calls it made since its last such event, or since
+    /// the segment started (Claude Code's `result.model_usage_since_last_result`): it replaces
+    /// Papote's estimate of the same steps in the turn and the conversation, lower or higher.
+    /// Given before the event that follows the agent's result ([`SegmentEvent::Finished`],
+    /// [`SegmentEvent::BudgetReached`], a failure). A segment Papote ends itself (a card that
+    /// waits, Stop, the cap at a step's end) reports none: its estimate stands.
+    Cost {
+        /// What those calls cost, in millionths of a US dollar.
+        micros: u64,
+    },
     /// The session to resume no longer exists at the agent: the engine starts a new one.
     SessionLost,
     /// The agent stopped itself at the cost allowance it was given: read as the turn's cost
