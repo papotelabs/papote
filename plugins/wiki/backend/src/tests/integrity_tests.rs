@@ -265,6 +265,35 @@ fn a_name_a_link_cannot_name_is_refused_when_written_but_still_read() {
 }
 
 #[test]
+fn a_folder_stored_with_a_drive_is_still_listed_and_updated_to_a_valid_one() {
+    let mut fixture = Fixture::new();
+    index(&fixture, json!([{ "id": "d", "name": "Drive", "dir": "C:/x", "page": "wiki/drive.md" }]));
+    fixture.write_page("wiki/drive.md", "Kept.");
+
+    let listed = fixture.store.list().expect("an entry stored with a drive still lists");
+    assert_eq!(listed[0].doc.name(), "Drive");
+    assert_eq!(listed[0].doc.dir(), "C/x");
+    assert_eq!(listed[0].doc.documentation(), "Kept.", "its page is readable");
+
+    // A new absolute folder is still refused, an existing page moves to a valid one.
+    let absolute = DocChange {
+        dir: Some("C:/y".to_owned()),
+        ..DocChange::default()
+    };
+    assert!(matches!(
+        fixture.store.update(&DocId::new("d"), absolute),
+        Err(DocError::Invalid(InvalidDoc::InvalidDir { .. }))
+    ));
+    let valid = DocChange {
+        dir: Some("pages/ok".to_owned()),
+        ..DocChange::default()
+    };
+    let moved = fixture.store.update(&DocId::new("d"), valid).expect("updated");
+    assert_eq!(moved.doc.dir(), "pages/ok");
+    assert_eq!(fixture.store.list().expect("lists")[0].doc.dir(), "pages/ok");
+}
+
+#[test]
 fn an_unlisted_page_whose_heading_a_link_cannot_name_is_added_under_its_file_name() {
     let mut fixture = Fixture::new();
     fixture.write_page("wiki/c-sharp.md", "# C# notes\n\nText.");

@@ -4,11 +4,10 @@
 //! `plugin.permissions`. Papote itself has no lists: its tools are judged by the workspace's
 //! approval level alone.
 
-use crate::permission_items::legacy::items_of;
+use crate::permission_items::request::Request;
 use crate::permission_items::{Item, Kind, RiskSizes, Size};
 use crate::plugin::added::PluginGrant;
 use crate::plugin::grant_items::GrantOrigin;
-use crate::plugin::permissions::Permissions;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -49,14 +48,18 @@ pub struct PermissionsView {
     pub available: Vec<PermissionRow>,
 }
 
-/// The items of `manifest` that `grant` neither holds nor blocks, and that a person can grant
-/// again: an account is granted with its scopes, through its own card, so it is left out.
-pub fn regrantable(grant: &PluginGrant, manifest: &Permissions) -> Vec<Item> {
+/// The requests of a manifest (`requests`, which keep a glob such as `program:git*` that its
+/// `permissions` block cannot say) whose item `grant` neither holds nor blocks, and that a
+/// person can grant again: an account is granted with its scopes, through its own card, so it
+/// is left out.
+pub fn regrantable<'a>(grant: &PluginGrant, requests: &'a [Request]) -> Vec<&'a Request> {
     let held = grant.granted_items();
     let blocked = grant.blocked_items();
-    items_of(grant.plugin.as_str(), manifest)
-        .into_iter()
-        .filter(|i| i.kind() != Kind::Account && !held.contains(i) && !blocked.contains(i))
+    requests
+        .iter()
+        .filter(|r| {
+            r.item.kind() != Kind::Account && !held.contains(&r.item) && !blocked.contains(&r.item)
+        })
         .collect()
 }
 
@@ -81,19 +84,19 @@ pub fn of_grant(grant: &PluginGrant, sizes: &RiskSizes) -> PermissionsView {
     of_grant_with(grant, None, sizes)
 }
 
-/// [`of_grant`], with what the plugin's `manifest` asks for and the grant lacks as `available`
+/// [`of_grant`], with what the plugin's manifest `requests` and the grant lacks as `available`
 /// (nothing when the manifest is not found).
 pub fn of_grant_with(
     grant: &PluginGrant,
-    manifest: Option<&Permissions>,
+    requests: Option<&[Request]>,
     sizes: &RiskSizes,
 ) -> PermissionsView {
     PermissionsView {
-        available: manifest
-            .map(|m| regrantable(grant, m))
+        available: requests
+            .map(|r| regrantable(grant, r))
             .unwrap_or_default()
             .iter()
-            .map(|item| row(item, sizes, None, None))
+            .map(|r| row(&r.item, sizes, None, None))
             .collect(),
         granted: grant
             .granted_items()

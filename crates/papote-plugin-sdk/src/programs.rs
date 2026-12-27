@@ -118,7 +118,7 @@ impl RunError {
                 "{program} was not found: install it, then use Detect again on {plugin}'s Marketplace page (Settings › Marketplace › {plugin})"
             ),
             RunError::NotGranted(_) => format!(
-                "{program} is not among the programs granted to the {plugin} plugin: press Grant again under What it may touch in {plugin}'s settings (Settings › Plugins › {plugin})"
+                "{program} is not among the programs granted to the {plugin} plugin: if it was blocked, press Unblock under What it may touch in {plugin}'s settings (Settings › Plugins › {plugin}), then Grant again; if it was only removed, press Grant again there"
             ),
             RunError::CwdRefused(_) => format!(
                 "the working folder {cwd} is outside the folders granted to the {plugin} plugin"
@@ -227,7 +227,7 @@ mod tests {
         );
         assert_eq!(
             s(RunError::NotGranted(String::new())),
-            "git is not among the programs granted to the Git plugin: press Grant again under What it may touch in Git's settings (Settings › Plugins › Git)"
+            "git is not among the programs granted to the Git plugin: if it was blocked, press Unblock under What it may touch in Git's settings (Settings › Plugins › Git), then Grant again; if it was only removed, press Grant again there"
         );
         assert_eq!(
             s(RunError::CwdRefused("no".into())),

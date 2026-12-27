@@ -154,6 +154,44 @@ async fn a_refused_key_leaves_anthropic_out_of_the_set_but_on_the_page_with_its_
     assert_eq!(ids(&admin.set()), ["anthropic", "claude-code"]);
 }
 
+#[tokio::test]
+async fn a_refused_key_replaced_in_the_same_place_is_asked_about_again() {
+    let detector = Arc::new(FakeDetector::default());
+    detector.finds(Detection {
+        anthropic_key: ApiKeyFound::Stored,
+        anthropic_check: ApiKeyCheck::Refused("invalid x-api-key".into()),
+        ..claude()
+    });
+    let store = Arc::new(SqliteStore::open_in_memory().unwrap());
+    let admin = admin(detector.clone(), None, store).await;
+    assert_eq!(ids(&admin.set()), ["claude-code"], "refused: not offered");
+
+    // A status poll finds the place unchanged: the refusal stands.
+    assert_eq!(
+        admin.refresh_anthropic_key().await.unwrap(),
+        (ApiKeyFound::Stored, false)
+    );
+    assert_eq!(ids(&admin.set()), ["claude-code"]);
+
+    // The key was replaced and still is `Stored`: the old refusal says nothing of the new key.
+    assert_eq!(
+        admin
+            .refresh_anthropic_key_after_secret_change()
+            .await
+            .unwrap(),
+        (ApiKeyFound::Stored, true)
+    );
+    assert_eq!(ids(&admin.set()), ["anthropic", "claude-code"]);
+    // Nothing left to forget: a second change moves nothing.
+    assert_eq!(
+        admin
+            .refresh_anthropic_key_after_secret_change()
+            .await
+            .unwrap(),
+        (ApiKeyFound::Stored, false)
+    );
+}
+
 fn claude() -> Detection {
     Detection {
         claude: ClaudeCheck {

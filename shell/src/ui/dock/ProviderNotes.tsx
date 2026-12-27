@@ -6,13 +6,14 @@
 
 import type { PlanUsage } from "@bindings/PlanUsage";
 import type { ProviderStatus } from "@bindings/ProviderStatus";
-import { For, Match, Show, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { choices } from "../../state/choices";
 import { providerDot } from "../../state/pame";
 import { costEstimated, demoNotice, noticeLine, planParts, ranLine, type ProviderOf } from "../../state/outside";
 import { loadProviderRows, providerRows, unusableNotice, whyUnusable } from "../../state/providerRows";
 import { pt, ptParts } from "../../state/providerStrings";
 import { followLink, settingsHref } from "../../state/router";
+import { useSecrets } from "../../state/secrets";
 import { Code, Link } from "../lib";
 import { cx } from "../lib/native";
 import * as L from "./look";
@@ -47,7 +48,18 @@ export function DemoStrip(props: { provider: string; id?: string; /** Its place 
  * set the provider up. The rows come from `providers.list`, read again here.
  */
 export function UnusableStrip(props: { provider: string; id?: string; /** Its place in the parent. */ class?: string }) {
-  createEffect(on(() => props.provider, loadProviderRows));
+  const secrets = useSecrets();
+  // The key the strip's reading follows: the store's state and whether Anthropic's key is set. A
+  // string, so that `on` runs again only when it changes, not at each patch of the topic.
+  const secretsKey = createMemo(() => {
+    const s = secrets();
+    const data = s.status === "ready" ? s.data : undefined;
+    return data === undefined ? "unknown" : `${data.status.locked ? "locked" : "open"}/${data.status.created ? "created" : "none"}/${data.set.anthropic?.includes("apiKey") === true ? "key" : "nokey"}`;
+  });
+  // Read again when the provider changes, and when the store is unlocked, locked or its key saved,
+  // maybe from another window: the server applies such a change after answering it
+  // (anthropic_key_watch.rs), so this read can come before it and show the older rows until the next one.
+  createEffect(on([() => props.provider, secretsKey], () => { loadProviderRows(); }));
   const notice = () => unusableNotice(providerRows.view, props.provider);
   return (
     <Show when={notice()}>

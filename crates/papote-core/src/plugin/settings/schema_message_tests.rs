@@ -47,6 +47,19 @@ fn a_pattern_never_shows_its_regex_and_a_missing_title_falls_back_to_the_key() {
 }
 
 #[test]
+fn an_array_item_pattern_never_shows_its_regex_and_keeps_the_item_index() {
+    let s = schema(json!({ "type": "array", "title": "Hosts",
+        "items": { "type": "string", "pattern": "^[a-z]+$" } }));
+    let e = s.check_labeled("hosts", &json!(["ok", "a b"])).unwrap_err();
+    assert_eq!(
+        e,
+        "Hosts: item 1 has a character or a format that is not allowed."
+    );
+    assert!(!e.contains("[a-z]") && !e.contains('^'));
+    assert_eq!(s.check_labeled("hosts", &json!(["ok", "fine"])), Ok(()));
+}
+
+#[test]
 fn other_refusals_stay_plain_sentences_with_the_label() {
     let s = schema(json!({ "type": "integer", "title": "Port" }));
     assert_eq!(

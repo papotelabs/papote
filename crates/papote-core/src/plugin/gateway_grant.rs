@@ -17,7 +17,7 @@ use crate::permission_items::{Item, Kind};
 use crate::plugin::PluginError;
 use crate::plugin::added::PluginGrant;
 use crate::plugin::grant_items::GrantOrigin;
-use crate::plugin::permissions::Permissions;
+use crate::plugin::permissions::{Permissions, ProgramRequirement};
 use crate::plugin::permissions_view::{self, ItemsChange};
 use std::path::PathBuf;
 
@@ -199,8 +199,8 @@ impl PluginGateway {
         sizes: &crate::permission_items::RiskSizes,
     ) -> permissions_view::PermissionsView {
         let found = self.host.found();
-        let manifest = found.get(grant.plugin.as_str()).map(|m| &m.permissions);
-        permissions_view::of_grant_with(grant, manifest, sizes)
+        let requests = found.get(grant.plugin.as_str()).map(|m| &m.requests[..]);
+        permissions_view::of_grant_with(grant, requests, sizes)
     }
 
     /// A change of the plugin's lists from its page: the items of `change.remove` leave Granted,
@@ -269,23 +269,31 @@ impl PluginGateway {
         if !regrant.is_empty() {
             // Only what the manifest asks for, and not what the person blocked.
             let found = self.host.found();
-            let asked = found
-                .get(plugin)
-                .map(|m| permissions_view::regrantable(grant, &m.permissions))
+            let manifest = found.get(plugin);
+            let asked = manifest
+                .map(|m| permissions_view::regrantable(grant, &m.requests))
                 .unwrap_or_default();
             for item in &regrant {
-                if !asked.contains(item) {
+                let Some((request, manifest)) =
+                    asked.iter().find(|r| &r.item == item).zip(manifest)
+                else {
                     return Err(PluginError::Invalid(format!(
                         "{item} is not something the plugin's manifest asks for and the grant lacks: read the lists again"
                     ))
                     .into());
-                }
+                };
                 files_back |= item.kind().is_files();
-                if grant.grant_item(item.clone()) {
+                // Rebuilt from the manifest's declaration, so what a **Remove** took out with
+                // it (a program's version constraint and homes) comes back.
+                if grant.grant_item_declared(item.clone(), &manifest.permissions) {
                     entries.push(grant_log::item_granted(workspace, &owner, item));
                 }
                 if item.kind() == Kind::Program && !item.is_glob() {
-                    self.record_program(grant, item.target()).await;
+                    let requirement = ProgramRequirement {
+                        name: item.target().to_owned(),
+                        constraint: request.version.clone(),
+                    };
+                    self.record_requirement(grant, requirement).await;
                 }
             }
         }

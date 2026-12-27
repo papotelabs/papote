@@ -289,6 +289,10 @@ fn an_absolute_folder_is_rejected() {
         "//server/share",
         " / ",
         "\\backend\\api",
+        // A drive behind segments that are dropped once normalised.
+        "./C:/x",
+        ".\\c:\\x",
+        " . / C:/x",
     ] {
         let error = new(DocDetails {
             dir: dir.to_owned(),
@@ -298,6 +302,18 @@ fn an_absolute_folder_is_rejected() {
         assert_eq!(error, InvalidDoc::InvalidDir { dir: dir.to_owned() });
         assert!(error.to_string().contains("a drive (C:)"), "{error}");
     }
+}
+
+/// An entry stored while drives were accepted is read under a safe label, never refused.
+#[test]
+fn a_folder_stored_with_a_drive_is_migrated_and_others_are_left_alone() {
+    use crate::doc::migrated_dir;
+
+    assert_eq!(migrated_dir("C:/x").as_deref(), Some("C/x"));
+    assert_eq!(migrated_dir("./c:\\x\\y").as_deref(), Some("c/x/y"));
+    assert_eq!(migrated_dir("/abs").as_deref(), Some("abs"));
+    assert_eq!(migrated_dir("backend/api"), None, "valid as it is");
+    assert_eq!(migrated_dir("a/../b"), None, "climbing is still refused");
 }
 
 #[test]

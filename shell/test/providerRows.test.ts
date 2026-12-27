@@ -20,6 +20,16 @@ vi.mock("../src/state/plugins", async (importOriginal) => ({
   usePlugins: () => () => ({ status: "loading", data: undefined, error: null }),
 }));
 
+/** The secrets topic, as the strip reads it: `setSecrets` moves it. */
+const secretsTopic = vi.hoisted(() => ({ target: null as ((value: unknown) => void) | null, set(value: unknown): void { this.target?.(value); } }));
+vi.mock("../src/state/secrets", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/state/secrets")>();
+  const { createSignal } = await import("solid-js");
+  const [state, setState] = createSignal<unknown>({ status: "loading", error: null, errorCode: null, data: undefined });
+  secretsTopic.target = setState;
+  return { ...real, useSecrets: () => state };
+});
+
 import { setChoices } from "../src/state/choices";
 import { loadProviderRows, providerRows, setProviderRows, unusableNotice, unusableRows, whyUnusable } from "../src/state/providerRows";
 import { setLevelsState } from "../src/state/levels";
@@ -155,5 +165,37 @@ describe("the composer's strip", () => {
     await vi.waitFor(() => { expect(request).toHaveBeenCalled(); });
     await vi.waitFor(() => { expect(providerRows.view).not.toBeNull(); });
     expect(host.querySelector('[data-notice="unusable"]')).toBeNull();
+  });
+
+  const topic = (locked: boolean, anthropic: string[] = []) => ({
+    status: "ready", error: null, errorCode: null,
+    data: { status: { mode: "password", locked, vaultAvailable: false, created: true }, set: anthropic.length > 0 ? { anthropic } : {} },
+  });
+  const lists = () => request.mock.calls.filter((c) => c[0] === "providers.list").length;
+
+  it("reads the rows again when the store is unlocked, and drops the warning the key had caused", async () => {
+    secretsTopic.set(topic(true));
+    const nokey = { ...view, providers: view.providers.map((p) => (p.id === "anthropic" ? { ...p, problem: "no-key" as const } : p)) };
+    const usable = { ...view, providers: view.providers.map((p) => (p.id === "anthropic" ? { ...p, state: "available" as const, problem: null } : p)) };
+    request.mockResolvedValueOnce(nokey).mockResolvedValue(usable);
+    const host = mount(() => createComponent(UnusableStrip, { provider: "anthropic" }));
+    await vi.waitFor(() => { expect(host.textContent).toContain("no API key"); });
+    expect(lists()).toBe(1);
+
+    secretsTopic.set(topic(false, ["apiKey"]));
+    await vi.waitFor(() => { expect(lists()).toBe(2); });
+    await vi.waitFor(() => { expect(host.querySelector('[data-notice="unusable"]')).toBeNull(); });
+  });
+
+  it("does not read again for a patch of the topic that changes nothing it follows", async () => {
+    secretsTopic.set(topic(false));
+    request.mockResolvedValue(view);
+    mount(() => createComponent(UnusableStrip, { provider: "anthropic" }));
+    await vi.waitFor(() => { expect(lists()).toBe(1); });
+    secretsTopic.set(topic(false));
+    secretsTopic.set({ ...topic(false), data: { ...topic(false).data, set: { other: ["x"] } } });
+    // A change that is followed, as the barrier: once it has read, the earlier patches were seen.
+    secretsTopic.set(topic(true));
+    await vi.waitFor(() => { expect(lists()).toBe(2); });
   });
 });

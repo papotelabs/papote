@@ -372,7 +372,35 @@ pub fn normalise_dir(raw: &str) -> Result<String, InvalidDoc> {
         return Err(invalid());
     }
     let segments = clean_segments(slashed.split('/').map(str::trim)).ok_or_else(invalid)?;
-    Ok(segments.join("/"))
+    let normal = segments.join("/");
+    // `./C:/x` passes the raw check above and only shows its drive once `./` is dropped: what is
+    // stored, and read back by the next listing, is checked too.
+    if normal.chars().nth(1) == Some(':') {
+        return Err(invalid());
+    }
+    Ok(normal)
+}
+
+/// The folder of an index entry read from disk, when the strict [`normalise_dir`] refuses it (an
+/// entry stored before drives were refused, `C:/x`): the same label made safe (`C/x`: the drive's
+/// colon dropped, a leading `/` too), so the page stays listed and can be updated. `None` when
+/// the folder reads as it is, or is refused for another reason (`..`, too long): that entry is
+/// skipped as before.
+pub(crate) fn migrated_dir(raw: &str) -> Option<String> {
+    if normalise_dir(raw).is_ok() {
+        return None;
+    }
+    let slashed = raw.trim().replace('\\', "/");
+    let mut segments = clean_segments(slashed.split('/').map(str::trim))?
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    if let Some(first) = segments.first_mut()
+        && first.chars().nth(1) == Some(':')
+    {
+        first.remove(1);
+    }
+    normalise_dir(&segments.join("/")).ok()
 }
 
 /// The segments of a path that mean something: empty and `.` ones dropped. `None` when one is

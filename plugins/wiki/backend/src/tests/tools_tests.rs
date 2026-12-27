@@ -162,7 +162,8 @@ fn an_absolute_folder_is_refused_by_create_and_update() {
     let created = run(&mut fixture, "create", json!({ "name": "Git tab", "description": "", "markdown": "" })).expect("created");
     let id = created["id"].as_str().expect("an id").to_owned();
 
-    for dir in ["C:\\Windows\\Temp\\qaesc", "/abs", "\\\\server\\share"] {
+    // `./C:/x` and `a/./../C:/x` hide their drive behind segments the normaliser drops or refuses.
+    for dir in ["C:\\Windows\\Temp\\qaesc", "/abs", "\\\\server\\share", "./C:/x", ".\\c:\\x", "a/../C:/x"] {
         let on_create = run(&mut fixture, "create", json!({ "name": "x", "description": "", "markdown": "", "dir": dir }));
         let on_update = run(&mut fixture, "update", json!({ "id": id, "dir": dir }));
         for refused in [on_create, on_update] {
@@ -170,6 +171,10 @@ fn an_absolute_folder_is_refused_by_create_and_update() {
             assert!(message.starts_with("a doc's folder must be a relative path"), "{message}");
         }
     }
+    // Nothing was stored with a drive: the next listing still reads the docs.
+    let listed = run(&mut fixture, "list", json!({})).expect("listed");
+    assert_eq!(listed["docs"].as_array().expect("docs").len(), 1);
+    assert_eq!(listed["docs"][0]["dir"], "");
 }
 
 #[test]

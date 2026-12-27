@@ -39,6 +39,16 @@ impl SettingSchema {
                 };
             }
         }
+        // A failing array item is worded by the item's own schema, so its pattern stays hidden.
+        if let (Some(items), Some(list)) = (&self.items, value.as_array())
+            && let Some((index, inner)) = why
+                .strip_prefix("item ")
+                .and_then(|rest| rest.split_once(": "))
+                .and_then(|(n, inner)| Some((n.parse::<usize>().ok()?, inner)))
+            && let Some(item) = list.get(index)
+        {
+            return items.sentence(&format!("{label}: item {index}"), item, inner.to_owned());
+        }
         if let (Some(p), Some(s)) = (&self.pattern, value.as_str())
             && !p.is_match(s)
         {
