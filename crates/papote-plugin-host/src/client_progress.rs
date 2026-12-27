@@ -129,11 +129,17 @@ pub(crate) async fn answered_with_progress<T>(
             biased;
             answer = &mut *rx => return Ok(answer),
             () = tokio::time::sleep(left), if !held => {
-                return Err(if total + started.elapsed() >= wait.cap {
-                    Expired::Capped
-                } else {
-                    Expired::Silent
-                });
+                total += started.elapsed();
+                if total >= wait.cap {
+                    return Err(Expired::Capped);
+                }
+                // A wait that ran late sees the window's end before a report delivered within
+                // it: that report broke the silence. The cap, checked first, still holds.
+                if !open || !reports.has_changed().unwrap_or(false) {
+                    return Err(Expired::Silent);
+                }
+                quiet = Duration::ZERO;
+                forward.offer_newest(reports);
             }
             seen = reports.changed(), if open => {
                 let spent = if held { Duration::ZERO } else { started.elapsed() };
@@ -141,9 +147,7 @@ pub(crate) async fn answered_with_progress<T>(
                 match seen {
                     Ok(()) => {
                         quiet = Duration::ZERO;
-                        if let Some(report) = reports.borrow_and_update().clone() {
-                            forward.offer(report);
-                        }
+                        forward.offer_newest(reports);
                     }
                     Err(_) => {
                         quiet += spent;
@@ -187,6 +191,13 @@ impl Forward {
             self.last
                 .map_or_else(Instant::now, |t| t + PROGRESS_FORWARD_GAP),
         )
+    }
+
+    /// Offers the newest of `reports`, marked as seen.
+    fn offer_newest(&mut self, reports: &mut watch::Receiver<Option<HandlerProgress>>) {
+        if let Some(report) = reports.borrow_and_update().clone() {
+            self.offer(report);
+        }
     }
 
     /// Sends `report` now if the gap since the last allows, else keeps it as the newest.

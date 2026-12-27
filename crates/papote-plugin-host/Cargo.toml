@@ -53,7 +53,8 @@ libc.workspace = true
 
 [dev-dependencies]
 papote-core = { workspace = true, features = ["fakes"] }
-tokio = { workspace = true, features = ["rt", "macros", "time"] }
+# test-util: the progress wait's tests run on paused time.
+tokio = { workspace = true, features = ["rt", "macros", "time", "test-util"] }
 tempfile.workspace = true
 # tests/native_proxy.rs speaks to the proxy as a program would (Proxy-Authorization).
 base64.workspace = true

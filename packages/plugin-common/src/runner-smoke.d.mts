@@ -49,15 +49,18 @@ export interface SessionOptions {
   config: object;
   /** What the runner's `settings.get` answers, and the `initialize` settings. */
   settings: object;
-  /** How long `request` waits for a line from the runner. */
+  /** How long `request` waits for a line from the runner, unless the request gives its own limit. */
   timeoutMs: number;
   /** Answers the runner's requests other than `settings.get`; undefined is the error -32601. */
   onRequest?: (method: string, params: unknown) => RunnerReply | undefined;
 }
 
 export interface Session {
-  /** Sends a request and resolves with the message that answers it; rejects when the runner is silent or ends. */
-  request: (method: string, params: unknown) => Promise<RunnerMessage>;
+  /**
+   * Sends a request and resolves with the message that answers it; rejects when the runner is silent
+   * for `timeoutMs` (default: the session's) or ends.
+   */
+  request: (method: string, params: unknown, timeoutMs?: number) => Promise<RunnerMessage>;
   notify: (method: string, params: unknown) => void;
   initialize: () => Promise<RunnerMessage>;
   /** `tools/call`: the first text of the answer ("" when none), and whether it is an error. */
