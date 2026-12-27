@@ -2,7 +2,10 @@
 //! server's [`WorkspaceFolders`], records the workspace as `workspace.create` does, and moves
 //! the calling conversation into it. The move is the call's header change, saved with its
 //! result by the turn ([`ToolStep::Header`]): the turn goes on, and from its next step the
-//! tools, plugins and instructions are the workspace's.
+//! tools, plugins and instructions are the workspace's. The conversation's session at an
+//! outside agent (Claude Code) is dropped with the move: the agent then runs in the workspace's
+//! folder, so its next segment opens a new session, read from Papote's record
+//! ([`super::outside`]).
 
 use super::drive::Run;
 use super::tools::ToolStep;
@@ -78,6 +81,9 @@ impl Engine {
         let mut conv = run.conv.clone();
         self.move_header(&mut conv, &ws.slug)
             .map_err(|e: EngineError| e.to_string())?;
+        // An outside agent keeps a session by the folder it ran in, which is the workspace's
+        // from here on: Home's session would not be found there.
+        conv.outside_session = None;
         let cloned = match &plan {
             FolderPlan::Clone { url, .. } => Some(url.as_str()),
             FolderPlan::New { .. } | FolderPlan::Open { .. } => None,
