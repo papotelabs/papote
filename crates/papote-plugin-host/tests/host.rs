@@ -20,6 +20,7 @@ use papote_core::time::Timestamp;
 use papote_core::view::PatchOp;
 use papote_plugin_host::{Catalog, Host};
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -288,6 +289,48 @@ async fn a_plugin_still_starting_is_left_out_of_the_step() {
         names(&host.tools(&ws()).await),
         ["slow-a__nap", "slow-b__nap"]
     );
+}
+
+#[tokio::test]
+async fn the_starts_under_way_can_be_waited_for_before_a_list_is_read() {
+    let (host, _sink) = host("tests/fixtures/slow");
+    assert_eq!(host.tools(&ws()).await.len(), 2, "both run");
+    // Read again from its folder while it runs: its new slot has no list, and starts in a task.
+    let id = host.reread("slow-a").await.unwrap();
+    host.reloaded(&id);
+    until(&host, |s| {
+        s.get("slow-a").unwrap().state == PluginState::Starting
+    })
+    .await;
+    assert_eq!(names(&host.tools(&ws()).await), ["slow-b__nap"]);
+    assert_eq!(host.unsettled(&ws()), only("slow-a"));
+    // What the engine does after a call that may have changed an outside agent's tools.
+    let none = BTreeSet::new();
+    host.settle_starts(&ws(), &none).await;
+    assert_eq!(
+        names(&host.tools(&ws()).await),
+        ["slow-a__nap", "slow-b__nap"]
+    );
+    // Nothing under way: it returns at once.
+    assert!(host.unsettled(&ws()).is_empty());
+    host.settle_starts(&ws(), &none).await;
+}
+
+fn only(plugin: &str) -> BTreeSet<String> {
+    BTreeSet::from([plugin.to_owned()])
+}
+
+#[tokio::test]
+async fn a_plugin_just_added_is_started_and_waited_for_unless_it_is_left_out() {
+    let (host, _sink) = host("tests/fixtures/slow");
+    // Neither has started: both starts are due at the next list.
+    assert_eq!(host.unsettled(&ws()).len(), 2);
+    // `slow-b` was starting before the call: the wait is for `slow-a` alone.
+    host.settle_starts(&ws(), &only("slow-b")).await;
+    let snap = host.snapshot(&ws());
+    assert_eq!(snap.get("slow-a").unwrap().state, PluginState::Running);
+    assert_eq!(snap.get("slow-b").unwrap().state, PluginState::Idle);
+    assert_eq!(host.unsettled(&ws()), only("slow-b"));
 }
 
 /// Waits until the sink holds an event named `name` (at most 10 s).

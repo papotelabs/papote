@@ -22,7 +22,7 @@ use std::sync::atomic::Ordering;
 
 pub(super) struct Cc {
     pub(super) engine: Engine,
-    store: Arc<MemoryStore>,
+    pub(super) store: Arc<MemoryStore>,
     pub(super) agent: Arc<FakeAgent>,
     pub(super) plugins: Arc<FakePlugins>,
     pub(super) conv: ConversationId,

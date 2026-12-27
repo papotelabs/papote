@@ -127,6 +127,7 @@ mod tool_list;
 mod tool_requests;
 mod tool_step;
 mod tools;
+mod tools_changed;
 mod turn_failed;
 pub mod turn_watch;
 mod unasked;
