@@ -139,6 +139,9 @@ pub fn save(ws: &Workspace, limits: &Limits, bases: &Bases, parts: &mut Parts, p
         Err(why) => return Ok(refused("transform", format!("{why}; {rel} was not saved"))),
         Ok(None) => Vec::new(),
         Ok(Some(after)) => {
+            // As the editor holds text, each `\r\n` one `\n`: a chain that answers Windows endings
+            // changed no line by that, and a change must not carry a `\r` cut from its `\n`.
+            let after = after.replace("\r\n", "\n");
             let changes = textdiff::changes(&saved, &after).unwrap_or_else(|| {
                 vec![Change {
                     from: 0,

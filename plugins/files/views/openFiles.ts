@@ -18,16 +18,24 @@ import { PerRoot } from "./perRoot.ts";
 import { TabList, renameKept, type TabsKept } from "./tabList.ts";
 import type { ViewMemory } from "./viewState.ts";
 
-/** What closing needs of the file pane (filePane.ts). */
+/**
+ * What closing needs of the file pane (filePane.ts). Each act names its file and does nothing when
+ * the pane shows another: the strip may say a tab is current while the pane still waits for the
+ * save of the file before it.
+ */
 export interface ClosingPane {
   dirty: ReadonlySet<string>;
   isReadOnly(path: string): boolean;
-  /** Saves the file shown; true once on disk, false when refused or failed. */
-  saveNow(): Promise<boolean>;
-  /** Carries out the auto save of the file shown that waits or runs; true when no unsaved edit is left. */
-  flushed(): Promise<boolean>;
-  /** Drops the unsaved edits of the file shown; its tab closes next. */
-  discard(): void;
+  /** The file the pane shows. */
+  current(): string | null;
+  /** Saves `path`, the file shown; true once on disk, false when refused or failed. */
+  saveNow(path: string): Promise<boolean>;
+  /** Carries out the save of `path`, the file shown, that waits or runs, however long; true when no unsaved edit is left. */
+  flushed(path: string): Promise<boolean>;
+  /** While `ask` asks about the unsaved edits of the file shown, no auto save of it starts. */
+  asking<T>(ask: () => Promise<T>): Promise<T>;
+  /** Drops the unsaved edits of `path`, the file shown; its tab closes next. */
+  discard(path: string): void;
 }
 
 export interface OpenFilesHooks {
@@ -140,11 +148,12 @@ export class OpenFiles {
     return run;
   }
 
-  /** Saves `path`'s edits, showing its tab first. */
+  /** Saves `path`'s edits, once the pane shows it: its tab may be current before the pane left the file before. */
   async save(path: string): Promise<void> {
-    if (!this.hooks.pane.dirty.has(path)) return;
-    if (path !== this.tabs.current) await this.hooks.show(path, false);
-    await this.hooks.pane.saveNow();
+    const pane = this.hooks.pane;
+    if (!pane.dirty.has(path)) return;
+    if (pane.current() !== path) await this.hooks.show(path, path === this.tabs.current);
+    await pane.saveNow(path);
   }
 
   private async closeNow(paths: readonly string[], keep?: string): Promise<void> {
@@ -174,19 +183,23 @@ export class OpenFiles {
   /**
    * Shows `path`, asks about its unsaved edits, and saves or drops them; false to stop closing,
    * as when the tab shows another root than `root` after a wait. An auto save that waits or runs
-   * goes first: when it leaves nothing unsaved, nothing is asked.
+   * goes first, to its end: when it leaves nothing unsaved, nothing is asked, and nothing is asked
+   * while a write still runs. No auto save starts while the dialog asks.
    */
   private async settle(path: string, root: number): Promise<boolean> {
-    if (path !== this.tabs.current) await this.hooks.show(path, true);
-    if (this.root !== root || this.tabs.current !== path) return false;
-    if (await this.hooks.pane.flushed()) return this.root === root && this.tabs.current === path;
-    if (this.root !== root || this.tabs.current !== path) return false;
-    const choice = await this.hooks.dialog.ask(nameOf(path));
-    if (this.root !== root || choice === "cancel") return false;
+    const pane = this.hooks.pane;
+    // The file is asked about in its own editor, also when its tab is current already.
+    const here = () => this.root === root && this.tabs.current === path && pane.current() === path;
+    if (pane.current() !== path) await this.hooks.show(path, true);
+    if (!here()) return false;
+    if (await pane.flushed(path)) return here();
+    if (!here()) return false;
+    const choice = await pane.asking(() => this.hooks.dialog.ask(nameOf(path)));
+    if (choice === "cancel" || !here()) return false;
     if (choice === "discard") {
-      this.hooks.pane.discard();
+      pane.discard(path);
       return true;
     }
-    return (await this.hooks.pane.saveNow()) && this.root === root;
+    return (await pane.saveNow(path)) && this.root === root;
   }
 }

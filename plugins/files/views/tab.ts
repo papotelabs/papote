@@ -103,6 +103,8 @@ async function showTab(path: string | null, replace: boolean): Promise<void> {
 
 /** Shows `path` (null: none) in the pane and as the current tab; the tree reveals a file newly shown. */
 async function display(path: string | null, hints: Hints = {}): Promise<void> {
+  // A root being left goes first (rootSwitch.ts): what is asked meanwhile is shown at the new root.
+  for (let swap = roots.swapped(); swap; swap = roots.swapped()) await swap;
   open.shown(path);
   if (path === null) {
     if (pane.current() !== null) await pane.show(null);

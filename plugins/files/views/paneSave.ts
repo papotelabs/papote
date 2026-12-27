@@ -7,8 +7,11 @@
 // delayed auto save that still waits is carried out, and a save that runs ends, while the editor
 // is in the tree. Only there can a save start (`save.run` goes to the node, which names its own
 // root and file, so none goes to another file or root) and its `saved`, `conflict` or `error`
-// reach the view: the unsaved mark is then true, and a refusal is said. The wait is capped
-// (`FLUSH_WAIT_MS`); a save still running then goes on in the shell's store, its buffer kept.
+// reach the view: the unsaved mark is then true, and a refusal is said. Edits typed while a save
+// ran are saved in their turn (editorEvents.ts arms their delayed save when the older revision is
+// saved). The wait is capped (`FLUSH_WAIT_MS`); a save still running then goes on in the shell's
+// store, its buffer kept. Closing a tab waits without a cap and holds auto save while it asks
+// (`flushed`, `asking`): what its dialog offers is then true.
 
 import { command, type ElementNode } from "@papote/plugin/view";
 import type { AutoSave, SaveAttempt } from "./autoSave.ts";
@@ -38,6 +41,8 @@ export class SaveRun {
   private waiting: ((ok: boolean) => void)[] = [];
   /** Rises each time the pane is asked for a file or a mode (`leaving`, `stay`). */
   private asked = 0;
+  /** Above 0 while closing asks about the edits of the file shown (`asking`). */
+  private held = 0;
   private readonly host: SaveHost;
 
   constructor(host: SaveHost) {
@@ -58,25 +63,43 @@ export class SaveRun {
   }
 
   /**
-   * Saves the file shown, in Text: true once on disk or when there was nothing to save, false when
-   * the save was refused (changed on disk) or failed, or there is no editor to save with.
+   * Saves `file`, the file shown, in Text: true once on disk or when there was nothing to save,
+   * false when the save was refused (changed on disk) or failed, edits typed while it ran are left
+   * unsaved, there is no editor to save with, or the pane shows another file (one asked for while
+   * it still waits for a save: nothing of the file shown is saved in its name).
    */
-  saveNow(): Promise<boolean> {
+  async saveNow(file: string): Promise<boolean> {
+    if (this.host.path() !== file) return false;
     const editor = this.host.textEditor();
-    const path = this.host.path();
-    if (path === null || !this.host.dirty(path)) return Promise.resolve(true);
-    if (!editor) return Promise.resolve(false);
-    this.start(editor, path);
-    return this.ended();
+    if (!this.host.dirty(file)) return true;
+    if (!editor) return false;
+    this.start(editor, file);
+    return (await this.ended()) && !this.host.dirty(file);
   }
 
-  /** An auto save of `path`, if it may run now. A clash with the disk is the person's to settle. */
+  /**
+   * An auto save of `path`, if it may run now. A clash with the disk is the person's to settle.
+   * None starts while closing asks about the edits (`asking`): it waits, as behind a save running.
+   */
   autoSave(path: string): SaveAttempt {
     const editor = this.host.editor();
     if (!editor || this.host.path() !== path || !this.host.canAutoSave() || !this.host.dirty(path)) return "skipped";
-    if (this.path === path) return "busy";
+    if (this.path === path || this.held > 0) return "busy";
     this.start(editor, path, true);
     return "started";
+  }
+
+  /**
+   * While `ask` asks whether to save the edits of the file shown, nothing saves them by itself:
+   * "Don't save" then drops edits that no write, started under the question, can still put on disk.
+   */
+  async asking<T>(ask: () => Promise<T>): Promise<T> {
+    this.held += 1;
+    try {
+      return await ask();
+    } finally {
+      this.held -= 1;
+    }
   }
 
   /** Whether the editor's going has a save to wait for (`flush`): one runs, or a delayed one waits. */
@@ -101,14 +124,17 @@ export class SaveRun {
   }
 
   /**
-   * Before the tab of the file shown closes: its save that waits or runs is carried out (`flush`).
+   * Before the tab of `file`, the file shown, closes: its save that waits or runs is carried out.
    * True when the file then has no unsaved edits, so closing has nothing to ask; false when some
-   * are left (no auto save, one refused or failed, or still running after the wait).
+   * are left (no auto save, one refused or failed) or the pane shows another file. The wait has no
+   * cap here, unlike `flush`: closing asks nothing while a write still runs, since its "Don't save"
+   * could not stop it. It ends with the save, which the plugin's host times out, or when the pane
+   * is asked for another file (`done`).
    */
-  async flushed(auto: AutoSave): Promise<boolean> {
-    const path = this.host.path();
-    if (this.waits(auto)) await this.flush(auto);
-    return path !== null && this.host.path() === path && !this.host.dirty(path);
+  async flushed(file: string, auto: AutoSave): Promise<boolean> {
+    if (this.host.path() !== file) return false;
+    if (this.waits(auto)) await this.drain(auto);
+    return this.host.path() === file && !this.host.dirty(file);
   }
 
   /**
@@ -126,9 +152,16 @@ export class SaveRun {
     });
   }
 
+  /**
+   * The save running ends, then the delayed one that waits is carried out, until none is left: a
+   * save that ends with newer edits in the buffer leaves theirs waiting (editorEvents.ts), which
+   * takes the person typing through each save. Stops at the first save refused or failed.
+   */
   private async drain(auto: AutoSave): Promise<void> {
-    if (this.path !== null && !(await this.ended())) return;
-    if (auto.flush() === "started") await this.ended();
+    for (;;) {
+      if (this.path !== null && !(await this.ended())) return;
+      if (auto.flush() !== "started") return;
+    }
   }
 
   /** How the save running ends: true once on disk. */
