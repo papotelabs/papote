@@ -35,6 +35,10 @@ class ReviewPane {
   private review: Outcome<Review> | "loading" | null = null;
   private opened: ReviewTarget | null = null;
   private current: { target: ReviewTarget | null; path: string } = { target: null, path: "" };
+  /** The pair came from the address (`adopt`): the kept choice does not replace it. */
+  private adopted = false;
+  /** `start` reached its read of the review: from then on a pair taken from the address is read at once. */
+  private started = false;
   private root: ElementNode<"ui-stack"> | null = null;
   private asked = 0;
   private focusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -61,6 +65,7 @@ class ReviewPane {
     await this.restore();
     await this.readSources();
     this.defaults();
+    this.started = true;
     await this.load();
     await this.readPullsLast();
   }
@@ -82,7 +87,7 @@ class ReviewPane {
   private async restore(): Promise<void> {
     try {
       const kept = readKept(await viewState.get(SOURCE_KEY));
-      if (kept !== null) this.pair = pairOf(kept.source);
+      if (kept !== null && !this.adopted) this.pair = pairOf(kept.source);
     } catch (e) {
       // Without a store (no workspace) the choice lives as long as the view.
       console.warn("git: review source not read", e);
@@ -164,11 +169,15 @@ class ReviewPane {
     }, FOCUS_DEBOUNCE_MS);
   }
 
+  private keep(target: ReviewTarget): void {
+    viewState.set(SOURCE_KEY, target).catch((e: unknown) => { console.warn("git: review source not kept", e); });
+  }
+
   /** The person picked something: keeps the source, then reads its review. */
   private picked(): void {
     const target = this.target();
     if (target !== null) {
-      viewState.set(SOURCE_KEY, target).catch((e: unknown) => { console.warn("git: review source not kept", e); });
+      this.keep(target);
       // The tab shows the review: it is not "coming back" to it, so this does not read it twice.
       this.current = { target, path: "" };
       navigate(reviewHref(target));
@@ -184,7 +193,12 @@ class ReviewPane {
     this.picked();
   }
 
-  /** The work area moved: which file it shows, and whether it came back to the review from elsewhere. */
+  /**
+   * The work area moved: which file it shows, and whether it came back to the review from elsewhere.
+   * An address that names another pair than the pickers hold (a link: a card's See diff, See diff in
+   * a conversation's menu) is taken; the pane's own pick already holds what its address names, so
+   * its review is not read a second time.
+   */
   setRoute(context: Record<string, unknown>): void {
     const route = typeof context.route === "object" && context.route !== null ? (context.route as Record<string, unknown>) : {};
     const query = typeof route.query === "object" && route.query !== null ? (route.query as Record<string, unknown>) : {};
@@ -193,7 +207,18 @@ class ReviewPane {
     const path = target !== null && Array.isArray(route.path) ? route.path.filter((s): s is string => typeof s === "string").join("/") : "";
     const returned = target !== null && this.current.target === null;
     this.current = { target, path };
-    if (returned && this.opened !== null) void this.load();
+    if (target !== null && !sameTarget(target, this.target())) this.adopt(target);
+    else if (returned && this.opened !== null) void this.load();
+    else this.render();
+  }
+
+  /** Takes the pair the address names: the pickers show it, it is kept as the last choice, and its review is read (by `start` when the pane has not started). */
+  private adopt(target: ReviewTarget): void {
+    this.pair = pairOf(target.source);
+    this.guessed = false;
+    this.adopted = true;
+    this.keep(target);
+    if (this.started) void this.load();
     else this.render();
   }
 

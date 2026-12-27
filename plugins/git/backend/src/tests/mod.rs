@@ -37,6 +37,8 @@ mod repo_tests_more;
 mod review_fold_tests;
 mod review_tests;
 mod review_worktree_tests;
+mod show_tests;
+mod show_tool_tests;
 mod sweep_tests;
 mod switch_tests;
 mod viewed_tests;

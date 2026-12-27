@@ -91,6 +91,11 @@ export class GitTab {
     return moved;
   }
 
+  /** Whether the address is the Review screen's own, which follows the file it shows (reviewAddress.ts). */
+  echoed(place: Place): boolean {
+    return this.review.echoed(place);
+  }
+
   get fingerprint(): string | null {
     return this.changes?.state === "ok" ? this.changes.fingerprint : null;
   }

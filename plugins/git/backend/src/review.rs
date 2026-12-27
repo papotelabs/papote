@@ -89,7 +89,7 @@ pub enum Source {
 
 impl Source {
     /// Whether the head side is the working folder.
-    fn working(&self) -> bool {
+    pub(crate) fn working(&self) -> bool {
         matches!(self, Source::Folder { .. } | Source::Branches { uncommitted: true, .. })
     }
 }
@@ -145,6 +145,12 @@ pub fn pull_refs(number: u64) -> (String, String) {
     (format!("{REFS}/pr-{number}"), format!("{REFS}/pr-{number}-base"))
 }
 
+/// The answer of a review whose worktree `slug` git no longer lists: the screen says so.
+pub fn gone(slug: &str) -> Value {
+    let message = format!("the worktree {} was removed, so this review has nothing left to read", worktree::folder(slug));
+    json!({ "state": "worktree-gone", "message": message })
+}
+
 fn refused(mut answer: Value) -> Value {
     answer["state"] = json!("refused");
     answer
@@ -159,13 +165,15 @@ fn say(reason: &str, message: impl Into<String>) -> Value {
 /// A source resolved to commits.
 pub(crate) struct Target {
     pub(crate) base_name: String,
-    head_name: String,
+    pub(crate) head_name: String,
     pub(crate) merge_base: String,
     /// The head's commit; None for the working folder.
     pub(crate) head: Option<String>,
 }
 
-fn target(git: &mut Git, source: &Source) -> Result<Result<Target, Value>, String> {
+/// Resolves `source` in the folder `git` runs in; the inner Err is the state answer a view draws
+/// (`missing-ref`, `bad-ref`, `no-merge-base`, `refused`).
+pub(crate) fn target(git: &mut Git, source: &Source) -> Result<Result<Target, Value>, String> {
     let (base_name, head_name) = match source {
         Source::Pull { number, .. } => {
             let (head, base) = pull_refs(*number);

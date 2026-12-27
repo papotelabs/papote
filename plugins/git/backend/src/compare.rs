@@ -69,7 +69,8 @@ pub struct Resolved {
     pub via: Option<String>,
 }
 
-fn verify(git: &mut Git, name: &str) -> Result<Option<String>, String> {
+/// The full hash of the commit `name` names (a ref, a hash, a revision), None when the repository has none.
+pub(crate) fn verify(git: &mut Git, name: &str) -> Result<Option<String>, String> {
     let object = format!("{name}^{{commit}}");
     let out = git.run(&["rev-parse", "--verify", "--quiet", "--end-of-options", &object], None)?;
     let id = String::from_utf8_lossy(&out.stdout).trim().to_owned();

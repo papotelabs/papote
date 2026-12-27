@@ -1,8 +1,9 @@
 // A test plugin that tells its views things (`view.event`), sleeps on request, and has a tool
 // that never answers: when the core cancels it, the plugin tells its views so with the event
 // `cancelled` { requestId, reason }. It owns the `tell:` links and, on `change_links`, says
-// they changed (`linksChanged` with the params it was given). Its command `go` and menu item
-// `go-here` answer the route their context gives; its search provider echoes the request.
+// they changed (`linksChanged` with the params it was given). Its command `go` and menu items
+// `go-here` and `see-here` (a conversation's own menu) answer the route their context gives;
+// its search provider echoes the request.
 import { createInterface } from "node:readline";
 
 const write = (m) => process.stdout.write(JSON.stringify(m) + "\n");

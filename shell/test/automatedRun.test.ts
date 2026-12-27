@@ -26,7 +26,7 @@ vi.mock("../src/state/client", async (importOriginal) => ({
 }));
 vi.mock("../src/state/plugins", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/state/plugins")>()),
-  usePlugins: () => () => ({ status: "ready", error: null, errorCode: null, data: { plugins: { dashboard: { name: "Dashboard" } } } }),
+  usePlugins: () => () => ({ status: "ready", error: null, errorCode: null, data: { plugins: { dashboard: { name: "Dashboard", menus: [] } } } }),
 }));
 
 const { ConversationView } = await import("../src/ui/dock/ConversationView");

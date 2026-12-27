@@ -14,6 +14,8 @@
 //! at most `timeoutReadS`. A repository Git cannot read is an answer, not an error, for
 //! `changes` (the pane draws the edge state) and `badge` (no badge). The Dashboard's panels read
 //! `changes`, `history` and `worktrees`, and `pulls.summary` (`pulls.rs`) for the pull requests.
+//! `conversation.diff` (`show.rs`) is **See diff** in a conversation's menu: it answers the Review
+//! screen's address as a `route`.
 
 use std::collections::BTreeMap;
 
@@ -29,7 +31,7 @@ use crate::edit;
 use crate::explore;
 use crate::fetch;
 use crate::finish;
-use crate::git::{Git, Refusal, Repo, WORKSPACE, deadline_in, open_repo};
+use crate::git::{Git, Kind, Refusal, Repo, WORKSPACE, deadline_in, open_repo};
 use crate::gutter;
 use crate::limits::{Limits, Whitespace};
 use crate::linechanges::{self, HeadCache};
@@ -38,6 +40,7 @@ use crate::paths::{repo_path, revision};
 use crate::pull;
 use crate::pulls;
 use crate::review;
+use crate::show;
 use crate::sides::{self, FileArgs, Ref, Side, SideText};
 use crate::switch;
 use crate::viewed;
@@ -46,7 +49,8 @@ use crate::worktree;
 /// The time the git commands of one handler call share, leaving the rest of the 15 s.
 pub const HANDLER_MS: u64 = 12_000;
 /// The handlers, by name.
-pub const NAMES: [&str; 32] = [
+pub const NAMES: [&str; 33] = [
+    show::MENU,
     pulls::NAME,
     review::PULLS,
     review::OPEN,
@@ -146,6 +150,10 @@ pub fn refused(method: &str, refusal: Refusal) -> Result<Value, String> {
 /// host path is `workspace`, or the worktree its optional `folder` names (`viewed.rs`), where the
 /// git commands of the call then run. `worktrees` lists them all, whatever `folder` says.
 pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, method: &str, params: &Value) -> Result<Value, String> {
+    // A conversation's menu names its folder in its context, and opens it itself.
+    if method == show::MENU {
+        return show::menu(git, workspace, params);
+    }
     let (folder, params) = viewed::take_folder(params)?;
     let params = params.as_ref();
     let folder = folder.filter(|_| method != viewed::WORKTREES);
@@ -159,6 +167,10 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
         Ok(repo) => repo,
         // The change bars echo `rev`, so the editor does not drop the answer as stale.
         Err(_) if method == linechanges::NAME => return Ok(linechanges::empty(params)),
+        // A review of a worktree that is gone says so on its screen: it has no other folder to fall back to.
+        Err(refusal) if refusal.kind == Kind::WorktreeGone && matches!(method, review::OPEN | review::FILE | review::MARK) => {
+            return Ok(review::gone(folder.as_deref().unwrap_or_default()));
+        }
         Err(refusal) => return refused(method, refusal),
     };
     match method {

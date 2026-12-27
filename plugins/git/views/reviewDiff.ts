@@ -8,18 +8,19 @@
 // field its focus. Its sides are read through `side.open`: a commit's blob, the working folder's
 // file (a Folder source), or nothing.
 
-import { el, navigate, refill, send, viewState, type DiffLayout, type DiffSide, type ElementNode, type Outcome, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
-import type { Review, ReviewFile, ReviewFolded, ReviewOk, ReviewRefused, ReviewRow, ReviewSide } from "../shared/review.ts";
-import { Backend, inFolder } from "./data.ts";
+import { el, navigate, refill, send, viewState, type DiffLayout, type ElementNode, type Outcome, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
+import type { Review, ReviewFile, ReviewFolded, ReviewOk, ReviewRefused, ReviewRow } from "../shared/review.ts";
+import type { Backend } from "./data.ts";
 import { failureOf, notLoaded, tell } from "./failures.ts";
 import { FileDiff } from "./fileDiff.ts";
-import { withFolder } from "./folder.ts";
 import { editorHref, type Place } from "./model.ts";
 import { pageHead, type HeadBar, type Page } from "./parts.ts";
+import { FollowedAddress } from "./reviewAddress.ts";
 import { foldedNote } from "./reviewFolded.ts";
 import { endState, fileHeader, summaryBar } from "./reviewHeader.ts";
-import { recount, reviewHref, sameTarget, sourceFolder, type ReviewTarget } from "./reviewModel.ts";
+import { recount, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
 import { pairLine } from "./reviewPair.ts";
+import { reviewSides } from "./reviewSides.ts";
 import { ReviewList } from "./reviewTree.ts";
 import { DEFAULT_OPTIONS, OPTIONS_KEY, allFolders, allViewed, fileOrder, filterFiles, foldersAbove, isViewed, neighbour, nextUnviewed, readOptions, summarize, viewedFolders, type ListFilter, type ReviewOptions } from "./reviewTreeModel.ts";
 import type { Words } from "./strings.ts";
@@ -59,6 +60,8 @@ export class ReviewSection {
   /** The file's diff: the person's choices, its controls and the `ui-diff` (fileDiff.ts). */
   private readonly diff: FileDiff;
   private readonly list: ReviewList;
+  /** The address follows the file shown (reviewAddress.ts). */
+  private readonly address = new FollowedAddress();
 
   constructor(host: ReviewHost) {
     this.host = host;
@@ -141,9 +144,24 @@ export class ReviewSection {
       for (const key of viewedFolders(state.files, this.options.compact)) this.collapsed.add(key);
     }
     this.current = this.firstFile(state, place.path !== "" && place.path !== before.path ? place.path : null);
+    this.follow();
     // The file may sit in a folder seeded as closed: open it, so that the tree has its row selected.
     this.reveal(this.current);
     await this.readFile(++this.reads);
+  }
+
+  /** The address takes the file shown, so that a link to any file of this review, the one it first opened on too, is another address. */
+  private follow(): void {
+    const target = this.target();
+    const path = this.current ?? "";
+    if (target === null || path === this.place.path) return;
+    this.place = { ...this.place, path };
+    this.address.write(target, path);
+  }
+
+  /** Whether `place` is the address this screen wrote for the file it shows: nothing is read again for it. */
+  echoed(place: Place): boolean {
+    return this.address.echoed(place.view === "review" && sameTarget(place.review ?? null, this.target()), place.path);
   }
 
   /** The file to show: the one asked, else the one shown while it is still there, else the first not viewed; null when all are viewed. */
@@ -195,6 +213,7 @@ export class ReviewSection {
     const seq = ++this.reads;
     if (path !== this.current) this.loaded = null;
     this.current = path;
+    this.follow();
     this.file = null;
     this.reveal(path);
     this.paintRight();
@@ -330,6 +349,7 @@ export class ReviewSection {
       if (viewed && allViewed(state.files)) {
         this.reads += 1;
         this.current = null;
+        this.follow();
         this.file = null;
       }
     }
@@ -467,23 +487,7 @@ export class ReviewSection {
     if (!("a" in f)) return [el("ui-text", { tone: "warning" }, [w.maybe(`rv.state.${f.state}`, f.message)]), el("ui-text", { size: "small" }, [f.message])];
     const instead = this.diff.instead(w, path, f);
     if (instead !== null) return instead;
-    const target = this.target();
-    const a = this.side(f.a, w.t("rv.diff.label.base", { short: (f.a.commit ?? "").slice(0, 7) }), target, w);
-    const b = this.side(f.b, f.b.ref === "worktree" ? w.t("rv.diff.label.worktree") : w.t("rv.diff.label.head", { ref: this.headName(target) }), target, w);
+    const { a, b } = reviewSides(w, f, this.target());
     return this.diff.draw(f, a, b);
-  }
-
-  private headName(t: ReviewTarget | null): string {
-    return t?.source.kind === "branches" ? t.source.head : "";
-  }
-
-  /** A side `ui-diff` reads through `side.open`: a commit's blob, the working file, or nothing. */
-  private side(s: ReviewSide, label: string, target: ReviewTarget | null, w: Words): DiffSide {
-    // A source names its worktree (a Folder source with none: the main checkout); the others read the folder the tab looks at.
-    const slug = target === null ? null : sourceFolder(target.source);
-    const named = <T extends Record<string, unknown>>(args: T): T & { folder?: string } => (slug !== null ? inFolder(args, slug) : target?.source.kind === "folder" ? args : withFolder(args));
-    if (s.ref === "commit" && s.commit !== undefined) return { label, source: "side", args: named({ path: s.path, ref: "commit", commit: s.commit }) };
-    if (s.ref === "worktree") return { label, source: "side", args: named({ path: s.path, ref: "worktree" }) };
-    return { label: w.t("label.empty"), source: "side", args: named({ path: s.path, ref: "empty" }) };
   }
 }

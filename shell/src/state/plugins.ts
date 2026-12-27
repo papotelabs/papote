@@ -53,11 +53,12 @@ export {
 /**
  * What `when` is evaluated against where the address stands: the open file is the sub-path of
  * the shown tab when Files (the owner of `file:` links) lends it (plugins/contributions.ts).
- * Reads the route: call it in a tracking scope.
+ * Reads the route: call it in a tracking scope. With `workspace` (the workspace `snapshot` is
+ * of, when it may not be the one on screen): no facts while the address stands in another.
  */
-export function workFacts(snapshot: PluginsSnapshot | undefined): ShellFacts {
+export function workFacts(snapshot: PluginsSnapshot | undefined, workspace?: string): ShellFacts {
   const r = route();
-  if (r.name !== "workspace" || r.tab === null) return NO_FACTS;
+  if (r.name !== "workspace" || r.tab === null || (workspace !== undefined && r.slug !== workspace)) return NO_FACTS;
   return { file: openFile(snapshot, r.tab.toLowerCase(), r.path) };
 }
 

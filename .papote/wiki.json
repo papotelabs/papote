@@ -3,7 +3,7 @@
     {
       "id": "6bc00b2a-040c-437c-9736-47c34b83af06",
       "name": "Git plugin › Worktrees",
-      "description": "How the Git plugin ends a conversation that has its own Git worktree: the four ways (merge, push, push and open a pull request, discard), what the pull request way does, and the optional link an end answer carries.",
+      "description": "How the Git plugin ends a conversation that has its own Git worktree: the four ways (merge, push, push and open a pull request, discard), what the pull request way does, and the optional link an end answer carries; and See diff, which opens the Review screen on what a conversation changed.",
       "dir": "",
       "sources": [
         {
@@ -37,6 +37,30 @@
         {
           "kind": "file",
           "path": "shell/src/state/conversationEnd.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/show.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/show_tool.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/review.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/changesCard.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/reviewAddress.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/review.ts"
         }
       ],
       "page": "wiki/git-plugin-worktrees.md"
@@ -264,6 +288,18 @@
         {
           "kind": "file",
           "path": "crates/papote-app/src/spelling.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/conversationPluginItems.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/PluginItems.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/shellMenu.ts"
         }
       ],
       "page": "wiki/interface/ui-guidelines/ui-guidelines-context-menus.md"
@@ -1426,6 +1462,26 @@
         {
           "kind": "file",
           "path": "shell/src/keys/paletteSearch.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/slot_checks.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/prepared.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/shellMenu.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pluginAddress.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/conversationPluginItems.ts"
         }
       ],
       "page": "wiki/plugin-system/plugin-system-core-slots.md"
@@ -3019,6 +3075,14 @@
         {
           "kind": "file",
           "path": "plugins/git/views/pane.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/show.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/reviewAddress.ts"
         }
       ],
       "page": "wiki/design/git-plugin-redesign.md"

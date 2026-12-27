@@ -8,7 +8,7 @@ import type { ChoiceOption, ListboxGroup } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
 import type { Pull, ReviewSource } from "../shared/review.ts";
 import type { WorktreeRow, WorktreesOk } from "../shared/worktrees.ts";
-import { branchOptions, defaultBase } from "./reviewModel.ts";
+import { branchOptions, defaultBase, shortRef } from "./reviewModel.ts";
 import type { Words } from "./strings.ts";
 
 /** What the compare side holds: a branch (with its worktree when a conversation filled it), a folder's uncommitted changes, or a pull request. */
@@ -182,9 +182,18 @@ export function pullBase(pair: Pair, pulls: readonly Pull[]): string {
   return c !== null && c.kind === "pr" ? (pulls.find((p) => p.number === c.number)?.base ?? "") : pair.base;
 }
 
-/** The pair in a line: "dev ← chat/refactor-queue". */
+/** A folder's uncommitted changes, in words. */
+const dirtyLabel = (w: Words, folder: string | undefined): string => (folder === undefined ? w.t("rv.cmp.dirty.main") : w.t("rv.cmp.dirty.tree", { title: folder }));
+
+/** The compare side in words, for a choice the lists lack (a commit, a branch not fetched, a worktree that is gone): a commit by its short hash. */
+export function compareLabel(w: Words, c: Compare | null): string {
+  if (c === null) return "";
+  if (c.kind === "pr") return w.t("rv.diff.pull", { number: c.number });
+  return c.kind === "dirty" ? dirtyLabel(w, c.folder) : shortRef(c.name);
+}
+
+/** The pair in a line: "dev ← chat/refactor-queue"; a commit by its short hash. */
 export function pairLine(w: Words, source: ReviewSource): string {
   if (source.kind === "pr") return w.t("rv.diff.pull", { number: source.number });
-  if (source.kind === "folder") return w.t("rv.cmp.pair", { base: source.base, compare: source.folder === undefined ? w.t("rv.cmp.dirty.main") : w.t("rv.cmp.dirty.tree", { title: source.folder }) });
-  return w.t("rv.cmp.pair", { base: source.base, compare: source.head });
+  return w.t("rv.cmp.pair", { base: shortRef(source.base), compare: source.kind === "folder" ? dirtyLabel(w, source.folder) : shortRef(source.head) });
 }
