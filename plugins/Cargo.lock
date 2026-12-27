@@ -682,6 +682,7 @@ name = "papote-plugin-calendar"
 version = "0.1.1"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
 ]
 
@@ -716,6 +717,7 @@ name = "papote-plugin-dashboard"
 version = "0.2.1"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
  "sha2 0.10.9",
 ]
@@ -750,6 +752,7 @@ name = "papote-plugin-email"
 version = "0.2.0"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "rustls",
  "rustls-rustcrypto",
  "serde_json",
@@ -817,6 +820,7 @@ name = "papote-plugin-mockups"
 version = "0.1.16"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
 ]
 
@@ -852,6 +856,7 @@ name = "papote-plugin-runner-scripts"
 version = "0.2.1"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
  "sha2 0.10.9",
  "wasip2",
@@ -903,6 +908,7 @@ name = "papote-plugin-terminal"
 version = "0.2.1"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
 ]
 
@@ -929,6 +935,7 @@ name = "papote-plugin-wiki"
 version = "0.3.16"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde",
  "serde_json",
 ]
