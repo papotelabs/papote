@@ -47,12 +47,12 @@ function cliPart(): ElementNode {
   // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
   const head: ElementNode[] = narrow() ? [] : [el("ui-heading", {}, [s.t("cliHeading")])];
   if (cli.state === "loading") return el("ui-stack", { gap: 2 }, [...head, loading(s)]);
-  if (cli.state === "failed") return el("ui-stack", { gap: 2 }, [...head, failure(s.t("cliFailed", { reason: cli.reason }))]);
+  if (cli.state === "failed") return el("ui-stack", { gap: 2 }, [...head, failure(s.t("cliFailed", { reason: cli.reason })), small(s.t("panelQuota"))]);
   const c = cli.value;
   if (cliState(c) === "missing") {
     // Why it was not found when the backend said (the program not granted to the plugin, say), as the tab does.
     const why: ElementNode[] = c.problem ? [small(c.problem)] : [];
-    return el("ui-stack", { gap: 1 }, [...head, el("ui-text", { tone: "danger" }, [s.t("notInstalled")]), ...why, pluginSettingsLink(s)]);
+    return el("ui-stack", { gap: 1 }, [...head, el("ui-text", { tone: "danger" }, [s.t("notInstalled")]), ...why, pluginSettingsLink(s), small(s.t("panelQuota"))]);
   }
   const version = c.version ? s.t("panelCli", { version: c.version }) : s.t("panelCliUnknown");
   return el("ui-stack", { gap: 2 }, [

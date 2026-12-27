@@ -34,7 +34,7 @@ impl AnthropicKeyWatch {
 
     /// Checks the key again and applies a move. Answers whether it moved.
     async fn refresh(admin: &ProviderAdmin, scheduler: Option<Weak<Scheduler>>) -> bool {
-        match admin.refresh_anthropic_key().await {
+        match admin.refresh_anthropic_key_after_secret_change().await {
             Ok((_, moved)) => {
                 if moved && let Some(scheduler) = scheduler.and_then(|s| s.upgrade()) {
                     scheduler.facts_moved();

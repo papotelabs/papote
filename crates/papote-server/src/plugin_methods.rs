@@ -53,7 +53,6 @@ use papote_core::plugin::PluginError;
 use papote_core::plugin::gateway::GatewayError;
 use papote_core::plugin::gateway::SearchQuery;
 use papote_core::plugin::names::PluginId;
-use papote_core::plugin::permissions_view;
 use papote_core::plugin::refusal::{ChangeRefusalData, PluginRef};
 use papote_core::plugin::request_view::sized_all;
 use papote_core::plugin::view::PluginsSnapshot;
@@ -228,7 +227,7 @@ impl App {
         let p: PluginPermissionsParams = parse_params(params)?;
         let grant = self.plugins.grant_of(&p.workspace, &p.plugin).await?;
         let sizes = self.engine.risk_sizes().await;
-        to_json(permissions_view::of_grant(&grant, &sizes))
+        to_json(self.plugins.permissions_view(&grant, &sizes))
     }
 
     /// **Remove**, **Block** and **Unblock** on a plugin's page.
@@ -240,7 +239,7 @@ impl App {
             .await?;
         let sizes = self.engine.risk_sizes().await;
         to_json(&PluginChangePermissionsResult {
-            permissions: permissions_view::of_grant(&grant, &sizes),
+            permissions: self.plugins.permissions_view(&grant, &sizes),
             restarted,
         })
     }
