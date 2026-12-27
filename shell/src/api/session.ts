@@ -160,21 +160,30 @@ function readAnswer(body: unknown, now: number): Session | null {
 /** The longest `Retry-After` the sign-in obeys, in seconds. */
 const MAX_RETRY_AFTER_S = 3600;
 
-/** The `too-many` result for a 429: its `Retry-After` when it is a whole number of seconds (anything else, a date included, is ignored). */
-function retryAfterOf(response: Response): SignInResult {
+/**
+ * A 429's `Retry-After` when it is a whole number of seconds, at most {@link MAX_RETRY_AFTER_S};
+ * undefined for anything else (none, a date, zero). Never throws.
+ */
+export function retryAfterSeconds(response: Response): number | undefined {
   let text = "";
   try {
     text = response.headers.get("Retry-After") ?? "";
   } catch {
-    // No header read: the sign-in then shows no wait.
+    // No header read: the caller then knows no wait.
   }
-  if (text === "" || text.length > 7) return { kind: "too-many" };
+  if (text === "" || text.length > 7) return undefined;
   for (let i = 0; i < text.length; i += 1) {
     const c = text[i] ?? "";
-    if (c < "0" || c > "9") return { kind: "too-many" };
+    if (c < "0" || c > "9") return undefined;
   }
   const seconds = Number(text);
-  return seconds < 1 ? { kind: "too-many" } : { kind: "too-many", retryAfterS: Math.min(seconds, MAX_RETRY_AFTER_S) };
+  return seconds < 1 ? undefined : Math.min(seconds, MAX_RETRY_AFTER_S);
+}
+
+/** The `too-many` result for a 429, with its wait when the server gave one. */
+function retryAfterOf(response: Response): SignInResult {
+  const retryAfterS = retryAfterSeconds(response);
+  return retryAfterS === undefined ? { kind: "too-many" } : { kind: "too-many", retryAfterS };
 }
 
 /**
@@ -221,21 +230,29 @@ export async function signIn(key: string, deps: SessionDeps = {}): Promise<SignI
   return { kind: "ok", session };
 }
 
+/** How a sign-out ended on the server: it said the sessions are over, or it did not say so (not reached, or another answer). */
+export type SignOutResult = "ended" | "unreachable";
+
 /**
  * Signs out: ends the session on the server with `DELETE /papote/session` and `Authorization:
- * Bearer`, then forgets it here, whatever the request came to. Best effort: a server that cannot be
- * reached still ends the session by expiry. The caller stops the connection first (state/browserAuth.ts).
+ * Bearer`, then forgets it here, whatever the request came to. `ended`: the server ended it (204),
+ * says it was already over (401), or there was none to end. Anything else (no answer, another
+ * status) is `unreachable`: the session then ends on the server by expiry. Never throws. The caller
+ * stops the connection first (state/browserAuth.ts).
  */
-export async function signOut(deps: SessionDeps = {}): Promise<void> {
+export async function signOut(deps: SessionDeps = {}): Promise<SignOutResult> {
   const current = loadSession(deps);
+  let result: SignOutResult = "unreachable";
   try {
-    if (current === null) return;
-    await deleteOnServer(SESSION_PATH, current, deps);
+    if (current === null) return "ended";
+    const status = (await deleteOnServer(SESSION_PATH, current, deps)).status;
+    if (status === 204 || status === 401) result = "ended";
   } catch {
     // Unreachable: the session ends by itself.
   } finally {
     clearSession(deps);
   }
+  return result;
 }
 
 /** `DELETE path` with `current` as the bearer, through the `fetch` taken at boot. */
@@ -251,18 +268,15 @@ function deleteOnServer(path: string, current: Session, deps: SessionDeps): Prom
   });
 }
 
-/** How "Sign out everywhere" ended on the server: every session ended, or the server did not say so (not reached, or another answer than 204). */
-export type SignOutEverywhereResult = "ended" | "unreachable";
-
 /**
  * Signs out everywhere: `DELETE /papote/sessions` with the bearer ends every session of the server
  * and closes their sockets (204), then this one is forgotten here whatever the request came to. A
  * server that does not answer 204 (unreachable, a dead session's 401) leaves the other sessions to
  * expire by themselves (12 h): `unreachable`. Never throws. The caller stops the connection first.
  */
-export async function signOutEverywhere(deps: SessionDeps = {}): Promise<SignOutEverywhereResult> {
+export async function signOutEverywhere(deps: SessionDeps = {}): Promise<SignOutResult> {
   const current = loadSession(deps);
-  let result: SignOutEverywhereResult = "unreachable";
+  let result: SignOutResult = "unreachable";
   try {
     if (current !== null) result = (await deleteOnServer(SESSIONS_PATH, current, deps)).status === 204 ? "ended" : "unreachable";
   } catch {

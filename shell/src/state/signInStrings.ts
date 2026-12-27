@@ -18,6 +18,7 @@ const EN = {
   "error.unexpected": "The backend answered something unexpected. Try again later.",
   "signOut": "Sign out",
   "signOut.hint": "Ends this browser tab's session on the backend. Closing the tab does not sign out: the browser's \"reopen closed tab\" can bring the session back until it expires.",
+  "signOut.notReached": "Signed out here. The server could not be reached, so this tab's session ends there by itself within 12 hours.",
   "signOutEverywhere": "Sign out everywhere",
   "signOutEverywhere.hint": "Ends every session of this backend, in every browser, and signs this tab out.",
   "everywhere.notReached": "Signed out here. The server could not be reached, so the other sessions end by themselves within 12 hours.",

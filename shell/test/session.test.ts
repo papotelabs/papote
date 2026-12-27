@@ -175,7 +175,7 @@ describe("signOut", () => {
     const { d, store } = deps({ fetch: f });
     store.setItem(SESSION_STORAGE_KEY, JSON.stringify({ session: SESSION, expiresAt: NOW + 5000 }));
     takeStoredSession(d);
-    await signOut(d);
+    expect(await signOut(d)).toBe("ended");
     expect(loadSession(d)).toBeNull();
     expect(store.data.size).toBe(0);
     const [url, init] = f.mock.calls[0] ?? [];
@@ -183,15 +183,26 @@ describe("signOut", () => {
     expect(init).toMatchObject({ method: "DELETE", credentials: "omit", headers: { Authorization: `Bearer ${SESSION}` } });
   });
 
-  it("still signs out when the server cannot be reached, and sends nothing without a session", async () => {
+  it("still signs out when the server cannot be reached, says so, and sends nothing without a session", async () => {
     const down = vi.fn<typeof fetch>(() => Promise.reject(new TypeError("offline")));
     const { d, store } = deps({ fetch: down });
     store.setItem(SESSION_STORAGE_KEY, JSON.stringify({ session: SESSION, expiresAt: NOW + 5000 }));
     takeStoredSession(d);
-    await expect(signOut(d)).resolves.toBeUndefined();
+    expect(await signOut(d)).toBe("unreachable");
     expect(loadSession(d)).toBeNull();
     down.mockClear();
-    await signOut(d);
+    // No session: nothing is left to end on the server.
+    expect(await signOut(d)).toBe("ended");
     expect(down).not.toHaveBeenCalled();
+  });
+
+  // 401: the session was already over there. 429 and 500: the server did not say what became of it.
+  // 200: not the 204 the contract gives.
+  it.each([[401, "ended"], [429, "unreachable"], [500, "unreachable"], [200, "unreachable"]] as const)("reads a %i as %s, and forgets the session here either way", async (status, result) => {
+    const { d, store } = deps({ fetch: () => Promise.resolve(answer(status)) });
+    store.setItem(SESSION_STORAGE_KEY, JSON.stringify({ session: SESSION, expiresAt: NOW + 5000 }));
+    takeStoredSession(d);
+    expect(await signOut(d)).toBe(result);
+    expect(loadSession(d)).toBeNull();
   });
 });

@@ -90,6 +90,16 @@ describe("a hostile view (a real module run)", () => {
     expect(out.stderr).toContain("Papote could not close this view's way out");
   });
 
+  it("is stopped with its own message, naming the global, when reading what is left throws", () => {
+    // Node's own `fetch` is such a getter on a frozen global (22.17): here one that always throws.
+    const setup = 'Object.defineProperty(globalThis, "fetch", { get() { throw new TypeError("not settled"); }, configurable: false });';
+    const out = runView('console.log("body ran");', setup);
+    expect(out.status).not.toBe(0);
+    expect(out.stdout).toBe("");
+    expect(out.stderr).toContain("Papote could not close this view's way out: fetch");
+    expect(out.stderr).not.toContain("not settled");
+  });
+
   it("does not read the storage getter, so the page's session is never even touched", () => {
     const setup = [
       "globalThis.__reads = 0;",

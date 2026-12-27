@@ -10,7 +10,7 @@ import { MALFORMED_HELLO_REASON, MalformedHello, askHello } from "./helloAnswer"
 import { LaunchUnavailable, SignInRequired, launchFailureText, type Launch } from "./launch";
 import { LaunchRefused } from "./launchError";
 import { probeSession, type SessionProbe } from "./sessionProbe";
-import { REFUSED_AFTER, type ConnectionDeps, type RequestOptions } from "./connectionDeps";
+import type { ConnectionDeps, RequestOptions } from "./connectionDeps";
 import { PushedEvents, type Pushed } from "./connectionEvents";
 import { cnt } from "./connectionStrings";
 import { parseIncoming, type CallProgress } from "./incomingWire";
@@ -29,7 +29,7 @@ export type ConnectionStatus =
   | { kind: "stopped" };
 
 export { openWebSocket, type SocketLike } from "./socket";
-export { REFUSED_AFTER, type ConnectionDeps, type RequestOptions } from "./connectionDeps";
+export type { ConnectionDeps, RequestOptions } from "./connectionDeps";
 /** The subprotocol papote-server selects; the token travels as a second entry. */
 export const PROTOCOL = "papote.v1";
 const BACKOFF_MS = [300, 1000, 2000, 4000, 8000];
@@ -38,6 +38,8 @@ const MAX_BACKOFF_MS = 10000;
 export const SLOW_RETRY_MS = 20000;
 /** How long a server that blocked this address is left alone when it says no time (`too-many` with no `retryAfterS`). */
 export const BLOCKED_WAIT_S = 60;
+/** Added to the wait a session probe's 429 gave: the server cuts its `Retry-After` to whole seconds, and a probe a moment early counts against the address again. */
+export const BLOCKED_MARGIN_MS = 1000;
 /** The least time between two presses of "Retry now", so a person cannot get their own address blocked. */
 export const RETRY_NOW_GAP_MS = 5000;
 /** A server that took the socket but does not answer `hello` in this time is closed, and retried. */
@@ -65,8 +67,11 @@ export class Connection extends PushedEvents {
   private readonly deps: Required<Omit<ConnectionDeps, "onAuthLost">>;
   // (probeSession is among them: its default is the real one)
   private readonly onAuthLost: (() => void) | undefined;
-  /** Sockets closed in a row without ever opening; zero at each `start` and `stop`. */
-  private neverOpened = 0;
+  /**
+   * A browser tab whose address the server blocked: no socket opens until a probe says the session
+   * is good (a socket with a dead session would count against the address again). Off at each `start` and `stop`.
+   */
+  private probeFirst = false;
   /** A remote backend's socket closed before opening and launch was asked again at once: only once until one opens. */
   private reasked = false;
   /** A refused access key: nothing retries by itself, only "Retry now" does. */
@@ -108,7 +113,7 @@ export class Connection extends PushedEvents {
 
   /** Forgets what the last run learned about refusals. */
   private resetRun(): void {
-    this.neverOpened = 0;
+    this.probeFirst = false;
     this.reasked = false;
     this.parked = false;
     this.setRetryAt(0);
@@ -221,7 +226,13 @@ export class Connection extends PushedEvents {
     }
     // Stopped meanwhile, or stopped and started again: that later start opens its own socket.
     if (this.stopped || run !== this.run) return;
+    // A blocked address: the server is asked again first, and no socket opens unless it says the session is good.
+    if (this.probeFirst && !(await this.cleared(launch, run))) return;
+    this.connect(launch, run);
+  }
 
+  /** Opens the socket of `launch` and wires it. */
+  private connect(launch: Launch, run: number): void {
     let socket: SocketLike;
     try {
       // The token goes only here, in Sec-WebSocket-Protocol: never in the URL or a log.
@@ -234,7 +245,6 @@ export class Connection extends PushedEvents {
     let opened = false;
     socket.onopen = () => {
       opened = true;
-      this.neverOpened = 0;
       this.reasked = false;
       void this.hello(socket);
     };
@@ -246,25 +256,20 @@ export class Connection extends PushedEvents {
       if (this.socket !== socket) return;
       this.socket = null;
       this.drop(cnt("dropped.lost"));
-      if (!opened && !this.stopped) {
-        this.neverOpened += 1;
-        if (this.neverOpened >= REFUSED_AFTER) {
-          this.neverOpened = 0;
-          if (this.onAuthLost) {
-            // A browser gives a failed handshake no status: ask the server before signing out.
-            void this.checkSession(launch, run);
-            return;
-          }
-        }
-        if (launch.remote === true && !this.reasked) {
-          // A remote backend's socket that never opened may be a session that died (a 401 has no
-          // status in a browser's WebSocket): the app checks its session, so ask launch again at once, this once.
-          this.reasked = true;
-          void this.open();
-          return;
-        }
+      if (opened || this.stopped) {
+        this.retryAfterClose();
+      } else if (this.onAuthLost) {
+        // A browser gives a failed handshake no status (a refused session, a blocked address and an
+        // outage look the same): the server is asked after the first one, before any other socket.
+        void this.afterNeverOpened(launch, run);
+      } else if (launch.remote === true && !this.reasked) {
+        // A remote backend's socket that never opened may be a session that died (a 401 has no
+        // status in a browser's WebSocket): the app checks its session, so ask launch again at once, this once.
+        this.reasked = true;
+        void this.open();
+      } else {
+        this.retryAfterClose();
       }
-      this.retryAfterClose();
     };
   }
 
@@ -283,15 +288,19 @@ export class Connection extends PushedEvents {
       this.parked = true;
       this.setStatus({ kind: "reconnecting", attempt: this.attempt, reason: cnt("key.wrong"), fix: "remote-backend" });
     } else if (refused.kind === "too-many") {
-      const wait = (refused.retryAfterS ?? BLOCKED_WAIT_S) * 1000;
-      const until = Date.now() + wait;
-      this.setRetryAt(until);
-      this.setStatus({ kind: "reconnecting", attempt: this.attempt, reason: cnt("key.tooMany"), until });
-      this.wait(wait);
+      this.waitBlocked((refused.retryAfterS ?? BLOCKED_WAIT_S) * 1000);
     } else {
       this.setStatus({ kind: "reconnecting", attempt: this.attempt, reason: launchFailureText(refused) });
       this.wait(SLOW_RETRY_MS);
     }
+  }
+
+  /** A server that blocked this address: says until when, keeps "Retry now" off meanwhile, and opens again after `ms`. */
+  private waitBlocked(ms: number): void {
+    const until = Date.now() + ms;
+    this.setRetryAt(until);
+    this.setStatus({ kind: "reconnecting", attempt: this.attempt, reason: cnt("key.tooMany"), until });
+    this.wait(ms);
   }
 
   /** Opens again after `ms`. */
@@ -325,10 +334,12 @@ export class Connection extends PushedEvents {
   }
 
   /**
-   * After {@link REFUSED_AFTER} sockets closed before opening: probes the session. Only a 401 signs
-   * out; a 200 (an outage), a 429 or a network error keeps the session and keeps retrying.
+   * A browser tab's probe of its session. A 401 signs out. A 429 (the server blocked this address)
+   * waits as long as the server says, then probes again before any socket ({@link probeFirst}).
+   * Both are done here and answer null, as does a connection stopped meanwhile. What is left to
+   * the caller: `valid`, or `unknown` (an outage, a probe that failed), which never signs out.
    */
-  private async checkSession(launch: Launch, run: number): Promise<void> {
+  private async checkSession(launch: Launch, run: number): Promise<"valid" | "unknown" | null> {
     this.setStatus({ kind: "reconnecting", attempt: this.attempt + 1, reason: cnt("session.checking") });
     let verdict: SessionProbe;
     try {
@@ -336,15 +347,38 @@ export class Connection extends PushedEvents {
     } catch {
       verdict = "unknown";
     }
-    if (this.stopped || run !== this.run || !this.onAuthLost) return;
+    if (this.stopped || run !== this.run || !this.onAuthLost) return null;
     if (verdict === "refused") {
       this.stopped = true;
       this.run += 1;
       this.setStatus({ kind: "failed", reason: cnt("session.refused") });
       this.onAuthLost();
-      return;
+      return null;
     }
-    this.retryAfterClose();
+    if (typeof verdict !== "string") {
+      this.probeFirst = true;
+      this.attempt += 1;
+      this.waitBlocked((verdict.retryAfterS ?? BLOCKED_WAIT_S) * 1000 + BLOCKED_MARGIN_MS);
+      return null;
+    }
+    return verdict;
+  }
+
+  /** A browser tab's socket closed before it opened: probes the session, and backs off as usual unless the probe settled it. */
+  private async afterNeverOpened(launch: Launch, run: number): Promise<void> {
+    if ((await this.checkSession(launch, run)) !== null) this.retryAfterClose();
+  }
+
+  /**
+   * While a blocked address waits ({@link probeFirst}): probes the session and answers whether a
+   * socket may open now. A probe that got no answer backs off and probes again, with no socket.
+   */
+  private async cleared(launch: Launch, run: number): Promise<boolean> {
+    const verdict = await this.checkSession(launch, run);
+    if (verdict === "unknown") this.retry(cnt("retry.refused"));
+    if (verdict !== "valid") return false;
+    this.probeFirst = false;
+    return true;
   }
 
   private async hello(socket: SocketLike): Promise<void> {

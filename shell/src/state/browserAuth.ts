@@ -6,7 +6,7 @@
 // Nothing here does anything in the desktop app or `pnpm dev`: `signedInBrowser()` is false there.
 
 import { isBrowserMode } from "../api/launch";
-import { clearSession, loadSession, signOut, signOutEverywhere, type SignOutEverywhereResult } from "../api/session";
+import { clearSession, loadSession, signOut, signOutEverywhere, type SignOutResult } from "../api/session";
 
 /** The tab's note, in `sessionStorage`, that the page reloaded because the session ended. */
 export const ENDED_NOTE_KEY = "papote.session-ended";
@@ -69,20 +69,25 @@ export function takeEndedNote(p: Pick<AuthPage, "note"> = page()): boolean {
   }
 }
 
+/** What a sign-out that did not reach the server left to end there by itself: this tab's session, or every session. */
+export type NotReached = "session" | "everywhere";
+
 /**
  * Sign out: stops the connection first (so the socket the server closes after the DELETE is no
  * "session lost", and nothing reconnects), ends the session on the server (best effort), forgets it
- * here, and loads the page again (the sign-in screen, with no "session ended" note).
+ * here, and loads the page again (the sign-in screen, with no "session ended" note). A server that
+ * could not be reached leaves the session to expire by itself: this tab is signed out all the
+ * same, and the sign-in screen says so (the note), as for {@link signOutEverywhereAndReload}.
  */
 export async function signOutAndReload(
   p: AuthPage = page(),
-  end: () => Promise<void> = () => signOut(),
+  end: () => Promise<SignOutResult> = () => signOut(),
   stop: () => void = () => { stopConnection(); },
 ): Promise<void> {
-  await leave(p, stop, async () => { await end(); return false; });
+  await leave(p, stop, async () => ((await end()) === "unreachable" ? "session" : null));
 }
 
-/** The tab's note, in `sessionStorage`, that "Sign out everywhere" could not reach the server. */
+/** The tab's note, in `sessionStorage`, that a sign-out could not reach the server: which one ({@link NotReached}). */
 export const NOT_REACHED_NOTE_KEY = "papote.signout-not-reached";
 
 /**
@@ -92,27 +97,27 @@ export const NOT_REACHED_NOTE_KEY = "papote.signout-not-reached";
  */
 export async function signOutEverywhereAndReload(
   p: AuthPage = page(),
-  end: () => Promise<SignOutEverywhereResult> = () => signOutEverywhere(),
+  end: () => Promise<SignOutResult> = () => signOutEverywhere(),
   stop: () => void = () => { stopConnection(); },
 ): Promise<void> {
-  await leave(p, stop, async () => (await end()) === "unreachable");
+  await leave(p, stop, async () => ((await end()) === "unreachable" ? "everywhere" : null));
 }
 
-/** Reads and clears the note that "Sign out everywhere" could not reach the server. */
-export function takeNotReachedNote(p: Pick<AuthPage, "note"> = page()): boolean {
+/** Reads and clears the note that a sign-out could not reach the server: which one, or null when there is none. */
+export function takeNotReachedNote(p: Pick<AuthPage, "note"> = page()): NotReached | null {
   try {
-    const had = p.note?.getItem(NOT_REACHED_NOTE_KEY) === "1";
+    const had = p.note?.getItem(NOT_REACHED_NOTE_KEY) ?? null;
     p.note?.removeItem(NOT_REACHED_NOTE_KEY);
-    return had;
+    return had === "session" || had === "everywhere" ? had : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-/** Stops the connection, runs `end` (true: the server was not reached), forgets the session and loads the page again. */
-async function leave(p: AuthPage, stop: () => void, end: () => Promise<boolean>): Promise<void> {
+/** Stops the connection, runs `end` (what the server was not reached for, or null), forgets the session and loads the page again. */
+async function leave(p: AuthPage, stop: () => void, end: () => Promise<NotReached | null>): Promise<void> {
   signingOut = true;
-  let notReached = false;
+  let notReached: NotReached | null = null;
   try {
     stop();
     notReached = await end();
@@ -120,8 +125,8 @@ async function leave(p: AuthPage, stop: () => void, end: () => Promise<boolean>)
     clearSession();
     try {
       p.note?.removeItem(ENDED_NOTE_KEY);
-      if (notReached) p.note?.setItem(NOT_REACHED_NOTE_KEY, "1");
-      else p.note?.removeItem(NOT_REACHED_NOTE_KEY);
+      if (notReached === null) p.note?.removeItem(NOT_REACHED_NOTE_KEY);
+      else p.note?.setItem(NOT_REACHED_NOTE_KEY, notReached);
     } catch {
       // The storage refuses: the sign-in screen then shows no note.
     }

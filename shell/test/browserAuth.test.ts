@@ -4,15 +4,17 @@
 // back to the sign-in (api/connection.ts `onAuthLost`).
 
 import { describe, expect, it, vi, type Mock } from "vitest";
-import { Connection, REFUSED_AFTER } from "../src/api/connection";
+import { Connection } from "../src/api/connection";
 import { SignInRequired } from "../src/api/launch";
 import { SESSION_STORAGE_KEY, loadSession, takeStoredSession, type SignInResult } from "../src/api/session";
-import { ENDED_NOTE_KEY, sessionLost, setConnectionStop, signOutAndReload, takeEndedNote, type AuthPage } from "../src/state/browserAuth";
-import { createSignIn, signInError } from "../src/state/signIn";
+import { ENDED_NOTE_KEY, NOT_REACHED_NOTE_KEY, sessionLost, setConnectionStop, signOutAndReload, takeEndedNote, takeNotReachedNote, type AuthPage } from "../src/state/browserAuth";
+import { createSignIn, signInError, signInNotice } from "../src/state/signIn";
 import { sit } from "../src/state/signInStrings";
 import { FakeSocket, settle } from "./fakes";
 
 const TOKEN = "ab".repeat(32);
+/** A sign-out the server answered. */
+const ended = () => Promise.resolve("ended" as const);
 
 function page(): AuthPage & { data: Map<string, string>; reload: Mock<() => void> } {
   const data = new Map<string, string>();
@@ -109,13 +111,40 @@ describe("session lost and sign out", () => {
 
   it("signs out, then reloads, even when ending the session fails", async () => {
     const p = page();
-    const end = vi.fn(() => Promise.resolve());
+    const end = vi.fn(ended);
     await signOutAndReload(p, end);
     expect(end).toHaveBeenCalledOnce();
     expect(p.reload).toHaveBeenCalledOnce();
+    expect(takeNotReachedNote(p)).toBeNull();
     const q = page();
     await expect(signOutAndReload(q, () => Promise.reject(new Error("offline")))).rejects.toThrow("offline");
     expect(q.reload).toHaveBeenCalledOnce();
+  });
+
+  it("says on the sign-in screen that the server was not reached, as Sign out everywhere does, in its own words", async () => {
+    const p = page();
+    // A note an earlier sign-out left is replaced, not kept.
+    p.data.set(NOT_REACHED_NOTE_KEY, "everywhere");
+    await signOutAndReload(p, () => Promise.resolve("unreachable"), () => undefined);
+    expect(p.reload).toHaveBeenCalledOnce();
+    expect(p.data.get(NOT_REACHED_NOTE_KEY)).toBe("session");
+    const note = takeNotReachedNote(p);
+    expect(note).toBe("session");
+    expect(signInNotice(false, note)).toBe(sit("signOut.notReached"));
+    expect(takeNotReachedNote(p)).toBeNull();
+    // Reached this time: the note of the time before is gone.
+    p.data.set(NOT_REACHED_NOTE_KEY, "session");
+    await signOutAndReload(p, ended, () => undefined);
+    expect(p.data.has(NOT_REACHED_NOTE_KEY)).toBe(false);
+  });
+
+  it("words each note the page before left, a session that ended first", () => {
+    expect(signInNotice(false, null)).toBeUndefined();
+    expect(signInNotice(true, null)).toBe(sit("expired"));
+    expect(signInNotice(true, "session")).toBe(sit("expired"));
+    expect(signInNotice(false, "everywhere")).toBe(sit("everywhere.notReached"));
+    expect(sit("signOut.notReached")).not.toBe(sit("everywhere.notReached"));
+    expect(sit("signOut.notReached")).toMatch(/could not be reached/);
   });
 
   it("stops the connection first, then ends the session, then clears it and reloads", async () => {
@@ -124,7 +153,7 @@ describe("session lost and sign out", () => {
     p.reload.mockImplementation(() => { order.push("reload"); });
     sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ session: TOKEN, expiresAt: Date.now() + 60_000 }));
     takeStoredSession();
-    await signOutAndReload(p, () => { order.push(loadSession() === null ? "end (cleared)" : "end"); return Promise.resolve(); }, () => { order.push("stop"); });
+    await signOutAndReload(p, () => { order.push(loadSession() === null ? "end (cleared)" : "end"); return ended(); }, () => { order.push("stop"); });
     // The injected `end` stands for `signOut`, which clears the session itself; the page clears it again either way.
     expect(order).toEqual(["stop", "end", "reload"]);
     expect(loadSession()).toBeNull();
@@ -133,7 +162,7 @@ describe("session lost and sign out", () => {
   it("stops the connection that state/client.ts registered, by default", async () => {
     const stop = vi.fn();
     setConnectionStop(stop);
-    await signOutAndReload(page(), () => Promise.resolve());
+    await signOutAndReload(page(), ended);
     expect(stop).toHaveBeenCalledOnce();
     setConnectionStop(() => undefined);
   });
@@ -143,7 +172,7 @@ describe("session lost and sign out", () => {
     p.data.set(ENDED_NOTE_KEY, "1");
     const during = page();
     // The connection's own close (a 401 probe) reaches sessionLost while the DELETE is out.
-    await signOutAndReload(p, () => { sessionLost(during); return Promise.resolve(); }, () => undefined);
+    await signOutAndReload(p, () => { sessionLost(during); return ended(); }, () => undefined);
     expect(during.reload).not.toHaveBeenCalled();
     expect(during.data.has(ENDED_NOTE_KEY)).toBe(false);
     expect(p.data.has(ENDED_NOTE_KEY)).toBe(false);
@@ -156,7 +185,7 @@ describe("session lost and sign out", () => {
   it("reloads even when the stop itself fails or the note cannot be removed", async () => {
     const broken: AuthPage["note"] = { getItem: () => null, setItem: () => undefined, removeItem: () => { throw new Error("no"); } };
     const reload = vi.fn();
-    await expect(signOutAndReload({ note: broken, reload }, () => Promise.resolve(), () => { throw new Error("stuck"); })).rejects.toThrow("stuck");
+    await expect(signOutAndReload({ note: broken, reload }, ended, () => { throw new Error("stuck"); })).rejects.toThrow("stuck");
     expect(reload).toHaveBeenCalledOnce();
   });
 });
@@ -195,29 +224,24 @@ describe("Connection in a browser tab", () => {
     expect(connection.status().kind).toBe("failed");
   });
 
-  it("takes the session as refused after sockets closed before opening, not before", async () => {
+  it("takes the session as refused when the server says so after a socket closed before opening, not before", async () => {
     const { connection, sockets, timers, lost } = setup(() => Promise.resolve({ url: "wss://papote.example.com", token: TOKEN }));
     connection.start();
-    for (let i = 1; i < REFUSED_AFTER; i += 1) {
-      await settle();
-      sockets[i - 1]?.drop();
-      for (const fn of timers.splice(0)) fn();
-    }
     await settle();
     expect(lost).not.toHaveBeenCalled();
-    sockets[REFUSED_AFTER - 1]?.drop();
+    sockets[0]?.drop();
     await settle();
     expect(lost).toHaveBeenCalledOnce();
     expect(connection.status()).toEqual({ kind: "failed", reason: "The backend refused the session." });
     for (const fn of timers.splice(0)) fn();
     await settle();
-    expect(sockets).toHaveLength(REFUSED_AFTER);
+    expect(sockets).toHaveLength(1);
   });
 
   it("does not count a socket that opened", async () => {
     const { connection, sockets, timers, lost } = setup(() => Promise.resolve({ url: "wss://papote.example.com", token: TOKEN }));
     connection.start();
-    for (let i = 0; i < REFUSED_AFTER + 2; i += 1) {
+    for (let i = 0; i < 5; i += 1) {
       await settle();
       sockets[i]?.open();
       sockets[i]?.drop();

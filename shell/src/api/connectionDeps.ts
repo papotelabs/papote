@@ -25,10 +25,11 @@ export interface ConnectionDeps {
   reportError?: (error: unknown) => void;
   /**
    * Browser mode only: called when the server no longer accepts the session: the launch asks for a
-   * sign-in (none, or expired), or the socket was closed before it ever opened {@link REFUSED_AFTER}
-   * times in a row (a browser gives a failed handshake, a 401 included, no status) and the server
-   * then answers 401 to a probe. The connection stops; the caller clears the session and returns
-   * to the sign-in screen.
+   * sign-in (none, or expired), or a socket was closed before it opened (a browser gives a failed
+   * handshake, a 401 included, no status) and the server then answers 401 to a probe. The
+   * connection stops; the caller clears the session and returns to the sign-in screen. With it
+   * set, every socket closed before it opened is followed by a probe: a 429 (this address is
+   * blocked) opens no socket until the server's wait is over and a new probe says the session is good.
    */
   onAuthLost?: () => void;
   /**
@@ -37,6 +38,3 @@ export interface ConnectionDeps {
    */
   probeSession?: (launch: Launch) => Promise<SessionProbe>;
 }
-
-/** Consecutive sockets closed before opening after which a browser-mode connection probes its session. */
-export const REFUSED_AFTER = 3;
