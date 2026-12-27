@@ -100,10 +100,38 @@ fn a_session_is_not_the_key_and_the_key_is_not_a_session() {
     assert_ne!(s, KEY);
 }
 
+/// A live session that holds a letter, so that its upper-case spelling is another value: a draw
+/// of 64 digits and no letter is rare (one in 10^13), and here it is drawn again.
+fn session_with_a_letter(sessions: &Sessions) -> String {
+    loop {
+        let s = sessions.create().unwrap();
+        if s.bytes().any(|b| b.is_ascii_lowercase()) {
+            return s;
+        }
+    }
+}
+
+/// `s` with one character replaced by the Cyrillic lookalike of `a`: its first `a`, or its first
+/// character when it holds none (one session in sixty), so the result is never `s` itself.
+fn lookalike(s: &str) -> String {
+    let at = s.find('a').unwrap_or(0);
+    [&s[..at], "\u{0430}", &s[at + 1..]].concat()
+}
+
+#[test]
+fn the_lookalike_of_a_session_is_never_the_session() {
+    for s in ["0a1a", "a000", "000a", "0123", "f"] {
+        let near = lookalike(s);
+        assert_ne!(near, s);
+        assert_eq!(near.chars().count(), s.chars().count());
+        assert_eq!(near.matches('\u{0430}').count(), 1);
+    }
+}
+
 #[test]
 fn near_misses_of_a_session_and_of_the_key_are_refused() {
     let (g, sessions, _) = gate();
-    let s = sessions.create().unwrap();
+    let s = session_with_a_letter(&sessions);
     let upper = s.to_uppercase();
     let mut near: Vec<String> = vec![
         s[..63].into(),
@@ -116,13 +144,20 @@ fn near_misses_of_a_session_and_of_the_key_are_refused() {
         format!("{s}\0"),
         format!("\u{ff}{s}"),
         format!("{s}\u{200b}"),
-        s.replace('a', "\u{0430}"),
+        lookalike(&s),
         String::new(),
         "0".repeat(64),
     ];
     near.push(format!("{KEY}0"));
     near.push(KEY[..63].to_owned());
     near.push(KEY.to_uppercase());
+    // Each one differs from the session and from the key, whatever was drawn: a near miss that
+    // is the credential itself would be accepted, rightly, and fail the loop below.
+    assert!(
+        near.iter()
+            .all(|n| n.as_str() != s.as_str() && n.as_str() != KEY),
+        "a near miss is the credential itself"
+    );
     for n in &near {
         let r = check(&g, &with(n));
         assert!(

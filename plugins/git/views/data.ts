@@ -137,9 +137,13 @@ export class Backend {
     return ask("review.pulls", {}, asPulls, this.unreadable);
   }
 
-  /** `review.open`: the source's files with their review states; `folder` is the worktree a Folder source reads (null: the main checkout). */
-  reviewOpen(source: ReviewSource, folder: string | null): Promise<Outcome<Review>> {
-    return askBackend("review.open", reviewFolder({ source }, folder), asReview, this.unreadable);
+  /**
+   * `review.open`: the source's files with their review states; `folder` is the worktree a Folder source reads
+   * (null: the main checkout). `path`: the file the screen opens on, which the list then holds even past its limit.
+   */
+  reviewOpen(source: ReviewSource, folder: string | null, path: string | null = null): Promise<Outcome<Review>> {
+    const args: Record<string, unknown> & { source: ReviewSource } = path === null ? { source } : { source, path };
+    return askBackend("review.open", reviewFolder(args, folder), asReview, this.unreadable);
   }
 
   /** `review.file`: one file's sides, with its review state. */

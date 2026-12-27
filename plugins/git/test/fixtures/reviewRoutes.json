@@ -1,0 +1,54 @@
+[
+  {
+    "name": "the uncommitted changes of the main checkout",
+    "source": { "kind": "folder", "base": "HEAD" },
+    "path": "",
+    "route": { "tab": "git", "path": [], "query": { "view": "review", "kind": "folder", "base": "HEAD" }, "pane": "review" }
+  },
+  {
+    "name": "the uncommitted changes of a worktree, on one file",
+    "source": { "kind": "folder", "base": "HEAD", "folder": "fix" },
+    "path": "src/a.rs",
+    "route": { "tab": "git", "path": ["src", "a.rs"], "query": { "view": "review", "kind": "folder", "base": "HEAD", "folder": "fix" }, "pane": "review" }
+  },
+  {
+    "name": "what the main checkout has checked out, against a branch",
+    "source": { "kind": "folder", "base": "origin/dev" },
+    "path": "",
+    "route": { "tab": "git", "path": [], "query": { "view": "review", "kind": "folder", "base": "origin/dev" }, "pane": "review" }
+  },
+  {
+    "name": "a worktree's branch with its uncommitted work, as the picker's conversation pick",
+    "source": { "kind": "branches", "base": "main", "head": "papote/fix", "uncommitted": true, "folder": "fix" },
+    "path": "docs/read me.md",
+    "route": {
+      "tab": "git",
+      "path": ["docs", "read me.md"],
+      "query": { "view": "review", "kind": "branches", "base": "main", "head": "papote/fix", "uncommitted": "1", "folder": "fix" },
+      "pane": "review"
+    }
+  },
+  {
+    "name": "two branches, without any uncommitted work",
+    "source": { "kind": "branches", "base": "main", "head": "feature/x" },
+    "path": "",
+    "route": { "tab": "git", "path": [], "query": { "view": "review", "kind": "branches", "base": "main", "head": "feature/x" }, "pane": "review" }
+  },
+  {
+    "name": "a commit against its parent, both full hashes",
+    "source": { "kind": "branches", "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+    "path": "a.txt",
+    "route": {
+      "tab": "git",
+      "path": ["a.txt"],
+      "query": { "view": "review", "kind": "branches", "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" },
+      "pane": "review"
+    }
+  },
+  {
+    "name": "a pull request",
+    "source": { "kind": "pr", "number": 12 },
+    "path": "",
+    "route": { "tab": "git", "path": [], "query": { "view": "review", "kind": "pr", "number": "12" }, "pane": "review" }
+  }
+]

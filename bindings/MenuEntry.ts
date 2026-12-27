@@ -13,8 +13,11 @@ export type MenuEntry = {
 id: string, 
 /**
  * `tab:<tab id>/title`, `pane:<pane>/title`, `pane:<pane>/item` (`<pane>`: a bare id, the
- * plugin's own, or `<plugin>:<id>`), `conversation/message`, an owner-named menu
- * `<plugin>.<name>`, or `start` (the New-conversation form's wand; presets only).
+ * plugin's own, or `<plugin>:<id>`), `conversation/message`, `conversation/item` (a
+ * conversation's own menu: its row, its `⋯` menu, the open conversation's header;
+ * `handler`, `command` and `copy` items only; facts `conversation`, `title`, `workPlace`,
+ * `folder`), an owner-named menu `<plugin>.<name>`, or `start` (the New-conversation
+ * form's wand; presets only).
  */
 place: string, 
 /**
