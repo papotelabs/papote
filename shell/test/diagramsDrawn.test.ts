@@ -10,7 +10,7 @@ import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 const drawInFrame = vi.fn<() => Promise<string>>();
-vi.mock("../src/state/frames", () => ({ drawInFrame }));
+vi.mock("../src/state/frames", () => ({ drawInFrame, framesAvailable: () => true }));
 
 const { FrameDiagram } = await import("../src/ui/lib/diagrams/MarkdownDiagram");
 const { setThemeChoice } = await import("../src/state/theme");

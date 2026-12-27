@@ -10,8 +10,8 @@ import type { ProviderStatus } from "@bindings/ProviderStatus";
 import { For, Match, Show, Switch, createEffect, on, onCleanup, type JSX } from "solid-js";
 import { loadChoices } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
-import { isTauri, onExternalClick } from "../../state/external";
-import { SERVER_HOST } from "../../api/launch";
+import { onExternalClick } from "../../state/external";
+import { launchHost, launchSaysRemote } from "../../api/launch";
 import { createNoProvider, envKey, howKey, kindLine, offeredRows, serverPlace, serverWords, SETUP_GUIDES, statusLine, type NpPhase, type NpProvider, type ServerPlace } from "../../state/noProvider";
 import { stateLabel } from "../../state/providers";
 import { pt, ptParts, type ProviderStringKey } from "../../state/providerStrings";
@@ -35,11 +35,10 @@ export function NoProviderDialog() {
     messageOf,
   });
   np.start();
-  // Whether the server is local is fixed for the shell's life; its host name comes with `hello`.
-  const sidecar = isTauri();
+  // Where the server runs follows the launch's address (loopback: this machine); its host name comes with `hello`.
   const place = (): ServerPlace => {
     const s = connection.status();
-    return serverPlace({ sidecar, host: SERVER_HOST, helloHost: s.kind === "ready" ? s.server.host : null });
+    return serverPlace({ sidecar: false, host: launchHost(), helloHost: s.kind === "ready" ? s.server.host : null, remote: launchSaysRemote() });
   };
   // The settings link follows its route itself; the dialog closes once the address moves.
   createEffect(on(currentAddress, () => { np.close(); }, { defer: true }));

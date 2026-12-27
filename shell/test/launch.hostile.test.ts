@@ -26,7 +26,8 @@ describe("getLaunch from the app", () => {
       { port: 4100, token: TOKEN, extra: "ignored" },
     ]) {
       withApp(() => Promise.resolve(launch));
-      await expect(getLaunch()).resolves.toMatchObject({ port: launch.port, token: launch.token });
+      // An older app's `{ port, token }` is `ws://127.0.0.1:<port>`; extra fields are dropped.
+      await expect(getLaunch()).resolves.toEqual({ url: `ws://127.0.0.1:${launch.port}`, token: launch.token });
     }
   });
 
@@ -84,7 +85,7 @@ describe("Connection with a bad launch", () => {
     });
     connection.start();
     await settle();
-    expect(connection.status()).toEqual({ kind: "failed", reason: "The app gave no valid port and token." });
+    expect(connection.status()).toEqual({ kind: "failed", reason: "The app gave no valid address and token." });
     expect(opened).toEqual([]);
     expect(timers).toEqual([]);
   });
@@ -129,7 +130,7 @@ describe("Connection with a bad launch", () => {
     connection.stop();
     connection.start();
     reject(new LaunchUnavailable("old"));
-    resolve({ port: 4100, token: TOKEN });
+    resolve({ url: "ws://127.0.0.1:4100", token: TOKEN });
     await settle();
     expect(connection.status().kind).toBe("connecting");
   });

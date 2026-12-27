@@ -23,6 +23,9 @@ import { nativeAttachShadow } from "../api/guard";
 import { preludeUrl, withPrelude } from "../plugins/workerPrelude";
 import { backgroundTracker } from "./backgroundTrack";
 import { connection, useTopic } from "./client";
+import { bmt } from "./browserModeStrings";
+import { pageCodeAllowed } from "./pageCode";
+import { serverIsRemote } from "./remoteServer";
 import { forgetAssets } from "./pluginDetails";
 import { createPromiseCache } from "./promiseCache";
 import { bumpReload } from "./reloadCount";
@@ -184,6 +187,8 @@ function loadView(workspace: string, plugin: string, path: string): Promise<stri
  * views' source cache: Reload and a reconnection fetch it again, as they do a view.
  */
 export function loadUiFile(workspace: string, plugin: string, path: string): Promise<string> {
+  // A style sheet is plugin-supplied CSS in the shell's document: not fetched where page code is off.
+  if (!pageCodeAllowed()) return Promise.reject(new Error(bmt("code.refused")));
   return loadView(workspace, plugin, path);
 }
 
@@ -242,6 +247,7 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
       watch: (params) => connection.request("fs.watch", params),
       unwatch: (params) => connection.request("fs.unwatch", params),
       reveal: (params) => connection.request("plugin.reveal", params),
+      remote: serverIsRemote,
     },
     workspace,
     plugin,
@@ -275,7 +281,16 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
  * Vite must leave the import as it is: the URL exists only at run time.
  */
 function importPageModule(url: string): Promise<unknown> {
+  // The one place plugin code is imported into the window: refused where page code is off (a remote
+  // server, a browser tab), whoever asks.
+  if (!pageCodeAllowed()) return Promise.reject(new Error(bmt("code.refused")));
   return import(/* @vite-ignore */ url) as Promise<unknown>;
+}
+
+/** A Blob URL for a page module's source; none where page code is off. Throws then. */
+function pageModuleUrl(source: string): string {
+  if (!pageCodeAllowed()) throw new Error(bmt("code.refused"));
+  return URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
 }
 
 /** The window's errors and unhandled rejections, as the page runtime reads them; answers what stops listening. */
@@ -312,7 +327,7 @@ export function pageDeps(workspace: string, plugin: string, path: string, view: 
     ...(worker.asks ? { asks: worker.asks } : {}),
     workspace,
     plugin,
-    moduleUrl: (source) => URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
+    moduleUrl: pageModuleUrl,
     revokeUrl: (url) => { URL.revokeObjectURL(url); },
     importModule: importPageModule,
     listenErrors: listenWindowErrors,

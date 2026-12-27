@@ -24,6 +24,7 @@ use papote_core::boot::FailureKind;
 use serde::{Serialize, Serializer, ser::SerializeStruct};
 use std::fmt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -106,6 +107,8 @@ pub struct Handle {
     status: Arc<watch::Sender<Status>>,
     stop: Arc<watch::Sender<bool>>,
     retry: Arc<watch::Sender<u64>>,
+    /// Set by [`Handle::hold_back`]: this app never runs a sidecar (a remote backend).
+    held_back: Arc<AtomicBool>,
 }
 
 /// The bound of the server's own graceful stop, `LIMIT` in `papote-server`'s `shutdown.rs`
@@ -139,10 +142,12 @@ pub fn supervise(
     let status_tx = Arc::new(watch::Sender::new(Status::Starting));
     let (stop_tx, stop_rx) = watch::channel(false);
     let (retry_tx, mut retry_rx) = watch::channel(0u64);
+    let held_back = Arc::new(AtomicBool::new(false));
     let handle = Handle {
         status: status_tx.clone(),
         stop: Arc::new(stop_tx),
         retry: Arc::new(retry_tx),
+        held_back: held_back.clone(),
     };
     let mut run = Supervision {
         starter,
@@ -152,7 +157,11 @@ pub fn supervise(
     };
     let task = async move {
         loop {
-            if let Some(failure) = run.until_give_up(&mut policy).await {
+            // Held back before the first start ([`Handle::hold_back`]): no sidecar ever runs.
+            // The flag itself is read, not the stop it comes with: a stop alone (the app
+            // closing as it starts) goes through the start, which marks the loop `Stopped`.
+            let held_back = held_back.load(Ordering::SeqCst);
+            if !held_back && let Some(failure) = run.until_give_up(&mut policy).await {
                 // Retries asked before this give-up do not count.
                 retry_rx.borrow_and_update();
                 run.status.send_replace(Status::GaveUp {
@@ -347,8 +356,12 @@ impl Handle {
     /// token: an update's install that failed once the sidecar was stopped leaves Papote
     /// running, and it needs its backend. Once the loop is `Stopped`, the status is `Starting`
     /// when this returns (a loop still stopping sets it itself as it resumes). Returns false,
-    /// doing nothing, when no stop was asked for.
+    /// doing nothing, when no stop was asked for or the loop was held back (no sidecar is ever
+    /// started then: there is none to start).
     pub fn resume(&self) -> bool {
+        if self.held_back.load(Ordering::SeqCst) {
+            return false;
+        }
         let resumed = self
             .stop
             .send_if_modified(|stop| std::mem::replace(stop, false));
@@ -362,6 +375,15 @@ impl Handle {
             });
         }
         resumed
+    }
+
+    /// Before the loop's task is spawned: keeps it from ever starting a sidecar (the app uses a
+    /// remote backend). The status is `Stopped`, so a later [`Handle::shutdown`] returns at once;
+    /// [`Handle::resume`] does nothing.
+    pub fn hold_back(&self) {
+        self.held_back.store(true, Ordering::SeqCst);
+        self.stop.send_replace(true);
+        self.status.send_replace(Status::Stopped);
     }
 
     /// Stops the sidecar and waits, up to `wait` ([`STOP_WAIT`] in the app), for the loop to

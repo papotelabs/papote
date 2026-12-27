@@ -5,9 +5,11 @@
 // not load in time) shows the same line (frameWatch.ts). Nothing is drawn until the workspace's
 // plugins are known.
 
-import { createEffect, createMemo, on, onCleanup } from "solid-js";
+import { Show, createEffect, createMemo, on, onCleanup } from "solid-js";
 import { frameGrantOf, planFrame, type FramePlan } from "../../plugins/frameOrigin";
+import { framesAvailable } from "../../state/frames";
 import { usePlugins } from "../../state/plugins";
+import { BrowserUnavailable } from "./BrowserUnavailable";
 import { frameElement } from "./frameElement";
 import { watchFrame } from "./frameWatch";
 import { bind, type Part } from "./remoteCtx";
@@ -15,7 +17,14 @@ import { bind, type Part } from "./remoteCtx";
 /** Same plan, same element: a redraw of the node that changes nothing keeps the page loaded. */
 const samePlan = (a: FramePlan | null, b: FramePlan | null) => JSON.stringify(a) === JSON.stringify(b);
 
-export const RemoteFrame: Part = (props) => {
+/** The frame, or in a browser tab (no app, a server policy with no frame) a short "not available" line and no iframe. */
+export const RemoteFrame: Part = (props) => (
+  <Show when={framesAvailable()} fallback={<BrowserUnavailable what="frame" />}>
+    <DrawnFrame {...props} />
+  </Show>
+);
+
+const DrawnFrame: Part = (props) => {
   const plugins = usePlugins(() => props.ctx.workspace);
   const plan = createMemo<FramePlan | null>(() => {
     const snapshot = plugins().data;

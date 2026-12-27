@@ -14,6 +14,9 @@ import { workspaces } from "../../state/client";
 import { pageViewMounted } from "../../state/pageViews";
 import { pluginHost } from "../../state/pluginHosts";
 import { forgetViews, pageDeps, reloadsOf, usePlugins } from "../../state/plugins";
+import { framesAvailable } from "../../state/frames";
+import { pageCodeAllowed } from "../../state/pageCode";
+import { BrowserUnavailable } from "./BrowserUnavailable";
 import { frameElement } from "./frameElement";
 import { watchFrame } from "./frameWatch";
 import type { RemoteViewProps } from "./RemoteView";
@@ -33,7 +36,16 @@ export interface PageViewProps extends Omit<RemoteViewProps, "onConfig" | "close
   onFailed?: (reason: string) => void;
 }
 
+/** The view, or in a browser tab (no app, a server policy with no frame) a short "not available" line and nothing mounted. */
 export function PageView(props: PageViewProps) {
+  return (
+    <Show when={framesAvailable() && pageCodeAllowed()} fallback={<BrowserUnavailable what="view" pluginName={props.pluginName} onUnavailable={(reason) => props.onFailed?.(reason)} />}>
+      <RunningPageView {...props} />
+    </Show>
+  );
+}
+
+function RunningPageView(props: PageViewProps) {
   const [generation, setGeneration] = createSignal(0);
   const pluginId = createMemo(() => props.plugin);
   const workspaceId = createMemo(() => props.workspace);
