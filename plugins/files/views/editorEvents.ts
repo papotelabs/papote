@@ -27,7 +27,8 @@ export interface EditorHost {
   current(): string | null;
   /** The save running (paneSave.ts). */
   readonly saves: SaveRun;
-  setDirty(path: string, dirty: boolean): void;
+  /** Sets the unsaved mark of `path`; answers whether it changed. */
+  setDirty(path: string, dirty: boolean): boolean;
   /** `path` opened `locked` (read-only); `encoding` names the one that is not UTF-8. */
   lock(path: string, locked: boolean, encoding?: string): void;
   /** The editor refused `path`: it is binary or too large; the pane says so. */
@@ -58,7 +59,12 @@ export function editorEvents(host: EditorHost, path: string, self: () => Element
     history: ({ direction }) => {
       if (live()) host.hooks.history(direction);
     },
-    dirty: ({ dirty }) => host.setDirty(path, dirty),
+    dirty: ({ dirty }) => {
+      // Unsaved edits this view did not know of (the Files tab left before their delayed save ran,
+      // then opened again) are saved after the delay, as edits just made. A mark already set stays
+      // as it is: a save that was refused is not tried again until the next change.
+      if (host.setDirty(path, dirty) && dirty && live()) host.autoSave.changed(path);
+    },
     change: () => {
       if (live()) host.autoSave.changed(path);
     },

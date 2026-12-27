@@ -5,7 +5,8 @@
 //
 // Closing: a tab without unsaved edits goes at once (its document was closed when the pane left
 // it, or is closed when the pane leaves it now). A tab with unsaved edits is shown first, so its
-// editor is there to save or drop the buffer, then the dialog "Save changes to <name>?" asks:
+// editor is there to save or drop the buffer; an auto save that waits or runs is carried out, and
+// when it leaves nothing unsaved the tab goes. Else the dialog "Save changes to <name>?" asks:
 // Save (closed once saved; a refused save keeps it open), Don't save (the buffer is dropped), or
 // Cancel (nothing more is closed). Closing several asks for each unsaved one in turn.
 
@@ -23,6 +24,8 @@ export interface ClosingPane {
   isReadOnly(path: string): boolean;
   /** Saves the file shown; true once on disk, false when refused or failed. */
   saveNow(): Promise<boolean>;
+  /** Carries out the auto save of the file shown that waits or runs; true when no unsaved edit is left. */
+  flushed(): Promise<boolean>;
   /** Drops the unsaved edits of the file shown; its tab closes next. */
   discard(): void;
 }
@@ -170,10 +173,13 @@ export class OpenFiles {
 
   /**
    * Shows `path`, asks about its unsaved edits, and saves or drops them; false to stop closing,
-   * as when the tab shows another root than `root` after a wait.
+   * as when the tab shows another root than `root` after a wait. An auto save that waits or runs
+   * goes first: when it leaves nothing unsaved, nothing is asked.
    */
   private async settle(path: string, root: number): Promise<boolean> {
     if (path !== this.tabs.current) await this.hooks.show(path, true);
+    if (this.root !== root || this.tabs.current !== path) return false;
+    if (await this.hooks.pane.flushed()) return this.root === root && this.tabs.current === path;
     if (this.root !== root || this.tabs.current !== path) return false;
     const choice = await this.hooks.dialog.ask(nameOf(path));
     if (this.root !== root || choice === "cancel") return false;

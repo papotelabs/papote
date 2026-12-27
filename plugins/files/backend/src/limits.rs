@@ -39,8 +39,8 @@ pub struct Limits {
     pub inlay_hints: bool,
     /// `onDiskChange`: what the editor does when an open file with unsaved edits changes on disk.
     pub on_disk_change: OnDiskChange,
-    /// `autoSave`: when the view saves by itself (`off`, `afterDelay`, `onFocusChange`). The view
-    /// does it; the backend only passes it on (`editor.options`).
+    /// `autoSave`: when the view saves by itself (`off`, `afterDelay` the default,
+    /// `onFocusChange`). The view does it; the backend only passes it on (`editor.options`).
     pub auto_save: &'static str,
     /// `autoSaveDelayMs`: with `afterDelay`, how long after the last change the view saves.
     pub auto_save_delay_ms: u64,
@@ -82,7 +82,7 @@ impl Default for Limits {
             format_on_save: true,
             inlay_hints: true,
             on_disk_change: OnDiskChange::Merge,
-            auto_save: "off",
+            auto_save: "afterDelay",
             auto_save_delay_ms: 1000,
         }
     }
@@ -274,7 +274,7 @@ mod tests {
             "maxReadKB": 4, "maxOpenMB": 2, "searchMaxMatches": 3, "searchContext": 1,
             "exclude": ["*.tmp"], "respectGitignore": false, "slot.files.editor.formatter": "x",
             "liveDebounceMs": 0, "liveMaxKB": 64, "formatOnSave": false,
-            "inlayHints": false, "onDiskChange": "ask", "autoSave": "afterDelay", "autoSaveDelayMs": 2500,
+            "inlayHints": false, "onDiskChange": "ask", "autoSave": "onFocusChange", "autoSaveDelayMs": 2500,
         }));
         assert_eq!(
             changed,
@@ -294,7 +294,10 @@ mod tests {
                 "autoSaveDelayMs",
             ]
         );
-        assert_eq!((l.on_disk_change, l.auto_save, l.auto_save_delay_ms), (OnDiskChange::Ask, "afterDelay", 2500));
+        assert_eq!(
+            (l.on_disk_change, l.auto_save, l.auto_save_delay_ms),
+            (OnDiskChange::Ask, "onFocusChange", 2500)
+        );
         assert_eq!((l.live_debounce_ms, l.live_max_kb, l.format_on_save), (0, 64, false));
         assert!(!l.inlay_hints);
         assert_eq!(l.max_read_bytes(), 4096);
@@ -345,7 +348,21 @@ mod tests {
         assert_eq!(l.max_read_kb, 8);
         assert_eq!(l.max_open_mb, 10);
         assert_eq!(l.exclude, Limits::default().exclude);
-        assert_eq!((l.on_disk_change, l.auto_save, l.auto_save_delay_ms), (OnDiskChange::Merge, "off", 1000));
+        assert_eq!((l.on_disk_change, l.auto_save, l.auto_save_delay_ms), (OnDiskChange::Merge, "afterDelay", 1000));
         assert!(l.apply(&json!([1])).is_empty());
+    }
+
+    /// Auto save is on unless the person's settings say otherwise: `off` and `onFocusChange`,
+    /// chosen, are kept, and settings that leave the key out change nothing of it.
+    #[test]
+    fn auto_save_is_after_a_delay_unless_chosen_otherwise() {
+        let mut l = Limits::default();
+        assert_eq!((l.auto_save, l.auto_save_delay_ms), ("afterDelay", 1000));
+        assert_eq!(l.apply(&json!({ "autoSave": "off" })), ["autoSave"]);
+        assert_eq!(l.auto_save, "off");
+        assert!(l.apply(&json!({ "maxReadKB": 256, "autoSaveDelayMs": 1000 })).is_empty());
+        assert_eq!(l.auto_save, "off");
+        assert_eq!(l.apply(&json!({ "autoSave": "onFocusChange" })), ["autoSave"]);
+        assert_eq!(l.auto_save, "onFocusChange");
     }
 }

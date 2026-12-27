@@ -8,6 +8,9 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
+- **Auto save is on by default:** a file is saved a second after you stop typing (the setting **Auto save**, now *After a delay* unless you chose otherwise: *Off* and *When the editor loses focus*, once chosen, are kept). It is still the same save as Ctrl S, without the “Saved” toast: a read-only file, or one in a clash with the disk, is not saved, a file changed on disk is never overwritten, and a save that was refused is not tried again until the next change. No new permission.
+- **A save that waits is no longer dropped:** with *After a delay*, going to another file, switching to **Rendered** (or an SVG’s **Preview**), closing the tab, switching to another worktree or moving the focus out of the editor before the delay is up saves at once, in the file and the root it was typed in. The tab waits for the save to end (three seconds at most) before it shows the other file, so the unsaved mark is right, and Rendered draws what was just saved. Closing a tab no longer asks about edits the save has just written; it still asks when the save was refused or failed. Unsaved edits found when the Files tab is opened again are saved after the delay. A save started with Ctrl S is waited for in the same way.
+
 - **Find references** (Shift F12) now lists its results in the Search tab, under a “References to …” header with **Back to search**; a row opens the file at that line. The References and Outline tabs of the side are gone, and so are the two “+” buttons of the file list’s header: **New file** and **New folder** stay in a row’s right-click menu. The header now sits right under the Explorer | Search tabs.
 
 ### Added
@@ -30,6 +33,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Fixed
 
+- **Format on save keeps the cursor by its text:** when the save chain (a formatter) rewrites the line you are on, the cursor no longer goes to the start of that line, and a character typed while the save runs no longer lands on the next line: the editor is given only the characters that changed, not whole lines. A cursor inside the very characters the formatter changed still moves to their start.
 - A large Markdown document shown **Rendered** no longer loses its end without saying so: its text is read a part after another, to its last line or until there is more than the rendering draws (512 KiB), which the rendering then says. A rename’s or a code action’s edits to a file over 1 MiB are worked out from its whole text, and refused for a file with a line over 1 MiB rather than put at the wrong place.
 - A proposal’s text in a compare, or an instruction text a reply was sent, whose first line is over 1 MiB is read as a file is: that line cut at 1 MiB, at a whole character, and named (`cut` in the answer of `proposal.read` and `sent.read`), rather than answered whole.
 - An instruction text a reply was sent keeps a document of its own in the editor, whatever the workspace’s files are named: opening it can no longer show, nor leaving it drop, the unsaved edits of a file named `sent:<fingerprint>`. Opened again from another reply or under another file’s name, its header and its tab say the new name and day, the editor and its cursor staying.
