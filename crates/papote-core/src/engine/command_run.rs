@@ -1,9 +1,11 @@
 //! Running a checked command and making its result (wiki: Core tools and cards ›
 //! `papote.run_trimmed` › Result; Token savings › 1–3). The raw output is **saved first** under
-//! its output id, whatever happens next; then `rtk` gets it unless `raw` is set; the first line
-//! says what the model reads, with the real exit code and the core's own line counts; anything
-//! over the cap is cut to head and tail. A non-zero exit is not an error; what stopped the
-//! program running (it could not start, its path is gone, the timeout) is.
+//! its output id, whatever happens next; then, unless `raw` is set, a Vitest run is summed up by
+//! the core itself and any other output goes to `rtk`; the first line says what the model
+//! reads, with the real exit code and the core's own line counts; anything over the cap is cut
+//! to head and tail, and colour codes are removed from whatever is shown. A non-zero exit is
+//! not an error; what stopped the program running (it could not start, its path is gone, the
+//! timeout) is.
 //!
 //! Hosts the proxy refused the command: one the conversation's level would ask about raises
 //! `permission-refused` (network, plugin `papote`) after the run, whose **Always allow** and
@@ -20,13 +22,15 @@ use super::command::{CommandPlan, refused_text};
 use super::drive::Run;
 use super::{Engine, EngineError};
 use crate::card::Card;
+use crate::command::ansi::strip;
 use crate::command::compact::{
-    Numbering, Shown, cut, first_line, judge, line_count, rtk_filter, thousands,
+    Numbering, Shown, cut, first_line, guard, judge, line_count, rtk_filter, thousands,
 };
 use crate::command::input::RUN_TRIMMED;
 use crate::command::output::NewOutput;
 use crate::command::reach::HostVerdict;
 use crate::command::runner::CommandFinished;
+use crate::command::vitest;
 use crate::command::{CommandLimits, CommandPorts};
 use crate::ids::ToolCallId;
 use crate::message::CommandMeta;
@@ -104,19 +108,25 @@ impl Engine {
             })
             .await?;
         self.prune_outputs_logged(&workspace).await;
+        // What the model reads never holds colour codes; the saved text keeps them.
+        let plain = strip(&text);
         let mut content = if finished.timed_out {
             format!(
                 "[timed out after {} s: the process tree was killed · {} lines · output \
                  {output}]\n{}",
                 timeout.as_secs(),
                 thousands(line_count(&text)),
-                cut(&text, output.as_str(), &limits, Numbering::Saved)
+                cut(&plain, output.as_str(), &limits, Numbering::Saved)
             )
         } else {
-            let shown = self.shown(&ports, &argv, raw, &text).await;
+            let exit_code = finished.exit_code;
+            let shown = match own_digest(raw, &plain, exit_code, output.as_str(), &limits) {
+                Some(shown) => shown,
+                None => self.shown(&ports, &argv, raw, &text, exit_code).await,
+            };
             let (body, numbering) = match &shown {
                 Shown::Compacted(c) => (c.as_str(), Numbering::Compacted),
-                Shown::Raw(_) => (text.as_str(), Numbering::Saved),
+                Shown::Raw(_) => (plain.as_ref(), Numbering::Saved),
             };
             let first = first_line(&shown, &text, finished.exit_code, output.as_str());
             let body = body.trim_end_matches(['\n', '\r']);
@@ -179,8 +189,16 @@ impl Engine {
         })
     }
     /// What the model reads of `text`: `rtk`'s compaction when it has a filter and the core
-    /// judges the result a real one; the raw text, and why, otherwise.
-    async fn shown(&self, ports: &CommandPorts, argv: &[String], raw: bool, text: &str) -> Shown {
+    /// judges the result a real one, and no pass when the program failed; the raw text, and
+    /// why, otherwise.
+    async fn shown(
+        &self,
+        ports: &CommandPorts,
+        argv: &[String],
+        raw: bool,
+        text: &str,
+        exit_code: Option<i32>,
+    ) -> Shown {
         if raw {
             return Shown::Raw("raw output asked".into());
         }
@@ -192,9 +210,37 @@ impl Engine {
             return Shown::Raw(format!("no rtk filter for \"{program}\""));
         };
         match ports.compactor.compact(filter, text).await {
-            Ok(compacted) => judge(program, text, &compacted),
+            Ok(compacted) => {
+                let judged = judge(program, text, &strip(&compacted));
+                guard(judged, filter, program, exit_code)
+            }
             Err(e) => Shown::Raw(e.to_string()),
         }
+    }
+}
+
+/// What Papote's own reading of `plain` gives, before `rtk` is asked: the digest of a Vitest
+/// run, or the raw output and why when the run cannot be summed up safely. `None` for any
+/// other output, and when the raw output was asked.
+fn own_digest(
+    raw: bool,
+    plain: &str,
+    exit_code: Option<i32>,
+    output: &str,
+    limits: &CommandLimits,
+) -> Option<Shown> {
+    if raw {
+        return None;
+    }
+    let budget = vitest::Budget {
+        chars: limits.digest_chars(),
+        lines: limits.result_lines,
+    };
+    let reader = format!("papote.read_output {output}");
+    match vitest::read(plain, exit_code, &reader, budget) {
+        vitest::Read::NotVitest => None,
+        vitest::Read::Doubt(why) => Some(Shown::Raw(why)),
+        vitest::Read::Digest(digest) => Some(Shown::Compacted(digest)),
     }
 }
 
