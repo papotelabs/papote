@@ -132,7 +132,7 @@ export class FilePane {
       live: (node) => this.editor === node,
       current: () => this.path,
       setDirty: (path, dirty) => this.setDirty(path, dirty),
-      lock: (path, locked, encoding) => this.lock(path, locked, encoding),
+      lock: (path, locked, why) => this.lock(path, locked, why),
       refuse: (path, kind) => void this.refuse(path, kind),
     };
   }
@@ -465,13 +465,13 @@ export class FilePane {
     return this.editor;
   }
 
-  /** `path` opened read-only (`locked`): its tab keeps the lock; a file not UTF-8 says so once. */
-  private lock(path: string, locked: boolean, encoding?: string): void {
+  /** `path` opened read-only (`locked`): its tab keeps the lock; `why` (not UTF-8, a line too long) is said once. */
+  private lock(path: string, locked: boolean, why?: string): void {
     if (this.marks.setReadOnly(path, locked)) this.hooks.marksChanged();
     if (locked && this.path === path && !this.readOnly) {
       this.readOnly = true;
       this.redrawHead();
-      if (encoding !== undefined) toast(this.s.t("notUtf8", { encoding }), { id: "files-read-only" });
+      if (why !== undefined) toast(why, { id: "files-read-only" });
     }
   }
 
