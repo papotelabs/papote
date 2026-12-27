@@ -2,9 +2,10 @@
 //! pre-open by plain folders only, its size, and copying and moving it, never following a link.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::Failure;
+use crate::preopen::Held;
 use crate::workspace_folders::is_link;
 
 /// `guest` as text for a message of `e`.
@@ -114,8 +115,50 @@ pub(super) fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {
 /// untouched. A plain rename would not do: it replaces a file on Windows, a file or an empty
 /// folder on Unix. So the tree is placed anew under `to` (each file linked, or copied across
 /// volumes, each created only where nothing is), then `from` is removed.
+#[cfg(test)]
 pub(super) fn move_tree(from: &Path, to: &Path) -> io::Result<()> {
+    move_tree_verified(from, to, &|| true)
+}
+
+/// Holds open the folder `parent` an item is about to be put back into, and resolves it: its
+/// real path, which must lie inside the real path of `preopen` and lead to the folder held. The
+/// move then goes to that real path, so a link or junction swapped in on the way after
+/// [`check_chain`] makes this refuse (and, on Windows, cannot be swapped in while the folder is
+/// held). Blocking.
+pub(super) fn hold_parent(
+    guest: &str,
+    preopen: &Path,
+    parent: &Path,
+) -> Result<(Held, PathBuf), Failure> {
+    let through_a_link = || {
+        Failure::NotGranted(format!(
+            "{guest} goes through a link: links are not followed"
+        ))
+    };
+    let held = Held::open(parent).map_err(|e| io_failure(guest, &e))?;
+    let real = std::fs::canonicalize(parent).map_err(|e| io_failure(guest, &e))?;
+    let root = std::fs::canonicalize(preopen).map_err(|e| io_failure(guest, &e))?;
+    if !real.starts_with(&root) || !held.still_at(&real) {
+        return Err(through_a_link());
+    }
+    Ok((held, real))
+}
+
+/// Moves `from` (an undo copy) to `to` as [`move_tree`] does, but removes `from` only once
+/// `verify` says, after the item is placed, that the folder it went into is still the one held
+/// ([`hold_parent`]): a failed check keeps the undo copy, and leaves what was placed alone (a
+/// path that was redirected is not ours to clean).
+pub(super) fn move_tree_verified(
+    from: &Path,
+    to: &Path,
+    verify: &dyn Fn() -> bool,
+) -> io::Result<()> {
     place_tree(from, to, link_or_copy)?;
+    if !verify() {
+        return Err(io::Error::other(
+            "a folder on the way changed while the item was put back",
+        ));
+    }
     if std::fs::symlink_metadata(from)?.is_dir() {
         std::fs::remove_dir_all(from)
     } else {

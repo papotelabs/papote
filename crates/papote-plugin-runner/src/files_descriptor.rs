@@ -14,6 +14,11 @@ impl HostDescriptor for Fs<'_> {
     ) -> FsResult<Resource<Descriptor>> {
         let base = self.place(&fd);
         let access = open_access(oflags, flags);
+        if access == FileAccess::Write
+            && let Some(refused) = self.protect(base.as_ref(), &path, false)
+        {
+            return refused;
+        }
         let opened =
             HostDescriptor::open_at(&mut self.view, fd, path_flags, path.clone(), oflags, flags)
                 .await;
@@ -42,6 +47,9 @@ impl HostDescriptor for Fs<'_> {
         path: String,
     ) -> FsResult<()> {
         let base = self.place(&fd);
+        if let Some(refused) = self.protect(base.as_ref(), &path, false) {
+            return refused;
+        }
         let done = HostDescriptor::create_directory_at(&mut self.view, fd, path.clone()).await;
         self.note(base.as_ref(), &path, FileAccess::Write, &done, true);
         done
@@ -53,6 +61,9 @@ impl HostDescriptor for Fs<'_> {
         path: String,
     ) -> FsResult<()> {
         let base = self.place(&fd);
+        if let Some(refused) = self.protect(base.as_ref(), &path, true) {
+            return refused;
+        }
         let done = HostDescriptor::remove_directory_at(&mut self.view, fd, path.clone()).await;
         self.note(base.as_ref(), &path, FileAccess::Write, &done, true);
         done
@@ -60,6 +71,9 @@ impl HostDescriptor for Fs<'_> {
 
     async fn unlink_file_at(&mut self, fd: Resource<Descriptor>, path: String) -> FsResult<()> {
         let base = self.place(&fd);
+        if let Some(refused) = self.protect(base.as_ref(), &path, true) {
+            return refused;
+        }
         let done = HostDescriptor::unlink_file_at(&mut self.view, fd, path.clone()).await;
         self.note(base.as_ref(), &path, FileAccess::Write, &done, true);
         done
@@ -73,6 +87,12 @@ impl HostDescriptor for Fs<'_> {
         new_path: String,
     ) -> FsResult<()> {
         let (old_base, new_base) = (self.place(&fd), self.place(&new_fd));
+        if let Some(refused) = self
+            .protect(old_base.as_ref(), &old_path, true)
+            .or_else(|| self.protect(new_base.as_ref(), &new_path, true))
+        {
+            return refused;
+        }
         let done = HostDescriptor::rename_at(
             &mut self.view,
             fd,
@@ -93,6 +113,9 @@ impl HostDescriptor for Fs<'_> {
         dest_path: String,
     ) -> FsResult<()> {
         let base = self.place(&fd);
+        if let Some(refused) = self.protect(base.as_ref(), &dest_path, false) {
+            return refused;
+        }
         let done =
             HostDescriptor::symlink_at(&mut self.view, fd, src_path, dest_path.clone()).await;
         self.note(base.as_ref(), &dest_path, FileAccess::Write, &done, true);
@@ -108,6 +131,13 @@ impl HostDescriptor for Fs<'_> {
         new_path: String,
     ) -> FsResult<()> {
         let base = self.place(&new_fd);
+        // A hard link to a protected file would write it through the new name.
+        if let Some(refused) = self
+            .protect(self.place(&fd).as_ref(), &old_path, false)
+            .or_else(|| self.protect(base.as_ref(), &new_path, false))
+        {
+            return refused;
+        }
         let done = HostDescriptor::link_at(
             &mut self.view,
             fd,
@@ -130,6 +160,9 @@ impl HostDescriptor for Fs<'_> {
         mtim: types::NewTimestamp,
     ) -> FsResult<()> {
         let base = self.place(&fd);
+        if let Some(refused) = self.protect(base.as_ref(), &path, false) {
+            return refused;
+        }
         let done =
             HostDescriptor::set_times_at(&mut self.view, fd, path_flags, path.clone(), atim, mtim)
                 .await;

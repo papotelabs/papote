@@ -341,6 +341,17 @@ pub fn already_a_source(id: &str) -> String {
     )
 }
 
+/// The refusal when a plugin with the id `plugin` is already there (installed, or read from
+/// another source): a folder source could not take that id without inheriting the plugin's
+/// grants in every workspace.
+pub fn id_taken(plugin: &str) -> String {
+    format!(
+        "A plugin with the id {plugin} is already installed or offered by another source, so \
+         this folder cannot be added as a source: its plugin.json would take over that plugin's \
+         permissions. Give its plugin.json another id, then call this again."
+    )
+}
+
 /// The result of the source `id` added for `plan`, whose first read is `read`; an error when
 /// the plan's plugin was not read (refused, or another plugin found).
 pub fn added(id: &str, plan: &AddPlan, read: &FolderRead) -> (String, bool) {

@@ -10,6 +10,7 @@ import { Icon } from "./Icon";
 import { createHeldDisabled } from "./heldDisabled";
 import { DISABLED, DISABLED_HELD, TOUCH } from "./look";
 import { classes, cx, toneAttr, type Native } from "./native";
+import { cardPressRefused } from "./trustedPress";
 
 const BUTTON = cx(
   "ui-button inline-flex items-center rounded-sm border font-medium whitespace-nowrap [&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]",
@@ -112,7 +113,7 @@ export function Button(props: ButtonProps) {
       ref={(el) => { hold.track(el); refTo(own.ref, el); }}
       disabled={hold.native()}
       aria-disabled={hold.aria()}
-      onClick={(e) => { if (hold.blocked()) e.preventDefault(); else own.onPress?.(e); }}
+      onClick={(e) => { if (hold.blocked() || cardPressRefused(e)) e.preventDefault(); else own.onPress?.(e); }}
     >
       <Icon name={own.icon ?? null} />
       {own.children}
@@ -187,7 +188,7 @@ export function IconButton(props: IconButtonProps) {
       ref={(el) => { hold.track(el); refTo(own.ref, el); }}
       disabled={hold.native()}
       aria-disabled={hold.aria()}
-      onClick={(e) => { if (hold.blocked()) e.preventDefault(); else own.onPress?.(e); }}
+      onClick={(e) => { if (hold.blocked() || cardPressRefused(e)) e.preventDefault(); else own.onPress?.(e); }}
     >
       <Icon name={own.icon} />
     </button>

@@ -87,6 +87,16 @@ impl Engine {
             shared_folder: shared.is_some() && has_an_owner(&run.conv),
             started,
         });
+        // Never more tools than its caller has: the caller's agent, and whatever bound it.
+        bind_to(
+            &mut conv.tool_bound,
+            run.conv
+                .tool_bound
+                .iter()
+                .chain(&run.turn.handed_from)
+                .cloned()
+                .chain(std::iter::once(run.choice.agent.clone())),
+        );
         conv.title = super::send::title_from(&plan.task);
         conv.next_message = (!started).then(|| plan.task.clone());
         conv.updated_at = self.ports.clock.now();
@@ -118,6 +128,16 @@ impl Engine {
                  Tell the person to pick an approval level for this conversation, then call again."
             ))),
             Err(e) => Err(e),
+        }
+    }
+}
+
+/// Adds each of `agents` to `bound` (a [`Conversation::tool_bound`]) that it does not hold yet,
+/// keeping the order.
+pub(super) fn bind_to(bound: &mut Vec<String>, agents: impl IntoIterator<Item = String>) {
+    for agent in agents {
+        if !bound.contains(&agent) {
+            bound.push(agent);
         }
     }
 }

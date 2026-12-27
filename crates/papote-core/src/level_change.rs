@@ -204,6 +204,7 @@ impl LevelMove {
             let now = asking_state(after, i, &item, *size, always_deny);
             out.note(was, now, words);
         }
+        out.widens |= widens_on_rules(before, after, always_deny, sizes);
         out
     }
 
@@ -268,6 +269,27 @@ impl LevelMove {
             "stillAsks": self.still_asks(),
         })
     }
+}
+
+/// Whether `after` judges any item that a rule of either level names more leniently than
+/// `before` does, at every size: the probes cannot cover a level's own rows (`program:cargo`,
+/// `network:https://example.com`), and a change that lets one of them through widens.
+fn widens_on_rules(
+    before: &ApprovalLevel,
+    after: &ApprovalLevel,
+    always_deny: &[Item],
+    sizes: &RiskSizes,
+) -> bool {
+    before.rules.iter().chain(&after.rules).any(|rule| {
+        let sized = sizes.size_of(&rule.item);
+        [sized, Size::Small, Size::Medium, Size::Large]
+            .into_iter()
+            .any(|size| {
+                let was = before.decide_item(&rule.item, always_deny, size).state;
+                let now = after.decide_item(&rule.item, always_deny, size).state;
+                leniency(now) > leniency(was)
+            })
+    })
 }
 
 /// How `level` answers the `i`th entry of [`ASKING`]. On a level that never asks, as its rows

@@ -114,7 +114,7 @@ impl Engine {
 }
 
 /// Whether `card` is the gate's card of a held `run.start` or `run.stop`.
-fn is_run_card(card: &Card) -> bool {
+pub(super) fn is_run_card(card: &Card) -> bool {
     matches!(&card.body, CardBody::Confirmation(d)
         if d.source == ConfirmSource::Gate
             && matches!(d.tool.as_deref(), Some(RUN_START | RUN_STOP)))

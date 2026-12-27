@@ -15,9 +15,9 @@
 //!   reaches) is let through: there is nothing to compare.
 
 use crate::MAIN;
-use tauri::Runtime;
 use tauri::ipc::Invoke;
 use tauri::webview::Url;
+use tauri::{Manager, Runtime};
 
 /// The Vite dev server's origin (`tauri.conf.json`'s `devUrl`) in a debug build that loads it;
 /// none otherwise. The shell's page has this origin in development: the server is told to allow
@@ -42,9 +42,18 @@ pub(crate) fn main_only(label: &str, what: &str) -> Result<(), String> {
     }
 }
 
-/// Whether a request whose `Origin` header is `origin` comes from the page at `page`: true
-/// without an `Origin`; else only when both name the same scheme, host and port. Compared by
+/// The scheme, host and port of `u`, which is what makes two origins the same. Compared by
 /// parts, as `Url::origin` makes every `tauri://` origin opaque and unequal to itself.
+fn origin_parts(u: &Url) -> (String, Option<String>, Option<u16>) {
+    (
+        u.scheme().to_owned(),
+        u.host_str().map(str::to_ascii_lowercase),
+        u.port_or_known_default(),
+    )
+}
+
+/// Whether a request whose `Origin` header is `origin` comes from the page at `page`: true
+/// without an `Origin`; else only when both name the same scheme, host and port.
 pub(crate) fn from_the_page(page: Option<&Url>, origin: Option<&str>) -> bool {
     let Some(origin) = origin else {
         return true;
@@ -52,19 +61,45 @@ pub(crate) fn from_the_page(page: Option<&Url>, origin: Option<&str>) -> bool {
     let (Some(page), Ok(origin)) = (page, Url::parse(origin)) else {
         return false;
     };
-    let parts = |u: &Url| {
-        (
-            u.scheme().to_owned(),
-            u.host_str().map(str::to_ascii_lowercase),
-            u.port_or_known_default(),
-        )
-    };
-    parts(page) == parts(&origin)
+    origin_parts(page) == origin_parts(&origin)
+}
+
+/// The origins the shell's own page has, fixed by the build and not read from the window: the
+/// Vite dev server's in a debug build that loads it, and the ones the app's embedded pages are
+/// served from (`tauri://localhost`; `http://tauri.localhost` and its `https` form on Windows).
+/// A window that went somewhere else is never one of them.
+pub(crate) fn shell_origins(config: &tauri::Config) -> Vec<Url> {
+    let dev = dev_origin(config);
+    dev.iter()
+        .map(String::as_str)
+        .chain([
+            "tauri://localhost",
+            "http://tauri.localhost",
+            "https://tauri.localhost",
+        ])
+        .filter_map(|origin| Url::parse(origin).ok())
+        .collect()
+}
+
+/// Whether `url` is a page of the shell's own origin ([`shell_origins`]).
+pub(crate) fn is_shell_url(config: &tauri::Config, url: &Url) -> bool {
+    shell_origins(config)
+        .iter()
+        .any(|shell| origin_parts(shell) == origin_parts(url))
+}
+
+/// Whether a request whose `Origin` header is `origin` comes from the shell's own origin: true
+/// without an `Origin`, as [`from_the_page`].
+pub(crate) fn from_the_shell(config: &tauri::Config, origin: Option<&str>) -> bool {
+    origin.is_none()
+        || shell_origins(config)
+            .iter()
+            .any(|shell| from_the_page(Some(shell), origin))
 }
 
 /// Wraps the app's command handler (`tauri::generate_handler!`): a request whose `Origin` is not
-/// the origin of the page its webview shows is refused with [`NOT_THE_SHELL`] before any command
-/// runs.
+/// the shell's own ([`shell_origins`], fixed: not the page the webview shows now, which a
+/// navigation could have changed) is refused with [`NOT_THE_SHELL`] before any command runs.
 pub(crate) fn shell_only<R: Runtime>(
     handler: impl Fn(Invoke<R>) -> bool + Send + Sync + 'static,
 ) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
@@ -74,9 +109,8 @@ pub(crate) fn shell_only<R: Runtime>(
             .headers()
             .get("origin")
             .map(|v| v.to_str().unwrap_or("not text"));
-        // The page is asked only when there is an origin to compare it with.
-        let page = origin.and_then(|_| invoke.message.webview_ref().url().ok());
-        if from_the_page(page.as_ref(), origin) {
+        let config = invoke.message.webview_ref().app_handle().config();
+        if from_the_shell(config, origin) {
             handler(invoke)
         } else {
             invoke.resolver.reject(NOT_THE_SHELL);
@@ -146,6 +180,31 @@ mod tests {
             !from_the_page(None, Some("http://tauri.localhost")),
             "a page that cannot be read"
         );
+    }
+
+    #[test]
+    fn only_the_shells_fixed_origins_are_the_shell() {
+        let context = mock_context::<tauri::test::MockRuntime, _>(noop_assets());
+        let config = context.config();
+        for own in [
+            "tauri://localhost/index.html",
+            "http://tauri.localhost/w/dev",
+            "https://tauri.localhost/",
+        ] {
+            assert!(is_shell_url(config, &url(own)), "{own}");
+        }
+        for other in [
+            "https://example.com/",
+            "http://tauri.localhost:8080/",
+            "http://papote-frame.localhost/",
+            "data:text/html,x",
+            "about:blank",
+        ] {
+            assert!(!is_shell_url(config, &url(other)), "{other}");
+        }
+        assert!(from_the_shell(config, None));
+        assert!(from_the_shell(config, Some("http://tauri.localhost")));
+        assert!(!from_the_shell(config, Some("https://example.com")));
     }
 
     #[tauri::command]

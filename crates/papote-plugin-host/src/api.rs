@@ -6,7 +6,6 @@
 use crate::assets::{agent_names, agent_texts, read as read_image};
 use crate::calls::ViewCall;
 use crate::catalog::Entry;
-use crate::compile::component_of;
 use crate::files::{read_text, sha256_file};
 use crate::host::{Host, lock};
 use crate::lifecycle::reset;
@@ -357,10 +356,11 @@ impl PluginHost for Host {
         crate::versions::version_outputs(programs, crate::versions::VERSION_TIMEOUT).await
     }
 
-    /// Reads the component off the async threads.
+    /// Reads the file of the backend a grant pins (a wasm component, a native backend's own
+    /// program file) off the async threads.
     async fn component_digest(&self, plugin: &str) -> Option<String> {
         let (entry, m) = self.entry_of(plugin).ok()?;
-        let path = component_of(&entry.dir, &m)?;
+        let path = crate::compile::backend_file(&entry.dir, &m)?;
         tokio::task::spawn_blocking(move || sha256_file(&path).ok())
             .await
             .ok()

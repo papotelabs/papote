@@ -14,6 +14,7 @@ use crate::client::Client;
 use crate::compile::{Outcome, component_of, sha256_file};
 use crate::host::{Inner, Slot, SlotState, lock, running};
 use crate::requests::Requests;
+use crate::start_pin::{changed_since_added, check_native_file};
 use papote_core::not_found::NotFoundReason;
 use papote_core::plugin::PluginError;
 use papote_core::plugin::added::PluginGrant;
@@ -61,6 +62,7 @@ impl Inner {
             .ok_or("it is not added to this workspace")?;
         grant.allows(backend.kind()).map_err(|e| e.to_string())?;
         if backend.kind() == BackendKind::Native {
+            check_native_file(slot, dir, &grant)?;
             let mut spec = spec(slot, dir)?;
             // Advisory, as for a wasm plugin's programs: the process may connect directly. No
             // broker either way (wiki: Plugin sandbox › The native escape hatch).
@@ -181,8 +183,9 @@ impl Inner {
     /// Makes sure the component of `process` is compiled. `waited` is the outcome of the compile
     /// the start waited for before it took the start lock: a failure is the start's; otherwise
     /// the compile for the file as it is now is used (the same one, done, unless the file
-    /// changed meanwhile). A component changed since the plugin was added is an update: it
-    /// starts under the same grant, and the digest the runner compiled is logged.
+    /// changed meanwhile). A component changed since the plugin was added does not start: it
+    /// is not run under the grant the person confirmed for the old one, and the error says the
+    /// person must confirm the change (update it, or add it again).
     ///
     /// The compile is that of the plugin's own component; a dev copy run instead is the same
     /// bytes (the runner finds their compiled code by content), unless the plugin was rebuilt
@@ -213,16 +216,17 @@ impl Inner {
                 digest = self.compiled(id, component.clone()).await?;
             }
         }
-        if let Some(recorded) = &process.recorded_sha256
-            && *recorded != digest
-        {
-            eprintln!(
-                "papote-server: plugin {id} in {}: its component changed since it was added \
-                 (sha256 {recorded} then, {digest} now); started under its recorded grant",
-                slot.ws
-            );
+        match &process.recorded_sha256 {
+            Some(recorded) if *recorded != digest => {
+                eprintln!(
+                    "papote-server: plugin {id} in {}: its component changed since it was added \
+                     (sha256 {recorded} then, {digest} now); not started",
+                    slot.ws
+                );
+                Err(changed_since_added("component", recorded, &digest))
+            }
+            _ => Ok(()),
         }
-        Ok(())
     }
 }
 

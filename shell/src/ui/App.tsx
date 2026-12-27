@@ -27,6 +27,7 @@ import { Replaceable } from "./plugins/Replaceable";
 import { UiModules } from "./plugins/UiModules";
 import { ConsentLayer } from "./consent/ConsentLayer";
 import { ContextMenuHost } from "./lib/ContextMenuHost";
+import { guardSettingsPresses } from "./lib/trustedPress";
 import { Topbar } from "./frame/Topbar";
 import { WorkspaceView } from "./frame/WorkspaceView";
 import { Home } from "./Home";
@@ -63,6 +64,11 @@ export function App() {
     const where = settings() ? "Settings · " : "";
     document.title = w ? `${where}${w.name} · Papote` : `${where}Papote`;
   });
+
+  // Levels, grants, Always deny, risk sizes and secrets change only by the person's own press.
+  const pressGuard = new AbortController();
+  guardSettingsPresses(pressGuard.signal);
+  onCleanup(() => { pressGuard.abort(); });
 
   return (
     <div

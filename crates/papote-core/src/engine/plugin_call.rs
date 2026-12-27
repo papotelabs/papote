@@ -3,6 +3,7 @@
 //! of what the sandbox refused it.
 
 use super::drive::Run;
+use super::gate::HeldCall;
 use super::{Engine, EngineError};
 use crate::card::{Card, CardBody};
 use crate::ids::ToolCallId;
@@ -93,6 +94,16 @@ struct NeverAskLoans {
     missing: Vec<String>,
 }
 
+/// The program an `argv[0]` names as a level's `program:` item does: the file's name, without
+/// its folder or a `.exe`.
+fn program_name(argv0: &str) -> &str {
+    let name = argv0.rsplit(['/', '\\']).next().unwrap_or(argv0);
+    match name.len().checked_sub(4).and_then(|at| name.get(at..)) {
+        Some(ext) if ext.eq_ignore_ascii_case(".exe") => &name[..name.len() - 4],
+        _ => name,
+    }
+}
+
 /// Whether the sandbox's refusal is of a program of `owner` that a grant could cure.
 fn is_lendable_program(refusal: &Refusal, owner: &GrantOwner) -> bool {
     refusal.resource == RefusedResource::Program
@@ -158,8 +169,12 @@ impl Engine {
         let (run, plugin) = (call.run, call.plugin);
         let never_asks = self.asks_nothing(run);
         let owner = GrantOwner::from(plugin);
+        let mut asks = (call.terminal_asks, call.run_asks);
         loop {
-            let mut round = self.call_once(call, never_asks).await;
+            let mut round = self.call_once(call, never_asks, asks).await;
+            // A hold put on only because the program was not known yet, whose real program
+            // the level lets through: the call runs again, with no hold of that kind.
+            let released = self.release_gated(call, &round, &mut asks).await;
             let mut again = false;
             if never_asks {
                 let refused = std::mem::take(&mut round.refused);
@@ -170,9 +185,68 @@ impl Engine {
                 again = lent;
             }
             let hold_lent = self.lend_held_host(run, round.held.as_ref(), never_asks, loans);
-            if !(again || hold_lent) {
+            if !(again || hold_lent || released) {
                 return round;
             }
+        }
+    }
+
+    /// What a held `terminal.create` or `run.start` of `round` does, judged by the program it
+    /// would run: `Go` when the level lets it through (and the `asks` of that kind are cleared
+    /// so the call runs again without the hold, whose result is dropped), `Card` or `Refuse`
+    /// otherwise. `None` for a round with no such hold.
+    async fn gated_step(
+        &self,
+        call: &PluginCall<'_>,
+        round: &CallRound,
+    ) -> Option<(bool, HeldCall)> {
+        let (run, id) = (call.run, call.id);
+        let step = match (&round.gated.0, &round.gated.1) {
+            (Some(hold), _) => (
+                true,
+                self.held_call(
+                    run,
+                    id,
+                    super::terminal_gate::is_terminal_card,
+                    "capability:terminal",
+                    hold.argv.first().map(|p| program_name(p)),
+                )
+                .await,
+            ),
+            (None, Some(hold)) => (
+                false,
+                self.held_call(
+                    run,
+                    id,
+                    super::run_gate::is_run_card,
+                    "capability:run",
+                    hold.argv.first().map(|p| program_name(p)),
+                )
+                .await,
+            ),
+            (None, None) => return None,
+        };
+        // A store that cannot be read holds the call on its card.
+        Some((step.0, step.1.unwrap_or(HeldCall::Card)))
+    }
+
+    /// Clears the `asks` of a hold that [`Engine::gated_step`] lets through; whether it did.
+    async fn release_gated(
+        &self,
+        call: &PluginCall<'_>,
+        round: &CallRound,
+        asks: &mut (bool, bool),
+    ) -> bool {
+        match self.gated_step(call, round).await {
+            Some((terminal, HeldCall::Go)) => {
+                if terminal {
+                    asks.0 = false;
+                } else {
+                    asks.1 = false;
+                }
+                true
+            }
+            _ => false,
         }
     }
 
@@ -180,7 +254,12 @@ impl Engine {
     /// it. While it runs, the runner is lent what this turn lent the plugin, and what the
     /// conversation lent it when it `never_asks` ([`super::lending`]); a Stop that drops the
     /// call takes the lend back too.
-    async fn call_once(&self, call: &PluginCall<'_>, never_asks: bool) -> CallRound {
+    async fn call_once(
+        &self,
+        call: &PluginCall<'_>,
+        never_asks: bool,
+        (terminal_asks, run_asks): (bool, bool),
+    ) -> CallRound {
         let PluginCall {
             run,
             id,
@@ -192,10 +271,8 @@ impl Engine {
         let _lend = self.lend_for_call(run, slug, plugin, never_asks);
         let ticket = self.refusals.begin(slug, plugin);
         let origin = self.origins.begin(&run.conv.id, plugin);
-        let creates = self
-            .terminals
-            .begin(&run.conv.id, plugin, call.terminal_asks);
-        let runs = self.runs.begin(&run.conv.id, plugin, call.run_asks);
+        let creates = self.terminals.begin(&run.conv.id, plugin, terminal_asks);
+        let runs = self.runs.begin(&run.conv.id, plugin, run_asks);
         // While the call runs, what its plugin reaches beyond its permissions is put to
         // this turn's approval level, which may ask the person (step ③,
         // [`super::grant_hold`]).
@@ -304,6 +381,10 @@ impl Engine {
         if let Some(hold) = round.held {
             let card = self.origin_card(run, id, plugin, tool, hold);
             return Ok(PluginEnded::held_on(card));
+        }
+        // The level's verdict on the program the hold names: a Deny refuses with no card.
+        if let Some((_, HeldCall::Refuse(why))) = self.gated_step(call, &round).await {
+            return Ok(PluginEnded::failed(why));
         }
         let gate_card = match round.gated {
             (Some(hold), _) => Some(self.terminal_card(run, id, hold)),

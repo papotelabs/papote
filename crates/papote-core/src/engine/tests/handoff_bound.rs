@@ -183,6 +183,47 @@ fn a_nested_run_after_a_handoff_is_bounded_by_the_agent_handed_from() {
 }
 
 #[test]
+fn the_bound_outlives_the_turn_and_holds_on_the_next_one() {
+    let w = world("narrow");
+    w.provider
+        .push_tool_call("h1", "papote__call_agent", handoff("helper"));
+    w.provider.push_text("Handed over.");
+    w.send("Push it.");
+    assert_eq!(w.conversation().tool_bound, names(&["narrow"]));
+
+    w.provider.push_text("Still within narrow.");
+    w.send("And again.");
+    let requests = w.provider.requests();
+    let last = requests.last().unwrap();
+    assert!(
+        !offered(last).contains(&"git.push".to_owned()),
+        "{:?}",
+        offered(last)
+    );
+}
+
+#[test]
+fn a_conversation_a_call_prepares_is_bound_by_its_caller_for_good() {
+    let w = world("narrow");
+    w.provider.push_tool_call(
+        "n1",
+        "papote__call_agent",
+        json!({ "agent": "helper", "task": "Push it.", "mode": "new" }),
+    );
+    w.provider.push_text("Prepared.");
+    w.send("Prepare it.");
+    let made = block_on(w.engine.conversations_snapshot()).unwrap();
+    let prepared: Vec<_> = made
+        .conversations
+        .into_values()
+        .flatten()
+        .filter(|c| c.prepared_by.is_some())
+        .collect();
+    assert_eq!(prepared.len(), 1);
+    assert_eq!(prepared[0].tool_bound, names(&["narrow"]));
+}
+
+#[test]
 fn the_bound_holds_after_a_card_resumes_the_handed_over_turn() {
     let w = world("narrow");
     w.provider

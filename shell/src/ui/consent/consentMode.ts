@@ -5,15 +5,19 @@
 // may replace or read (wiki: Plugin sandbox › The line). Off in safe mode, where neither can be on.
 
 import type { Card } from "@bindings/Card";
-import { pageViewsMounted } from "../../state/pageViews";
+import { pageViewsMounted, pluginCodeRan } from "../../state/pageViews";
 import { takeoverActive } from "../../state/takeover";
 
 /** The core kinds that ask the person's consent, or hold a secret's value. */
 const CONSENT_KINDS: ReadonlySet<string> = new Set(["add-plugin", "confirmation", "permission-refused", "link-mcp", "secret"]);
 
-/** Whether plugin code shares the window now, so the consent cards go to their layer; reactive. */
+/**
+ * Whether plugin code shares the window now, or has run in it since it loaded (a page view or a
+ * `ui` module, even one gone since), so the consent cards go to their layer; reactive. Once on
+ * through code that ran, it stays on until reload.
+ */
 export function consentLayerOn(): boolean {
-  return takeoverActive() || pageViewsMounted() > 0;
+  return takeoverActive() || pageViewsMounted() > 0 || pluginCodeRan();
 }
 
 /**

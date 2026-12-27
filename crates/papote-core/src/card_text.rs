@@ -75,11 +75,22 @@ pub(crate) fn is_one_line(text: &str) -> bool {
     first_hidden_in_line(text).is_none()
 }
 
-/// `text` with every hidden character ([`is_hidden`]) written as its escape, `\u{202E}`.
+/// Whether `c` shows as blank or as nothing on a card, though it is a letter, a symbol or a
+/// selector: the Hangul and Braille fillers, and the variation selectors. A word hidden in
+/// them, or a gap that looks like a separator, must not pass for plain text.
+fn is_filler(c: char) -> bool {
+    matches!(c,
+        '\u{115F}' | '\u{1160}' | '\u{2800}' | '\u{3164}' | '\u{FFA0}'
+        | '\u{FE00}'..='\u{FE0F}'
+        | '\u{E0100}'..='\u{E01EF}')
+}
+
+/// `text` with every hidden character ([`is_hidden`]) and every blank filler
+/// ([`is_filler`]) written as its escape, `\u{202E}`.
 pub fn visible(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
-        if is_hidden(c) {
+        if is_hidden(c) || is_filler(c) {
             out.push_str(&format!("\\u{{{:04X}}}", u32::from(c)));
         } else {
             out.push(c);
@@ -149,6 +160,10 @@ mod tests {
             "a\\u{200B}b\\u{FEFF}c\\u{2066}d\\u{001B}e"
         );
         assert_eq!(visible("two\nlines\tand é"), "two\nlines\tand é");
+        assert_eq!(
+            visible("a\u{3164}b\u{2800}c\u{115F}\u{1160}d\u{FFA0}e\u{FE0F}f\u{E0100}"),
+            "a\\u{3164}b\\u{2800}c\\u{115F}\\u{1160}d\\u{FFA0}e\\u{FE0F}f\\u{E0100}"
+        );
     }
 
     #[test]

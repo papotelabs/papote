@@ -85,8 +85,11 @@ pub struct PluginGrant {
     /// the plugin was added with a wasm backend: adding one whose component cannot be read is
     /// refused, and a wasm start under a grant without it is refused
     /// ([`BackendChanged::NoComponent`]). `None` for a native plugin and one added without a
-    /// backend. A component changed since is treated as an update: it starts under this same
-    /// grant, and the host logs the change.
+    /// backend. A native plugin records the hash of its backend's own program file (none when
+    /// it runs a program found on the `PATH`, and in a grant recorded before native files were
+    /// pinned: those pin nothing). A file changed since does not start under this grant: the
+    /// host refuses with an error that says the person must confirm the change, by updating the
+    /// plugin or adding it again.
     pub component_sha256: Option<String>,
     /// When it was added.
     pub added_at: Timestamp,

@@ -141,6 +141,40 @@ impl Fs<'_> {
     }
 }
 
+impl Fs<'_> {
+    /// The refusal for a write to `path` under `base` that reaches Papote's own files, which no
+    /// grant covers (the plugin sources, the instructions and the agent files of the workspace:
+    /// [`Broker::write_blocked`]); `None` when it does not. A refusal is reported, and is the
+    /// sandbox's own `not-permitted`. `destructive`: a removal or a move, which takes a folder
+    /// with what it holds.
+    fn protect<T>(
+        &self,
+        base: Option<&Place>,
+        path: &str,
+        destructive: bool,
+    ) -> Option<FsResult<T>> {
+        let base = base?;
+        let target = host_path(&base.host, path);
+        if !self.broker.write_blocked(&target, destructive) {
+            return None;
+        }
+        let folder = self.broker.preopens.get(base.root)?.host.clone();
+        self.broker.file_use(FileUse {
+            target: target.display().to_string(),
+            folder: folder.display().to_string(),
+            access: FileAccess::Write,
+            outcome: ActivityOutcome::Refused,
+            reason: Some(
+                "the plugin sources, the instructions and the agent files of the workspace are \
+                 never written by a plugin"
+                    .to_owned(),
+            ),
+            not_granted: false,
+        });
+        Some(Err(ErrorCode::NotPermitted.into()))
+    }
+}
+
 impl preopens::Host for Fs<'_> {
     fn get_directories(&mut self) -> wasmtime::Result<Vec<(Resource<Descriptor>, String)>> {
         let dirs = preopens::Host::get_directories(&mut self.view)?;

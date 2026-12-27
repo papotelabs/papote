@@ -3,14 +3,15 @@
 //!
 //! The rules are the catalogue's at start ([`crate::catalog::Catalog::load_with`]): a folder
 //! holds one plugin (its own `plugin.json`) or several (`<folder>/<plugin>/plugin.json`); the
-//! first valid entry of an id keeps it; a valid local plugin **shadows** the installed one of its
-//! id, which is then not in the catalogue. Taking the folder out drops its entries; an installed
-//! plugin one of them shadowed is put back by the caller ([`FolderSync::unshadow`]).
+//! first valid entry of an id keeps it; a local plugin whose id an installed plugin (or another
+//! local one) already has is refused, naming the id: it would inherit that plugin's grants.
+//! Taking the folder out drops its entries; an installed plugin one of them shadowed (by an
+//! install over a local one) is put back by the caller ([`FolderSync::unshadow`]).
 
 use crate::catalog::{Entry, list_folders, read_entry, same_path};
 use crate::host::Host;
 use papote_core::plugin::PluginError;
-use papote_core::plugin::install::{PluginOrigin, ShadowedInstall};
+use papote_core::plugin::install::PluginOrigin;
 use papote_core::plugin::local_folder::FolderSync;
 use std::path::Path;
 use std::sync::Arc;
@@ -113,26 +114,24 @@ fn add_entry(
         }
         return Some(there.key());
     }
-    let mut shadowed = None;
-    if let Ok(m) = &entry.manifest {
-        let local = |e: &Arc<Entry>| matches!(e.origin, PluginOrigin::Local { .. });
-        let same = |e: &Arc<Entry>| matches!(&e.manifest, Ok(o) if o.id == m.id);
-        if let Some(first) = entries.iter().find(|e| local(e) && same(e)) {
-            let why = format!(
-                "id {:?} is already used by {}",
-                m.id.as_str(),
-                first.dir.display()
-            );
-            entry.manifest = Err(why);
-        } else if let Some(at) = entries.iter().position(|e| !local(e) && same(e)) {
-            let installed = entries.remove(at);
-            if let PluginOrigin::Installed { origin, .. } = &installed.origin {
-                shadowed = Some(ShadowedInstall {
-                    version: m_version(&installed),
-                    origin: origin.clone(),
-                });
-            }
-        }
+    // A local source never takes the id of a plugin that is already there, local or installed:
+    // it would inherit that plugin's grant in every workspace (and its tools, secrets and files).
+    if let Ok(m) = &entry.manifest
+        && let Some(first) = entries
+            .iter()
+            .find(|e| matches!(&e.manifest, Ok(o) if o.id == m.id))
+    {
+        let what = match &first.origin {
+            PluginOrigin::Local { .. } => "by",
+            PluginOrigin::Installed { .. } => "by the installed plugin in",
+        };
+        let why = format!(
+            "plugin id {:?} is already used {what} {}: a local source cannot take the id of an \
+             installed plugin; change its id, or remove the other plugin first",
+            m.id.as_str(),
+            first.dir.display()
+        );
+        entry.manifest = Err(why);
     }
     match &entry.manifest {
         Ok(m) => sync.changed.push(m.id.clone()),
@@ -141,17 +140,9 @@ fn add_entry(
             keys.push(entry.key());
         }
     }
-    entry.origin = PluginOrigin::Local { shadows: shadowed };
+    entry.origin = PluginOrigin::Local { shadows: None };
     entries.push(Arc::new(entry));
     None
-}
-
-/// The version of the installed entry `e`, as its manifest says.
-fn m_version(e: &Entry) -> String {
-    e.manifest
-        .as_ref()
-        .map(|m| m.version.clone())
-        .unwrap_or_default()
 }
 
 /// Drops the local entries read from `folder` (its own manifest, or its plugin folders) that

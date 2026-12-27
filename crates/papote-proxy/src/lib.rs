@@ -166,6 +166,29 @@ impl Credentials {
         lock(&self.issued).retain(|(_, g)| !(g.workspace == *workspace && g.plugin == *plugin));
     }
 
+    /// Replaces the hosts the credential of `plugin` in `workspace` reaches by `network`, the
+    /// plugin's grant as it stands now: a host revoked or blocked, or an **Allow once** that
+    /// ended with its turn, stops working at once for the programs holding the credential, and
+    /// a host allowed since works without a restart. Returns whether the plugin has one in
+    /// force; a credential issued for one run of a command ([`Credentials::issue_for_run`])
+    /// is not touched.
+    pub fn set_network(
+        &self,
+        workspace: &WorkspaceSlug,
+        plugin: &PluginId,
+        network: Vec<NetworkEntry>,
+    ) -> bool {
+        let mut issued = lock(&self.issued);
+        let mut found = false;
+        for (_, grant) in issued.iter_mut() {
+            if grant.judge.is_none() && grant.workspace == *workspace && grant.plugin == *plugin {
+                grant.network.clone_from(&network);
+                found = true;
+            }
+        }
+        found
+    }
+
     /// The grant of `credential`. Compared in constant time against each one issued, so the
     /// time taken says nothing about how close a guess was.
     fn grant(&self, credential: &str) -> Option<Grant> {

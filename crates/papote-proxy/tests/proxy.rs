@@ -191,6 +191,37 @@ async fn a_new_credential_replaces_the_old_one() {
 }
 
 #[tokio::test]
+async fn a_credential_follows_its_grant_when_the_grant_changes() {
+    let lab = lab().await;
+    let credentials = lab.proxy.handle().credentials().clone();
+    let auth = basic(&lab.credential);
+    let target = format!("localhost:{}", lab.echo.port());
+    let connect = format!("CONNECT {target} HTTP/1.1\r\n{auth}\r\n");
+    let (_, status) = ask(&lab, &connect).await;
+    assert!(status.contains("200"), "{status}");
+
+    // The host is revoked: the credential in the programs' hands stops reaching it at once.
+    assert!(credentials.set_network(&ws(), &plugin(), vec![]));
+    let (_, status) = ask(&lab, &connect).await;
+    assert!(status.contains("403"), "{status}");
+
+    // Granted again (Always allow): it works without a new credential.
+    let again = vec![NetworkEntry {
+        scheme: NetworkScheme::Http,
+        host: "localhost".into(),
+        port: lab.echo.port(),
+        except: Vec::new(),
+    }];
+    assert!(credentials.set_network(&ws(), &plugin(), again));
+    let (_, status) = ask(&lab, &connect).await;
+    assert!(status.contains("200"), "{status}");
+
+    // A plugin with no credential in force has nothing to update.
+    let other = PluginId::parse("files").unwrap();
+    assert!(!credentials.set_network(&ws(), &other, vec![]));
+}
+
+#[tokio::test]
 async fn a_plain_request_is_forwarded_in_origin_form() {
     let lab = lab().await;
     let auth = basic(&lab.credential);

@@ -22,7 +22,7 @@ use crate::plugin::run::{RUN_START, RUN_STOP, RunAction, RunHold};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
-type Verdicts = Arc<Mutex<Vec<HoldVerdict>>>;
+pub(super) type Verdicts = Arc<Mutex<Vec<HoldVerdict>>>;
 
 fn said(text: &str) -> ToolOutcome {
     ToolOutcome {
@@ -66,7 +66,16 @@ fn hold(action: RunAction) -> RunHold {
 /// The Runner plugin with its `start` tool, in a conversation set to `mode`, whose agent calls
 /// it `calls` times, one step each, then says "Done."; each call asks the desk for `action`.
 fn runner_world(mode: ApprovalMode, calls: usize, action: RunAction) -> (World, Verdicts) {
-    let w = world();
+    runner_world_in(world(), mode, calls, action)
+}
+
+/// [`runner_world`] in the world `w`.
+pub(super) fn runner_world_in(
+    w: World,
+    mode: ApprovalMode,
+    calls: usize,
+    action: RunAction,
+) -> (World, Verdicts) {
     let m = parse(
         &json!({ "id": "runner", "name": "Runner", "version": "0.1.0", "api": 1,
             "tools": ["start"] })
@@ -119,7 +128,7 @@ fn answer(w: &World, choice: ConfirmChoice, reason: Option<&str>) {
     block_on(w.engine.drive(&run)).unwrap();
 }
 
-fn verdicts(v: &Verdicts) -> Vec<HoldVerdict> {
+pub(super) fn verdicts(v: &Verdicts) -> Vec<HoldVerdict> {
     v.lock().unwrap().clone()
 }
 

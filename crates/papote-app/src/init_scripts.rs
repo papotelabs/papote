@@ -3,7 +3,7 @@
 //! frame only" scripts into sub-frames, and a plugin's frame (a render frame, a `ui-frame`) must
 //! get none of them.
 //!
-//! - [`FREEZE_SCRIPT`] freezes `Object.prototype`.
+//! - [`FREEZE_SCRIPT`] freezes `Object.prototype` and `JSON`.
 //! - [`SAFE_MODE_SCRIPT`], in safe mode only ([`crate::safe_mode`]), tells the shell to leave
 //!   every plugin's interface changes off.
 //! - The launch seam ([`LaunchKey::init_script`]): `window.__PAPOTE_LAUNCH__`, which the shell's
@@ -17,7 +17,14 @@ use crate::token::{LaunchToken, RandomFailed};
 /// Tauri's `freezePrototype` did, but for the main frame only. Tauri's own setting (off in
 /// `tauri.conf.json`) reaches every frame, and a plugin's render frame (`frame_protocol`) must
 /// not be frozen: Mermaid assigns properties an object inherits from it (wiki: Diagrams plugin).
-pub const FREEZE_SCRIPT: &str = "if (window.top === window) Object.freeze(Object.prototype);";
+///
+/// It also freezes `JSON` and pins `window.JSON`, so a plugin's page view or `ui` module running
+/// in the main frame cannot swap the functions the shell's wire path encodes and decodes with.
+/// The other built-in prototypes stay unfrozen: a library assigning a property it inherits from
+/// one (as xterm did with `Object.prototype`) would then throw.
+pub const FREEZE_SCRIPT: &str = "if (window.top === window) { Object.freeze(Object.prototype); \
+Object.freeze(JSON); Object.defineProperty(window, \"JSON\", \
+{ value: JSON, writable: false, configurable: false }); }";
 
 /// Defines `window.__PAPOTE_SAFE_MODE__ = true`, non-writable and non-configurable, so no page
 /// code can turn safe mode off once the app started in it.

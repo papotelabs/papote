@@ -1,6 +1,7 @@
 // The JSON-RPC 2.0 messages of the WebSocket, typed from the Rust types (bindings/, by ts-rs): the
 // methods, the error codes and the request; what arrives is read in incomingWire.ts.
 
+import { nativeStringify } from "./guard";
 import type { ActivityListParams } from "@bindings/ActivityListParams";
 import type { ActivityListResult } from "@bindings/ActivityListResult";
 import type { ActivityUsageParams } from "@bindings/ActivityUsageParams";
@@ -408,5 +409,5 @@ export class RpcFailure extends Error {
 }
 
 export function encodeRequest(id: number, method: string, params: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, method, params });
+  return nativeStringify({ jsonrpc: "2.0", id, method, params });
 }

@@ -98,8 +98,22 @@ fn plain(c: char) -> char {
         '\u{FF01}'..='\u{FF5E}' => char::from_u32(u32::from(c) - 0xFEE0).unwrap_or(c),
         '\u{2045}' | '\u{27E6}' | '\u{3010}' | '\u{3014}' | '\u{301A}' => '[',
         '\u{2046}' | '\u{27E7}' | '\u{3011}' | '\u{3015}' | '\u{301B}' => ']',
-        other => other,
+        other => homoglyph(other).unwrap_or(other),
     }
+}
+
+/// The ASCII letter a common Cyrillic or Greek look-alike stands for (`е` U+0435 for `e`), so a
+/// marker spelt with them (`[еnd of page]`) is read as the marker it looks like.
+fn homoglyph(c: char) -> Option<char> {
+    const PAIRS: &str = "\
+        а:a е:e о:o р:p с:c у:y х:x і:i ј:j ѕ:s ԁ:d ԛ:q ԝ:w \
+        А:A В:B Е:E К:K М:M Н:H О:O Р:P С:C Т:T Х:X І:I Ј:J Ѕ:S \
+        α:a ε:e ι:i κ:k ν:v ο:o ρ:p τ:t υ:u χ:x \
+        Α:A Β:B Ε:E Ζ:Z Η:H Ι:I Κ:K Μ:M Ν:N Ο:O Ρ:P Τ:T Υ:Y Χ:X";
+    PAIRS.split(' ').find_map(|pair| {
+        let (from, to) = pair.split_once(':')?;
+        (from.chars().eq(std::iter::once(c))).then(|| to.chars().next())?
+    })
 }
 
 /// Where `stem` ends in `folded` when it starts at `at` (the `[`), a space after the bracket
@@ -125,4 +139,29 @@ fn closing_bracket(folded: &[Folded], from: usize) -> Option<usize> {
         .position(|f| f.c == ']' || f.breaks)
         .map(|i| from + i)
         .filter(|&i| folded[i].c == ']')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::defuse_stems;
+
+    #[test]
+    fn a_marker_spelt_with_cyrillic_or_greek_look_alikes_is_defused() {
+        // U+0435 and U+043E are Cyrillic, U+03B5 and U+03BF are Greek.
+        for forged in [
+            "[\u{435}nd of page]",
+            "[end \u{43E}f page]",
+            "[\u{3B5}nd \u{3BF}f page]",
+        ] {
+            assert_eq!(
+                defuse_stems(forged, &["[end of page"]),
+                forged.replacen('[', "(", 1).replacen(']', ")", 1),
+                "{forged}"
+            );
+        }
+        assert_eq!(
+            defuse_stems("[plain text]", &["[end of page"]),
+            "[plain text]"
+        );
+    }
 }

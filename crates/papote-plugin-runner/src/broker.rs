@@ -2,7 +2,7 @@
 //! functions need of the grant, shared by all of them and by every instance of the component,
 //! and the way each use is reported to the core.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use std::time::Duration;
@@ -13,7 +13,7 @@ use papote_core::plugin::grant_desk::GrantAskAnswer;
 use papote_core::plugin::live_grant::LiveGrant;
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::sandbox::{
-    Access, GrantedProgram, NetworkEntry, Preopen, ProgramHome, ProxyAccess, StartConfig,
+    GrantedProgram, NetworkEntry, Preopen, ProgramHome, ProxyAccess, StartConfig,
 };
 use papote_core::plugin::secrets::{SecretRefusal, check_declared, check_reference};
 use tokio::sync::{Semaphore, watch};
@@ -48,6 +48,9 @@ pub struct Broker {
     serving: Mutex<Option<u64>>,
     /// Its pre-opens, to map a folder named in the component to the host.
     pub preopens: Vec<Preopen>,
+    /// Papote's own files in the workspace's folder no write reaches, whatever the pre-opens
+    /// grant ([`papote_core::plugin::protected`]).
+    pub protected: Vec<PathBuf>,
     /// `${data}`: the default folder of a run, and where its home and temporary folders go.
     pub own_data: PathBuf,
     /// `${cache}`.
@@ -96,6 +99,7 @@ impl Broker {
             in_tool_call: AtomicBool::new(false),
             serving: Mutex::default(),
             preopens: config.preopens.clone(),
+            protected: config.protected.clone(),
             own_data: config.own_data.clone(),
             own_cache: config.own_cache.clone(),
             proxy: config.proxy.clone(),
@@ -437,39 +441,6 @@ impl Broker {
         }
         why
     }
-
-    /// The pre-open `guest`, a path inside the component (`/workspace/src`), lies in, and its
-    /// host path, by the text only: a pre-open whose access is at least `access`, the deepest
-    /// winning. `..`, `.` and anything but plain names after the pre-open's name are refused.
-    pub(crate) fn locate(&self, guest: &str, access: Access) -> Option<(&Preopen, PathBuf)> {
-        let guest = guest.replace('\\', "/");
-        let mut best: Option<(&Preopen, &str)> = None;
-        for p in &self.preopens {
-            let Some(rest) = guest.strip_prefix(p.guest.as_str()) else {
-                continue;
-            };
-            if !(rest.is_empty() || rest.starts_with('/')) || p.access < access {
-                continue;
-            }
-            if best.is_none_or(|(b, _)| p.guest.len() > b.guest.len()) {
-                best = Some((p, rest));
-            }
-        }
-        let (preopen, rest) = best?;
-        let rest = rest.trim_start_matches('/');
-        let plain = Path::new(rest)
-            .components()
-            .all(|c| matches!(c, Component::Normal(_)));
-        if !plain {
-            return None;
-        }
-        let path = if rest.is_empty() {
-            preopen.host.clone()
-        } else {
-            preopen.host.join(rest)
-        };
-        Some((preopen, path))
-    }
 }
 
 /// Closes the window of file uses every `window` ([`Broker::flush_files`]), until the broker
@@ -491,6 +462,7 @@ pub fn flush_files_every(broker: &Arc<Broker>, window: Duration) {
 }
 
 mod accounts;
+mod locate;
 
 #[cfg(test)]
 pub(crate) mod tests;

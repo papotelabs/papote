@@ -45,7 +45,7 @@ fn gate_pick(c: &Cmd, choice: ConfirmChoice, pick: Option<&str>, reason: Option<
     block_on(c.w.engine.drive(&run)).unwrap();
 }
 
-fn gate_answer(c: &Cmd, choice: ConfirmChoice, reason: Option<&str>) {
+pub(super) fn gate_answer(c: &Cmd, choice: ConfirmChoice, reason: Option<&str>) {
     gate_pick(c, choice, None, reason);
 }
 

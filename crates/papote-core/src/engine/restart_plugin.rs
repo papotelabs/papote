@@ -13,7 +13,8 @@ use super::tools::ToolStep;
 use crate::card::CardBody;
 use crate::confirm;
 use crate::ids::{ToolCallId, WorkspaceSlug};
-use crate::permission_items::State;
+use crate::permission_items::{Act, Size, State, Verdict};
+use crate::plugin::manifest::BackendKind;
 use crate::plugin::names::PluginId;
 use crate::plugin::view::PluginState;
 use crate::restart_plugin::{
@@ -37,7 +38,8 @@ impl Engine {
             Ok(target) => target,
             Err(e) => return ToolStep::error(e),
         };
-        match self.judge(run, RESTART_PLUGIN_ACT).state {
+        let native = self.has_native_backend(ws, &plugin).await;
+        match self.restart_verdict(run, native).state {
             State::Deny => ToolStep::error(denied(&plugin)),
             State::Allow => self.restart_plugin(run, ws, &plugin, before, false).await,
             State::Ask => {
@@ -90,6 +92,34 @@ impl Engine {
             return Err(no_process(&plugin));
         }
         Ok((plugin, before))
+    }
+
+    /// What `run`'s level says about the restart act. A restart of a plugin with a native
+    /// backend starts a program that runs as the person with no sandbox, so it is large
+    /// whatever the table says; any other restart is sized by the table (small unless the
+    /// person adds a row).
+    fn restart_verdict(&self, run: &Run, native: bool) -> Verdict {
+        if !native {
+            return self.judge(run, RESTART_PLUGIN_ACT);
+        }
+        let Ok(act) = Act::parse(RESTART_PLUGIN_ACT) else {
+            return self.judge(run, RESTART_PLUGIN_ACT);
+        };
+        let here = run.level_here();
+        let size = run.sizes.size_of(act.item()).max(Size::Large);
+        here.level.decide_item(act.item(), &here.always_deny, size)
+    }
+
+    /// Whether `plugin`, as the workspace's record holds it, has a native backend. A record
+    /// that cannot be read counts as native: the stricter size.
+    async fn has_native_backend(&self, ws: &WorkspaceSlug, plugin: &PluginId) -> bool {
+        match self.ports.store.added_plugins(ws).await {
+            Ok(added) => added
+                .iter()
+                .find(|g| g.plugin == *plugin)
+                .is_none_or(|g| g.backend == BackendKind::Native),
+            Err(_) => true,
+        }
     }
 
     /// The state of `plugin`'s process in `ws`, as the host shows it now; `None` when its

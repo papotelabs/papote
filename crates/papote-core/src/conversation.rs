@@ -189,6 +189,14 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub prepared_by: Option<PreparedBy>,
+    /// The agents whose tools bound this conversation's, for good and across all its turns,
+    /// first first: the agent that made it (`papote.call_agent` in mode `new` or `start`) with
+    /// the agents that agent was bound by, and each agent a handoff left. Whatever agent runs a
+    /// turn here is offered only the tools each of them has too (`Engine::turn_agent`), so a
+    /// conversation never gets a tool its caller lacked. Absent: unbound.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub tool_bound: Vec<String>,
     /// The automation it is a run of (wiki: Automated notes › A run): a **hidden**
     /// conversation, holding one unattended turn. It is in no list (the `conversations` and
     /// `workspace/<slug>` topics, the stores' listings, the bell) and is read through

@@ -29,10 +29,10 @@ fn add(gateway: &PluginGateway, id: &str) {
 }
 
 #[test]
-fn adding_records_the_kind_and_a_wasm_components_hash() {
+fn adding_records_the_kind_and_the_hash_of_the_backend_file() {
     let s = setup_with(vec![wasm(), native()]);
     s.plugins.set_digest("boxed", "ab12");
-    s.plugins.set_digest("free", "never-asked");
+    s.plugins.set_digest("free", "cd34");
     add(&s.gateway, "boxed");
     add(&s.gateway, "free");
 
@@ -42,8 +42,9 @@ fn adding_records_the_kind_and_a_wasm_components_hash() {
     let free = grant_of(&s.gateway, "free");
     assert_eq!(free.backend, BackendKind::Native);
     assert_eq!(
-        free.component_sha256, None,
-        "a native plugin has no component"
+        free.component_sha256.as_deref(),
+        Some("cd34"),
+        "a native backend's own file is pinned like a component"
     );
     // The host is told the same records.
     let told = s.plugins.added(&dev());
@@ -69,8 +70,9 @@ fn a_wasm_plugin_whose_component_cannot_be_read_is_not_added() {
         s.plugins.added(&dev()).is_empty(),
         "the host is told nothing"
     );
-    // A native plugin needs none.
+    // A native plugin with no file to pin (the fake host reads none) needs none.
     add(&s.gateway, "free");
+    assert_eq!(grant_of(&s.gateway, "free").component_sha256, None);
 }
 
 #[test]

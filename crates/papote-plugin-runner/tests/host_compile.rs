@@ -131,12 +131,22 @@ async fn a_wasm_grant_without_a_component_hash_does_not_start() {
 }
 
 #[tokio::test]
-async fn a_component_changed_since_it_was_added_starts_as_an_update() {
+async fn a_component_changed_since_it_was_added_does_not_start() {
     let lab = Lab::new();
     let host = lab.host_with(built_runner(), None, slow_timeouts(), |g| {
         g.component_sha256 = Some("0".repeat(64));
     });
-    assert_eq!(count(&host, &ws()).await, "1");
+    let err = host
+        .call_tool(&ws(), &id(), "count", &json!({}))
+        .await
+        .unwrap_err();
+    let PluginError::Unavailable(why) = err else {
+        panic!("{err:?}");
+    };
+    assert!(
+        why.contains("changed since it was added") && why.contains("confirm"),
+        "{why}"
+    );
 }
 
 #[tokio::test]

@@ -193,6 +193,7 @@ impl Engine {
             .write_text(&folder, &path, &seed)
             .await
             .map_err(|e| EngineError::Invalid(format!("{path} could not be written: {e}")))?;
+        self.expect_written(&folder, &path, &seed);
         Ok(path)
     }
 
@@ -258,16 +259,19 @@ impl Engine {
     /// What `turn` runs with when its agent is `agent`: [`Engine::run_agent`], its tools
     /// bounded by those of each agent the turn was handed over from
     /// ([`crate::conversation::Turn::handed_from`]), so a handoff never widens the caller's
-    /// tools (wiki: Agent protocol › Calling another agent). The bound is read from the files
-    /// as they are now: an agent no longer loaded leaves only the always-present tools.
+    /// tools (wiki: Agent protocol › Calling another agent), and by those of the agents that
+    /// bind the conversation for good ([`crate::conversation::Conversation::tool_bound`]: its caller's, those a
+    /// handoff left), on every turn. The bound is read from the files as they are now: an
+    /// agent no longer loaded leaves only the always-present tools.
     pub(super) async fn turn_agent(
         &self,
         slug: Option<&WorkspaceSlug>,
+        conv: &crate::conversation::Conversation,
         turn: &crate::conversation::Turn,
         agent: &str,
     ) -> Result<RunAgent, EngineError> {
         let mut own = self.run_agent(slug, agent).await?;
-        for from in &turn.handed_from {
+        for from in conv.tool_bound.iter().chain(&turn.handed_from) {
             let caller = self.run_agent(slug, from).await?;
             own.handed.push(caller.own);
         }

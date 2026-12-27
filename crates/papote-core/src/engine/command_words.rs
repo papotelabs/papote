@@ -11,7 +11,7 @@ const QUOTED: [char; 22] = [
 
 /// `argv` as one line: an argument holding one of [`QUOTED`], or empty, in double quotes, with
 /// `\`, `"`, `$` and a backtick escaped by a backslash inside them.
-pub(super) fn shell_words(argv: &[String]) -> String {
+pub(crate) fn shell_words(argv: &[String]) -> String {
     argv.iter()
         .map(|a| {
             if !a.is_empty() && !a.contains(QUOTED) {

@@ -29,6 +29,7 @@ mod choose;
 mod claude_limits;
 mod command;
 mod command_gate;
+mod command_gate_once;
 mod command_limits;
 mod command_loopback;
 mod command_output;
@@ -38,6 +39,7 @@ mod compact_title;
 mod confirm_notify;
 mod conversation_level;
 mod conversation_tools;
+mod core_gate;
 mod create_workspace;
 mod delete_conversation;
 mod delete_workspace_tool;
@@ -118,6 +120,7 @@ mod request_tool_outside;
 mod restart;
 mod restart_plugin_tool;
 mod run_gate;
+mod run_gate_program;
 mod search_plugins;
 mod secret_reveal;
 mod security_settings_hold;
@@ -253,10 +256,33 @@ pub(super) fn world() -> World {
 pub(super) fn asking_default() -> Arc<crate::approval_levels::MemoryLevels> {
     use crate::approval_levels::{LevelScope, LevelStore, MemoryLevels};
     let store = Arc::new(MemoryLevels::default());
-    let former = crate::permission_items::former::former_presets()
+    let mut former = crate::permission_items::former::former_presets()
         .into_iter()
         .find(|l| l.id == crate::permission_items::Preset::OnlyMostImportant.id())
         .unwrap();
+    // The core tools that change conversations, workspaces and sources are judged now (their
+    // gate is tested on the shipped levels, `core_tool_gate`): the tests of what they do run
+    // with them allowed.
+    for (n, name) in [
+        "delete_conversation",
+        "edit_conversation",
+        "set_conversation_state",
+        "reload_plugin_source",
+        "create_workspace",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        former.rules.insert(
+            n,
+            crate::permission_items::Rule {
+                item: crate::permission_items::Item::parse(&format!("tool:papote.{name}")).unwrap(),
+                size: crate::permission_items::SizeCondition::Any,
+                state: crate::permission_items::State::Allow,
+                once_a_turn: false,
+            },
+        );
+    }
     for scope in [LevelScope::Template, dev_scope()] {
         block_on(store.save_level(&scope, &former)).unwrap();
     }

@@ -245,6 +245,22 @@ impl RiskSizes {
         self.row_size(item).unwrap_or(declared)
     }
 
+    /// The size of `item` as a request to add it to a plugin's Granted list, once the plugin
+    /// runs or an agent asks for it (a plugin's own runtime request, `papote.request_permission`):
+    /// [`RiskSizes::size_of`], but never below large for a program (any program runs as the
+    /// person, and the large list cannot name every one that runs code) and for a `network` or
+    /// `secret` item the plugin's manifest never declared (`declared` false), so a level that
+    /// adds small and medium items at once cannot widen a plugin beyond what the person was shown
+    /// when adding it.
+    pub fn size_of_grant_request(&self, item: &Item, declared: bool) -> Size {
+        let size = self.size_of(item);
+        let undeclared = !declared && matches!(item.kind(), Kind::Network | Kind::Secret);
+        if item.kind() == Kind::Program || undeclared {
+            return size.max(Size::Large);
+        }
+        size
+    }
+
     /// The size of the `account` item `item` granted with `scopes` (design: Connected
     /// accounts › 5.2): a row of this table that covers it gives it (the person's choice);
     /// otherwise the largest size among the scopes, as the catalogue sizes them (a scope it

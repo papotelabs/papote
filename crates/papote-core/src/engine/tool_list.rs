@@ -143,7 +143,10 @@ impl Engine {
                     .unwrap_or(Size::Small);
                 sizes.size_of_declared(&item, declared)
             }
-            None => sizes.size_of(&item),
+            None => match crate::tool_gate::core_tool_size(name) {
+                Some(declared) => sizes.size_of_declared(&item, declared),
+                None => sizes.size_of(&item),
+            },
         }
     }
 

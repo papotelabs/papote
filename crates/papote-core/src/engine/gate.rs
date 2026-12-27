@@ -17,7 +17,7 @@ use crate::confirm::{
     ACTION_MAX, ConfirmDecision, ConfirmSource, ConfirmWhy, ConfirmationData, fallback,
 };
 use crate::ids::ToolCallId;
-use crate::permission_items::State;
+use crate::permission_items::{Item, Kind, State};
 use crate::plugin::added::PluginGrant;
 use crate::plugin::manifest::ConfirmReason;
 use crate::plugin::names::PluginId;
@@ -137,6 +137,9 @@ impl Engine {
         let (why, first_use) = match (verdict.state, marked) {
             (State::Ask, Some(reason)) => (reason.into(), false),
             (State::Ask, None) => (ConfirmWhy::ChangesWorkspace, false),
+            // A tool its manifest marks shows its card on every call, whatever the level
+            // allows, but on a level that never asks.
+            (_, Some(reason)) if !self.never_asks(run) => (reason.into(), false),
             (_, Some(_)) => return Ok(None),
             (_, None) => {
                 if self.asks_nothing(run) {
@@ -200,6 +203,11 @@ impl Engine {
     /// ask*, before each call under *Ask every*, and once a turn under *Ask for shells*.
     /// A confirmed card of this call (every call) or of the turn (once a turn) lets it
     /// through.
+    ///
+    /// Asked before the call, the program is not known: the hold is also put on a call whose
+    /// level has a row about programs that the shell stand-in cannot tell
+    /// ([`Engine::program_rows_matter`]), and the real program is judged when the hold comes
+    /// back ([`Engine::held_call`]).
     pub(super) async fn held_call_asks(
         &self,
         run: &Run,
@@ -207,14 +215,67 @@ impl Engine {
         is_card: fn(&Card) -> bool,
         capability: &str,
     ) -> Result<bool, EngineError> {
+        Ok(
+            match self.held_call(run, id, is_card, capability, None).await? {
+                // Let through by the level's own rows (not by a card the person confirmed,
+                // which stands for this call's start): other programs may be judged otherwise.
+                HeldCall::Go => {
+                    self.judge(run, capability).state == State::Allow
+                        && self.judge(run, "program:bash").state == State::Allow
+                        && self.program_rows_matter(run)
+                }
+                HeldCall::Card | HeldCall::Refuse(_) => true,
+            },
+        )
+    }
+
+    /// Whether the level has a row about one program that `program:bash` does not stand for:
+    /// an Always deny item or a rule on a program that does not allow it, or an Everything
+    /// else that is not Allow (an allowed shell does not allow every program).
+    fn program_rows_matter(&self, run: &Run) -> bool {
+        let here = run.level_here();
+        let program = |item: &Item| item.kind() == Kind::Program;
+        here.always_deny.iter().any(program)
+            || here
+                .level
+                .rules
+                .iter()
+                .any(|r| program(&r.item) && r.state != State::Allow)
+            || here.level.everything_else != State::Allow
+    }
+
+    /// What a held call does, by the level's verdict on the capability and on the program it
+    /// would run: `program` (`argv[0]` of the script or the shell), or when it is not known yet
+    /// (`None`; a stop runs none) a shell, `program:bash`. A Deny of either (the level's rows or
+    /// the Always deny list) refuses with no card. Otherwise an Ask holds the call on the gate's
+    /// card, unless a confirmed card lets it through: this call's own, or any of the turn's for
+    /// a rule that asks once a turn.
+    pub(super) async fn held_call(
+        &self,
+        run: &Run,
+        id: &ToolCallId,
+        is_card: fn(&Card) -> bool,
+        capability: &str,
+        program: Option<&str>,
+    ) -> Result<HeldCall, EngineError> {
         let own = self.judge(run, capability);
+        let item = format!("program:{}", program.unwrap_or("bash"));
+        let by_program = self.judge(run, &item);
+        for (act, verdict) in [(capability, &own), (item.as_str(), &by_program)] {
+            if verdict.state == State::Deny {
+                let level = &run.level_here().level.name;
+                return Ok(HeldCall::Refuse(super::command::refused_text(
+                    level, verdict, act,
+                )));
+            }
+        }
         let verdict = if own.state == State::Allow {
-            self.judge(run, "program:bash")
+            by_program
         } else {
             own
         };
         if verdict.state == State::Allow {
-            return Ok(false);
+            return Ok(HeldCall::Go);
         }
         let only_this_call = !verdict.once_a_turn;
         let cards = self.ports.store.cards(&run.conv.id).await?;
@@ -228,6 +289,21 @@ impl Engine {
                 this_call || (is_card(k) && !only_this_call)
             })
             .any(|k| gate_answer(k) == Some(Ok(())));
-        Ok(!confirmed)
+        Ok(if confirmed {
+            HeldCall::Go
+        } else {
+            HeldCall::Card
+        })
     }
+}
+
+/// What a held call does ([`Engine::held_call`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum HeldCall {
+    /// It runs, with no card.
+    Go,
+    /// It waits on the gate's card.
+    Card,
+    /// It is refused with no card: the call's error text.
+    Refuse(String),
 }

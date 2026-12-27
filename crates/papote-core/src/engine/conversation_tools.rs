@@ -209,6 +209,7 @@ impl Engine {
                 .write_text(&folder, &path, &next)
                 .await
                 .map_err(invalid)?;
+            self.expect_written(&folder, &path, &next);
         }
         Ok(())
     }

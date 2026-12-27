@@ -17,6 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 struct Flaky {
     inner: MemoryLevels,
     levels_broken: AtomicBool,
+    deny_broken: AtomicBool,
     sizes_broken: AtomicBool,
 }
 
@@ -39,6 +40,9 @@ impl LevelStore for Flaky {
         self.inner.delete_level(scope, id).await
     }
     async fn always_deny(&self, scope: &LevelScope) -> Result<Vec<Item>, StoreError> {
+        if self.deny_broken.load(Ordering::SeqCst) {
+            return Err(broken("the Always deny list"));
+        }
         self.inner.always_deny(scope).await
     }
     async fn save_always_deny(&self, scope: &LevelScope, items: &[Item]) -> Result<(), StoreError> {
@@ -77,6 +81,20 @@ fn unreadable_levels_run_on_ask_every_with_the_deny_list_that_was_read() {
     let here = block_on(w.engine.level_for(None, &ApprovalMode::Never));
     assert_eq!(here.level.id, "ask-every");
     assert_eq!(here.always_deny, vec![deny]);
+}
+
+#[test]
+fn an_unreadable_always_deny_list_runs_on_ask_every_too() {
+    let store = Arc::new(Flaky::default());
+    let mut w = world();
+    w.engine = w.restarted().with_levels(store.clone());
+    let here = block_on(w.engine.level_for(None, &ApprovalMode::Never));
+    assert_eq!(here.level.id, "never");
+
+    store.deny_broken.store(true, Ordering::SeqCst);
+    let here = block_on(w.engine.level_for(None, &ApprovalMode::Never));
+    assert_eq!(here.level.id, "ask-every");
+    assert!(here.always_deny.is_empty());
 }
 
 #[test]

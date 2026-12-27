@@ -152,7 +152,11 @@ describe("copyText from a view", () => {
     await expect(a.copyText("pid 42")).rejects.toMatchObject({ code: "no-gesture" });
     told(press("pointerup"));
     await a.copyText("pid 42");
-    // Copying does not use the press up: a second copy in the same second is fine.
+    // Copying uses the press up, as opening an address does: a second copy for it is refused.
+    await expect(a.copyText("pid 43")).rejects.toMatchObject({ code: "no-gesture" });
+    expect(writeText.mock.calls).toEqual([["pid 42"]]);
+    // A new press frees one more.
+    told(press("keydown"));
     await a.copyText("pid 43");
     expect(writeText.mock.calls).toEqual([["pid 42"], ["pid 43"]]);
     later(ACT_GESTURE_MS + 1);

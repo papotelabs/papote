@@ -5,7 +5,8 @@
 //! The plugin host finds the host while the plugin serves the call and puts an
 //! [`OriginHold`] on the call's ticket of the [`OriginDesk`]; when the call returns, the engine
 //! drops the plugin's result and shows the card, which names the host (`data.host`). The turn
-//! waits. **Allow once** lends the host to the conversation, **Always allow** adds it to the
+//! waits. **Allow once** lends the host to the conversation until its turn ends,
+//! **Always allow** adds it to the
 //! plugin's `allowedHosts` in the workspace as the person's own save, recording their approval
 //! of the value when the manifest marks the setting `sensitive` (decided 2026-11-27: a value
 //! nobody approved, such as one a cloned repository's settings file brings, is not honoured),

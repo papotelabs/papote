@@ -5,7 +5,8 @@
 //   app's `papote-frame` loader (plugins/frameHost.ts) or its IPC host, and granted: in the grant's
 //   `permissions.embed`, exactly or with `:*` for any port. Every plugin alike, power or not.
 // - A plugin that is not power gets a sandboxed frame (its own origin, scripts, forms, popups); a
-//   power plugin's frame is sandboxed only when the view asks `sandbox: true`.
+//   power plugin's frame gets the same unless it asks less (`sandbox: true` is the plain one),
+//   with popups, dialogs and downloads too. No frame ever gets top navigation.
 // - `allow` is what the view asks for, kept to the features the manifest's `frames` gives the origin.
 
 import type { FrameEntry } from "@bindings/FrameEntry";
@@ -14,6 +15,13 @@ import { FRAME_HEIGHT } from "@papote/plugin";
 
 /** What the frame of a plugin that is not power may do: it keeps its own (cross-site) origin. */
 export const FRAME_SANDBOX = "allow-scripts allow-forms allow-popups allow-same-origin";
+
+/**
+ * A power plugin's frame that did not ask for the plain sandbox: what embedded sites usually need
+ * (popups that open unrestricted, dialogs, downloads, fullscreen video) and never top navigation,
+ * so the page inside cannot send the whole window away.
+ */
+export const POWER_FRAME_SANDBOX = `${FRAME_SANDBOX} allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation`;
 
 /** Hosts a frame never shows, whatever is granted: the app's frame loader and its IPC. */
 const NEVER_HOSTS: ReadonlySet<string> = new Set(["papote-frame.localhost", "ipc.localhost"]);
@@ -126,7 +134,7 @@ export function planFrame(request: FrameRequest, grant: FrameGrant, shellOrigin:
     title: request.title,
     height: heightOf(request.height),
     allow: allowOf(request.allow, url.origin, grant.frames).join("; "),
-    sandbox: !grant.power || request.sandbox === true ? FRAME_SANDBOX : null,
+    sandbox: grant.power && request.sandbox !== true ? POWER_FRAME_SANDBOX : FRAME_SANDBOX,
   };
 }
 

@@ -39,7 +39,7 @@ fn levels_in(conn: &Connection, ws: Option<&str>) -> Result<Vec<ApprovalLevel>, 
 }
 
 /// The Always deny list of `ws` (the template for `None`), in order. An item that no longer
-/// parses fails the read, as a level's body does: skipped, it would silently allow.
+/// parses is skipped with a warning, the rest is kept.
 fn denied_in(conn: &Connection, ws: Option<&str>) -> Result<Vec<Item>, StoreError> {
     let texts: Vec<String> = match ws {
         None => {
@@ -60,9 +60,24 @@ fn denied_in(conn: &Connection, ws: Option<&str>) -> Result<Vec<Item>, StoreErro
             found.collect::<Result<_, _>>().map_err(backend)?
         }
     };
+    Ok(parse_denied(&texts))
+}
+
+/// The items among `texts` that parse. One that no longer parses is skipped with a warning:
+/// it could not be enforced anyway, and failing the whole list would drop every other item.
+fn parse_denied(texts: &[String]) -> Vec<Item> {
     texts
         .iter()
-        .map(|t| Item::parse(t).map_err(|e| StoreError::Corrupt(format!("{t}: {e}"))))
+        .filter_map(|t| match Item::parse(t) {
+            Ok(item) => Some(item),
+            Err(e) => {
+                super::skipped(
+                    "an Always deny item",
+                    &StoreError::Corrupt(format!("{t}: {e}")),
+                );
+                None
+            }
+        })
         .collect()
 }
 
@@ -315,6 +330,23 @@ mod tests {
         let slug = WorkspaceSlug::parse("dev").unwrap();
         LevelStore::delete_workspace(&store, &slug).await.unwrap();
         assert!(store.always_deny(&dev()).await.unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_always_deny_item_that_does_not_parse_is_skipped_and_the_rest_kept() {
+        let texts = [
+            "program:docker".to_owned(),
+            "not an item".to_owned(),
+            "network:https://*.example.com".to_owned(),
+        ];
+        let kept = parse_denied(&texts);
+        assert_eq!(
+            kept,
+            [
+                Item::parse("program:docker").unwrap(),
+                Item::parse("network:https://*.example.com").unwrap()
+            ]
+        );
     }
 
     #[tokio::test]

@@ -25,11 +25,12 @@ mod choose;
 mod command;
 mod command_grant;
 mod command_run;
-mod command_words;
+pub(crate) mod command_words;
 mod compact;
 mod compact_title;
 mod conversation_level_tool;
 mod conversation_tools;
+mod core_gate;
 mod core_tools;
 mod create_workspace;
 mod delete_conversation;
@@ -50,6 +51,7 @@ mod grant_hold_account;
 mod hold;
 mod home;
 mod images;
+mod instruction_watch;
 mod instructions;
 mod learn;
 mod learn_answer;
@@ -248,6 +250,9 @@ pub struct Engine {
     /// The conversations whose own working folder was made or found again in this run of the
     /// server: `resolve` is asked once a session ([`working_folder`]). In memory.
     folders_known: Mutex<std::collections::HashSet<ConversationId>>,
+    /// The instruction files of each workspace folder as last read, to tell the person of a
+    /// change they did not make ([`instruction_watch`]). In memory.
+    instruction_seen: Mutex<instruction_watch::SeenFiles>,
     /// The ports of the command tools (`papote.run_trimmed` and its two companions); `None`:
     /// they are neither offered nor served ([`Engine::with_commands`]).
     commands: Option<Arc<crate::command::CommandPorts>>,
@@ -369,6 +374,7 @@ impl Engine {
             secrets: Arc::new(NoSecretStore),
             notified: Mutex::default(),
             folders_known: Mutex::default(),
+            instruction_seen: Mutex::default(),
             commands: None,
             notifications: None,
             agent_files: Arc::new(crate::agent_file::NoAgentFiles),

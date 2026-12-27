@@ -332,7 +332,11 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
     for script in &scripts {
         builder = builder.initialization_script(script);
     }
+    let shell_config = std::sync::Arc::new(app.config().clone());
     let window = builder
+        // The main window shows the shell's own origin and nothing else: a page that took it
+        // elsewhere would be called by the person's own window label.
+        .on_navigation(move |url| main_window::is_shell_url(&shell_config, url))
         // A reload or navigation: the new page registers its system-wide keys again.
         .on_page_load(|window, page| {
             if page.event() == PageLoadEvent::Started {

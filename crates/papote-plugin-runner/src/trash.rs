@@ -35,7 +35,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sha2::{Digest, Sha256};
 
 pub use calls::{restore_token, trash_guest};
-use tree::{check_chain, copy_tree, io_failure, measure, move_tree, remove_dir};
+use tree::{
+    check_chain, copy_tree, hold_parent, io_failure, measure, move_tree_verified, remove_dir,
+};
 
 /// How long an undo copy is kept (10 minutes).
 pub const UNDO_LIFE: Duration = Duration::from_secs(10 * 60);
@@ -274,10 +276,22 @@ impl Undo {
         if std::fs::symlink_metadata(&kept.original).is_ok() {
             return Err(Failure::Exists(kept.guest));
         }
-        if let Some(parent) = kept.original.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| io_failure(&kept.guest, &e))?;
-        }
-        move_tree(&kept.copy, &kept.original).map_err(|e| {
+        let (parent, name) = (kept.original.parent(), kept.original.file_name());
+        let (Some(parent), Some(name)) = (parent, name) else {
+            return Err(Failure::NotGranted(format!(
+                "{} is the folder itself: it cannot be put back",
+                kept.guest
+            )));
+        };
+        std::fs::create_dir_all(parent).map_err(|e| io_failure(&kept.guest, &e))?;
+        // The folder it goes into is held open and resolved, and the move goes to the resolved
+        // path: a link swapped in after the check above cannot redirect it, and one swapped in
+        // after the move keeps the undo copy ([`tree::move_tree_verified`]).
+        let (held, real) = hold_parent(&kept.guest, &kept.preopen, parent)?;
+        let target = real.join(name);
+        let verify =
+            || std::fs::canonicalize(parent).is_ok_and(|now| now == real) && held.still_at(&real);
+        move_tree_verified(&kept.copy, &target, &verify).map_err(|e| {
             // Something came to the original place meanwhile: it is kept, and so is the token.
             if e.kind() == io::ErrorKind::AlreadyExists {
                 Failure::Exists(kept.guest.clone())

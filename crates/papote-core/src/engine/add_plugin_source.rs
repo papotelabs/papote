@@ -17,8 +17,8 @@ use super::tools::ToolStep;
 use super::unasked::{not_asked, tool_act};
 use crate::add_plugin_source::{
     ADD_PLUGIN_SOURCE, AddPlan, DEFAULT_FOLDER, NO_FOLDER, already_a_source, bad_manifest,
-    confirmation, inside, missing, no_default_source, no_manifest, not_a_folder, not_local,
-    outside, parse_add_plugin_source, parse_reload_plugin_source, relative, same_folder,
+    confirmation, id_taken, inside, missing, no_default_source, no_manifest, not_a_folder,
+    not_local, outside, parse_add_plugin_source, parse_reload_plugin_source, relative, same_folder,
     source_name, source_off, unknown_source,
 };
 use crate::card::CardBody;
@@ -225,6 +225,15 @@ impl Engine {
         let sources = self.folder_sources.sources().await?;
         if let Some(taken) = self.source_reading(&sources, &folder).await {
             return Err(already_a_source(&taken.id));
+        }
+        if self
+            .ports
+            .plugins
+            .found()
+            .get(manifest.id.as_str())
+            .is_some()
+        {
+            return Err(id_taken(manifest.id.as_str()));
         }
         let name = source_name(call.name.as_deref(), &manifest, &folder)?;
         let plan = AddPlan {

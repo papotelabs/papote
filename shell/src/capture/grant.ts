@@ -40,17 +40,30 @@ export function captureRefusal(
   return null;
 }
 
+/** The root of a plugin's view in the page (RemoteView.tsx, PageView.tsx). */
+export const VIEW_ROOT = "[data-view]";
+
+/** The desktop app's system-wide key, which no view hears. */
 let last: number | null = null;
+/** When the person last pressed or typed inside each view's root. */
+let inViews = new WeakMap<Element, number>();
 let watching = false;
 
 /**
  * Starts noting the person's inputs: a press or a key, made by the person (`isTrusted`), never by
- * a script. Once per page; seen in the capture phase, before any handler can stop it.
+ * a script, and inside a view (`VIEW_ROOT`): a press elsewhere in the window is not an input of the
+ * view that asks to capture, as viewActs.ts counts only the presses that reach the view. Once per
+ * page; seen in the capture phase, before any handler can stop it.
  */
 export function watchInputs(target: Pick<Document, "addEventListener"> = document, clock: () => number = () => performance.now()): void {
   if (watching) return;
   watching = true;
-  const note = (e: Event) => { if (e.isTrusted) last = clock(); };
+  const note = (e: Event) => {
+    if (!e.isTrusted) return;
+    const where = e.target;
+    const view = typeof Element !== "undefined" && where instanceof Element ? where.closest(VIEW_ROOT) : null;
+    if (view !== null) inViews.set(view, clock());
+  };
   target.addEventListener("pointerdown", note, true);
   target.addEventListener("keydown", note, true);
 }
@@ -63,13 +76,19 @@ export function noteInput(clock: () => number = () => performance.now()): void {
   last = clock();
 }
 
-/** When the person last pressed or typed (`performance.now()`), null when never. */
-export function lastInput(): number | null {
-  return last;
+/**
+ * When the person last pressed or typed inside `view` (`performance.now()`), or pressed the
+ * system-wide key; null when never. Without a view, only the key counts.
+ */
+export function lastInput(view: Element | null = null): number | null {
+  const mine = view === null ? undefined : inViews.get(view);
+  if (mine === undefined) return last;
+  return last === null ? mine : Math.max(last, mine);
 }
 
 /** Forgets what was watched (tests). */
 export function resetInputs(): void {
   last = null;
+  inViews = new WeakMap();
   watching = false;
 }

@@ -88,7 +88,7 @@ impl Engine {
 }
 
 /// Whether `card` is the gate's card of a held `terminal.create`.
-fn is_terminal_card(card: &Card) -> bool {
+pub(super) fn is_terminal_card(card: &Card) -> bool {
     matches!(&card.body, CardBody::Confirmation(d)
         if d.source == ConfirmSource::Gate && d.tool.as_deref() == Some(TERMINAL_CREATE))
 }

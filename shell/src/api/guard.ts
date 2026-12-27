@@ -42,6 +42,19 @@ const shadowElementsFromPoint =
     : null;
 /* eslint-enable @typescript-eslint/unbound-method */
 
+const jsonStringify = JSON.stringify;
+const jsonParse = JSON.parse;
+
+/** `JSON.stringify(value)` as it was at boot: the wire's encoder, which later code must not replace to read a request. */
+export function nativeStringify(value: unknown): string {
+  return apply<string>(jsonStringify, JSON, [value]);
+}
+
+/** `JSON.parse(text)` as it was at boot: the wire's decoder. Throws as `JSON.parse` does. */
+export function nativeParse(text: string): unknown {
+  return apply<unknown>(jsonParse, JSON, [text]);
+}
+
 /** Opens a socket with the constructor taken at boot. Throws where there is none. */
 export function openNativeSocket(url: string, protocols: string[]): WebSocket {
   if (!NativeWebSocket) return missing("WebSocket");

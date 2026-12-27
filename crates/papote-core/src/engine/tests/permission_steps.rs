@@ -193,7 +193,25 @@ fn at_a_shipped_level_a_small_item_needs_the_persons_card_and_the_reload_says_so
     for mode in [ApprovalMode::AskEvery, ApprovalMode::AskLarge] {
         let w = changed_world(None, &[SMALL], &[]);
         choose(&w, mode.clone());
-        let text = reload(&w, "toolu_1");
+        // These levels ask before the reload itself: the person confirms its gate card.
+        w.provider
+            .push_tool_call("toolu_1", "papote__reload_plugin_source", json!({}));
+        w.provider.push_text("Done.");
+        w.send("Go.");
+        let card = w.pending_card();
+        let yes = crate::card::CardAnswer::Confirmation {
+            choice: crate::confirm::ConfirmChoice::Confirm,
+            reason: None,
+            typed: None,
+            pick: None,
+            options: None,
+        };
+        let run = block_on(w.engine.answer_card(&card.id, &yes))
+            .unwrap()
+            .unwrap();
+        block_on(w.engine.drive(&run)).unwrap();
+        let (text, is_error) = result_of(&w, "toolu_1");
+        assert!(!is_error, "{text}");
         assert!(
             text.ends_with(&format!(
                 "\n- {SMALL} (small): papote__request_permission asks the person on a card."

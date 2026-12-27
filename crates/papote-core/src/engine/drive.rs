@@ -95,7 +95,7 @@ impl Engine {
             let choice = conv.choice();
             // After a handoff, bounded by the agents it left ([`Engine::turn_agent`]).
             let agent = self
-                .turn_agent(conv.workspace.as_ref(), &turn, &choice.agent)
+                .turn_agent(conv.workspace.as_ref(), &conv, &turn, &choice.agent)
                 .await?;
             let here = self
                 .level_for(conv.workspace.as_ref(), &choice.approval_mode)
@@ -369,6 +369,10 @@ impl Engine {
         self.turn_ended(&run.conv, &run.turn);
         // What was shared for this turn only ends with it.
         self.origins.tabs.end_turn(&run.conv.id);
+        // And so does what **Allow once** lent a page.
+        if !run.turn.is_nested() {
+            self.origins.end_turn(&run.conv.id);
+        }
         if run.conv.state == ConversationState::Ended {
             self.end_page(&run.conv.id).await;
         }

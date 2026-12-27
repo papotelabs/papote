@@ -208,8 +208,8 @@ impl Engine {
             .locate_program(&program)
             .await
             .ok_or_else(|| failed(format!("program not found: {program}")))?;
-        if !gate_passed && gate_asks(run, cards, &program, &verdict) {
-            let card = self.gate_card(run, id, &call.argv, &cwd);
+        if !gate_passed && gate_asks(run, cards, &call.argv, &verdict) {
+            let card = self.gate_card(run, id, &call.argv, &cwd, verdict.once_a_turn);
             return Ok(ToolStep::Show(Box::new(card)));
         }
         let earlier = self.permits().core_programs(&run.conv.id);
@@ -255,6 +255,7 @@ impl Engine {
         id: &ToolCallId,
         argv: &[String],
         cwd: &std::path::Path,
+        once_a_turn: bool,
     ) -> Card {
         let line = shell_words(argv);
         let full = format!("Run {line}").replace(['\n', '\r'], " ");
@@ -268,10 +269,24 @@ impl Engine {
             None => String::new(),
         };
         let item = format!("program:{}", argv[0]);
+        let covers = if once_a_turn {
+            let same = match argv.get(1) {
+                Some(sub) => format!("{} {}", argv[0], sub),
+                None => argv[0].clone(),
+            };
+            format!(
+                " It also covers every later run of {} (any other arguments) for the rest of \
+                 this turn, with no new card.",
+                code_span(&same)
+            )
+        } else {
+            String::new()
+        };
         let details = format!(
-            "{}\nIn {}. It runs as you.{class}\n\n**Allow once** runs this call. **Always \
-             allow** adds {} as an allow row at the top of the level {} in this workspace. \
-             **Never** adds it to this workspace's Always deny list. Both are changed in {}.",
+            "{}\nIn {}. It runs as you.{class}\n\n**Allow once** runs this call.{covers} \
+             **Always allow** adds {} as an allow row at the top of the level {} in this \
+             workspace. **Never** adds it to this workspace's Always deny list. Both are \
+             changed in {}.",
             code_block(&line, "", ARGUMENTS_MAX),
             code_span(&cwd.display().to_string()),
             code_span(&item),
@@ -396,8 +411,8 @@ impl CommandPlace {
 
 /// Whether the level's `verdict` on `program` holds the call on the gate's card: an Ask, unless
 /// it is "once a turn" and a card of this turn was confirmed for the same program.
-fn gate_asks(run: &Run, cards: &[Card], program: &str, verdict: &Verdict) -> bool {
-    verdict.state == State::Ask && !(verdict.once_a_turn && confirmed_in_turn(run, cards, program))
+fn gate_asks(run: &Run, cards: &[Card], argv: &[String], verdict: &Verdict) -> bool {
+    verdict.state == State::Ask && !(verdict.once_a_turn && confirmed_in_turn(run, cards, argv))
 }
 
 /// Logs `program` refused in `slug` to Activity, under `papote`, with the refusal's text.
@@ -415,24 +430,38 @@ fn report_refused(ports: &CommandPorts, slug: &WorkspaceSlug, program: &str, why
     ports.runner.report(activity);
 }
 
-/// Whether a gate card of this turn was confirmed for a `papote.run_trimmed` call running
-/// `program`. Only that tool's cards count: a card confirmed for another tool (a plugin's,
-/// whose input may hold an `argv` too) approved that call, not this program.
-fn confirmed_in_turn(run: &Run, cards: &[Card], program: &str) -> bool {
+/// Whether a gate card of this turn was confirmed for a `papote.run_trimmed` call running the
+/// same program with the same first argument (its subcommand: `git status`, not `git push`) as
+/// `argv`. Only that tool's cards count: a card confirmed for another tool (a plugin's, whose
+/// input may hold an `argv` too) approved that call, not this program.
+fn confirmed_in_turn(run: &Run, cards: &[Card], argv: &[String]) -> bool {
+    let head = |argv: &[String]| (argv.first().cloned(), argv.get(1).cloned());
     let program_of = |call: &ToolCallId| {
         run.history
             .iter()
             .filter(|m| m.turn_id == run.turn.id && m.role == Role::Assistant)
             .flat_map(|m| m.tool_calls())
             .find(|(id, _, _)| *id == call)
-            .and_then(|(_, _, input)| input.get("argv")?.get(0)?.as_str().map(str::to_owned))
+            .map(|(_, _, input)| {
+                let argv: Vec<String> = input
+                    .get("argv")
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|s| s.as_str().map(str::to_owned))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                head(&argv)
+            })
     };
+    let wanted = head(argv);
     cards
         .iter()
         .filter(|k| k.turn_id == run.turn.id && is_run_trimmed_card(k))
         .filter(|k| gate_answer(k) == Some(Ok(())))
         .filter_map(|k| k.tool_call_id.as_ref())
-        .any(|call| program_of(call).as_deref() == Some(program))
+        .any(|call| program_of(call).as_ref() == Some(&wanted))
 }
 
 /// Whether `card` is the gate's card of a `papote.run_trimmed` call.

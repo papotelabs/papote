@@ -20,6 +20,7 @@
 //! In every mode the called agent brings its own model and effort and never an approval level:
 //! it gets its caller's, neither stricter nor more lenient, whatever its default names.
 
+use super::call_new::bind_to;
 use super::drive::Run;
 use super::tools::ToolStep;
 use super::{Engine, EngineError};
@@ -237,6 +238,9 @@ impl Engine {
         run.sync_title();
         run.conv.updated_at = self.ports.clock.now();
         run.turn.handed_from.push(from.clone());
+        // The bound outlives the turn: the conversation's later turns stay within the tools
+        // of the agent it left.
+        bind_to(&mut run.conv.tool_bound, std::iter::once(from.clone()));
         self.commit(ChangeSet {
             turns: vec![run.turn.clone()],
             conversations: vec![run.conv.clone()],
