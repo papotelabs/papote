@@ -58,12 +58,17 @@ export function bootStorage(): Store | null {
 /** `response.json()` with the `json` taken at boot; a `Response` of another kind (a test's fake) answers its own. */
 export function nativeResponseJson(response: Response): Promise<unknown> {
   if (responseJson !== null) {
+    // Only the call's own refusal is caught here: the promise it answers is handed back as it is.
+    let answer: unknown = null;
+    let refused = false;
     try {
-      return apply(responseJson, response, []) as Promise<unknown>;
+      answer = apply(responseJson, response, []);
     } catch (error) {
       // Not a real `Response` (the method refuses it): only a test's fake gets here.
       if (!(error instanceof TypeError)) throw error;
+      refused = true;
     }
+    if (!refused) return answer as Promise<unknown>;
   }
   return response.json() as Promise<unknown>;
 }
