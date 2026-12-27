@@ -5,11 +5,11 @@
 //! answer that have no result (an answered card, a cut-off call) get one, then the per-turn cap
 //! is checked. A segment then runs until the agent finishes, fails, or the engine ends it:
 //! a card that waits, the cap reached at the end of a step (the last result of that step is
-//! held, never sent), a handoff, a tool the agent added or a move into a workspace (their
-//! result held the same way), or Stop. Ending it is dropping its stream: the adapter kills the
-//! process tree. The next segment resumes the agent's session with a note of what it missed;
-//! after a move into a workspace, whose folder the agent then runs in, it opens a new session,
-//! read from Papote's record.
+//! held, never sent), a handoff, a call that changed its tools or a move into a workspace
+//! (their result held the same way), or Stop. Ending it is dropping its stream: the adapter
+//! kills the process tree. The next segment resumes the agent's session with a note of what it
+//! missed; after a move into a workspace, whose folder the agent then runs in, it opens a new
+//! session, read from Papote's record.
 
 use super::drive::{Driven, Run, cap_reached};
 use super::model_log::model_use;
@@ -44,9 +44,11 @@ pub(super) enum SegmentEnd {
     SessionLost,
     /// A `papote.call_agent` handoff: the agent got its result, the turn goes on with another.
     HandedOff,
-    /// The agent's `papote.request_tool` added a tool at once: its result is held, as a
-    /// handoff's, and the turn goes on in a new segment whose list holds the tool (a segment's
-    /// list is fixed when it starts).
+    /// A call of the agent changed the tools it is offered at once (`papote.request_tool`
+    /// added one, `papote.propose_plugin` added a plugin with no card, a plugin was read or
+    /// started again: [`Engine::tools_changed`]): its result is held, as a handoff's, and the
+    /// turn goes on in a new segment whose list holds them (a segment's list is fixed when it
+    /// starts).
     ToolsChanged,
     /// The agent's `papote.create_workspace` moved the conversation into a workspace: its
     /// result is held the same way, and the turn goes on in a new segment, the workspace's (a

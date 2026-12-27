@@ -26,7 +26,7 @@ A new workspace gets a power plugin at once: the Assistant on Home creates the w
 | Write `plugin.json`, the backend and the views in `.papote/plugin/` | Files plugin | Nobody; the folder is the workspace's |
 | First time: add the folder as a local Marketplace source | `papote.add_plugin_source` (`path` defaults to `.papote/plugin`) | The person, on a card in every approval mode; the card is built from the folder and its `plugin.json`. A manifest that does not read refuses the call |
 | First time: add the plugin | `papote.propose_plugin` with the id the source gave | The person, on the add card, marked **Power plugin** |
-| After each change | `papote.reload_plugin_source` | No card. It reads `plugin.json` again, stops a running backend and starts it from a fresh copy. A refused manifest leaves the plugin as it was |
+| After each change | `papote.reload_plugin_source` | No card. It reads `plugin.json` again, stops a running backend and starts it from a fresh copy. A refused manifest leaves the plugin as it was. The agent's next step lists the new tools, on an outside agent (Claude Code, Codex, Gemini) too |
 | A new permission item the manifest now asks for | `papote.request_permission`, one call per item the reload listed | The approval level: added at once, or a card. A file item applies after `papote.restart_plugin` ([[Plugin grants]]) |
 | Check | One of the plugin's own tools, or the person opens the tab | The first call of a plugin's tool in a workspace asks the person once |
 
