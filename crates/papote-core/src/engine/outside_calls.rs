@@ -94,8 +94,9 @@ impl Engine {
 
     /// Runs the call the agent asked for and sends it the result, unless the turn must stop
     /// there: a card waits, the person stopped it, or the cap was reached at the end of the
-    /// step and this is its last call (its result is held and the turn pauses). Returns how
-    /// the segment ends then.
+    /// step and this is its last call (its result is held and the turn pauses); or the turn
+    /// must go on in another segment: a handoff, a tool the call added, a move into a workspace
+    /// (its result is held too). Returns how the segment ends then.
     pub(super) async fn serve_call(
         &self,
         run: &mut Run,
@@ -141,6 +142,8 @@ impl Engine {
             name: &name,
             input: &input,
         };
+        // Read before the call: `papote.create_workspace` moves the conversation into one.
+        let outside = run.conv.workspace.is_none();
         // Boxed: the segment's futures above stay small ([`Engine::run_call`]).
         let ended =
             Box::pin(self.run_call(run, stop, &cards, &added, call, &mut results_at)).await?;
@@ -160,6 +163,13 @@ impl Engine {
             CallEnd::Recorded { .. } if run.added_by(&call_id) => {
                 drop(reply);
                 Ok(Some(SegmentEnd::ToolsChanged))
+            }
+            // Held the same way: the call moved the conversation into a workspace, and the
+            // segment keeps what it started with, Home's tools, instructions and folder. The
+            // next one, the workspace's, reads the result from Papote's record.
+            CallEnd::Recorded { .. } if outside && run.conv.workspace.is_some() => {
+                drop(reply);
+                Ok(Some(SegmentEnd::Moved))
             }
             CallEnd::Recorded {
                 content,

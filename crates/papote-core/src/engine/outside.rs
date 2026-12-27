@@ -5,9 +5,11 @@
 //! answer that have no result (an answered card, a cut-off call) get one, then the per-turn cap
 //! is checked. A segment then runs until the agent finishes, fails, or the engine ends it:
 //! a card that waits, the cap reached at the end of a step (the last result of that step is
-//! held, never sent), a handoff or a tool the agent added (their result held the same way), or
-//! Stop. Ending it is dropping its stream: the adapter kills the process
-//! tree. The next segment resumes the agent's session with a note of what it missed.
+//! held, never sent), a handoff, a tool the agent added or a move into a workspace (their
+//! result held the same way), or Stop. Ending it is dropping its stream: the adapter kills the
+//! process tree. The next segment resumes the agent's session with a note of what it missed;
+//! after a move into a workspace, whose folder the agent then runs in, it opens a new session,
+//! read from Papote's record.
 
 use super::drive::{Driven, Flow, Run, cap_reached};
 use super::model_log::model_use;
@@ -46,6 +48,10 @@ pub(super) enum SegmentEnd {
     /// handoff's, and the turn goes on in a new segment whose list holds the tool (a segment's
     /// list is fixed when it starts).
     ToolsChanged,
+    /// The agent's `papote.create_workspace` moved the conversation into a workspace: its
+    /// result is held the same way, and the turn goes on in a new segment, the workspace's (a
+    /// segment's tools, instructions and folder are fixed when it starts), in a new session.
+    Moved,
 }
 
 /// A result the agent made itself for one of its calls.
@@ -135,6 +141,9 @@ impl Engine {
                 SegmentEnd::HandedOff => return Ok(Driven::HandedOff),
                 // The next segment resumes the session with the held result and the new list.
                 SegmentEnd::ToolsChanged => {}
+                // The next segment opens a new session, which reads the held result from
+                // Papote's record: the move dropped Home's ([`super::create_workspace`]).
+                SegmentEnd::Moved => {}
                 SegmentEnd::SessionLost if replaced.is_none() => {
                     *run.session_mut() = None;
                     replaced = Some(format!(
