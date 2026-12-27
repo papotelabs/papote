@@ -11,7 +11,7 @@ import { isRecord } from "../api/patch";
 import type { EditorDocument } from "./document";
 import { changedLinesAfter, changeSetOf, diffChanges, planRebase, touchedLines, spansMeet } from "./merge";
 import { dropProposal, firstChange, freshProposal, proposalsOf, showProposal, staleProposal } from "./proposals";
-import { BadAnswer, errorOf, loadDocument, readWhole, saveDocument } from "./session";
+import { BadAnswer, CUT_LINE, errorOf, loadDocument, readWhole, saveDocument } from "./session";
 
 /** Per document: a rebase running, and whether another was asked meanwhile. */
 const running = new WeakMap<EditorDocument, { again: boolean }>();
@@ -34,7 +34,8 @@ export async function saveSynced(doc: EditorDocument): Promise<void> {
 export async function rebaseDocument(doc: EditorDocument, opts: { resave?: boolean; theirs?: string } = {}): Promise<void> {
   const phase = doc.info.phase.kind;
   if (phase === "loading") return; // It is reading the disk as it is now.
-  if (phase !== "ready" || doc.info.mode === "window") {
+  // A cut text too is opened again: `changes` are offsets in the file's text, not in the buffer's.
+  if (phase !== "ready" || doc.info.mode === "window" || holdsCut(doc)) {
     await loadDocument(doc);
     return;
   }
@@ -67,7 +68,11 @@ async function reloadWhole(doc: EditorDocument, base: string, version: string, r
     return false;
   }
   const generation = doc.generation;
-  const whole = await readWhole(doc);
+  // Null: the file now has a line `.read` cuts, so there is no whole text to put in the buffer.
+  const whole = await readWhole(doc).catch((error: unknown) => {
+    if (errorOf(error).code !== CUT_LINE) throw error;
+    return null;
+  });
   // The read takes several calls on a large file: what changed meanwhile decides again.
   if (movedSince(doc, base, generation)) {
     run.again = true;
@@ -75,7 +80,12 @@ async function reloadWhole(doc: EditorDocument, base: string, version: string, r
   }
   if (dirtyNow(doc)) {
     // Typed during the read: the buffer is no longer a copy of the disk to replace.
-    doc.emit?.("conflict", { theirs: whole.version });
+    doc.emit?.("conflict", { theirs: whole?.version ?? version });
+    return false;
+  }
+  if (!whole) {
+    // Opened again, as a first open would: it shows read-only, and `ready` says why.
+    await loadDocument(doc);
     return false;
   }
   doc.rebaseOnto(whole.version, textOf(whole.text), "theirs", false);
@@ -127,16 +137,41 @@ function movedSince(doc: EditorDocument, base: string, generation: number): bool
 /** Whether the buffer differs from its base now (typed while the disk was read). Read after an await. */
 const dirtyNow = (doc: EditorDocument): boolean => doc.info.dirty;
 
-/** `conflict.keepMine` / `conflict.takeTheirs`: the disk as it is now becomes the base. */
+/** Whether the buffer holds a text with a cut line (read-only, never dirty): nothing made against the file's text fits it. */
+const holdsCut = (doc: EditorDocument): boolean => doc.info.readOnlyReason === CUT_LINE;
+
+/**
+ * `conflict.keepMine` / `conflict.takeTheirs`: the disk as it is now becomes the base. Nothing for
+ * a window or a cut text, which have no edits to settle. When the disk's file now has a line
+ * `.read` cuts ({@link readWhole} fails with `long-line`): see {@link resolveOverCut}.
+ */
 export async function resolveConflict(doc: EditorDocument, choice: "mine" | "theirs"): Promise<void> {
-  if (doc.info.phase.kind !== "ready" || doc.info.mode === "window") return;
+  if (doc.info.phase.kind !== "ready" || doc.info.mode === "window" || holdsCut(doc)) return;
   try {
     const whole = await readWhole(doc);
     doc.rebaseOnto(whole.version, textOf(whole.text), choice === "mine" ? "mine" : "theirs");
     doc.emit?.("resolved", { choice, version: whole.version, rev: doc.rev });
   } catch (error) {
-    doc.emit?.("error", errorOf(error));
+    const failure = errorOf(error);
+    if (failure.code === CUT_LINE) await resolveOverCut(doc, choice);
+    else doc.emit?.("error", failure);
   }
+}
+
+/**
+ * A conflict settled when the disk's text cannot be read whole. Keep mine is refused, the buffer
+ * and its base as they were: the edits would be offsets in a text that is not the file's. Take
+ * theirs opens the file again, read-only (the person's edits go, as they chose; no undo step).
+ */
+async function resolveOverCut(doc: EditorDocument, choice: "mine" | "theirs"): Promise<void> {
+  if (choice === "mine") {
+    const message = "The file on disk now has a line too long for the editor to hold whole, so these edits cannot be kept over it: copy them elsewhere, then take the disk's text.";
+    doc.emit?.("error", { code: CUT_LINE, message });
+    return;
+  }
+  await loadDocument(doc);
+  const version = doc.base;
+  if (doc.info.phase.kind === "ready" && version !== null) doc.emit?.("resolved", { choice, version, rev: doc.rev });
 }
 
 /** `merge.undo`: takes the last merge out; nothing when there is none (or it was saved over). */
