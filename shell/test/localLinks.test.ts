@@ -20,11 +20,22 @@ describe("pointsAtThisComputer", () => {
     "http://169.254.169.254/latest/meta-data", "http://printer/", "https://nas/", "http://nas./",
     // The URL parser turns these spellings into the addresses above.
     "http://2130706433/", "http://0x7f.1/", "http://0xa.0.0.1/", "http://017700000001/",
+    // "This network" and the shared range a VPN or a carrier hands out.
+    "http://0.0.0.0:8080/", "http://0.1.2.3/", "http://100.64.0.1/", "http://100.127.255.255/",
+    // IPv6: unspecified, unique local, link-local, site-local.
+    "http://[::]:8080/", "https://[fd12:3456:789a::1]/", "http://[fc00::1]/", "http://[fe80::1]/", "http://[febf::1]/", "http://[fec0::1]/",
+    // An IPv4 address carried in IPv6 is judged as IPv4: mapped, IPv4-compatible, NAT64.
+    "http://[::ffff:127.0.0.1]:3000/", "http://[::ffff:c0a8:101]/", "http://[::7f00:1]/", "http://[64:ff9b::a00:1]/", "http://[0:0:0:0:0:ffff:a9fe:a9fe]/",
+    // Names only a local network resolves.
+    "http://nas.local/", "https://NAS.LOCAL./", "http://router.home.arpa/",
   ])("is true for %s", (href) => { expect(pointsAtThisComputer(href)).toBe(true); });
 
   it.each([
     "https://papote.dev/docs", "http://example.com/", "http://8.8.8.8/", "http://172.15.0.1/", "http://172.32.0.1/", "http://192.169.0.1/", "http://169.253.0.1/",
     "http://11.0.0.1/", "http://128.0.0.1/", "https://localhost.example.com/", "http://notlocalhost.net/", "https://[2001:db8::1]/", "http://user.example/a.b",
+    "http://100.63.255.255/", "http://100.128.0.1/", "http://1.0.0.1/", "https://[2606:4700:4700::1111]/", "http://[fbff::1]/", "http://[fe00::1]/", "http://[ff02::1]/",
+    "http://[::ffff:8.8.8.8]/", "http://[::808:808]/", "http://[64:ff9b::808:808]/", "http://[64:ff9b:1::a00:1]/",
+    "https://example.locals/", "https://local.example.com/", "https://example.com/x.local",
     // Not an http(s) address: the callers' own checks refuse these.
     "javascript:alert(1)", "file:///etc/passwd", "ftp://localhost/", "not a url", "",
   ])("is false for %s", (href) => { expect(pointsAtThisComputer(href)).toBe(false); });

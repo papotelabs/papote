@@ -219,7 +219,8 @@ describe("signing out", () => {
       const s = deps({ fetch: fetchOf(response) });
       s.store.setItem(SESSION_STORAGE_KEY, JSON.stringify({ session: SESSION, expiresAt: NOW + 5000 }));
       takeStoredSession(s.d);
-      await expect(signOut(s.d)).resolves.toBeUndefined();
+      // Never a throw: only a 401 (already over there) says the session ended on the server.
+      await expect(signOut(s.d)).resolves.toBe(response instanceof Response && response.status === 401 ? "ended" : "unreachable");
       expect(loadSession(s.d)).toBeNull();
       expect(s.store.data.size).toBe(0);
     }

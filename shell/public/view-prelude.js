@@ -25,7 +25,8 @@
         try { Object.defineProperty(o, name, { value: undefined, writable: false, configurable: false }); } catch { /* checked below */ }
       }
     }
-    return target[name] === undefined;
+    // A read that throws (a getter that cannot settle on a frozen global) is a way out still there.
+    try { return target[name] === undefined; } catch { return false; }
   }
 
   // The names of `target` and its prototypes that match REMOVED_PATTERN.

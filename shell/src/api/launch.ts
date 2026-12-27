@@ -137,6 +137,8 @@ export function parseLaunch(value: unknown): Launch {
 
 /** The host name of the server the shell last got a launch for; null before the first one. Reactive. */
 const [launchHostSignal, setLaunchHost] = createSignal<string | null>(null);
+/** Its host and port, `host[:port]`; null before the first launch. Reactive. */
+const [launchAddressSignal, setLaunchAddress] = createSignal<string | null>(null);
 /** Whether the last launch said the server is a remote backend, whatever its host name. Reactive. */
 const [launchRemoteSignal, setLaunchRemote] = createSignal(false);
 
@@ -153,9 +155,20 @@ export function launchHost(): string | null {
   return launchHostSignal();
 }
 
+/**
+ * The host and port (`host[:port]`, as a URL writes them) of the server the shell reaches, as the
+ * last launch gave them: what tells one remote server from another (state/serverStorage.ts). Null
+ * until the first launch.
+ */
+export function launchAddress(): string | null {
+  return launchAddressSignal();
+}
+
 /** Remembers the host of `launch`, and answers it. */
 function remember(launch: Launch): Launch {
-  setLaunchHost(new URL(launch.url).hostname);
+  const url = new URL(launch.url);
+  setLaunchHost(url.hostname);
+  setLaunchAddress(url.host);
   setLaunchRemote(launch.remote === true);
   return launch;
 }

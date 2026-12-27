@@ -93,16 +93,23 @@ describe("signOutEverywhereAndReload", () => {
     expect(order).toEqual(["stop", "end"]);
     expect(p.reload).toHaveBeenCalledOnce();
     expect(p.data.size).toBe(0);
-    expect(takeNotReachedNote(p)).toBe(false);
+    expect(takeNotReachedNote(p)).toBeNull();
   });
 
   it("signs this tab out all the same when the server was not reached, and leaves a note for the sign-in screen", async () => {
     const p = page();
     await signOutEverywhereAndReload(p, () => Promise.resolve("unreachable"), () => undefined);
     expect(p.reload).toHaveBeenCalledOnce();
-    expect(p.data.get(NOT_REACHED_NOTE_KEY)).toBe("1");
-    expect(takeNotReachedNote(p)).toBe(true);
-    expect(takeNotReachedNote(p)).toBe(false);
+    expect(p.data.get(NOT_REACHED_NOTE_KEY)).toBe("everywhere");
+    expect(takeNotReachedNote(p)).toBe("everywhere");
+    expect(takeNotReachedNote(p)).toBeNull();
+  });
+
+  it("reads no note from a value it never wrote", () => {
+    const p = page();
+    p.note?.setItem(NOT_REACHED_NOTE_KEY, "1");
+    expect(takeNotReachedNote(p)).toBeNull();
+    expect(p.data.size).toBe(0);
   });
 
   it("reloads even when the request itself throws", async () => {
@@ -116,6 +123,6 @@ describe("signOutEverywhereAndReload", () => {
     const reload = vi.fn();
     await signOutEverywhereAndReload({ reload, note: refusing }, () => Promise.resolve("unreachable"), () => undefined);
     expect(reload).toHaveBeenCalledOnce();
-    expect(takeNotReachedNote({ note: refusing })).toBe(false);
+    expect(takeNotReachedNote({ note: refusing })).toBeNull();
   });
 });

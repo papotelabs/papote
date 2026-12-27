@@ -7,11 +7,14 @@
 // - A plugin that is not power gets a sandboxed frame (its own origin, scripts, forms, popups); a
 //   power plugin's frame is sandboxed only when the view asks `sandbox: true`.
 // - `allow` is what the view asks for, kept to the features the manifest's `frames` gives the origin.
+// - With a remote server, never an address of this computer or its network (state/localLinks.ts).
 
 import type { FrameEntry } from "@bindings/FrameEntry";
 import type { PluginView } from "@bindings/PluginView";
 import { FRAME_HEIGHT } from "@papote/plugin";
+import { pointsAtThisComputer } from "../state/localLinks";
 import { pageCodeAllowed } from "../state/pageCode";
+import { serverIsRemote } from "../state/remoteServer";
 
 /** What the frame of a plugin that is not power may do: it keeps its own (cross-site) origin. */
 export const FRAME_SANDBOX = "allow-scripts allow-forms allow-popups allow-same-origin";
@@ -102,9 +105,12 @@ function parseOrigin(text: string): URL | null {
 
 /**
  * Checks a frame's `src` and works out its attributes. `shellOrigin` is the window's own origin
- * (`location.origin`), which a frame may never show.
+ * (`location.origin`), which a frame may never show. `remote`: whether the server is another
+ * machine (state/remoteServer.ts); a frame then never shows this computer or its network, whatever
+ * is granted, as a link to them never opens (state/external.ts): the plugin and its grant come from
+ * the server, and the frame would load here with no click.
  */
-export function planFrame(request: FrameRequest, grant: FrameGrant, shellOrigin: string): FramePlan {
+export function planFrame(request: FrameRequest, grant: FrameGrant, shellOrigin: string, remote: boolean = serverIsRemote()): FramePlan {
   if (typeof request.src !== "string" || request.src.trim() === "") return { ok: false, message: "ui-frame: src must be an http: or https: address." };
   let url: URL;
   try {
@@ -118,6 +124,9 @@ export function planFrame(request: FrameRequest, grant: FrameGrant, shellOrigin:
   if (url.origin === shellOrigin) return { ok: false, message: "ui-frame: Papote's own pages are never embedded." };
   if (NEVER_HOSTS.has(url.hostname) || url.hostname.endsWith(".papote-frame.localhost")) {
     return { ok: false, message: "ui-frame: Papote's own pages are never embedded." };
+  }
+  if (remote && pointsAtThisComputer(url.href)) {
+    return { ok: false, message: `ui-frame: ${url.origin} is on this computer or its network, which a frame never shows while Papote's server is another machine.` };
   }
   if (!originGranted(url.origin, grant.embed)) {
     return { ok: false, message: `ui-frame: ${url.origin} is not granted by permissions.embed.` };

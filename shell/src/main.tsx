@@ -29,7 +29,7 @@ import { isTauri } from "./state/external";
 import { isBrowserMode, pageMaySignIn } from "./api/launch";
 import { loadSession } from "./api/session";
 import { takeEndedNote, takeNotReachedNote } from "./state/browserAuth";
-import { sit } from "./state/signInStrings";
+import { signInNotice } from "./state/signIn";
 import { SignIn, SignInRefused } from "./ui/SignIn";
 import { tauriBridge } from "./state/tauriBridge";
 // base.css, theme.css and boot.css are linked by index.html, for the boot screen's first paint.
@@ -107,8 +107,7 @@ if (isBrowserMode() && loadSession() === null) {
   // the connection, starts only once it is signed in.
   screen?.remove();
   const ended = takeEndedNote();
-  const notReached = takeNotReachedNote();
-  const notice = ended ? sit("expired") : notReached ? sit("everywhere.notReached") : undefined;
+  const notice = signInNotice(ended, takeNotReachedNote());
   if (pageMaySignIn(location)) {
     const disposeSignIn = render(() => <SignIn {...(notice === undefined ? {} : { notice })} onDone={() => { disposeSignIn(); root.replaceChildren(); startShell(root); }} />, root);
   } else {

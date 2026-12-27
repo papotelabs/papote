@@ -7,6 +7,7 @@ import { createSignal, type Accessor } from "solid-js";
 import { isHexToken, trimmedLower } from "../api/hexText";
 import { lnt } from "../api/launchStrings";
 import type { SignInResult } from "../api/session";
+import type { NotReached } from "./browserAuth";
 import { sit, type SignInStringKey } from "./signInStrings";
 
 /** The words that say why `result` is not a sign-in; null for `ok`. */
@@ -20,6 +21,16 @@ export function signInError(result: SignInResult): string | null {
     unexpected: "error.unexpected",
   };
   return result.kind === "ok" ? null : sit(key[result.kind]);
+}
+
+/**
+ * What the sign-in screen says first, from the notes the page before left (state/browserAuth.ts):
+ * the session ended, or a sign-out could not reach the server. Undefined when there is nothing to say.
+ */
+export function signInNotice(ended: boolean, notReached: NotReached | null): string | undefined {
+  if (ended) return sit("expired");
+  if (notReached === null) return undefined;
+  return sit(notReached === "everywhere" ? "everywhere.notReached" : "signOut.notReached");
 }
 
 export interface SignInController {
