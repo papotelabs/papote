@@ -99,7 +99,8 @@ export function startConfig(lab, plugin, component, { grant = { folder: "ws", gu
  * Starts the runner with `config` and speaks JSON-RPC with it. `settings` answers its
  * `settings.get`; `onRequest(method, params)` answers its other requests with `{ result }` or
  * `{ error }` (none, or undefined, is the error -32601). `request` rejects when the runner is
- * silent for `timeoutMs` or ends; the runner's notifications go to `notifications`.
+ * silent for `timeoutMs` (or the limit given as its third argument) or ends; the runner's
+ * notifications go to `notifications`.
  */
 export function startSession({ runner, config, settings, timeoutMs, onRequest }) {
   const [command, ...args] = splitCommand(runner);
@@ -116,11 +117,11 @@ export function startSession({ runner, config, settings, timeoutMs, onRequest })
   const sendMessage = (message) => send({ jsonrpc: "2.0", ...message });
   send(config);
 
-  /** The runner's next line, or null after `timeoutMs`; the timer is cleared either way. */
-  async function nextLine() {
+  /** The runner's next line, or null after `waitMs`; the timer is cleared either way. */
+  async function nextLine(waitMs) {
     let timer;
     try {
-      return await Promise.race([lines.next(), new Promise((resolve) => (timer = setTimeout(() => resolve(null), timeoutMs)))]);
+      return await Promise.race([lines.next(), new Promise((resolve) => (timer = setTimeout(() => resolve(null), waitMs)))]);
     } finally {
       clearTimeout(timer);
     }
@@ -134,11 +135,11 @@ export function startSession({ runner, config, settings, timeoutMs, onRequest })
     return onRequest?.(method, params) ?? { error: { code: -32601, message: `the smoke's core has no ${method}` } };
   }
 
-  async function request(method, params) {
+  async function request(method, params, waitMs = timeoutMs) {
     const mine = ++lastId;
     sendMessage({ id: mine, method, params });
     for (;;) {
-      const next = await nextLine();
+      const next = await nextLine(waitMs);
       if (!next || next.done) throw new Error(`no answer to ${method}; stderr:\n${stderr}`);
       const message = JSON.parse(next.value);
       if (message.method === undefined) {

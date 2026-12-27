@@ -3,7 +3,7 @@
 
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -20,6 +20,12 @@ import {
   type SessionOptions,
 } from "@papote/plugin-common/runner-smoke";
 
+// A stand-in for cargo's answer: the real one runs `cargo metadata`, and a rustup shim without
+// the pinned toolchain downloads it first.
+const cargoTargetDir = vi.hoisted(() => vi.fn<(repoDir: string) => string>());
+vi.mock("../../../tools/cargo-target-dir.mjs", () => ({ cargoTargetDir }));
+
+const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const fixture = fileURLToPath(new URL("./fixtures/fake-runner.mjs", import.meta.url));
 const fakeRunner = (...args: string[]): RunnerCommand => [process.execPath, fixture, ...args];
 const settings = { folder: ".papote/wiki" };
@@ -88,10 +94,11 @@ describe("findProgram", () => {
 
 describe("defaultRunnerPath", () => {
   it("is the runner in cargo's debug folder", () => {
+    const target = join(tmpdir(), "papote-smoke-target");
+    cargoTargetDir.mockReturnValue(target);
     const exe = process.platform === "win32" ? "papote-plugin-runner.exe" : "papote-plugin-runner";
-    const path = defaultRunnerPath();
-    expect(basename(path)).toBe(exe);
-    expect(basename(dirname(path))).toBe("debug");
+    expect(defaultRunnerPath()).toBe(join(target, "debug", exe));
+    expect(cargoTargetDir).toHaveBeenCalledWith(repoRoot);
   });
 });
 
@@ -212,9 +219,12 @@ describe("startSession", () => {
   });
 
   it("gives up on a silent runner after its timeout, naming the method and the stderr", async () => {
-    const session = newSession({ timeoutMs: 300 });
+    // Only the silent request has the short limit: starting the runner takes longer on a loaded machine.
+    const session = newSession();
     await session.request("write-stderr", {});
-    await expect(session.request("silent", {})).rejects.toThrow(/^no answer to silent; stderr:\nfake runner says hello/);
+    // stderr is another pipe than the answers': its text may come after the answer.
+    await vi.waitFor(() => expect(session.stderr).toContain("fake runner says hello"));
+    await expect(session.request("silent", {}, 300)).rejects.toThrow(/^no answer to silent; stderr:\nfake runner says hello/);
   });
 
   it("rejects when the runner ends before answering", async () => {
