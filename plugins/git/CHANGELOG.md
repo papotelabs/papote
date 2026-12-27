@@ -33,6 +33,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Added
 
 - `git.create_pull_request` enables GitHub auto-merge (squash) once the pull request is open: the new `autoMerge` argument is on by default and off for a draft. The answer's `autoMerge` is `{ "enabled": true }` or `{ "enabled": false, "reason": … }`; a refusal by GitHub never fails the tool.
+- The guide tells agents never to remove another conversation's worktree or `papote/<name>` branch from a command, `gh pr merge --delete-branch` included (it runs `git worktree remove`), which left a half-deleted folder and a "The folder no longer exists" card.
 
 ### Changed
 
