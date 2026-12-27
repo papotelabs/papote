@@ -30,6 +30,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Fixed
 
+- The banner of a viewed worktree (“Worktree …”, above the file list) keeps a long name on one line, cut with an ellipsis instead of wrapped at a hyphen; the whole name shows in a tooltip and is read whole by assistive software. **Back to the main checkout** is now a bordered button, which lines up with the name when it sits under it.
 - A large Markdown document shown **Rendered** no longer loses its end without saying so: its text is read a part after another, to its last line or until there is more than the rendering draws (512 KiB), which the rendering then says. A rename’s or a code action’s edits to a file over 1 MiB are worked out from its whole text, and refused for a file with a line over 1 MiB rather than put at the wrong place.
 - A proposal’s text in a compare, or an instruction text a reply was sent, whose first line is over 1 MiB is read as a file is: that line cut at 1 MiB, at a whole character, and named (`cut` in the answer of `proposal.read` and `sent.read`), rather than answered whole.
 - An instruction text a reply was sent keeps a document of its own in the editor, whatever the workspace’s files are named: opening it can no longer show, nor leaving it drop, the unsaved edits of a file named `sent:<fingerprint>`. Opened again from another reply or under another file’s name, its header and its tab say the new name and day, the editor and its cursor staying.
