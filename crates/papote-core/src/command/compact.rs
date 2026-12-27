@@ -85,6 +85,67 @@ pub fn judge(program: &str, raw: &str, compacted: &str) -> Shown {
     Shown::Compacted(compacted.to_owned())
 }
 
+/// The `rtk` filters of test runners, whose text says whether the tests passed.
+const TEST_FILTERS: [&str; 8] = [
+    "cargo-test",
+    "go-test",
+    "pytest",
+    "vitest",
+    "ctest",
+    "phpunit",
+    "pest",
+    "paratest",
+];
+
+/// `shown`, unless it is a test runner's compaction that reads as a pass while the program did
+/// not exit with 0 (`PASS (61) FAIL (0)` after a crash, a coverage threshold, a later step):
+/// then the raw output is shown, never a false pass.
+pub fn guard(shown: Shown, filter: &str, program: &str, exit_code: Option<i32>) -> Shown {
+    match &shown {
+        Shown::Compacted(text)
+            if exit_code != Some(0) && TEST_FILTERS.contains(&filter) && reads_as_pass(text) =>
+        {
+            Shown::Raw(format!(
+                "rtk's text names no failure for \"{}\"",
+                stem(program)
+            ))
+        }
+        _ => shown,
+    }
+}
+
+/// Whether `text` names no failure: each "fail", "error" or "panic" in it stands by a count of
+/// zero (`FAIL (0)`, `0 failed`, `errors: 0`).
+fn reads_as_pass(text: &str) -> bool {
+    text.lines().all(|line| {
+        let lower = line.to_lowercase();
+        let mut rest = lower.as_str();
+        loop {
+            let found = ["fail", "error", "panic"]
+                .iter()
+                .filter_map(|word| rest.find(word))
+                .min();
+            let Some(at) = found else {
+                return true;
+            };
+            let (before, word) = (rest[..at].trim_end(), &rest[at..]);
+            let end = word
+                .find(|c: char| !c.is_alphabetic())
+                .unwrap_or(word.len());
+            let after = word[end..].trim_start_matches([' ', '(', ':', '=']);
+            let digit = |s: &str| s.ends_with(|c: char| c.is_ascii_digit());
+            let zero_before =
+                before.ends_with('0') && !digit(&before[..before.len().saturating_sub(1)]);
+            let zero_after =
+                after.starts_with('0') && !after[1..].starts_with(|c: char| c.is_ascii_digit());
+            if !(zero_before || zero_after) {
+                return false;
+            }
+            rest = &word[end..];
+        }
+    })
+}
+
 /// Lines of `text`, as the core counts them (not `rtk`'s figures).
 pub fn line_count(text: &str) -> usize {
     text.lines().count()
@@ -101,6 +162,11 @@ pub fn thousands(n: usize) -> String {
         out.push(c);
     }
     out
+}
+
+/// The `s` of a noun counted `n` times.
+pub(super) fn plural(n: usize) -> &'static str {
+    if n == 1 { "" } else { "s" }
 }
 
 /// `exit code 1`, or `no exit code` when the OS gave none.
@@ -232,6 +298,42 @@ mod tests {
             Shown::Raw("rtk left it whole for \"cargo\"".into())
         );
         assert_eq!(judge("cargo", raw, "c"), Shown::Compacted("c".into()));
+    }
+
+    #[test]
+    fn a_pass_that_did_not_exit_with_0_is_not_shown_as_one() {
+        let pass = || Shown::Compacted("PASS (61) FAIL (0)\n\nTime: 900ms".into());
+        assert_eq!(
+            guard(pass(), "vitest", "vitest.CMD", Some(1)),
+            Shown::Raw("rtk's text names no failure for \"vitest.cmd\"".into())
+        );
+        assert_eq!(
+            guard(pass(), "vitest", "vitest", None),
+            guard(pass(), "vitest", "vitest", Some(2))
+        );
+        assert_eq!(guard(pass(), "vitest", "vitest", Some(0)), pass());
+        // A diff or a search that exits with 1 is no test run.
+        assert_eq!(guard(pass(), "git-diff", "git", Some(1)), pass());
+        for failing in [
+            "PASS (6559) FAIL (287)",
+            "test result: FAILED. 4 passed; 10 failed",
+            "0 passed\nerror: could not compile",
+            "thread 'a' panicked",
+        ] {
+            let shown = Shown::Compacted(failing.into());
+            assert_eq!(
+                guard(shown.clone(), "cargo-test", "cargo", Some(101)),
+                shown
+            );
+        }
+        for passing in [
+            "12 passed, 0 failed, 0 errors",
+            "ok. failures: 0",
+            "✓ all good",
+        ] {
+            let shown = Shown::Compacted(passing.into());
+            assert_ne!(guard(shown.clone(), "pytest", "pytest", Some(1)), shown);
+        }
     }
 
     #[test]

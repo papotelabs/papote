@@ -89,31 +89,9 @@ const FIRST_ERROR_MAX: usize = 300;
 /// line does. Cargo colours the word when its output is captured through a terminal-like pipe.
 pub fn first_error(log: &str) -> Option<String> {
     log.lines()
-        .map(strip_ansi)
+        .map(papote_core::command::ansi::strip)
         .find(|line| line.trim_start().starts_with("error"))
         .map(|line| line.trim().chars().take(FIRST_ERROR_MAX).collect())
-}
-
-/// Removes ANSI escape sequences: `ESC [ params final-byte` (colours, cursor moves), and a
-/// bare `ESC` with the character after it.
-fn strip_ansi(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        if c != '\u{1b}' {
-            out.push(c);
-        } else if chars.as_str().starts_with('[') {
-            chars.next();
-            for f in chars.by_ref() {
-                if ('\u{40}'..='\u{7e}').contains(&f) {
-                    break;
-                }
-            }
-        } else {
-            chars.next();
-        }
-    }
-    out
 }
 
 /// `dev_loop_status`'s answer, for the shell.
