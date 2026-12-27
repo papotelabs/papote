@@ -14,6 +14,7 @@ import { createComputed, createMemo, createSignal, on, onCleanup, untrack, type 
 import type { MdBlock } from "./markdown";
 import { markdownCache } from "./markdownCache";
 import { jobMax, parseJob, parsesInline, type MarkdownJob } from "./markdownJob";
+import type { MarkdownStream } from "./markdownTail";
 import { keepBlocks } from "./sameBlocks";
 import { createMarkdownPool, type MarkdownPool, type ParseResult } from "./markdownPool";
 
@@ -66,6 +67,7 @@ export function createParsedMarkdown(
   let last: MdBlock[] = [];
   const keep = (blocks: MdBlock[]): MdBlock[] => (last = keepBlocks(last, blocks));
   const cache = markdownCache();
+  const stream: MarkdownStream = { tree: null };
 
   const routed = createMemo(() => {
     const j = job();
@@ -75,7 +77,9 @@ export function createParsedMarkdown(
     const hit = cached ? cache.get(j) : undefined;
     if (hit !== undefined) blocks = keep(hit);
     else if (parsesInline(j.text)) {
-      const parsed = parseJob(j);
+      // A stream's partial text re-parses only its tail; a cached (final) text starts over.
+      if (cached) stream.tree = null;
+      const parsed = cached ? parseJob(j) : parseJob(j, stream);
       if (cached) cache.set(j, parsed);
       blocks = keep(parsed);
     }

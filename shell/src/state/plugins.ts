@@ -9,7 +9,7 @@ import type { SettingsPage } from "@bindings/SettingsPage";
 import { isFreshToastId } from "@papote/plugin";
 import { createMemo, type Accessor } from "solid-js";
 import type { TopicState } from "../api/topics";
-import { closePluginDocuments } from "../editor/session";
+import { pluginRemoved } from "./pluginRemoval";
 import { openFile } from "../plugins/contributions";
 import { stopFrames } from "./frames";
 import { HostCalls } from "../plugins/hostCalls";
@@ -159,7 +159,7 @@ export async function addPlugin(workspace: string, plugin: string, plan: AddPlan
 export async function removePlugin(workspace: string, plugin: string): Promise<void> {
   await connection.request("plugin.remove", { workspace, plugin });
   forgetViews(workspace, plugin);
-  closePluginDocuments(workspace, plugin);
+  pluginRemoved(workspace, plugin);
   viewEvents.dropFeeds(workspace, plugin);
 }
 
