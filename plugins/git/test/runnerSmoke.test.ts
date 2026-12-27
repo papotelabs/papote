@@ -246,6 +246,6 @@ describe("startSession", () => {
   it("stop kills a runner that outlives its stdin once the grace is over", async () => {
     const session = newSession({ runner: fakeRunner("stubborn") });
     await session.initialize();
-    await session.stop(200);
+    await expect(session.stop(200)).resolves.toBeUndefined();
   });
 });

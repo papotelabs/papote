@@ -26,7 +26,7 @@ if (!gitPath) {
 const lab = createLab("papote-git-smoke-");
 const p = lab.p;
 const git = (...args) => {
-  const r = spawnSync("git", ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "init.defaultBranch=main", ...args], { cwd: p("ws"), encoding: "utf8" });
+  const r = spawnSync(gitPath, ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "init.defaultBranch=main", ...args], { cwd: p("ws"), encoding: "utf8" });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
 };
 git("init", "-q");
@@ -37,11 +37,11 @@ git("commit", "-q", "-m", "First");
 writeFileSync(p("ws/a.txt"), "one\ntwo by agent\nthree\n");
 git("commit", "-q", "-am", "Agent change\n\nPapote-Conversation: conv-7");
 // A remote, the folder `up` beside the workspace, with a branch the workspace has not fetched.
-spawnSync("git", ["clone", "-q", "ws", "up"], { cwd: lab.dir });
+spawnSync(gitPath, ["clone", "-q", "ws", "up"], { cwd: lab.dir });
 git("remote", "add", "origin", "../up");
 git("fetch", "-q", "origin");
 git("branch", "-q", "--set-upstream-to=origin/main", "main");
-spawnSync("git", ["branch", "-q", "fresh"], { cwd: p("up") });
+spawnSync(gitPath, ["branch", "-q", "fresh"], { cwd: p("up") });
 writeFileSync(p("ws/a.txt"), "one\ntwo by agent\nthree\nfour\n");
 writeFileSync(p("ws/new.txt"), "fresh\n");
 
