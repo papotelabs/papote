@@ -31,12 +31,18 @@ pub(crate) fn dev_origin(config: &tauri::Config) -> Option<String> {
 }
 
 /// The origins of the app's own pages: where the shell is served from, by platform.
+#[cfg(any(windows, test))]
 const OWN_ORIGINS: [&str; 2] = ["tauri://localhost", "http://tauri.localhost"];
 
 /// Whether the main window may navigate to `url`: only the app's own origins, and the dev
 /// server's (`dev`, [`dev_origin`]) in a debug build, plus the empty page. Anything else (a plugin
 /// frame setting `top.location`) would show another site in the Papote window, which has no
 /// address bar to say so.
+///
+/// The window asks it on Windows only (and the tests everywhere): WebView2 reports the top
+/// frame's navigations alone, where WebKitGTK and WKWebView report a sub-frame's the same way,
+/// with nothing to tell them apart, and every plugin frame would be cancelled.
+#[cfg(any(windows, test))]
 pub(crate) fn allows_navigation(url: &Url, dev: Option<&str>) -> bool {
     url.as_str() == "about:blank"
         || OWN_ORIGINS

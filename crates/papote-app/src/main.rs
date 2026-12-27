@@ -390,9 +390,16 @@ fn setup(
     for script in &scripts {
         builder = builder.initialization_script(script);
     }
+    // The window never shows another origin than the app's own (and the dev server's). On
+    // Windows only: WebView2 asks this for the top frame alone. WebKitGTK and WKWebView ask it
+    // for every frame's navigation without saying which frame it is (wry 0.57), so there the
+    // guard would cancel each plugin frame, whose origin is never the app's own.
+    #[cfg(windows)]
+    {
+        builder = builder
+            .on_navigation(move |url| main_window::allows_navigation(url, dev_origin.as_deref()));
+    }
     let window = builder
-        // The window never shows another origin than the app's own (and the dev server's).
-        .on_navigation(move |url| main_window::allows_navigation(url, dev_origin.as_deref()))
         // A reload or navigation: the new page registers its system-wide keys again.
         .on_page_load(|window, page| {
             if page.event() == PageLoadEvent::Started {

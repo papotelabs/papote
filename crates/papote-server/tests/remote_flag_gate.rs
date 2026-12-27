@@ -8,7 +8,7 @@
 use crate::common::TOKEN;
 use papote_process::{Io, Spec};
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 fn free_port() -> u16 {
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -29,6 +29,34 @@ async fn start_keyed(
     remote: bool,
     key: &str,
 ) -> (bool, String) {
+    let run = run(file, extra, remote, key).await;
+    (run.ready, run.said)
+}
+
+/// One start of the server, ended: its verdict, all it wrote on standard error, and its data
+/// folder as it left it.
+struct Run {
+    ready: bool,
+    said: String,
+    errors: String,
+    dir: tempfile::TempDir,
+}
+
+impl Run {
+    /// The names of the files in the data folder that start with `experimental.json`.
+    fn flag_files(&self) -> Vec<String> {
+        let all = std::fs::read_dir(self.dir.path().join("data")).unwrap();
+        let mut names: Vec<String> = all
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("experimental.json"))
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+async fn run(file: Option<&str>, extra: &[&str], remote: bool, key: &str) -> Run {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
     std::fs::create_dir_all(&data).unwrap();
@@ -57,8 +85,15 @@ async fn start_keyed(
     // The refusal comes before the key is read: the pipe may already be closed.
     let _ = stdin.write_all(format!("{key}\n").as_bytes()).await;
     let _ = stdin.flush().await;
+    // Read as it comes, so a server that says a lot never waits on a full pipe.
+    let mut stderr = child.take_stderr().unwrap();
+    let errors = tokio::spawn(async move {
+        let mut all = Vec::new();
+        let _ = stderr.read_to_end(&mut all).await;
+        String::from_utf8_lossy(&all).into_owned()
+    });
     let mut lines = BufReader::new(child.take_stdout().unwrap()).lines();
-    let verdict = tokio::time::timeout(Duration::from_secs(120), async {
+    let (ready, said) = tokio::time::timeout(Duration::from_secs(120), async {
         while let Ok(Some(line)) = lines.next_line().await {
             if line.contains("\"event\":\"ready\"") {
                 return (true, line);
@@ -73,7 +108,44 @@ async fn start_keyed(
     .expect("the server gave no verdict");
     drop(stdin);
     let _ = child.wait().await;
-    verdict
+    let errors = errors.await.unwrap();
+    Run {
+        ready,
+        said,
+        errors,
+        dir,
+    }
+}
+
+#[tokio::test]
+async fn a_damaged_flags_file_is_set_aside_and_said_at_start_never_reset_in_silence() {
+    let damaged = "{ remoteBackend: tru";
+    // The local sidecar, then a remote start the command line opts in: both start on the
+    // defaults, say that the file was damaged and keep it under another name.
+    let opted_in: &[&str] = &["--experimental", "remote-backend"];
+    for (remote, extra) in [(false, &[] as &[&str]), (true, opted_in)] {
+        let got = run(Some(damaged), extra, remote, TOKEN).await;
+        assert!(got.ready, "remote {remote}: {}", got.said);
+        let said = got
+            .errors
+            .lines()
+            .find(|l| l.contains("every experimental feature has its default"));
+        let said = said.unwrap_or_else(|| panic!("no warning in:\n{}", got.errors));
+        assert!(
+            said.contains("experimental.json") && said.contains("kept as"),
+            "{said}"
+        );
+        let files = got.flag_files();
+        assert_eq!(files.len(), 1, "{files:?}");
+        assert!(files[0].starts_with("experimental.json.bad-"), "{files:?}");
+    }
+    // A remote start it does not opt in is refused before the data folder's lock is held:
+    // the file is left exactly as it was.
+    let got = run(Some(damaged), &[], true, TOKEN).await;
+    assert!(!got.ready, "{}", got.said);
+    assert_eq!(got.flag_files(), ["experimental.json"]);
+    let kept = std::fs::read_to_string(got.dir.path().join("data/experimental.json")).unwrap();
+    assert_eq!(kept, damaged);
 }
 
 #[tokio::test]

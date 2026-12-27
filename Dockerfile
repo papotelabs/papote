@@ -24,8 +24,10 @@ ARG NODE_IMAGE=node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b
 
 # ---------------------------------------------------------------------------------------------
 # Build: on the builder's own platform, cross-compiling to the target's. Emulating arm64 under
-# QEMU would compile wasmtime's cranelift for hours; cross-compiling only needs the target's gcc
-# (ring and the bundled SQLite are C). Nothing in the tree needs OpenSSL or aws-lc.
+# QEMU would compile wasmtime's cranelift for hours; cross-compiling only needs the target's gcc:
+# the C in the tree is aws-lc (aws-lc-sys, which rustls and tough bring in through aws-lc-rs),
+# ring and the bundled SQLite, each compiled by its crate's own build script with the CC_<target>
+# set below. Nothing in the tree needs OpenSSL.
 FROM --platform=$BUILDPLATFORM ${RUST_IMAGE} AS build
 ARG TARGETARCH
 WORKDIR /src
@@ -248,9 +250,11 @@ USER papote
 WORKDIR /home/papote
 STOPSIGNAL SIGTERM
 # A TCP connect to the port, closed at once: the server logs a refused WebSocket handshake, not
-# a connection that never sends one, so the probe stays out of the log. It says the server
-# listens, not that it is ready: the port is bound before the database opens (a long migration
-# shows as healthy).
+# a connection that never sends one, so the probe stays out of the log. Behind a TLS proxy
+# (PAPOTE_BEHIND_TLS_PROXY=1) the server closes it at accept, as any peer that is not the proxy,
+# and says so once for this machine's own address, not every 30 s. It says the server listens,
+# not that it is ready: the port is bound before the database opens (a long migration shows as
+# healthy).
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
   CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/$PAPOTE_PORT"]
 ENTRYPOINT ["/usr/bin/tini", "--", "/opt/papote/bin/papote-entrypoint"]

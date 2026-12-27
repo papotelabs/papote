@@ -17,9 +17,7 @@ use papote_server::log_throttle::LogThrottle;
 use papote_server::network::{Network, PublicOrigin};
 use papote_server::sessions::{NowFn, Sessions, system_now};
 use papote_store_sqlite::SqliteStore;
-use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{DigitallySignedStruct, SignatureScheme};
+use rustls::pki_types::ServerName;
 use serde_json::{Value, json};
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -35,56 +33,7 @@ pub trait Duplex: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Duplex for T {}
 pub type Stream = Box<dyn Duplex>;
 
-/// Accepts exactly the certificate the test made, and checks its signatures for real.
-#[derive(Debug)]
-pub struct Pinned(pub Vec<u8>);
-
-pub fn provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::aws_lc_rs::default_provider()
-}
-
-impl ServerCertVerifier for Pinned {
-    fn verify_server_cert(
-        &self,
-        end_entity: &CertificateDer<'_>,
-        _: &[CertificateDer<'_>],
-        _: &ServerName<'_>,
-        _: &[u8],
-        _: UnixTime,
-    ) -> Result<ServerCertVerified, rustls::Error> {
-        if end_entity.as_ref() == self.0 {
-            Ok(ServerCertVerified::assertion())
-        } else {
-            Err(rustls::Error::General("not the test's certificate".into()))
-        }
-    }
-
-    fn verify_tls12_signature(
-        &self,
-        m: &[u8],
-        c: &CertificateDer<'_>,
-        d: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        let algs = &provider().signature_verification_algorithms;
-        rustls::crypto::verify_tls12_signature(m, c, d, algs)
-    }
-
-    fn verify_tls13_signature(
-        &self,
-        m: &[u8],
-        c: &CertificateDer<'_>,
-        d: &DigitallySignedStruct,
-    ) -> Result<HandshakeSignatureValid, rustls::Error> {
-        let algs = &provider().signature_verification_algorithms;
-        rustls::crypto::verify_tls13_signature(m, c, d, algs)
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        provider()
-            .signature_verification_algorithms
-            .supported_schemes()
-    }
-}
+pub use crate::remote_cert::{Pinned, provider};
 
 /// How a rig is set up.
 pub struct Opts {
@@ -95,6 +44,8 @@ pub struct Opts {
     pub trusted: Vec<IpAddr>,
     /// The deadline for everything before a handshake has passed; `None`: the server's own.
     pub deadline: Option<Duration>,
+    /// The deadline of a sign-in's body, from its head; `None`: the server's own.
+    pub body_deadline: Option<Duration>,
     /// Most connections one client address may hold before its handshake; `None`: the server's.
     pub per_ip_seats: Option<usize>,
     /// Most connections in all before their handshake; `None`: the server's.
@@ -102,8 +53,16 @@ pub struct Opts {
     /// Serve only the trusted peers, as a clear-text port beyond loopback behind a TLS proxy
     /// does (the rig itself listens on loopback).
     pub proxy_peers_only: bool,
+    /// Most long static answers on their way at once, in all; `None`: the server's.
+    pub downloads: Option<usize>,
+    /// Most of them for one client address; `None`: the server's.
+    pub per_ip_downloads: Option<usize>,
+    /// How long the peer of a long static answer may take no byte; `None`: the server's.
+    pub stall: Option<Duration>,
     /// Where the server's throttled log lines go, for the test to read; `None`: standard error.
     pub log_sink: Option<LogSink>,
+    /// The throttle's period for `log_sink`; `None`: an hour, which never ends inside a test.
+    pub log_gap: Option<Duration>,
     /// The clock the sessions read, for a test that moves it; `None`: the system's.
     pub clock: Option<NowFn>,
 }
@@ -119,10 +78,15 @@ impl Default for Opts {
             public: None,
             trusted: vec!["127.0.0.1".parse().unwrap()],
             deadline: None,
+            body_deadline: None,
             per_ip_seats: None,
             seats: None,
             proxy_peers_only: false,
+            downloads: None,
+            per_ip_downloads: None,
+            stall: None,
             log_sink: None,
+            log_gap: None,
             clock: None,
         }
     }
@@ -257,13 +221,26 @@ impl Rig {
         if let Some(seats) = opts.seats {
             front.limits.seats = seats;
         }
+        if let Some(deadline) = opts.body_deadline {
+            front.limits.body_deadline = deadline;
+        }
+        if let Some(downloads) = opts.downloads {
+            front.limits.downloads = downloads;
+        }
+        if let Some(downloads) = opts.per_ip_downloads {
+            front.limits.per_ip_downloads = downloads;
+        }
+        if let Some(stall) = opts.stall {
+            front.limits.stall = stall;
+        }
         front.proxy_peers_only |= opts.proxy_peers_only;
         if let Some(now) = opts.clock {
             front.gate.sessions = Some(Arc::new(Sessions::new(now)));
         }
         if let Some(sink) = opts.log_sink {
             // A period an hour long: it never ends inside a test.
-            front.logs = LogThrottle::new(system_now(), Duration::from_secs(3600), sink);
+            let gap = opts.log_gap.unwrap_or(Duration::from_secs(3600));
+            front.logs = LogThrottle::new(system_now(), gap, sink);
         }
         let accept =
             papote_server::serve_front(listener, server.app.clone(), Arc::new(front)).unwrap();

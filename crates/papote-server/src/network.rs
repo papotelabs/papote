@@ -283,10 +283,14 @@ impl RawNetwork {
             .as_deref()
             .map(PublicOrigin::parse)
             .transpose()?;
-        if !loopback && public_origin.is_none() {
+        // On loopback too once TLS is served here or in front: such a server is reached from
+        // beyond this machine, and its checks (the one Host and Origin, a key that is not weak,
+        // the seats of an address) hang on the public origin.
+        if (!loopback || tls.is_some() || self.behind_tls_proxy) && public_origin.is_none() {
             return Err(
                 "--public-origin https://<host>[:<port>] is required when listening beyond \
-                 127.0.0.1: it is the address people open, and the only Host and Origin accepted"
+                 127.0.0.1, with --tls-cert or with --behind-tls-proxy: it is the address people \
+                 open, and the only Host and Origin accepted"
                     .into(),
             );
         }
@@ -300,12 +304,14 @@ impl RawNetwork {
             .iter()
             .map(|t| t.parse::<ProxyRange>())
             .collect::<Result<Vec<_>, _>>()?;
-        if self.behind_tls_proxy && !loopback && trusted_proxies.is_empty() {
+        // On loopback too: every client then comes from the proxy's address, and without it
+        // they would all share the seats and the failed sign-ins of one address.
+        if self.behind_tls_proxy && trusted_proxies.is_empty() {
             return Err(format!(
                 "--behind-tls-proxy on {listen} needs --trusted-proxy <ip or range> (such as \
-                 172.30.0.2 or 10.0.0.0/8): the port speaks clear text, so only the proxy that \
-                 terminates TLS may reach it, and without its address every client would count \
-                 as the proxy"
+                 172.30.0.2 or 10.0.0.0/8; 127.0.0.1 for a proxy on this machine): without its \
+                 address every client would count as the proxy and share one allowance, and \
+                 beyond this machine the port speaks clear text, so only the proxy may reach it"
             ));
         }
         if let Some(dir) = self.shell_dir.as_ref().filter(|d| !d.is_dir()) {

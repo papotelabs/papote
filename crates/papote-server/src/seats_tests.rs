@@ -119,6 +119,40 @@ async fn a_full_house_closes_the_oldest_connection_without_a_head_for_the_newcom
 }
 
 #[tokio::test]
+async fn a_connection_waiting_for_a_body_may_be_closed_again_in_the_place_its_age_gives_it() {
+    let seats = Seats::new(3, 8);
+    let first = seats.take(ip("198.51.100.1"), false).unwrap();
+    let second = seats.take(ip("198.51.100.2"), false).unwrap();
+    let third = seats.take(ip("198.51.100.3"), false).unwrap();
+    // All three have sent their heads; the second and the first then wait for a body.
+    for seat in [&first, &second, &third] {
+        seat.head_in();
+    }
+    second.body_awaited();
+    first.body_awaited();
+    // The older of the two goes first, whichever began to wait first.
+    let leaver = tokio::spawn(async move {
+        first.evicted().await;
+    });
+    let newcomer = seats
+        .take_or_evict(ip("198.51.100.4"), false)
+        .await
+        .unwrap();
+    leaver.await.unwrap();
+    newcomer.head_in();
+    // The second one's body came: it is kept, and so is everyone.
+    second.head_in();
+    assert_eq!(
+        seats.take_or_evict(ip("198.51.100.5"), false).await.err(),
+        Some(Full::Everywhere)
+    );
+    let told = tokio::time::timeout(Duration::ZERO, second.evicted()).await;
+    assert!(told.is_err(), "a whole request was told to leave");
+    drop((second, third, newcomer));
+    assert_eq!(seats.addresses(), 0);
+}
+
+#[tokio::test]
 async fn an_address_at_its_cap_is_refused_without_closing_anyone() {
     let seats = Seats::new(2, 1);
     let held = seats.take(ip("198.51.100.1"), false).unwrap();

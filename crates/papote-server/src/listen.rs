@@ -14,8 +14,8 @@ use crate::sessions::{Sessions, system_now};
 use crate::static_files::ShellDir;
 use crate::tls;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
@@ -103,7 +103,22 @@ pub fn build_front(
         tls,
         limits,
         logs: LogThrottle::stderr(system_now(), LOG_GAP),
+        downloads: OnceLock::new(),
     })
+}
+
+/// What the line that says `peer` was closed for not being a trusted proxy ends with; `None`:
+/// no line. A peer from beyond this machine always has its line. One of this machine's own is
+/// said once only (`said` remembers): the image's health probe connects from 127.0.0.1 every
+/// 30 s, and each of its connections would be a line, for as long as the server runs.
+fn closed_peer_note(peer: IpAddr, said: &mut bool) -> Option<&'static str> {
+    if !peer.to_canonical().is_loopback() {
+        return Some("");
+    }
+    (!std::mem::replace(said, true)).then_some(
+        " (this machine's own address, as a health probe's is: said this once only; a proxy \
+         on this machine must be named by --trusted-proxy too)",
+    )
 }
 
 /// Accepts connections until the task is aborted, on the local sidecar's terms: `Host`
@@ -146,6 +161,8 @@ pub fn serve_front(
     Ok(tokio::spawn(async move {
         let _reload = reload;
         let mut pause = AcceptPause::default();
+        // Whether a peer of this machine was already said to be closed for not being a proxy.
+        let mut local_said = false;
         loop {
             match listener.accept().await {
                 Ok((stream, peer)) => {
@@ -155,9 +172,11 @@ pub fn serve_front(
                     // before anything is read or answered.
                     if front.proxy_peers_only && !front.is_trusted(peer.ip()) {
                         let ip = peer.ip();
-                        front.logs.log_from("not a proxy", ip, || {
-                            format!("papote-server: closed {ip}: not a trusted proxy")
-                        });
+                        if let Some(note) = closed_peer_note(ip, &mut local_said) {
+                            front.logs.log_from("not a proxy", ip, || {
+                                format!("papote-server: closed {ip}: not a trusted proxy{note}")
+                            });
+                        }
                         continue;
                     }
                     // Too many connections still before their handshake, in all or from this

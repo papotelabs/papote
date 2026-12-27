@@ -142,11 +142,12 @@ pub fn supervise(
     let status_tx = Arc::new(watch::Sender::new(Status::Starting));
     let (stop_tx, stop_rx) = watch::channel(false);
     let (retry_tx, mut retry_rx) = watch::channel(0u64);
+    let held_back = Arc::new(AtomicBool::new(false));
     let handle = Handle {
         status: status_tx.clone(),
         stop: Arc::new(stop_tx),
         retry: Arc::new(retry_tx),
-        held_back: Arc::new(AtomicBool::new(false)),
+        held_back: held_back.clone(),
     };
     let mut run = Supervision {
         starter,
@@ -156,8 +157,10 @@ pub fn supervise(
     };
     let task = async move {
         loop {
-            // Held back before the first start ([`Handle::hold_back`]): no sidecar runs.
-            let held_back = *run.stop.borrow();
+            // Held back before the first start ([`Handle::hold_back`]): no sidecar ever runs.
+            // The flag itself is read, not the stop it comes with: a stop alone (the app
+            // closing as it starts) goes through the start, which marks the loop `Stopped`.
+            let held_back = held_back.load(Ordering::SeqCst);
             if !held_back && let Some(failure) = run.until_give_up(&mut policy).await {
                 // Retries asked before this give-up do not count.
                 retry_rx.borrow_and_update();

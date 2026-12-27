@@ -130,9 +130,23 @@ fn tls_and_proxy_flags_in_every_unsafe_combination() {
     );
     let proxy = on(&["--behind-tls-proxy", "--trusted-proxy", "10.0.0.0/8"]).unwrap();
     assert!(proxy.network.behind_tls_proxy && proxy.network.tls.is_none() && proxy.network.hsts());
-    // The proxy flag alone on loopback is harmless; TLS on loopback is allowed.
-    assert!(parse(&["--behind-tls-proxy"]).is_ok());
-    assert!(parse(&["--tls-cert", &c, "--tls-key", &k]).is_ok());
+    // On loopback too, TLS or the proxy flag needs the public origin (the weak-key check and
+    // the seats of an address hang on it), and the proxy flag the proxy's address (every client
+    // would be 127.0.0.1 otherwise).
+    assert!(refused(&["--behind-tls-proxy"]).contains("--public-origin"));
+    assert!(refused(&["--tls-cert", &c, "--tls-key", &k]).contains("--public-origin"));
+    let local = |extra: &[&str]| {
+        let mut all = public.to_vec();
+        all.extend(extra);
+        parse(&all)
+    };
+    assert!(
+        local(&["--behind-tls-proxy"])
+            .unwrap_err()
+            .contains("--trusted-proxy")
+    );
+    assert!(local(&["--behind-tls-proxy", "--trusted-proxy", "127.0.0.1"]).is_ok());
+    assert!(local(&["--tls-cert", &c, "--tls-key", &k]).is_ok());
     // A value-taking flag at the end of the line is a refusal, not a panic.
     for flag in [
         "--tls-cert",
