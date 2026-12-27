@@ -7,8 +7,9 @@
 //   per binary's manifest, with the root about.toml (accepted licences, target, build and dev
 //   dependencies left out). A crate published without its licence file gets cargo-about's standard
 //   text of that licence (`standard` on the text).
-// - npm packages: `pnpm licenses list --json` for a filter, then each package's LICENSE/COPYING
-//   and NOTICE files read from its folder. A package without a licence file is refused.
+// - npm packages: `pnpm licenses list --json` for a filter, then each package's LICENSE/COPYING,
+//   NOTICE and third-party notices files (THIRD_PARTY_NOTICES: the licences of code the package
+//   copied or ported) read from its folder. A package without a licence file is refused.
 // - Files: components copied into the source tree (a vendored script, icon drawings) or fetched
 //   by the build, each with the licence files that came with it.
 //
@@ -89,34 +90,47 @@ export function fromCargoAbout(json) {
   return checked({ components, texts });
 }
 
-/** Licence and notice files among a folder's file names, sorted. @param {string[]} names */
+/**
+ * A package's own third-party notices file, under its usual names: THIRD_PARTY_NOTICES,
+ * THIRD-PARTY-NOTICES.txt, ThirdPartyNotices.md, ThirdPartyNoticeText.txt, THIRD-PARTY-LICENSES,
+ * 3rd-party-licenses.txt.
+ */
+const THIRD_PARTY_FILE = /^(third|3rd)[-_.]?party[-_.]?(notices?|licen[cs]es?)(text)?([-._].*)?$/i;
+
+/**
+ * Licence, notice and third-party notices files among a folder's file names, sorted (by code
+ * unit, the same on every machine). A name falls in one group at most.
+ * @param {string[]} names
+ */
 export function licenceFileNames(names) {
   const sorted = [...names].sort();
   return {
     licences: sorted.filter((n) => /^(licen[cs]e|copying|unlicense)([-._].*)?$/i.test(n)),
     notices: sorted.filter((n) => /^notice([-._].*)?$/i.test(n)),
+    thirdParty: sorted.filter((n) => THIRD_PARTY_FILE.test(n)),
   };
 }
 
 /**
- * The files a package or component folder holds, by name, read as text.
+ * The licence, notice and third-party notices files a package or component folder holds, in that
+ * order, read as text.
  * @param {string} dir @returns {{ name: string, text: string }[]}
  */
 export function readLicenceFiles(dir) {
   const names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
-  const { licences, notices } = licenceFileNames(names);
-  return [...licences, ...notices].map((name) => ({ name, text: fs.readFileSync(path.join(dir, name), "utf8") }));
+  const { licences, notices, thirdParty } = licenceFileNames(names);
+  return [...licences, ...notices, ...thirdParty].map((name) => ({ name, text: fs.readFileSync(path.join(dir, name), "utf8") }));
 }
 
 /**
  * The Notices of `pnpm licenses list --json`'s output: each package and version, with the
- * licence and NOTICE files its folder holds.
+ * licence, NOTICE and third-party notices files its folder holds, each text used by that version.
  * @param {Record<string, { name: string, versions: string[], paths: string[], license: string, homepage?: string }[]>} json
  * @param {{ only?: string[], exclude?: RegExp[], licences?: Record<string, string>, sources?: Record<string, string>, read?: (dir: string) => { name: string, text: string }[] }} [o]
  *   `only`: keep these package names alone; `exclude`: drop names matching any; `licences`: the
- *   licence of a package version whose package.json names none (`"khroma@2.1.0": "MIT"`), read
+ *   licence of a package version whose package.json names none (`"name@2.1.0": "MIT"`), read
  *   from its licence file by a person; it replaces what pnpm reports for that version only.
- *   `sources`: the source statement of a package version (`"elkjs@0.12.1"`); a version whose
+ *   `sources`: the source statement of a package version (`"name@0.12.1"`); a version whose
  *   licence includes the EPL (needsSource) and has none is refused.
  * @returns {Notices}
  */
@@ -166,9 +180,16 @@ export function parsePnpmLicenses(stdout, filter) {
   return JSON.parse(out);
 }
 
-/** A text's heading: the licence and the file it came from, or "NOTICE" for a notice file. @param {string} file @param {string} licence */
+/**
+ * A text's heading: the licence and the file it came from, "NOTICE" for a notice file, or
+ * "Third-party notices" for a package's own third-party notices, which hold other licences than
+ * the package's.
+ * @param {string} file @param {string} licence
+ */
 export function fileTitle(file, licence) {
-  return licenceFileNames([file]).notices.length > 0 ? `NOTICE (${file})` : `${licence} (${file})`;
+  const { notices, thirdParty } = licenceFileNames([file]);
+  if (thirdParty.length > 0) return `Third-party notices (${file})`;
+  return notices.length > 0 ? `NOTICE (${file})` : `${licence} (${file})`;
 }
 
 /**
