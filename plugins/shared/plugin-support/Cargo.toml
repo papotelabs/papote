@@ -1,10 +1,11 @@
 # What the plugins' backends share beyond the SDK: the hardening that keeps a repository from
-# making git run a program (`hardening`), the comparison of host paths (`paths`), the JSON file
-# store's reading and atomic write (`stored_file`), the untrusted-content fence (`fence`),
-# percent-decoding (`percent`) and the core's request trait (`core_request`); and, for the tests
-# of every plugin (feature `testing`), the request helper of the protocol (`testing`). Not a
-# plugin (no plugin.json): each plugin's backend depends on it by path and compiles it into its
-# own component. In the plugins' workspace (plugins/Cargo.toml), as the backends are;
+# making git run a program (`hardening`), the comparison of host paths (`paths`), the line diff
+# (`linediff`), the redaction of credentials in URLs (`redact`), the JSON file store's reading
+# and atomic write (`stored_file`), the untrusted-content fence (`fence`), percent-decoding
+# (`percent`) and the core's request trait (`core_request`); and, for the tests of every plugin
+# (feature `testing`), the request helper of the protocol (`testing`). Not a plugin (no
+# plugin.json): each plugin's backend depends on it by path and compiles it into its own
+# component. In the plugins' workspace (plugins/Cargo.toml), as the backends are;
 # `cargo test -p papote-plugin-support` runs its tests natively.
 [package]
 name = "papote-plugin-support"
@@ -16,16 +17,18 @@ publish = false
 
 [features]
 # The helpers the plugins' protocol tests share.
-testing = ["dep:papote-plugin-sdk"]
+testing = []
 # `stored_file`, which needs the SDK's `version` (a content's 12-hex-digit hash, pulling a hash
 # crate): the Calendar, the Dashboard and the Runner turn it on, the others do not pay for it.
-stored-file = ["dep:papote-plugin-sdk", "papote-plugin-sdk/version"]
+stored-file = ["papote-plugin-sdk/version"]
 
 [dependencies]
-papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", optional = true }
+# `hardening::run_git` runs git through the SDK's programs, in the component; `testing` uses it
+# too.
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
 # `core_request::ask` reads the core's answer; `testing` builds requests.
 serde_json = "1.0"
 
 [dev-dependencies]
-# The tests of `testing` and of `stored_file` (it is built for them even without the feature).
+# The tests of `stored_file` (it is built for them even without the feature).
 papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["version"] }

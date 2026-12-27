@@ -73,6 +73,7 @@ mod providers_ws;
 mod pty_input_ws;
 mod pty_order_ws;
 mod pty_release_ws;
+mod pty_window_ws;
 mod pty_ws;
 mod queue_ws;
 mod remote_list_ws;

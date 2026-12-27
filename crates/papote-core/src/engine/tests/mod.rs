@@ -39,6 +39,7 @@ mod confirm_notify;
 mod conversation_level;
 mod conversation_tools;
 mod create_workspace;
+mod create_workspace_outside;
 mod delete_conversation;
 mod delete_workspace_tool;
 mod edit_conversation;

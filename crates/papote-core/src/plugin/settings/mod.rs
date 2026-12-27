@@ -23,6 +23,7 @@ pub mod local;
 pub mod path_format;
 pub mod resolve;
 pub mod schema;
+mod schema_message;
 pub mod service;
 mod service_folder;
 
@@ -30,6 +31,8 @@ mod service_folder;
 mod folder_tests;
 #[cfg(test)]
 mod path_format_tests;
+#[cfg(test)]
+mod schema_message_tests;
 #[cfg(test)]
 mod schema_tests;
 #[cfg(test)]
@@ -229,7 +232,7 @@ pub enum SettingsError {
     Plugin(#[from] crate::plugin::PluginError),
     /// The key is not a setting the page may write, or the value fails its schema: nothing is
     /// written.
-    #[error("invalid: {0}")]
+    #[error("{0}")]
     Invalid(String),
     /// The page cannot write now (`reason`); nothing is written.
     #[error("{message}")]

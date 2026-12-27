@@ -24,7 +24,7 @@ import { DraftImageStrip } from "./DraftImageStrip";
 import { createImageDrop } from "./imageDrop";
 import { createStagedFiles, stagedReads } from "./stagedFiles";
 import { OwnFolderSwitch } from "./OwnFolderSwitch";
-import { DemoStrip } from "./ProviderNotes";
+import { DemoStrip, UnusableStrip } from "./ProviderNotes";
 import { Button, Chip, IconButton, Select, TextArea, pickFiles } from "../lib";
 import { cx } from "../lib/native";
 import { WandButton } from "../plugins/WandButton";
@@ -272,6 +272,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
         <Show when={files.refused() ?? files.notice()}>{(m) => <p class={I.NOTICE} role="alert" data-file-notice>{m()}</p>}</Show>
         <Show when={where()}>{(ws) => <OwnFolderSwitch choice={ownFolder} workspace={ws()} />}</Show>
         <Show when={pame.value()}>{(v) => <DemoStrip provider={v().provider} />}</Show>
+        <Show when={pame.value()}>{(v) => <UnusableStrip provider={v().provider} />}</Show>
         <Show when={error()}>{(m) => <><p class="text-xs text-bad-text" role="alert">{m()}</p><InvestigateError surface="conversation-panel" area="New conversation form: send" message={m()} /></>}</Show>
         <div class={L.FORM_ROW}>
           <WandButton workspace={where()} place="start" context={NO_FACTS} owner={null} onStarted={() => { props.onStarted(); }} />

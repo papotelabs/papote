@@ -72,7 +72,6 @@ mod tests;
 mod component {
     use crate::host::{Host, HttpRequest, HttpResponse, Run, RunError, RunOutput};
     use papote_plugin_sdk::http::{Get, Post};
-    use papote_plugin_sdk::programs::{self, Request};
     use std::time::Duration;
 
     /// `git` through the runner, files through `wasi:filesystem` on the pre-opens, GitHub's API
@@ -81,17 +80,7 @@ mod component {
 
     impl Host for Runner {
         fn git(&mut self, run: &Run) -> Result<RunOutput, RunError> {
-            // The empty folder `core.hooksPath` names; git finds no hook there even when it is
-            // missing, so a failure here is not one of the run's.
-            let _ = std::fs::create_dir_all(crate::hardening::HOOKS_DIR);
-            let request = Request {
-                program: "git".to_owned(),
-                args: run.args.to_vec(),
-                cwd: Some(run.cwd.to_owned()),
-                env: run.env.to_vec(),
-                timeout_ms: Some(run.timeout_ms),
-            };
-            programs::run(&request, run.stdin)
+            crate::hardening::run_git(run.args, run.cwd, run.env, run.stdin, run.timeout_ms)
         }
 
         fn file_size(&self, path: &str) -> Option<u64> {
