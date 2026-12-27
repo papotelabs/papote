@@ -11,7 +11,7 @@
 //! after a move into a workspace, whose folder the agent then runs in, it opens a new session,
 //! read from Papote's record.
 
-use super::drive::{Driven, Flow, Run, cap_reached};
+use super::drive::{Driven, Run, cap_reached};
 use super::model_log::model_use;
 use super::outside_prompt::{PromptPlan, new_messages_of, segment_prompt};
 use super::signal::{Flag, race};
@@ -107,22 +107,8 @@ impl Engine {
     ) -> Result<Driven, EngineError> {
         let mut replaced = None;
         loop {
-            if stop.is_raised() {
-                self.end_stopped_run(run).await?;
-                return Ok(Driven::Ended);
-            }
-            match self.run_pending_tools(run, stop).await? {
-                Flow::Continue => {}
-                Flow::Suspend => return Ok(Driven::Ended),
-                Flow::Stopped => {
-                    self.end_stopped_run(run).await?;
-                    return Ok(Driven::Ended);
-                }
-                Flow::HandedOff => return Ok(Driven::HandedOff),
-            }
-            if let Some(cap) = self.cap_of(run).await? {
-                self.pause(run, cap).await?;
-                return Ok(Driven::Ended);
+            if let Some(driven) = self.before_model_call(run, stop).await? {
+                return Ok(driven);
             }
             let notice = replaced.clone();
             match self.segment(run, provider.as_ref(), stop, notice).await? {

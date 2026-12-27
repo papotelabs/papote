@@ -27,6 +27,7 @@ const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
 mod app_events;
 mod app_logger;
+mod atomic_write;
 mod attention;
 mod boot_commands;
 mod boot_read;

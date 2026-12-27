@@ -51,6 +51,7 @@ mod hold;
 mod home;
 mod images;
 mod instructions;
+mod last_reply;
 mod learn;
 mod learn_answer;
 mod learn_read;

@@ -18,7 +18,7 @@ use papote_core::agent_file::Tier;
 use papote_core::choice::ModelOption;
 use papote_core::provider::{ModelPrice, PriceTable, ProviderError};
 use papote_provider_openai_compat::{
-    CompatConfig, CompatNetwork, CompatProvider, RemoteModel, provider as compat_provider,
+    CompatConfig, CompatNetwork, CompatProvider, RemoteModel, provider_offering_builtin_when_empty,
 };
 use std::collections::BTreeMap;
 
@@ -181,16 +181,12 @@ pub fn provider(
     base_url: &str,
     models: Vec<ModelOption>,
 ) -> Result<CompatProvider, ProviderError> {
-    let models = if models.is_empty() {
-        self::models()
-    } else {
-        models
-    };
-    Ok(compat_provider(
+    Ok(provider_offering_builtin_when_empty(
         PROVIDER,
         LABEL,
         prices(),
         models,
+        self::models,
         network(api_key, base_url)?,
     ))
 }
