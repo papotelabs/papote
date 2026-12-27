@@ -183,7 +183,7 @@ async fn the_host_answers_secrets_records_activity_and_issues_the_proxy_credenti
         .call_tool(&ws(), &id(), "secret", &json!({ "id": "token" }))
         .await
         .unwrap();
-    assert_eq!(secret.content, "s3cret", "{secret:?}");
+    assert!(secret.content == "s3cret", "the secret content differs");
     // `papote:plugin/settings`: relayed by the runner as `settings.get`, answered by the host.
     let settings = host
         .call_tool(&ws(), &id(), "settings", &json!({}))

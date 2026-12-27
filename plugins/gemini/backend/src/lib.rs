@@ -29,9 +29,8 @@ mod tests;
 mod component {
     use crate::folder::Folder;
     use crate::plugin::{CONFIG_DIR, Gemini, Host};
-    use papote_plugin_sdk::http::Get;
+    use papote_cli_provider_plugin::component::Network;
     use papote_plugin_sdk::programs::{self, Request, RunError, RunOutput};
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     struct Imports {
         config: Folder,
@@ -49,25 +48,9 @@ mod component {
         fn is_file(&mut self, name: &str) -> Result<bool, String> {
             self.config.is_file(name)
         }
-
-        fn get(&mut self, url: &str, max: usize) -> Result<(u16, Vec<u8>), String> {
-            Get::new(url)
-                .header("accept", "application/json")
-                .max_bytes(max)
-                .total_timeout(crate::plugin::GET_TOTAL)
-                .send()
-                .map(|r| (r.status, r.body))
-        }
-
-        fn now_ms(&mut self) -> u64 {
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0)
-        }
     }
 
     papote_plugin_sdk::export_plugin!(Gemini => Gemini::new(Box::new(Imports {
         config: Folder::new(CONFIG_DIR),
-    })));
+    }), Box::new(Network)));
 }

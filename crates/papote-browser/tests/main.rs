@@ -11,8 +11,10 @@ mod common;
 
 mod capture;
 mod check;
+mod disguise;
 mod engine;
 mod input;
+mod layout;
 mod origin;
 mod page_idle;
 mod pages;

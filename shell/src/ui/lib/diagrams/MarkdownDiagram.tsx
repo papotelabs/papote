@@ -70,7 +70,7 @@ async function pictureOf(drawer: FenceDrawer, lang: string, source: string, othe
 
 /** The block as plain code, nothing drawn and nothing said: where there are no frames (a browser tab). */
 function PlainCode(props: { lang: string; source: string }) {
-  return <pre class={DOC_LOOK.pre} tabindex="0" data-lang={props.lang}><code class={DOC_LOOK.preCode}>{props.source}</code></pre>;
+  return <pre class={DOC_LOOK.pre} role="group" aria-label={diagramWords.t("fence.source")} tabindex="0" data-lang={props.lang}><code class={DOC_LOOK.preCode}>{props.source}</code></pre>;
 }
 
 export function FrameDiagram(props: { lang: string; source: string; drawer: FenceDrawer; others?: (lang: string) => FenceDrawer | undefined }) {

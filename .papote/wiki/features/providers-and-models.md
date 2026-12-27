@@ -2,6 +2,8 @@
 
 Papote does not tie a conversation to one vendor: each conversation runs on a provider, a model and an effort, and the person can change them between turns. This page is about picking them; what they cost is in [[Usage and caps]]. Part of [[Features]].
 
+Redesign: how the chip and every other picker of these choices are to change (one model list, recent agents, one "not set" wording) is specified, not built, in [[PAME selectors redesign]].
+
 ## What the person can do
 
 - **Providers that run today:** Anthropic's API (needs an `ANTHROPIC_API_KEY` in the environment) and Claude Code (the `claude` program, signed in on a Claude subscription). Without either, Papote starts on a **demo** provider that only echoes, and says so. Detect also looks for Ollama, Codex and an OpenAI key, but none of those runs turns yet.

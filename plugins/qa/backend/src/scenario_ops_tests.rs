@@ -352,11 +352,11 @@ fn the_last_result_comes_from_the_newest_run_of_the_scenario() {
 }
 
 #[test]
-fn the_tools_are_the_nine_of_the_contract_and_the_agent_cannot_rename() {
+fn the_tools_are_the_ten_of_the_contract_and_the_agent_cannot_rename() {
     let mut f = fixture();
     let listed = f.result("tools/list", json!({}));
     let tools = listed["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 9);
+    assert_eq!(tools.len(), 10);
     for tool in tools {
         let schema = &tool["inputSchema"];
         assert_eq!(schema["additionalProperties"], false, "{}", tool["name"]);

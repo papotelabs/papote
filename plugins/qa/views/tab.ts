@@ -24,7 +24,7 @@ import {
   CONVERSATIONS_CHANGED, NO_FILTERS, NO_SCENARIO_FILTER, applyFilters, filterScenarios, readFindings, readRuns, readScenarios, runGoingOn, tagsOf,
   toggled, type Filters, type ScenarioFilter,
 } from "./model.ts";
-import { Place } from "./place.ts";
+import { Place } from "@papote/plugin-common/place";
 import { runScenarios } from "./runScenarios.ts";
 import { deleteDialog, scenarioDetail, selectionPane, type ScenarioActions } from "./scenarioDetail.ts";
 import { createFolder, deleteFolder, moveScenarios, renameFolder } from "./folderOps.ts";

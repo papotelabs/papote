@@ -188,6 +188,19 @@ test("checkLock finds a path package at its version", () => {
   assert.throws(() => checkLock(text, "papote-plugin-sdk", "0.1.1", "L"), /does not name papote-plugin-sdk 0\.1\.1/);
 });
 
+test("checkLock matches names and versions literally, on LF and CRLF locks", () => {
+  const entry = (name, version) => `[[package]]\nname = "${name}"\nversion = "${version}"\n`;
+  const ok = entry("papote-plugin-sdk", "1.2.3");
+  checkLock(ok, "papote-plugin-sdk", "1.2.3", "L");
+  assert.throws(() => checkLock(ok, "papote-plugin-sdk", "1.2.4", "L"), /does not name papote-plugin-sdk 1\.2\.4/);
+  assert.throws(() => checkLock(ok, "papote-plugin-sdk", "1x2x3", "L"), /does not name/);
+  assert.throws(() => checkLock(entry("papote-plugin-sdk", "1x2x3"), "papote-plugin-sdk", "1.2.3", "L"), /does not name/);
+  checkLock(entry("a+b(c)", "1.0.0"), "a+b(c)", "1.0.0", "L");
+  assert.throws(() => checkLock(entry("aab", "1.0.0"), "a+b", "1.0.0", "L"), /does not name/);
+  assert.throws(() => checkLock(entry("abc", "1.0.0"), ".*", "1.0.0", "L"), /does not name/);
+  checkLock(ok.replace(/\n/g, "\r\n"), "papote-plugin-sdk", "1.2.3", "L");
+});
+
 test("lastBuildCommit reads the build record, or gives undefined", () =>
   inTemp((dir) => {
     assert.equal(lastBuildCommit(dir, "0.1.12"), undefined);

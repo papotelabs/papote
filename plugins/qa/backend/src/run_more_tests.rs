@@ -143,7 +143,8 @@ fn begin_with_a_run_id_turns_that_run_running_and_makes_no_other() {
     let other = create(&mut f);
     f.clock.set(f.clock.get() + 5000);
     let answer = f.tool("begin_run", json!({ "runId": id, "branch": " feat/x " }));
-    assert_eq!(answer, json!({ "runId": id }));
+    assert_eq!(answer["runId"], id);
+    assert!(answer["scenario"]["steps"].is_array());
     let run = run_file(&f, &id);
     assert_eq!(run["state"], "running");
     assert_eq!(run["branch"], "feat/x");

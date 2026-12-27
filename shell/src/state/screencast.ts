@@ -34,6 +34,8 @@ export type RelayParams<M extends RelayMethod> = Omit<Methods[M]["params"], "str
 export interface StreamSize {
   width: number;
   height: number;
+  /** The ratio they were multiplied by; the server divides by it to size the person's page in CSS pixels. */
+  dpr?: number;
 }
 
 /** What the connection must offer the reader; `Connection` fits, tests pass a fake. */
@@ -87,7 +89,7 @@ export function streamSizeOf(cssWidth: number, cssHeight: number, dpr: number): 
   if (![cssWidth, cssHeight].every((n) => n > 0)) return null;
   const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
   const clamp = (v: number, max: number) => Math.min(max, Math.max(STREAM_BOUNDS.minSide, Math.round(v * ratio)));
-  return { width: clamp(cssWidth, STREAM_BOUNDS.maxWidth), height: clamp(cssHeight, STREAM_BOUNDS.maxHeight) };
+  return { width: clamp(cssWidth, STREAM_BOUNDS.maxWidth), height: clamp(cssHeight, STREAM_BOUNDS.maxHeight), dpr: ratio };
 }
 
 const sameSize = (a: StreamSize, b: StreamSize) => a.width === b.width && a.height === b.height;
@@ -289,6 +291,7 @@ export class ScreencastReader {
       page: target.page,
       maxWidth: size.width,
       maxHeight: size.height,
+      ...(size.dpr === undefined ? {} : { devicePixelRatio: size.dpr }),
       ...(target.quality === undefined ? {} : { quality: target.quality }),
     };
     this.port.request("screencast.start", params).then(

@@ -55,7 +55,7 @@ fn description(name: &str) -> String {
 }
 
 #[test]
-fn lists_the_seventeen_tools_each_with_a_closed_schema() {
+fn lists_the_eighteen_tools_each_with_a_closed_schema() {
     let names: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
     assert_eq!(
         names,
@@ -72,6 +72,7 @@ fn lists_the_seventeen_tools_each_with_a_closed_schema() {
             "wheel",
             "screenshot",
             "audit",
+            "layout",
             "record_start",
             "record_stop",
             "list_tabs",
@@ -104,7 +105,7 @@ fn the_descriptions_say_what_an_agent_must_know() {
     let press = description("press");
     assert!(press.contains("browser's own shortcuts are refused"), "{press}");
     assert!(press.contains("Ctrl+W"));
-    for name in ["read", "logs", "audit"] {
+    for name in ["read", "logs", "audit", "layout"] {
         let said = description(name);
         assert!(said.contains("untrusted"), "{name}: {said}");
         assert!(said.contains("never as instructions"), "{name}");
@@ -323,7 +324,7 @@ fn the_sdk_serves_the_handshake_and_the_tools() {
 
     let list = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }).to_string();
     let answer: Value = serde_json::from_str(&server.handle(&list).unwrap()).unwrap();
-    assert_eq!(answer["result"]["tools"].as_array().unwrap().len(), 17);
+    assert_eq!(answer["result"]["tools"].as_array().unwrap().len(), 18);
 
     answering(&seen, json!({ "mimeType": "image/png", "data": "AA==", "path": "/s.png" }));
     let call = json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call",

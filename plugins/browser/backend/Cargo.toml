@@ -2,7 +2,7 @@
 # `papote:plugin@0.1.0` world (crates/papote-plugin-runner/wit/plugin.wit), built for
 # wasm32-wasip2 by `pnpm build` (scripts/build-backend.mjs) into dist/backend/browser.wasm, which
 # plugin.json names. In the plugins' workspace (plugins/Cargo.toml), not Papote's; built on papote-plugin-sdk. Its
-# seventeen tools each send one request of the core's `browser.*` family through the SDK's
+# eighteen tools each send one request of the core's `browser.*` family through the SDK's
 # `browser` import. `cargo test` runs its logic natively.
 [package]
 name = "papote-plugin-browser"

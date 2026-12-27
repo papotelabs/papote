@@ -11,39 +11,22 @@
 // read: the panel has no setting. Each column is a `Region`, drawn again alone when its answer
 // comes. Bundled into dist/views/panel.js.
 
-import {
-  ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, workspaceLink, type ElementNode, type MutationRecord,
-} from "@papote/plugin/view";
+import { serviceLook, servicesPanelPage, servicesPart, startPanel, swapPage, type ServicesPanelPage } from "@papote/plugin/provider";
+import { el, send, workspaceLink, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { CodexCli, StatusRead } from "../shared/types.ts";
-import { Region, STATUS_PAGE, failure, loading, overall, reader, service, signInHelp, small, type Source } from "./draw.ts";
-import { cliState, columnsOf, httpsOnly, troubled } from "./model.ts";
-import { startRefresher } from "./refresher.ts";
+import { STATUS_PAGE, failure, loading, overall, reader, signInHelp, small, type Source } from "./draw.ts";
+import { cliState } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
 let columns = 2;
 let cli: Source<CodexCli> = { state: "loading" };
 let status: Source<StatusRead> = { state: "loading" };
-let page: { root: ElementNode; servicesBox: Region; cliBox: Region } | null = null;
+let page: ServicesPanelPage | null = null;
 
 const narrow = () => columns <= 1;
 
-function services(): ElementNode {
-  if (status.state === "loading") return loading(s);
-  if (status.state === "failed") return failure(s.t("svcFailed", { reason: status.reason }));
-  const st = status.value.status;
-  if (narrow()) return overall(st, s);
-  // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
-  const parts: ElementNode[] = [el("ui-heading", {}, [s.t("servicesHeading")]), overall(st, s)];
-  const bad = troubled(st.components);
-  if (bad.length > 0) parts.push(el("ui-stack", { gap: 1 }, bad.map((x) => service(x, s))));
-  for (const i of st.incidents) {
-    const url = httpsOnly(i.url);
-    parts.push(url ? el("ui-link", { href: url }, [i.name]) : el("ui-text", { size: "small" }, [i.name]));
-  }
-  parts.push(el("ui-link", { href: httpsOnly(st.url) ?? STATUS_PAGE }, [s.t("svcLink")]));
-  return el("ui-stack", { gap: 2 }, parts);
-}
+const services = (): ElementNode => servicesPart(status, s, { narrow: narrow(), overall: (st) => overall(st, s), look: serviceLook, statusPage: STATUS_PAGE });
 
 /** The CLI not found, and under it why when the backend said (the program not granted to the plugin, say), as the tab does. */
 function missingLines(c: CodexCli): ElementNode[] {
@@ -71,25 +54,17 @@ function codex(): ElementNode {
   return el("ui-stack", { gap: 2 }, parts);
 }
 
-function build(): NonNullable<typeof page> {
-  const servicesBox = new Region({});
-  const cliBox = new Region({});
-  const open = el("ui-link", { href: workspaceLink(["codex"]) }, [s.t("openTab")]);
-  const root = narrow()
-    ? el("ui-stack", { gap: 3 }, [servicesBox.node, cliBox.node, open])
-    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [el("ui-stack", { gap: 2 }, [servicesBox.node, open]), cliBox.node]);
-  return { root, servicesBox, cliBox };
-}
+const build = (): ServicesPanelPage => servicesPanelPage(narrow(), el("ui-link", { href: workspaceLink(["codex"]) }, [s.t("openTab")]));
 
 const drawServices = (): MutationRecord[] => (page ? page.servicesBox.fill(services()) : []);
 const drawCli = (): MutationRecord[] => (page ? page.cliBox.fill(codex()) : []);
 
 /** Draws the whole panel again (a new width or locale). */
 function redraw(): void {
-  const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
-  page = build();
-  out.push(insert(ROOT_ID, 0, page.root), ...drawServices(), ...drawCli());
-  send(...out);
+  const next = build();
+  const out = swapPage(page, next);
+  page = next;
+  send(...out, ...drawServices(), ...drawCli());
 }
 
 /** The two sources, each drawn as its answer comes, an overtaken answer dropped. */
@@ -99,23 +74,12 @@ const reads = reader({
 });
 const readAll = (): Promise<void> => reads.all(false);
 
-onContext((context) => {
-  const next = columnsOf(context);
-  if (next === columns) return;
-  columns = next;
-  redraw();
-});
-
-onEnvironmentChange(({ locale }, changed) => {
-  if (!changed.includes("locale")) return;
-  s = strings(locale);
-  redraw();
-});
-
-onInit(async (context, init) => {
-  s = strings(init.locale);
-  columns = columnsOf(context);
-  redraw();
-  startRefresher(readAll, () => undefined);
-  await readAll();
+startPanel({
+  name: "codex",
+  strings,
+  setStrings: (next) => { s = next; },
+  columns: () => columns,
+  setColumns: (next) => { columns = next; },
+  redraw,
+  readAll,
 });

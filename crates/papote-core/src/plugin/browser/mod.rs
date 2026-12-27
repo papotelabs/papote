@@ -26,7 +26,8 @@
 //! The family: [`BROWSER_STATUS`], [`BROWSER_OPEN`], [`BROWSER_READ`], [`BROWSER_LOGS`],
 //! [`BROWSER_WAIT_FOR`] and [`BROWSER_RESIZE`]; the input, [`BROWSER_CLICK`], [`BROWSER_TYPE`],
 //! [`BROWSER_PRESS`] and [`BROWSER_WHEEL`]; [`BROWSER_SCREENSHOT`] and [`BROWSER_AUDIT`]
-//! (axe-core); the page's history, [`BROWSER_HISTORY`] and [`BROWSER_NAVIGATE`]; and
+//! (axe-core) and [`BROWSER_LAYOUT`] (display defects, by a script over the boxes); the page's
+//! history, [`BROWSER_HISTORY`] and [`BROWSER_NAVIGATE`]; and
 //! [`BROWSER_PAGES`], the agents' pages open now; [`BROWSER_RECORD_START`] and
 //! [`BROWSER_RECORD_STOP`], a video of a page ([`record`]). The streams to the shell and the person's
 //! input to a page are in [`screencast`].
@@ -49,6 +50,7 @@ mod capture;
 pub mod check;
 mod desk;
 mod input;
+mod layout;
 pub mod origin;
 mod record;
 mod request;
@@ -82,6 +84,10 @@ pub use capture::{
 pub use input::{
     ClickParams, DEFAULT_HOLD_MS, DEFAULT_WHEEL_STEPS, Locator, MAX_DELTA, MAX_HOLD_MS, MAX_TYPED,
     MAX_WHEEL_STEPS, Modifier, MouseButton, PressParams, TypeParams, WheelAt, WheelParams,
+};
+pub use layout::{
+    LAYOUT_EXAMPLES, LAYOUT_KINDS, LAYOUT_SUMMARY_CHARS, Layout, LayoutChecked, LayoutDefect,
+    LayoutExample, LayoutParams, layout_help, layout_rank,
 };
 pub use record::{
     MAX_RECORDING, RECORD_EXTENSIONS, RecordStartParams, RecordStarted, Recorded, StoppedBy,
@@ -131,6 +137,9 @@ pub const BROWSER_WHEEL: &str = "browser.wheel";
 pub const BROWSER_SCREENSHOT: &str = "browser.screenshot";
 /// Runs axe-core, bundled with the core, on the page: [`AuditParams`], answered [`Audit`].
 pub const BROWSER_AUDIT: &str = "browser.audit";
+/// Checks the page's boxes for display defects, a heuristic run in the core's world of the page:
+/// [`LayoutParams`], answered [`Layout`].
+pub const BROWSER_LAYOUT: &str = "browser.layout";
 /// Where the page is in its history: no params, answered [`History`].
 pub const BROWSER_HISTORY: &str = "browser.history";
 /// Back, Forward, Reload or Stop: [`NavigateParams`], answered [`History`].

@@ -47,6 +47,16 @@ export class FakeShell extends CommonFakeShell {
     this.initView("shell.pane", { pane: "mockups", tab: "mockups", route: { tab: "mockups", path, query: {} } }, "compact");
   }
 
+  /** The person switches language: the shell resends the pane's `init` with it. */
+  changePaneLocale(locale: string, path: string[] = []): void {
+    this.initView("shell.pane", { pane: "mockups", tab: "mockups", route: { tab: "mockups", path, query: {} } }, "compact", locale);
+  }
+
+  /** The work area moves to `path`: the pane is given its new address. */
+  goPane(path: string[]): void {
+    this.sendContext({ pane: "mockups", tab: "mockups", route: { tab: "mockups", path, query: {} } });
+  }
+
   /** The tab's address changed. */
   go(path: string[]): void {
     this.sendContext({ tab: "mockups", path, query: {} });

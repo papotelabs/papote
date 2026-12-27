@@ -8,6 +8,7 @@ import type { Workspace } from "@bindings/Workspace";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { OUTSIDE_LABEL, type ConversationGroup } from "../../state/conversationGroups";
 import { addListTag, clearListFilters, filterByStates, filterByTags, listAppliedQuery, listFiltered, listStates, listTags, searchGroups, stateCounts, tagOptions } from "../../state/conversationFilter";
+import { createStableGroups } from "../../state/stableGroups";
 import { clt, foldText, listFootText, needsYouText, resultText } from "../../state/conversationListStrings";
 import { CONVERSATION_SORTS, chooseConversationSort, conversationOrders, conversationSort, moveConversations, shownGroups } from "../../state/conversationOrder";
 import { choices } from "../../state/choices";
@@ -144,7 +145,7 @@ export function ConversationList(props: {
   /** The tags to pick among, each with how many of the rows shown carry it. */
   const tags = createMemo(() => (searchable() ? tagOptions(all(), visible().flatMap((g) => g.rows), listTags()) : []));
   /** The groups in the order drawn: the person's own when no sort is in force (SelectList sorts otherwise). */
-  const groups = createMemo(() => shownGroups(visible(), conversationSort(), conversationOrders()));
+  const groups = createStableGroups(() => shownGroups(visible(), conversationSort(), conversationOrders()));
   /** Each row's depth and children in its group's tree (conversations nest under the one that started or prepared them). */
   const places = createMemo(() => {
     const out = new Map<string, TreePlace>();

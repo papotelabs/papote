@@ -51,10 +51,43 @@ impl Qa {
         Ok(json!({ "scenarios": rows, "problems": problems, "dirs": dirs }))
     }
 
-    /// `scenarios {}`.
+    /// `scenarios {}`: the whole list, for the views.
     pub(crate) fn scenarios(&self, args: &Value) -> Done {
         Args::new(args).only(&[])?;
         self.scenario_list()
+    }
+
+    /// The tool `list_scenarios`: the list with no goal, steps or expected text, so that
+    /// hundreds of scenarios fit an answer. `read_scenario` gives one whole.
+    pub(crate) fn list_scenarios_tool(&self, args: &Value) -> Done {
+        Args::new(args).only(&[])?;
+        let mut list = self.scenario_list()?;
+        if let Some(rows) = list["scenarios"].as_array_mut() {
+            for row in rows {
+                if let Some(row) = row.as_object_mut() {
+                    for field in ["goal", "steps", "expected"] {
+                        row.remove(field);
+                    }
+                }
+            }
+        }
+        Ok(list)
+    }
+
+    /// The tool `read_scenario { id }`: one scenario whole, with its last run.
+    pub(crate) fn read_scenario(&self, args: &Value) -> Done {
+        let a = Args::new(args);
+        a.only(&["id"])?;
+        let id = a.string("id")?;
+        check_scenario_id(id)?;
+        let scenario = self.store.scenario(id)?.ok_or_else(|| no_scenario(id))?;
+        let mut row = scenario.to_json();
+        let runs = self.runs_now()?;
+        row["last"] = match runs.iter().find(|r| str_of(r, "scenario") == id) {
+            Some(r) => last_result(r, &self.store.findings()?),
+            None => Value::Null,
+        };
+        Ok(row)
     }
 
     /// Writes `scenario`, which replaces the file `old` when it is another (a rename). Refuses an

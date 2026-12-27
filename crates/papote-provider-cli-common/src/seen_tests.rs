@@ -3,6 +3,15 @@ use serde_json::json;
 use std::sync::Arc;
 
 #[test]
+fn an_announced_call_copies_its_borrowed_parts() {
+    let input = json!({"path": "a"});
+    let call = Announced::new("a1", "files__read", &input);
+    assert_eq!(call.id, "a1");
+    assert_eq!(call.name, "files__read");
+    assert_eq!(call.input, input);
+}
+
+#[test]
 fn a_call_takes_the_oldest_announced_call_with_its_arguments_else_its_tool() {
     let seen = Seen::default();
     seen.add("a1", "files__read", &json!({"path": "a"}));

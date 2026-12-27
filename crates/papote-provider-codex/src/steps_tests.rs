@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::parse::tests::parsed;
-use papote_core::provider::ProviderErrorKind;
+use papote_core::ids::ToolCallId;
+use papote_core::provider::{ProviderError, ProviderErrorKind};
 
 /// One output, in a few words.
 fn said(out: &Out) -> String {

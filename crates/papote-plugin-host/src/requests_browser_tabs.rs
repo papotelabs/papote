@@ -79,6 +79,7 @@ fn needed(method: &str, request: &BrowserRequest) -> Result<AccessLevel, (i64, S
         | R::WaitFor(_)
         | R::Screenshot(_)
         | R::Audit(_)
+        | R::Layout(_)
         | R::History => Ok(AccessLevel::Read),
         R::Open(_) | R::Click(_) | R::Type(_) | R::Press(_) | R::Wheel(_) | R::Navigate(_) => {
             Ok(AccessLevel::Control)

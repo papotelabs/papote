@@ -16,6 +16,8 @@
 //   `needs-you` still shows its toast and plays its sound.
 // - A sound plays only while Papote is not in front, unless that switch is off; a desktop
 //   notification only while it is not in front.
+// - A desktop notification handed to the system takes the toast's place: the person saw it there,
+//   so coming back in front does not show it a second time (toastAfterDesktop). The bell keeps it.
 
 import type { NotificationParams } from "@bindings/NotificationParams";
 import { dndActive, type NotificationPrefs, type SoundName } from "./notificationPrefs";
@@ -70,6 +72,16 @@ export function reactionTo(n: NotificationParams, prefs: NotificationPrefs, m: M
     desktop: !through && k.desktop && !m.front,
     markRead: false,
   };
+}
+
+/**
+ * Whether the entry's toast shows, once its desktop notification was tried: not when the system
+ * took one (`desktopShown`), for the person already saw it there and a toast held while Papote was
+ * away would greet them again on their return. A desktop notification refused (no permission, an
+ * unsupported browser) leaves the toast.
+ */
+export function toastAfterDesktop(r: Pick<Reaction, "toast">, desktopShown: boolean): boolean {
+  return r.toast && !desktopShown;
 }
 
 /**

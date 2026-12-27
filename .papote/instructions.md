@@ -20,7 +20,7 @@
 ## Branches and pull requests
 These rules come from what made the first 45 pull requests fail their checks (median 3 pushes each, 89 CI runs cancelled by a later push, ~21 PRs hit by flaky tests).
 - Every pull request goes into `dev`, the default branch, never `main`: betas are built from `dev`, and `main` only takes `dev` once a beta is ready (the wiki page Version numbering). A fix the person asks to ship straight to `main` is the one exception; then pass `--base origin/main` to `pnpm prepush` and `base: "main"` to the pull request.
-- Before every push, and before opening a pull request, run `pnpm prepush` in the checkout you push from (`node scripts/prepush.mjs`; coverage of the changed lines and duplication of the new code run by default when TypeScript or JavaScript sources changed; `--no-coverage` skips coverage). Push only when it ends with no fail. It mirrors CI for the files the branch touched: merge check with dev, 500-line guard, fmt, clippy, the touched crates' and plugins' tests, the shell's typecheck, lint and tests, the bindings check, and the scanners' patterns.
+- Before every push, and before opening a pull request, run `node scripts/prepush.mjs` in the checkout you push from (`pnpm prepush` fails under run_trimmed; coverage and duplication run by default when TypeScript or JavaScript changed; `--no-coverage` skips coverage). Push only when it ends with no fail. It mirrors CI for the files the branch touched: merge check with dev, 500-line guard, fmt, clippy, the touched crates' and plugins' tests, the shell's typecheck, lint and tests, the bindings check, and the scanners' patterns.
 - Push once per round: gather the fixes for CI, Sonar and the review into one commit and one push. Each push cancels the running CI, restarts every workflow and starts a new CodeRabbit review.
 - Merge origin/dev into the branch only when GitHub reports a conflict, or the branch needs code that landed on dev since: dev does not require branches to be up to date, and each merge costs a full CI round (about 25 minutes) and a new CodeRabbit review. `pnpm prepush`'s merge check already tells whether the branch merges cleanly. After such a merge, build and test what it touched, in the same push as the round's fixes.
 - Keep a pull request to one purpose, under about 1,500 changed lines when it can be split: the PRs of 14,000–20,000 lines took 14–18 pushes and 50–70 review threads each.
@@ -34,7 +34,7 @@ These rules come from what made the first 45 pull requests fail their checks (me
 
 
 ## Your tools
-- Before you tell the person you can't do something, check your tool list (files.delete, files.write and so on): a wrong "I can't" hands them work you could have done. Remove the throwaway files you made before ending your turn.
+- Remove the throwaway files you made before ending your turn.
 - A command that ends (a build, tests, a typecheck, `pnpm install`, `rustup`, git) runs with `papote.run_trimmed`, never as a Runner script, even when a script for it exists; when run_trimmed asks or refuses a host, that answer stands. The Runner is for what keeps running.
 - To serve a preview or a dev server, save a Runner script (`runner.save_script`), start it with `runner.start`, and tell the person which script to Allow in the Runner tab.
 - When a plugin's tool fails the same way right after the plugin was granted what it lacked, restart the plugin with papote__restart_plugin and try once more before you tell the person the block is outside Papote.

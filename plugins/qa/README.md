@@ -22,7 +22,7 @@ The agent calls `begin_run` with the run id, starts the scenario's Runner script
 
 ## Agent tools
 
-`list_scenarios`, `save_scenario`, `begin_run { runId | scenario, branch, toCommit?, target? }`, `add_finding` (see Evidence below), `end_run { runId, state, summary?, costMicros? }`, `last_run { scenario? }`, `list_findings`, `mark_fixed { id, runId }`.
+`list_scenarios` (compact: id, name, dir, tags, script, proposed, last run; no goal, steps or expected), `read_scenario { id }` (one scenario whole; the tester calls it before it plays a scenario, as the scenario files are not in its worktree), `save_scenario`, `begin_run { runId | scenario, branch, toCommit?, target? }`, `add_finding` (see Evidence below), `end_run { runId, state, summary?, costMicros? }`, `last_run { scenario? }`, `list_findings`, `mark_fixed { id, runId }`.
 
 **Evidence.** Each finding carries the screenshot taken at that moment (`browser.screenshot` with `saveTo .papote/qa/runs/<runId>/<name>.png`, `highlight: [{ selector, label }]` for a display issue), and a short clip (`browser.record_start` / `record_stop`) for a problem over time. Evidence paths are relative to `.papote/qa/`: `{ kind: screenshot | video, path: runs/<runId>/<name> }`. `add_finding` checks that a screenshot or video path is in the finding's own run folder and that the file exists, and refuses it otherwise. A `ui` finding with no screenshot or video is refused; a `bug` or `spec` one is added and answered with a `warning`. When the browser could not save files, a `log` evidence whose caption holds "no screenshot" (any case) stands for it.
 

@@ -4,9 +4,9 @@
 //! own requests.
 
 use papote_core::plugin::browser::{
-    AuditParams, BrowserRequest, ClickParams, NavigateParams, OpenParams, PressParams, ReadParams,
-    RecordStartParams, ResizeParams, ScreenshotParams, TabNewParams, TabParams, TypeParams,
-    WaitForParams, WheelParams,
+    AuditParams, BrowserRequest, ClickParams, LayoutParams, NavigateParams, OpenParams,
+    PressParams, ReadParams, RecordStartParams, ResizeParams, ScreenshotParams, TabNewParams,
+    TabParams, TypeParams, WaitForParams, WheelParams,
 };
 
 /// What the person does with their tabs.
@@ -52,6 +52,7 @@ pub(crate) enum OnPage {
     Wheel(WheelParams),
     Screenshot(ScreenshotParams),
     Audit(AuditParams),
+    Layout(LayoutParams),
     History,
     Navigate(NavigateParams),
     RecordStart(RecordStartParams),
@@ -95,6 +96,7 @@ pub(crate) fn split(request: BrowserRequest) -> Result<OnPage, Overview> {
         BrowserRequest::Wheel(p) => OnPage::Wheel(p),
         BrowserRequest::Screenshot(p) => OnPage::Screenshot(p),
         BrowserRequest::Audit(p) => OnPage::Audit(p),
+        BrowserRequest::Layout(p) => OnPage::Layout(p),
         BrowserRequest::History => OnPage::History,
         BrowserRequest::Navigate(p) => OnPage::Navigate(p),
         BrowserRequest::RecordStart(p) => OnPage::RecordStart(p),

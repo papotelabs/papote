@@ -188,6 +188,9 @@ describe("the boot screen's slow view", () => {
     const log = host.querySelector("#boot-log");
     expect(log?.textContent).toContain("listening");
     expect(log?.closest('output, [role="status"], [aria-live]')).toBeNull();
+    expect(log?.getAttribute("role")).toBe("region");
+    expect(log?.getAttribute("aria-label")).toBe("Start-up log");
+    expect((log as HTMLElement | null)?.tabIndex).toBe(0);
   });
 });
 

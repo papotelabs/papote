@@ -34,7 +34,7 @@ fn text(result: &Value) -> String {
 
 #[test]
 fn the_tools_that_act_on_a_page_take_a_tab_and_the_others_do_not() {
-    for name in ["status", "open", "read", "logs", "wait_for", "click", "type", "press", "wheel", "screenshot", "audit"] {
+    for name in ["status", "open", "read", "logs", "wait_for", "click", "type", "press", "wheel", "screenshot", "audit", "layout"] {
         let tool = tools::find(name).unwrap();
         assert!(tool.arguments().contains(&"tab".to_owned()), "{name}");
         assert_eq!(tool.listed()["inputSchema"]["properties"]["tab"]["type"], "string", "{name}");

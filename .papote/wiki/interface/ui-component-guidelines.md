@@ -1,6 +1,18 @@
 # UI component guidelines
 
-Rules for every component of the SolidJS shell (`shell/src/`) and every plugin view or card, for the agents and people who build them. Words you do not know are in the [[Glossary]]. *Checked against the code on 2026-12-18; the status bar on 2026-12-20.*
+Rules for every component of the SolidJS shell (`shell/src/`) and every plugin view or card, for the agents and people who build them. Words you do not know are in the [[Glossary]]. *Checked against the code on 2026-12-18; the status bar on 2026-12-20; the design language section on 2026-12-26.*
+
+## One design language
+
+Papote's shell and its plugins are meant to look like one product. Three layers say how, from the widest to the most concrete:
+
+1. **Look and feel** (tokens, provenance colours, motion): [[Design principles]]. What the experience must be (actions, states, wording): [[UX guidelines]].
+2. **The frame of a plugin tab**: header, toolbar, sub-navigation, main area, detail pane and status, each with its component: [[UI guidelines › Plugin tab anatomy]].
+3. **The patterns inside the frame**: loading, empty and not-loaded states, lists, detail panes, forms and confirmations: [[UI guidelines › Patterns]]. Where a form or confirmation opens from a conversation card: [[UI design]].
+
+Where the code still differs, ranked, with the files: [[UI consistency audit]].
+
+## Component rules
 
 - [[UI guidelines › Text and i18n]]: internationalisation. No literal user-visible string; per-area catalogues, plurals, `Intl`, logical CSS, right-to-left.
 - [[UI guidelines › Responsive design]]: adapt to the container's width (container queries, compact / regular / wide), never hide functionality.
@@ -42,3 +54,9 @@ The tray is the one place that tells of work no screen shows. It has no slot: a 
 - Every surface with something to offer has a `contextMenu`.
 - Reduced motion honoured; long lists virtualized or `content-visibility`.
 - Long work no screen shows is declared in the background tray, not given a spinner of its own.
+
+**A plugin tab** (see [[UI guidelines › Plugin tab anatomy]] and [[UI guidelines › Patterns]])
+- Opens with one `ui-page-header` whose toolbar holds one primary action, or is one of the three tabs that are their own chrome.
+- Loading, empty and not-loaded states are the `ui-empty` forms; a failure is a toast, not text in the layout.
+- Forms are `ui-form-dialog` or inline in the detail pane; deletes are `ui-confirm` with `tone: danger`.
+- States use `ui-status`; wording is sentence case, "Reading the X…", and a button names its act.
