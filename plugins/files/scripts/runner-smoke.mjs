@@ -3,108 +3,49 @@
 // stdin line, then JSON-RPC messages, one per line. A lab folder in the temp folder is the
 // workspace; `rg` is granted with no recorded path, so the runner answers `program-missing`
 // and the plugin must fall back to its own search. The settings come in `initialize` and
-// `papote/settings.changed`; a `settings.get` of the runner's is answered as the host does. Run `pnpm build:backend` first, and build
-// the runner (`cargo build -p papote-plugin-runner` at the repository's root).
+// `papote/settings.changed`; a `settings.get` of the runner's is answered as the host does. The lab,
+// the checks and the runner session are those of @papote/plugin-common/runner-smoke. Run
+// `pnpm build:backend` first, and build the runner (`cargo build -p papote-plugin-runner` at the
+// repository's root).
 //
 //   node scripts/runner-smoke.mjs [path to papote-plugin-runner]
 
-import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { cargoTargetDir } from "../../../tools/cargo-target-dir.mjs";
+import { compile, createChecker, createLab, defaultRunnerPath, startConfig, startSession } from "@papote/plugin-common/runner-smoke";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
-const exe = process.platform === "win32" ? ".exe" : "";
-const runner = process.argv[2] ?? join(cargoTargetDir(join(here, "..", "..")), "debug", `papote-plugin-runner${exe}`);
+const runner = process.argv[2] ?? defaultRunnerPath();
 const component = join(here, "dist", "backend", "files.wasm");
 
-const lab = mkdtempSync(join(tmpdir(), "papote-files-smoke-"));
-const p = (...s) => join(lab, ...s);
-for (const d of ["ws/src", "app/data", "app/cache", "app/compiled"]) mkdirSync(p(d), { recursive: true });
+const lab = createLab("papote-files-smoke-", ["ws/src"]);
+const p = lab.p;
 writeFileSync(p("ws/src/main.rs"), "fn main() {\n    restart();\n}\n");
 writeFileSync(p("ws/notes.md"), "# Notes\nrestart the server\n");
 writeFileSync(p("ws/big.txt"), "x".repeat(2000));
 writeFileSync(p("ws/logo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]));
 
-let failed = 0;
-const check = (name, ok, detail) => {
-  const suffix = ok ? "" : `: ${detail}`;
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}${suffix}`);
-  if (!ok) failed++;
-};
+const checker = createChecker();
+const { check } = checker;
+if (!compile({ runner, component, lab, plugin: "files", check })) process.exit(1);
 
-const compiled = spawnSync(runner, ["--compile", component, p("app/compiled/files")], { encoding: "utf8" });
-check("compile", compiled.status === 0, compiled.stderr || compiled.error?.message);
-if (compiled.status !== 0) process.exit(1);
-
-const config = {
-  plugin: "files",
-  workspace: "smoke",
-  component,
-  compiledRoot: p("app/compiled"),
-  compiledCache: p("app/compiled/files"),
-  appData: p("app"),
-  ownData: p("app/data"),
-  ownCache: p("app/cache"),
-  preopens: [
-    { host: p("ws"), guest: "/workspace", access: "readWrite" },
-    { host: p("app/data"), guest: "/data", access: "readWrite" },
-  ],
-  network: [],
-  programs: [{ name: "rg", path: null }],
-  secrets: [],
-  limits: { memoryBytes: 256 * 1024 * 1024, toolCallMs: 120000, handlerCallMs: 15000 },
-};
-
-const child = spawn(runner, [], { stdio: ["pipe", "pipe", "pipe"] });
-let stderr = "";
-child.stderr.on("data", (d) => (stderr += d));
-const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-child.stdin.write(`${JSON.stringify(config)}\n`);
-
-let id = 0;
-const notifications = [];
-let settingsAsked = 0;
 // The values the host resolves from the manifest's defaults (no settings file).
 const settings = { exclude: ["target/", "node_modules/", "*.lock", ".env*", "dist/"], respectGitignore: true, maxOpenMB: 10, maxReadKB: 256, searchMaxMatches: 50, searchContext: 0, formatOnSave: true, liveDebounceMs: 300, liveMaxKB: 1024 };
 /** The `slot.call`s the component sent, and how this stand-in for the core answers them. */
 const slotCalls = [];
 let answerSlot = (params) => ({ results: [], steps: [], result: params.args, errors: [] });
-const notify = (method, params) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method, params })}\n`);
-async function request(method, params) {
-  const mine = ++id;
-  child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: mine, method, params })}\n`);
-  for (;;) {
-    const next = await Promise.race([lines.next(), new Promise((r) => setTimeout(() => r(null), 120000))]);
-    if (!next || next.done) throw new Error(`no answer to ${method}; stderr:\n${stderr}`);
-    const msg = JSON.parse(next.value);
-    if (msg.method === "settings.get" && msg.id !== undefined) {
-      settingsAsked++;
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: settings })}\n`);
-      continue;
-    }
-    if (msg.method === "slot.call" && msg.id !== undefined) {
-      slotCalls.push(msg.params);
-      const answer = answerSlot(msg.params);
-      const reply = answer instanceof Error ? { error: { code: -32001, message: answer.message } } : { result: answer };
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, ...reply })}
-`);
-      continue;
-    }
-    if (msg.id === undefined) {
-      notifications.push(msg);
-      continue;
-    }
-    return msg;
-  }
-}
-const call = async (name, args) => {
-  const r = (await request("tools/call", { name, arguments: args })).result;
-  return { text: r?.content?.[0]?.text ?? "", isError: r?.isError === true };
+const answerRunner = (method, params) => {
+  if (method !== "slot.call") return undefined;
+  slotCalls.push(params);
+  const answer = answerSlot(params);
+  return answer instanceof Error ? { error: { code: -32001, message: answer.message } } : { result: answer };
 };
+// `rg` is granted with no recorded path.
+const config = startConfig(lab, "files", component, { programs: [{ name: "rg", path: null }] });
+const session = startSession({ runner, config, settings, timeoutMs: 120000, onRequest: answerRunner });
+const { request, notifications } = session;
+const call = session.callTool;
 
 /** `editor.find` in slices, and the kept version of a settled file (a stat inside the component). */
 async function findChecks() {
@@ -207,7 +148,7 @@ async function extensionChecks() {
 }
 
 try {
-  const init = await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" }, _meta: { "papote/settings": settings } });
+  const init = await session.initialize();
   check("initialize", init.result?.serverInfo?.name === "files", JSON.stringify(init));
   const list = await request("tools/list", {});
   const names = list.result?.tools?.map((t) => t.name).join(",");
@@ -259,9 +200,9 @@ try {
   check("editor.save conflict", clash?.conflict?.version === saved?.version, JSON.stringify(clash));
 
   // The settings follow papote/settings.changed.
-  check("settings from initialize", settingsAsked === 0, `settings.get asked ${settingsAsked} times`);
+  check("settings from initialize", session.settingsAsked === 0, `settings.get asked ${session.settingsAsked} times`);
   check("read within maxReadKB", !(await call("read", { path: "big.txt" })).isError, "refused");
-  notify("papote/settings.changed", { changed: { maxReadKB: 1 }, settings: { ...settings, maxReadKB: 1 } });
+  session.notify("papote/settings.changed", { changed: { maxReadKB: 1 }, settings: { ...settings, maxReadKB: 1 } });
   const tooBig = await call("read", { path: "big.txt" });
   check("read over a changed maxReadKB", tooBig.isError && tooBig.text.includes("maxReadKB 1"), tooBig.text);
 
@@ -301,9 +242,8 @@ try {
 } catch (e) {
   check("run", false, e.message);
 } finally {
-  child.stdin.end();
-  child.kill();
-  rmSync(lab, { recursive: true, force: true });
+  await session.stop();
+  lab.remove();
 }
-if (stderr.trim()) console.log(`runner stderr:\n${stderr.trim()}`);
-process.exit(failed ? 1 : 0);
+if (session.stderr.trim()) console.log(`runner stderr:\n${session.stderr.trim()}`);
+process.exit(checker.failed ? 1 : 0);
