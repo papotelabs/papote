@@ -334,9 +334,13 @@ fn the_remote_the_plan_names_is_among_the_capped_choices() {
     let ws = lab.ws();
     let mut p = plugin(&lab);
     worktree(&mut p, &lab);
+    // Twenty remotes written as `git remote add` writes them, without a git run for each.
+    let mut config = std::fs::read_to_string(ws.join(".git/config")).unwrap();
     for n in 1..=20 {
-        sh(&ws, &["remote", "add", &format!("aa-mirror-{n:02}"), &format!("https://example.com/m{n}.git")]);
+        let name = format!("aa-mirror-{n:02}");
+        config.push_str(&format!("[remote \"{name}\"]\n\turl = https://example.com/m{n}.git\n\tfetch = +refs/heads/*:refs/remotes/{name}/*\n"));
     }
+    std::fs::write(ws.join(".git/config"), config).unwrap();
     sh(&ws, &["remote", "add", "origin", "https://example.com/origin.git"]);
     let plan = plan(&mut p, "push", json!({}));
     let remote = option(&plan, "remote").unwrap();

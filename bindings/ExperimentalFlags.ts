@@ -26,4 +26,8 @@ mcpServers?: boolean,
 /**
  * [`ExperimentalFlag::ConnectedAccounts`]. Optional in TypeScript, absent reading as off.
  */
-connectedAccounts?: boolean, };
+connectedAccounts?: boolean, 
+/**
+ * [`ExperimentalFlag::RemoteBackend`]. Optional in TypeScript, absent reading as off.
+ */
+remoteBackend?: boolean, };

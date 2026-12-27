@@ -72,7 +72,7 @@ impl Default for Limits {
     fn default() -> Limits {
         Limits {
             max_read_kb: 256,
-            max_open_mb: 10,
+            max_open_mb: 20,
             search_max_matches: 50,
             search_context: 0,
             exclude: ["target/", "node_modules/", "*.lock", ".env*", "dist/"].map(String::from).to_vec(),
@@ -346,7 +346,7 @@ mod tests {
         let changed = l.apply(&json!({ "maxReadKB": null, "maxOpenMB": 0, "searchMaxMatches": "9", "exclude": [1], "respectGitignore": "no", "liveMaxKB": 0, "formatOnSave": 1, "onDiskChange": "reload", "autoSave": true, "autoSaveDelayMs": 99 }));
         assert!(changed.is_empty());
         assert_eq!(l.max_read_kb, 8);
-        assert_eq!(l.max_open_mb, 10);
+        assert_eq!(l.max_open_mb, 20);
         assert_eq!(l.exclude, Limits::default().exclude);
         assert_eq!((l.on_disk_change, l.auto_save, l.auto_save_delay_ms), (OnDiskChange::Merge, "afterDelay", 1000));
         assert!(l.apply(&json!([1])).is_empty());

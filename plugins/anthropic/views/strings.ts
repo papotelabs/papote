@@ -5,7 +5,7 @@
 // the Claude plugin's `views/strings.ts`. A sentence that holds an element (a link) is one string
 // too, its element a placeholder that `rich` fills.
 
-import { fillerFor, formats, richText, supported, type Child, type RichPart } from "@papote/plugin/view";
+import { createStrings, type CoreStrings } from "@papote/plugin/provider";
 
 const EN = {
   title: "Anthropic API",
@@ -96,43 +96,18 @@ export type Key = keyof typeof EN;
 
 const CATALOGUES: Record<string, Partial<Record<Key, string>>> = { en: EN };
 
+/** A word family of the status page (`svc`, `inc`) or of the provider (`state`, `found`, `kind`). */
+type Family = "svc" | "inc" | "state" | "found" | "kind";
+
 /** The words and formats of one locale. */
-export interface Strings {
-  locale: string;
-  t(key: Key, vars?: Record<string, string | number>): string;
-  /** The sentence `key` as `el` children: each `{name}` of `parts` an element, each of `vars` its text. */
-  rich(key: Key, parts: Readonly<Record<string, RichPart>>, vars?: Record<string, string | number>): Child[];
-  /** A word of a family (`svc`, `inc`, `state`, `found`, `kind`) by its value, or the value itself. */
-  word(family: "svc" | "inc" | "state" | "found" | "kind", value: string): string;
+export interface Strings extends CoreStrings<Key, Family> {
   /** A whole number in the locale (`1,990,000`). */
   count(n: number): string;
-  /** A time of day (`16:40`). */
-  time(ms: number): string;
-  /** How long ago, in words. */
-  ago(ms: number, now: number): string;
 }
 
 export function strings(locale: string): Strings {
-  const loc = supported(locale);
-  const words: Record<Key, string> = { ...EN, ...CATALOGUES[loc.split("-")[0] ?? "en"] };
-  const number = new Intl.NumberFormat(loc);
-  const time = new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  const format = (v: string | number) => (typeof v === "number" ? number.format(v) : v);
-  const fill = fillerFor(loc);
-  const ages = formats(loc);
-  return {
-    locale: loc,
-    t: (key, vars) => fill(words[key], vars),
-    rich: (key, parts, vars = {}) => {
-      const texts = Object.fromEntries(Object.entries(vars).map(([name, v]) => [name, format(v)]));
-      return richText(words[key], { ...texts, ...parts });
-    },
-    word: (family, value) => {
-      const key = `${family}.${value}`;
-      return Object.hasOwn(words, key) ? words[key as Key] : value.replaceAll("_", " ");
-    },
-    count: (n) => number.format(n),
-    time: (ms) => time.format(ms),
-    ago: (ms, now) => ages.ago(ms, now, words.justNow),
-  };
+  const core = createStrings<Key, Family>(locale, EN, CATALOGUES);
+  const number = new Intl.NumberFormat(core.locale);
+  const time = new Intl.DateTimeFormat(core.locale, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return { ...core, count: (n) => number.format(n), time: (ms) => time.format(ms) };
 }

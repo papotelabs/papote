@@ -17,6 +17,9 @@ crate-type = ["cdylib", "rlib"]
 # The protocol, the component entry and the bindings; `version`: a content's 12-hex-digit hash.
 papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["version"] }
 serde_json = "1.0"
+# The file's reading up to a cap and its atomic replace, which the Calendar and the Runner plugins
+# share (plugins/shared/plugin-support).
+papote-plugin-support = { path = "../../shared/plugin-support", features = ["stored-file"] }
 # The approval hash of an automation, as the core computes it (`Automation::hash`): already in the
 # graph through the SDK's `version` feature, at this version.
 sha2 = { version = "0.10.9", default-features = false }

@@ -1,7 +1,8 @@
 // Subscriptions per view: `sub` gives a snapshot at `seq`, then `patch` notices follow with
 // seq + 1, + 2… A notice out of order, or an op that does not fit, means a patch was lost:
 // the topic is subscribed again for a fresh snapshot. Patches are applied once per frame
-// (principle 6), each through `produce`, so only the signals on their paths fire. A frame's ops
+// (principle 6), each through `produce`, so only the signals on their paths fire; a `set` of an
+// object or array onto one of the same kind is reconciled, so the old one keeps its identity. A frame's ops
 // are first tried on a copy of their paths, so one that does not fit leaves the store untouched.
 // A topic that keeps losing patches stops after MAX_RESUBSCRIBES and shows an error, rather
 // than subscribing again for every streamed chunk.
@@ -10,7 +11,9 @@ import type { PatchNotice } from "@bindings/PatchNotice";
 import type { PatchOp } from "@bindings/PatchOp";
 import { batch } from "solid-js";
 import { createStore, produce, reconcile, unwrap, type SetStoreFunction } from "solid-js/store";
-import { PatchError, applyOps, checkOps } from "./patch";
+import type { PathSeg } from "@bindings/PathSeg";
+import { isRecord } from "./json";
+import { PatchError, applyOp, checkOps } from "./patch";
 import { RpcFailure, codes, type Method, type Methods } from "./rpc";
 
 export interface TopicState<T> {
@@ -66,6 +69,22 @@ const nextFrame: Schedule = (fn) => {
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => { fn(); });
   else queueMicrotask(fn);
 };
+
+/** The value of `root` at `path`, or undefined when a segment is missing or does not fit. */
+function valueAt(root: unknown, path: readonly PathSeg[]): unknown {
+  let node = root;
+  for (const seg of path) {
+    if (typeof seg === "string" && isRecord(node) && Object.hasOwn(node, seg)) node = node[seg];
+    else if (typeof seg === "number" && Array.isArray(node)) node = node[seg] as unknown;
+    else return undefined;
+  }
+  return node;
+}
+
+/** Whether both are objects, or both arrays: the case where a `set` can be reconciled. */
+function sameKind(current: unknown, value: unknown): boolean {
+  return (isRecord(current) && isRecord(value)) || (Array.isArray(current) && Array.isArray(value));
+}
 
 export class Topics {
   private readonly entries = new Map<string, Entry>();
@@ -236,11 +255,21 @@ export class Topics {
       this.gap(entry);
       return;
     }
-    entry.setState(
-      produce((draft) => {
-        applyOps(draft.data, ops);
-      }),
-    );
+    batch(() => {
+      for (const op of ops) {
+        if (op.op === "set" && sameKind(valueAt(unwrap(entry.state.data), op.path), op.value)) {
+          // A header published whole: reconcile keeps the object's identity, so only the changed
+          // fields notify and a list row keyed by the object is not built again.
+          (entry.setState as (...args: unknown[]) => void)("data", ...op.path, reconcile(op.value, { key: "id" }));
+        } else {
+          entry.setState(
+            produce((draft) => {
+              applyOp(draft.data, op);
+            }),
+          );
+        }
+      }
+    });
     entry.gaps = 0;
   }
 

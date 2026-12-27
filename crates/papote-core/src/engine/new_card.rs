@@ -1,11 +1,26 @@
 //! The pending card the core raises, for a tool call or on its own.
 
 use super::Engine;
+use super::tools::ToolStep;
 use crate::card::{CORE_OWNER, Card, CardBody, CardStatus};
+use crate::confirm::{self, ConfirmationData};
 use crate::conversation::Turn;
 use crate::ids::{CardId, ToolCallId};
 
 impl Engine {
+    /// The step that holds the tool call `call` on a `confirmation` card of `data`, with the
+    /// card's plain text made from `data`. Only the card: the caller has judged the call.
+    pub(super) fn confirmation_step(
+        &self,
+        turn: &Turn,
+        call: &ToolCallId,
+        data: ConfirmationData,
+    ) -> ToolStep {
+        let text = confirm::fallback(&data);
+        let card = self.new_card(turn, Some(call.clone()), CardBody::Confirmation(data), text);
+        ToolStep::Show(Box::new(card))
+    }
+
     /// A pending card the core raises (no tool call) or a tool's card. A `confirmation`'s
     /// action, details and plain text are made [`crate::card_text::visible`] here, whichever
     /// gate built them, so no hidden character reaches the card the person judges.

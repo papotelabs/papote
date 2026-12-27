@@ -83,7 +83,7 @@ describe("the Mistral tab", () => {
   it("lists each model with its price in US dollars per million tokens, Not known without one", async () => {
     await start("mistral", backend());
     expect(shell.one("ui-table", { label: "Models" }).props.columns).toEqual([
-      { label: "Model" }, { label: "Id", hideBelow: "regular" }, { label: "Input", align: "end" }, { label: "Output", align: "end" },
+      { label: "Model" }, { label: "Id" }, { label: "Input", align: "end" }, { label: "Output", align: "end" },
     ]);
     expect(rowsOf("Models")).toEqual([
       "Mistral Large mistral-large-latest $0.50 $1.50",

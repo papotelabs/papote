@@ -5,43 +5,28 @@
 // its answer comes, so one failing never hides the other. Refresh reads both again; Look again
 // runs `codex --version` again. Bundled into dist/views/codex.js.
 
-import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
+import { drawSource, drawStatusSource, refreshItems, section, startTab, statusDetail, swapPage, tabActions } from "@papote/plugin/provider";
+import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { DEFAULT_REFRESH_MINUTES, type CodexCli, type StatusRead } from "../shared/types.ts";
 import {
-  Region, failure, limitsNote, loading, overall, providersLink, reader, service, signInHelp, small, STATUS_PAGE, type Source,
+  Region, STATUS_PAGE, limitsNote, overall, providersLink, reader, service, signInHelp, small, type Source,
 } from "./draw.ts";
-import { cliState, httpsOnly, isoMs } from "./model.ts";
-import { startRefresher } from "./refresher.ts";
+import { cliState } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
 let cli: Source<CodexCli> = { state: "loading" };
 let status: Source<StatusRead> = { state: "loading" };
 let every = DEFAULT_REFRESH_MINUTES;
-let looking = false;
-let refreshing = false;
 let page: ReturnType<typeof build> | null = null;
 
 const now = () => Date.now();
-
-/** A section of the page: a panel with its heading (level 3, under the page's title), what stands beside it, and its body. */
-function section(label: string, beside: ElementNode[], body: ElementNode) {
-  return el("ui-panel", { label }, [
-    el("ui-stack", { gap: 3, pad: 4 }, [
-      el("ui-row", { gap: 2, justify: "between", wrap: true }, [el("ui-heading", { level: 3 }, [label]), ...beside]),
-      body,
-    ]),
-  ]);
-}
-
-/** The header's one action, Refresh, disabled while a refresh runs. */
-const refreshItems = (busy: boolean): ToolbarItem[] => [{ key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(busy ? { disabled: true } : {}) }];
 
 function build() {
   const cliBody = new Region({ gap: 2 });
   const statusBody = new Region({ gap: 3 });
   const readLine = new Region({});
-  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems(false) }, [], { press: () => void refreshNow() });
+  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems(s, false) }, [], { press: () => void refreshNow() });
   const statusLink = el("ui-link", { href: STATUS_PAGE }, [s.t("svcLink")]);
   const lookAgain = el("ui-button", { icon: "refresh-cw", size: "small", emphasis: "low" }, [s.t("lookAgain")], { press: () => void detect() });
   const root = el("ui-stack", { gap: 0 }, [
@@ -98,59 +83,22 @@ function drawCli(c: CodexCli) {
   const state = cliState(c);
   const parts: ElementNode[] = [el("ui-row", { gap: 2, wrap: true }, cliBadges(c, state))];
   if (c.found) parts.push(cliFacts(c));
-  if (looking) parts.push(el("ui-spinner", { label: s.t("lookingAgain") }));
+  if (looking()) parts.push(el("ui-spinner", { label: s.t("lookingAgain") }));
   parts.push(...cliAdvice(c, state));
   return el("ui-stack", { gap: 3 }, parts);
 }
 
-function drawStatus(read: StatusRead) {
-  const st = read.status;
-  const parts: ElementNode[] = [
-    overall(st, s),
-    el("ui-stack", { gap: 1 }, st.components.map((x) => service(x, s))),
-  ];
-  if (st.incidents.length > 0) {
-    parts.push(el("ui-heading", { level: 4 }, [s.t("incidents")]));
-    for (const i of st.incidents) {
-      const at = isoMs(i.updatedAt);
-      const url = httpsOnly(i.url);
-      parts.push(el("ui-stack", { gap: 1 }, [
-        url ? el("ui-link", { href: url }, [i.name]) : el("ui-text", { emphasis: "high" }, [i.name]),
-        small(s.t("incidentMeta", { status: s.word("inc", i.status), impact: i.impact || "–", time: at === null ? "–" : s.time(at) })),
-        ...(i.latestUpdate ? [el("ui-text", { size: "small" }, [i.latestUpdate])] : []),
-      ]));
-    }
-  }
-  const updated = isoMs(st.updatedAt);
-  const asked = s.plural("every", every);
-  const foot = updated === null ? asked : s.t("statusFoot", { time: s.time(updated), every: asked });
-  parts.push(small(st.incidents.length === 0 ? s.t("footNoIncident", { foot }) : foot));
-  return el("ui-stack", { gap: 3 }, parts);
-}
+const drawStatus = (read: StatusRead) =>
+  statusDetail(read.status, s, { overall: overall(read.status, s), service: (x) => service(x, s), every });
 
-function draw<T>(region: Region, source: Source<T>, ok: (v: T) => ElementNode, failed: (reason: string) => string): MutationRecord[] {
-  if (source.state === "loading") return region.fill(loading(s));
-  if (source.state === "failed") return region.fill(failure(failed(source.reason)));
-  return region.fill(ok(source.value));
-}
-
-const drawCliRegion = () => (page ? draw(page.cliBody, cli, drawCli, (r) => s.t("cliFailed", { reason: r })) : []);
-function drawStatusRegion(): MutationRecord[] {
-  if (!page) return [];
-  const out = draw(page.statusBody, status, drawStatus, (r) => s.t("svcFailed", { reason: r }));
-  if (status.state === "ok") {
-    out.push(
-      ...page.readLine.fill(small(s.t("readAt", { time: s.time(status.value.readAt) }))),
-      setProp(page.statusLink, "href", httpsOnly(status.value.status.url) ?? STATUS_PAGE),
-    );
-  }
-  return out;
-}
+const drawCliRegion = () => (page ? drawSource(page.cliBody, cli, s, drawCli, (r) => s.t("cliFailed", { reason: r })) : []);
+const drawStatusRegion = () => (page ? drawStatusSource(page, status, s, drawStatus, STATUS_PAGE) : []);
 
 function drawPage(): MutationRecord[] {
-  const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
-  page = build();
-  out.push(insert(ROOT_ID, 0, page.root), ...drawCliRegion(), ...drawStatusRegion());
+  const next = build();
+  const out = swapPage(page, next);
+  page = next;
+  out.push(...drawCliRegion(), ...drawStatusRegion());
   return out;
 }
 
@@ -160,44 +108,17 @@ const reads = reader({
   status: (v) => { status = v; send(...drawStatusRegion()); },
 });
 
-/** Reads both sources; the CLI is left to a Look again that runs. */
-const readAll = (fresh: boolean): Promise<void> => reads.all(fresh, !looking);
+/** Refresh reads both sources again (the CLI is left to a Look again that runs); Look again runs `codex --version` again. */
+const { looking, readAll, refreshNow, detect } = tabActions({ page: () => page, strings: () => s, reads, drawCli: () => drawCliRegion() });
 
-/** Refresh: reads both sources again, the button disabled until they answer. */
-async function refreshNow(): Promise<void> {
-  if (refreshing || !page) return;
-  refreshing = true;
-  send(setProp(page.toolbar, "items", refreshItems(true)));
-  try {
-    await readAll(true);
-  } finally {
-    refreshing = false;
-    if (page) send(setProp(page.toolbar, "items", refreshItems(false)));
-  }
-}
-
-/** Look again: `codex --version` is run again. */
-async function detect(): Promise<void> {
-  if (looking || !page) return;
-  looking = true;
-  send(setProp(page.lookAgain, "disabled", true), ...drawCliRegion());
-  await reads.cli(true);
-  looking = false;
-  if (page) send(setProp(page.lookAgain, "disabled", null), ...drawCliRegion());
-}
-
-onEnvironmentChange(({ locale }, changed) => {
-  if (!changed.includes("locale")) return;
-  s = strings(locale);
-  send(...drawPage());
-});
-
-onInit(async (_context, init) => {
-  s = strings(init.locale);
-  send(...drawPage());
-  startRefresher(() => readAll(false), (m) => {
+startTab({
+  name: "codex",
+  strings,
+  setStrings: (next) => { s = next; },
+  drawPage,
+  readAll,
+  setEvery: (m) => {
     every = m;
     send(...drawStatusRegion());
-  });
-  await readAll(false);
+  },
 });

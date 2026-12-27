@@ -40,25 +40,8 @@ mod tests {
     use super::*;
     use crate::fakes::block_on;
     use crate::link::fake_secrets::FakeLinkSecrets;
+    use crate::oauth::tokens::sample_tokens as tokens;
     use crate::secret_store::SecretText;
-    use crate::time::Timestamp;
-
-    fn tokens() -> OAuthTokens {
-        OAuthTokens {
-            access_token: SecretText::new("at-0123456789"),
-            refresh_token: Some(SecretText::new("rt-0123456789")),
-            expires_at: Some(Timestamp(100_000)),
-            scopes: vec!["read".into()],
-            scopes_wanted: Vec::new(),
-            issuer: "https://auth.example".into(),
-            token_endpoint: "https://auth.example/token".into(),
-            client_id: "papote-1".into(),
-            resource: Some("https://mcp.example/mcp".into()),
-            subject: None,
-            client: None,
-            client_auth: Default::default(),
-        }
-    }
 
     #[test]
     fn tokens_are_read_and_saved_through_the_port() {

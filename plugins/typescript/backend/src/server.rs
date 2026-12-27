@@ -117,7 +117,7 @@ console.log(JSON.stringify(out))";
 
 /// The probe found no server: the Diagnostics panel says it is not installed.
 pub const NO_SERVER: &str = "typescript-language-server was not found: install it with TypeScript, globally \
-     (`npm install -g typescript-language-server typescript`), then use Detect again in the TypeScript plugin's permissions.";
+     (`npm install -g typescript-language-server typescript`), then run Detect again for the TypeScript plugin (Settings › Marketplace › TypeScript), then press Try again (the server is looked for in the folders of the programs Detect recorded).";
 /// The probe found no TypeScript beside the server: not installed, too.
 pub const NO_TYPESCRIPT: &str = "no TypeScript was found beside typescript-language-server: install both globally \
      (`npm install -g typescript-language-server typescript`), or turn on \"Use the project's own TypeScript\" \

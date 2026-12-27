@@ -12,6 +12,13 @@
 //! stays; inserted text takes the file's usual ending. Only UTF-8 text is saved (a file in
 //! another encoding opens read-only).
 //!
+//! **A line over 1 MiB** ([`crate::editor::long_line`]): `editor.read` cuts it, so the editor
+//! opens such a file read-only. A save against one is refused (`long-line`), whatever sent it:
+//! its offsets would be those of the cut text. A save whose result has such a line (a pasted
+//! line, lines joined, the save chain's text) is refused too, so the editor never writes a file
+//! whose next save it would refuse; the text stays in the buffer, and the message says to break
+//! the line.
+//!
 //! **The save chain** (`files.save.transform`, Files' setting `formatOnSave`): the text being
 //! saved goes through the chain's contributors before it is written, and what they changed is
 //! written and answered as `transform` (changes against the text saved), which the widget applies
@@ -19,6 +26,7 @@
 
 use crate::bases::Bases;
 use crate::doc::{Doc, in_eol};
+use crate::editor::long_line;
 use crate::limits::Limits;
 use crate::textdiff;
 use crate::workspace::{Workspace, human_size, io_error, is_binary, opt_usize, version_of};
@@ -39,6 +47,9 @@ pub struct Change {
     pub to: usize,
     pub insert: String,
 }
+
+/// The code of a save refused for a line the editor cannot hold whole.
+const LONG_LINE: &str = "long-line";
 
 /// A refusal the widget shows as `error { code, message }`.
 fn refused(code: &str, message: String) -> Value {
@@ -104,9 +115,25 @@ pub fn save(ws: &Workspace, limits: &Limits, bases: &Bases, parts: &mut Parts, p
     if is_binary(&bytes) {
         return Ok(refused("binary", format!("{rel} is a binary file: Files does not save it")));
     }
+    // The editor holds such a file cut (it opens read-only): its offsets are not the file's.
+    if let Some(n) = long_line(&bytes) {
+        return Ok(refused(
+            LONG_LINE,
+            format!("line {n} of {rel} is over 1 MB on disk, and the editor holds only its start: a save would damage the file. Your text is kept, not saved"),
+        ));
+    }
     let doc = Doc::parse(&bytes).map_err(|e| format!("{rel}: {e}"))?;
     let text = apply(&doc.text, &changes, doc.eol()).map_err(|e| format!("{rel}: {e}; nothing was saved"))?;
     let mut out = Doc { bom: doc.bom, text }.to_bytes();
+    // Nor is a file written that the editor could not save again: the buffer keeps the text.
+    if let Some(n) = long_line(&out) {
+        return Ok(refused(
+            LONG_LINE,
+            format!(
+                "line {n} is over 1 MB, more than the editor can open for editing: break it into shorter lines, then save again. Your text is kept, not saved"
+            ),
+        ));
+    }
     let saved = crate::editor::editor_text(&out);
     let transform = match chain(rel, &saved) {
         Err(why) => return Ok(refused("transform", format!("{why}; {rel} was not saved"))),
@@ -124,6 +151,12 @@ pub fn save(ws: &Workspace, limits: &Limits, bases: &Bases, parts: &mut Parts, p
             let doc = Doc::parse(&out).map_err(|e| format!("{rel}: {e}"))?;
             let text = apply(&doc.text, &changes, doc.eol()).map_err(|e| format!("{rel}: the save chain's text does not fit ({e}); nothing was saved"))?;
             out = Doc { bom: doc.bom, text }.to_bytes();
+            if let Some(n) = long_line(&out) {
+                return Ok(refused(
+                    LONG_LINE,
+                    format!("the save chain made line {n} longer than 1 MB, more than the editor can open for editing; {rel} was not saved, your text is kept"),
+                ));
+            }
             changes
         }
     };

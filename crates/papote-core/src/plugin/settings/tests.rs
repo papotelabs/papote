@@ -113,7 +113,9 @@ fn writing_keeps_only_overrides_sorted_and_the_other_keys() {
 fn writing_refuses_a_bad_value_an_unknown_key_and_an_invalid_file() {
     let s = schemas();
     let bad = set_value(&s, None, "maxReadKB", Some(json!(0)));
-    assert!(matches!(bad, Err(SettingsError::Invalid(m)) if m.contains("minimum")));
+    assert!(
+        matches!(bad, Err(SettingsError::Invalid(m)) if m.contains("at least 1") && !m.contains("invalid"))
+    );
     assert!(matches!(
         set_value(&s, None, "colour", Some(json!(1))),
         Err(SettingsError::Invalid(_))

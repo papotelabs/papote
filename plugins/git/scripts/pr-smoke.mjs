@@ -12,26 +12,22 @@
 //   node scripts/pr-smoke.mjs
 //
 // The runner is the one in Cargo's target folder, never a path from the command line, and git
-// and cargo are run by the paths `where`/`which` finds, so what runs is known.
+// and cargo are run by the paths found in PATH's absolute folders (PATHEXT on Windows), so what
+// runs is known. The lab, the checks and the runner session are those of
+// @papote/plugin-common/runner-smoke.
 
-import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { cargoTargetDir } from "../../../tools/cargo-target-dir.mjs";
+import { compile, createChecker, createLab, defaultRunnerPath, findProgram, startConfig, startSession } from "@papote/plugin-common/runner-smoke";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
-const exe = process.platform === "win32" ? ".exe" : "";
-const runner = join(cargoTargetDir(join(here, "..", "..")), "debug", `papote-plugin-runner${exe}`);
-const which = (name) => spawnSync(process.platform === "win32" ? "where" : "which", [name], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]?.trim();
-// `where git` finds nothing in an environment without PATHEXT; the full name is found.
-const found = (name) => which(name) || (process.platform === "win32" ? which(`${name}.exe`) : "");
-const gitPath = found("git");
-const cargoPath = found("cargo");
+const runner = defaultRunnerPath();
+const gitPath = findProgram("git");
+const cargoPath = findProgram("cargo");
 if (!gitPath || !cargoPath) {
   console.error(`${gitPath ? "cargo" : "git"}: not found on PATH`);
   process.exit(1);
@@ -39,12 +35,8 @@ if (!gitPath || !cargoPath) {
 /** The value the runner puts in place of `secret:git/token`: not a token of anything. */
 const TOKEN = "smoke-token-not-real";
 
-let failed = 0;
-const check = (name, ok, detail) => {
-  const suffix = ok ? "" : `: ${detail}`;
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}${suffix}`);
-  if (!ok) failed++;
-};
+const checker = createChecker();
+const { check } = checker;
 
 // GitHub's API, as the test scripts it: each request is kept and answered by the next answer;
 // an answer with `breakOff` closes the connection once the request is read, with no answer.
@@ -76,9 +68,8 @@ const api = `http://127.0.0.1:${port}`;
 // The workspace: a branch `fix` one commit ahead of `main`, its upstream on github.com, and a
 // bare folder that stands in for github.com when the tool asks the remote (`git ls-remote`),
 // holding `fix` at the same commit, so nothing is pushed.
-const lab = mkdtempSync(join(tmpdir(), "papote-git-pr-smoke-"));
-const p = (...s) => join(lab, ...s);
-for (const d of ["ws", "app/data", "app/cache", "app/compiled"]) mkdirSync(p(d), { recursive: true });
+const lab = createLab("papote-git-pr-smoke-");
+const p = lab.p;
 const gitIn = (cwd, ...args) => {
   const r = spawnSync(gitPath, ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "init.defaultBranch=main", ...args], { cwd, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
@@ -86,7 +77,7 @@ const gitIn = (cwd, ...args) => {
 };
 const git = (...args) => gitIn(p("ws"), ...args);
 const remote = p("remote.git").replaceAll("\\", "/");
-gitIn(lab, "init", "-q", "--bare", "remote.git");
+gitIn(lab.dir, "init", "-q", "--bare", "remote.git");
 git("init", "-q");
 git("config", "core.autocrlf", "false");
 writeFileSync(p("ws/a.txt"), "one\n");
@@ -120,87 +111,38 @@ for (const line of (cargo.stdout ?? "").split("\n")) {
 }
 check("build with the local API's address", cargo.status === 0 && component !== undefined, cargo.error?.message ?? `exit ${cargo.status}`);
 if (!component) {
-  rmSync(lab, { recursive: true, force: true });
+  lab.remove();
   process.exit(1);
 }
 
-const compiled = spawnSync(runner, ["--compile", component, p("app/compiled/git")], { encoding: "utf8" });
-check("compile", compiled.status === 0, compiled.stderr || compiled.error?.message);
-if (compiled.status !== 0) {
-  rmSync(lab, { recursive: true, force: true });
+if (!compile({ runner, component, lab, plugin: "git", check })) {
+  lab.remove();
   process.exit(1);
 }
-
-const config = {
-  plugin: "git",
-  workspace: "smoke",
-  component,
-  compiledRoot: p("app/compiled"),
-  compiledCache: p("app/compiled/git"),
-  appData: p("app"),
-  ownData: p("app/data"),
-  ownCache: p("app/cache"),
-  preopens: [
-    { host: p("ws"), guest: "/workspace", access: "readWrite" },
-    { host: p("app/data"), guest: "/data", access: "readWrite" },
-  ],
-  // The local server in place of `https://api.github.com`, and the declared secret.
-  network: [{ scheme: "http", host: "127.0.0.1", port }],
-  programs: [{ name: "git", path: gitPath }],
-  secrets: ["token"],
-  limits: { memoryBytes: 256 * 1024 * 1024, toolCallMs: 120000, handlerCallMs: 15000 },
-  // git's proxy (HTTPS_PROXY in its runs): the local server, which cuts every CONNECT.
-  proxy: { address: `127.0.0.1:${port}`, credential: "smoke-proxy-credential" },
-};
-
-const child = spawn(runner, [], { stdio: ["pipe", "pipe", "pipe"] });
-let stderr = "";
-child.stderr.on("data", (d) => (stderr += d));
-const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-child.stdin.write(`${JSON.stringify(config)}\n`);
 
 const settings = { branchesListed: 200, commitsListed: 50, whitespace: "all", maxDiffKB: 512, maxAgentDiffKB: 64, maxStatusFiles: 5000, maxBlameKB: 1024, diffContext: 3, timeoutReadS: 15 };
 /** Whether the person has set the Git token; the runner asks each time it resolves the reference. */
 let tokenSet = true;
 let secretReads = 0;
-let id = 0;
-/** The runner's next line, or null after 60 s; the timer is cleared either way. */
-async function nextLine() {
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let timer;
-  try {
-    return await Promise.race([lines.next(), new Promise((r) => (timer = setTimeout(() => r(null), 60000)))]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-async function request(method, params) {
-  const mine = ++id;
-  child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: mine, method, params })}\n`);
-  for (;;) {
-    const next = await nextLine();
-    if (!next || next.done) throw new Error(`no answer to ${method}; stderr:\n${stderr}`);
-    const msg = JSON.parse(next.value);
-    if (msg.method !== undefined) {
-      // The runner's own requests to the core, and its notifications.
-      if (msg.id === undefined) continue;
-      const reply = (body) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, ...body })}\n`);
-      if (msg.method === "settings.get") reply({ result: settings });
-      else if (msg.method === "secret.read" && msg.params?.id === "token") {
-        secretReads++;
-        if (tokenSet) reply({ result: { value: TOKEN } });
-        else reply({ error: { code: -32000, message: 'the secret "token" has no value: the person has not set it' } });
-      } else reply({ error: { code: -32601, message: `the smoke's core has no ${msg.method}` } });
-      continue;
-    }
-    if (msg.id !== mine) continue;
-    return msg;
-  }
-}
+const answerRunner = (method, params) => {
+  if (method !== "secret.read" || params?.id !== "token") return undefined;
+  secretReads++;
+  if (tokenSet) return { result: { value: TOKEN } };
+  return { error: { code: -32000, message: 'the secret "token" has no value: the person has not set it' } };
+};
+const config = startConfig(lab, "git", component, {
+  // The local server in place of `https://api.github.com`, and the declared secret.
+  network: [{ scheme: "http", host: "127.0.0.1", port }],
+  programs: [{ name: "git", path: gitPath }],
+  secrets: ["token"],
+  // git's proxy (HTTPS_PROXY in its runs): the local server, which cuts every CONNECT.
+  proxy: { address: `127.0.0.1:${port}`, credential: "smoke-proxy-credential" },
+});
+const session = startSession({ runner, config, settings, timeoutMs: 60000, onRequest: answerRunner });
+const { request } = session;
 const pull = async (args) => {
-  const r = (await request("tools/call", { name: "create_pull_request", arguments: args, _meta: { "papote/conversation": { id: "c_smoke", title: "Smoke" } } })).result;
-  const text = r?.content?.[0]?.text ?? "";
-  return r?.isError ? { error: text } : { value: JSON.parse(text) };
+  const { text, isError } = await session.callTool("create_pull_request", args, { "papote/conversation": { id: "c_smoke", title: "Smoke" } });
+  return isError ? { error: text } : { value: JSON.parse(text) };
 };
 const opened = (number, sha = fixSha) => ({
   status: 201,
@@ -227,7 +169,7 @@ const json = (buffer) => {
 };
 
 try {
-  const init = await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" }, _meta: { "papote/settings": settings } });
+  const init = await session.initialize();
   check("initialize", init.result?.serverInfo?.name === "git", JSON.stringify(init));
   const list = await request("tools/list", {});
   check("tools/list has create_pull_request", list.result?.tools?.some((t) => t.name === "create_pull_request"), JSON.stringify(list));
@@ -350,12 +292,11 @@ try {
   check("run", false, error.message);
 }
 
-child.stdin.end();
-await new Promise((r) => child.on("exit", r));
+await session.stop();
 server.close();
-rmSync(lab, { recursive: true, force: true });
-if (failed) {
-  console.error(`\n${failed} failed; runner stderr:\n${stderr}`);
+lab.remove();
+if (checker.failed) {
+  console.error(`\n${checker.failed} failed; runner stderr:\n${session.stderr}`);
   process.exit(1);
 }
 console.log("all ok");

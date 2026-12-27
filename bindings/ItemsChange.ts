@@ -2,7 +2,7 @@
 
 /**
  * A change of a plugin's lists from its page: items named as written, each of them in the list
- * it is taken from. All of it applies or none.
+ * it is taken from (a `grant` one, in the manifest's asks). All of it applies or none.
  */
 export type ItemsChange = { 
 /**
@@ -16,4 +16,8 @@ block?: Array<string>,
 /**
  * Items to take out of Blocked (**Unblock**).
  */
-unblock?: Array<string>, };
+unblock?: Array<string>, 
+/**
+ * Items to put back in Granted (**Grant again**): only ones the plugin's manifest asks for.
+ */
+grant?: Array<string>, };

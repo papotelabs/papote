@@ -283,4 +283,19 @@ describe("what auto save needs to know first", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(commands("save.run")).toEqual([a.id]);
   });
+
+  it("a file opened read-only for a line too long is never saved by itself: not after the delay, on a blur or on a switch", async () => {
+    await start(AFTER_DELAY);
+    await open("a.txt");
+    const a = editor();
+    await on(a, "ready", { ...READY, readOnly: true, readOnlyReason: "long-line" });
+    await on(a, "dirty", { dirty: true, rev: 1 });
+    await on(a, "change", { rev: 1, lines: 3 });
+    await vi.advanceTimersByTimeAsync(2000);
+    await on(shell.find("ui-stack", (n) => n.children.includes(a.id)), "blur", {});
+    await open("b.txt");
+    expect(shownDoc()).toEqual(["b.txt"]);
+    expect(commands("save.run")).toEqual([]);
+    expect(dot("a.txt")).toBe(true);
+  });
 });

@@ -122,6 +122,10 @@ export const WS_UNIT = cx(
 );
 /** A form's buttons and what they said. */
 export const WS_ACTIONS = "flex flex-wrap items-center gap-2 [&_p]:m-0";
+/** Settings › General › Remote backend: its form's fields, one under the other. */
+export const RB_FORM = "flex flex-col gap-3";
+/** What it said of the last change, beside its buttons. */
+export const RB_SAID = "block text-xs text-muted";
 /** The status bar's text, as it shows there. */
 export const WS_SB = "inline-flex items-center gap-[0.35rem] rounded-sm border border-border bg-surface-2 px-[0.5rem] py-[0.1rem] text-xs whitespace-nowrap text-text";
 /** A select of long names (a provider and its model) at a row's end: a set width, never wider than the row. */

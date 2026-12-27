@@ -5,11 +5,13 @@
 //! answer that have no result (an answered card, a cut-off call) get one, then the per-turn cap
 //! is checked. A segment then runs until the agent finishes, fails, or the engine ends it:
 //! a card that waits, the cap reached at the end of a step (the last result of that step is
-//! held, never sent), a handoff or a tool the agent added (their result held the same way), or
-//! Stop. Ending it is dropping its stream: the adapter kills the process
-//! tree. The next segment resumes the agent's session with a note of what it missed.
+//! held, never sent), a handoff, a tool the agent added or a move into a workspace (their
+//! result held the same way), or Stop. Ending it is dropping its stream: the adapter kills the
+//! process tree. The next segment resumes the agent's session with a note of what it missed;
+//! after a move into a workspace, whose folder the agent then runs in, it opens a new session,
+//! read from Papote's record.
 
-use super::drive::{Driven, Flow, Run, cap_reached};
+use super::drive::{Driven, Run, cap_reached};
 use super::model_log::model_use;
 use super::outside_prompt::{PromptPlan, new_messages_of, segment_prompt};
 use super::signal::{Flag, race};
@@ -46,6 +48,10 @@ pub(super) enum SegmentEnd {
     /// handoff's, and the turn goes on in a new segment whose list holds the tool (a segment's
     /// list is fixed when it starts).
     ToolsChanged,
+    /// The agent's `papote.create_workspace` moved the conversation into a workspace: its
+    /// result is held the same way, and the turn goes on in a new segment, the workspace's (a
+    /// segment's tools, instructions and folder are fixed when it starts), in a new session.
+    Moved,
 }
 
 /// A result the agent made itself for one of its calls.
@@ -65,6 +71,13 @@ pub(super) struct Segment {
     pub(super) msg: Option<Message>,
     /// That step's usage.
     pub(super) usage: Usage,
+    /// What the steps counted since the agent last gave its own cost
+    /// ([`crate::outside::SegmentEvent::Cost`]), or since the segment started, were estimated
+    /// at: the part of the turn's and the conversation's cost its next figure replaces.
+    pub(super) estimated: u64,
+    /// The agent's own cost came while the step was open, so it holds this step: its usage
+    /// adds nothing when the step is counted.
+    pub(super) priced: bool,
     /// Calls the agent asked for while a step was open: served once it is whole.
     pub(super) queued: VecDeque<ToolRequest>,
     /// Results the agent made itself while a step was open (it refused a call, a name it does
@@ -101,22 +114,8 @@ impl Engine {
     ) -> Result<Driven, EngineError> {
         let mut replaced = None;
         loop {
-            if stop.is_raised() {
-                self.end_stopped_run(run).await?;
-                return Ok(Driven::Ended);
-            }
-            match self.run_pending_tools(run, stop).await? {
-                Flow::Continue => {}
-                Flow::Suspend => return Ok(Driven::Ended),
-                Flow::Stopped => {
-                    self.end_stopped_run(run).await?;
-                    return Ok(Driven::Ended);
-                }
-                Flow::HandedOff => return Ok(Driven::HandedOff),
-            }
-            if let Some(cap) = self.cap_of(run).await? {
-                self.pause(run, cap).await?;
-                return Ok(Driven::Ended);
+            if let Some(driven) = self.before_model_call(run, stop).await? {
+                return Ok(driven);
             }
             let notice = replaced.clone();
             match self.segment(run, provider.as_ref(), stop, notice).await? {
@@ -135,6 +134,9 @@ impl Engine {
                 SegmentEnd::HandedOff => return Ok(Driven::HandedOff),
                 // The next segment resumes the session with the held result and the new list.
                 SegmentEnd::ToolsChanged => {}
+                // The next segment opens a new session, which reads the held result from
+                // Papote's record: the move dropped Home's ([`super::create_workspace`]).
+                SegmentEnd::Moved => {}
                 SegmentEnd::SessionLost if replaced.is_none() => {
                     *run.session_mut() = None;
                     replaced = Some(format!(
@@ -243,6 +245,8 @@ impl Engine {
             model,
             msg: None,
             usage: Usage::default(),
+            estimated: 0,
+            priced: false,
             queued: VecDeque::new(),
             agent_results: Vec::new(),
             cap: None,
@@ -378,9 +382,11 @@ impl Engine {
     }
 
     /// Adds the open step's usage, at the price of the model that ran, to the turn and the
-    /// conversation; once (the usage is then cleared).
+    /// conversation; once (the usage is then cleared). An estimate, until the agent gives its
+    /// own cost of the same steps ([`Engine::take_agent_cost`]); a step that figure already
+    /// holds adds nothing.
     /// A step that was open or used tokens also has its Activity entry (one for each step of
-    /// the agent): `failure` is the error that cut it off.
+    /// the agent), at the estimate: `failure` is the error that cut it off.
     pub(super) fn count_step(
         &self,
         run: &mut Run,
@@ -389,12 +395,17 @@ impl Engine {
         failure: Option<String>,
     ) {
         let usage = std::mem::take(&mut seg.usage);
-        let cost = provider.price(&seg.model).cost_micros(&usage);
+        let cost = if std::mem::take(&mut seg.priced) {
+            0
+        } else {
+            provider.price(&seg.model).cost_micros(&usage)
+        };
         if seg.msg.is_some() || usage != Usage::default() {
             let purpose = ModelPurpose::Turn;
             let used = model_use(provider, &run.conv, purpose, &seg.model, usage);
             self.log_model(&run.conv, used, failure);
         }
+        seg.estimated = seg.estimated.saturating_add(cost);
         run.turn.cost_micros = run.turn.cost_micros.saturating_add(cost);
         run.conv.cost_micros = run.conv.cost_micros.saturating_add(cost);
         let context = usage.context_tokens();

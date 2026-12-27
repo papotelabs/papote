@@ -1,4 +1,4 @@
-// A place in the tab's tree that holds one node at a time, replaced only when what it shows
+// A place in a tab's tree that holds one node at a time, replaced only when what it shows
 // changed: the caller names that by a signature, so a read that changed nothing sends nothing, and
 // a form or a dialog already drawn is not drawn again. The SDK's `Region` keeps the node and the
 // signature; this sends what it answers.

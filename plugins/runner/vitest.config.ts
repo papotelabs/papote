@@ -10,6 +10,7 @@ export default defineConfig({
     // 5 s default on a Windows runner while `pnpm check:plugins` built and tested the other
     // plugins' backends beside it.
     testTimeout: 30_000,
-    coverage: { include: ["views/**/*.ts"] },
+    // The Place and the form's Save feedback are shared with the QA plugin, in @papote/plugin-common: counted here.
+    coverage: { include: ["views/**/*.ts", "../../packages/plugin-common/src/{place,saveform}/**/*.ts"], allowExternal: true },
   },
 });

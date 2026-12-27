@@ -6,6 +6,17 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- Mermaid 13 draws the diagrams (12.4.1 before): the same kinds of diagram, drawn several times faster, with drawing code about half the size. Layouts and line routing differ a little from before.
+- Labels are drawn as text. `<br/>`, `<b>`, `<i>`, `<u>`, `<s>`, `<sub>`, `<sup>` and Markdown strings still format a label; any other HTML tag now shows as written.
+- Mermaid's security level is `stricter`: a link or an image whose address leaves the document is left out of the drawing (Papote already removed them when cleaning it).
+- A text that is no diagram shows Mermaid's reason alone, without its hint for integrators.
+
+### Removed
+
+- Math (`$$…$$`), Font Awesome icons (`fa:fa-…`), the hand-drawn look (`look: handDrawn`) and the ELK layout (`layout: elk`): Mermaid 13 moved them to packages of their own, which the plugin does not include. Math and icon names show as written; the look and the layout fall back to the defaults.
+
 ## [0.1.15] - 2026-12-18
 
 ### Changed

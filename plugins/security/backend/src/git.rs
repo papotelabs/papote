@@ -39,24 +39,8 @@ impl<'a> Git<'a> {
     }
 
     fn full_args(&self, args: &[&str]) -> Vec<String> {
-        let mut full = Vec::with_capacity(args.len() + 30);
-        if let Some(folder) = &self.safe {
-            full.push("-c".to_owned());
-            full.push(format!("safe.directory={folder}"));
-        }
-        for option in hardening::OPTIONS.iter().chain(&["core.quotePath=false", "color.ui=never"]) {
-            full.push("-c".to_owned());
-            full.push((*option).to_owned());
-        }
-        full.push("--no-pager".to_owned());
-        match hardening::command(args) {
-            Some((at, command)) => {
-                full.extend(args[..=at].iter().map(|a| (*a).to_owned()));
-                full.extend(hardening::command_options(command).iter().map(|a| (*a).to_owned()));
-                full.extend(args[at + 1..].iter().map(|a| (*a).to_owned()));
-            }
-            None => full.extend(args.iter().map(|a| (*a).to_owned())),
-        }
+        let mut full = hardening::global_options(self.safe.as_deref());
+        full.extend(hardening::with_command_options(args));
         full
     }
 

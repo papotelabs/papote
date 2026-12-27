@@ -26,6 +26,10 @@ pub(super) enum Do {
     Text(&'static str),
     Call(&'static str, &'static str, Value),
     Usage(u64),
+    /// The step's usage: input, output, cache writes and cache reads.
+    Tokens([u64; 4]),
+    /// The agent's own cost of what it ran since its last one, in micro-dollars.
+    Cost(u64),
     EndStep,
     Ask(&'static str),
     /// A plan report with this status.
@@ -201,6 +205,15 @@ impl SegmentStream for Stream {
                 input_tokens: n,
                 ..Usage::default()
             })),
+            Do::Tokens([input, output, written, read]) => {
+                SegmentEvent::Model(ProviderEvent::Usage(Usage {
+                    input_tokens: input,
+                    output_tokens: output,
+                    cache_read_tokens: read,
+                    cache_write_tokens: written,
+                }))
+            }
+            Do::Cost(micros) => SegmentEvent::Cost { micros },
             Do::EndStep => SegmentEvent::StepEnded,
             Do::Plan(status) => SegmentEvent::Plan(crate::outside::PlanUsage {
                 status: status.into(),
@@ -294,6 +307,19 @@ impl Provider for FakeAgent {
         "claude-code"
     }
     fn price(&self, model: &str) -> ModelPrice {
+        // Two rates as Claude Code's provider has them (1-hour cache writes, 2 × input): the
+        // published one of `claude-opus-5-6` and the dearest of all, an unknown model's.
+        let rate = |input, output, cache_read| ModelPrice {
+            input,
+            output,
+            cache_read,
+            cache_write: input * 2.0,
+        };
+        match model {
+            "claude-opus-5-6" => return rate(4.0, 20.0, 0.2),
+            "claude-mystery-9" => return rate(15.0, 75.0, 1.5),
+            _ => {}
+        }
         // A million tokens cost a dollar on the model that ran, ten elsewhere.
         let p = if model == "claude-ran" { 1.0 } else { 10.0 };
         ModelPrice {

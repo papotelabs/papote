@@ -8,8 +8,6 @@ use super::tools::ToolStep;
 use super::unasked::{not_asked, tool_act};
 use super::working_folder::working_folder_in;
 use super::{Engine, EngineError};
-use crate::card::CardBody;
-use crate::confirm;
 use crate::conversation::Workspace;
 use crate::delete_workspace::{
     DELETE_WORKSPACE, DeleteWorkspaceCall, DeletionPlan, confirmation, deleted, not_trashed,
@@ -48,15 +46,7 @@ impl Engine {
             Some(Err(refused)) => return ToolStep::error(refused),
             None => {}
         }
-        let data = confirmation(&plan);
-        let text = confirm::fallback(&data);
-        let card = self.new_card(
-            &run.turn,
-            Some(id.clone()),
-            CardBody::Confirmation(data),
-            text,
-        );
-        ToolStep::Show(Box::new(card))
+        self.confirmation_step(&run.turn, id, confirmation(&plan))
     }
 
     /// Runs a `papote.delete_workspace` call the person confirmed on the gate's card. The

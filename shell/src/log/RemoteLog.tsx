@@ -8,9 +8,9 @@ import { LOG_COMMANDS, type LogToolbarControl } from "@papote/plugin";
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
 import { textOf } from "../plugins/components";
 import { currentLocale } from "../state/locale";
-import { routeFeed } from "../state/plugins";
 import { flag, type Part } from "../ui/plugins/remoteCtx";
 import { dividerOf, viewFilterOf, viewFindOf } from "./args";
+import { drainLogFeedTo } from "./feedBuffer";
 import { logStore } from "./shared";
 import { logKey, maxLinesOf } from "./store";
 import { LogWidget, type LogApi } from "./LogWidget";
@@ -18,8 +18,10 @@ import type { LogEntry } from "./store";
 import { LOG, LOG_STATE } from "./look";
 import { t } from "./strings";
 
-/** A notice name a `feed` may give: the handler-like names a backend pushes. */
-const FEED_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/;
+// The feed's route is set when the node is built (ui/plugins/RemoteLogNode.tsx); notices that came
+// before this module loaded are handed to the store now.
+drainLogFeedTo((workspace, plugin, data) => { logStore.feed(workspace, plugin, data); });
+
 /** The toolbar's controls, in their order. */
 const DRAWN: readonly LogToolbarControl[] = ["filter", "levels", "find", "time", "wrap", "follow", "copy"];
 
@@ -84,13 +86,6 @@ export const RemoteLog: Part = (props) => {
     if (!e) return;
     e.buffer.detectLevel = flag(p().detectLevel);
     logStore.setViewMax(e, maxLinesOf(p().maxLines));
-  });
-  // The feed's route: the backend's notices of that name go to the store, the views no longer hear them.
-  createEffect(() => {
-    const name = textOf(p().feed);
-    if (!FEED_NAME.test(name)) return;
-    const { workspace, plugin } = props.ctx;
-    routeFeed(workspace, plugin, name, (data) => { logStore.feed(workspace, plugin, data); });
   });
 
   const command = (name: string, args: Record<string, unknown>): boolean => {

@@ -12,8 +12,8 @@
 // setting. The services and the quota are `Region`s, each drawn again alone when its answer
 // comes, so a focus elsewhere is kept. Bundled into dist/views/panel.js.
 
-import { startPanel } from "@papote/plugin/provider";
-import { ROOT_ID, el, insert, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { startPanel, swapPage } from "@papote/plugin/provider";
+import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { ClaudeCli, PlanUsage, StatusRead } from "../shared/types.ts";
 import { Region, failure, loading, meter, reader, signInHelp, small, providersLink, type Source } from "./draw.ts";
 import { cliState, meters, planMeters, planName } from "./model.ts";
@@ -101,10 +101,10 @@ const drawPlan = (): MutationRecord[] => (page ? page.planBox.fill(plan()) : [])
 
 /** Draws the whole panel again (a new width or locale). */
 function redraw(): void {
-  const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
-  page = build();
-  out.push(insert(ROOT_ID, 0, page.root), ...drawServices(), ...drawPlan());
-  send(...out);
+  const next = build();
+  const out = swapPage(page, next);
+  page = next;
+  send(...out, ...drawServices(), ...drawPlan());
 }
 
 /** The three sources, each drawn as its answer comes, an overtaken answer dropped. */

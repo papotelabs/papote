@@ -72,8 +72,27 @@ impl Parser {
         Self { tools }
     }
 
+    /// `name` as Papote knows it: itself when Papote offers it, else without the server's
+    /// prefix when that leaves a name Papote offers, else as it came (the engine answers an
+    /// unknown tool).
+    fn wire_name(&self, name: &str) -> String {
+        if self.tools.iter().any(|t| t == name) {
+            return name.to_owned();
+        }
+        ["papote__", "mcp_papote_", "mcp__papote__"]
+            .iter()
+            .filter_map(|prefix| name.strip_prefix(prefix))
+            .find(|rest| self.tools.iter().any(|t| t == rest))
+            .unwrap_or(name)
+            .to_owned()
+    }
+}
+
+impl Parse for Parser {
+    type Parsed = Parsed;
+
     /// What `line` says; `None` for a line to skip.
-    pub fn line(&self, line: &str) -> Option<Parsed> {
+    fn line(&self, line: &str) -> Option<Parsed> {
         let v: Value = serde_json::from_str(line.trim()).ok()?;
         let text = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
         match v.get("type")?.as_str()? {
@@ -124,19 +143,12 @@ impl Parser {
         }
     }
 
-    /// `name` as Papote knows it: itself when Papote offers it, else without the server's
-    /// prefix when that leaves a name Papote offers, else as it came (the engine answers an
-    /// unknown tool).
-    fn wire_name(&self, name: &str) -> String {
-        if self.tools.iter().any(|t| t == name) {
-            return name.to_owned();
+    fn announced(parsed: &Parsed) -> Option<Announced> {
+        if let Parsed::ToolUse { id, name, input } = parsed {
+            Some(Announced::new(id, name, input))
+        } else {
+            None
         }
-        ["papote__", "mcp_papote_", "mcp__papote__"]
-            .iter()
-            .filter_map(|prefix| name.strip_prefix(prefix))
-            .find(|rest| self.tools.iter().any(|t| t == rest))
-            .unwrap_or(name)
-            .to_owned()
     }
 }
 
@@ -192,25 +204,6 @@ pub(crate) fn classify(kind: Option<&str>, message: &str) -> ProviderError {
         ProviderErrorKind::Other
     };
     ProviderError::new(kind, format!("Gemini CLI: {message}"))
-}
-
-impl Parse for Parser {
-    type Parsed = Parsed;
-
-    fn line(&self, text: &str) -> Option<Parsed> {
-        Parser::line(self, text)
-    }
-
-    fn announced(parsed: &Parsed) -> Option<Announced> {
-        let Parsed::ToolUse { id, name, input } = parsed else {
-            return None;
-        };
-        Some(Announced {
-            id: id.clone(),
-            name: name.clone(),
-            input: input.clone(),
-        })
-    }
 }
 
 #[cfg(test)]

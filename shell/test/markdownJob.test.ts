@@ -3,11 +3,11 @@
 // (state/parsedMarkdown.ts), a hostile text falling back to plain text.
 
 import { createRoot, createSignal } from "solid-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_DOCUMENT, MAX_MARKDOWN, documentMarkdown, messageMarkdown, renderableMarkdown, type MdBlock } from "../src/state/markdown";
 import { PARSE_BUDGET_MS, SYNC_MAX_CHARS, SYNC_MAX_DELIMITERS, parseBudget, parseJob, parsesInline, type MarkdownJob } from "../src/state/markdownJob";
 import type { MarkdownPool, ParseAnswer, ParseResult } from "../src/state/markdownPool";
-import { createParsedMarkdown, shownOf } from "../src/state/parsedMarkdown";
+import { clearParsedMarkdownCache, createParsedMarkdown, shownOf } from "../src/state/parsedMarkdown";
 
 describe("where a Markdown text is parsed", () => {
   it("parses a small, ordinary text on the page", () => {
@@ -93,6 +93,9 @@ const para = (value: string): MdBlock[] => [{ t: "p", children: [{ t: "text", va
 const big = (word: string) => `${word} ${"x".repeat(SYNC_MAX_CHARS)}`;
 
 describe("a surface's parsed Markdown", () => {
+  // Results are cached across surfaces: each test starts with none.
+  beforeEach(() => { clearParsedMarkdownCache(); });
+
   it("parses a small text at once, without the pool", () => {
     const { pool, jobs } = manualPool();
     createRoot((dispose) => {

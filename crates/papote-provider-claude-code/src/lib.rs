@@ -28,6 +28,7 @@ mod mcp_beat;
 mod mcp_late;
 mod memory;
 mod output;
+mod own_cost;
 mod parse;
 mod running;
 mod segment;
@@ -78,8 +79,9 @@ pub struct Config {
     /// The app's data folder: the MCP configs, the scratch folder and each conversation's
     /// temporary folder go under `claude-code/` in it.
     pub data_dir: PathBuf,
-    /// Prices by the model that ran (`claude-opus-5-5`); a model not listed gets the
-    /// fallback, the dearest, so a cap never undercounts.
+    /// Prices by the model that ran (`claude-opus-5-5`): what each step is estimated at
+    /// until the result gives Claude Code's own cost ([`own_cost`]). A model not listed gets
+    /// the fallback, the dearest, so a cap never undercounts.
     pub prices: PriceTable,
     /// Where each segment's and each compaction's `claude` is registered as its
     /// conversation's, for the Monitor plugin; a detached one by default.
