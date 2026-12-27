@@ -4,6 +4,7 @@
 //!
 //! No keep-alive, no chunked bodies, no pipelining: one request, one answer, close.
 
+use crate::idle_write::IdleLimit;
 use std::fmt;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -258,6 +259,11 @@ impl Response {
         self.body.len()
     }
 
+    /// The bytes of body the answer puts on the wire: none for a `HEAD`.
+    pub fn sent_len(&self) -> u64 {
+        if self.head_only { 0 } else { self.body.len() }
+    }
+
     /// A short plain-text answer.
     pub fn text(status: u16, message: &str) -> Self {
         Self::new(status, "text/plain; charset=utf-8", message.as_bytes())
@@ -394,6 +400,19 @@ pub async fn write_response_within<W: AsyncWrite + Unpin>(
 ) -> bool {
     let written = tokio::time::timeout(limit, write_response(out, response, policy)).await;
     matches!(written, Ok(Ok(())))
+}
+
+/// [`write_response_within`] for a long answer: the peer is also given up on as soon as it has
+/// taken no byte for `stall` ([`IdleLimit`]), long before `limit` when it takes nothing at all.
+pub async fn write_response_paced<W: AsyncWrite + Unpin>(
+    out: &mut W,
+    response: &Response,
+    policy: &Policy,
+    stall: std::time::Duration,
+    limit: std::time::Duration,
+) -> bool {
+    let mut paced = IdleLimit::new(out, stall);
+    write_response_within(&mut paced, response, policy, limit).await
 }
 
 /// A socket that first gives back bytes already read from it, then reads on: the WebSocket

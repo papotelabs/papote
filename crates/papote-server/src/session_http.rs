@@ -14,6 +14,7 @@
 use crate::front::Front;
 use crate::http::{Head, Response};
 use crate::rate_limit::Door;
+use crate::seats::Seat;
 use crate::sessions::{SESSION_LIFE, looks_like_session};
 use serde::Deserialize;
 use serde_json::json;
@@ -37,25 +38,57 @@ struct SignIn {
 }
 
 /// Answers a request to [`SESSION_PATH`]. `Host` is already checked. `reader` is the socket,
-/// for the body bytes that did not come with the head; the body must be in by `deadline`, the
-/// connection's one deadline before its handshake.
+/// for the body bytes of a sign-in that did not come with its head: they must be in within
+/// [`crate::front::Limits::body_deadline`] and by `deadline`, the connection's one deadline
+/// before its handshake. Until they are, `seat` may be taken by a newcomer as before the head:
+/// `None` then, and the connection closes without an answer.
 pub async fn handle<R: AsyncRead + Unpin>(
     front: &Front,
     head: &Head,
     reader: &mut R,
     ip: IpAddr,
     deadline: Instant,
-) -> Response {
+    seat: &Seat,
+) -> Option<Response> {
+    if let Some(answer) = without_body(front, head, ip) {
+        return Some(answer);
+    }
+    let by = deadline.min(Instant::now() + front.limits.body_deadline);
+    let body = match read_body(head, reader, by, seat).await {
+        Ok(b) => b,
+        Err(refused) => return refused,
+    };
+    let Ok(sign_in) = serde_json::from_slice::<SignIn>(&body) else {
+        return Some(Response::text(400, "send {\"key\": \"...\"}"));
+    };
+    if !front.gate.token.matches(&sign_in.key) {
+        return Some(wrong_credential(front, ip, "wrong access key at sign-in"));
+    }
+    Some(
+        match front.gate.sessions.as_ref().and_then(|s| s.create()) {
+            Some(session) => {
+                front.limiter.success(ip);
+                let body = json!({ "session": session, "expiresIn": SESSION_LIFE.as_secs() });
+                Response::json(200, &body)
+            }
+            None => Response::text(500, "no session could be made"),
+        },
+    )
+}
+
+/// The answer to everything but a sign-in that passed its checks, which nothing more is read
+/// for; `None` for that sign-in, whose body is still to read.
+fn without_body(front: &Front, head: &Head, ip: IpAddr) -> Option<Response> {
     let Some(public) = front.public_origin.as_ref() else {
-        return Response::text(404, "not found");
+        return Some(Response::text(404, "not found"));
     };
     if !matches!(head.method.as_str(), "POST" | "DELETE" | "GET") {
-        return Response::text(
+        let allowed = Response::text(
             405,
             "use POST to sign in, GET to check, DELETE to sign out \
              (DELETE /papote/sessions signs out everywhere)",
-        )
-        .with("Allow", "GET, POST, DELETE");
+        );
+        return Some(allowed.with("Allow", "GET, POST, DELETE"));
     }
 
     // Exactly the page's own origin: another site's page, or no page at all, is refused. A GET
@@ -68,38 +101,18 @@ pub async fn handle<R: AsyncRead + Unpin>(
         (_, origin) => origin == Ok(Some(public.origin().as_str())),
     };
     if !fine {
-        return Response::text(403, "bad origin");
+        return Some(Response::text(403, "bad origin"));
     }
     match head.method.as_str() {
-        "DELETE" => return sign_out(front, head, ip),
-        "GET" => return check_session(front, head, ip),
+        "DELETE" => return Some(sign_out(front, head, ip)),
+        "GET" => return Some(check_session(front, head, ip)),
         _ => {}
     }
     let json_type = head.single("content-type").ok().flatten().is_some_and(|v| {
         let media = v.split(';').next().unwrap_or_default().trim();
         media.eq_ignore_ascii_case("application/json")
     });
-    if !json_type {
-        return Response::text(415, "send application/json");
-    }
-    let body = match read_body(head, reader, deadline).await {
-        Ok(b) => b,
-        Err(refused) => return refused,
-    };
-    let Ok(sign_in) = serde_json::from_slice::<SignIn>(&body) else {
-        return Response::text(400, "send {\"key\": \"...\"}");
-    };
-    if !front.gate.token.matches(&sign_in.key) {
-        return wrong_credential(front, ip, "wrong access key at sign-in");
-    }
-    match front.gate.sessions.as_ref().and_then(|s| s.create()) {
-        Some(session) => {
-            front.limiter.success(ip);
-            let body = json!({ "session": session, "expiresIn": SESSION_LIFE.as_secs() });
-            Response::json(200, &body)
-        }
-        None => Response::text(500, "no session could be made"),
-    }
+    (!json_type).then(|| Response::text(415, "send application/json"))
 }
 
 /// The answer to a wrong credential, which is counted: `429` with the wait while the address
@@ -199,32 +212,47 @@ fn sign_out(front: &Front, head: &Head, ip: IpAddr) -> Response {
 }
 
 /// The body: `Content-Length` required and at most [`MAX_BODY`]; no chunked bodies. It must be
-/// in by `deadline`.
+/// in by `by`. The error is the refusal to answer, or `None` when `seat` was taken by a
+/// newcomer while the body was awaited (the seats were all taken, and this connection was the
+/// oldest still waiting on its peer): nothing is answered then.
 async fn read_body<R: AsyncRead + Unpin>(
     head: &Head,
     reader: &mut R,
-    deadline: Instant,
-) -> Result<Vec<u8>, Response> {
+    by: Instant,
+    seat: &Seat,
+) -> Result<Vec<u8>, Option<Response>> {
+    let refuse = |status, why| Err(Some(Response::text(status, why)));
     let length = match head.single("content-length") {
         Ok(Some(v)) if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()) => {
             v.parse::<usize>().ok()
         }
-        Ok(None) => return Err(Response::text(411, "Content-Length is required")),
-        _ => return Err(Response::text(400, "bad Content-Length")),
+        Ok(None) => return refuse(411, "Content-Length is required"),
+        _ => return refuse(400, "bad Content-Length"),
     };
     let Some(length) = length.filter(|n| *n <= MAX_BODY) else {
-        return Err(Response::text(413, "the body is at most 4 KiB"));
+        return refuse(413, "the body is at most 4 KiB");
     };
     let mut body = head.after_head().to_vec();
     body.truncate(length);
     let rest = length - body.len();
     if rest > 0 {
         let mut more = vec![0u8; rest];
-        let read = tokio::time::timeout_at(deadline, reader.read_exact(&mut more)).await;
+        // Waiting on the peer again: a head costs nothing to send, so a connection that has
+        // sent only that keeps its seat no more firmly than one that has sent nothing.
+        seat.body_awaited();
+        let read = tokio::select! {
+            read = tokio::time::timeout_at(by, reader.read_exact(&mut more)) => read,
+            () = seat.evicted() => return Err(None),
+        };
+        seat.head_in();
         if !matches!(read, Ok(Ok(_))) {
-            return Err(Response::text(408, "the body did not arrive"));
+            return refuse(408, "the body did not arrive");
         }
         body.extend_from_slice(&more);
     }
     Ok(body)
 }
+
+#[cfg(test)]
+#[path = "session_http_tests.rs"]
+mod tests;

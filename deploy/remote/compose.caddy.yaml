@@ -1,5 +1,6 @@
 # Papote's backend behind Caddy, which gets and renews the HTTPS certificate by itself.
-# Only Caddy is published (ports 80 and 443); the server sits on an internal network.
+# Only Caddy is published (ports 80 and 443, or CADDY_HTTP_PORT and CADDY_HTTPS_PORT); the
+# server sits on an internal network.
 #   PAPOTE_DOMAIN=papote.example.org docker compose -f compose.caddy.yaml up -d
 # The domain must point at this host, and ports 80 and 443 must be reachable (Let's Encrypt).
 name: papote-caddy
@@ -9,7 +10,10 @@ services:
     image: ${PAPOTE_IMAGE:-ghcr.io/papotelabs/papote-server:stable}
     restart: unless-stopped
     environment:
-      PAPOTE_PUBLIC_ORIGIN: https://${PAPOTE_DOMAIN:?set PAPOTE_DOMAIN, e.g. papote.example.org}
+      # The address people open. Set PAPOTE_PUBLIC_ORIGIN (https://papote.example.org:8443) when
+      # it is not on port 443, as with another CADDY_HTTPS_PORT below: the server accepts no
+      # other Host.
+      PAPOTE_PUBLIC_ORIGIN: ${PAPOTE_PUBLIC_ORIGIN:-https://${PAPOTE_DOMAIN:?set PAPOTE_DOMAIN, e.g. papote.example.org}}
       PAPOTE_PORT: "7420"
       # Caddy terminates TLS; the server then speaks plain HTTP on the internal network only.
       PAPOTE_BEHIND_TLS_PROXY: "1"
@@ -50,9 +54,12 @@ services:
     environment:
       PAPOTE_DOMAIN: ${PAPOTE_DOMAIN:?set PAPOTE_DOMAIN, e.g. papote.example.org}
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      # Caddy's published ports. Let's Encrypt reaches the host on 80 and 443, so change them
+      # only when something in front maps those to the ones set here; a value may bind one
+      # address too (CADDY_HTTPS_PORT=203.0.113.10:443) if the host has several.
+      - "${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_HTTPS_PORT:-443}:443"
+      - "${CADDY_HTTPS_PORT:-443}:443/udp"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

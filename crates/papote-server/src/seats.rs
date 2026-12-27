@@ -3,8 +3,12 @@
 //! given back when it is dropped, whatever ended the connection.
 //!
 //! When every seat is taken, a newcomer is not turned away while some connection has not yet sent
-//! a complete request head: the oldest such one is closed and its seat goes to the newcomer
-//! ([`Seats::take_or_evict`]). Idle sockets cannot then shut out a client that speaks.
+//! a complete request (its head, then the body of a sign-in: [`Seat::body_awaited`]): the oldest
+//! such one is closed and its seat goes to the newcomer ([`Seats::take_or_evict`]). Idle sockets
+//! cannot then shut out a client that speaks.
+//!
+//! The front door keeps a second pool of the same kind for the long static answers being written
+//! ([`crate::front::Limits::downloads`]): taken with [`Seats::take`], which never closes anyone.
 
 use crate::rate_limit::key_of;
 use std::collections::{BTreeMap, HashMap};
@@ -42,7 +46,8 @@ pub fn seat_key(ip: IpAddr) -> IpAddr {
 #[derive(Default)]
 struct State {
     book: HashMap<IpAddr, usize>,
-    /// The seats whose connection has not sent a whole request head, oldest first.
+    /// The seats whose connection has not sent a whole request (its head, or the body of a
+    /// sign-in after it), oldest first.
     young: BTreeMap<u64, Arc<Notify>>,
     next: u64,
 }
@@ -97,8 +102,8 @@ impl Seats {
     }
 
     /// Like [`Seats::take`], but when every seat is taken the oldest connection that has not yet
-    /// sent a whole request head ([`Seat::head_in`]) is told to leave and the newcomer takes its
-    /// seat. `Full::Everywhere` only when there is no such connection (or it does not leave in
+    /// sent a whole request ([`Seat::head_in`], [`Seat::body_awaited`]) is told to leave and the
+    /// newcomer takes its seat. `Full::Everywhere` only when there is no such connection (or it does not leave in
     /// time). An address at its own cap is refused without closing anyone.
     pub async fn take_or_evict(&self, peer: IpAddr, exempt: bool) -> Result<Seat, Full> {
         match self.take(peer, exempt) {
@@ -195,9 +200,16 @@ impl Seat {
         lock(&self.state).young.remove(&self.id);
     }
 
+    /// The connection waits on its peer again (the body of a sign-in, after its head): until
+    /// [`Seat::head_in`] is called again it may be closed for a newcomer, as before its head, in
+    /// the place its age gives it. The caller waits on [`Seat::evicted`] beside the read.
+    pub fn body_awaited(&self) {
+        lock(&self.state).young.insert(self.id, self.leave.clone());
+    }
+
     /// Completes when a newcomer needs this seat and it is among the oldest without a whole
-    /// request head: the connection is to close at once. Never completes after
-    /// [`Seat::head_in`].
+    /// request: the connection is to close at once. Never completes after [`Seat::head_in`],
+    /// unless the seat was told to leave just before it.
     pub async fn evicted(&self) {
         self.leave.notified().await;
     }

@@ -151,6 +151,17 @@ pub fn load_file(path: &Path) -> Result<(ExperimentalFlags, Option<String>), Str
     crate::atomic_file::read_or_default(path, experimental::parse)
 }
 
+/// The flags in `path` as they read now, changing nothing: the defaults when the file is
+/// missing, cannot be read or cannot be parsed. For the look the server takes before it holds
+/// its data folder's lock; a damaged file is moved aside, and said, by [`Experimental::load`]
+/// once the lock is held. Blocking.
+pub fn peek_file(path: &Path) -> ExperimentalFlags {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| experimental::parse(&text).ok())
+        .unwrap_or_default()
+}
+
 /// Writes `flags` as the whole of `path` ([`crate::general::save`]).
 fn save(path: &Path, flags: ExperimentalFlags) -> Result<(), String> {
     crate::general::save(path, &experimental::to_text(flags))
@@ -183,6 +194,35 @@ mod tests {
         std::fs::write(path_in(dir), "{\"updates\": \"yes\"}").unwrap();
         let (experimental, warning) = Experimental::load(dir);
         assert!(experimental.now().updates && warning.is_some());
+    }
+
+    #[test]
+    fn a_look_at_a_damaged_file_leaves_it_for_the_load_which_warns() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        assert_eq!(peek_file(&path_in(dir)), ExperimentalFlags::default());
+        std::fs::write(path_in(dir), "{\"remoteBackend\": true}").unwrap();
+        assert!(peek_file(&path_in(dir)).remote_backend);
+        // Damaged: the look gives the defaults and moves nothing aside, however often.
+        std::fs::write(path_in(dir), "{ remoteBackend: tru").unwrap();
+        for _ in 0..2 {
+            assert_eq!(peek_file(&path_in(dir)), ExperimentalFlags::default());
+        }
+        let names = |dir: &Path| -> Vec<String> {
+            let all = std::fs::read_dir(dir).unwrap().flatten();
+            all.map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(names(dir), [FILE_NAME]);
+        // The load that follows is the one that sets it aside, and it says so.
+        let (_, warning) = Experimental::load(dir);
+        let warning = warning.unwrap();
+        assert!(warning.contains(FILE_NAME) && warning.contains("kept as"));
+        assert!(names(dir).iter().all(|n| n.contains(".bad-")));
+        // A folder in its place cannot be read: the defaults, and it stays.
+        std::fs::create_dir(path_in(dir)).unwrap();
+        assert_eq!(peek_file(&path_in(dir)), ExperimentalFlags::default());
+        assert!(path_in(dir).is_dir());
     }
 
     #[test]

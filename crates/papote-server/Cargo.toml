@@ -89,6 +89,9 @@ ulid.workspace = true
 
 [dev-dependencies]
 papote-plugin-host.workspace = true
+# test-util: the front door's time limits (a body's deadline, a stalled write) are tested on
+# paused time.
+tokio = { workspace = true, features = ["test-util"] }
 # source_check_ws makes a repository with papote-publish's operations: a throwaway signing key and
 # a plugin zip.
 aws-lc-rs.workspace = true

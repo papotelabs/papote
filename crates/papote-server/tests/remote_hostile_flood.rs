@@ -7,6 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::remote_harness::{KEY, Opts, Rig};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpStream;
@@ -50,6 +51,34 @@ async fn a_peer_that_is_not_a_trusted_proxy_is_closed_before_anything_is_read() 
     })
     .await;
     assert_eq!(trusted.get("/").await.status, 200);
+}
+
+/// The image's health probe connects from 127.0.0.1 every 30 s for as long as the server runs,
+/// and is closed like any peer that is no proxy: that is one line in the log, not one each time.
+#[tokio::test]
+async fn a_probe_from_this_machine_closed_at_accept_is_said_once_not_at_each_connect() {
+    let lines: Arc<Mutex<Vec<String>>> = Arc::default();
+    let sink = lines.clone();
+    let rig = Rig::start(Opts {
+        proxy_peers_only: true,
+        log_sink: Some(Arc::new(move |line| {
+            sink.lock().unwrap().push(line.to_owned());
+        })),
+        // No period at all: the throttle lets every line through, as it does 30 s apart.
+        log_gap: Some(Duration::ZERO),
+        ..Opts::untrusted()
+    })
+    .await;
+    for _ in 0..5 {
+        until_closed(&mut rig.tcp().await).await;
+    }
+    let logged = lines.lock().unwrap().clone();
+    let said: Vec<&String> = logged
+        .iter()
+        .filter(|l| l.contains("not a trusted proxy"))
+        .collect();
+    assert_eq!(said.len(), 1, "{logged:?}");
+    assert!(said[0].contains("127.0.0.1") && said[0].contains("once"));
 }
 
 #[tokio::test]

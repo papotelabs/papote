@@ -106,15 +106,46 @@ fn a_tls_proxy_beyond_loopback_needs_its_address_so_that_only_it_is_served() {
         all.extend(["--trusted-proxy", "fd00::/8"]);
         assert!(parse(args(&all), None).unwrap().network.proxy_peers_only());
     }
-    // On loopback nothing changes: no proxy address needed, every peer is the machine's own.
-    let local = parse(args(&["--behind-tls-proxy"]), None).unwrap().network;
-    assert!(!local.proxy_peers_only());
-    let with_tls = parse(
-        args(&["--listen", "127.0.0.2:7420", "--behind-tls-proxy"]),
-        None,
-    )
-    .unwrap();
-    assert!(!with_tls.network.proxy_peers_only());
+}
+
+#[test]
+fn a_tls_proxy_on_loopback_needs_its_address_too_or_every_client_is_one_address() {
+    let public = ["--public-origin", "https://p.example"];
+    for listen in [None, Some("127.0.0.2:7420"), Some("[::1]:7420")] {
+        let mut all = vec!["--behind-tls-proxy"];
+        all.extend(public);
+        all.extend(listen.into_iter().flat_map(|l| ["--listen", l]));
+        let e = refused(&all);
+        assert!(
+            e.contains("--trusted-proxy") && e.contains("127.0.0.1") && e.contains("one allowance"),
+            "{listen:?}: {e}"
+        );
+        all.extend(["--trusted-proxy", "127.0.0.1"]);
+        let n = parse(args(&all), None).unwrap().network;
+        assert!(n.behind_tls_proxy && n.hsts() && !n.is_remote());
+        // Every peer is this machine's own: none is closed at accept.
+        assert!(!n.proxy_peers_only());
+    }
+}
+
+#[test]
+fn tls_or_a_tls_proxy_needs_a_public_origin_on_loopback_too() {
+    // Without it the server would take any key, however weak, and count no address.
+    let proxy = ["--behind-tls-proxy", "--trusted-proxy", "127.0.0.1"];
+    let tls = ["--tls-cert", "c", "--tls-key", "k"];
+    for flags in [proxy.as_slice(), tls.as_slice()] {
+        for listen in [None, Some("127.0.0.1:7420"), Some("[::1]:7420")] {
+            let mut all = flags.to_vec();
+            all.extend(listen.into_iter().flat_map(|l| ["--listen", l]));
+            let e = refused(&all);
+            assert!(e.contains("--public-origin"), "{all:?}: {e}");
+            all.extend(["--public-origin", "https://p.example"]);
+            let n = parse(args(&all), None).unwrap().network;
+            assert!(n.public_origin.is_some() && n.hsts(), "{all:?}");
+        }
+    }
+    // Plain loopback, the local sidecar's way, still needs none.
+    assert!(parse(args(&["--listen", "127.0.0.1:7420"]), None).is_ok());
 }
 
 #[test]
@@ -288,7 +319,17 @@ fn host_names_are_checked_label_by_label() {
 
 #[test]
 fn the_flags_are_accepted_by_release_builds_and_allow_origin_stays_debug_only() {
-    let a = parse(args(&["--behind-tls-proxy"]), None).unwrap();
+    let a = parse(
+        args(&[
+            "--behind-tls-proxy",
+            "--trusted-proxy",
+            "127.0.0.1",
+            "--public-origin",
+            "https://p.example",
+        ]),
+        None,
+    )
+    .unwrap();
     assert!(a.network.behind_tls_proxy);
     assert!(RawNetwork::default().is_empty());
 }

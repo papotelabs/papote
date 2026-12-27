@@ -5,28 +5,27 @@
 //! Every refusal is answered before any socket of the server's is opened, and the limiter is
 //! asked here only: a socket already open is never closed by it. A connection has one deadline
 //! for all that comes before its handshake has passed ([`Limits::deadline`]), and inside it a
-//! shorter one for the TLS handshake and one for the request head: an idle socket frees its seat
-//! in seconds, and loses it at once to a newcomer when the seats are all taken. A big static
-//! answer gives its seat back and is written under a limit of its own ([`write_limit`]).
+//! shorter one for the TLS handshake, one for the request head and one for the body of a sign-in:
+//! an idle socket frees its seat in seconds, and loses it at once to a newcomer when the seats
+//! are all taken. A long static answer gives its seat back and takes one of a second, bounded
+//! pool ([`Limits::downloads`]): it is written for as long as its peer keeps taking bytes
+//! ([`Limits::stall`]), within a limit that grows with its size ([`write_limit`]).
 
 use crate::auth::{Credential, Gate, PROTOCOL, Refusal};
-use crate::connection::{
-    self, HEAD_DEADLINE, MAX_UNAUTHENTICATED, MAX_UNAUTHENTICATED_PER_IP, PRE_AUTH_DEADLINE,
-    TLS_DEADLINE,
-};
+use crate::connection;
+use crate::front_limits::{BIG_ANSWER, write_limit};
 use crate::http::{self, Head, HeadError, Policy, Replay, Response};
 use crate::log_throttle::LogThrottle;
 use crate::methods::App;
 use crate::network::PublicOrigin;
 use crate::proxy_range::ProxyRange;
 use crate::rate_limit::{RateLimiter, client_ip};
-use crate::seats::Seat;
+use crate::seats::{Seat, Seats};
 use crate::session_http::{self, SESSION_PATH, SESSIONS_PATH};
 use crate::static_files::{self, Lookup, ShellDir};
 use crate::tls::TlsHandle;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, OnceLock};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, timeout_at};
@@ -35,53 +34,7 @@ use tokio_tungstenite::tungstenite::handshake::server::{
 };
 use tokio_tungstenite::tungstenite::http::{HeaderValue, header};
 
-/// What a connection may hold before its handshake has passed.
-#[derive(Debug, Clone)]
-pub struct Limits {
-    /// How long it has in all: TLS, the head, a body, the answer's write.
-    pub deadline: Duration,
-    /// How long the TLS handshake has, from the accept.
-    pub tls_deadline: Duration,
-    /// How long the request head has to arrive whole, from the accept (the end of the TLS
-    /// handshake on a TLS port).
-    pub head_deadline: Duration,
-    /// How many such connections there may be at once.
-    pub seats: usize,
-    /// How many such connections one client address may hold at once.
-    pub per_ip_seats: usize,
-}
-
-impl Limits {
-    /// A remote backend: the clients are the network's.
-    pub fn remote() -> Self {
-        Self {
-            per_ip_seats: MAX_UNAUTHENTICATED_PER_IP,
-            ..Self::local()
-        }
-    }
-
-    /// The local sidecar: its only peer is the person's own machine, so one address may hold
-    /// them all (the overall cap still holds).
-    pub fn local() -> Self {
-        Self {
-            deadline: PRE_AUTH_DEADLINE,
-            tls_deadline: TLS_DEADLINE,
-            head_deadline: HEAD_DEADLINE,
-            seats: MAX_UNAUTHENTICATED,
-            per_ip_seats: usize::MAX,
-        }
-    }
-}
-
-/// An answer longer than this is given back its seat before it is written, and its write has a
-/// limit of its own ([`write_limit`]).
-const BIG_ANSWER: u64 = 32 * 1024;
-
-/// How long the write of a static answer of `len` bytes may take: 30 s and 1 s more per 16 KiB,
-/// at most 5 minutes. A client that takes nothing for that long is given up on.
-fn write_limit(len: u64) -> Duration {
-    Duration::from_secs((30 + len / (16 * 1024)).min(5 * 60))
-}
+pub use crate::front_limits::Limits;
 
 /// What the front door serves and checks.
 pub struct Front {
@@ -106,6 +59,8 @@ pub struct Front {
     pub limits: Limits,
     /// The log lines an outsider can make at will.
     pub logs: LogThrottle,
+    /// The long static answers on their way ([`Front::downloads`]).
+    pub(crate) downloads: OnceLock<Seats>,
 }
 
 /// The `Content-Security-Policy` of every answer: the page's own origin, the socket to the
@@ -128,6 +83,14 @@ impl Front {
     /// Whether `ip` is one of the trusted proxies.
     pub fn is_trusted(&self, ip: IpAddr) -> bool {
         crate::rate_limit::is_trusted(ip, &self.trusted)
+    }
+
+    /// The pool of the long static answers on their way: [`Limits::downloads`] in all,
+    /// [`Limits::per_ip_downloads`] for one client address. Made at the first one, from the
+    /// limits as they are then (they do not change once the front door serves).
+    fn downloads(&self) -> &Seats {
+        self.downloads
+            .get_or_init(|| Seats::new(self.limits.downloads, self.limits.per_ip_downloads))
     }
 
     /// Notes a wrong credential from `ip` (never the credential): counted for the limiter, and
@@ -205,7 +168,8 @@ impl Front {
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
         // The head has a short limit of its own, inside the whole, so an idle socket frees its
-        // seat in seconds; and the seat may be taken from it while it has not sent a whole head.
+        // seat in seconds; and the seat may be taken from it while it has not sent a whole head
+        // (again while the body of a sign-in is awaited: `session_http`).
         let head_by = deadline.min(Instant::now() + self.limits.head_deadline);
         let read = tokio::select! {
             read = timeout_at(head_by, http::read_head(&mut stream)) => read,
@@ -280,18 +244,29 @@ impl Front {
                 .await;
             return;
         }
-        let response = self.plain(&head, &mut stream, ip, deadline).await;
-        if response.body_len() > BIG_ANSWER {
-            // A big answer (the shell's bundle) may take longer than the whole to reach a slow
-            // link: the seat goes back first, and the write has its own limit, growing with the
-            // size.
+        // No answer: the seat was taken by a newcomer while a sign-in's body was awaited.
+        let Some(response) = self.plain(&head, &mut stream, ip, deadline, &seat).await else {
+            return;
+        };
+        if response.sent_len() <= BIG_ANSWER {
+            self.answer(&mut stream, response, deadline).await;
             drop(seat);
-            let by = Instant::now() + write_limit(response.body_len());
-            self.answer(&mut stream, response, by).await;
             return;
         }
-        self.answer(&mut stream, response, deadline).await;
+        // A long answer (the shell's bundle) may take longer than the whole to reach a slow link:
+        // the seat goes back first. What bounds it instead: one of the downloads (in all and for
+        // its address), a peer that keeps taking bytes, and a whole limit growing with the size.
+        let Ok(download) = self.downloads().take(ip, self.is_trusted(ip)) else {
+            self.logs.log_from("downloads full", ip, || {
+                format!("papote-server: refused a file to {ip}: too many long answers at once")
+            });
+            let busy = Response::text(503, "too many downloads at once: try again");
+            return self.answer(&mut stream, busy, deadline).await;
+        };
         drop(seat);
+        let (stall, limit) = (self.limits.stall, write_limit(response.sent_len()));
+        http::write_response_paced(&mut stream, &response, &self.policy, stall, limit).await;
+        drop(download);
     }
 
     /// The WebSocket: refused with a status, or opened and handed to the connection.
@@ -365,16 +340,19 @@ impl Front {
     }
 
     /// The answer to a plain HTTP request: the session endpoint, the shell's files or 404.
+    /// `None`: `seat` was taken by a newcomer while the body of a sign-in was awaited, and the
+    /// connection closes without an answer.
     async fn plain<R: AsyncRead + Unpin>(
         &self,
         head: &Head,
         reader: &mut R,
         ip: IpAddr,
         deadline: Instant,
-    ) -> Response {
+        seat: &Seat,
+    ) -> Option<Response> {
         let path = head.target.split('?').next().unwrap_or_default();
         let response = if path == SESSION_PATH {
-            session_http::handle(self, head, reader, ip, deadline).await
+            session_http::handle(self, head, reader, ip, deadline, seat).await?
         } else if path == SESSIONS_PATH {
             session_http::handle_all(self, head, ip)
         } else if let Some(shell) = &self.shell {
@@ -382,11 +360,11 @@ impl Front {
         } else {
             Response::text(404, "not found")
         };
-        if head.method == "HEAD" {
+        Some(if head.method == "HEAD" {
             response.without_body()
         } else {
             response
-        }
+        })
     }
 
     async fn answer<W: AsyncWrite + Unpin>(&self, out: &mut W, response: Response, by: Instant) {

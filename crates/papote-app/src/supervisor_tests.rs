@@ -410,6 +410,31 @@ async fn a_held_back_loop_never_starts_a_sidecar_even_when_resumed() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_stop_asked_before_the_loop_first_runs_still_ends_stopped() {
+    let (_exit, rx) = oneshot::channel();
+    let fake = Arc::new(Fake::default());
+    fake.script.lock().unwrap().push_back(Script::Run(4601, rx));
+    let (handle, task) = supervise(fake.clone(), policy(), quiet(), |_| {});
+    // The app closes as it starts: the stop is asked before the loop's task first runs. The
+    // loop is not held back, so it must still come to `Stopped`, or the exit waits in vain.
+    let closing = handle.clone();
+    let started = Instant::now();
+    let stopping = tokio::spawn(async move { closing.shutdown(WAIT).await });
+    // The shutdown has asked for the stop and waits for the loop.
+    tokio::task::yield_now().await;
+    tokio::spawn(task);
+    stopping.await.unwrap();
+    assert_eq!(handle.status(), Status::Stopped);
+    assert!(
+        started.elapsed() < WAIT,
+        "the exit waited for a loop that never said it had stopped"
+    );
+    // A sidecar the start had already brought up was stopped, none was left running.
+    let started_runs = fake.tokens.lock().unwrap().len() as u32;
+    assert_eq!(*fake.stopped.lock().unwrap(), started_runs.min(1));
+}
+
+#[tokio::test(start_paused = true)]
 async fn resume_after_a_shutdown_during_a_give_up_starts_over() {
     let (_exit, rx) = oneshot::channel();
     let fake = Arc::new(Fake::default());

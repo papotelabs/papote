@@ -9,7 +9,7 @@ use crate::remote_harness::{KEY, Opts, Rig, masked_text_frame};
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use std::time::Duration;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::Message;
@@ -105,6 +105,62 @@ async fn no_kind_of_refusal_keeps_its_seat() {
         0,
         "a seat was missing before they were all taken (one leaked), or the newcomer was dropped"
     );
+}
+
+/// A sign-in head costs nothing to send. Sockets that send one and never its body must not hold
+/// the seats any more firmly than sockets that say nothing: the oldest gives its seat up.
+#[tokio::test]
+async fn sign_ins_without_their_body_holding_every_seat_do_not_shut_out_the_person() {
+    const FEW: usize = 4;
+    // A safety timeout only; and no deadline of the server's ends inside the test, so a
+    // connection it closes here was closed for a newcomer.
+    const HANG: Duration = Duration::from_secs(60);
+    let rig = Rig::start(Opts {
+        seats: Some(FEW),
+        deadline: Some(HANG),
+        body_deadline: Some(HANG),
+        ..Opts::default()
+    })
+    .await;
+    // Each from an address of its own, so no address is at its cap.
+    let head_only = |n: usize| {
+        format!(
+            "POST /papote/session HTTP/1.1\r\nHost: {}\r\nOrigin: {}\r\n\
+             X-Forwarded-For: 198.51.100.{n}\r\nContent-Type: application/json\r\n\
+             Content-Length: 80\r\n\r\n",
+            rig.host,
+            rig.origin()
+        )
+    };
+    let mut waiting = Vec::new();
+    for n in 0..FEW {
+        let mut s = rig.tcp().await;
+        s.write_all(head_only(n).as_bytes()).await.unwrap();
+        waiting.push(s);
+    }
+    for round in 0..FEW * 2 {
+        // Every seat is held by a head whose body never comes: the person still signs in.
+        let r = rig.sign_in(KEY).await;
+        assert_eq!(r.status, 200, "round {round}: {}", r.head);
+        // The attacker sends another as the server closes one, and so keeps the seats full.
+        let mut s = rig.tcp().await;
+        s.write_all(head_only(FEW + round).as_bytes())
+            .await
+            .unwrap();
+        waiting.push(s);
+    }
+    assert_eq!(rig.ws_status_signed_in().await, 101);
+    // The ones given up were the oldest, the first four: their heads were read long ago, and
+    // they were closed all the same, without an answer (kept, they would be answered 408 at
+    // the body's deadline, which is not reached here).
+    for (n, s) in waiting.iter_mut().take(FEW).enumerate() {
+        let mut all = Vec::new();
+        let read = tokio::time::timeout(HANG, s.read_to_end(&mut all));
+        let _ = read
+            .await
+            .unwrap_or_else(|_| panic!("number {n} kept its seat"));
+        assert!(all.is_empty(), "{n}: {}", String::from_utf8_lossy(&all));
+    }
 }
 
 #[tokio::test]
