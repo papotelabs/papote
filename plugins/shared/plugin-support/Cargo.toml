@@ -1,9 +1,11 @@
-# What the Git and the Security plugins, and the Files plugin, share beyond the SDK: the hardening
-# that keeps a repository from making git run a program (`hardening`), and the comparison of host
-# paths (`paths`); and, for the tests of every plugin (feature `testing`), the request helper of
-# the protocol (`testing`). Not a plugin (no plugin.json): each plugin's backend depends on it by
-# path and compiles it into its own component. In the plugins' workspace (plugins/Cargo.toml), as
-# the backends are; `cargo test -p papote-plugin-support` runs its tests natively.
+# What the plugins' backends share beyond the SDK: the hardening that keeps a repository from
+# making git run a program (`hardening`), the comparison of host paths (`paths`), the JSON file
+# store's reading and atomic write (`stored_file`), the untrusted-content fence (`fence`),
+# percent-decoding (`percent`) and the core's request trait (`core_request`); and, for the tests
+# of every plugin (feature `testing`), the request helper of the protocol (`testing`). Not a
+# plugin (no plugin.json): each plugin's backend depends on it by path and compiles it into its
+# own component. In the plugins' workspace (plugins/Cargo.toml), as the backends are;
+# `cargo test -p papote-plugin-support` runs its tests natively.
 [package]
 name = "papote-plugin-support"
 version = "0.0.1"
@@ -14,12 +16,16 @@ publish = false
 
 [features]
 # The helpers the plugins' protocol tests share.
-testing = ["dep:papote-plugin-sdk", "dep:serde_json"]
+testing = ["dep:papote-plugin-sdk"]
+# `stored_file`, which needs the SDK's `version` (a content's 12-hex-digit hash, pulling a hash
+# crate): the Calendar, the Dashboard and the Runner turn it on, the others do not pay for it.
+stored-file = ["dep:papote-plugin-sdk", "papote-plugin-sdk/version"]
 
 [dependencies]
 papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", optional = true }
-serde_json = { version = "1.0", optional = true }
+# `core_request::ask` reads the core's answer; `testing` builds requests.
+serde_json = "1.0"
 
 [dev-dependencies]
-papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
-serde_json = "1.0"
+# The tests of `testing` and of `stored_file` (it is built for them even without the feature).
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["version"] }
