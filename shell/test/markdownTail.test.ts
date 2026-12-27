@@ -55,6 +55,12 @@ describe("parseTree", () => {
     expect(counter.parsed()).toBe(text.length);
   });
 
+  it("parses the whole text when the previous text held a definition the new one lost", () => {
+    const previous = parseTree("[x][a]\n\n[a]: https://example.com", null, parseWhole);
+    const text = "[x][a]\n\ntext";
+    expect(parseTree(text, previous, parseWhole).root).toEqual(parseWhole(text));
+  });
+
   it("reuses nothing before a list: a later item may continue it", () => {
     const counter = counting();
     const previous = parseTree("para\n\n- a\n\n- b", null, counter.parse);

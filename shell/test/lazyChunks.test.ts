@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import appSource from "../src/ui/App.tsx?raw";
 import remoteNodesSource from "../src/ui/plugins/RemoteNodes.tsx?raw";
+import remoteLogNodeSource from "../src/ui/plugins/RemoteLogNode.tsx?raw";
 
 const staticImport = (source: string, from: string) => new RegExp(`^import\\s[^;]*from\\s+["']${from}["']`, "m").test(source);
 
@@ -20,9 +21,10 @@ describe("lazy chunks", () => {
     expect(remoteNodesSource).toContain('import("../../editor/DiffView")');
   });
 
-  it("RemoteNodes does not import the log widget statically", () => {
+  it("the log node does not import the log widget statically", () => {
     expect(staticImport(remoteNodesSource, "../../log/RemoteLog")).toBe(false);
-    expect(remoteNodesSource).toContain('import("../../log/RemoteLog")');
+    expect(staticImport(remoteLogNodeSource, "../../log/RemoteLog")).toBe(false);
+    expect(remoteLogNodeSource).toContain('import("../../log/RemoteLog")');
   });
 
   it("the modules load with the names the lazy components pick", async () => {

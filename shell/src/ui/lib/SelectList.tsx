@@ -106,6 +106,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   // Only the rows of the first page past the first ones are held: other pages draw when turned to.
   const initialHeld = untrack(() => Math.max(0, win().to - win().from - FIRST_ROWS));
   const hold = createProgressiveHold(initialHeld, { chunk: ROW_CHUNK });
+  createEffect(on(() => win().page, () => { hold.showAll(); }, { defer: true }));
   /** The end of the rows drawn so far: the page's, once the rows held back are released. */
   const drawnTo = () => (hold.held() === 0 ? win().to : Math.min(win().to, win().from + FIRST_ROWS + (initialHeld - hold.held())));
   /** The page window as far as it is drawn; the rest of the list reasons on `win()`. */

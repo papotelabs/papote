@@ -93,7 +93,7 @@ function shiftPositions(tree: Root, lineShift: number, offsetShift: number): voi
  */
 export function parseTree(tamed: string, previous: MarkdownTree | null, parse: (text: string) => Root): MarkdownTree {
   const whole = (): MarkdownTree => ({ tamed, root: parse(tamed) });
-  if (previous === null || tamed.includes("]:")) return whole();
+  if (previous === null || tamed.includes("]:") || previous.tamed.includes("]:")) return whole();
   const i = splitIndex(previous);
   const cur = previous.root.children[i];
   const rootStart = previous.root.position?.start;

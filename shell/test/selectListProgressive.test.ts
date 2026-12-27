@@ -2,7 +2,7 @@
 // SelectList draws its first rows at mount and the rest in idle chunks (ui/lib/SelectList.tsx):
 // every row ends up drawn, and what needs a row that is not drawn yet draws the rest at once.
 
-import { createComponent } from "solid-js";
+import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FIRST_ROWS, SelectList } from "../src/ui/lib/SelectList";
@@ -115,6 +115,36 @@ describe("progressive rows", () => {
     vi.advanceTimersToNextTimer();
     expect(host.querySelectorAll('[role="option"]')).toHaveLength(50);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("draws the whole new page when the page changes before the idle step ran", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const [page, setPage] = createSignal(0);
+    const items = names(200);
+    dispose = render(() => createComponent(SelectList<string>, { label: "Items", items, itemKey: (i) => i, children: (i) => i, pageSize: 50, get page() { return page(); } }), host);
+    expect(host.querySelectorAll('[role="option"]')).toHaveLength(FIRST_ROWS);
+    setPage(1);
+    expect(optionKeys(host)).toEqual(items.slice(50, 100));
+  });
+
+  it("draws the whole new page of a grouped list when the page changes before the idle step ran", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const [page, setPage] = createSignal(0);
+    dispose = render(() => createComponent(SelectList<string, string>, {
+      label: "Items",
+      groups: ["a", "b"],
+      groupItems: (g) => names(100, g),
+      groupLabel: (g) => g,
+      itemKey: (i) => i,
+      children: (i) => i,
+      pageSize: 50,
+      get page() { return page(); },
+    }), host);
+    expect(host.querySelectorAll('[role="option"]')).toHaveLength(FIRST_ROWS);
+    setPage(1);
+    expect(optionKeys(host)).toEqual(names(100, "a").slice(50));
   });
 
   it("draws a short list at once and schedules nothing", () => {

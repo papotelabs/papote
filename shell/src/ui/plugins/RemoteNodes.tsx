@@ -15,6 +15,7 @@ import { Badge as LibBadge, Chip as LibChip, Code as LibCode, Divider, Heading a
 import { Button, Checkbox, IconButton, Link, Segmented, Select, SwitchControl, TextArea, TextField, emphasisOf, sizeOf } from "./RemoteControls";
 import { Listbox, RadioGroup, Rail, Splitter } from "./RemoteChoices";
 import { Slot } from "./RemoteSlot";
+import { RemoteLogNode } from "./RemoteLogNode";
 import { RemoteTerminal } from "../../terminal/RemoteTerminal";
 import { RemoteMarkdown } from "./RemoteMarkdown";
 import { RemoteSvg } from "./RemoteSvg";
@@ -48,8 +49,7 @@ import { WandHosted } from "./NodeWand";
 
 export type { Ctx } from "./remoteCtx";
 
-// The editor, the diff view and the log (which searches with the editor's library) are large: loaded when a view first draws one, not with the first screen.
-const RemoteLog = lazy(() => import("../../log/RemoteLog").then((m) => ({ default: m.RemoteLog })));
+// The editor and the diff view are large: loaded when a view first draws one, not with the first screen (the log's is in RemoteLogNode.tsx).
 const CodeEditor = lazy(() => import("../../editor/CodeEditor").then((m) => ({ default: m.CodeEditor })));
 const DiffView = lazy(() => import("../../editor/DiffView").then((m) => ({ default: m.DiffView })));
 
@@ -244,7 +244,7 @@ function partFor(tag: string): Part {
     "ui-slot": Slot,
     "ui-code-editor": CodeEditor,
     "ui-diff": DiffView,
-    "ui-log": RemoteLog,
+    "ui-log": RemoteLogNode,
     "ui-terminal": RemoteTerminal,
     "ui-markdown": RemoteMarkdown,
     "ui-svg": RemoteSvg,

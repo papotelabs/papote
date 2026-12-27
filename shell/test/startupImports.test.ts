@@ -3,6 +3,7 @@
 // the log widget are loaded on demand. A value import of `@codemirror/*` on that graph fails here,
 // with the chain of files that leads to it.
 
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 /** Every source file of the shell, by its path from `shell/src` (`ui/App.tsx`). */
@@ -15,17 +16,18 @@ const sources = new Map<string, string>(
 
 const ENTRY = "main.tsx";
 const SUFFIXES = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"];
-const IMPORT_LINE = /(?:^|\n)\s*(import|export)\s+(type\s+)?([^;'"]*?\sfrom\s+)?["']([^"']+)["']/g;
 
 /** The specifiers of the value imports and re-exports of `source` (no `import type`, no `import()`). */
 function staticSpecifiers(source: string): string[] {
-  const found: string[] = [];
-  for (const [, keyword, isType, from, specifier] of source.matchAll(IMPORT_LINE)) {
-    if (isType || (keyword === "export" && !from)) continue;
-    found.push(specifier ?? "");
-  }
-  return found;
+  const file = ts.createSourceFile("source.tsx", source, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+  return file.statements.flatMap((statement) => {
+    if (ts.isImportDeclaration(statement) && statement.importClause?.phaseModifier !== ts.SyntaxKind.TypeKeyword) return [textOfSpecifier(statement.moduleSpecifier)];
+    if (ts.isExportDeclaration(statement) && statement.moduleSpecifier && !statement.isTypeOnly) return [textOfSpecifier(statement.moduleSpecifier)];
+    return [];
+  });
 }
+
+const textOfSpecifier = (specifier: ts.Expression): string => (ts.isStringLiteral(specifier) ? specifier.text : "");
 
 /** The source file a relative `specifier` names from `file`, as a path from `src`, or null. */
 function resolveRelative(file: string, specifier: string): string | null {
@@ -60,6 +62,28 @@ function chainToCodeMirror(): string[] | null {
   return null;
 }
 
+describe("staticSpecifiers", () => {
+  it.each([
+    ['import"@codemirror/view";', ["@codemirror/view"]],
+    ['const a = 1; import "@codemirror/view";', ["@codemirror/view"]],
+    ['import{EditorView}from"@codemirror/view";', ["@codemirror/view"]],
+    ['import x, { y } from "./a";\nexport * from "./b";\nexport { z } from \'./c\';', ["./a", "./b", "./c"]],
+  ])("finds the value imports of %j", (source, expected) => {
+    expect(staticSpecifiers(source)).toEqual(expected);
+  });
+
+  it.each([
+    'import type { A } from "@codemirror/view";',
+    'import("@codemirror/view");',
+    "export const a = 1;\nexport { a as b };",
+  ])("skips type-only imports, dynamic imports and exports without a source: %j", (source) => {
+    expect(staticSpecifiers(source)).toEqual([]);
+  });
+});
+
+// The walk parses every file reached from main.tsx and is slow under coverage.
+const GRAPH_WALK_TIMEOUT_MS = 30_000;
+
 describe("start-up imports", () => {
   it("reads the entry", () => {
     expect(sources.has(ENTRY)).toBe(true);
@@ -68,5 +92,5 @@ describe("start-up imports", () => {
   it("main.tsx reaches no @codemirror module by a static import", () => {
     const chain = chainToCodeMirror();
     expect(chain ? `CodeMirror at start-up: ${chain.join(" -> ")}` : null).toBeNull();
-  });
+  }, GRAPH_WALK_TIMEOUT_MS);
 });
