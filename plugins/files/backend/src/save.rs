@@ -146,6 +146,8 @@ pub fn save(ws: &Workspace, limits: &Limits, bases: &Bases, parts: &mut Parts, p
                     insert: after,
                 }]
             });
+            // The widget applies them under a cursor, and over what is typed while the save runs.
+            let changes = textdiff::tighten(&saved, changes);
             let doc = Doc::parse(&out).map_err(|e| format!("{rel}: {e}"))?;
             let text = apply(&doc.text, &changes, doc.eol()).map_err(|e| format!("{rel}: the save chain's text does not fit ({e}); nothing was saved"))?;
             out = Doc { bom: doc.bom, text }.to_bytes();
