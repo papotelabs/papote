@@ -62,9 +62,13 @@ async fn the_demo_plugin_over_the_socket() {
             == -32001
     );
 
-    // Watching the topic starts the plugin; its status item gets a value.
+    // Watching the topic starts the plugin; its status item gets a value. Its first start
+    // compiles the component with the debug runner, beside two other plugins: 5 to 7 s with
+    // nothing sent meanwhile, more than `recv`'s 5 s.
     let first_value = |op: &Value| op["path"] == json!(["plugins", "demo", "status", 0, "value"]);
+    c.wait = Duration::from_secs(30);
     let seen = c.patches_until(topic, &mut seq, first_value).await;
+    c.wait = Duration::from_secs(5);
     let mut states: Vec<&Value> = seen
         .iter()
         .flat_map(|p| p["ops"].as_array().unwrap())

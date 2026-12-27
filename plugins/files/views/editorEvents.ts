@@ -28,10 +28,19 @@ export interface EditorHost {
   /** The save running (paneSave.ts). */
   readonly saves: SaveRun;
   setDirty(path: string, dirty: boolean): void;
-  /** `path` opened `locked` (read-only); `encoding` names the one that is not UTF-8. */
-  lock(path: string, locked: boolean, encoding?: string): void;
+  /** `path` opened `locked` (read-only); `why` says the reason, when there is one to tell the person. */
+  lock(path: string, locked: boolean, why?: string): void;
   /** The editor refused `path`: it is binary or too large; the pane says so. */
   refuse(path: string, kind: "binary" | "too-large"): void;
+}
+
+/**
+ * Whether the file opened read-only because a line of it is too long for the editor to hold whole
+ * (`editor.open`'s `readOnlyReason`, which the editor's `ready` passes on). Read from the event as
+ * it came: an older shell does not send the field.
+ */
+function hasLongLine(ready: object): boolean {
+  return (ready as { readOnlyReason?: unknown }).readOnlyReason === "long-line";
 }
 
 /** The handlers of the editor node `self()` showing `path`. */
@@ -42,13 +51,17 @@ export function editorEvents(host: EditorHost, path: string, self: () => Element
     navigate: ({ path: to, line }) => host.hooks.navigate(to, line),
     references: (found) => host.hooks.references(found),
     edits: (found) => host.hooks.edits(found),
-    ready: ({ encoding, lines, mode, version }) => {
+    ready: (e) => {
+      const { encoding, lines, mode, version } = e;
       if (live()) host.sync.ready(path, version);
       host.restorer.ready(path, lines, host.hooks.views.get(path), (step) => {
         if (live()) command(self(), step.name, step.args);
       });
-      const notUtf8 = encoding !== "utf-8";
-      host.lock(path, notUtf8 || mode === "window", notUtf8 ? encoding : undefined);
+      // Why it cannot be edited, when there is a reason to say: the window mode says its own.
+      let why: string | undefined;
+      if (encoding !== "utf-8") why = host.strings().t("notUtf8", { encoding });
+      else if (hasLongLine(e)) why = host.strings().t("longLine");
+      host.lock(path, why !== undefined || mode === "window", why);
     },
     scroll: ({ first, top }) => host.hooks.views.scrolled(path, first, top),
     selection: ({ anchor, head }) => {

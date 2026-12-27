@@ -10,7 +10,7 @@
 
 import { history } from "@codemirror/commands";
 import { Annotation, ChangeSet, Compartment, EditorState, Text, Transaction, type StateCommand, type TransactionSpec } from "@codemirror/state";
-import type { EditorMode, TextChange } from "@papote/plugin";
+import type { CodeEditorEvents, EditorMode, EditorReadOnlyReason, TextChange } from "@papote/plugin";
 import { extensionField } from "./extensionField";
 import { diffChanges } from "./merge";
 import { pageOffsetField, setPageOffset } from "./page";
@@ -57,8 +57,14 @@ export interface DocInfo {
   phase: DocPhase;
   dirty: boolean;
   saving: boolean;
-  /** The backend said the file is read-only (always so in window mode). */
+  /** The backend said the file is read-only (always so in window mode), or its text came with a cut line. */
   readOnly: boolean;
+  /**
+   * Why, when there is a reason to tell: `long-line`, the buffer holds (or `open` says it would
+   * hold) less than the file, a line being cut to its start (session.ts). Offsets in such a text
+   * are not the file's: it is never edited, saved or merged, only loaded again. Set by each load.
+   */
+  readOnlyReason: EditorReadOnlyReason | null;
   /** `window` once `open` said so (or the node asked for it). */
   mode: EditorMode;
   /** The page shown, in window mode. */
@@ -124,6 +130,7 @@ export class EditorDocument {
       dirty: false,
       saving: false,
       readOnly: false,
+      readOnlyReason: null,
       mode: "buffer",
       page: null,
     });
@@ -131,11 +138,16 @@ export class EditorDocument {
     this.setInfo = setInfo;
   }
 
-  /** The `ready` event of the loaded document (`lines`: the file's, in window mode too); null before. */
-  readyEvent(): { version: string; mode: EditorMode; lines: number; eol: string; encoding: string } | null {
+  /**
+   * The `ready` event of the loaded document (`lines`: the file's, in window mode too); null
+   * before. With `readOnly` and its reason when the load found one for the person to be told.
+   */
+  readyEvent(): CodeEditorEvents["ready"] | null {
     if (this.info.phase.kind !== "ready" || !this.file || !this.state) return null;
     const lines = this.info.page?.lines ?? this.state.doc.lines;
-    return { version: this.file.version, mode: this.info.mode, lines, eol: this.file.eol, encoding: this.file.encoding };
+    const ready = { version: this.file.version, mode: this.info.mode, lines, eol: this.file.eol, encoding: this.file.encoding };
+    const reason = this.info.readOnlyReason;
+    return reason === null ? ready : { ...ready, readOnly: true, readOnlyReason: reason };
   }
 
   /**
@@ -160,8 +172,11 @@ export class EditorDocument {
     this.setInfo({ phase });
   }
 
-  /** The text is loaded: a fresh state (no undo history), `base` = `file.version`. */
-  loaded(text: string, file: DocFile, readOnly: boolean): void {
+  /**
+   * The text is loaded: a fresh state (no undo history), `base` = `file.version`. `reason`: why it
+   * is read-only, which makes it so whatever `readOnly` says; each load says both anew.
+   */
+  loaded(text: string, file: DocFile, readOnly: boolean, reason: EditorReadOnlyReason | null = null): void {
     this.state = EditorState.create({ doc: text, extensions: [history(), proposalField, extensionField, widgetCompartment.of([])] });
     this.generation += 1;
     this.file = file;
@@ -170,7 +185,7 @@ export class EditorDocument {
     this.saving = null;
     this.lastMerge = null;
     this.rev = 0;
-    this.setInfo({ phase: { kind: "ready" }, dirty: false, saving: false, readOnly, mode: "buffer", page: null });
+    this.setInfo({ phase: { kind: "ready" }, dirty: false, saving: false, readOnly: readOnly || reason !== null, readOnlyReason: reason, mode: "buffer", page: null });
     this.baseMoved();
   }
 
@@ -192,6 +207,7 @@ export class EditorDocument {
       dirty: false,
       saving: false,
       readOnly: true,
+      readOnlyReason: null,
       mode: "window",
       page: { from: page.from, to: page.to, lines, long: page.long },
     });

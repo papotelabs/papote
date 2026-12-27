@@ -8,9 +8,9 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
-  CARGO_ABOUT_VERSION, cargoNotices, checkCargoAbout, componentKey, fileNotices, fromCargoAbout, fromPnpmLicenses,
+  CARGO_ABOUT_VERSION, cargoNotices, checkCargoAbout, componentKey, fileNotices, fileTitle, fromCargoAbout, fromPnpmLicenses,
   isCopyleft, isUnknownLicence, needsSource, licenceCounts, licenceFileNames, mergeNotices, normaliseText, parsePnpmLicenses, pnpmNotices,
-  renderNotices, summaryLines,
+  readLicenceFiles, renderNotices, summaryLines,
 } from "./notices.mjs";
 
 const MIT = "MIT License\n\nPermission is hereby granted...\n";
@@ -50,8 +50,42 @@ test("licenceFileNames finds licence and notice files and nothing else", () => {
   assert.deepEqual(licenceFileNames(names), {
     licences: ["COPYING", "LICENSE-MIT", "LICENSE.md", "licence"],
     notices: ["NOTICE", "NOTICE.txt"],
+    thirdParty: [],
   });
   assert.deepEqual(licenceFileNames(["licensed.js", "src"]).licences, []);
+});
+
+test("licenceFileNames finds a package's third-party notices under its usual names, each name in one group", () => {
+  const variants = [
+    "3rd-party-licenses.txt", "THIRD-PARTY-LICENSE", "THIRD-PARTY-NOTICES.txt", "THIRD_PARTY_LICENSES.md", "THIRD_PARTY_NOTICES",
+    "ThirdPartyNoticeText.txt", "ThirdPartyNotices.md", "third-party-notices",
+  ];
+  const others = ["LICENSE", "NOTICE", "third-party.js", "thirdPartyNoticesLoader.js", "third_party", "party-notices.txt", "README.md"];
+  // Given unsorted: the answer is sorted whatever order the folder was read in.
+  const found = licenceFileNames([...others, ...variants].reverse());
+  assert.deepEqual(found.thirdParty, variants);
+  assert.deepEqual(found.licences, ["LICENSE"]);
+  assert.deepEqual(found.notices, ["NOTICE"]);
+  // A licence file that names third parties stays a licence file, listed once.
+  assert.deepEqual(licenceFileNames(["LICENSE-3RD-PARTY.txt"]), { licences: ["LICENSE-3RD-PARTY.txt"], notices: [], thirdParty: [] });
+  assert.equal(fileTitle("THIRD_PARTY_NOTICES", "MIT"), "Third-party notices (THIRD_PARTY_NOTICES)");
+  assert.equal(fileTitle("NOTICE.txt", "MIT"), "NOTICE (NOTICE.txt)");
+  assert.equal(fileTitle("LICENSE", "MIT"), "MIT (LICENSE)");
+});
+
+test("readLicenceFiles reads licences, then notices, then third-party notices, and no folder", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "papote-notices-"));
+  try {
+    for (const name of ["THIRD_PARTY_NOTICES", "README.md", "NOTICE", "LICENSE"]) fs.writeFileSync(path.join(dir, name), `text of ${name}`);
+    fs.mkdirSync(path.join(dir, "third-party-licenses"));
+    assert.deepEqual(readLicenceFiles(dir), [
+      { name: "LICENSE", text: "text of LICENSE" },
+      { name: "NOTICE", text: "text of NOTICE" },
+      { name: "THIRD_PARTY_NOTICES", text: "text of THIRD_PARTY_NOTICES" },
+    ]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 /** pnpm licenses list's JSON for one package. */
@@ -67,6 +101,36 @@ test("fromPnpmLicenses lists each version with its licence and NOTICE files", ()
   assert.deepEqual(n.components.map(componentKey), ["npm:@codemirror/view@6.43.15", "npm:@codemirror/view@6.0.0"]);
   assert.deepEqual(n.texts.map((t) => t.title), ["MIT (LICENSE)", "NOTICE (NOTICE)", "MIT (LICENSE)"]);
   assert.deepEqual(n.texts[1].usedBy, ["npm:@codemirror/view@6.43.15"]);
+});
+
+const BSD = "Third-party notices for sankey\n\nd3-sankey\n\nCopyright 2015, Mike Bostock\n\nRedistribution and use in source and binary forms...\n";
+
+test("a package's third-party notices come under that package, once for packages sharing the text", () => {
+  /** pnpm's JSON for packages of one version each, in folders named after them. @param {string[]} names */
+  const json = (names) => ({ MIT: names.map((name) => ({ name, versions: ["13.0.0"], paths: [`/${name}`], license: "MIT" })) });
+  const read = (/** @type {string} */ dir) => [
+    { name: "LICENSE", text: MIT },
+    // Two packages ship the same file (line endings apart), a third its own, a fourth none.
+    ...(dir === "/sankey" ? [{ name: "THIRD_PARTY_NOTICES", text: BSD }] : []),
+    ...(dir === "/mermaid" ? [{ name: "THIRD_PARTY_NOTICES", text: BSD.replace(/\n/g, "\r\n") }] : []),
+    ...(dir === "/venn" ? [{ name: "THIRD_PARTY_NOTICES", text: "Third-party notices for venn\n\nfmin\n\nCopyright 2016, Ben Frederickson\n" }] : []),
+  ];
+  const one = fromPnpmLicenses(json(["sankey"]), { read });
+  assert.deepEqual(one.texts.map((t) => [t.title, t.usedBy]), [
+    ["MIT (LICENSE)", ["npm:sankey@13.0.0"]],
+    ["Third-party notices (THIRD_PARTY_NOTICES)", ["npm:sankey@13.0.0"]],
+  ]);
+  // A third-party notices file alone is not the package's licence.
+  assert.throws(() => fromPnpmLicenses(json(["x"]), { read: () => [{ name: "THIRD_PARTY_NOTICES", text: BSD }] }), /x 13\.0\.0 has no licence file/);
+
+  const render = (/** @type {string[]} */ names) => renderNotices(mergeNotices([fromPnpmLicenses(json(names), { read })]), { product: "P" });
+  const text = render(["venn", "sankey", "mermaid", "pie"]);
+  assert.equal(text.split("Copyright 2015, Mike Bostock").length - 1, 1, "the shared text is there once");
+  assert.match(text, /\nThird-party notices \(THIRD_PARTY_NOTICES\)\nUsed by: mermaid 13\.0\.0, sankey 13\.0\.0\n-+\n\nThird-party notices for sankey\n/);
+  assert.match(text, /\nThird-party notices \(THIRD_PARTY_NOTICES\)\nUsed by: venn 13\.0\.0\n-+\n\nThird-party notices for venn\n/);
+  assert.match(text, /\nMIT \(LICENSE\)\nUsed by: mermaid 13\.0\.0, pie 13\.0\.0, sankey 13\.0\.0, venn 13\.0\.0\n/);
+  // The same file whatever order pnpm lists the packages in.
+  assert.equal(render(["pie", "mermaid", "sankey", "venn"]), text);
 });
 
 test("fromPnpmLicenses refuses a package without a licence file or licence", () => {

@@ -69,7 +69,7 @@ let id = 0;
 const notifications = [];
 let settingsAsked = 0;
 // The values the host resolves from the manifest's defaults (no settings file).
-const settings = { exclude: ["target/", "node_modules/", "*.lock", ".env*", "dist/"], respectGitignore: true, maxOpenMB: 10, maxReadKB: 256, searchMaxMatches: 50, searchContext: 0, formatOnSave: true, liveDebounceMs: 300, liveMaxKB: 1024 };
+const settings = { exclude: ["target/", "node_modules/", "*.lock", ".env*", "dist/"], respectGitignore: true, maxOpenMB: 20, maxReadKB: 256, searchMaxMatches: 50, searchContext: 0, formatOnSave: true, liveDebounceMs: 300, liveMaxKB: 1024 };
 /** The `slot.call`s the component sent, and how this stand-in for the core answers them. */
 const slotCalls = [];
 let answerSlot = (params) => ({ results: [], steps: [], result: params.args, errors: [] });

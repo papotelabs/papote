@@ -143,6 +143,16 @@ export function profileOf(draft: Draft, id: string): { profile: Omit<CustomProfi
   return { profile: id === "" ? profile : { id, ...profile } };
 }
 
+/** The problem of each wrong field, in the editor's order: every field is checked alone, so one error hides no other. */
+export function problemsOf(draft: Draft): Problem[] {
+  const valid: Draft = { name: "n", program: "p", args: "", cwd: "", env: [], icon: "terminal" };
+  const alone = (field: Field): Problem[] => {
+    const checked = profileOf({ ...valid, [field]: draft[field] }, "");
+    return "problem" in checked ? [checked.problem] : [];
+  };
+  return (["name", "program", "args", "cwd", "env", "icon"] as const).flatMap(alone);
+}
+
 /** The first field holding a NUL character, in the editor's order. */
 function nulProblem(draft: Draft): Problem | null {
   const field = (["name", "program", "args", "cwd"] as const).find((f) => draft[f].includes("\0"));

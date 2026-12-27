@@ -120,13 +120,13 @@ fn keeps_crlf_bom_and_the_other_lines_byte_for_byte() {
 
 #[test]
 fn refuses_binary_non_utf8_and_files_over_the_editor_limit() {
-    let big = vec![b'a'; 10 * 1024 * 1024 + 1];
+    let big = vec![b'a'; 20 * 1024 * 1024 + 1];
     let mut ws = Ws::new("edit-refuse", &[("b.bin", b"a\0b"), ("l.txt", b"caf\xe9"), ("big.txt", &big)]);
     assert!(ws.err("edit", json!({ "path": "b.bin", "old": "a", "new": "b" })).contains("binary"));
     assert!(ws.err("edit", json!({ "path": "l.txt", "old": "caf", "new": "b" })).contains("not UTF-8"));
     assert!(
         ws.err("edit", json!({ "path": "big.txt", "old": "a", "new": "b" }))
-            .contains("over maxOpenMB 10")
+            .contains("over maxOpenMB 20")
     );
     assert_eq!(std::fs::read(ws.path("l.txt")).unwrap(), b"caf\xe9");
 }

@@ -5,6 +5,7 @@
 //! only; Files checks every item, drops a bad one, and never fails because a contributor did.
 
 use crate::extend::Slots;
+use crate::slot_answer::merged;
 use papote_plugin_sdk::Args;
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
@@ -141,26 +142,6 @@ pub fn search(slots: &mut dyn Slots, params: &Value) -> Result<Value, String> {
             _ => return Err("limit must be a whole number from 1".into()),
         },
     };
-    let answer = match slots.call(&json!({ "slot": SLOT, "args": { "query": query, "limit": limit } })) {
-        Ok(answer) => answer,
-        Err(why) => return Ok(json!({ "items": [], "errors": [{ "plugin": "core", "message": format!("{SLOT}: {why}") }] })),
-    };
-    let results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
-    let (items, mut errors) = merge(results, limit);
-    for e in answer["errors"].as_array().into_iter().flatten() {
-        errors.push(json!({ "plugin": e["plugin"].as_str().unwrap_or("?"), "message": e["message"].as_str().unwrap_or("failed") }));
-    }
-    for e in &errors {
-        eprintln!(
-            "files: {} failed on {SLOT}: {}",
-            e["plugin"].as_str().unwrap_or("?"),
-            e["message"].as_str().unwrap_or("")
-        );
-    }
-    let mut out = Map::new();
-    out.insert("items".into(), Value::Array(items));
-    if !errors.is_empty() {
-        out.insert("errors".into(), Value::Array(errors));
-    }
-    Ok(Value::Object(out))
+    let called = slots.call(&json!({ "slot": SLOT, "args": { "query": query, "limit": limit } }));
+    Ok(merged(SLOT, called, |results| merge(results, limit)))
 }

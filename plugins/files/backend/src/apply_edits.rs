@@ -15,6 +15,7 @@ use crate::save::{Change, apply};
 use crate::workspace::{Workspace, io_error, is_binary, refuse_git, version_of, write_atomic};
 use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// One file that was not written: why, as a code and a message.
 type Failed = (&'static str, String);
@@ -91,25 +92,13 @@ fn write_one(ws: &Workspace, path: &str, changes: &Value, version: Option<&str>)
 /// the text with each `\r\n` read as one unit, which [`apply`] reads).
 fn offsets(doc: &Doc, changes: &Value) -> Result<Vec<Change>, String> {
     let list = changes.as_array().ok_or("changes must be a list")?;
-    // (offset of the line's start, its length), the last line one past a final newline included.
-    let mut lines: Vec<(usize, usize)> = Vec::new();
-    let mut start = 0;
-    let mut ended = true;
-    for (body, end) in doc.lines() {
-        let len = body.encode_utf16().count();
-        lines.push((start, len));
-        start += len + usize::from(!end.is_empty());
-        ended = !end.is_empty();
-    }
-    if ended {
-        lines.push((start, 0));
-    }
+    let lines = lines_named(doc, list);
     let place = |v: &Value| -> Result<usize, String> {
         let line = v["line"].as_u64().filter(|&l| l >= 1).ok_or("a position needs line (from 1)")?;
         let col = v["col"].as_u64().ok_or("a position needs col")?;
-        let (at, len) = usize::try_from(line - 1)
+        let (at, len) = usize::try_from(line)
             .ok()
-            .and_then(|i| lines.get(i))
+            .and_then(|n| lines.get(&n))
             .ok_or_else(|| format!("line {line} is past the end of the file"))?;
         let col = usize::try_from(col).map_err(|_| format!("col {col} is too large"))?;
         if col > *len {
@@ -127,4 +116,33 @@ fn offsets(doc: &Doc, changes: &Value) -> Result<Vec<Change>, String> {
         out.push(Change { from, to, insert });
     }
     Ok(out)
+}
+
+/// The lines (from 1) the positions of `list` name, each with the offset of its start and its
+/// length, in UTF-16 units; the empty line after a final line break is one. The file's lines are
+/// walked, never listed (a file of empty lines has as many as it has bytes), and only to the last
+/// one named.
+fn lines_named(doc: &Doc, list: &[Value]) -> BTreeMap<usize, (usize, usize)> {
+    let wanted: BTreeSet<usize> = list
+        .iter()
+        .flat_map(|c| [&c["from"], &c["to"]])
+        .filter_map(|p| usize::try_from(p["line"].as_u64()?).ok())
+        .collect();
+    let mut found = BTreeMap::new();
+    let Some(&last) = wanted.last() else { return found };
+    let (mut n, mut start, mut ended) = (0, 0, true);
+    for (body, end) in doc.lines().take(last) {
+        n += 1;
+        let len = body.encode_utf16().count();
+        if wanted.contains(&n) {
+            found.insert(n, (start, len));
+        }
+        start += len + usize::from(!end.is_empty());
+        ended = !end.is_empty();
+    }
+    // Reached only when the file has fewer lines than `last`: the one after its final line break.
+    if ended && wanted.contains(&(n + 1)) {
+        found.insert(n + 1, (start, 0));
+    }
+    found
 }

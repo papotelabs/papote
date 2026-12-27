@@ -29,7 +29,7 @@ const EN = {
   pluginSettings: "this plugin's permissions",
   factDetected: "Detected",
   unknown: "Not said",
-  missing: "Papote found no gemini program for this plugin. Install the Gemini CLI ({command}), then press Detect again in {settings} and look again.",
+  missing: "Papote found no gemini program for this plugin. Install the Gemini CLI ({command}), then press Detect again, under What it may touch in {settings}, and look again.",
   installCommand: "npm install -g @google/gemini-cli",
   problem: "The version could not be read: {problem}.",
   cliSub: "Read by running gemini --version. Papote's Gemini provider is set in {providers}.",

@@ -4,7 +4,8 @@
 //! `plugin.permissions`. Papote itself has no lists: its tools are judged by the workspace's
 //! approval level alone.
 
-use crate::permission_items::{Item, RiskSizes, Size};
+use crate::permission_items::request::Request;
+use crate::permission_items::{Item, Kind, RiskSizes, Size};
 use crate::plugin::added::PluginGrant;
 use crate::plugin::grant_items::GrantOrigin;
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,26 @@ pub struct PermissionsView {
     pub granted: Vec<PermissionRow>,
     /// What the person said **Never** to: refused at once, with no card.
     pub blocked: Vec<PermissionRow>,
+    /// What the plugin's manifest asks for and the grant no longer holds (a **Remove**d item), so
+    /// the page can offer **Grant again**; absent when there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<PermissionRow>>", optional)]
+    pub available: Vec<PermissionRow>,
+}
+
+/// The requests of a manifest (`requests`, which keep a glob such as `program:git*` that its
+/// `permissions` block cannot say) whose item `grant` neither holds nor blocks, and that a
+/// person can grant again: an account is granted with its scopes, through its own card, so it
+/// is left out.
+pub fn regrantable<'a>(grant: &PluginGrant, requests: &'a [Request]) -> Vec<&'a Request> {
+    let held = grant.granted_items();
+    let blocked = grant.blocked_items();
+    requests
+        .iter()
+        .filter(|r| {
+            r.item.kind() != Kind::Account && !held.contains(&r.item) && !blocked.contains(&r.item)
+        })
+        .collect()
 }
 
 fn row(
@@ -60,7 +81,23 @@ fn row(
 /// The lists of a plugin's grant: its Granted items with their origin and, for a program, where it
 /// was found; its Blocked items.
 pub fn of_grant(grant: &PluginGrant, sizes: &RiskSizes) -> PermissionsView {
+    of_grant_with(grant, None, sizes)
+}
+
+/// [`of_grant`], with what the plugin's manifest `requests` and the grant lacks as `available`
+/// (nothing when the manifest is not found).
+pub fn of_grant_with(
+    grant: &PluginGrant,
+    requests: Option<&[Request]>,
+    sizes: &RiskSizes,
+) -> PermissionsView {
     PermissionsView {
+        available: requests
+            .map(|r| regrantable(grant, r))
+            .unwrap_or_default()
+            .iter()
+            .map(|r| row(&r.item, sizes, None, None))
+            .collect(),
         granted: grant
             .granted_items()
             .iter()
@@ -81,7 +118,7 @@ pub fn of_grant(grant: &PluginGrant, sizes: &RiskSizes) -> PermissionsView {
 }
 
 /// A change of a plugin's lists from its page: items named as written, each of them in the list
-/// it is taken from. All of it applies or none.
+/// it is taken from (a `grant` one, in the manifest's asks). All of it applies or none.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
@@ -98,6 +135,10 @@ pub struct ItemsChange {
     #[serde(default)]
     #[ts(as = "Option<Vec<String>>", optional)]
     pub unblock: Vec<String>,
+    /// Items to put back in Granted (**Grant again**): only ones the plugin's manifest asks for.
+    #[serde(default)]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub grant: Vec<String>,
 }
 
 #[cfg(test)]

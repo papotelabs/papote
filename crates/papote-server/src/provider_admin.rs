@@ -4,6 +4,7 @@
 //! The sidecar owns this choice; the app only passes a force (`--provider`).
 
 use papote_core::agent_file::Tier;
+use papote_core::choice::ModelOption;
 use papote_core::provider_list::{
     ApiKeyFound, ClaudeCheck, Decision, Detection, Force, ForcedBy, KeyedCheck, Listing,
     ProviderDefaultStore, ProviderStatus, ProvidersView, can_be_default, decide, view,
@@ -16,6 +17,8 @@ use papote_core::time::{Clock, Timestamp};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::Mutex;
+
+mod anthropic;
 
 /// Runs the checks of one Detect, in parallel, each with its own timeout. A check that fails
 /// is part of the [`Detection`], never an error.
@@ -37,6 +40,12 @@ pub trait Detector: Send + Sync {
 pub trait ProviderFactory: Send + Sync {
     /// The set for `decision`, made from `detection` (where `claude` is).
     fn build(&self, decision: &Decision, detection: &Detection) -> Result<Providers, BuildError>;
+
+    /// The models to show on the row of `provider` while it is not offered (no key, not found):
+    /// its built-in list, or what a Detect listed. Empty for a provider with none to show.
+    fn unoffered_models(&self, _provider: Picked, _detection: &Detection) -> Vec<ModelOption> {
+        Vec::new()
+    }
 }
 
 /// A provider could not be made (the Anthropic client failed to build).
@@ -254,30 +263,6 @@ impl ProviderAdmin {
         Ok(self.view(&state))
     }
 
-    /// Checks where the Anthropic API key is again, alone, and when its place changed (a key
-    /// saved or removed in the secret store, the store locked or unlocked), chooses again and
-    /// replaces the engine's set as a Detect does, the rest of the last detection kept. Waits
-    /// for a Detect under way, so its older reading never lands after this one. Answers the
-    /// place now and whether it changed; a detector that cannot check it apart answers the
-    /// place held, unchanged.
-    pub async fn refresh_anthropic_key(&self) -> Result<(ApiKeyFound, bool), AdminError> {
-        let _running = self.detecting.lock().await;
-        let found = self.detector.anthropic_key().await;
-        let mut state = self.state.lock().await;
-        let held = state.detection.anthropic_key;
-        let Some(found) = found.filter(|f| *f != held) else {
-            return Ok((held, false));
-        };
-        let detection = Detection {
-            anthropic_key: found,
-            ..state.detection.clone()
-        };
-        let saved = self.store.provider_default().await?;
-        let detected_at = state.detected_at;
-        self.apply(&mut state, detection, detected_at, saved)?;
-        Ok((found, true))
-    }
-
     /// `providers.setDefault`: saves `provider` as the person's default (`None`: automatic)
     /// and applies it to new conversations at once. Refused while a force is in effect, and
     /// for a provider that is unknown or not available now.
@@ -381,14 +366,22 @@ impl ProviderAdmin {
     }
 
     fn view(&self, state: &State) -> ProvidersView {
-        view(&Listing {
+        let mut listed = view(&Listing {
             detection: &state.detection,
             decision: &state.decision,
             options: &self.set.options(),
             detected_at: state.detected_at,
             force: self.config.force.as_ref(),
             saved: state.saved.as_deref(),
-        })
+        });
+        // A provider not offered has no models in the engine's set: its row shows the built-in
+        // list all the same, so the person sees what a key or a sign-in would give.
+        for row in listed.providers.iter_mut().filter(|r| r.models.is_empty()) {
+            if let Some(provider) = Picked::parse(&row.id) {
+                row.models = self.factory.unoffered_models(provider, &state.detection);
+            }
+        }
+        listed
     }
 }
 
