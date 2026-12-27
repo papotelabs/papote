@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, preload } from "./fakeShell.ts";
-import { BRANCHES, NO_MODS, QUERY, act, fileCalls, range, reviewOf, rowOf, shown, startScreen, texts } from "./reviewScreenFixtures.ts";
+import { BRANCHES, NO_MODS, QUERY, act, fileCalls, held, range, reviewOf, rowOf, shown, startScreen, texts } from "./reviewScreenFixtures.ts";
 import type { ReviewTarget } from "../views/reviewModel.ts";
 
 await preload(() => import("../views/tab.ts"));
@@ -26,14 +26,6 @@ async function at(s: FakeShell, path: string[], query: Record<string, string> = 
 
 async function select(s: FakeShell, path: string): Promise<void> {
   await act(s, s.one("ui-tree"), "select", { key: `file:unstaged:${path}`, via: "click" });
-}
-
-/** An answer a test holds until it calls `release`; `answered` once it went. */
-function held(): { wait: () => Promise<void>; release: () => void; answered: () => boolean } {
-  let release: () => void = () => undefined;
-  let done = false;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  return { wait: async () => { await gate; done = true; }, release: () => release(), answered: () => done };
 }
 
 afterEach(() => { vi.useRealTimers(); });
@@ -84,7 +76,7 @@ describe("the Review screen's writes of its address", () => {
     const show = (name: string): void => {
       const before = written(s).length;
       address.want(target, name);
-      if (written(s).length > before) expect(address.told(true, name, name)).toBe(true);
+      if (written(s).length > before) expect(address.told(true, name, name)).toBe("own");
     };
     for (let n = 0; n < MOST + 3; n += 1) show(`f${n}.ts`);
     expect(written(s)).toEqual(Array.from({ length: MOST }, (_, n) => `f${n}.ts`));
@@ -92,7 +84,9 @@ describe("the Review screen's writes of its address", () => {
     expect(written(s)).toHaveLength(MOST);
     vi.advanceTimersByTime(1);
     expect(written(s).slice(MOST)).toEqual([`f${MOST + 2}.ts`]);
-    expect(address.told(true, `f${MOST + 2}.ts`, `f${MOST + 2}.ts`)).toBe(true);
+    expect(address.told(true, `f${MOST + 2}.ts`, `f${MOST + 2}.ts`)).toBe("own");
+    // The same address told again is not the screen's write any more: a link to the file shown.
+    expect(address.told(true, `f${MOST + 2}.ts`, `f${MOST + 2}.ts`)).toBe("shown");
     // The screen left meanwhile: what waited is not written.
     for (let n = 0; n < MOST; n += 1) show(`g${n}.ts`);
     const sent = written(s).length;
@@ -100,7 +94,7 @@ describe("the Review screen's writes of its address", () => {
     vi.advanceTimersByTime(5_000);
     expect(written(s)).toHaveLength(sent);
     // An address of another review is always read.
-    expect(address.told(false, "g0.ts", "g0.ts")).toBe(false);
+    expect(address.told(false, "g0.ts", "g0.ts")).toBe("read");
   });
 });
 

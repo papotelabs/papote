@@ -17,7 +17,7 @@ import { editorHref, type Place } from "./model.ts";
 import { pageHead, type HeadBar, type Page } from "./parts.ts";
 import { FollowedAddress } from "./reviewAddress.ts";
 import { foldedNote } from "./reviewFolded.ts";
-import { endState, fileHeader, listNotes, summaryBar } from "./reviewHeader.ts";
+import { fileHeader, listNotes, noFile, noFiles, summaryBar } from "./reviewHeader.ts";
 import { reconcileRow, recount, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
 import { pairLine } from "./reviewPair.ts";
 import { reviewSides } from "./reviewSides.ts";
@@ -86,7 +86,7 @@ export class ReviewSection {
         else this.collapsed.add(key);
         this.list.redraw();
       },
-      open: (path) => void this.show(path),
+      open: (path) => this.pick(path),
       mark: (path, viewed) => void this.mark(path, viewed),
       editor: (path) => navigate({ route: editorHref(path) }),
       act: (action) => this.act(action),
@@ -138,10 +138,11 @@ export class ReviewSection {
       this.seeded = false;
       this.collapsed.clear();
     }
-    // A file the address named and the review lacks stays said until the person moves: no read swaps it for another.
-    const missing = this.ok() !== null && this.current !== null && !this.files().some((f) => f.path === this.current) ? this.current : null;
     const read = await this.host.backend().reviewOpen(target.source, target.folder, this.asked ?? this.current);
     if (seq !== this.loads) return;
+    // A file the address named and the review lacks stays said until the person moves: no read swaps it for
+    // another. Looked at once the review is read: the person may have picked a file while it was.
+    const missing = this.ok() !== null && this.current !== null && !this.files().some((f) => f.path === this.current) ? this.current : null;
     this.review = read;
     this.file = null;
     const w = this.host.words();
@@ -182,9 +183,18 @@ export class ReviewSection {
       this.address.forget();
       return true;
     }
-    if (this.address.told(this.active && sameTarget(place.review ?? null, this.target()), place.path, this.current ?? "")) return false;
+    const heard = this.address.told(this.active && sameTarget(place.review ?? null, this.target()), place.path, this.current ?? "");
+    // The address came back to the file shown (Back): a link still being read no longer says which file to open.
+    if (heard === "shown") this.asked = null;
+    if (heard !== "read") return false;
     this.asked = place.path === "" ? null : place.path;
     return true;
+  }
+
+  /** The person chose `path` (the tree, Previous, Next, the next not viewed): it wins over the file of a link still being read. */
+  private pick(path: string): void {
+    this.asked = null;
+    void this.show(path);
   }
 
   /** Reads the file shown; true when the answer changed the file's row (its id or review state). */
@@ -319,12 +329,12 @@ export class ReviewSection {
     this.marking.add(row.path);
     const pending = new Map(this.files().map((f) => [f.path, this.marking.has(f.path) ? { ...f, review: "reviewed" as const } : f]));
     const next = nextUnviewed(this.order(), pending, row.path);
-    if (next !== null) void this.show(next);
+    if (next !== null) this.pick(next);
     void this.mark(row.path, true).finally(() => this.marking.delete(row.path));
   }
 
   private goTo(path: string | null): void {
-    if (path !== null) void this.show(path);
+    if (path !== null) this.pick(path);
   }
 
   /**
@@ -408,13 +418,8 @@ export class ReviewSection {
   }
 
   private screen(w: Words): ElementNode[] {
-    const review = this.review;
-    if (review === null) return [el("ui-spinner", { label: w.t("rv.loading") })];
-    // The failure was told in a toast (load): here, what is missing.
-    if (!review.ok || failureOf(w, review) !== null) return [notLoaded(w, "missing.review", () => this.host.reload())];
-    const state = review.value;
-    if (state.state !== "ok") return [el("ui-text", { tone: "warning" }, [w.maybe(`rv.state.${state.state}`, state.message)]), el("ui-text", { size: "small" }, [state.message])];
-    if (state.files.length === 0) return [el("ui-text", { emphasis: "low" }, [w.t("rv.none")])];
+    const state = this.ok();
+    if (state === null || state.files.length === 0) return noFiles(w, this.review, () => this.host.reload());
     const out = listNotes(w, state);
     this.summary = el("ui-stack", { gap: 0 }, [this.summaryNode(w, state)]);
     this.right = el("ui-stack", { gap: 2 }, [this.rightNode()]);
@@ -455,13 +460,7 @@ export class ReviewSection {
     const state = this.ok();
     if (state === null) return el("ui-stack", { gap: 2 }, []);
     const row = this.current === null ? undefined : state.files.find((f) => f.path === this.current);
-    if (row === undefined) {
-      if (this.current === null && allViewed(state.files)) {
-        const s = this.target()?.source;
-        return endState(w, { summary: summarize(state.files), pull: s?.kind === "pr" && state.pull !== undefined ? { number: s.number, url: state.pull.url } : null });
-      }
-      return el("ui-text", { emphasis: "low" }, [this.current === null ? w.t("rv.pick") : w.t("rv.diff.notInList", { path: this.current })]);
-    }
+    if (row === undefined) return noFile(w, state, this.current, this.target()?.source);
     const order = this.order();
     const at = order.indexOf(row.path);
     const head = fileHeader(w, row, {

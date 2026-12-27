@@ -9,7 +9,11 @@
 //! - Nothing changed is an answer with no card; a file not in the change, an unknown folder, base
 //!   or revision, or an argument that does not go with `show` is the tool's error, in a sentence
 //!   the agent can act on.
-//! - `path` is checked against the whole list of changed files, never one cut at `maxStatusFiles`.
+//! - `path` is checked against the whole list of changed files, never one cut at `maxStatusFiles`,
+//!   and must be a file the screen's address can carry (`show::routable`).
+//! - Counts that are not whole are said to be a minimum, in the answer (`cut`, `uncounted`, its
+//!   message), the card's data and its fallback: git's list of files was cut, or an untracked file
+//!   was too large to read and count ([`minimum`]).
 
 use papote_plugin_sdk::{Args, ToolResult};
 use serde_json::{Value, json};
@@ -43,7 +47,9 @@ pub fn schema() -> Value {
                         changes: git.diff only gives you the patch as text. Nothing opens by itself: the person clicks See diff on the card. \
                         folder says where the change is: by default the folder this conversation works in, so name `.` to show a change made in \
                         the main checkout while you work in a worktree. Answers the folder, what is compared, the files and lines changed and the \
-                        file selected; when nothing changed it says so and shows no card. Read-only.",
+                        file selected; when nothing changed it says so and shows no card. The counts are a minimum when cut is true (git's list \
+                        of the files was cut) or uncounted is above 0 (that many untracked files were too large or unreadable, their lines not \
+                        counted): say so when you quote them. Read-only.",
         "inputSchema": {
             "type": "object",
             "additionalProperties": false,
@@ -104,6 +110,22 @@ struct Listed {
     removed: u64,
     /// git's own output was cut: there are more files than `paths` names.
     cut: bool,
+    /// The untracked files whose lines `added` lacks (`review_folder::folder_list`).
+    uncounted: u64,
+}
+
+/// Why the counts are a minimum, in a sentence; None when every file and line was counted.
+fn minimum(listed: &Listed) -> Option<String> {
+    let mut why = Vec::new();
+    if listed.cut {
+        why.push("git's list of the changed files was cut, so more files changed".to_owned());
+    }
+    match listed.uncounted {
+        0 => {}
+        1 => why.push("the lines of 1 untracked file were not counted (too large, or not readable)".to_owned()),
+        many => why.push(format!("the lines of {many} untracked files were not counted (too large, or not readable)")),
+    }
+    (!why.is_empty()).then(|| format!("The counts are a minimum: {}.", why.join(", and ")))
 }
 
 /// Lists every changed file of `source` in the folder `git` runs in, without `maxStatusFiles`' cut.
@@ -120,7 +142,8 @@ fn list(git: &mut Git, limits: &Limits, source: &Source) -> Result<Listed, Strin
         return Err(said(&out));
     }
     let paths = out["files"].as_array().map(|rows| rows.iter().filter_map(|row| row["path"].as_str().map(str::to_owned)).collect()).unwrap_or_default();
-    Ok(Listed { paths, added: out["added"].as_u64().unwrap_or(0), removed: out["removed"].as_u64().unwrap_or(0), cut: out["more"] == json!(true) })
+    let count = |key: &str| out[key].as_u64().unwrap_or(0);
+    Ok(Listed { paths, added: count("added"), removed: count("removed"), cut: out["more"] == json!(true), uncounted: count("uncounted") })
 }
 
 /// Why a folder cannot be shown, for the agent: with the worktrees there are when one is gone.
@@ -202,6 +225,8 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, arguments: &Value, 
         "files": files,
         "added": listed.added,
         "removed": listed.removed,
+        "cut": listed.cut,
+        "uncounted": listed.uncounted,
         "path": path,
     });
     if files == 0 {
@@ -223,6 +248,12 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, arguments: &Value, 
             some.join(", ")
         ));
     }
+    if let Some(path) = path.as_deref().filter(|path| !show::routable(path)) {
+        return Err(format!(
+            "{} holds a control character in its name, which the Review screen's address cannot carry: a card could not open on it. Call again without path",
+            clip(&path.escape_debug().to_string())
+        ));
+    }
 
     let data = json!({
         "v": CARD_VERSION,
@@ -237,14 +268,16 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, arguments: &Value, 
         "added": listed.added,
         "removed": listed.removed,
         "cut": listed.cut,
+        "uncounted": listed.uncounted,
         "path": path,
     });
     let on = path.as_ref().map_or_else(String::new, |p| format!(", opening on {p}"));
     let counts = format!("{} changed, +{} −{}", files_text(files), listed.added, listed.removed);
-    let fallback = format!("Changes to see: {what} ({counts}{on}). Open the Git tab's Review pane to read them.");
+    let least = minimum(&listed).map_or_else(String::new, |why| format!(" {why}"));
+    let fallback = format!("Changes to see: {what} ({counts}{on}).{least} Open the Git tab's Review pane to read them.");
     answer["card"] = json!(true);
-    answer["message"] = json!(
-        "A card with a See diff button is shown to the person in the conversation. Nothing was opened: the Review screen opens when the person clicks See diff. Tell them to click it; do not list steps or paste the patch instead."
-    );
+    answer["message"] = json!(format!(
+        "A card with a See diff button is shown to the person in the conversation. Nothing was opened: the Review screen opens when the person clicks See diff. Tell them to click it; do not list steps or paste the patch instead.{least}"
+    ));
     Ok(ToolResult::json(&answer).with_card(CARD, data, fallback))
 }

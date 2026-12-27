@@ -15,7 +15,9 @@
 //!   worktree that is the pair the Review picker's conversation pick makes (`views/reviewPair.ts`:
 //!   its branch, its uncommitted changes, its folder); in the main checkout a Folder source, which
 //!   always reads the main checkout whatever folder the person looks at. A `head` names another
-//!   branch instead, then without any uncommitted work. The base, when none is named
+//!   branch instead, then without any uncommitted work and with no folder in the address: both
+//!   sides are then made to mean the same commits in any folder (`show_pin.rs`: `HEAD` becomes the
+//!   branch checked out, a name only this folder has its full hash). The base, when none is named
 //!   ([`default_base`]): the branch the worktree's record says it started from if it is still
 //!   there, else the commit it started from, else the repository's default branch.
 //! - `commit`: one commit against its first parent, both as full hashes, so the address names no
@@ -27,6 +29,7 @@ use crate::compare;
 use crate::git::{Git, Kind, Repo};
 use crate::paths::{clip, relative_to, revision};
 use crate::review::Source;
+use crate::show_pin;
 use crate::viewed;
 use crate::worktree;
 
@@ -299,11 +302,14 @@ fn branch(git: &mut Git, place: &Place, ask: &Ask) -> Result<Shown, String> {
         Some(base) => named(git, "base", base)?,
         None => default_base(git, &place.entry)?,
     };
-    let shown = |source, folder, head: String, uncommitted| Shown { show: Show::Branch, source, folder, base: base.clone(), head, uncommitted, subject: None };
     if let Some(head) = &ask.head {
         let head = named(git, "head", head)?;
-        return Ok(shown(Source::Branches { base: base.clone(), head: head.clone(), uncommitted: false }, None, head, false));
+        // This address names no folder: both sides are made to mean the same commits in any of them.
+        let (base, head) = (show_pin::pinned(git, &base)?, show_pin::pinned(git, &head)?);
+        let source = Source::Branches { base: base.clone(), head: head.clone(), uncommitted: false };
+        return Ok(Shown { show: Show::Branch, source, folder: None, base, head, uncommitted: false, subject: None });
     }
+    let shown = |source, folder, head: String, uncommitted| Shown { show: Show::Branch, source, folder, base: base.clone(), head, uncommitted, subject: None };
     let head = checked_out(git, place)?;
     Ok(match &place.slug {
         // A Folder source reads the main checkout whatever folder the person looks at.
@@ -346,6 +352,13 @@ pub fn route(source: &Source, folder: Option<&str>, path: Option<&str>) -> Value
     }
     let segments: Vec<&str> = path.map(|p| p.split('/').filter(|s| !s.is_empty()).collect()).unwrap_or_default();
     json!({ "tab": TAB, "path": segments, "query": query, "pane": PANE })
+}
+
+/// Whether the shell opens an address on the file `path`. Its router refuses a path segment that
+/// is `.` or `..`, or that holds a control character once decoded (`badSegment` in
+/// `shell/src/state/routes.ts`): a link to such a file leads to no page.
+pub fn routable(path: &str) -> bool {
+    !path.split('/').any(|segment| segment == "." || segment == ".." || segment.chars().any(|c| c.is_ascii_control()))
 }
 
 /// The longest conversation id taken, as `worktree.rs` takes it.

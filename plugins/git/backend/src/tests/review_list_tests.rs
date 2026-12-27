@@ -15,7 +15,7 @@ use super::{NativeHost, Rig, TempDir, handler, plugin, sh, write};
 use crate::plugin::GitPlugin;
 
 /// A plugin whose runner cuts the output of the git run that has `flag` at `keep` bytes.
-fn cutting(lab: &TempDir, flag: &'static str, keep: usize) -> Rig {
+pub fn cutting(lab: &TempDir, flag: &'static str, keep: usize) -> Rig {
     let mut host = NativeHost::new(lab);
     host.cut = Some((flag, keep));
     Server::new(GitPlugin::new(Box::new(host)))

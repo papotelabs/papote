@@ -26,6 +26,7 @@ function data(more: Record<string, unknown> = {}): Record<string, unknown> {
     added: 12,
     removed: 4,
     cut: false,
+    uncounted: 0,
     path: "src/a.rs",
     ...more,
   };
@@ -85,6 +86,18 @@ describe("what the card reads", () => {
     ];
     expect(not.map(asChangesCard)).toEqual(not.map(() => null));
     expect([readRoute(undefined), readRoute({ tab: "git", path: [], query: null })]).toEqual([null, null]);
+    // A file name the shell's router refuses (a control character): the button would lead nowhere.
+    for (const name of ["a\tb.rs", "a\u0000b.rs", "a\u007fb.rs", "a\nb.rs"]) expect(asChangesCard(data({ route: { ...route, path: ["src", name] } })), JSON.stringify(name)).toBeNull();
+  });
+
+  it("reads whether the counts are whole, and takes a card written before that was said as whole", () => {
+    expect([card().cut, card().uncounted]).toEqual([false, 0]);
+    expect([card({ cut: true }).cut, card({ uncounted: 2 }).uncounted]).toEqual([true, 2]);
+    const older = data();
+    delete older.cut;
+    expect(asChangesCard(older)).toMatchObject({ cut: false, uncounted: 0, files: 3 });
+    // A count this view cannot read is no count, never a reason to draw no card.
+    expect([-1, 1.5, "2", null].map((uncounted) => card({ uncounted, cut: "yes" })).map((c) => [c.cut, c.uncounted])).toEqual([[false, 0], [false, 0], [false, 0], [false, 0]]);
   });
 
   it("says what is compared and where, a commit by its short hash", () => {
@@ -142,6 +155,21 @@ describe("the card in the conversation", () => {
     await show(data({ files: 1, added: 0, removed: 0, show: "uncommitted", folder: { slug: null, title: null }, route: { tab: "git", path: [], query: { view: "review", kind: "folder", base: "HEAD" }, pane: "review" } }));
     expect(texts()).toEqual(["Uncommitted changes", "Main checkout", "1 file changed"]);
     expect(button().props).toMatchObject({ tone: "primary" });
+  });
+
+  it("says that the counts are a minimum when not every file or line was counted", async () => {
+    const one = "These counts are a minimum: the lines of 1 untracked file were not counted (too large, or unreadable).";
+    await show(data({ uncounted: 1 }));
+    expect(texts()).toEqual(["papote/fix with its uncommitted changes, compared with main", "Worktree of the conversation “Fix the login”", "3 files changed", "+12", "−4", one, "Opens on src/a.rs"]);
+    expect(shell.all("ui-text", { tone: "warning" }).map((n) => shell.textOf(n))).toEqual([one]);
+    await show(data({ uncounted: 3, cut: true }));
+    expect(shell.all("ui-text", { tone: "warning" }).map((n) => shell.textOf(n))).toEqual([
+      "These counts are a minimum: Git could not list every changed file.",
+      "These counts are a minimum: the lines of 3 untracked files were not counted (too large, or unreadable).",
+    ]);
+    expect(shell.all("ui-button")).toHaveLength(1);
+    await show(data());
+    expect(shell.all("ui-text", { tone: "warning" })).toEqual([]);
   });
 
   it("says a card it cannot read, with no button, and draws again in another locale", async () => {

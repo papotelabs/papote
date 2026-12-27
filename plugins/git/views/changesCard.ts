@@ -5,11 +5,13 @@
 //
 // - `context.data` is fixed once shown: the counts are those of the moment the agent asked, the
 //   screen reads the change again when it opens.
+// - Counts that are not whole (git's list of files cut, an untracked file too large to count) are
+//   said to be a minimum, in a line under them.
 // - The data is checked first (changesCardModel.ts); a card this version cannot read says so.
 // Bundled into dist/views/changesCard.js by `pnpm build`.
 
 import { ROOT_ID, el, insert, navigate, onEnvironmentChange, onInit, remove, send, type ElementNode } from "@papote/plugin/view";
-import { asChangesCard, whatText, whereText, type ChangesCard } from "./changesCardModel.ts";
+import { asChangesCard, minimumTexts, whatText, whereText, type ChangesCard } from "./changesCardModel.ts";
 import { words, type Words } from "./strings.ts";
 
 let w: Words = words("en");
@@ -29,6 +31,7 @@ function view(): ElementNode {
   const lines: ElementNode[] = [
     el("ui-stack", { gap: 0 }, [el("ui-text", { emphasis: "high" }, [whatText(w, c)]), el("ui-text", { size: "small", emphasis: "low" }, [whereText(w, c)])]),
     counts(c),
+    ...minimumTexts(w, c).map((note) => el("ui-text", { size: "small", tone: "warning" }, [note])),
   ];
   if (c.path !== null) lines.push(el("ui-text", { size: "small", emphasis: "low", truncate: true }, [w.t("card.path", { path: c.path })]));
   lines.push(el("ui-row", {}, [el("ui-button", { tone: "primary", size: "small", icon: "file-diff" }, [w.t("card.open")], { press: () => navigate(c.href) })]));

@@ -31,19 +31,25 @@ export interface ChangesCard {
   files: number;
   added: number;
   removed: number;
+  /** The counts are a minimum: git's own list of the files was cut, so more files changed. */
+  cut: boolean;
+  /** The counts are a minimum: that many untracked files were too large or unreadable, their lines not counted. */
+  uncounted: number;
   /** The file the screen opens on; null: its first. */
   path: string | null;
 }
 
 const count = (v: unknown): v is number => isNum(v) && Number.isInteger(v) && v >= 0;
 const text = (v: unknown): string | null => (isStr(v) && v.trim() !== "" ? v.trim() : null);
+/** A path segment the shell's router refuses once decoded (`badSegment` in shell/src/state/routes.ts): a link to it leads to no page. */
+const REFUSED = /^\.{1,2}$|[\u0000-\u001f\u007f]/;
 
-/** The review and the file a route names; null when it is not the Review screen's. */
+/** The review and the file a route names; null when it is not the Review screen's, or names a file no address can carry. */
 export function readRoute(route: unknown): { target: ReviewTarget; path: string } | null {
   if (!isRec(route) || route.tab !== "git" || !isRec(route.query) || route.query.view !== "review") return null;
   const target = readTarget(route.query);
   const segments = strings(route.path);
-  if (target === null || segments === null || segments.some((s) => s === "" || s === "." || s === ".." || s.includes("/"))) return null;
+  if (target === null || segments === null || segments.some((s) => s === "" || s.includes("/") || REFUSED.test(s))) return null;
   return { target, path: segments.join("/") };
 }
 
@@ -67,6 +73,9 @@ export function asChangesCard(data: unknown): ChangesCard | null {
     files,
     added,
     removed,
+    // A card written before these were said has neither: its counts are taken as whole.
+    cut: data.cut === true,
+    uncounted: count(data.uncounted) ? data.uncounted : 0,
     path: route.path === "" ? null : route.path,
   };
 }
@@ -77,6 +86,11 @@ export function whatText(w: Words, c: ChangesCard): string {
   if (c.show === "uncommitted") return w.t("card.what.uncommitted");
   if (c.show === "commit") return c.subject === null ? w.t("card.what.commit", { short: head }) : w.t("card.what.commitSubject", { short: head, subject: c.subject });
   return w.t(c.uncommitted ? "card.what.branchDirty" : "card.what.branch", { base, head });
+}
+
+/** Why the counts are a minimum, a sentence for each reason; none when every file and line was counted. */
+export function minimumTexts(w: Words, c: ChangesCard): string[] {
+  return [...(c.cut ? [w.t("card.cut")] : []), ...(c.uncounted > 0 ? [w.plural("card.uncounted", c.uncounted)] : [])];
 }
 
 /** Where the change is: the main checkout, or a worktree by its conversation's title. */

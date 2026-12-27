@@ -270,7 +270,9 @@ pub fn pulls(git: &mut Git, params: &Value) -> Result<Value, String> {
 /// truncated, more, added, removed, counts: { unreviewed, reviewed, modified }, pull? }`. `review` is the
 /// file's state, `id` its current identity. `path` is the file the screen opens on: when it is one
 /// of the files changed, its row is among `files` even past `maxStatusFiles` (`compare::capped`).
-/// `more`: git's own list was cut, so there are files `total` does not count. Other states
+/// `more`: git's own list was cut, so there are files `total` does not count. A working-folder
+/// source also answers `uncounted`: how many untracked files have their lines in no total
+/// (`folder_list`). Other states
 /// (`missing-ref`, `bad-ref`, `no-merge-base`, `refused`) say why in `message`.
 pub fn open(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, String> {
     let args = Args::new(params);

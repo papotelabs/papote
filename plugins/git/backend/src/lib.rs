@@ -59,6 +59,7 @@ pub mod review_fold;
 pub mod review_folder;
 pub mod review_marks;
 pub mod show;
+pub mod show_pin;
 pub mod show_tool;
 pub mod sides;
 pub mod status;

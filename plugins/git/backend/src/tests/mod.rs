@@ -38,6 +38,7 @@ mod review_fold_tests;
 mod review_list_tests;
 mod review_tests;
 mod review_worktree_tests;
+mod show_exact_tests;
 mod show_tests;
 mod show_tool_tests;
 mod sweep_tests;

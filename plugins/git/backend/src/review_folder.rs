@@ -13,6 +13,9 @@ use crate::review::Target;
 /// The working folder's files against the merge base: the files git diffs, then the untracked ones.
 /// `keep` is a file the list keeps past the limit (`compare::capped`); `more` says that one of
 /// git's three lists was cut (`compare::listing`), so that there are files it does not name.
+/// `uncounted` is how many untracked files have their lines in no total: larger than
+/// `max_diff_bytes`, which is the most read to count them, or not readable. `added` is then a
+/// minimum. A binary file has no lines to count and is not one of them.
 pub(crate) fn folder_list(git: &mut Git, limits: &Limits, t: &Target, keep: Option<&str>) -> Result<Value, String> {
     let mut names = compare::diff_base(Whitespace::All);
     names.extend(["--name-status", "-z", &t.merge_base, "--"]);
@@ -26,12 +29,15 @@ pub(crate) fn folder_list(git: &mut Git, limits: &Limits, t: &Target, keep: Opti
     let removed: u64 = counted.iter().filter_map(|f| f.removed).sum();
     let (untracked, untracked_cut) = compare::listing(git, &["ls-files", "--others", "--exclude-standard", "-z"])?;
     let cwd = git.cwd.clone();
+    let mut uncounted: u64 = 0;
     for path in String::from_utf8_lossy(&untracked).split('\0').filter(|p| !p.is_empty()) {
         let file = format!("{cwd}/{path}");
         let small = git.host().file_size(&file).is_some_and(|size| size <= limits.max_diff_bytes as u64);
-        let bytes = if small { git.host().read(&file).unwrap_or_default() } else { Vec::new() };
-        let binary = bytes.contains(&0);
-        let lines = if binary { 0 } else { count_lines(&bytes) };
+        // Above the size read, or not readable: its lines are in no total, which `uncounted` says.
+        let bytes = if small { git.host().read(&file) } else { None };
+        uncounted += u64::from(bytes.is_none());
+        let binary = bytes.as_deref().is_some_and(|read| read.contains(&0));
+        let lines = bytes.as_deref().filter(|_| !binary).map_or(0, count_lines);
         added += lines;
         let mut row = json!({ "path": path, "letter": "A", "untracked": true, "added": lines, "removed": 0 });
         if binary {
@@ -56,6 +62,7 @@ pub(crate) fn folder_list(git: &mut Git, limits: &Limits, t: &Target, keep: Opti
         "more": names_cut || stats_cut || untracked_cut,
         "added": added,
         "removed": removed,
+        "uncounted": uncounted,
     }))
 }
 
