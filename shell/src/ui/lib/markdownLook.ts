@@ -1,7 +1,10 @@
 // The look of Markdown (MarkdownTree.tsx), as Tailwind class lists: a document a view shows
 // (`ui-markdown`, DOC_LOOK) and the parts a store page's Markdown shares with it (tables, task
-// items, placeholders). Every class is written whole.
+// items, placeholders), and the parts only a document has (an aligned `<div>`, `<kbd>`, `<details>`,
+// a GitHub alert). Every class is written whole.
 
+import type { Tone } from "@papote/plugin";
+import type { MdAlertKind } from "../../state/markdownNodes";
 import type { MdLook } from "./MarkdownTree";
 
 /**
@@ -33,6 +36,39 @@ export const MD_PICTURE_LOAD = "cursor-pointer bg-transparent font-[inherit] hov
 /** The host in it, after the alt text. */
 export const MD_PICTURE_HOST = "border-s border-border-strong ps-1 font-mono text-[0.9em]";
 export const MD_LINK = "text-accent-text underline underline-offset-2";
+
+/** A document's `<div align>`: its blocks, spaced as the document's own; the alignment is the tree's (`text-center`). */
+export const MD_DIV = "flex min-inline-0 flex-col gap-3";
+/** A document's `<kbd>`: a key cap. */
+export const MD_KBD = "rounded-[4px] border border-be-2 border-border-strong bg-surface-2 px-[0.3rem] py-0 font-mono text-[0.85em]";
+/** A document's `<details>`: a box whose first line unfolds the rest. */
+export const MD_DETAILS = {
+  box: "m-0 min-inline-0 rounded-sm border border-border px-3 py-2",
+  summary: "cursor-pointer font-semibold",
+  body: "mbs-2 flex min-inline-0 flex-col gap-3",
+} as const;
+
+/** A GitHub alert (`> [!NOTE]`): a quote with a rule in its tone's colour, its labelled mark first, the text in the document's own colour. */
+export const MD_ALERT = {
+  box: "m-0 flex min-inline-0 flex-col gap-2 border-s-[3px] py-1 ps-3",
+  label: "m-0 flex items-center gap-1 text-sm font-semibold",
+} as const;
+/** Each kind's tone and mark, GitHub's order: Note, Tip, Important, Warning, Caution. */
+export const MD_ALERT_KIND: Record<MdAlertKind, { tone: Tone; icon: string }> = {
+  note: { tone: "primary", icon: "info" },
+  tip: { tone: "success", icon: "lightbulb" },
+  important: { tone: "primary", icon: "circle-alert" },
+  warning: { tone: "warning", icon: "triangle-alert" },
+  caution: { tone: "danger", icon: "shield-alert" },
+};
+/** A tone's rule and label colours, the callout's own (feedback/feedbackLook.ts). */
+export const MD_ALERT_TONE: Record<Tone, { box: string; label: string }> = {
+  neutral: { box: "border-border-strong", label: "text-muted" },
+  primary: { box: "border-accent-text", label: "text-accent-text" },
+  success: { box: "border-ok-text", label: "text-ok-text" },
+  warning: { box: "border-pending-text", label: "text-pending-text" },
+  danger: { box: "border-bad-text", label: "text-bad-text" },
+};
 
 export const DOC_LOOK: MdLook = {
   p: "m-0",

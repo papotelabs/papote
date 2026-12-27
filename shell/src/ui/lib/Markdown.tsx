@@ -1,5 +1,7 @@
 // `ui-markdown`: a Markdown document (a README, a wiki page) drawn from the safe tree of
-// state/markdown.ts, never from HTML. An `https:` link opens outside Papote (an `http:` one too
+// state/markdown.ts, never from an HTML string: the HTML a README uses (`<div align>`, `<img
+// width>`, `<details>`…) is read into that same tree (state/markdownHtml.ts), any other tag shown
+// as text. An `https:` link opens outside Papote (an `http:` one too
 // with `httpLinks`, its tooltip saying it is not encrypted); a `#anchor` of a
 // heading of this document is scrolled to here; any other local link (a relative path, an
 // anchor of no heading here) goes to `onLink`, resolved against `path`. An image that is a file
@@ -133,7 +135,7 @@ export function Markdown(props: MarkdownProps) {
     // A store page's image: documentMarkdown makes none.
     image: () => null,
     // A file of the workspace, its path already resolved against `path`'s folder by the parse.
-    fileImage: (file, alt) => <MdFileImage class={DOC_LOOK.picture} path={file} alt={alt} />,
+    fileImage: (file, alt, size) => <MdFileImage class={DOC_LOOK.picture} path={file} alt={alt} width={size?.width} height={size?.height} />,
     webImages: true,
     // Read at each click: the parse above made `http:` links only while it is on.
     get httpLinks() {

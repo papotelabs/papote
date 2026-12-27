@@ -168,7 +168,7 @@ fn a_merge_in_progress_is_the_operation() {
     sh(&ws, &["checkout", "-q", "main"]);
     write(&ws, "a.txt", "one\nMAIN\nthree\n");
     sh(&ws, &["commit", "-q", "-am", "Main"]);
-    let merge = std::process::Command::new("git").args(["-c", "user.name=A", "-c", "user.email=a@b", "merge", "other"]).current_dir(&ws).output().unwrap();
+    let merge = super::git_command().args(["-c", "user.name=A", "-c", "user.email=a@b", "merge", "other"]).current_dir(&ws).output().unwrap();
     assert!(!merge.status.success());
     let s = call(&mut plugin(&lab), "status", json!({})).unwrap();
     assert_eq!(s["operation"], "merge");

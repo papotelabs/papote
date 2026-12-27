@@ -8,7 +8,7 @@ impl IdGen for One {
     }
 }
 
-fn request(session: SessionStart, model: &str) -> SegmentRequest {
+pub(crate) fn request(session: SessionStart, model: &str) -> SegmentRequest {
     SegmentRequest {
         run: RunId::generate(&One),
         conversation: ConversationId::generate(&One),

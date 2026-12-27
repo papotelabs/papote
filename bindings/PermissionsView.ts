@@ -12,4 +12,9 @@ granted: Array<PermissionRow>,
 /**
  * What the person said **Never** to: refused at once, with no card.
  */
-blocked: Array<PermissionRow>, };
+blocked: Array<PermissionRow>, 
+/**
+ * What the plugin's manifest asks for and the grant no longer holds (a **Remove**d item), so
+ * the page can offer **Grant again**; absent when there is none.
+ */
+available?: Array<PermissionRow>, };

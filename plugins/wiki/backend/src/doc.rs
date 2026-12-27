@@ -42,7 +42,10 @@ impl fmt::Display for InvalidDoc {
             Self::EmptyName => f.write_str("doc name must not be empty"),
             Self::TooLong { field, limit } => write!(f, "a doc's {field} must be at most {limit} characters"),
             Self::InvalidSource { number, shown, reason } => write!(f, "source {number} ({shown}) is not valid: {reason}"),
-            Self::InvalidDir { dir } => write!(f, "a doc's folder must be a path like backend/api, without .., got {dir:?}"),
+            Self::InvalidDir { dir } => write!(
+                f,
+                "a doc's folder must be a relative path like backend/api, without .., a drive (C:) or a leading / or \\, got {dir:?}"
+            ),
             Self::TooManySources { limit } => write!(f, "a doc may list at most {limit} sources"),
             Self::NameBreaksLinks { name } => write!(
                 f,
@@ -351,9 +354,9 @@ pub fn same_name(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
-/// Normalises a folder: `\` read as `/`, leading, trailing, empty and `.` segments dropped. A
-/// folder is a name to file docs under, not a place on disk, so `/backend` is `backend`; but `..`
-/// is refused, as a name for "up" that would file the doc nowhere in particular.
+/// Normalises a folder: `\` read as `/`, trailing, empty and `.` segments dropped. A folder is a
+/// name to file docs under, not a place on disk: an absolute path, a UNC path and a drive are
+/// refused, and so is `..`, a name for "up" that would file the doc nowhere in particular.
 pub fn normalise_dir(raw: &str) -> Result<String, InvalidDoc> {
     let trimmed = raw.trim();
     if trimmed.chars().count() > Doc::MAX_DIR_LENGTH {
@@ -362,9 +365,42 @@ pub fn normalise_dir(raw: &str) -> Result<String, InvalidDoc> {
             limit: Doc::MAX_DIR_LENGTH,
         });
     }
+    let invalid = || InvalidDoc::InvalidDir { dir: raw.to_owned() };
     let slashed = trimmed.replace('\\', "/");
-    let segments = clean_segments(slashed.split('/').map(str::trim)).ok_or_else(|| InvalidDoc::InvalidDir { dir: raw.to_owned() })?;
-    Ok(segments.join("/"))
+    // An absolute path, a UNC one (`//server`) or a drive (`C:`) is a place on disk, not a folder.
+    if slashed.starts_with('/') || slashed.chars().nth(1) == Some(':') {
+        return Err(invalid());
+    }
+    let segments = clean_segments(slashed.split('/').map(str::trim)).ok_or_else(invalid)?;
+    let normal = segments.join("/");
+    // `./C:/x` passes the raw check above and only shows its drive once `./` is dropped: what is
+    // stored, and read back by the next listing, is checked too.
+    if normal.chars().nth(1) == Some(':') {
+        return Err(invalid());
+    }
+    Ok(normal)
+}
+
+/// The folder of an index entry read from disk, when the strict [`normalise_dir`] refuses it (an
+/// entry stored before drives were refused, `C:/x`): the same label made safe (`C/x`: the drive's
+/// colon dropped, a leading `/` too), so the page stays listed and can be updated. `None` when
+/// the folder reads as it is, or is refused for another reason (`..`, too long): that entry is
+/// skipped as before.
+pub(crate) fn migrated_dir(raw: &str) -> Option<String> {
+    if normalise_dir(raw).is_ok() {
+        return None;
+    }
+    let slashed = raw.trim().replace('\\', "/");
+    let mut segments = clean_segments(slashed.split('/').map(str::trim))?
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    if let Some(first) = segments.first_mut()
+        && first.chars().nth(1) == Some(':')
+    {
+        first.remove(1);
+    }
+    normalise_dir(&segments.join("/")).ok()
 }
 
 /// The segments of a path that mean something: empty and `.` ones dropped. `None` when one is

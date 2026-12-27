@@ -7,7 +7,7 @@
 //!   but https and local folders, no submodule recursion, no fsmonitor, no credential helper and
 //!   no askpass program;
 //! - `log`, `show` and `diff` get `--no-textconv --no-ext-diff`, `blame` `--no-textconv`
-//!   ([`command_options`]);
+//!   ([`command_options`]); [`global_options`] and [`with_command_options`] put both in place;
 //! - before the first command of a call that could run a program ([`needs_check`]), the
 //!   repository's own config is read with [`CONFIG_LIST`] (reading config runs nothing), and the
 //!   call is refused when it sets a key [`refused_key`] names;
@@ -68,6 +68,55 @@ pub fn command_options(command: &str) -> &'static [&'static str] {
         "blame" => &["--no-textconv"],
         _ => &[],
     }
+}
+
+/// The options before the command of every run: `-c safe.directory=<folder>` for each of
+/// `safe_folders` (never a wildcard), [`OPTIONS`], unquoted paths, no colour, and `--no-pager`.
+pub fn global_options<'a>(safe_folders: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut options = Vec::with_capacity(2 * (OPTIONS.len() + 3) + 1);
+    for folder in safe_folders {
+        options.push("-c".to_owned());
+        options.push(format!("safe.directory={folder}"));
+    }
+    for option in OPTIONS.iter().chain(&["core.quotePath=false", "color.ui=never"]) {
+        options.push("-c".to_owned());
+        options.push((*option).to_owned());
+    }
+    options.push("--no-pager".to_owned());
+    options
+}
+
+/// `args` with the [`command_options`] of its command inserted right after it.
+pub fn with_command_options(args: &[&str]) -> Vec<String> {
+    let owned = |args: &[&str]| args.iter().map(|a| (*a).to_owned()).collect::<Vec<String>>();
+    let Some((at, command)) = command(args) else { return owned(args) };
+    let mut full = owned(&args[..=at]);
+    full.extend(command_options(command).iter().map(|a| (*a).to_owned()));
+    full.extend(owned(&args[at + 1..]));
+    full
+}
+
+/// Runs git through the runner for the component: the folder [`HOOKS_DIR`] is made first. `cwd` is
+/// a folder by its name in the component, `env` the variables added to the run's clean one.
+#[cfg(target_arch = "wasm32")]
+pub fn run_git(
+    args: &[String],
+    cwd: &str,
+    env: &[(String, String)],
+    stdin: Option<&[u8]>,
+    timeout_ms: u32,
+) -> Result<papote_plugin_sdk::programs::RunOutput, papote_plugin_sdk::programs::RunError> {
+    // The empty folder `core.hooksPath` names; git finds no hook there even when it is
+    // missing, so a failure here is not one of the run's.
+    let _ = std::fs::create_dir_all(HOOKS_DIR);
+    let request = papote_plugin_sdk::programs::Request {
+        program: "git".to_owned(),
+        args: args.to_vec(),
+        cwd: Some(cwd.to_owned()),
+        env: env.to_vec(),
+        timeout_ms: Some(timeout_ms),
+    };
+    papote_plugin_sdk::programs::run(&request, stdin)
 }
 
 /// Whether `command` could run a program the repository names, so its config is read first.

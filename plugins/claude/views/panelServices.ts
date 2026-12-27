@@ -4,11 +4,11 @@
 // as one small quiet line cut with an ellipsis, and the status page and the Claude tab as two
 // small quiet links on one line. Only `ui-*` components; the words come from strings.ts.
 
-import { failure, loading, type Source } from "@papote/plugin/provider";
+import { failure, loading, overallText, type Source } from "@papote/plugin/provider";
 import { el, workspaceLink, type ElementNode } from "@papote/plugin/view";
 import type { StatusRead } from "../shared/types.ts";
 import { STATUS_PAGE } from "./draw.ts";
-import { httpsOnly, overallLook, overallText, serviceLook, troubled } from "./model.ts";
+import { httpsOnly, overallLook, serviceLook, troubled } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
 type Status = StatusRead["status"];
@@ -16,7 +16,7 @@ type Status = StatusRead["status"];
 /** The overall state: a quiet green line when all is well, else one badge in its state's colour. */
 export function overallMark(st: Status, s: Strings): ElementNode {
   if (st.indicator === "none") return el("ui-text", { size: "small", tone: "success" }, [s.t("allOk")]);
-  return el("ui-status", overallLook(st.indicator), [overallText(st.indicator, st.description, s)]);
+  return el("ui-status", overallLook(st.indicator), [overallText(st.indicator, st.description, s.t("allOk"))]);
 }
 
 /**

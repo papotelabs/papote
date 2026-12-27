@@ -128,17 +128,24 @@ describe("a hostile document", () => {
     const md = [
       "[a](file:///etc/passwd) [b](http://example.com) [c](mailto:x@y.z) [d](javascript:alert(1))",
       "[e](&#106;avascript:alert(1)) [f](data:text/html,x) [g](//evil.example/x) [h](C:/Windows) [i](a\\b.md)",
-      "<a href=\"docs/x.md\">raw</a> www.example.com",
+      "<a href=\"file:///etc/passwd\">raw</a> <a href=\"javascript:alert(1)\">raw</a> www.example.com",
     ].join("\n\n");
     expect(linksOf(md)).toEqual([]);
+    // An HTML link passes the same check as a Markdown one (markdownHtml.test.ts): a relative one is local.
+    expect(linksOf("<a href=\"docs/x.md\">raw</a>")).toEqual([{ kind: "local", href: "docs/x.md" }]);
   });
 
-  it("keeps raw HTML as text", () => {
-    const text = inlinesOf(documentMarkdown("<script>alert(1)</script>\n\nhi <img src=x onerror=alert(1)>"))
-      .map((n) => (n.t === "text" ? n.value : ""))
-      .join("");
+  it("keeps a tag that is not allowed as text, and of an allowed one only what the tree carries", () => {
+    const tree = documentMarkdown("<script>alert(1)</script>\n\nhi <img src=x onerror=alert(1)>");
+    const text = inlinesOf(tree).map((n) => (n.t === "text" ? n.value : "")).join("");
     expect(text).toContain("<script>alert(1)</script>");
-    expect(text).toContain("<img src=x onerror=alert(1)>");
+    // The image is the workspace's file `x`, under the image check; its handler is nowhere.
+    expect(inlinesOf(tree).filter((n) => n.t !== "text")).toEqual([{ t: "fileImage", path: "x", alt: "" }]);
+    expect(JSON.stringify(tree)).not.toContain("onerror");
+    // A store page keeps both as text.
+    const store = inlinesOf(renderableMarkdown("<script>alert(1)</script>\n\nhi <img src=x onerror=alert(1)>"));
+    expect(store.every((n) => n.t === "text")).toBe(true);
+    expect(store.map((n) => (n.t === "text" ? n.value : "")).join("")).toContain("<img src=x onerror=alert(1)>");
   });
 
   // Parsing the whole 512 KiB takes about 2 s alone and past vitest's 5 s default under coverage.

@@ -4,13 +4,13 @@
 // answer comes, so one failing never hides the others. Refresh reads all three again; Look again
 // asks the core to detect Claude Code again (about 10 s). Bundled into dist/views/claude.js.
 
-import { drawSource, refreshItems, startTab, statusAside, tabActions } from "@papote/plugin/provider";
-import { ROOT_ID, el, insert, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { drawSource, drawStatusSource, refreshItems, section, startTab, statusDetail, swapPage, tabActions } from "@papote/plugin/provider";
+import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { DEFAULT_REFRESH_MINUTES, type ClaudeCli, type PlanUsage, type StatusRead } from "../shared/types.ts";
 import {
   Region, meter, overall, reader, service, signInHelp, small, providersLink, STATUS_PAGE, type Source,
 } from "./draw.ts";
-import { cliState, httpsOnly, isoMs, meters, planName } from "./model.ts";
+import { cliState, meters, planName } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -21,16 +21,6 @@ let every = DEFAULT_REFRESH_MINUTES;
 let page: ReturnType<typeof build> | null = null;
 
 const now = () => Date.now();
-
-/** A section of the page: a panel with its heading (level 3, under the page's title), what stands beside it, and its body. */
-function section(label: string, beside: ReturnType<typeof el>[], body: Region) {
-  return el("ui-panel", { label }, [
-    el("ui-stack", { gap: 3, pad: 4 }, [
-      el("ui-row", { gap: 2, justify: "between", wrap: true }, [el("ui-heading", { level: 3 }, [label]), ...beside]),
-      body.node,
-    ]),
-  ]);
-}
 
 function build() {
   const cliBody = new Region({ gap: 2 });
@@ -43,10 +33,10 @@ function build() {
   const root = el("ui-stack", { gap: 0 }, [
     el("ui-page-header", { title: s.t("title"), icon: "bot", meta: s.t("intro") }, [el("ui-page-meta", {}, [readLine.node]), toolbar]),
     el("ui-stack", { gap: 4, pad: 3 }, [
-      section(s.t("cliHeading"), [lookAgain], cliBody),
+      section(s.t("cliHeading"), [lookAgain], cliBody.node),
       el("ui-grid", { columns: 2, gap: 4 }, [
-        section(s.t("quotaHeading"), [], quotaBody),
-        section(s.t("svcHeading"), [statusLink], statusBody),
+        section(s.t("quotaHeading"), [], quotaBody.node),
+        section(s.t("svcHeading"), [statusLink], statusBody.node),
       ]),
     ]),
   ]);
@@ -119,41 +109,18 @@ function drawQuota(plan: PlanUsage | null) {
   return el("ui-stack", { gap: 3 }, parts);
 }
 
-function drawStatus(read: StatusRead) {
-  const st = read.status;
-  const parts: ElementNode[] = [
-    overall(st, s),
-    el("ui-stack", { gap: 1 }, st.components.map((x) => service(x, s))),
-  ];
-  if (st.incidents.length > 0) {
-    parts.push(el("ui-heading", { level: 4 }, [s.t("incidents")]));
-    for (const i of st.incidents) {
-      const at = isoMs(i.updatedAt);
-      const url = httpsOnly(i.url);
-      parts.push(el("ui-stack", { gap: 1 }, [
-        url ? el("ui-link", { href: url }, [i.name]) : el("ui-text", { emphasis: "high" }, [i.name]),
-        small(s.t("incidentMeta", { status: s.word("inc", i.status), impact: i.impact || "–", time: at === null ? "–" : s.time(at) })),
-        ...(i.latestUpdate ? [el("ui-text", { size: "small" }, [i.latestUpdate])] : []),
-      ]));
-    }
-  }
-  const updated = isoMs(st.updatedAt);
-  const asked = s.plural("every", every);
-  const foot = updated === null ? asked : s.t("statusFoot", { time: s.time(updated), every: asked });
-  parts.push(small(st.incidents.length === 0 ? s.t("footNoIncident", { foot }) : foot));
-  return el("ui-stack", { gap: 3 }, parts);
-}
+const drawStatus = (read: StatusRead) =>
+  statusDetail(read.status, s, { overall: overall(read.status, s), service: (x) => service(x, s), every });
 
 const drawCliRegion = () => (page ? drawSource(page.cliBody, cli, s, drawCli, (r) => s.t("cliFailed", { reason: r })) : []);
 const drawQuotaRegion = () => (page ? drawSource(page.quotaBody, quota, s, drawQuota, (r) => s.t("quotaFailed", { reason: r })) : []);
-const drawStatusRegion = (): MutationRecord[] => (page
-  ? [...drawSource(page.statusBody, status, s, drawStatus, (r) => s.t("svcFailed", { reason: r })), ...statusAside(page, status, s, STATUS_PAGE)]
-  : []);
+const drawStatusRegion = () => (page ? drawStatusSource(page, status, s, drawStatus, STATUS_PAGE) : []);
 
 function drawPage(): MutationRecord[] {
-  const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
-  page = build();
-  out.push(insert(ROOT_ID, 0, page.root), ...drawCliRegion(), ...drawQuotaRegion(), ...drawStatusRegion());
+  const next = build();
+  const out = swapPage(page, next);
+  page = next;
+  out.push(...drawCliRegion(), ...drawQuotaRegion(), ...drawStatusRegion());
   return out;
 }
 

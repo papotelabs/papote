@@ -14,7 +14,7 @@ import { desktopText, entryHref } from "./bellLinks";
 import { connection, messageOf, workspaces } from "./client";
 import { checkDesktopPermission, onDesktopClick, requestAttention, showDesktop, withdrawDesktop } from "./desktopNotify";
 import { dndEnd, followPrefsAcrossWindows, notificationPrefs } from "./notificationPrefs";
-import { reactionTo, seenToMark } from "./notificationRules";
+import { reactionTo, seenToMark, toastAfterDesktop } from "./notificationRules";
 import { conversationParam, framedWorkspace, navigate } from "./router";
 import { keepTab } from "./routes";
 import { followShow } from "./showFollow";
@@ -114,20 +114,24 @@ function raise(n: NotificationParams, front: boolean): void {
   if (r.markRead) void bell.markRead([n.id]);
   // Behind another program and the entry reacts: the taskbar button stays lit until the window opens.
   if (!front && (r.toast || r.sound !== null || r.desktop)) requestAttention();
-  if (r.toast) toasts.pushBell(n, r.toastMs);
   if (r.sound) sounds.play(r.sound, prefs.volume);
-  if (r.desktop) {
-    const text = desktopText(n, prefs.showText, workspaceName(n.workspace));
-    showDesktop({
-      ...text,
-      tag: n.id,
-      onClick: () => {
-        openEntry(n);
-        // About the conversation held (open when clicked): the person came for it, so it is seen.
-        if (n.conversation !== undefined && n.conversation === untrack(activation)?.held) setActivation(null);
-      },
-    });
-  }
+  // The desktop notification first: one the system took stands for the toast (toastAfterDesktop).
+  const desktopShown = r.desktop && showEntryOnDesktop(n);
+  if (toastAfterDesktop(r, desktopShown)) toasts.pushBell(n, r.toastMs);
+}
+
+/** Hands the entry to the system's notifications; answers whether it took it. */
+function showEntryOnDesktop(n: NotificationParams): boolean {
+  const text = desktopText(n, notificationPrefs.showText, workspaceName(n.workspace));
+  return showDesktop({
+    ...text,
+    tag: n.id,
+    onClick: () => {
+      openEntry(n);
+      // About the conversation held (open when clicked): the person came for it, so it is seen.
+      if (n.conversation !== undefined && n.conversation === untrack(activation)?.held) setActivation(null);
+    },
+  });
 }
 
 /**

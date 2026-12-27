@@ -61,6 +61,7 @@ const EN = {
   cancel: "Cancel",
   newPageHint: "Esc cancels · the page's text is written in Files, with Edit.",
   nameRequired: "A page needs a name.",
+  nameTooLong: "A page name is at most {max} characters.",
   nameTaken: "A page named “{name}” already exists.",
   created: "{name} added. Its file is {file}.",
   title: "Title",

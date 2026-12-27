@@ -1,5 +1,6 @@
 //! The person answers a card: the outcome is saved and the turn resumes or ends.
 
+use super::hold::Hold;
 use super::turn_failed::SwitchTo;
 use super::{Engine, EngineError};
 use crate::ask::{all_dismissed, check_answers};
@@ -27,6 +28,10 @@ impl Engine {
     /// same grant and lends the same origin again, **Add** reads a plugin it already added as
     /// added (`AlreadyAdded`), and a lesson already written no longer applies to its file and
     /// is reported failed, never written twice.
+    ///
+    /// An answer sent as the card shows waits for the loop that raised it to let go of the
+    /// conversation, and for a short action that holds it; [`EngineError::Busy`] only while a
+    /// loop drives a turn there.
     pub async fn answer_card(
         &self,
         id: &CardId,
@@ -54,8 +59,8 @@ impl Engine {
             self.answer_plugin_confirm(id, answer).await?;
             return Ok(None);
         }
+        let _hold = self.hold_for_answer(&first).await?;
         let conv_id = first.conversation_id;
-        let _hold = self.hold(&conv_id)?;
         let mut card = self.ports.store.card(id).await?.ok_or_else(not_found)?;
         let mut turn = self.waiting_turn(&card).await?;
         let mut conv = self.conversation(&conv_id).await?;
@@ -67,6 +72,29 @@ impl Engine {
         card.outcome = outcome;
         card.settled_at = Some(now);
         self.settle_answered(card, turn, conv, now).await
+    }
+
+    /// Holds the conversation for the answer to `card`. The loop publishes `needs-you` once it
+    /// saved the card with its turn `waiting`, then still holds the conversation a moment (the
+    /// bell, what was handed to it): the person may answer as soon as the card shows, so the
+    /// answer waits for that loop to let go rather than fail `Busy`, as it waits for a short
+    /// action and as a rename does ([`Engine::hold_for_rename`]). A turn saved `waiting` is
+    /// one its loop is done with, so the wait is short. [`EngineError::Busy`] while a loop
+    /// drives a turn there that does not wait (this card's, resumed by an earlier answer).
+    async fn hold_for_answer(&self, card: &Card) -> Result<Hold<'_>, EngineError> {
+        loop {
+            let signals = match self.hold_when_free(&card.conversation_id, None).await {
+                Ok(hold) => return Ok(hold),
+                Err(Some(signals)) => signals,
+                Err(None) => {
+                    return Err(EngineError::Conflict(super::shutdown::STOPPING.into()));
+                }
+            };
+            if self.turn(&card.turn_id).await?.status != TurnStatus::Waiting {
+                return Err(EngineError::Busy);
+            }
+            signals.ended.wait().await;
+        }
     }
 
     /// The turn `card` waits on, when the card is pending and its turn waits.

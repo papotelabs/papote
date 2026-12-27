@@ -14,8 +14,12 @@ publish = false
 
 [features]
 # The stand-in host and the checks the plugins' tests share.
-testing = []
+testing = ["dep:papote-plugin-support", "papote-plugin-support/testing"]
 
 [dependencies]
 papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
+papote-plugin-support = { path = "../plugin-support", optional = true }
 serde_json = "1.0"
+
+[dev-dependencies]
+papote-plugin-support = { path = "../plugin-support", features = ["testing"] }

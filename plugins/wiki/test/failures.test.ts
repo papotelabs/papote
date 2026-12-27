@@ -222,6 +222,23 @@ describe("a change the backend refuses", () => {
     expect(shell.toasts()).toHaveLength(2);
   });
 
+  it("refuses a too-long page name with the limit, and a refused long name is cut in the toast", async () => {
+    let broken = { on: false };
+    await start("tab", sample(), [], (h) => {
+      broken = breaking(h, "create", READ_ONLY);
+    });
+    await act(shell.one("ui-page-toolbar"), "press", { key: "new" });
+    await act(shell.one("ui-text-field", { label: "Name" }), "input", { value: "a".repeat(400) });
+    await act(shell.byText("ui-button", "Add page"));
+    expect(last()).toMatchObject({ id: "wiki-new-page", tone: "danger", text: "A page name is at most 200 characters." });
+    expect(shell.calls.some((c) => c.handler === "create")).toBe(false);
+    // A name the form lets through but the backend refuses is never repeated in full.
+    broken.on = true;
+    await act(shell.one("ui-text-field", { label: "Name" }), "input", { value: "b".repeat(150) });
+    await act(shell.byText("ui-button", "Add page"));
+    expect(last()?.text).toBe(`Could not add ${"b".repeat(40)}…: ${READ_ONLY}`);
+  });
+
   it("tells settings not saved, keeping the dialog open with no line of its own, and a source not removed", async () => {
     let broken = { on: true };
     await start("tab", sample(), ["d1"], (h) => {

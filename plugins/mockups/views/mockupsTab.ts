@@ -6,15 +6,17 @@
 // fails is told in a toast (views/failures.ts): a read's place says what is not loaded, a dialog
 // refused stays open.
 
+import { Localized } from "@papote/plugin-common/localized";
 import { ROOT_ID, ReadTeller, allFolders, announce, countFolderItems, crumbs, el, fileLink, findFolder, folderPath, insert, navigate, remove, send, tellWrite, type ElementNode, type MutationRecord, type Telling, type ToolbarItem } from "@papote/plugin/view";
 import { FENCE_LANGS, fence, fenceOf, markdownLink, parseUi, type Kind } from "../shared/format.ts";
 import type { Listing, MockupRecord, MockupSummary } from "../shared/types.ts";
-import { Backend } from "./data.ts";
+import { bindLocale } from "./bind.ts";
+import type { Backend } from "./data.ts";
 import { TOAST, again, notLoadedPage, tell } from "./failures.ts";
 import { moveDialog, newDialog, type MoveForm, type NewForm } from "./forms.ts";
 import { liveElement } from "./live.ts";
 import { KIND_ICONS, MOCKUP_MENU, findMockup, folderHref, menuContextOf, mockupHref, mockupPath, mockupTree, routeOf, type Folder, type MockupsRoute } from "./model.ts";
-import { words, type Words } from "./strings.ts";
+import type { Words } from "./strings.ts";
 
 type Mode = "live" | "picture" | "source";
 /** The mockup open: `record` is its last read that worked; `failed`: its last read did not. */
@@ -28,9 +30,7 @@ function framed(header: ElementNode, body: ElementNode[]): [ElementNode, Element
   return [header, el("ui-stack", { gap: 3, pad: 3 }, body)];
 }
 
-export class MockupsTab {
-  private w: Words;
-  private backend: Backend;
+export class MockupsTab extends Localized<Words, Backend> {
   private route: MockupsRoute = { kind: "listing", folder: "" };
   private listing: Listing | null = null;
   /** Whether the last read of the listing failed: with no listing, its place says so. */
@@ -50,13 +50,11 @@ export class MockupsTab {
   private loads = 0;
 
   constructor(locale: string) {
-    this.w = words(locale);
-    this.backend = new Backend(this.w.t("answerUnreadable"));
+    super(locale, bindLocale);
   }
 
   setLocale(locale: string): void {
-    this.w = words(locale);
-    this.backend = new Backend(this.w.t("answerUnreadable"));
+    this.rebind(locale);
     this.render();
   }
 

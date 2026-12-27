@@ -3,7 +3,7 @@
 // the limit, or any file outside a workspace (it is placed in the conversation's folder), is
 // refused as it comes, with the words that say why.
 
-import { createSignal, untrack } from "solid-js";
+import { createSignal, untrack, type Accessor } from "solid-js";
 import { fileName, fitFiles, type DraftFile, type FileAdmit } from "../../state/draftFiles";
 
 interface Staged {
@@ -34,13 +34,20 @@ export function createStagedFiles(admit: () => FileAdmit) {
   /** As the composer's chips draw them: waiting, not uploading yet. */
   const shown = (): DraftFile[] =>
     list().map((s) => ({ key: s.key, state: "ready", name: fileName(s.blob), size: s.blob.size, received: 0, attachment: null, path: null, error: null }));
-  /** What Start uploads, read once. */
+  return { list, notice, add, remove, shown, ...stagedReads(() => list(), admit) };
+}
+
+/**
+ * What Start reads of the form's staged images or files: `blobs`, what it uploads, read once; and
+ * `refused`, why they cannot go where the form starts now (the agent or the In select may have
+ * changed since they were added), null when they can or there are none.
+ */
+export function stagedReads(list: Accessor<readonly { blob: Blob }[]>, admit: () => FileAdmit) {
   const blobs = (): Blob[] => untrack(() => list().map((s) => s.blob));
-  /** Why the files cannot go where the form starts now (the In select may have changed since they were added). */
   const refused = (): string | null => {
     if (list().length === 0) return null;
     const a = admit();
     return a.ok ? null : a.reason;
   };
-  return { list, notice, refused, add, remove, shown, blobs };
+  return { blobs, refused };
 }

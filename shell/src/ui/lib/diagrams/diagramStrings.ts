@@ -16,6 +16,8 @@ const EN = {
   "viewer.close": "Close",
   /** A drawing's name when it gives none. */
   "fence.label": "Diagram",
+  /** A fenced block shown as code: its name. */
+  "fence.source": "Diagram source",
   "fence.busy": "Drawing the diagram…",
   /** A tree of components drawn as a picture (UiPicture). */
   "fence.picture": "Mockup",
