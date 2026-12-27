@@ -1,9 +1,10 @@
-# What the Git and the Security plugins, and the Files plugin, share beyond the SDK: the hardening
-# that keeps a repository from making git run a program (`hardening`), and the comparison of host
-# paths (`paths`); and, for the tests of every plugin (feature `testing`), the request helper of
-# the protocol (`testing`). Not a plugin (no plugin.json): each plugin's backend depends on it by
-# path and compiles it into its own component. In the plugins' workspace (plugins/Cargo.toml), as
-# the backends are; `cargo test -p papote-plugin-support` runs its tests natively.
+# What the plugins' backends share beyond the SDK: the hardening that keeps a repository from
+# making git run a program (`hardening`), the comparison of host paths (`paths`), the line diff
+# (`linediff`) and the redaction of credentials in URLs (`redact`); and, for the tests of every
+# plugin (feature `testing`), the request helper of the protocol (`testing`). Not a plugin (no
+# plugin.json): each plugin's backend depends on it by path and compiles it into its own
+# component. In the plugins' workspace (plugins/Cargo.toml), as the backends are;
+# `cargo test -p papote-plugin-support` runs its tests natively.
 [package]
 name = "papote-plugin-support"
 version = "0.0.1"
@@ -14,12 +15,13 @@ publish = false
 
 [features]
 # The helpers the plugins' protocol tests share.
-testing = ["dep:papote-plugin-sdk", "dep:serde_json"]
+testing = ["dep:serde_json"]
 
 [dependencies]
-papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", optional = true }
+# `hardening::run_git` runs git through the SDK's programs, in the component; `testing` uses it
+# too.
+papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
 serde_json = { version = "1.0", optional = true }
 
 [dev-dependencies]
-papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk" }
 serde_json = "1.0"
