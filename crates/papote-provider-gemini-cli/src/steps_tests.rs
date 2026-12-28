@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::parse::tests::{QUOTA, TEXT, TOOLS, parse_all};
-use papote_core::provider::ProviderErrorKind;
+use papote_core::ids::ToolCallId;
+use papote_core::provider::{ProviderError, ProviderErrorKind};
 
 /// A short name for each output, to compare whole runs.
 fn name(out: &Out) -> String {

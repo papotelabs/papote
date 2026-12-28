@@ -21,8 +21,6 @@ use crate::add_plugin_source::{
     not_local, outside, parse_add_plugin_source, parse_reload_plugin_source, relative, same_folder,
     source_name, source_off, unknown_source,
 };
-use crate::card::CardBody;
-use crate::confirm;
 use crate::ids::{ToolCallId, WorkspaceSlug};
 use crate::permission_outcome::Gap;
 use crate::plugin::folder_sources::{FolderRead, FolderSources, FoundPath, SourceEntry};
@@ -65,15 +63,7 @@ impl Engine {
             Some(Err(refused)) => return ToolStep::error(refused),
             None => {}
         }
-        let data = confirmation(&plan);
-        let text = confirm::fallback(&data);
-        let card = self.new_card(
-            &run.turn,
-            Some(id.clone()),
-            CardBody::Confirmation(data),
-            text,
-        );
-        ToolStep::Show(Box::new(card))
+        self.confirmation_step(&run.turn, id, confirmation(&plan))
     }
 
     /// Runs a `papote.add_plugin_source` call the person confirmed on the gate's card. The

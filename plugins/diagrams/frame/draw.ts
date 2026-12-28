@@ -4,12 +4,15 @@
 // fenced block with the block's language, its text and the app's colours, and answers SVG text,
 // which the shell cleans before it meets the page.
 //
-// - `mermaid`: Mermaid, bundled whole into this one file, `securityLevel: 'strict'` (labels
-//   sanitised, no click handlers), `suppressErrorRendering` (a failure throws its message), in the
-//   theme's colours through Mermaid's `base` theme. One render at a time.
+// - `mermaid`: Mermaid 13, bundled whole into this one file, its diagram types too (the loader
+//   imports one Blob, so nothing may be left in a chunk). It draws labels as SVG text, never as
+//   HTML, and needs no DOM. `securityLevel: 'stricter'`: no click handler, and no link nor image
+//   whose address leaves the document; the text of a block cannot loosen it (Mermaid lets only
+//   `initialize` set it). `suppressErrorRendering`: a failure throws its message. In the theme's
+//   colours through Mermaid's `base` theme. One render at a time.
 // - `salt`: the wireframe parser (salt.ts) and its SVG drawing (saltSvg.ts).
 
-import mermaid from "mermaid";
+import mermaid, { MermaidError } from "mermaid";
 import { parseSalt } from "./salt.ts";
 import { saltSvg } from "./saltSvg.ts";
 import { themeOf, type Theme } from "./theme.ts";
@@ -23,11 +26,21 @@ export interface DrawArgs {
 let renders = 0;
 let queue: Promise<unknown> = Promise.resolve();
 
+/**
+ * Why Mermaid did not draw, as the person and the agent read it under the block. A text that is no
+ * diagram keeps the first line only: the next one tells an integrator to register a plugin, which
+ * nobody writing a block can do.
+ */
+function reason(error: unknown): unknown {
+  if (error instanceof MermaidError && error.code === "UNSUPPORTED_DIAGRAM") return new Error(error.message.split("\n", 1)[0]);
+  return error;
+}
+
 function drawMermaid(source: string, t: Theme): Promise<string> {
   const run = async () => {
     mermaid.initialize({
       startOnLoad: false,
-      securityLevel: "strict",
+      securityLevel: "stricter",
       suppressErrorRendering: true,
       theme: "base",
       darkMode: t.dark,
@@ -43,8 +56,12 @@ function drawMermaid(source: string, t: Theme): Promise<string> {
       },
     });
     renders += 1;
-    const { svg } = await mermaid.render(`diagrams-${String(renders)}`, source);
-    return svg;
+    try {
+      const { svg } = await mermaid.render(`diagrams-${String(renders)}`, source);
+      return svg;
+    } catch (error) {
+      throw reason(error);
+    }
   };
   const next = queue.then(run, run);
   queue = next.catch(() => undefined);

@@ -2,7 +2,7 @@
 // the clipboard"): https only, the person's press told to the view within a second, the grant.
 
 import { describe, expect, it, vi } from "vitest";
-import { ACT_GESTURE_MS, COPY_TEXT_MAX_BYTES } from "@papote/plugin";
+import { ACT_GESTURE_MS, COPY_TEXT_MAX_BYTES, TOAST_CAUSE_MAX } from "@papote/plugin";
 import { parseToast, parseWorkerMessage } from "../src/plugins/protocol";
 import { ViewRuntime } from "../src/plugins/runtime";
 import { ViewActs, type ViewActDeps } from "../src/plugins/viewActs";
@@ -193,6 +193,18 @@ describe("a toast action's open", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(parseToast({ t: "toast", text: "Saved", action: { label: "Undo" } })?.action).toBeUndefined();
     warn.mockRestore();
+  });
+
+  it("reads a failure's cause as trimmed, cut text, and drops an empty or odd one", () => {
+    const cause = (value: unknown) => parseToast({ t: "toast", text: "Could not save", tone: "danger", cause: value })?.cause;
+    expect(cause("  exit 128 ")).toBe("exit 128");
+    expect(cause("x".repeat(TOAST_CAUSE_MAX + 9))).toHaveLength(TOAST_CAUSE_MAX);
+    expect([cause("  "), cause(7), cause(undefined)]).toEqual([undefined, undefined, undefined]);
+    // Kept on a failure's toast only: a success tells no error to look into.
+    const list = createToastList(3, { set: () => 1, clear: () => undefined, now: () => 0 });
+    list.pushView({}, "a", "Demo", { text: "Saved", tone: "success", cause: "x" }, null);
+    list.pushView({}, "b", "Demo", { text: "Could not save", tone: "danger", cause: "x" }, null);
+    expect(list.list.map((t) => (t.kind === "view" ? t.view.cause : null))).toEqual([undefined, "x"]);
   });
 
   it("opens the address on the person's press of the shell's button, then tells the view when it has an id", () => {

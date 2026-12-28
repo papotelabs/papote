@@ -1,8 +1,11 @@
 // Small pure helpers the views share: ordering, costs, times, state labels.
 
 import type { Block } from "@bindings/Block";
+import type { Conversation } from "@bindings/Conversation";
 import type { ConversationState } from "@bindings/ConversationState";
+import { formats, type Formats } from "@papote/plugin";
 import { compareText } from "./compare";
+import { currentLocale } from "./locale";
 
 /** The time-sortable part of a prefixed id (`m_01J…` → `01J…`). Ids of any kind compare by it. */
 export function ulidOf(id: string): string {
@@ -43,13 +46,35 @@ export function formatClock(ms: number): string {
   return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/** `now`, `5 min`, `2 h`, then a date: as the conversation list shows times. */
-export function formatWhen(ms: number, now: number = Date.now()): string {
-  const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 60) return "now";
-  if (s < 3600) return `${Math.floor(s / 60)} min`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h`;
-  return new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+const made = new Map<string, Formats>();
+
+/** The plugin toolkit's formatters for `locale` (by default the one the views are told): the shell and the plugins write times alike. */
+function formatsOf(locale?: string): Formats {
+  const loc = locale ?? currentLocale();
+  const known = made.get(loc);
+  if (known) return known;
+  const f = formats(loc);
+  made.set(loc, f);
+  return f;
+}
+
+/** A time of day in the locale's short form: `9:46 PM`, `21:46`. */
+export function formatTime(ms: number, locale?: string): string {
+  return formatsOf(locale).time(ms);
+}
+
+/** A time of day with seconds, the locale's medium form (the Activity pane): `9:46:08 PM`, `21:46:08`. */
+export function formatTimeSeconds(ms: number, locale?: string): string {
+  return new Date(ms).toLocaleTimeString(locale ?? currentLocale(), { timeStyle: "medium" });
+}
+
+/**
+ * How long ago, as the conversation list and the bell say it: `now`, `33 min. ago`, `2 hr. ago`
+ * under a day; older, the day (`26 Dec`), or with `underDay` (a list under day headings) the time.
+ */
+export function formatWhen(ms: number, now: number = Date.now(), locale?: string, underDay = false): string {
+  if (now - ms < 86_400_000) return formatsOf(locale).ago(ms, now);
+  return underDay ? formatTime(ms, locale) : new Date(ms).toLocaleDateString(locale, { day: "numeric", month: "short" });
 }
 
 /** A day as the store and install pages show it ("9 Nov 2026"), in `locale` (the active one by default). */
@@ -65,6 +90,17 @@ export const STATE_LABEL: Record<ConversationState, { mark: string; text: string
   done: { mark: "✓", text: "Done" },
   ended: { mark: "–", text: "Ended" },
 };
+
+/**
+ * A working conversation that waits for a free process place (the workspace's limit on processes
+ * at once is reached): its own mark, which stands still, and its words in place of Working's.
+ */
+export const PLACE_LABEL = { mark: "◌", text: "Waiting for a place" } as const;
+
+/** Whether a conversation waits for a free process place: working, with nothing running for it. */
+export function waitsForPlace(c: Pick<Conversation, "state" | "waitingForPlaceSince">): boolean {
+  return c.state === "working" && c.waitingForPlaceSince !== undefined;
+}
 
 /** The text blocks of a message, joined: for a list's last-line preview. */
 export function plainText(blocks: readonly Block[]): string {

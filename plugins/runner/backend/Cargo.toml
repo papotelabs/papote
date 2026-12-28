@@ -21,6 +21,10 @@ papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["v
 # `preserve_order`: an entry of runner.json is written back with its keys in the order the person
 # wrote them (name first), not sorted. Adds indexmap, which the browser plugin's backend carries too.
 serde_json = { version = "1.0", features = ["preserve_order"] }
+# The file's reading up to a cap and its atomic replace, the untrusted-content fence and the core's
+# request trait, which the Calendar, Dashboard, Email and Terminal plugins share
+# (plugins/shared/plugin-support).
+papote-plugin-support = { path = "../../shared/plugin-support", features = ["stored-file"] }
 # A script's digest is the whole SHA-256 (the SDK's version is a 48-bit prefix, too short for a
 # security gate). The same crate and version the SDK's `version` feature already carries.
 sha2 = { version = "0.10.9", default-features = false }

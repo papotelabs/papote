@@ -9,20 +9,16 @@
 // The widget's `when` is not in the plugins topic's `slotViews`, so it is not evaluated here.
 
 import { slotState } from "./slotState";
-import { Show, createEffect, createMemo, useContext } from "solid-js";
+import { createEffect, createMemo } from "solid-js";
 import { textOf } from "../../plugins/components";
 import { weighContext } from "../../plugins/slotContext";
-import { lentHeadingOffset } from "../../plugins/slotHeading";
 import { widgetOf } from "../../plugins/slotViews";
-import { hostedViewLabel, lentLabel } from "../../plugins/viewLabel";
 import { checkWidgetProps, droppedPropWarning } from "../../plugins/widgetProps";
 import { usePlugins } from "../../state/plugins";
-import { RemoteView } from "./RemoteView";
-import { SlotFallback, SlotTooLarge } from "./RemoteSlot";
-import { FramedContext, type Part } from "./remoteCtx";
+import { LentView } from "./LentView";
+import type { Part } from "./remoteCtx";
 
 export const WidgetSlot: Part = (props) => {
-  const framed = useContext(FramedContext);
   const plugins = usePlugins(() => props.ctx.workspace);
   const found = createMemo(() => {
     const f = widgetOf(plugins().data, textOf(props.node.props.contribution));
@@ -53,29 +49,7 @@ export const WidgetSlot: Part = (props) => {
   const state = () => slotState(Boolean(found()), tooHeavy() !== null, plugins().status === "loading");
   return (
     <div class="ui-slot" data-slot="shell.widget" data-slot-state={state()} data-contribution={key() === null ? undefined : textOf(props.node.props.contribution)} data-node={props.node.id}>
-      <Show when={key()} keyed fallback={<SlotFallback node={props.node} ctx={props.ctx} />}>
-        {(k) => {
-          const f = found();
-          if (!f || key() !== k) return null;
-          const title = f.entry.title ?? f.entry.id;
-          const lender = { id: f.plugin.id, name: f.plugin.name };
-          return (
-            <Show when={tooHeavy()} fallback={<RemoteView
-              workspace={props.ctx.workspace}
-              plugin={f.plugin.id}
-              pluginName={f.plugin.name}
-              path={f.entry.view}
-              viewId={f.entry.id}
-              slot="shell.widget"
-              context={checked().props}
-              headingOffset={lentHeadingOffset(props.ctx.headingOffset, props.node.props.headingOffset)}
-              label={hostedViewLabel(title, lender, props.ctx.plugin, { framed: framed() })}
-            />}>
-              {(w) => <SlotTooLarge title={lentLabel(title, lender, props.ctx.plugin)} weight={w()} />}
-            </Show>
-          );
-        }}
-      </Show>
+      <LentView node={props.node} ctx={props.ctx} found={found()} key={key()} tooHeavy={tooHeavy()} slot="shell.widget" context={checked().props} />
     </div>
   );
 };

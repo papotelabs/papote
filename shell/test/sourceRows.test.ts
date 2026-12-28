@@ -29,7 +29,7 @@ describe("stateLine", () => {
     const since = new Date(2026, 10, 25, 9, 12).getTime();
     const unreachable = stateLine(source("u", { state: "unreachable", since }), NOW);
     expect(unreachable.tone).toBe("fail");
-    expect(unreachable.text).toMatch(/^unreachable since .*09:12.* today · last checked 4 minutes ago$/);
+    expect(unreachable.text).toMatch(/^unreachable since 0?9:12.* today · last checked 4 minutes ago$/);
     expect(stateLine(source("u", { state: "unreachable" }), NOW).text).toBe("unreachable · last checked 4 minutes ago");
     const expired = stateLine(source("e", { state: "expired", since: new Date(2026, 10, 18).getTime() }), NOW);
     expect(expired.text).toMatch(/^expired since .*18.*: its publisher has not renewed its signatures/);

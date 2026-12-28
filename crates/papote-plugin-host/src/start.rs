@@ -493,4 +493,4 @@ fn environment(spec: Spec, slot: &Slot) -> Spec {
 
 #[cfg(test)]
 #[path = "restart_tests.rs"]
-mod restart_tests;
+pub(crate) mod restart_tests;

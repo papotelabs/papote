@@ -97,6 +97,8 @@ describe("the custom profiles dialog", () => {
     // Nothing typed: the name is asked for on its field, and nothing is saved.
     await press("ui-button", "Save");
     expect(field("Name").props.error).toBe("Name: give one, at most 60 characters.");
+    // Every wrong field says so on this first Save.
+    expect(field("Program").props.error).toBe("Program: give a program's name or its full path.");
     expect(handlerCalls("save_profile")).toHaveLength(0);
 
     type("Name", "build-box");

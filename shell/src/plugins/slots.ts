@@ -44,11 +44,14 @@ export function pluginList(snapshot: PluginsSnapshot | undefined): PluginView[] 
  */
 export const PROVIDER_PLUGINS: ReadonlySet<string> = new Set(["claude", "gemini", "mammouth", "mistral", "openai"]);
 
+/** The stable plugins whose tabs come first, in this order: the working tabs, then the ones that look at the work. */
+export const CORE_TAB_PLUGINS: readonly string[] = ["dashboard", "files", "git", "runner", "terminal", "wiki", "mockups", "diagrams", "security", "monitor"];
+
 /**
- * Plugins in tab order: by id, but the provider plugins all at the first one's place, by id
- * among them; the others keep their order.
+ * `plugins` (by id) with the provider plugins all at the first one's place, by id among them;
+ * the others keep their order.
  */
-export function tabPluginOrder(plugins: readonly PluginView[]): PluginView[] {
+function providersTogether(plugins: readonly PluginView[]): PluginView[] {
   const providers = plugins.filter((p) => PROVIDER_PLUGINS.has(p.id));
   const at = plugins.findIndex((p) => PROVIDER_PLUGINS.has(p.id));
   if (at < 0) return [...plugins];
@@ -57,34 +60,58 @@ export function tabPluginOrder(plugins: readonly PluginView[]): PluginView[] {
   return [...others.slice(0, at), ...providers, ...others.slice(at)];
 }
 
+/** Whether the plugin's manifest says `experimental`: its tabs come after every stable plugin's. */
+const isExperimental = (p: PluginView): boolean => p.experimental === true;
+
 /**
- * The header tabs plugins lend, in plugin (`tabPluginOrder`) then manifest order, each tab with
- * an `after` moved behind the plugin it names (see `followed`). A tab is addressed by its bare
- * id (`/w/dev/dice`); when two plugins lend the same id, the first keeps it and the other is
- * left out (see the report: an open question). A tab whose `when` does not hold for `facts` is
- * left out too, once placed, keeping its id from a later plugin; `null` lists every tab, `when`
- * aside.
+ * Plugins (given by id) in the default tab order, in two groups: the stable ones, the core ones
+ * first as CORE_TAB_PLUGINS lists them and then the others by id; then the experimental ones
+ * (`experimental: true`) by id, one that CORE_TAB_PLUGINS lists included. In the stable others
+ * and in the experimental group the provider plugins sit together, at the first one's place.
+ */
+export function tabPluginOrder(plugins: readonly PluginView[]): PluginView[] {
+  const stable = plugins.filter((p) => !isExperimental(p));
+  const core = CORE_TAB_PLUGINS.flatMap((id) => stable.filter((p) => p.id === id));
+  const others = stable.filter((p) => !CORE_TAB_PLUGINS.includes(p.id));
+  return [...core, ...providersTogether(others), ...providersTogether(plugins.filter(isExperimental))];
+}
+
+/**
+ * The header tabs plugins lend: every stable plugin's, then every experimental plugin's, each
+ * group in plugin (`tabPluginOrder`) then manifest order. A tab with an `after` is moved behind
+ * the plugin it names (see `followed`) only when that plugin is in its own group: an experimental
+ * tab naming a stable plugin, or a stable tab naming an experimental one, keeps its place, so no
+ * `after` takes a tab across the two groups. A tab is addressed by its bare id (`/w/dev/dice`);
+ * when two plugins lend the same id, the first by id (the provider plugins together) keeps it,
+ * whatever the tab order, and the other is left out (see the report: an open question). A tab
+ * whose `when` does not hold for `facts` is left out too, once placed, keeping its id from a
+ * later plugin; `null` lists every tab, `when` aside.
  */
 export function pluginTabs(snapshot: PluginsSnapshot | undefined, facts: ShellFacts | null = NO_FACTS): PluginTab[] {
   const taken = new Set<string>();
-  const tabs: PluginTab[] = [];
-  for (const plugin of tabPluginOrder(pluginList(snapshot))) {
+  const byPlugin = new Map<string, PluginTab[]>();
+  const plugins = pluginList(snapshot);
+  for (const plugin of providersTogether(plugins)) {
+    const own: PluginTab[] = [];
     for (const tab of plugin.tabs) {
       const segment = tab.id.toLowerCase();
       if (RESERVED.has(segment) || taken.has(segment)) continue;
       taken.add(segment);
-      tabs.push({ plugin, tab, segment });
+      own.push({ plugin, tab, segment });
     }
+    byPlugin.set(plugin.id, own);
   }
-  const placed = followed(tabs);
+  const tabs = tabPluginOrder(plugins).flatMap((p) => byPlugin.get(p.id) ?? []);
+  // Each group alone: a plugin of the other group is not there to follow.
+  const placed = [...followed(tabs.filter((t) => !isExperimental(t.plugin))), ...followed(tabs.filter((t) => isExperimental(t.plugin)))];
   return facts === null ? placed : placed.filter((t) => whenHolds(t.tab.when, t.plugin, facts));
 }
 
 /**
- * `tabs` (in id order) with each tab whose `after` names another plugin with tabs here moved
- * just behind that plugin's last tab, after those already moved there, in id order. A tab whose
- * `after` names its own plugin or one without tabs, or whose references lead back to it (a
- * cycle), keeps its place.
+ * `tabs` (one group's, in tab order) with each tab whose `after` names another plugin with tabs
+ * here moved just behind that plugin's last tab, after those already moved there, in tab order.
+ * A tab whose `after` names its own plugin or one without tabs here (absent, or of the other
+ * group), or whose references lead back to it (a cycle), keeps its place.
  */
 function followed(tabs: readonly PluginTab[]): PluginTab[] {
   const byPlugin = new Map<string, PluginTab[]>();

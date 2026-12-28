@@ -42,7 +42,7 @@ fn one_marker_per_row_its_tone_saying_who_wrote_it() {
     assert!(card["text"].as_str().unwrap().contains("Ada"), "{card}");
     assert!(card.get("items").is_none() && items[0]["action"].get("link").is_none());
     let title = items[1]["title"].as_str().unwrap();
-    assert!(title.contains("Agent change") && title.contains("Ada") && title.contains("2026-11-20 10:00"), "{title}");
+    assert!(title.starts_with("Last change: ") && title.contains("Agent change") && title.contains("Ada") && title.contains("2026-11-20 10:00"), "{title}");
     assert!(title.contains("conversation conv-42"), "{title}");
 }
 
@@ -105,8 +105,8 @@ fn markers_are_capped_and_a_conversation_id_is_checked_before_it_is_a_link() {
     let item = marker(&odd, "lab", "a.txt");
     assert_eq!(item["tone"], "neutral");
     assert!(item["action"].get("link").is_none(), "an id the address cannot carry is no link");
-    assert!(item["action"]["card"]["title"].as_str().unwrap().contains("abc1234"));
-    assert!(item["title"].as_str().unwrap().contains("2026-01-02 03:04 · line 1"));
+    assert_eq!(item["action"]["card"]["title"], "Last change: abc1234 · s");
+    assert_eq!(item["title"], "Last change: abc1234 · s · a · 2026-01-02 03:04 · line 1");
 }
 
 #[test]

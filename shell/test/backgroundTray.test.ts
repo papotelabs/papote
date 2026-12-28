@@ -56,7 +56,12 @@ describe("the tray's button", () => {
     expect(t.button.hasAttribute("data-running")).toBe(false);
     expect(t.button.dataset.from).toBe("Papote: no background tasks");
     expect(t.host.querySelector("[data-part=background-text]")).toBeNull();
+    // No spinner while nothing runs; it comes with the first activity.
+    expect(t.button.querySelector('[data-icon="circle-check"]')).not.toBeNull();
+    expect(t.button.querySelector('[data-icon="loader"]')).toBeNull();
+    t.setActivities([activity("a")]);
     expect(t.button.querySelector('[data-icon="loader"]')).not.toBeNull();
+    t.setActivities([]);
     expect(t.button.getAttribute("aria-haspopup")).toBe("dialog");
     expect(t.button.getAttribute("aria-expanded")).toBe("false");
   });

@@ -7,6 +7,8 @@ import { catalogue } from "../../state/catalog";
 
 const EN = {
   range: "{min} to {max}. Default {default}.",
+  rangeZero: "0 for {zero}, or {min} to {max}. Default: {default}.",
+  unitZero: "{unit} ({zero})",
   reset: "Reset to default",
   resetLabel: "Reset {field} to its default",
   save: "Save",

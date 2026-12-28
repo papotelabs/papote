@@ -1,6 +1,7 @@
 //! What the engine tells the person's bell ([`crate::notification`]): a `papote.notify` card
 //! (`notify`), a turn suspended on a card that waits for them (`needs-you`), a turn that
-//! completed on their turn (`turn-finished`); and when a `needs-you`'s card settles (answered,
+//! completed on their turn (`turn-finished`, quoting one plain sentence of its last answer,
+//! never its code or JSON); and when a `needs-you`'s card settles (answered,
 //! declined, expired by a stop), its entry takes the outcome. Each is told after the change it
 //! tells of is saved and published; a card that leaves its turn running (`permission-refused`)
 //! is told as it is saved, the save being what puts the conversation at needs-you
@@ -11,6 +12,7 @@
 //! tells of is already saved; it never fails the turn.
 
 use super::Engine;
+use super::bell_sentence::plain_sentence;
 use crate::card::{Card, CardBody};
 use crate::conversation::Conversation;
 use crate::ids::RunId;
@@ -43,7 +45,9 @@ impl Engine {
     }
 
     /// The turn `turn` completed on the person's turn: `turn-finished`, titled with the
-    /// conversation, the start of the turn's last answer as its body.
+    /// conversation, the first plain sentence of the turn's last answer as its body
+    /// ([`super::bell_sentence`]); no body when that answer holds no prose (only code, a
+    /// table, JSON).
     pub(super) async fn tell_turn_finished(
         &self,
         conv: &Conversation,
@@ -53,7 +57,9 @@ impl Engine {
         let Some(mut new) = about(conv, NotificationKind::TurnFinished) else {
             return;
         };
-        new.body = last_answer(history, turn).and_then(|t| clip(t, BODY_MAX, true));
+        new.body = last_answer(history, turn)
+            .and_then(plain_sentence)
+            .and_then(|sentence| clip(&sentence, BODY_MAX, true));
         self.tell(new).await;
     }
 

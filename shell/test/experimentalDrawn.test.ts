@@ -86,7 +86,7 @@ describe("the flags' states", () => {
   it("lists the five flags, each with its switch, once the flags are read", () => {
     draw();
     expect(q("[data-settings-page='experimental']")).not.toBeNull();
-    expect(["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts"].map((f) => flag(f) !== null)).toEqual([true, true, true, true, true]);
+    expect(["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts", "remoteBackend"].map((f) => flag(f) !== null)).toEqual([true, true, true, true, true, true]);
     expect(toggle("connectedAccounts")?.getAttribute("aria-checked")).toBe("false");
   });
 
@@ -99,10 +99,15 @@ describe("the flags' states", () => {
 });
 
 describe("the links shown while a flag is on", () => {
-  it("shows no link to MCP servers or Connected accounts while they are off", () => {
+  const more = (name: string) => [...(flag(name)?.querySelectorAll("[data-part='flag-more'] > span") ?? [])].map((s) => [s.getAttribute("data-shown"), s.textContent]);
+
+  it("shows no link to MCP servers or Connected accounts while they are off, and says where they will be listed", () => {
     draw();
     expect(q("[data-action='open-mcp-servers']")).toBeNull();
     expect(q("[data-action='open-connected-accounts']")).toBeNull();
+    // The line is there in both states, so the row keeps its height: the sentence for on is laid out but hidden.
+    expect(more("mcpServers")).toEqual([["false", "Now in the list: Experimental › MCP servers"], ["true", "Listed when on: Experimental › MCP servers"]]);
+    expect(more("connectedAccounts")).toEqual([["false", "Now in the list: Security › Connected accounts"], ["true", "Listed when on: Security › Connected accounts"]]);
   });
 
   it("links Security › Connected accounts while its flag is on", () => {
@@ -113,20 +118,25 @@ describe("the links shown while a flag is on", () => {
     expect(link?.getAttribute("href")).toContain("/settings/security/connected-accounts");
     expect(link?.getAttribute("href")).toContain("ws=dev");
     expect(toggle("connectedAccounts")?.getAttribute("aria-checked")).toBe("true");
+    expect(more("connectedAccounts").map(([shown]) => shown)).toEqual(["true", "false"]);
   });
 
-  it("links Experimental › MCP servers while its flag is on, and titles the page Features", () => {
+  it("links Experimental › MCP servers while its flag is on", () => {
     takeFlags({ ...OFF, mcpServers: true });
     draw();
     const link = q<HTMLAnchorElement>("[data-action='open-mcp-servers']");
     expect(link?.textContent).toBe("Experimental › MCP servers");
     expect(link?.getAttribute("href")).toContain("/settings/experimental/mcp-servers");
-    expect(q("[data-settings-page='experimental'] h1")?.textContent).toBe("Features");
   });
 
-  it("titles the page Experimental while MCP servers is off", () => {
+  it("titles the page Experimental features whichever flags are on, its card named without a second title", () => {
     draw();
-    expect(q("[data-settings-page='experimental'] h1")?.textContent).toBe("Experimental");
+    const title = () => q("[data-settings-page='experimental'] h1")?.textContent;
+    expect(title()).toBe("Experimental features");
+    takeFlags({ ...OFF, mcpServers: true });
+    expect(title()).toBe("Experimental features");
+    expect(q("#experimental-flags")?.getAttribute("aria-label")).toBe("Features");
+    expect(q("#experimental-flags h2")).toBeNull();
   });
 });
 

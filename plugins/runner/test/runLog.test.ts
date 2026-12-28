@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeScript } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
-import { RETRY_MS, asEnded, asFeed, asPage, asRecord, asTail, endTone, findQuery, linkHref } from "../views/logModel.ts";
+import { RETRY_MS, asEnded, asFeed, asPage, asRecord, asTail, findQuery, linkHref } from "../views/logModel.ts";
 
 let shell: FakeShell;
 let backend: FakeBackend;
@@ -66,8 +66,11 @@ describe("the run's log", () => {
     const log = shell.one("ui-log");
     expect(log.props).toMatchObject({
       log: "run:x_7", ansi: true, detectLevel: true, follow: true, cwd: "web",
-      toolbar: ["find", "filter", "levels", "time", "wrap", "follow", "copy"], label: "Log of build, run x_7",
+      toolbar: ["find", "filter", "levels", "time", "wrap", "follow", "copy"],
     });
+    // Named by when it started, never by the run's id.
+    expect(log.props.label).toMatch(/^Log of build, run started \d+:\d\d/);
+    expect(shell.text()).not.toMatch(/x_7|pid/);
     expect(log.props.feed).toBeUndefined();
     expect(logCalls()).toEqual([]);
   });
@@ -160,10 +163,20 @@ describe("the run's log", () => {
     b.store("x_7", [out("done\n"), { close: true }, { end: { state: "succeeded", exitCode: 0, endedAt } }]);
     shell.viewEvent("run.ended", { run: b.runs[0], size: b.size("x_7") });
     await shell.settle();
-    const divider = commands().find((c) => c.name === "divider");
-    expect(divider?.args).toMatchObject({ tone: "success" });
-    expect(String((divider?.args as { label: string }).label)).toMatch(/^succeeded · exit code 0 · /);
+    // The head says how it ended; the log's last line only that it is the end.
+    expect(commands().find((c) => c.name === "divider")?.args).toEqual({ label: "End of the run", tone: "neutral" });
     expect(shell.calls.filter((c) => c.handler === "scripts").length).toBeGreaterThan(lists);
+  });
+
+  it("keeps the words of an end Papote made: its restart, a worktree ended", async () => {
+    for (const [end, label] of [[{ state: "stopped", endedOnRestart: true }, "Ended when Papote restarted"], [{ state: "stopped", endedAt: 5, stoppedBy: "worktree-end" }, "Stopped: worktree ended"]] as const) {
+      const b = running();
+      b.store("x_7", [{ end }]);
+      await start(b);
+      await send(shell.one("ui-log"), "ready", { first: 0, total: 0, held: 0 });
+      expect(commands().find((c) => c.name === "divider")?.args).toEqual({ label, tone: "neutral" });
+      shell.post({ t: "dispose" });
+    }
   });
 
   it("is not drawn again when the list is read again", async () => {
@@ -183,14 +196,27 @@ describe("a failed run", () => {
     b.tailLines = [{ text: "src/a.ts(3,23): error TS2307: Cannot find module './ui/Toast'.", stream: "stdout" }, { text: "boom", stream: "stderr" }];
     await start(b);
     await shell.settle();
-    expect(shell.text()).toContain("build failed: exit code 2");
-    expect(shell.text()).toContain("after 8 sec");
+    // One status, in the head: the panel is the lines alone, with no name, code or time of its own.
+    expect(shell.text()).toContain("exit code 2 took 8 sec started by you Last error lines src/a.ts");
+    expect(shell.text()).not.toMatch(/build failed|after 8 sec|x_5|pid/);
+    expect(shell.text().match(/exit code 2/g)).toHaveLength(1);
     expect(shell.text()).toContain("boom");
     const finds = shell.all("ui-icon-button", { label: "Find this line in the log" });
     expect(finds).toHaveLength(2);
     await send(finds[1] as Node, "press");
     expect(commands().at(-1)).toEqual({ name: "find.open", args: { query: "boom" } });
     expect(shell.one("ui-log").props.log).toBe("run:x_5");
+  });
+
+  it("shows no panel when the run left no error lines", async () => {
+    const b = new FakeBackend([build]);
+    const started = Date.now() - 8000;
+    b.runs.push({ id: "x_5", script: "build", owner: { kind: "person" }, state: "failed", pid: 9, startedAt: started, endedAt: started + 8000, exitCode: 2 });
+    await start(b);
+    await shell.settle();
+    expect(shell.text()).toContain("exit code 2 took 8 sec started by you");
+    expect(shell.text()).not.toContain("Last error lines");
+    expect(shell.all("ui-panel", { tone: "danger" })).toEqual([]);
   });
 
   it("says why its last error lines could not be read, and asks again", async () => {
@@ -242,8 +268,7 @@ describe("the log's model", () => {
     expect([...findQuery("é".repeat(300))]).toHaveLength(120);
   });
 
-  it("tones the end and sends a workspace path to Files", () => {
-    expect([endTone("succeeded"), endTone("failed"), endTone("stopped")]).toEqual(["success", "danger", "neutral"]);
+  it("sends a workspace path to Files", () => {
     expect(linkHref({ kind: "path", path: "src/a.ts", resolved: "web/src/a.ts", line: 3, text: "src/a.ts:3", at: 1 })).toContain("files/web/src/a.ts");
     expect(linkHref({ kind: "path", path: "C:\\a.ts", text: "C:\\a.ts", at: 1 })).toBeNull();
     expect(linkHref({ kind: "url", href: "https://a", text: "https://a", at: 1 })).toBeNull();

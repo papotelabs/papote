@@ -4,9 +4,10 @@
 // is a `window` (over the editor's limit) is read a page at a time (window.ts moves the page). And the store of
 // documents, by workspace, plugin and the view's `doc` id, which outlives the widget's node.
 
-import type { EditorOpenResult, EditorReadResult, EditorSaveResult, TextChange } from "@papote/plugin";
+import type { EditorOpenResult, EditorReadOnlyReason, EditorReadResult, EditorSaveResult, TextChange } from "@papote/plugin";
 import { isRecord } from "../api/patch";
 import { callError } from "../plugins/runtime";
+import { onPluginRemoved } from "../state/pluginRemoval";
 import { EditorDocument, type Call, type PageText } from "./document";
 
 /** Tries of a load whose file changed between two parts (`changed`), before it fails. */
@@ -89,6 +90,8 @@ export function closePluginDocuments(workspace: string, plugin: string): void {
   }
 }
 
+onPluginRemoved(closePluginDocuments);
+
 /** The document `key` when the store has it (a `ui-diff` side names one). */
 export function findDocument(key: string): EditorDocument | undefined {
   return documents.get(key);
@@ -140,33 +143,54 @@ async function loadOnce(doc: EditorDocument): Promise<void> {
     doc.announceReady();
     return;
   }
-  const text = await textOf(doc, opened, (progress) => { doc.setPhase({ kind: "loading", progress }); });
-  doc.loaded(text, { version: opened.version, eol: opened.eol, encoding: opened.encoding }, opened.readOnly === true);
+  const read = await textOf(doc, opened, (progress) => { doc.setPhase({ kind: "loading", progress }); });
+  // A cut line makes the document read-only whatever `open` said (an older backend says nothing).
+  const reason = read.cut === null ? (opened.readOnlyReason ?? null) : CUT_LINE;
+  doc.loaded(read.text, { version: opened.version, eol: opened.eol, encoding: opened.encoding }, opened.readOnly === true, reason);
   doc.announceReady();
 }
 
 type Opened = Exclude<EditorOpenResult, { binary: true }>;
 
-/** The text `open` answered, or read with `.read` in parts; `progress` hears how far. */
-async function textOf(doc: EditorDocument, opened: Opened, progress: (fraction: number) => void = () => undefined): Promise<string> {
-  if (opened.text !== undefined) return opened.text;
+/**
+ * A text the editor cannot hold whole (a line over what one `.read` carries): `open`'s and
+ * `ready`'s `readOnlyReason`, and the code {@link readWhole} fails with.
+ */
+export const CUT_LINE: EditorReadOnlyReason = "long-line";
+
+const cutError = (): Error => Object.assign(new Error("The file has a line too long for the editor to hold whole."), { code: CUT_LINE });
+
+/**
+ * The text `open` answered, or read with `.read` in parts; `progress` hears how far. `cut`: the
+ * first line a `.read` cut to its start, null for a whole text. A text with one is less than the
+ * file and offsets in it are not the file's: it is shown read-only, never saved or merged.
+ * `whole`: fails with `long-line` at the first cut line instead.
+ */
+async function textOf(doc: EditorDocument, opened: Opened, progress: (fraction: number) => void = () => undefined, whole = false): Promise<{ text: string; cut: number | null }> {
+  if (opened.text !== undefined) return { text: opened.text, cut: null };
   const parts: string[] = [];
+  let cut: number | null = null;
   let from = 1;
   while (from <= opened.lines) {
     progress((from - 1) / opened.lines);
     const part = readPart(await doc.call(`${doc.source}.read`, { path: doc.path, version: opened.version, from, to: opened.lines }));
     if (part.version !== opened.version) throw Object.assign(new Error("The file changed while it was read."), { code: "changed" });
     if (part.from !== from || part.to < from) throw new BadAnswer(`read answered lines ${part.from} to ${part.to} for ${from}.`);
+    if (part.cut !== undefined) {
+      if (whole) throw cutError();
+      cut ??= part.cut;
+    }
     parts.push(part.text);
     from = part.to + 1;
   }
-  return parts.join("\n");
+  return { text: parts.join("\n"), cut };
 }
 
 /**
  * The file's whole text on disk now, for a document already open (`rebase`'s reload, Keep mine,
- * Take theirs): a binary file or one over the editor's limit fails (`binary`, `too-large`); a
- * file that changes while it is read is read again, up to 3 times.
+ * Take theirs): a binary file, one over the editor's limit or one with a line `.read` cuts fails
+ * (`binary`, `too-large`, `long-line`), so a cut text is never handed as the whole; a file that
+ * changes while it is read is read again, up to 3 times.
  */
 export async function readWhole(doc: EditorDocument): Promise<{ version: string; text: string }> {
   for (let attempt = 1; ; attempt++) {
@@ -174,7 +198,8 @@ export async function readWhole(doc: EditorDocument): Promise<{ version: string;
       const opened = readOpen(await doc.call(`${doc.source}.open`, { path: doc.path }));
       if ("binary" in opened) throw Object.assign(new Error("The file is no longer text."), { code: "binary" });
       if (opened.mode === "window") throw Object.assign(new Error("The file is now over the editor's limit."), { code: "too-large" });
-      return { version: opened.version, text: await textOf(doc, opened) };
+      if (opened.readOnlyReason === CUT_LINE) throw cutError();
+      return { version: opened.version, text: (await textOf(doc, opened, undefined, true)).text };
     } catch (error) {
       if (errorOf(error).code !== "changed" || attempt >= LOAD_TRIES) throw error;
     }
@@ -307,21 +332,32 @@ const count = (v: unknown): v is number => typeof v === "number" && Number.isInt
 export function readOpen(value: unknown): EditorOpenResult {
   if (!isRecord(value)) throw new BadAnswer("open answered no object.");
   if (value.binary === true) return { binary: true };
-  const { version, size, lines, eol, encoding, mode, readOnly, text } = value;
+  const { version, size, lines, eol, encoding, mode, readOnly, readOnlyReason, text } = value;
   if (!str(version) || !count(lines) || (mode !== "buffer" && mode !== "window") || (text !== undefined && !str(text))) {
     throw new BadAnswer("open's answer lacks version, lines or mode.");
   }
   const out: EditorOpenResult = { version, size: count(size) ? size : 0, lines, eol: str(eol) ? eol : "\n", encoding: str(encoding) ? encoding : "utf-8", mode };
   if (readOnly === true) out.readOnly = true;
+  // A known reason makes it read-only even sent alone; any other value is not a reason to tell.
+  if (readOnlyReason === CUT_LINE) {
+    out.readOnly = true;
+    out.readOnlyReason = CUT_LINE;
+  }
   if (str(text)) out.text = text;
   return out;
 }
 
+/**
+ * A `.read`'s answer. Its `cut` is kept: a value that is not a line of the part is refused
+ * rather than dropped, since the text may then be less than the file's (null reads as none).
+ */
 export function readPart(value: unknown): EditorReadResult {
   if (!isRecord(value)) throw new BadAnswer("read answered no object.");
-  const { version, from, to, text } = value;
+  const { version, from, to, text, cut } = value;
   if (!str(version) || !count(from) || !count(to) || !str(text)) throw new BadAnswer("read's answer lacks version, from, to or text.");
-  return { version, from, to, text };
+  if (cut === undefined || cut === null) return { version, from, to, text };
+  if (!count(cut) || cut < from || cut > to) throw new BadAnswer("read's cut is not a line of the part.");
+  return { version, from, to, text, cut };
 }
 
 function readSave(value: unknown): EditorSaveResult {

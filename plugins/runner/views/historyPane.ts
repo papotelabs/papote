@@ -7,7 +7,7 @@ import { call, el, type ElementNode } from "@papote/plugin/view";
 import { deleteLogDialog, historyTable, pastHead, type HistoryActions } from "./history.ts";
 import { asHistory, openedRun, type PastRun } from "./historyModel.ts";
 import { isLive } from "./model.ts";
-import { Place } from "./place.ts";
+import { Place } from "@papote/plugin-common/place";
 import { RunLog } from "./runLog.ts";
 import type { Strings } from "./strings.ts";
 
@@ -127,16 +127,16 @@ export class HistoryPane {
     const shown = opened?.log === "kept" && (!isLive(opened) || opened.worktree !== null) ? opened : null;
     const s = { name: this.name, runs: this.runs, error: this.error, opened: shown?.id ?? null };
     this.table.set(JSON.stringify([new Date(now).toDateString(), s]), () => historyTable(s, this.w, now, this.actions));
-    this.head.set(JSON.stringify([shown, this.busy, this.logProblem]), () => {
+    this.head.set(JSON.stringify([new Date(now).toDateString(), shown, this.busy, this.logProblem]), () => {
       if (!shown) return null;
       const problem = this.logProblem ? [el("ui-text", { size: "small", tone: "warning" }, [this.logProblem])] : [];
-      return el("ui-stack", { gap: 0 }, [pastHead(shown, this.busy, this.w, this.actions), ...problem]);
+      return el("ui-stack", { gap: 0 }, [pastHead(shown, this.busy, this.w, now, this.actions), ...problem]);
     });
     this.log.set(shown ? `log:${shown.id}` : "", () => {
       this.runLog?.dispose();
       this.runLog = null;
       if (!shown) return null;
-      this.runLog = new RunLog({ run: shown.id, name: this.name, cwd: this.cwd, compact: this.compact, past: !isLive(shown) }, this.w, {
+      this.runLog = new RunLog({ run: shown.id, startedAt: shown.startedAt, name: this.name, cwd: this.cwd, compact: this.compact, past: !isLive(shown) }, this.w, {
         problem: (p) => {
           if (p === this.logProblem) return;
           this.logProblem = p;
@@ -145,6 +145,6 @@ export class HistoryPane {
       });
       return this.runLog.node;
     });
-    this.dialog.set(this.deleting ? `delete:${this.deleting.id}` : "", () => (this.deleting ? deleteLogDialog(this.deleting, this.w, this.actions) : null));
+    this.dialog.set(this.deleting ? `delete:${this.deleting.id}` : "", () => (this.deleting ? deleteLogDialog(this.deleting, this.w, now, this.actions) : null));
   }
 }

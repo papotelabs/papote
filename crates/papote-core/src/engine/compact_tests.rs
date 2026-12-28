@@ -40,6 +40,7 @@ fn conv(compactions: Vec<Compaction>) -> Conversation {
         prepared_by: None,
         tool_bound: Vec::new(),
         automation: None,
+        waiting_for_place_since: None,
         created_at: Timestamp(1),
         updated_at: Timestamp(1),
     }

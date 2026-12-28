@@ -3,8 +3,9 @@
 // are not finished, Updates on unless turned off here, the others off until turned on, for the whole
 // Papote on this computer. The flags are read and set through state/experimental.ts; a refused set
 // leaves the switch as it was and says why on its row. Instance-wide: the snapshot only picks the
-// frame. While MCP servers is off, Features is Experimental's only page, so it is titled
-// Experimental, as the side list names it.
+// frame. The page is titled "Experimental features" whichever flags are on, with no crumb above
+// (SettingsView.tsx) and no title on its one card, and a row keeps its height when its switch
+// turns: nothing moves under the pointer.
 
 import type { ExperimentalFlag } from "@bindings/ExperimentalFlag";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
@@ -17,10 +18,9 @@ import { ACCOUNTS_PAGE } from "../../state/settingsCategories";
 import { TOOL_LINK } from "../dock/look";
 import { Button, Glyph, SwitchControl } from "../lib";
 import { LOADING_LINE, NMAIN, NMETA, NOTICE_BAD } from "../look";
-import { CARD, SETROW, SETTINGS_MAIN, XP_NEEDS } from "./look";
+import { CARD, SETROW, SETTINGS_MAIN, XP_LISTED, XP_NEEDS } from "./look";
 import { MK_ROW_ERR } from "./marketLook";
 import { SettingsHead } from "./SettingsHead";
-import { categoryLabel, pageLabel } from "./settingsViewStrings";
 
 export function Experimental(props: { snapshot: WorkspaceSnapshot }) {
   const marketHref = () => marketplaceHref(props.snapshot.workspace.slug);
@@ -37,44 +37,13 @@ export function Experimental(props: { snapshot: WorkspaceSnapshot }) {
     );
   };
   const mcpListHref = () => mcpHref(null, props.snapshot.workspace.slug);
-  /** "Now in the list: Experimental › MCP servers", while the flag is on. */
-  const mcpNow = () => {
-    const parts = aroundLink(xp("mcpServers.now"));
-    return (
-      <>
-        {parts.before}
-        <a class={TOOL_LINK} href={mcpListHref()} data-action="open-mcp-servers" onClick={(e) => { followLink(e, mcpListHref()); }}>
-          {xp("mcpServers.link")}
-        </a>
-        {parts.after}
-      </>
-    );
-  };
   const accountsHref = () => settingsHref(ACCOUNTS_PAGE, props.snapshot.workspace.slug);
-  /** "Now in the list: Security › Connected accounts", while the flag is on. */
-  const accountsNow = () => {
-    const parts = aroundLink(xp("connectedAccounts.now"));
-    return (
-      <>
-        {parts.before}
-        <a class={TOOL_LINK} href={accountsHref()} data-action="open-connected-accounts" onClick={(e) => { followLink(e, accountsHref()); }}>
-          {xp("connectedAccounts.link")}
-        </a>
-        {parts.after}
-      </>
-    );
-  };
   return (
     <div class={SETTINGS_MAIN} data-settings-page="experimental">
-      <SettingsHead
-        title={mcpServersOn() ? pageLabel("experimental/features") : categoryLabel("experimental")}
-        scope="all"
-        scopeTitle={xp("page.scopeTitle")}
-        lead={xp("page.lede")}
-      />
+      <SettingsHead title={xp("page.title")} scope="all" scopeTitle={xp("page.scopeTitle")} lead={xp("page.lede")} />
 
-      <section class={CARD} id="experimental-flags" aria-labelledby="xp-h" data-flags-load={experimental.load.status}>
-        <h2 id="xp-h">{xp("list.title")}</h2>
+      {/* The page's one card: the title above names it, so it has a name for assistive software only. */}
+      <section class={CARD} id="experimental-flags" aria-label={xp("list.title")} data-flags-load={experimental.load.status}>
         <Switch>
           <Match when={experimental.load.status === "loading"}>
             <output class={LOADING_LINE}>{xp("list.loading")}</output>
@@ -108,20 +77,47 @@ export function Experimental(props: { snapshot: WorkspaceSnapshot }) {
                 id="xp-mcp"
                 label={xp("mcpServers.label")}
                 hint={xp("mcpServers.hint")}
-                more={mcpServersOn() ? mcpNow() : undefined}
+                more={<Listed on={mcpServersOn()} words="mcpServers" href={mcpListHref()} action="open-mcp-servers" />}
               />
               <FlagRow
                 flag="connectedAccounts"
                 id="xp-accounts"
                 label={xp("connectedAccounts.label")}
                 hint={xp("connectedAccounts.hint")}
-                more={connectedAccountsOn() ? accountsNow() : undefined}
+                more={<Listed on={connectedAccountsOn()} words="connectedAccounts" href={accountsHref()} action="open-connected-accounts" />}
               />
+              <FlagRow flag="remoteBackend" id="xp-backend" label={xp("remoteBackend.label")} hint={xp("remoteBackend.hint")} />
             </div>
           </Match>
         </Switch>
       </section>
     </div>
+  );
+}
+
+/**
+ * Where a flag's page is in the side list: "Now in the list: Experimental › MCP servers" with its
+ * link while the flag is on, "Listed when on: …" in plain words while it is off. Both sentences are
+ * laid out in one cell and the other is hidden, so the row is as tall either way; the link is
+ * drawn only while on, so a hidden one is never reached by Tab nor read out.
+ */
+function Listed(props: { on: boolean; words: "mcpServers" | "connectedAccounts"; href: string; action: string }) {
+  const now = () => aroundLink(xp(`${props.words}.now`));
+  const later = () => aroundLink(xp(`${props.words}.later`));
+  const place = () => xp(`${props.words}.link`);
+  return (
+    <span class={XP_LISTED} data-part="flag-more">
+      <span data-shown={props.on}>
+        {now().before}
+        <Show when={props.on} fallback={place()}>
+          <a class={TOOL_LINK} href={props.href} data-action={props.action} onClick={(e) => { followLink(e, props.href); }}>
+            {place()}
+          </a>
+        </Show>
+        {now().after}
+      </span>
+      <span data-shown={!props.on}>{later().before}{place()}{later().after}</span>
+    </span>
   );
 }
 
@@ -142,7 +138,7 @@ function FlagRow(props: { flag: ExperimentalFlag; id: string; label: string; hin
             </span>
           )}
         </Show>
-        <Show when={props.more}>{(more) => <span class={XP_NEEDS} data-part="flag-more">{more()}</span>}</Show>
+        {props.more}
         <Show when={error()}>
           {(message) => (
             <span class={MK_ROW_ERR} id={`${props.id}-error`} role="alert" data-part="flag-error">

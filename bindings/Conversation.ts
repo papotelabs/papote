@@ -175,6 +175,14 @@ toolBound?: Array<string>,
  */
 automation?: AutomationTag, 
 /**
+ * When its start began to wait for a process slot (`claudeMaxProcesses`), while it waits:
+ * its `state` stays `working`, and the shell says it waits for a place rather than
+ * thinks. Absent when it does not wait. Set by the engine on the copies it publishes and
+ * its snapshots only ([`crate::engine::Engine`] keeps it in memory): never saved, so
+ * none is left after a restart, and `updated_at` does not change with it.
+ */
+waitingForPlaceSince?: Timestamp, 
+/**
  * When it was created.
  */
 createdAt: Timestamp, 

@@ -66,6 +66,12 @@ export interface FailOptions {
    * the text), until a `toast` or `started` of that `id` says it is over.
    */
   lasting?: boolean;
+  /**
+   * What was caught (an `Error`, its text): the failure has a cause to look into, and the shell
+   * offers **Investigate** on the toast, handing it over. Leave it out for a plain message (a
+   * validation, a refusal). A `lasting` failure counts as carrying one: its own text.
+   */
+  cause?: unknown;
 }
 
 /** How a start is told (see {@link View.started}). */

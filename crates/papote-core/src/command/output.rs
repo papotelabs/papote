@@ -1,11 +1,14 @@
 //! Saved command output (wiki: Token savings › 2. Trimmed runs and logs, Rules): the full output
 //! of every `papote.run_trimmed` run is saved under an output id **before** `rtk` sees it, so
 //! nothing a compaction or a cut drops is lost; `papote.read_output` and the panel read it back
-//! by id and line range, and `papote.trim_log` picks its error lines.
+//! by id and line range, and `papote.trim_log` picks what failed in it ([`super::log`]). The
+//! saved text is what the program printed, byte for byte; what a model reads of it has no
+//! colour codes ([`super::ansi`]).
 //!
 //! An id is `out_<n>`, numbered per conversation from 1 by the store; a read names the
 //! conversation too, so one conversation never reads another's output.
 
+use super::ansi::strip;
 use super::compact::clip_chars;
 use crate::conversation::WorkspaceSettings;
 use crate::ids::{ConversationId, WorkspaceSlug};
@@ -173,10 +176,10 @@ impl OutputRetention {
     }
 }
 
-/// Lines `from..=to` (1-based) of `text`, each prefixed with its number: at most `max_lines` of
-/// them and about `max_chars` characters in all (a longer line is cut to `max_chars`, and the
-/// first line is always given); the error text when the range is outside the text. A longer
-/// range returns what fits and says where to continue.
+/// Lines `from..=to` (1-based) of `text`, each prefixed with its number and without its colour
+/// codes: at most `max_lines` of them and about `max_chars` characters in all (a longer line is
+/// cut to `max_chars`, and the first line is always given); the error text when the range is
+/// outside the text. A longer range returns what fits and says where to continue.
 pub fn read_lines(
     text: &str,
     from: usize,
@@ -192,7 +195,7 @@ pub fn read_lines(
     let end = to.min(total);
     let last = end.min(from + max_lines.max(1) - 1);
     let mut out = within_chars(
-        (from..=last).map(|n| format!("{n}: {}", clip_chars(lines[n - 1], max_chars))),
+        (from..=last).map(|n| format!("{n}: {}", clip_chars(&strip(lines[n - 1]), max_chars))),
         max_chars,
     );
     let next = from + out.len();
@@ -222,57 +225,6 @@ fn within_chars(lines: impl Iterator<Item = String>, max_chars: usize) -> Vec<St
         kept.push(line);
     }
     kept
-}
-
-/// Words that mark an error line (case-insensitive), for `papote.trim_log`.
-const ERROR_WORDS: [&str; 7] = [
-    "error",
-    "fail",
-    "panic",
-    "fatal",
-    "exception",
-    "traceback",
-    "denied",
-];
-
-/// The error lines of `text`, numbered as in the whole text: at most `max_lines` of them and
-/// about `max_chars` characters in all, a longer line cut; then how many error lines were left
-/// out, and the line count, so `papote.read_output` can fetch context.
-pub fn trim_log(text: &str, max_lines: usize, max_chars: usize) -> String {
-    let total = text.lines().count();
-    let errors: Vec<(usize, &str)> = text
-        .lines()
-        .enumerate()
-        .filter(|(_, line)| {
-            let lower = line.to_lowercase();
-            ERROR_WORDS.iter().any(|w| lower.contains(w))
-        })
-        .collect();
-    if errors.is_empty() {
-        return format!("No error lines found in {total} lines.");
-    }
-    let kept = within_chars(
-        errors
-            .iter()
-            .take(max_lines.max(1))
-            .map(|(i, line)| format!("{}: {}", i + 1, clip_chars(line, max_chars))),
-        max_chars,
-    );
-    let shown = kept.len();
-    let mut out = vec![format!(
-        "{} error lines of {total} lines{}",
-        errors.len(),
-        if shown < errors.len() {
-            format!(
-                ", the first {shown} shown, {} left out",
-                errors.len() - shown
-            )
-        } else {
-            String::new()
-        }
-    )];
-    out.extend(kept);
-    out.join("\n")
 }
 
 #[cfg(test)]
@@ -314,21 +266,6 @@ mod tests {
     }
 
     #[test]
-    fn trim_log_keeps_error_lines_with_their_numbers() {
-        let text = "ok\nerror[E0308]: mismatched\nok\nthread 'x' panicked\nFAILED a\n";
-        let out = trim_log(text, 2, 30_000);
-        assert_eq!(
-            out,
-            "3 error lines of 5 lines, the first 2 shown, 1 left out\n\
-             2: error[E0308]: mismatched\n4: thread 'x' panicked"
-        );
-        assert_eq!(
-            trim_log("all good\n", 10, 30_000),
-            "No error lines found in 1 lines."
-        );
-    }
-
-    #[test]
     fn a_very_long_line_is_cut_and_a_result_stays_within_its_characters() {
         let long = "x".repeat(4 * 1024 * 1024);
         let text = format!("{long}\nshort\n{long}\nerror: {long}");
@@ -342,15 +279,10 @@ mod tests {
         assert!(next.ends_with("continue from line 3]"));
         let third = read_lines(&text, 3, 4, 400, 2_000).unwrap();
         assert!(third.starts_with("3: xxx") && third.ends_with("continue from line 4]"));
-
-        let log = format!("{long}\nerror: {long}\nerror: one\nfail: {long}");
-        let trimmed = trim_log(&log, 100, 2_000);
-        assert!(trimmed.chars().count() < 2_100, "{}", trimmed.len());
-        assert!(
-            trimmed.starts_with(
-                "3 error lines of 4 lines, the first 1 shown, 2 left out\n2: error: xxx"
-            )
+        // Colour codes go, the line numbers stay.
+        assert_eq!(
+            read_lines("a\n\u{1b}[31mred\u{1b}[39m\n\u{1b}[0m\nd", 2, 4, 400, 2_000).unwrap(),
+            "2: red\n3: \n4: d"
         );
-        assert!(trimmed.ends_with("[… line cut]"));
     }
 }

@@ -122,6 +122,10 @@ export const WS_UNIT = cx(
 );
 /** A form's buttons and what they said. */
 export const WS_ACTIONS = "flex flex-wrap items-center gap-2 [&_p]:m-0";
+/** Settings › General › Remote backend: its form's fields, one under the other. */
+export const RB_FORM = "flex flex-col gap-3";
+/** What it said of the last change, beside its buttons. */
+export const RB_SAID = "block text-xs text-muted";
 /** The status bar's text, as it shows there. */
 export const WS_SB = "inline-flex items-center gap-[0.35rem] rounded-sm border border-border bg-surface-2 px-[0.5rem] py-[0.1rem] text-xs whitespace-nowrap text-text";
 /** A select of long names (a provider and its model) at a row's end: a set width, never wider than the row. */
@@ -135,6 +139,12 @@ export const WS_FOLDER_NOW = "font-mono text-xs text-muted [overflow-wrap:anywhe
 
 /** Settings › Experimental: what else a flag needs, under its hint (mockup `.xp-needs`). */
 export const XP_NEEDS = "inline-flex items-center gap-[0.35rem] mbs-1 text-xs text-muted";
+/**
+ * Where a flag's page is in the side list, under its hint: the sentence for on and the one for off
+ * share one cell, the other `invisible` (out of reach of Tab and screen readers), so the row is as
+ * tall either way.
+ */
+export const XP_LISTED = "grid mbs-1 text-xs text-muted [&>*]:[grid-area:1/1] [&>[data-shown=false]]:invisible";
 /** Where a flag that is off hides something: one quiet dashed line (mockup `.xp-off`). */
 export const XP_OFF = "m-0 flex flex-wrap items-center gap-2 rounded-md border border-dashed border-border-strong px-3 py-2 text-sm text-muted [&_.ui-glyph]:flex-none";
 
@@ -166,12 +176,17 @@ export const AG_STEP_ON = "rounded-pill bg-accent-soft px-[0.45rem] py-[0.05rem]
 export const AG_GT = "text-muted";
 export const AG_CAPTION = "-mbs-2 text-xs text-muted";
 export const AG_CARD = cx(CARD_BASE, "py-2 @max-regular/page:py-2");
-const AG_GRID = "grid grid-cols-[minmax(0,1fr)_22rem] gap-4 @max-[56rem]/page:grid-cols-[minmax(0,1fr)]";
+const AG_GRID = "grid grid-cols-[minmax(0,1fr)_24rem] gap-4 @max-[56rem]/page:grid-cols-[minmax(0,1fr)]";
 export const AG_COLS = cx(
   AG_GRID,
   "border-be border-border py-1 text-xs font-bold text-muted @max-[56rem]/page:hidden",
 );
-const AG_ROW_BASE = cx(AG_GRID, "items-start border-be border-border py-3 last:border-be-0 @max-[56rem]/page:gap-2");
+/** A row: closed, its name, its marks and what a new conversation runs on; Details opens it (`data-open`) on the rest (`.ag-fold`, `[data-file]`). */
+const AG_ROW_BASE = cx(
+  AG_GRID,
+  "items-start border-be border-border py-3 last:border-be-0 @max-[56rem]/page:gap-2",
+  "[&:not([data-open])_:is(.ag-fold,[data-file])]:hidden",
+);
 export const AG_ROW = AG_ROW_BASE;
 /** A row with a default here: marked at its start. */
 export const AG_ROW_SET = cx(AG_ROW_BASE, "-ms-3 ps-3 shadow-[inset_3px_0_0_var(--accent)]");
@@ -186,10 +201,13 @@ export const AG_GROUP = "flex flex-wrap items-baseline gap-2 border-be border-bo
 export const AG_GNAME = "text-sm font-bold";
 export const AG_GNOTE = "text-xs text-muted";
 export const AG_PATH = "rounded-sm bg-surface-2 px-[0.35rem] font-mono text-xs text-muted";
-export const AG_DESC = "m-0 text-sm text-text";
+export const AG_DESC = "ag-fold m-0 text-sm text-text";
+/** "Own default" beside the name of an agent that has one here, and the Details button at the line's end. */
+export const AG_OWN = "rounded-sm bg-accent-soft px-[0.4rem] text-xs font-semibold text-accent-text";
+export const AG_DETAILS = "ms-auto min-block-0 px-2 py-0 text-xs";
 /** Where it comes from: Papote's (the plugin's colour), or its file's path (muted, monospaced). */
 export const AG_SRC = "font-semibold text-plug [overflow-wrap:anywhere]";
-export const AG_SRC_PATH = "inline-flex flex-wrap items-center gap-[0.3rem] font-mono text-muted [overflow-wrap:anywhere]";
+export const AG_SRC_PATH = "ag-fold inline-flex flex-wrap items-center gap-[0.3rem] font-mono text-muted [overflow-wrap:anywhere]";
 /** Show me, after the path: a link-looking low button. */
 export const AG_SHOW = "min-block-0 border-0 bg-transparent p-0 font-sans text-xs text-accent-text underline underline-offset-2 hover:bg-transparent";
 /** A value its file leaves out: inherited. */
@@ -211,7 +229,7 @@ export const AG_NOTE = "text-xs text-muted";
 /** ../look.ts's NOTICE, in the small size. */
 export const AG_UNAVAIL = "m-0 rounded-sm border border-pending-border bg-pending-bg px-3 py-2 text-xs text-pending-text";
 export const AG_DEF = cx(
-  "grid grid-cols-[repeat(3,minmax(0,1fr))] items-end gap-2",
+  "ag-fold grid grid-cols-[repeat(2,minmax(0,1fr))] items-end gap-2",
   "@max-[56rem]/page:max-inline-[26rem] @max-[30rem]/page:grid-cols-[minmax(0,1fr)]",
   "[&_.ui-select]:inline-full [&_.ui-select]:min-inline-0 [&_.ui-select]:px-[0.45rem] [&_.ui-select]:py-[0.3rem] [&_.ui-select]:text-xs",
   "[&_.ui-select:disabled]:bg-surface-2",
@@ -287,8 +305,10 @@ export const PV_ROW = cx(
 export const PV_ROW_DEFAULT = cx(PV_ROW, "-ms-4 ps-4 shadow-[inset_3px_0_0_var(--accent)] @max-regular/page:-ms-3 @max-regular/page:ps-3");
 export const PV_DOT_PLACE = "mbs-[0.45rem]";
 export const PV_NAME = "flex flex-wrap items-center gap-2 text-sm [&_b]:font-semibold";
-/** How it was found: a path or a variable's name, broken anywhere so a long path wraps. */
-export const PV_DETAIL = "font-mono text-xs text-muted [overflow-wrap:anywhere]";
+/** Why a row is not configured, in a sentence of ours. */
+export const PV_PROBLEM = "text-sm";
+/** How it was found, in the server's words: a second line, broken anywhere so a long path wraps. */
+export const PV_DETAIL = "text-xs text-muted [overflow-wrap:anywhere]";
 export const PV_LINE = "text-xs text-muted [&_b]:font-semibold [&_b]:text-text";
 /** The default for new conversations, and Automatic beside it. */
 export const PV_CHOICE = "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-border bg-surface-2 px-3 py-2 text-sm";
@@ -315,8 +335,10 @@ export const TV_NOTE_BAD = "text-xs text-pending-text";
 export const TV_ERR = "col-span-full m-0 text-xs text-bad-text";
 
 /** On a Settings › Agents row: what its file's tier resolved to (`warn`: another tier stood in, or none). */
-export const AG_TIER = "m-0 text-xs text-muted";
-export const AG_TIER_WARN = "m-0 rounded-sm border border-pending-border bg-pending-bg px-2 py-1 text-xs text-pending-text";
+export const AG_TIER = "ag-fold m-0 text-xs text-muted";
+export const AG_TIER_WARN = "ag-fold m-0 rounded-sm border border-pending-border bg-pending-bg px-2 py-1 text-xs text-pending-text";
+/** That warning in a few words beside the agent's name, which a closed row shows too. */
+export const AG_TIER_MARK = "rounded-sm border border-pending-border bg-pending-bg px-[0.4rem] text-xs font-semibold text-pending-text";
 export const AG_TIER_LINK = "text-accent-text underline underline-offset-2";
 
 /* ---------- A plugin's process state (ProcessLine, IdleStop's list) ---------- */

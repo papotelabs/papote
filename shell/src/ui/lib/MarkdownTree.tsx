@@ -5,25 +5,36 @@
 // one too where `draw.httpLinks` is on, its tooltip saying it is not encrypted; a local link
 // (relative, `#anchor`) never navigates the page: it goes to `draw.local`. A file of the workspace
 // is an image `draw.fileImage` fetches; an `https:` image loads on a click of its placeholder
-// where `draw.webImages` is on; any other image is a placeholder with its alt text. A code block
+// where `draw.webImages` is on (in a browser tab, a link and a note: the server's page policy blocks
+// web images there); any other image is a placeholder with its alt text. A code block
 // that stays code (no diagram) has a copy button in its corner only where the caller gives
 // `draw.copyCode`, the write its press makes: the clipboard is the caller's choice, never a
 // default. The shell's own text (a settled reply) gives `copyShownCode`; a text a plugin wrote,
 // the plugin's grant (ui/plugins/RemoteCopy.tsx) or nothing. The button copies the block's source
-// as written; the corner is no part of the text (shownText.ts).
+// as written; the corner is no part of the text (shownText.ts), nor is the block's language, named
+// in the band above its lines. A table scrolls sideways in its own box, shaded at the ends that
+// hide more (scrollEdges.ts), its columns no narrower than their text asks (state/markdownTable.ts).
+// A link chip is drawn with the punctuation written against it (state/chipGlue.ts). What a document's HTML adds
+// (state/markdownHtml.ts) is drawn here as elements too: an aligned `<div>`, `<details>`, `<sub>`,
+// `<sup>`, `<kbd>`, an image's asked size, and a GitHub alert as a labelled note.
 
-import { For, Index, Match, Show, Switch, type JSX } from "solid-js";
+import { For, Index, Match, Show, Switch, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
+import { glueChips } from "../../state/chipGlue";
 import { externalTitle, onExternalClick } from "../../state/external";
-import type { MdAlign, MdBlock, MdHeadingLevel, MdInline, MdItem } from "../../state/markdown";
+import type { MdAlign, MdBlock, MdHeadingLevel, MdImageSize, MdInline, MdItem, MdTextAlign } from "../../state/markdown";
+import { columnMinWidths } from "../../state/markdownTable";
+import { GluedChip } from "../links/GluedChip";
 import { CopyButton } from "./copy/Copy";
 import { clipboardFailed, copyShown, type CopyFailure } from "./copy/copyModel";
 import { Glyph } from "./Icon";
 import { lib } from "./libStrings";
-import { MdPicture, MdWebImage } from "./MarkdownImages";
+import { isBrowserMode } from "../../api/launch";
+import { MdPicture, MdWebImage, MdWebImageLink } from "./MarkdownImages";
 import { mdt } from "./markdownStrings";
-import { wikiSource } from "./markdownLook";
+import { MD_ALERT, MD_ALERT_KIND, MD_ALERT_TONE, MD_DETAILS, MD_DIV, MD_KBD, MD_TABLE_BOX, MD_TABLE_SHADE, wikiSource } from "./markdownLook";
 import { cx } from "./native";
+import { watchScrollEdges, type ScrollEdges } from "./scrollEdges";
 
 /** The classes of each node. */
 export interface MdLook {
@@ -52,8 +63,8 @@ export interface MdDraw {
   headingId?: (slug: string) => string | undefined;
   /** An image the tree may show (a store page's listed `aboutImages`). */
   image: (path: string, alt: string) => JSX.Element;
-  /** A file of the workspace shown as an image, `path` from its root (MarkdownFileImage.tsx); without it, a placeholder. */
-  fileImage?: (path: string, alt: string) => JSX.Element;
+  /** A file of the workspace shown as an image, `path` from its root (MarkdownFileImage.tsx); without it, a placeholder. `size`: what a document's `<img>` asked for. */
+  fileImage?: (path: string, alt: string, size?: MdImageSize) => JSX.Element;
   /** Whether an `https:` image's placeholder loads it on a click (MarkdownImages.tsx); else it is a plain placeholder. */
   webImages?: boolean;
   /** Whether an `http:` link opens (a `ui-markdown` with `httpLinks`); without it a click on one opens nothing. */
@@ -77,6 +88,8 @@ export type CodeCopy = (text: string) => Promise<CopyFailure | null>;
 
 const ALIGN: Record<Exclude<MdAlign, null>, string> = { start: "text-start", center: "text-center", end: "text-end" };
 const alignOf = (a: MdAlign | undefined) => (a ? ALIGN[a] : "text-start");
+/** A block's own alignment (a document's `align`); none where it is not set, so it follows its box. */
+const blockAlign = (a: MdTextAlign | undefined) => (a ? ALIGN[a] : undefined);
 
 export function MdBlocks(props: { blocks: MdBlock[]; draw: MdDraw }) {
   const look = () => props.draw.look;
@@ -84,12 +97,12 @@ export function MdBlocks(props: { blocks: MdBlock[]; draw: MdDraw }) {
     <For each={props.blocks}>
       {(b) => (
         <Switch>
-          <Match when={b.t === "p" && b}>{(p) => <p class={look().p}><MdInlines nodes={p().children} draw={props.draw} /></p>}</Match>
+          <Match when={b.t === "p" && b}>{(p) => <p class={cx(look().p, blockAlign(p().align))}><MdInlines nodes={p().children} draw={props.draw} /></p>}</Match>
           <Match when={b.t === "heading" && b}>
             {(h) => {
               const id = () => (h().slug === "" ? undefined : props.draw.headingId?.(h().slug));
               return (
-                <Dynamic component={`h${h().level}`} class={look().heading[h().level]} id={id()} tabindex={id() === undefined ? undefined : -1}>
+                <Dynamic component={`h${h().level}`} class={cx(look().heading[h().level], blockAlign(h().align))} id={id()} tabindex={id() === undefined ? undefined : -1}>
                   <MdInlines nodes={h().children} draw={props.draw} />
                 </Dynamic>
               );
@@ -109,9 +122,38 @@ export function MdBlocks(props: { blocks: MdBlock[]; draw: MdDraw }) {
           </Match>
           <Match when={b.t === "table" && b}>{(t) => <MdTable table={t()} draw={props.draw} />}</Match>
           <Match when={b.t === "hr"}><hr class={look().hr} /></Match>
+          <Match when={b.t === "div" && b}>{(d) => <div class={cx(MD_DIV, ALIGN[d().align])}><MdBlocks blocks={d().children} draw={props.draw} /></div>}</Match>
+          <Match when={b.t === "details" && b}>{(d) => <MdDetails details={d()} draw={props.draw} />}</Match>
+          <Match when={b.t === "alert" && b}>{(a) => <MdAlert alert={a()} draw={props.draw} />}</Match>
         </Switch>
       )}
     </For>
+  );
+}
+
+/** A document's `<details>`: the browser's own disclosure, so the keyboard folds it; without a summary, the shell's word. */
+function MdDetails(props: { details: Extract<MdBlock, { t: "details" }>; draw: MdDraw }) {
+  return (
+    <details class={MD_DETAILS.box} open={props.details.open}>
+      <summary class={MD_DETAILS.summary}>
+        <Show when={props.details.summary.length > 0} fallback={mdt("details")}>
+          <MdInlines nodes={props.details.summary} draw={props.draw} />
+        </Show>
+      </summary>
+      <div class={MD_DETAILS.body}><MdBlocks blocks={props.details.children} draw={props.draw} /></div>
+    </details>
+  );
+}
+
+/** A GitHub alert: a note with its kind's mark and label first, in the kind's tone. */
+function MdAlert(props: { alert: Extract<MdBlock, { t: "alert" }>; draw: MdDraw }) {
+  const kind = () => MD_ALERT_KIND[props.alert.kind];
+  const tone = () => MD_ALERT_TONE[kind().tone];
+  return (
+    <div class={cx(MD_ALERT.box, tone().box)} role="note" data-md-alert={props.alert.kind} data-tone={kind().tone}>
+      <p class={cx(MD_ALERT.label, tone().label)}><Glyph name={kind().icon} />{mdt(`alert.${props.alert.kind}`)}</p>
+      <MdBlocks blocks={props.alert.children} draw={props.draw} />
+    </div>
   );
 }
 
@@ -122,6 +164,12 @@ const CODE_ROOM = "pe-[2.25rem]";
 /** The button's corner: shown while the block is hovered or holds the focus, always where nothing hovers (touch). */
 const CODE_COPY =
   "absolute inset-bs-1 inset-e-1 flex rounded-sm border border-border bg-surface opacity-0 transition-opacity select-none group-hover/code:opacity-100 group-focus-within/code:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100";
+/** A block with a language: a band above its lines for the language's name, as a drawn block has (diagrams/MarkdownDiagram.tsx). */
+const CODE_LANG_ROOM = "pbs-5";
+/** The language, in that band's corner: above the lines, so never over the code; never selected nor clicked. */
+const CODE_LANG = "pointer-events-none absolute inset-bs-[0.3rem] inset-e-[0.6rem] max-inline-[60%] truncate font-mono text-xs leading-[1.2] text-muted select-none";
+/** In a block with a copy button: faded out while the button shows; before the button where nothing hovers and it always shows. */
+const CODE_LANG_COPY = "transition-opacity motion-reduce:transition-none [@media(hover:hover)]:group-hover/code:opacity-0 [@media(hover:hover)]:group-focus-within/code:opacity-0 [@media(hover:none)]:inset-e-[2.5rem]";
 
 /**
  * The shell's own write of a code block's text, for a text the shell itself writes or an agent's
@@ -142,8 +190,12 @@ function MdCode(props: { code: Extract<MdBlock, { t: "pre" }>; draw: MdDraw }) {
   };
   return (
     <div class={CODE_BOX} data-md-code="">
-      {/* Focusable, so a long line scrolls by the keyboard too. */}
-      <pre class={cx(props.draw.look.pre, CODE_ROOM)} tabindex="0" data-lang={props.code.lang ?? undefined}><code class={props.draw.look.preCode}>{props.code.value}</code></pre>
+      {/* The language as written, before the code for a screen reader; no part of the block's text (shownText.ts's NOT_TEXT). */}
+      <Show when={props.code.lang}>
+        {(lang) => <span class={cx(CODE_LANG, props.draw.copyCode !== undefined && CODE_LANG_COPY)} data-not-text="" data-md-lang="">{lang()}</span>}
+      </Show>
+      {/* Focusable, and a named group, so a long line scrolls by the keyboard too. */}
+      <pre class={cx(props.draw.look.pre, CODE_ROOM, props.code.lang !== null && CODE_LANG_ROOM)} role="group" aria-label={mdt("code.block")} tabindex="0" data-lang={props.code.lang ?? undefined}><code class={props.draw.look.preCode}>{props.code.value}</code></pre>
       <Show when={props.draw.copyCode !== undefined}>
         {/* The button and its status for a screen reader ("Copied") are no part of the block's text (shownText.ts's NOT_TEXT). */}
         <span class={CODE_COPY} data-not-text="">
@@ -169,37 +221,61 @@ function MdListItem(props: { item: MdItem; draw: MdDraw }) {
 
 function MdTable(props: { table: Extract<MdBlock, { t: "table" }>; draw: MdDraw }) {
   const look = () => props.draw.look;
+  // Each column's least width, from its longest cell: set on the first row's cells, which size the column.
+  const widths = createMemo(() => columnMinWidths(props.table.head, props.table.rows));
+  const least = (column: number, sizes: boolean): JSX.CSSProperties | undefined => {
+    const ch = sizes ? widths()[column] ?? 0 : 0;
+    return ch === 0 ? undefined : { "min-inline-size": `${String(ch)}ch` };
+  };
+  const headed = () => props.table.head.length > 0;
+  const [more, setMore] = createSignal<ScrollEdges>({ start: false, end: false });
+  let wrap: HTMLDivElement | undefined;
+  let table: HTMLTableElement | undefined;
+  onMount(() => { if (wrap) onCleanup(watchScrollEdges(wrap, table ?? null, setMore)); });
   return (
-    // Scrolls sideways when wider than the text; focusable for the keyboard.
-    <div class={look().tableWrap} tabindex="0">
-      <table class={look().table}>
-        <thead>
-          <tr>
-            <Index each={props.table.head}>
-              {(cell, i) => <th scope="col" class={cx(look().th, alignOf(props.table.align[i]))}><MdInlines nodes={cell()} draw={props.draw} /></th>}
-            </Index>
-          </tr>
-        </thead>
-        <tbody>
-          <For each={props.table.rows}>
-            {(row) => (
+    <div class={MD_TABLE_BOX} data-more-start={more().start ? "" : undefined} data-more-end={more().end ? "" : undefined}>
+      {/* Scrolls sideways when wider than the text; focusable, and a named region, for the keyboard. */}
+      <div class={look().tableWrap} role="region" aria-label={mdt("table")} tabindex="0" ref={wrap}>
+        <table class={look().table} ref={table}>
+          {/* A document's `<table>` may have no header row. */}
+          <Show when={headed()}>
+            <thead>
               <tr>
-                <Index each={row}>
-                  {(cell, i) => <td class={cx(look().td, alignOf(props.table.align[i]))}><MdInlines nodes={cell()} draw={props.draw} /></td>}
+                <Index each={props.table.head}>
+                  {(cell, i) => <th scope="col" class={cx(look().th, alignOf(props.table.align[i]))} style={least(i, true)}><MdInlines nodes={cell()} draw={props.draw} /></th>}
                 </Index>
               </tr>
-            )}
-          </For>
-        </tbody>
-      </table>
+            </thead>
+          </Show>
+          <tbody>
+            <For each={props.table.rows}>
+              {(row, r) => (
+                <tr>
+                  <Index each={row}>
+                    {(cell, i) => <td class={cx(look().td, alignOf(props.table.align[i]))} style={least(i, !headed() && r() === 0)}><MdInlines nodes={cell()} draw={props.draw} /></td>}
+                  </Index>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </div>
+      {/* Over the cells, so no cell's background hides them; drawn only, no part of the text. */}
+      <span class={MD_TABLE_SHADE.start} aria-hidden="true" data-not-text="" />
+      <span class={MD_TABLE_SHADE.end} aria-hidden="true" data-not-text="" />
     </div>
   );
 }
 
+type Wiki = Extract<MdInline, { t: "wiki" }>;
+const isWiki = (n: MdInline): n is Wiki => n.t === "wiki";
+
 export function MdInlines(props: { nodes: MdInline[]; draw: MdDraw }) {
   const look = () => props.draw.look;
+  const wiki = (w: Wiki) => props.draw.wiki?.(w.href, w.label) ?? wikiSource(w.href, w.label);
   return (
-    <For each={props.nodes}>
+    // A chip keeps the punctuation written against it on its line (state/chipGlue.ts); nodes without a chip are drawn as they are.
+    <For each={glueChips(props.nodes, isWiki)}>
       {(n) => (
         <Switch>
           <Match when={n.t === "text" && n}>{(t) => t().value}</Match>
@@ -207,6 +283,9 @@ export function MdInlines(props: { nodes: MdInline[]; draw: MdDraw }) {
           <Match when={n.t === "strong" && n}>{(s) => <strong><MdInlines nodes={s().children} draw={props.draw} /></strong>}</Match>
           <Match when={n.t === "em" && n}>{(s) => <em><MdInlines nodes={s().children} draw={props.draw} /></em>}</Match>
           <Match when={n.t === "del" && n}>{(s) => <del><MdInlines nodes={s().children} draw={props.draw} /></del>}</Match>
+          <Match when={n.t === "sub" && n}>{(s) => <sub><MdInlines nodes={s().children} draw={props.draw} /></sub>}</Match>
+          <Match when={n.t === "sup" && n}>{(s) => <sup><MdInlines nodes={s().children} draw={props.draw} /></sup>}</Match>
+          <Match when={n.t === "kbd" && n}>{(s) => <kbd class={MD_KBD}><MdInlines nodes={s().children} draw={props.draw} /></kbd>}</Match>
           <Match when={n.t === "link" && n.kind === "external" && n}>
             {(a) => (
               <a
@@ -243,17 +322,19 @@ export function MdInlines(props: { nodes: MdInline[]; draw: MdDraw }) {
           </Match>
           <Match when={n.t === "image" && n}>{(i) => props.draw.image(i().path, i().alt)}</Match>
           <Match when={n.t === "fileImage" && n}>
-            {(i) => props.draw.fileImage?.(i().path, i().alt) ?? <MdPicture class={look().picture} alt={i().alt} />}
+            {(i) => props.draw.fileImage?.(i().path, i().alt, { width: i().width, height: i().height }) ?? <MdPicture class={look().picture} alt={i().alt} />}
+          </Match>
+          <Match when={n.t === "webImage" && props.draw.webImages === true && isBrowserMode() && n}>
+            {(i) => <MdWebImageLink class={look().link} src={i().src} alt={i().alt} />}
           </Match>
           <Match when={n.t === "webImage" && props.draw.webImages === true && n}>
-            {(i) => <MdWebImage class={look().picture} src={i().src} host={i().host} alt={i().alt} />}
+            {(i) => <MdWebImage class={look().picture} src={i().src} host={i().host} alt={i().alt} width={i().width} height={i().height} />}
           </Match>
           <Match when={(n.t === "picture" || n.t === "webImage") && n}>
             {(i) => <MdPicture class={look().picture} alt={i().alt} />}
           </Match>
-          <Match when={n.t === "wiki" && n}>
-            {(w) => props.draw.wiki?.(w().href, w().label) ?? wikiSource(w().href, w().label)}
-          </Match>
+          <Match when={n.t === "wiki" && n}>{(w) => wiki(w())}</Match>
+          <Match when={n.t === "glued" && n}>{(g) => <GluedChip glued={g()}>{(w) => wiki(w)}</GluedChip>}</Match>
           <Match when={n.t === "break"}><br /></Match>
         </Switch>
       )}

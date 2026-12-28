@@ -45,7 +45,10 @@ impl Engine {
     pub async fn conversations_snapshot(&self) -> Result<ConversationsSnapshot, EngineError> {
         let all = self.ports.store.all_conversations().await?;
         Ok(ConversationsSnapshot {
-            conversations: all.into_iter().map(|c| (c.id.clone(), Some(c))).collect(),
+            conversations: all
+                .into_iter()
+                .map(|c| (c.id.clone(), Some(self.with_place_wait(c))))
+                .collect(),
         })
     }
 

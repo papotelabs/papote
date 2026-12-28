@@ -5,6 +5,7 @@
 import type { SettingsPatch } from "@bindings/SettingsPatch";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
 import { parseWholeInRange } from "./settingsForm";
+import { settingsFormWords as sf } from "./settingsFormStrings";
 
 /** A setting that is a whole number, both in what is saved and in a patch. */
 export type WholeSettingKey = {
@@ -20,6 +21,11 @@ export interface WholeField<K extends WholeSettingKey> {
   default: number;
   /** Singular and plural of what the field counts, for messages and the unit beside the field. */
   unit: { one: string; many: string };
+  /**
+   * What 0 means, in words ("no limit"), on a field whose `min` is 0 and whose counts start at 1:
+   * the page then never words 0 as a count ("0 processes").
+   */
+  zero?: string;
 }
 
 /** What the person typed per field, or absent/null while the field shows the saved value. */
@@ -50,7 +56,7 @@ export function wholeFields<K extends WholeSettingKey, F extends WholeField<K>>(
         const f = field(key);
         const parsed = parseWholeInRange(draft, f, f.unit);
         if (parsed.ok) values[key] = parsed.value;
-        else errors[key] = parsed.error;
+        else errors[key] = f.zero === undefined ? parsed.error : sf.t("whole.zeroOr", { zero: f.zero, units: f.unit.many, min: 1, max: f.max });
       }
       return { values, errors };
     },

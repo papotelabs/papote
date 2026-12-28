@@ -15,7 +15,8 @@ import { changesOf, pageLoad, type EditorDocument } from "./document";
 import { dropMarks, extensionField, setMarks } from "./extensionField";
 import { completionsOf, signaturesOf, type CompletionList, type SignatureHelp } from "./assistItems";
 import { actionsOf, renameEditsOf, renamePlaceOf, type CodeAction, type RenameEdits, type RenamePlace } from "./refactorItems";
-import { contributorOf, definitionsOf, formatOf, highlightsOf, hoversOf, marksOf, referencesOf, resultsOf, revOf, slotNameOf, type Definition, type FormatAnswer, type Frame, type HighlightMark, type HoverSection, type PlaceSlot, type Reference } from "./extensionItems";
+import { PlaceAsker, type AskExtra } from "./placeAsker";
+import { contributorOf, formatOf, highlightsOf, hoversOf, marksOf, resultsOf, revOf, slotNameOf, type Definition, type FormatAnswer, type Frame, type HighlightMark, type HoverSection, type PlaceSlot, type Reference } from "./extensionItems";
 import { lineColOf } from "./reveal";
 import { errorOf } from "./session";
 
@@ -74,15 +75,12 @@ export interface PlaceClient {
   format(range: { from: number; to: number } | null, options: FormatOptions): Promise<FormatAnswer | null>;
 }
 
-/** What a place's ask adds to the slot's `position`. */
-export type AskExtra = Partial<Pick<EditorExtendParams, "trigger" | "newName" | "range" | "only" | "options">>;
-
 /** The `range` argument of an `actions` ask, from offsets of `state`. */
 export function rangeArg(state: EditorState, range: { from: number; to: number }): NonNullable<EditorExtendParams["range"]> {
   return { from: lineColOf(state, Math.min(range.from, state.doc.length)), to: lineColOf(state, Math.min(range.to, state.doc.length)) };
 }
 
-export class ExtensionClient implements PlaceClient {
+export class ExtensionClient extends PlaceAsker implements PlaceClient {
   private slots = new Map<EditorSlotName, string>();
   private debounceMs = LIVE_DEBOUNCE_MS;
   private maxChars = LIVE_MAX_KB * 1024;
@@ -101,6 +99,7 @@ export class ExtensionClient implements PlaceClient {
   private asks = 0;
 
   constructor(private readonly doc: EditorDocument) {
+    super();
     doc.observers.add((tr) => { this.track(tr); });
     doc.baseObservers.add(() => { void this.refresh(); });
   }
@@ -292,18 +291,6 @@ export class ExtensionClient implements PlaceClient {
     return this.places("definition", pos);
   }
 
-  /** The `definition`, `typeDefinition` or `implementation` slot at `pos`. */
-  async places(name: PlaceSlot, pos: number): Promise<Definition[]> {
-    const results = await this.atPlace(name, pos);
-    return results ? definitionsOf(results, name) : [];
-  }
-
-  /** The `references` slot at `pos`; null when it could not be asked (the buffer moved, a failure). */
-  async references(pos: number): Promise<Reference[] | null> {
-    const results = await this.atPlace("references", pos);
-    return results ? referencesOf(results) : null;
-  }
-
   /** The `completion` slot at `pos`, asked about the buffer now; null when the buffer moved meanwhile. */
   async completion(pos: number, trigger?: string): Promise<CompletionList | null> {
     if (!this.editable()) return null;
@@ -363,7 +350,7 @@ export class ExtensionClient implements PlaceClient {
     return !this.readOnly && !this.doc.info.readOnly;
   }
 
-  private async atPlace(name: (typeof EDITOR_PLACED_SLOTS)[number], pos: number, extra: AskExtra = {}): Promise<unknown[] | null> {
+  protected async atPlace(name: (typeof EDITOR_PLACED_SLOTS)[number], pos: number, extra: AskExtra = {}): Promise<unknown[] | null> {
     const doc = this.doc;
     const slot = this.slots.get(name);
     if (!slot || !this.usable) return null;

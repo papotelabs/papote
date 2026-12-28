@@ -215,7 +215,7 @@ describe("the tab with malformed answers", () => {
       "dashboards.read": () => ({ state: "ok", version: "v1", dashboards: [dash], limits: {} }),
       "contributions.list": () => okList,
     });
-    expect(shell.text()).toContain("__proto__");
+    expect(shell.one("ui-empty", { title: "Not added" }).props.text).toContain("__proto__");
   });
 
   it("draws a flood of dashboards and panels", async () => {

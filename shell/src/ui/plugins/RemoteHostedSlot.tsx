@@ -8,24 +8,19 @@
 // region of its own only when no labelled `ui-panel` of the host frames it (plugins/viewLabel.ts).
 
 import { slotState } from "./slotState";
-import { Show, createEffect, createMemo, onCleanup, useContext } from "solid-js";
+import { createEffect, createMemo, onCleanup } from "solid-js";
 import { isRecord } from "../../api/patch";
 import { textOf } from "../../plugins/components";
 import { ConfigRelay } from "../../plugins/slotConfig";
 import { weighContext } from "../../plugins/slotContext";
-import { lentHeadingOffset } from "../../plugins/slotHeading";
 import { hostedViewOf } from "../../plugins/slotViews";
-import { hostedViewLabel, lentLabel } from "../../plugins/viewLabel";
 import { usePlugins } from "../../state/plugins";
-import { RemoteView } from "./RemoteView";
-import { SlotFallback, SlotTooLarge } from "./RemoteSlot";
-import { FramedContext, type Part } from "./remoteCtx";
+import { LentView } from "./LentView";
+import type { Part } from "./remoteCtx";
 import { goToRoute } from "./viewHelpers";
 
 export const HostedSlot: Part = (props) => {
   const slot = () => textOf(props.node.props.slot);
-  // A labelled `ui-panel` of the host around the slot names the lent view already.
-  const framed = useContext(FramedContext);
   const plugins = usePlugins(() => props.ctx.workspace);
   const found = createMemo(() => {
     const f = hostedViewOf(plugins().data, props.ctx.plugin, slot(), textOf(props.node.props.contribution));
@@ -55,31 +50,17 @@ export const HostedSlot: Part = (props) => {
   const state = () => slotState(Boolean(found()), tooHeavy() !== null, plugins().status === "loading");
   return (
     <div class="ui-slot" data-slot={slot()} data-slot-state={state()} data-contribution={key() === null ? undefined : textOf(props.node.props.contribution)} data-node={props.node.id}>
-      <Show when={key()} keyed fallback={<SlotFallback node={props.node} ctx={props.ctx} />}>
-        {(k) => {
-          const f = found();
-          if (!f || key() !== k) return null;
-          const title = f.entry.title ?? f.entry.id;
-          const lender = { id: f.plugin.id, name: f.plugin.name };
-          return (
-            <Show when={tooHeavy()} fallback={<RemoteView
-              workspace={props.ctx.workspace}
-              plugin={f.plugin.id}
-              pluginName={f.plugin.name}
-              path={f.entry.view}
-              viewId={f.entry.id}
-              slot={f.entry.slot as `${string}.${string}`}
-              context={context()}
-              label={hostedViewLabel(title, lender, props.ctx.plugin, { framed: framed() })}
-              headingOffset={lentHeadingOffset(props.ctx.headingOffset, props.node.props.headingOffset)}
-              onConfig={(config) => relay.request(config)}
-              onNavigate={goToRoute}
-            />}>
-              {(w) => <SlotTooLarge title={lentLabel(title, lender, props.ctx.plugin)} weight={w()} />}
-            </Show>
-          );
-        }}
-      </Show>
+      <LentView
+        node={props.node}
+        ctx={props.ctx}
+        found={found()}
+        key={key()}
+        tooHeavy={tooHeavy()}
+        slot={found()?.entry.slot as `${string}.${string}`}
+        context={context()}
+        onConfig={(config) => relay.request(config)}
+        onNavigate={goToRoute}
+      />
     </div>
   );
 };

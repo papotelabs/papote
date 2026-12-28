@@ -1,10 +1,12 @@
 // The Note panel (wiki: Dashboard plugin › Note; Automated notes › The panel). A manual note is
-// Markdown shown rendered; **Edit text** in the frame's head swaps it to a title and a text area
-// with Save and Cancel (Escape cancels), and **Automate…** to the automation form. The text is the
-// panel's `config.text`, saved as any layout change, refused over the config limit.
+// Markdown shown rendered; the pencil in the frame's head (**Edit text**) swaps it to a title and a
+// text area with Save and Cancel (Escape cancels), and **Have an agent write it…** in the panel's
+// menu to the form of an agent-written note. The text is the panel's `config.text`, saved as any
+// layout change, refused over the config limit. The head holds icon buttons only: it fits a panel
+// one column wide.
 //
 // An automated note (`config.automation`) shows this computer's last output under its status line
-// (views/automated.ts), with **Run now** and **Edit automation** in the head. Saving the form saves
+// (views/automated.ts), with **Run now** and a pencil (its prompt and schedule) in the head. Saving the form saves
 // the panel, then approves the automation on this computer in the same press: the save is a call to
 // the backend, the approval the press's one act (`approveAutomation`), of the hash the save answered
 // for what it saved. A save that outlasts the press leaves the note saved and not approved, and the
@@ -23,15 +25,15 @@ type Mode = "shown" | "text" | "form";
 
 export class NoteBody {
   readonly node: ElementNode<"ui-stack">;
-  /** The note's own buttons, for the frame's head, before the pencil. */
+  /** The note's own buttons, for the frame's head, before the ⋯. */
   readonly head: ElementNode<"ui-row">;
   private mode: Mode;
   private panel: PanelData;
   private draft = { title: "", text: "" };
   /** The automated note as shown; `null` for a manual note, and while a form is open. */
   private auto: AutomatedBody | null = null;
-  /** A manual note's Edit text and Automate…, kept while the head holds them: a form disables them. */
-  private manual: ElementNode<"ui-button">[] | null = null;
+  /** A manual note's pencil, kept while the head holds it (an editor disables it): it holds the keyboard's focus. */
+  private manual: ElementNode<"ui-icon-button"> | null = null;
   private headCount: number;
   private gone = false;
   /**
@@ -49,9 +51,18 @@ export class NoteBody {
     const body = this.build();
     const buttons = this.buttons();
     this.headCount = buttons.length;
-    // Wraps with the frame's head: in a one-column panel "Running since…" and Edit automation do not fit on a line.
-    this.head = el("ui-row", { gap: 1, align: "center", justify: "end", wrap: true }, buttons);
+    this.head = el("ui-row", { gap: 1, align: "center", justify: "end" }, buttons);
     this.node = el("ui-stack", { gap: 2, keys: ["Escape"] }, [body], { key: (k) => { if (k.name === "Escape" && this.mode !== "shown") this.open("shown"); } });
+  }
+
+  /** Whether the panel's menu offers Have an agent write it…: on a hand-written note with no editor open. */
+  canAutomate(): boolean {
+    return this.mode === "shown" && automationOf(this.panel.config) === null;
+  }
+
+  /** Opens the form that has an agent write the note. */
+  automate(): void {
+    this.open("form");
   }
 
   /** The records that show `panel`; nothing while the person edits (the edit wins, wiki › Tools). */
@@ -90,11 +101,8 @@ export class NoteBody {
     const out = [remove(this.node, 0), insert(this.node, 0, this.build())];
     const kept = this.manual;
     if (kept && automationOf(this.panel.config) === null) {
-      // The same two buttons: kept, so the one just pressed holds the keyboard's focus.
-      const w = this.host.w;
-      const title = this.panel.title;
-      const labels = [w.t("editTextOf", { title }), w.t("automateOf", { title })];
-      kept.forEach((b, i) => out.push(setProp(b, "disabled", this.mode !== "shown"), setProp(b, "label", labels[i] ?? null)));
+      // The same pencil: kept, so once pressed it holds the keyboard's focus while its editor is open, and after.
+      out.push(setProp(kept, "disabled", this.mode !== "shown"), setProp(kept, "label", this.host.w.t("editTextOf", { title: this.panel.title })));
       return out;
     }
     for (let i = this.headCount - 1; i >= 0; i -= 1) out.push(remove(this.head, i));
@@ -104,20 +112,13 @@ export class NoteBody {
     return out;
   }
 
-  /** The head's buttons: Run now and Edit automation on an automated note, Edit text and Automate… on a manual one. */
-  private buttons(): ElementNode<"ui-button">[] {
-    const w = this.host.w;
-    const title = this.panel.title;
-    const busy = this.mode !== "shown";
-    const button = (words: "editText" | "automate" | "editAutomation", label: "editTextOf" | "automateOf" | "editAutomationOf", mode: Mode) =>
-      el("ui-button", { emphasis: "low", size: "small", label: w.t(label, { title }), disabled: busy }, [w.t(words)], { press: () => this.open(mode) });
-    this.manual = null;
-    if (automationOf(this.panel.config) !== null) {
-      const edit = button("editAutomation", "editAutomationOf", "form");
-      return this.auto ? [this.auto.run, edit] : [edit];
-    }
-    this.manual = [button("editText", "editTextOf", "text"), button("automate", "automateOf", "form")];
-    return this.manual;
+  /** The head's icon buttons: Run now and a pencil (the prompt and schedule) on an automated note, a pencil (the text) on a manual one. */
+  private buttons(): ElementNode<"ui-icon-button">[] {
+    const auto = automationOf(this.panel.config) !== null;
+    const label = this.host.w.t(auto ? "editAutomationOf" : "editTextOf", { title: this.panel.title });
+    const edit = el("ui-icon-button", { icon: "pencil", size: "small", label, disabled: this.mode !== "shown" }, [], { press: () => this.open(auto ? "form" : "text") });
+    this.manual = auto ? null : edit;
+    return auto && this.auto ? [this.auto.run, edit] : [edit];
   }
 
   private build(): ElementNode {
@@ -136,12 +137,14 @@ export class NoteBody {
         this.auto = new AutomatedBody(this.host, this.panel, automation);
         return this.auto.node;
       }
-      return body.trim() === "" ? el("ui-text", { emphasis: "low" }, [w.t("noteEmpty")]) : el("ui-markdown", { text: body, wikiLinks: true, httpLinks: true });
+      if (body.trim() !== "") return el("ui-markdown", { text: body, wikiLinks: true, httpLinks: true });
+      return el("ui-empty", { title: w.t("noteEmpty"), icon: "file-text" }, [el("ui-button", { tone: "primary", icon: "pencil" }, [w.t("noteWrite")], { press: () => this.open("text") })]);
     }
     this.draft = { title: this.panel.title, text: body };
     const max = w.bytes(this.host.data.limits.maxConfigKB * 1024);
     const size = text(w.t("noteSize", { size: w.bytes(configBytes({ text: body })), max }));
-    const title = el("ui-text-field", { label: w.t("titleField"), value: this.draft.title }, [], { input: (p) => { this.draft.title = p.value; } });
+    // Focused when the editor opens: the button pressed for it may be gone (an empty note's, the chooser's).
+    const title = el("ui-text-field", { label: w.t("titleField"), value: this.draft.title, autoFocus: true }, [], { input: (p) => { this.draft.title = p.value; } });
     const area = el("ui-text-area", { label: w.t("textField"), value: body, rows: 8 }, [], {
       input: (p) => {
         this.draft.text = p.value;

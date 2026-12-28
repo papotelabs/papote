@@ -146,6 +146,31 @@ describe("documentMarkdown and messageMarkdown: hostile links", () => {
     expect(found.some((l) => /javascript|data:|vbscript|http:\/\//i.test(l.href))).toBe(false);
   });
 
+  it("draws no chip for a scheme a browser runs or reads inline in a document with wikiLinks, however it is dressed", () => {
+    // `wikiLinks` makes `[words](scheme:x)` a chip for a plugin's scheme only (state/linkText.ts's chipLink).
+    const hostile = [
+      "[a](javascript:alert(1))", "[b](JAVASCRIPT:x)", "[c](java&#x73;cript:x)", "[d](data:text/html;base64,AAAA)", "[e](vbscript:x)",
+      "[f](blob:https://evil.example/1)", "[g](  javascript:alert(1))", "[h](<javascript:alert(1)>)", "[i](java&#9;script:x)", "[j](&#106;avascript:x)",
+      "<javascript:alert(1)>", "<data:text/html,x>", "[k][ref]", "[l](http://plain.example)", "[m](mailto:a@b.c)", "[n](papote:files)",
+      `[o](file:${"a".repeat(3000)})`, "[[javascript:alert(1)]]", "[[data:x|label]]",
+    ].join("\n\n");
+    const blocks = documentMarkdown(`${hostile}\n\n[ref]: javascript:alert(1)`, 0, true);
+    expect(wikiHrefs(blocks)).toEqual([]);
+    expect(links(blocks)).toEqual([]);
+    // A control character written as an entity never reaches a chip's link: the parser replaced it before.
+    const tamed = wikiHrefs(documentMarkdown("[p](file:a&#7;b) [q](file:a&#0;b)", 0, true));
+    expect(tamed.join("").length).toBeGreaterThan(0);
+    expect(tamed.join("")).not.toMatch(/\p{Cc}/u);
+    // The link a chip would resolve is refused again where it is drawn (Markdown.tsx's wikiLinkOf).
+    for (const href of ["javascript:alert(1)", "JavaScript:x", "data:text/html,x", "vbscript:x", "blob:x", "http://x.example", "mailto:a@b.c"]) {
+      expect(wikiLinkOf(href, "wiki"), href).toBeNull();
+    }
+    // A plugin's scheme beside them is still a chip, and only it.
+    const mixed = documentMarkdown("[a](javascript:alert(1)) [ok](file:src/a.rs) [b](data:x)", 0, true);
+    expect(wikiHrefs(mixed)).toEqual(["file:src/a.rs"]);
+    expect(links(mixed)).toEqual([]);
+  });
+
   it("makes a reply's relative and plain-http links text, and a plugin's link a chip", () => {
     const blocks = messageMarkdown("[a](docs/x.md) [b](http://x.example) [c](file:src/main.rs) [[file:src/a.rs]]");
     expect(links(blocks)).toHaveLength(0);

@@ -69,6 +69,13 @@ describe("the groups", () => {
     expect(agentsGroups(same, "all", null).working.map((c) => c.id)).toEqual(["b", "a"]);
   });
 
+  it("keep a conversation that waits for a free place with those working", () => {
+    const waiting = { ...conversation("waits", "dev", "working"), createdAt: 40, waitingForPlaceSince: 41 };
+    const g = agentsGroups({ ...rows, waits: waiting }, "workspace", "dev");
+    expect(g.working.map((c) => c.id)).toEqual(["waits", "work-dev-new", "work-dev-old"]);
+    expect(g.needsYou.map((c) => c.id)).toEqual(["need-dev"]);
+  });
+
   it("are empty while the headers are not known", () => {
     expect(agentsGroups(undefined, "all", null)).toEqual({ needsYou: [], working: [] });
   });
@@ -98,10 +105,10 @@ describe("the words", () => {
   });
 
   it("name the robot with what waits and what works", () => {
-    expect(agentsLabel(0, 0)).toBe("Agents");
-    expect(agentsLabel(1, 0)).toBe("Agents: 1 needs you");
-    expect(agentsLabel(2, 0)).toBe("Agents: 2 need you");
-    expect(agentsLabel(0, 3)).toBe("Agents: 3 working");
-    expect(agentsLabel(2, 1)).toBe("Agents: 2 need you and 1 working");
+    expect(agentsLabel(0, 0)).toBe("Active conversations");
+    expect(agentsLabel(1, 0)).toBe("Active conversations: 1 needs you");
+    expect(agentsLabel(2, 0)).toBe("Active conversations: 2 need you");
+    expect(agentsLabel(0, 3)).toBe("Active conversations: 3 working");
+    expect(agentsLabel(2, 1)).toBe("Active conversations: 2 need you and 1 working");
   });
 });

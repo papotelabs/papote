@@ -55,7 +55,9 @@ impl SettingsService {
         };
         let ports = self.ports()?;
         let invalid = |why: String| SettingsError::Invalid(format!("{key}: {why}"));
-        schema.check(&value).map_err(invalid)?;
+        schema
+            .check_labeled(key, &value)
+            .map_err(SettingsError::Invalid)?;
         let (Some(text), Some(access)) = (value.as_str(), schema.path_access) else {
             return Err(invalid("not a folder path".into()));
         };

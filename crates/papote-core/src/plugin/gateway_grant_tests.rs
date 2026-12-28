@@ -7,7 +7,9 @@
 use super::tests::{Setup, dev, setup_with};
 use super::*;
 use crate::fakes::block_on;
+use crate::permission_items::RiskSizes;
 use crate::plugin::permissions::{FilePermissions, Permissions};
+use crate::plugin::permissions_view::ItemsChange;
 use crate::plugin::refused::Addition;
 use crate::plugin::view::PluginsSnapshot;
 use serde_json::json;
@@ -238,4 +240,191 @@ fn grant_changes_are_logged_once_recorded_and_refusals_leave_nothing() {
     assert_eq!(last.outcome, ActivityOutcome::Allowed);
     assert_eq!(last.interface, ActivityInterface::Grant);
     assert_eq!(last.target, "https://c.example");
+}
+
+fn grant_again(items: &[&str]) -> ItemsChange {
+    ItemsChange {
+        grant: items.iter().map(|i| (*i).to_owned()).collect(),
+        ..ItemsChange::default()
+    }
+}
+
+#[test]
+fn a_removed_manifest_item_is_offered_and_granted_again_with_its_program_found() {
+    let s = added_tools();
+    let remove = ItemsChange {
+        remove: vec!["program:git".into(), "network:https://b.example".into()],
+        ..ItemsChange::default()
+    };
+    block_on(s.gateway.change_items(&dev(), "tools", &remove)).unwrap();
+    assert!(grant_of(&s).program_paths.is_empty());
+    let view = s
+        .gateway
+        .permissions_view(&grant_of(&s), &RiskSizes::shipped());
+    let mut offered: Vec<&str> = view.available.iter().map(|r| r.item.as_str()).collect();
+    offered.sort_unstable();
+    assert_eq!(offered, ["network:https://b.example", "program:git"]);
+
+    let (again, _) = block_on(s.gateway.change_items(
+        &dev(),
+        "tools",
+        &grant_again(&["program:git", "network:https://b.example"]),
+    ))
+    .unwrap();
+    assert_eq!(again.permissions.programs.always, ["git"]);
+    assert!(
+        again
+            .permissions
+            .network
+            .contains(&"https://b.example".to_owned())
+    );
+    assert_eq!(
+        again.program_paths.get("git"),
+        Some(&PathBuf::from("/usr/bin/git"))
+    );
+    assert!(
+        s.gateway
+            .permissions_view(&again, &RiskSizes::shipped())
+            .available
+            .is_empty()
+    );
+}
+
+fn added(manifest: serde_json::Value, programs: &[(&str, &str)]) -> Setup {
+    let s = setup_with(vec![manifest]);
+    s.plugins.set_programs(
+        programs
+            .iter()
+            .map(|(n, _)| ((*n).to_owned(), PathBuf::from(format!("/usr/bin/{n}"))))
+            .collect(),
+    );
+    s.plugins.set_versions(
+        programs
+            .iter()
+            .map(|(n, v)| ((*n).to_owned(), (*v).to_owned()))
+            .collect(),
+    );
+    let plan = block_on(s.gateway.add_plan(&dev(), "tools")).unwrap();
+    block_on(s.gateway.add(&dev(), "tools", &plan)).unwrap();
+    s
+}
+
+fn remove_then_grant_again(s: &Setup, item: &str) -> PluginGrant {
+    let remove = ItemsChange {
+        remove: vec![item.into()],
+        ..ItemsChange::default()
+    };
+    block_on(s.gateway.change_items(&dev(), "tools", &remove)).unwrap();
+    block_on(
+        s.gateway
+            .change_items(&dev(), "tools", &grant_again(&[item])),
+    )
+    .unwrap()
+    .0
+}
+
+#[test]
+fn grant_again_brings_back_the_manifest_declaration_of_a_program() {
+    use crate::plugin::permissions::ToolHome;
+    let s = added(
+        json!({ "id": "tools", "name": "Tools", "version": "1.0.0", "api": 1,
+            "permissions": { "programs": { "always": ["cargo>=1.70"],
+                "homes": { "cargo": ["CARGO_HOME"] } } } }),
+        &[("cargo", "cargo 1.80.0")],
+    );
+    assert_eq!(grant_of(&s).permissions.programs.homes_of("cargo").len(), 1);
+    let remove = ItemsChange {
+        remove: vec!["program:cargo".into()],
+        ..ItemsChange::default()
+    };
+    block_on(s.gateway.change_items(&dev(), "tools", &remove)).unwrap();
+    assert!(
+        grant_of(&s)
+            .permissions
+            .programs
+            .homes_of("cargo")
+            .is_empty()
+    );
+
+    let (again, _) = block_on(s.gateway.change_items(
+        &dev(),
+        "tools",
+        &grant_again(&["program:cargo"]),
+    ))
+    .unwrap();
+    assert_eq!(again.permissions.programs.always, ["cargo>=1.70"]);
+    assert_eq!(
+        again.permissions.programs.homes_of("cargo"),
+        [ToolHome::CargoHome]
+    );
+}
+
+#[test]
+fn grant_again_judges_a_program_against_the_manifests_version() {
+    use crate::plugin::program_check::ProgramState;
+    let s = added(
+        json!({ "id": "tools", "name": "Tools", "version": "1.0.0", "api": 1,
+            "permissions": { "programs": { "always": ["git>=2.38"] } } }),
+        &[("git", "git version 2.30.0")],
+    );
+    let again = remove_then_grant_again(&s, "program:git");
+    assert_eq!(again.permissions.programs.always, ["git>=2.38"]);
+    let check = again.program_checks.iter().find(|c| c.name == "git");
+    assert_eq!(check.map(|c| c.state), Some(ProgramState::TooOld));
+    assert!(!again.program_paths.contains_key("git"), "too old: no path");
+}
+
+#[test]
+fn a_requested_glob_is_offered_and_granted_again() {
+    let s = added(
+        json!({ "id": "tools", "name": "Tools", "version": "1.0.0", "api": 1,
+            "permissions": ["program:git*"] }),
+        &[],
+    );
+    let glob = "program:git*";
+    let remove = ItemsChange {
+        remove: vec![glob.into()],
+        ..ItemsChange::default()
+    };
+    block_on(s.gateway.change_items(&dev(), "tools", &remove)).unwrap();
+    let view = s
+        .gateway
+        .permissions_view(&grant_of(&s), &RiskSizes::shipped());
+    let offered: Vec<&str> = view.available.iter().map(|r| r.item.as_str()).collect();
+    assert_eq!(offered, [glob]);
+    let (again, _) = block_on(
+        s.gateway
+            .change_items(&dev(), "tools", &grant_again(&[glob])),
+    )
+    .unwrap();
+    assert!(again.granted_items().iter().any(|i| i.to_string() == glob));
+}
+
+#[test]
+fn grant_again_refuses_what_the_manifest_does_not_ask_or_the_person_blocked() {
+    let s = added_tools();
+    let refused = |item: &str| {
+        block_on(
+            s.gateway
+                .change_items(&dev(), "tools", &grant_again(&[item])),
+        )
+    };
+    // Not asked by the manifest, however well formed.
+    assert!(refused("program:bash").is_err());
+    assert!(refused("network:https://evil.example").is_err());
+    // Already granted: nothing to grant again.
+    assert!(refused("program:git").is_err());
+    // Blocked: unblock it first.
+    let block = ItemsChange {
+        block: vec!["network:https://b.example".into()],
+        ..ItemsChange::default()
+    };
+    block_on(s.gateway.change_items(&dev(), "tools", &block)).unwrap();
+    assert!(refused("network:https://b.example").is_err());
+    assert!(
+        !grant_of(&s)
+            .permissions
+            .network
+            .contains(&"https://b.example".to_owned())
+    );
 }

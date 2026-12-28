@@ -18,10 +18,6 @@ const holds = (label: string, shown: string): boolean => ` ${plain(label)} `.inc
 
 /** A button's visible words, and the label that names it with its panel's title. */
 const PAIRS: [Key, Key][] = [
-  ["editText", "editTextOf"],
-  ["automate", "automateOf"],
-  ["editAutomation", "editAutomationOf"],
-  ["runNow", "runNowOf"],
   ["tagChange", "tagChangeOf"],
 ];
 
@@ -66,8 +62,10 @@ describe("a button's label and the words it shows", () => {
       .map((n) => ({ shown: shell.textOf(n), label: n.props.label }))
       .filter((x): x is { shown: string; label: string } => typeof x.label === "string" && x.shown !== "");
     // The ones this dashboard is known to draw, so the check below is of something.
-    expect(labelled.map((x) => x.shown).sort((a, c) => a.localeCompare(c))).toEqual(["Automate…", "Change tag", "Edit automation", "Edit text", "Run now"]);
+    expect(labelled.map((x) => x.shown).sort((a, c) => a.localeCompare(c))).toEqual(["Change tag"]);
     expect(labelled.filter((x) => !holds(x.label, x.shown))).toEqual([]);
-    expect(labelled.map((x) => x.label)).toEqual(expect.arrayContaining(["Edit text of Plan", "Edit automation of Markets", "Run now: Markets", "Change tag of Reviews"]));
+    expect(labelled.map((x) => x.label)).toEqual(["Change tag of Reviews"]);
+    // A Note's head holds icons only: each is named by what it does, then its panel.
+    expect(shell.all("ui-icon-button").map((n) => n.props.label)).toEqual(expect.arrayContaining(["Edit text of Plan", "Edit automation of Markets", "Run now: Markets", "Actions for Plan"]));
   });
 });

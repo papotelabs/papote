@@ -7,7 +7,7 @@ use super::signal::Flag;
 use super::{Engine, EngineError};
 use crate::card::TurnCap;
 use crate::outside::{OutsideSession, SegmentEvent};
-use crate::provider::{Provider, ProviderError, ProviderErrorKind, ProviderEvent};
+use crate::provider::{Provider, ProviderError, ProviderErrorKind, ProviderEvent, Usage};
 
 impl Engine {
     /// Reads a segment's events until it ends.
@@ -121,6 +121,7 @@ impl Engine {
                 self.pause(run, TurnCap::Cost).await?;
                 return Ok(Some(SegmentEnd::Waiting));
             }
+            SegmentEvent::Cost { micros } => self.take_agent_cost(run, seg, micros).await?,
             SegmentEvent::SessionLost if !seg.stepped => return Ok(Some(SegmentEnd::SessionLost)),
             SegmentEvent::SessionLost => {
                 let said = format!("{} lost this conversation's session", provider.label());
@@ -163,6 +164,26 @@ impl Engine {
         }
         self.open_step(run, seg).await?;
         Ok(None)
+    }
+
+    /// The agent's own cost of what it ran since it last gave one (or since the segment
+    /// started) replaces what Papote estimated those steps at, in the turn and the
+    /// conversation: it may lower or raise them, and the count starts again from 0. A step
+    /// still open is in the agent's figure: it keeps its usage for its Activity entry and
+    /// adds nothing when it closes or is cut. Saved and published at once: the caps, the pool
+    /// the turn shares and the person see the corrected cost however the segment ends.
+    async fn take_agent_cost(
+        &self,
+        run: &mut Run,
+        seg: &mut Segment,
+        micros: u64,
+    ) -> Result<(), EngineError> {
+        let estimated = std::mem::take(&mut seg.estimated);
+        let corrected = |cost: u64| cost.saturating_sub(estimated).saturating_add(micros);
+        run.turn.cost_micros = corrected(run.turn.cost_micros);
+        run.conv.cost_micros = corrected(run.conv.cost_micros);
+        seg.priced = seg.msg.is_some() || seg.usage != Usage::default();
+        self.save_header(run).await
     }
 
     /// Adds a model event to the open step's answer. A call it already holds (the agent

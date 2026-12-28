@@ -179,6 +179,7 @@ impl Engine {
             prepared_by: None,
             tool_bound: Vec::new(),
             automation: None,
+            waiting_for_place_since: None,
             created_at: now,
             updated_at: now,
         }

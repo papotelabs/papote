@@ -2,9 +2,8 @@
 // toasts): never as text in their layout. The events not read (the call failed, or the backend
 // says events.json cannot be read) are a danger toast with what failed, the backend's own words and
 // Retry (the toolkit's `ReadTeller` over `readEvents`), and their place says what is missing, in
-// the muted colour, with Retry (`notLoaded` in the Dashboard panel, `notLoadedPage` in the tab). A
-// change refused (a field of the form that is wrong, an event not saved or not deleted) is a toast
-// too (`tell`), with no Retry: the form stays open, and the person does it again. What the calendar
+// the muted colour, with Retry (`notLoadedPage`). A delete refused is a toast too, with no Retry; a
+// form's wrong fields and a save refused are told in the form (eventForm.ts). What the calendar
 // is (no event on a day, later events too many to read at once) is a state, drawn where it stands.
 //
 // A write tells its start only once it has run for SLOW_MS (the toolkit's `tellWrite`): "Saving …",
@@ -39,4 +38,4 @@ export async function readEvents(s: Strings, from: Day | undefined, to: Day | un
 }
 
 /** The tellers in the Calendar's words: `again` is Retry as a `ReadTeller` takes it. */
-export const { again, tell, notLoaded, notLoadedPage } = wordedTellers<Key>("retry");
+export const { again, notLoadedPage } = wordedTellers<Key>("retry");

@@ -6,23 +6,27 @@
 // the shell's menu on a page asks for (`menuAction`). What fails is told in a toast
 // (views/failures.ts): a read's place says what is not loaded, a form refused stays open.
 
+import { Localized } from "@papote/plugin-common/localized";
 import { ROOT_ID, ReadTeller, allFolders, announce, el, findFolder, folderPath, insert, navigate, remove, send, tellWrite, fileLink, type ElementNode, type MutationRecord, type Telling } from "@papote/plugin/view";
 import type { DocRecord, Listing, Orphan, Source } from "../shared/types.ts";
-import { Backend, type Outcome } from "./data.ts";
+import { bindLocale } from "./bind.ts";
+import type { Backend, Outcome } from "./data.ts";
 import { TOAST, again, notLoadedPage, tell } from "./failures.ts";
 import { emptySource, newPageForm, settingsDialog, sourceDialog, sourceOf, type PageForm, type SettingsForm, type SourceForm } from "./forms.ts";
 import { FOLDER_SETTING, breadcrumb, folderMenuNode, listingBody, listingHeader, orphanMenuNode, pageMenu, plainHeader, type MenuAt } from "./listing.ts";
 import { docTree, findDoc, headings, nameTaken, pagePath, routeOf, sameSource, sourceName, type WikiRoute } from "./model.ts";
 import { pageBody, pageHeader, type PageActions } from "./pageView.ts";
+import { nameLength, rustTrim, shortName } from "./names.ts";
 import { headingSlug } from "./slug.ts";
-import { words, type Words } from "./strings.ts";
+import type { Words } from "./strings.ts";
+
+/** The longest page name the backend accepts (`Doc::MAX_NAME_LENGTH`). */
+const MAX_NAME_LENGTH = 200;
 
 /** The page open: `record` is its last read that worked; `failed`: its last read did not. */
 type Opened = { id: string; record: DocRecord | null; failed: boolean };
 
-export class WikiTab implements PageActions {
-  private w: Words;
-  private backend: Backend;
+export class WikiTab extends Localized<Words, Backend> implements PageActions {
   private route: WikiRoute = { kind: "listing", folder: "" };
   private listing: Listing | null = null;
   /** Whether the last read of the listing failed: with no listing, its place says so. */
@@ -49,13 +53,11 @@ export class WikiTab implements PageActions {
   private asked = 0;
 
   constructor(locale: string) {
-    this.w = words(locale);
-    this.backend = new Backend(this.w.t("answerUnreadable"));
+    super(locale, bindLocale);
   }
 
   setLocale(locale: string): void {
-    this.w = words(locale);
-    this.backend = new Backend(this.w.t("answerUnreadable"));
+    this.rebind(locale);
     this.render();
   }
 
@@ -304,9 +306,10 @@ export class WikiTab implements PageActions {
 
   /** Why `name` cannot be a page's (`except`: the page that has it already); null when it can. */
   private nameProblem(name: string, except?: string): string | null {
-    if (name.trim() === "") return this.w.t("nameRequired");
+    if (rustTrim(name) === "") return this.w.t("nameRequired");
+    if (nameLength(name) > MAX_NAME_LENGTH) return this.w.t("nameTooLong", { max: String(MAX_NAME_LENGTH) });
     const taken = nameTaken(this.docs(), name, except);
-    return taken ? this.w.t("nameTaken", { name: taken.name }) : null;
+    return taken ? this.w.t("nameTaken", { name: shortName(taken.name) }) : null;
   }
 
   private async submitNew(): Promise<void> {
@@ -315,13 +318,13 @@ export class WikiTab implements PageActions {
     const w = this.w;
     const problem = this.nameProblem(form.name);
     if (problem !== null) return tell(w, TOAST.newPage, problem);
-    const name = form.name.trim();
+    const name = shortName(rustTrim(form.name));
     const telling = tellWrite(TOAST.newPage, w.t("creating", { name }));
     const created = await this.backend.create({ name: form.name, dir: form.dir, description: form.description });
     // Refused: the form stays as it is, with what was typed.
     if (!created.ok) return telling.failed(w.t("createFailed", { name, reason: created.reason }));
     this.newForm = null;
-    this.done(telling, w.t("created", { name: created.value.name, file: created.value.page }));
+    this.done(telling, w.t("created", { name: shortName(created.value.name), file: created.value.page }));
     await this.load();
   }
 
@@ -356,9 +359,10 @@ export class WikiTab implements PageActions {
     const w = this.w;
     const problem = this.nameProblem(form.name, form.id);
     if (problem !== null) return tell(w, TOAST.settings, problem);
-    const telling = tellWrite(TOAST.settings, w.t("saving", { name: form.original }));
+    const shown = shortName(form.original);
+    const telling = tellWrite(TOAST.settings, w.t("saving", { name: shown }));
     const saved = await this.backend.update(form.id, { name: form.name, description: form.description, dir: form.dir });
-    if (!saved.ok) return telling.failed(w.t("saveFailed", { name: form.original, reason: saved.reason }));
+    if (!saved.ok) return telling.failed(w.t("saveFailed", { name: shown, reason: saved.reason }));
     this.settings = null;
     this.done(telling, w.t("saved", { file: saved.value.page }));
     if (this.route.kind === "page") navigate({ path: pagePath(form.id), replace: true });
@@ -373,7 +377,7 @@ export class WikiTab implements PageActions {
   async confirmDelete(id: string): Promise<void> {
     const w = this.w;
     const doc = this.docs().find((d) => d.id === id);
-    const name = doc?.name ?? id;
+    const name = shortName(doc?.name ?? id);
     const telling = tellWrite(TOAST.remove, w.t("deleting", { name }));
     const removed = await this.backend.remove(id);
     this.confirming = null;
@@ -388,7 +392,7 @@ export class WikiTab implements PageActions {
     const w = this.w;
     const telling = tellWrite(TOAST.adopt, w.t("adopting", { path }));
     const adopted = await this.backend.adopt(path);
-    if (adopted.ok) this.done(telling, w.t("adopted", { name: adopted.value.name, folder: adopted.value.dir === "" ? w.t("topLevel") : adopted.value.dir, file: adopted.value.page }));
+    if (adopted.ok) this.done(telling, w.t("adopted", { name: shortName(adopted.value.name), folder: adopted.value.dir === "" ? w.t("topLevel") : adopted.value.dir, file: adopted.value.page }));
     else this.undone(telling, w.t("adoptFailed", { path, reason: adopted.reason }));
     await this.load();
   }
@@ -439,12 +443,13 @@ export class WikiTab implements PageActions {
     if (!form || !record) return;
     const w = this.w;
     const added = sourceOf(form);
-    const telling = tellWrite(TOAST.sources, w.t("savingSources", { name: record.name }));
+    const name = shortName(record.name);
+    const telling = tellWrite(TOAST.sources, w.t("savingSources", { name }));
     const saved = await this.changeSources(record.id, (sources) => [...sources, added]);
     if (!saved.ok) return telling.failed(w.t("sourceAddFailed", { reason: saved.reason }));
     this.source = null;
     this.sourcesOpen = true;
-    telling.done(w.t("sourcesSaved", { name: record.name }));
+    telling.done(w.t("sourcesSaved", { name }));
     await this.load();
   }
 
@@ -454,9 +459,10 @@ export class WikiTab implements PageActions {
     const removed = record?.sources[index];
     if (!record || !removed) return;
     const w = this.w;
-    const telling = tellWrite(TOAST.sources, w.t("savingSources", { name: record.name }));
+    const name = shortName(record.name);
+    const telling = tellWrite(TOAST.sources, w.t("savingSources", { name }));
     const saved = await this.changeSources(record.id, (sources) => sources.filter((s) => !sameSource(s, removed)));
-    if (saved.ok) telling.done(w.t("sourcesSaved", { name: record.name }));
+    if (saved.ok) telling.done(w.t("sourcesSaved", { name }));
     else this.undone(telling, w.t("sourceRemoveFailed", { name: sourceName(removed, 40), reason: saved.reason }));
     await this.load();
   }

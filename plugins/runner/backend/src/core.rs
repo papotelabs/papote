@@ -3,23 +3,11 @@
 //! owner from the call the plugin serves (an agent's tool call, or the tab marked
 //! `actsForPerson`); the plugin never names it.
 
-use serde_json::Value;
+/// The core's runs (`run.…` requests), behind the trait the Terminal plugin shares.
+pub use papote_plugin_support::core_request::{Core, ask};
 
 /// The version of the core's `run.*` family the plugin speaks; every request carries it.
 pub const RUN_API: u64 = 1;
-
-/// The core's runs: the runner's `papote:plugin/run` import, or a test's stand-in.
-pub trait Core {
-    /// Sends `method` (`run.…`) with `params`, a JSON object as text: the core's answer as JSON
-    /// text, or why it refused (a sentence for the person).
-    fn request(&mut self, method: &str, params: &str) -> Result<String, String>;
-}
-
-/// Sends `method` with `params` and reads the answer as JSON.
-pub fn ask(core: &mut dyn Core, method: &str, params: &Value) -> Result<Value, String> {
-    let text = core.request(method, &params.to_string())?;
-    serde_json::from_str(&text).map_err(|e| format!("{method}: the core's answer is not JSON: {e}"))
-}
 
 /// The runner's `papote:plugin/run` import.
 #[cfg(target_arch = "wasm32")]

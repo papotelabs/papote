@@ -84,13 +84,16 @@ export interface ConfirmEvents {
  * Cancel (`cancelLabel`). Enter in a field and the submit button send `submit`; Cancel, Escape and
  * the close button send `close`. The view owns `open`: on `submit` it validates, then closes the
  * dialog or sets `error`. `busy` disables the buttons and shows a spinner while the work runs.
- * `submitDisabled` holds the submit button while the fields are not valid.
+ * `submitDisabled` holds the submit button while the fields are not valid. `cause`: what made the
+ * `error` (the caught error's message), for a failure to look into: only with it does the shell
+ * offer **Investigate** under the error; a validation message ("Give it a name") carries none.
  */
 export interface FormDialogProps {
   open?: boolean;
   title: string;
   size?: "small" | "regular";
   error?: string;
+  cause?: string;
   submitLabel?: string;
   cancelLabel?: string;
   tone?: Tone;

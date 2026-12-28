@@ -10,6 +10,7 @@ import { DISCLOSURE, TOUCH } from "../lib/look";
 import type { MdLook } from "../lib/MarkdownTree";
 import { DOC_LOOK } from "../lib/markdownLook";
 import { cx } from "../lib/native";
+import { CHIPS_ON_ACCENT } from "../links/chipLook";
 
 /** The panel: a column the width of its pane, and the container its narrow rules read. */
 export const DOCK = "relative flex-col min-block-0 min-inline-0 bg-surface @container/dock";
@@ -229,6 +230,7 @@ const MSG_SKIPPED = "[content-visibility:auto] [contain-intrinsic-block-size:aut
 export const MSG_USER = cx(
   MSG_SKIPPED,
   "max-inline-[94%] self-end rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm bg-accent px-3 py-2 text-sm text-on-accent [&_a]:text-on-accent",
+  CHIPS_ON_ACCENT, // its link chips, in the colours that read on the accent
   "@max-[26rem]/dock:max-inline-[88%]",
 );
 /** A message another conversation's agent sent (IncomingMessage.tsx): the person's bubble's place and shape, in the warning tint. */

@@ -2,7 +2,7 @@
 // the services that are not operational, the open incidents, the link to the status page), and
 // the panel's life (a new width, a new locale, the first read and the reads again).
 
-import { el, onContext, onEnvironmentChange, onInit, type ElementNode } from "../view/index.js";
+import { el, onContext, onEnvironmentChange, onInit, Region, type ElementNode } from "../view/index.js";
 import { failure, loading, serviceRow, type CommonStrings, type Look, type Source } from "./draw.js";
 import { columnsOf, httpsOnly, troubled } from "./model.js";
 import { startRefresher } from "./refresher.js";
@@ -38,6 +38,27 @@ export function servicesPart<S extends StatusLike>(status: Source<StatusReadOf<S
   return el("ui-stack", { gap: 2 }, parts);
 }
 
+/** A panel that lists the services beside the CLI's state: its root and the two boxes drawn again alone as their answers come. */
+export interface ServicesPanelPage {
+  root: ElementNode;
+  servicesBox: Region;
+  cliBox: Region;
+}
+
+/**
+ * The services and the CLI one above the other at one column (`narrow`), else in a two-column grid
+ * that keeps both columns at any width. No link to the plugin's tab: it is hidden until its
+ * "Show the tab" setting is on.
+ */
+export function servicesPanelPage(narrow: boolean): ServicesPanelPage {
+  const servicesBox = new Region({});
+  const cliBox = new Region({});
+  const root = narrow
+    ? el("ui-stack", { gap: 3 }, [servicesBox.node, cliBox.node])
+    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [servicesBox.node, cliBox.node]);
+  return { root, servicesBox, cliBox };
+}
+
 /** What the panel's module holds and does; `S` is the plugin's `Strings`. */
 export interface PanelHooks<S> {
   /** The plugin's name, for the log of a failed refresh. */
@@ -51,12 +72,16 @@ export interface PanelHooks<S> {
   redraw(): void;
   /** Reads every source. */
   readAll: () => Promise<void>;
+  /** The columns when the Dashboard's context says none; 2 by default. */
+  defaultColumns?: number;
+  /** Starts the reads again by itself, instead of the refresher that follows the setting. */
+  startReads?: (read: () => Promise<void>) => void;
 }
 
 /** Starts the panel: redraws on a new width or locale, reads when shown, then again by itself. */
 export function startPanel<S extends { locale: string }>(h: PanelHooks<S>): void {
   onContext((context) => {
-    const next = columnsOf(context);
+    const next = columnsOf(context, h.defaultColumns);
     if (next === h.columns()) return;
     h.setColumns(next);
     h.redraw();
@@ -68,9 +93,10 @@ export function startPanel<S extends { locale: string }>(h: PanelHooks<S>): void
   });
   onInit(async (context, init) => {
     h.setStrings(h.strings(init.locale));
-    h.setColumns(columnsOf(context));
+    h.setColumns(columnsOf(context, h.defaultColumns));
     h.redraw();
-    startRefresher(h.name, h.readAll, () => undefined);
+    if (h.startReads) h.startReads(h.readAll);
+    else startRefresher(h.name, h.readAll, () => undefined);
     await h.readAll();
   });
 }

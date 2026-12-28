@@ -11,6 +11,7 @@ const EN = {
   "whole.notWholeOpen": "Enter a whole number of {units}, {min} or more.",
   "whole.atLeast": "Enter at least {count} {unit}.",
   "whole.atMost": "Enter at most {count} {unit}.",
+  "whole.zeroOr": "Enter 0 for {zero}, or a whole number of {units} from {min} to {max}.",
   "cost.empty": "Enter an amount in dollars.",
   "cost.notNegative": "Enter 0 or more; 0 means no cap.",
   "cost.tooSmall": "Enter at least $0.000001, or 0 for no cap.",

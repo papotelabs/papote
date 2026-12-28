@@ -83,6 +83,7 @@ export function Suggestions(props: SuggestionsProps) {
                   id={suggestionId(props.id, index())}
                   class={ITEM}
                   role="option"
+                  tabIndex={-1}
                   aria-selected={index() === props.active}
                   data-suggestion={item.value}
                   // The field keeps focus: a press chooses, it does not blur.

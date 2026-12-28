@@ -246,7 +246,7 @@ impl Wiki {
     ///   (`/w/<workspace>/wiki/~folder/<segments>`), `new-page-here` with `?new=1` so the tab opens
     ///   its New page form there. They read nothing from the store and refuse a missing or empty
     ///   folder.
-    /// - `edit-page` answers the route of the page's Markdown file in the Files plugin.
+    /// - `edit-page` answers the route of the page's Markdown file in the Files plugin, shown as Text (`?view=text`).
     /// - `page-settings` and `delete-page` tell the views to open the page's settings or its deletion.
     ///
     /// Refuses an unknown item, and a page that is gone.
@@ -269,7 +269,7 @@ impl Wiki {
         match item {
             "edit-page" => {
                 let page = self.store.layout.in_workspace(&stored.page);
-                Ok(json!({ "route": format!("/w/{workspace}/files/{}", route_path(&page)) }))
+                Ok(json!({ "route": format!("/w/{workspace}/files/{}?view=text", route_path(&page)) }))
             }
             _ => {
                 let action = if item == "delete-page" { "delete" } else { "settings" };

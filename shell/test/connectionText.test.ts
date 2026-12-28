@@ -8,7 +8,7 @@ describe("connectionText", () => {
   it("shows no banner while ready, and one for every other status", () => {
     const ready: ConnectionStatus = { kind: "ready", server: { api: 1, server: "0.1.0", host: null } };
     expect(connectionBanner(ready)).toBeNull();
-    expect(connectionLabel(ready)).toBe("Connected · papote-server 0.1.0");
+    expect(connectionLabel(ready)).toBe("Connected · Papote 0.1.0");
     const others: ConnectionStatus[] = [
       { kind: "connecting" },
       { kind: "reconnecting", attempt: 2, reason: "The connection was lost." },

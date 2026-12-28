@@ -6,6 +6,25 @@
 - **The library** is [index.ts](file:shell/src/ui/lib/index.ts): controls, navigation, overlays, layout and text, data display, charts, git views, splitting, `FileDialog` / `PathField` (strings in [fileStrings.ts](file:shell/src/ui/lib/fileStrings.ts)), lists.
 - **Lint enforces it:** [eslint.config.js](file:shell/eslint.config.js) errors on a raw `<button>`, `<input>`, `<select>`, `<textarea>` or `<dialog>` in `src/ui/**/*.tsx`. `src/ui/lib/**` is exempt, and so is [Palette.tsx](file:shell/src/ui/keys/Palette.tsx) (list `NOT_MIGRATED`): remove a file from it once migrated.
 
+## Which component for which job
+
+The contract has more than a hundred components; for a plugin tab these are the ones to reach for first. The frame is in [[UI guidelines › Plugin tab anatomy]], the situations in [[UI guidelines › Patterns]].
+
+| Job | Component |
+|---|---|
+| Title, facts and actions of a page or pane | `ui-page-header` with `ui-page-meta` and `ui-page-toolbar` |
+| Pages of one subject | `ui-tabs` (`ui-tab`) |
+| How the same content is shown | `ui-segmented` |
+| List and detail side by side | `ui-splitter` |
+| Selectable rows, a hierarchy, records in columns | `ui-list` (or `ui-item-list`), `ui-tree`, `ui-table` |
+| Facts, a number, a state | `ui-kv`, `ui-stat`, `ui-status`, `ui-badge` |
+| Loading, empty | `ui-empty` (with `ui-spinner` for loading) |
+| A notice about the subject | `ui-callout` |
+| A form, a short one in a dialog | `ui-form-dialog` with `ui-text-field`, `ui-select`, `ui-switch` and the typed fields |
+| A deletion or other act that cannot be undone | `ui-confirm` with `tone: danger` |
+| Read-only content or a three-way choice in a dialog | `ui-dialog` |
+| Long output, code, a diff | `ui-log`, `ui-code-block`, `ui-diff` |
+
 ## SelectList (shell-only)
 
 [SelectList.tsx](file:shell/src/ui/lib/SelectList.tsx) is not in the contract; plugins use `ui-list` or `ui-item-list` (which the shell draws with it). It lists rows the caller draws, flat or grouped, and is not virtual (`VirtualList` is the long list's).

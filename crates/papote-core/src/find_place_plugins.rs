@@ -32,8 +32,10 @@ pub fn plugin_places(
                     tab: tab.id.clone(),
                     path: place.path.clone(),
                     query: place.query.clone(),
+                    pane: None,
                 },
                 workspace,
+                &manifest.id,
             );
             let mut where_ = format!("{} tab", tab.title.trim());
             for segment in &place.path {

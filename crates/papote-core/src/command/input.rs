@@ -23,20 +23,22 @@ pub const RUN_TRIMMED_DESCRIPTION: &str = "Run a program and get its output, com
 reading. `argv` is the program and its arguments, passed verbatim, never a shell line: argv[0] \
 is a program name found on PATH (`cargo`), never a path. The first line of the result says \
 whether it was compacted, the real exit code and the output id; papote__read_output reads the \
-full output. A non-zero exit is not an error: judge it by the exit code. The workspace's approval \
-level decides each program and host: it runs, the person is asked first, or it is refused with \
-the reason. A host refused during a run is named in the result and the person is asked; retry \
-only when told it is allowed.";
+full output. Colour codes are removed from every result. A non-zero exit is not an error: judge \
+it by the exit code. The workspace's approval level decides each program and host: it runs, the \
+person is asked first, or it is refused with the reason. A host refused during a run is named in \
+the result and the person is asked; retry only when told it is allowed.";
 
 /// `papote.trim_log`'s description.
-pub const TRIM_LOG_DESCRIPTION: &str = "The error lines of a large log, with their line numbers \
-and how many were left out: give exactly one of `output` (an output id, out_<n>) or `path` (a \
-file inside the working folder).";
+pub const TRIM_LOG_DESCRIPTION: &str = "What failed in a large log: its failure lines first (a \
+Vitest log: its distinct errors), then the lines that only hold a word such as \"error\", \
+identical lines joined, with their line numbers and how many were left out: give exactly one of \
+`output` (an output id, out_<n>) or `path` (a file inside the working folder).";
 
 /// `papote.read_output`'s description.
 pub const READ_OUTPUT_DESCRIPTION: &str = "Lines `from` to `to` (1-based, inclusive) of a saved \
-command output, by its id (out_<n>). A read is capped in lines and characters (the workspace's \
-settings): a longer range returns what fits and says where to continue; a very long line is cut.";
+command output, by its id (out_<n>), without colour codes. A read is capped in lines and \
+characters (the workspace's settings): a longer range returns what fits and says where to \
+continue; a very long line is cut.";
 
 /// The `inputSchema` of `papote.run_trimmed`.
 pub fn run_trimmed_schema() -> Value {
@@ -51,7 +53,8 @@ pub fn run_trimmed_schema() -> Value {
                 "description": "The folder to run in; default the working folder. Inside it." },
             "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": MAX_TIMEOUT_SECONDS,
                 "description": "Default: the workspace's setting. The process tree is killed after it." },
-            "raw": { "type": "boolean", "description": "Skip compaction; the size cap applies." }
+            "raw": { "type": "boolean",
+                "description": "Skip compaction; colour codes are still removed and the size cap applies." }
         }
     })
 }

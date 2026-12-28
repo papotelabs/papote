@@ -66,27 +66,33 @@ function needsYou(w: Words, list: ConvList): ElementNode {
   return listed(w, w.t("needsYouLabel"), rows, items, more);
 }
 
-/** "Steps 12 of 40" and "$0.42 of $2.00" of a turn; without an allowance, the count alone. */
-export function turnWords(w: Words, c: Listed): { steps: string; cost: string } {
+/**
+ * An agent by its display label, as the shell names one it has no label for (`agentLabel` in the
+ * shell's state/pame.ts): the built-in `assistant` is "Assistant", any other its own name.
+ */
+export function agentWord(w: Words, agent: string): string {
+  if (agent === "") return w.t("noAgent");
+  return agent === "assistant" ? w.t("agentAssistant") : agent;
+}
+
+/** A turn in one quiet line, "Assistant · 2 steps · $0.00"; with an allowance, against it: "2 of 40 steps", "$0.42 of $2.00". */
+export function turnWords(w: Words, c: Listed): string {
   const t = c.turn ?? { steps: 0, stepAllowance: 0, costMicros: 0, costAllowanceMicros: 0 };
-  const steps = t.stepAllowance > 0 ? w.t("workingSteps", { steps: w.count(t.steps), allowance: w.count(t.stepAllowance) }) : w.t("workingStepsNoCap", { steps: w.count(t.steps) });
-  const cost = t.costAllowanceMicros > 0 ? w.t("workingCost", { cost: w.usd(t.costMicros), allowance: w.usd(t.costAllowanceMicros) }) : w.t("workingCostNoCap", { cost: w.usd(t.costMicros) });
-  return { steps, cost };
+  const steps = t.stepAllowance > 0 ? w.t("workingStepsOf", { steps: w.count(t.steps), allowance: w.count(t.stepAllowance) }) : w.plural("workingSteps", t.steps);
+  const cost = t.costAllowanceMicros > 0 ? w.t("workingCost", { cost: w.usd(t.costMicros), allowance: w.usd(t.costAllowanceMicros) }) : w.usd(t.costMicros);
+  return w.t("workingLine", { agent: agentWord(w, c.agent), steps, cost });
 }
 
 function working(w: Words, list: ConvList): ElementNode {
   // A turn that waits on a card makes its conversation need the person: it is not working.
   const { rows, more } = rowsOf(list, (c) => c.state === "working" && c.turn?.running !== false);
   if (rows.length === 0) return el("ui-empty", { title: w.t("workingEmptyTitle"), text: w.t("workingEmptyText"), icon: "moon" });
-  const items = rows.map((c) => {
-    const { steps, cost } = turnWords(w, c);
-    return el("ui-list-item", { key: c.id, icon: "bot", detail: c.agent === "" ? w.t("noAgent") : c.agent }, [link(w, c), small(steps), small(cost)]);
-  });
+  const items = rows.map((c) => el("ui-list-item", { key: c.id, icon: "bot" }, [link(w, c), small(turnWords(w, c))]));
   return listed(w, w.t("workingLabel"), rows, items, more);
 }
 
 function spendLine(w: Words, line: SpendLine): ElementNode {
-  const name = line.conversation === undefined ? el("ui-text", {}, [line.label === "" ? w.t("noAgent") : line.label]) : link(w, { id: line.conversation, title: line.label });
+  const name = line.conversation === undefined ? el("ui-text", {}, [agentWord(w, line.label)]) : link(w, { id: line.conversation, title: line.label });
   return el("ui-list-item", { key: line.key, icon: line.conversation === undefined ? "bot" : "message-square" }, [name, small(w.t("spendLine", { week: w.usd(line.weekMicros), today: w.usd(line.todayMicros) }))]);
 }
 
@@ -121,13 +127,10 @@ function byTag(w: Words, list: ConvList, tag: string): ElementNode {
  * missing, with `retry`. The grant missing is the panel's state: said, with the way to grant it.
  */
 export function contentOf(w: Words, panel: ConversationPanel, answer: Answer | null, settings: { by: SpendBy; tag: string; now: number }, retry: () => void): ElementNode {
-  if (answer === null) return el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("convLoading") })]);
+  if (answer === null) return el("ui-empty", { title: w.t("convLoading") }, [el("ui-spinner", { label: w.t("convLoading") })]);
   if (!answer.ok && answer.denied) {
-    return el("ui-stack", { gap: 2 }, [
-      el("ui-row", {}, [el("ui-badge", { icon: "lock" }, [w.t("convDeniedWord")])]),
-      el("ui-text", { emphasis: "low" }, [w.t("convDenied")]),
-      el("ui-row", {}, [el("ui-link", { href: workspaceLink(["settings", "plugins", "dashboard"]) }, [w.t("linkGrant")])]),
-    ]);
+    const grant = el("ui-link", { href: workspaceLink(["settings", "plugins", "dashboard"]) }, [w.t("linkGrant")]);
+    return el("ui-empty", { title: w.t("convDeniedWord"), text: w.t("convDenied"), icon: "lock" }, [grant]);
   }
   if (!answer.ok) return notLoaded(w, "missingConversations", retry);
   switch (panel) {

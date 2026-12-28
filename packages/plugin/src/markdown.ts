@@ -6,8 +6,12 @@ export const MAX_MARKDOWN_TEXT = 512 * 1024;
 
 /**
  * The props of a `ui-markdown`. `text`: the Markdown (CommonMark with GitHub's tables, task
- * lists, strikethrough and autolinks), at most {@link MAX_MARKDOWN_TEXT} characters drawn; raw
- * HTML shows as text, no image is loaded (each shows its alt text). `path`: the document's own
+ * lists, strikethrough, autolinks and alerts), at most {@link MAX_MARKDOWN_TEXT} characters drawn.
+ * The HTML a README uses (`<div align>`, `<p>`, headings, `<img width height>`, `<a>`,
+ * `<details>`, `<kbd>`, `<sub>`, `<sup>`, simple tables) is drawn under the checks of Markdown's
+ * own links and images; any other tag, and every other attribute, is not: the tag shows as text.
+ * An image that is a file of the workspace is loaded, an `https:` one once the person clicks its
+ * placeholder, any other never (each shows its alt text). `path`: the document's own
  * path (`docs/README.md`, at most 4,096 characters), which its relative links resolve against.
  * A code block has a copy button only while the plugin's grant holds `clipboard.write`, as a
  * `ui-code-block` needs it.
@@ -19,10 +23,13 @@ export interface MarkdownProps {
    * Draws `[[target]]` and `[[target|label]]` outside code as links, the chips a message's links
    * are: `[[file:src/main.rs#16-17]]` resolves through its scheme's owner, and a target with no
    * scheme (`[[Page#Heading]]`) through the scheme of the plugin showing the text (the Wiki's
-   * `wiki:`). Following one opens what its owner answers, and the view hears `link` with `href`
-   * the target as written (no `path`, no `anchor`). `[[conversation:<id>]]` (optionally
+   * `wiki:`). A Markdown link to a plugin's scheme (`[the entry](file:src/main.rs)`,
+   * `[the plan](wiki:Plan)`) is the same chip, its words the label; a scheme no plugin may own
+   * (`javascript:`, `data:`…) stays its words. Following one opens what its owner answers, and
+   * the view hears `link` with `href` the target as written (no `path`, no `anchor`): the shell
+   * has opened it already, so the view opens nothing for it. `[[conversation:<id>]]` (optionally
    * `#m_<id>`, `|label`) is the shell's own chip: it opens that conversation in the panel. Off
-   * by default: the brackets stay text.
+   * by default: the brackets stay text, and a Markdown link to a plugin's scheme its words.
    */
   wikiLinks?: boolean;
   /**

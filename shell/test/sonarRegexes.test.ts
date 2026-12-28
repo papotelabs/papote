@@ -1,11 +1,14 @@
+// @vitest-environment jsdom
 // The regexes rewritten to avoid backtracking (SonarQube S8786 / S5843): same matches as before,
 // and a long adversarial input finishes at once.
 
 import { describe, expect, it } from "vitest";
 import { redact } from "../src/api/windowConsole";
+import { endOutcome } from "../src/state/conversationEnd";
 import { escapeHidden } from "../src/state/escapeHidden";
 import { withoutTrailingDots } from "../src/state/trailingDots";
 import { cleanLine } from "../src/terminal/clipboard";
+import { wordAt } from "../src/ui/lib/spelling";
 
 const LONG = 200_000;
 
@@ -66,6 +69,46 @@ describe("redact", () => {
     quick(() => redact(`token${" ".repeat(LONG)}x`));
     quick(() => redact("token ".repeat(LONG / 4)));
     quick(() => redact(`password=${'"'.repeat(LONG)}`));
+  });
+});
+
+describe("endOutcome", () => {
+  const url = "https://example.com/pull/1";
+  const outcome = (message: string) => endOutcome({ message, link: { url, title: "PR" } });
+
+  it("drops the link and the separators before it, and nothing else", () => {
+    expect(outcome(`Opened: ${url}`)).toBe("Opened");
+    expect(outcome(`Opened — ${url}`)).toBe("Opened");
+    expect(outcome(`Opened -\t: ${url}`)).toBe("Opened");
+    expect(outcome(`Opened ${url}`)).toBe("Opened");
+    expect(outcome(url)).toBe("");
+    expect(outcome("Opened: elsewhere")).toBe("Opened: elsewhere");
+    expect(endOutcome({ message: " done ", link: undefined })).toBe("done");
+  });
+
+  it("is linear on a long run of separators that is not at the end", () => {
+    const text = `${": ".repeat(LONG)}x ${url}`;
+    quick(() => { expect(outcome(text)).toBe(`${": ".repeat(LONG)}x`); });
+    quick(() => { expect(outcome(`${" ".repeat(LONG)}${url}`)).toBe(""); });
+  });
+});
+
+describe("wordAt", () => {
+  const at = (text: string) => wordAt(text, 1, 1)?.word ?? null;
+
+  it("leaves out the quotes around the word, and finds its place", () => {
+    expect(at("'quoted'")).toBe("quoted");
+    expect(at("’’it’s’’")).toBe("it’s");
+    expect(wordAt("say 'hi' now", 6, 6)).toEqual({ word: "hi", start: 5, end: 7 });
+    expect(at("''")).toBeNull();
+    expect(at("12")).toBeNull();
+  });
+
+  it("is linear on a long run of quotes", () => {
+    const quotes = "'".repeat(LONG);
+    quick(() => { expect(wordAt(`${quotes}a${quotes}`, 0, LONG * 2 + 1)?.word).toBe("a"); });
+    quick(() => { expect(wordAt(`a${quotes}`, 0, LONG + 1)?.word).toBe("a"); });
+    quick(() => { expect(wordAt(`${quotes}a`, 0, LONG + 1)?.word).toBe("a"); });
   });
 });
 

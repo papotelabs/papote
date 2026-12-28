@@ -3,10 +3,12 @@
 // serves it (`PluginView.host`), holds what its route needs (capture/route.ts: `capture.window`
 // for the window, `capture.screen` for the desktop app's screen, `clipboard.write` for both), and
 // the person pressed or typed something just before (the system-wide key counts). It closes itself
-// (`open` back to false at once) and tells the view `done`, `cancel` or `error`. No pixel
+// (`open` back to false at once) and tells the view `done` (with a toast saying the picture was
+// copied: the modal closed), `cancel` or `error`. No pixel
 // crosses to the worker: a key press's picture reaches it as a handle, checked against
 // capture/held.ts.
 
+import { copiedToast } from "../../capture/copied";
 import { VIEW_ROOT, captureRefusal, lastInput, watchInputs } from "../../capture/grant";
 import { heldCaptures } from "../../capture/held";
 import { acquire, captureRoute, routeNeeds, type Acquired } from "../../capture/route";
@@ -60,6 +62,8 @@ export const Capture: Part = (props) => {
       refuse={refuse}
       onDone={() => {
         close();
+        // The modal is gone: the toast is what says the picture is on the clipboard.
+        copiedToast(pluginOf(plugins().data?.plugins, props.ctx.plugin)?.name ?? props.ctx.plugin);
         props.ctx.rt.event(id(), "done", { copied: true });
       }}
       onCancel={(reason) => {

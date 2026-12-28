@@ -1,8 +1,8 @@
 // Which commands the palette lists for a query: every word of the query found in the title, the
-// owner's name, the group or the id, case and accents ignored. Titles that start with the query
-// first, then titles that hold it, then the rest, each in list order. Pure.
+// group or the id, and for a plugin's command its plugin's name, case and accents ignored. Titles
+// that start with the query first, then titles that hold it, then the rest, each in list order. Pure.
 
-import type { KeyCommandDef } from "./keymap";
+import { PAPOTE, type KeyCommandDef } from "./keymap";
 
 /** `s` for matching typed words: accents dropped, lower case. */
 export const fold = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
@@ -28,8 +28,10 @@ export function matchCommands<T extends { def: KeyCommandDef }>(items: readonly 
   listed.forEach((item, index) => {
     const d = item.def;
     const title = fold(d.title);
-    const ident = `${d.owner}.${d.id}`;
-    const hay = [title, fold(d.ownerName), fold(d.group ?? ""), fold(ident)].join(" ");
+    // The shell's own commands show no owner in the palette, so "Papote" finds none of them
+    // (nor does "te" find them all): their title, group and id alone. A plugin's shows its name.
+    const whose = d.owner === PAPOTE ? [fold(d.id)] : [fold(d.ownerName), fold(`${d.owner}.${d.id}`)];
+    const hay = [title, fold(d.group ?? ""), ...whose].join(" ");
     if (!words.every((w) => hay.includes(w))) return;
     const at = title.indexOf(q);
     // Folding keeps the length of most titles; when it does not, no mark rather than a wrong one.

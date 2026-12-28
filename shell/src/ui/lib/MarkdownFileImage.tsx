@@ -6,6 +6,7 @@
 // (missing, over 2.5 MiB, no Files plugin), the placeholder stays, with the alt text.
 
 import { Match, Switch, createEffect, createSignal, onCleanup, onMount, useContext } from "solid-js";
+import type { MdImageSize } from "../../state/markdownNodes";
 import { route } from "../../state/router";
 import { workspaceImage } from "../../state/workspaceImages";
 import { FenceWorkspaceContext, fenceSlug } from "./diagrams/fenceWorkspace";
@@ -16,8 +17,8 @@ type State = { status: "waiting" } | { status: "failed" } | { status: "ready"; u
 /** How far from the window a placeholder starts its fetch. */
 const NEAR = "400px";
 
-/** `path`: from the workspace's root, as the policy resolved it; `class`: the placeholder's look. */
-export function MdFileImage(props: { class: string; path: string; alt: string }) {
+/** `path`: from the workspace's root, as the policy resolved it; `class`: the placeholder's look; `width`, `height`: the size a document's `<img>` asked for. */
+export function MdFileImage(props: { class: string; path: string; alt: string } & MdImageSize) {
   const provided = useContext(FenceWorkspaceContext);
   const slug = () => fenceSlug(provided?.(), (() => { const r = route(); return r.name === "workspace" ? r.slug : null; })());
   const [state, setState] = createSignal<State>({ status: "waiting" });
@@ -56,7 +57,7 @@ export function MdFileImage(props: { class: string; path: string; alt: string })
     <Switch fallback={<MdPicture ref={(el) => { placeholder = el; }} class={props.class} alt={props.alt} why="loading" />}>
       <Match when={state().status === "failed"}><MdPicture class={props.class} alt={props.alt} why="failed" /></Match>
       <Match when={url()}>
-        {(src) => <MdShownImage src={src()} alt={props.alt} onBroken={() => setState({ status: "failed" })} />}
+        {(src) => <MdShownImage src={src()} alt={props.alt} width={props.width} height={props.height} onBroken={() => setState({ status: "failed" })} />}
       </Match>
     </Switch>
   );

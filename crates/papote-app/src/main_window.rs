@@ -30,6 +30,26 @@ pub(crate) fn dev_origin(config: &tauri::Config) -> Option<String> {
     Some(url.origin().ascii_serialization())
 }
 
+/// The origins of the app's own pages: where the shell is served from, by platform.
+const OWN_ORIGINS: [&str; 2] = ["tauri://localhost", "http://tauri.localhost"];
+
+/// Whether the main window may navigate to `url`: only the app's own origins, and the dev
+/// server's (`dev`, [`dev_origin`]) in a debug build, plus the empty page. Anything else (a plugin
+/// frame setting `top.location`) would show another site in the Papote window, which has no
+/// address bar to say so.
+///
+/// The window asks it on Windows only (and the tests everywhere): WebView2 reports the top
+/// frame's navigations alone, where WebKitGTK and WKWebView report a sub-frame's the same way,
+/// with nothing to tell them apart, and every plugin frame would be cancelled.
+#[cfg(any(windows, test))]
+pub(crate) fn allows_navigation(url: &Url, dev: Option<&str>) -> bool {
+    url.as_str() == "about:blank"
+        || OWN_ORIGINS
+            .into_iter()
+            .chain(dev)
+            .any(|own| from_the_page(Some(url), Some(own)))
+}
+
 /// What a request from another origin than the shell's page is answered.
 pub(crate) const NOT_THE_SHELL: &str = "Only Papote's own page may call Papote's commands.";
 
@@ -65,32 +85,20 @@ pub(crate) fn from_the_page(page: Option<&Url>, origin: Option<&str>) -> bool {
 }
 
 /// The origins the shell's own page has, fixed by the build and not read from the window: the
-/// Vite dev server's in a debug build that loads it, and the ones the app's embedded pages are
-/// served from (`tauri://localhost`; `http://tauri.localhost` and its `https` form on Windows).
-/// A window that went somewhere else is never one of them.
-pub(crate) fn shell_origins(config: &tauri::Config) -> Vec<Url> {
+/// Vite dev server's in a debug build that loads it, and [`OWN_ORIGINS`]. A window that went
+/// somewhere else is never one of them.
+fn shell_origins(config: &tauri::Config) -> Vec<Url> {
     let dev = dev_origin(config);
     dev.iter()
         .map(String::as_str)
-        .chain([
-            "tauri://localhost",
-            "http://tauri.localhost",
-            "https://tauri.localhost",
-        ])
+        .chain(OWN_ORIGINS)
         .filter_map(|origin| Url::parse(origin).ok())
         .collect()
 }
 
-/// Whether `url` is a page of the shell's own origin ([`shell_origins`]).
-pub(crate) fn is_shell_url(config: &tauri::Config, url: &Url) -> bool {
-    shell_origins(config)
-        .iter()
-        .any(|shell| origin_parts(shell) == origin_parts(url))
-}
-
 /// Whether a request whose `Origin` header is `origin` comes from the shell's own origin: true
 /// without an `Origin`, as [`from_the_page`].
-pub(crate) fn from_the_shell(config: &tauri::Config, origin: Option<&str>) -> bool {
+fn from_the_shell(config: &tauri::Config, origin: Option<&str>) -> bool {
     origin.is_none()
         || shell_origins(config)
             .iter()
@@ -186,25 +194,49 @@ mod tests {
     fn only_the_shells_fixed_origins_are_the_shell() {
         let context = mock_context::<tauri::test::MockRuntime, _>(noop_assets());
         let config = context.config();
-        for own in [
-            "tauri://localhost/index.html",
-            "http://tauri.localhost/w/dev",
-            "https://tauri.localhost/",
-        ] {
-            assert!(is_shell_url(config, &url(own)), "{own}");
+        assert!(from_the_shell(config, None));
+        for own in ["tauri://localhost", "http://tauri.localhost"] {
+            assert!(from_the_shell(config, Some(own)), "{own}");
         }
         for other in [
-            "https://example.com/",
-            "http://tauri.localhost:8080/",
-            "http://papote-frame.localhost/",
-            "data:text/html,x",
+            "https://example.com",
+            "https://tauri.localhost",
+            "http://tauri.localhost:8080",
+            "http://papote-frame.localhost",
+            "null",
+            "",
+        ] {
+            assert!(!from_the_shell(config, Some(other)), "{other}");
+        }
+    }
+
+    #[test]
+    fn the_main_window_navigates_to_its_own_origins_only() {
+        for own in [
+            "tauri://localhost/index.html",
+            "http://tauri.localhost/w/demo/chat?x=1",
+            "http://TAURI.localhost:80/",
             "about:blank",
         ] {
-            assert!(!is_shell_url(config, &url(other)), "{other}");
+            assert!(allows_navigation(&url(own), None), "{own}");
         }
-        assert!(from_the_shell(config, None));
-        assert!(from_the_shell(config, Some("http://tauri.localhost")));
-        assert!(!from_the_shell(config, Some("https://example.com")));
+        let dev = Some("http://127.0.0.1:1420");
+        assert!(allows_navigation(&url("http://127.0.0.1:1420/w/dev"), dev));
+        for other in [
+            "http://127.0.0.1:1420/",
+            "https://example.com/",
+            "https://tauri.localhost/",
+            "http://tauri.localhost:8080/",
+            "http://tauri.localhost.evil.example/",
+            "http://papote-frame.localhost/",
+            "papote-frame://localhost/",
+            "file:///etc/passwd",
+            "data:text/html,hi",
+            "javascript:alert(1)",
+        ] {
+            assert!(!allows_navigation(&url(other), None), "{other}");
+        }
+        assert!(!allows_navigation(&url("http://127.0.0.1:1421/"), dev));
     }
 
     #[tauri::command]

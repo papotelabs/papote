@@ -114,6 +114,7 @@ mod secret_changed;
 mod settings;
 mod settings_file;
 mod settings_watch;
+mod settle;
 mod shutdown;
 mod slot_calls;
 mod slot_lists;

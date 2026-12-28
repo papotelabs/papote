@@ -10,18 +10,20 @@ import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
 import type { Workspace } from "@bindings/Workspace";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
-import { codes } from "../../api/rpc";
+import { NotFound, namesNothing } from "../brand/NotFound";
+import { et, failedLine } from "../../state/emptyStrings";
 import { chooseFor, choices } from "../../state/choices";
 import { kindOf, liveSession } from "../../state/outside";
 import { knownConversation, useConversation, workspaces } from "../../state/client";
 import { resultsByCall } from "../../state/command";
-import { timeline } from "../../state/format";
+import { timeline, waitsForPlace } from "../../state/format";
 import { createPromptViews } from "../../state/promptSources";
 import { CostAndContext } from "./CostAndContext";
 import { titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
 import { AskerContext } from "../cards/askerContext";
-import { doneLines, lastTurn, liveTurn, turnHeads } from "../../state/turn";
+import { doneLines, lastTurn, liveTurn, turnHeads, waitOf } from "../../state/turn";
+import { processLimitHref } from "../../state/claudeSettings";
 import { hiddenByFold } from "../../state/agentCall";
 import { nestedRunsOf, type NestedRun } from "../../state/nestedRuns";
 import { messageCountText, tt } from "../../state/turnStrings";
@@ -51,7 +53,8 @@ import { Veiled } from "./CompactingVeil";
 import { compacting } from "../../state/conversationCompact";
 import { RunLines } from "./ProviderNotes";
 import { QueuedMessages } from "./QueuedMessages";
-import { ScrollEnds, createFollowEnd } from "./ScrollEnds";
+import { EDGE, ScrollEnds, createFollowEnd, type FollowEnd } from "./ScrollEnds";
+import { createProgressiveTail } from "./progressiveTail";
 import { presentMessages, queuedOf, recordedIds } from "../../state/queued";
 import { StopButton } from "./StopButton";
 import { TagList } from "./TagList";
@@ -74,11 +77,13 @@ export function ConversationView(props: { id: string; frame: Workspace | null; f
       <Match when={topic().status === "error"}>
         <section class={L.CV} aria-label="Conversation">
           <Head title="Conversation" onBack={back} />
-          <div class={VIEW_ERROR} role="alert" data-view-error="conversation">
-            {topic().errorCode === codes.notFound
-              ? "This conversation does not exist, or was deleted."
-              : `This conversation could not be opened: ${topic().error ?? "unknown error"}.`}
-          </div>
+          {/* No such conversation: the neutral not-found state; a read that failed stays a danger notice. */}
+          <Show
+            when={namesNothing(topic().errorCode)}
+            fallback={<div class={VIEW_ERROR} role="alert" data-view-error="conversation">{failedLine("failed.conversation", topic().error)}</div>}
+          >
+            <NotFound area="pane" level={3} title={et("notFound.conversation")} line={et("notFound.conversationLine")} action={et("notFound.list")} onAction={back} name="conversation" />
+          </Show>
         </section>
       </Match>
       <Match when={topic().data}>
@@ -231,10 +236,21 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   let list: HTMLDivElement | undefined;
   // Follow the end while text streams in, unless the person scrolled up to read (ScrollEnds.tsx).
   const follow = createFollowEnd(() => list);
+  // The newest messages are drawn first and the older ones after, in idle chunks.
+  const tail = createProgressiveTail(shown);
+  /** Go to the top lands at the real top: the older messages are mounted first. */
+  const followWithAll: FollowEnd = { ...follow, toTop: () => { tail.showAll(); follow.toTop(); } };
+  // Someone scrolling up to older messages should not wait for the chunks.
+  const onListScroll = () => { if (list && list.scrollTop < EDGE) tail.showAll(); };
+  // The first time the person scrolls themself, mount the rest while the list is still pinned to its
+  // end (the pin keeps the end in place), so older messages never land above what they read: this does
+  // not rely on the browser's scroll anchoring, which WebKit webviews may lack.
+  const onListInput = () => { tail.showAll(); };
 
   // `/c/<id>#m_…` lands here with the message id as fragment: bring it into view once.
   createEffect(on(fragment, (target) => {
     if (!target.startsWith("m_")) return;
+    tail.showAll();
     requestAnimationFrame(() => {
       const el = document.getElementById(target);
       // A message folded into a tool group: open the group so it can be seen.
@@ -277,7 +293,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         onBack={props.onBack}
         ref={setHead}
       >
-        <StateChip state={conv().state} compacting={compacting(conv().id)} />
+        <StateChip state={conv().state} compacting={compacting(conv().id)} waiting={waitsForPlace(conv())} />
         <Show when={!run()}>
           <StopButton conversation={conv()} onError={setActionError} />
           <ConversationMenu
@@ -303,13 +319,13 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         messages={
       <Replaceable id="conversation.transcript">
       <div class={review() ? L.MESSAGES_AWAY : L.MESSAGES_FRAME}>
-      <div class={cx(L.MESSAGES, follow.ends().overflows && L.MESSAGES_CLEAR)} ref={list} role="region" aria-label="Messages" tabindex="0">
+      <div class={cx(L.MESSAGES, follow.ends().overflows && L.MESSAGES_CLEAR)} ref={list} role="region" aria-label="Messages" tabindex="0" onScroll={onListScroll} onWheel={onListInput} onTouchStart={onListInput} onPointerDown={onListInput} onKeyDown={onListInput}>
         <Show when={items().length === 0 && !run()}>
           <span class={L.SYSLINE}>Nothing yet: write the first message below.</span>
         </Show>
         <LinkScopeProvider workspace={conv().workspace} conversation={conv().id}>
          <FenceWorkspaceContext.Provider value={conversationWorkspace}>
-          <For each={shown()}>
+          <For each={tail.shown()}>
             {(key) => {
               const item = (run: NestedRun | undefined) => (
                 <Switch>
@@ -356,7 +372,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
           <Show when={pendingReply(turn)}>
             {(l) => (
               <div class={L.MSG_AGENT} data-turn-pending>
-                <div class={L.MSG_BODY}><WaitLine agent={turn.agent()} since={l().since} /></div>
+                <div class={L.MSG_BODY}><WaitLine turn={turn} wait={l()} /></div>
               </div>
             )}
           </Show>
@@ -364,7 +380,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
          </FenceWorkspaceContext.Provider>
         </LinkScopeProvider>
       </div>
-      <ScrollEnds follow={follow} list={() => list} />
+      <ScrollEnds follow={followWithAll} list={() => list} />
       </div>
       </Replaceable>
         }
@@ -416,6 +432,7 @@ function createTurnView(snapshot: () => ConversationSnapshot, items: () => reado
       failed: id !== undefined && failedTurns().has(id),
       hasResult,
       startedAt: id === undefined ? null : snapshot().turns[id]?.startedAt ?? null,
+      placeSince: snapshot().conversation.waitingForPlaceSince ?? null,
     });
   });
   const done = createMemo(() => doneLines(ordered(), snapshot().turns));
@@ -424,11 +441,12 @@ function createTurnView(snapshot: () => ConversationSnapshot, items: () => reado
     isHead: (id) => heads().has(id),
     live,
     done: (id) => done().get(id),
+    limitHref: () => processLimitHref(snapshot().conversation.workspace),
   };
 }
 
 /** The live turn's wait, when its reply has no message yet: drawn after the person's message. */
 function pendingReply(turn: TurnView) {
-  const l = turn.live();
-  return l.kind === "thinking" && l.at === null ? l : false;
+  const l = waitOf(turn.live());
+  return l?.at === null ? l : false;
 }

@@ -208,6 +208,7 @@ mod tests {
             tools: Vec::new(),
             budget_micros: Some(2_500_000),
             limits: Default::default(),
+            slot_wait: Default::default(),
         }
     }
 
@@ -216,6 +217,27 @@ mod tests {
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
             .collect()
+    }
+
+    fn spec_without_env_or_system_file(request: &SegmentRequest) -> Spec {
+        segment_spec(
+            request,
+            &Setup {
+                program: Path::new("claude.exe"),
+                mcp_config: Path::new("cfg.json"),
+                system_file: None,
+                folder: Path::new("."),
+                tmp: Path::new("tmp"),
+                env: &[],
+                credential: "cred",
+            },
+        )
+    }
+
+    fn value_after(args: &[String], flag: &str) -> Option<String> {
+        args.iter()
+            .position(|x| x == flag)
+            .map(|i| args[i + 1].clone())
     }
 
     #[test]
@@ -346,20 +368,8 @@ mod tests {
             mime: papote_core::attachment::ImageMime::Png,
             data: b"png".to_vec(),
         }];
-        let spec = segment_spec(
-            &with_image,
-            &Setup {
-                program: Path::new("claude.exe"),
-                mcp_config: Path::new("cfg.json"),
-                system_file: None,
-                folder: Path::new("."),
-                tmp: Path::new("tmp"),
-                env: &[],
-                credential: "cred",
-            },
-        );
-        let a = args(&spec);
-        let at = |f: &str| a.iter().position(|x| x == f).map(|i| a[i + 1].clone());
+        let a = args(&spec_without_env_or_system_file(&with_image));
+        let at = |f: &str| value_after(&a, f);
         assert_eq!(at("--input-format").as_deref(), Some("stream-json"));
         assert_eq!(at("--output-format").as_deref(), Some("stream-json"));
         assert_eq!(at("--resume").as_deref(), Some("u-1"));
@@ -367,20 +377,10 @@ mod tests {
 
     #[test]
     fn a_later_segment_resumes_on_the_alias() {
-        let spec = segment_spec(
-            &request(SessionStart::Resume("u-1".into()), "haiku"),
-            &Setup {
-                program: Path::new("claude.exe"),
-                mcp_config: Path::new("cfg.json"),
-                system_file: None,
-                folder: Path::new("."),
-                tmp: Path::new("tmp"),
-                env: &[],
-                credential: "cred",
-            },
-        );
+        let spec =
+            spec_without_env_or_system_file(&request(SessionStart::Resume("u-1".into()), "haiku"));
         let a = args(&spec);
-        let at = |f: &str| a.iter().position(|x| x == f).map(|i| a[i + 1].clone());
+        let at = |f: &str| value_after(&a, f);
         assert_eq!(at("--resume").as_deref(), Some("u-1"));
         assert_eq!(at("--model").as_deref(), Some("haiku"));
         assert_eq!(at("--session-id"), None);

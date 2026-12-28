@@ -35,8 +35,10 @@ describe("the Review screen's contents", () => {
     const files = [rowOf("a.ts", "reviewed"), rowOf("b.ts"), rowOf("c.ts")];
     expect(shown((await startScreen(files)).shell)).toBe("b.ts");
     expect(shown((await startScreen(files, { route: ["c.ts"] })).shell)).toBe("c.ts");
-    // A file the review does not have falls back to the first one not viewed.
-    expect(shown((await startScreen(files, { route: ["nope.ts"] })).shell)).toBe("b.ts");
+    // A file the review does not have is not swapped for another: the screen says so, beside the list to pick from.
+    const { shell } = await startScreen(files, { route: ["nope.ts"] });
+    expect([shown(shell), shell.one("ui-tree").props.selected, shell.sent("navigate")]).toEqual([undefined, [], []]);
+    expect(texts(shell)).toContain("nope.ts is not in this review.");
   });
 
   it("selects the open file in the tree", async () => {
@@ -89,6 +91,10 @@ describe("the Review screen's contents", () => {
   it("warns when only the first files are listed", async () => {
     const { shell } = await startScreen([rowOf("a.ts")], { more: { truncated: true, total: 900 } });
     expect(texts(shell)).toContain("Only the first 1 of 900 files are listed.");
+    // git's own list cut short is another matter: the total itself is short then.
+    const cut = "More files than git's answer could hold: only the first are listed.";
+    expect(texts(shell)).not.toContain(cut);
+    expect(texts((await startScreen([rowOf("a.ts")], { more: { more: true } })).shell)).toContain(cut);
   });
 
   it("says why a review is refused instead of drawing a list", async () => {
