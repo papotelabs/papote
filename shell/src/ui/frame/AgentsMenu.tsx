@@ -1,6 +1,7 @@
 // The robot in the top bar, just before the bell: which conversations wait on the person and which
-// work now. On it, the count of those that need the person (red, as the bell's; "99+" past 99) and
-// a dot while any works; neither when there is none. It opens a dropdown under it, the bell's (a
+// work now. On it, one dot and no number (the bell and the pane bar hold the counts): red while any
+// needs the person, else the working dot while any works; none when there is none. Its name says
+// both counts. It opens a dropdown under it, the bell's (a
 // sheet the bar's width on a phone): the head with Close, then the list (AgentsList.tsx) with its
 // scope toggle. Escape or a press outside closes it and gives focus back to the robot; ↓ ↑ Home
 // End move among its rows; a row pressed opens its conversation and closes it.
@@ -15,13 +16,12 @@ import type { Workspace } from "@bindings/Workspace";
 import { Show, createMemo } from "solid-js";
 import { agentHref, agentsGroups, workspaceNameOf, type AgentsScope } from "../../state/agentsMenu";
 import { agentsLabel, agt } from "../../state/agentsStrings";
-import { badgeText } from "../../state/bellRows";
 import { currentAddress, followLink, framedWorkspace } from "../../state/router";
 import { IconButton } from "../lib";
 import { focusFirst, useOverlay } from "../lib/overlay";
 import { AgentsList, rowKeys } from "./AgentsList";
-import { AGENTS_DOT, HEAD_TITLE } from "./agentsLook";
-import { BELL_ANCHOR, BELL_BADGE, BELL_BUTTON, BELL_WRAP, POP, POP_BODY, POP_HEAD } from "./bellLook";
+import { AGENTS_DOT, AGENTS_NEED, HEAD_TITLE } from "./agentsLook";
+import { BELL_ANCHOR, BELL_BUTTON, BELL_WRAP, POP, POP_BODY, POP_HEAD } from "./bellLook";
 
 /** The dropdown's id, which the robot controls. */
 export const AGENTS_POP_ID = "agents-pop";
@@ -84,10 +84,11 @@ export function AgentsMenu(props: AgentsMenuProps) {
           data-working={working()}
           onPress={() => { props.onOpen(!props.open); }}
         />
-        <Show when={badgeText(need())}>
-          {(text) => <span class={BELL_BADGE.need} aria-hidden="true" data-part="agents-badge">{text()}</span>}
+        {/* One dot, no number (the bell and the pane bar count): the need tone while any waits, else the working one. */}
+        <Show when={need() > 0}>
+          <span class={AGENTS_NEED} aria-hidden="true" data-part="agents-need" />
         </Show>
-        <Show when={working() > 0}>
+        <Show when={need() === 0 && working() > 0}>
           <span class={AGENTS_DOT} aria-hidden="true" data-part="agents-working" />
         </Show>
       </span>

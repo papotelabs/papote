@@ -1,7 +1,7 @@
 // The sketch modal of `ui-capture` (wiki: Screenshot plugin, "Behaviour"): the selected area on a
 // canvas, to draw on with a pen, rectangles, ellipses, arrows and texts in four colours; Undo takes
-// the last one off, Cancel or Escape throws it all away, OK copies a PNG of it. A failed copy shows
-// why and keeps the drawing. The canvas is pointer-only (decision 10): the tools, colours and
+// the last one off, Cancel or Escape throws it all away, Copy copies a PNG of it and closes (the
+// caller says it worked: capture/copied.ts). A failed copy shows why and keeps the drawing. The canvas is pointer-only (decision 10): the tools, colours and
 // actions are labelled buttons. Annotations are a list, painted whole again on each change.
 
 import { For, Show, createEffect, createSignal, createUniqueId, onCleanup, onMount } from "solid-js";
@@ -242,8 +242,8 @@ export function SketchModal(props: SketchModalProps) {
         </Button>
         <span class={SKETCH_ACTIONS}>
           <Button data-action="cancel" onPress={() => { props.onCancel("button"); }}>{captureText("sketch.cancel")}</Button>
-          <Button tone="primary" title={captureText("sketch.okHint")} disabled={copying()} aria-busy={copying()} data-action="ok" onPress={() => void copy()}>
-            {copying() ? captureText("sketch.copying") : captureText("sketch.ok")}
+          <Button tone="primary" title={captureText("sketch.copyHint")} disabled={copying()} aria-busy={copying()} data-action="copy" onPress={() => void copy()}>
+            {copying() ? captureText("sketch.copying") : captureText("sketch.copy")}
           </Button>
         </span>
         <Show when={problem()}>{(p) => <p class={SKETCH_PROBLEM} role="alert">{p()}</p>}</Show>

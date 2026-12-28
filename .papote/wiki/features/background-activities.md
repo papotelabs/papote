@@ -4,7 +4,7 @@ A background activity is work Papote or a plugin does that no screen shows: a pl
 
 ## What the person sees
 
-- A loading icon after the status bar's own items and Do not disturb, before the power plugins' `statusBar.right` views ([StatusBar.tsx](file:shell/src/ui/frame/StatusBar.tsx), [BackgroundTray.tsx](file:shell/src/ui/frame/BackgroundTray.tsx)). Greyed and still while nothing runs; in the accent and turning while something does, with what runs written beside it (the icon alone in a narrow window).
+- An icon after the status bar's own items and Do not disturb, before the power plugins' `statusBar.right` views ([StatusBar.tsx](file:shell/src/ui/frame/StatusBar.tsx), [BackgroundTray.tsx](file:shell/src/ui/frame/BackgroundTray.tsx)). A greyed check in a circle while nothing runs (no spinner: nothing loads); a spinner in the accent, turning, while something does, with what runs written beside it (the icon alone in a narrow window).
 - A press opens a popover listing each activity: its label, its detail, who runs it (Papote's part or the plugin's name), for how long, the time left when it gave an estimate, and a bar when it gives a progress. Escape or a press outside closes it.
 - A workspace shows its own activities and those tied to no workspace. An activity shows only 400 ms after it began, so a short one never flickers the icon ([background.ts](file:shell/src/state/background.ts)). The button's name says how many run; a change of that count is read aloud once it has held for a second.
 - While the client is not connected, the popover says so instead of listing.

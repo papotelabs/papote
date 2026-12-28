@@ -119,6 +119,19 @@ describe("the Security tab", () => {
     expect(shell.textOf(shell.one("ui-heading"))).toBe("All scanners");
   });
 
+  it("names the place security.findings around the findings toolbar, whose last control is the wand's slot", async () => {
+    await start();
+    const place = shell.one("ui-stack", { menu: "security.findings" });
+    expect(place.props.menuContext).toEqual({ open: "3" });
+    const bar = shell.one("ui-page-toolbar", { label: "Findings shown" });
+    expect(place.children).toEqual([bar.id]);
+    // The wand is drawn after the checkbox, in its row (they wrap together), not on a row of its own under the toolbar.
+    const slot = shell.one("ui-row", { wandSlot: true });
+    expect(bar.children.at(-1)).toBe(slot.id);
+    expect(slot.props.menu).toBeUndefined();
+    expect(slot.children.map((id) => shell.nodes.get(id)?.tag)).toEqual(["ui-checkbox"]);
+  });
+
   it("shows the errors and warnings as callouts named under All, and what needs only a new run as one line each", async () => {
     answer = {
       ...fixture(),

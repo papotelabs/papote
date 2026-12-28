@@ -36,70 +36,25 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { chipLink } from "./linkText";
-import { limitStrayClosers } from "./markdownGuard";
 import { alertOf, htmlBlocks, htmlInlines, inlineText, type HtmlEnv } from "./markdownHtml";
 import { headingSlug, imagePath, localHref } from "./markdownLinks";
 import { MAX_COLUMNS, MAX_DEPTH, MAX_IMAGES, type MdAlign, type MdBlock, type MdHeadingLevel, type MdInline } from "./markdownNodes";
 import { codeSource, sourceLines, type SourceLines } from "./markdownSource";
+import { parseTree, type MarkdownStream } from "./markdownTail";
+import { MAX_MARKDOWN, tame } from "./markdownTame";
 import { aboutImagePath, hostOf, safeHttpsUrl, safeWebUrl } from "./storePage";
 import { MAX_WIKI_LINKS, splitWikiLinks, type WikiBudget } from "./wikiLinks";
 
 // The tree's nodes and its caps are markdownNodes.ts's; they are imported from here too.
 export { MAX_COLUMNS, MAX_DEPTH, MAX_IMAGES, MAX_IMAGE_SIDE } from "./markdownNodes";
+// The taming of a hostile text is markdownTame.ts's; it is exported from here too.
+export { MAX_INDENT, MAX_MARKDOWN, MAX_MARKERS, MAX_RUN, tame } from "./markdownTame";
 export type { MdAlertKind, MdAlign, MdBlock, MdHeadingLevel, MdImageSize, MdInline, MdItem, MdTextAlign } from "./markdownNodes";
 
-/** Longest store-page text read; the rest is cut (the manifest's own limit is 20,000). */
-export const MAX_MARKDOWN = 20_000;
 /** Longest document read (`ui-markdown`'s `text`), 512 KiB as the editor's first part; the rest is cut. */
 export const MAX_DOCUMENT = 512 * 1024;
-/** Most container markers (`>`, `-`, `1.`) read at the start of one line. */
-export const MAX_MARKERS = 12;
-/** Widest leading indentation read, in columns. */
-export const MAX_INDENT = 40;
-/** Longest run of `*` or `_` read. */
-export const MAX_RUN = 24;
 /** Longest code block language kept (` ```rust `). */
 const MAX_LANG = 32;
-
-/** One container marker at the start of what is left of a line, with the spaces after it. */
-const MARKER = new RegExp(
-  [
-    String.raw`^[ \t]{0,3}`,
-    ["(?:>", String.raw`[-*+](?=[ \t]|$)`, String.raw`\d{1,9}[.)](?=[ \t]|$))`].join("|"),
-    String.raw`[ \t]*`,
-  ].join(""),
-);
-
-/**
- * The text with what only a hostile author writes cut down, before the parser sees it: the
- * parser is quadratic or worse on a line of thousands of nested markers (`> - > - …`), on very
- * deep indentation and on runs of thousands of `*`, and the page would freeze for seconds to
- * minutes. Nothing a real description uses is touched. `max`: the length kept. A `]` with no `[`
- * before it, which the parser pays for in the whole paragraph, is escaped past the first few
- * (markdownGuard.ts).
- */
-export function tame(text: string, max: number = MAX_MARKDOWN): string {
-  return limitStrayClosers(text.slice(0, max))
-    .split("\n")
-    .map((line) => {
-      let rest = line;
-      // Leading indentation, tabs as 4 columns.
-      const indent = /^[ \t]*/.exec(rest)?.[0] ?? "";
-      const columns = indent.length + 3 * (indent.split("\t").length - 1);
-      if (columns > MAX_INDENT) rest = " ".repeat(MAX_INDENT) + rest.slice(indent.length);
-      // Container markers past MAX_MARKERS are dropped; the line's text stays.
-      let kept = "";
-      for (let n = 0; ; n++) {
-        const m = MARKER.exec(rest);
-        if (!m || m[0] === "") break;
-        if (n < MAX_MARKERS) kept += m[0];
-        rest = rest.slice(m[0].length);
-      }
-      return kept + rest;
-    })
-    .join("\n")
-    .replace(/\*{25,}|_{25,}/g, (run) => run.slice(0, MAX_RUN));
-}
 
 /** What differs between a store page's text and a document. */
 interface Policy {
@@ -397,13 +352,20 @@ function blocks(nodes: readonly Nodes[], ctx: Context, depth: number): MdBlock[]
   return out;
 }
 
-function render(text: string, policy: Policy, wikiLinks = false): MdBlock[] {
+function parseWhole(text: string): Root {
+  return fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+}
+
+function render(text: string, policy: Policy, wikiLinks = false, stream?: MarkdownStream): MdBlock[] {
   let root: Root;
   let tamed: string;
   try {
     tamed = tame(text, policy.max);
-    root = fromMarkdown(tamed, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+    const tree = parseTree(tamed, stream?.tree ?? null, parseWhole);
+    if (stream) stream.tree = tree;
+    root = tree.root;
   } catch {
+    if (stream) stream.tree = null;
     return text.trim() === "" ? [] : [{ t: "p", children: [{ t: "text", value: text.slice(0, policy.max) }] }];
   }
   const wiki = wikiLinks ? { left: MAX_WIKI_LINKS } : null;
@@ -465,7 +427,7 @@ export function documentMarkdown(text: string, headingOffset = 0, wikiLinks = fa
  * document's (`imagePolicy`), a relative path read from the workspace's root: a file of the
  * workspace is loaded at once, an `https:` one on a click, any other never.
  */
-export function messageMarkdown(text: string): MdBlock[] {
+export function messageMarkdown(text: string, stream?: MarkdownStream): MdBlock[] {
   const policy: Policy = {
     max: MAX_DOCUMENT,
     link: external,
@@ -474,5 +436,5 @@ export function messageMarkdown(text: string): MdBlock[] {
     // A plugin's scheme, or a valid `show:` link (state/linkText.ts's rules).
     chip: chipLink,
   };
-  return render(text, policy, true);
+  return render(text, policy, true, stream);
 }

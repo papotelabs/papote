@@ -43,6 +43,31 @@ export class FakeShell extends CommonFakeShell {
     this.initView("shell.tab", context, size, locale);
   }
 
+  /** What each `ui-code-editor` last said of its buffer: whether it is unsaved, and its highest revision. */
+  private readonly buffers = new Map<string, { dirty: boolean; rev: number }>();
+
+  /**
+   * An editor's `saved` comes as the shell's document sends it (shell/src/editor/document.ts,
+   * session.ts): `dirty: false` first when no edit is newer than the revision saved, and no word
+   * of the unsaved mark when one is (the buffer was unsaved already). A test that says `dirty:
+   * false` itself, as after a save chain's transform, gets nothing more.
+   */
+  override event(node: Node, name: string, payload: unknown = null): void {
+    if (node.tag === "ui-code-editor") {
+      const said = (payload ?? {}) as { dirty?: unknown; rev?: unknown };
+      const buffer = this.buffers.get(node.id) ?? { dirty: false, rev: 0 };
+      this.buffers.set(node.id, buffer);
+      const rev = typeof said.rev === "number" ? said.rev : buffer.rev;
+      if (name === "dirty") buffer.dirty = said.dirty === true;
+      if (name === "dirty" || name === "change") buffer.rev = Math.max(buffer.rev, rev);
+      if (name === "saved" && buffer.dirty && rev >= buffer.rev) {
+        buffer.dirty = false;
+        super.event(node, "dirty", { dirty: false, rev });
+      }
+    }
+    super.event(node, name, payload);
+  }
+
   /**
    * The person selects row `key` of a list as the shell's list does: `select` with how
    * (`via`, `mods`) and the selection the shell now shows (that row alone, or added to with Ctrl).

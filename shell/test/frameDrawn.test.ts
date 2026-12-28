@@ -163,7 +163,7 @@ describe("the toast stack", () => {
   it("a view's error toast puts its action and Investigate on one line under its words", () => {
     const host = mount(() => createComponent(Toasts, {}));
     const run = vi.fn();
-    const id = toasts.pushView({}, null, "Git", { text: "The branch list did not come", tone: "danger", action: { label: "Retry", open: "https://example.com/pulls" } }, run);
+    const id = toasts.pushView({}, null, "Git", { text: "The branch list did not come", tone: "danger", cause: "git: exit 128", action: { label: "Retry", open: "https://example.com/pulls" } }, run);
     const toast = host.querySelector<HTMLElement>(`[data-toast="${String(id)}"]`);
     // One line holds both, under the words: no button takes a column of its own beside them.
     const line = toast?.querySelector<HTMLElement>("[data-fold]");
@@ -188,6 +188,9 @@ describe("the boot screen's slow view", () => {
     const log = host.querySelector("#boot-log");
     expect(log?.textContent).toContain("listening");
     expect(log?.closest('output, [role="status"], [aria-live]')).toBeNull();
+    expect(log?.getAttribute("role")).toBe("region");
+    expect(log?.getAttribute("aria-label")).toBe("Start-up log");
+    expect((log as HTMLElement | null)?.tabIndex).toBe(0);
   });
 });
 

@@ -7,6 +7,7 @@ import type { ElementNode, MutationRecord } from "@papote/plugin/view";
 import { isFileInfo, type PdfInfo, type PreviewInfo } from "../shared/types.ts";
 import { ImagePreview, previewOf } from "./imagePreview.ts";
 import { PdfPreview, pdfOf } from "./pdfPreview.ts";
+import { call } from "./root.ts";
 import type { Strings } from "./strings.ts";
 
 /**
@@ -15,6 +16,20 @@ import type { Strings } from "./strings.ts";
  * the preview drawn and the version the disk watch now compares with. Null: nothing to do.
  */
 export type Follow = "reopen" | "unswitch" | { records: MutationRecord[]; version: string } | null;
+
+/** What a change of the file previewed needs of the pane (`changed`). */
+export interface PreviewPane {
+  /** Whether the pane still shows the file, as when the change was told. */
+  still(): boolean;
+  /** The kind of body shown. */
+  kind(): string;
+  /** Opens the file again, as what it now is. */
+  reopen(): void;
+  /** An SVG that is no longer an image: its switch goes, its code stays. */
+  unswitch(): void;
+  /** The preview drawn follows the disk: the version the disk watch now compares with, and its records. */
+  update(version: string, records: MutationRecord[]): void;
+}
 
 const isSvg = (i: PreviewInfo) => i.mime === "image/svg+xml";
 
@@ -78,6 +93,27 @@ export class PanePreview {
   /** The words changed: the facts of the preview drawn. */
   relabel(): MutationRecord[] {
     return this.drawn?.relabel() ?? [];
+  }
+
+  /**
+   * The file previewed changed on disk, or an SVG's Preview was chosen: `file.info` again, and the
+   * pane does what `follow` asks. Nothing once the pane moved on (`still`).
+   */
+  async changed(path: string, pane: PreviewPane): Promise<void> {
+    if (!pane.still() || !this.active) return;
+    let info: unknown;
+    try {
+      info = await call<unknown>("file.info", { path });
+    } catch {
+      // Gone or unreadable: the next look says so, as for any file shown; Refresh asks again.
+      if (pane.still()) this.stale = true;
+      return;
+    }
+    if (!pane.still() || !this.active) return;
+    const next = this.follow(path, info, pane.kind());
+    if (next === "reopen") pane.reopen();
+    else if (next === "unswitch") pane.unswitch();
+    else if (next !== null) pane.update(next.version, next.records);
   }
 
   /** `info`, a new `file.info` of `path`, while the body shows `shown`: what it asks of the pane. */

@@ -68,6 +68,7 @@ Marking happens from the diff's header (**Viewed**), the key `v`, or the row's c
 | Expand context | None. | Rows between and around hunks, from the file's full text. |
 | Folded files | None. | A rule list in Settings, matched in the backend so the list can say `folded` and why. |
 | Remembered options | None. | Layout, whitespace and list options as plugin settings. |
+| Opening Review from elsewhere | **Built 2026-12-26**: the address names the comparison (a source's worktree included, in `folder`) and the file shown; the agent's `git.show_changes` card and See diff in a conversation's menu open it, and the pane adopts what the address names ([[Git plugin › Worktrees#See diff]]). | The End-worktree card's **Review the changes first**. |
 
 ### Mockups
 

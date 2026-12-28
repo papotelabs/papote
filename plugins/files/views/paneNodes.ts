@@ -56,6 +56,12 @@ export function messageNode(s: Strings, path: string | null, b: Body): ElementNo
   }
 }
 
+/** The body of a file in `mode`: a Markdown file Rendered, an SVG as its Preview (`image`), else the editor. */
+export function bodyOf(mode: Mode | null, image: boolean): Body {
+  if (mode !== "rendered") return { kind: "editor" };
+  return image ? { kind: "image" } : { kind: "rendered", text: null };
+}
+
 /** A body the switch moves between: the editor, a rendered document, an SVG's preview. */
 export const switchable = (b: Body): boolean => b.kind === "editor" || b.kind === "rendered" || b.kind === "image";
 

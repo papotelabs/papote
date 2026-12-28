@@ -67,7 +67,7 @@ export async function runCompaction(id: string, model?: CompactModel): Promise<v
   try {
     await compactConversation(id, model);
   } catch (error) {
-    toasts.pushView(owner, `compact:${id}`, FROM, { text: cvt("compact.failed", { message: messageOf(error) }), tone: "danger" }, null);
+    toasts.pushView(owner, `compact:${id}`, FROM, { text: cvt("compact.failed", { message: messageOf(error) }), tone: "danger", cause: messageOf(error) }, null);
   } finally {
     setStarted((m) => {
       const next = new Map(m);

@@ -67,6 +67,7 @@ export const FormDialog: Part = (props) => (
     title={textOf(props.node.props.title) || "Form"}
     size={textOf(props.node.props.size) === "small" ? "small" : "regular"}
     error={textOf(props.node.props.error) || undefined}
+    cause={textOf(props.node.props.cause) || undefined}
     submitLabel={textOf(props.node.props.submitLabel) || undefined}
     cancelLabel={textOf(props.node.props.cancelLabel) || undefined}
     tone={toneOf(props.node.props.tone)}

@@ -39,7 +39,7 @@ function draw() {
 }
 
 describe("Check now", () => {
-  it("asks first with plugin updates on, the recommended answer first; Cancel and Escape check nothing", async () => {
+  it("asks first with plugin updates on, Cancel first and the recommended answer last, as every footer; Cancel and Escape check nothing", async () => {
     takeFlags({ remoteMarketplace: true, updates: true });
     draw();
     expect(dialog()?.open).toBe(false);
@@ -47,7 +47,9 @@ describe("Check now", () => {
     await flush();
     expect(dialog()?.open).toBe(true);
     const answers = [...(dialog()?.querySelectorAll<HTMLButtonElement>(".ui-dialog-body button") ?? [])].map((b) => b.dataset.action);
-    expect(answers).toEqual(["update-check-all", "update-check-papote", "update-check-cancel"]);
+    expect(answers).toEqual(["update-check-cancel", "update-check-papote", "update-check-all"]);
+    // The first focus is the safe answer, not the ✕.
+    expect((document.activeElement as HTMLElement | null)?.dataset.action).toBe("update-check-cancel");
     expect(fake.run).not.toHaveBeenCalled();
 
     press("update-check-cancel");

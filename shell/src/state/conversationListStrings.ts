@@ -28,8 +28,8 @@ const EN = {
   "tag.pick": "Show only the conversations tagged {tag}",
   "result.one": "{count} conversation shown of {total}",
   "result.other": "{count} conversations shown of {total}",
-  "needsYou.one": "⏸ {count} needs you",
-  "needsYou.other": "⏸ {count} need you",
+  "rail.needsYou.one": "Conversations: {count} needs you",
+  "rail.needsYou.other": "Conversations: {count} need you",
   "foot.open": "{count} open",
   "foot.done": "{count} done",
   "foot.ended": "{count} ended",
@@ -54,9 +54,9 @@ export function resultText(count: number, total: number): string {
   return strings.count("result", count, { total });
 }
 
-/** The dock header's badge: `⏸ 1 needs you`, `⏸ 3 need you`. */
-export function needsYouText(count: number): string {
-  return strings.count("needsYou", count);
+/** The pane bar's Conversations button, named while some wait: `Conversations: 1 needs you`, `Conversations: 3 need you`. */
+export function railNeedsYouName(count: number): string {
+  return strings.count("rail.needsYou", count);
 }
 
 /** A parent's fold toggle: `Hide 6 sub-conversations` while they show, `Show 6 sub-conversations` once folded. */

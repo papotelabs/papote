@@ -20,6 +20,7 @@ import {
   type TerminalStream,
   type TerminalWire,
 } from "./wire";
+import { windowId } from "./windowId";
 import { joined } from "./writeQueue";
 
 /** What the router needs of the connection; `Connection` fits, tests pass a fake. */
@@ -195,7 +196,7 @@ export function createPtyRouter(port: PtyPort): PtyRouter {
     asking += 1;
     try {
       await port.viewTold?.(place.workspace, place.plugin);
-      answer = await port.request("pty.attach", { ...place, ...request });
+      answer = await port.request("pty.attach", { ...place, ...request, window: windowId() });
     } catch (err) {
       doneAsking();
       const r = refusalOf(err);

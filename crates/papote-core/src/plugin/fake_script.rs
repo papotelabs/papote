@@ -17,7 +17,7 @@ use crate::plugin::view::PluginsSnapshot;
 use crate::plugin::working_folder_runs::FolderRunsStopped;
 use crate::provider::ToolSpec;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
@@ -40,6 +40,61 @@ impl FakePlugins {
     /// Offers `tools` to every workspace from now on.
     pub fn set_tools(&self, tools: Vec<ToolSpec>) {
         *lock(&self.tools) = tools;
+    }
+
+    /// Offers `tools` to each workspace `plugin` is added to, from now on and while it is: what
+    /// its backend lists once started.
+    pub fn set_plugin_tools(&self, plugin: &str, tools: Vec<ToolSpec>) {
+        lock(&self.plugin_tools).insert(plugin.to_owned(), tools);
+    }
+
+    /// `plugin` has a start under way (its component compiles), with no list yet: where it is
+    /// added it is [`crate::plugin::PluginHost::unsettled`] and offers nothing, until a
+    /// [`crate::plugin::PluginHost::settle_starts`] that waits for it; from then on, `tools`.
+    pub fn tools_once_settled(&self, plugin: &str, tools: Vec<ToolSpec>) {
+        lock(&self.plugin_tools).remove(plugin);
+        lock(&self.settle_tools).insert(plugin.to_owned(), tools);
+    }
+
+    /// Every [`crate::plugin::PluginHost::settle_starts`] from now on never ends, as a compile
+    /// that lasts: only dropping it ends the wait.
+    pub fn hang_settles(&self) {
+        self.hang_settles.store(true, Ordering::SeqCst);
+    }
+
+    /// The `except` of each [`crate::plugin::PluginHost::settle_starts`] so far, in order.
+    pub fn settles(&self) -> Vec<BTreeSet<String>> {
+        lock(&self.settles).clone()
+    }
+
+    /// The plugins added to `workspace` that [`FakePlugins::tools_once_settled`] left starting.
+    pub(super) fn unsettled_in(&self, workspace: &WorkspaceSlug) -> BTreeSet<String> {
+        let added = self.added(workspace);
+        let starting = lock(&self.settle_tools);
+        let ids = added.iter().map(|grant| grant.plugin.to_string());
+        ids.filter(|id| starting.contains_key(id)).collect()
+    }
+
+    /// [`crate::plugin::PluginHost::settle_starts`]: recorded, then the plugins starting in
+    /// `workspace`, but those of `except`, offer their tools.
+    pub(super) async fn settle(&self, workspace: &WorkspaceSlug, except: &BTreeSet<String>) {
+        lock(&self.settles).push(except.clone());
+        if self.hang_settles.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
+        for plugin in self.unsettled_in(workspace).difference(except) {
+            let listed = lock(&self.settle_tools).remove(plugin);
+            if let Some(tools) = listed {
+                lock(&self.plugin_tools).insert(plugin.clone(), tools);
+            }
+        }
+    }
+
+    /// The next [`crate::plugin::PluginHost::restart`] of `plugin` makes `tools` what it
+    /// offers ([`FakePlugins::set_plugin_tools`]): a backend that lists other tools once
+    /// started again.
+    pub fn tools_after_restart(&self, plugin: &str, tools: Vec<ToolSpec>) {
+        lock(&self.restart_tools).insert(plugin.to_owned(), tools);
     }
 
     /// Queues the next tool call's outcome.

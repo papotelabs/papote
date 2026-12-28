@@ -36,7 +36,8 @@ describe("Delete workspace", () => {
     const cancel = () => document.querySelector<HTMLButtonElement>('[data-action="cancel-delete"]');
     expect(cancel()?.disabled).toBe(false);
     document.querySelector<HTMLButtonElement>('[data-action="confirm-delete"]')?.click();
-    expect(cancel()?.disabled).toBe(true);
+    // Cancel has the dialog's first focus, so it is held: off for a press, without losing the focus.
+    expect(cancel()?.getAttribute("aria-disabled")).toBe("true");
     cancel()?.click();
     expect(onClose).not.toHaveBeenCalled();
     calls.release();

@@ -68,6 +68,21 @@ impl<T> PerPlugin<T> {
     pub(crate) fn take_all(&self) -> Vec<Arc<T>> {
         self.lock().drain().map(|(_, v)| v).collect()
     }
+
+    /// Runs `end(ws, plugin)` as [`end_soon`] does, only when `plugin` has a value in `ws`:
+    /// without one, nothing can have started there.
+    pub(crate) fn end_soon<Fut>(
+        &self,
+        ws: &WorkspaceSlug,
+        plugin: &PluginId,
+        end: impl FnOnce(WorkspaceSlug, PluginId) -> Fut,
+    ) where
+        Fut: Future<Output = ()> + Send + 'static,
+    {
+        if self.existing(ws, plugin).is_some() {
+            end_soon(end(ws.clone(), plugin.clone()));
+        }
+    }
 }
 
 /// Ends each of `all` with `end`, all at once, and waits for every one.
@@ -123,5 +138,25 @@ mod tests {
         all.take(&other, &plugin);
         assert_eq!(all.take_all().len(), 1);
         assert!(all.existing(&ws, &plugin).is_none());
+    }
+
+    #[tokio::test]
+    async fn ending_soon_runs_only_where_a_value_exists() {
+        let all = PerPlugin::<u32>::default();
+        let (ws, plugin) = (
+            WorkspaceSlug::parse("dev").unwrap(),
+            PluginId::parse("p").unwrap(),
+        );
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let ended = |tx: tokio::sync::mpsc::UnboundedSender<(WorkspaceSlug, PluginId)>| {
+            move |ws, plugin| async move {
+                tx.send((ws, plugin)).unwrap();
+            }
+        };
+        all.end_soon(&ws, &plugin, ended(tx.clone()));
+        assert!(rx.try_recv().is_err(), "no value: nothing ends");
+        all.get_or(&ws, &plugin, || 1);
+        all.end_soon(&ws, &plugin, ended(tx));
+        assert_eq!(rx.recv().await, Some((ws, plugin)));
     }
 }

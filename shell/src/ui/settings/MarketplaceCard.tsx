@@ -86,7 +86,7 @@ export function MarketplaceCard(props: {
   createEffect(on(reload.summary, (line) => {
     if (line === null) return;
     const error = reload.errors()[0]?.text;
-    toasts.pushView(reload, "reload", props.item.name, { text: error ?? line, tone: error ? "danger" : "success" }, null);
+    toasts.pushView(reload, "reload", props.item.name, error ? { text: error, tone: "danger", cause: error } : { text: line, tone: "success" }, null);
   }, { defer: true }));
   const menu = () => pluginCardEntries(
     {

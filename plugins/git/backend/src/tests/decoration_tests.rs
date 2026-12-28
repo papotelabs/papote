@@ -94,7 +94,7 @@ fn a_conflict_is_marked_with_a_bang() {
     write(&ws, "a.txt", "one\nmine\nthree\n");
     sh(&ws, &["commit", "-q", "-am", "Mine"]);
     let home = lab.path().join("home");
-    let merge = std::process::Command::new("git")
+    let merge = super::git_command()
         .args(["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "merge", "other"])
         .current_dir(&ws)
         .env("HOME", &home)

@@ -14,6 +14,6 @@ export async function exportWithToast(id: string): Promise<void> {
   const outcome = await exportConversationTo(id, { fetch: exportConversation, save: saveAsDownload, explain: messageOf });
   const view = outcome.kind === "saved"
     ? { text: `Conversation exported as ${outcome.fileName}.` }
-    : { text: `The conversation could not be exported: ${outcome.error}`, tone: "danger" as const };
+    : { text: `The conversation could not be exported: ${outcome.error}`, tone: "danger" as const, cause: outcome.error };
   toasts.pushView(owner, `export:${id}`, FROM, view, null);
 }

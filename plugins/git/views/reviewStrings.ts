@@ -22,6 +22,7 @@ export const REVIEW_EN = {
   "rv.state.bad-ref": "That is not a branch name Git accepts.",
   "rv.state.no-merge-base": "The two branches have no common history.",
   "rv.state.no-commits": "The repository has no commits yet.",
+  "rv.state.worktree-gone": "This worktree was removed: there is nothing left to compare.",
   "rv.progress": "{reviewed} of {total} reviewed",
   "rv.modified": "{count} modified",
   "rv.none": "Nothing changed: there is nothing to review.",

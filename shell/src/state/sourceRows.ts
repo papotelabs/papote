@@ -4,6 +4,7 @@
 
 import type { PluginUpdateSettings } from "@bindings/PluginUpdateSettings";
 import type { SourceView } from "@bindings/SourceView";
+import { formatTime } from "./format";
 import { sx, sxCount } from "./sourceStrings";
 import { relativeTime } from "./updates";
 
@@ -25,9 +26,7 @@ function sameDay(a: number, b: number): boolean {
 
 /** "09:12 today" on the same day, else "18 Nov" (with the year when it is not this one's). */
 export function sinceText(ms: number, now: number): string {
-  if (sameDay(ms, now)) {
-    return sx("since.today", { time: new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) });
-  }
+  if (sameDay(ms, now)) return sx("since.today", { time: formatTime(ms) });
   return dateText(ms, now);
 }
 

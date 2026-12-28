@@ -77,7 +77,8 @@ export class QuickOpen {
     this.strings = strings;
     this.chosen = chosen;
     const s = strings();
-    this.field = el("ui-text-field", { label: s.t("quickLabel"), placeholder: s.t("quickHint") }, [], {
+    // `autoFocus`: the field, not the dialog's ✕, has the focus each time the dialog opens.
+    this.field = el("ui-text-field", { label: s.t("quickLabel"), placeholder: s.t("quickHint"), autoFocus: true }, [], {
       input: ({ value }) => this.typed(value),
       submit: ({ value }) => this.submitted(value),
     });
@@ -217,7 +218,8 @@ export class QuickOpen {
     const more = answer.total - this.picks.length;
     let note = "";
     if (this.picks.length === 0) note = s.t("quickNone");
-    else if (more > 0) note = s.plural("moreFiles", more);
+    // Nothing typed yet: the list is a start, not a search cut short, so no count of the rest.
+    else if (more > 0 && query.trim() !== "") note = s.plural("moreFiles", more);
     send(setProp(this.list, "options", options), setText(this.note, note));
     this.shown = query;
     if (this.enter === query) {

@@ -92,6 +92,14 @@ export async function act(shell: FakeShell, n: Node, name: string, payload: unkn
   await range(shell);
 }
 
+/** An answer a test holds until it calls `release`; `answered` once it went. */
+export function held(): { wait: () => Promise<void>; release: () => void; answered: () => boolean } {
+  let release: () => void = () => undefined;
+  let done = false;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  return { wait: async () => { await gate; done = true; }, release: () => release(), answered: () => done };
+}
+
 /** The list's rows as drawn, in order. */
 export function listed(shell: FakeShell): Record<string, unknown>[] {
   return shell.all("ui-list-item").map((n) => n.props).sort((a, b) => Number(a.index) - Number(b.index));

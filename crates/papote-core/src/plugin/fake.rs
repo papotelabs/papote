@@ -21,7 +21,7 @@ use crate::not_found::NotFoundReason;
 use crate::provider::ToolSpec;
 use async_trait::async_trait;
 use serde_json::Value;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -33,6 +33,11 @@ pub type FakeCall = (String, String, Value);
 #[derive(Debug, Default)]
 pub struct FakePlugins {
     tools: Mutex<Vec<ToolSpec>>,
+    plugin_tools: Mutex<BTreeMap<String, Vec<ToolSpec>>>,
+    restart_tools: Mutex<BTreeMap<String, Vec<ToolSpec>>>,
+    settle_tools: Mutex<BTreeMap<String, Vec<ToolSpec>>>,
+    settles: Mutex<Vec<BTreeSet<String>>>,
+    hang_settles: AtomicBool,
     outcomes: Mutex<VecDeque<Result<ToolOutcome, PluginError>>>,
     calls: Mutex<Vec<FakeCall>>,
     handler_outcomes: Mutex<VecDeque<Result<Value, PluginError>>>,
@@ -107,8 +112,26 @@ impl FakePlugins {
 
 #[async_trait]
 impl PluginHost for FakePlugins {
-    async fn tools(&self, _workspace: &WorkspaceSlug) -> Vec<ToolSpec> {
-        lock(&self.tools).clone()
+    /// The tools of [`FakePlugins::set_tools`], then those of each plugin added to `workspace`
+    /// ([`FakePlugins::set_plugin_tools`]), in the order added.
+    async fn tools(&self, workspace: &WorkspaceSlug) -> Vec<ToolSpec> {
+        let mut tools = lock(&self.tools).clone();
+        let of = lock(&self.plugin_tools);
+        for grant in self.added(workspace) {
+            tools.extend(of.get(grant.plugin.as_str()).cloned().unwrap_or_default());
+        }
+        tools
+    }
+
+    /// The plugins added to `workspace` that [`FakePlugins::tools_once_settled`] left starting.
+    fn unsettled(&self, workspace: &WorkspaceSlug) -> BTreeSet<String> {
+        self.unsettled_in(workspace)
+    }
+
+    /// Recorded ([`FakePlugins::settles`]); the starts of [`PluginHost::unsettled`] end, but
+    /// those of `except`, unless the wait hangs ([`FakePlugins::hang_settles`]).
+    async fn settle_starts(&self, workspace: &WorkspaceSlug, except: &BTreeSet<String>) {
+        self.settle(workspace, except).await;
     }
 
     fn secret_changed(&self, plugin: &PluginId, id: &str, set: bool) {
@@ -249,6 +272,9 @@ impl PluginHost for FakePlugins {
             return not_found(NotFoundReason::UnknownPlugin, format!("plugin {plugin}"));
         }
         lock(&self.restarts).push((workspace.clone(), plugin.to_owned()));
+        if let Some(tools) = lock(&self.restart_tools).remove(plugin) {
+            lock(&self.plugin_tools).insert(plugin.to_owned(), tools);
+        }
         Ok(())
     }
 

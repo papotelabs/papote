@@ -1,7 +1,9 @@
 // The row menu's items when it opens on a row of a selection of two or more (RowMenu.tsx): Move to
 // a workspace…, Mark done, Reopen, End and Delete…, each for the selected conversations it fits
 // (state/conversationBulk.ts), its label saying how many. Open and Open in full view are one
-// conversation's and are left out. Delete… asks first (BulkDeleteDialog), as one row's Delete does
+// conversation's and are left out, and so are the items plugins lend a conversation's menu
+// (`shell.menu`, place `conversation/item`; state/conversationPluginItems.ts): each acts on one
+// conversation, with its facts. Delete… asks first (BulkDeleteDialog), as one row's Delete does
 // not: its toast's Undo is the single row's safety (wiki: App shell and workspace, The panel).
 
 import { For, Show, createSignal, createUniqueId } from "solid-js";

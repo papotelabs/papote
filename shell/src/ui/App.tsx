@@ -4,7 +4,7 @@
 // replaces.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { Match, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { Match, Switch, createEffect, createSignal, lazy, on, onCleanup } from "solid-js";
 import { useWorkspace, workspaceOf, workspaces } from "../state/client";
 import { dockWidth } from "../state/layout";
 import { entryTarget, followLink, fragment, navigate, route, workspaceParam } from "../state/router";
@@ -34,8 +34,11 @@ import { Topbar } from "./frame/Topbar";
 import { WorkspaceView } from "./frame/WorkspaceView";
 import { Home } from "./Home";
 import { KeymapHost } from "./keys/KeymapHost";
-import { SettingsView } from "./settings/SettingsView";
 import { LOADING_LINE, VIEW_ERROR } from "./look";
+
+// Settings is a large area: loaded when first opened, not with the first screen. Its anchor
+// ring (SettingsView's own effect) runs once it mounts, so a link to an anchor still works.
+const SettingsView = lazy(() => import("./settings/SettingsView").then((m) => ({ default: m.SettingsView })));
 
 export function App() {
   const slug = () => {

@@ -54,7 +54,9 @@ export function headRow(ui: Ui, scans: ScanState[]): ElementNode {
 /**
  * The findings pane's own toolbar: the section chips, with the count of findings not marked safe
  * in each, and the "marked safe" checkbox. A box around it names the wand's place, which a
- * `ui-page-toolbar` takes no `menu` for.
+ * `ui-page-toolbar` takes no `menu` for; the toolbar's last control, the row of the checkbox, is
+ * the wand's slot, so the wand stands after the checkbox, never on a row of its own under the
+ * toolbar: where the controls have no room on one row, the checkbox and the wand wrap together.
  */
 export function sectionBar(ui: Ui, findings: Finding[]): ElementNode {
   const { w } = ui;
@@ -64,12 +66,12 @@ export function sectionBar(ui: Ui, findings: Finding[]): ElementNode {
     el("ui-chip", { selected: ui.section === s.key, label: w.t("sectionChip", { section: w.t(s.label), count: counts.get(s.key) ?? 0 }) }, [], { press: () => ui.setSection(s.key) }),
   );
   const safeCount = findings.filter((f) => f.accepted).length;
-  // Names the place `security.findings`: the shell adds its wand, whose one preset, "Investigate all
-  // findings", opens a new conversation with security.investigator, the prompt unsent.
+  // Names the place `security.findings`: the shell adds its wand (in the `wandSlot` row), whose one
+  // preset, "Investigate all findings", opens a new conversation with security.investigator, the prompt unsent.
   const open = findings.filter((f) => !f.accepted).length;
   const safe = el("ui-checkbox", { label: w.t("showSafe", { count: safeCount }), checked: ui.showSafe }, [], { change: (e) => ui.setShowSafe(e.checked) });
   return el("ui-stack", { gap: 0, menu: "security.findings", menuContext: { open: String(open) } }, [
-    el("ui-page-toolbar", { label: w.t("findingsBar") }, [...chips, safe]),
+    el("ui-page-toolbar", { label: w.t("findingsBar") }, [...chips, el("ui-row", { gap: 2, align: "center", wandSlot: true }, [safe])]),
   ]);
 }
 

@@ -76,11 +76,10 @@ impl RunTables {
     /// added plugins changes in a function that does not wait. Nothing without a runtime, where
     /// no run can have started.
     pub fn end_soon(self: &Arc<Self>, ws: &WorkspaceSlug, plugin: &PluginId) {
-        if self.existing(ws, plugin).is_none() {
-            return;
-        }
-        let (me, ws, plugin) = (self.clone(), ws.clone(), plugin.clone());
-        crate::per_plugin::end_soon(async move { me.end(&ws, &plugin).await });
+        let me = self.clone();
+        self.tables.end_soon(ws, plugin, |ws, plugin| async move {
+            me.end(&ws, &plugin).await
+        });
     }
 
     /// Stops every live run of `ws`, in every plugin's table, whose folder is `folder`

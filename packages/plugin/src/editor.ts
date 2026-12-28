@@ -97,8 +97,13 @@ export interface FindOptions {
 
 /** The events of `ui-code-editor`; none carries the document's text. */
 export interface CodeEditorEvents {
-  /** The document is loaded and shown. */
-  ready: { version: string; mode: EditorMode; lines: number; eol: string; encoding: string };
+  /**
+   * The document is loaded and shown. `readOnly: true` with `readOnlyReason` when it cannot be
+   * edited for a reason the view tells the person ({@link EditorReadOnlyReason}): `open` gave
+   * the reason, or a `.read` answered a `cut` line. Both left out otherwise (a file `open` says
+   * is read-only with no reason, and window mode, send neither).
+   */
+  ready: { version: string; mode: EditorMode; lines: number; eol: string; encoding: string; readOnly?: boolean; readOnlyReason?: EditorReadOnlyReason };
   /** The buffer started or stopped differing from the last version opened or saved. */
   dirty: { dirty: boolean; rev: number };
   /**
@@ -263,14 +268,23 @@ export interface CodeEditorCommands {
    * The disk changed (the view's watcher): the widget asks `<source>.changes { path, base }`. Not
    * dirty: the changes go in silently (one `change`). Dirty and no shared line: merged under the
    * person's edits, one undo step, `merged`. A shared line, or `reload: true` on a dirty buffer:
-   * nothing is applied, `conflict`. Window mode opens the file again.
+   * nothing is applied, `conflict`. Window mode opens the file again; so does a document that is
+   * read-only for a `long-line`, and a clean one whose file now has such a line (`ready` says it).
    */
   rebase: Record<never, never>;
   /** Takes out the last `merged` disk changes again, over what was typed since (one undo step). */
   "merge.undo": Record<never, never>;
-  /** After `conflict`: the base becomes the disk's version, the buffer stays (the next save writes it). */
+  /**
+   * After `conflict`: the base becomes the disk's version, the buffer stays (the next save writes
+   * it). Refused with `error { code: "long-line" }`, nothing changed, when the disk's file now has
+   * a line `.read` cuts: a text that is not whole cannot be the base of the edits.
+   */
   "conflict.keepMine": Record<never, never>;
-  /** After `conflict`: the buffer becomes the disk's text, one undo step; clean. */
+  /**
+   * After `conflict`: the buffer becomes the disk's text, one undo step; clean. When the disk's
+   * file now has a line `.read` cuts, the file is opened again instead (read-only, no undo step):
+   * `ready` with its `readOnlyReason`, then `resolved`.
+   */
   "conflict.takeTheirs": Record<never, never>;
   /**
    * Draws an inline proposal (an agent's edit held because the buffer is dirty): `changes`
@@ -323,8 +337,18 @@ export interface TextChange {
 }
 
 /**
+ * Why a document cannot be edited, when there is a reason to tell the person. `long-line`: a line
+ * of the file is over what one `<source>.read` carries (1 MiB), so the widget holds only its
+ * start (see {@link EditorReadResult}'s `cut`): the text shown is less than the file, and is
+ * never saved.
+ */
+export type EditorReadOnlyReason = "long-line";
+
+/**
  * `<source>.open { path }`. `text` only for a file of at most 512 KiB; else the widget reads it
  * with `<source>.read` in parts. `lines` counts as the editor does: `"a\n"` is two lines.
+ * `readOnlyReason`, sent with `readOnly: true`: why the file cannot be edited
+ * ({@link EditorReadOnlyReason}); the widget passes it on in `ready`.
  */
 export type EditorOpenResult =
   | { binary: true }
@@ -336,19 +360,24 @@ export type EditorOpenResult =
       encoding: string;
       mode: EditorMode;
       readOnly?: boolean;
+      readOnlyReason?: EditorReadOnlyReason;
       text?: string;
     };
 
 /**
  * `<source>.read { path, version, from, to }` (lines, 1-based, inclusive): at most 1 MiB of text,
  * the lines joined by `\n`, without a final one. `to` may be lower than asked. A `version` that
- * no longer matches fails with the code `changed`.
+ * no longer matches fails with the code `changed`. `cut`: the line, among `from` to `to`, that
+ * alone passes 1 MiB and of which `text` holds only the start. A document read with a `cut` line
+ * is read-only (`ready`'s `readOnlyReason: "long-line"`), whatever `open` said: offsets in its
+ * text are not offsets in the file.
  */
 export interface EditorReadResult {
   version: string;
   from: number;
   to: number;
   text: string;
+  cut?: number;
 }
 
 /**

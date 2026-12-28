@@ -3,6 +3,7 @@
 // re-exports them.
 
 import type { ThemeInfo } from "./protocol";
+import type { ViewEnvironment } from "./runtimeTypes";
 
 /**
  * A plain copy of data that may be a reactive store proxy: `postMessage` cannot clone a proxy,
@@ -25,6 +26,26 @@ export class ConfigRefusal extends Error {
   ) {
     super(message);
   }
+}
+
+/** What a view is first told of its surroundings: its setup's values, else the defaults. */
+export function initialEnvironment(setup: Partial<ViewEnvironment>): ViewEnvironment {
+  return {
+    size: setup.size ?? "regular",
+    theme: setup.theme ?? { mode: "light", tokens: {} },
+    locale: setup.locale ?? "en",
+    worktree: setup.worktree ?? null,
+  };
+}
+
+/** The environment with `next` applied, or null when nothing changed. */
+export function changedEnvironment(env: ViewEnvironment, next: Partial<ViewEnvironment>): ViewEnvironment | null {
+  const size = next.size ?? env.size;
+  const theme = next.theme && !sameTheme(next.theme, env.theme) ? next.theme : env.theme;
+  const locale = next.locale ?? env.locale;
+  const worktree = next.worktree === undefined ? env.worktree : next.worktree;
+  if (size === env.size && theme === env.theme && locale === env.locale && worktree === env.worktree) return null;
+  return { size, theme, locale, worktree };
 }
 
 /** Same mode and the same tokens, whatever their order. */
