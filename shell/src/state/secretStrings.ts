@@ -133,7 +133,6 @@ const EN = {
   "setting.showFailed": "The value could not be read: {message}",
   // The `secret` card
   "card.label": "Secret: {label}",
-  "card.badge": "secret · Papote",
   "card.show": "Show",
   "card.hide": "Hide",
   "card.copy": "Copy",

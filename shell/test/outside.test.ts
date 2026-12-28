@@ -3,7 +3,8 @@ import type { OutsideSession } from "@bindings/OutsideSession";
 import type { PlanUsage } from "@bindings/PlanUsage";
 import { describe, expect, it } from "vitest";
 import {
-  costEstimated, defaultProvider, demoNotice, formatDuration, formatReset, kindOf, liveSession, noticeLine, planParts, ranLine,
+  costEstimated, defaultProvider, demoNotice, formatDuration, formatReset, kindOf, liveSession, namedModel, noticeLine, planParts, ranLine,
+  readableModelId,
 } from "../src/state/outside";
 import { pt, ptParts } from "../src/state/providerStrings";
 
@@ -63,8 +64,23 @@ describe("the demo strip", () => {
 });
 
 describe("the model and notice lines", () => {
-  it("names the model Claude Code ran", () => {
-    expect(ranLine(claudeFirst, { provider: "claude-code", outsideSession: session() })).toBe("Claude Code ran claude-opus-5-5");
+  it("names the model Claude Code ran by its label, never its id", () => {
+    expect(ranLine(claudeFirst, { provider: "claude-code", outsideSession: session() })).toBe("Claude Code ran Opus 5.5");
+  });
+  it("labels a model its own provider offers, then one another provider offers, then the id made readable", () => {
+    const withApi: ChoiceOptions = {
+      agents: [],
+      providers: [
+        ...claudeFirst.providers,
+        { id: "anthropic", label: "Anthropic", kind: "api", reason: null, defaultModel: "x", models: [{ ...model("claude-opus-5-5"), label: "Claude Opus 5.5" }] },
+      ],
+    };
+    expect(namedModel(withApi, "claude-code", "opus")).toBe("opus");
+    expect(namedModel(withApi, "claude-code", "claude-opus-5-5")).toBe("Claude Opus 5.5");
+    expect(namedModel(null, "demo", "demo")).toBe("demo");
+    expect(readableModelId("claude-sonnet-4-5-20250929")).toBe("Sonnet 4.5");
+    expect(readableModelId("claude-3-5-haiku")).toBe("3.5 Haiku");
+    expect(readableModelId("gpt-5")).toBe("gpt-5");
   });
   it("says nothing before the agent named its model, or after a move to another provider", () => {
     expect(ranLine(claudeFirst, { provider: "claude-code", outsideSession: session({ model: null }) })).toBeNull();

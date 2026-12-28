@@ -316,30 +316,20 @@ pub fn confirmation(target: &Conversation, message: &str, wait: Option<u32>) -> 
         ),
         None => String::new(),
     };
+    let action = cut(&format!("Send a message to \"{title}\""), ACTION_MAX);
+    let details = format!(
+        "To the conversation \"{title}\" (`{}`), run by the agent `{}` on the approval level \
+         `{}`. {when}\n\nThe message, as the agent wrote it:\n\n{}\n\nIt is delivered marked \
+         as coming from this conversation and its agent, not from the person. The agent \
+         there acts on it with that conversation's own tools and approval level.{waits}",
+        target.id,
+        named(&target.agent),
+        named(target.approval_mode.as_str()),
+        code_block(message, "", MESSAGE_MAX),
+    );
     ConfirmationData {
-        source: ConfirmSource::Gate,
-        action: cut(&format!("Send a message to \"{title}\""), ACTION_MAX),
-        details: format!(
-            "To the conversation \"{title}\" (`{}`), run by the agent `{}` on the approval level \
-             `{}`. {when}\n\nThe message, as the agent wrote it:\n\n{}\n\nIt is delivered marked \
-             as coming from this conversation and its agent, not from the person. The agent \
-             there acts on it with that conversation's own tools and approval level.{waits}",
-            target.id,
-            named(&target.agent),
-            named(target.approval_mode.as_str()),
-            code_block(message, "", MESSAGE_MAX),
-        ),
-        why: ConfirmWhy::HardToUndo,
         tool: Some(SEND_MESSAGE.to_owned()),
-        host: None,
-        first_use: false,
-        plugin: None,
-        target: None,
-        warnings: Vec::new(),
-        type_to_confirm: None,
-        choices: Vec::new(),
-        plans: None,
-        account_card: false,
+        ..ConfirmationData::of(ConfirmSource::Gate, action, details, ConfirmWhy::HardToUndo)
     }
 }
 

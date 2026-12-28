@@ -291,8 +291,8 @@ export const STEP = "flex inline-fit max-inline-full items-center gap-2 rounded-
 /** A tool that runs: the live turn's mark at its start, its time at its end. */
 export const STEP_LIVE = cx(STEP, "text-text");
 export const STEP_ELAPSED = "ms-1 text-muted tabular-nums";
-/** A finished tool's ✓ or ✕, an unanswered call's dot, and a group's ⚠ when only some of its calls failed. */
-export const STEP_MARK = { done: "text-ok-text", failed: "text-bad-text", waiting: "text-muted", partial: "text-pending-text" } as const;
+/** A finished tool's ✓ or ✕, an unanswered or declined call's mark, and a group's ⚠ when only some of its calls failed. */
+export const STEP_MARK = { done: "text-ok-text", failed: "text-bad-text", waiting: "text-muted", declined: "text-muted", partial: "text-pending-text" } as const;
 /** Tool calls in a row, folded (ToolGroup.tsx): grows open and shrinks closed. */
 export const TOOL_GROUP = cx(DISCLOSURE, "group/tools");
 /** Its summary: a step's chip with a chevron that turns when open. */

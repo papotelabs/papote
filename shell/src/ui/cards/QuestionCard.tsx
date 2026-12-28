@@ -14,9 +14,11 @@ import {
   choose,
   chooseOther,
   emptyDrafts,
+  shownLabel,
   toAnswer,
   type QuestionDraft,
 } from "../../state/questionForm";
+import { OptionPreview, createPreviewPointer } from "./QuestionPreview";
 import { questionsDismissed, questionsTitle } from "../../state/cardStrings";
 import { ACTIONS, LINE_MUTED, REQ } from "./look";
 import { AnswerError, CardTitle, Settled, createAnswer } from "./parts";
@@ -36,21 +38,19 @@ import { cw } from "./cardWords";
 
 /**
  * A question: its legend on a line of its own (floated, so it sits inside the frame), then its
- * answers, its "Other" field under the box and its notes, the size of the card's small text.
+ * answers, its "Other" field under the box and its notes, both fields in one size and padding.
  */
 const FIELDSET = cx(
-  "m-0 flex flex-col gap-[0.35rem] rounded-sm border border-pending-border bg-surface px-3 py-2 [&>legend+*]:clear-both",
-  "[&>.ui-text-area]:mbs-1 [&>.ui-text-area]:inline-full [&>.ui-text-area]:px-[0.5rem] [&>.ui-text-area]:py-[0.3rem] [&>.ui-text-area]:text-xs",
+  "m-0 flex min-inline-0 flex-col gap-[0.35rem] rounded-sm border border-pending-border bg-surface px-3 py-2 [&>legend+*]:clear-both",
+  "[&>.ui-text-area]:mbs-1 [&>.ui-text-area]:inline-full [&_.ui-text-area]:px-[0.5rem] [&_.ui-text-area]:py-[0.3rem]",
+  "[&_.ui-text-field]:px-[0.5rem] [&_.ui-text-field]:py-[0.3rem]",
 );
 /** A dismissed question: its legend's words and its text struck through and muted (not its Undo button), the rest hidden. */
 const DISMISSED =
   "[&>:not(legend):not([data-question-text])]:hidden [&>legend]:font-normal [&>legend]:text-muted [&>legend>span]:line-through [&>[data-question-text]]:text-muted [&>[data-question-text]]:line-through";
 
-/** An option's preview (Markdown), under the answers: the card's small text in a quiet frame. */
-const PREVIEW = "min-inline-0 rounded-sm border border-border bg-surface-2 px-3 py-2 text-xs";
-
-/** The mark on the first answer, the one the Assistant recommends. */
-const RECOMMENDED = "Recommended";
+/** A box choice of several and what goes under it (its preview, "Other"'s field), aligned with its label. */
+const BOX_CHOICE = "flex flex-col gap-[0.15rem] [&>:not(.ui-check)]:ms-[calc(1rem+var(--space-2)+0.45rem)] [&>.ui-text-field]:inline-auto";
 
 type QuestionCardRecord = Extract<Card, { kind: "question" }>;
 
@@ -96,7 +96,7 @@ export function QuestionCard(props: { card: QuestionCardRecord }) {
         }}
       </Match>
       <Match when={props.card.status === "declined"}>
-        <Settled tone="no">{questionsDismissed(props.card.data.questions.length)}</Settled>
+        <Settled tone="no">{questionsDismissed(props.card.data.questions)}</Settled>
       </Match>
       <Match when={props.card.status === "expired"}>
         <Settled tone="no">Expired: the turn ended before an answer</Settled>
@@ -175,9 +175,14 @@ function QuestionFieldset(props: { question: Question; index: number; images: Qu
   };
   const drop = createImageDrop(attach, attach);
   const pictures = () => props.images.imagesOf(props.index);
-  /** The answers as drawn: the recommended one (the first) marked. */
+  /** The answers as drawn: the recommended one (the first) marked, its label without a "(recommended)" the badge says. */
   const options = (): FullChoice[] =>
-    props.question.options.map((o, i) => ({ value: o.label, label: o.label, detail: o.description || undefined, badge: i === 0 ? RECOMMENDED : undefined }));
+    props.question.options.map((o, i) => ({
+      value: o.label,
+      label: shownLabel(o.label, i === 0),
+      detail: o.description || undefined,
+      badge: i === 0 ? cw("question.recommended") : undefined,
+    }));
   const otherField = () => (
     <TextField
       class="inline-auto"
@@ -192,15 +197,23 @@ function QuestionFieldset(props: { question: Question; index: number; images: Qu
     />
   );
   const bodyId = createUniqueId();
-  // The preview shown beside the option: the chosen one, or the one last ticked of several. With the
-  // keyboard a radio's choice follows the focus, so it is the focused option's.
+  // The preview shown under its option (QuestionPreview.tsx): the one hovered, else focused, else
+  // the chosen one (of several, the one last ticked).
+  const previewBase = createUniqueId();
+  const pointer = createPreviewPointer();
   const [lastTicked, setLastTicked] = createSignal<string | null>(null);
-  const previewOf = () => {
-    const single = props.draft.otherOn ? null : props.draft.selected[0];
-    const label = multi() ? lastTicked() : single;
-    const option = props.question.options.find((o) => o.label === label);
-    return option?.preview ? { label: option.label, text: option.preview } : null;
+  const chosen = (): string | null => {
+    if (multi()) return lastTicked();
+    return props.draft.otherOn ? null : (props.draft.selected[0] ?? null);
   };
+  const previewOf = (value: string) => {
+    const i = props.question.options.findIndex((o) => o.label === value);
+    const text = props.question.options[i]?.preview;
+    return text ? { id: `${previewBase}-${i}`, text } : null;
+  };
+  const preview = (value: string) => (
+    <Show when={previewOf(value)}>{(p) => <OptionPreview id={p().id} text={p().text} shown={pointer.showing(chosen()) === value} />}</Show>
+  );
   return (
     <fieldset
       class={cx(FIELDSET, props.draft.dismissed && DISMISSED, drop.dragging() && I.DROPPING)}
@@ -231,47 +244,48 @@ function QuestionFieldset(props: { question: Question; index: number; images: Qu
         when={multi()}
         fallback={
           <RadioGroup
+            {...pointer.on}
             label={props.question.header}
             value={props.draft.otherOn ? OTHER : props.draft.selected[0]}
-            options={[...options(), { value: OTHER, label: "Other" }]}
-            after={(o) => (o.value === OTHER ? otherField() : null)}
+            options={[...options(), { value: OTHER, label: cw("question.other") }]}
+            after={(o) => (o.value === OTHER ? otherField() : preview(o.value))}
+            describedBy={(o) => previewOf(o.value)?.id}
             onChange={(value) => {
               props.onChange(value === OTHER ? chooseOther(props.draft, false, true) : choose(props.draft, value, false));
             }}
           />
         }
       >
-        <fieldset class="flex flex-col gap-[2px] m-0 min-inline-0 border-0 p-0" aria-label={props.question.header}>
+        <fieldset {...pointer.on} class="flex flex-col gap-[2px] m-0 min-inline-0 border-0 p-0" aria-label={props.question.header}>
           <For each={options()}>
             {(o) => (
-              <Checkbox
-                label={o.label}
-                detail={o.detail}
-                badge={o.badge}
-                checked={props.draft.selected.includes(o.value)}
-                onChange={(checked) => {
-                  setLastTicked(checked ? o.value : null);
-                  props.onChange(choose(props.draft, o.value, true));
-                }}
-              />
+              <div class={BOX_CHOICE} data-value={o.value}>
+                <Checkbox
+                  framed
+                  label={o.label}
+                  detail={o.detail}
+                  badge={o.badge}
+                  checked={props.draft.selected.includes(o.value)}
+                  aria-describedby={previewOf(o.value)?.id}
+                  onChange={(checked) => {
+                    setLastTicked(checked ? o.value : null);
+                    props.onChange(choose(props.draft, o.value, true));
+                  }}
+                />
+                {preview(o.value)}
+              </div>
             )}
           </For>
-          <div class="flex flex-col gap-[0.15rem] [&>.ui-text-field]:ms-[calc(1rem+var(--space-2)+0.45rem)] [&>.ui-text-field]:inline-auto">
+          <div class={BOX_CHOICE} data-value={OTHER}>
             <Checkbox
-              label="Other"
+              framed
+              label={cw("question.other")}
               checked={props.draft.otherOn}
               onChange={(checked) => { props.onChange(chooseOther(props.draft, true, checked)); }}
             />
             {otherField()}
           </div>
         </fieldset>
-      </Show>
-      <Show when={previewOf()}>
-        {(p) => (
-          <section class={PREVIEW} aria-label={cw("question.preview", { label: p().label })} data-question-preview="">
-            <MessageMarkdown text={p().text} />
-          </section>
-        )}
       </Show>
       <TextArea
         rows={1}

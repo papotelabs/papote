@@ -66,13 +66,13 @@ describe("a failed turn's card", () => {
 
   it("says the reason when the provider gave no message, and leaves out a wait it did not ask", async () => {
     const text = await investigated(mount(failed({ message: "" })));
-    expect(text).toContain("The turn stopped: rate limit");
+    expect(text).toContain("Rate limit reached");
     expect(text).not.toContain("after (s)");
   });
 
   it("investigates a turn Papote's restart interrupted too", async () => {
     const text = await investigated(mount(failed({ reason: "interrupted", message: "" })));
-    expect(text).toContain("The turn stopped: Papote restarted");
+    expect(text).toContain("Papote restarted during the turn");
   });
 });
 

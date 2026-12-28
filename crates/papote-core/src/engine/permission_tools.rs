@@ -207,7 +207,11 @@ impl Engine {
             return self.apply_permission(ws, &request, origin, false).await;
         }
         let size = run.sizes.size_of_account(&request.item, &request.scopes);
-        let data = tools::confirmation(&request, size);
+        let name = {
+            let found = self.ports.plugins.found();
+            found.get(&request.plugin).map(|m| m.name.clone())
+        };
+        let data = tools::confirmation(&request, size, name.as_deref());
         let text = confirm::fallback(&data);
         let card = self.new_card(
             &run.turn,
