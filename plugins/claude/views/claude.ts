@@ -5,11 +5,11 @@
 // one action, asks the core to detect Claude Code again (about 10 s) and reads all three again.
 // Bundled into dist/views/claude.js.
 
-import { drawSource, drawStatusSource, refreshItems, section, startTab, statusDetail, swapPage, tabActions } from "@papote/plugin/provider";
+import { drawSource, drawStatusSource, fact, foundCli, refreshItems, section, startTab, statusDetail, swapPage, tabActions } from "@papote/plugin/provider";
 import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { ClaudeCli, PlanUsage, StatusRead } from "../shared/types.ts";
 import {
-  Region, cliAbsent, meter, naming, overall, reader, sentence, service, signInHelp, small, providersLink, STATUS_PAGE, type Source,
+  Region, cliAbsent, meter, naming, overall, reader, sentence, service, signInHelp, small, STATUS_PAGE, type Source,
 } from "./draw.ts";
 import { cliState, meters, planName } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
@@ -44,8 +44,6 @@ function build() {
   return { root, cliBody, authBody, quotaBody, statusBody, readLine, toolbar, statusLink };
 }
 
-const fact = (label: string, value: string, mono = false) => el("ui-kv-item", { label, ...(mono ? { mono } : {}) }, [value]);
-
 /** The account signed in, its organization after it when said. Only drawn: never sent or logged. */
 function account(c: ClaudeCli): string {
   if (!c.email) return s.t("unknown");
@@ -56,20 +54,11 @@ function drawCli(c: ClaudeCli) {
   const state = cliState(c);
   // Not set up, with the one thing to do: no badge, no fact, no failure.
   if (state === "missing") return el("ui-stack", { gap: 3 }, cliAbsent(s));
-  const badges = [el("ui-status", { state: "succeeded" }, [s.t("found")])];
-  if (state === "problem") badges.push(el("ui-status", { state: "warning" }, [s.t("unusable")]));
-  const parts: ElementNode[] = [
-    el("ui-row", { gap: 2, wrap: true }, badges),
-    el("ui-kv", { label: s.t("cliHeading") }, [
-      fact(s.t("factVersion"), c.version ?? s.t("unknown"), Boolean(c.version)),
-      fact(s.t("factProgram"), c.path ?? s.t("unknown"), Boolean(c.path)),
-    ]),
+  const facts = [
+    fact(s.t("factVersion"), c.version ?? s.t("unknown"), Boolean(c.version)),
+    fact(s.t("factProgram"), c.path ?? s.t("unknown"), Boolean(c.path)),
   ];
-  if (looking()) parts.push(el("ui-spinner", { label: s.t("lookingAgain") }));
-  parts.push(state === "problem"
-    ? el("ui-text", { tone: "warning" }, [sentence(s.t("problem", { problem: c.problem ?? "" }))])
-    : el("ui-text", { size: "small", emphasis: "low" }, s.rich("cliSub", { providers: providersLink(s.locale) })));
-  return el("ui-stack", { gap: 3 }, parts);
+  return foundCli(s, facts, { problem: state === "problem" ? c.problem ?? "" : null, looking: looking() });
 }
 
 /** The sign-in, which only a Claude Code that is found has: the plan and the account, or what to run. */

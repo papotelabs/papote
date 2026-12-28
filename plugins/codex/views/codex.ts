@@ -5,11 +5,11 @@
 // drawn when its answer comes, so one failing never hides the other. Refresh, the header's one
 // action, detects the CLI again and reads both again. Bundled into dist/views/codex.js.
 
-import { drawSource, drawStatusSource, refreshItems, section, startTab, statusDetail, swapPage, tabActions } from "@papote/plugin/provider";
+import { drawSource, drawStatusSource, fact, foundCli, refreshItems, section, startTab, statusDetail, swapPage, tabActions } from "@papote/plugin/provider";
 import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { CodexCli, StatusRead } from "../shared/types.ts";
 import {
-  Region, STATUS_PAGE, cliAbsent, limitsNote, naming, overall, providersLink, reader, sentence, service, signInHelp, small, type Source,
+  Region, STATUS_PAGE, cliAbsent, limitsNote, naming, overall, reader, sentence, service, signInHelp, small, type Source,
 } from "./draw.ts";
 import { cliState } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
@@ -40,22 +40,13 @@ function build() {
   return { root, cliBody, authBody, statusBody, readLine, toolbar, statusLink };
 }
 
-const fact = (label: string, value: string, mono = false) => el("ui-kv-item", { label, ...(mono ? { mono } : {}) }, [value]);
-
 function drawCli(c: CodexCli): ElementNode {
   const state = cliState(c);
   // Not set up, with its one remedy: no badge, no fact, no failure.
   if (state === "missing" || state === "notGranted") return el("ui-stack", { gap: 3 }, cliAbsent(state, s));
-  const badges = [el("ui-status", { state: "succeeded" }, [s.t("found")])];
-  if (state === "problem") badges.push(el("ui-status", { state: "warning" }, [s.t("unusable")]));
   const facts = [fact(s.t("factVersion"), c.version ?? s.t("unknown"), Boolean(c.version))];
   if (c.path) facts.push(fact(s.t("factProgram"), c.path, true));
-  const parts: ElementNode[] = [el("ui-row", { gap: 2, wrap: true }, badges), el("ui-kv", { label: s.t("cliHeading") }, facts)];
-  if (looking()) parts.push(el("ui-spinner", { label: s.t("lookingAgain") }));
-  parts.push(state === "problem"
-    ? el("ui-text", { tone: "warning" }, [sentence(s.t("problem", { problem: c.problem ?? "" }))])
-    : el("ui-text", { size: "small", emphasis: "low" }, s.rich("cliSub", { providers: providersLink(s.locale) })));
-  return el("ui-stack", { gap: 3 }, parts);
+  return foundCli(s, facts, { problem: state === "problem" ? c.problem ?? "" : null, looking: looking() });
 }
 
 /** The sign-in, which only a CLI that is found has: read by the backend, or said not to be, never guessed. */

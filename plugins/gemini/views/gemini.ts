@@ -5,11 +5,11 @@
 // others. Refresh, the header's one action, detects the CLI again and reads all three again.
 // Bundled into dist/views/gemini.js.
 
-import { drawSource, drawStatusSource, refreshItems, section, startTab, swapPage, tabActions } from "@papote/plugin/provider";
+import { drawSource, drawStatusSource, fact, foundCli, refreshItems, section, startTab, swapPage, tabActions } from "@papote/plugin/provider";
 import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { GeminiAuth, GeminiCli, StatusRead } from "../shared/types.ts";
 import {
-  Region, STATUS_PAGE, cliAbsent, naming, overall, pluginSettingsLink, providersLink, reader, sentence, service, signInAdvice, signInBadge, small, type Source,
+  Region, STATUS_PAGE, cliAbsent, naming, overall, pluginSettingsLink, reader, sentence, service, signInAdvice, signInBadge, small, type Source,
 } from "./draw.ts";
 import { cliState, httpsOnly, isoMs, signIn } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
@@ -45,27 +45,15 @@ function build() {
   return { root, cliBody, authBody, statusBody, readLine, toolbar, statusLink };
 }
 
-const fact = (label: string, value: string | ReturnType<typeof s.rich>, mono = false) =>
-  el("ui-kv-item", { label, ...(mono ? { mono } : {}) }, typeof value === "string" ? [value] : value);
-
 function drawCli(c: GeminiCli): ElementNode {
   const state = cliState(c);
   // Not set up, with its one remedy: no badge, no fact, no failure.
   if (state === "missing" || state === "notGranted") return el("ui-stack", { gap: 3 }, cliAbsent(state, s));
-  const badges = [el("ui-status", { state: "succeeded" }, [s.t("found")])];
-  if (state === "problem") badges.push(el("ui-status", { state: "warning" }, [s.t("unusable")]));
-  const parts: ElementNode[] = [
-    el("ui-row", { gap: 2, wrap: true }, badges),
-    el("ui-kv", { label: s.t("cliHeading") }, [
-      fact(s.t("factVersion"), c.version ?? s.t("unknown"), Boolean(c.version)),
-      fact(s.t("factProgram"), s.rich("programWhere", { settings: pluginSettingsLink(s) })),
-    ]),
+  const facts = [
+    fact(s.t("factVersion"), c.version ?? s.t("unknown"), Boolean(c.version)),
+    fact(s.t("factProgram"), s.rich("programWhere", { settings: pluginSettingsLink(s) })),
   ];
-  if (looking()) parts.push(el("ui-spinner", { label: s.t("lookingAgain") }));
-  parts.push(state === "problem"
-    ? el("ui-text", { tone: "warning" }, [sentence(s.t("problem", { problem: c.problem ?? "" }))])
-    : el("ui-text", { size: "small", emphasis: "low" }, s.rich("cliSub", { providers: providersLink(s.locale) })));
-  return el("ui-stack", { gap: 3 }, parts);
+  return foundCli(s, facts, { problem: state === "problem" ? c.problem ?? "" : null, looking: looking() });
 }
 
 function envLine(a: GeminiAuth): string {
