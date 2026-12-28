@@ -1,4 +1,4 @@
-//! Migration 38 on a database that already holds messages, and the batches that index them.
+//! Migration 39 on a database that already holds messages, and the batches that index them.
 
 use super::backfill;
 use super::tests::{conv, said};
@@ -11,11 +11,11 @@ use papote_core::message::{Block, Message, Role};
 use papote_core::store::{ChangeSet, Store};
 use rusqlite::Connection;
 
-/// A database as version 37 left it, holding `conversations` and `messages`, opened by this
+/// A database as version 38 left it, holding `conversations` and `messages`, opened by this
 /// build: migrated, its index still empty.
 fn upgraded(conversations: &[Conversation], messages: &[Message]) -> SqliteStore {
     let mut conn = Connection::open_in_memory().unwrap();
-    run_steps(&mut conn, &MIGRATIONS[..37], 0).unwrap();
+    run_steps(&mut conn, &MIGRATIONS[..38], 0).unwrap();
     for c in conversations {
         conn.execute(
             "INSERT INTO conversations (id, workspace, body) VALUES (?1, ?2, ?3)",

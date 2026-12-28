@@ -106,6 +106,10 @@ impl fmt::Debug for SecretText {
     }
 }
 
+/// The owner of Papote's own secrets: `papote`, one of
+/// [`crate::plugin::names::RESERVED_IDS`], so no plugin can declare, read or set them.
+pub const SERVER_OWNER: &str = "papote";
+
 /// The key of one value in the store: `secret:<owner>/<id>`. Today the owner is a plugin id;
 /// `workspace/<id>` is only *proposed* (wiki: Core tools and cards, `papote.show_secret`) and
 /// not built, but the key's shape leaves room for it.
@@ -149,6 +153,16 @@ impl SecretKey {
             owner: crate::accounts::ACCOUNT_OWNER.to_owned(),
             id: secret.id(),
         }
+    }
+
+    /// `secret:papote/<id>`: a secret of Papote's own (the Web Push signing key), under the
+    /// owner no plugin may take ([`SERVER_OWNER`], a reserved plugin id). `None` for an id a
+    /// reference could not name.
+    pub fn server(id: &str) -> Option<Self> {
+        valid_secret_id(id).then(|| Self {
+            owner: SERVER_OWNER.to_owned(),
+            id: id.to_owned(),
+        })
     }
 
     /// Reads `secret:<owner>/<id>` as the store keeps it; `None` when it is not one.
@@ -371,6 +385,10 @@ mod tests {
             assert_eq!(SecretKey::parse(bad), None, "{bad}");
         }
         assert_eq!(SecretKey::plugin(&gh, "a b"), None);
+        // Papote's own secrets live under an owner no plugin may take.
+        assert!(crate::plugin::names::RESERVED_IDS.contains(&SERVER_OWNER));
+        let own = SecretKey::server("push.vapid").ok_or("server key")?;
+        assert_eq!(own.to_string(), "secret:papote/push.vapid");
         let text = SecretText::new("ghp_123");
         assert!(!format!("{text:?}").contains("ghp_123"));
         Ok(())

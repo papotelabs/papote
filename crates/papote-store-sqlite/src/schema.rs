@@ -437,7 +437,10 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // 37: `claudeMaxProcesses` has no limit by default: a workspace's stored 4, the default
     // until then, becomes 0, once ([`crate::claude_processes_migration`]).
     crate::claude_processes_migration::MIGRATION,
-    // 38: the index `conversation.search` reads. Only its empty tables: the messages already
+    // 38: the Web Push subscriptions of a remote backend's browsers, and the access key's
+    // fingerprint they were saved under.
+    crate::push::MIGRATION,
+    // 39: the index `conversation.search` reads. Only its empty tables: the messages already
     // here are read into it after the start ([`crate::search`]).
     crate::search::MIGRATION,
 ];

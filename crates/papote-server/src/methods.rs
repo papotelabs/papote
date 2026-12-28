@@ -54,6 +54,9 @@ pub struct App {
     pub providers: Arc<crate::provider_admin::ProviderAdmin>,
     /// The person's bell, for the `notifications.*` methods; the engine raises into the same.
     pub notifications: Arc<papote_core::notification::Notifications>,
+    /// Web Push to a remote backend's browsers, for the `push.*` methods; the bell's new
+    /// entries reach it.
+    pub push: crate::push::Push,
     /// The secret store, for the `secrets.*` methods and the topic `secrets`; also what the
     /// engine and the runners read secrets from.
     pub secrets: Arc<papote_core::secret_store::service::SecretService>,
@@ -208,6 +211,7 @@ impl App {
             "workspace" => self.call_workspace_method(method, p).await,
             "attachment" => self.call_attachment_method(method, p).await,
             "notifications" => self.call_notification_method(method, p).await,
+            "push" => self.push.call(conn, method, p).await,
             "windowConsole" => self.call_window_console_method(method, p).await,
             "activity" => self.call_activity_method(method, p).await,
             "automation" => self.call_automation_method(method, p).await,

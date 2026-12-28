@@ -6,6 +6,8 @@
 !Cargo.toml
 !Cargo.lock
 !crates/
+# Compiled into papote-core (include_str!): the pages of its `workspaces` guide.
+!docs/use-cases/
 !tools/rtk/pin.json
 # Optional: the release repository's root.json, for the Marketplace (Dockerfile).
 !catalogue-root.json

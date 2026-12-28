@@ -26,6 +26,7 @@ mod prepared_presets;
 mod presets_migration;
 mod prompt_texts;
 mod provider_default;
+mod push;
 mod schema;
 mod search;
 mod setting_approvals;

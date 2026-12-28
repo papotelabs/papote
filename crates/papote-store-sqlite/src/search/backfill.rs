@@ -1,6 +1,6 @@
 //! Reading into the index the messages written before it existed, a batch at a time.
 //!
-//! Migration 38 only creates the tables: indexing every message there would hold the start for
+//! Migration 39 only creates the tables: indexing every message there would hold the start for
 //! as long as the database is large. Instead the store reads them after the start, oldest
 //! first, in short transactions ([`step`]), keeping in `search_state` the last message read,
 //! so a stop in the middle goes on from there at the next start. A message written meanwhile

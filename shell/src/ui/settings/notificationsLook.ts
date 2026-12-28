@@ -43,3 +43,7 @@ export const WS_ITEM = "flex items-center gap-3 py-2 text-sm [&+&]:border-bs [&+
 
 /** A permission line under the kinds: what desktop notifications can do here. */
 export const PERMISSION = "flex flex-wrap items-center gap-2 rounded-sm border border-border bg-surface-2 px-3 py-2 text-xs";
+
+/** Notifications on this device: its buttons, and what the last press came to. */
+export const DEVICE_ACTIONS = "flex flex-wrap items-center gap-2 @max-regular/page:[&_button]:min-block-[44px]";
+export const DEVICE_NOTE = "m-0 text-xs text-muted data-bad:text-bad-text";

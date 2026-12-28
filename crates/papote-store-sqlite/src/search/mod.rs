@@ -1,4 +1,4 @@
-//! The index `conversation.search` reads (migration 38), and the search itself.
+//! The index `conversation.search` reads (migration 39), and the search itself.
 //!
 //! **Why an index.** A message's body is JSON holding its tool calls and results beside its
 //! prose, so matching it in place would parse every body of the workspace at each key typed.
@@ -50,7 +50,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// Migration 38. `search_state` has one row: `fold` the version of the folding its rows were
+/// Migration 39. `search_state` has one row: `fold` the version of the folding its rows were
 /// written with (0: none yet), `cursor` the id of the last message read by the backfill, `done`
 /// 1 once every message written before the index existed is in it.
 pub(crate) const MIGRATION: &str = concat!(

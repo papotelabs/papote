@@ -38,6 +38,14 @@
    top of the page that scrolls (TAB_PAGE), never to a splitter's region or a scroll box, and a
    header further down (a detail pane, a popover, a lent panel) is not one. */
 @custom-variant page-head (& > .remote-view > .remote-root > .ui-page-header:first-child, & > .remote-view > .remote-root > .ui-stack:first-child > .ui-page-header:first-child, & > .remote-view > .remote-root > .ui-stack:first-child > .ui-stack:first-child > .ui-page-header:first-child, & > .remote-view > .remote-root > .ui-stack:first-child > .ui-stack:first-child > .ui-stack:first-child > .ui-page-header:first-child);
+/* A window too short for the frame's bars and a pane together: a phone turned sideways (740×360),
+   or one whose keyboard is open. With `max-regular:` the frame scrolls as a whole there
+   (ui/frame/Layout.tsx), so the bottom bar and the status bar never cover the pane. */
+@custom-variant short {
+  @media (height < bp(short)) {
+    @slot;
+  }
+}
 /* The inline padding a box that scrolls in a plugin tab or pane runs through, so its scroll bar is at
    the pane's edge (SCROLL_AT_EDGE in ui/plugins/viewLook.ts): a stack sets it to its own padding or
    passes its parent's on (ui/lib/layout.tsx). Not inherited, so any other box on the way (a row, a

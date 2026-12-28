@@ -104,6 +104,7 @@ mod pty_input;
 pub mod pty_methods;
 mod pty_rpc;
 mod pty_sender;
+pub mod push;
 mod queue_methods;
 pub mod rate_limit;
 mod remote_methods;
@@ -258,10 +259,19 @@ pub fn app(
     ));
     // A plugin's refusals reach the engine's desk too: in a tool call they become the turn's
     // `permission-refused` cards; outside any turn, a `notice` on the hub.
+    // Web Push to a remote backend's browsers: off until a front door with a public origin
+    // serves (`serve_front`); every new bell entry is offered to it through the bell's sink.
+    let push = push::Push::new(
+        stores.push,
+        stores.secrets.clone(),
+        stores.store.clone(),
+        clock.clone(),
+        ids.clone(),
+    );
     // The bell: the engine raises into it; a plugin's notice reaches it through the desk.
     let bell = Arc::new(Notifications::new(
         stores.notifications,
-        hub.clone(),
+        Arc::new(push::PushTap::new(hub.clone(), push.clone())),
         clock.clone(),
         ids.clone(),
     ));
@@ -456,6 +466,7 @@ pub fn app(
         view_state,
         providers,
         notifications: bell,
+        push,
         secrets,
         links: links.methods,
         accounts,

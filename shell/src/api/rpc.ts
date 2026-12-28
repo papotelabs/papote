@@ -170,6 +170,7 @@ import type { WindowConsoleMethods } from "./windowConsoleWire";
 import type { PluginAsksMethods } from "./pluginAsksWire";
 import type { ReviewMethods } from "./reviewWire";
 import type { BackgroundMethods } from "./backgroundWire";
+import type { PushMethods } from "./pushWire";
 /** The API version this shell speaks, sent in `hello`. */
 export const API_VERSION = 1;
 
@@ -199,7 +200,7 @@ export const codes = {
 } as const;
 
 /** Every method: its params and its result (the plugin sources' in sourcesWire.ts). */
-export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, AutomationMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, AccountsMethods, WindowConsoleMethods, PluginAsksMethods, ReviewMethods, BackgroundMethods {
+export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, AutomationMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, AccountsMethods, WindowConsoleMethods, PluginAsksMethods, ReviewMethods, BackgroundMethods, PushMethods {
   hello: { params: HelloParams; result: HelloResult };
   sub: { params: TopicParams; result: SubResult };
   unsub: { params: TopicParams; result: unknown };

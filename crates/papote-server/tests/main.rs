@@ -76,6 +76,7 @@ mod pty_order_ws;
 mod pty_release_ws;
 mod pty_window_ws;
 mod pty_ws;
+mod push_ws;
 mod queue_ws;
 mod remote_cert;
 mod remote_flag_gate;

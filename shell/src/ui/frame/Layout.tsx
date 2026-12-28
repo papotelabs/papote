@@ -15,17 +15,23 @@ import { Dynamic } from "solid-js/web";
 import { collapsed, dockWidth, phoneConvo, wide } from "../../state/layout";
 import { cx } from "../lib/native";
 
-/** The window: a column the height of the viewport, nothing spilling out of it. */
-export const APP_FRAME = "relative flex flex-col block-dvh overflow-clip";
+/**
+ * The window: a column the height of the viewport, nothing spilling out of it. A phone's window
+ * too short for the bars and a pane together (`short`, a phone sideways) scrolls instead: the
+ * shell keeps the window's height (SHELL), the top bar scrolls away above it and the status and
+ * bottom bars wait below it, so none of them covers the pane's foot (the composer's buttons).
+ */
+export const APP_FRAME = "relative flex flex-col block-dvh overflow-clip max-regular:short:overflow-y-auto";
 
 /**
  * The shell's grid: the page, a column for the splitter (`auto`, empty: the splitter stands on the
  * start edge of each right pane, inside its landmark, PanelChrome.tsx), the panel (`--dock-w`) and
- * the pane bar; one column at compact width. The panel is 26rem (21rem below wide), 36rem (28rem) widened, the
+ * the pane bar; one column at compact width, at least the window's height in a short one (APP_FRAME
+ * scrolls). The panel is 26rem (21rem below wide), 36rem (28rem) widened, the
  * splitter's width within the page's room, or nothing collapsed.
  */
 const SHELL = cx(
-  "group/shell grid flex-1 min-block-0 isolate grid-rows-[minmax(0,1fr)]",
+  "group/shell grid flex-1 min-block-0 isolate grid-rows-[minmax(0,1fr)] max-regular:short:min-block-[100dvh]",
   "grid-cols-[minmax(0,1fr)_auto_var(--dock-col)_3.25rem] max-wide:grid-cols-[minmax(0,1fr)_auto_var(--dock-col)_3rem] max-regular:grid-cols-[minmax(0,1fr)]",
   "[--dock-w:26rem] max-wide:[--dock-w:21rem] data-[dock=wide]:[--dock-w:36rem] max-wide:data-[dock=wide]:[--dock-w:28rem]",
   "data-[dock=user]:[--dock-w:clamp(16rem,var(--dock-w-user),calc(100vw_-_28rem))]",

@@ -2,7 +2,7 @@
 //!
 //! `cargo test --release -p papote-store-sqlite --lib search::timing -- --ignored --nocapture`
 //! (`PAPOTE_SEARCH_TIMING_CONVERSATIONS` sets the size; 2000 by default). The database is a
-//! file written as version 37 left one: each conversation holds 100 messages of prose and 50
+//! file written as version 38 left one: each conversation holds 100 messages of prose and 50
 //! tool results of 2 KB, so the index is first filled by the backfill, which is timed too.
 
 use crate::SqliteStore;

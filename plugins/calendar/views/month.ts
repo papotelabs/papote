@@ -3,8 +3,9 @@
 // the week (its seven days side by side in tall cells, or one day a row in a compact slot) and a
 // table of events with Edit and Delete on each row. A day is one light frame (a `ui-panel`) holding
 // a borderless day button: today's number is in the accent colour, the picked day's button is
-// filled; days of the next or last month have no frame. Pure builders: the tab keeps the state and
-// draws again when it changes.
+// filled; days of the next or last month have no frame. The day buttons of a grid are one Tab stop
+// (`roving`), on the picked day; the arrows move between days. Pure builders: the tab keeps the
+// state and draws again when it changes.
 //
 // A cell's rows are fixed (`fixedRows`: a month's day is one row of 6rem, a week's day
 // {@link WEEK_ROWS}), so every week of the month is as tall as the others, and a cell holds no more
@@ -145,7 +146,7 @@ export function monthGrid(i: GridInput): ElementNode<"ui-stack"> {
   const label = i.s.t("grid", { month: i.s.month(i.month) });
   return el("ui-stack", { gap: 1 }, [
     el("ui-grid", { columns: 7, gap: 1, fold: false }, heads),
-    el("ui-grid", { columns: 7, gap: 1, fold: false, fixedRows: !i.compact, label }, cells),
+    el("ui-grid", { columns: 7, gap: 1, fold: false, fixedRows: !i.compact, roving: true, rovingKey: i.selected, label }, cells),
   ]);
 }
 
@@ -157,7 +158,7 @@ export function weekGrid(i: DaysInput): ElementNode<"ui-grid"> {
     return dayCell(i, d, { text, name: text, lines: (events) => weekLines(i.s, events), framed: true, ...(i.compact ? {} : { rows: WEEK_ROWS }) });
   });
   const label = i.s.t("weekGrid", { range });
-  return el("ui-grid", { columns: 7, gap: 1, fold: i.compact, fixedRows: !i.compact, label }, cells);
+  return el("ui-grid", { columns: 7, gap: 1, fold: i.compact, fixedRows: !i.compact, roving: true, rovingKey: i.selected, label }, cells);
 }
 
 export interface RowsInput {
