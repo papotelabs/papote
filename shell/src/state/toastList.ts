@@ -21,6 +21,8 @@ export interface ViewToast {
   href?: string;
   /** The plugin's name, said to a screen reader and on hover. */
   from: string;
+  /** What caused the failure it tells (a danger toast's only): with it the toast offers Investigate. */
+  cause?: string;
 }
 
 /** A bell entry's toast. */
@@ -55,6 +57,8 @@ export interface ViewToastRequest {
   /** `open`: the address the action opens (the caller opens it in `run`; kept to show it). */
   action?: { label: string; open?: string };
   timeoutMs?: number;
+  /** A failure's cause (the caught error's message); kept for a danger toast only. */
+  cause?: string;
 }
 
 /** At most this many toasts at once. */
@@ -221,7 +225,8 @@ export function createToastList(limit: number = TOAST_LIMIT, timers: ToastTimers
     const l: Live = { owner, scope, key, run: action ? run : null, left, since: 0, timer: null, fixed: options.fixed === true, holds: new Set() };
     live.set(id, l);
     const href = action !== null ? request.action?.open : undefined;
-    add({ id, kind: "view", view: { text: request.text, tone: request.tone ?? "neutral", action, from, ...(href !== undefined ? { href } : {}) } });
+    const cause = request.tone === "danger" ? request.cause : undefined;
+    add({ id, kind: "view", view: { text: request.text, tone: request.tone ?? "neutral", action, from, ...(href !== undefined ? { href } : {}), ...(cause !== undefined ? { cause } : {}) } });
     if (live.has(id)) arm(id, l);
     return id;
   };

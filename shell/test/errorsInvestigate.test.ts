@@ -46,11 +46,18 @@ const press = async (root: ParentNode, action: string): Promise<void> => {
 const sent = () => startConversation.mock.calls[0]?.[1] ?? "";
 
 describe("a form dialog's error", () => {
-  it("offers Investigate with the dialog's title and the error", async () => {
-    mount(() => createComponent(FormDialog, { open: true, title: "Rename", error: "Name taken", onSubmit: () => undefined, onClose: () => undefined }));
+  it("offers Investigate with the dialog's title, the error and its cause", async () => {
+    mount(() => createComponent(FormDialog, { open: true, title: "Rename", error: "The rename failed", cause: "EPERM", onSubmit: () => undefined, onClose: () => undefined }));
     await press(document.body, "investigate");
-    expect(sent()).toContain("Name taken");
+    expect(sent()).toContain("The rename failed");
     expect(sent()).toContain("- Page or section: Form dialog: Rename");
+    expect(sent()).toContain("- Cause: EPERM");
+  });
+
+  it("offers none on a plain validation message, which carries no cause", () => {
+    mount(() => createComponent(FormDialog, { open: true, title: "Rename", error: "Name taken", onSubmit: () => undefined, onClose: () => undefined }));
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Name taken");
+    expect(document.querySelector('[data-action="investigate"]')).toBeNull();
   });
 
   it("offers none without an error", () => {

@@ -10,6 +10,7 @@ import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
 import { createSignal, type Accessor } from "solid-js";
 import { isLoopbackHost } from "../api/launch";
+import { formatTime } from "./format";
 import { createProvidersPage, type ProvidersDeps, type ProvidersPageState } from "./providers";
 import { pt, type ProviderStringKey } from "./providerStrings";
 import { withoutTrailingDots } from "./trailingDots";
@@ -125,7 +126,7 @@ export function serverWords(place: ServerPlace): string {
 
 /** A time of day, "14:02", in the locale. `at` in milliseconds. */
 export function clockTime(at: number, locale?: string): string {
-  return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(new Date(at));
+  return formatTime(at, locale);
 }
 
 /** The status line above the actions. */

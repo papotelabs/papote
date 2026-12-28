@@ -8,7 +8,7 @@ import { Show, createUniqueId, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import type { Tone } from "@papote/plugin";
 import { Button, IconButton } from "../Button";
-import { Dialog } from "../Dialog";
+import { Dialog, DialogFooter } from "../Dialog";
 import { Empty } from "../display";
 import { Icon } from "../Icon";
 import { Spinner } from "../layout";
@@ -135,13 +135,13 @@ export function Confirm(props: ConfirmProps) {
     <Dialog open={props.open} title={props.title} size="small" data-node={props["data-node"]} closable={props.busy !== true} onClose={unlessBusy(props)}>
       <Show when={props.text}>{(t) => <p class={FEEDBACK_DIALOG.text}>{t()}</p>}</Show>
       {props.children}
-      <div class={FEEDBACK_DIALOG.actions}>
+      <DialogFooter>
         <Show when={props.busy === true}><Spinner label={FEEDBACK_WORDS.working} /></Show>
         <Button onPress={() => { props.onClose("button"); }} disabled={props.busy === true}>{props.cancelLabel || FEEDBACK_WORDS.cancel}</Button>
         <Button tone={props.tone ?? "primary"} disabled={props.busy === true} onPress={() => { props.onConfirm(); }}>
           {props.confirmLabel || FEEDBACK_WORDS.confirm}
         </Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }
@@ -151,6 +151,8 @@ export interface FormDialogProps {
   title: string;
   size?: "small" | "regular";
   error?: string;
+  /** What made `error` (a caught error's message): Investigate is offered only with it, not on a validation message. */
+  cause?: string;
   submitLabel?: string;
   cancelLabel?: string;
   tone?: Tone;
@@ -182,17 +184,19 @@ export function FormDialog(props: FormDialogProps) {
                 <Icon name="circle-alert" />
                 <span>{message()}</span>
               </p>
-              <InvestigateError surface="workspace" area={`Form dialog: ${props.title}`} message={message()} />
+              <Show when={props.cause}>
+                {(cause) => <InvestigateError surface="workspace" area={`Form dialog: ${props.title}`} message={message()} details={{ Cause: cause() }} />}
+              </Show>
             </>
           )}
         </Show>
-        <div class={FEEDBACK_DIALOG.actions}>
+        <DialogFooter>
           <Show when={props.busy === true}><Spinner label={FEEDBACK_WORDS.working} /></Show>
           <Button disabled={props.busy === true} onPress={() => { props.onClose("button"); }}>{props.cancelLabel || FEEDBACK_WORDS.cancel}</Button>
           <Button type="submit" tone={props.tone ?? "primary"} disabled={props.busy === true || props.submitDisabled === true}>
             {props.submitLabel || FEEDBACK_WORDS.submit}
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Dialog>
   );

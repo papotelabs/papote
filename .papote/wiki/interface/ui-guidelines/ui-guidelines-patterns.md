@@ -82,7 +82,7 @@ The selection's own `ui-page-header` (title, `ui-page-meta` facts, a `ui-page-to
 | Three ways out (Save, Don't save, Cancel) | `ui-dialog` with its own buttons | The only use of a bare `ui-dialog` for a decision. It is also for read-only content (references, an export). |
 | Consent, trust or a permission | A card in the conversation or the shell's own consent surface | Never a plugin dialog: no consent surface is a slot ([[UI component guidelines]]). |
 
-Dialogs are built once and opened with `open`; Escape closes and focus returns ([[UX guidelines › Interaction#Keyboard]]). The primary button is the right-most; a danger confirm is `tone: danger` and never the default focus when the act is not undoable.
+Dialogs are built once and opened with `open`; Escape closes and focus returns ([[UX guidelines › Interaction#Keyboard]]). The first focus is the first field, else the safe button (Cancel), never ✕ nor a danger button ([dialogFocus.ts](file:shell/src/ui/lib/dialogFocus.ts)). Buttons sit right-aligned, Cancel then the main action: the shell's dialogs use `DialogFooter` ([Dialog.tsx](file:shell/src/ui/lib/Dialog.tsx)), and a trailing `ui-row` of buttons in a `ui-dialog` is right-aligned the same way. `error` from a failed call carries `cause`, which offers **Investigate**; a validation message carries none.
 
 ## Checklist
 

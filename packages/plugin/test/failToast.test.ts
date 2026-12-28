@@ -2,7 +2,7 @@
 // too, raised once however often the failure repeats; a start is a neutral toast its end replaces.
 
 import { describe, expect, it, vi } from "vitest";
-import { freshToastId, isFreshToastId } from "../src/protocol";
+import { freshToastId, isFreshToastId, TOAST_CAUSE_MAX } from "../src/protocol";
 import { ASK_TITLE_MAX, NOTIFY_BODY_MAX, notifyProblem, type NotifyMessage } from "../src/viewAsks";
 import { createView } from "../src/view/view";
 import { fakePort } from "./fakePort";
@@ -52,6 +52,19 @@ describe("fail", () => {
     shell({ t: "toast-action", id });
     shell({ t: "toast-action", id });
     expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("carries the cause it was given, as text and cut; a lasting failure's is its own text", () => {
+    const { v, posted } = running();
+    const causes = () => posted.map((m) => (m as { cause?: string }).cause);
+    v.fail("Could not fetch origin", { cause: new Error("exit 128") });
+    v.fail("Could not fetch origin", { cause: "x".repeat(TOAST_CAUSE_MAX + 5) });
+    v.fail("Could not fetch origin", { cause: { code: 128 } });
+    v.fail("Name is required", { cause: null });
+    v.toast("Saved");
+    expect(causes()).toEqual(["exit 128", "x".repeat(TOAST_CAUSE_MAX), "Could not fetch origin", undefined, undefined]);
+    v.fail("The scan failed", { lasting: true });
+    expect(posted.filter((m) => m.t === "toast").at(-1)).toMatchObject({ cause: "The scan failed" });
   });
 
   it("raises a lasting failure in the bell once for its id and text, however often it repeats", () => {

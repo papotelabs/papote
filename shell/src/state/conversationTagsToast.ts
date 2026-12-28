@@ -15,5 +15,5 @@ const owner = {};
 export async function removeTagWithToast(id: string, tags: readonly string[], tag: string): Promise<void> {
   const outcome = await submitConversationTags(id, withoutTag(tags, tag), setConversationTags, messageOf);
   if (outcome.kind === "done") return;
-  toasts.pushView(owner, `tags:${id}`, FROM, { text: dmt("tags.removeFailed", { tag, message: outcome.error }), tone: "danger" }, null);
+  toasts.pushView(owner, `tags:${id}`, FROM, { text: dmt("tags.removeFailed", { tag, message: outcome.error }), tone: "danger", cause: outcome.error }, null);
 }

@@ -40,20 +40,25 @@ async function investigated(root: ParentNode): Promise<string> {
 }
 
 describe("a toast", () => {
-  it("a view's danger toast investigates with its text and where it is from", async () => {
+  it("a view's failure that carries its cause investigates with its text, the cause and where it is from", async () => {
     const host = mount(() => createComponent(Toasts, {}));
-    const id = toasts.pushView({}, null, "Dice", { text: "The roll failed", tone: "danger" }, null);
+    const id = toasts.pushView({}, null, "Dice", { text: "The roll failed", tone: "danger", cause: "dice: exit 2" }, null);
     const text = await investigated(host);
     toasts.dismiss(id);
     expect(text).toContain("The roll failed");
     expect(text).toContain("- From: Dice");
+    expect(text).toContain("- Cause: dice: exit 2");
   });
 
-  it("a view's calm toast offers none", () => {
+  it("a calm toast, a danger one without a cause and a cause on a calm one offer none", () => {
     const host = mount(() => createComponent(Toasts, {}));
-    const id = toasts.pushView({}, null, "Dice", { text: "Rolled a 6" }, null);
+    const ids = [
+      toasts.pushView({}, null, "Dice", { text: "Rolled a 6" }, null),
+      toasts.pushView({}, null, "Dice", { text: "Give the roll a name", tone: "danger" }, null),
+      toasts.pushView({}, null, "Dice", { text: "Rolled a 6", tone: "success", cause: "none" }, null),
+    ];
     expect(buttons(host)).toHaveLength(0);
-    toasts.dismiss(id);
+    for (const id of ids) toasts.dismiss(id);
   });
 
   it("the app's danger toast investigates with its title and detail", async () => {

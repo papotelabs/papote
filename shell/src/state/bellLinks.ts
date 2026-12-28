@@ -1,6 +1,7 @@
 // Where a bell entry leads and what a desktop notification of it says. Pure.
 
 import type { NotificationParams } from "@bindings/NotificationParams";
+import type { WorkspaceEntry } from "@bindings/WorkspaceEntry";
 import { notifyTarget, type NotifyTarget } from "./cardOutcomes";
 import { cutText } from "./notificationRules";
 import { kindWords, nt } from "./notificationStrings";
@@ -13,6 +14,13 @@ export const DESKTOP_TEXT_MAX = 140;
 export function activityHref(slug: string, plugin: string | null = null): string {
   const filter = plugin === null ? "" : `&plugin=${encodeURIComponent(plugin)}`;
   return `${workspaceHref(slug)}?rpane=activity${filter}`;
+}
+
+/** A plugin's display name: as the workspace `ws` lists it, else as any workspace does, else its id. */
+export function pluginNameIn(list: readonly WorkspaceEntry[], plugin: string, ws?: string): string {
+  const named = (w: WorkspaceEntry) => w.plugins.find((p) => p.id === plugin)?.name;
+  const here = list.find((w) => w.slug === ws);
+  return (here && named(here)) ?? list.map(named).find((n) => n !== undefined) ?? plugin;
 }
 
 /** Where a plugin's notification leads: an in-app route, or a `show:` link. */
