@@ -20,7 +20,7 @@ import { currentAddress, followLink, framedWorkspace } from "../../state/router"
 import { IconButton } from "../lib";
 import { focusFirst, useOverlay } from "../lib/overlay";
 import { AgentsList, rowKeys } from "./AgentsList";
-import { AGENTS_DOT } from "./agentsLook";
+import { AGENTS_DOT, HEAD_TITLE } from "./agentsLook";
 import { BELL_ANCHOR, BELL_BADGE, BELL_BUTTON, BELL_WRAP, POP, POP_BODY, POP_HEAD } from "./bellLook";
 
 /** The dropdown's id, which the robot controls. */
@@ -94,7 +94,7 @@ export function AgentsMenu(props: AgentsMenuProps) {
       <Show when={props.open}>
         <section ref={panel} class={POP} id={AGENTS_POP_ID} role="dialog" aria-label={agt("title")} data-overlay="" onKeyDown={rowKeys}>
           <div class={POP_HEAD}>
-            <h3>{agt("title")}</h3>
+            <h3 class={HEAD_TITLE}>{agt("title")}</h3>
             <span class="flex-1" />
             <IconButton icon="x" label={agt("close")} data-action="agents-close" onPress={() => { props.onOpen(false); }} />
           </div>

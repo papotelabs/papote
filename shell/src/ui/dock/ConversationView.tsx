@@ -10,7 +10,8 @@ import type { ConversationSnapshot } from "@bindings/ConversationSnapshot";
 import type { Workspace } from "@bindings/Workspace";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
-import { codes } from "../../api/rpc";
+import { NotFound, namesNothing } from "../brand/NotFound";
+import { et, failedLine } from "../../state/emptyStrings";
 import { chooseFor, choices } from "../../state/choices";
 import { kindOf, liveSession } from "../../state/outside";
 import { knownConversation, useConversation, workspaces } from "../../state/client";
@@ -74,11 +75,13 @@ export function ConversationView(props: { id: string; frame: Workspace | null; f
       <Match when={topic().status === "error"}>
         <section class={L.CV} aria-label="Conversation">
           <Head title="Conversation" onBack={back} />
-          <div class={VIEW_ERROR} role="alert" data-view-error="conversation">
-            {topic().errorCode === codes.notFound
-              ? "This conversation does not exist, or was deleted."
-              : `This conversation could not be opened: ${topic().error ?? "unknown error"}.`}
-          </div>
+          {/* No such conversation: the neutral not-found state; a read that failed stays a danger notice. */}
+          <Show
+            when={namesNothing(topic().errorCode)}
+            fallback={<div class={VIEW_ERROR} role="alert" data-view-error="conversation">{failedLine("failed.conversation", topic().error)}</div>}
+          >
+            <NotFound area="pane" level={3} title={et("notFound.conversation")} line={et("notFound.conversationLine")} action={et("notFound.list")} onAction={back} name="conversation" />
+          </Show>
         </section>
       </Match>
       <Match when={topic().data}>

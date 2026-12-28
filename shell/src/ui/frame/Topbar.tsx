@@ -31,6 +31,9 @@ import { Button, Glyph, Popover } from "../lib";
 import { cx } from "../lib/native";
 import { menuTriggers } from "../lib/contextMenu";
 import { createWorkspaceMenu } from "../workspace/WorkspaceMenu";
+import { NewWorkspaceDialog } from "../workspace/NewWorkspaceDialog";
+import { pathEnds } from "../../state/workspaceMenu";
+import { wt } from "../../state/workspaceStrings";
 import { Agents } from "./Agents";
 import { Bell } from "./Bell";
 import { DevPill } from "./DevPill";
@@ -78,6 +81,10 @@ const OPTION = cx(
   "hover:bg-surface-2 aria-[current=true]:border-accent-line aria-[current=true]:bg-accent-soft",
   TOUCH,
 );
+/** Home, first in the switcher's list and apart from the workspaces: marked while Home is the page shown. */
+const HOME_ITEM = cx(POP_ITEM, "aria-[current=page]:border-accent-line aria-[current=page]:bg-accent-soft");
+/** New workspace, last in the list: the library's quiet button, laid out as the list's rows (POP_ITEM). */
+const NEW_ITEM = "inline-full justify-start px-[0.5rem]! py-[0.35rem]! text-start font-normal!";
 
 export function Topbar(props: { workspace: Workspace | null; settings: boolean }) {
   // While an update of Papote can be downloaded or installed, the gear has a dot and leads to General.
@@ -187,17 +194,22 @@ function HeaderItems(props: { slug: string }) {
  * workspace's settings). Its button, when it shows a workspace, and each row of its list have the
  * workspace menu (ui/workspace/WorkspaceMenu.tsx). The list is the library's popover, on the
  * overlay stack: the menu opened over it, and a dialog that menu opens, take Escape and presses
- * first, and the list stays open meanwhile; focus moves into it and back to the button.
+ * first, and the list stays open meanwhile; focus moves into it and back to the button. In it:
+ * Home first, apart; the workspaces, each with its folder; then New workspace, which closes the
+ * list and opens the dialog Home has, from any page.
  */
-function WorkspaceSwitcher(props: { current: Workspace | null }) {
+export function WorkspaceSwitcher(props: { current: Workspace | null }) {
   const open = switcherOpen;
   const setOpen = setSwitcherOpen;
   const [button, setButton] = createSignal<HTMLButtonElement>();
   const close = () => setOpen(false);
   // A row deleted from the list gives focus to the button.
   const menu = createWorkspaceMenu({ id: "ws-switcher-menu", fallback: button, onLeave: close });
+  /** New workspace's dialog: opened once the list has closed, so focus comes back to the list's button. */
+  const [adding, setAdding] = createSignal(false);
+  const onHome = () => route().name === "home" || route().name === "conversations";
 
-  const label = () => props.current?.name ?? "Home";
+  const label = () => props.current?.name ?? wt("switcher.home");
   /** The button's workspace menu, while it shows a workspace (on Home it has none). */
   const openButtonMenu = (at: { x: number; y: number }, from: HTMLElement): boolean => {
     const slug = props.current?.slug;
@@ -225,7 +237,7 @@ function WorkspaceSwitcher(props: { current: Workspace | null }) {
           class={SWITCH_BUTTON}
           id="workspace-switcher"
           aria-controls={props.current ? undefined : "ws-pop"}
-          aria-label={props.current ? `Workspace: ${label()}. Open it` : "Home. Open a workspace"}
+          aria-label={props.current ? wt("switcher.openCurrent", { name: label() }) : wt("switcher.openHome")}
           onPress={onName}
           {...menuTriggers<HTMLButtonElement>(openButtonMenu)}
         >
@@ -244,7 +256,7 @@ function WorkspaceSwitcher(props: { current: Workspace | null }) {
             class={SWITCH_ARROW}
             id="workspace-switcher-list"
             aria-controls="ws-pop"
-            aria-label="Switch workspace"
+            aria-label={wt("switcher.label")}
             onPress={() => setOpen(!open())}
           >
             <span class="text-[0.85em] text-muted" aria-hidden="true">▾</span>
@@ -252,11 +264,15 @@ function WorkspaceSwitcher(props: { current: Workspace | null }) {
         </Show>
       </span>
       {/* The popover sets its anchor's aria-haspopup and aria-expanded. */}
-      <Popover open={open()} anchor={anchor()} placement="bottom-start" label="Switch workspace" id="ws-pop" class={SWITCHER} onClose={close}>
-        <h4 class="mbe-2 text-xs text-muted">Workspaces</h4>
-        <Show when={workspaces.status !== "loading"} fallback={<output class="text-xs text-muted flex items-center gap-1"><Loader size={16} decorative /> Loading…</output>}>
+      <Popover open={open()} anchor={anchor()} placement="bottom-start" label={wt("switcher.label")} id="ws-pop" class={SWITCHER} onClose={close}>
+        <a class={HOME_ITEM} href="/" aria-current={onHome() ? "page" : undefined} data-action="switcher-home" onClick={(e) => { close(); followLink(e, "/"); }}>
+          <Glyph name="house" /> <span class={POP_ITEM_TEXT}>{wt("switcher.home")}</span>
+        </a>
+        <span class={POP_SEP} />
+        <h4 class="mbe-2 text-xs text-muted">{wt("switcher.heading")}</h4>
+        <Show when={workspaces.status !== "loading"} fallback={<output class="text-xs text-muted flex items-center gap-1"><Loader size={16} decorative /> {wt("switcher.loading")}</output>}>
           <Show when={workspaces.status === "ready"} fallback={<p class="text-xs text-bad-text">{workspaces.error}</p>}>
-            <For each={workspaces.list} fallback={<p class="text-xs text-muted">No workspace yet.</p>}>
+            <For each={workspaces.list} fallback={<p class="text-xs text-muted">{wt("switcher.none")}</p>}>
               {(ws) => (
                 <a
                   class={OPTION}
@@ -269,7 +285,7 @@ function WorkspaceSwitcher(props: { current: Workspace | null }) {
                   <WorkspaceAvatar slug={ws.slug} avatar={ws.avatar} size={28} />
                   <span class={NMAIN}>
                     <b class="text-sm">{ws.name}</b>{" "}
-                    <span class={NMETA}>/w/{ws.slug}</span>
+                    <Show when={ws.folder}>{(folder) => <FolderLine path={folder()} />}</Show>
                   </span>
                 </a>
               )}
@@ -277,11 +293,23 @@ function WorkspaceSwitcher(props: { current: Workspace | null }) {
           </Show>
         </Show>
         <span class={POP_SEP} />
-        <a class={POP_ITEM} href="/" onClick={(e) => { close(); followLink(e, "/"); }}>
-          <Glyph name="house" /> <span class={POP_ITEM_TEXT}>Home</span>
-        </a>
+        <Button emphasis="low" size="large" class={NEW_ITEM} aria-haspopup="dialog" data-action="switcher-new-workspace" onPress={() => { close(); setAdding(true); }}>
+          <Glyph name="plus" /> <span class={POP_ITEM_TEXT}>{wt("new.button")}</span>
+        </Button>
       </Popover>
       {menu.view}
+      <NewWorkspaceDialog open={adding()} onClose={() => setAdding(false)} />
     </>
+  );
+}
+
+/** A workspace's folder on one line, cut in its middle when long (its start and its last name stay), whole in its `title`. */
+function FolderLine(props: { path: string }) {
+  const ends = () => pathEnds(props.path);
+  return (
+    <span class={cx(NMETA, "flex min-inline-0")} title={props.path} data-part="workspace-folder">
+      <span class="truncate">{ends()[0]}</span>
+      <span class="max-inline-[70%] flex-none truncate">{ends()[1]}</span>
+    </span>
   );
 }

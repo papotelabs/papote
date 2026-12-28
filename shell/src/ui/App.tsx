@@ -9,6 +9,9 @@ import { useWorkspace, workspaceOf, workspaces } from "../state/client";
 import { dockWidth } from "../state/layout";
 import { entryTarget, followLink, fragment, navigate, route, workspaceParam } from "../state/router";
 import { redirectTarget } from "../state/routes";
+import { et, failedLine } from "../state/emptyStrings";
+import { TopicFailure } from "../state/workspaceOf";
+import { NotFound, namesNothing } from "./brand/NotFound";
 import { ConnectionBanner } from "./frame/ConnectionBanner";
 import { SafeModeBanner } from "./frame/SafeModeBanner";
 import { APP_FRAME, PageColumn } from "./frame/Layout";
@@ -101,10 +104,7 @@ export function App() {
         <Match when={route().name === "redirect"}>{null}</Match>
         <Match when={true}>
           <PageColumn>
-            <div class={VIEW_ERROR} role="alert">
-              Nothing lives at this address.{" "}
-              <a href="/" onClick={(e) => { followLink(e, "/"); }}>Go to Home</a>
-            </div>
+            <NotFound title={et("notFound.address")} line={et("notFound.addressLine")} action={et("notFound.home")} href="/" name="address" />
           </PageColumn>
         </Match>
       </Switch>
@@ -132,30 +132,36 @@ export function App() {
 
 /**
  * `/c/<id>`: finds the conversation's workspace, then replaces itself with its address; one
- * outside any workspace opens in Home's panel, `/?c=<id>`.
+ * outside any workspace opens in Home's panel, `/?c=<id>`. No such conversation (told by the
+ * topic's code, `namesNothing`) is the neutral not-found state; any other failure a danger notice
+ * with why.
  */
-function Entry(props: { conversation: string }) {
-  const [error, setError] = createSignal<string | null>(null);
+export function Entry(props: { conversation: string }) {
+  const [failure, setFailure] = createSignal<{ notFound: boolean; message: string | null } | null>(null);
   createEffect(on(() => props.conversation, (id) => {
     // Leaving the address (or a new id) gives the subscription up at once.
     const abandon = new AbortController();
     onCleanup(() => { abandon.abort(); });
-    setError(null);
+    setFailure(null);
     workspaceOf(id, abandon.signal).then(
       (slug) => { if (!abandon.signal.aborted) navigate(entryTarget(id, slug, fragment()), { replace: true }); },
       (err: unknown) => {
-        if (!abandon.signal.aborted) setError(err instanceof Error ? err.message : "No such conversation.");
+        if (abandon.signal.aborted) return;
+        setFailure({ notFound: err instanceof TopicFailure && namesNothing(err.code), message: err instanceof Error ? err.message : null });
       },
     );
   }));
   return (
     <PageColumn>
       <Switch fallback={<p class={LOADING_LINE} role="status">Opening the conversation…</p>}>
-        <Match when={error()}>
-          {(m) => (
-            <div class={VIEW_ERROR} role="alert">
-              This conversation could not be opened: {m()}{" "}
-              <a href="/" onClick={(e) => { followLink(e, "/"); }}>Go to Home</a>
+        <Match when={failure()?.notFound}>
+          <NotFound title={et("notFound.conversation")} line={et("notFound.conversationLine")} action={et("notFound.home")} href="/" name="conversation" />
+        </Match>
+        <Match when={failure()}>
+          {(f) => (
+            <div class={VIEW_ERROR} role="alert" data-view-error="conversation">
+              {failedLine("failed.conversation", f().message)}{" "}
+              <a href="/" onClick={(e) => { followLink(e, "/"); }}>{et("notFound.home")}</a>
             </div>
           )}
         </Match>
