@@ -118,6 +118,14 @@ enum Command {
         /// applies.
         #[arg(long)]
         security: bool,
+        /// The publisher's name the card shows, instead of plugin.json's (one line, at most 64
+        /// characters). Signed with the package.
+        #[arg(long)]
+        publisher: Option<String>,
+        /// Marks an outside plugin as reviewed by Papote. Signed with the package; only the
+        /// Papote catalogue's clients show it.
+        #[arg(long)]
+        reviewed: bool,
         #[command(flatten)]
         keys: KeyArgs,
     },
@@ -343,6 +351,8 @@ async fn main() -> anyhow::Result<()> {
             version,
             papote,
             security,
+            publisher,
+            reviewed,
             keys,
         } => {
             let keys = keys.read(&repo).await?;
@@ -350,6 +360,8 @@ async fn main() -> anyhow::Result<()> {
                 id,
                 version,
                 papote,
+                publisher,
+                reviewed,
             };
             let added =
                 ops_plugin::add_plugin(&repo, &keys, &package, channel, &checks, security).await?;

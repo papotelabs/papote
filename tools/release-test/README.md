@@ -99,7 +99,7 @@ papote-plugin-runner and papote-app with every dependency in release, plus the s
 
 **The plugins the installer carries.** `beforeBuildCommand` also runs
 `node tools/release-plugins/build.mjs` (see its README): the plugins listed in
-`tools/release-plugins/plugins.json`, built for release, packed and signed into an offline export,
+the bundled entries of `tools/catalogue/catalogue.json`, built for release, packed and signed into an offline export,
 bundled by Tauri as `builtin-plugins/` beside the executables. `build` then checks the copy Tauri
 made in `..\papote-target\release\builtin-plugins` holds exactly those (no demo, no dice-faces) and stops
 if not. The same check, by hand, on the export or an installed Papote:
@@ -189,7 +189,7 @@ means the pubkey did not reach the build.
 | `serve.mjs` | The HTTPS static server (no dependencies) |
 | `cert.mjs` | The local CA and `localhost` certificate; trusts and removes the CA |
 | `release.mjs` | `versions`, `init`, `build [--version V\|next]`, `publish --version V\|next [--channel stable]` |
-| `bundle.mjs` | `check [folder...]`: the bundle holds exactly the plugins `tools/release-plugins/plugins.json` lists (`bundle.test.mjs`: `node --test`) |
+| `bundle.mjs` | `check [folder...]`: the bundle holds exactly the bundled plugins `tools/catalogue/catalogue.json` lists (`bundle.test.mjs`: `node --test`) |
 
 `release.mjs` shares its key checks, papote-publish runner and Tauri build with the production
 release (`tools/release/`, its README) through `tools/release-common/`.

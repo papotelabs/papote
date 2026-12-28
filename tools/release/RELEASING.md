@@ -58,7 +58,7 @@ What `prepare.mjs 0.1.13` does (it refuses a dirty checkout, a version that is n
 `x.y.z-beta.N`, or one not above Cargo.toml's):
 
 - `[workspace.package] version` in Cargo.toml, and Cargo.lock (`cargo update -w --offline`).
-- Each of the plugins of `tools/release-plugins/plugins.json` raised by a patch version in
+- Each of the bundled plugins of `tools/catalogue/catalogue.json` raised by a patch version in
   plugin.json, package.json and backend/Cargo.toml. A `releaseNotes` that says "Rebuilt for Papote
   0.1.12." becomes "… 0.1.13."; other notes are left for a person to write.
 - `cargo update -w --offline` in every folder under `plugins/` with a Cargo.lock: `plugins/`

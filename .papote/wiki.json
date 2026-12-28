@@ -3582,6 +3582,51 @@
         }
       ],
       "page": "wiki/ui-design-2.md"
+    },
+    {
+      "id": "d02febbf-3c1a-4a58-a9b1-197b9adedd59",
+      "name": "Remote marketplace",
+      "description": "Design of the remote marketplace, decided 2026-12-28 and not built: a curated Papote catalogue served as static files, holding Papote's own plugins and reviewed outside plugins built from pinned source, with the milestone \"catalogue live end to end\" split into tasks.",
+      "dir": "design",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/catalogue.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/remote_read.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/source_gate.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/sources.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-artifacts/src/ops_plugin.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-artifacts/src/client/index.rs"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release/README.md"
+        },
+        {
+          "kind": "file",
+          "path": "tools/release-plugins/README.md"
+        },
+        {
+          "kind": "text",
+          "text": "Decisions of 2026-12-28: publishers curated, Papote team only, also projects outside papotelabs' git after review; static files only; no website now; first milestone: catalogue live end to end; list in this repository; outside plugins built from pinned source; shown as their author's, reviewed by Papote."
+        }
+      ],
+      "page": "wiki/design/remote-marketplace.md"
     }
   ]
 }

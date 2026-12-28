@@ -105,6 +105,11 @@ pub struct RemoteCard {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub experimental: bool,
+    /// Papote's team reviewed it ("Reviewed by Papote"). Set by the reader only for a plugin
+    /// listed from the Papote catalogue; `false` from any other source.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub reviewed: bool,
 }
 
 /// One plugin as the Marketplace lists it from the sources.

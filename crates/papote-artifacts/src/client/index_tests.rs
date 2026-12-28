@@ -174,6 +174,7 @@ fn the_card_is_checked_field_by_field_and_the_logo_must_be_beside_it() {
         icon: Some("book-open".into()),
         mark: Some(good_mark().to_string()),
         experimental: true,
+        reviewed: true,
     };
     r.security = true;
     r.published = Some("last tuesday".into());
@@ -192,6 +193,7 @@ fn the_card_is_checked_field_by_field_and_the_logo_must_be_beside_it() {
     assert_eq!(v.card.keywords, ["docs", "notes"]);
     assert_eq!(v.card.icon.as_deref(), Some("book-open"));
     assert_eq!(v.card.mark, Some(good_mark()));
+    assert!(v.card.reviewed);
     assert!(v.security);
     assert_eq!(v.published, None, "not a time");
     assert_eq!(v.papote.as_deref(), Some(">=0.1"));
@@ -204,6 +206,23 @@ fn the_card_is_checked_field_by_field_and_the_logo_must_be_beside_it() {
         plugins["other"].versions[0].logo, None,
         "a logo of another plugin's folder"
     );
+}
+
+#[test]
+fn an_index_or_record_without_reviewed_reads_not_reviewed() {
+    let mut t = BTreeMap::new();
+    put(&mut t, "plugins/wiki/1.0.0/wiki.zip", &on(Channel::Stable));
+    assert!(
+        !plugins_of(&t, Channel::Stable)["wiki"].versions[0]
+            .card
+            .reviewed
+    );
+
+    let old: IndexedCard = serde_json::from_str(r#"{"name":"Wiki","keywords":[]}"#).unwrap();
+    assert!(!old.reviewed);
+    assert!(!serde_json::to_string(&old).unwrap().contains("reviewed"));
+    let on: IndexedCard = serde_json::from_str(r#"{"keywords":[],"reviewed":true}"#).unwrap();
+    assert!(on.reviewed);
 }
 
 #[test]

@@ -1,0 +1,30 @@
+{
+  "description": "The Papote plugin catalogue: one entry per plugin, the one list the release and the catalogue build read (tools/catalogue/list.mjs checks it). A Papote plugin has an id, its path under plugins/ (the same as its id) and bundled: true when the installer carries it. An outside plugin has an id, a repository (https), a commit (a full 40-hex hash), a path inside that repository, a publisher and its review record: reviewedBy, reviewedOn (YYYY-MM-DD) and the permissions the reviewer accepted. demo and dice-faces are test plugins and must never be listed.",
+  "plugins": [
+    { "id": "files", "path": "files", "bundled": true },
+    { "id": "git", "path": "git", "bundled": true },
+    { "id": "wiki", "path": "wiki", "bundled": true },
+    { "id": "claude", "path": "claude", "bundled": true },
+    { "id": "mistral", "path": "mistral", "bundled": true },
+    { "id": "mammouth", "path": "mammouth", "bundled": true },
+    { "id": "openai", "path": "openai", "bundled": true },
+    { "id": "anthropic", "path": "anthropic", "bundled": true },
+    { "id": "gemini", "path": "gemini", "bundled": true },
+    { "id": "ollama", "path": "ollama", "bundled": true },
+    { "id": "diagrams", "path": "diagrams", "bundled": true },
+    { "id": "mockups", "path": "mockups", "bundled": true },
+    { "id": "screenshot", "path": "screenshot", "bundled": true },
+    { "id": "dashboard", "path": "dashboard", "bundled": true },
+    { "id": "browser", "path": "browser", "bundled": true },
+    { "id": "web-search", "path": "web-search", "bundled": true },
+    { "id": "security", "path": "security", "bundled": true },
+    { "id": "rust", "path": "rust", "bundled": true },
+    { "id": "typescript", "path": "typescript", "bundled": true },
+    { "id": "docker", "path": "docker", "bundled": true },
+    { "id": "terminal", "path": "terminal", "bundled": true },
+    { "id": "monitor", "path": "monitor", "bundled": true },
+    { "id": "runner", "path": "runner", "bundled": true },
+    { "id": "map", "path": "map", "bundled": true },
+    { "id": "calendar", "path": "calendar", "bundled": true }
+  ]
+}

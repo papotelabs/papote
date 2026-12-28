@@ -280,7 +280,7 @@ The steps it runs are described below, for a release run by hand or a failure to
    Before the bundling it checks again that the checkout is clean and still at the same commit.
    After it, it checks the following:
    - `..\papote-target\release\builtin-plugins` holds exactly the plugins of
-     `tools/release-plugins/plugins.json`, with no `demo` or `dice-faces` (`bundle.mjs`).
+     the bundled entries of `tools/catalogue/catalogue.json`, with no `demo` or `dice-faces` (`bundle.mjs`).
    - That export's root names the repository's keys, which is what gives its plugins the Papote badge.
    - `papote-server.exe` embeds the root, and neither exe names the release test's `https://localhost:8443`.
    - The installer's `.sig` verifies against the pubkey and names the version.

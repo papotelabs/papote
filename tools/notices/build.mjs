@@ -3,7 +3,7 @@
 //
 //   node tools/notices/build.mjs app [--out <file>]      (or `pnpm notices`)
 //   node tools/notices/build.mjs plugin <id> [--out <file>]
-//   node tools/notices/build.mjs plugins                 (each plugin tools/release-plugins/plugins.json lists)
+//   node tools/notices/build.mjs plugins                 (each bundled plugin tools/catalogue/catalogue.json lists)
 //
 // A plugin's (tools/notices/plugin.mjs) go by default into
 // `../papote-target/builtin-plugins-work/notices/<id>-<version>.txt`, where

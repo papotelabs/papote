@@ -4,7 +4,7 @@
 //
 //   node tools/release-plugins/build.mjs [--out <dir>] [--plugins <dir>] [--skip-build | --build-only] [--require-keys]
 //
-// 1. builds the plugins listed in plugins.json for release (`pnpm run build` of each: the wasm
+// 1. builds the plugins the catalogue list marks bundled (tools/catalogue/catalogue.json) for release (`pnpm run build` of each: the wasm
 //    backend with `cargo build --release --locked`, through PAPOTE_CARGO_LOCKED=1, the views with
 //    esbuild), then writes each one's third-party notices (tools/notices/plugin.mjs) into
 //    papote-target/builtin-plugins-work/notices/<id>-<version>.txt; a failure of either fails the
@@ -60,12 +60,12 @@ function fail(message) {
 /**
  * Runs a program with its output shown; fails the build when it does. `command` is an absolute
  * path, or `cargo` or `pnpm`, found on PATH (never in the checkout, the working folder).
- * @param {string} command @param {string[]} args @param {NodeJS.ProcessEnv} [env]
+ * @param {string} command @param {string[]} args @param {NodeJS.ProcessEnv} [env] @param {string} [cwd] The working folder; the checkout by default.
  */
-function run(command, args, env = process.env) {
+export function run(command, args, env = process.env, cwd = repo) {
   const { command: program, shell } = isAbsolute(command) ? { command, shell: false } : tool(command, env);
   const l = launch(program, args, shell);
-  const done = spawnSync(l.file, l.args, { cwd: repo, stdio: "inherit", windowsHide: true, windowsVerbatimArguments: l.windowsVerbatimArguments, env: pathOnlyEnv(env) });
+  const done = spawnSync(l.file, l.args, { cwd, stdio: "inherit", windowsHide: true, windowsVerbatimArguments: l.windowsVerbatimArguments, env: pathOnlyEnv(env) });
   if (done.error) fail(`could not start ${command}: ${done.error.message}`);
   if (done.status !== 0) fail(`${command} ${args.slice(0, 3).join(" ")} failed (exit ${done.status})`);
 }
@@ -104,7 +104,7 @@ export function isPackable(dir, name) {
 }
 
 /** A package file's bytes, checked again as it is read (isPackable). @param {string} dir @param {string} name */
-function readPackageFile(dir, name) {
+export function readPackageFile(dir, name) {
   if (!isPackable(dir, name)) fail(`${join(dir, name)} is not a regular file inside ${dir} (a link?): not packed`);
   return readFileSync(join(dir, name));
 }
@@ -156,9 +156,9 @@ function readNotices(id, version) {
  * The plugin's manifest, checked to be the plugin the list means.
  * @param {string} pluginsDir @param {string} id
  */
-function readManifest(pluginsDir, id) {
+export function readManifest(pluginsDir, id) {
   const file = join(pluginsDir, id, "plugin.json");
-  if (!existsSync(file)) fail(`${id} is listed in plugins.json but ${file} does not exist`);
+  if (!existsSync(file)) fail(`${id} is listed in tools/catalogue/catalogue.json but ${file} does not exist`);
   /** @type {{ id?: unknown, version?: unknown }} */
   const manifest = JSON.parse(readFileSync(file, "utf8"));
   if (manifest.id !== id) fail(`${file} has the id ${JSON.stringify(manifest.id)}, not ${id}`);
