@@ -130,6 +130,16 @@ describe("the Dice tab", () => {
     expect(shell.all("ui-table-row")).toHaveLength(1);
   });
 
+  it("keeps the Retry button when a read fails again", async () => {
+    await start({ history: () => { throw new Error("backend gone"); } });
+    const retry = labelled("Retry").id;
+    shell.event(labelled("Retry"), "press");
+    await shell.settle();
+    expect(shell.calls.filter((c) => c.handler === "history")).toHaveLength(2);
+    expect(shell.text()).toContain("Rolls not loaded");
+    expect(labelled("Retry").id).toBe(retry);
+  });
+
   it("gives its widget only the context the slot declares", async () => {
     await start();
     expect(shell.one("ui-slot").props.context).toEqual({ label: expect.any(String) });

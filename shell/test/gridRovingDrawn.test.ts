@@ -82,7 +82,7 @@ async function mount(props: Record<string, unknown> = {}) {
   }), host);
   await vi.waitFor(() => { expect(worker.onmessage).not.toBeNull(); });
   send([{ op: "insert", parent: "~", index: 0, node: el("body", "ui-stack", {}, [grid("", props)]) }]);
-  await vi.waitFor(() => { expect(stops().length).toBe(1); });
+  await vi.waitFor(() => { btn("b6"); if (props.roving !== false) expect(stops().length).toBe(1); });
 }
 
 describe("a roving grid, drawn", () => {
@@ -182,5 +182,58 @@ describe("a roving grid, drawn", () => {
     expect([...document.querySelectorAll("button[data-node][tabindex]")]).toEqual([]);
     expect(press(btn("b1"), "ArrowRight").defaultPrevented).toBe(false);
     expect(focused()).toBe("b1");
+  });
+
+  it("keeps the tab stop on the button focused when `roving` comes on", async () => {
+    await mount({ rovingKey: "d3", roving: false });
+    btn("b5").focus();
+    send([{ op: "prop", id: "g", name: "roving", value: true }]);
+    expect(stops()).toEqual(["b5"]);
+  });
+
+  it("moves the stop to the cell `rovingKey` names when cells' keys change in place", async () => {
+    await mount({ rovingKey: "d3" });
+    expect(stops()).toEqual(["b3"]);
+    send([{ op: "prop", id: "c-d3", name: "key", value: "d9" }, { op: "prop", id: "c-d5", name: "key", value: "d3" }]);
+    await vi.waitFor(() => { expect(stops()).toEqual(["b5"]); });
+  });
+
+  it("gives a lost focus to the stop of the grid it left, before the view's newer grid", async () => {
+    await mount({ rovingKey: "d3" });
+    send([{ op: "insert", parent: "body", index: 1, node: grid("s-", { rovingKey: "d1" }) }]);
+    await vi.waitFor(() => { expect(stops()).toEqual(["b3", "s-b1"]); });
+    btn("b5").focus();
+    // The cell d5, the eighth child (after three headings and d1 to d4), goes for good.
+    send([{ op: "remove", parent: "g", index: 7 }]);
+    await vi.waitFor(() => { expect(focused()).toBe("b3"); });
+  });
+
+  it("counts and picks only the cell's own buttons, not a nested grid's", async () => {
+    await mount({ rovingKey: "d3" });
+    const nested = (p: string) => el(`${p}ng`, "ui-grid", { columns: 1 }, [button(`${p}in`)]);
+    const d2 = (p: string, inner: boolean) => day(p, "d2", [...(inner ? [nested(p)] : []), button(`${p}y`), button(`${p}x`)]);
+    const redraw = (node: unknown) => { send([{ op: "remove", parent: "g", index: 4 }, { op: "insert", parent: "g", index: 4, node }]); };
+    redraw(d2("a-", true));
+    // Recorded past the nested grid's button: the second of the cell's own.
+    btn("a-x").focus();
+    redraw(d2("b-", false));
+    expect(focused()).toBe("b-x");
+    // Picked past it.
+    redraw(d2("c-", true));
+    expect(focused()).toBe("c-x");
+    // A nested grid's button is not the cell's to note: its focus is not moved to the cell's.
+    btn("c-in").focus();
+    redraw(d2("d-", true));
+    await Promise.resolve();
+    expect(["d-in", "d-y", "d-x"]).not.toContain(focused());
+  });
+
+  it("gives the focus a redrawn child outside a `ui-grid-cell` loses to the grid's stop", async () => {
+    await mount({ rovingKey: "d3" });
+    send([{ op: "insert", parent: "g", index: 3, node: button("w1") }]);
+    await vi.waitFor(() => { btn("w1"); });
+    btn("w1").focus();
+    send([{ op: "remove", parent: "g", index: 3 }, { op: "insert", parent: "g", index: 3, node: button("w2") }]);
+    await vi.waitFor(() => { expect(focused()).toBe("b3"); });
   });
 });

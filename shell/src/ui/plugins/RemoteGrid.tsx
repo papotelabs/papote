@@ -97,13 +97,24 @@ export const Grid: Part = (props) => {
     onCleanup(watch.stop);
     createEffect(on(rovingKey, watch.rekey, { defer: true }));
   });
+  /** A cell, keyed (`key`) or a child's own: takes the focus its key lost, and notes the one it holds as it goes. */
+  const keepFocus = (own: () => HTMLDivElement | undefined, key: () => string) => {
+    onMount(() => { const el = own(); if (el && roving()) takeFocusLeft(props.ctx.rt, el, key()); });
+    onCleanup(() => { const el = own(), grid = box(); if (el && grid && roving()) noteFocusLeaving(props.ctx.rt, grid, el, key()); });
+  };
+
+  /** A child that is not a `ui-grid-cell`, in a cell of its own: a focus its redraw loses goes to the stop. */
+  const Wrapped = (p: { id: string }) => {
+    let own: HTMLDivElement | undefined;
+    keepFocus(() => own, () => "");
+    return <GridCell ref={own} place={NEXT_FREE} fixedRows={fixedRows()} fold={fold()}><RemoteChildren ids={[p.id]} ctx={props.ctx} /></GridCell>;
+  };
 
   const Cell = (p: { cell: ElementNode }) => {
     const place = createMemo(() => gridPlaceOf(p.cell.props, columns()));
     const key = () => keyOf(p.cell);
     let own: HTMLDivElement | undefined;
-    onMount(() => { if (own && roving()) takeFocusLeft(props.ctx.rt, own, key()); });
-    onCleanup(() => { if (own && roving()) noteFocusLeaving(props.ctx.rt, own, key()); });
+    keepFocus(() => own, key);
     const movable = () => editable() && key() !== "" && spotOf(place()) !== null;
     const name = () => textOf(p.cell.props.label) || key();
     const cellEdit: GridCellEdit = {
@@ -140,7 +151,7 @@ export const Grid: Part = (props) => {
     >
       <For each={props.node.children}>
         {(id) => (
-          <Show when={cellOf(id)} keyed fallback={<GridCell place={NEXT_FREE} fixedRows={fixedRows()} fold={fold()}><RemoteChildren ids={[id]} ctx={props.ctx} /></GridCell>}>
+          <Show when={cellOf(id)} keyed fallback={<Wrapped id={id} />}>
             {(cell) => <Cell cell={cell} />}
           </Show>
         )}

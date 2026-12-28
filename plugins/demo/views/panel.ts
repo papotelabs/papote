@@ -15,9 +15,9 @@
 
 import {
   ROOT_ID, ReadTeller, call, el, fail, insert, notLoaded, onContext, onEnvironmentChange, onInit, onViewEvent, remove, saveConfig, send, setProp,
-  tellWrite, type ElementNode, type MutationRecord,
+  setText, tellWrite, text, type ElementNode, type MutationRecord, type WireText,
 } from "@papote/plugin/view";
-import { ROLLED, type History } from "../shared/types.ts";
+import { ROLLED, type History, type Roll } from "../shared/types.ts";
 import { isHistory } from "./checks.ts";
 import { diceText, whyPlain } from "./faces.ts";
 import { reason } from "./reason.ts";
@@ -41,49 +41,87 @@ function makeChoice(): ElementNode<"ui-segmented"> {
   return el("ui-segmented", { value: saved, label: s.t("panelDice"), options: options(), collapse: true }, [], { change: ({ value }) => void choose(value) });
 }
 
+/** What the panel's content shows: reading, not loaded, no roll yet, or the last roll. */
+type Shown = "reading" | "unread" | "empty" | "rolls";
+
 function build() {
   const box = el("ui-stack", { gap: 2 }, []);
   const choice = makeChoice();
   const root = el("ui-stack", { gap: 2 }, [box, choice]);
-  return { root, box, choice, rollButton: null as ElementNode<"ui-button"> | null };
+  return {
+    root, box, choice,
+    /** What `box` holds; null before its first content. */
+    shown: null as Shown | null,
+    rollButton: null as ElementNode<"ui-button"> | null,
+    rollLabel: null as WireText | null,
+    stat: null as ElementNode<"ui-stat"> | null,
+    count: null as WireText | null,
+  };
+}
+
+type Page = ReturnType<typeof build>;
+
+const shownNow = (): Shown => (last === null ? (unread ? "unread" : "reading") : last.recent[0] ? "rolls" : "empty");
+const rollText = () => s.t("panelRoll", { dice: saved });
+const statValue = (newest: Roll) => s.count(newest.total);
+function statHint(newest: Roll): string {
+  const dice = s.t("panelLastDetail", { dice: s.t("dice", { count: newest.count, sides: newest.sides }), rolls: diceText(s, newest) });
+  return [dice, whyPlain(s, newest)].filter(Boolean).join(" ");
 }
 
 /** The panel's one action, Roll the saved dice; disabled while a roll runs. */
-function makeRoll(): ElementNode<"ui-button"> {
-  const button = el("ui-button", { tone: "primary", icon: "dices", ...(rolling ? { disabled: true } : {}) }, [s.t("panelRoll", { dice: saved })], { press: () => void roll() });
-  if (page) page.rollButton = button;
-  return button;
+function makeRoll(p: Page): ElementNode<"ui-button"> {
+  p.rollLabel = text(rollText());
+  p.rollButton = el("ui-button", { tone: "primary", icon: "dices", ...(rolling ? { disabled: true } : {}) }, [p.rollLabel], { press: () => void roll() });
+  return p.rollButton;
 }
 
-/** What the panel shows now: reading, not loaded, no roll yet, or the last roll. */
-function content(): ElementNode {
-  if (page) page.rollButton = null;
-  if (last === null) {
-    if (unread) return notLoaded(s.t("rollsNotLoaded"), { label: s.t("retry"), run: () => void refresh(true) });
-    return el("ui-empty", { title: s.t("readingRolls") }, [el("ui-spinner", { label: s.t("readingRolls") })]);
-  }
-  const newest = last.recent[0];
-  if (!newest) return el("ui-empty", { icon: "dices", title: s.t("panelNone"), text: s.t("panelNoneDetail") }, [makeRoll()]);
-  const dice = s.t("panelLastDetail", { dice: s.t("dice", { count: newest.count, sides: newest.sides }), rolls: diceText(s, newest) });
+/** The content for `shown`, its live nodes kept in `p`. */
+function content(p: Page, shown: Shown): ElementNode {
+  Object.assign(p, { rollButton: null, rollLabel: null, stat: null, count: null });
+  if (shown === "unread") return notLoaded(s.t("rollsNotLoaded"), { label: s.t("retry"), run: () => void refresh(true) });
+  if (shown === "reading") return el("ui-empty", { title: s.t("readingRolls") }, [el("ui-spinner", { label: s.t("readingRolls") })]);
+  const newest = last?.recent[0];
+  if (shown === "empty" || !last || !newest) return el("ui-empty", { icon: "dices", title: s.t("panelNone"), text: s.t("panelNoneDetail") }, [makeRoll(p)]);
+  p.stat = el("ui-stat", { label: s.t("lastRoll"), value: statValue(newest), hint: statHint(newest) });
+  p.count = text(s.plural("rollsSoFar", last.count));
   // A stretched stack: the stat takes the panel's whole width, whatever the roll; the row keeps the button to its own width.
-  return el("ui-stack", { gap: 2 }, [
-    el("ui-stat", { label: s.t("lastRoll"), value: s.count(newest.total), hint: [dice, whyPlain(s, newest)].filter(Boolean).join(" ") }),
-    el("ui-text", { emphasis: "low", size: "small" }, [s.plural("rollsSoFar", last.count)]),
-    el("ui-row", {}, [makeRoll()]),
-  ]);
+  return el("ui-stack", { gap: 2 }, [p.stat, el("ui-text", { emphasis: "low", size: "small" }, [p.count]), el("ui-row", {}, [makeRoll(p)])]);
+}
+
+/**
+ * The records that bring the content in line with what was read. While it shows the same thing,
+ * its nodes are updated in place, so the Roll or Retry button keeps the keyboard focus; else the
+ * content is replaced (the first roll moves Roll from the empty state to under the stat).
+ */
+function update(p: Page): MutationRecord[] {
+  const next = shownNow();
+  if (next !== p.shown) {
+    const out: MutationRecord[] = p.shown === null ? [] : [remove(p.box, 0)];
+    p.shown = next;
+    out.push(insert(p.box, 0, content(p, next)));
+    return out;
+  }
+  const out: MutationRecord[] = p.rollLabel ? [setText(p.rollLabel, rollText())] : [];
+  const newest = last?.recent[0];
+  if (p.stat && p.count && last && newest) {
+    out.push(setProp(p.stat, "value", statValue(newest)), setProp(p.stat, "hint", statHint(newest)), setText(p.count, s.plural("rollsSoFar", last.count)));
+  }
+  return out;
 }
 
 function drawPage(): MutationRecord[] {
   const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
   page = build();
-  out.push(insert(ROOT_ID, 0, page.root), insert(page.box, 0, content()));
+  out.push(insert(ROOT_ID, 0, page.root), ...update(page));
   return out;
 }
 
-/** Draws the panel's content again from what was read. */
+/** Shows what was read: in place while the content shows the same thing. */
 function draw(history: History | null = last): void {
   last = history;
-  if (page) send(remove(page.box, 0), insert(page.box, 0, content()));
+  const out = page ? update(page) : [];
+  if (out.length > 0) send(...out);
 }
 
 /** The person picked dice: ask the dashboard to keep them; the button changes when it has. A refusal is a toast. */
@@ -138,8 +176,8 @@ function useContext(context: unknown): void {
   const changed = next !== saved;
   saved = next;
   if (!changed || !page) return;
-  send(setProp(page.choice, "value", saved));
-  draw();
+  // The button's label changes in place: a focused Roll keeps the focus.
+  send(setProp(page.choice, "value", saved), ...update(page));
 }
 
 onViewEvent(ROLLED, async (data) => {

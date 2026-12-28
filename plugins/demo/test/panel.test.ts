@@ -110,6 +110,36 @@ describe("the Dice rolls panel", () => {
     expect(shell.text()).toContain("4 rolls so far");
   });
 
+  it("keeps the same Roll button through a roll and a new dice choice, so its focus stays", async () => {
+    await start();
+    const before = button().id;
+    await act(button(), "press");
+    shell.viewEvent("rolled", { count: 4, recent: [{ count: 1, sides: 20, rolls: [17], total: 17 }] });
+    await shell.settle();
+    expect(shell.one("ui-stat").props).toMatchObject({ value: "17", hint: expect.stringContaining("1d20: 17") as string });
+    expect(shell.text()).toContain("4 rolls so far");
+    expect(button().id).toBe(before);
+    expect(button().props.disabled ?? null).toBeNull();
+    shell.context(ctx({ dice: "1d20" }));
+    await shell.settle();
+    expect(shell.textOf(button())).toBe("Roll 1d20");
+    expect(button().id).toBe(before);
+  });
+
+  it("keeps the Retry button when a read fails again", async () => {
+    shell = new FakeShell({ history: () => { throw new Error("backend gone"); } });
+    shell.install();
+    vi.resetModules();
+    await import("../views/panel.ts");
+    shell.init(SLOT, ctx());
+    await shell.settle();
+    const retry = button().id;
+    await act(button(), "press");
+    expect(shell.told("danger")).toHaveLength(2);
+    expect(shell.text()).toContain("Rolls not loaded");
+    expect(button().id).toBe(retry);
+  });
+
   it("reads a config of another shape as the default", async () => {
     await start({ dice: "99d99", junk: true });
     expect(shell.textOf(button())).toBe("Roll 2d6");

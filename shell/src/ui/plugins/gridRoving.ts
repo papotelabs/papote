@@ -13,11 +13,18 @@ const BUTTONS = "button[data-node]:is(.ui-button, .ui-icon-button)";
 /** A menu or a dialog drawn inside a cell moves focus its own way. */
 const OVERLAYS = '[role="menu"], [role="listbox"], [role="dialog"]';
 
-/** Whether `button` is one of `grid`'s: in its cells, not in a grid or an overlay inside them. */
-function owns(grid: HTMLElement, button: Element): boolean {
-  if (button.closest(".ui-grid") !== grid) return false;
-  const overlay = button.closest(OVERLAYS);
-  return overlay === null || !grid.contains(overlay);
+/**
+ * Whether `button`, inside `scope` (a grid or one of its cells, attached or not), is the grid's: no
+ * grid or overlay inside `scope` holds it.
+ */
+function owns(scope: Element, button: Element): boolean {
+  const inner = button.closest(`.ui-grid, ${OVERLAYS}`);
+  return inner === null || inner === scope || !scope.contains(inner);
+}
+
+/** A cell's buttons focus can move to, in reading order. */
+function cellButtons(cell: Element): HTMLButtonElement[] {
+  return [...cell.querySelectorAll<HTMLButtonElement>(BUTTONS)].filter((b) => !b.disabled && owns(cell, b));
 }
 
 /** The grid's buttons in reading order, the disabled ones too. */
@@ -61,7 +68,13 @@ export interface GridRoving {
 
 /** Makes `grid`'s buttons one tab stop and gives it the keys, until `stop`. */
 export function watchGridRoving(grid: HTMLElement, opts: GridRovingOptions): GridRoving {
-  let last: HTMLButtonElement | null = null;
+  /** The grid's button that has the focus, if one has. */
+  const focusedButton = (): HTMLButtonElement | null => {
+    const active = document.activeElement;
+    return active instanceof HTMLButtonElement && rovingButtons(grid).includes(active) ? active : null;
+  };
+  // A button focused when `roving` comes on stays the tab stop.
+  let last = focusedButton();
   const sync = () => {
     const stop = rovingStop(grid, last, opts.key());
     for (const b of allButtons(grid)) {
@@ -87,9 +100,9 @@ export function watchGridRoving(grid: HTMLElement, opts: GridRovingOptions): Gri
     e.preventDefault();
     list[to]?.focus();
   };
-  // Buttons come and go, and are disabled, as the view redraws.
+  // Buttons come and go, and are disabled, and cells change keys, as the view redraws.
   const observer = new MutationObserver(sync);
-  observer.observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
+  observer.observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "data-grid-key"] });
   grid.addEventListener("focusin", onFocusIn);
   grid.addEventListener("keydown", onKeyDown);
   sync();
@@ -99,17 +112,16 @@ export function watchGridRoving(grid: HTMLElement, opts: GridRovingOptions): Gri
     to?.focus();
     return to !== null;
   };
-  const mine = grids.get(opts.view) ?? new Set();
+  const mine = grids.get(opts.view) ?? new Map<HTMLElement, () => boolean>();
   grids.set(opts.view, mine);
-  mine.add(refocus);
+  mine.set(grid, refocus);
   return {
     rekey: () => {
-      const active = document.activeElement;
-      last = active instanceof HTMLButtonElement && rovingButtons(grid).includes(active) ? active : null;
+      last = focusedButton();
       sync();
     },
     stop: () => {
-      mine.delete(refocus);
+      if (mine.get(grid) === refocus) mine.delete(grid);
       observer.disconnect();
       grid.removeEventListener("focusin", onFocusIn);
       grid.removeEventListener("keydown", onKeyDown);
@@ -118,8 +130,8 @@ export function watchGridRoving(grid: HTMLElement, opts: GridRovingOptions): Gri
   };
 }
 
-/** By view (its runtime): its roving grids' `refocus`, the latest drawn last. */
-const grids = new WeakMap<object, Set<() => boolean>>();
+/** By view (its runtime): its roving grids' `refocus`, by grid, the latest drawn last. */
+const grids = new WeakMap<object, Map<HTMLElement, () => boolean>>();
 
 /** Focus was on the `rank`th enabled button of the cell `key` when a redraw removed it. */
 interface Left { key: string; rank: number }
@@ -134,22 +146,24 @@ function focusLost(): boolean {
 }
 
 /**
- * A cell of a roving grid goes: notes the focus it holds, for the cell of the same key that
- * replaces it. Once the message is drawn, a focus no cell took (the key is gone: a month changed)
- * goes to the stop of the view's latest roving grid still drawn, rather than to the page's body.
+ * A cell of the roving `grid` goes: notes the focus one of its own buttons holds, for the cell of
+ * the same key that replaces it. Once the message is drawn, a focus no cell took (the key is gone: a
+ * month changed; a cell with no key) goes to `grid`'s stop while it is drawn, else to the stop of the
+ * view's latest roving grid still drawn, rather than to the page's body.
  */
-export function noteFocusLeaving(view: object, cell: HTMLElement, key: string): void {
+export function noteFocusLeaving(view: object, grid: HTMLElement, cell: HTMLElement, key: string): void {
   const active = document.activeElement;
-  if (!(active instanceof HTMLButtonElement) || !cell.contains(active)) return;
-  const enabled = [...cell.querySelectorAll<HTMLButtonElement>(BUTTONS)].filter((b) => !b.disabled);
-  const note: Left = { key, rank: Math.max(0, enabled.indexOf(active)) };
+  if (!(active instanceof HTMLButtonElement) || !cell.contains(active) || !owns(cell, active)) return;
+  const note: Left = { key, rank: Math.max(0, cellButtons(cell).indexOf(active)) };
   left.set(view, note);
   // A message is drawn at once: what no cell took by then is dropped.
   queueMicrotask(() => {
     if (left.get(view) !== note) return;
     left.delete(view);
     if (!focusLost()) return;
-    for (const refocus of [...(grids.get(view) ?? [])].reverse()) if (refocus()) return;
+    const mine = grids.get(view);
+    if (!mine) return;
+    for (const refocus of [mine.get(grid), ...[...mine.values()].reverse()]) if (refocus?.()) return;
   });
 }
 
@@ -158,7 +172,7 @@ export function takeFocusLeft(view: object, cell: HTMLElement, key: string): voi
   const note = left.get(view);
   if (key === "" || note?.key !== key) return;
   if (!focusLost()) { left.delete(view); return; }
-  const buttons = [...cell.querySelectorAll<HTMLButtonElement>(BUTTONS)].filter((b) => !b.disabled);
+  const buttons = cellButtons(cell);
   const to = buttons[note.rank] ?? buttons[0];
   if (!to) return;
   left.delete(view);

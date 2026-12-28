@@ -94,6 +94,8 @@ function build() {
   ]);
   return {
     root, body, toolbar, rollsBox, probeOutcome, probeLine, probeButtons, probeGroup,
+    /** `rollsBox` shows "Rolls not loaded". */
+    notLoaded: notLoadedNow(),
     /** Where the Sandbox buttons sit in `body`. */
     probeIndex: body.children.indexOf(probeGroup),
   };
@@ -131,7 +133,10 @@ function recentView(recent: Roll[]): ElementNode {
   return why ? el("ui-stack", { gap: 2 }, [el("ui-text", { emphasis: "low", size: "small" }, [why]), table]) : table;
 }
 
-/** Two cards of the same width and height: how many rolls in this workspace, and the last one with its dice as the hint. */
+/**
+ * Two cards of the same width: how many rolls in this workspace, and the last one with its dice as
+ * the hint. They match in height while each hint holds on one line; a hint that wraps makes its card taller.
+ */
 function summary(history: History, newest: Roll): ElementNode {
   const card = (stat: ElementNode) => el("ui-grid-cell", { columns: 1 }, [stat]);
   const max = newest.count * newest.sides;
@@ -152,10 +157,20 @@ function rollsView(): ElementNode {
   return el("ui-stack", { gap: 3 }, [summary(last, newest), el("ui-heading", { level: 3 }, [s.t("lastRolls")]), recentView(last.recent)]);
 }
 
-/** Draws the rolls' place again from what was read. */
+/** Whether the rolls' place says "Rolls not loaded". */
+const notLoadedNow = (): boolean => last === null && unread;
+
+/**
+ * Draws the rolls' place again from what was read. A "not loaded" that stays so is left as it is,
+ * so a Retry that fails again keeps the focus.
+ */
 function draw(history: History | null = last): void {
   last = history;
-  if (page) send(remove(page.rollsBox, 0), insert(page.rollsBox, 0, rollsView()));
+  if (!page) return;
+  const notLoadedNext = notLoadedNow();
+  if (notLoadedNext && page.notLoaded) return;
+  page.notLoaded = notLoadedNext;
+  send(remove(page.rollsBox, 0), insert(page.rollsBox, 0, rollsView()));
 }
 
 /**
