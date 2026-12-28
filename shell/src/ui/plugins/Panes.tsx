@@ -23,6 +23,7 @@ import { belowOf } from "./remoteCtx";
 import { IconButton, RAIL_BADGE_MAX, Rail, Splitter, type RailEntry } from "../lib";
 import { cx } from "../lib/native";
 import { RIGHT_PANE } from "../frame/Layout";
+import { Splitter as PanelSplitter } from "../frame/PanelChrome";
 import { PluginFailed } from "./PluginTabPage";
 import { RemoteView } from "./RemoteView";
 import { goToRoute } from "./viewHelpers";
@@ -303,6 +304,7 @@ export function RightPane(props: { workspace: string; snapshot: PluginsSnapshot 
   const items = () => paneHeadItems({ collapse: () => { props.onCollapse(); }, close: () => { navigate(withRightPane(null)); } });
   return (
     <aside class={cx(DOCK, RIGHT_PANE)} aria-label={props.entry.pane.title} data-pane={props.entry.key} data-plugin={props.entry.plugin.id}>
+      <PanelSplitter />
       <div class={DOCK_HEAD} onContextMenu={(e) => { onHeadMenu(props.workspace, props.entry, e, items()); }}>
         <PaneHead workspace={props.workspace} snapshot={props.snapshot} entry={props.entry} shellItems={items} />
         <IconButton

@@ -6,6 +6,8 @@
 //!   [`papote_core::plugin::added::ChangeRefusalData`]. Only `plugin.add` and `plugin.remove`
 //!   hold the workspace's plugins while they change them, so `plugin.addPlan` never answers
 //!   `-32003`.
+//! - `-32602` of `workspace.create` when the name or the folder is at fault:
+//!   [`WorkspaceCreateFieldData`].
 //! - `-32002` of `workspace.delete` (a conversation in it has a turn in progress, or its folder
 //!   could not be moved to the trash):
 //!   [`WorkspaceDeleteRefusalData`].
@@ -41,6 +43,28 @@ pub struct InvalidFieldData {
     /// The form field refused: `id`, `name`, `url`, `headerName`, `secret`, `localAddress`,
     /// `callTimeoutSeconds` or `tools`.
     pub field: LinkField,
+}
+
+/// A field of the New workspace form that `workspace.create` refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum WorkspaceCreateField {
+    /// The workspace's name: blank once trimmed.
+    Name,
+    /// Its folder: not an absolute path to an existing local folder.
+    Folder,
+}
+
+/// `data` of a `-32602` error of `workspace.create` when the refusal is about one field: the
+/// dialog shows the message under that field. When both are wrong, `name` is the one reported
+/// (the form's first field). Absent when the field is not known (malformed params, another
+/// failure).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WorkspaceCreateFieldData {
+    /// The field refused.
+    pub field: WorkspaceCreateField,
 }
 
 /// Why a plugin could not answer.

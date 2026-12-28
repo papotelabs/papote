@@ -106,7 +106,7 @@ export function App() {
         {/* Replaced at once by the effect above: nothing to draw meanwhile. */}
         <Match when={route().name === "redirect"}>{null}</Match>
         <Match when={true}>
-          <PageColumn>
+          <PageColumn main>
             <NotFound title={et("notFound.address")} line={et("notFound.addressLine")} action={et("notFound.home")} href="/" name="address" />
           </PageColumn>
         </Match>
@@ -154,8 +154,9 @@ export function Entry(props: { conversation: string }) {
       },
     );
   }));
+  // The page's `main`: what it shows is all the page holds, whether it opens, is not found or failed.
   return (
-    <PageColumn>
+    <PageColumn main>
       <Switch fallback={<p class={LOADING_LINE} role="status">Opening the conversation…</p>}>
         <Match when={failure()?.notFound}>
           <NotFound title={et("notFound.conversation")} line={et("notFound.conversationLine")} action={et("notFound.home")} href="/" name="conversation" />

@@ -47,4 +47,4 @@ Limits work by backpressure: a connection queues at most 1024 requests per lane 
 | `-32008` | An experimental feature is off |
 | `-32602`, `-32603` | Invalid params; internal |
 
-The `data` types are in [error_data.rs](file:crates/papote-server/src/error_data.rs). A plugin handler's error `data` is kept only if it is an object of at most 4096 bytes.
+The `data` types are in [error_data.rs](file:crates/papote-server/src/error_data.rs); for instance a `-32602` of `workspace.create` about its name or folder carries `WorkspaceCreateFieldData` (`field`: `name` or `folder`, `name` when both are wrong), so the client says it under that field. A plugin handler's error `data` is kept only if it is an object of at most 4096 bytes.

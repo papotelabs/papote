@@ -59,8 +59,8 @@ export function Home(props: { full: boolean }) {
             </main>
           </Show>
         </PageColumn>
-        <Splitter />
         <aside class={cx(DOCK, CONVERSATIONS_PANE)} aria-label="Conversations" id="conversations-panel">
+          <Splitter />
           <Show when={props.full} fallback={<Dock workspace={null} list={list()} />}>
             <ConversationList list={list()} frame={null} label="Conversations, by workspace" workspaceName={null} full onNew={startNew} />
           </Show>

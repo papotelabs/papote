@@ -26,6 +26,7 @@ import { cx } from "../lib/native";
 import { copyText } from "../lib/textMenu";
 import { activityRowEntries } from "./frameMenus";
 import { RIGHT_PANE } from "./Layout";
+import { Splitter } from "./PanelChrome";
 import { Icon } from "../lib/Icon";
 import { EmptyState } from "../brand/EmptyState";
 import { et } from "../../state/emptyStrings";
@@ -133,6 +134,7 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
 
   return (
     <aside class={cx(DOCK, RIGHT_PANE)} id="pane-activity" aria-label="Activity" data-pane="activity">
+      <Splitter />
       <div class={DOCK_HEAD}>
         <h2>Activity</h2>
         <Show when={refused() > 0}>
