@@ -45,6 +45,9 @@ function button(label: string): Node {
 
 const has = (label: string): boolean => [...shell.all("ui-button", { label }), ...shell.all("ui-icon-button", { label })].length > 0;
 
+/** The failures told in toasts, in order. */
+const toasts = () => shell.sent("toast").filter((m) => m.tone === "danger");
+
 const dev: FakeScript = { name: "dev", command: "pnpm dev" };
 const build: FakeScript = { name: "build", command: "pnpm build" };
 const lint: FakeScript = { name: "lint", command: "pnpm lint" };
@@ -87,7 +90,8 @@ describe("the Quick start panel", () => {
     const row = shell.find("ui-row", (r) => r.children.includes(shell.byText("ui-button", "Save").id));
     expect([row.props.justify, row.children.map((c) => shell.textOf(shell.nodes.get(c) as Node))]).toEqual(["end", ["Cancel", "Save"]]);
     await press(shell.byText("ui-button", "Save"));
-    expect(shell.text()).toContain("The panel's scripts were not saved: the dashboard file is read-only");
+    expect(toasts().at(-1)?.text).toBe("The panel's scripts were not saved: the dashboard file is read-only");
+    expect(shell.all("ui-callout")).toEqual([]);
     expect(shell.all("ui-checkbox")).toHaveLength(3);
   });
 
@@ -115,18 +119,26 @@ describe("the Quick start panel", () => {
     expect(shell.calls.at(-1)?.handler).toBe("scripts");
   });
 
-  it("says why a start was refused, as the tab says it, and closes the message", async () => {
+  it("says why a start was refused in a toast, as the tab words it", async () => {
     const b = backend();
     await open(b.handlers(), { scripts: ["build"] });
     // Changed in the file since the panel read it: the backend refuses, the panel never allows.
     const at = b.scripts.findIndex((s) => s.name === "build");
     b.scripts[at] = { name: "build", command: "pnpm build --watch" };
     await press(button("Start build"));
-    expect(shell.text()).toContain("build did not start: it needs your OK first: choose Allow.");
+    expect(toasts()).toEqual([expect.objectContaining({ text: "build did not start: it needs your OK first: choose Allow." })]);
+    expect(shell.all("ui-callout")).toEqual([]);
     expect(has("Start build")).toBe(false);
     expect(shell.byText("ui-link", "Allow in Runner").props.href).toBe("papote:runner?script=build");
-    await press(shell.one("ui-callout", { tone: "danger" }), "dismiss");
-    expect(shell.text()).not.toContain("did not start");
+  });
+
+  it("says a failed start without the core's request name in front of the reason", async () => {
+    const b = backend().handlers();
+    await open({ ...b, start: () => {
+      throw new Error("run.start: no-such-program-f1 was not found on your PATH");
+    } }, { scripts: ["build"] });
+    await press(button("Start build"));
+    expect(toasts().map((t) => t.text)).toEqual(["build did not start: no-such-program-f1 was not found on your PATH"]);
   });
 
   it("links a script that needs the person's OK to the Runner tab, with no Start", async () => {
@@ -151,7 +163,8 @@ describe("the Quick start panel", () => {
   it("says a failed Remove", async () => {
     await open(backend().handlers(), { scripts: ["gone"] }, { host: () => ({ code: "timeout", message: "the dashboard did not answer" }) });
     await press(button("Remove gone from this panel"));
-    expect(shell.text()).toContain("The panel's scripts were not saved: the dashboard did not answer");
+    expect(toasts().at(-1)?.text).toBe("The panel's scripts were not saved: the dashboard did not answer");
+    expect(has("Remove gone from this panel")).toBe(true);
   });
 
   it("follows the config the dashboard sends back", async () => {
@@ -224,17 +237,30 @@ describe("the Quick start panel", () => {
     expect(shell.find("ui-stack", (s) => s.children.includes(own.id)).children).toEqual([line.id, own.id]);
   });
 
-  it("says why the scripts could not be read, and reads them again on Try again", async () => {
-    let fail = true;
+  it("tells a failed read in a toast with Retry, once, and says the scripts are not loaded", async () => {
+    let fail: string | null = "this workspace has no folder";
     const b = backend().handlers();
     await open({ ...b, scripts: (args) => {
-      if (fail) throw new Error("this workspace has no folder");
+      if (fail) throw new Error(fail);
       return (b.scripts as Handler)(args);
     } }, { scripts: ["dev"] });
-    expect(shell.one("ui-error-state").props.title).toBe("The scripts could not be read: this workspace has no folder");
-    fail = false;
-    await press(shell.one("ui-error-state"), "retry");
+    expect(shell.all("ui-error-state")).toEqual([]);
+    expect(shell.text()).toContain("Scripts not loaded");
+    expect(toasts()).toEqual([expect.objectContaining({ text: "The scripts could not be read: this workspace has no folder", action: { label: "Retry" } })]);
+    // A read of the panel's own that fails the same way raises no second toast.
+    shell.viewEvent("scripts.changed", {});
+    await shell.settle();
+    expect(toasts()).toHaveLength(1);
+    fail = null;
+    await press(shell.byText("ui-button", "Retry"));
     expect(has("Stop dev")).toBe(true);
+    // A later failure keeps the scripts read before, under a toast.
+    fail = "the plugin is busy";
+    shell.viewEvent("scripts.changed", {});
+    await shell.settle();
+    expect(toasts().at(-1)).toMatchObject({ text: "The scripts could not be read: the plugin is busy" });
+    expect(has("Stop dev")).toBe(true);
+    expect(shell.text()).not.toContain("Scripts not loaded");
   });
 
   it("says an unreadable scripts file, a runs problem and an answer of another shape", async () => {
@@ -243,13 +269,19 @@ describe("the Quick start panel", () => {
     expect(shell.text()).toContain(".papote/runner/runner.json cannot be read: line 3: expected a value");
     expect(shell.text()).toContain("The runs could not be read, so the states may be old: the core is gone");
     await open({ scripts: () => ({ nope: true }) }, { scripts: ["dev"] });
-    expect(shell.one("ui-error-state").props.title).toBe("The scripts could not be read: the Runner's answer was not a list of scripts.");
+    expect(toasts().at(-1)?.text).toBe("The scripts could not be read: the Runner's answer was not a list of scripts.");
+    expect(shell.text()).toContain("Scripts not loaded");
   });
 
-  it("offers to write a script when the file has none", async () => {
+  it("opens the Runner tab, its one action, when the workspace has no script to pick", async () => {
     await open(new FakeBackend([]).handlers());
-    await press(shell.byText("ui-button", "Pick scripts"));
-    expect(shell.text()).toContain("There are no scripts yet");
-    expect(shell.byText("ui-link", "Open Runner").props.href).toBe("papote:runner");
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "No scripts yet", text: "Write a script in the Runner tab, then pick it here." });
+    expect(shell.all("ui-button").map((b) => [shell.textOf(b), b.props.tone])).toEqual([["Open Runner", "primary"]]);
+    await press(shell.byText("ui-button", "Open Runner"));
+    expect(shell.sent("navigate")).toEqual([{ t: "navigate", route: "papote:runner" }]);
+    // An unreadable file may hold scripts: the panel still offers to pick.
+    const unreadable = { file: { state: "unreadable", version: null, path: ".papote/runner/runner.json", problem: "line 3" }, scripts: [], runs: [] };
+    await open({ scripts: () => unreadable });
+    expect(shell.one("ui-empty").props.title).toBe("No script picked");
   });
 });
