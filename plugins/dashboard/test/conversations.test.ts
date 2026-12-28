@@ -108,9 +108,9 @@ describe("Working now", () => {
         conv("c_2", "working", { turn: { status: "running", startedAt: NOW, steps: 3, stepAllowance: 0, costMicros: 5000, costAllowanceMicros: 0 } }),
       ],
     );
-    expect(shell.one("ui-list-item", { key: "c_1" }).props.detail).toBe("rust.writer");
-    expect(shell.textOf(shell.one("ui-list-item", { key: "c_1" }))).toBe("Title c_1 Steps 12 of 40 $0.42 of $2.00");
-    expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 Steps 3 $0.005, no cap");
+    // One quiet line under the link: the agent as the shell names it, the caps only when there are any.
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_1" }))).toBe("Title c_1 rust.writer · 12 of 40 steps · $0.42 of $2.00");
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 Assistant · 3 steps · $0.005");
   });
 
   it("says when nothing is working", async () => {
@@ -157,7 +157,7 @@ describe("reading again", () => {
     mode = "denied";
     shell.viewEvent("conversations.changed");
     await shell.settle();
-    expect(shell.text()).toContain("No access The Dashboard may not see this workspace's conversations: grant it “Sees this workspace's conversations”");
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "No access", icon: "lock", text: expect.stringContaining("grant it “Sees this workspace's conversations”") });
     expect(shell.one("ui-link").props.href).toBe("papote:settings/plugins/dashboard");
     expect(shell.toasts()).toEqual([]);
 
@@ -203,7 +203,7 @@ describe("Spend", () => {
     const saved = shell.calls.find((c) => c.handler === "dashboard.save")?.args.dashboard as DashboardData;
     expect(saved.panels[0]?.config).toEqual({ by: "agent" });
     expect(keys()).toEqual(["agent:rust.writer", "agent:assistant"]);
-    expect(shell.textOf(shell.one("ui-list-item", { key: "agent:assistant" }))).toBe("assistant $1.52 · today $1.52");
+    expect(shell.textOf(shell.one("ui-list-item", { key: "agent:assistant" }))).toBe("Assistant $1.52 · today $1.52");
     expect(shell.one("ui-item-list").props.label).toBe("Spent most over the last 7 days, by agent");
 
     // A choice not saved puts the toggle back and says why, in a toast.
@@ -238,7 +238,8 @@ describe("By tag", () => {
     await start([panel("p_t", "by-tag", 1, 1)], tagged);
     expect(reads()).toHaveLength(0);
     expect(shell.one("ui-empty").props.title).toBe("Which tag?");
-    const field = shell.one("ui-text-field", { label: "Tag" });
+    const field = shell.one("ui-text-field", { label: "Tag", placeholder: "Example: pr-ready" });
+    expect(shell.one("ui-empty").children).toEqual([field.id, shell.byText("ui-button", "Show").id]);
     shell.post({ t: "event", node: field.id, name: "input", payload: { value: " PR Ready " }, seq: 1 });
     await act(shell.byText("ui-button", "Show"));
     const saved = shell.calls.find((c) => c.handler === "dashboard.save")?.args.dashboard as DashboardData;

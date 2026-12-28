@@ -11,7 +11,7 @@ import type { PanelHost } from "./frame.ts";
 export class TodosBody {
   readonly node: ElementNode<"ui-stack">;
   private readonly field: ElementNode<"ui-text-field">;
-  private list: ElementNode<"ui-stack">;
+  private list: ElementNode;
   private typed = "";
   private shownItems = "";
   private gone = false;
@@ -23,15 +23,14 @@ export class TodosBody {
     this.host = host;
     this.panel = panel;
     const w = host.w;
-    this.field = el("ui-text-field", { label: w.t("newTodo", { title: panel.title }), placeholder: w.t("addTodo") }, [], {
+    // The field takes the room the button leaves, on one line whatever the panel's width. Its label
+    // is its name only: drawn above it, the field keeps its own width and a quarter-width panel scrolls sideways.
+    this.field = el("ui-text-field", { label: w.t("newTodo", { title: panel.title }), labelHidden: true, placeholder: w.t("addTodo"), grow: true }, [], {
       input: (p) => { this.typed = p.value; },
       submit: () => void this.add(),
     });
     this.list = this.buildList();
-    this.node = el("ui-stack", { gap: 2 }, [
-      el("ui-row", { gap: 2, align: "end", wrap: true }, [this.field, el("ui-button", {}, [w.t("add")], { press: () => void this.add() })]),
-      this.list,
-    ]);
+    this.node = el("ui-stack", { gap: 2 }, [this.list, el("ui-row", { gap: 2, align: "center" }, [this.field, el("ui-button", {}, [w.t("add")], { press: () => void this.add() })])]);
   }
 
   dispose(): void {
@@ -43,21 +42,23 @@ export class TodosBody {
     if (panel.title !== this.panel.title) out.push(setProp(this.field, "label", this.host.w.t("newTodo", { title: panel.title })));
     this.panel = panel;
     if (JSON.stringify(todoItems(panel.config)) === this.shownItems) return out;
-    out.push(remove(this.node, 1));
+    out.push(remove(this.node, 0));
     this.list = this.buildList();
-    out.push(insert(this.node, 1, this.list));
+    out.push(insert(this.node, 0, this.list));
     return out;
   }
 
-  private buildList(): ElementNode<"ui-stack"> {
+  private buildList(): ElementNode {
     const w = this.host.w;
     const items = todoItems(this.panel.config);
     this.shownItems = JSON.stringify(items);
     if (items === null) return el("ui-stack", {}, [el("ui-text", { tone: "warning" }, [w.t("todosUnreadable")])]);
+    // An empty list says so; the box under it is its action.
+    if (items.length === 0) return el("ui-empty", { title: w.t("nothingToDo"), icon: "square-check" });
     const rows = items.map((item) => this.row(item));
     const done = items.filter((i) => i.done).length;
     const foot = el("ui-row", { gap: 2, justify: "between", align: "center" }, [
-      el("ui-text", { size: "small", emphasis: "low" }, [items.length === 0 ? w.t("nothingToDo") : w.t("doneCount", { done, total: items.length })]),
+      el("ui-text", { size: "small", emphasis: "low" }, [w.t("doneCount", { done, total: items.length })]),
       ...(done > 0 ? [el("ui-button", { emphasis: "low", size: "small" }, [w.t("clearDone")], { press: () => void this.run("clear-done", {}) })] : []),
     ]);
     return el("ui-stack", { gap: 1 }, [...rows, foot]);

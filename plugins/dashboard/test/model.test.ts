@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { asReadAnswer, asSlotList, entrySize, todoItems, type PanelData, type SlotList } from "../shared/types.ts";
-import { chooserGroups, deleteCounts, newId, panelState, removeAsks, removeOnly, reordered, sizeWords, slotWords, type PanelState } from "../views/model.ts";
+import { chooserGroups, deleteCounts, deleteWords, newId, panelState, removeAsks, removeOnly, reordered, sizeWords, slotWords, type PanelState } from "../views/model.ts";
 import { words } from "../views/strings.ts";
 
 const w = words("en");
@@ -59,9 +59,10 @@ describe("panelState", () => {
 });
 
 describe("chooserGroups", () => {
-  it("puts the Dashboard's own first, then each lender in the order added, by name, a failed one with its reason", () => {
-    const groups = chooserGroups(w, list);
+  it("puts the Dashboard's own first, then each lender by its name whatever the case and the order added, a failed one with its reason", () => {
+    const groups = chooserGroups(w, { ...list, plugins: [{ id: "security", name: "Security" }, { id: "runner", name: "runner" }, ...list.plugins.slice(0, 2)] });
     expect(groups.map((g) => g.plugin)).toEqual(["dashboard", "git", "runner", "security"]);
+    groups.splice(0, 4, ...chooserGroups(w, list));
     expect(groups.map((g) => g.title)).toEqual(["Dashboard", "Git", "Runner", "Security"]);
     expect(groups[0]?.choices.map((c) => c.panel)).toEqual(["note", "todos", "needs-you", "working", "spend", "by-tag"]);
     expect(groups[0]?.choices.slice(2).map((c) => `${c.width}·${c.height}`)).toEqual(["2·fit", "2·fit", "2·fit", "1·fit"]);
@@ -77,6 +78,7 @@ describe("counts and questions", () => {
   it("counts what a delete takes", () => {
     const d = { id: "d_1", name: "D", icon: "kanban", panels: [panel("dashboard", "todos", items), panel("runner", "runs")] };
     expect(deleteCounts(d)).toEqual({ panels: 2, todos: 2 });
+    expect([1, 10].map((panels) => deleteWords(w, { panels, todos: 0 }))).toEqual(["Its 1 panel is deleted too.", "Its 10 panels are deleted too."]);
   });
   it("asks before removing what the person wrote", () => {
     expect(removeAsks(panel("dashboard", "todos", items))).toEqual({ items: 2 });
@@ -93,7 +95,7 @@ describe("words", () => {
     expect(sizeWords(w, 1, "fit")).toBe("Quarter · Fits its content");
     expect(slotWords(w, { row: 1, rows: 1, column: 1, columns: 4 })).toBe("4 columns free");
     expect(slotWords(w, { row: 1, rows: 3, column: 1, columns: 1 })).toBe("1 column · 3 rows free");
-    expect(w.plural("removeTodos", 1)).toBe("Its 1 item is deleted too.");
+    expect(w.plural("removeTodos", 1)).toBe("Its 1 todo is deleted too.");
   });
 });
 

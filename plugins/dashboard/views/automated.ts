@@ -8,7 +8,7 @@
 // came to is a toast of the note's (views/failures.ts, views/runTell.ts): a refusal, the run's
 // start then its end. A state or an output that could not be asked is "not loaded", with Retry.
 
-import { CallError, approveAutomation, call, el, insert, remove, runAutomation, send, setProp, setText, text, toast, workspaceLink, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
+import { CallError, approveAutomation, call, el, insert, remove, runAutomation, send, setProp, toast, workspaceLink, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { PanelData } from "../shared/types.ts";
 import { agentLine, asState, statusOf, type Automation, type Status } from "./automation.ts";
 import { automationToast, notLoaded, tell } from "./failures.ts";
@@ -18,9 +18,8 @@ import { runStopped, tellRun } from "./runTell.ts";
 export class AutomatedBody {
   /** The status part, then the output part. */
   readonly node: ElementNode<"ui-stack">;
-  /** Run now, for the frame's head: disabled and reading "Running since 07:30" during a run. */
-  readonly run: ElementNode<"ui-button">;
-  private readonly runText: WireText;
+  /** Run now, an icon button for the frame's head: disabled during a run, which the status line tells. */
+  readonly run: ElementNode<"ui-icon-button">;
   /** What each part was last drawn from. */
   private readonly drawn: { status: string; output: string; run: string };
   private readonly host: PanelHost;
@@ -38,10 +37,7 @@ export class AutomatedBody {
     this.hash = host.data.hashOf(panel.id);
     const status = this.status();
     const look = this.runLook(status);
-    this.runText = text(look.text);
-    this.run = el("ui-button", { emphasis: "low", size: "small", icon: "play", disabled: look.disabled, ...(look.label === null ? {} : { label: look.label }) }, [this.runText], {
-      press: () => void this.act("run"),
-    });
+    this.run = el("ui-icon-button", { size: "small", icon: "play", ...look }, [], { press: () => void this.act("run") });
     this.drawn = { status: this.statusKey(status), output: this.outputKey(), run: JSON.stringify(look) };
     this.node = el("ui-stack", { gap: 3 }, [this.statusPart(status), this.outputPart()]);
     this.unwatch = host.local.watch(panel.id, () => {
@@ -75,10 +71,8 @@ export class AutomatedBody {
     return output === undefined ? "asked" : JSON.stringify(output);
   }
 
-  private runLook(status: Status): { text: string; disabled: boolean; label: string | null } {
-    const w = this.host.w;
-    if (status.since !== undefined) return { text: w.t("runningSince", { time: status.since }), disabled: true, label: null };
-    return { text: w.t("runNow"), disabled: !status.runnable, label: w.t("runNowOf", { title: this.panel.title }) };
+  private runLook(status: Status): { disabled: boolean; label: string } {
+    return { disabled: status.since !== undefined || !status.runnable, label: this.host.w.t("runNowOf", { title: this.panel.title }) };
   }
 
   /** The records that draw again the parts whose content changed. */
@@ -98,7 +92,7 @@ export class AutomatedBody {
     const look = this.runLook(status);
     if (JSON.stringify(look) !== this.drawn.run) {
       this.drawn.run = JSON.stringify(look);
-      out.push(setText(this.runText, look.text), setProp(this.run, "disabled", look.disabled), setProp(this.run, "label", look.label));
+      out.push(setProp(this.run, "disabled", look.disabled), setProp(this.run, "label", look.label));
     }
     return out;
   }
