@@ -3763,6 +3763,71 @@
         }
       ],
       "page": "wiki/design/remote-marketplace.md"
+    },
+    {
+      "id": "1cf5aa95-46e5-452a-b34b-a7347b2463cb",
+      "name": "Files search redesign",
+      "description": "Build spec, decided 2026-12-28 and not built, for the Search side of the Files tab (Ctrl ⇧ F): search as you type, compact controls, file name first, highlighted matches, include and exclude filters, and designed empty, searching, no-result, error and too-many states. Three pull requests: view only, match highlight, filters and whole word.",
+      "dir": "design",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "plugins/files/views/searchSide.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/views/searchModel.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/views/strings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/shared/types.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/backend/src/plugin_util.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/backend/src/search.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/backend/src/rg.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/files/backend/src/find.rs"
+        },
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/componentSpecs.ts"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/files/search-redo/1 Results (recommended).html"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/files/search-redo/3 Filters open (recommended).ui.json"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/files/search-redo/4 States (recommended).ui.json"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/mockups/files/search-redo/5 Results at 280 px (recommended).html"
+        },
+        {
+          "kind": "text",
+          "text": "Decided by the person on 2026-12-28: build the recommended design (mockups 1, 3, 4, 5), in three pull requests one after another (view only, then match highlight, then filters and whole word); the designer writes this spec and an engineering conversation builds it."
+        }
+      ],
+      "page": "wiki/design/files-search-redesign.md"
     }
   ]
 }
