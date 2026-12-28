@@ -260,6 +260,8 @@ export interface CheckboxProps extends Omit<InputNative, "checked"> {
   checked?: boolean;
   indeterminate?: boolean;
   label: string;
+  /** Drawn in place of `label`, showing the same words: a sentence with code spans. */
+  labelView?: JSX.Element;
   disabled?: boolean;
   /** A second line under the label. */
   detail?: string;
@@ -269,7 +271,7 @@ export interface CheckboxProps extends Omit<InputNative, "checked"> {
 }
 
 export function Checkbox(props: CheckboxProps) {
-  const [own, rest] = splitProps(props, ["checked", "indeterminate", "label", "disabled", "detail", "badge", "onChange", "class"]);
+  const [own, rest] = splitProps(props, ["checked", "indeterminate", "label", "labelView", "disabled", "detail", "badge", "onChange", "class"]);
   const full = () => own.detail !== undefined || own.badge !== undefined;
   return (
     <label class={classes(full() ? CHECK_FULL : CHECK, own.class)}>
@@ -282,7 +284,7 @@ export function Checkbox(props: CheckboxProps) {
         disabled={own.disabled ?? false}
         onChange={(e) => own.onChange?.(e.currentTarget.checked)}
       />
-      <Show when={full()} fallback={<span class={CHECK_LABEL}>{own.label}</span>}>
+      <Show when={full()} fallback={<span class={CHECK_LABEL}>{own.labelView ?? own.label}</span>}>
         <ChoiceText option={{ label: own.label, detail: own.detail, badge: own.badge }} />
       </Show>
     </label>

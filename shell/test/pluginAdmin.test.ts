@@ -196,7 +196,7 @@ describe("what a plugin lends", () => {
           { slot: "acme.widgets", name: null },
         ],
       }),
-    ).toEqual(["2 tools: roll, history", "tab “Dice”", "status item “last roll”", "2 commands", "1 for acme.widgets", "no agents"]);
+    ).toEqual(["2 tools: roll, history", "tab “Dice”", "status item “last roll”", "2 commands", "An entry for another plugin", "no agents"]);
   });
 
   it("counts the tools past the first few, and says agents when it has some", () => {

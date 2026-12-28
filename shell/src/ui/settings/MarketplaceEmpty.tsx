@@ -7,7 +7,7 @@ import { mx } from "../../state/marketStrings";
 import { followLink } from "../../state/router";
 import { EmptyFigure } from "../brand/EmptyFigure";
 import { Button, ButtonLink } from "../lib";
-import { MK_EMPTY, MK_EMPTY_ACTS } from "./marketLook";
+import { MK_EMPTY, MK_EMPTY_ACTS, MK_INLINE_LINK } from "./marketLook";
 
 /** The workspace's Plugins page, nothing added yet: the way to the whole marketplace. */
 export function AddedEmpty(props: { workspaceName: string; browseHref: string }) {
@@ -35,8 +35,8 @@ export function CatalogueEmpty() {
   );
 }
 
-/** A search or filters that match no card; `query` is the search, trimmed, or empty. */
-export function SearchEmpty(props: { query: string; searched: string; skipped: string; onOpenSources: () => void; onClear: () => void }) {
+/** A search or filters that match no card; `query` is the search, trimmed, or empty; `clearLabel` Clear's words for what narrows. */
+export function SearchEmpty(props: { query: string; searched: string; skipped: string; onOpenSources: () => void; clearLabel: string; onClear: () => void }) {
   return (
     <section class={MK_EMPTY} aria-labelledby="mk-empty-h" data-empty="search" aria-live="polite">
       <EmptyFigure name="fish" area="page" size="stacked" ground="surface" />
@@ -47,13 +47,14 @@ export function SearchEmpty(props: { query: string; searched: string; skipped: s
       </h2>
       <p class="text-sm text-muted">
         {props.searched} {props.skipped}{" "}
-        <Button emphasis="low" aria-controls="advanced" data-action="open-sources" onPress={() => { props.onOpenSources(); }}>
+        {/* Drawn as a link in the sentence, so no button padding stands before its full stop. */}
+        <Button emphasis="low" class={MK_INLINE_LINK} aria-controls="advanced" data-action="open-sources" onPress={() => { props.onOpenSources(); }}>
           {mx("empty.sourcesLink")}
         </Button>
         .
       </p>
       <div class={MK_EMPTY_ACTS}>
-        <Button size="large" emphasis="low" icon="x" onPress={() => { props.onClear(); }}>{mx("search.clear")}</Button>
+        <Button size="large" emphasis="low" icon="x" onPress={() => { props.onClear(); }}>{props.clearLabel}</Button>
       </div>
     </section>
   );

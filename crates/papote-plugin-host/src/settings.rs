@@ -52,11 +52,12 @@ impl Inner {
                 c
             }
         };
-        SettingsPage {
-            plugin: m.id.to_string(),
-            schema: m.settings.clone(),
-            settings: cached.settings,
-        }
+        SettingsPage::new(
+            m.id.to_string(),
+            m.settings.clone(),
+            &m.settings_order,
+            cached.settings,
+        )
     }
 
     /// Reads, off the async threads, the settings of those of `manifests` not cached yet in `ws`,

@@ -36,6 +36,7 @@ const EN = {
   "pick.zipFilter": "Plugin zip",
   "pick.dialogTitle": "Install from a folder or a zip",
   "pick.choose": "Choose",
+  "pick.notFound": "There is no folder or .zip file at this path. A plugin folder has a plugin.json file at its root.",
   "pick.failed": "The file dialog could not open: {message}",
   // The install view (InstallView.tsx)
   "view.by": "by {publisher}",

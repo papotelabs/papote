@@ -126,14 +126,29 @@ function checksHint(updates: PluginUpdateSettings): string {
   return sx("hint.checks.none");
 }
 
+/** When a listed source that is on was last read or checked (each row's "last checked"); null when none has been. */
+export function lastCheckedOf(sources: readonly SourceView[]): number | null {
+  let last: number | null = null;
+  for (const s of sources) if (s.state !== "off" && s.lastChecked !== null && (last === null || s.lastChecked > last)) last = s.lastChecked;
+  return last;
+}
+
+/** "3 saved", or "1 saved, 1 for this run only" when some rows are not saved (a folder the command line gave). */
+function savedText(rows: number, unsaved: number): string {
+  if (unsaved === 0) return sxCount("hint.sources", rows);
+  const forRun = sxCount("hint.unsaved", unsaved);
+  return rows === unsaved ? forRun : sx("hint.savedUnsaved", { saved: sxCount("hint.sources", rows - unsaved), unsaved: forRun });
+}
+
 /**
  * Advanced's summary: "sources (5 saved, 1 with a problem), update policy (Ask), checks at start
- * and daily". `extra` counts the rows the shell adds (the local folder it was started with).
- * `withUpdates` false (plugin updates off, Settings › Experimental): the sources alone.
+ * and daily". `extra` counts the rows the shell adds (the local folder it was started with), which
+ * are not saved, as the server's derived rows are not. `withUpdates` false (plugin updates off,
+ * Settings › Experimental): the sources alone.
  */
 export function advancedHint(sources: readonly SourceView[] | null, updates: PluginUpdateSettings | null, extra = 0, withUpdates = true): string {
   if (sources === null || (withUpdates && updates === null)) return sx("hint.loading");
-  const saved = sxCount("hint.sources", sources.length + extra);
+  const saved = savedText(sources.length + extra, sources.filter((s) => s.derived).length + extra);
   const problems = sources.filter(hasProblem).length;
   if (!withUpdates || updates === null) {
     return problems === 0 ? sx("hint.sourcesOnly", { sources: saved }) : sx("hint.sourcesOnlyProblems", { sources: saved, problems: sxCount("hint.problems", problems) });

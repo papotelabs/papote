@@ -9,8 +9,11 @@
 import type { RequestView } from "@bindings/RequestView";
 import type { ToolView } from "@bindings/ToolView";
 import { For, Show, createUniqueId } from "solid-js";
-import { Checkbox } from "../lib";
+import { secretTitleOf } from "../../state/pluginPage";
+import { InlineMarkdown } from "../settings/InlineMarkdown";
+import { ps } from "../settings/permissionStrings";
 import { SizeChip } from "../settings/SizeChip";
+import { Checkbox } from "../lib";
 import { PCHIP } from "./grantLook";
 
 export function RequestList(props: {
@@ -20,8 +23,15 @@ export function RequestList(props: {
   /** The items left unticked. */
   declined?: readonly string[];
   onToggle?: (item: string, ticked: boolean) => void;
+  /** Each secret's label, by id (`permissions.secrets`): a secret is named by it rather than by its id. */
+  secretTitles?: Readonly<Record<string, string>>;
 }) {
   const ticked = (item: string) => !(props.declined ?? []).includes(item);
+  /** What the item lets happen: a secret by its title, anything else as the core words it. */
+  const words = (r: RequestView) => {
+    const title = secretTitleOf(r.item, props.plugin, props.secretTitles ?? {});
+    return title === null ? r.words : ps("lists.secretSays", { title });
+  };
   // The checkbox's name is the words it shows (WCAG 2.5.3, label in name); the item as written describes it.
   const base = createUniqueId();
   const itemId = (index: number) => `req-${base}-${index}`;
@@ -32,10 +42,11 @@ export function RequestList(props: {
           {(r, i) => (
             <li class="flex flex-col gap-[0.1rem] text-sm" data-request={r.item} data-ticked={ticked(r.item) ? "true" : "false"}>
               <span class="flex flex-wrap items-center gap-2">
-                <Show when={props.onToggle} fallback={<span>{r.words}</span>}>
+                <Show when={props.onToggle} fallback={<span><InlineMarkdown text={words(r)} /></span>}>
                   {(toggle) => (
                     <Checkbox
-                      label={r.words}
+                      label={words(r)}
+                      labelView={<InlineMarkdown text={words(r)} />}
                       checked={ticked(r.item)}
                       aria-describedby={itemId(i())}
                       onChange={(on) => { toggle()(r.item, on); }}

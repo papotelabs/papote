@@ -18,22 +18,67 @@ export type FieldKind =
   | "glob-list"
   | "path-list"
   | "text-list"
+  | "choice-list"
   | "secret"
   | "unsupported";
+
+const hasChoices = (schema: SettingSchema | undefined): boolean => (schema?.enum?.length ?? 0) > 0 || (schema?.oneOf?.length ?? 0) > 0;
 
 /** The control a schema is drawn as (the table of Plugin manifest, "The form"). */
 export function fieldKindOf(schema: SettingSchema): FieldKind {
   if (schema.type === "secret") return "secret";
-  if ((schema.enum?.length ?? 0) > 0 || (schema.oneOf?.length ?? 0) > 0) return schema.type === "array" ? "unsupported" : "select";
+  if (hasChoices(schema)) return schema.type === "array" ? "unsupported" : "select";
   switch (schema.type) {
     case "boolean": return "switch";
     case "integer":
     case "number": return "number";
     case "string": return schema.format === "path" ? "path" : "text";
     case "array":
-      if (schema.items?.type !== "string" || (schema.items.enum?.length ?? 0) > 0 || (schema.items.oneOf?.length ?? 0) > 0) return "unsupported";
+      // A list of choices: a tick per choice.
+      if (hasChoices(schema.items) && schema.items?.type !== "array") return "choice-list";
+      if (schema.items?.type !== "string" || hasChoices(schema.items)) return "unsupported";
       return LIST_KIND.get(schema.format) ?? "text-list";
   }
+}
+
+/**
+ * The order of a page's rows: `order` as the answer gives it (the manifest's), keeping only the
+ * schema's keys, each once, then any key it left out in the schema's own order. An older answer
+ * has no `order`: the schema's order alone.
+ */
+export function rowOrder(order: readonly string[] | undefined, schema: Readonly<Record<string, unknown>>): string[] {
+  const keys = Object.keys(schema);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const key of [...(order ?? []), ...keys]) {
+    if (seen.has(key) || !Object.hasOwn(schema, key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out;
+}
+
+/** A choice list's ticks: each choice, ticked or not, then each value the file holds that is no choice (kept, ticked). */
+export interface ChoiceTick {
+  value: string;
+  label: string;
+  ticked: boolean;
+  /** A value of the file that none of the choices is. */
+  stray: boolean;
+}
+
+export function choiceTicks(schema: SettingSchema, draft: readonly string[]): ChoiceTick[] {
+  const options = schema.items ? optionsOf(schema.items) : [];
+  const known = new Set(options.map((o) => o.value));
+  const ticks: ChoiceTick[] = options.map((o) => ({ ...o, ticked: draft.includes(o.value), stray: false }));
+  for (const v of draft) if (!known.has(v)) ticks.push({ value: v, label: v, ticked: true, stray: true });
+  return ticks;
+}
+
+/** A choice list's draft once `value` is ticked or not: in the schema's order of choices, the strays after. */
+export function toggledChoice(schema: SettingSchema, draft: readonly string[], value: string, ticked: boolean): string[] {
+  const next = choiceTicks(schema, draft).map((t) => (t.value === value ? { ...t, ticked } : t));
+  return next.filter((t) => t.ticked).map((t) => t.value);
 }
 
 /** A select's option: the value as JSON (a select's values are text), and its label. */
@@ -60,6 +105,8 @@ export function draftOf(kind: FieldKind, value: unknown): Draft {
     case "glob-list":
     case "path-list":
     case "text-list": return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+    // Each value as JSON, as a select's are: a value no choice is stays, to be shown.
+    case "choice-list": return Array.isArray(value) ? value.map((v) => JSON.stringify(v ?? null)) : [];
     default: return typeof value === "string" ? value : "";
   }
 }
@@ -78,6 +125,18 @@ function parseNumberDraft(text: string, schema: SettingSchema): Parsed {
   if (!Number.isFinite(n)) return { ok: false, error: FORM_CHECKS.number };
   if (schema.type === "integer" && !Number.isInteger(n)) return { ok: false, error: FORM_CHECKS.integer };
   return { ok: true, value: n };
+}
+
+/** The ticked values, in the schema's order of choices, the file's strays after. */
+function parseChoices(schema: SettingSchema, draft: readonly string[]): Parsed {
+  const values: unknown[] = [];
+  for (const t of choiceTicks(schema, draft)) {
+    if (!t.ticked) continue;
+    const parsed = parseSelectDraft(t.value);
+    if (!parsed.ok) return parsed;
+    values.push(parsed.value);
+  }
+  return { ok: true, value: values };
 }
 
 function parseSelectDraft(text: string): Parsed {
@@ -101,6 +160,7 @@ export function parseDraft(kind: FieldKind, schema: SettingSchema, draft: Draft)
     case "glob-list":
     case "path-list":
     case "text-list": return { ok: true, value: (Array.isArray(draft) ? draft : []).map((s) => s.trim()).filter((s) => s !== "") };
+    case "choice-list": return parseChoices(schema, Array.isArray(draft) ? draft : []);
     default: return { ok: true, value: typeof draft === "string" ? draft : "" };
   }
 }

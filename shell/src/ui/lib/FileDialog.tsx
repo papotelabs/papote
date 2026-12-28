@@ -90,6 +90,8 @@ export interface FileDialogProps {
   confirm?: string;
   /** The caller's own rule for a pick: a reason Choose is off, or null to allow it. */
   accept?: ((path: string, kind: FsKind) => string | null);
+  /** What a path that does not exist is told with; the library's own words when absent. */
+  notFound?: string;
   onChoose: (path: string, kind: FsKind) => void;
   onClose: (reason: "escape" | "outside" | "button") => void;
   id?: string;
@@ -158,9 +160,10 @@ export function FileDialog(props: FileDialogProps) {
         void go(dir, { ...opts, select: baseName(path) });
         return;
       }
-      if (opts.fromField) setFieldError(folderMessage(error));
+      const message = error.reason === "not-found" && props.notFound !== undefined ? props.notFound : folderMessage(error);
+      if (opts.fromField) setFieldError(message);
       else {
-        setListing({ status: "error", path, message: folderMessage(error) });
+        setListing({ status: "error", path, message });
         setFieldText(path);
         settleFocus();
       }

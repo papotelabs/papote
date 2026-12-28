@@ -18,7 +18,7 @@ export const MP_BACK_ICON = "me-[0.15rem] align-[-0.15em] rtl:-scale-x-100";
 export const MP_CRUMB_NEXT = "before:me-[0.3rem] before:content-['›'] rtl:before:content-['‹']";
 export const MP_CRUMB_LINK = "text-inherit";
 export const MP_CRUMB_HERE = "font-semibold text-text [overflow-wrap:anywhere]";
-/** "Everything on this page comes from its plugin.json." */
+/** "What it says about itself, needs, adds and asks for comes from its plugin.json." */
 export const MP_LEGEND = "m-0 flex items-center gap-[0.35rem] text-xs text-muted";
 export const MP_LEGEND_FILE = "font-mono text-xs text-text";
 
@@ -130,7 +130,6 @@ export const MP_ADD_WIDE = cx(ADD, "col-[1/-1]");
 /** Its title, a little lighter than bold. */
 export const MP_ADD_NAME = "font-semibold";
 export const MP_ADD_K = "inline-grid inline-[1.8rem] block-[1.8rem] place-items-center rounded-[0.45rem] bg-alt-bg text-[0.95rem] text-alt-text";
-export const MP_SLOT = "font-mono text-xs text-muted";
 /** Its tools' names, or a permission's values: small code pills. */
 export const MP_VALS = "mbs-[0.2rem] flex flex-wrap gap-[0.3rem]";
 const VAL = "rounded-[4px] border bg-surface-2 px-[0.35rem] font-mono text-xs [overflow-wrap:anywhere]";
