@@ -65,6 +65,8 @@ pub struct Opts {
     pub log_gap: Option<Duration>,
     /// The clock the sessions read, for a test that moves it; `None`: the system's.
     pub clock: Option<NowFn>,
+    /// The address of the test's fake push service, which the server may then send to.
+    pub push_service: Option<IpAddr>,
 }
 
 pub type LogSink = Arc<dyn Fn(&str) + Send + Sync>;
@@ -88,6 +90,7 @@ impl Default for Opts {
             log_sink: None,
             log_gap: None,
             clock: None,
+            push_service: None,
         }
     }
 }
@@ -170,11 +173,15 @@ pub struct Rig {
 
 impl Rig {
     pub async fn start(opts: Opts) -> Self {
-        let server = common::start_on(
-            Arc::new(SqliteStore::open_in_memory().unwrap()),
-            Catalog::default(),
-        )
-        .await;
+        let mut stores =
+            papote_server::Stores::sqlite(Arc::new(SqliteStore::open_in_memory().unwrap()));
+        if let Some(local) = opts.push_service {
+            stores.push.policy = papote_server::push::PushPolicy::with_local_service(local);
+            stores.secrets = Arc::new(papote_core::secret_store::fake::MemorySecretStore::new(
+                true,
+            ));
+        }
+        let server = common::start_stores_added(stores, Catalog::default(), None).await;
         let listener = papote_server::bind_addr("127.0.0.1:0".parse().unwrap())
             .await
             .unwrap();
@@ -433,6 +440,11 @@ impl Rig {
         };
         let _ = tokio::time::timeout(Duration::from_secs(8), read).await;
         (Reply::parse(&head), s)
+    }
+
+    /// The server's methods and state.
+    pub fn app(&self) -> &Arc<papote_server::methods::App> {
+        &self._server.app
     }
 
     /// The shell folder's path.

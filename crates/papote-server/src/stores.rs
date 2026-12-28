@@ -40,6 +40,9 @@ pub struct Stores {
     pub levels: Arc<dyn papote_core::approval_levels::LevelStore>,
     /// The person's notifications, the bell.
     pub notifications: Arc<dyn NotificationStore>,
+    /// The Web Push subscriptions, and how pushes are sent: [`Stores::sqlite`] gives the known
+    /// push services by the real dial; a test sends to a fake push service on loopback.
+    pub push: crate::push::PushPorts,
     /// The MCP links, app-wide, and the workspaces each is on in.
     pub links: Arc<dyn LinkStore>,
     /// The connected accounts' rows and the person's own clients, app-wide; never a token.
@@ -103,6 +106,7 @@ impl Stores {
             links: store.clone(),
             accounts: store.clone(),
             account_oauth: Arc::new(papote_accounts::ProviderOAuth::new()),
+            push: crate::push::PushPorts::new(store.clone()),
             notifications: store,
             secrets: Arc::new(papote_core::secret_store::NoStore),
             installed: None,

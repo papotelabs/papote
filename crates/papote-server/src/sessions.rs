@@ -45,7 +45,28 @@ struct Activity {
     last: Instant,
 }
 
+/// A session's number in this process, in no log and no answer: what the Web Push
+/// subscriptions a session saved are tied to, so its sign-out removes them, without keeping its
+/// value. Counted from 1, never reused while the process runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SessionSerial(pub u64);
+
+/// What a sign-out ended, as [`Sessions::on_sign_out`] hears it. An expiry or an eviction at the
+/// cap is no sign-out: what was tied to the session outlives it, and the tie itself goes once
+/// [`Sessions::is_serial_live`] says the session is gone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignedOut {
+    /// `DELETE /papote/session` ended this live session.
+    One(SessionSerial),
+    /// `DELETE /papote/sessions` ended them all.
+    All,
+}
+
+/// Told of each sign-out, after the sessions' lock is let go.
+pub type SignOutHook = Arc<dyn Fn(SignedOut) + Send + Sync>;
+
 struct Entry {
+    serial: SessionSerial,
     value: String,
     created: Instant,
     activity: Arc<Mutex<Activity>>,
@@ -85,6 +106,7 @@ impl Drop for OpenSocket {
 /// What a WebSocket opened with a session holds: it ends when the session is signed out or
 /// dropped, or when its life is over. Held, it keeps the session from idling out.
 pub struct SessionWatch {
+    serial: SessionSerial,
     gone: watch::Receiver<()>,
     left: Duration,
     _open: Option<OpenSocket>,
@@ -97,6 +119,11 @@ impl fmt::Debug for SessionWatch {
 }
 
 impl SessionWatch {
+    /// The session's number in this process.
+    pub fn serial(&self) -> SessionSerial {
+        self.serial
+    }
+
     /// Resolves once the session is no longer live. The expiry is a timer from the moment the
     /// watch was made, so it fires with the session's own twelve hours.
     pub async fn ended(mut self) {
@@ -111,6 +138,8 @@ impl SessionWatch {
 pub struct Sessions {
     live: Mutex<Vec<Entry>>,
     now: NowFn,
+    serials: std::sync::atomic::AtomicU64,
+    signed_out: std::sync::OnceLock<SignOutHook>,
 }
 
 impl fmt::Debug for Sessions {
@@ -131,6 +160,19 @@ impl Sessions {
         Self {
             live: Mutex::new(Vec::new()),
             now,
+            serials: std::sync::atomic::AtomicU64::new(1),
+            signed_out: std::sync::OnceLock::new(),
+        }
+    }
+
+    /// Calls `hook` at each sign-out from now on; a second hook is ignored (one server, one).
+    pub fn on_sign_out(&self, hook: SignOutHook) {
+        let _ = self.signed_out.set(hook);
+    }
+
+    fn tell(&self, what: SignedOut) {
+        if let Some(hook) = self.signed_out.get() {
+            hook(what);
         }
     }
 
@@ -146,7 +188,12 @@ impl Sessions {
         while live.len() >= MAX_SESSIONS {
             live.remove(0);
         }
+        let serial = SessionSerial(
+            self.serials
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        );
         live.push(Entry {
+            serial,
             value: value.clone(),
             created: now,
             activity: Arc::new(Mutex::new(Activity { open: 0, last: now })),
@@ -162,6 +209,14 @@ impl Sessions {
         live.iter().fold(false, |found, e| {
             (constant_time_eq(&e.value, candidate) & e.alive(now)) | found
         })
+    }
+
+    /// Whether the session numbered `serial` is live: neither signed out, evicted nor expired.
+    /// What the Web Push session ties follow (`push::devices`).
+    pub fn is_serial_live(&self, serial: SessionSerial) -> bool {
+        let now = (self.now)();
+        let live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+        live.iter().any(|e| e.serial == serial && e.alive(now))
     }
 
     /// A probe: how long `candidate` has still to live, `None` when it is not a live session. A
@@ -194,6 +249,7 @@ impl Sessions {
                     .unwrap_or_else(PoisonError::into_inner)
                     .open += 1;
                 found = Some(SessionWatch {
+                    serial: e.serial,
                     gone: e.gone.subscribe(),
                     left: e.left(now),
                     _open: Some(OpenSocket {
@@ -206,26 +262,38 @@ impl Sessions {
         found
     }
 
-    /// Ends the session `candidate`; whether it was live.
+    /// Ends the session `candidate`; whether it was live. A live one ended is a sign-out
+    /// ([`Sessions::on_sign_out`]).
     pub fn end(&self, candidate: &str) -> bool {
         let now = (self.now)();
-        let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
-        let before = live.len();
-        let mut was_live = false;
-        live.retain(|e| {
-            let same = constant_time_eq(&e.value, candidate);
-            was_live |= same && e.alive(now);
-            !same
-        });
-        was_live && live.len() < before
+        let mut ended = None;
+        {
+            let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+            live.retain(|e| {
+                let same = constant_time_eq(&e.value, candidate);
+                if same && e.alive(now) {
+                    ended = Some(e.serial);
+                }
+                !same
+            });
+        }
+        if let Some(serial) = ended {
+            self.tell(SignedOut::One(serial));
+        }
+        ended.is_some()
     }
 
-    /// Ends every session, closing their WebSockets; how many were live.
+    /// Ends every session, closing their WebSockets; how many were live. A sign-out of all
+    /// ([`Sessions::on_sign_out`]).
     pub fn end_all(&self) -> usize {
         let now = (self.now)();
-        let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
-        let ended = live.iter().filter(|e| e.alive(now)).count();
-        live.clear();
+        let ended = {
+            let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+            let ended = live.iter().filter(|e| e.alive(now)).count();
+            live.clear();
+            ended
+        };
+        self.tell(SignedOut::All);
         ended
     }
 
