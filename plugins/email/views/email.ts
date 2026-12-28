@@ -3,13 +3,19 @@
 // shows a message: reading mail is for agents, through the plugin's tools. Read on start, on
 // Refresh, and when the backend says the accounts or the settings changed. Bundled into
 // dist/views/email.js.
+//
+// No mailbox is the "not set up" state (wiki: UI guidelines › Patterns): one `ui-empty` whose
+// primary button opens the plugin's settings (an IMAP server, Gmail with an app password, which
+// need no experimental feature), a quieter link for a Google or Microsoft account, and one short
+// help section. A failed read is a toast (failures.ts), never drawn in the layout.
 
 import {
-  ROOT_ID, Region, ask, el, insert, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, workspaceLink,
+  ROOT_ID, ReadTeller, Region, ask, el, insert, navigate, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, workspaceLink,
   type Child, type ElementNode, type MutationRecord, type ToolbarItem,
 } from "@papote/plugin/view";
+import { TOAST_MAILBOXES, again, notLoadedPage } from "./failures.ts";
 import { overviewOf, statusLook, type Mailbox, type Overview } from "./model.ts";
-import { strings, type Strings } from "./strings.ts";
+import { strings, type Key, type Strings } from "./strings.ts";
 
 const ACCOUNTS = workspaceLink(["settings", "security", "connected-accounts"]);
 const EXPERIMENTAL = workspaceLink(["settings", "experimental"]);
@@ -17,23 +23,22 @@ const SETTINGS = workspaceLink(["settings", "plugins", "plugin", "email"]);
 const TWO_STEP = "https://myaccount.google.com/signinoptions/two-step-verification";
 const APP_PASSWORDS = "https://myaccount.google.com/apppasswords";
 
-type Source = { state: "loading" } | { state: "ok"; value: Overview } | { state: "failed"; reason: string };
-
 let s: Strings = strings("en");
-let source: Source = { state: "loading" };
+/** The mailboxes last read; null until a read worked. */
+let overview: Overview | null = null;
+/** The first read failed: nothing to show but "not loaded". */
+let unread = false;
 let busy = false;
 let page: ReturnType<typeof build> | null = null;
+const mailboxesRead = new ReadTeller(TOAST_MAILBOXES);
 
 const small = (children: Child[]) => el("ui-text", { size: "small", emphasis: "low" }, children);
+const linkTo = (href: string, key: Key) => () => el("ui-link", { href }, [s.t(key)]);
 const refreshItems = (): ToolbarItem[] => [{ key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(busy ? { disabled: true } : {}) }];
 
-function section(label: string, body: ElementNode): ElementNode {
-  return el("ui-panel", { label }, [el("ui-stack", { gap: 3, pad: 4 }, [el("ui-heading", { level: 3 }, [label]), body])]);
-}
-
 function build() {
-  const body = new Region({ gap: 4, pad: 3 });
-  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems() }, [], { press: () => void load() });
+  const body = new Region({ gap: 3, pad: 3 });
+  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems() }, [], { press: () => void load(true) });
   const root = el("ui-stack", { gap: 0 }, [el("ui-page-header", { title: s.t("title"), icon: "mail", meta: s.t("intro") }, [toolbar]), body.node]);
   return { root, body, toolbar };
 }
@@ -48,61 +53,43 @@ function row(box: Mailbox): ElementNode {
   ]);
 }
 
-type LinkKey = "accountsLink" | "experimentalLink" | "settingsLink" | "twoStepLink" | "appPasswordsLink";
-const linkTo = (href: string, key: LinkKey) => () => el("ui-link", { href }, [s.t(key)]);
-
-/** Why the accounts could not be listed: one plain sentence when connected accounts are off, else
- * the backend's words. */
-function problem(o: Overview): ElementNode | null {
-  // In a ui-text, so the link and the full stop after it stay in one line of text.
-  if (o.problemCode === "accounts-off") {
-    const sentence = el("ui-text", {}, s.rich("accountsOff", { experimental: linkTo(EXPERIMENTAL, "experimentalLink") }));
-    return el("ui-callout", { tone: "warning" }, [sentence]);
-  }
-  return o.problem ? el("ui-callout", { tone: "warning" }, [o.problem]) : null;
+function table(o: Overview): ElementNode {
+  const columns = [{ label: s.t("colMailbox") }, { label: s.t("colProvider") }, { label: s.t("colAccount"), hideBelow: "regular" as const }, { label: s.t("colState") }];
+  return el("ui-table", { label: s.t("mailboxesHeading"), columns }, o.mailboxes.map(row));
 }
 
-function mailboxes(o: Overview): ElementNode {
-  const parts: ElementNode[] = [];
-  const warning = problem(o);
-  if (warning) parts.push(warning);
-  if (o.mailboxes.length === 0) {
-    parts.push(el("ui-empty", { title: s.t("emptyTitle"), text: s.t("emptyText"), icon: "inbox" }));
-  } else {
-    const columns = [{ label: s.t("colMailbox") }, { label: s.t("colProvider") }, { label: s.t("colAccount"), hideBelow: "regular" as const }, { label: s.t("colState") }];
-    parts.push(el("ui-table", { label: s.t("mailboxesHeading"), columns }, o.mailboxes.map(row)));
-  }
-  return el("ui-stack", { gap: 3 }, parts);
+/** No mailbox: the plugin's settings as the way out, and a quieter link for an account, which needs connected accounts on. */
+function notSetUp(o: Overview): ElementNode {
+  const off = o.problemCode === "accounts-off";
+  return el("ui-empty", { icon: "mail", title: s.t("emptyTitle"), text: s.t("emptyText") }, [
+    el("ui-button", { tone: "primary", icon: "settings" }, [s.t("addServer")], { press: () => navigate(SETTINGS) }),
+    el("ui-link", { href: off ? EXPERIMENTAL : ACCOUNTS }, [s.t(off ? "accountsOffLink" : "accountsLink")]),
+  ]);
 }
 
-function connect(): ElementNode {
-  return el("ui-stack", { gap: 3 }, [
-    el("ui-text", {}, s.rich("connectAccounts", { accounts: linkTo(ACCOUNTS, "accountsLink") })),
-    small(s.rich("connectFlag", { experimental: linkTo(EXPERIMENTAL, "experimentalLink") })),
-    el("ui-text", {}, s.rich("connectImap", { settings: linkTo(SETTINGS, "settingsLink") })),
+/** Gmail with an app password, in one sentence, and what the plugin never does to a mailbox. */
+function help(): ElementNode {
+  return el("ui-stack", { gap: 2 }, [
+    el("ui-heading", { level: 3 }, [s.t("gmailHeading")]),
+    el("ui-text", {}, s.rich("gmailSteps", { twoStep: linkTo(TWO_STEP, "twoStepLink"), appPasswords: linkTo(APP_PASSWORDS, "appPasswordsLink") })),
     small([s.t("readOnly")]),
   ]);
 }
 
-/** Gmail over IMAP with an app password, in three steps. */
-function gmail(): ElementNode {
-  return el("ui-stack", { gap: 2 }, [
-    el("ui-text", {}, [s.t("gmailIntro")]),
-    el("ui-text", {}, s.rich("gmailStep1", { twoStep: linkTo(TWO_STEP, "twoStepLink") })),
-    el("ui-text", {}, s.rich("gmailStep2", { appPasswords: linkTo(APP_PASSWORDS, "appPasswordsLink") })),
-    el("ui-text", {}, s.rich("gmailStep3", { settings: linkTo(SETTINGS, "settingsLink") })),
-  ]);
-}
-
 function content(): ElementNode[] {
-  const help = [section(s.t("gmailHeading"), gmail()), section(s.t("connectHeading"), connect())];
-  if (source.state === "loading") return [el("ui-spinner", { label: s.t("reading") }), ...help];
-  if (source.state === "failed") return [el("ui-error-state", { title: s.t("failed", { reason: source.reason }) }), ...help];
-  return [section(s.t("mailboxesHeading"), mailboxes(source.value)), ...help];
+  if (overview === null) {
+    if (unread) return [notLoadedPage(s, "notLoaded", () => void load(true))];
+    return [el("ui-empty", { title: s.t("reading") }, [el("ui-spinner", { label: s.t("reading") })])];
+  }
+  // Connected accounts off is not a problem to tell: the empty state's link says how to turn them on.
+  const o = overview;
+  const notice = o.problem && o.problemCode !== "accounts-off" ? [el("ui-callout", { tone: "warning" }, [o.problem])] : [];
+  if (o.mailboxes.length === 0) return [...notice, notSetUp(o), help()];
+  return [...notice, table(o), small(s.rich("manage", { settings: linkTo(SETTINGS, "settingsLink") }))];
 }
 
 function drawBody(): MutationRecord[] {
-  return page ? page.body.fill(el("ui-stack", { gap: 4 }, content())) : [];
+  return page ? page.body.fill(el("ui-stack", { gap: 3 }, content())) : [];
 }
 
 function drawPage(): MutationRecord[] {
@@ -112,21 +99,23 @@ function drawPage(): MutationRecord[] {
   return out;
 }
 
-/** Reads the overview, Refresh disabled meanwhile; a read asked while one runs is skipped. */
-async function load(): Promise<void> {
+/** Reads the overview, Refresh disabled meanwhile; a read asked while one runs is skipped. `asked`: by the person (Refresh, Retry). */
+async function load(asked: boolean): Promise<void> {
   if (busy) return;
   busy = true;
   if (page) send(setProp(page.toolbar, "items", refreshItems()));
   try {
-    const got = await ask("overview", {}, overviewOf, "the plugin's backend answered something else");
-    source = got.ok ? { state: "ok", value: got.value } : { state: "failed", reason: got.reason };
+    const got = await ask("overview", {}, overviewOf, s.t("backendOther"));
+    mailboxesRead.end(got.ok ? null : s.t("readFailed", { reason: got.reason }), asked, again(s, () => void load(true)));
+    if (got.ok) overview = got.value;
+    unread = overview === null;
   } finally {
     busy = false;
     if (page) send(setProp(page.toolbar, "items", refreshItems()), ...drawBody());
   }
 }
 
-onViewEvent("changed", () => void load());
+onViewEvent("changed", () => void load(false));
 
 onEnvironmentChange(({ locale }, changed) => {
   if (!changed.includes("locale")) return;
@@ -137,5 +126,5 @@ onEnvironmentChange(({ locale }, changed) => {
 onInit(async (_context, init) => {
   s = strings(init.locale);
   send(...drawPage());
-  await load();
+  await load(false);
 });

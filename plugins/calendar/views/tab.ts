@@ -68,10 +68,12 @@ function build() {
     press: ({ key }) => toolbarPress(key),
   });
   const header = el("ui-page-header", { title: s.t("title"), icon: "calendar", meta: meta() }, [toolbar]);
-  const body = el("ui-stack", { gap: 3, pad: 3 });
+  // Until the first read ends: the reading state, in the place the events take.
+  const reading = s.t("reading");
+  const body = el("ui-stack", { gap: 3, pad: 3 }, [el("ui-empty", { title: reading }, [el("ui-spinner", { label: reading })])]);
   const dialogs: DialogHost = el("ui-stack", { gap: 0 });
   const root = el("ui-stack", { gap: 0 }, [header, body, dialogs]);
-  return { root, header, toolbar, body, dialogs, shown: false };
+  return { root, header, toolbar, body, dialogs };
 }
 
 /** Builds the page in the current words, in place of the one shown. */
@@ -106,6 +108,7 @@ function list(items: CalendarEvent[], label: string, empty: string, withDay: boo
     empty,
     events: items,
     withDay,
+    compact,
     edit: (e) => dialogs && openForm(s, dialogs, e.date, e),
     remove: (e) => dialogs && confirmRemove(s, dialogs, e),
     select: withDay ? (e) => go(e.date, mode) : undefined,
@@ -126,7 +129,7 @@ function content(): ElementNode<"ui-stack"> {
     parts.push(
       mode === "month"
         ? monthGrid({ s, month: month(), days, firstDay, today: now, selected, events: inGrid, compact, pick })
-        : weekGrid({ s, days: week(), today: now, selected, events: inGrid, pick }),
+        : weekGrid({ s, days: week(), today: now, selected, events: inGrid, compact, pick }),
     );
     const date = s.longDay(selected);
     parts.push(el("ui-heading", { level: 3 }, [date]));
@@ -143,10 +146,8 @@ function content(): ElementNode<"ui-stack"> {
 function draw(): void {
   const p = page;
   if (!p) return;
-  const out: MutationRecord[] = p.shown ? [remove(p.body, 0)] : [];
-  out.push(insert(p.body, 0, content()), setProp(p.header, "meta", meta()), setProp(p.toolbar, "items", toolbarItems()));
-  p.shown = true;
-  send(...out);
+  // The body always holds one node: the reading state at first, then the content.
+  send(remove(p.body, 0), insert(p.body, 0, content()), setProp(p.header, "meta", meta()), setProp(p.toolbar, "items", toolbarItems()));
 }
 
 /** Reads the events of the grid's weeks, then draws. `asked`: by the person (Retry), so a failure is told again. */
