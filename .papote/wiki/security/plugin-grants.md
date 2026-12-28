@@ -53,7 +53,7 @@ An item in Blocked is refused at once, with no card, whatever a level says. The 
 
 ## An item missing at run time
 
-The runner refuses the access. Outside an agent's tool call the person gets a notice in the bell, naming the plugin as its manifest does, unless the manifest marks the item `optional`: Activity still lists it, and in a tool call it still raises its card ([refused_desk.rs](file:crates/papote-core/src/plugin/refused_desk.rs), [[Notifications and the bell]]). In a tool call it raises a `permission-refused` card. When the access comes from an agent's tool call, the runner first asks the core with `grant.ask` and waits ([requests_grant.rs](file:crates/papote-plugin-host/src/requests_grant.rs)):
+The runner refuses the access. Outside an agent's tool call the person gets a notice in the bell and Activity only (no toast, sound or desktop notification), naming the plugin as its manifest does and saying how to grant the item, unless the manifest marks the item `optional`: Activity still lists it, and in a tool call it still raises its card ([refused_desk.rs](file:crates/papote-core/src/plugin/refused_desk.rs), [[Notifications and the bell]]). In a tool call it raises a `permission-refused` card. When the access comes from an agent's tool call, the runner first asks the core with `grant.ask` and waits ([requests_grant.rs](file:crates/papote-plugin-host/src/requests_grant.rs)):
 
 1. The plugin's lists: Granted goes on, Blocked is refused (`blocked by the person`).
 2. A timer, a view or a slot call cannot be asked: the answer is `unavailable` and the refusal stands.

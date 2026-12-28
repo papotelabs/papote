@@ -13,6 +13,7 @@ import { createStore } from "solid-js/store";
 import type { TopicState } from "../api/topics";
 import { withoutTrailing } from "./trimEnd";
 import { formatPast } from "./outside";
+import { problemOf } from "./providerProblem";
 import { pt, type ProviderStringKey } from "./providerStrings";
 
 /** What is running: Detect, or a change of the default (`provider` null: back to automatic). */
@@ -149,27 +150,29 @@ function keyUnread(row: ProviderStatus): boolean {
 /**
  * Why a row is not configured, as a plain sentence of ours chosen on its `problem` (the server's
  * `detail` is for a tooltip or a second line); null for a row with no problem. A provider reached
- * over HTTP that was not found (Ollama) is not running or has no model: the detail says which. A
- * program that was not found is not installed.
+ * over HTTP that was not found (Ollama) is not running; one that runs with no model pulled is
+ * `no-model` (providerProblem.ts). A program that was not found is not installed.
  */
 export function problemLine(row: ProviderStatus): string | null {
-  if (row.problem === null) return null;
+  const problem = problemOf(row);
+  if (problem === null) return null;
   if (keyUnread(row)) return pt("problem.no-key.unread", { provider: row.label });
-  const local = row.problem === "not-found" && row.kind === "api";
-  return pt(local ? "problem.not-found.api" : (`problem.${row.problem}` satisfies ProviderStringKey), { provider: row.label });
+  const local = problem === "not-found" && row.kind === "api";
+  return pt(local ? "problem.not-found.api" : (`problem.${problem}` satisfies ProviderStringKey), { provider: row.label });
 }
 
 /**
  * The server's `detail`, when it still tells something the sentence does not: how an available
  * row was found (its version and path), the version found too old, why a check or a key failed,
- * why a key could not be read (a locked secret store), whether a local server did not answer or
- * has no model. Null when the sentence says it all (no key set anywhere, a program not found, not
- * signed in): the detail is its tooltip.
+ * why a key could not be read (a locked secret store), why a local server did not answer. Null
+ * when the sentence says it all (no key set anywhere, a program not found, not signed in, no model
+ * pulled): the detail is its tooltip.
  */
 export function detailLine(row: ProviderStatus): string | null {
-  if (row.problem === "no-key") return keyUnread(row) ? row.detail : null;
-  if (row.problem === "not-found") return row.kind === "api" ? row.detail : null;
-  return row.problem === "not-signed-in" ? null : row.detail;
+  const problem = problemOf(row);
+  if (problem === "no-key") return keyUnread(row) ? row.detail : null;
+  if (problem === "not-found") return row.kind === "api" ? row.detail : null;
+  return problem === "not-signed-in" || problem === "no-model" ? null : row.detail;
 }
 
 /** The plugins added to the workspace shown, where a provider's key is set: null while they are listed, `unknown` when they could not be. */
@@ -186,8 +189,9 @@ export function addedPlugins(status: TopicState<unknown>["status"], added: reado
  * enough (a missing key: Set the API key).
  */
 export function adviceLine(row: ProviderStatus): string | null {
-  if (row.problem === null) return null;
-  switch (row.problem) {
+  const problem = problemOf(row);
+  if (problem === null) return null;
+  switch (problem) {
     case "bad-key": {
       const variable = KEY_VARIABLES[row.id];
       return variable === undefined
@@ -197,10 +201,12 @@ export function adviceLine(row: ProviderStatus): string | null {
     case "not-found":
       if (row.id === "ollama") return pt("advice.ollama.notFound");
       return row.kind === "outside-agent" ? pt("advice.not-found") : null;
+    case "no-model":
+      return pt("advice.ollama.noModel");
     case "too-old":
     case "not-signed-in":
     case "check-failed":
-      return row.kind === "outside-agent" ? pt(`advice.${row.problem}` satisfies ProviderStringKey) : null;
+      return row.kind === "outside-agent" ? pt(`advice.${problem}` satisfies ProviderStringKey) : null;
     case "no-key":
       return null;
   }

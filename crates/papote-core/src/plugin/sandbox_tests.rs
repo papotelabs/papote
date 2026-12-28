@@ -458,6 +458,7 @@ fn programs_secrets_and_limits() {
                 path: None,
                 optional: false,
             },
+            GrantedProgram::new("cargo", None).optional(), // granted, never found: missing
         ]
     );
     assert_eq!(c.secrets, ["token"]);

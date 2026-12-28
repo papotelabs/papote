@@ -8,6 +8,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
+- A program the plugin may not run says which button cures it, in the words every plugin uses: **Grant again** beside it (**Unblock** first if it is blocked) under What it may touch in Settings › Plugins › Docker, instead of "it was not found when the plugin was added".
 - Docker missing, or its engine stopped, is one state on Containers and on Connections: "Docker is not set up" with the one link that cures it (the Docker command setting, or Docker's plugin page, where Detect again finds Docker or Podman once installed), or "Docker is not running". It is no longer red text on Connections, and no notification is raised for it; one still is when an engine that answered stops answering. "Show every container on this machine" shows only with a list.
 - An engine that could not list the containers is not asked again for 30 seconds, by either sub-tab: opening the tab and switching sub-tab no longer wait on it, nor repeat the refusal of a program the plugin may not run. Read again, an engine start or stop and a changed Docker command setting ask at once.
 - A first read shows as "Reading the …" with a spinner in the place of the list; the links to compose files and Dockerfiles are quiet.

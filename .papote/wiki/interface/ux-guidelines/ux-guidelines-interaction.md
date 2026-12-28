@@ -46,7 +46,7 @@ Every place that loads, can be empty or can fail says so in words, and offers th
 ## Notifications
 
 - Only for what the person waits on (a card that needs them, a finished turn, a result), never progress ([notify.rs](file:crates/papote-core/src/notify.rs), [[Notifications and the bell]]).
-- A toast stops its timer while the pointer or focus is on it, and stays above the composer ([toastFloor.ts](file:shell/src/ui/frame/toastFloor.ts)). An error toast offers Investigate only when it carries its cause (`ToastMessage.cause`, a plugin's `fail(text, { cause })`), and a refusal notice never does: a plain message leaves nothing to look into ([Toasts.tsx](file:shell/src/ui/frame/Toasts.tsx)).
+- A toast stops its timer while the pointer or focus is on it, and stays above the composer ([toastFloor.ts](file:shell/src/ui/frame/toastFloor.ts)). An error toast offers Investigate only when it carries its cause (`ToastMessage.cause`, a plugin's `fail(text, { cause })`), and a refusal notice never shows as a toast at all: it goes to the bell and Activity only ([[Notifications and the bell]]) ([Toasts.tsx](file:shell/src/ui/frame/Toasts.tsx)).
 - Times come from one formatter over the SDK's `formats()` ([format.ts](file:shell/src/state/format.ts)): the short time of day, seconds only in Activity, and "33 min. ago" in the bell and the conversation list.
 
 ## Failures in plugin views

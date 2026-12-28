@@ -446,6 +446,7 @@ fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
     assert_eq!(wire(ProviderProblem::NotSignedIn), "not-signed-in");
     assert_eq!(wire(ProviderProblem::CheckFailed), "check-failed");
     assert_eq!(wire(ProviderProblem::NoKey), "no-key");
+    assert_eq!(wire(ProviderProblem::NoModel), "no-model");
     let json = serde_json::to_value(&listed).unwrap_or_default();
     assert_eq!(json["providers"][0]["id"], "demo");
     assert_eq!(json["providers"][0]["problem"], serde_json::Value::Null);

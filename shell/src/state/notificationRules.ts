@@ -11,6 +11,8 @@
 //   Open while Papote is not in front: as any other entry, and it stays unread.
 // - A conversation seen (opened, or on screen when Papote comes in front again, or when the bell's
 //   list loads): every unread entry about it is marked read, the folded earlier ones too (seenToMark).
+// - A refusal notice (a plugin refused something outside any tool call): the bell and Activity
+//   only, never a toast, a sound or a desktop notification (quietNotice).
 // - The workspace's level: Bell only stops everything; Only when it needs me lets `needs-you` alone.
 // - Do not disturb stops toasts, sounds and desktop notifications; with "Let needs you through" a
 //   `needs-you` still shows its toast and plays its sound.
@@ -55,8 +57,17 @@ export function toastMsOf(kind: NotificationParams["kind"], prefs: Pick<Notifica
   }
 }
 
+/**
+ * A `notice` that a plugin was refused something outside any tool call (a panel or a tab loading by
+ * itself, a timer): no failure of the person's, nothing they wait on, so it raises nothing; the
+ * bell and Activity keep it. A missing program or a locked store is something to mend, and reacts.
+ */
+export function quietNotice(n: Pick<NotificationParams, "kind" | "refused" | "programMissing" | "secretStoreLocked">): boolean {
+  return n.kind === "notice" && n.refused !== undefined && n.programMissing === undefined && n.secretStoreLocked !== true;
+}
+
 export function reactionTo(n: NotificationParams, prefs: NotificationPrefs, m: Moment): Reaction {
-  if (n.read) return NOTHING;
+  if (n.read || quietNotice(n)) return NOTHING;
   if (m.front && n.conversation !== undefined && n.conversation === m.onScreen) return { ...NOTHING, markRead: true };
   const mode = n.workspace === undefined ? "everything" : (prefs.workspaces[n.workspace] ?? "everything");
   if (mode === "bell-only" || (mode === "needs-me" && n.kind !== "needs-you")) return NOTHING;
