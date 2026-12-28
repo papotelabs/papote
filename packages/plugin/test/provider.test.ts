@@ -3,8 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  columnsOf, createReader, createStrings, httpsOnly, inOrder, isIncident, isoMs, isStatusRead, isTextOrMissing, refreshMinutesOf, troubled,
-  type Source,
+  columnsOf, createReader, createStrings, httpsOnly, inOrder, isIncident, isoMs, isStatusRead, isTextOrMissing, overallLook, overallText,
+  refreshMinutesOf, serviceLook, troubled, type Source,
 } from "../src/provider/index.js";
 
 const incident = { name: "i", status: "open", impact: "low", url: null, updatedAt: null, latestUpdate: null };
@@ -64,10 +64,30 @@ describe("model helpers", () => {
     expect(isoMs(null)).toBeNull();
   });
 
-  it("reads the Dashboard's columns, 2 when it says none", () => {
+  it("reads the Dashboard's columns, the fallback (2 unless told) when it says none", () => {
     expect(columnsOf({ columns: 3 })).toBe(3);
     expect(columnsOf({ columns: 9 })).toBe(2);
     expect(columnsOf(undefined)).toBe(2);
+    expect(columnsOf({ columns: 1.5 }, 1)).toBe(1);
+    expect(columnsOf(null, 1)).toBe(1);
+    expect(columnsOf({ columns: 4 }, 1)).toBe(4);
+  });
+
+  it("puts the services' and the overall indicator's states on the shared vocabulary", () => {
+    expect(serviceLook("operational").state).toBe("succeeded");
+    expect(serviceLook("degraded_performance").state).toBe("warning");
+    expect(serviceLook("under_maintenance")).toEqual({ state: "idle", icon: "wrench" });
+    expect(serviceLook("major_outage").state).toBe("error");
+    expect(overallLook("none").state).toBe("succeeded");
+    expect(overallLook("minor").state).toBe("warning");
+    expect(overallLook("maintenance").icon).toBe("wrench");
+    expect(overallLook("critical").state).toBe("error");
+  });
+
+  it("says the view's words when nothing is wrong, else the page's own", () => {
+    expect(overallText("none", "All Systems Operational", "All fine")).toBe("All fine");
+    expect(overallText("minor", "Partially Degraded", "All fine")).toBe("Partially Degraded");
+    expect(overallText("major", "", "All fine")).toBe("major");
   });
 });
 
@@ -122,5 +142,16 @@ describe("reads in order", () => {
     calls.length = 0;
     await reader.cli(true);
     expect(calls).toEqual(["cli true", "got cli ok"]);
+  });
+
+  it("reads the CLI and the status alone when the plugin has no more source", async () => {
+    const got: string[] = [];
+    const reader = createReader(
+      { cli: () => Promise.resolve<Source<number>>({ state: "ok", value: 1 }), status: () => Promise.resolve<Source<number>>({ state: "ok", value: 2 }) },
+      { cli: (v) => got.push(`cli ${v.state}`), status: (v) => got.push(`status ${v.state}`) },
+    );
+    await reader.all(false);
+    await reader.extra();
+    expect([...got].sort()).toEqual(["cli ok", "status ok"]);
   });
 });

@@ -1,6 +1,6 @@
 # Git plugin › Worktrees
 
-A conversation can work in a Git worktree of its own, `.papote/work/<name>` on the branch `papote/<name>`. The Git plugin (`plugins/git`) ends such a conversation in one of four ways, each with a form that says what it will do before the person confirms. This page is for developers working on those endings; the first three are summarised from the plugin's guide, the fourth in full.
+A conversation can work in a Git worktree of its own, `.papote/work/<name>` on the branch `papote/<name>`. The Git plugin (`plugins/git`) ends such a conversation in one of four ways, each with a form that says what it will do before the person confirms. It also shows the person what a conversation changed (See diff, below). This page is for developers working on those endings and that view; the first three are summarised from the plugin's guide, the fourth in full.
 
 This page was written from the code of the branch that added the fourth way (Git plugin 0.5.0, commit "Git: End, push and open a pull request"). The other ways were not re-read line by line: check `plugins/git/backend/src/finish_plan.rs` before relying on their details.
 
@@ -76,6 +76,26 @@ An end answer (`<handler>.end` → `{ ok: true, removed, message?, warnings?, li
 - It reaches the shell in `conversation.end`'s result (`ConversationEndResult.link`), never together with a card.
 
 In the shell, the end toast gets a button labelled with the link's title that opens the address in the person's browser (`shell/src/state/conversationEnd.ts`).
+
+## See diff
+
+**Built 2026-12-26.** Two ways open the Git tab's Review screen on a change, and one builder, `route` in [show.rs](file:plugins/git/backend/src/show.rs), writes the address for both: `/w/<ws>/git/<file segments>?pane=git%3Areview&…` (no segments for the file list), the query holding `view=review`, `kind` (`branches` or `folder` here), and `base`, `head`, `uncommitted` and `folder` (the worktree's slug) as the comparison needs ([[Plugin system › Core slots]] for the route's `pane`).
+
+- **See diff in a conversation's menu**: the manifest's `shell.menu` entry `see-diff` at `conversation/item`, handler `conversation.diff`. It only resolves the two sides, never lists the diff, and answers the route, which the shell follows; a refusal is a toast.
+- **The agent's `git.show_changes`** ([show_tool.rs](file:plugins/git/backend/src/show_tool.rs)): leaves a `changes` card ([changesCard.ts](file:plugins/git/views/changesCard.ts)) saying what is compared, in which folder, and the files and lines changed then, with a **See diff** button. An agent never moves the person's screen: nothing opens until the person clicks. `folder` (`.` or a worktree, default the call's own folder), `show` (`uncommitted`, `branch`, `commit`), `base`, `head`, `rev` and `path` (a changed file to open on) say what to show. Nothing changed answers with no card. Read-only.
+
+What the menu's See diff shows, by the conversation's `workPlace`:
+
+| `workPlace` | Shows |
+|---|---|
+| `own`, `shared` | The worktree named by `folder` (its own, or the one it shares): its branch with its uncommitted work, against what it started from: the record's base branch if it still exists, else its base commit, else the repository's default branch (`origin/HEAD`, else main, master, develop or dev). With none, a toast asks to pick the two sides in the Review pane |
+| `workspace` | The main checkout's uncommitted changes, against HEAD |
+| `own-pending` | Nothing: a toast says the worktree is made with the conversation's first message |
+| A worktree that is gone | Nothing: a toast says it was removed, so there is nothing left to compare |
+
+A card's address is fixed when the card is shown. Pressed after its worktree was removed, the Review screen says "This worktree was removed: there is nothing left to compare." ([review.rs](file:plugins/git/backend/src/review.rs) `gone`); a `commit` card names no folder, only two full hashes, and still opens.
+
+The Review pane takes the comparison an address names when it differs from its pickers' ([review.ts](file:plugins/git/views/review.ts)): the pickers show it, it is kept as the last choice, and it is read. The Review screen writes the file it shows into the address, replacing the history entry ([reviewAddress.ts](file:plugins/git/views/reviewAddress.ts)), so See diff pressed again after the person moved to another file is a new address and opens.
 
 ## Not built
 

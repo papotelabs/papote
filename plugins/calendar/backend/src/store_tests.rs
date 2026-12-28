@@ -1,5 +1,7 @@
 use super::*;
 use crate::event::Fields;
+use papote_plugin_sdk::ids::new_id;
+use papote_plugin_support::stored_file::is_temp_of;
 
 /// A new empty folder of its own under the system's temporary folder.
 fn scratch() -> PathBuf {

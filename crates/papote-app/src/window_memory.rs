@@ -289,14 +289,7 @@ pub fn load(path: &Path) -> (Option<WindowMemory>, Option<String>) {
 /// file. Blocking. One writer at a time: the callers share the temporary file's name.
 pub fn save(path: &Path, memory: &WindowMemory) -> Result<(), String> {
     let text = serde_json::to_string_pretty(memory).map_err(|e| e.to_string())?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| format!("{} could not be created: {e}", dir.display()))?;
-    }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, text)
-        .map_err(|e| format!("{} could not be written: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("{} could not be written: {e}", path.display()))
+    crate::atomic_write::write_json_file(path, &text)
 }
 
 #[cfg(test)]

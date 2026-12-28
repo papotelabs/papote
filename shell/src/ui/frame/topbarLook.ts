@@ -38,8 +38,8 @@ export const TAB_XP = "inline-flex items-center justify-center text-bad-text [&_
  * controls are at most 1.75rem high, so with its 0.375rem padding it is about 40px. At compact
  * width the header tabs wrap to a row of their own (HeaderTabs.tsx), the rows touching (their 44px
  * targets space them). Under 44rem the first row cannot hold everything, so it keeps what never
- * changes (the logo, the switcher, whose name is cut, then Search, the robot, the bell and the
- * gear) and a second row holds Back and Forward, the workspace items and the header items
+ * changes (the logo, the switcher, whose name is cut, then Search, the robot, the bell, Sign out
+ * in a signed-in browser tab, and the gear) and a second row holds Back and Forward, the workspace items and the header items
  * (BAR_BREAK and the `order`s below): nothing overlaps or leaves at 390px.
  */
 export const BAR = "topbar relative z-30 flex flex-none items-center gap-3 border-be border-border bg-surface px-4 py-[0.375rem] max-wide:gap-2 max-regular:flex-wrap max-regular:gap-x-1 max-regular:gap-y-0 max-regular:px-3 max-regular:py-1";

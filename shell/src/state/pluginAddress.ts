@@ -2,7 +2,7 @@
 // `/w/<ws>/<tab>/<plugin path>?<plugin query>`. The path is read by `parseRoute`; this reads the
 // query, writes the addresses a view's `navigate` asks for, and checks what a view sends. Pure.
 
-import { queryString, workspaceHref } from "./routes";
+import { keepWorktree, queryString, workspaceHref } from "./routes";
 
 /** The shell's own parameters: never the plugin's, and kept when a plugin navigates. */
 export const SHELL_PARAMS: ReadonlySet<string> = new Set(["c", "pane", "rpane", "palette", "preview", "ws", "q", "plugin", "show", "wt", "end"]);
@@ -112,15 +112,19 @@ export function tabHref(slug: string, segment: string, path: readonly string[], 
 
 /**
  * `route` (an in-app address the core built, as `plugin.runCommand` answers it) with the
- * shell's own parameters of `search` that it does not set itself (`c`, `pane`…): what following
- * a handler's route leads to, as a view's `navigate` keeps them.
+ * shell's own parameters of `here` (the address as it stands) that it does not set itself (`c`,
+ * `rpane`…): what following a handler's route leads to, as a view's `navigate` keeps them. What
+ * the route sets wins: the `pane` a handler names replaces the one shown. The worktree (`wt`) is
+ * kept only when `route` stays in the workspace `here` holds (`keepWorktree`): a slug names a
+ * folder of one workspace, and a route followed from Home or another workspace (a conversation's
+ * menu item, state/conversationPluginItems.ts) must not carry it over.
  */
-export function keepShellParams(route: string, search: string): string {
+export function keepShellParams(route: string, here: { pathname: string; search: string }): string {
   const url = new URL(route, "https://papote.invalid");
-  for (const [key, value] of new URLSearchParams(search)) {
-    if (SHELL_PARAMS.has(key) && !url.searchParams.has(key)) url.searchParams.set(key, value);
+  for (const [key, value] of new URLSearchParams(here.search)) {
+    if (key !== "wt" && SHELL_PARAMS.has(key) && !url.searchParams.has(key)) url.searchParams.set(key, value);
   }
-  return `${url.pathname}${url.search.replaceAll("+", "%20")}${url.hash}`;
+  return keepWorktree(`${url.pathname}${url.search.replaceAll("+", "%20")}${url.hash}`, here);
 }
 
 /** A plugin path a view sent, checked as `parseRoute` reads one; null when refused. */

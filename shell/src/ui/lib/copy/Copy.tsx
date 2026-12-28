@@ -117,6 +117,7 @@ export function CodeBlock(props: CodeBlockProps) {
     <div ref={(el) => { props.ref?.(el); }} class={BLOCK} data-node={props["data-node"]}>
       <pre
         class={cx(PRE, props.wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}
+        role="group"
         tabindex="0"
         aria-label={props.label || undefined}
         data-language={props.language || undefined}

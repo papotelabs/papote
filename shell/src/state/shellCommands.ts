@@ -7,7 +7,9 @@ import type { KeyCommandDef } from "../keys/keymap";
 import { PAPOTE } from "../keys/keymap";
 import type { RunnableCommand } from "./keymap";
 import { collapsed, setCollapsed, showConversations, startNewConversation } from "./layout";
+import { signOutAndReload, signOutEverywhereAndReload, signedInBrowser } from "./browserAuth";
 import { openPalette } from "./palette";
+import { sit } from "./signInStrings";
 import { goBack, goForward, homeHref, marketplaceHref, navigate, settingsHref } from "./router";
 import { DEFAULT_PAGE } from "./settingsCategories";
 import { TAB_STRIP_SCOPE, moveFocusedTab } from "./tabStripKeys";
@@ -75,6 +77,13 @@ export function shellCommands(workspace: string | null): RunnableCommand[] {
     },
     { def: def("shortcuts", TITLES.shortcuts, [], { icon: "keyboard" }), run: go(settingsHref("papote/keyboard-shortcuts", workspace)) },
     { def: def("marketplace", TITLES.marketplace, [], { icon: "package" }), run: go(marketplaceHref(workspace)) },
+    // A browser tab holding a session: Sign out here too, for Settings is out of reach before a workspace exists.
+    ...(signedInBrowser()
+      ? [
+          { def: def("signOut", sit("signOut"), []), run: () => { void signOutAndReload(); } },
+          { def: def("signOutEverywhere", sit("signOutEverywhere"), []), run: () => { void signOutEverywhereAndReload(); } },
+        ]
+      : []),
     // The workspace's Plugins page: the Marketplace narrowed to what it has added (`?show=added`).
     ...(workspace === null
       ? []

@@ -339,10 +339,14 @@ impl Engine {
             Err(e) => return failed(e),
         };
         let place = self.command_place(ports, slug).await;
+        let mut reader = "the file".to_owned();
         let text = match source {
             LogSource::Output(id) => match ports.outputs.output(&run.conv.id, &id).await {
                 Ok(Some(saved)) if saved.removed => return failed(removed_message(&id)),
-                Ok(Some(saved)) => saved.text,
+                Ok(Some(saved)) => {
+                    reader = format!("papote.read_output {id}");
+                    saved.text
+                }
                 Ok(None) => return failed("unknown output"),
                 Err(e) => return failed(format!("the output could not be read: {e}")),
             },
@@ -362,10 +366,11 @@ impl Engine {
                 }
             }
         };
-        done(crate::command::output::trim_log(
+        done(crate::command::log::trim_log(
             &text,
             max.unwrap_or(place.limits.trim_lines),
-            place.limits.result_chars,
+            place.limits.digest_chars(),
+            &reader,
         ))
     }
 }

@@ -169,22 +169,8 @@ pub(crate) fn spawn(spec: &Spec) -> io::Result<(RawChild, Vec<(u32, File)>)> {
         )
     }?;
     drop(attributes);
-    // SAFETY: CreateProcessW succeeded: both handles are new and owned by nobody else.
-    let (process, thread) = unsafe {
-        (
-            OwnedHandle::from_raw_handle(info.hProcess.0),
-            OwnedHandle::from_raw_handle(info.hThread.0),
-        )
-    };
-    // SAFETY: both handles are open; the process is suspended, so it has started nothing yet.
-    let joined = unsafe { AssignProcessToJobObject(HANDLE(raw(&job)), HANDLE(raw(&process))) };
-    // SAFETY: the thread handle is open; resuming runs the child, now inside the job.
-    if joined.is_err() || unsafe { ResumeThread(HANDLE(raw(&thread))) } == u32::MAX {
-        let error = io::Error::last_os_error();
-        // SAFETY: the process handle is open; ending a child that never ran.
-        let _ = unsafe { TerminateProcess(HANDLE(raw(&process)), 1) };
-        return Err(error);
-    }
+    // SAFETY: CreateProcessW succeeded, and `info` is its answer.
+    let process = unsafe { run_in_job(&info, &job) }?;
     let child = RawChild {
         process,
         job: Arc::new(job),
@@ -201,6 +187,34 @@ pub(crate) fn spawn(spec: &Spec) -> io::Result<(RawChild, Vec<(u32, File)>)> {
         .filter_map(|(fd, given)| given.ours.map(|ours| (fd, File::from(ours))))
         .collect();
     Ok((child, pipes))
+}
+
+/// Takes the suspended child `info` describes into `job`, then lets it run, so nothing it starts
+/// can escape the job. When that fails the child is ended, never run. Returns its process
+/// handle, which this then owns; the thread handle is closed.
+///
+/// # Safety
+///
+/// `info` is what a successful `CreateProcessW` (with `CREATE_SUSPENDED`) answered, its two
+/// handles new and owned by nobody else.
+unsafe fn run_in_job(info: &PROCESS_INFORMATION, job: &OwnedHandle) -> io::Result<OwnedHandle> {
+    // SAFETY: the caller's: both handles are new and owned by nobody else.
+    let (process, thread) = unsafe {
+        (
+            OwnedHandle::from_raw_handle(info.hProcess.0),
+            OwnedHandle::from_raw_handle(info.hThread.0),
+        )
+    };
+    // SAFETY: both handles are open; the process is suspended, so it has started nothing yet.
+    let joined = unsafe { AssignProcessToJobObject(HANDLE(raw(job)), HANDLE(raw(&process))) };
+    // SAFETY: the thread handle is open; resuming runs the child, now inside the job.
+    if joined.is_err() || unsafe { ResumeThread(HANDLE(raw(&thread))) } == u32::MAX {
+        let error = io::Error::last_os_error();
+        // SAFETY: the process handle is open; ending a child that never ran.
+        let _ = unsafe { TerminateProcess(HANDLE(raw(&process)), 1) };
+        return Err(error);
+    }
+    Ok(process)
 }
 
 impl RawChild {

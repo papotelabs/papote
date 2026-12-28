@@ -2,6 +2,7 @@
 // the views check it: the answer may come from another version of the backend, so nothing is
 // drawn before it is checked. No answer ever holds the key: only where it is.
 
+import { isIncident, isService, isText, isTextOrMissing, type Incident, type Service } from "@papote/plugin/provider";
 import { isObject } from "@papote/plugin/view";
 
 /**
@@ -46,22 +47,7 @@ export interface ApiRead {
   readAt: number;
 }
 
-/** One of the API's services on the status page. */
-export interface Service {
-  name: string;
-  /** `operational`, `degraded_performance`, `partial_outage`, `major_outage`, `under_maintenance`. */
-  status: string;
-}
-
-/** An open incident that touches the API. */
-export interface Incident {
-  name: string;
-  status: string;
-  impact: string;
-  url: string | null;
-  updatedAt: string | null;
-  latestUpdate: string | null;
-}
+export type { Service, Incident };
 
 /** `status.read`: the API's part of the status page and when the backend read it (ms). */
 export interface StatusRead {
@@ -83,8 +69,8 @@ export const KEY_EVENT = "key";
 const FOUND: readonly string[] = ["stored", "env", "locked", "missing", "unknown"];
 const STATES: readonly string[] = ["configured", "rejected", "environment", "notConfigured", "locked", "unknown"];
 
-const isText = (v: unknown): v is string => typeof v === "string";
-const isTextOrNull = (v: unknown): v is string | null => v === null || v === undefined || typeof v === "string";
+/** A text, `null` or missing: a backend older than the field leaves it out. */
+const isTextOrNull = isTextOrMissing;
 const isCount = (v: unknown): v is number | null => v === null || (typeof v === "number" && Number.isFinite(v) && v >= 0);
 
 function isModel(v: unknown): v is Model {
@@ -104,19 +90,10 @@ export function isApiRead(v: unknown): v is ApiRead {
     && typeof v.readAt === "number";
 }
 
-function isService(v: unknown): v is Service {
-  return isObject(v) && isText(v.name) && isText(v.status);
-}
-
-function isIncident(v: unknown): v is Incident {
-  return isObject(v) && isText(v.name) && isText(v.status) && isText(v.impact)
-    && isTextOrNull(v.url) && isTextOrNull(v.updatedAt) && isTextOrNull(v.latestUpdate);
-}
-
 export function isStatusRead(v: unknown): v is StatusRead {
   if (!isObject(v) || typeof v.readAt !== "number" || !isObject(v.status)) return false;
   const s = v.status;
   return isText(s.indicator) && isText(s.description) && isText(s.url) && isTextOrNull(s.updatedAt)
     && Array.isArray(s.api) && s.api.every(isService)
-    && Array.isArray(s.incidents) && s.incidents.every(isIncident);
+    && Array.isArray(s.incidents) && s.incidents.every((i) => isIncident(i, isTextOrNull));
 }

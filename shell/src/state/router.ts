@@ -121,6 +121,12 @@ export function currentSearch(): string {
   return place().search;
 }
 
+/** The address's path and query as they stand, apart: for builders that need the workspace it holds (`keepShellParams`). */
+export function currentPlace(): { pathname: string; search: string } {
+  const p = place();
+  return { pathname: p.pathname, search: p.search };
+}
+
 /**
  * Goes to `to`; pushes a history entry unless `replace` (redirects, hints). A bare address of the
  * workspace on screen (`/w/<ws>?c=<id>`) keeps the tab shown (`keepTab`), rather than fall back

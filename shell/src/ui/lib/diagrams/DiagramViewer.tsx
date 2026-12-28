@@ -226,6 +226,7 @@ export function DiagramViewer(props: DiagramViewerProps) {
     <figure
       class={bare ? FRAME_BARE : FRAME}
       data-diagram={props.lang ?? "svg"}
+      role="group"
       aria-label={props.label}
       tabindex={zoomable() ? 0 : undefined}
       onKeyDown={(e) => { if (e.target === e.currentTarget && onKey(e, docApi, open)) e.preventDefault(); }}

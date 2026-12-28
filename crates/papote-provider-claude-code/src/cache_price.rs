@@ -127,6 +127,31 @@ mod tests {
         assert_eq!(cost_micros(&price(), &usage, CacheWrites::default()), 6100);
     }
 
+    /// Three recorded runs on `claude-opus-5-6` (Claude Code 2.1.358, 2026-12): the main
+    /// model's tokens (input, output, 1-hour writes, cache reads) and the `costUSD` Claude Code
+    /// reported for them, in micro-dollars rounded up.
+    const RECORDED: &[(&str, [u64; 4], u64)] = &[
+        ("debug-1-b-t5", [8, 4249, 57816, 136_319], 574_804), // $0.5748038
+        ("pilot-3-t4-b", [24, 3219, 62314, 708_237], 704_636), // $0.7046354
+        ("pilot-2-t1-b", [10, 3712, 30474, 187_060], 355_484), // $0.355484
+    ];
+
+    #[test]
+    fn the_real_table_prices_recorded_opus_5_6_runs_as_claude_code_did() {
+        // The table the server gives this provider (`provider_factory`).
+        let table = papote_provider_anthropic::prices();
+        let price = one_hour_price(table.price("claude-opus-5-6"));
+        for (run, [input, output, written, read], reported) in RECORDED {
+            let usage = Usage {
+                input_tokens: *input,
+                output_tokens: *output,
+                cache_read_tokens: *read,
+                cache_write_tokens: *written,
+            };
+            assert_eq!(price.cost_micros(&usage), *reported, "{run}");
+        }
+    }
+
     #[test]
     fn the_streamed_price_writes_at_two_times_input() {
         assert_eq!(one_hour_price(price()).cache_write, 2.0);

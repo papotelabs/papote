@@ -75,7 +75,7 @@ Each needs one rule, written on the page that owns it.
 
 - Linux and macOS bundles and updates: only the Windows NSIS installer is built; Apple notarisation if macOS ships ([[Desktop app (Tauri)]]).
 - A second sandbox line: a separate OS user for programs with a firewall keyed on it, and per-OS walls around the runner (AppContainer and a Job object, bubblewrap and Landlock) ([[Plugin isolation]]).
-- Remote boxes: one isolated Docker box per user reached by the desktop app, a browser or a phone; accounts and sign-in, a listen address other than `127.0.0.1`, hosted updates, the server image on GHCR ([[Backend › Local API security]]).
+- Remote boxes: one isolated Docker box per user reached by a phone app; hosted updates, the server image on GHCR ([[Remote backend]]).
 - A phone app and phone-width top bar.
 
 ## Dependency majors held back

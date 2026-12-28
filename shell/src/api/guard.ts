@@ -1,7 +1,7 @@
 // Imported by main.tsx right after the console's wrapper, before any other module of the shell and
 // long before any plugin code runs in the window (a power plugin's page view or interface change).
 // It keeps the browser's own functions that guard what plugin code must not fake or watch: the
-// connection's socket (it carries the token), the consent layer's closed shadow root, and the
+// connection's socket and the `fetch` of the browser sign-in (they carry the token, the access key and the session), the consent layer's closed shadow root, and the
 // checks of a consent press (wiki: Plugin sandbox › The line).
 // Code that runs later can replace `WebSocket.prototype.send` or `Element.prototype.attachShadow`;
 // the shell keeps calling the ones it took here. A guard, not a wall: it makes faking hard and
@@ -9,6 +9,7 @@
 //
 // It also evaluates launch.ts, which takes the app's launch seam off `window` at once.
 
+import { apply } from "./bootNative";
 import "./launch";
 
 /** Stands in for a function this environment lacks (a test without a DOM): calling it throws. */
@@ -22,16 +23,13 @@ const hasSocket = typeof WebSocket !== "undefined";
 /** The browser's `WebSocket` constructor, as it was at boot. */
 export const NativeWebSocket: typeof WebSocket | null = hasSocket ? WebSocket : null;
 
-/**
- * `Reflect.apply` as it was at boot: calling a function through `fn.call` would use whatever
- * `Function.prototype.call` is by then, which later code can replace.
- */
-const reflectApply = Reflect.apply;
-const apply = <R>(fn: (...args: never[]) => R, self: unknown, args: readonly unknown[]): R => reflectApply(fn, self, args) as R;
+// `apply` is `Reflect.apply` as it was at boot (bootNative.ts): calling a function through `fn.call`
+// would use whatever `Function.prototype.call` is by then, which later code can replace.
 
 /* eslint-disable @typescript-eslint/unbound-method -- each is called below with `apply`, on its own kind of object. */
 const socketSend = hasSocket ? WebSocket.prototype.send : null;
 const socketClose = hasSocket ? WebSocket.prototype.close : null;
+const bootFetch = typeof fetch === "function" ? fetch : null;
 const attachShadow = hasDom ? Element.prototype.attachShadow : null;
 const checkVisibility = hasDom && typeof Element.prototype.checkVisibility === "function" ? Element.prototype.checkVisibility : null;
 const addEventListener = typeof EventTarget !== "undefined" ? EventTarget.prototype.addEventListener : null;
@@ -46,6 +44,16 @@ const shadowElementsFromPoint =
 export function openNativeSocket(url: string, protocols: string[]): WebSocket {
   if (!NativeWebSocket) return missing("WebSocket");
   return new NativeWebSocket(url, protocols);
+}
+
+/**
+ * `fetch(input, init)` with the one taken at boot: what the sign-in and the session probe use, so
+ * page code of a power plugin that patches `fetch` later never sees the access key or the session.
+ * Throws where there is none.
+ */
+export function nativeFetch(input: string, init?: RequestInit): Promise<Response> {
+  if (!bootFetch) return missing("fetch");
+  return apply(bootFetch, globalThis, [input, init]);
 }
 
 /** `socket.send(data)` with the `send` taken at boot. Throws as `send` does (a closed socket). */

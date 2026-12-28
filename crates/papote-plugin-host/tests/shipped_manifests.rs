@@ -114,7 +114,8 @@ fn the_add_card_lists_each_request_with_its_size_and_each_tool_with_its_own() {
     assert_eq!(tool("commit"), Size::Medium);
     assert_eq!(tool("status"), Size::Small);
     assert_eq!(tool("create_pull_request"), Size::Large);
-    assert_eq!(tools.len(), 10);
+    assert_eq!(tool("show_changes"), Size::Small);
+    assert_eq!(tools.len(), 11);
 }
 
 #[test]

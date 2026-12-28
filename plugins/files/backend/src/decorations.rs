@@ -6,7 +6,8 @@
 //! never fails because a contributor did.
 
 use crate::extend::Slots;
-use serde_json::{Map, Value, json};
+use crate::slot_answer::merged;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 /// The slot's full id.
@@ -84,26 +85,5 @@ pub fn merge(results: &[Value]) -> (Vec<Value>, Vec<Value>) {
 /// The handler `tree.decorations {}`: the merged decorations, and `errors` (`{ plugin, message }`)
 /// when a contributor failed or the core refused the call; never an error itself.
 pub fn decorations(slots: &mut dyn Slots) -> Value {
-    let answer = match slots.call(&json!({ "slot": SLOT, "args": {} })) {
-        Ok(answer) => answer,
-        Err(why) => return json!({ "items": [], "errors": [{ "plugin": "core", "message": format!("{SLOT}: {why}") }] }),
-    };
-    let results = answer["results"].as_array().map_or(&[][..], Vec::as_slice);
-    let (items, mut errors) = merge(results);
-    for e in answer["errors"].as_array().into_iter().flatten() {
-        errors.push(json!({ "plugin": e["plugin"].as_str().unwrap_or("?"), "message": e["message"].as_str().unwrap_or("failed") }));
-    }
-    for e in &errors {
-        eprintln!(
-            "files: {} failed on {SLOT}: {}",
-            e["plugin"].as_str().unwrap_or("?"),
-            e["message"].as_str().unwrap_or("")
-        );
-    }
-    let mut out = Map::new();
-    out.insert("items".into(), Value::Array(items));
-    if !errors.is_empty() {
-        out.insert("errors".into(), Value::Array(errors));
-    }
-    Value::Object(out)
+    merged(SLOT, slots.call(&json!({ "slot": SLOT, "args": {} })), merge)
 }

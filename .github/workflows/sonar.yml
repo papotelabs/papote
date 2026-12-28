@@ -89,6 +89,10 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
           # The key SonarQube Cloud gives a project imported from GitHub; the local server keeps `papote`.
+          # maxspace: a push analyses every file, a pull request only those it changed. The 2048 MB of
+          # sonar-project.properties, a cap for the local server's small Docker VM, ran out on every
+          # push to dev; this runner has 16 GB.
           args: >
+            -Dsonar.javascript.node.maxspace=8192
             -Dsonar.organization=papotelabs
             -Dsonar.projectKey=papotelabs_papote

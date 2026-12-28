@@ -60,7 +60,12 @@ fn a_server_or_a_typescript_inside_the_workspace_is_never_run() {
 #[test]
 fn without_the_server_or_typescript_it_says_what_to_install() {
     let (refused, _) = start(json!({}), output(Some(0), &printed(Value::Null, json!(GLOBAL))));
-    assert!(refused.expect_err("refused").contains("typescript-language-server was not found"));
+    let why = refused.expect_err("refused");
+    assert!(why.contains("typescript-language-server was not found"));
+    // The probe sees only the folders of the recorded programs, not the host's PATH: a server
+    // installed elsewhere is found after Detect again, then the panel's Try again.
+    let detect = why.find("run Detect again for the TypeScript plugin").expect("says Detect again");
+    assert!(why[detect..].contains("then press Try again"), "{why}");
     let (refused, _) = start(json!({}), output(Some(0), &printed(json!(SERVER_JS), Value::Null)));
     assert!(refused.expect_err("refused").contains("npm install -g typescript-language-server typescript"));
 }

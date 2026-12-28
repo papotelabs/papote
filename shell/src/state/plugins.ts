@@ -9,7 +9,7 @@ import type { SettingsPage } from "@bindings/SettingsPage";
 import { isFreshToastId } from "@papote/plugin";
 import { createMemo, type Accessor } from "solid-js";
 import type { TopicState } from "../api/topics";
-import { closePluginDocuments } from "../editor/session";
+import { pluginRemoved } from "./pluginRemoval";
 import { openFile } from "../plugins/contributions";
 import { stopFrames } from "./frames";
 import { HostCalls } from "../plugins/hostCalls";
@@ -23,6 +23,9 @@ import { nativeAttachShadow } from "../api/guard";
 import { preludeUrl, withPrelude } from "../plugins/workerPrelude";
 import { backgroundTracker } from "./backgroundTrack";
 import { connection, useTopic } from "./client";
+import { bmt } from "./browserModeStrings";
+import { pageCodeAllowed } from "./pageCode";
+import { serverIsRemote } from "./remoteServer";
 import { forgetAssets } from "./pluginDetails";
 import { createPromiseCache } from "./promiseCache";
 import { bumpReload } from "./reloadCount";
@@ -53,11 +56,12 @@ export {
 /**
  * What `when` is evaluated against where the address stands: the open file is the sub-path of
  * the shown tab when Files (the owner of `file:` links) lends it (plugins/contributions.ts).
- * Reads the route: call it in a tracking scope.
+ * Reads the route: call it in a tracking scope. With `workspace` (the workspace `snapshot` is
+ * of, when it may not be the one on screen): no facts while the address stands in another.
  */
-export function workFacts(snapshot: PluginsSnapshot | undefined): ShellFacts {
+export function workFacts(snapshot: PluginsSnapshot | undefined, workspace?: string): ShellFacts {
   const r = route();
-  if (r.name !== "workspace" || r.tab === null) return NO_FACTS;
+  if (r.name !== "workspace" || r.tab === null || (workspace !== undefined && r.slug !== workspace)) return NO_FACTS;
   return { file: openFile(snapshot, r.tab.toLowerCase(), r.path) };
 }
 
@@ -159,7 +163,7 @@ export async function addPlugin(workspace: string, plugin: string, plan: AddPlan
 export async function removePlugin(workspace: string, plugin: string): Promise<void> {
   await connection.request("plugin.remove", { workspace, plugin });
   forgetViews(workspace, plugin);
-  closePluginDocuments(workspace, plugin);
+  pluginRemoved(workspace, plugin);
   viewEvents.dropFeeds(workspace, plugin);
 }
 
@@ -184,6 +188,8 @@ function loadView(workspace: string, plugin: string, path: string): Promise<stri
  * views' source cache: Reload and a reconnection fetch it again, as they do a view.
  */
 export function loadUiFile(workspace: string, plugin: string, path: string): Promise<string> {
+  // A style sheet is plugin-supplied CSS in the shell's document: not fetched where page code is off.
+  if (!pageCodeAllowed()) return Promise.reject(new Error(bmt("code.refused")));
   return loadView(workspace, plugin, path);
 }
 
@@ -242,6 +248,7 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
       watch: (params) => connection.request("fs.watch", params),
       unwatch: (params) => connection.request("fs.unwatch", params),
       reveal: (params) => connection.request("plugin.reveal", params),
+      remote: serverIsRemote,
     },
     workspace,
     plugin,
@@ -275,7 +282,16 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
  * Vite must leave the import as it is: the URL exists only at run time.
  */
 function importPageModule(url: string): Promise<unknown> {
+  // The one place plugin code is imported into the window: refused where page code is off (a remote
+  // server, a browser tab), whoever asks.
+  if (!pageCodeAllowed()) return Promise.reject(new Error(bmt("code.refused")));
   return import(/* @vite-ignore */ url) as Promise<unknown>;
+}
+
+/** A Blob URL for a page module's source; none where page code is off. Throws then. */
+function pageModuleUrl(source: string): string {
+  if (!pageCodeAllowed()) throw new Error(bmt("code.refused"));
+  return URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
 }
 
 /** The window's errors and unhandled rejections, as the page runtime reads them; answers what stops listening. */
@@ -312,7 +328,7 @@ export function pageDeps(workspace: string, plugin: string, path: string, view: 
     ...(worker.asks ? { asks: worker.asks } : {}),
     workspace,
     plugin,
-    moduleUrl: (source) => URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
+    moduleUrl: pageModuleUrl,
     revokeUrl: (url) => { URL.revokeObjectURL(url); },
     importModule: importPageModule,
     listenErrors: listenWindowErrors,

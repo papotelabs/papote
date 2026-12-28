@@ -38,6 +38,27 @@ fn names(set: &Providers) -> Vec<String> {
 }
 
 #[test]
+fn a_provider_not_offered_shows_its_built_in_models_when_it_has_some() {
+    let (_dir, factory) = factory(None);
+    let none = Detection::default();
+    assert_eq!(
+        factory.unoffered_models(Picked::Anthropic, &none),
+        papote_provider_anthropic::models()
+    );
+    assert_eq!(
+        factory.unoffered_models(Picked::Mammouth, &none),
+        papote_provider_mammouth::models()
+    );
+    assert!(factory.unoffered_models(Picked::Mammouth, &none).len() > 1);
+    assert!(
+        factory
+            .unoffered_models(Picked::GeminiCli, &none)
+            .is_empty()
+    );
+    assert!(factory.unoffered_models(Picked::Demo, &none).is_empty());
+}
+
+#[test]
 fn every_offered_provider_is_made_once_the_default_first() {
     let (_dir, factory) = factory(Some("my-model"));
     let set = factory

@@ -24,8 +24,8 @@ onInit(async (context, init) => {
 
 onContext(async (context) => {
   if (!tab) return;
-  tab.setPlace(readPlace(context));
-  await tab.load();
+  // The Review screen wrote the file it shows into the address itself: nothing is read again for it.
+  if (tab.setPlace(readPlace(context))) await tab.load();
 });
 
 onEnvironmentChange((env, changed) => {
