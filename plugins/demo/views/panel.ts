@@ -7,12 +7,15 @@
 // config }`. The setting is written back with `saveConfig({ dice })`: the Dashboard saves it in its
 // file and sends the context again with the new `config`, heard by `onContext`. The button follows
 // the saved setting only, so the round trip shows: it reads "Roll 1d20" once the dashboard has
-// saved it. A refused save puts the choice back and says why. Rolls come from the backend's
-// `rolled` event, as in the Dice tab. Bundled into dist/views/panel.js by `pnpm build`.
+// saved it. A refused save puts the choice back. Rolls come from the backend's `rolled` event, as
+// in the Dice tab. A panel fails the way a tab does: a failed read, roll or save is a danger toast
+// (a save tells "Saving…" only when slow, `tellWrite`), and rolls never read say "Rolls not loaded"
+// with Retry. Before the first roll the panel is an empty state whose one action is Roll; the dice
+// choice stays under it. Bundled into dist/views/panel.js by `pnpm build`.
 
 import {
-  ROOT_ID, call, el, insert, onContext, onEnvironmentChange, onInit, onViewEvent, remove, saveConfig, send, setProp, setText, text,
-  type ElementNode, type MutationRecord, type Tone,
+  ROOT_ID, ReadTeller, call, el, fail, insert, notLoaded, onContext, onEnvironmentChange, onInit, onViewEvent, remove, saveConfig, send, setProp,
+  tellWrite, type ElementNode, type MutationRecord,
 } from "@papote/plugin/view";
 import { ROLLED, type History } from "../shared/types.ts";
 import { isHistory } from "./checks.ts";
@@ -25,7 +28,11 @@ let s: Strings = strings("en");
 /** The dice the dashboard has saved for this panel: what the button rolls. */
 let saved: DiceChoice = DEFAULT_DICE;
 let last: History | null = null;
+/** The first read failed: the panel says so, with Retry. */
+let unread = false;
+let rolling = false;
 let page: ReturnType<typeof build> | null = null;
+const rollsRead = new ReadTeller("demo-panel-rolls");
 
 const options = () => DICE_CHOICES.map((d) => ({ value: d, label: d }));
 
@@ -35,86 +42,94 @@ function makeChoice(): ElementNode<"ui-segmented"> {
 }
 
 function build() {
-  const stat = el("ui-stat", { label: s.t("panelLastLabel"), value: s.t("probing"), hint: "" });
-  const count = text("");
-  const status = text("");
-  const statusLine = el("ui-text", { size: "small" }, [status]);
-  const rollLabel = text(s.t("panelRoll", { dice: saved }));
-  const rollButton = el("ui-button", { tone: "primary", icon: "dices" }, [rollLabel], { press: () => void roll() });
+  const box = el("ui-stack", { gap: 2 }, []);
   const choice = makeChoice();
-  const root = el("ui-stack", { gap: 2 }, [
-    stat,
-    el("ui-text", { emphasis: "low", size: "small" }, [count]),
-    el("ui-stack", { gap: 2, align: "start" }, [rollButton, choice]),
-    statusLine,
+  const root = el("ui-stack", { gap: 2 }, [box, choice]);
+  return { root, box, choice, rollButton: null as ElementNode<"ui-button"> | null };
+}
+
+/** The panel's one action, Roll the saved dice; disabled while a roll runs. */
+function makeRoll(): ElementNode<"ui-button"> {
+  const button = el("ui-button", { tone: "primary", icon: "dices", ...(rolling ? { disabled: true } : {}) }, [s.t("panelRoll", { dice: saved })], { press: () => void roll() });
+  if (page) page.rollButton = button;
+  return button;
+}
+
+/** What the panel shows now: reading, not loaded, no roll yet, or the last roll. */
+function content(): ElementNode {
+  if (page) page.rollButton = null;
+  if (last === null) {
+    if (unread) return notLoaded(s.t("rollsNotLoaded"), { label: s.t("retry"), run: () => void refresh(true) });
+    return el("ui-empty", { title: s.t("readingRolls") }, [el("ui-spinner", { label: s.t("readingRolls") })]);
+  }
+  const newest = last.recent[0];
+  if (!newest) return el("ui-empty", { icon: "dices", title: s.t("panelNone"), text: s.t("panelNoneDetail") }, [makeRoll()]);
+  const dice = s.t("panelLastDetail", { dice: s.t("dice", { count: newest.count, sides: newest.sides }), rolls: diceText(s, newest) });
+  // A stretched stack: the stat takes the panel's whole width, whatever the roll; the row keeps the button to its own width.
+  return el("ui-stack", { gap: 2 }, [
+    el("ui-stat", { label: s.t("lastRoll"), value: s.count(newest.total), hint: [dice, whyPlain(s, newest)].filter(Boolean).join(" ") }),
+    el("ui-text", { emphasis: "low", size: "small" }, [s.plural("rollsSoFar", last.count)]),
+    el("ui-row", {}, [makeRoll()]),
   ]);
-  return { root, stat, count, status, statusLine, rollLabel, rollButton, choice };
 }
 
 function drawPage(): MutationRecord[] {
   const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
   page = build();
-  out.push(insert(ROOT_ID, 0, page.root));
+  out.push(insert(ROOT_ID, 0, page.root), insert(page.box, 0, content()));
   return out;
 }
 
-/** Draws the last roll and the count. */
-function draw(history: History): void {
+/** Draws the panel's content again from what was read. */
+function draw(history: History | null = last): void {
   last = history;
-  if (!page) return;
-  const newest = history.recent[0];
-  send(
-    setProp(page.stat, "value", newest ? String(newest.total) : s.t("panelNone")),
-    setProp(page.stat, "hint", newest ? [
-      s.t("panelLastDetail", { dice: s.t("dice", { count: newest.count, sides: newest.sides }), rolls: diceText(s, newest) }),
-      whyPlain(s, newest),
-    ].filter(Boolean).join(" ") : s.t("panelNoneDetail")),
-    setText(page.count, s.plural("rollsSoFar", history.count)),
-  );
+  if (page) send(remove(page.box, 0), insert(page.box, 0, content()));
 }
 
-function say(line: string, tone: Tone | null = null): void {
-  if (page) send(setText(page.status, line), setProp(page.statusLine, "tone", tone));
-}
-
-/** The person picked dice: ask the dashboard to keep them; the button changes when it has. */
+/** The person picked dice: ask the dashboard to keep them; the button changes when it has. A refusal is a toast. */
 async function choose(value: string): Promise<void> {
   if (!page || !isDiceChoice(value) || value === saved) return;
   const choice = page.choice;
-  say(s.t("panelSaving"));
+  const telling = tellWrite("demo-panel-save", s.t("panelSaving"));
   try {
     await saveConfig({ dice: value });
-    say(s.t("panelSaved"), "success");
+    telling.done(s.t("panelSaved"));
   } catch (error) {
     const why = saveFailure(error);
-    say(s.t(why.key, { reason: why.reason }), "danger");
+    telling.failed(s.t(why.key, { reason: why.reason }));
     if (page?.choice === choice) send(setProp(choice, "value", saved));
   }
 }
 
 async function roll(): Promise<void> {
-  const p = page;
-  if (!p) return;
-  send(setProp(p.rollButton, "disabled", true));
+  if (!page?.rollButton || rolling) return;
+  rolling = true;
+  send(setProp(page.rollButton, "disabled", true));
   try {
     // No redraw here: the backend's `rolled` event redraws every view of the plugin.
     await call("roll", diceArgs(saved));
   } catch (error) {
-    say(s.t("rollFailed", { reason: reason(error) }), "danger");
+    fail(s.t("rollFailed", { reason: reason(error) }), { id: "demo-panel-roll" });
   } finally {
-    // The page may have been built again during the call: its nodes are gone, so write only to the page shown.
-    if (page === p) send(setProp(p.rollButton, "disabled", null));
+    rolling = false;
+    // The panel may have been drawn again during the call: enable the button shown now.
+    if (page?.rollButton) send(setProp(page.rollButton, "disabled", null));
   }
 }
 
-async function refresh(): Promise<void> {
+/** Reads the rolls; a failure is a toast, told again only when new or asked (Retry), and the roll shown stays. */
+async function refresh(asked: boolean): Promise<void> {
+  let failure: string | null = null;
   try {
     const history = await call<unknown>("history");
-    if (isHistory(history)) draw(history);
-    else say(s.t("readFailed", { reason: s.t("backendOther") }), "danger");
+    if (isHistory(history)) last = history;
+    else failure = s.t("readFailed", { reason: s.t("backendOther") });
   } catch (error) {
-    say(s.t("readFailed", { reason: reason(error) }), "danger");
+    failure = s.t("readFailed", { reason: reason(error) });
   }
+  rollsRead.end(failure, asked, { label: s.t("retry"), run: () => void refresh(true) });
+  unread = last === null;
+  draw();
 }
 
 /** The saved dice changed (this panel's save, or the file changed under it): the button and the choice follow. */
@@ -123,12 +138,13 @@ function useContext(context: unknown): void {
   const changed = next !== saved;
   saved = next;
   if (!changed || !page) return;
-  send(setText(page.rollLabel, s.t("panelRoll", { dice: saved })), setProp(page.choice, "value", saved));
+  send(setProp(page.choice, "value", saved));
+  draw();
 }
 
 onViewEvent(ROLLED, async (data) => {
   if (isHistory(data)) draw(data);
-  else await refresh();
+  else await refresh(false);
 });
 
 onContext(useContext);
@@ -138,7 +154,6 @@ onEnvironmentChange(({ locale }, changed) => {
   if (changed.includes("locale")) {
     s = strings(locale);
     send(...drawPage());
-    if (last) draw(last);
   }
 });
 
@@ -146,5 +161,5 @@ onInit(async (context, init) => {
   s = strings(init.locale);
   saved = readContext(context).config.dice;
   send(...drawPage());
-  await refresh();
+  await refresh(false);
 });

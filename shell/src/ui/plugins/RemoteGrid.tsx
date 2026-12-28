@@ -3,9 +3,9 @@
 // `ui-grid-cell` in a cell of its own, so every child is placed the same way. In its `editable`
 // mode, a keyed cell placed at a column and a row gets a corner grip and gives its handle the
 // gestures (ui/lib/gridEdit.ts); the view hears `move` or `resize` once, at the drop. The one-column
-// layout (the grid's box under 48rem) offers no gesture.
+// layout (the grid's box under 48rem) offers no gesture. `roving` makes its buttons one tab stop.
 
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack } from "solid-js";
 import type { Gap } from "@papote/plugin";
 import { gridColumnsOf, gridMaxRowsOf, gridPlaceOf, textOf, type GridPlace } from "../../plugins/components";
 import type { ElementNode } from "../../plugins/tree";
@@ -15,6 +15,7 @@ import { GridCellEditContext, GridGrip, GridHandle as LibGridHandle, GridKeys, G
 import { createGridEdit, type Gesture } from "../lib/gridEdit";
 import { outlineWord } from "../lib/gridEditText";
 import { drawnSpot, type Spot } from "../lib/gridGeometry";
+import { noteFocusLeaving, takeFocusLeft, watchGridRoving } from "./gridRoving";
 import { RemoteChildren } from "./RemoteNodes";
 import { flag, type Part } from "./remoteCtx";
 import { observeSizeClass } from "./viewSize";
@@ -85,9 +86,24 @@ export const Grid: Part = (props) => {
     return g !== null && g.key === key ? g : null;
   };
 
+  // `roving`: the buttons are one tab stop, and a redrawn cell keeps the focus (gridRoving.ts).
+  const roving = () => flag(props.node.props.roving) && !flag(props.node.props.editable);
+  const rovingKey = () => textOf(props.node.props.rovingKey);
+  createEffect(() => {
+    const el = box();
+    if (!el || !roving()) return;
+    // Untracked: its first sync reads `rovingKey`, which `rekey` follows without starting over.
+    const watch = untrack(() => watchGridRoving(el, { view: props.ctx.rt, columns: () => (fold() && oneColumn() ? 1 : columns()), key: rovingKey }));
+    onCleanup(watch.stop);
+    createEffect(on(rovingKey, watch.rekey, { defer: true }));
+  });
+
   const Cell = (p: { cell: ElementNode }) => {
     const place = createMemo(() => gridPlaceOf(p.cell.props, columns()));
     const key = () => keyOf(p.cell);
+    let own: HTMLDivElement | undefined;
+    onMount(() => { if (own && roving()) takeFocusLeft(props.ctx.rt, own, key()); });
+    onCleanup(() => { if (own && roving()) noteFocusLeaving(props.ctx.rt, own, key()); });
     const movable = () => editable() && key() !== "" && spotOf(place()) !== null;
     const name = () => textOf(p.cell.props.label) || key();
     const cellEdit: GridCellEdit = {
@@ -96,7 +112,7 @@ export const Grid: Part = (props) => {
       label: () => textOf(p.cell.props.label),
     };
     return (
-      <GridCell place={place()} fixedRows={fixedRows()} fold={fold()} picked={held(key()) !== null} data-node={p.cell.id} data-grid-key={key() || undefined}>
+      <GridCell ref={own} place={place()} fixedRows={fixedRows()} fold={fold()} picked={held(key()) !== null} data-node={p.cell.id} data-grid-key={key() || undefined}>
         <GridCellEditContext.Provider value={cellEdit}>
           <RemoteChildren ids={p.cell.children} ctx={props.ctx} />
         </GridCellEditContext.Provider>

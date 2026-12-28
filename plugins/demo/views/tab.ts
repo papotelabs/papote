@@ -8,12 +8,14 @@
 // allowed or refused, in the workspace's Activity pane. In a narrow slot (the size class
 // `compact`) the Sandbox buttons stack in a column; resizing the slot relays them out live.
 // Its words come from `strings.ts`, in the locale `init` gives (numbers and plurals included);
-// when the locale changes, the page is built again in the new one.
+// when the locale changes, the page is built again in the new one. A failed call is a danger toast
+// (`fail`, `ReadTeller`), never red text in the layout; rolls never read say "Rolls not loaded"
+// with Retry (`notLoaded`). Its last section places the demo's own widget with a `ui-slot`.
 // Bundled into dist/views/tab.js by `pnpm build` (plugin.json names that file).
 
 import {
-  ROOT_ID, call, el, insert, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, setText, text,
-  type MutationRecord, type ToolbarItem, type ViewSize,
+  ROOT_ID, ReadTeller, call, el, fail, insert, notLoaded, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, setText, text,
+  type ElementNode, type MutationRecord, type ToolbarItem, type ViewSize,
 } from "@papote/plugin/view";
 import { ROLLED, type History, type Probe, type ProbeName, type Roll } from "../shared/types.ts";
 import { isHistory, isProbe } from "./checks.ts";
@@ -26,7 +28,10 @@ let compact = false;
 let probing = false;
 /** The last history drawn, to draw again when the page is built anew. */
 let last: History | null = null;
+/** The first read failed: the rolls' place says so, with Retry. */
+let unread = false;
 let page: ReturnType<typeof build> | null = null;
+const rollsRead = new ReadTeller("demo-tab-rolls");
 
 /** The words of each probe's outcome, by what was tried and whether it was allowed. */
 const PROBE_WORDS: Record<ProbeName, { allowed: Key; refused: Key }> = {
@@ -60,34 +65,26 @@ const rollItems = (rolling: boolean): ToolbarItem[] => [{ key: "roll", label: s.
 
 /** The page, in the current words, and the nodes that change after it is drawn. */
 function build() {
-  const count = el("ui-stat", { label: s.t("rolls"), value: s.t("probing") });
-  const problem = text("");
-  const lastTotal = el("ui-stat", { label: s.t("lastTotal"), value: s.t("probing") });
-  const lastBar = el("ui-progress", { label: s.t("lastBar") });
   const toolbar = el("ui-page-toolbar", { label: s.t("diceActions"), overflowLabel: s.t("moreActions"), items: rollItems(false) }, [], { press: () => roll() });
-  /** The last rolls: a table in a box that scrolls, or an empty state before the first roll. */
-  const recentBox = el("ui-stack", { gap: 1 });
+  /** The rolls: reading, not loaded, the empty state, or the summary and the last rolls. */
+  const rollsBox = el("ui-stack", { gap: 3 }, [rollsView()]);
   const probeOutcome = text("");
   const probeLine = el("ui-text", {}, [probeOutcome]);
   const probeButtons = makeProbeButtons();
   const probeGroup = probeGroupFor(probeButtons);
-  const summary = el("ui-grid", { columns: 3, gap: 3 }, [
-    el("ui-grid-cell", { columns: 1 }, [count]),
-    el("ui-grid-cell", { columns: 2 }, [lastTotal, lastBar]),
-  ]);
   const body = el("ui-stack", { gap: 3, pad: 3 }, [
-    // The demo's own widget, placed as any plugin's view may place one, with the context its offer declares.
-    el("ui-slot", { slot: "shell.widget", contribution: "demo.lastroll", context: { label: s.t("widgetLabel") }, fallback: s.t("widgetUnavailable") }),
-    summary,
-    el("ui-text", { tone: "danger" }, [problem]),
-    // The page's sections: headings of level 3, under the header's title (level 2 in a tab).
-    el("ui-heading", { level: 3 }, [s.t("lastRolls")]),
-    recentBox,
+    rollsBox,
     el("ui-divider", {}),
+    // The page's sections: headings of level 3, under the header's title (level 2 in a tab).
     el("ui-heading", { level: 3 }, [s.t("sandbox")]),
     el("ui-text", { emphasis: "low" }, [s.t("sandboxText")]),
     probeGroup,
     probeLine,
+    el("ui-divider", {}),
+    el("ui-heading", { level: 3 }, [s.t("widgetHeading")]),
+    el("ui-text", { emphasis: "low" }, [s.t("widgetText")]),
+    // The demo's own widget, placed as any plugin's view may place one, with the context its offer declares.
+    el("ui-slot", { slot: "shell.widget", contribution: "demo.lastroll", context: { label: s.t("widgetLabel") }, fallback: s.t("widgetUnavailable") }),
   ]);
   // The page header: the title and what the tab does; its action, Roll, in a `ui-page-toolbar`. The
   // body below pads itself: the header has its own padding and divider.
@@ -96,11 +93,9 @@ function build() {
     body,
   ]);
   return {
-    root, body, count, problem, lastTotal, lastBar, toolbar, recentBox, probeOutcome, probeLine, probeButtons, probeGroup,
+    root, body, toolbar, rollsBox, probeOutcome, probeLine, probeButtons, probeGroup,
     /** Where the Sandbox buttons sit in `body`. */
     probeIndex: body.children.indexOf(probeGroup),
-    /** Whether recentBox holds its one child yet. */
-    recentShown: false,
   };
 }
 
@@ -122,11 +117,8 @@ function layout(size: ViewSize): MutationRecord[] {
   return [remove(page.body, page.probeIndex), insert(page.body, page.probeIndex, page.probeGroup)];
 }
 
-/** The last rolls as a table, newest first, or the empty state when there is none. */
-function recentView(recent: Roll[]) {
-  if (recent.length === 0) {
-    return el("ui-empty", { title: s.t("emptyTitle"), text: s.t("emptyText"), icon: "dices" });
-  }
+/** The last rolls as a table, newest first, with why the dice show plain numbers when they do. */
+function recentView(recent: Roll[]): ElementNode {
   const columns = [{ label: s.t("colDice") }, { label: s.t("colRolls") }, { label: s.t("colTotal"), align: "end" as const }];
   const rows = recent.map((r) => el("ui-table-row", {}, [
     s.t("dice", { count: r.count, sides: r.sides }),
@@ -139,57 +131,78 @@ function recentView(recent: Roll[]) {
   return why ? el("ui-stack", { gap: 2 }, [el("ui-text", { emphasis: "low", size: "small" }, [why]), table]) : table;
 }
 
-/** Redraws the count, the last roll and the last rolls, in one batch. */
-function draw(history: History): void {
-  last = history;
-  if (!page) return;
-  const p = page;
-  const newest = history.recent[0];
-  send(
-    setProp(p.count, "value", s.plural("rollsSoFar", history.count)),
-    setProp(p.lastTotal, "value", newest ? s.t("totalOf", { total: newest.total, max: newest.count * newest.sides }) : s.t("noneYet")),
-    setProp(p.lastBar, "max", newest ? newest.count * newest.sides : null),
-    setProp(p.lastBar, "value", newest ? newest.total : 0),
-    ...(p.recentShown ? [remove(p.recentBox, 0)] : []),
-    insert(p.recentBox, 0, recentView(history.recent)),
-  );
-  p.recentShown = true;
+/** Two cards of the same width and height: how many rolls in this workspace, and the last one with its dice as the hint. */
+function summary(history: History, newest: Roll): ElementNode {
+  const card = (stat: ElementNode) => el("ui-grid-cell", { columns: 1 }, [stat]);
+  const max = newest.count * newest.sides;
+  return el("ui-grid", { columns: 2, gap: 3 }, [
+    card(el("ui-stat", { label: s.t("rolls"), value: s.count(history.count), hint: s.t("rollsHint") })),
+    card(el("ui-stat", { label: s.t("lastRoll"), value: s.t("totalOf", { total: newest.total, max }), hint: diceText(s, newest) })),
+  ]);
 }
 
-/** Reads the history from the backend and draws it. Its answer is checked like any input before drawing. */
-async function refresh(): Promise<void> {
-  const history = await call<unknown>("history");
-  if (!isHistory(history)) throw new Error(s.t("backendOther"));
-  draw(history);
+/** What the rolls' place shows now: reading, not loaded, the empty state, or the summary and the last rolls. */
+function rollsView(): ElementNode {
+  if (last === null) {
+    if (unread) return notLoaded(s.t("rollsNotLoaded"), { label: s.t("retry"), run: () => void readRolls(true) });
+    return el("ui-empty", { title: s.t("readingRolls") }, [el("ui-spinner", { label: s.t("readingRolls") })]);
+  }
+  const newest = last.recent[0];
+  if (!newest) return el("ui-empty", { title: s.t("emptyTitle"), text: s.t("emptyText"), icon: "dices" });
+  return el("ui-stack", { gap: 3 }, [summary(last, newest), el("ui-heading", { level: 3 }, [s.t("lastRolls")]), recentView(last.recent)]);
+}
+
+/** Draws the rolls' place again from what was read. */
+function draw(history: History | null = last): void {
+  last = history;
+  if (page) send(remove(page.rollsBox, 0), insert(page.rollsBox, 0, rollsView()));
+}
+
+/**
+ * Reads the history from the backend, its answer checked like any input, and draws it. A failure
+ * is a toast, told again only when new or asked (Retry); the rolls already shown stay.
+ */
+async function readRolls(asked: boolean): Promise<void> {
+  let failure: string | null = null;
+  try {
+    const history = await call<unknown>("history");
+    if (!isHistory(history)) throw new Error(s.t("backendOther"));
+    last = history;
+  } catch (error) {
+    failure = s.t("readFailed", { reason: reason(error) });
+  }
+  rollsRead.end(failure, asked, { label: s.t("retry"), run: () => void readRolls(true) });
+  unread = last === null;
+  draw();
 }
 
 async function roll(): Promise<void> {
   const p = page;
   if (!p) return;
-  send(setProp(p.toolbar, "items", rollItems(true)), setText(p.problem, ""));
+  send(setProp(p.toolbar, "items", rollItems(true)));
   try {
     // No refresh: the backend's `rolled` notice redraws the tab, as for the Assistant's rolls.
     await call<Roll>("roll", { count: 2, sides: 6 });
   } catch (error) {
-    // The page may have been built again during the call: its nodes are gone, so write only to the page shown.
-    if (page === p) send(setText(p.problem, s.t("rollFailed", { reason: reason(error) })));
+    fail(s.t("rollFailed", { reason: reason(error) }), { id: "demo-tab-roll" });
   } finally {
+    // The page may have been built again during the call: its nodes are gone, so write only to the page shown.
     if (page === p) send(setProp(p.toolbar, "items", rollItems(false)));
   }
 }
 
-/** Asks the backend to try one access, and shows what happened. */
+/** Asks the backend to try one access, and shows what happened; a call that failed is a toast. */
 async function probe(what: ProbeName): Promise<void> {
   const p = page;
   if (!p) return;
   probing = true;
-  send(...p.probeButtons.map((b) => setProp(b, "disabled", true)), setText(p.probeOutcome, s.t("probing")));
+  send(...p.probeButtons.map((b) => setProp(b, "disabled", true)), setText(p.probeOutcome, ""));
   try {
     const answer = await call<unknown>("probe", { what });
     if (!isProbe(answer)) throw new Error(s.t("probeOther"));
     if (page === p) send(setProp(p.probeLine, "tone", answer.allowed ? "success" : "warning"), setText(p.probeOutcome, probeText(answer)));
   } catch (error) {
-    if (page === p) send(setProp(p.probeLine, "tone", "danger"), setText(p.probeOutcome, s.t("probeFailed", { reason: reason(error) })));
+    fail(s.t("probeFailed", { reason: reason(error) }), { id: "demo-tab-probe" });
   } finally {
     probing = false;
     // A page built during the call has its buttons disabled (`probing`): enable the ones shown, never the removed ones.
@@ -197,20 +210,11 @@ async function probe(what: ProbeName): Promise<void> {
   }
 }
 
-/** Reads the rolls again, saying so on the page when it fails. */
-async function refreshOrSay(): Promise<void> {
-  try {
-    await refresh();
-  } catch (error) {
-    if (page) send(setText(page.problem, s.t("readFailed", { reason: reason(error) })));
-  }
-}
-
 // A roll happened, here or in a conversation: the history it carries is enough to redraw. Data
 // of another shape is read again with a call.
 onViewEvent(ROLLED, async (data) => {
   if (isHistory(data)) draw(data);
-  else await refreshOrSay();
+  else await readRolls(false);
 });
 
 // The slot was resized, or the language changed: the same page laid out again, or built again
@@ -219,7 +223,6 @@ onEnvironmentChange(({ size, locale }, changed) => {
   if (changed.includes("locale")) {
     s = strings(locale);
     send(...drawPage());
-    if (last) draw(last);
   }
   send(...layout(size));
 });
@@ -230,5 +233,5 @@ onInit(async (_context, init) => {
   s = strings(init.locale);
   compact = init.size === "compact";
   send(...drawPage());
-  await refreshOrSay();
+  await readRolls(false);
 });

@@ -41,13 +41,63 @@ describe("the Dice rolls panel", () => {
     expect(shell.one("ui-stat").props).toMatchObject({ label: "Last roll", value: "9", hint: expect.stringContaining("2d6: 4 + 5") as string });
     expect(shell.text()).toContain("3 rolls so far");
     expect(shell.textOf(button())).toBe("Roll 3d6");
+    // The stat spans the panel (a stack left to stretch); the button keeps its own width in a row.
+    const stack = shell.all("ui-stack").find((n) => n.children.includes(shell.one("ui-stat").id))!;
+    expect(stack.props.align).toBeUndefined();
+    const row = shell.all("ui-row").find((n) => n.children.includes(button().id));
+    expect(row).toBeDefined();
+    expect(stack.children).toContain(row!.id);
     expect(shell.one("ui-segmented").props).toMatchObject({ value: "3d6", label: "Dice this panel rolls" });
   });
 
-  it("says when nothing was rolled yet", async () => {
+  it("is an empty state with Roll as its one action before the first roll, the dice choice under it", async () => {
     await start({}, undefined, "regular", { count: 0, recent: [] });
-    expect(shell.one("ui-stat").props).toMatchObject({ value: "No roll yet", hint: "Roll here, or ask the Assistant." });
-    expect(shell.text()).toContain("0 rolls so far");
+    const empty = shell.one("ui-empty");
+    expect(empty.props).toMatchObject({ icon: "dices", title: "No roll yet", text: "Roll here, or ask the Assistant." });
+    expect(empty.children.map((id) => shell.nodes.get(id)?.tag)).toEqual(["ui-button"]);
+    expect(button().props.tone).toBe("primary");
+    expect(shell.all("ui-stat")).toEqual([]);
+    expect(shell.one("ui-segmented").props.value).toBe("2d6");
+    await act(button(), "press");
+    expect(shell.calls.find((c) => c.handler === "roll")?.args).toEqual({ count: 2, sides: 6 });
+  });
+
+  it("says it reads the rolls while nothing was read yet", async () => {
+    let answer: (v: unknown) => void = () => undefined;
+    shell = new FakeShell({ history: () => new Promise((done) => { answer = done; }) });
+    shell.install();
+    vi.resetModules();
+    await import("../views/panel.ts");
+    shell.init(SLOT, ctx());
+    await vi.waitFor(() => expect(shell.one("ui-empty").props.title).toBe("Reading the rolls…"));
+    expect(shell.one("ui-spinner").props.label).toBe("Reading the rolls…");
+    answer(roll2d6);
+    await shell.settle();
+    expect(shell.one("ui-stat").props.value).toBe("9");
+  });
+
+  it("tells a failed first read in a toast, says the rolls are not loaded, and reads again on Retry", async () => {
+    let fail = true;
+    shell = new FakeShell({ history: () => { if (fail) throw new Error("backend gone"); return roll2d6; } });
+    shell.install();
+    vi.resetModules();
+    await import("../views/panel.ts");
+    shell.init(SLOT, ctx());
+    await shell.settle();
+    expect(shell.told("danger")).toEqual(["Could not read the rolls: backend gone"]);
+    expect(shell.text()).toContain("Rolls not loaded");
+    expect(shell.reds()).toEqual([]);
+    fail = false;
+    await act(button(), "press");
+    expect(shell.one("ui-stat").props.value).toBe("9");
+  });
+
+  it("tells a failed roll in a toast, not in the panel", async () => {
+    await start({}, undefined, "regular", roll2d6, () => { throw new Error("dice broke"); });
+    await act(button(), "press");
+    expect(shell.told("danger")).toEqual(["The roll failed: dice broke"]);
+    expect(shell.text()).not.toContain("dice broke");
+    expect(button().props.disabled ?? null).toBeNull();
   });
 
   it("rolls the saved dice and redraws from the rolled event", async () => {
@@ -69,7 +119,9 @@ describe("the Dice rolls panel", () => {
     await start();
     await act(shell.one("ui-segmented"), "change", { value: "1d20" });
     expect(shell.configs).toEqual([{ dice: "1d20" }]);
-    expect(shell.text()).toContain("Saved with this panel.");
+    // A quick save says nothing: the button tells once the dashboard sends the dice back.
+    expect(shell.text()).not.toContain("Sav");
+    expect(shell.told()).toEqual([]);
     // The button follows the saved settings only: the context brings them.
     expect(shell.textOf(button())).toBe("Roll 2d6");
     shell.context(ctx({ dice: "1d20" }));
@@ -81,7 +133,8 @@ describe("the Dice rolls panel", () => {
   it("puts the choice back and says why when the dashboard refuses", async () => {
     await start({}, () => ({ code: "refused", message: "Too large: at most 16 KB." }));
     await act(shell.one("ui-segmented"), "change", { value: "3d6" });
-    expect(shell.text()).toContain("Not saved: Too large: at most 16 KB.");
+    expect(shell.told("danger")).toEqual(["Not saved: Too large: at most 16 KB."]);
+    expect(shell.reds()).toEqual([]);
     expect(shell.one("ui-segmented").props.value).toBe("2d6");
     expect(shell.textOf(button())).toBe("Roll 2d6");
   });
@@ -89,7 +142,7 @@ describe("the Dice rolls panel", () => {
   it("says so when no dashboard hosts it", async () => {
     await start({}, () => ({ code: "no-host", message: "No host." }));
     await act(shell.one("ui-segmented"), "change", { value: "3d6" });
-    expect(shell.text()).toContain("Not saved: this panel is not on a dashboard.");
+    expect(shell.told("danger")).toEqual(["Not saved: this panel is not on a dashboard."]);
   });
 
   it("ignores a choice it does not offer, and the one already saved", async () => {

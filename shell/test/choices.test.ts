@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { MAX_CHOICES, choiceOptionsOf, splitShareOf } from "../src/plugins/components";
 import { ViewTree } from "../src/plugins/tree";
-import { DRAG_SLOP, moveIndex, splitterDrag, splitterKey, typeaheadIndex } from "../src/ui/lib/roving";
+import { DRAG_SLOP, gridMoveIndex, moveIndex, splitterDrag, splitterKey, typeaheadIndex } from "../src/ui/lib/roving";
 
 const el = (id: string, tag: string, props: Record<string, unknown> = {}, children: unknown[] = [], events: string[] = []) => ({
   id, kind: "element", tag, props, events, children,
@@ -41,6 +41,52 @@ describe("moveIndex", () => {
   it("starts from the last item when nothing has focus and ↑ is pressed", () => {
     expect(moveIndex(3, -1, "ArrowUp", "vertical")).toBe(2);
     expect(moveIndex(3, -1, "ArrowDown", "vertical")).toBe(0);
+  });
+});
+
+describe("gridMoveIndex", () => {
+  // 3 columns: a row of headings (cells 0-2), then buttons in cells 3, 4 (two), 5, a row with
+  // none (6-8), then 9, 10, 11. `cells[i]` is the cell of button i.
+  const cells = [3, 4, 4, 5, 9, 10, 11];
+
+  it("steps ← and → in reading order, mirrored right to left, and stops at the edges", () => {
+    expect(gridMoveIndex(cells, 0, "ArrowRight", 3)).toBe(1);
+    expect(gridMoveIndex(cells, 3, "ArrowRight", 3)).toBe(4);
+    expect(gridMoveIndex(cells, 1, "ArrowLeft", 3)).toBe(0);
+    expect(gridMoveIndex(cells, 0, "ArrowLeft", 3)).toBeNull();
+    expect(gridMoveIndex(cells, 6, "ArrowRight", 3)).toBeNull();
+    expect(gridMoveIndex(cells, 0, "ArrowLeft", 3, false, true)).toBe(1);
+    expect(gridMoveIndex(cells, 1, "ArrowRight", 3, false, true)).toBe(0);
+  });
+
+  it("steps ↑ and ↓ by a row to a cell's first button, past the rows that hold none", () => {
+    expect(gridMoveIndex(cells, 0, "ArrowDown", 3)).toBe(4);
+    expect(gridMoveIndex(cells, 2, "ArrowDown", 3)).toBe(5);
+    expect(gridMoveIndex(cells, 5, "ArrowUp", 3)).toBe(1);
+    expect(gridMoveIndex(cells, 0, "ArrowUp", 3)).toBeNull();
+    expect(gridMoveIndex(cells, 6, "ArrowDown", 3)).toBeNull();
+  });
+
+  it("steps ↑ and ↓ as ← and → in one column", () => {
+    expect(gridMoveIndex(cells, 0, "ArrowDown", 1)).toBe(1);
+    expect(gridMoveIndex(cells, 2, "ArrowUp", 1)).toBe(1);
+    expect(gridMoveIndex(cells, 0, "ArrowUp", 1)).toBeNull();
+    expect(gridMoveIndex(cells, 6, "ArrowDown", 0)).toBeNull();
+  });
+
+  it("goes to the row's ends with Home and End, and to the grid's with Ctrl", () => {
+    expect(gridMoveIndex(cells, 2, "Home", 3)).toBe(0);
+    expect(gridMoveIndex(cells, 0, "End", 3)).toBe(3);
+    expect(gridMoveIndex(cells, 5, "Home", 3)).toBe(4);
+    expect(gridMoveIndex(cells, 4, "End", 3)).toBe(6);
+    expect(gridMoveIndex(cells, 3, "Home", 3, true)).toBe(0);
+    expect(gridMoveIndex(cells, 0, "End", 3, true)).toBe(6);
+  });
+
+  it("answers null for another key or a button it does not know", () => {
+    expect(gridMoveIndex(cells, 0, "Enter", 3)).toBeNull();
+    expect(gridMoveIndex(cells, 7, "ArrowRight", 3)).toBeNull();
+    expect(gridMoveIndex([], 0, "Home", 3)).toBeNull();
   });
 });
 

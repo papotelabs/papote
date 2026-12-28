@@ -50,22 +50,41 @@ function held<T>(value: T): { handler: Handler; release: () => void } {
 }
 
 describe("the Dice tab", () => {
-  it("draws the history the backend gives", async () => {
+  it("draws the history the backend gives: two cards, the last rolls, the sandbox, the widget last", async () => {
     await start();
     expect(shell.one("ui-page-header").props).toMatchObject({ title: "Dice", icon: "dices" });
     expect(shell.one("ui-page-header").props.meta).toContain("An example plugin tab. The Assistant rolls with the demo.roll_dice tool; you roll here.");
     expect(bar().props.items).toEqual([{ key: "roll", label: "Roll 2d6", icon: "dices", tone: "primary" }]);
-    expect(shell.all("ui-heading").map((h) => h.props.level)).toEqual([3, 3]);
-    expect(shell.one("ui-stat", { label: "Rolls" }).props.value).toBe("3 rolls so far");
-    expect(shell.one("ui-stat", { label: "Last total" }).props.value).toBe("9 of 12");
-    expect(shell.one("ui-progress").props).toMatchObject({ max: 12, value: 9 });
+    // In the page's order (`all` lists the nodes in the order they were made).
+    expect([...shell.walk()].filter((n) => n.tag === "ui-heading").map((h) => [h.props.level, shell.textOf(h)])).toEqual([[3, "Last rolls"], [3, "Sandbox"], [3, "A widget in a slot"]]);
+    expect(shell.one("ui-grid").props.columns).toBe(2);
+    expect(shell.all("ui-grid-cell").map((c) => c.props.columns)).toEqual([1, 1]);
+    expect(shell.one("ui-stat", { label: "Rolls" }).props).toMatchObject({ value: "3", hint: "In this workspace" });
+    expect(shell.one("ui-stat", { label: "Last roll" }).props).toMatchObject({ value: "9 of 12", hint: "4 + 5" });
+    expect(shell.all("ui-progress")).toEqual([]);
     expect(shell.all("ui-table-row")).toHaveLength(1);
+    const body = [...shell.walk()].find((n) => n.tag === "ui-stack" && n.props.pad === 3)!;
+    expect(shell.nodes.get(body.children.at(-1)!)?.tag).toBe("ui-slot");
   });
 
-  it("shows the empty state before the first roll", async () => {
+  it("says it reads the rolls while nothing was read yet", async () => {
+    const history = held(twoDice);
+    shell = new FakeShell({ history: history.handler });
+    shell.install();
+    vi.resetModules();
+    await import("../views/tab.ts");
+    shell.init(SLOT, CONTEXT);
+    await vi.waitFor(() => expect(shell.one("ui-empty").props.title).toBe("Reading the rolls…"));
+    expect(shell.one("ui-spinner").props.label).toBe("Reading the rolls…");
+    history.release();
+    await shell.settle();
+    expect(shell.all("ui-spinner")).toEqual([]);
+  });
+
+  it("shows only the empty state before the first roll", async () => {
     await start({}, { count: 0, recent: [] });
     expect(shell.one("ui-empty").props.title).toBe("No roll yet");
-    expect(shell.one("ui-stat", { label: "Last total" }).props.value).toBe("None yet");
+    expect(shell.all("ui-stat")).toEqual([]);
   });
 
   it("rolls 2d6 and redraws from the rolled event", async () => {
@@ -75,15 +94,17 @@ describe("the Dice tab", () => {
     expect(shell.calls.find((c) => c.handler === "roll")?.args).toEqual({ count: 2, sides: 6 });
     shell.viewEvent("rolled", { count: 4, recent: [{ count: 1, sides: 20, rolls: [17], total: 17 }] });
     await shell.settle();
-    expect(shell.one("ui-stat", { label: "Rolls" }).props.value).toBe("4 rolls so far");
-    expect(shell.one("ui-stat", { label: "Last total" }).props.value).toBe("17 of 20");
+    expect(shell.one("ui-stat", { label: "Rolls" }).props.value).toBe("4");
+    expect(shell.one("ui-stat", { label: "Last roll" }).props.value).toBe("17 of 20");
   });
 
-  it("says why a roll failed", async () => {
+  it("tells a failed roll in a toast", async () => {
     await start({ roll: () => { throw new Error("dice broke"); } });
     pressRoll();
     await shell.settle();
-    expect(shell.text()).toContain("The roll failed: dice broke");
+    expect(shell.told("danger")).toEqual(["The roll failed: dice broke"]);
+    expect(shell.text()).not.toContain("dice broke");
+    expect(shell.reds()).toEqual([]);
     expect(rollItem()?.disabled).toBeFalsy();
   });
 
@@ -95,10 +116,18 @@ describe("the Dice tab", () => {
     expect(shell.calls.filter((c) => c.handler === "history")).toHaveLength(before + 1);
   });
 
-  it("checks the history the backend answers, and says so when it has another shape", async () => {
-    await start({ history: () => ({ count: "three", recent: null }) });
-    expect(shell.text()).toContain("Could not read the rolls: the backend answered something else");
+  it("checks the history the backend answers: a toast, the rolls not loaded, and Retry", async () => {
+    let answer: unknown = { count: "three", recent: null };
+    await start({ history: () => answer });
+    expect(shell.told("danger")).toEqual(["Could not read the rolls: the backend answered something else"]);
+    expect(shell.text()).toContain("Rolls not loaded");
     expect(shell.all("ui-table-row")).toHaveLength(0);
+    expect(shell.reds()).toEqual([]);
+    answer = twoDice;
+    shell.event(labelled("Retry"), "press");
+    await shell.settle();
+    expect(shell.text()).not.toContain("Rolls not loaded");
+    expect(shell.all("ui-table-row")).toHaveLength(1);
   });
 
   it("gives its widget only the context the slot declares", async () => {
@@ -117,11 +146,12 @@ describe("the Dice tab", () => {
     expect(labelled("Write in the workspace").props.disabled).toBeFalsy();
   });
 
-  it("says when the backend answers a probe with something else", async () => {
+  it("tells in a toast when the backend answers a probe with something else", async () => {
     await start({ probe: () => ({ nope: 1 }) });
     shell.event(labelled("Read the workspace"), "press");
     await shell.settle();
-    expect(shell.text()).toContain("The probe failed: the backend answered something else");
+    expect(shell.told("danger")).toEqual(["The probe failed: the backend answered something else"]);
+    expect(shell.reds()).toEqual([]);
   });
 
   it("survives the page being built again during a roll", async () => {
