@@ -116,7 +116,7 @@ export class FilePane {
 
   constructor(hooks: PaneHooks) {
     this.hooks = hooks;
-    this.head = new PaneHead(hooks.strings(), { save: () => this.save(), refresh: () => void this.refresh(), mode: (mode) => this.setMode(mode), wrap: () => this.extensions.toggleWrap() });
+    this.head = new PaneHead(hooks.strings(), { save: () => this.saves.save(), refresh: () => void this.refresh(), mode: (mode) => this.setMode(mode), wrap: () => this.extensions.toggleWrap() });
     this.node = el("ui-stack", { gap: 2 }, [this.head.row, this.notice.node, this.compareBox.node, this.body.node]);
     this.sync = new DiskSync({
       strings: () => this.s,
@@ -231,28 +231,25 @@ export class FilePane {
     }
   }
 
-  save(): void {
-    this.saves.save();
+  /** Saves `path`, the file shown, in Text: true once on disk or with nothing to save (paneSave.ts). */
+  saveNow(path: string): Promise<boolean> {
+    return this.saves.saveNow(path);
   }
 
-  /** Saves the file shown, in Text: true once on disk or with nothing to save (paneSave.ts). */
-  saveNow(): Promise<boolean> {
-    return this.saves.saveNow();
+  /** Carries out the save of `path`, the file shown, that waits or runs; true when no unsaved edit is left (paneSave.ts). */
+  flushed(path: string): Promise<boolean> {
+    return this.saves.flushed(path, this.autoSave);
   }
 
-  /** Carries out the save of the file shown that waits or runs; true when no unsaved edit is left (paneSave.ts). */
-  flushed(): Promise<boolean> {
-    return this.saves.flushed(this.autoSave);
+  /** While `ask` asks about the unsaved edits of the file shown, no auto save of it starts (paneSave.ts). */
+  asking<T>(ask: () => Promise<T>): Promise<T> {
+    return this.saves.asking(ask);
   }
 
-  /**
-   * Drops the unsaved edits of the file shown from the shell's store, before its tab closes: the
-   * editor stays drawn until the pane shows the next file, and is not named again.
-   */
-  discard(): void {
-    const editor = this.textEditor();
-    const path = this.path;
-    if (path === null || !editor) return;
+  /** Drops the unsaved edits of `path`, the file shown, before its tab closes: the editor stays drawn until the next file, and is not named again. */
+  discard(path: string): void {
+    const editor = this.path === path ? this.textEditor() : null;
+    if (!editor) return;
     command(editor, "doc.close");
     this.editor = null;
     this.setDirty(path, false);
@@ -300,7 +297,7 @@ export class FilePane {
     const path = this.path;
     if (path === null || this.mode === null || mode === this.mode) return;
     if (!switchable(this.shown)) return;
-    const wait = flushed ? null : this.saves.leaving(this.autoSave);
+    const wait = flushed ? null : this.saves.leaving(this.autoSave, true);
     if (wait) return void wait.then((still) => { if (still) this.setMode(mode, true); });
     this.leave();
     this.mode = mode;

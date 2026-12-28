@@ -81,6 +81,31 @@ fn a_save_writes_what_the_chain_gave_and_answers_it_as_transform() {
     assert_eq!(core.sent()[0]["args"]["text"], "one\ntodo two\n");
 }
 
+/// A chain that answers its text with `\r\n` (a formatter that writes Windows endings): the file
+/// keeps its own line endings, byte for byte, and the transform holds no `\r`.
+#[test]
+fn a_chain_answering_crlf_writes_the_files_own_line_endings() {
+    let cases: [(&str, &[u8], &str); 2] = [("crlf", b"a\r\nb\r\n", "A\r\nc\r\n"), ("lf", b"a\nb\n", "A\nc\n")];
+    for (name, on_disk, written) in cases {
+        let mut ws = Ws::new(&format!("save-chain-{name}"), &[("a.txt", on_disk)]);
+        let base = ws.handler("editor.open", json!({ "path": "a.txt" })).unwrap()["version"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let core = FakeCore::default();
+        core.answer(
+            "files.save.transform",
+            Ok(json!({ "steps": [{ "plugin": "fmt" }], "result": { "path": "a.txt", "text": "A\r\nc\r\n" }, "errors": [] })),
+        );
+        ws.server.plugin.slots = Box::new(core.clone());
+        let save = json!({ "path": "a.txt", "base": base, "rev": 1, "changes": [{ "from": 2, "to": 3, "insert": "c" }] });
+        let saved = ws.handler("editor.save", save).unwrap();
+        assert_eq!(ws.file("a.txt"), written, "{name}");
+        assert_eq!(saved["transform"], json!([{ "from": 0, "to": 1, "insert": "A" }]), "{name}");
+        assert_eq!(saved["version"], json!(crate::workspace::version_of(written.as_bytes())), "{name}");
+    }
+}
+
 /// `changes` applied to `a`, their offsets in UTF-16 units, as the widget applies a transform.
 fn applied(a: &str, changes: &[crate::save::Change]) -> String {
     let units: Vec<u16> = a.encode_utf16().collect();
