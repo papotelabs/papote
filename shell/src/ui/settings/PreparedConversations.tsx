@@ -39,8 +39,11 @@ import { WorkspaceScope } from "./WorkspaceScope";
 
 /** Which preset the editor holds: a preset's id, or a new one of the person's own. */
 type Editing = { id: string } | { id: null };
-/** The removal the person is asked to confirm: the preset as they read it in the question. */
-type Asking = { kind: "delete" | "forget"; id: string; title: string; plugin: string };
+/**
+ * The removal the person is asked to confirm: the preset as they read it in the question, and
+ * `was`, the whole entry then (an id can be taken again), which it must still be when confirmed.
+ */
+type Asking = { kind: "delete" | "forget"; id: string; title: string; plugin: string; was: string };
 
 export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
   const ws = () => props.snapshot.workspace;
@@ -127,12 +130,26 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
   const firstPluginGroup = () => groups().find((g) => g.key !== OWN)?.key;
   const pluginNote = () => pst("group.plugin.note", { workspace: ws().name })
     + (presets().some((p) => p.plugin !== OWN && p.edited) ? pst("group.plugin.reset") : "");
-  /** Removes what the person confirmed: the id they were asked about, not whatever is there now. */
+  /** The entry a question is about as it is now: a preset to delete, or a gone one's changes to forget. */
+  const entryNow = (a: Asking): unknown => (a.kind === "delete" ? presets().find((p) => p.id === a.id) : list()?.gone.find((g) => g.id === a.id));
+  const ask = (kind: Asking["kind"], entry: { id: string }, title: string, plugin: string) => {
+    setAsking({ kind, id: entry.id, title, plugin, was: JSON.stringify(entry) });
+  };
+  /** Whether what the person was asked about is still there, unchanged. */
+  const stillAsked = (a: Asking) => { const now = entryNow(a); return now !== undefined && JSON.stringify(now) === a.was; };
+  // It went or changed while the question was open (another window, a plugin): the question goes,
+  // so a Delete never removes what took its id since.
+  createEffect(() => {
+    const a = asking();
+    if (a !== null && list() !== undefined && !stillAsked(a)) setAsking(null);
+  });
+  /** Removes what the person confirmed: the entry they were asked about, never whatever holds its id now. */
   const confirmRemove = () => {
     const a = asking();
     setAsking(null);
+    if (a === null || !stillAsked(a)) return;
     // Its row goes with it: focus goes back to the page's heading rather than nowhere.
-    if (a !== null) void remove(a.id).then((ok) => { if (ok) queueMicrotask(() => { heading?.focus(); }); });
+    void remove(a.id).then((ok) => { if (ok) queueMicrotask(() => { heading?.focus(); }); });
   };
   const isFilter = (f: PresetFilter) => {
     const now = filter();
@@ -219,7 +236,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                               busy={busy()}
                               onShow={(on) => { void set([hiddenEdit(preset, !on)]); }}
                               onEdit={() => { edit(preset.id); }}
-                              onDelete={() => { setAsking({ kind: "delete", id: preset.id, title: preset.title, plugin: "" }); }}
+                              onDelete={() => { ask("delete", preset, preset.title, ""); }}
                               onReset={() => { void reset(preset.id); }}
                             />
                           )}
@@ -238,7 +255,7 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                           <GoneRow
                             gone={gone}
                             busy={busy()}
-                            onForget={() => { setAsking({ kind: "forget", id: gone.id, title: gone.change.title ?? gone.id, plugin: gone.id.split(".")[0] ?? gone.id }); }}
+                            onForget={() => { ask("forget", gone, gone.change.title ?? gone.id, gone.id.split(".")[0] ?? gone.id); }}
                           />
                         )}
                       </For>

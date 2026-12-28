@@ -10,8 +10,12 @@ const AUTH: GeminiAuth = { settingsFile: true, selected: null, settingsProblem: 
 const auth = (over: Partial<GeminiAuth>): GeminiAuth => ({ ...AUTH, ...over });
 
 describe("the CLI's state", () => {
-  it("is missing, a problem, or ready", () => {
-    expect(cliState({ found: false, version: null, problem: null, detectedAt: 1 })).toBe("missing");
+  it("is missing, not granted (as an older backend's not found is taken for), a problem, or ready", () => {
+    const absent = { found: false, version: null, problem: null, detectedAt: 1 };
+    expect(cliState({ ...absent, state: "missing" })).toBe("missing");
+    expect(cliState({ ...absent, state: "notGranted" })).toBe("notGranted");
+    expect(cliState(absent)).toBe("notGranted");
+    expect(isCli({ ...absent, state: "elsewhere" })).toBe(false);
     expect(cliState({ found: true, version: null, problem: "exit code 1", detectedAt: 1 })).toBe("problem");
     expect(cliState({ found: true, version: "0.21.0", problem: null, detectedAt: 1 })).toBe("ready");
   });

@@ -11,7 +11,8 @@ const EN = {
   "claudeIdleMinutes.label": "Silence timeout",
   "claudeIdleMinutes.hint": "A run of Claude Code that prints nothing for this long, while no Papote tool is working for it, is stopped.",
   "claudeMaxProcesses.label": "Processes at once",
-  "claudeMaxProcesses.hint": "Past it, the next run waits until one ends.",
+  "claudeMaxProcesses.hint":
+    "How many agent processes run at the same time, one per conversation at work. Claude Code, Codex and Gemini are each counted apart. Without a limit, every conversation starts at once; with one, further conversations wait until one stops. Each process can use memory up to {memory}, set below.",
   "claudeMaxMemoryMb.label": "Memory per process tree",
   "claudeMaxMemoryMb.hint":
     "The memory the Claude Code process and what it starts may hold, in MB. Past it the tree is killed and the turn fails with the reason.",

@@ -5,6 +5,7 @@
 
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { addedPlugins } from "../plugins/contributions";
+import { pluginTabs } from "../plugins/slots";
 import { pst } from "./preparedSettingsStrings";
 
 /** The place of the New-conversation form's wand. */
@@ -23,13 +24,13 @@ const NO_NAMES: PlaceNames = { plugins: new Map(), tabs: new Map(), panes: new M
 
 export function placeNamesOf(snapshot: PluginsSnapshot | undefined): PlaceNames {
   const plugins = new Map<string, string>();
-  const tabs = new Map<string, string>();
   const panes = new Map<string, string>();
   for (const p of addedPlugins(snapshot)) {
     plugins.set(p.id, p.name);
-    for (const t of p.tabs) if (!tabs.has(t.id.toLowerCase())) tabs.set(t.id.toLowerCase(), t.title);
     for (const pane of p.panes) panes.set(`${p.id}:${pane.id}`, pane.title);
   }
+  // The tab the router opens at an id: when two plugins lend one, its rule picks the owner, not the order they were added in.
+  const tabs = new Map(pluginTabs(snapshot, null).map((t) => [t.segment, t.tab.title] as const));
   return { plugins, tabs, panes };
 }
 

@@ -1,8 +1,9 @@
 //! The handlers, each called by the views on its own so a failure of one never hides the others
 //! (the protocol, MCP's handshake and the settings are `papote-plugin-sdk`'s). The plugin lends no
 //! tool.
-//! - `cli.inspect { refresh? }`: `{ cli }`, from `gemini --version`; the answer is kept and
-//!   given again until `refresh: true` (Look again) runs the program anew.
+//! - `cli.inspect { refresh? }`: `{ cli }`, from `gemini --version`, run only when the program is
+//!   ready for the plugin (else `cli.state` says `missing` or `notGranted`, and nothing runs);
+//!   the answer is kept and given again until `refresh: true` (Refresh) detects anew.
 //! - `auth.read`: `{ auth }`, from the files of `~/.gemini` (auth.rs), read at each call.
 //! - `status.read { fresh? }`: the Google Cloud status feed, answering `{ status, readAt }`; an
 //!   answer read less than a minute ago is shared, unless `fresh`.
@@ -11,10 +12,10 @@
 //! The status feed, its answer's sharing and the setting are `papote-cli-provider-plugin`'s.
 
 use crate::auth;
-use crate::cli::CLI;
+use crate::cli::{CLI, PROGRAM};
 use crate::service_status::PAGE;
 use papote_cli_provider_plugin::{RefreshSetting, StatusCache, Web};
-use papote_plugin_sdk::programs::{Request, RunError, RunOutput};
+use papote_plugin_sdk::programs::{ProgramState, Request, RunError, RunOutput};
 use papote_plugin_sdk::{Args, Outbox, RpcError};
 use serde_json::{Value, json};
 
@@ -25,6 +26,8 @@ pub const MAX_FILE: u64 = 256 * 1024;
 
 /// What the plugin asks of Papote and the disk: the component's imports, or a test's stand-in.
 pub trait Host {
+    /// How a program stands for the plugin (`programs::state`): nobody is asked, nothing runs.
+    fn program_state(&mut self, name: &str) -> ProgramState;
     /// Runs a granted program to its end (`papote:process`.`run`).
     fn run(&mut self, request: &Request) -> Result<RunOutput, RunError>;
     /// A file of `~/.gemini` by name, at most `max` bytes; `None` when it is not there.
@@ -60,8 +63,9 @@ impl Gemini {
         let known = match self.cli.take() {
             Some(cli) if !refresh => cli,
             _ => {
-                let run = self.host.run(&CLI.version_request());
-                CLI.inspect(run, self.web.now_ms())
+                let host = &mut self.host;
+                let state = host.program_state(PROGRAM);
+                CLI.detect(state, |request| host.run(request), self.web.now_ms())
             }
         };
         self.cli = Some(known.clone());

@@ -196,6 +196,14 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub automation: Option<crate::automation::AutomationTag>,
+    /// When its start began to wait for a process slot (`claudeMaxProcesses`), while it waits:
+    /// its `state` stays `working`, and the shell says it waits for a place rather than
+    /// thinks. Absent when it does not wait. Set by the engine on the copies it publishes and
+    /// its snapshots only ([`crate::engine::Engine`] keeps it in memory): never saved, so
+    /// none is left after a restart, and `updated_at` does not change with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_for_place_since: Option<Timestamp>,
     /// When it was created.
     pub created_at: Timestamp,
     /// When it last changed.

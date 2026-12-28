@@ -11,6 +11,9 @@ const EN = {
   "opening.count.other": "{count} messages",
   "thinking": "{agent} is thinking · {elapsed}",
   "thinkingLong": "{agent} is still thinking · {elapsed}",
+  "place": "Waiting for a free place · {elapsed}",
+  "place.why": "The workspace's limit on agent processes running at once is reached. This conversation goes on as soon as a place is free.",
+  "place.link": "Change the limit in Settings › Workspace › Limits",
   "done": "{agent} · Done · {elapsed}",
   "doneTail": "Done · {elapsed}",
   "failed": "The turn stopped on an error.",
@@ -28,6 +31,8 @@ export type TurnStringKey = keyof typeof EN;
 const words = catalogue(EN);
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
 export const tt = words.t;
+/** The text of `key` cut around its `{slot}`: what goes before and after an element drawn there. */
+export const ttAround = words.around;
 
 /** How many messages a conversation holds, in the plural form the locale's rules pick: "34 messages". */
 export function messageCountText(count: number): string {

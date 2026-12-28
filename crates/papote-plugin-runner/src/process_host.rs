@@ -1,5 +1,6 @@
-//! The `papote:plugin/process` import: `spawn` and `run` ([`crate::programs`]), and the
-//! methods of the `child` resource ([`crate::child`]), kept in the store's resource table.
+//! The `papote:plugin/process` import: `spawn`, `run` and `program-state-of`
+//! ([`crate::programs`]), and the methods of the `child` resource ([`crate::child`]), kept in
+//! the store's resource table.
 //!
 //! A child lives in the table of the instance that spawned it: when the component drops it,
 //! or the store goes (a trap or a timeout instantiates the component again), the child is
@@ -11,7 +12,7 @@ use wasmtime::component::Resource;
 
 use crate::child::{Child, Ended, Output};
 use crate::plugin::bindings::papote::plugin::process::{
-    ExitStatus, Host, HostChild, Request, RunError, RunOutput,
+    ExitStatus, Host, HostChild, ProgramState, Request, RunError, RunOutput,
 };
 use crate::state::State;
 
@@ -35,6 +36,10 @@ impl Host for State {
     ) -> wasmtime::Result<Result<RunOutput, RunError>> {
         let broker = self.parts().1.clone();
         Ok(crate::programs::run(&broker, request, stdin).await)
+    }
+
+    async fn program_state_of(&mut self, program: String) -> wasmtime::Result<ProgramState> {
+        Ok(crate::programs::state_of(self.parts().1, &program))
     }
 }
 

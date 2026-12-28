@@ -5,7 +5,7 @@
 // `useSubPlace`, while that place is open.
 
 import { For, createEffect, createSignal, onCleanup } from "solid-js";
-import { followLink } from "../../state/router";
+import { followLink, isPlainClick } from "../../state/router";
 import { CRUMBS, CRUMB_HERE, CRUMB_LINK, CRUMB_NEXT } from "./look";
 
 /** A step of a breadcrumb before the page shown: its words and where it leads. */
@@ -46,7 +46,8 @@ export function SettingsCrumbs(props: {
 }) {
   const press = (e: MouseEvent, c: Crumb) => {
     if (c.onPress === undefined) followLink(e, c.href);
-    else { e.preventDefault(); c.onPress(); }
+    // A modified click opens the link the browser's way, as on any other crumb; only a plain one is the page's.
+    else if (isPlainClick(e)) { e.preventDefault(); c.onPress(); }
   };
   return (
     <nav aria-label={props.label} data-part={props["data-part"]}>

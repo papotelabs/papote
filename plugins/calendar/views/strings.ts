@@ -2,7 +2,7 @@
 // (wiki: UI component guidelines › 1. Text: i18n). English words only until Papote gives plugins
 // catalogues; dates, weekdays, times, numbers and plurals follow the view's locale all the same.
 
-import { catalogue, supported, type Words } from "@papote/plugin/view";
+import { catalogue, formats, supported, type Words } from "@papote/plugin/view";
 import { addDays, dateOf, type Day, type Month } from "./dates.ts";
 import type { CalendarEvent, Every, Problem, Repeat } from "./model.ts";
 
@@ -34,10 +34,15 @@ const EN = {
   "listMore.other": "{count} more events are not shown in this list.",
   "readMore.one": "{count} later event is not shown: there are too many to read at once.",
   "readMore.other": "{count} later events are not shown: there are too many to read at once.",
-  dayEmpty: "No event on this day.",
-  agendaEmpty: "No event in {month}.",
+  dayEmpty: "No event on this day",
+  agendaEmpty: "No event in {month}",
+  emptyText: "Events added with Add event, or by the Assistant, show here.",
   agendaLabel: "Events of {month}",
   dayListLabel: "Events of {date}",
+  colDay: "Day",
+  colTime: "Time",
+  colEvent: "Event",
+  colActions: "Actions",
   allDay: "All day",
   edit: "Edit {title}",
   remove: "Delete {title}",
@@ -85,26 +90,28 @@ const EN = {
   scope: "Change",
   scopeOne: "Only this day",
   scopeAll: "All its repeats",
-  titleEmpty: "Give the event a title.",
-  titleLong: "The title is longer than {max} characters.",
+  titleEmpty: "Enter a title.",
+  titleLong: "Shorten the title to {max} characters or fewer.",
   dateBad: "Pick the event's day.",
-  timeBad: "{time} is not a time of day.",
-  startMissing: "Give a start time, or tick All day.",
-  endBeforeStart: "The event ends before it starts.",
-  noteLong: "The note is longer than {max} characters.",
-  intervalBad: "Repeat every 1 to {max}.",
+  timeBad: "Enter a time of day.",
+  startMissing: "Enter a start time, or tick All day.",
+  endBeforeStart: "Pick an end time after the start.",
+  noteLong: "Shorten the note to {max} characters or fewer.",
+  intervalBad: "Enter a number from 1 to {max}.",
   untilBad: "Pick the last day it repeats on.",
-  untilBefore: "The last day is before the first.",
-  countBad: "Give a number of times from 1 to {max}.",
-  confirmTitle: "Delete this event?",
-  confirmText: "{title}, {date}. This cannot be undone here.",
-  confirmDelete: "Delete",
+  untilBefore: "Pick a last day on or after the first day.",
+  countBad: "Enter a number of times from 1 to {max}.",
+  confirmTitle: "Delete {title}?",
+  confirmText: "{title} on {date} is removed from the calendar. This cannot be undone.",
+  confirmTextRepeat: "{title} is removed from the calendar, on {date} only or on all its days as chosen below. This cannot be undone.",
+  confirmDelete: "Delete event",
   deleteScope: "Delete",
   deleteOne: "Only this day",
   deleteAll: "This event and all its repeats",
   readFailed: "Could not read the calendar: {reason}",
   unreadable: "{file} cannot be read, so the Calendar leaves it as it is: {reason}",
-  saveFailed: "Could not save {title}: {reason}",
+  saveFailed: "The event was not saved: {reason}",
+  notSaved: "{title} was not saved.",
   removeFailed: "Could not delete {title}: {reason}",
   retry: "Retry",
   eventsNotLoaded: "Events not loaded",
@@ -113,10 +120,11 @@ const EN = {
   deleting: "Deleting {title}…",
   removed: "{title} was deleted.",
   backendOther: "the backend answered something else",
-  panelEmpty: "Nothing in the next {days} days.",
+  panelEmpty: "Nothing in the next {days} days",
+  panelEmptyText: "Events of today and the next days show here.",
   panelUpcoming: "Upcoming events",
   panelOpen: "Open Calendar",
-  panelReading: "Reading the events…",
+  reading: "Reading the events…",
   panelMonth: "{month}",
   panelGrid: "Days of {month}, today {date}",
   panelHasEvents: "has events",
@@ -168,12 +176,15 @@ export function strings(locale: string): Strings {
   const shortF = formatter(loc, { weekday: "short", day: "numeric", month: "short" });
   const dayF = formatter(loc, { day: "numeric" });
   const weekdayF = { short: formatter(loc, { weekday: "short" }), narrow: formatter(loc, { weekday: "narrow" }) };
-  const timeF = formatter(loc, { hour: "numeric", minute: "2-digit" });
   const rangeF = formatter(loc, { day: "numeric", month: "short", year: "numeric" });
-  const time = (hhmm: string): string => {
+  // A time of day is a local moment, as the toolkit's `formats` writes one: any day will do.
+  const f = formats(loc);
+  const timeRangeF = new Intl.DateTimeFormat(loc, { timeStyle: "short" });
+  const moment = (hhmm: string): Date => {
     const [h, m] = hhmm.split(":").map(Number) as [number, number];
-    return timeF.format(new Date(Date.UTC(2000, 0, 1, h, m)));
+    return new Date(2000, 0, 1, h, m);
   };
+  const time = (hhmm: string): string => f.time(moment(hhmm).getTime());
   return {
     ...w,
     month: (month) => monthF.format(dateOf(`${month}-01`)),
@@ -185,7 +196,7 @@ export function strings(locale: string): Strings {
     time,
     when: (e) => {
       if (e.start === undefined) return w.t("allDay");
-      return e.end === undefined ? time(e.start) : `${time(e.start)} – ${time(e.end)}`;
+      return e.end === undefined ? time(e.start) : timeRangeF.formatRange(moment(e.start), moment(e.end));
     },
     repeat: (r) => {
       const rule = w.plural(EVERY_KEY[r.every], r.interval ?? 1);

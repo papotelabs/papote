@@ -12,7 +12,7 @@ import { createStableGroups } from "../../state/stableGroups";
 import { clt, foldText, listFootText, resultText } from "../../state/conversationListStrings";
 import { CONVERSATION_SORTS, chooseConversationSort, conversationOrders, conversationSort, moveConversations, shownGroups } from "../../state/conversationOrder";
 import { choices } from "../../state/choices";
-import { STATE_LABEL, formatCost, formatWhen } from "../../state/format";
+import { PLACE_LABEL, STATE_LABEL, formatCost, formatWhen, waitsForPlace } from "../../state/format";
 import { compacting } from "../../state/conversationCompact";
 import { MAX_INDENT, ancestorsOf, foldedConversations, nestConversations, pruneConversationFolds, setConversationFold, toggleConversationFold, treePlaces, unfoldConversations, type TreePlace } from "../../state/conversationTree";
 import type { ReorderTarget } from "../lib/listOrder";
@@ -87,13 +87,19 @@ export function Dock(props: { workspace: Workspace | null; list: ListSource }) {
  * A conversation's state: its mark and its words (`st-l`; a narrow place may keep the mark alone).
  * `compacting`: a compaction of it runs (state/conversationCompact.ts), so the chip says
  * "Compacting…" in Working's look, its mark turning; `data-state` keeps the conversation's state.
+ * `waiting`: a working conversation waits for a free process place (state/format.ts's
+ * `waitsForPlace`), so the chip says "Waiting for a place" in Working's look, its mark standing still.
  */
-export function StateChip(props: { state: Conversation["state"]; compacting?: boolean }) {
+export function StateChip(props: { state: Conversation["state"]; compacting?: boolean; waiting?: boolean }) {
   const look = (): Conversation["state"] => (props.compacting ? "working" : props.state);
-  const text = () => (props.compacting ? cvt("compact.chip") : STATE_LABEL[props.state].text);
+  const waits = () => props.waiting === true && props.state === "working" && !props.compacting;
+  const text = () => {
+    if (props.compacting) return cvt("compact.chip");
+    return waits() ? PLACE_LABEL.text : STATE_LABEL[props.state].text;
+  };
   return (
-    <span class={L.ST[look()]} data-state={props.state} data-compacting={props.compacting ? "" : undefined} title={text()}>
-      <span class={L.ST_MARK[look()]} aria-hidden="true">{STATE_LABEL[look()].mark}</span>
+    <span class={L.ST[look()]} data-state={props.state} data-compacting={props.compacting ? "" : undefined} data-waiting={waits() ? "place" : undefined} title={text()}>
+      <span class={waits() ? "" : L.ST_MARK[look()]} aria-hidden="true">{waits() ? PLACE_LABEL.mark : STATE_LABEL[look()].mark}</span>
       <span class="st-l"> {text()}</span>
     </span>
   );
@@ -396,7 +402,7 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
         <TagList conversation={c()} class={L.CROW_TAGS} onPick={props.onPickTag} />
       </span>
       <span class={L.CROW_SIDE}>
-        <StateChip state={c().state} compacting={compacting(c().id)} />
+        <StateChip state={c().state} compacting={compacting(c().id)} waiting={waitsForPlace(c())} />
         <span class={L.COST}>{formatCost(c().costMicros)}<CostEstimate conversation={c()} /></span>
       </span>
     </span>

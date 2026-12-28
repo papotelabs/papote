@@ -7,6 +7,7 @@ import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { formatHour } from "../src/state/format";
 import { NIGHT_FROM, NIGHT_TO, notificationPrefs, type NotificationPrefs } from "../src/state/notificationPrefs";
+import { ns } from "../src/state/notificationStrings";
 import { NotificationAdvanced } from "../src/ui/settings/NotificationAdvanced";
 
 let dispose: (() => void) | undefined;
@@ -38,8 +39,11 @@ describe("Notifications › Advanced", () => {
     expect(nightly?.getAttribute("aria-label")).toBe(`Every night, from ${formatHour(NIGHT_FROM)} to ${formatHour(NIGHT_TO)}`);
     // A row with a detail says it to the switch too.
     const through = host.querySelector('[data-setting="needsYouThrough"]');
-    const hint = through?.getAttribute("aria-describedby") ?? "";
-    expect(host.querySelector(`[id="${hint}"]`)?.textContent).not.toBe("");
+    const hint = through?.getAttribute("aria-describedby");
+    expect(hint).toBeTruthy();
+    const detail = host.querySelector(`[id="${hint ?? ""}"]`);
+    expect(detail).not.toBeNull();
+    expect(detail?.textContent).toBe(ns("adv.throughDetail"));
     // No stray separator before the summary's hint.
     expect(host.querySelector("summary")?.textContent).not.toContain("·");
 

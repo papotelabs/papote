@@ -94,6 +94,21 @@ describe("removing from the list", () => {
     answer("Forget")?.click();
     await vi.waitFor(() => { expect(removed()).toEqual([{ workspace: "dev", ids: ["wiki.update"] }]); });
   });
+
+  it("closes the question when what it names changes or goes meanwhile, deleting nothing", () => {
+    mount([preset("own.1", { title: "Mine" })]);
+    const open = () => { document.querySelector<HTMLButtonElement>('[data-preset="own.1"] [data-action="preset-delete"]')?.click(); };
+    open();
+    const del = answer("Delete");
+    // Another window put another preset under that id: the question about "Mine" is gone.
+    presetList.set({ presets: [preset("own.1", { title: "Someone else's" })], gone: [gone], wandHidden: [], error: null });
+    expect(dialog()?.textContent ?? "").not.toContain("Mine");
+    del?.click();
+    open();
+    presetList.set({ presets: [], gone: [gone], wandHidden: [], error: null });
+    expect(dialog()?.textContent ?? "").not.toContain("Someone else's");
+    expect(removed()).toEqual([]);
+  });
 });
 
 describe("the list's words", () => {

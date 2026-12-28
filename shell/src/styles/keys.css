@@ -87,7 +87,9 @@ table.ks .scope { font-size: var(--fs-xs); color: var(--muted); }
 .keycell .none { color: var(--muted); font-size: var(--fs-xs); font-style: italic; }
 .keycell .ico { inline-size: 0.85rem; block-size: 0.85rem; }
 .ks-legend .keycell { min-inline-size: 0; padding: 0 0.3rem; cursor: default; }
-.overridden { font-size: var(--fs-xs); font-weight: 600; color: var(--alt-text); background: var(--alt-bg); border-radius: var(--radius-pill); padding: 0 0.4rem; white-space: nowrap; }
+.overridden { font-size: var(--fs-xs); font-weight: 600; color: var(--alt-text); background: var(--alt-bg); border-radius: var(--radius-pill); padding: 0 0.4rem;
+  /* Wraps in its cell (the table's columns are fixed), each line drawn as its own pill. */
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .ks-clash-line { display: inline-flex; align-items: center; gap: var(--space-1); flex-wrap: wrap; margin-inline-start: var(--space-1); }
 .clash { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.05rem 0.45rem; border-radius: var(--radius-pill); background: var(--pending-bg);
   color: var(--pending-text); border: 1px solid var(--pending-border); font-size: var(--fs-xs); font-weight: 600; }

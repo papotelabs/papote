@@ -10,9 +10,9 @@ export { Region } from "../view/index.js";
 
 /** The words the shared pieces need; a plugin's `Strings` has them all. */
 export interface CommonStrings {
-  t(key: "reading" | "servicesHeading" | "svcFailed" | "svcLink" | "readAt" | "refresh", vars?: Record<string, string | number>): string;
+  locale: string;
+  t(key: "reading" | "servicesHeading" | "svcFailed" | "svcLink" | "refresh", vars?: Record<string, string | number>): string;
   word(family: "svc", value: string): string;
-  time(ms: number): string;
 }
 
 /** The one word a source's spinner needs. */
@@ -78,7 +78,7 @@ export interface ReaderSinks<C, X, S> {
 
 /** The reads of the three sources, each in its order (`inOrder`), for the tab and the panel alike. */
 export interface ProviderReader {
-  /** Reads the sources, each handed on as it comes; `fresh` skips the status's shared answer; `withCli` false leaves the CLI out (a Look again is reading it). */
+  /** Reads the sources, each handed on as it comes; `fresh` skips the status's shared answer; `withCli` false leaves the CLI out (a Refresh is detecting it). */
   all(fresh: boolean, withCli?: boolean): Promise<void>;
   /** Reads the CLI's state; `refresh` runs its detection again. */
   cli(refresh: boolean): Promise<void>;
@@ -129,7 +129,7 @@ export function swapPage(current: { root: ElementNode } | null, next: { root: El
 /** A line of small, quiet text. */
 export const small = (line: string) => el("ui-text", { size: "small", emphasis: "low" }, [line]);
 
-/** "Reading…" with a spinner. */
+/** A spinner beside the plugin's "Reading the …" (`reading`): one line, so a card does not jump when it fills. */
 export const loading = (s: ReadingStrings) => el("ui-spinner", { label: s.t("reading") });
 
 /** A failure in words, as the library's error state (the refresher reads again by itself: no Try again). */
@@ -138,9 +138,13 @@ export const failure = (line: string) => el("ui-error-state", { title: line });
 /** The overall line: a mark and words. */
 export const overallRow = (look: Look, text: string) => el("ui-row", { gap: 2 }, [el("ui-status", look, [text])]);
 
-/** One service and its state, in a mark and words; `look` is the plugin's (`svc.<status>` gives the words). */
-export function serviceRow(x: Service, s: CommonStrings, look: (status: string) => Look): ElementNode {
-  return el("ui-row", { gap: 2, justify: "between", wrap: true }, [
+/**
+ * One service and its state, in a mark and words; `look` is the plugin's (`svc.<status>` gives the
+ * words). The row does not wrap: a long name wraps inside its own space, and the state stays on
+ * the first line, at the end.
+ */
+export function serviceRow(x: Service, s: Pick<CommonStrings, "word">, look: (status: string) => Look): ElementNode {
+  return el("ui-row", { gap: 2, justify: "between", align: "start" }, [
     el("ui-text", {}, [x.name]),
     el("ui-status", look(x.status), [s.word("svc", x.status)]),
   ]);

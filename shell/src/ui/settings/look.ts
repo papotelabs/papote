@@ -131,9 +131,12 @@ export const WS_FIELD = "flex flex-col items-end gap-1 @max-[35rem]/page:items-s
 export const WS_FIELD_ERROR = "m-0 max-inline-[18rem] text-end text-xs text-bad-text @max-[35rem]/page:text-start";
 /** A number field's error as a row of its own under the row's words and field: it never squeezes the label. */
 export const WS_ROW_ERROR = "col-span-full -mbs-1 text-end text-xs text-bad-text @max-[35rem]/page:text-start";
-/** The currency before a number field and the unit after it, each its own width, so a card's fields line up. */
+/**
+ * The currency before a number field and the unit after it, each its own width, so a card's fields
+ * line up. A longer unit ("processes (no limit)") wraps in its width rather than push its field out of the column.
+ */
 export const WS_PRE = "min-inline-[0.75rem] text-end";
-export const WS_POST = "min-inline-[5.5rem]";
+export const WS_POST = "inline-[5.5rem] shrink-0 [overflow-wrap:anywhere]";
 export const WS_UNIT = cx(
   "inline-flex items-center gap-2 text-sm text-muted",
   "[&_:is(.ui-text-field,.ui-select)]:inline-[6.5rem] [&_:is(.ui-text-field,.ui-select)]:text-end [&_:is(.ui-text-field,.ui-select)]:tabular-nums",

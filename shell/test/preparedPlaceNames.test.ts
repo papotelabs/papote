@@ -49,6 +49,13 @@ describe("a place in words", () => {
     expect(placeLabel("conversation/item")).toBe("conversation/item");
   });
 
+  it("names a tab two plugins lend after the one the router opens, not the one added first", () => {
+    const added = (id: string, at: number) => ({ plugin: id, addedAt: at }) as unknown as PluginGrant;
+    const shared = (id: string, title: string, at: number) => plugin(id, id, { added: added(id, at), tabs: [{ id: "shared", title, view: "v.js" }] });
+    const both = placeNamesOf({ plugins: { zebra: shared("zebra", "Zebra view", 1), alpha: shared("alpha", "Alpha view", 2) } });
+    expect(placeLabel("tab:shared/title", both)).toBe("Header of the Alpha view tab");
+  });
+
   it("gives the editor's places their words and a plugin preset's source its plugin's name", () => {
     const docker = { id: "docker.logs", plugin: "docker", place: "docker.log", title: "Logs", prompt: "x", priority: 0, hidden: false, edited: false, missing: [] };
     const places = placesOf(snapshot, [docker], null);
