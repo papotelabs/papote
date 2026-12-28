@@ -1,6 +1,7 @@
 // The top bar's Back and Forward (wiki: App shell and workspace, "Back and Forward"): after the
 // logo, before the "/" and the workspace switcher; each disabled with nowhere to go in this
-// window's history; hidden below the regular width, where the phone's own back does it. Their keys are the keymap's
+// window's history; in a window under 44rem wide they start the bar's second row, with their 44px
+// targets (topbarLook.ts's BAR). Their keys are the keymap's
 // `papote.history.back` and `papote.history.forward` (state/shellCommands.ts), rebindable, and
 // each title says the key as it is bound now.
 
@@ -12,7 +13,7 @@ import { canBack, canForward, goBack, goForward } from "../../state/router";
 import { BACK_COMMAND, FORWARD_COMMAND } from "../../state/shellCommands";
 import { IconButton } from "../lib";
 import { cx } from "../lib/native";
-import { TB_ICON } from "./topbarLook";
+import { HISTORY_NAV, TB_ICON } from "./topbarLook";
 
 /**
  * Muted, the text colour on hover; a 1.15rem chevron (`svg.` outranks the button's own icon
@@ -28,7 +29,7 @@ function titleOf(def: KeyCommandDef): string {
 
 export function HistoryNav() {
   return (
-    <fieldset aria-label="History" class="inline-flex flex-none items-center gap-[0.125rem] -ms-1 max-regular:hidden m-0 min-inline-0 border-0 p-0" data-part="history-nav">
+    <fieldset aria-label="History" class={cx("inline-flex flex-none items-center gap-[0.125rem] m-0 min-inline-0 border-0 p-0", HISTORY_NAV)} data-part="history-nav">
       <IconButton
         icon="chevron-left"
         label={BACK_COMMAND.title}

@@ -100,35 +100,33 @@ describe("the robot's button", () => {
     const t = mount({ conversations: byId([conversation("idle", "dev", "done")]) });
     expect(t.button.getAttribute("aria-label")).toBe("Agents");
     expect(t.button.querySelector('[data-icon="bot"]')).not.toBeNull();
-    expect(t.part("agents-badge")).toBeNull();
+    expect(t.part("agents-need")).toBeNull();
     expect(t.part("agents-working")).toBeNull();
     expect(t.button.getAttribute("aria-haspopup")).toBe("dialog");
     expect(t.button.getAttribute("aria-expanded")).toBe("false");
     expect(t.button.hasAttribute("aria-controls")).toBe(false);
   });
 
-  it("counts what needs the person in the scope, and has a dot while any works", () => {
+  it("has one dot and no number: the need one while any waits, else the working one; its name keeps the counts", () => {
     const t = mount();
-    expect(t.part("agents-badge")?.textContent).toBe("1");
-    expect(t.part("agents-badge")?.getAttribute("aria-hidden")).toBe("true");
-    expect(t.part("agents-working")).not.toBeNull();
+    expect(t.part("agents-need")?.textContent).toBe("");
+    expect(t.part("agents-need")?.getAttribute("aria-hidden")).toBe("true");
+    expect(t.part("agents-working")).toBeNull();
     expect(t.button.getAttribute("aria-label")).toBe("Agents: 1 needs you and 2 working");
     expect(t.button.dataset.needsYou).toBe("1");
     expect(t.button.dataset.working).toBe("2");
     t.set({ scope: "all" });
-    expect(t.part("agents-badge")?.textContent).toBe("2");
     expect(t.button.getAttribute("aria-label")).toBe("Agents: 2 need you and 3 working");
-    // Only a count, or only a dot.
     t.set({ conversations: byId([conversation("n", "dev", "needs-you")]) });
-    expect(t.part("agents-badge")?.textContent).toBe("1");
+    expect(t.part("agents-need")).not.toBeNull();
     expect(t.part("agents-working")).toBeNull();
     t.set({ conversations: byId([conversation("w", "dev", "working")]) });
-    expect(t.part("agents-badge")).toBeNull();
+    expect(t.part("agents-need")).toBeNull();
     expect(t.part("agents-working")).not.toBeNull();
   });
 
   it("pulses its dot only where motion is welcome", () => {
-    const t = mount();
+    const t = mount({ conversations: byId([conversation("w", "dev", "working")]) });
     expect(t.part("agents-working")?.className).toContain("motion-safe:animate-pulse");
     expect(t.part("agents-working")?.className).not.toMatch(/(^|\s)animate-pulse/);
   });
@@ -310,7 +308,7 @@ describe("the dropdown's other states", () => {
     const t = mount({ open: true, status: "loading", conversations: undefined });
     await drawn();
     expect(t.part("agents-loading")?.textContent).toContain("Loading conversations…");
-    expect(t.host.querySelector('[data-part="agents-badge"]')).toBeNull();
+    expect(t.host.querySelector('[data-part="agents-need"]')).toBeNull();
     expect(t.part("agents-empty")).toBeNull();
   });
 

@@ -11,11 +11,14 @@ export const STATUS_BAR = cx(
   "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-regular:flex-wrap max-regular:overflow-x-visible",
 );
 
-/** Who lent an item (`data-from`), shown on hover above the bar. */
+/**
+ * Who lent an item (`data-from`), shown on hover above the bar; not while a menu is open (an
+ * item's right-click menu, `data-overlay="menu"`), which it would be drawn over.
+ */
 const FROM_TIP = cx(
   "hover:after:pointer-events-none hover:after:fixed hover:after:inset-be-[2rem] hover:after:z-50 hover:after:-translate-x-[30%]",
   "hover:after:rounded-sm hover:after:bg-tip-bg hover:after:px-[0.55rem] hover:after:py-[0.3rem] hover:after:text-xs hover:after:whitespace-nowrap",
-  "hover:after:text-tip-text hover:after:content-[attr(data-from)]",
+  "hover:after:text-tip-text hover:after:content-[attr(data-from)] [body:has([data-overlay=menu])_&]:after:hidden!",
 );
 
 /** An item: a text, a link or a plugin's view, with its line icons and the tip of who lent it. */

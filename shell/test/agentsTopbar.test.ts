@@ -53,7 +53,8 @@ function mount(workspace: string | null) {
     button,
     pop,
     setSlug,
-    badge: () => host.querySelector('[data-part="agents-badge"]')?.textContent ?? null,
+    // The robot shows a dot, not a number: its count is in its name and `data-needs-you`.
+    badge: () => (host.querySelector('[data-part="agents-need"]') ? button.dataset.needsYou ?? null : null),
     rows: () => [...(pop()?.querySelectorAll<HTMLElement>(AGENT_ROWS) ?? [])].map((r) => r.dataset.conversation),
     chip: (scope: string) => pop()?.querySelector<HTMLButtonElement>(`[data-scope="${scope}"]`) ?? null,
   };

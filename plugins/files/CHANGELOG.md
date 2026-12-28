@@ -41,6 +41,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
   - For developers: `editor.open` answers `readOnly: true` with `readOnlyReason: "long-line"`, `editor.save` refuses with the code `long-line`, and `editor.changes` answers `reload` when the text of the base or of the disk has such a line. `editor.read` now names in `cut` a first line after a BOM whose cut fell inside a character.
 - **Editing a file of very many short lines** (20 MB of empty lines, say) with the agent’s `edit` by `lines`, or with `editor.applyEdits`, no longer runs the plugin out of memory: the lines are walked, not listed.
 - An instruction text a reply was sent keeps a document of its own in the editor, whatever the workspace’s files are named: opening it can no longer show, nor leaving it drop, the unsaved edits of a file named `sent:<fingerprint>`. Opened again from another reply or under another file’s name, its header and its tab say the new name and day, the editor and its cursor staying.
+- The open file’s wand (**Explain this file**) now stands in the file’s header, after Copy path, Save and the Text | Rendered switch, rather than alone on an empty band between the header and the file. A right-click on the header opens the same menu as before, and with no file open there is no wand.
 
 ## [0.15.4] - 2026-12-18
 

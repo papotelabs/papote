@@ -9,7 +9,7 @@ import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, o
 import { OUTSIDE_LABEL, type ConversationGroup } from "../../state/conversationGroups";
 import { addListTag, clearListFilters, filterByStates, filterByTags, listAppliedQuery, listFiltered, listStates, listTags, searchGroups, stateCounts, tagOptions } from "../../state/conversationFilter";
 import { createStableGroups } from "../../state/stableGroups";
-import { clt, foldText, listFootText, needsYouText, resultText } from "../../state/conversationListStrings";
+import { clt, foldText, listFootText, resultText } from "../../state/conversationListStrings";
 import { CONVERSATION_SORTS, chooseConversationSort, conversationOrders, conversationSort, moveConversations, shownGroups } from "../../state/conversationOrder";
 import { choices } from "../../state/choices";
 import { STATE_LABEL, formatCost, formatWhen } from "../../state/format";
@@ -125,7 +125,6 @@ export function ConversationList(props: {
   onNew: () => void;
 }) {
   const all = createMemo(() => props.list.groups.flatMap((g) => g.rows));
-  const needsYou = createMemo(() => all().filter((c) => c.state === "needs-you").length);
   const done = createMemo(() => all().filter((c) => c.state === "done").length);
   const ended = createMemo(() => all().filter((c) => c.state === "ended").length);
   /** The selected rows' ids: the row menu's bulk items act on them and clear them. */
@@ -218,9 +217,6 @@ export function ConversationList(props: {
     <section ref={section} class={L.CV} id={props.full ? "conversations-full" : "cv-list"} aria-label="Conversations list">
       <div class={L.DOCK_HEAD}>
         <Show when={props.full} fallback={<h2>Conversations</h2>}><h1 class={L.DOCK_H1}>Conversations</h1></Show>
-        <Show when={needsYou() > 0}>
-          <span class={L.ST["needs-you"]}>{needsYouText(needsYou())}</span>
-        </Show>
         <span class="flex-1" />
         <Button tone="primary" data-action="new-conversation" onPress={() => { props.onNew(); }}>
           ＋ New
