@@ -7,12 +7,11 @@
 
 const EN = {
   "demo.chip": "Demo",
-  "demo.lead": "Demo provider: no model is called, it only echoes your message.",
-  "demo.reason": "Why: {reason}.",
-  "demo.connect": "To connect one, install Claude Code and run {login}, or set {key}, then press {detect}.",
-  "demo.detect": "Detect in Settings › Agents & models › Providers",
+  "demo.lead": "Demo: no AI model is connected, so replies only repeat your message.",
+  // `{settings}` is a link to the page, named as Settings names it (`np.settings`).
+  "demo.connect": "Connect one in {settings}.",
   "demo.choose": "Choose another provider in the agent chip to have a model answer.",
-  "demo.label": "Demo provider: no model is called",
+  "demo.label": "Demo: no AI model is connected",
   "ran": "{provider} ran {model}",
   "est": "est.",
   "est.title": "An estimate at list price: the plan covers this provider's turns.",

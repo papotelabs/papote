@@ -1,5 +1,7 @@
 // The Ctrl K palette (mockups: generic/app-shell-workspace.html #palette, files/search.html
 // #cmdk-pal): a search field over the commands (the shell's and the plugins' `shell.command`),
+// the workspaces and the conversations whose name holds what is typed (state/paletteNames.ts, on
+// Home as in a workspace),
 // then each `shell.search` provider's groups (Files: "Files", then decision 18's "Search" rows).
 // A combobox with its listbox: the arrows choose, Enter runs, Esc closes; a result's `shortcut`
 // runs it from anywhere in the palette. A modal <dialog>: the page behind is inert meanwhile.
@@ -7,13 +9,17 @@
 import { For, Show, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 import { pressBinding, sameKeys } from "../../keys/chord";
 import { matchCommands, type CommandMatch } from "../../keys/commandMatch";
-import { keysOf } from "../../keys/keymap";
+import type { ConversationsSnapshot } from "@bindings/ConversationsSnapshot";
+import { PAPOTE, keysOf } from "../../keys/keymap";
 import { SEARCH_DEFAULTS } from "../../keys/paletteSearch";
 import { groupAnswers, type SearchResult } from "../../keys/searchResults";
 import { keyLabel, onMac } from "../../plugins/keys";
-import { connection } from "../../state/client";
+import { connection, useTopic, workspaces } from "../../state/client";
 import { keyPlace, overrides, type RunnableCommand } from "../../state/keymap";
 import { closePalette, paletteAnswers, paletteContext, paletteOpen, palettePending, paletteQuery, runResult, setPaletteQuery } from "../../state/palette";
+import { nameHref, nameRows, type NameRow } from "../../state/paletteNames";
+import { ps } from "../../state/paletteStrings";
+import { currentAddress, framedWorkspace, navigate } from "../../state/router";
 import { IconButton } from "../lib/Button";
 import { LucideIcon } from "../lib/Icon";
 
@@ -32,7 +38,13 @@ const T = {
   more: (n: number) => `${n} more not shown`,
 } as const;
 
-type Row = { key: string; kind: "command"; match: CommandMatch<RunnableCommand> } | { key: string; kind: "result"; result: SearchResult };
+type Row =
+  | { key: string; kind: "command"; match: CommandMatch<RunnableCommand> }
+  | { key: string; kind: "name"; name: NameRow }
+  | { key: string; kind: "result"; result: SearchResult };
+
+/** The groups of names, in the order drawn. */
+const NAME_GROUPS = ["workspaces", "conversations"] as const;
 
 /** A DOM id for a row: its key may hold any character. */
 const rowId = (index: number) => `palette-row-${index}`;
@@ -60,12 +72,23 @@ export function Palette() {
       return kept;
     };
   };
+  // The conversations' headers (Home's topic: every workspace's), held only while the palette is open.
+  const headers = useTopic<ConversationsSnapshot>(() => (paletteOpen() ? "conversations" : null));
+  const names = createMemo(() => nameRows(paletteQuery(), workspaces.list, headers().data?.conversations));
+  /** The workspaces, then the conversations, found by name: each group that has a row. */
+  const nameGroups = createMemo(() =>
+    NAME_GROUPS.map((id) => ({
+      id,
+      rows: names()[id].map((name): Row => ({ key: `n\n${name.kind}\n${name.id}`, kind: "name", name })),
+    })).filter((g) => g.rows.length > 0),
+  );
   const rows = createMemo<Row[]>(() => [
     ...commandRows(),
+    ...nameGroups().flatMap((g) => g.rows),
     ...groups().flatMap((g) => g.results.map((result): Row => ({ key: `r\n${result.key}`, kind: "result", result }))),
   ]);
   /** The default: the first row that is not `secondary` (decision 18: a Search row never is). */
-  const fallback = () => rows().find((r) => r.kind === "command" || !r.result.secondary)?.key ?? null;
+  const fallback = () => rows().find((r) => r.kind !== "result" || !r.result.secondary)?.key ?? null;
   /** Each row's index by key, built once per list: each row asks for its own at every keystroke. */
   const rowIndex = createMemo(() => {
     const index = new Map<string, number>();
@@ -104,6 +127,13 @@ export function Palette() {
       void runResult(row.result);
       return;
     }
+    if (row.kind === "name") {
+      // Where the switcher's row, or the agents menu's, leads.
+      const to = nameHref(row.name, currentAddress(), framedWorkspace());
+      closePalette();
+      navigate(to);
+      return;
+    }
     const context = paletteContext();
     closePalette();
     void row.match.item.run(context, "palette");
@@ -140,8 +170,13 @@ export function Palette() {
   const rowView = (row: () => Row, index: () => number): JSX.Element => {
     const isSel = () => selected() === row().key;
     const secondary = () => { const r = row(); return r.kind === "result" && r.result.secondary; };
-    const dataRow = () => { const r = row(); return r.kind === "command" ? `${r.match.item.def.owner}.${r.match.item.def.id}` : r.result.key.replace(/\n/g, ":"); };
+    const dataRow = () => {
+      const r = row();
+      if (r.kind === "command") return `${r.match.item.def.owner}.${r.match.item.def.id}`;
+      return r.kind === "name" ? `${r.name.kind}:${r.name.id}` : r.result.key.replace(/\n/g, ":");
+    };
     const match = () => { const r = row(); return r.kind === "command" ? r.match : null; };
+    const name = () => { const r = row(); return r.kind === "name" ? r.name : null; };
     const result = () => { const r = row(); return r.kind === "result" ? r.result : null; };
     return (
       <div
@@ -157,7 +192,7 @@ export function Palette() {
         onPointerMove={() => { if (!isSel()) setChosen(row().key); }}
         onClick={() => { run(row()); }}
       >
-        <Show when={match()} fallback={<ResultLine result={result()} />}>
+        <Show when={match()} fallback={<Show when={name()} fallback={<ResultLine result={result()} />}>{(n) => <NameLine name={n()} />}</Show>}>
           {(m) => <CommandLine match={m()} />}
         </Show>
         <Show when={isSel()}><kbd class="pal-enter" aria-hidden="true">↵</kbd></Show>
@@ -173,12 +208,24 @@ export function Palette() {
         <span class="pal-ico"><LucideIcon name={def().icon ?? null} /></span>
         <span class="t">
           <Marked text={def().title} mark={p.match.mark} />
-          <span class="pal-from"> · {def().ownerName}</span>
+          {/* A plugin's command says whose it is; the shell's own needs no "Papote" after it. */}
+          <Show when={def().owner !== PAPOTE}><span class="pal-from"> · {def().ownerName}</span></Show>
         </span>
         <Show when={first()}>{(k) => <kbd class="kbd">{keyLabel(k(), mac)}</kbd>}</Show>
       </>
     );
   };
+
+  /** A workspace or a conversation found by name: its title, then a conversation's workspace in quiet text. */
+  const NameLine = (p: { name: NameRow }) => (
+    <>
+      <span class="pal-ico"><LucideIcon name={p.name.kind === "workspace" ? "layout-dashboard" : "message-square"} /></span>
+      <span class="t">
+        <Marked text={p.name.title} mark={p.name.mark} />
+        <Show when={p.name.detail}>{(d) => <span class="pal-from"> · {d()}</span>}</Show>
+      </span>
+    </>
+  );
 
   const ResultLine = (p: { result: SearchResult | null }) => (
     <Show when={p.result}>
@@ -239,6 +286,14 @@ export function Palette() {
               <For each={commandKeys()}>{(key) => rowView(commandRow(key), () => indexOf(key))}</For>
             </div>
           </Show>
+          <For each={nameGroups()}>
+            {(g) => (
+              <div role="group" aria-labelledby={`pal-g-${g.id}`} data-group={g.id}>
+                <div class="pal-group" id={`pal-g-${g.id}`}>{ps(`group.${g.id}`)}</div>
+                <For each={g.rows}>{(row) => rowView(() => row, () => indexOf(row.key))}</For>
+              </div>
+            )}
+          </For>
           <For each={groups()}>
             {(g, gi) => (
               <div role="group" aria-labelledby={`pal-g-${gi()}`} data-group={g.title}>

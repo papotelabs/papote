@@ -98,10 +98,10 @@ describe("the words", () => {
   });
 
   it("name the robot with what waits and what works", () => {
-    expect(agentsLabel(0, 0)).toBe("Agents");
-    expect(agentsLabel(1, 0)).toBe("Agents: 1 needs you");
-    expect(agentsLabel(2, 0)).toBe("Agents: 2 need you");
-    expect(agentsLabel(0, 3)).toBe("Agents: 3 working");
-    expect(agentsLabel(2, 1)).toBe("Agents: 2 need you and 1 working");
+    expect(agentsLabel(0, 0)).toBe("Active conversations");
+    expect(agentsLabel(1, 0)).toBe("Active conversations: 1 needs you");
+    expect(agentsLabel(2, 0)).toBe("Active conversations: 2 need you");
+    expect(agentsLabel(0, 3)).toBe("Active conversations: 3 working");
+    expect(agentsLabel(2, 1)).toBe("Active conversations: 2 need you and 1 working");
   });
 });

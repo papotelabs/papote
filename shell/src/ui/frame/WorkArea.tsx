@@ -17,10 +17,11 @@ import { marketplaceHref } from "../../state/routes";
 import { Button, ButtonLink } from "../lib";
 import { PaneRail, TabPane } from "../plugins/Panes";
 import { PluginTabPage } from "../plugins/PluginTabPage";
-import { LOADING_LINE, NOTICE_BAD } from "../look";
+import { NotFound } from "../brand/NotFound";
+import { LOADING_LINE } from "../look";
 import { InvestigateError } from "../InvestigateButton";
 
-/** The work area while it shows no tab: why, and the ways on (its empty state, or the unknown tab's notice). */
+/** The work area while it shows no tab: why, and the ways on (its empty state, or the unknown tab's not-found state). */
 const EMPTY_WORK = "flex flex-1 flex-col items-center justify-center gap-3 px-5 py-6 text-center";
 
 export function WorkArea(props: { slug: string; name: string }) {
@@ -107,12 +108,13 @@ export function WorkArea(props: { slug: string; name: string }) {
           </Match>
           <Match when={segment() !== null && plugins().status === "ready"}>
             <main class={EMPTY_WORK} id="work-area" data-slot="shell.tab">
-              <div class={NOTICE_BAD} role="alert" data-view-error="tab">
-                There is no tab “{segment()}” in this workspace.{" "}
-                <a href={workspaceHref(props.slug, null, tabs()[0]?.segment ?? null)} onClick={(e) => { followLink(e, workspaceHref(props.slug, null, tabs()[0]?.segment ?? null)); }}>
-                  Go to its first tab
-                </a>
-              </div>
+              <NotFound
+                title={et("notFound.tab", { tab: segment() ?? "" })}
+                line={et("notFound.tabLine")}
+                action={et("notFound.firstTab")}
+                href={workspaceHref(props.slug, null, tabs()[0]?.segment ?? null)}
+                name="tab"
+              />
             </main>
           </Match>
           <Match when={plugins().status === "error"}>

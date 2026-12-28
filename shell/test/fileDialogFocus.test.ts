@@ -110,7 +110,7 @@ describe("the file dialog's keyboard", () => {
     key(rows(), "ArrowDown");
     key(rows(), "Enter");
     await vi.waitFor(() => {
-      expect(document.body.querySelector('[data-part="file-dialog-error"]')?.textContent).toBe("This folder no longer exists.");
+      expect(document.body.querySelector('[data-part="file-dialog-error"]')?.textContent).toBe("There is no folder at this path.");
       expect(document.activeElement).toBe(upButton());
     });
   });

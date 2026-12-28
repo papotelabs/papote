@@ -61,7 +61,8 @@ export function PageColumn(props: { fixed?: boolean; children: JSX.Element }) {
   return (
     <div
       class={cx(
-        "@container/page relative col-start-1 row-start-1 flex min-block-0 min-inline-0 flex-col max-regular:group-data-[phone=side]/shell:hidden",
+        // `flex-1`: outside the grid (an unknown address, right in the window's column) it fills the window.
+        "@container/page relative col-start-1 row-start-1 flex min-block-0 min-inline-0 flex-1 flex-col max-regular:group-data-[phone=side]/shell:hidden",
         props.fixed ? "overflow-hidden" : "overflow-y-auto",
       )}
     >
