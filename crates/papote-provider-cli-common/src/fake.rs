@@ -32,6 +32,7 @@ pub(crate) fn request() -> SegmentRequest {
         tools: Vec::new(),
         budget_micros: None,
         limits: Default::default(),
+        slot_wait: Default::default(),
     }
 }
 

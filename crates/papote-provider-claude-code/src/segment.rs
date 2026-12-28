@@ -103,7 +103,11 @@ pub(crate) async fn start(
     };
     let slot = shared
         .slots
-        .acquire(&request.conversation, request.limits.max_processes)
+        .acquire(
+            &request.conversation,
+            request.limits.max_processes,
+            &request.slot_wait,
+        )
         .await;
     let run = request.run.to_string();
     // Registered before the sweep, so the sweep leaves this segment's files alone.

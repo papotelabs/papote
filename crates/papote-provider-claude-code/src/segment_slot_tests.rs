@@ -48,7 +48,28 @@ fn request(conversation: &str, run: &str, max_processes: u32) -> SegmentRequest 
         tools: Vec::new(),
         budget_micros: Some(1_000_000),
         limits: SegmentLimits::new(60, 10, max_processes, 4096),
+        slot_wait: Default::default(),
     }
+}
+
+#[tokio::test]
+async fn without_a_limit_every_conversation_starts_at_once() {
+    let data = tempfile::tempdir().expect("a temporary folder");
+    let p = provider(data.path());
+    let mut held = Vec::new();
+    // More than the former default limit of 4 (the slots' own tests hold 40).
+    for n in 0..6 {
+        let conversation = format!("c_01ARZ3NDEKTSV4RRFFQ69G5F{n:02}");
+        let run = format!("r_01ARZ3NDEKTSV4RRFFQ69G5F{n:02}");
+        let segment = timeout(STARTS, start(&p.shared, request(&conversation, &run, 0)))
+            .await
+            .expect("no start waits when the limit is 0")
+            .expect("it starts");
+        held.push(segment);
+    }
+    assert_eq!(p.shared.slots.running(), 6);
+    drop(held);
+    assert_eq!(p.shared.slots.running(), 0);
 }
 
 const CONV: &str = "c_01ARZ3NDEKTSV4RRFFQ69G5FAV";

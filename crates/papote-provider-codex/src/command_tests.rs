@@ -26,6 +26,7 @@ pub(crate) fn request(
         tools: Vec::new(),
         budget_micros: None,
         limits: Default::default(),
+        slot_wait: Default::default(),
     }
 }
 

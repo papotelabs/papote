@@ -23,6 +23,7 @@ pub(crate) fn request(session: SessionStart, model: &str) -> SegmentRequest {
         tools: Vec::new(),
         budget_micros: Some(2_500_000),
         limits: Default::default(),
+        slot_wait: Default::default(),
     }
 }
 
