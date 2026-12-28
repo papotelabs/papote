@@ -24,7 +24,7 @@
   </p>
 </div>
 
-![From a GitHub link, the pizza shop project gets the Runner plugin and an agent that knows the menu, then three conversations work in parallel and the app opens with a new pizza](docs/images/project-from-git.gif)
+https://github.com/user-attachments/assets/9ccf868a-def1-4735-a90a-b53baab9933f
 
 > Instead of adding AI to your tools, add tools to your AI.
 
