@@ -10,8 +10,17 @@
 // reach the view: the unsaved mark is then true, and a refusal is said. Edits typed while a save
 // ran are saved in their turn (editorEvents.ts arms their delayed save when the older revision is
 // saved). The wait is capped (`FLUSH_WAIT_MS`); a save still running then goes on in the shell's
-// store, its buffer kept. Closing a tab waits without a cap and holds auto save while it asks
-// (`flushed`, `asking`): what its dialog offers is then true.
+// store, its buffer kept. Closing a tab waits for the save's end instead, past that cap, and holds
+// auto save while it asks (`flushed`, `asking`): what its dialog offers is then true.
+//
+// A save's end is not always told. The editor says nothing when the disk's change was merged and
+// the buffer is then clean (the edits undone), or when the file cannot be saved (read-only, not
+// loaded); and `dirty: false` is no end: it comes while a write still runs, and just before
+// `saved`. So a save not heard of after `SAVE_END_MS` is given up, as saved when nothing is unsaved
+// then: closing goes on (it asks when edits are left, though a write slower than that may still
+// land), and the file is saved by itself again. What the editor says later of a save given up sets
+// the marks, and ends nothing but a save running then. A save asked while one runs (Ctrl S twice)
+// is run by the editor after it when edits are left: the first `saved` is then not the end.
 
 import { command, type ElementNode } from "@papote/plugin/view";
 import type { AutoSave, SaveAttempt } from "./autoSave.ts";
@@ -20,6 +29,12 @@ type Editor = ElementNode<"ui-code-editor">;
 
 /** How long the editor's going waits for its save at most (the save chain may run a formatter). */
 export const FLUSH_WAIT_MS = 3000;
+
+/**
+ * How long a save's end is waited for at most, then given up (the head of this file): above the
+ * 15 s the plugin's host gives the handler that writes, so a write that fails by that says so first.
+ */
+export const SAVE_END_MS = 20_000;
 
 /** What saving needs of the pane. */
 export interface SaveHost {
@@ -38,22 +53,51 @@ export class SaveRun {
   path: string | null = null;
   /** The save running is an auto save. */
   auto = false;
+  /** A save was asked while the one running ran: the editor runs it after that one, when edits are left. */
+  private again = false;
+  /** Gives the save running up when its end is not told (`SAVE_END_MS`). */
+  private limit: ReturnType<typeof setTimeout> | null = null;
   private waiting: ((ok: boolean) => void)[] = [];
   /** Rises each time the pane is asked for a file or a mode (`leaving`, `stay`). */
   private asked = 0;
   /** Above 0 while closing asks about the edits of the file shown (`asking`). */
   private held = 0;
+  /** Above 0 while closing waits for the save of the file shown (`flushed`). */
+  private closes = 0;
   private readonly host: SaveHost;
 
   constructor(host: SaveHost) {
     this.host = host;
   }
 
-  /** Sends Ctrl S's `save.run` to `editor`, the editor of `path`. */
+  /** Sends Ctrl S's `save.run` to `editor`, the editor of `path`; its end is waited for `SAVE_END_MS` from now. */
   start(editor: Editor, path: string, auto = false): void {
+    this.again = this.path === path;
     this.path = path;
     this.auto = auto;
+    this.arm(path);
     command(editor, "save.run");
+  }
+
+  /** The save of `path` is given up when no end of it is told in time: on disk if nothing is unsaved then. */
+  private arm(path: string): void {
+    if (this.limit !== null) clearTimeout(this.limit);
+    this.limit = setTimeout(() => {
+      this.limit = null;
+      if (this.path === path) this.done(!this.host.dirty(path));
+    }, SAVE_END_MS);
+  }
+
+  /**
+   * The editor said `saved`; `unsaved`: its buffer holds newer edits. The end of the save running,
+   * unless another was asked while it ran: the editor then saves once more when edits are left,
+   * and that save is the one waited for, with its own time.
+   */
+  saved(unsaved: boolean): void {
+    const path = this.path;
+    if (path === null || !this.again || !unsaved) return this.done(true);
+    this.again = false;
+    this.arm(path);
   }
 
   /** Save: the file shown, when it has unsaved edits. */
@@ -108,11 +152,13 @@ export class SaveRun {
   }
 
   /**
-   * The editor is asked to go (another file, another mode). Null when no save is to wait for: it
-   * goes at once. Else the wait (`flush`), which answers false when the pane was asked something
-   * else meanwhile: the later asking wins, and this one is dropped.
+   * The editor is asked to go (another file, or with `mode` another mode of the file shown). Null
+   * when no save is to wait for: it goes at once. Else the wait (`flush`), which answers false when
+   * the pane was asked something else meanwhile: the later asking wins, and this one is dropped. A
+   * mode asked for while closing waits for the file's save (`flushed`) is dropped at once.
    */
-  leaving(auto: AutoSave): Promise<boolean> | null {
+  leaving(auto: AutoSave, mode = false): Promise<boolean> | null {
+    if (mode && this.closes > 0) return Promise.resolve(false);
     const asked = ++this.asked;
     if (!this.waits(auto)) return null;
     return this.flush(auto).then(() => asked === this.asked);
@@ -126,14 +172,23 @@ export class SaveRun {
   /**
    * Before the tab of `file`, the file shown, closes: its save that waits or runs is carried out.
    * True when the file then has no unsaved edits, so closing has nothing to ask; false when some
-   * are left (no auto save, one refused or failed) or the pane shows another file. The wait has no
-   * cap here, unlike `flush`: closing asks nothing while a write still runs, since its "Don't save"
-   * could not stop it. It ends with the save, which the plugin's host times out, or when the pane
-   * is asked for another file (`done`).
+   * are left (no auto save, one refused or failed) or the pane shows another file. The wait is not
+   * capped as `flush` is: closing asks nothing while a write still runs, since its "Don't save"
+   * could not stop it. It ends with each save, which is given up when its end is not told
+   * (`SAVE_END_MS`), or when the pane is asked for another file (`done`). The editor stays while
+   * it waits: another mode that waits to be shown is dropped (`stay`), as is one asked for
+   * meanwhile (`leaving`), or its cap would end this wait with the write still running.
    */
   async flushed(file: string, auto: AutoSave): Promise<boolean> {
     if (this.host.path() !== file) return false;
-    if (this.waits(auto)) await this.drain(auto);
+    if (!this.waits(auto)) return !this.host.dirty(file);
+    this.stay();
+    this.closes += 1;
+    try {
+      await this.drain(auto);
+    } finally {
+      this.closes -= 1;
+    }
     return this.host.path() === file && !this.host.dirty(file);
   }
 
@@ -155,12 +210,16 @@ export class SaveRun {
   /**
    * The save running ends, then the delayed one that waits is carried out, until none is left: a
    * save that ends with newer edits in the buffer leaves theirs waiting (editorEvents.ts), which
-   * takes the person typing through each save. Stops at the first save refused or failed.
+   * takes the person typing through each save. Stops at the first save refused or failed. Several
+   * may wait at once (closing a tab while Rendered waits): the delayed save is carried out by the
+   * first, and the others wait for that save too, so each goes on while one runs. None then runs
+   * when the delayed save was held (`asking`) or had nothing to save: the wait is over.
    */
   private async drain(auto: AutoSave): Promise<void> {
     for (;;) {
       if (this.path !== null && !(await this.ended())) return;
-      if (auto.flush() !== "started") return;
+      auto.flush();
+      if (this.path === null) return;
     }
   }
 
@@ -169,10 +228,13 @@ export class SaveRun {
     return new Promise((resolve) => this.waiting.push(resolve));
   }
 
-  /** The save ended (`ok`), or was given up: tells those waiting. */
+  /** The save ended (`ok`), or was given up: tells those waiting. Its time limit goes with it. */
   done(ok: boolean): void {
+    if (this.limit !== null) clearTimeout(this.limit);
+    this.limit = null;
     this.path = null;
     this.auto = false;
+    this.again = false;
     const waiting = this.waiting;
     this.waiting = [];
     for (const tell of waiting) tell(ok);

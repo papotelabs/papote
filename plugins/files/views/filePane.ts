@@ -297,7 +297,7 @@ export class FilePane {
     const path = this.path;
     if (path === null || this.mode === null || mode === this.mode) return;
     if (!switchable(this.shown)) return;
-    const wait = flushed ? null : this.saves.leaving(this.autoSave);
+    const wait = flushed ? null : this.saves.leaving(this.autoSave, true);
     if (wait) return void wait.then((still) => { if (still) this.setMode(mode, true); });
     this.leave();
     this.mode = mode;

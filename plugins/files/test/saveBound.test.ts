@@ -66,7 +66,7 @@ describe("a tab picked while the pane still waits for the save of the file shown
 });
 
 describe("closing a tab whose save still runs", () => {
-  it("asks nothing while the write runs, however long, and closes once it is on disk", async () => {
+  it("asks nothing while the write runs, well past the going's cap, and closes once it is on disk", async () => {
     await start(AFTER_DELAY);
     const a = await typed();
     await on(strip(), "close", { key: "a.txt" });

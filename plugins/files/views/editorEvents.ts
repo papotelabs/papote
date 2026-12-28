@@ -89,11 +89,13 @@ export function editorEvents(host: EditorHost, path: string, self: () => Element
       // while the save ran leave it unsaved with no word (it was unsaved already; their `change`
       // may come later still): the mark stays, or the document would be closed with them, and
       // their own delayed save waits again, which the editor's going carries out (paneSave.ts).
+      // Whether this ends the save running is paneSave.ts's (`saved`): not when another was asked
+      // while it ran, which the editor runs next.
       if (!unsaved) host.setDirty(path, false);
       else if (live()) host.autoSave.changed(path);
       if (live()) host.sync.saved(path, version);
       if (!host.saves.auto) toast(host.strings().t("saved", { name: nameOf(path) }), { id: "files-saved", timeoutMs: 2000 });
-      if (host.current() === path) host.saves.done(true);
+      if (host.current() === path) host.saves.saved(unsaved);
     },
     conflict: ({ theirs }) => {
       if (!live()) return;

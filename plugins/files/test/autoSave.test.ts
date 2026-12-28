@@ -156,6 +156,31 @@ describe("the timer", () => {
     expect(saves).toEqual(["a.txt"]);
   });
 
+  it("on focus change: a blur that finds a save running waits a delay, and the next blur starts over", () => {
+    auto.setOptions({ autoSave: "onFocusChange", autoSaveDelayMs: 700 });
+    answer = "busy";
+    auto.blurred("a.txt");
+    expect(pending?.ms).toBe(700);
+    expect(auto.pending).toBe(true);
+    // The same options again (a notice for another setting) keep it; it is then a delayed save's.
+    auto.setOptions({ autoSave: "onFocusChange", autoSaveDelayMs: 700 });
+    auto.setOptions({ autoSave: "afterDelay", autoSaveDelayMs: 700 });
+    expect(auto.pending).toBe(true);
+    auto.setOptions({ autoSave: "onFocusChange", autoSaveDelayMs: 700 });
+    expect(auto.pending).toBe(false);
+    auto.blurred("a.txt");
+    answer = "started";
+    auto.blurred("a.txt");
+    expect(saves).toEqual(["a.txt", "a.txt", "a.txt"]);
+    expect(pending).toBeNull();
+    answer = "busy";
+    auto.blurred("a.txt");
+    answer = "started";
+    fire();
+    expect(saves).toEqual(["a.txt", "a.txt", "a.txt", "a.txt", "a.txt"]);
+    expect(auto.pending).toBe(false);
+  });
+
   it("a malformed notice keeps the mode held", () => {
     auto.setOptions({ autoSave: "onFocusChange", autoSaveDelayMs: 1000 });
     auto.setOptions({ liveDebounceMs: 300, liveMaxKB: 1024 });

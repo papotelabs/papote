@@ -1,4 +1,5 @@
-// What the tests of saving share (autoSaveFlush.test.ts, saveNewerEdits.test.ts, saveBound.test.ts):
+// What the tests of saving share (autoSaveFlush.test.ts, saveNewerEdits.test.ts, saveBound.test.ts,
+// saveEnds.test.ts):
 // the tab view (views/tab.ts) started against a stand-in shell (fakeShell.ts) with the backend's
 // auto save options, the clock taken by the test, and the words to say what the person and the
 // editor do. `ended` is each test's last word: no refused record, no view error.

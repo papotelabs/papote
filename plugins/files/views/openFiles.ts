@@ -30,7 +30,7 @@ export interface ClosingPane {
   current(): string | null;
   /** Saves `path`, the file shown; true once on disk, false when refused or failed. */
   saveNow(path: string): Promise<boolean>;
-  /** Carries out the save of `path`, the file shown, that waits or runs, however long; true when no unsaved edit is left. */
+  /** Carries out the save of `path`, the file shown, that waits or runs, to its end (the going's cap does not hold); true when no unsaved edit is left. */
   flushed(path: string): Promise<boolean>;
   /** While `ask` asks about the unsaved edits of the file shown, no auto save of it starts. */
   asking<T>(ask: () => Promise<T>): Promise<T>;
@@ -188,9 +188,11 @@ export class OpenFiles {
    */
   private async settle(path: string, root: number): Promise<boolean> {
     const pane = this.hooks.pane;
-    // The file is asked about in its own editor, also when its tab is current already.
+    // The file is asked about in its own editor, under its own tab. One may be there without the
+    // other: its tab is current before the pane left the file before it, and the pane still shows
+    // it, waiting for its save, when another tab was picked. Showing it again drops that going.
     const here = () => this.root === root && this.tabs.current === path && pane.current() === path;
-    if (pane.current() !== path) await this.hooks.show(path, true);
+    if (pane.current() !== path || this.tabs.current !== path) await this.hooks.show(path, true);
     if (!here()) return false;
     if (await pane.flushed(path)) return here();
     if (!here()) return false;
