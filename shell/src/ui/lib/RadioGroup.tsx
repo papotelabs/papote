@@ -46,10 +46,12 @@ export interface RadioGroupProps extends Native<HTMLDivElement> {
    * Not in the plugin contract.
    */
   after?: (option: FullChoice) => JSX.Element;
+  /** The id of what describes an option's radio (the Question card's preview); none when absent. Not in the plugin contract. */
+  describedBy?: (option: FullChoice) => string | undefined;
 }
 
 export function RadioGroup(props: RadioGroupProps) {
-  const [own, rest] = splitProps(props, ["value", "options", "label", "disabled", "onChange", "after", "class"]);
+  const [own, rest] = splitProps(props, ["value", "options", "label", "disabled", "onChange", "after", "describedBy", "class"]);
   const name = createUniqueId();
   return (
     <div {...rest} class={classes("ui-radio-group flex flex-col gap-[2px] text-sm", own.class)} role="radiogroup" aria-label={own.label ?? rest["aria-label"]}>
@@ -63,6 +65,7 @@ export function RadioGroup(props: RadioGroupProps) {
                 name={name}
                 value={o().value}
                 checked={o().value === own.value}
+                aria-describedby={own.describedBy?.(o())}
                 disabled={(own.disabled ?? false) || (o().disabled ?? false)}
                 onChange={() => own.onChange?.(o().value)}
               />

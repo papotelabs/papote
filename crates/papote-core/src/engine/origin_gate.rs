@@ -66,21 +66,12 @@ impl Engine {
     ) -> Card {
         let action = cut(&format!("Open {}", hold.host), ACTION_MAX);
         let call = json!({ "url": hold.url }).to_string();
+        let details = code_block(&format!("{BROWSER_OPEN} {call}"), "", CALL_MAX);
+        let why = ConfirmWhy::OutsideWorkspace;
         let data = ConfirmationData {
-            source: ConfirmSource::Gate,
-            action,
-            details: code_block(&format!("{BROWSER_OPEN} {call}"), "", CALL_MAX),
-            why: ConfirmWhy::OutsideWorkspace,
             tool: Some(format!("{plugin}.{tool}")),
             host: Some(hold.host),
-            first_use: false,
-            plugin: None,
-            target: None,
-            warnings: Vec::new(),
-            type_to_confirm: None,
-            choices: Vec::new(),
-            plans: None,
-            account_card: false,
+            ..ConfirmationData::of(ConfirmSource::Gate, action, details, why)
         };
         let text = fallback(&data);
         self.new_card(

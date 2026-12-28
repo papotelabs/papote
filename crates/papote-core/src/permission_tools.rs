@@ -12,7 +12,7 @@
 //! its tools, `papote.run_trimmed`'s programs and hosts included, are judged by the workspace's
 //! approval level and Always deny list alone; both tools say so ([`CORE_JUDGED`]).
 
-use crate::confirm::{ACTION_MAX, ConfirmSource, ConfirmWhy, ConfirmationData};
+use crate::confirm::{ACTION_MAX, ConfirmGrant, ConfirmSource, ConfirmWhy, ConfirmationData};
 use crate::permission_items::account;
 use crate::permission_items::{
     Act, ApprovalLevel, Decision, Item, Kind, Permissions as ItemLists, RiskSizes, Size,
@@ -273,13 +273,15 @@ pub fn standing(item: &Item, granted: &[Item], blocked: &[Item]) -> Standing {
     }
 }
 
-/// The gate card's data for a request the level asks about.
-pub fn confirmation(request: &PermissionRequest, size: Size) -> ConfirmationData {
-    let mut data = asking(
-        request,
-        size,
-        "The agent gave this reason, in its own words",
-    );
+/// The gate card's data for a request the level asks about; `plugin_name` is the plugin's name
+/// from its manifest when it is found.
+pub fn confirmation(
+    request: &PermissionRequest,
+    size: Size,
+    plugin_name: Option<&str>,
+) -> ConfirmationData {
+    let said = "The agent gave this reason, in its own words";
+    let mut data = asking(request, size, said, plugin_name);
     data.tool = Some(REQUEST_PERMISSION.to_owned());
     data
 }
@@ -293,7 +295,8 @@ pub fn plugin_account_confirmation(
     size: Size,
     plugin_name: &str,
 ) -> ConfirmationData {
-    let mut data = asking(request, size, "The plugin says why, in its own words");
+    let said = "The plugin says why, in its own words";
+    let mut data = asking(request, size, said, Some(plugin_name));
     data.source = ConfirmSource::Plugin;
     data.plugin = Some(crate::confirm::ConfirmPlugin {
         id: request.plugin.clone(),
@@ -302,8 +305,14 @@ pub fn plugin_account_confirmation(
     data
 }
 
-/// The card's data for `request` at `size`, its reason introduced by `said`.
-fn asking(request: &PermissionRequest, size: Size, said: &str) -> ConfirmationData {
+/// The card's data for `request` at `size`, its reason introduced by `said`, its action naming
+/// the plugin by `plugin_name` when known, else by its id.
+fn asking(
+    request: &PermissionRequest,
+    size: Size,
+    said: &str,
+    plugin_name: Option<&str>,
+) -> ConfirmationData {
     let who = format!("`{}`", request.plugin);
     let reason: String = request.reason.lines().map(|l| format!("> {l}\n")).collect();
     let applies = if request.item.kind().is_files() {
@@ -311,7 +320,8 @@ fn asking(request: &PermissionRequest, size: Size, said: &str) -> ConfirmationDa
     } else {
         ""
     };
-    let action: String = format!("Add a permission to {}", request.plugin)
+    let shown = plugin_name.unwrap_or(&request.plugin);
+    let action: String = format!("Add a permission to {shown}")
         .chars()
         .take(ACTION_MAX)
         .collect();
@@ -325,21 +335,23 @@ fn asking(request: &PermissionRequest, size: Size, said: &str) -> ConfirmationDa
         Some(lines) => format!("{what}{lines}\n\n"),
         None => format!("{what}. "),
     };
+    let grant = ConfirmGrant {
+        plugin: request.plugin.clone(),
+        plugin_name: plugin_name.map(str::to_owned),
+        item: request.item.to_string(),
+        says: account::words_with_scopes(&request.item, &request.scopes),
+        size,
+        reason: request.reason.clone(),
+    };
     ConfirmationData {
-        source: ConfirmSource::Gate,
-        action,
-        details: format!("{what}{said}:\n\n{reason}{applies}"),
-        why: ConfirmWhy::GrantsReach,
-        tool: None,
-        host: None,
-        first_use: false,
-        plugin: None,
-        target: None,
-        warnings: Vec::new(),
-        type_to_confirm: None,
-        choices: Vec::new(),
-        plans: None,
         account_card: request.item.kind() == Kind::Account,
+        grant: Some(Box::new(grant)),
+        ..ConfirmationData::of(
+            ConfirmSource::Gate,
+            action,
+            format!("{what}{said}:\n\n{reason}{applies}"),
+            ConfirmWhy::GrantsReach,
+        )
     }
 }
 

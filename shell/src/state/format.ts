@@ -6,6 +6,7 @@ import type { ConversationState } from "@bindings/ConversationState";
 import { formats, type Formats } from "@papote/plugin";
 import { compareText } from "./compare";
 import { currentLocale } from "./locale";
+import { tt } from "./turnStrings";
 
 /** The time-sortable part of a prefixed id (`m_01J…` → `01J…`). Ids of any kind compare by it. */
 export function ulidOf(id: string): string {
@@ -113,4 +114,18 @@ export function plainText(blocks: readonly Block[]): string {
 /** A dotted tool name as the person reads it (`papote__ask` on the wire → `papote.ask`). */
 export function toolName(name: string): string {
   return name.replace("__", ".");
+}
+
+/**
+ * A tool as the person reads it: its plugin, first letter up, and the tool in words
+ * (`files.read` → "Files · read", `demo.roll_dice` → "Demo · roll dice"). A name with no plugin
+ * part stays as it is; the raw id goes in a tooltip beside it.
+ */
+export function toolWords(name: string): string {
+  const dotted = toolName(name);
+  const dot = dotted.indexOf(".");
+  if (dot <= 0 || dot === dotted.length - 1) return dotted;
+  const plugin = dotted.slice(0, dot).replaceAll(/[-_]+/g, " ");
+  const tool = dotted.slice(dot + 1).replaceAll(/[-_.]+/g, " ").trim();
+  return tt("tool.words", { plugin: `${plugin.charAt(0).toUpperCase()}${plugin.slice(1)}`, tool });
 }
