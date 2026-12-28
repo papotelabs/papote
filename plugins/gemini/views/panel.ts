@@ -11,13 +11,13 @@
 // `config` is not read. The services and the CLI are `Region`s, each drawn
 // again alone when its answer comes. Bundled into dist/views/panel.js.
 
-import { startPanel, servicesPanelPage, servicesPart, swapPage, type ServicesPanelPage } from "@papote/plugin/provider";
+import { panelHeading, startPanel, servicesPanelPage, servicesPart, sourcePart, swapPage, type ServicesPanelPage } from "@papote/plugin/provider";
 import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { GeminiAuth, GeminiCli, StatusRead } from "../shared/types.ts";
 import {
-  STATUS_PAGE, cliAbsent, failure, loading, naming, overall, reader, sentence, signInAdvice, signInBadge, small, type Source,
+  STATUS_PAGE, authPlace, cliAbsent, cliPlace, loading, naming, overall, reader, sentence, signInAdvice, signInBadge, small, type Source,
 } from "./draw.ts";
-import { cliState, serviceLook, signIn } from "./model.ts";
+import { cliState, isAbsence, serviceLook, signIn } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -31,36 +31,38 @@ const narrow = () => columns <= 1;
 
 const services = (): ElementNode => servicesPart(status, naming(s, "readingStatus"), { narrow: narrow(), overall: (st) => overall(st, s), look: serviceLook, statusPage: STATUS_PAGE });
 
-function signInPart(): ElementNode[] {
-  if (auth.state === "loading") return [loading(naming(s, "readingAuth"))];
-  if (auth.state === "failed") return [failure(sentence(s.t("authFailed", { reason: auth.reason })))];
-  const sign = signIn(auth.value);
+function signInBody(a: GeminiAuth): ElementNode {
+  const sign = signIn(a);
   const row: ElementNode[] = [signInBadge(sign, s)];
   if (sign.method) row.push(el("ui-text", { size: "small" }, [s.word("method", sign.method)]));
   const parts: ElementNode[] = [el("ui-row", { gap: 2, wrap: true }, row)];
   if (sign.state === "signedOut" || sign.state === "none" || sign.state === "unreadable") {
-    parts.push(signInAdvice(sign, auth.value.settingsProblem, s));
+    parts.push(signInAdvice(sign, a.settingsProblem, s));
   }
-  return parts;
+  return el("ui-stack", { gap: 2 }, parts);
+}
+
+/** The sign-in; a failed read is the toast and the muted "not loaded" with Retry, as in the tab. */
+const signInPart = (): ElementNode => sourcePart(auth, authPlace(s), {
+  loading: () => loading(naming(s, "readingAuth")), ok: signInBody, failed: (reason) => sentence(s.t("authFailed", { reason })),
+});
+
+/** The CLI's lines: not set up in short, as the tab says it (the sign-in waits for the CLI), else its version and sign-in. */
+function cliLines(c: GeminiCli): ElementNode[] {
+  const state = cliState(c);
+  if (isAbsence(state)) return cliAbsent(state, s, true);
+  const version = c.version ? s.t("panelCli", { version: c.version }) : s.t("panelCliUnknown");
+  return [el("ui-text", c.version ? {} : { tone: "warning" }, [version]), signInPart()];
 }
 
 function cliPart(): ElementNode {
   // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
-  const head: ElementNode[] = narrow() ? [] : [el("ui-heading", {}, [s.t("cliHeading")])];
-  if (cli.state === "loading") return el("ui-stack", { gap: 2 }, [...head, loading(s)]);
+  const head: ElementNode[] = narrow() ? [] : [panelHeading(s.t("cliHeading"))];
+  const body = sourcePart(cli, cliPlace(s), {
+    loading: () => loading(s), ok: (c) => el("ui-stack", { gap: 2 }, cliLines(c)), failed: (reason) => sentence(s.t("cliFailed", { reason })),
+  });
   // The quota line stands whatever the CLI's state: the CLI reports none, found or not.
-  if (cli.state === "failed") return el("ui-stack", { gap: 2 }, [...head, failure(sentence(s.t("cliFailed", { reason: cli.reason }))), small(s.t("panelQuota"))]);
-  const c = cli.value;
-  const state = cliState(c);
-  // Not set up, as the tab says it, in short; the sign-in waits for the CLI.
-  if (state === "missing" || state === "notGranted") return el("ui-stack", { gap: 2 }, [...head, ...cliAbsent(state, s, true), small(s.t("panelQuota"))]);
-  const version = c.version ? s.t("panelCli", { version: c.version }) : s.t("panelCliUnknown");
-  return el("ui-stack", { gap: 2 }, [
-    ...head,
-    el("ui-text", c.version ? {} : { tone: "warning" }, [version]),
-    ...signInPart(),
-    small(s.t("panelQuota")),
-  ]);
+  return el("ui-stack", { gap: 2 }, [...head, body, small(s.t("panelQuota"))]);
 }
 
 const build = (): ServicesPanelPage => servicesPanelPage(narrow());

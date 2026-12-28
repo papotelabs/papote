@@ -144,35 +144,46 @@ describe("the panel", () => {
     expect(shell.all("ui-list-item")).toHaveLength(0);
   });
 
-  it("says rust-analyzer is not installed as a state and no failure: what to do with its command as code, Try again, the plugin's settings", async () => {
-    const reason = "Install it with `rustup component add rust-analyzer`, then press Try again";
+  it("says rust-analyzer is not installed as a state and no failure: what to do with its command as code, Retry, the plugin's settings", async () => {
+    const reason = "Install it with `rustup component add rust-analyzer`, then press Retry";
     await open(handlers(() => answer({ state: "missing", reason }), () => answer({ state: "running" })));
-    expect(shell.one("ui-empty").props).toEqual({ title: "rust-analyzer is not installed", icon: "package" });
+    expect(shell.one("ui-empty").props).toEqual({ title: "rust-analyzer is not installed", icon: "package", compact: true });
     expect(shell.one("ui-status").props.state).toBe("warning");
-    expect(pieces(shell.find("ui-text", (n) => shell.textOf(n).startsWith("Install it")))).toEqual(["Install it with ", "ui-code:rustup component add rust-analyzer", ", then press Try again."]);
-    expect(shell.byText("ui-link", "Open the plugin's settings").props.href).toBe("/settings/plugins/plugin/rust?ws=dev");
+    expect(pieces(shell.find("ui-text", (n) => shell.textOf(n).startsWith("Install it")))).toEqual(["Install it with ", "ui-code:rustup component add rust-analyzer", ", then press Retry."]);
+    expect(shell.byText("ui-link", "Settings › Plugins › Rust").props.href).toBe("/settings/plugins/plugin/rust?ws=dev#plugin-grants");
     expect(shell.all("ui-error-state")).toEqual([]);
-    await press(shell.byText("ui-button", "Try again"));
+    await press(shell.byText("ui-button", "Retry"));
     expect(shell.one("ui-status").props.state).toBe("succeeded");
   });
 
-  it("says why it did not start, without the error state, and starts it again on Try again", async () => {
+  it("says why it did not start, without the error state, and starts it again on Retry", async () => {
     const reason = "This workspace has no Cargo.toml at its top";
     let starts = 0;
     await open(handlers(() => answer({ state: "failed", reason }), () => { starts += 1; return answer({ state: "failed", reason: "still no Cargo.toml" }); }));
-    expect(shell.one("ui-empty").props).toEqual({ title: "rust-analyzer did not start", icon: "triangle-alert" });
+    expect(shell.one("ui-empty").props).toEqual({ title: "rust-analyzer did not start", icon: "triangle-alert", compact: true });
     expect(shell.text()).toContain("This workspace has no Cargo.toml at its top.");
     expect(shell.all("ui-error-state")).toEqual([]);
-    await press(shell.byText("ui-button", "Try again"));
+    await press(shell.byText("ui-button", "Retry"));
     expect(starts).toBe(1);
     expect(shell.text()).toContain("still no Cargo.toml.");
+  });
+
+  it("draws a program's permission item in the reason as code, never the punctuation after it nor a piece of a longer word", async () => {
+    const reason = "Grant program:rust-analyzer, then program:cargo.exe. Not reprogram:x, program:a_ nor program:b- nor `program:git` (program:rustc)";
+    await open(handlers(() => answer({ state: "missing", reason })));
+    expect(pieces(shell.find("ui-text", (n) => shell.textOf(n).startsWith("Grant")))).toEqual([
+      "Grant ", "ui-code:program:rust-analyzer", ", then ", "ui-code:program:cargo.exe", ". Not reprogram:x, program:a_ nor program:b- nor ",
+      "ui-code:program:git", " (", "ui-code:program:rustc", ").",
+    ]);
+    const stack = [...shell.walk(shell.one("ui-empty").id)].find((n) => n.tag === "ui-stack");
+    expect(stack?.props.align).toBe("start");
   });
 
   it("tells in a toast why the diagnostics could not be read, says they are not loaded, and reads again on Retry", async () => {
     let fail: unknown = new Error("the plugin stopped");
     await open(handlers(() => { if (fail) throw fail; return answer(); }));
     expect(told()).toEqual(["The diagnostics could not be read: the plugin stopped."]);
-    expect(shell.one("ui-empty").props).toEqual({ title: "Diagnostics not loaded" });
+    expect(shell.one("ui-empty").props).toEqual({ title: "Diagnostics not loaded", compact: true });
     expect(shell.all("ui-error-state")).toEqual([]);
     // Asked for by the person: the same failure is told again.
     await press(shell.byText("ui-button", "Retry"));

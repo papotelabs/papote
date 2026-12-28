@@ -3,10 +3,10 @@
 // backend's `state.read` draws the whole page; the reads come again every 30 s while the tab is
 // shown, and at once on Refresh, the header's one action. Bundled into dist/views/ollama.js.
 
-import { refreshItems, section } from "@papote/plugin/provider";
+import { askedAgain, refreshItems, section } from "@papote/plugin/provider";
 import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type Poller } from "@papote/plugin/view";
 import type { LocalModel, OllamaState, RunningModel } from "../shared/types.ts";
-import { Region, failure, loading, serverBadge, serverProblem, small, startReading, updatedLine, type Source } from "./draw.ts";
+import { Region, failedPart, loading, partPlace, readPart, serverBadge, serverProblem, small, startReading, updatedLine, type Part, type Source } from "./draw.ts";
 import { detailOf, expiryOf, isoMs, processorText, sizeText, totalBytes } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -64,8 +64,12 @@ function runningRow(m: RunningModel, t: number): ElementNode {
   ]);
 }
 
+/** Where the read of `part` is told; Retry reads Ollama again. */
+const place = (part: Part) => partPlace(s, part, () => { void poll?.now(); });
+
 function drawRunning(st: OllamaState): ElementNode {
-  if (st.running === null) return failure(s.t("runningFailed", { reason: st.runningError ?? s.t("unknown") }));
+  if (st.running === null) return failedPart(place("running"), s.t("runningFailed", { reason: st.runningError ?? s.t("unknown") }));
+  readPart(place("running"));
   if (st.running.length === 0) return el("ui-text", { size: "small", emphasis: "low" }, [s.t("noneRunning")]);
   const t = now();
   const columns = [
@@ -89,7 +93,8 @@ function modelRow(m: LocalModel, t: number): ElementNode {
 }
 
 function drawModels(st: OllamaState): ElementNode {
-  if (st.models === null) return failure(s.t("modelsFailed", { reason: st.modelsError ?? s.t("unknown") }));
+  if (st.models === null) return failedPart(place("models"), s.t("modelsFailed", { reason: st.modelsError ?? s.t("unknown") }));
+  readPart(place("models"));
   if (st.models.length === 0) {
     return el("ui-empty", { title: s.t("noModels"), icon: "package" }, [
       el("ui-text", { size: "small" }, s.rich("noModelsText", { command: el("ui-code", {}, [s.t("pullCommand")]) })),
@@ -114,9 +119,10 @@ function drawSource(): MutationRecord[] {
     return [...p.serverBody.fill(loading(s, "readingServer")), ...p.runningBody.fill(loading(s, "readingRunning")), ...p.modelsBody.fill(loading(s, "readingModels"))];
   }
   if (source.state === "failed") {
-    const why = s.t("failed", { reason: source.reason });
-    return [...p.serverBody.fill(failure(why)), ...p.runningBody.fill(small("–")), ...p.modelsBody.fill(small("–")), ...p.modelsCount.fill(small(""))];
+    const failed = failedPart(place("state"), s.t("failed", { reason: source.reason }), source.reason);
+    return [...p.serverBody.fill(failed), ...p.runningBody.fill(small("–")), ...p.modelsBody.fill(small("–")), ...p.modelsCount.fill(small(""))];
   }
+  readPart(place("state"));
   const st = source.value;
   // The header's one time: when Ollama was last read.
   const out = [...p.serverBody.fill(drawServer(st)), ...p.readLine.fill(updatedLine(s.locale, st.readAt))];
@@ -145,6 +151,8 @@ function take(next: Source): void {
 async function refreshNow(): Promise<void> {
   if (refreshing || !page || !poll) return;
   refreshing = true;
+  // Asked by the person: a failure that stays is told again.
+  askedAgain();
   send(setProp(page.toolbar, "items", refreshItems(s, true)));
   try {
     await poll.now();

@@ -1,15 +1,19 @@
 // The Anthropic plugin's panel for the Dashboard (`dashboard.panel` `api`, titled Anthropic API):
 // the essentials in small. The provider's state, where its key is (Papote, the environment) and,
-// when none is found, where to set one; the API's status line, named "API status"; and what is
-// left of each rate limit, or a sentence saying when the rate limits show. It draws only its
-// content (the Dashboard draws the frame and the title). One column stacks everything; two or more
-// put the state and status beside the limits. `config` is not read: the panel has no setting.
-// Bundled into dist/views/panel.js.
+// when none is found, where to set one; the API's status as every provider panel draws its
+// services (the heading "API status", the pill, the status page's link); and what is left of each
+// rate limit, or a sentence saying when the rate limits show. It draws only its content (the
+// Dashboard draws the frame and the title). One column stacks everything; two or more put the
+// state and status beside the limits. `config` is not read: the panel has no setting. Bundled
+// into dist/views/panel.js.
 
-import { startPanel, swapPage } from "@papote/plugin/provider";
+import { httpsOnly, panelHeading, providerLink, sourcePart, startPanel, swapPage } from "@papote/plugin/provider";
 import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { ApiRead, StatusRead } from "../shared/types.ts";
-import { Region, failure, keyPlaced, limitMeter, loading, namedApiLine, panelNeedKey, reader, sentence, setKeyLine, small, startRefresh, stateBadge, type Source } from "./draw.ts";
+import {
+  Region, STATUS_PAGE, apiLine, apiPlace, keyPlaced, limitMeter, loading, panelNeedKey, reader, sentence, setKeyLine, small, startRefresh, stateBadge,
+  statusPlace, type Source,
+} from "./draw.ts";
 import { limitMeters } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -19,22 +23,28 @@ let api: Source<ApiRead> = { state: "loading" };
 let status: Source<StatusRead> = { state: "loading" };
 let page: { root: ElementNode; head: Region; limits: Region; service: Region } | null = null;
 
-function head(): ElementNode {
-  if (api.state === "loading") return loading(s);
-  if (api.state === "failed") return failure(sentence(s.t("apiFailed", { reason: api.reason })));
-  const read = api.value;
+function provider(read: ApiRead): ElementNode {
   const parts: ElementNode[] = [stateBadge(read, s)];
   if (keyPlaced(read)) parts.push(small(s.t("keyLine", { where: s.word("found", read.apiKey) })));
   if (read.state === "notConfigured") parts.push(setKeyLine(s));
   return el("ui-stack", { gap: 1 }, parts);
 }
 
-function service(): ElementNode {
-  // One loading state in the panel: the provider's, above.
-  if (status.state === "loading") return el("ui-stack", { gap: 0 }, []);
-  if (status.state === "failed") return failure(sentence(s.t("svcFailed", { reason: status.reason })));
-  return namedApiLine(status.value.status, s);
+/** The provider's state; a failed read is the toast and the muted "not loaded" with Retry, as in the tab. */
+const head = (): ElementNode => sourcePart(api, apiPlace(s), {
+  loading: () => loading(s), ok: provider, failed: (reason) => sentence(s.t("apiFailed", { reason })),
+});
+
+/** The API's status as every provider panel draws its services: the heading (the default level, under the panel's title), the pill, the status page. */
+function apiStatus(read: StatusRead): ElementNode {
+  const page = httpsOnly(read.status.url) ?? STATUS_PAGE;
+  return el("ui-stack", { gap: 2 }, [panelHeading(s.t("svcHeading")), apiLine(read.status, s), providerLink(page, s.t("svcLink"))]);
 }
+
+const service = (): ElementNode => sourcePart(status, statusPlace(s), {
+  // One loading state in the panel: the provider's, above.
+  loading: () => el("ui-stack", { gap: 0 }, []), ok: apiStatus, failed: (reason) => sentence(s.t("svcFailed", { reason })),
+});
 
 function limits(): ElementNode {
   if (api.state !== "ok") return el("ui-stack", { gap: 0 }, []);

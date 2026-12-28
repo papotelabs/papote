@@ -18,6 +18,9 @@ const EN = {
   readingRunning: "Reading the models loaded now…",
   readingModels: "Reading Ollama's models…",
   failed: "Could not ask the plugin's backend: {reason}",
+  stateNotLoaded: "Ollama's state not loaded",
+  runningNotLoaded: "Models in memory not loaded",
+  modelsNotLoaded: "Local models not loaded",
 
   serverHeading: "Server",
   up: "Running",
@@ -63,9 +66,8 @@ const EN = {
   staysLoaded: "Stays loaded",
   unloading: "Unloading",
 
-  panelModels: "Models",
   panelLoaded: "Loaded now",
-  panelNone: "None",
+  panelNone: "No model is loaded.",
 
   justNow: "just now",
 } as const;

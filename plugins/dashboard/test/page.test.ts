@@ -142,7 +142,7 @@ describe("the frame's menu", () => {
     expect(shell.one("ui-icon-button", { label: "Edit text of note" }).props.disabled).toBe(true);
     shell.post({ t: "event", node: area.id, name: "input", payload: { value: "x".repeat(2000) }, seq: 1 });
     await press(shell.byText("ui-button", "Save"));
-    expect(shell.told("danger")).toEqual([expect.stringContaining("Not saved: the note is 1.96 kB, and a panel keeps 1 kB at most.")]);
+    expect(shell.told("danger")).toEqual([expect.stringContaining("Not saved: the note is 1.96 KB, and a panel keeps 1 KB at most.")]);
     shell.post({ t: "event", node: area.id, name: "input", payload: { value: "**Freeze** Friday" }, seq: 2 });
     // A new title too: the frame is kept and relabelled, not built again under the saving body.
     const cell = shell.one("ui-grid-cell", { key: "p_n" });
@@ -171,7 +171,7 @@ describe("lent panels", () => {
     expect(shell.one("ui-slot").props.context).toMatchObject({ config: { tab: "main" } });
     expect(shell.one("ui-slot").id).toBe(slot.id);
     await press(slot, "config", { request: "r2", config: { big: "y".repeat(20_000) } });
-    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r2", error: expect.stringMatching(/the settings are .* 16 kB at most/) } });
+    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r2", error: expect.stringMatching(/the settings are .* 16 KB at most/) } });
     await press(slot, "config", { request: "r3", config: ["not", "an", "object"] });
     expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r3", error: "Not saved: a panel's settings are an object of named values." } });
   });
@@ -184,7 +184,7 @@ describe("lent panels", () => {
     const slot = shell.one("ui-slot");
     // 20,430 bytes of config: under the plugin's 64 KB, over 20,480 with instance, dashboard, columns and rows.
     await press(slot, "config", { request: "r1", config: { big: "y".repeat(20_420) } });
-    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r1", error: expect.stringContaining("20 kB at most") } });
+    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r1", error: expect.stringContaining("20 KB at most") } });
     expect(shell.calls.filter((c) => c.handler === "dashboard.save")).toHaveLength(0);
     await press(slot, "config", { request: "r2", config: { big: "y".repeat(20_000) } });
     expect(shell.sent("command").at(-1)).toEqual(expect.objectContaining({ args: { request: "r2" } }));
