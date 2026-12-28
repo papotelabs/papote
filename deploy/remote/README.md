@@ -95,6 +95,17 @@ docker compose pull && docker compose up -d
 
 Data lives in the `papote-data` volume and survives updates. Back it up before a major update.
 
+## Building the image yourself
+
+From the repository's root:
+
+```sh
+curl -fsS -o catalogue-root.json https://papotelabs.github.io/releases/metadata/1.root.json
+docker buildx build --load -t papote-server:local .
+```
+
+`catalogue-root.json` is what the server trusts to read the Papote catalogue. Without it the image still builds, but the Marketplace shows no plugin of Papote's ("not configured"). Whoever controls that file chooses which catalogue is trusted: compare it with the release repository's own copy. Then start with `PAPOTE_IMAGE=papote-server:local`.
+
 ## Client addresses and rate limiting
 
 The server limits failed sign-ins and waiting connections per client address, so it must see each client's real address. Three Docker setups hide it and make every client, you and an attacker, one address that shares one allowance:

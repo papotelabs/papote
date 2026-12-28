@@ -67,7 +67,7 @@ A damaged `experimental.json` does not stop a start: every flag takes its defaul
 
 ### Docker
 
-The [Dockerfile](file:Dockerfile) builds the server, the plugin runner, `rtk` and the shell (copied to `/opt/papote/shell`) into one image, run as uid 10001 under `tini`; data is the `/data` volume. Its entrypoint reads:
+The [Dockerfile](file:Dockerfile) builds the server, the plugin runner, `rtk` and the shell (copied to `/opt/papote/shell`) into one image, run as uid 10001 under `tini`, with `git` and `openssh-client` for agents and the Git plugin; data is the `/data` volume. When `catalogue-root.json` (the release repository's `1.root.json`) lies at the context's root, the build embeds it and the Marketplace reads the Papote catalogue; without it the catalogue is "not configured". Its entrypoint reads:
 
 | Variable | Meaning |
 |---|---|
