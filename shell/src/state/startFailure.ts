@@ -9,5 +9,5 @@ const owner = {};
 /** Says in a toast that conversation `id`'s first message was not sent, and why (`reason`). */
 export function reportFirstMessageFailure(id: string, reason: string): void {
   const text = `The conversation was started, but its first message was not sent: ${withoutTrailingDots(reason.trim())}. Your text is in its box; send it again.`;
-  toasts.pushView(owner, `start:${id}`, "Papote", { text, tone: "danger" }, null);
+  toasts.pushView(owner, `start:${id}`, "Papote", { text, tone: "danger", cause: reason }, null);
 }

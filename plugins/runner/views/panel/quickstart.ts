@@ -105,7 +105,7 @@ function callout(text: string, tone: "danger" | "warning", close?: () => void): 
   return el("ui-callout", { tone, dismissible: true, dismissLabel: w.t("dismiss") }, [text], { dismiss: close });
 }
 
-/** The picker: a checkbox a script, then Save and Cancel. */
+/** The picker: a checkbox a script, then Cancel and Save at the end. */
 function picker(chosen: string[]): ElementNode {
   const names = pickable(listing, chosen);
   const full = chosen.length >= MOST_PICKED;
@@ -125,9 +125,9 @@ function picker(chosen: string[]): ElementNode {
     ...boxes,
     ...none,
     ...(saveError ? [callout(saveError, "danger")] : []),
-    el("ui-row", { gap: 2 }, [
-      el("ui-button", { tone: "primary", size: "small", disabled: saving || samePicks(chosen, picked) }, [w.t(saving ? "saving" : "save")], { press: () => void savePicks(chosen) }),
+    el("ui-row", { gap: 2, justify: "end" }, [
       el("ui-button", { size: "small", emphasis: "low", disabled: saving }, [w.t("cancel")], { press: () => closePicker() }),
+      el("ui-button", { tone: "primary", size: "small", disabled: saving || samePicks(chosen, picked) }, [w.t(saving ? "saving" : "save")], { press: () => void savePicks(chosen) }),
     ]),
   ]);
 }

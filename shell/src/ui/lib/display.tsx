@@ -13,7 +13,7 @@ import { NameAvatar } from "../brand/Avatar";
 import { EmptyState } from "../brand/EmptyState";
 import { Icon } from "./Icon";
 import { GAP } from "./look";
-import { AVATAR_LABELLED, AVATAR_SIZE_OF, GRID, panelLook, GRID_CELL, GRID_CELL_FIT, GRID_CELL_FOLD, GRID_CELL_FIXED, GRID_FIXED_ROWS, GRID_GAP_VAR, PROGRESS, PROGRESS_FILL, PROGRESS_UNKNOWN, SCROLL, TABLE } from "./displayLook";
+import { AVATAR_LABELLED, AVATAR_SIZE_OF, GRID, panelLook, GRID_CELL, GRID_CELL_DOC, GRID_CELL_FIT, GRID_CELL_FOLD, GRID_CELL_FIXED, GRID_CELL_HEAD, GRID_FIXED_ROWS, GRID_GAP_VAR, PROGRESS, PROGRESS_FILL, PROGRESS_UNKNOWN, SCROLL, TABLE } from "./displayLook";
 import { GRID_CELL_PICKED } from "./gridEditLook";
 import type { DropSide, ReorderTarget } from "./listOrder";
 import type { BarSegment } from "./meters/meterModel";
@@ -50,15 +50,25 @@ const line = (start: number | "auto", span: number) => (start === "auto" ? `auto
 
 /**
  * One cell of a {@link Grid}, at `place`. In a `fixedRows` grid it is exactly its rows tall, or,
- * `fit`, one row that grows with its content. `picked`: an editable grid's gesture holds it.
+ * `fit`, as tall as its content (one row at least) at the top of its row, whatever its
+ * neighbours' height; elsewhere it stretches to its row. `picked`: an editable grid's gesture holds it.
  */
 export function GridCell(props: Native<HTMLDivElement> & { place: GridPlace; fixedRows?: boolean; fold?: boolean; picked?: boolean; children?: JSX.Element }) {
   const [own, rest] = splitProps(props, ["place", "fixedRows", "fold", "picked", "children", "class"]);
   const fixed = () => own.fixedRows === true && own.place.fit !== true;
+  const look = () => cx(
+    GRID_CELL,
+    GRID_CELL_HEAD,
+    own.fold !== false && GRID_CELL_FOLD,
+    own.fixedRows === true && GRID_CELL_DOC,
+    fixed() && GRID_CELL_FIXED,
+    own.fixedRows === true && own.place.fit === true && GRID_CELL_FIT,
+    own.picked === true && GRID_CELL_PICKED,
+  );
   return (
     <div
       {...rest}
-      class={classes(cx(GRID_CELL, own.fold !== false && GRID_CELL_FOLD, fixed() && GRID_CELL_FIXED, own.fixedRows === true && own.place.fit === true && GRID_CELL_FIT, own.picked === true && GRID_CELL_PICKED), own.class)}
+      class={classes(look(), own.class)}
       style={{
         "--cell-col": line(own.place.column, own.place.columns),
         "--cell-row": line(own.place.row, own.place.fit === true ? 1 : own.place.rows),
@@ -89,7 +99,7 @@ export function Panel(props: Omit<Native<HTMLElement>, "ref"> & { label?: string
 export function Scroll(props: Native<HTMLElement> & { label: string; children?: JSX.Element }) {
   const [own, rest] = splitProps(props, ["label", "children", "class"]);
   return (
-    <section {...rest} class={classes(SCROLL, own.class)} aria-label={own.label} tabindex="0">
+    <section {...rest} class={classes(SCROLL, own.class)} role="region" aria-label={own.label} tabindex="0">
       {own.children}
     </section>
   );

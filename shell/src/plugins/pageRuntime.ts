@@ -15,8 +15,9 @@ import { createSignal, type Accessor } from "solid-js";
 import { isRecord } from "../api/patch";
 import { parseNavigate, resolveNavigate } from "./navigate";
 import { VIEW_API, parseToast, type NavigateMessage, type ToastMessage } from "./protocol";
-import { NAVIGATE_PER_SECOND, plainCopy, sameTheme, type ViewEnvironment, type ViewSetup, type ViewState } from "./runtime";
+import { NAVIGATE_PER_SECOND, plainCopy, type ViewEnvironment, type ViewSetup, type ViewState } from "./runtime";
 import { callError, reasonOf } from "./runtimeErrors";
+import { changedEnvironment, initialEnvironment } from "./runtimeShared";
 import { PERSON_EVENTS, ViewActRefusal, ViewActs, type ViewActDeps } from "./viewActs";
 import { ViewAsks, readPropose, type ViewAskDeps } from "./viewAsks";
 
@@ -132,12 +133,7 @@ export class PageRuntime {
     const [state, setState] = createSignal<ViewState>({ kind: "loading" });
     this.state = state;
     this.setState = setState;
-    this.env = {
-      size: setup.size ?? "regular",
-      theme: setup.theme ?? { mode: "light", tokens: {} },
-      locale: setup.locale ?? "en",
-      worktree: setup.worktree ?? null,
-    };
+    this.env = initialEnvironment(setup);
     this.contextJson = JSON.stringify(setup.context);
     this.context = plainCopy(setup.context);
     const host = this.deps.document.createElement(PAGE_VIEW_TAG);
@@ -237,13 +233,9 @@ export class PageRuntime {
 
   /** A new size class, theme, locale or worktree: told as `environment` while it runs; nothing when nothing changed. */
   setEnvironment(next: Partial<ViewEnvironment>): void {
-    const env = this.env;
-    const size = next.size ?? env.size;
-    const theme = next.theme && !sameTheme(next.theme, env.theme) ? next.theme : env.theme;
-    const locale = next.locale ?? env.locale;
-    const worktree = next.worktree === undefined ? env.worktree : next.worktree;
-    if (size === env.size && theme === env.theme && locale === env.locale && worktree === env.worktree) return;
-    this.env = { size, theme, locale, worktree };
+    const changed = changedEnvironment(this.env, next);
+    if (!changed) return;
+    this.env = changed;
     if (this.state().kind === "running") this.emit("environment", this.environment());
   }
 

@@ -111,8 +111,9 @@ describe("a run in an agent's worktree", () => {
     expect(shell.sent("navigate").at(-1)).toMatchObject({ query: { script: "preview", run: "x_5" } });
     const log = shell.one("ui-log");
     expect(log.props.log).toBe("run:x_5");
-    expect(log.props.label).toBe("Log of preview, run x_5");
-    expect(shell.text()).toContain("x_5 · live");
+    expect(log.props.label).toMatch(/^Log of preview, run started \d+:\d\d/);
+    expect(shell.text()).toMatch(/Run of \d+:\d\d\S* \S+ · live/);
+    expect(shell.text()).not.toContain("x_5");
     expect(shell.text(shell.one("ui-table"))).toContain("live · open below");
     expect(shell.text(shell.one("ui-table"))).toContain("worktree fix-login");
     // Stop is both under the head and above the log it opened; the latter stops it too.
@@ -130,7 +131,8 @@ describe("a run in an agent's worktree", () => {
     await send(shell.one("ui-tabs"), "select", { key: "history" });
     // The newest ended run opens first: the one whose worktree is gone, ended as any run.
     expect(shell.one("ui-log").props.log).toBe("run:x_3");
-    expect(shell.text()).toContain("x_3 · stored log");
+    expect(shell.text()).toMatch(/Run of \d+:\d\d/);
+    expect(shell.text()).not.toContain("x_3");
     expect(shell.text()).toContain("worktree gone");
     await send(shell.byText("ui-button", "live · open"));
     expect(shell.one("ui-log").props.log).toBe("run:x_5");

@@ -19,19 +19,19 @@ import { filterBar, findingsTable, type FindingsActions } from "./findings.ts";
 import { fixFindings } from "./fixRun.ts";
 import { writeFinding } from "./findingWrite.ts";
 import { ignoreDialog, type IgnoreDialog } from "./ignoreDialog.ts";
-import { layoutOf, type Layout } from "./layout.ts";
+import { NO_PLACES, layoutOf, splitTree, type Layout } from "./layout.ts";
 import {
   CONVERSATIONS_CHANGED, NO_FILTERS, NO_SCENARIO_FILTER, applyFilters, filterScenarios, readFindings, readRuns, readScenarios, runGoingOn, tagsOf,
   toggled, type Filters, type ScenarioFilter,
 } from "./model.ts";
-import { Place } from "./place.ts";
+import { Place } from "@papote/plugin-common/place";
 import { runScenarios } from "./runScenarios.ts";
 import { deleteDialog, scenarioDetail, selectionPane, type ScenarioActions } from "./scenarioDetail.ts";
 import { createFolder, deleteFolder, moveScenarios, renameFolder } from "./folderOps.ts";
 import { movePrompt, newFolderPrompt, renameFolderPrompt } from "./folderPrompts.ts";
 import { promptDialog, type Prompt } from "./promptDialog.ts";
 import { ScenarioForm, draftOf } from "./scenarioForm.ts";
-import { ScenarioList, type ListHooks } from "./scenarioList.ts";
+import type { ListHooks, ScenarioList } from "./scenarioList.ts";
 import { folderMenu, scenarioMenu, type FolderActions, type MenuActions } from "./scenarioMenu.ts";
 import { strings, type Strings } from "./strings.ts";
 import { dirOfKey, idsOfKeys, isDirKey, isEmptyDir, underDir, withParents } from "./tree.ts";
@@ -75,6 +75,8 @@ const loadRead = new ReadTeller(TOAST.load);
 /** What is drawn now; the whole tree is built again when the layout changes. */
 let layoutKey = "";
 let list: ScenarioList | null = null;
+/** Side by side, the right region: it holds the form, or the scroll box of `centre`. */
+let side: Place | null = null;
 let centre: Place | null = null;
 let dialog: Place | null = null;
 let menuPlace: Place | null = null;
@@ -248,9 +250,11 @@ function openForm(editing: ScenarioRow | null, dir = ""): void {
   render();
 }
 
+/** A form holding `start`: a draft, or the form it replaces. Alone at the compact size, it leads back to the list when there is one. */
 function makeForm(editing: ScenarioRow | null, start: ConstructorParameters<typeof ScenarioForm>[3]): ScenarioForm {
   const folders = withParents([...dirs, ...scenarios.map((x) => x.dir)]);
-  return new ScenarioForm(editing, s, { save: (input) => void save(input), cancel: () => { form = null; render(); } }, start, folders);
+  const back = compact && scenarios.length > 0 ? { back: () => select(null) } : {};
+  return new ScenarioForm(editing, s, { save: (input) => void save(input), cancel: () => { form = null; render(); }, ...back }, start, folders);
 }
 
 /** Saves through the backend; its refusal stays in the form. A saved scenario is shown, a proposed one accepted. */
@@ -408,9 +412,7 @@ function closePrompt(): void {
 function build(layout: Layout, key: string): void {
   const hadRoot = layoutKey !== "";
   layoutKey = key;
-  list = null;
-  centre = null;
-  if (form) form = { form: makeForm(form.form.editing, form.form.values()), id: ++formCount };
+  if (form) form = { form: makeForm(form.form.editing, form.form), id: ++formCount };
   const dialogNode = el("ui-stack", { gap: 0 }, []);
   dialog = new Place(dialogNode);
   const menuNode = el("ui-stack", { gap: 0 }, []);
@@ -418,26 +420,15 @@ function build(layout: Layout, key: string): void {
   const promptNode = el("ui-stack", { gap: 0 }, []);
   promptPlace = new Place(promptNode);
   ignorePrompt = ignoreDialog(s, ignore);
-  const body = layout.kind === "split" ? split(layout.panes) : layout.node(s, () => openForm(null), () => void refresh(true));
-  // The body straight under the root: a `ui-scroll` or `ui-splitter` fills the tab only there.
+  const tree = layout.kind === "split"
+    ? splitTree(layout.panes, s, listHooks, filter.text, form?.form.node ?? null, () => select(null))
+    : { ...NO_PLACES, body: layout.node(s, () => openForm(null), () => void refresh(true)) };
+  ({ list, side, centre } = tree);
+  // The body straight under the root: a `ui-scroll`, a column that holds one, or a `ui-splitter` fills the tab only there.
   send(
     ...(hadRoot ? [4, 3, 2, 1, 0].map((i) => remove(ROOT_ID, i)) : []),
-    insert(ROOT_ID, 0, body), insert(ROOT_ID, 1, dialogNode), insert(ROOT_ID, 2, ignorePrompt.node), insert(ROOT_ID, 3, menuNode), insert(ROOT_ID, 4, promptNode),
+    insert(ROOT_ID, 0, tree.body), insert(ROOT_ID, 1, dialogNode), insert(ROOT_ID, 2, ignorePrompt.node), insert(ROOT_ID, 3, menuNode), insert(ROOT_ID, 4, promptNode),
   );
-}
-
-function split(panes: "both" | "list" | "detail"): ElementNode {
-  const left = (): ElementNode => {
-    list = new ScenarioList(listHooks, s, filter.text);
-    return list.node;
-  };
-  if (panes === "list") return left();
-  const host = el("ui-stack", { gap: 0 }, []);
-  centre = new Place(host);
-  if (panes === "both") return el("ui-splitter", { label: s.t("splitter"), value: 34, min: 20, max: 60 }, [left(), el("ui-scroll", { label: s.t("title") }, [host])]);
-  // The centre alone: the way back scrolls with it.
-  const back = el("ui-row", { padInline: 4, padBlock: 2 }, [el("ui-button", { size: "small", emphasis: "low", icon: "arrow-left" }, [s.t("back")], { press: () => select(null) })]);
-  return el("ui-scroll", { label: s.t("title") }, [back, host]);
 }
 
 /** The findings of every run: the filters, the table and the selected one's detail. */
@@ -454,12 +445,14 @@ function findingsPane(): ElementNode {
 
 /** Draws what the centre shows: the form, the findings, the selected scenario, or a hint. */
 function drawCentre(): void {
-  if (!centre) return;
   const open = form;
-  if (open) {
-    centre.set(`form:${open.id}`, () => open.form.node);
-    return;
-  }
+  // Side by side, the form is the region's own child, so only its fields scroll; anything else is in a scroll box.
+  side?.set(open ? `form:${open.id}` : "centre", () => {
+    const host = el("ui-stack", { gap: 0 }, []);
+    centre = open ? null : new Place(host);
+    return open ? open.form.node : el("ui-scroll", { label: s.t("title") }, [host]);
+  });
+  if (!centre) return;
   if (showFindings) {
     const sig = JSON.stringify(["findings", findings, [...filters.kinds], [...filters.severities], filters.state, filters.showIgnored, selectedFinding, runs]);
     centre.set(sig, findingsPane);

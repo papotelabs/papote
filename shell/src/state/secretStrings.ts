@@ -80,7 +80,8 @@ const EN = {
   "toVault.submit": "Switch to the vault",
   "check.empty": "Type a password.",
   "check.short": "Use at least {min} characters.",
-  "check.mismatch": "The two passwords differ.",
+  "check.mismatch": "The two passwords differ. Type it again.",
+  "check.wrongCurrent": "This is not the current password. Nothing was changed.",
   // The unlock prompt
   "unlock.title": "Unlock the secret store",
   "unlock.needs": "needs",

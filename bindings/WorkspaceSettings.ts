@@ -111,7 +111,10 @@ claudeStartSeconds: number,
  */
 claudeIdleMinutes: number, 
 /**
- * Claude Code processes at once, 1 to 16; default 4. One more waits for a slot.
+ * Conversations with a Claude Code process at once: 0, no limit (the default), or a
+ * limit of 1 to 16, past which a start waits for a slot
+ * ([`crate::claude_limits::CLAUDE_MAX_PROCESSES_RANGE`]). Rows written before it existed
+ * load the default.
  */
 claudeMaxProcesses: number, 
 /**

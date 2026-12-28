@@ -19,6 +19,7 @@ import { BlockView, STEP_GLYPH, STEP_WORDS, stepState } from "./Blocks";
 import { useDeclined } from "./declinedContext";
 import { PromptSourcesButton } from "./PromptSourcesButton";
 import { DoneTail, WaitLine, type TurnView } from "./TurnLines";
+import { waitOf } from "../../state/turn";
 import * as L from "./look";
 
 /** Which blocks are folded into tool groups, read from the conversation's layout. */
@@ -94,8 +95,8 @@ export function ToolGroup(props: {
   const ended = () => { const id = messages().at(-1); return id !== undefined && props.tools.hidden(id) ? id : null; };
   const tail = () => { const id = ended(); const d = id === null ? undefined : props.turn.done(id); return d?.place === "tail" ? d : false; };
   const waitHere = () => {
-    const l = props.turn.live();
-    return l.kind === "thinking" && !l.head && l.at !== null && l.at === ended() ? l : false;
+    const l = waitOf(props.turn.live());
+    return l !== null && !l.head && l.at !== null && l.at === ended() ? l : false;
   };
   /** The changed instructions of the replies folded whole into it, which are not drawn themselves. */
   const changes = createMemo(() => foldedChanges(messages(), props.tools.hidden, props.prompt));
@@ -135,7 +136,7 @@ export function ToolGroup(props: {
         </div>
       </details>
       <Show when={tail()}>{(d) => <DoneTail ms={d().ms} />}</Show>
-      <Show when={waitHere()}>{(l) => <WaitLine agent={props.turn.agent()} since={l().since} />}</Show>
+      <Show when={waitHere()}>{(l) => <WaitLine turn={props.turn} wait={l()} />}</Show>
     </>
   );
 }

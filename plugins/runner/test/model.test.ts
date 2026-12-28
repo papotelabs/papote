@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { draftOf, saveArgs } from "../views/form.ts";
 import { isNoFolder, layoutOf } from "../views/layout.ts";
-import { asListing, changes, commandText, pickOf, pollDelay, shownOf, visible, worktreeLabel, type Listing } from "../views/model.ts";
+import { asListing, changes, commandText, pickOf, pollDelay, queryOf, shownOf, visible, warnsOfProject, worktreeLabel, type Listing } from "../views/model.ts";
 import { strings } from "../views/strings.ts";
 
 const w = strings("en");
@@ -221,12 +221,15 @@ describe("the whole-tab states", () => {
   it("is empty with no scripts, and shows the form alone when New script is pressed there", () => {
     const empty = listing({ file: { state: "missing", version: null, path, problem: null }, scripts: [], runs: [] });
     expect(layoutOf({ ...base, listing: empty, loadError: null }).kind).toBe("empty");
-    expect(layoutOf({ ...base, listing: empty, loadError: null, formOpen: true })).toEqual({ kind: "split", panes: "detail" });
+    expect(layoutOf({ ...base, listing: empty, loadError: null, formOpen: true })).toEqual({ kind: "split", panes: "form" });
   });
 
   it("shows one side at a time at the compact size", () => {
     const l = listing(answer([dev]));
     expect(layoutOf({ ...base, listing: l, loadError: null })).toEqual({ kind: "split", panes: "both" });
+    // The form goes beside the list when there is room, and takes the page when there is not.
+    expect(layoutOf({ ...base, listing: l, loadError: null, formOpen: true })).toEqual({ kind: "split", panes: "both" });
+    expect(layoutOf({ ...base, listing: l, loadError: null, formOpen: true, compact: true, selected: true })).toEqual({ kind: "split", panes: "form" });
     expect(layoutOf({ ...base, listing: l, loadError: null, compact: true })).toEqual({ kind: "split", panes: "list" });
     expect(layoutOf({ ...base, listing: l, loadError: null, compact: true, selected: true })).toEqual({ kind: "split", panes: "detail" });
   });
@@ -245,6 +248,27 @@ describe("the words", () => {
   it("falls back to English for a locale without its own words, with the locale's numbers", () => {
     const de = strings("de");
     expect(de.t("newScript")).toBe("New script");
-    expect(de.t("meta.pid", { pid: 18244 })).toBe("pid 18.244");
+    expect(de.t("meta.exit", { code: 18244 })).toBe("exit code 18.244");
+  });
+});
+
+describe("what Allow does not cover", () => {
+  const of = (words: string[], env: [string, string][] = []) => warnsOfProject({ words, env });
+
+  it("is said unless the command is a bare program asked only its version or help", () => {
+    expect([of(["node", "--version"]), of(["git", "--help"])]).toEqual([false, false]);
+    // A path, another argument, more than one, none, or a variable added: said.
+    expect([of(["./node", "--version"]), of(["bin\\node", "--help"]), of(["pnpm", "dev"]), of(["node", "--version", "x"]), of(["node"]), of([])]).toEqual([true, true, true, true, true, true]);
+    expect(of(["node", "--version"], [["NODE_OPTIONS", "--require ./x.js"]])).toBe(true);
+  });
+
+  it("reads a declined line only on a script that still needs the OK", () => {
+    const asked = { ...dev, approval: "needs-ok", declined: true };
+    expect(listing(answer([asked, { ...dev, name: "b", declined: true }, { ...dev, name: "c", approval: "needs-ok" }])).scripts.map((s) => "declined" in s && s.declined)).toEqual([true, false, false]);
+  });
+
+  it("reads an address's query as untrusted", () => {
+    expect(queryOf({ query: { script: "dev" } })).toEqual({ script: "dev" });
+    expect([queryOf(null), queryOf({ query: "x" }), queryOf({})]).toEqual([{}, {}, {}]);
   });
 });

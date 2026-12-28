@@ -52,14 +52,25 @@ export class FakeShell extends CommonFakeShell {
     this.post({ t: "toast-action", id });
   }
 
-  /** A failure drawn in the layout, which the views never do: red text, an error state, a danger banner, a dialog's error line. */
+  /** The rows of the events' tables: each one's event title, the first `ui-text` in it. */
+  titles(): string[] {
+    return this.all("ui-table-row").map((r) => this.textOf([...this.walk(r.id)].find((n) => n.tag === "ui-text") as Node));
+  }
+
+  /** The table row of the event titled `title`, its text with Intl's thin spaces as plain ones. */
+  rowText(title: string): string {
+    const row = this.all("ui-table-row").find((r) => [...this.walk(r.id)].some((n) => n.tag === "ui-text" && this.textOf(n) === title));
+    return row ? this.text(row).replace(/\s/gu, " ") : "";
+  }
+
+  /** A failure drawn in the layout, which the views never do: red text, an error state, a danger banner (a form's errors are its fields' and its own). */
   reds(): Node[] {
-    return [
-      ...this.all("ui-text", { tone: "danger" }),
-      ...this.all("ui-error-state"),
-      ...this.all("ui-callout", { tone: "danger" }),
-      ...this.all("ui-form-dialog").filter((n) => n.props.error !== undefined && n.props.error !== null),
-    ];
+    return [...this.all("ui-text", { tone: "danger" }), ...this.all("ui-error-state"), ...this.all("ui-callout", { tone: "danger" })];
+  }
+
+  /** The errors shown under the form's fields, by label. */
+  fieldErrors(): Record<string, unknown> {
+    return Object.fromEntries([...this.walk()].filter((n) => typeof n.props.error === "string" && n.tag !== "ui-form-dialog").map((n) => [n.props.label, n.props.error]));
   }
 
   protected override onMessage(m: Message): boolean {

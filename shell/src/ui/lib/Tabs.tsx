@@ -8,9 +8,11 @@
 // agent's session: `bot` and a title) is a pill after the label, its text cut the same way; its
 // `label` joins the tab's name and tooltip, the pill itself is not read out.
 // The mark's text is cut at 10rem (the label's stays 16rem), so a tab stays under about 27rem.
+// A strip fuller than its width scrolls sideways: the current tab is brought into view when the
+// strip is first drawn and when another tab becomes the current one, by the strip's own scroll.
 
 import type { TabMark } from "@papote/plugin";
-import { createEffect, For, Show, splitProps } from "solid-js";
+import { createEffect, createMemo, For, on, Show, splitProps } from "solid-js";
 import type { RenameEnd } from "./renameEnd";
 import { TabRename } from "./TabRename";
 import { tabText, tabTitle } from "./tabStrings";
@@ -22,10 +24,14 @@ import { isMenuKey } from "./menuKey";
 import { createRowDrag } from "./rowDrag";
 import { moveSettled, orderOf, type PendingMove } from "./tabMoveFocus";
 
-/** The strip: the Files mockup's editor tabs (`.edtabs`), scrolling sideways without a bar. */
-const STRIP = "ui-tabs flex items-stretch overflow-x-auto border-be border-border bg-surface-2 [scrollbar-width:none]";
+/**
+ * The strip: the Files mockup's editor tabs (`.edtabs`), scrolling sideways without a bar.
+ * `relative` makes it the containing block of its tabs' screen-reader words (`sr-only`, absolute):
+ * else those of a tab scrolled out of view widen the page around the strip, which then slides.
+ */
+const STRIP = "ui-tabs relative flex items-stretch overflow-x-auto border-be border-border bg-surface-2 [scrollbar-width:none]";
 /** The browser look: rounded tabs on a darker strip, the current one joined to the surface below it. */
-const STRIP_BROWSER = "ui-tabs flex items-end gap-px overflow-x-auto bg-surface-2 px-2 pt-1.5 [scrollbar-width:none]";
+const STRIP_BROWSER = "ui-tabs relative flex items-end gap-px overflow-x-auto bg-surface-2 px-2 pt-1.5 [scrollbar-width:none]";
 const TAB_BROWSER = cx(
   "ui-tab group inline-flex min-inline-0 flex-[0_1_15rem] items-center whitespace-nowrap rounded-t-md text-xs text-muted hover:bg-surface",
   "data-current:bg-surface data-current:text-text",
@@ -168,6 +174,18 @@ export function Tabs(props: TabsProps) {
     // Only when the focus fell with the old tab (or stayed in the strip): never taken from elsewhere.
     if (active === null || active === document.body || strip?.contains(active) === true) tabButton(key)?.focus();
   });
+  // The current tab comes into view when the strip is first drawn and when another tab becomes the
+  // current one: the strip's own scroll, just enough, never the page's. No other update scrolls it,
+  // so the person's own scroll of the strip is kept.
+  const currentKey = createMemo(() => own.tabs.find((t) => t.current === true)?.key);
+  createEffect(on(currentKey, () => {
+    const tab = strip?.querySelector<HTMLElement>("[data-key][data-current]");
+    if (!strip || !tab) return;
+    const s = strip.getBoundingClientRect();
+    const t = tab.getBoundingClientRect();
+    if (t.left < s.left) strip.scrollLeft += t.left - s.left;
+    else if (t.right > s.right) strip.scrollLeft += t.right - s.right;
+  }));
   /** A rename ended: by Enter or Escape, focus goes back to the tab, drawn again by then. */
   const renamed = (tab: TabItem, end: RenameEnd, byKey: boolean) => {
     const key = tab.key;

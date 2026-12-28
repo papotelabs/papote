@@ -83,7 +83,7 @@ describe("the model", () => {
     expect(keyLook("env").state).toBe("succeeded");
     expect(keyLook("secret").state).toBe("succeeded");
     expect(keyLook("locked")).toEqual({ state: "warning", icon: "lock" });
-    expect(keyLook("none").state).toBe("failed");
+    expect(keyLook("none").state).toBe("idle");
     expect(keyLook("env", true)).toEqual({ state: "failed", icon: "key-round" });
     expect(keyLook("secret", true)).toEqual({ state: "failed", icon: "key-round" });
   });

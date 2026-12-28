@@ -17,6 +17,7 @@ import type { SaveOutcome, SettingsRequest } from "../../state/settingsForm";
 import { Button, Glyph, TextField } from "../lib";
 import { NMAIN, NMETA } from "../look";
 import { lim } from "./limitStrings";
+import { limitRange, limitUnit } from "./limitText";
 import { CARD, NOTE_LINE, SETROW_STACK, WS_ACTIONS, WS_FIELD, WS_FIELD_ERROR, WS_UNIT } from "./look";
 
 /** What a form's Save does with the drafts, and what it shows: as the `save*` of the state modules. */
@@ -187,6 +188,8 @@ export interface LimitField<K extends LimitKey> {
   max: number;
   default: number;
   unit: { one: string; many: string };
+  /** What 0 means, in words ("no limit"), on a field that takes 0 beside its counts. */
+  zero?: string;
 }
 
 /** A setting a table-driven form edits: a number of the workspace's settings. */
@@ -247,8 +250,8 @@ export function LimitsForm<K extends LimitKey, F extends LimitField<K>>(props: {
               id={`${props.id}-${field.key}`}
               name={field.key}
               label={props.labelOf(field.key)}
-              hint={`${props.hintOf(field.key)} ${lim("range", { min: field.min, max: field.max, default: field.default })}`}
-              unit={field.unit.many}
+              hint={`${props.hintOf(field.key)} ${limitRange(field)}`}
+              unit={limitUnit(field, text(field))}
               min={field.min}
               max={field.max}
               value={text(field)}

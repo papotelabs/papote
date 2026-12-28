@@ -149,7 +149,8 @@ describe("waits", () => {
 
 describe("strings", () => {
   it("cuts a sentence at its placeholders and fills them", () => {
-    expect(ptParts("demo.connect").filter((p) => typeof p !== "string")).toEqual([{ name: "login" }, { name: "key" }, { name: "detect" }]);
+    // No command, no variable: one link to Settings' Providers page.
+    expect(ptParts("demo.connect")).toEqual(["Connect one in ", { name: "settings" }, "."]);
     expect(pt("ran", { provider: "Claude Code", model: "haiku" })).toBe("Claude Code ran haiku");
   });
 });

@@ -74,7 +74,7 @@ describe("the Mammouth tab", () => {
     expect(t).toContain("Found in MAMMOUTH_API_KEY");
     expect(sentence("The environment variable")).toEqual(["The environment variable ", "ui-code", " holds it; it comes before the key in ", "ui-link", "."]);
     expect(t).toContain("3 models, as Mammouth's API listed them at the last detection.");
-    expect(shell.textOf(shell.one("ui-page-meta"))).toBe("Detected 2 min. ago");
+    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Updated \d{1,2}:\d\d( [AP]M)?$/);
     expect(shell.all("ui-heading").map((h) => shell.textOf(h))).toEqual(["Provider", "API key", "Models", "Tiers", "Documentation"]);
     expect(t).not.toMatch(/[{}]/);
   });
@@ -82,7 +82,7 @@ describe("the Mammouth tab", () => {
   it("lists each model with its price in US dollars per million tokens, Not known without one", async () => {
     await start("mammouth", backend());
     expect(shell.one("ui-table", { label: "Models" }).props.columns).toEqual([
-      { label: "Model" }, { label: "Id", hideBelow: "regular" }, { label: "Input", align: "end" }, { label: "Output", align: "end" },
+      { label: "Model" }, { label: "Id" }, { label: "Input", align: "end" }, { label: "Output", align: "end" },
     ]);
     expect(rowsOf("Models")).toEqual([
       "Claude Opus 5.5 claude-opus-5-5 $4.00 $20.00",
@@ -113,15 +113,18 @@ describe("the Mammouth tab", () => {
     expect(shell.text()).toContain("Your choice claude-opus-4 is not offered");
   });
 
-  it("says where to set a missing key and where to get one", async () => {
+  it("says once where to set a missing key and where to get one, as a state and no failure", async () => {
     await start("mammouth", backend(NO_KEY));
     const t = shell.text();
-    expect(t).toContain("Not configured");
-    expect(t).toContain("No key found");
-    expect(sentence("Set ")).toEqual(["Set ", "ui-code", " before starting Papote, or type the key in ", "ui-link", ", then press Refresh."]);
-    expect(sentence("Get a key")).toEqual(["Get a key in ", "ui-link", ". API credits are separate from the Mammouth chat subscription."]);
-    expect(hrefs()).toContain("papote:settings/plugins/plugin/mammouth");
-    expect(hrefs()).toContain("https://mammouth.ai/app/account/settings/api");
+    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["Not set up", "warning"], ["Not the default provider", "idle"]]);
+    expect(shell.one("ui-empty").props).toEqual({ title: "No Mammouth API key yet", icon: "key-round" });
+    // One sentence in the empty state, the page where a key is made a link in it.
+    expect(sentence("Set ")).toEqual([
+      "Set ", "ui-code", " before starting Papote, or type the key in ", "ui-link", ", then press Refresh. Get a key in ", "ui-link",
+      ". API credits are separate from the Mammouth chat subscription.",
+    ]);
+    expect([...shell.walk(shell.one("ui-empty").id)].filter((n) => n.tag === "ui-link").map((l) => l.props.href)).toEqual(["papote:settings/plugins/plugin/mammouth", ACCOUNT]);
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
     expect(t).toContain("2 models, from Papote's built-in list");
     expect(t).not.toMatch(/[{}]/);
   });
@@ -138,8 +141,9 @@ describe("the Mammouth tab", () => {
   it("says a key Mammouth refused apart from no key: where it was found, where to replace it and to make one", async () => {
     await start("mammouth", backend(BAD_KEY));
     const t = shell.text();
-    expect(t).toContain("Not configured");
+    expect(t).toContain("Not set up");
     expect(t).toContain("MAMMOUTH_API_KEY is set, but Mammouth refused the key");
+    expect(shell.all("ui-empty")).toEqual([]);
     expect(t).toContain("Refused by Mammouth: the key in MAMMOUTH_API_KEY");
     expect(t).not.toContain("No key found");
     expect(t).not.toContain("Found in");
@@ -173,10 +177,10 @@ describe("the Mammouth tab", () => {
     expect(rowsOf("Models")[0]).toBe("Claude Opus 5.5 claude-opus-5-5 $4.00 $20.00");
   });
 
-  it("links to Mammouth's API docs and to Settings › Providers & models, and to no status page", async () => {
+  it("links to Mammouth's API docs and to Settings › Agents & models › Providers, and to no status page", async () => {
     await start("mammouth", backend());
     expect(shell.byText("ui-link", "Mammouth API quick start").props.href).toBe("https://info.mammouth.ai/docs/api-quick-start/");
-    expect(hrefs()).toContain("papote:settings/providers");
+    expect(hrefs()).toContain("papote:settings/agents/providers");
     expect(hrefs().some((h) => h.includes("status."))).toBe(false);
     expect(shell.all("ui-frame")).toHaveLength(0);
   });
@@ -196,7 +200,7 @@ describe("the Mammouth tab", () => {
 
   it("says a failed read, and keeps the docs' link", async () => {
     await start("mammouth", backend(STATUS, { "status.read": () => { throw new Error("Papote is stopping"); } }));
-    expect(errors()).toBe("Could not read the Mammouth provider's state: Papote is stopping");
+    expect(errors()).toBe("Could not read the Mammouth provider's state: Papote is stopping.");
     expect(hrefs()).toContain("https://info.mammouth.ai/docs/api-quick-start/");
   });
 
@@ -212,7 +216,7 @@ describe("the Mammouth tab", () => {
     await shell.settle();
     expect(shell.records.length).toBeGreaterThan(before);
     expect(shell.refused).toEqual([]);
-    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/il y a 2\smin/);
+    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Updated \d\d:\d\d$/);
     expect(rowsOf("Models")[1]).toMatch(/1,36\s\$US/);
   });
 });
@@ -226,13 +230,13 @@ describe("the Mammouth panel", () => {
     expect(shell.textOf(shell.one("ui-kv-item", { label: "Models" }))).toBe("4 models");
     expect(shell.textOf(shell.one("ui-kv-item", { label: "Default model" }))).toBe("Claude Sonnet 5.5");
     expect(shell.one("ui-kv").props.layout).toBe("inline");
-    expect(hrefs()).toContain("papote:mammouth");
+    expect(hrefs()).not.toContain("papote:mammouth");
     expect(t).not.toContain("$");
   });
 
   it("says where to set a missing key, stacked at one column", async () => {
     await start("panel", backend(NO_KEY), { columns: 1 });
-    expect(shell.text()).toContain("No key found");
+    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["Not set up", "warning"]]);
     expect(sentence("Set the key")).toEqual(["Set the key in ", "ui-link", "."]);
     expect(shell.one("ui-kv").props.layout).toBe("stacked");
   });
@@ -258,8 +262,8 @@ describe("the Mammouth panel", () => {
     await start("panel", backend({ ...STATUS, tiers: [] }), { columns: 1 });
     expect(shell.textOf(shell.one("ui-kv-item", { label: "Default model" }))).toBe("None");
     await start("panel", backend(STATUS, { "status.read": () => { throw new Error("timed out"); } }), { columns: 1 });
-    expect(errors()).toBe("Could not read the Mammouth provider's state: timed out");
-    expect(hrefs()).toContain("papote:mammouth");
+    expect(errors()).toBe("Could not read the Mammouth provider's state: timed out.");
+    expect(hrefs()).not.toContain("papote:mammouth");
   });
 
   it("never asks for a Detect, and redraws at another width", async () => {

@@ -96,7 +96,10 @@ pub struct WorkspaceSettings {
     /// Minutes a Claude Code process may print nothing while no Papote call runs, 1 to 240; default 10.
     #[serde(default = "crate::claude_limits::default_idle_minutes")]
     pub claude_idle_minutes: u32,
-    /// Claude Code processes at once, 1 to 16; default 4. One more waits for a slot.
+    /// Conversations with a Claude Code process at once: 0, no limit (the default), or a
+    /// limit of 1 to 16, past which a start waits for a slot
+    /// ([`crate::claude_limits::CLAUDE_MAX_PROCESSES_RANGE`]). Rows written before it existed
+    /// load the default.
     #[serde(default = "crate::claude_limits::default_max_processes")]
     pub claude_max_processes: u32,
     /// MB (MiB) the process tree of one Claude Code segment (`claude` and what it starts) may
@@ -284,7 +287,7 @@ pub struct SettingsPatch {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub claude_idle_minutes: Option<u32>,
-    /// New [`WorkspaceSettings::claude_max_processes`] (1 to 16).
+    /// New [`WorkspaceSettings::claude_max_processes`] (0, no limit, or 1 to 16).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub claude_max_processes: Option<u32>,

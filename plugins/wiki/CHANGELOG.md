@@ -14,6 +14,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Fixed
 
+- **Edit** on an open page, and **Edit** in a page's right-click menu, now open the page's file in Files as Text. They opened it Rendered, where nothing can be typed and `[[links]]` show as written; the Edit links of a page's card and of a page with no text yet already opened it as Text.
 - In a conversation that works in a Git worktree of its own (`.papote/work/<name>`), `wiki.list`, `wiki.create`, `wiki.update` and `wiki.delete` now read and write the index and the pages in that worktree, as the Files plugin's tools do. They wrote in the workspace folder, so a page an agent wrote for its branch was left uncommitted in the main checkout. A working folder outside the workspace folder, or a worktree that is gone, is refused with nothing written. The Wiki tab still shows the workspace folder's wiki.
 - In a workspace with no folder, the Wiki tab's "This workspace has no folder" and the Pages pane's line now offer **Choose a folder…**, a link to the workspace's folder in Settings › This workspace. They said why there was no wiki and gave no way forward.
 

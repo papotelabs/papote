@@ -7,6 +7,7 @@
 import { Show, createEffect, createSignal, createUniqueId, on, onCleanup, splitProps, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { IconButton } from "./Button";
+import { firstFocus } from "./dialogFocus";
 import { lib } from "./libStrings";
 import { OVERLAY } from "./look";
 import type { CloseReason } from "./Menu";
@@ -54,7 +55,9 @@ export function Dialog(props: DialogProps) {
   // not close it.
   let pressedOutside = false;
   // Closed by the caller's `open`, or by unmounting it while open: focus goes back either way.
+  let endFocusWatch: (() => void) | undefined;
   const close = () => {
+    endFocusWatch?.();
     if (!dialog?.open) return;
     dialog.close();
     if (returnTo instanceof HTMLElement && returnTo.isConnected) returnTo.focus();
@@ -65,7 +68,12 @@ export function Dialog(props: DialogProps) {
       if (!dialog) return;
       if (isOpen && !dialog.open) {
         returnTo = document.activeElement;
-        const show = () => { if (dialog?.isConnected && !dialog.open && own.open) dialog.showModal(); };
+        const show = () => {
+          if (!dialog?.isConnected || dialog.open || !own.open) return;
+          dialog.showModal();
+          // Not the ✕, the browser's choice: a field, else the safe button (dialogFocus.ts).
+          endFocusWatch = firstFocus(dialog);
+        };
         // A dialog drawn open is not on the page yet when this first runs.
         if (dialog.isConnected) show();
         else requestAnimationFrame(show);
@@ -104,10 +112,19 @@ export function Dialog(props: DialogProps) {
             <IconButton icon="x" label={lib("dialog.close")} data-action="close-dialog" onPress={() => { own.onClose("button"); }} />
           </Show>
         </header>
-        <div class="ui-dialog-body flex flex-col gap-3">{own.children}</div>
+        {/* A view's trailing row of buttons alone is a footer: at the end, as DialogFooter's. */}
+        <div class="ui-dialog-body flex flex-col gap-3 [&>.ui-row:last-child:not(:has(>:not(.ui-button)))]:justify-end">{own.children}</div>
       </div>
     </dialog>
   );
+}
+
+/**
+ * A dialog's footer, the last of its body: its buttons at the end, Cancel first, then the main
+ * action, all of one size; a spinner or a note may come before them.
+ */
+export function DialogFooter(props: { children: JSX.Element }) {
+  return <div class="ui-dialog-foot flex flex-wrap items-center justify-end gap-2">{props.children}</div>;
 }
 
 /** How long the pointer rests on a target before its tooltip shows. */

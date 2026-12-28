@@ -9,7 +9,7 @@ import {
 } from "@papote/plugin/view";
 import type { ScenarioRow } from "../shared/types.ts";
 import { resultOf } from "./model.ts";
-import { Place } from "./place.ts";
+import { Place } from "@papote/plugin-common/place";
 import { resultBadge } from "./parts.ts";
 import type { Strings } from "./strings.ts";
 import { tagChips } from "./tagChips.ts";

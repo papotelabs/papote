@@ -154,12 +154,11 @@ describe("tags never closed, and nesting without end", () => {
     }
   });
 
-  it("draws those floods as known nodes only, as a block and among a paragraph's words", () => {
-    for (const unit of FLOODS) {
-      for (const lead of ["<div>", "x "]) {
-        const tree = documentMarkdown(lead + unit.repeat(1000));
-        expect(kindsOf(tree).every((k) => KINDS.has(k)), lead + unit).toBe(true);
-      }
+  // A test for each flood: the forty documents in one took 3.5 to 7 s in the coverage run.
+  it.each(FLOODS)("draws a flood of %j as known nodes only, as a block and among a paragraph's words", (unit) => {
+    for (const lead of ["<div>", "x "]) {
+      const tree = documentMarkdown(lead + unit.repeat(1000));
+      expect(kindsOf(tree).every((k) => KINDS.has(k)), lead + unit).toBe(true);
     }
   });
 });

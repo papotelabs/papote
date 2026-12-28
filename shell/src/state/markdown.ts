@@ -15,9 +15,10 @@
 //   any other (javascript:, data:, vbscript:, file:, http:, mailto:) keeps its text and loses
 //   the link. Reference-style links resolve through their definitions and pass the same check.
 //   A document whose view set `httpLinks` opens `http:` addresses too, under the same checks.
-//   A reply also draws a link of a plugin's scheme (`file:`) or a valid `show:` link as a chip,
-//   as linkText.ts reads them (never `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's
-//   MAX_WIKI_LINKS, `[[…]]` and `[words](scheme:x)` counted together.
+//   A reply, and a document whose view set `wikiLinks`, also draw a link of a plugin's scheme
+//   (`[words](file:x)`) or a valid `show:` or `conversation:` link as a chip, as linkText.ts reads
+//   them (never `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's
+//   MAX_WIKI_LINKS, `[[…]]` and `[words](scheme:x)` counted together; never among a link's words.
 // - Images: a store page shows only a relative path the manifest lists in `aboutImages`, any
 //   other keeps its alt text. A document and a reply show three kinds (`imagePolicy`):
 //   - a file of the workspace (`fileImage`), loaded at once: a relative path (from the document's
@@ -36,70 +37,25 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { chipLink } from "./linkText";
-import { limitStrayClosers } from "./markdownGuard";
 import { alertOf, htmlBlocks, htmlInlines, inlineText, type HtmlEnv } from "./markdownHtml";
 import { headingSlug, imagePath, localHref } from "./markdownLinks";
 import { MAX_COLUMNS, MAX_DEPTH, MAX_IMAGES, type MdAlign, type MdBlock, type MdHeadingLevel, type MdInline } from "./markdownNodes";
 import { codeSource, sourceLines, type SourceLines } from "./markdownSource";
+import { parseTree, type MarkdownStream } from "./markdownTail";
+import { MAX_MARKDOWN, tame } from "./markdownTame";
 import { aboutImagePath, hostOf, safeHttpsUrl, safeWebUrl } from "./storePage";
 import { MAX_WIKI_LINKS, splitWikiLinks, type WikiBudget } from "./wikiLinks";
 
 // The tree's nodes and its caps are markdownNodes.ts's; they are imported from here too.
 export { MAX_COLUMNS, MAX_DEPTH, MAX_IMAGES, MAX_IMAGE_SIDE } from "./markdownNodes";
+// The taming of a hostile text is markdownTame.ts's; it is exported from here too.
+export { MAX_INDENT, MAX_MARKDOWN, MAX_MARKERS, MAX_RUN, tame } from "./markdownTame";
 export type { MdAlertKind, MdAlign, MdBlock, MdHeadingLevel, MdImageSize, MdInline, MdItem, MdTextAlign } from "./markdownNodes";
 
-/** Longest store-page text read; the rest is cut (the manifest's own limit is 20,000). */
-export const MAX_MARKDOWN = 20_000;
 /** Longest document read (`ui-markdown`'s `text`), 512 KiB as the editor's first part; the rest is cut. */
 export const MAX_DOCUMENT = 512 * 1024;
-/** Most container markers (`>`, `-`, `1.`) read at the start of one line. */
-export const MAX_MARKERS = 12;
-/** Widest leading indentation read, in columns. */
-export const MAX_INDENT = 40;
-/** Longest run of `*` or `_` read. */
-export const MAX_RUN = 24;
 /** Longest code block language kept (` ```rust `). */
 const MAX_LANG = 32;
-
-/** One container marker at the start of what is left of a line, with the spaces after it. */
-const MARKER = new RegExp(
-  [
-    String.raw`^[ \t]{0,3}`,
-    ["(?:>", String.raw`[-*+](?=[ \t]|$)`, String.raw`\d{1,9}[.)](?=[ \t]|$))`].join("|"),
-    String.raw`[ \t]*`,
-  ].join(""),
-);
-
-/**
- * The text with what only a hostile author writes cut down, before the parser sees it: the
- * parser is quadratic or worse on a line of thousands of nested markers (`> - > - …`), on very
- * deep indentation and on runs of thousands of `*`, and the page would freeze for seconds to
- * minutes. Nothing a real description uses is touched. `max`: the length kept. A `]` with no `[`
- * before it, which the parser pays for in the whole paragraph, is escaped past the first few
- * (markdownGuard.ts).
- */
-export function tame(text: string, max: number = MAX_MARKDOWN): string {
-  return limitStrayClosers(text.slice(0, max))
-    .split("\n")
-    .map((line) => {
-      let rest = line;
-      // Leading indentation, tabs as 4 columns.
-      const indent = /^[ \t]*/.exec(rest)?.[0] ?? "";
-      const columns = indent.length + 3 * (indent.split("\t").length - 1);
-      if (columns > MAX_INDENT) rest = " ".repeat(MAX_INDENT) + rest.slice(indent.length);
-      // Container markers past MAX_MARKERS are dropped; the line's text stays.
-      let kept = "";
-      for (let n = 0; ; n++) {
-        const m = MARKER.exec(rest);
-        if (!m || m[0] === "") break;
-        if (n < MAX_MARKERS) kept += m[0];
-        rest = rest.slice(m[0].length);
-      }
-      return kept + rest;
-    })
-    .join("\n")
-    .replace(/\*{25,}|_{25,}/g, (run) => run.slice(0, MAX_RUN));
-}
 
 /** What differs between a store page's text and a document. */
 interface Policy {
@@ -166,8 +122,10 @@ const web = (url: string) => {
   return href === null ? null : { kind: "external" as const, href };
 };
 
-function documentPolicy(headingOffset: number, path: string | undefined, httpLinks: boolean): Policy {
+function documentPolicy(headingOffset: number, path: string | undefined, httpLinks: boolean, wikiLinks: boolean): Policy {
   return {
+    // The view opted in to plugin links: `[words](file:x)` is a chip as `[[file:x|words]]` is.
+    ...(wikiLinks ? { chip: chipLink } : {}),
     max: MAX_DOCUMENT,
     link: (url) => {
       const local = localHref(url);
@@ -247,7 +205,7 @@ function linkNodes(node: Extract<Nodes, { type: "link" | "linkReference" }>, ctx
   const target = node.type === "link"
     ? { url: node.url, title: node.title ?? null }
     : ctx.definitions.get(label(node.identifier));
-  if (target && ctx.policy.chip?.(target.url.trim()) === true) {
+  if (target && !ctx.inLink && ctx.policy.chip?.(target.url.trim()) === true) {
     // Past the document's allowance of links, its words.
     if (ctx.wiki !== null && ctx.wiki.left <= 0) return [{ t: "text", value: textOf(node) }];
     if (ctx.wiki !== null) ctx.wiki.left -= 1;
@@ -397,13 +355,20 @@ function blocks(nodes: readonly Nodes[], ctx: Context, depth: number): MdBlock[]
   return out;
 }
 
-function render(text: string, policy: Policy, wikiLinks = false): MdBlock[] {
+function parseWhole(text: string): Root {
+  return fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+}
+
+function render(text: string, policy: Policy, wikiLinks = false, stream?: MarkdownStream): MdBlock[] {
   let root: Root;
   let tamed: string;
   try {
     tamed = tame(text, policy.max);
-    root = fromMarkdown(tamed, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+    const tree = parseTree(tamed, stream?.tree ?? null, parseWhole);
+    if (stream) stream.tree = tree;
+    root = tree.root;
   } catch {
+    if (stream) stream.tree = null;
     return text.trim() === "" ? [] : [{ t: "p", children: [{ t: "text", value: text.slice(0, policy.max) }] }];
   }
   const wiki = wikiLinks ? { left: MAX_WIKI_LINKS } : null;
@@ -442,7 +407,8 @@ export function renderableMarkdown(text: string, aboutImages: readonly string[] 
  * The blocks of a document a view shows (`ui-markdown`): headings at their own level, relative
  * links and anchors kept as `local`. Over {@link MAX_DOCUMENT}, the rest is cut.
  * `headingOffset`: added to each heading's level, at most h6 (a view in a card puts `#` under the card's title).
- * `wikiLinks`: `[[target]]` and `[[target|label]]` outside code become `wiki` links (state/wikiLinks.ts).
+ * `wikiLinks`: `[[target]]` and `[[target|label]]` outside code become `wiki` links (state/wikiLinks.ts),
+ * and so does `[words](scheme:x)` of a plugin's scheme (`file:`, `wiki:`) or a valid `show:` or `conversation:` link.
  * `path`: the document's own path in the workspace (`docs/README.md`), against whose folder an
  * image's relative path resolves; without it, against the workspace's root.
  * Images: a file of the workspace is a `fileImage`, loaded at once; an `https:` one a `webImage`,
@@ -454,9 +420,8 @@ export function renderableMarkdown(text: string, aboutImages: readonly string[] 
  */
 export function documentMarkdown(text: string, headingOffset = 0, wikiLinks = false, path?: string, httpLinks = false): MdBlock[] {
   const offset = Number.isFinite(headingOffset) ? Math.min(5, Math.max(0, Math.trunc(headingOffset))) : 0;
-  return render(text, documentPolicy(offset, typeof path === "string" ? path : undefined, httpLinks), wikiLinks);
+  return render(text, documentPolicy(offset, typeof path === "string" ? path : undefined, httpLinks, wikiLinks), wikiLinks);
 }
-
 
 /**
  * The blocks of an agent's reply in a conversation: `https:` links open outside Papote, links of a
@@ -465,7 +430,7 @@ export function documentMarkdown(text: string, headingOffset = 0, wikiLinks = fa
  * document's (`imagePolicy`), a relative path read from the workspace's root: a file of the
  * workspace is loaded at once, an `https:` one on a click, any other never.
  */
-export function messageMarkdown(text: string): MdBlock[] {
+export function messageMarkdown(text: string, stream?: MarkdownStream): MdBlock[] {
   const policy: Policy = {
     max: MAX_DOCUMENT,
     link: external,
@@ -474,5 +439,5 @@ export function messageMarkdown(text: string): MdBlock[] {
     // A plugin's scheme, or a valid `show:` link (state/linkText.ts's rules).
     chip: chipLink,
   };
-  return render(text, policy, true);
+  return render(text, policy, true, stream);
 }

@@ -171,7 +171,7 @@ describe("the side's insets", () => {
     const header = shell.find("ui-page-header", (n) => n.props.icon === "folder");
     expect(header.props.title).toBe(s.t("explorerTitle"));
     const toolbar = shell.find("ui-page-toolbar", (n) => header.children.includes(n.id));
-    expect(toolbar.children.map((id) => shell.nodes.get(id)?.props.icon)).toEqual(["locate", "settings", "refresh-cw"]);
+    expect(toolbar.children.map((id) => shell.nodes.get(id)?.props.icon)).toEqual(["file-plus", "folder-plus", "locate", "settings", "refresh-cw"]);
     expect(padded(parentOf(header.id)!)).toBe(false);
     await showSide("search");
     const fieldBox = parentOf(shell.find("ui-text-field", (n) => n.props.label === s.t("searchLabel")).id);

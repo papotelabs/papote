@@ -37,6 +37,8 @@ describe("the Places panel", () => {
     const image = shell.one("ui-image");
     expect(image.props.args).toMatchObject({ width: 512, height: 256, labels: false });
     expect(String(image.props.label)).toContain("2 places");
+    // Its centre in the tab's short form: four decimals at most.
+    expect(String(image.props.label)).toMatch(/^Map centred on -?\d+(\.\d{1,4})?, -?\d+(\.\d{1,4})?, zoom/);
     // The backend's SVG carries "© OpenStreetMap contributors" (plugin_tests.rs); the panel adds no copy.
     expect(shell.text()).not.toContain("OpenStreetMap");
   });
@@ -76,6 +78,7 @@ describe("the Places panel", () => {
     await vi.waitFor(() => expect(shell.calls.map((c) => c.handler)).toEqual(["places"]));
     expect(shell.refused).toEqual([]);
     expect(shell.one("ui-spinner").props.label).toBe("Reading the places…");
+    expect(shell.one("ui-empty")).toMatchObject({ props: { title: "Reading the places…" }, children: [shell.one("ui-spinner").id] });
     answer();
     await shell.settle();
     expect(shell.all("ui-spinner")).toEqual([]);
@@ -84,7 +87,8 @@ describe("the Places panel", () => {
 
   it("offers the map when there is no place, and follows a change", async () => {
     await start([]);
-    expect(shell.text()).toContain("No place yet: add some in the Map tab.");
+    expect(shell.one("ui-empty").props).toEqual({ icon: "map-pin", title: "No place yet", text: "Places you add in the Map tab show here." });
+    expect(shell.all("ui-button").map((b) => [shell.textOf(b), b.props.tone])).toEqual([["Open Map", "primary"]]);
     shell.event(shell.byText("ui-button", "Open Map"), "press");
     await shell.settle();
     expect(shell.navigations).toEqual(["papote:map"]);

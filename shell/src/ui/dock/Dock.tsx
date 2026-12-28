@@ -8,10 +8,11 @@ import type { Workspace } from "@bindings/Workspace";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { OUTSIDE_LABEL, type ConversationGroup } from "../../state/conversationGroups";
 import { addListTag, clearListFilters, filterByStates, filterByTags, listAppliedQuery, listFiltered, listStates, listTags, searchGroups, stateCounts, tagOptions } from "../../state/conversationFilter";
-import { clt, foldText, listFootText, needsYouText, resultText } from "../../state/conversationListStrings";
+import { createStableGroups } from "../../state/stableGroups";
+import { clt, foldText, listFootText, resultText } from "../../state/conversationListStrings";
 import { CONVERSATION_SORTS, chooseConversationSort, conversationOrders, conversationSort, moveConversations, shownGroups } from "../../state/conversationOrder";
 import { choices } from "../../state/choices";
-import { STATE_LABEL, formatCost, formatWhen } from "../../state/format";
+import { PLACE_LABEL, STATE_LABEL, formatCost, formatWhen, waitsForPlace } from "../../state/format";
 import { compacting } from "../../state/conversationCompact";
 import { MAX_INDENT, ancestorsOf, foldedConversations, nestConversations, pruneConversationFolds, setConversationFold, toggleConversationFold, treePlaces, unfoldConversations, type TreePlace } from "../../state/conversationTree";
 import type { ReorderTarget } from "../lib/listOrder";
@@ -86,13 +87,19 @@ export function Dock(props: { workspace: Workspace | null; list: ListSource }) {
  * A conversation's state: its mark and its words (`st-l`; a narrow place may keep the mark alone).
  * `compacting`: a compaction of it runs (state/conversationCompact.ts), so the chip says
  * "Compacting…" in Working's look, its mark turning; `data-state` keeps the conversation's state.
+ * `waiting`: a working conversation waits for a free process place (state/format.ts's
+ * `waitsForPlace`), so the chip says "Waiting for a place" in Working's look, its mark standing still.
  */
-export function StateChip(props: { state: Conversation["state"]; compacting?: boolean }) {
+export function StateChip(props: { state: Conversation["state"]; compacting?: boolean; waiting?: boolean }) {
   const look = (): Conversation["state"] => (props.compacting ? "working" : props.state);
-  const text = () => (props.compacting ? cvt("compact.chip") : STATE_LABEL[props.state].text);
+  const waits = () => props.waiting === true && props.state === "working" && !props.compacting;
+  const text = () => {
+    if (props.compacting) return cvt("compact.chip");
+    return waits() ? PLACE_LABEL.text : STATE_LABEL[props.state].text;
+  };
   return (
-    <span class={L.ST[look()]} data-state={props.state} data-compacting={props.compacting ? "" : undefined} title={text()}>
-      <span class={L.ST_MARK[look()]} aria-hidden="true">{STATE_LABEL[look()].mark}</span>
+    <span class={L.ST[look()]} data-state={props.state} data-compacting={props.compacting ? "" : undefined} data-waiting={waits() ? "place" : undefined} title={text()}>
+      <span class={waits() ? "" : L.ST_MARK[look()]} aria-hidden="true">{waits() ? PLACE_LABEL.mark : STATE_LABEL[look()].mark}</span>
       <span class="st-l"> {text()}</span>
     </span>
   );
@@ -124,7 +131,6 @@ export function ConversationList(props: {
   onNew: () => void;
 }) {
   const all = createMemo(() => props.list.groups.flatMap((g) => g.rows));
-  const needsYou = createMemo(() => all().filter((c) => c.state === "needs-you").length);
   const done = createMemo(() => all().filter((c) => c.state === "done").length);
   const ended = createMemo(() => all().filter((c) => c.state === "ended").length);
   /** The selected rows' ids: the row menu's bulk items act on them and clear them. */
@@ -144,7 +150,7 @@ export function ConversationList(props: {
   /** The tags to pick among, each with how many of the rows shown carry it. */
   const tags = createMemo(() => (searchable() ? tagOptions(all(), visible().flatMap((g) => g.rows), listTags()) : []));
   /** The groups in the order drawn: the person's own when no sort is in force (SelectList sorts otherwise). */
-  const groups = createMemo(() => shownGroups(visible(), conversationSort(), conversationOrders()));
+  const groups = createStableGroups(() => shownGroups(visible(), conversationSort(), conversationOrders()));
   /** Each row's depth and children in its group's tree (conversations nest under the one that started or prepared them). */
   const places = createMemo(() => {
     const out = new Map<string, TreePlace>();
@@ -217,9 +223,6 @@ export function ConversationList(props: {
     <section ref={section} class={L.CV} id={props.full ? "conversations-full" : "cv-list"} aria-label="Conversations list">
       <div class={L.DOCK_HEAD}>
         <Show when={props.full} fallback={<h2>Conversations</h2>}><h1 class={L.DOCK_H1}>Conversations</h1></Show>
-        <Show when={needsYou() > 0}>
-          <span class={L.ST["needs-you"]}>{needsYouText(needsYou())}</span>
-        </Show>
         <span class="flex-1" />
         <Button tone="primary" data-action="new-conversation" onPress={() => { props.onNew(); }}>
           ＋ New
@@ -399,7 +402,7 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
         <TagList conversation={c()} class={L.CROW_TAGS} onPick={props.onPickTag} />
       </span>
       <span class={L.CROW_SIDE}>
-        <StateChip state={c().state} compacting={compacting(c().id)} />
+        <StateChip state={c().state} compacting={compacting(c().id)} waiting={waitsForPlace(c())} />
         <span class={L.COST}>{formatCost(c().costMicros)}<CostEstimate conversation={c()} /></span>
       </span>
     </span>

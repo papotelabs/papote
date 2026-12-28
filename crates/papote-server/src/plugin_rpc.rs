@@ -306,10 +306,12 @@ pub struct PluginRunResult {
     /// The handler's JSON result, as is (its `route` included).
     #[ts(type = "unknown")]
     pub value: Value,
-    /// The address to follow, when the handler answered a `route` `{ tab, path?, query? }`
-    /// (`HandlerRoute`): `/w/<ws>/<tab>/<segments percent-encoded>?<query>`, under one of the
-    /// plugin's own tabs, checked. The shell navigates to it keeping its own parameters
-    /// (`c`). A route that breaks a rule fails the call with `-32005` `reason: "protocol"`.
+    /// The address to follow, when the handler answered a `route` `{ tab, path?, query?,
+    /// pane? }` (`HandlerRoute`): `/w/<ws>/<tab>/<segments percent-encoded>?<query>`, under
+    /// one of the plugin's own tabs, checked; a `pane` (one of the plugin's own panes of that
+    /// tab) comes first in the query as `pane=<plugin>%3A<id>`. The shell navigates to it
+    /// keeping its own parameters (`c`). A route that breaks a rule fails the call with
+    /// `-32005` `reason: "protocol"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub route: Option<String>,

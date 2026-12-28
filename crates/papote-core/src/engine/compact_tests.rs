@@ -39,6 +39,7 @@ fn conv(compactions: Vec<Compaction>) -> Conversation {
         proposed_by: None,
         prepared_by: None,
         automation: None,
+        waiting_for_place_since: None,
         created_at: Timestamp(1),
         updated_at: Timestamp(1),
     }

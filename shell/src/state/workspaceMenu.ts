@@ -65,6 +65,18 @@ export function workspaceLink(origin: string, href: string): string {
   return new URL(href, origin).href;
 }
 
+/**
+ * A folder's path cut before its last name, for a line that cuts its middle when long:
+ * `["C:\\projects", "\\papote"]`. The whole path first when it has one name.
+ */
+export function pathEnds(path: string): [string, string] {
+  let end = path.length;
+  while (end > 1 && (path[end - 1] === "/" || path[end - 1] === "\\")) end -= 1;
+  const whole = path.slice(0, end);
+  const at = Math.max(whole.lastIndexOf("/"), whole.lastIndexOf("\\"));
+  return at <= 0 ? [path, ""] : [whole.slice(0, at), whole.slice(at)];
+}
+
 /** A name as the server takes it, trimmed; `null` when nothing is left. */
 export function cleanName(text: string): string | null {
   const name = text.trim();

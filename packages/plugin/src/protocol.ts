@@ -75,7 +75,16 @@ export interface ToastMessage {
    */
   action?: { label: string; open?: string };
   timeoutMs?: number;
+  /**
+   * For a failure (`tone: "danger"`): what caused it (the error's message, a command's output), at
+   * most {@link TOAST_CAUSE_MAX} characters. Only with it does the shell offer **Investigate** on
+   * the toast; a plain message (a validation, a refusal) carries none.
+   */
+  cause?: string;
 }
+
+/** A toast's `cause` is cut to this. */
+export const TOAST_CAUSE_MAX = 2000;
 
 /**
  * The id the toolkit gives a toast whose author gave none: `toast-1`, `toast-2`…, counted in

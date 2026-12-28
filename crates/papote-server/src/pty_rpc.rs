@@ -100,6 +100,24 @@ pub struct PtyAttachParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub from: Option<u64>,
+    /// The browser window's own id, kept across a reload (1 to [`MAX_WINDOW_ID`] characters of
+    /// `A-Z a-z 0-9 _ -`). A `hold` that finds the session held by a stream of the same window
+    /// on another connection (the window's old socket, not yet seen closed) takes the hold at
+    /// once. It grants nothing else: any stream that may attach may take the hold anyway.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub window: Option<String>,
+}
+
+/// Longest `window` of `pty.attach`.
+pub const MAX_WINDOW_ID: usize = 64;
+
+/// Whether `id` is a well-formed window id.
+pub fn window_id_ok(id: &str) -> bool {
+    (1..=MAX_WINDOW_ID).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 /// `pty.attach` result. Sent before any `pty.data` of the stream.

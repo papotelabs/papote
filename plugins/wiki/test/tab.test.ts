@@ -272,7 +272,7 @@ describe("a page", () => {
     expect(shell.one("ui-page-header").props).toMatchObject({ title: "Design principles", icon: "file-text", meta: "The aim of Papote." });
     expect(shell.all("ui-heading"), "the page's own # heading stays in its Markdown").toEqual([]);
     await act(shell.one("ui-page-toolbar"), "press", { key: "edit" });
-    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: "papote:files/.papote/wiki/design-principles.md" });
+    expect(shell.sent("navigate").at(-1), "Edit opens the file as Text, not Rendered").toMatchObject({ route: "papote:files/.papote/wiki/design-principles.md?view=text" });
     expect(shell.one("ui-disclosure").props).toMatchObject({ label: "Sources (3)", open: false });
     expect(shell.text()).not.toContain("README.md");
 
@@ -281,6 +281,14 @@ describe("a page", () => {
     expect(shell.byText("ui-link", "Spec").props.href).toBe("https://x.dev");
     expect(shell.text()).toContain("Keep it short.");
     expect(shell.byText("ui-link", "Edit sources").props.href).toBe("file:.papote/wiki.json");
+  });
+
+  it("opens a file whose name has a space as Text too, each segment encoded", async () => {
+    const b = sample();
+    b.add("My notes", { id: "d5", documentation: "# Notes" }).page = ".papote/wiki/old notes/My notes.md";
+    await start(b, ["d5"]);
+    await act(shell.one("ui-page-toolbar"), "press", { key: "edit" });
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: "papote:files/.papote/wiki/old%20notes/My%20notes.md?view=text" });
   });
 
   it("asks the shell to open wiki links and does not open a link twice", async () => {

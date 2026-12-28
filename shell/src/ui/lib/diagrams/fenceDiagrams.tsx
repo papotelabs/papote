@@ -11,10 +11,9 @@ import { Show, createMemo, useContext, type Accessor } from "solid-js";
 import { fenceOwners } from "../../../plugins/fences";
 import { useTopic } from "../../../state/client";
 import { route } from "../../../state/router";
-import { DOC_LOOK } from "../markdownLook";
 import type { MdDraw } from "../MarkdownTree";
 import { FenceWorkspaceContext, fenceSlug } from "./fenceWorkspace";
-import { FrameDiagram, type FenceDrawer } from "./MarkdownDiagram";
+import { FrameDiagram, PlainCode, type FenceDrawer } from "./MarkdownDiagram";
 
 export type DiagramDraw = NonNullable<MdDraw["diagram"]>;
 
@@ -48,7 +47,7 @@ export function useFenceDiagrams(): Accessor<DiagramDraw | undefined> {
   );
   // A language whose plugin just went is code until the document is drawn again.
   const draw = (lang: string, source: string) => (
-    <Show when={fences().get(lang)} fallback={<pre class={DOC_LOOK.pre} tabindex="0" data-lang={lang}><code class={DOC_LOOK.preCode}>{source}</code></pre>}>
+    <Show when={fences().get(lang)} fallback={<PlainCode lang={lang} source={source} />}>
       {(o) => <FrameDiagram lang={lang} source={source} drawer={o()} others={(other) => fences().get(other)} />}
     </Show>
   );

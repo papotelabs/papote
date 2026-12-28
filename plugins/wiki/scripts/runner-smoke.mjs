@@ -3,93 +3,37 @@
 // then JSON-RPC messages, one per line. A lab folder in the temp folder is the workspace; the
 // grant `${workspace}/.papote` is pre-opened as `/workspace/.papote`, as the host does. Checks the
 // tools, the tab's handlers, `wiki:` links, and the lock (a held one is busy after five seconds,
-// which needs the component's clock and sleep). Run `pnpm build:backend` first, and build the
+// which needs the component's clock and sleep). The lab, the checks and the runner session are
+// those of @papote/plugin-common/runner-smoke. Run `pnpm build:backend` first, and build the
 // runner (`cargo build -p papote-plugin-runner` at the repository's root).
 //
 //   node scripts/runner-smoke.mjs [path to papote-plugin-runner]
 
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { cargoTargetDir } from "../../../tools/cargo-target-dir.mjs";
+import { compile, createChecker, createLab, defaultRunnerPath, startConfig, startSession } from "@papote/plugin-common/runner-smoke";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
-const exe = process.platform === "win32" ? ".exe" : "";
-const runner = process.argv[2] ?? join(cargoTargetDir(join(here, "..", "..")), "debug", `papote-plugin-runner${exe}`);
+const runner = process.argv[2] ?? defaultRunnerPath();
 const component = join(here, "dist", "backend", "wiki.wasm");
 
-const lab = mkdtempSync(join(tmpdir(), "papote-wiki-smoke-"));
-const p = (...s) => join(lab, ...s);
-for (const d of ["ws/.papote/wiki/notes", "app/data", "app/cache", "app/compiled"]) mkdirSync(p(d), { recursive: true });
+const lab = createLab("papote-wiki-smoke-", ["ws/.papote/wiki/notes"]);
+const p = lab.p;
 writeFileSync(p("ws/.papote/wiki/notes/draft.md"), "# Draft\n");
 
-let failed = 0;
-const check = (name, ok, detail) => {
-  const suffix = ok ? "" : `: ${detail}`;
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}${suffix}`);
-  if (!ok) failed++;
-};
+const checker = createChecker();
+const { check } = checker;
+if (!compile({ runner, component, lab, plugin: "wiki", check })) process.exit(1);
 
-const compiled = spawnSync(runner, ["--compile", component, p("app/compiled/wiki")], { encoding: "utf8" });
-check("compile", compiled.status === 0, compiled.stderr || compiled.error?.message);
-if (compiled.status !== 0) process.exit(1);
-
-const config = {
-  plugin: "wiki",
-  workspace: "smoke",
-  component,
-  compiledRoot: p("app/compiled"),
-  compiledCache: p("app/compiled/wiki"),
-  appData: p("app"),
-  ownData: p("app/data"),
-  ownCache: p("app/cache"),
-  preopens: [
-    { host: p("ws/.papote"), guest: "/workspace/.papote", access: "readWrite" },
-    { host: p("app/data"), guest: "/data", access: "readWrite" },
-  ],
-  network: [],
-  programs: [],
-  secrets: [],
-  limits: { memoryBytes: 256 * 1024 * 1024, toolCallMs: 120000, handlerCallMs: 15000 },
-};
-
-const child = spawn(runner, [], { stdio: ["pipe", "pipe", "pipe"] });
-let stderr = "";
-child.stderr.on("data", (d) => (stderr += d));
-const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-child.stdin.write(`${JSON.stringify(config)}\n`);
-
-let id = 0;
-const notifications = [];
 const settings = { folder: ".papote/wiki", rewriteLinks: true, maxPageChars: 200000, maxSources: 500, searchMaxResults: 50 };
-async function request(method, params) {
-  const mine = ++id;
-  child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: mine, method, params })}\n`);
-  for (;;) {
-    const next = await Promise.race([lines.next(), new Promise((r) => setTimeout(() => r(null), 30000))]);
-    if (!next || next.done) throw new Error(`no answer to ${method}; stderr:\n${stderr}`);
-    const msg = JSON.parse(next.value);
-    if (msg.method === "settings.get" && msg.id !== undefined) {
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: settings })}\n`);
-      continue;
-    }
-    if (msg.id === undefined) {
-      notifications.push(msg);
-      continue;
-    }
-    return msg;
-  }
-}
-const tool = async (name, args) => {
-  const r = (await request("tools/call", { name, arguments: args })).result;
-  return { text: r?.content?.[0]?.text ?? "", isError: r?.isError === true };
-};
+const config = startConfig(lab, "wiki", component, { grant: { folder: "ws/.papote", guest: "/workspace/.papote" } });
+const session = startSession({ runner, config, settings, timeoutMs: 30000 });
+const { request, notifications } = session;
+const tool = session.callTool;
 
 try {
-  const init = await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" }, _meta: { "papote/settings": settings } });
+  const init = await session.initialize();
   check("initialize", init.result?.serverInfo?.name === "wiki", JSON.stringify(init));
   const listed = await request("tools/list", {});
   check("tools/list", JSON.stringify(listed.result?.tools?.map((t) => t.name)) === '["list","create","update","delete"]', JSON.stringify(listed));
@@ -126,12 +70,11 @@ try {
 } catch (error) {
   check("the run", false, error.message);
 } finally {
-  child.stdin.end();
-  child.kill();
-  rmSync(lab, { recursive: true, force: true });
+  await session.stop();
+  lab.remove();
 }
-if (failed) {
-  console.error(`${failed} check(s) failed; runner stderr:\n${stderr}`);
+if (checker.failed) {
+  console.error(`${checker.failed} check(s) failed; runner stderr:\n${session.stderr}`);
   process.exit(1);
 }
 console.log("all checks passed");

@@ -6,9 +6,16 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The Gemini tab is hidden until **Show the tab** is on in the plugin's settings (off by default: the Dashboard panel shows the essentials). The panel no longer links to the tab.
+- The tab is laid out as the Claude and Codex tabs are: one **Refresh** in the header runs `gemini --version` again and reads everything again (**Look again** is gone), with one "Updated" time beside it instead of "Status read at", "Detected" and "asked every … minutes". Links and words name **Settings › Agents & models › Providers**. Each loading state names what is read.
+
 ### Fixed
 
-- The Dashboard panel says "The Gemini CLI is not found.", as the tab's badge does, instead of "not installed", which the plugin cannot know; and why, when the plugin knows it (`gemini` is not among the programs granted to the plugin, say), on a small line before the link to the plugin's permissions.
+- Without the Gemini CLI, the tab and the panel no longer run `gemini`: opening them raised "gemini was refused program gemini" as a toast, an Activity line and a bell count. The plugin now asks Papote how the program stands, which runs nothing.
+- The Gemini CLI not found is drawn as not set up, not as a red "Not found" with the runner's own sentence under it: one sentence says what to do, with its links. When `gemini` is not among the plugin's programs (the usual case: it is unticked when the plugin is added), install the CLI, then press **Grant again** beside `program:gemini`, or **Detect again** when it is already granted, under What it may touch on the plugin's page; when `gemini` was recorded but its file is gone, install it, then press **Detect again** there. What to run to sign in shows only once the CLI is found. The Dashboard panel says the same in short, no longer "not installed", which the plugin cannot know.
+- The Dashboard panel shows the line "Quota: none reported by the CLI" whether or not the CLI is found, as the tab's Quota section says it; the plugin's About text says so too.
 - The panel's headings (**Services**, **Gemini CLI**) are one level under the panel's title for assistive software, no longer its siblings: the panel draws them at the default level, which the Dashboard places under its title.
 
 ## [0.1.1] - 2026-12-18

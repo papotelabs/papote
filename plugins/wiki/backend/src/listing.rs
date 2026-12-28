@@ -9,7 +9,7 @@ use std::hash::{DefaultHasher, Hasher as _};
 
 use serde::{Deserialize, Serialize};
 
-use crate::doc::{Doc, DocDetails, DocId, Limits, Source};
+use crate::doc::{Doc, DocDetails, DocId, Limits, Source, migrated_dir};
 use crate::fsio::{has_text, pages_on_disk, read_bytes};
 use crate::layout::{Layout, same_page};
 use crate::store::{Store, StoredDoc};
@@ -216,10 +216,18 @@ impl Store {
             }
             None => on_disk,
         };
+        // A folder a stricter check now refuses keeps its page readable, under a safe label.
+        let dir = match migrated_dir(&entry.dir) {
+            Some(dir) => {
+                listing.rewrite = true;
+                dir
+            }
+            None => entry.dir,
+        };
         let details = DocDetails {
             name: entry.name,
             description: entry.description,
-            dir: entry.dir,
+            dir,
             sources,
             documentation,
         };

@@ -15,7 +15,7 @@ import { Index, Show, createSignal } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import {
-  RULE_KINDS, SIZE_CONDITIONS, STATES, changeRule, conditionOf, conditionWord, itemWords, matchedName, moveRule, neverUsedNote,
+  RULE_KINDS, SIZE_CONDITIONS, STATES, changeRule, conditionOf, conditionWord, itemWords, kindWords, matchedName, moveRule, neverUsedNote,
   ruleItem, stateWord, withRule, withoutRule,
 } from "../../state/levelRules";
 import { createRefocus, type FocusPick } from "./refocus";
@@ -24,12 +24,12 @@ import { Button, Checkbox, IconButton, Segmented, Select, TextField, type Choice
 import { dropTarget } from "../lib/listOrder";
 import { createRowDrag } from "../lib/rowDrag";
 import {
-  LV_ANSWER, LV_BUTTONS, LV_HANDLE, LV_FORM, LV_HIT, LV_ITEM, LV_ITEM_CODE, LV_NEVER, LV_RULE, LV_RULES, LV_RULE_FIXED, LV_WORDS,
+  LV_ANSWER, LV_BUTTONS, LV_HANDLE, LV_FORM, LV_HIT, LV_ITEM, LV_ITEM_CODE, LV_ITEM_NAME, LV_NEVER, LV_RULE, LV_RULES, LV_RULE_FIXED, LV_TRY, LV_WORDS,
 } from "./levelsLook";
 
 const STATE_CHOICES: Choice[] = STATES.map((s) => ({ value: s, label: stateWord(s) }));
 const CONDITION_CHOICES: Choice[] = SIZE_CONDITIONS.map((c) => ({ value: c, label: conditionWord(c) }));
-const KIND_CHOICES: Choice[] = RULE_KINDS.map((k) => ({ value: k.kind, label: k.kind }));
+const KIND_CHOICES: Choice[] = RULE_KINDS.map((k) => ({ value: k.kind, label: kindWords(k.kind) }));
 
 const isState = (v: string): v is LevelState => (STATES as readonly string[]).includes(v);
 const isCondition = (v: string): v is SizeCondition => (SIZE_CONDITIONS as readonly string[]).includes(v);
@@ -95,9 +95,9 @@ export function LevelRules(props: {
               <span class={LV_ITEM}>
                 <span class="flex items-baseline gap-2">
                   <span class={LV_HANDLE} data-drag-handle="" aria-hidden="true" title={lv("rule.drag")}>⋮⋮</span>
-                  <span class={LV_ITEM_CODE}>{rule().item}</span>
+                  <span class={LV_ITEM_NAME}>{itemWords(rule().item)}</span>
                 </span>
-                <span class={LV_WORDS}>{itemWords(rule().item)}</span>
+                <span class={LV_ITEM_CODE}>{rule().item}</span>
                 <Show when={neverUsedNote(props.level, props.neverUsed, i, props.alwaysDeny)}>
                   {(note) => <p class={LV_NEVER} data-part="never-used">{note()}</p>}
                 </Show>
@@ -137,7 +137,7 @@ export function LevelRules(props: {
         </Index>
         <li class={isHit({ row: "everything-else" }) ? `${LV_RULE_FIXED} ${LV_HIT}` : LV_RULE_FIXED} data-row="everything-else">
           <span class={LV_ITEM}>
-            <span class={LV_ITEM_CODE}>{lv("else.name")}</span>
+            <span class={LV_ITEM_NAME}>{lv("else.name")}</span>
             <span class={LV_WORDS}>{lv("else.words")}</span>
           </span>
           <span />
@@ -214,7 +214,7 @@ function TryIt(props: { level: string; scope: LevelScope; alwaysDeny: readonly s
     );
   };
   return (
-    <form class={LV_FORM} novalidate data-part="try-it" onSubmit={(e) => { e.preventDefault(); run(); }}>
+    <form class={LV_TRY} novalidate data-part="try-it" onSubmit={(e) => { e.preventDefault(); run(); }}>
       <TextField
         id="level-try-act"
         class="font-mono"

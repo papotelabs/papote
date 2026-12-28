@@ -12,7 +12,8 @@ import type { ElementNode } from "../../plugins/tree";
 import { currentLocale } from "../../state/locale";
 import { Grid as LibGrid, GridCell } from "../lib/display";
 import { GridCellEditContext, GridGrip, GridHandle as LibGridHandle, GridKeys, GridLive, GridOutline, type GridCellEdit } from "../lib/GridEditParts";
-import { createGridEdit } from "../lib/gridEdit";
+import { createGridEdit, type Gesture } from "../lib/gridEdit";
+import { outlineWord } from "../lib/gridEditText";
 import { drawnSpot, type Spot } from "../lib/gridGeometry";
 import { RemoteChildren } from "./RemoteNodes";
 import { flag, type Part } from "./remoteCtx";
@@ -28,6 +29,12 @@ function spotOf(place: GridPlace): Spot | null {
   if (place.fit) spot.fit = true;
   return spot;
 }
+
+/**
+ * A resize by the keyboard says the outline's word in the cell's keys note, not in the outline: a
+ * cell of one row has no room for its title, the note and a word at the outline's bottom.
+ */
+const wordInKeys = (g: Gesture): boolean => g.via === "key" && g.mode === "resize";
 
 export const Grid: Part = (props) => {
   const columns = createMemo(() => gridColumnsOf(props.node.props.columns));
@@ -86,6 +93,7 @@ export const Grid: Part = (props) => {
     const cellEdit: GridCellEdit = {
       handle: () => (movable() ? edit.handlers(key(), "move") : null),
       picked: () => held(key())?.via === "key" && held(key())?.mode === "move",
+      label: () => textOf(p.cell.props.label),
     };
     return (
       <GridCell place={place()} fixedRows={fixedRows()} fold={fold()} picked={held(key()) !== null} data-node={p.cell.id} data-grid-key={key() || undefined}>
@@ -96,7 +104,7 @@ export const Grid: Part = (props) => {
           <GridGrip label={name()} handlers={edit.handlers(key(), "resize")} picked={held(key())?.via === "key" && held(key())?.mode === "resize"} cell={key()} />
         </Show>
         <Show when={(() => { const g = held(key()); return g?.via === "key" ? g : null; })()}>
-          {(g) => <GridKeys label={name()} mode={g().mode} />}
+          {(g) => <GridKeys label={name()} mode={g().mode} word={wordInKeys(g()) ? outlineWord(g().mode, g().spot, g().fits, currentLocale()) : undefined} />}
         </Show>
       </GridCell>
     );
@@ -122,7 +130,7 @@ export const Grid: Part = (props) => {
         )}
       </For>
       <Show when={edit.gesture()}>
-        {(g) => <GridOutline spot={g().spot} drawn={drawnSpot(g().spot, columns(), maxRows())} fits={g().fits} mode={g().mode} locale={currentLocale()} fold={fold()} />}
+        {(g) => <GridOutline spot={g().spot} drawn={drawnSpot(g().spot, columns(), maxRows())} fits={g().fits} mode={g().mode} locale={currentLocale()} fold={fold()} wordless={wordInKeys(g())} />}
       </Show>
       <Show when={flag(props.node.props.editable)}>
         <GridLive text={edit.live()} />

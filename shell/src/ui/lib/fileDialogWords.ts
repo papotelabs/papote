@@ -3,8 +3,27 @@
 // (fileStrings.ts). Pure.
 
 import type { FsEntry } from "@bindings/FsEntry";
-import { BrowseError, type ChooseWhy } from "./fileBrowse";
-import { ft } from "./fileStrings";
+import { BrowseError, type ChooseWhy, type PickMode } from "./fileBrowse";
+import { fcount, ft } from "./fileStrings";
+
+/**
+ * What the folder at `path` holds, in a few words: its folders alone when a folder is picked
+ * ("12 folders"), else the kinds it has ("3 folders, 2 files", "2 files"). Nothing at the top (the
+ * drives, the granted folders), nor for a kind it has none of.
+ */
+export function countsText(path: string, entries: readonly FsEntry[], mode: PickMode): string {
+  if (path === "") return "";
+  const folders = entries.filter((e) => e.kind === "folder").length;
+  const files = mode === "folder" ? 0 : entries.length - folders;
+  if (folders > 0 && files > 0) return ft("dialog.counts", { folders: fcount("dialog.folders", folders), files: fcount("dialog.files", files) });
+  if (folders > 0) return fcount("dialog.folders", folders);
+  return files > 0 ? fcount("dialog.files", files) : "";
+}
+
+/** The candidates a dialog opens at, after its value: `start` as a list, the empty ones left out. */
+export function startsOf(start: string | readonly string[] | undefined): string[] {
+  return (typeof start === "string" ? [start] : [...(start ?? [])]).filter((p) => p !== "");
+}
 
 /** The icon of a listed entry: a link wins over its kind. */
 export function entryIcon(e: FsEntry): string {

@@ -77,6 +77,13 @@ fn ids_are_a_plugin_entry_or_an_own_number() {
     let parsed: Result<PresetId, _> = serde_json::from_value(json!("own.3"));
     assert_eq!(parsed.unwrap(), PresetId::own(3));
     assert!(serde_json::from_value::<PresetId>(json!("nope")).is_err());
+    // A place row names a place a preset may sit at: never a conversation's own menu.
+    assert_eq!(
+        id("place:conversation/message").place(),
+        Some("conversation/message")
+    );
+    let item = PresetId::parse("place:conversation/item").unwrap_err();
+    assert!(item.contains("takes no preset"), "{item}");
 }
 
 #[test]
@@ -99,8 +106,11 @@ type Spoil = fn(&mut Value);
 fn an_own_preset_needs_a_place_a_title_and_a_valid_prompt() {
     let ok = json!({ "place": "start", "title": "Plan", "prompt": "Plan for {workspace}" });
     check_own(&change(ok.clone())).unwrap();
-    let cases: [(&str, Spoil); 9] = [
+    let cases: [(&str, Spoil); 10] = [
         ("needs a `place`", |v| v["place"] = Value::Null),
+        ("takes no preset", |v| {
+            v["place"] = json!("conversation/item")
+        }),
         ("needs a `title`", |v| v["title"] = Value::Null),
         ("needs a `prompt`", |v| v["prompt"] = Value::Null),
         ("must be tab:", |v| v["place"] = json!("nowhere")),

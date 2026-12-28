@@ -344,7 +344,7 @@ fn the_edit_page_menu_item_answers_the_route_of_the_pages_file() {
         )
         .unwrap();
 
-    assert_eq!(answer, json!({ "route": format!("/w/dev/files/{}", expected.join("/")) }));
+    assert_eq!(answer, json!({ "route": format!("/w/dev/files/{}?view=text", expected.join("/")) }));
     assert!(answer["route"].as_str().unwrap().starts_with("/w/dev/files/%2Epapote/"), "{answer}");
     assert_eq!(harness.sent(), [] as [Value; 0], "nothing was written");
 }

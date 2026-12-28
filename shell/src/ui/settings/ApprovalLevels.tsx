@@ -15,7 +15,7 @@ import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import { levelGone, levelSaved } from "../../state/levels";
 import { DEFAULT_APPROVAL } from "../../state/pame";
-import { Button, Dialog, TextField } from "../lib";
+import { Button, Dialog, TextArea, TextField } from "../lib";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
 import { AlwaysDeny } from "./AlwaysDeny";
 import { LevelRules } from "./LevelRules";
@@ -216,7 +216,8 @@ export function ApprovalLevels(props: {
                       <Button disabled={busy()} data-action="reset-level" onPress={() => { void reset(); }}>{lv("reset")}</Button>
                     </Show>
                   </div>
-                  <TextField
+                  <TextArea
+                    rows={2}
                     label={lv("description")}
                     value={l().description}
                     disabled={busy()}
