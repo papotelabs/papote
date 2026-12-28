@@ -3,8 +3,11 @@
 // and sets the anchor; Ctrl (Cmd on macOS) + click toggles one; Shift + click takes the range from
 // the anchor. Keys: ↑ ↓ Home End Page Up/Down move focus without selecting, Shift extends the range,
 // Space toggles (Shift + Space takes the range), Ctrl/Cmd + A selects all, Escape clears, Enter
-// activates. Activation (`onActivate`) is apart from selection: Enter and a plain double-click; a
-// click, plain or not, only selects. A right-click, the Menu key or
+// activates. Activation (`onActivate`) is apart from selection: Enter, and a plain double-click
+// (`activateOn: "double-click"`, the default; a click only selects) or a plain click (`"click"`,
+// which selects and activates once; a double-click then activates once, not twice). A click with a
+// modifier, one on a control in the row, one that ends a drag and a right-click never activate.
+// A right-click, the Menu key or
 // Shift+F10 opens the caller's menu (`onMenu`), selecting the item first when it was not.
 //
 // Items may come in groups, each under a label (`role="group"`). One item takes focus at a time
@@ -64,7 +67,7 @@ export type { ActivateVia, SelectListProps, SelectListRow };
 export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   const [own, rest] = splitProps(props, [
     "label", "items", "groups", "groupItems", "groupLabel", "itemKey", "children", "multiple", "selected",
-    "onSelectionChange", "onActivate", "current", "onMenu", "onKeyDown", "class",
+    "onSelectionChange", "onActivate", "activateOn", "current", "onMenu", "onKeyDown", "class",
     "sortOptions", "sort", "onSortChange", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups", "manualOrder",
   ]);
   const uid = createUniqueId();
@@ -237,6 +240,8 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     drop: reorder,
   });
 
+  const clickOpens = () => own.activateOn === "click";
+  const modified = (e: MouseEvent) => e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
   const onItemClick = (item: T, e: MouseEvent) => {
     if (drag.takeClick() || inControl(e)) return;
     const key = own.itemKey(item);
@@ -245,10 +250,12 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     setFocusKey(key);
     const mods = modsOf(e);
     apply(pick(keys(), state(), index, mods, multiple()));
+    // A double-click's second click (`detail` 2) opens nothing more: the first one did.
+    if (clickOpens() && !modified(e) && e.detail <= 1) own.onActivate?.(item, "click");
   };
-  /** A plain double-click opens the item. */
+  /** A plain double-click opens the item, unless a plain click already does. */
   const onItemDoubleClick = (item: T, e: MouseEvent) => {
-    if (inControl(e) || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (clickOpens() || inControl(e) || modified(e)) return;
     own.onActivate?.(item, "click");
   };
   const openMenu = (item: T, at: { x: number; y: number }, row: HTMLElement) => {

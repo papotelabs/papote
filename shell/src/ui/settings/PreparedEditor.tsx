@@ -12,7 +12,7 @@ import type { Workspace } from "@bindings/Workspace";
 import { For, Show, createMemo, createSignal, createUniqueId, onMount, untrack } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { createStore, unwrap } from "solid-js/store";
-import { EFFORTS, modelOf, providerOf } from "../../state/pame";
+import { EFFORTS, effortLabel, modelOf, providerOf } from "../../state/pame";
 import { OWN, placeOfPreset } from "../../state/preparedMenu";
 import {
   PRESET_ICONS, checkForm, formOf, placeLabel, withProvider, type FormField, type PlaceOption, type PresetForm,
@@ -123,7 +123,7 @@ export function PreparedEditor(props: {
     if (form.model !== "" && modelOf(props.options, form.provider, form.model) === undefined) out.push(unavailable(form.model));
     return out;
   };
-  const effortChoices = (): Choice[] => [notSet(), ...EFFORTS.map((e) => ({ value: e, label: e }))];
+  const effortChoices = (): Choice[] => [notSet(), ...EFFORTS.map((e) => ({ value: e, label: effortLabel(e) }))];
   /** A setup field's error state: set on its select, its line under it. */
   const faultOf = (field: FormField) => ({
     "aria-invalid": errorOf(field) !== undefined,

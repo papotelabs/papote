@@ -32,8 +32,13 @@ export interface SelectListProps<T, G = never> extends Omit<Native<HTMLDivElemen
   selected?: readonly string[];
   /** Every change of the selection, in the list's order. */
   onSelectionChange?: (keys: string[]) => void;
-  /** Enter and a plain double-click: open the item. */
+  /** Enter, and a plain double-click or click (`activateOn`): open the item. */
   onActivate?: (item: T, via: ActivateVia) => void;
+  /**
+   * What a pointer does to activate: `"double-click"` (the default; a click only selects) or
+   * `"click"` (a plain click selects and activates, once; a modified click only selects).
+   */
+  activateOn?: "double-click" | "click";
   /** The item marked current (`aria-current`): the one open beside the list. */
   current?: (item: T) => boolean;
   /** A right-click (at the pointer), the Menu key or Shift+F10 (below the row). */

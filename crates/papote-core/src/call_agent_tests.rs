@@ -2,8 +2,8 @@ use super::*;
 
 #[test]
 fn the_prepared_notification_opens_the_conversation_on_one_clipped_line() {
-    let data = prepared_notification("reviewer", "Review\nmain.rs", "/w/dev?c=c1");
-    assert_eq!(data.title, "Conversation prepared with reviewer");
+    let data = prepared_notification("Agent writer", "Review\nmain.rs", "/w/dev?c=c1");
+    assert_eq!(data.title, "Conversation prepared with Agent writer");
     assert_eq!(data.body.as_deref(), Some("Review main.rs"));
     assert_eq!(
         data.action,

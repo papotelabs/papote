@@ -6,6 +6,7 @@
 
 import type { ConversationExportResult } from "@bindings/ConversationExportResult";
 import { RpcFailure, codes } from "../api/rpc";
+import { cvt } from "./conversationStrings";
 
 /** What an export needs: the call, the save, and the shell's words for a failure. */
 export interface ExportDeps {
@@ -23,7 +24,7 @@ export function exportText(result: ConversationExportResult): string {
 
 /** What a failed export says: an unknown conversation in words, else `explain`. */
 export function exportFailure(error: unknown, explain: (error: unknown) => string): string {
-  if (error instanceof RpcFailure && error.code === codes.notFound) return "This conversation no longer exists.";
+  if (error instanceof RpcFailure && error.code === codes.notFound) return cvt("export.gone");
   return explain(error);
 }
 

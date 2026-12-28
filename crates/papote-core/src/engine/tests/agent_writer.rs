@@ -246,6 +246,17 @@ fn call_agent_reaches_it_nested_by_handoff_and_in_a_new_conversation() {
         Some("Shorten the reviewer.")
     );
     assert_eq!(prepared.effort, Some(Effort::High), "the file's effort");
+    // The card the person reads names it by its label; the result, read by an agent, by its name.
+    let card = w
+        .cards()
+        .into_iter()
+        .find(|c| c.tool_call_id.as_ref().is_some_and(|id| id.0 == "t2"))
+        .expect("the prepared card");
+    let CardBody::Notification(data) = &card.body else {
+        panic!("not a notification: {card:?}")
+    };
+    assert_eq!(data.title, "Conversation prepared with Agent writer");
+    assert!(text.contains(AGENT_WRITER), "{text}");
 
     // Handoff: the conversation is the agent writer's from the next step on.
     w.provider.push_tool_call(

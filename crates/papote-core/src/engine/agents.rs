@@ -13,13 +13,13 @@
 //! that moves its conversation into a workspace (`papote.create_workspace`) takes its agent
 //! again there ([`Engine::publish_header`]), so its next step is the workspace's Assistant.
 
+use super::agent_label::option_of;
 use super::{Engine, EngineError};
 use crate::agent_file::{
-    Agent, AgentEntry, AgentFiles, AgentOrigin, AgentsSnapshot, FileChoice, ToolFilter,
-    assemble_with, assistant_agent, override_path, teacher_agent,
+    Agent, AgentFiles, AgentOrigin, AgentsSnapshot, FileChoice, ToolFilter, assemble_with,
+    assistant_agent, override_path, teacher_agent,
 };
-use crate::agents::{AGENT_WRITER, SETTINGS_AGENT, WORKSPACE_CONFIGURATOR};
-use crate::choice::{ASSISTANT, AgentOption, ChoiceOptions};
+use crate::choice::{ASSISTANT, ChoiceOptions};
 use crate::conversation_tools::LiveTools;
 use crate::ids::WorkspaceSlug;
 use crate::learn::{TEACHER, teacher_filter, teacher_instructions, teacher_override_body};
@@ -27,20 +27,6 @@ use crate::prompt_sources::PromptSourceKind;
 use crate::prompt_texts::SourceText;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-
-/// The Assistant's display name.
-const ASSISTANT_LABEL: &str = "Assistant";
-
-/// The agent writer's display name; its name ([`AGENT_WRITER`]) stays what a conversation
-/// stores and `papote.call_agent` takes.
-const AGENT_WRITER_LABEL: &str = "Agent writer";
-
-/// The Settings agent's display name; its name ([`SETTINGS_AGENT`]) is what is stored.
-const SETTINGS_LABEL: &str = "Settings";
-
-/// The workspace configurator's display name; its name ([`WORKSPACE_CONFIGURATOR`]) is what is
-/// stored.
-const WORKSPACE_CONFIGURATOR_LABEL: &str = "Workspace configurator";
 
 /// What a turn takes from its agent.
 #[derive(Debug, Clone)]
@@ -227,10 +213,20 @@ impl Engine {
             return Ok((Vec::new(), options));
         };
         let agents = self.agents(slug).await?;
+        // The plugins' display names, read from the host's catalogue only when a plugin lends
+        // an agent here.
+        let lent = |a: &Agent| matches!(a.entry.origin, AgentOrigin::Plugin { .. });
+        let found = agents.iter().any(lent).then(|| self.ports.plugins.found());
+        let plugin_name = |a: &Agent| match (&a.entry.origin, &found) {
+            (AgentOrigin::Plugin { plugin }, Some(found)) => {
+                found.get(plugin).map(|m| m.name.as_str())
+            }
+            _ => None,
+        };
         options.agents = agents
             .iter()
             .filter(|a| a.entry.loaded())
-            .map(|a| option_of(&a.entry))
+            .map(|a| option_of(&a.entry, plugin_name(a)))
             .collect();
         Ok((agents, options))
     }
@@ -430,22 +426,5 @@ pub(super) fn file_choice_in(agents: &[Agent], agent: &str) -> FileChoice {
         Some(_) => FileChoice::default(),
         None if agent == ASSISTANT => assistant_agent().entry.file_choice(),
         None => FileChoice::default(),
-    }
-}
-
-/// The chip's entry: the display name of one of Papote's own agents, a file agent's name.
-fn option_of(entry: &AgentEntry) -> AgentOption {
-    let label = match entry.origin {
-        AgentOrigin::Papote if entry.name == ASSISTANT => ASSISTANT_LABEL.to_owned(),
-        AgentOrigin::Papote if entry.name == AGENT_WRITER => AGENT_WRITER_LABEL.to_owned(),
-        AgentOrigin::Papote if entry.name == SETTINGS_AGENT => SETTINGS_LABEL.to_owned(),
-        AgentOrigin::Papote if entry.name == WORKSPACE_CONFIGURATOR => {
-            WORKSPACE_CONFIGURATOR_LABEL.to_owned()
-        }
-        _ => entry.name.clone(),
-    };
-    AgentOption {
-        name: entry.name.clone(),
-        label,
     }
 }

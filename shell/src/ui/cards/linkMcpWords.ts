@@ -17,7 +17,7 @@ const EN = {
   "auth.none": "None",
   "auth.bearer": "Bearer token",
   "auth.header": "Custom header",
-  "auth.oauth": "OAuth: Link saves the server, then you sign in in your browser",
+  "auth.oauth": "OAuth: Link saves the server, then you sign in through your browser",
   "auth.note": "{agent} cannot choose how it signs in: only what you pick here counts.",
   "headerName": "Header name",
   "headerPlaceholder": "X-Api-Key",

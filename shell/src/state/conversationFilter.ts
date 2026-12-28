@@ -1,9 +1,9 @@
-// Home's conversation list, searched and filtered in the shell (wiki: App shell and workspace,
+// The conversation lists, searched and filtered in the shell (wiki: App shell and workspace,
 // Home; mockup generic/home.html, the list's tools): over the headers the `conversations` topic
 // already holds, so no server call. The search (state/conversationQuery.ts) matches a conversation's
 // title, tags, agent, model, provider and workspace, a field alone (`tag:x`) or the title as a
 // pattern (`*pill*`); the chips keep the states picked, any number of them, or all; the tag picker
-// keeps the conversations that carry every tag picked. The query, the states and the tags live for
+// keeps the conversations that carry every tag picked. Each place (a workspace, Home) has its own, for
 // the shell's life, so Home's panel and its full view share them. Not in the address.
 
 import type { Conversation } from "@bindings/Conversation";
@@ -40,11 +40,11 @@ export function matchesTags(c: Conversation, tags: readonly string[]): boolean {
 export function searchGroups(
   groups: readonly ConversationGroup[],
   query: string,
-  agentLabel: (agent: string) => string,
+  agentLabel: (agent: string, workspace: string | null) => string,
 ): ConversationGroup[] {
   const q = parseQuery(query);
   if (queryEmpty(q)) return [...groups];
-  return keepRows(groups, (c, g) => matchesQuery(c, q, g.name, agentLabel(c.agent)));
+  return keepRows(groups, (c, g) => matchesQuery(c, q, g.name, agentLabel(c.agent, c.workspace)));
 }
 
 /** The groups' rows in one of the states picked, groups left empty dropped. */
@@ -111,49 +111,41 @@ function keepRows(groups: readonly ConversationGroup[], keep: (c: Conversation, 
   return out;
 }
 
-/** What the person typed, echoed at once by the field. */
-const [query, setQuery] = createSignal("");
-/** The query the list is filtered by: the typed one after a pause (ConversationListTools). */
-const [appliedQuery, setAppliedQuery] = createSignal("");
-/** The states kept, in the chips' order; none: every state. */
-const [states, setStates] = createSignal<readonly ConversationState[]>([]);
-/** The tags a conversation must all carry; none: every conversation. */
-const [tags, setTags] = createSignal<readonly string[]>([]);
+/** One list's search and filters: a workspace's list, or Home's (its panel and its full view). */
+export type ListFilter = ReturnType<typeof createListFilter>;
 
-export const listQuery = query;
-export const setListQuery = setQuery;
-export const listAppliedQuery = appliedQuery;
-export const applyListQuery = setAppliedQuery;
-export const listStates = states;
-export const listTags = tags;
-
-/** Adds the state to those kept, or takes it out. */
-export function toggleListState(state: ConversationState): void {
-  setStates(toggledState(states(), state));
+function createListFilter() {
+  /** What the person typed, echoed at once by the field. */
+  const [query, setQuery] = createSignal("");
+  /** The query the list is filtered by: the typed one after a pause (ListTools.tsx). */
+  const [appliedQuery, applyQuery] = createSignal("");
+  /** The states kept, in the chips' order; none: every state. */
+  const [states, setStates] = createSignal<readonly ConversationState[]>([]);
+  /** The tags a conversation must all carry; none: every conversation. */
+  const [tags, pickTags] = createSignal<readonly string[]>([]);
+  return {
+    query, setQuery, appliedQuery, applyQuery, states, tags,
+    /** Adds the state to those kept, or takes it out. */
+    toggleState: (state: ConversationState) => { setStates(toggledState(states(), state)); },
+    /** Every state again (the All chip). */
+    clearStates: () => { setStates([]); },
+    /** The tags picked, each once. */
+    setTags: (next: readonly string[]) => { pickTags([...new Set(next)]); },
+    /** Picks one more tag (a click on a row's tag); nothing when it is picked already. */
+    addTag: (tag: string) => { if (!tags().includes(tag)) pickTags([...tags(), tag]); },
+    /** Whether the search, a state chip or a tag hides any conversation. */
+    filtered: (): boolean => !queryEmpty(parseQuery(appliedQuery())) || states().length > 0 || tags().length > 0,
+    /** Back to every conversation: the search emptied, no state and no tag picked. */
+    clear: () => { setQuery(""); applyQuery(""); setStates([]); pickTags([]); },
+  };
 }
 
-/** Every state again (the All chip). */
-export function clearListStates(): void {
-  setStates([]);
-}
+/** Each place's filter, made on first use and kept for the shell's life: a workspace's by its slug, Home's under "". */
+const filters = new Map<string, ListFilter>();
 
-/** The tags picked, each once. */
-export function setListTags(next: readonly string[]): void {
-  setTags([...new Set(next)]);
-}
-
-/** Picks one more tag (a click on a row's tag); nothing when it is picked already. */
-export function addListTag(tag: string): void {
-  if (!tags().includes(tag)) setTags([...tags(), tag]);
-}
-
-/** Whether the search, a state chip or a tag hides any conversation. */
-export const listFiltered = (): boolean => !queryEmpty(parseQuery(appliedQuery())) || states().length > 0 || tags().length > 0;
-
-/** Back to every conversation: the search emptied, no state and no tag picked. */
-export function clearListFilters(): void {
-  setQuery("");
-  setAppliedQuery("");
-  setStates([]);
-  setTags([]);
+/** The filter of the list of `place` (a workspace's slug; null: Home): a query typed in one place never filters another. */
+export function listFilterOf(place: string | null): ListFilter {
+  const filter = filters.get(place ?? "") ?? createListFilter();
+  filters.set(place ?? "", filter);
+  return filter;
 }

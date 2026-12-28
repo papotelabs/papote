@@ -8,6 +8,7 @@ import { rowsOf } from "../../plugins/components";
 import { CHOICE_BOX, CHOICE_GRID, DISABLED, FOCUS_INSET, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
 import { autoFocusField } from "./autoFocus";
+import { autoGrow } from "./autoGrow";
 import { inControlRow } from "./controlRow";
 import { fieldLabel } from "./fieldLabel";
 import { Icon } from "./Icon";
@@ -145,14 +146,20 @@ export interface TextAreaProps extends Omit<AreaNative, "rows"> {
   onChange?: JSX.EventHandler<HTMLTextAreaElement, Event>;
   /** Mod+Enter (Ctrl, ⌘ on macOS); Enter alone is a new line. */
   onSubmit?: (value: string) => void;
+  /** Grows with its text from its rows up to this share of the window's height, then scrolls (autoGrow.ts); none: fixed rows. Shell only. */
+  grow?: number;
 }
 
 export function TextArea(props: TextAreaProps) {
-  const [own, rest] = splitProps(props, ["label", "placeholder", "value", "disabled", "rows", "onInput", "onSubmit", "class", "onKeyDown"]);
+  const [own, rest] = splitProps(props, ["label", "placeholder", "value", "disabled", "rows", "onInput", "onSubmit", "class", "onKeyDown", "grow"]);
   return (
     <Labelled label={own.label}>
       <textarea
         {...rest}
+        ref={(el) => {
+          if ("grow" in own) autoGrow(el, () => own.grow, () => own.value);
+          if (typeof rest.ref === "function") rest.ref(el);
+        }}
         class={classes(cx("ui-text-area resize-y", FIELD), own.class)}
         rows={rowsOf(own.rows)}
         placeholder={own.placeholder}

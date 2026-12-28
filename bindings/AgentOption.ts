@@ -9,6 +9,7 @@ export type AgentOption = {
  */
 name: string, 
 /**
- * Its display name (`Assistant`).
+ * Its display name, for the person only (`Assistant`, `TypeScript debugger` for
+ * `typescript.debugger`): an agent is addressed by its name. Two agents may share one.
  */
 label: string, };

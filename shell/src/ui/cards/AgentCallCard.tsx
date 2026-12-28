@@ -9,7 +9,9 @@ import type { Card } from "@bindings/Card";
 import type { Turn } from "@bindings/Turn";
 import { cx } from "../lib/native";
 import { Show, createMemo } from "solid-js";
-import { choices } from "../../state/choices";
+import { agentsOf } from "../../state/choices";
+import { knownConversation } from "../../state/client";
+import { conversationParam } from "../../state/router";
 import { acs, agentCallFigures, agentCallState, firstLine, isFolded, isLive, toggleFold } from "../../state/agentCall";
 import { agentLabel } from "../../state/pame";
 import { KLINE, KLINE_TITLE, LINE_MUTED } from "./look";
@@ -31,7 +33,7 @@ export function AgentCallCard(props: { card: AgentCallRecord; turns: Record<stri
   const figures = () => agentCallFigures(turn(), now());
 
   const folded = () => isFolded(data().run);
-  const agent = () => agentLabel(data().agent, choices.options?.agents);
+  const agent = () => agentLabel(data().agent, agentsOf(knownConversation(conversationParam() ?? "")?.workspace ?? null));
   const task = () => firstLine(data().task);
 
   return (

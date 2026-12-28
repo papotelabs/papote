@@ -120,7 +120,7 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
     return label ? `${base} · ${label}` : base;
   };
   return (
-    <header class={BAR}>
+    <header class={BAR} data-topbar="">
       <InjectPlace place="header.start" />
       <a class={LOGO} href="/" onClick={(e) => { followLink(e, "/"); }}>
         <Logo size={24} />

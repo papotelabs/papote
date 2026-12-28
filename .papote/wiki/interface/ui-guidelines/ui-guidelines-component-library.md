@@ -36,6 +36,7 @@ The contract has more than a hundred components; for a plugin tab these are the 
 
 - Click selects; Ctrl/Cmd+click toggles; Shift+click ranges; ↑ ↓ Home End Page Up/Down move focus; Space toggles; Ctrl/Cmd+A selects all; Escape clears.
 - `onActivate` (Enter, double-click) and `onMenu` (right-click, Menu key, Shift+F10) are apart from selection.
+- `activateOn` is `"double-click"` (the default) or `"click"`, for a navigation list ([[UI guidelines › Patterns#Lists]]): with `"click"` a plain click selects and activates, a Ctrl/Cmd or Shift click only selects, and a double-click activates once. The conversation list uses `"click"`.
 - Optional and off by default: sorting (`sortOptions`), pages (`pageSize`), and moving rows (`onReorder`; the caller applies the move, `applyMove` computes it).
 - Used by the dock's conversation list, All tabs ([AllTabs.tsx](file:shell/src/ui/frame/AllTabs.tsx)) and `ui-item-list`.
 

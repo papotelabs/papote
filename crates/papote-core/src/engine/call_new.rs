@@ -17,6 +17,7 @@
 //! folder a plugin proposed it in has no such owner: the prepared conversation works there
 //! unchecked, as the caller does (`sharedFolder` is then `false`).
 
+use super::agent_label::label_in;
 use super::drive::Run;
 use super::{Engine, EngineError};
 use crate::call_agent::{self, CallPlan, WorkingFolderOf};
@@ -40,6 +41,8 @@ impl Engine {
         run: &Run,
         plan: &CallPlan,
     ) -> Result<(String, NotificationData), EngineError> {
+        // The card the person reads names the agent by its label; the result, by its name.
+        let (_, options) = self.agent_choices(run.conv.workspace.as_ref()).await?;
         let (conv, slug, reuse) = self.make_prepared(run, plan, false).await?;
         let shared = conv.working_folder.as_deref().map(|f| f.path.clone());
         let link = call_agent::prepared_link(&slug, &conv.id);
@@ -47,9 +50,10 @@ impl Engine {
         if reuse {
             text.push_str(&call_agent::shared_folder_text(shared.as_deref()));
         }
+        let label = label_in(&options, &plan.agent);
         Ok((
             text,
-            call_agent::prepared_notification(&plan.agent, &conv.title, &link),
+            call_agent::prepared_notification(&label, &conv.title, &link),
         ))
     }
 

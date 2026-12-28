@@ -26,7 +26,7 @@ import { AG_DEF, AG_DEF_NOTE, AG_ERR, AG_LBL, AG_RESET } from "./look";
 
 /** Each select's first option: the next step decides. */
 const notSet = (): Choice => ({ value: "", label: at("notSet") });
-/** "Not set" names the level it then runs at, capitalised here as the options beside it: "Not set (High)" (the chip's panel keeps lower case). */
+/** "Not set" names the level it then runs at, capitalised as the options beside it: "Not set (High)", as the chip's panel says it (pame.ts `effortNotSetLabel`). */
 const effortChoices = (inherited: Effort | null): Choice[] => [
   { value: "", label: inherited === null ? at("notSet") : at("effort.notSet", { effort: capitalised(inherited) }) },
   ...EFFORTS.map((x) => ({ value: x, label: x === "max" ? at("max") : capitalised(x) })),

@@ -21,6 +21,7 @@ import { sortAttachments } from "../../state/attachSort";
 import type { Source } from "../../state/draftImages";
 import { fwt } from "../../state/fileStrings";
 import { compacting } from "../../state/conversationCompact";
+import { setStateWithUndo } from "../../state/conversationStateUndo";
 import { cvt } from "../../state/conversationStrings";
 import { draftAfterSend, draftOf, setDraft } from "../../state/drafts";
 import { sendMode } from "../../state/queued";
@@ -44,6 +45,9 @@ import { InvestigateError } from "../InvestigateButton";
 
 /** Why an ended conversation takes no message: its foot says so. */
 const ENDED = "This conversation has ended. Reopen it to go on.";
+
+/** The box grows with its text up to this share of the window's height, unless its splitter was dragged. */
+const GROW = 0.4;
 
 /** The tooltips of the state buttons beside Send. */
 const STATE_TITLE: Record<StateAction, string> = {
@@ -191,7 +195,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
     setStateBusy(true);
     setError(null);
     try {
-      await setConversationState(id(), to);
+      await setStateWithUndo(props.conversation, to);
     } catch (err) {
       setError(messageOf(err));
       setStateBusy(false);
@@ -213,7 +217,8 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
     });
   };
 
-  // The form's top line resizes the text box: dragged up it grows, kept per machine (state/layout.ts).
+  // The form's top line resizes the text box: dragged up it grows, kept per machine (state/layout.ts);
+  // a double-click hands it back to its text.
   const box = () => form?.querySelector("textarea") ?? null;
   const lineHeight = () => {
     const b = box();
@@ -282,6 +287,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
         <TextArea
           onPaste={drop.onPaste}
           rows={2}
+          grow={composerHeight() === null ? GROW : undefined}
           aria-label="Message"
           id="composer-input"
           placeholder={open() ? cvt("composer.reply", { agent: asker() }) : "Write your next message…"}
