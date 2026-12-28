@@ -256,7 +256,7 @@ describe("the Claude panel", () => {
   it("draws each answer in its own place, not the whole panel again", async () => {
     await start("panel", backend(), { columns: 2 });
     const rootRemoves = shell.records.filter((r) => r.op === "remove" && r.parent === "~");
-    const footers = shell.records.filter((r) => r.op === "insert" && JSON.stringify(r.node).includes("status.claude.com"));
+    const footers = shell.records.filter((r) => r.op === "insert" && JSON.stringify(r.node).includes('"ui-link"'));
     expect(rootRemoves).toEqual([]);
     expect(footers).toHaveLength(1);
   });
