@@ -11,7 +11,7 @@ export function hasContent(nodes: readonly unknown[]): boolean {
 }
 
 export function Advanced(props: {
-  /** What is inside, after "·": "1 setting: own working folder by default". */
+  /** What is inside, beside the heading: "1 setting: own working folder by default". */
   hint: string;
   /** The page's id for it, so a link can open it. */
   id?: string;
@@ -33,7 +33,7 @@ export function Advanced(props: {
       >
         <summary class={ADV_SUMMARY}>
           <h2>Advanced</h2>
-          <span class={ADV_HINT}>· {props.hint}</span>
+          <span class={ADV_HINT}>{props.hint}</span>
         </summary>
         <div class={ADV_BODY}>{resolved()}</div>
       </details>

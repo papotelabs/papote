@@ -34,7 +34,7 @@ export function processLimitHref(workspace: string | null): string {
 
 /** The field of `key`. */
 export const claudeField = fields.field;
-/** Whether a field's draft is its default (the Reset button is then disabled). */
+/** Whether a field's draft is its default (the Reset button is then not drawn). */
 export const isClaudeDefault = fields.isDefault;
 
 export type ClaudeDrafts = FieldDrafts<ClaudeKey>;

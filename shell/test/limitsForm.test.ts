@@ -95,14 +95,27 @@ describe("a limits form", () => {
     expect(setSettings).toHaveBeenCalledWith("a", { claudeMaxProcesses: 0 });
   });
 
-  it("puts the default back with Reset, which is off at the default", () => {
+  it("puts the default back with Reset, drawn only away from the default, and focuses the field", () => {
     const { host, field, type } = mount();
     const reset = () => host.querySelector<HTMLButtonElement>('[data-action="reset-claudeStartSeconds"]');
-    expect(reset()?.disabled).toBe(true);
+    expect(reset()).toBeNull();
     type("claudeStartSeconds", "90");
-    expect(reset()?.disabled).toBe(false);
+    expect(reset()?.getAttribute("aria-label")).toBe("Reset to default: Start timeout");
     reset()?.click();
     expect(field("claudeStartSeconds").value).toBe("60");
+    expect(reset()).toBeNull();
+    expect(document.activeElement).toBe(field("claudeStartSeconds"));
+  });
+
+  it("puts a field's error on a row of its own under the field, tied to it", async () => {
+    const { host, field, type, save } = mount();
+    type("claudeMaxProcesses", "99");
+    save();
+    await settle();
+    const error = host.querySelector("#claude-settings-claudeMaxProcesses-error");
+    // Under the row's words and field, not in the field's column beside the label.
+    expect(error?.parentElement?.querySelector("#claude-settings-claudeMaxProcesses-label")).not.toBeNull();
+    expect(field("claudeMaxProcesses").getAttribute("aria-describedby")).toContain("claude-settings-claudeMaxProcesses-error");
   });
 
   it("drops what was typed when the page moves to another workspace", () => {

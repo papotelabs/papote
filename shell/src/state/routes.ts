@@ -133,8 +133,10 @@ function settingsRoute(parts: readonly string[]): Route | null {
     const under = ["settings", ...(MOVED_PAGES[second] ?? "").split("/"), ...parts.slice(2)];
     return settingsRoute(under)?.name === "settings" ? { name: "redirect", to: pathOf(under), keep: true } : null;
   }
-  if (!isCategory(second) || third === undefined) return null;
+  if (third === undefined) return null;
   const rest = parts.slice(3);
+  // An unknown category is Settings' to say, as an unknown page is: not found, the side list kept.
+  if (!isCategory(second)) return rest.length === 0 && SLUG.test(second) && SLUG.test(third) ? { name: "settings", category: second, page: third, plugin: null } : null;
   // A sub-page that moved to another category: its old address leads to the new one.
   const moved = rest.length === 0 ? movedSubpage(second, third) : null;
   if (moved !== null) return { name: "redirect", to: `/settings/${moved}`, keep: true };
