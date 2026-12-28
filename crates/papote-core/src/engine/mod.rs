@@ -14,6 +14,7 @@ mod answer_images;
 mod attachments;
 mod auto_title;
 mod bell;
+mod bell_sentence;
 mod beside;
 mod call_agent;
 mod call_answer;

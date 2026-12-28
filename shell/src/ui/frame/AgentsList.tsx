@@ -1,7 +1,7 @@
 // The robot's popover body (AgentsMenu.tsx): the scope toggle (This workspace, All workspaces; none
 // outside a workspace, where every workspace shows), then the conversations in two groups, Needs
-// you and Working, one link per conversation: its state's mark, its title, and its workspace when
-// every workspace shows. A press opens the conversation. Also the loading, error, not connected
+// you and Working, one link per conversation: its state's mark, its title (whole, wrapped), and
+// under it its workspace when every workspace shows. A press opens the conversation. Also the loading, error, not connected
 // and empty states.
 
 import type { Conversation } from "@bindings/Conversation";
@@ -155,9 +155,11 @@ function Row(props: { conversation: Conversation; state: Listed; where: string |
         <span class={L.ROW_MARK[props.state]} aria-hidden="true">
           <span class={props.state === "working" ? L.ROW_SPIN : undefined}>{STATE_LABEL[props.state].mark}</span>
         </span>
-        <span class={L.ROW_TITLE}>{titleOrUntitled(props.conversation.title)}</span>
-        {" "}
-        <Show when={props.where}>{(w) => <span class={L.ROW_WORKSPACE}>{w()}</span>}</Show>
+        <span class={L.ROW_TEXT}>
+          <span class={L.ROW_TITLE} title={titleOrUntitled(props.conversation.title)}>{titleOrUntitled(props.conversation.title)}</span>
+          {" "}
+          <Show when={props.where}>{(w) => <span class={L.ROW_WORKSPACE}>{w()}</span>}</Show>
+        </span>
       </a>
     </li>
   );

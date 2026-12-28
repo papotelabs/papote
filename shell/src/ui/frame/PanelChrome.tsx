@@ -5,6 +5,7 @@
 
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import type { PluginPane } from "../../plugins/contributions";
+import { railNeedsYouName } from "../../state/conversationListStrings";
 import { collapsed, dockWidth, phoneConvo, setCollapsed, setDockWidth, setPhoneConvo, setWide, wide } from "../../state/layout";
 import { afterPanelMotion } from "../../state/motion";
 import { navigate, rightPaneParam, withRightPane, type RightPane } from "../../state/router";
@@ -104,7 +105,7 @@ export function ConversationsRail(props: { needsYou: number; withActivity?: bool
       glyph: () => <BubbleIcon class="" />,
       badge: need > 0 ? String(need) : undefined,
       badgeTone: "danger",
-      name: need > 0 ? `Conversations: ${String(need)} need you` : "Conversations",
+      name: need > 0 ? railNeedsYouName(need) : "Conversations",
       detail: shown(null) ? SHOWN : "Click to show",
       pressed: shown(null),
       controls: "conversations-panel",

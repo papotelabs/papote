@@ -80,6 +80,7 @@ pub mod output_retention;
 mod plugin_asks_methods;
 mod plugin_call_progress;
 mod plugin_conversations;
+mod plugin_facts;
 mod plugin_life_rpc;
 pub mod plugin_loading;
 mod plugin_methods;
@@ -266,7 +267,10 @@ pub fn app(
     // Every notice is kept in the bell too: a plugin refused, a program missing, the store
     // locked; so the bell offers its action (Detect again, Unlock) after a reload.
     let notices: Arc<dyn EventSink> = Arc::new(NoticeBell::new(hub.clone(), bell.clone()));
-    let refusals = Arc::new(RefusalDesk::new(notices.clone()));
+    // A notice names the plugin as its manifest does, and none is raised for an item the
+    // manifest marks optional: read from the host's catalogue, bound below once it exists.
+    let late_facts = Arc::new(plugin_facts::LatePluginFacts::default());
+    let refusals = Arc::new(RefusalDesk::new(notices.clone()).with_facts(late_facts.clone()));
     // Through `notices`, so a plugin's own `notice` is kept in the bell too.
     let host_sink: Arc<dyn EventSink> = Arc::new(
         ActivitySink::new(notices.clone(), activity.clone()).with_refusals(refusals.clone()),
@@ -312,7 +316,9 @@ pub fn app(
     // A plugin's `automation.*`, the person's approvals and what the core tells the plugin.
     let automations = automation_methods::wire(&host, stores.automations.clone());
     let account_host = host.clone(); // its `account.*` reads the accounts' service, bound below
-    let host: Arc<dyn PluginHost> = Arc::new(host);
+    let host = Arc::new(host);
+    late_facts.bind(&host); // weakly: the host's sink holds the desk
+    let host: Arc<dyn PluginHost> = host;
     let settings = SettingsService::new(stores.store.clone(), host.clone(), stores.approvals)
         .with_folders(stores.local_settings, Arc::new(folder_probe::DiskFolders));
     let view_state = papote_core::plugin::view_state::ViewStateService::new(

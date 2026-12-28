@@ -39,7 +39,7 @@ const press = async (n: Node, name = "press", payload: unknown = null) => {
   expect(shell.refused).toEqual([]);
 };
 const type = (n: Node, value: string, seq = 1) => shell.post({ t: "event", node: n.id, name: "input", payload: { value }, seq });
-const button = (text: string) => shell.byText("ui-button", text);
+const button = (text: string) => shell.buttons(text)[0] as Node;
 const cell = (id = "p_n") => shell.textOf(shell.one("ui-grid-cell", { key: id }));
 const acts = () => shell.sent("automation").map((m) => ({ act: m.act, key: m.key, hash: m.hash }));
 
@@ -81,7 +81,7 @@ describe("an act names the automation the panel shows", () => {
     backend.afterSave = () => {
       backend.states.p_n = { key: "p_n", approved: false, hash: hashOf(CHANGED) };
     };
-    await press(button("Automate…"));
+    await shell.choose("Markets", "Have an agent write it…");
     type(shell.one("ui-text-area", { label: "Prompt" }), "Recap the news.");
     await press(button("Save"));
     const saved = { prompt: "Recap the news.", agent: "assistant", trigger: { kind: "manual" } };
@@ -105,7 +105,7 @@ describe("late answers", () => {
       await held;
       return save(a);
     };
-    await press(button("Automate…"));
+    await shell.choose("Markets", "Have an agent write it…");
     type(shell.one("ui-text-area", { label: "Prompt" }), "Recap the news.");
     shell.holdCalls(true);
     await press(button("Save"));

@@ -33,6 +33,13 @@ export interface ModeHints {
 /** An SVG file's mode until the person picks one: its code (Preview is the other side). */
 export const SVG_DEFAULT_MODE: Mode = "text";
 
+/**
+ * The mode a file opens in when neither the address nor the person chose one: Text for an SVG or a
+ * text sent (`plain`), and for a Markdown file with nothing in it yet (`empty`: a new file, which
+ * Rendered would show blank); Rendered for any other Markdown file.
+ */
+export const fallbackMode = (plain: boolean, empty: boolean): Mode => (plain || empty ? SVG_DEFAULT_MODE : DEFAULT_MODE);
+
 /** The mode `path` opens in: the address's `view`, Text for lines or find, else the one remembered, else `fallback`. */
 export function modeFor(hints: ModeHints, remembered: Mode | undefined, fallback: Mode = DEFAULT_MODE): Mode {
   if (hints.view) return hints.view;

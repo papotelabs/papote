@@ -17,6 +17,7 @@ const listings: Record<string, unknown> = {
 const texts: Record<string, string> = {
   "README.md": "# Readme\n\nSee [b](docs/b.md#usage).\n",
   "docs/b.md": "# B\n\n## Usage\n",
+  "docs/new.md": "",
   "src/main.rs": "fn main() {}\n",
 };
 const DIRS = ["", "docs", "src"];
@@ -32,7 +33,7 @@ async function start(): Promise<void> {
     "file.info": ({ path }) => {
       const p = String(path);
       if (DIRS.includes(p)) return { path: p, dir: true };
-      if (p in texts || p === "docs/big.md") return { path: p, size: 10, binary: false, tooLarge: false, maxOpenMB: 8 };
+      if (p in texts || p === "docs/big.md") return { path: p, size: texts[p] === "" ? 0 : 10, binary: false, tooLarge: false, maxOpenMB: 8 };
       return Promise.reject(new Error(`${p} is not in the workspace folder`));
     },
     "editor.open": async ({ path }) => {
@@ -112,10 +113,12 @@ describe("a Markdown file in the Files tab", () => {
     expect(header.props).toMatchObject({ title: "README.md", truncate: "middle" });
     const toolbar = shell.find("ui-page-toolbar", (n) => header.children.includes(n.id));
     expect(toolbar.props).toMatchObject({ label: s.t("fileActions"), items: [{ key: "refresh", label: s.t("refreshFile"), iconOnly: true }] });
-    expect(toolbar.children).toHaveLength(3);
+    expect(toolbar.children).toHaveLength(4);
     const tagsIn = (id: string | undefined) =>
       [...shell.walk(id ?? "~")].map((n) => n.tag).filter((tag) => tag === "ui-copy-button" || tag === "ui-button" || tag === "ui-segmented" || tag === "ui-icon-button");
-    const [copyBox, saveBox, switchBox] = toolbar.children;
+    // The fourth is the wand's slot (filePane.test.ts).
+    const [copyBox, saveBox, switchBox, wandSlot] = toolbar.children;
+    expect(shell.nodes.get(wandSlot ?? "")?.props.wandSlot).toBe(true);
     expect([tagsIn(copyBox), tagsIn(saveBox), tagsIn(switchBox)]).toEqual([["ui-copy-button"], [], ["ui-segmented"]]);
     await pick("text");
     expect([tagsIn(copyBox), tagsIn(saveBox), tagsIn(switchBox)]).toEqual([["ui-copy-button"], ["ui-button"], ["ui-segmented"]]);
@@ -125,6 +128,24 @@ describe("a Markdown file in the Files tab", () => {
     expect(inside("ui-markdown")).toBe(false);
     await pick("text");
     expect([has("ui-code-editor"), inside("ui-code-editor")]).toEqual([true, false]);
+  });
+
+  it("opens a new or empty Markdown file in Text, unless the person chose Rendered for it", async () => {
+    await open(["docs", "new.md"]);
+    expect([editor().props.doc, has("ui-markdown"), switcher().props.value]).toEqual(["docs/new.md", false, "text"]);
+    await pick("rendered");
+    await open(["src", "main.rs"]);
+    await open(["docs", "new.md"]);
+    expect([has("ui-code-editor"), markdown().props.text, switcher().props.value]).toEqual([false, "", "rendered"]);
+  });
+
+  it("opened to edit (`view=text`, what another plugin's Edit link asks) shows Text, the switch still there to go to Rendered and back", async () => {
+    await open(["README.md"], { view: "text" });
+    expect([editor().props.doc, has("ui-markdown"), switcher().props.value]).toEqual(["README.md", false, "text"]);
+    await pick("rendered");
+    expect([has("ui-markdown"), switcher().props.value]).toEqual([true, "rendered"]);
+    await pick("text");
+    expect([editor().props.doc, switcher().props.value]).toEqual(["README.md", "text"]);
   });
 
   it("has no switch for another file", async () => {

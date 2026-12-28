@@ -61,9 +61,22 @@ const PAGE_SCROLL = cx(
  * uncapped, and what is beside it keeps its own height, so the footer stays in sight. A `ui-scroll`
  * deeper does not make a page fill (a content view may hold a short one); in a page that fills for
  * another widget, one that holds such a widget grows into the room left, uncapped.
+ *
+ * That header (`page-head`, tailwind.css) sticks to the top of the page when the page is what
+ * scrolls (a dashboard): on the page's background, above what scrolls under it (a grid's layers go
+ * up to 21) and under the overlays (60). Where the page does not scroll (a view that fills) it
+ * stays where it was. What the keyboard focuses is scrolled clear of it, not under it (the page's
+ * scroll padding: a header's one row and a little, 3.5rem). A header sticks only inside its
+ * parent, so that stack must be as tall as what scrolls. In a page with a stack that `fills` (a
+ * Note's Markdown or an empty state in a panel makes a dashboard's stacks so), the stacks shrink
+ * to the page's height and the header would go once the page has scrolled that far: a stack that
+ * holds a `fixedRows` grid (`ui-grid-fixed`) keeps its content's height there. Such a grid never
+ * shrinks, so that page scrolls whatever its stacks do.
  */
 export const TAB_PAGE = cx(
   "flex min-block-0 flex-1 flex-col overflow-auto p-5 fills:p-0 headed:p-0",
+  "page-head:sticky page-head:inset-bs-0 page-head:z-30 page-head:bg-bg headed:[scroll-padding-block-start:3.5rem]",
+  "[&_.ui-stack:has(.ui-grid-fixed)]:fills:min-block-[auto]",
   "fills:[&>.remote-view]:flex fills:[&>.remote-view]:min-block-0 fills:[&>.remote-view]:flex-[1_1_0] fills:[&>.remote-view]:flex-col",
   "fills:[&>.remote-view>.remote-root]:flex fills:[&>.remote-view>.remote-root]:min-block-0 fills:[&>.remote-view>.remote-root]:flex-[1_1_0] fills:[&>.remote-view>.remote-root]:flex-col",
   "[&_.ui-stack]:fills:min-block-0 [&_.ui-stack]:fills:flex-[1_1_auto]",

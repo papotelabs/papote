@@ -79,4 +79,12 @@ describe("TAB_PAGE", () => {
     // No deeper scroll box is uncapped for being in the page.
     expect(c).not.toContain("[&_.ui-scroll]:[--scroll-max:none]");
   });
+
+  it("is the box that scrolls, so the header it opens with has it to stick to", () => {
+    expect(c).toEqual(expect.arrayContaining(["overflow-auto", "page-head:sticky", "page-head:inset-bs-0"]));
+  });
+
+  it("shrinks the stacks of a view that fills, but one that holds a grid of fixed rows", () => {
+    expect(c).toEqual(expect.arrayContaining(["[&_.ui-stack]:fills:min-block-0", "[&_.ui-stack:has(.ui-grid-fixed)]:fills:min-block-[auto]"]));
+  });
 });

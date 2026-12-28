@@ -1,8 +1,8 @@
 // The box around the open file's header as the `shell.menu` place `files.editor` (plugin.json's
-// `offer`; `ui-page-header` takes no `menu` itself): a right-click on it, or the wand the shell
-// draws at its end, opens the place's prepared conversations ("Explain this file") with the facts
-// `path`, `full_path` and `link` of the file shown. With no file shown, the box names no place, so no wand is
-// drawn over an empty pane.
+// `offer`): a right-click on it, or the wand, opens the place's prepared conversations ("Explain
+// this file") with the facts `path`, `full_path` and `link` of the file shown. The wand is drawn in
+// the header's toolbar, after its controls (paneHead.ts's `wandSlot` row), not under the header at
+// the box's end. With no file shown, the box names no place, so no wand is drawn over an empty pane.
 
 import { setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { watchPath } from "./root.ts";

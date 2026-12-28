@@ -72,7 +72,7 @@ describe("isDrawn", () => {
 });
 
 describe("ViewProgress", () => {
-  const base = { plugin: "acme", pluginName: "Acme", slot: "shell.tab", viewId: "main", onReload: () => undefined } as const;
+  const base = { plugin: "acme", pluginName: "Acme", path: "views/main.js", slot: "shell.tab", viewId: "main", onReload: () => undefined } as const;
 
   it("shows a loading line until the view draws, then nothing", () => {
     const [state, setState] = createSignal<ViewState>({ kind: "running", drawn: false });

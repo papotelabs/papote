@@ -94,7 +94,7 @@ function reasonOf(error: unknown): string {
 /** Errors of menu actions are said in a toast, signed by the plugin. */
 const owner = {};
 function failed(plugin: string, error: unknown): void {
-  toasts.pushView(owner, null, plugin, { text: reasonOf(error), tone: "danger" }, null);
+  toasts.pushView(owner, null, plugin, { text: reasonOf(error), tone: "danger", cause: reasonOf(error) }, null);
 }
 
 /**

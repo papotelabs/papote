@@ -5,8 +5,8 @@
 //
 // The current file is the tab's address: `/w/<ws>/files/src/main.rs` (decision 25), so a link,
 // Back, a `file:` link or a Ctrl K result opens it, in a tab of its own (or the one it has).
-// Picking a tab navigates as opening a file does. The other tabs live as long as the view: a
-// reload keeps only the file in the address. One-off hints in the query (address.ts): `line`
+// Picking a tab navigates as opening a file does. A reload keeps the file in the address, and
+// the other tabs come back from the view's store (openFiles.ts). One-off hints in the query (address.ts): `line`
 // rings lines, `find` opens the editor's find bar, `search` runs the Search side, `view` shows a
 // Markdown file as Text or Rendered (markdown.ts; its links come back as `followLink`); each is
 // dropped with a `replace` once used. `sent` in the query, with no file, is a text a reply was sent
@@ -103,6 +103,8 @@ async function showTab(path: string | null, replace: boolean): Promise<void> {
 
 /** Shows `path` (null: none) in the pane and as the current tab; the tree reveals a file newly shown. */
 async function display(path: string | null, hints: Hints = {}): Promise<void> {
+  // A root being left goes first (rootSwitch.ts): what is asked meanwhile is shown at the new root.
+  for (let swap = roots.swapped(); swap; swap = roots.swapped()) await swap;
   open.shown(path);
   if (path === null) {
     if (pane.current() !== null) await pane.show(null);
@@ -424,5 +426,8 @@ onInit(async (context, init) => {
   await explorer.load();
   // A gone worktree falls back (giveUp), without its address.
   if (worktree() !== first || roots.giving !== null) return;
+  // The tabs of before the reload come back (openFiles.ts); the address still says which file is shown.
+  const last = await open.restore();
   await follow(context);
+  if (last !== null && pane.current() === null && open.tabs.has(last)) await showTab(last, true);
 });

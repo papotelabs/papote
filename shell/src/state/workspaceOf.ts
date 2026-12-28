@@ -10,9 +10,20 @@ export interface TopicSource {
   acquire<T>(topic: string): TopicHandle<T>;
 }
 
+/** The topic failed: the server's words and its code (`codes.notFound`: there is no such conversation). */
+export class TopicFailure extends Error {
+  override name = "TopicFailure";
+  readonly code: number | null;
+  constructor(message: string, code: number | null) {
+    super(message);
+    this.code = code;
+  }
+}
+
 /**
- * The conversation's workspace slug, or null for one outside any workspace. Rejects when the
- * topic fails, and with `signal`'s reason when the caller aborts, which releases the topic at once.
+ * The conversation's workspace slug, or null for one outside any workspace. Rejects with a
+ * `TopicFailure` when the topic fails, and with `signal`'s reason when the caller aborts, which
+ * releases the topic at once.
  */
 export function findWorkspaceOf(topics: TopicSource, conversation: string, signal?: AbortSignal): Promise<string | null> {
   if (signal?.aborted) return Promise.reject(abortError(signal));
@@ -35,7 +46,7 @@ export function findWorkspaceOf(topics: TopicSource, conversation: string, signa
       createEffect(() => {
         const s = handle.state;
         const conv = s.data?.conversation;
-        if (s.status === "error") reject(new Error(s.error ?? "No such conversation."));
+        if (s.status === "error") reject(new TopicFailure(s.error ?? "No such conversation.", s.errorCode));
         else if (s.status === "ready" && conv !== undefined) resolve(conv.workspace);
         else return;
         finish();

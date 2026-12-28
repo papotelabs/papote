@@ -27,6 +27,8 @@ export interface StripHooks {
   /** The person picked the tab of `path`, or asked to close it (✕, a middle click, Delete). */
   select(path: string): void;
   close(path: string): void;
+  /** The strip was drawn again: its tabs, their order or their marks may have changed. */
+  synced?(): void;
 }
 
 type TabProps = {
@@ -72,6 +74,7 @@ export class EditorTabs {
   /** Draws what changed in the list and the marks since the last call. */
   sync(): void {
     send(...this.records());
+    this.hooks.synced?.();
   }
 
   /** The words changed: the strip's label and each tab's. */

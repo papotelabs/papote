@@ -11,7 +11,7 @@ import { InvestigateError } from "../InvestigateButton";
 import { PAPOTE_BADGE, sourceName } from "../../state/marketRemote";
 import { sourcesState } from "../../state/pluginSources";
 import { remoteOf } from "../../state/remotePlugins";
-import { formatDay } from "../../state/format";
+import { formatDay, formatTime } from "../../state/format";
 import { currentLocale } from "../../state/locale";
 import { isSourceProblem } from "../../state/sourceInstall";
 import { elidedFingerprint } from "../../state/sourceEdit";
@@ -119,7 +119,7 @@ export function refusedWords(r: Refused): RefusalWords {
   if (r.refusal === null) return { title: six("err.failed", { name: r.name, message: r.message }), detail: null };
   // Since when the source has been unreachable, as its row says, as a time of day.
   const at = sourcesState.sources.find((s) => s.id === r.source)?.since ?? null;
-  const since = at === null ? null : new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" });
+  const since = at === null ? null : formatTime(at);
   return sourceRefusalWords(r.refusal, r.name, nameOf, since);
 }
 

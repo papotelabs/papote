@@ -6,6 +6,9 @@
 // menu (right-click, the Menu key, Shift+F10) has Hide tab too, then the `shell.menu` items
 // plugins lend its title (`tab:<id>/title`). The "All tabs" list (AllTabs.tsx) holds every tab,
 // hidden ones too. The addresses keep pluginTabs' order: `/w/<ws>` is still its first tab.
+// The strip scrolls sideways (tabStrip.ts): the open tab is kept in view, its edges fade where
+// more tabs are, a vertical wheel scrolls it, and it is one Tab stop whose ← → Home End move the
+// focus. While the open tab is scrolled out of view, the "All tabs" button stands for it.
 
 import { For, Show, createMemo, onCleanup } from "solid-js";
 import { keysOf, type KeyCommandDef } from "../../keys/keymap";
@@ -26,6 +29,7 @@ import { cx } from "../lib/native";
 import { menuTriggers } from "../lib/contextMenu";
 import { createRowDrag } from "../lib/rowDrag";
 import { AllTabs } from "./AllTabs";
+import { createStripView } from "./tabStrip";
 import { TAB, TAB_ICON, TAB_LABEL, TAB_LABEL_SIZER, TAB_XP } from "./topbarLook";
 
 /**
@@ -34,10 +38,19 @@ import { TAB, TAB_ICON, TAB_LABEL, TAB_LABEL_SIZER, TAB_XP } from "./topbarLook"
  */
 const NAV = cx(
   "-my-[0.375rem] flex min-inline-0 flex-auto items-stretch self-stretch",
-  "max-regular:order-10 max-regular:-mx-3 max-regular:mbs-0 max-regular:-mbe-1 max-regular:basis-full max-regular:border-bs max-regular:border-border max-regular:px-2",
+  "max-regular:order-10 max-regular:-mx-3 max-regular:mbs-1 max-regular:-mbe-1 max-regular:basis-full max-regular:border-bs max-regular:border-border max-regular:px-2",
 );
-/** The tabs: scroll sideways; nothing shown while none is. */
-const STRIP = "flex min-inline-0 items-stretch gap-[2px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+/**
+ * The tabs: scroll sideways; nothing shown while none is. An edge with more tabs beyond it
+ * (`data-more`, tabStrip.ts) fades over 1.5rem, so a label cut there reads as "more this way".
+ */
+const STRIP = cx(
+  "flex min-inline-0 items-stretch gap-[2px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+  "[--fade-to:to_right] rtl:[--fade-to:to_left]",
+  "data-[more=start]:[mask-image:linear-gradient(var(--fade-to),transparent,#000_1.5rem)]",
+  "data-[more=end]:[mask-image:linear-gradient(var(--fade-to),#000_calc(100%_-_1.5rem),transparent)]",
+  "data-[more=both]:[mask-image:linear-gradient(var(--fade-to),transparent,#000_1.5rem,#000_calc(100%_-_1.5rem),transparent)]",
+);
 
 const segments = (tabs: readonly PluginTab[]) => tabs.map((t) => t.segment);
 
@@ -64,6 +77,11 @@ export function HeaderTabs(props: { slug: string }) {
     const c = current();
     return c !== null && hidden().has(c) ? all().find((t) => t.segment === c) ?? null : null;
   });
+  const view = createStripView(current, () => segments(shown()));
+  /** The open tab when the person scrolled it out of the strip's view: the "All tabs" button stands for it too. */
+  const awayCurrent = createMemo(() => (view.away() ? shown().find((t) => t.segment === current()) ?? null : null));
+  /** The order is pluginTabs' own: Reset order has nothing to do. */
+  const defaultOrder = createMemo(() => all().every((t, i) => t.segment === tabs()[i]?.segment));
 
   let strip: HTMLDivElement | undefined;
   let allButton: HTMLElement | undefined;
@@ -126,11 +144,13 @@ export function HeaderTabs(props: { slug: string }) {
   return (
     <nav class={NAV} aria-label={tabt("strip.label")} data-slot="shell.tab">
       <div
-        ref={strip}
+        ref={(el) => { strip = el; view.ref(el); }}
         class={STRIP}
         data-part="tab-strip"
         data-key-scope={TAB_STRIP_SCOPE}
+        data-more={view.more() ?? undefined}
         {...drag.handlers}
+        {...view.handlers}
       >
         <For each={shown()}>
           {(t) => {
@@ -141,6 +161,7 @@ export function HeaderTabs(props: { slug: string }) {
                 class={TAB}
                 href={href()}
                 draggable={false}
+                tabindex={view.tabStop() === t.segment ? 0 : -1}
                 aria-current={current() === t.segment ? "page" : undefined}
                 data-key={t.segment}
                 data-tab={t.segment}
@@ -176,6 +197,8 @@ export function HeaderTabs(props: { slug: string }) {
           hidden={hidden()}
           current={current()}
           hiddenCurrent={hiddenCurrent()}
+          awayCurrent={awayCurrent()}
+          defaultOrder={defaultOrder()}
           status={plugins().status}
           error={plugins().error}
           anchorRef={(el) => { allButton = el; }}

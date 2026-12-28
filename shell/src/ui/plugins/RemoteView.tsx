@@ -63,6 +63,11 @@ export interface RemoteViewProps {
    * item: the bar's, so it hears `compact` at phone width only); the slot's own when it finds none.
    */
   sizeFrom?: (frame: HTMLElement) => Element | null;
+  /**
+   * Drawn in the top bar (a status item with `area` header or workspace): a failure there is
+   * retried once by itself, then shown as a warning icon with a menu, once per plugin view (barFailure.ts).
+   */
+  inBar?: boolean;
   /** The view's open popovers and menus close (`close`, reason `navigate`) when the address moves: a status item's. */
   closeOnNavigate?: boolean;
   /** A hosted view wrote its settings back (`config`); absent: refused, `no-host`. */
@@ -182,6 +187,7 @@ function WorkerView(props: RemoteViewProps) {
       data-view-state={drawn() ? "drawn" : state().kind}
       data-size={size()}
     >
+      {/* Always mounted, a reload included: it counts the top bar's automatic retry (viewChrome.tsx). */}
       <ViewProgress {...props} state={state()} onReload={reload} />
       <Show when={drawn()}>
         <section class="remote-root" aria-label={props.label} ref={setRoot}>

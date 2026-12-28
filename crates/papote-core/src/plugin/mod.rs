@@ -75,6 +75,7 @@ pub mod provider_status;
 pub mod refusal;
 pub mod refused;
 pub mod refused_desk;
+pub mod refused_notice;
 pub mod reload;
 pub mod remote;
 pub mod request_view;

@@ -14,6 +14,7 @@ import type { SizeClass } from "../../styles/breakpoints";
 import { LOADING_LINE } from "../look";
 import { cx } from "../lib/native";
 import type { RemoteViewProps } from "./RemoteView";
+import { createAutoRetry } from "./barFailure";
 import { themeTokens } from "./themeTokens";
 import { ViewFailed } from "./ViewFailed";
 import { observeShown } from "./viewShown";
@@ -104,17 +105,23 @@ export function useRuntimeSession(
   createEffect(() => { runtime().setContext(props.context); });
 }
 
-type ProgressProps = Pick<RemoteViewProps, "plugin" | "pluginName" | "slot" | "viewId" | "compact" | "pending" | "failed"> & {
+type ProgressProps = Pick<RemoteViewProps, "plugin" | "pluginName" | "path" | "slot" | "viewId" | "compact" | "inBar" | "pending" | "failed"> & {
   state: ViewState;
   onReload: () => void;
 };
 
-/** In place of a view that failed (its reason, with Reload) or has not drawn yet (its loading line). */
+/**
+ * In place of a view that failed (its reason, with Reload) or has not drawn yet (its loading line).
+ * In the top bar (`inBar`) a failure is first started again once by itself, the loading line
+ * showing meanwhile, then is the bar's warning icon (barFailure.ts). The retry is counted here: a
+ * view keeps this mounted for as long as it lives, across each reload of its runtime.
+ */
 export function ViewProgress(props: ProgressProps) {
+  const retry = createAutoRetry({ enabled: () => props.inBar === true, state: () => props.state, reload: () => { props.onReload(); } });
   return (
     <Switch>
-      <Match when={props.state.kind === "failed" ? props.state : null}>
-        {(s) => <ViewFailed pluginName={props.pluginName} plugin={props.plugin} view={`${props.slot}:${props.viewId}`} reason={s().reason} compact={props.compact} onReload={props.onReload} failed={props.failed} />}
+      <Match when={retry.failed()}>
+        {(s) => <ViewFailed pluginName={props.pluginName} plugin={props.plugin} view={`${props.slot}:${props.viewId}`} path={props.path} reason={s().reason} compact={props.compact} inBar={props.inBar} onReload={retry.reload} failed={props.failed} />}
       </Match>
       <Match when={!isDrawn(props.state)}>
         <Show when={props.pending} fallback={<output class={cx(LOADING_LINE, "block")}>Loading {props.pluginName}'s view…</output>}>

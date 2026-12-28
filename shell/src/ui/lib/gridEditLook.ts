@@ -12,8 +12,8 @@ export const GRID_HANDLE = cx(
 export const GRID_HANDLE_GRIP = "shrink-0 text-muted opacity-70 [.ui-grid-handle:hover_&]:opacity-100";
 /** The handle's text, cut with an ellipsis where the handle ends. */
 export const GRID_HANDLE_LABEL = "min-inline-0 truncate";
-/** The handle outside an editable grid: its text alone. */
-export const GRID_HANDLE_TEXT = "ui-grid-handle min-inline-0 truncate";
+/** The handle outside an editable grid: its text alone, a block so a heading around it cuts it too. */
+export const GRID_HANDLE_TEXT = "ui-grid-handle block min-inline-0 truncate";
 /** The handle while its cell is picked up by the keyboard. */
 export const GRID_HANDLE_PICKED = "relative z-[5] bg-surface outline-2 outline-offset-1 outline-accent";
 
@@ -29,8 +29,14 @@ export const GRID_GRIP = cx(
 
 /** The outline of where the cell would go: dashed in the accent, its word in a pill. */
 export const GRID_OUTLINE = cx(
-  "ui-grid-outline pointer-events-none relative z-[4] flex items-start rounded-md p-2 [grid-column:var(--cell-col)] [grid-row:var(--cell-row)]",
+  "ui-grid-outline pointer-events-none relative z-[4] flex rounded-md p-2 [grid-column:var(--cell-col)] [grid-row:var(--cell-row)]",
 );
+/**
+ * Where the word sits in the outline. A move's at the top start, over the place it would take. A
+ * resize's outline starts on the cell itself, whose title is at the top start and whose grip is in
+ * the end corner: its word goes to the bottom start, clear of both.
+ */
+export const GRID_OUTLINE_WORD_AT = { move: "items-start", resize: "items-end" } as const;
 /** Hidden in the one-column layout, which a grid with `fold: false` never has. */
 export const GRID_OUTLINE_FOLD = "@max-regular/grid:hidden";
 export const GRID_OUTLINE_LOOK = {
@@ -45,8 +51,17 @@ export const GRID_OUTLINE_WORD = {
 /** The cell being moved: it stays where it is, marked, until the drop. */
 export const GRID_CELL_PICKED = "outline-2 outline-offset-[-2px] outline-accent rounded-md";
 
-/** The keys, shown in the picked cell while the keyboard moves it. */
+/**
+ * The keys, shown in the picked cell while the keyboard moves or resizes it: under the cell's head
+ * (one 2.3rem row and its divider), so the title stays read.
+ */
 export const GRID_KEYS = cx(
   "ui-grid-keys pointer-events-none absolute z-[21] inset-bs-[2.6rem] start-[0.4rem] max-inline-[calc(100%-0.8rem)]",
   "rounded-sm bg-text px-2 py-[0.35rem] text-xs text-surface shadow-lg",
 );
+/**
+ * The outline's word, said in the keys note instead of the outline, as its first line: a resize by
+ * the keyboard. A cell of one row has no room for its title, the note and a word at the outline's
+ * bottom, so the note would cover the word.
+ */
+export const GRID_KEYS_WORD = "block font-semibold";

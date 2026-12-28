@@ -98,37 +98,35 @@ const key = (name: string) => {
 describe("the robot's button", () => {
   it("has neither count nor dot while nothing waits or works", () => {
     const t = mount({ conversations: byId([conversation("idle", "dev", "done")]) });
-    expect(t.button.getAttribute("aria-label")).toBe("Agents");
+    expect(t.button.getAttribute("aria-label")).toBe("Active conversations");
     expect(t.button.querySelector('[data-icon="bot"]')).not.toBeNull();
-    expect(t.part("agents-badge")).toBeNull();
+    expect(t.part("agents-need")).toBeNull();
     expect(t.part("agents-working")).toBeNull();
     expect(t.button.getAttribute("aria-haspopup")).toBe("dialog");
     expect(t.button.getAttribute("aria-expanded")).toBe("false");
     expect(t.button.hasAttribute("aria-controls")).toBe(false);
   });
 
-  it("counts what needs the person in the scope, and has a dot while any works", () => {
+  it("has one dot and no number: the need one while any waits, else the working one; its name keeps the counts", () => {
     const t = mount();
-    expect(t.part("agents-badge")?.textContent).toBe("1");
-    expect(t.part("agents-badge")?.getAttribute("aria-hidden")).toBe("true");
-    expect(t.part("agents-working")).not.toBeNull();
-    expect(t.button.getAttribute("aria-label")).toBe("Agents: 1 needs you and 2 working");
+    expect(t.part("agents-need")?.textContent).toBe("");
+    expect(t.part("agents-need")?.getAttribute("aria-hidden")).toBe("true");
+    expect(t.part("agents-working")).toBeNull();
+    expect(t.button.getAttribute("aria-label")).toBe("Active conversations: 1 needs you and 2 working");
     expect(t.button.dataset.needsYou).toBe("1");
     expect(t.button.dataset.working).toBe("2");
     t.set({ scope: "all" });
-    expect(t.part("agents-badge")?.textContent).toBe("2");
-    expect(t.button.getAttribute("aria-label")).toBe("Agents: 2 need you and 3 working");
-    // Only a count, or only a dot.
+    expect(t.button.getAttribute("aria-label")).toBe("Active conversations: 2 need you and 3 working");
     t.set({ conversations: byId([conversation("n", "dev", "needs-you")]) });
-    expect(t.part("agents-badge")?.textContent).toBe("1");
+    expect(t.part("agents-need")).not.toBeNull();
     expect(t.part("agents-working")).toBeNull();
     t.set({ conversations: byId([conversation("w", "dev", "working")]) });
-    expect(t.part("agents-badge")).toBeNull();
+    expect(t.part("agents-need")).toBeNull();
     expect(t.part("agents-working")).not.toBeNull();
   });
 
   it("pulses its dot only where motion is welcome", () => {
-    const t = mount();
+    const t = mount({ conversations: byId([conversation("w", "dev", "working")]) });
     expect(t.part("agents-working")?.className).toContain("motion-safe:animate-pulse");
     expect(t.part("agents-working")?.className).not.toMatch(/(^|\s)animate-pulse/);
   });
@@ -143,7 +141,10 @@ describe("the robot's dropdown", () => {
     await drawn();
     const pop = t.pop();
     expect(pop?.getAttribute("role")).toBe("dialog");
-    expect(pop?.getAttribute("aria-label")).toBe("Agents");
+    // The popover says what it lists, as the robot, its heading and its Close do.
+    expect(pop?.getAttribute("aria-label")).toBe("Active conversations");
+    expect(pop?.querySelector("h3")?.textContent).toBe("Active conversations");
+    expect(pop?.querySelector('[data-action="agents-close"]')?.getAttribute("aria-label")).toBe("Close the list");
     expect(t.button.getAttribute("aria-expanded")).toBe("true");
     expect(t.button.getAttribute("aria-controls")).toBe(AGENTS_POP_ID);
     expect(pop?.contains(document.activeElement)).toBe(true);
@@ -155,6 +156,21 @@ describe("the robot's dropdown", () => {
     expect(t.rows().map((r) => `${String(r.dataset.state)} ${String(r.dataset.conversation)}`)).toEqual(["needs-you n1", "working w1", "working w2"]);
     // The title, "Untitled conversation" without one, and no workspace beside it: they are all this one's.
     expect(t.rows().map((r) => r.textContent.trim())).toEqual(["⏸Fix the login", "◐Write the tests", "◐Untitled conversation"]);
+  });
+
+  it("never cuts a title on its line: it wraps on three lines at most, whole in its title", async () => {
+    const long = "Needs your answer about the release checklist before the build goes on";
+    const t = mount({ open: true, scope: "all", conversations: byId([titled(conversation("n1", "dev", "needs-you"), long)]) });
+    await drawn();
+    const title = t.rows()[0]?.querySelector<HTMLElement>("[title]");
+    expect(title?.textContent).toBe(long);
+    expect(title?.title).toBe(long);
+    const classes = title?.className.split(/\s+/) ?? [];
+    expect(classes).toEqual(expect.arrayContaining(["line-clamp-3", "[overflow-wrap:anywhere]"]));
+    expect(classes).not.toContain("truncate");
+    // Its workspace's name is under it, in the same column, so it takes none of the title's width.
+    expect(title?.parentElement?.lastElementChild?.textContent).toBe("Dev");
+    expect(title?.parentElement?.className).toContain("flex-col");
   });
 
   it("names each row's workspace when every workspace shows", async () => {
@@ -310,7 +326,7 @@ describe("the dropdown's other states", () => {
     const t = mount({ open: true, status: "loading", conversations: undefined });
     await drawn();
     expect(t.part("agents-loading")?.textContent).toContain("Loading conversations…");
-    expect(t.host.querySelector('[data-part="agents-badge"]')).toBeNull();
+    expect(t.host.querySelector('[data-part="agents-need"]')).toBeNull();
     expect(t.part("agents-empty")).toBeNull();
   });
 

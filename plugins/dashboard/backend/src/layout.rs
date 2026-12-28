@@ -144,8 +144,8 @@ fn free_runs(taken: &Cells, row: u32) -> Vec<(u32, u32)> {
     runs
 }
 
-/// The empty runs of cells, joined across rows when they line up, and a full row after the last
-/// when the last is full; on a narrow page only that row.
+/// The empty runs of cells, joined across rows when they line up, then always a full row after the
+/// last; on a narrow page only that row.
 pub fn empty_slots(cells: &[Cell], narrow: bool) -> Vec<Slot> {
     let mut taken = Cells::default();
     for c in cells {
@@ -169,9 +169,7 @@ pub fn empty_slots(cells: &[Cell], narrow: bool) -> Vec<Slot> {
             }
         }
     }
-    if !slots.iter().any(|s| s.row + s.rows - 1 == taken.last) {
-        slots.push(after);
-    }
+    slots.push(after);
     slots
 }
 

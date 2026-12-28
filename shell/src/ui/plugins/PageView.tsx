@@ -123,6 +123,7 @@ function RunningPageView(props: PageViewProps) {
       data-size={size()}
       aria-label={props.label}
     >
+      {/* Always mounted, a reload included: it counts the top bar's automatic retry (viewChrome.tsx). */}
       <ViewProgress {...props} state={state()} onReload={reload} />
       {/* There while it mounts, so the module draws into a host in the page; gone once it failed. */}
       <Show when={state().kind !== "failed"}>{runtime().host}</Show>

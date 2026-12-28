@@ -8,7 +8,7 @@ import { conversationParam } from "../../state/router";
 import { ConversationView } from "./ConversationView";
 import { StartForm } from "./StartForm";
 import { EmptyState } from "../brand/EmptyState";
-import { et } from "../../state/emptyStrings";
+import { et, etAround } from "../../state/emptyStrings";
 
 export function FullConversation() {
   const open = conversationParam;
@@ -28,8 +28,11 @@ export function FullConversation() {
         <StartForm frame={null} onCancel={cancel} onStarted={() => setStartingNew(false)} />
       </Match>
       <Match when={true}>
-        <EmptyState area="page" title={et("conversations.none")} id="cv-none" name="no-conversation-open">
-          {et("conversations.noneLine")}
+        {/* Wide: the line holds on one row; the button's name is one piece, never split after its ＋. */}
+        <EmptyState area="page" wide title={et("conversations.none")} id="cv-none" name="no-conversation-open">
+          {etAround("conversations.noneLine", "new")[0]}
+          <span class="whitespace-nowrap">{et("conversations.noneNew")}</span>
+          {etAround("conversations.noneLine", "new")[1]}
         </EmptyState>
       </Match>
     </Switch>

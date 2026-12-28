@@ -56,7 +56,7 @@
       "panels": [{ "id": "a", "width": 2, "height": "fit" }, { "id": "b", "width": 2, "height": "fit" }],
       "op": { "kind": "remove", "id": "a" },
       "places": ["b@1,3"],
-      "slots": [{ "row": 1, "rows": 1, "column": 1, "columns": 2 }]
+      "slots": [{ "row": 1, "rows": 1, "column": 1, "columns": 2 }, { "row": 2, "rows": 1, "column": 1, "columns": 4 }]
     },
     {
       "name": "slots: a whole row when there is no panel",
@@ -73,11 +73,11 @@
       "slots": [{ "row": 3, "rows": 1, "column": 1, "columns": 4 }]
     },
     {
-      "name": "slots: every run of empty cells, joined across rows when they line up",
+      "name": "slots: every run of empty cells, joined across rows when they line up, then a whole row after the last though it has empty cells",
       "panels": [{ "id": "a", "width": 1, "height": 3, "row": 1, "column": 2 }],
       "op": { "kind": "placed" },
       "places": ["a@1,2"],
-      "slots": [{ "row": 1, "rows": 3, "column": 1, "columns": 1 }, { "row": 1, "rows": 3, "column": 3, "columns": 2 }]
+      "slots": [{ "row": 1, "rows": 3, "column": 1, "columns": 1 }, { "row": 1, "rows": 3, "column": 3, "columns": 2 }, { "row": 4, "rows": 1, "column": 1, "columns": 4 }]
     },
     {
       "name": "slots: the row after the panels, on a narrow page",

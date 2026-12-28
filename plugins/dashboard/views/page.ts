@@ -16,7 +16,7 @@ import { moved, readMove, readResize, resized } from "./drop.ts";
 import { TOAST, automationToast, followReads, notLoadedPage, refusal, slowSave, tell, tellSave } from "./failures.ts";
 import { Grid, slotKey, type GridHost } from "./grid.ts";
 import { Local } from "./local.ts";
-import { deleteCounts, heightWord, newId, panelState, removeAsks, removeOnly, reordered, startingConfig, widthWord, type Choice } from "./model.ts";
+import { deleteCounts, deleteWords, heightWord, newId, panelState, removeAsks, removeOnly, reordered, startingConfig, widthWord, type Choice } from "./model.ts";
 import { words, type Key, type Words } from "./strings.ts";
 
 /** What an open chooser was built from: rebuilt only when it changes. */
@@ -43,7 +43,8 @@ export class Page {
   private overlay: { node: ElementNode; chooser: ChooserState | null } | null = null;
   private mainKey = "";
   private mainCount = 0;
-  private firstRunShown = false;
+  /** An empty dashboard's Add a panel button, while it is drawn: the chooser's anchor there. */
+  private emptyAdd: ElementNode<"ui-button"> | null = null;
   /** A Note just added: it opens on its text. */
   private open: string | null = null;
   /** The panel just moved, kept in the tree by the next draw (the keyboard's focus, a lent worker). */
@@ -71,7 +72,7 @@ export class Page {
     this.gridOf = "";
     this.mainKey = "";
     this.mainCount = 0;
-    this.firstRunShown = false;
+    this.emptyAdd = null;
     this.bar = new Bar({
       w: this.w,
       select: (id) => this.go(id),
@@ -161,6 +162,15 @@ export class Page {
         ]),
       ];
     }
+    const panels = this.placedPanels(d);
+    if (panels.length === 0) {
+      // An empty dashboard: what a panel is, and the one button that adds the first (wiki: Patterns › Whole-tab states).
+      const empty = () => {
+        this.emptyAdd = el("ui-button", { tone: "primary", icon: "plus" }, [this.w.t("addPanel")], { press: () => this.addPanelCommand() });
+        return [el("ui-empty", { title: this.w.t("emptyTitle"), text: this.w.t("firstRun"), icon: "layout-dashboard" }, this.data.writable ? [this.emptyAdd] : [])];
+      };
+      return [...out, ...this.setMain(`empty:${d.id}:${this.data.writable}`, empty), ...this.refreshChooser()];
+    }
     if (this.gridOf !== d.id || !this.grid) {
       const grid = new Grid(
         {
@@ -175,13 +185,13 @@ export class Page {
       this.grid = grid;
       this.gridOf = d.id;
     }
-    const panels = this.placedPanels(d);
     const states = new Map(panels.map((p) => [p.id, panelState(p, this.data.list)]));
     const slots = this.data.writable ? emptySlots(panels, this.narrow) : [];
-    out.push(...this.grid.render({ name: d.name, panels, states, slots, open: this.open, editable: this.data.writable && !this.narrow, keep: this.keep }));
+    // `fold` as the page is narrow: the grid, a little narrower than the page, would else fold before it.
+    out.push(...this.grid.render({ name: d.name, panels, states, slots, open: this.open, editable: this.data.writable && !this.narrow, fold: this.narrow, keep: this.keep }));
     this.open = null;
     this.keep = null;
-    out.push(...this.firstRun(panels.length === 0 && this.data.writable), ...this.refreshChooser());
+    out.push(...this.refreshChooser());
     return out;
   }
 
@@ -191,7 +201,7 @@ export class Page {
     const out: MutationRecord[] = [];
     for (let i = this.mainCount - 1; i >= 0; i -= 1) out.push(remove(this.main, i));
     this.mainKey = key;
-    this.firstRunShown = false;
+    this.emptyAdd = null;
     this.grid?.dispose();
     this.grid = null;
     this.gridOf = "";
@@ -199,14 +209,6 @@ export class Page {
     nodes.forEach((n, i) => out.push(insert(this.main, i, n)));
     this.mainCount = nodes.length;
     return out;
-  }
-
-  /** The line under an empty dashboard that says what a panel is. */
-  private firstRun(show: boolean): MutationRecord[] {
-    if (show === this.firstRunShown) return [];
-    this.firstRunShown = show;
-    this.mainCount += show ? 1 : -1;
-    return show ? [insert(this.main, 1, el("ui-text", { emphasis: "low" }, [this.w.t("firstRun")]))] : [remove(this.main, 1)];
   }
 
   private hostBase() {
@@ -250,6 +252,7 @@ export class Page {
     const panels = this.placedPanels(d);
     const state = panelState(p, this.data.list);
     const at = d.id;
+    const frame = this.grid?.frame(p.id);
     this.showOverlay(
       panelMenu(this.w, p, where, { at: placeOf(panels, p.id), count: panels.length }, removeOnly(state), {
         width: (width) => this.change(at, p.id, (now) => resizePanel(now, p.id, { width }), () => this.w.t("announceWidth", { title: p.title, size: widthWord(this.w, width) })),
@@ -258,8 +261,9 @@ export class Page {
         transfer: (to) => void this.transfer(at, p, to),
         remove: () => this.askRemove(at, p),
         turnOff: this.local.known(p.id).state?.approved ? () => void this.local.revoke(p.id).then((why) => why !== null && tell(this.w, automationToast(p.id), this.w.t("actFailed", { reason: why }))) : null,
+        automate: frame?.automate,
         close: () => this.closeOverlay(),
-      }, this.data.dashboards.filter((o) => o.id !== at).map((o) => ({ id: o.id, name: o.name, icon: o.icon, full: o.panels.length >= this.data.limits.maxPanels }))),
+      }, this.data.dashboards.filter((o) => o.id !== at).map((o) => ({ id: o.id, name: o.name, icon: o.icon, full: o.panels.length >= this.data.limits.maxPanels })), frame?.from),
     );
   }
 
@@ -348,39 +352,33 @@ export class Page {
     return this.swapOverlay(node, { slot, anchor, inputs, list });
   }
 
-  /** Ctrl K › Add a panel, or the bar's menu: the chooser on the last empty slot. */
+  /** Ctrl K › Add a panel, the bar's menu or an empty dashboard's button: the chooser on the last slot, the whole row after the panels. */
   addPanelCommand(): void {
     const d = this.current();
     const slots = d && this.data.writable ? emptySlots(this.placedPanels(d), this.narrow) : [];
     const slot = slots.at(-1);
-    const button = slot && this.grid?.buttons.get(slotKey(slot));
+    const button = slot && (this.grid?.buttons.get(slotKey(slot)) ?? this.emptyAdd);
     if (slot && button) this.openChooser(slot, button.id);
   }
 
   openDetails(): void {
     const d = this.current();
     if (!d || !this.data.writable) return;
-    this.showOverlay(
-      detailsDialog(
-        this.w,
-        d,
-        async (name, icon) => {
-          // The dashboard as it is when saved, not as it was when the dialog opened.
-          const now = this.current();
-          if (now?.id === d.id) return (await this.write(this.data.saveDashboard({ ...now, name, icon }), "detailsFailed")).ok;
-          tellSave(this.w.t("noSuchText"));
-          return false;
-        },
-        () => this.closeOverlay(),
-      ),
-    );
+    // Saved over the dashboard as it is then, not as it was when the dialog opened; a refusal is the dialog's to show.
+    const save = async (name: string, icon: string) => {
+      const now = this.current();
+      if (now?.id !== d.id) return this.w.t("noSuchText");
+      const r = await this.write(this.data.saveDashboard({ ...now, name, icon }), null);
+      return r.ok ? null : refusal(this.w, r, "detailsFailed");
+    };
+    const node = detailsDialog(this.w, d, save, () => this.closeOverlay(), () => this.overlay?.node === node);
+    this.showOverlay(node);
   }
 
   private openDelete(): void {
     const d = this.current();
     if (!d || this.data.dashboards.length < 2) return;
-    const n = deleteCounts(d);
-    const body = n.panels === 0 ? this.w.t("deleteEmpty") : this.w.t("deleteBody", { panels: this.w.plural("panelsCount", n.panels), todos: this.w.plural("todosCount", n.todos) });
+    const body = deleteWords(this.w, deleteCounts(d));
     this.showOverlay(
       confirmDialog(this.w, this.w.t("deleteTitle", { name: d.name }), body, this.w.t("delete"), () => void this.deleteDashboard(d.id), () => this.closeOverlay()),
     );

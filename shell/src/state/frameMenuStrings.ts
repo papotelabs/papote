@@ -8,6 +8,8 @@ const EN = {
   "bell.markRead": "Mark read",
   "toast.dismiss": "Dismiss",
   "toast.copy": "Copy text",
+  // A count in the Activity pane while older entries, not loaded, may add to it
+  "activity.count.more": "{count}+",
   "activity.copyTarget": "Copy target",
   "activity.copyReason": "Copy reason",
   "activity.filter": "Filter",

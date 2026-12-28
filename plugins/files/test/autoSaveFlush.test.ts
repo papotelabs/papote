@@ -5,91 +5,9 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FLUSH_WAIT_MS } from "../views/paneSave.ts";
-import { strings } from "../views/strings.ts";
-import { FakeShell } from "./fakeShell.ts";
+import { AFTER_DELAY, READY, asking, commands, dot, editor, ended, init, on, open, s, settled, shell, shownDoc, start, strip, tabs, toasts, typed } from "./saveHarness.ts";
 
-const s = strings("en");
-const FILES = ["a.txt", "b.txt", "c.txt", "README.md"];
-const AFTER_DELAY = { autoSave: "afterDelay", autoSaveDelayMs: 1000 };
-const READY = { version: "v1", mode: "buffer", lines: 3, eol: "\n", encoding: "utf-8" };
-
-let shell: FakeShell;
-type Node = ReturnType<FakeShell["find"]>;
-
-const init = (worktree: string | null) => ({
-  t: "init", api: 1, slot: "shell.tab", context: { tab: "files", path: [], query: {} }, theme: { mode: "light", tokens: {} }, locale: "en", size: "regular", worktree,
-});
-
-/** Lets the view and the stand-in shell finish, on the fake clock once the test took it. */
-async function settled(): Promise<void> {
-  if (!vi.isFakeTimers()) return shell.settle();
-  for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(1);
-}
-
-/** Starts the view with the backend's `options` (null: `editor.options` fails), then takes the clock. */
-async function start(options: Record<string, unknown> | null): Promise<void> {
-  shell = new FakeShell({
-    "tree.list": () => ({ path: "", entries: FILES.map((name) => ({ name, dir: false, size: 10 })) }),
-    "file.info": ({ path }) => ({ path, size: 10, binary: false, tooLarge: false, maxOpenMB: 8 }),
-    "editor.options": () => (options === null ? Promise.reject(new Error("the backend is not there")) : { liveDebounceMs: 300, liveMaxKB: 1024, ...options }),
-    "editor.open": () => ({ version: "v2", size: 10, lines: 1, eol: "\n", encoding: "utf-8", mode: "buffer", text: "# Saved\n" }),
-    "editor.version": () => ({ version: "v1" }),
-    "editor.dirty": () => ({}),
-    "editor.proposals": () => ({ proposals: [] }),
-  });
-  shell.install();
-  vi.resetModules();
-  await import("../views/tab.ts");
-  shell.post(init(null));
-  await shell.settle();
-  vi.useFakeTimers();
-}
-
-/** The address names `path`; its editor, once drawn, says it is loaded. */
-async function open(path: string, query: Record<string, string> = {}): Promise<void> {
-  shell.post({ t: "context", context: { tab: "files", path: [path], query } });
-  await settled();
-}
-
-async function on(node: Node, name: string, payload: unknown): Promise<void> {
-  shell.event(node, name, payload);
-  await settled();
-}
-
-const editor = () => shell.find("ui-code-editor");
-const shownDoc = () => shell.all("ui-code-editor").map((n) => n.props.doc);
-const strip = () => shell.find("ui-tabs", (n) => n.props.label === s.t("tabsLabel"));
-const tabs = () => shell.all("ui-tabs").filter((n) => n.props.label === s.t("tabsLabel")).flatMap((n) => n.children.map((id) => shell.nodes.get(id)?.props ?? {}));
-const dot = (key: string) => tabs().find((t) => t.key === key)?.dot;
-const asking = () => shell.all("ui-dialog").some((d) => d.props.open === true && d.props.title === s.t("closeTitle", { name: "a.txt" }));
-
-function sent<T>(t: string): T[] {
-  return shell.messages.filter((m) => (m as { t?: string }).t === t) as T[];
-}
-const commands = (name: string) => sent<{ name: string; node: string }>("command").filter((m) => m.name === name).map((m) => m.node);
-const toasts = (text: string) => sent<{ text?: string }>("toast").filter((m) => m.text === text).length;
-
-/** Opens a.txt, loaded, and types in it: an unsaved edit whose delayed save waits. */
-async function typed(): Promise<Node> {
-  await open("a.txt");
-  const a = editor();
-  await on(a, "ready", READY);
-  await on(a, "dirty", { dirty: true, rev: 1 });
-  await on(a, "change", { rev: 1, lines: 3 });
-  expect(commands("save.run")).toEqual([]);
-  return a;
-}
-
-afterEach(async () => {
-  vi.useRealTimers();
-  try {
-    expect(shell.refused).toEqual([]);
-    expect(sent("error")).toEqual([]);
-  } finally {
-    shell.post({ t: "dispose" });
-    await shell.settle();
-  }
-});
+afterEach(ended);
 
 describe("another file before the delay is up", () => {
   it("saves the file left, then shows the other: no unsaved mark, no Saved toast, no second save", async () => {

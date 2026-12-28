@@ -65,7 +65,7 @@ export function linkEntries(a: HTMLElement): MenuEntry[] {
 const owner = {};
 function failed(key: MenuStringKey, error: unknown): void {
   const reason = error instanceof Error ? error.message : String(error);
-  toasts.pushView(owner, "clipboard", mt("error.from"), { text: mt(key, { reason }), tone: "danger" }, null);
+  toasts.pushView(owner, "clipboard", mt("error.from"), { text: mt(key, { reason }), tone: "danger", cause: reason }, null);
 }
 
 /** Puts `text` on the clipboard; a refusal is said in a toast. */
