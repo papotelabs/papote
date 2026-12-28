@@ -109,6 +109,7 @@ export async function undoLast(plugin: string, name: string): Promise<void> {
   } catch (error: unknown) {
     const refusal = installRefusalOf(error);
     const text = refusal ? refusalText(refusal, { picked: null, nameOf: () => name, workspaceName }) : `Undo failed: ${messageOf(error)}`;
-    toasts.pushView(OWNER, plugin, name, { text, tone: "danger" }, null);
+    // A refusal says why itself; any other failure has a cause to look into.
+    toasts.pushView(OWNER, plugin, name, refusal ? { text, tone: "danger" } : { text, tone: "danger", cause: messageOf(error) }, null);
   }
 }

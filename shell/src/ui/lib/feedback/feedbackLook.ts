@@ -48,5 +48,4 @@ export const FEEDBACK_DIALOG = {
   form: "m-0 flex flex-col gap-3",
   text: "m-0 text-sm [overflow-wrap:anywhere]",
   error: "m-0 flex items-start gap-2 text-sm text-bad-text [overflow-wrap:anywhere]",
-  actions: "flex flex-wrap items-center justify-end gap-2",
 } as const;

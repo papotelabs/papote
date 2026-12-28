@@ -86,7 +86,7 @@ export function factsOf(value: Readonly<Record<string, unknown>>): Record<string
 /** Errors of menu actions are said in a toast, signed by the plugin. */
 const owner = {};
 function failed(plugin: string, error: unknown): void {
-  toasts.pushView(owner, null, plugin, { text: messageOf(error), tone: "danger" }, null);
+  toasts.pushView(owner, null, plugin, { text: messageOf(error), tone: "danger", cause: messageOf(error) }, null);
 }
 
 /**

@@ -7,6 +7,7 @@ import type { InstallPlan } from "@bindings/InstallPlan";
 import type { PluginDetails } from "@bindings/PluginDetails";
 import { For, Show, createMemo, type JSX } from "solid-js";
 import { permissionKey, permissionKeys, problemText, type Picked } from "../../state/installStrings";
+import { formatTime } from "../../state/format";
 import { permissionRows } from "../../state/storePage";
 import { uiAddedText } from "../../state/uiClaimLines";
 import { Glyph } from "../lib";
@@ -186,7 +187,7 @@ export function PlanNotes(props: { plan: InstallPlan }) {
 
 /** The Details column: what the package is and where it came from, which no source owns. */
 export function InstallDetails(props: { details: PluginDetails; plan: InstallPlan; path: string; picked: Picked; readAt: number; children?: JSX.Element }) {
-  const readAt = () => new Date(props.readAt).toLocaleTimeString(undefined, { timeStyle: "short" });
+  const readAt = () => formatTime(props.readAt);
   return (
     <aside class={MP_SIDE} aria-label={ins("details.title")}>
       <section class={MP_SEC} aria-labelledby="if-det-h" data-part="details">

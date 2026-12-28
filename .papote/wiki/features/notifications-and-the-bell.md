@@ -6,6 +6,10 @@ Something the person should hear about raises one notification: an agent's notic
 
 - The bell lists entries, newest first, each with a read state. An entry that needed the person is marked settled once its card is answered, declined or expired. The same bell shows in every window and after a restart.
 - Five kinds: a notice from an agent, needs you, turn finished, a notice from a plugin, and plugin updated. An agent's notice can carry a button that opens a page or runs a plugin command only when pressed.
+- An entry's title and its body are on separate lines. A turn finished quotes the first plain sentence of the answer's prose, passing over code, tables, JSON and lone ids, and has no body when the answer has no prose ([bell_sentence.rs](file:crates/papote-core/src/engine/bell_sentence.rs)).
+- The chips **All**, **Unread** and **Needs you** each count what they list within the workspace picked in the workspace chip, with "+" while older entries are not loaded ([bellRows.ts](file:shell/src/state/bellRows.ts)). **Needs you** lists only entries whose card still waits, read or not.
+- A plugin refused outside an agent's turn raises a notice titled in plain words with the plugin's name ("Git could not connect to https://a.org"), whose body says it is not among the plugin's permissions and to open the plugin's page in Settings. Its entry and toast have **Open <plugin> settings** beside **See Activity**, and no Investigate. An item the manifest marks `optional` raises no notice ([[Plugin grants#An item missing at run time]]).
+- Times read "now", "33 min. ago" under a day, then the time under the day's heading.
 - Settings › Papote › Notifications has **Do not disturb** (for an hour, until a time or tomorrow), for each kind whether to show a toast, play which sound and raise a desktop notice, the sounds' volume, a mode per workspace, and Advanced. Desktop notices ask for the system's permission when the person presses to turn them on, never on load.
 
 ## What to expect

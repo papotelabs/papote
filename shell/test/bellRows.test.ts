@@ -1,8 +1,10 @@
 // The bell's list: filters, days, one row per conversation and day, times and the badge.
 
 import type { NotificationParams } from "@bindings/NotificationParams";
+import type { WorkspaceEntry } from "@bindings/WorkspaceEntry";
 import { describe, expect, it } from "vitest";
-import { ALL_WORKSPACES, NO_WORKSPACE, badgeText, bellGroups, entryTime, filterEntries } from "../src/state/bellRows";
+import { pluginNameIn } from "../src/state/bellLinks";
+import { ALL_WORKSPACES, NO_WORKSPACE, badgeText, bellGroups, chipCounts, filterEntries } from "../src/state/bellRows";
 
 const NOW = new Date(2026, 10, 20, 14, 20).getTime();
 const at = (day: number, h: number, m = 0) => new Date(2026, 10, day, h, m).getTime();
@@ -27,6 +29,13 @@ describe("filterEntries", () => {
     expect(filterEntries(list, "all", "dev")).toHaveLength(2);
     expect(filterEntries(list, "all", NO_WORKSPACE).map((x) => x.kind)).toEqual(["needs-you"]);
     expect(filterEntries(list, "unread", "mkt")).toEqual([]);
+  });
+  it("lists under Needs you only what still waits, read or not, and counts what each chip lists", () => {
+    const more = [...list, e({ kind: "needs-you", workspace: "dev", settled: { status: "answered", at: NOW } })];
+    expect(filterEntries(more, "needs-you", ALL_WORKSPACES).map((x) => x.read)).toEqual([false, true]);
+    expect(chipCounts(more, ALL_WORKSPACES)).toEqual({ all: 5, unread: 3, "needs-you": 2 });
+    expect(chipCounts(more, "dev")).toEqual({ all: 3, unread: 3, "needs-you": 1 });
+    expect(chipCounts(more, NO_WORKSPACE)).toEqual({ all: 1, unread: 0, "needs-you": 1 });
   });
 });
 
@@ -54,12 +63,17 @@ describe("bellGroups", () => {
   });
 });
 
-describe("times and the badge", () => {
-  it("says now, minutes ago under an hour, then the time of day", () => {
-    expect(entryTime(NOW - 20_000, NOW, "en")).toBe("now");
-    expect(entryTime(NOW - 5 * 60_000, NOW, "en")).toBe("5 min. ago");
-    expect(entryTime(at(20, 9, 40), NOW, "en-GB")).toBe("09:40");
+describe("a notice's plugin", () => {
+  it("is named as its workspace lists it, else as any does, else by its id", () => {
+    const ws = (slug: string, name: string) => ({ slug, plugins: [{ id: "gemini", name }] }) as unknown as WorkspaceEntry;
+    const list = [ws("dev", "Gemini"), ws("mkt", "Gemini (beta)")];
+    expect(pluginNameIn(list, "gemini", "mkt")).toBe("Gemini (beta)");
+    expect(pluginNameIn(list, "gemini", "gone")).toBe("Gemini");
+    expect(pluginNameIn(list, "dice")).toBe("dice");
   });
+});
+
+describe("the badge", () => {
   it("counts to 99, then 99+, and nothing at 0", () => {
     expect(badgeText(0)).toBeNull();
     expect(badgeText(4, "en")).toBe("4");
