@@ -11,7 +11,7 @@ import type { SearchHit } from "../state/settingsSearch";
 import { matchCommands } from "./commandMatch";
 import { PAPOTE, type KeyCommandDef } from "./keymap";
 import { COMMANDS, CONVERSATIONS, SETTINGS, WORKSPACES, WORKSPACE_ICON, snippetOf, type Hit } from "./searchHits";
-import { RANK_ELSEWHERE, titleRank, type Mark } from "./searchRank";
+import { RANK_ELSEWHERE, firstMark, titleRank, type Mark } from "./searchRank";
 import type { ProviderAnswer } from "./searchResults";
 
 /** `<owner>.<id>`: a command's key in the search. */
@@ -76,13 +76,17 @@ export interface ConversationFound {
   detail: string | null;
 }
 
+/**
+ * A conversation's row. Found in a message and not in its title, it goes under "In the messages"
+ * and shows the message; found by its title, it shows who it is with (mockups search/redo 2, 3).
+ */
 export function conversationHit(c: ConversationFound, query: string): Hit {
   const t = titleRank(c.title, query);
+  const inMessage = c.snippet !== null && t.rank === RANK_ELSEWHERE;
   return {
     key: `${CONVERSATIONS}\n${c.id}`, kind: CONVERSATIONS, title: c.title, mark: t.mark,
-    // Found in a message and not in its title: it goes under "In the messages".
-    rank: c.snippet !== null && t.rank === RANK_ELSEWHERE ? RANK_ELSEWHERE : Math.min(t.rank, RANK_ELSEWHERE - 1),
-    detail: c.detail, snippet: c.snippet, icon: "message-square", state: c.state, when: c.when, keys: null, secondary: false,
+    rank: inMessage ? RANK_ELSEWHERE : Math.min(t.rank, RANK_ELSEWHERE - 1),
+    detail: c.detail, snippet: inMessage ? c.snippet : null, icon: "message-square", state: c.state, when: c.when, keys: null, secondary: false,
     ref: { type: "conversation", id: c.id, workspace: c.workspace },
   };
 }
@@ -122,7 +126,8 @@ export function resultHits(answer: ProviderAnswer, kind: string, query: string, 
   return answer.results.map((r) => {
     const t = titleRank(r.title, query);
     return {
-      key: `${kind}\n${r.id}`, kind, title: r.title, mark: t.mark, rank: t.rank, detail: r.detail, snippet: null, icon: r.icon ?? icon,
+      key: `${kind}\n${r.id}`, kind, title: r.title, mark: t.mark, rank: t.rank, detail: r.detail,
+      detailMark: r.detail === null ? null : firstMark(r.detail, query), snippet: null, icon: r.icon ?? icon,
       state: null, when: null, keys: r.shortcut, secondary: r.secondary, ref: { type: "result", result: r },
     };
   });

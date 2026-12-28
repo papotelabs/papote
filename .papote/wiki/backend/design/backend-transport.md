@@ -34,6 +34,22 @@ After `hello`, each request runs in its own task ([connection.rs](file:crates/pa
 
 Limits work by backpressure: a connection queues at most 1024 requests per lane (`MAX_QUEUED`) and runs at most 1024 at once (`MAX_IN_FLIGHT`); past either, the server stops reading the socket, so every request is still answered. The terminal streams' lanes answer `-32003` once full ([stream_lanes.rs](file:crates/papote-server/src/stream_lanes.rs)).
 
+## conversation.search
+
+The header search's conversations of one workspace, found by title and by message text ([rpc_conversation.rs](file:crates/papote-server/src/rpc_conversation.rs), [conversation_search/mod.rs](file:crates/papote-core/src/conversation_search/mod.rs)). It only reads, runs while turns run, and is meant to be called at every pause in typing. **Built 2026-12-28.**
+
+| | |
+|---|---|
+| Params | `{ workspace, query, limit }`; any other field is `-32602` |
+| `workspace` | Searches what its list shows: ended conversations too, never one pending deletion nor an automation's hidden run. Unknown: `-32001` |
+| `query` | Plain text, no operators. Every word must be in the title or in one same message, as a substring, case and accents ignored. Read up to 200 characters (`QUERY_MAX_CHARS`); one with no word answers no hit, never an error |
+| `limit` | 1 to 100 (`LIMIT_MAX`); a value outside is read as the nearest |
+| Answer | `{ results, total }`: at most `limit` hits `{ id, title, state, lastActivity, snippet }`, and how many match in all |
+| Order | Title matches first, then message-only matches; newest activity first in each |
+| `snippet` | `null` when only the title matched; else `{ text, start, end }`: up to 140 characters around the first match of the newest matching message, on one line, offsets in UTF-16 units |
+
+What is searched is the person's messages and the agents' prose (a nested run's too), up to 100,000 characters a message; never tool calls, tool results, reasoning or attachments, and a message still streaming only once it ends ([text.rs](file:crates/papote-core/src/conversation_search/text.rs)). The index behind it is in [[Backend › Storage#Search index]].
+
 ## Errors
 
 | Code | Meaning |

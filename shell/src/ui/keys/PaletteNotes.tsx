@@ -1,7 +1,8 @@
 // What the header search says beside its rows (mockup search/redo 4): not connected (what is still
 // searched), no workspace, nothing found (and what was searched), "Type to search …", how many of
 // a kind's matches are listed, "Still searching Files…", "Files did not answer in time" with Try
-// again; and the footer: the keys, then the count or what the search waits on.
+// again; and the footer: the keys (↵ only when Enter runs something), then the count or what the
+// search waits on.
 
 import { For, Show, createMemo } from "solid-js";
 import { allCount, chipCount, kindsIn } from "../../keys/kindResults";
@@ -11,7 +12,7 @@ import { listText } from "../../state/catalog";
 import { connection } from "../../state/client";
 import { keyPlace } from "../../state/keymap";
 import { workspaceName } from "../../state/paletteNameHits";
-import { paletteFound, paletteKinds, paletteLayout, paletteNarrowed, paletteQuery, retryPaletteKind } from "../../state/palette";
+import { paletteFound, paletteKinds, paletteLayout, paletteNarrowed, paletteQuery, paletteSelected, retryPaletteKind } from "../../state/palette";
 import { ps, psCount, type PaletteKey } from "../../state/paletteStrings";
 import { Button, LucideIcon, Spinner } from "../lib";
 import { FOOT, FOOT_ITEM, FOOT_ITEM_WIDE, FOOT_STATUS, KBD, NONE, NONE_TEXT, NONE_TITLE, OFFLINE, QUIET, QUIET_TEXT } from "./paletteLook";
@@ -26,10 +27,14 @@ function askedKinds(): Kind[] {
 
 const labels = (kinds: readonly Kind[]) => listText(kinds.map((k) => k.label));
 
-/** Nothing found for the text on screen, every kind asked having answered. */
+/**
+ * Nothing found for the text on screen, every kind asked having answered: never said of a kind
+ * that did not (narrowed to it, the notes say only that it is missing).
+ */
 function nothingFound(): boolean {
   const layout = paletteLayout();
-  return layout.query !== "" && layout.settled && rowsOf(layout).every((h) => h.secondary);
+  if (layout.query === "" || !layout.settled || !rowsOf(layout).every((h) => h.secondary)) return false;
+  return askedKinds().some((k) => paletteFound().get(k.id)?.status === "ready");
 }
 
 export function TopNotes() {
@@ -78,7 +83,8 @@ export function ListNotes() {
   const listed = createMemo(() => {
     const k = narrowedKind();
     const r = k ? paletteFound().get(k.id) : undefined;
-    if (r?.status !== "ready" || query() === "") return null;
+    // Rows kept from an earlier ask while it is asked again are counted once it is done.
+    if (r === undefined || r.status === "waiting" || r.hits.length === 0 || query() === "") return null;
     const shown = r.hits.filter((h) => !h.secondary).length;
     return shown < r.total ? ps("listed", { shown, total: r.total }) : null;
   });
@@ -95,7 +101,9 @@ export function ListNotes() {
         {(k) => (
           <p class={QUIET} data-note="missing" data-kind={k.id}>
             <span class={QUIET_TEXT}>{ps(paletteFound().get(k.id)?.status === "failed" ? "failed" : "timeout", { kind: k.label })}</span>
-            <Button data-action="retry" onPress={() => { retryPaletteKind(k.id); }}>{ps("retry")}</Button>
+            <Show when={paletteFound().get(k.id)?.noRetry !== true}>
+              <Button data-action="retry" onPress={() => { retryPaletteKind(k.id); }}>{ps("retry")}</Button>
+            </Show>
           </p>
         )}
       </For>
@@ -121,13 +129,15 @@ export function PaletteFoot() {
     if (kindsIn(kinds, paletteFound(), "waiting").length > 0) return ps("foot.searching");
     const n = paletteNarrowed();
     const count = (n === null ? allCount(kinds, paletteFound(), q) : chipCount(paletteFound().get(n), q)).count ?? 0;
-    const without = [...kindsIn(kinds, paletteFound(), "timeout"), ...kindsIn(kinds, paletteFound(), "failed")];
+    // A kind that did not answer but shows rows kept from an earlier ask is counted, not "without" (its note says it is missing).
+    const without = [...kindsIn(kinds, paletteFound(), "timeout"), ...kindsIn(kinds, paletteFound(), "failed")]
+      .filter((k) => (paletteFound().get(k.id)?.hits.length ?? 0) === 0);
     return without.length > 0 ? psCount("count.without", count, { kinds: labels(without) }) : psCount("count.results", count);
   };
   return (
     <div class={FOOT} data-part="foot">
       <Hint keyText="key.choose" text="foot.choose" wide />
-      <Hint keyText="key.enter" text={nothingFound() ? "foot.search" : "foot.open"} />
+      <Show when={paletteSelected() !== null}><Hint keyText="key.enter" text={nothingFound() ? "foot.search" : "foot.open"} /></Show>
       <Hint keyText="key.tab" text="foot.next" />
       <Show when={paletteNarrowed() !== null}><Hint keyText="key.backspace" text="foot.all" wide /></Show>
       <Hint keyText="key.esc" text="foot.close" />

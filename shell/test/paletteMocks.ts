@@ -75,7 +75,7 @@ export const clientMock = (real?: { connection: object }) => ({
   setStatus,
   workspaces: { get status() { return spaces().status; }, error: null, get list() { return spaces().list; } },
   useTopic,
-  knownConversation: (id: string) => (id === "c1" ? { agent: "rust-engineer" } : undefined),
+  knownConversation: (id: string) => (id === "c1" ? { agent: "rust-engineer", provider: "anthropic" } : undefined),
   topics: { peek: (topic: string) => (topic === "workspace/dev" && h.held !== null ? { conversations: h.held } : undefined) },
   createConversation: () => Promise.resolve("c9"),
   messageOf: (e: unknown) => (e instanceof Error ? e.message : String(e)),

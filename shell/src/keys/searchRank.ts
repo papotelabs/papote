@@ -47,6 +47,15 @@ function wordStart(title: string, folded: string, q: string): number {
   return -1;
 }
 
+/** Where `query` first stands in `text`, case and accents ignored; null when it does not, or folding changed the length. */
+export function firstMark(text: string, query: string): Mark | null {
+  const q = fold(query.trim());
+  const folded = fold(text);
+  if (q === "" || folded.length !== text.length) return null;
+  const at = folded.indexOf(q);
+  return at < 0 ? null : { start: at, end: at + q.length };
+}
+
 /** How `title` matches `query`; a blank query matches nothing (`RANK_ELSEWHERE`). */
 export function titleRank(title: string, query: string): TitleMatch {
   const q = fold(query.trim());

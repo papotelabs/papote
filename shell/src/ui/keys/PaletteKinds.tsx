@@ -1,8 +1,9 @@
 // The header search's kinds (mockups search/redo 1 to 4): All, then each kind with its count, "…"
-// while it is still searched, dimmed when it has nothing to go to; narrowed to a kind, All shows no
-// count (it would be that kind's alone). Toggle chips in a labelled group, each named by what it
-// shows then what that means ("Files 6 found"), so the name holds the visible words; the field
-// keeps the focus (Tab and Shift+Tab there move between them), so a press on one gives it back.
+// while it is still searched, dimmed with no count when it has nothing to go to; narrowed to a
+// kind, All shows no count (it would be that kind's alone). Toggle chips in a labelled group, each
+// named by its own words, what it shows then what that means ("Files 6 found", the meaning for
+// screen readers alone), so the name holds the visible words in order; the field keeps the focus
+// (Tab and Shift+Tab there move between them), so a press on one gives it back.
 
 import { For, Show } from "solid-js";
 import { allCount, chipCount, type ChipCount } from "../../keys/kindResults";
@@ -11,18 +12,20 @@ import { ps } from "../../state/paletteStrings";
 import { Chip } from "../lib";
 import { KINDS, KIND_COUNT, KIND_EMPTY } from "./paletteLook";
 
-const NO_COUNT: ChipCount = { count: null, waiting: false, empty: false };
+const NO_COUNT: ChipCount = { count: null, waiting: false, empty: false, missing: null };
 
-function countText(c: ChipCount): string | null {
+/** What the chip shows after its name: the count, "…" while it is still searched. */
+export function countText(c: ChipCount): string | null {
   if (c.count !== null) return ps(c.waiting ? "chip.nMore" : "chip.n", { count: c.count });
   return c.waiting ? ps("chip.dots") : null;
 }
 
-/** The chip's name: its visible words first ("Files 6…"), then what they mean. */
-export function chipName(kind: string, c: ChipCount): string {
-  if (c.count !== null) return ps(c.waiting ? "chip.countMore" : "chip.count", { kind, count: c.count });
-  if (c.waiting) return ps("chip.waiting", { kind });
-  return c.empty ? ps("chip.none", { kind }) : kind;
+/** What the chip's count means, said to screen readers after it; null when it shows nothing. */
+export function chipMeaning(c: ChipCount): string | null {
+  if (c.count !== null) return ps(c.waiting ? "chip.foundMore" : "chip.found");
+  if (c.waiting) return ps("chip.waiting");
+  if (c.missing !== null) return ps(c.missing === "timeout" ? "chip.timeout" : "chip.failed");
+  return c.empty ? ps("chip.none") : null;
 }
 
 function KindChip(props: { id: string | null; label: string; count: ChipCount; onPicked: () => void }) {
@@ -31,16 +34,17 @@ function KindChip(props: { id: string | null; label: string; count: ChipCount; o
     <Chip
       label={props.label}
       selected={on()}
-      aria-label={chipName(props.label, props.count)}
       tabindex={-1}
       data-kind={props.id ?? "all"}
+      data-empty={props.count.empty ? "" : undefined}
       class={props.count.empty && !on() ? KIND_EMPTY : undefined}
       onPress={() => {
         narrowPalette(props.id);
         props.onPicked();
       }}
     >
-      <Show when={countText(props.count)}>{(t) => <span class={KIND_COUNT} aria-hidden="true">{t()}</span>}</Show>
+      <Show when={countText(props.count)}>{(t) => <span class={KIND_COUNT} data-part="count">{t()}</span>}</Show>
+      <Show when={chipMeaning(props.count)}>{(m) => <span class="sr-only">{` ${m()}`}</span>}</Show>
     </Chip>
   );
 }

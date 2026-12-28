@@ -33,14 +33,16 @@ export const INPUT = "min-inline-0 flex-1 border-0 bg-transparent p-0 text-[0.93
 export const TOKEN = "inline-flex flex-none items-center gap-[0.375rem] block-[1.625rem] rounded-sm border border-accent-line bg-accent-soft ps-[0.5rem] text-xs font-semibold text-accent-text [&_.ui-icon]:inline-[0.875rem] [&_.ui-icon]:block-[0.875rem]";
 
 export const KINDS = "m-0 flex flex-none flex-wrap gap-1 border-0 border-be border-border px-3 py-2 max-regular:px-[0.625rem]";
-/** A kind with nothing to go to. */
-export const KIND_EMPTY = "opacity-55";
+/** A kind with nothing to go to: dimmed by its colour (the muted text's, which reads at 4.5:1), never by opacity. */
+export const KIND_EMPTY = "text-muted! [&_span]:text-muted!";
 export const KIND_COUNT = "font-normal text-muted";
 
 export const LIST = "relative min-block-0 flex-1 overflow-y-auto overscroll-contain ps-2 pe-2 pbs-1 pbe-2 max-regular:ps-[0.375rem]";
 export const HEAD = "flex items-baseline gap-2 ps-[0.625rem] pe-[0.625rem] pbs-[0.625rem] pbe-[0.3rem] text-[0.6875rem] font-bold leading-[1.3] text-muted";
 export const HEAD_COUNT = "font-normal";
 export const SHOW_ALL = "ms-auto";
+/** Recent's Clear, an option of the list drawn as a low button; marked as a row is when chosen. */
+export const HEAD_ACTION = "ms-auto cursor-pointer rounded-sm px-2 py-[0.15rem] text-xs font-semibold text-text-2 hover:bg-bg aria-selected:bg-accent-soft aria-selected:text-accent-text";
 
 export const ROW = cx(
   "flex min-block-[2.125rem] cursor-pointer items-center gap-3 rounded-sm ps-[0.625rem] pe-[0.625rem] py-[0.375rem] text-[0.8125rem] leading-[1.4] aria-selected:bg-accent-soft",

@@ -55,13 +55,16 @@ pub(crate) fn step(
         });
     }
     let mut read = 0;
-    let mut bytes = 0;
+    let mut bytes = 0usize;
     {
         // A tool message has no text to search: its body, often the largest, is not read out.
+        // SQLite still parses it to learn its role, so its length counts toward the batch's
+        // bytes as any other body's does.
         let mut stmt = tx
             .prepare_cached(
                 "SELECT id, conversation_id, CASE WHEN json_valid(body) \
-                 AND json_extract(body, '$.role') IS NOT 'tool' THEN body END \
+                 AND json_extract(body, '$.role') IS NOT 'tool' THEN body END, \
+                 length(CAST(body AS BLOB)) \
                  FROM messages WHERE id > ?1 ORDER BY id LIMIT ?2",
             )
             .map_err(backend)?;
@@ -73,6 +76,7 @@ pub(crate) fn step(
             let id: String = row.get(0).map_err(backend)?;
             let conversation: String = row.get(1).map_err(backend)?;
             let body: Option<String> = row.get(2).map_err(backend)?;
+            let length: Option<i64> = row.get(3).map_err(backend)?;
             // A body that no longer decodes is in no listing either: it has no text here.
             let text = body
                 .as_deref()
@@ -80,8 +84,11 @@ pub(crate) fn step(
                 .and_then(|m| searchable(&m));
             put(&tx, &id, &conversation, text.as_deref())?;
             read += 1;
-            bytes += body.map_or(0, |b| b.len());
+            let length = length.and_then(|n| usize::try_from(n).ok()).unwrap_or(0);
+            bytes = bytes.saturating_add(length);
             cursor = Some(id);
+            // After the message is read, never before: a body larger than the cap alone still
+            // moves the cursor past it.
             if bytes >= max_bytes {
                 break;
             }

@@ -22,13 +22,14 @@ import { keyPlace, overrides } from "./keymap";
 import { agentOf, conversationsKind, heldConversations, workspacesKind } from "./paletteNameHits";
 import { conversationState, limitFor, providerStates } from "./paletteSources";
 import { ps } from "./paletteStrings";
-import { DEFAULT_PAGE } from "./settingsCategories";
+import { DEFAULT_PAGE, SETTINGS_PAGE_IDS } from "./settingsCategories";
 import { searchSettings, searchWords, type SearchHit } from "./settingsSearch";
 import { hitOf, recentOf, type RecentEntry } from "./searchRecent";
 
 /**
  * The Settings page each command that opens one opens (`<owner>.<id>`, shellCommands.ts): when the
- * search finds both the command and that page, it shows the command alone.
+ * search finds both the command and that page, All shows the command alone; narrowed to Settings,
+ * the page is listed.
  */
 const COMMAND_PAGES: Readonly<Record<string, string>> = {
   [`${PAPOTE}.settings`]: DEFAULT_PAGE,
@@ -44,12 +45,17 @@ function placeOf(hit: SearchHit): string {
   return hit.card !== null && hit.card.title !== "" ? ps("settings.placeCard", { category, page: hit.entry.label }) : ps("settings.place", { category });
 }
 
-/** The Settings pages `query` finds, but a page a command found opens (that command is shown). */
-function settingsFound(query: string, commands: readonly Hit[]): Hit[] {
-  if (searchWords(query).length === 0) return [];
+/**
+ * The Settings kind for `query`: every page found counts; `commands` (All's): a page one of them
+ * opens is not listed, that command is (null: narrowed to Settings, every page is listed).
+ */
+export function settingsKind(query: string, commands: readonly Hit[] | null): KindResults {
+  if (searchWords(query).length === 0) return localKind(SETTINGS, []);
   const found = searchSettings(query, settingsSearchEntries(pageGates(), keyPlace().plugins ?? [])) ?? [];
+  const all = localKind(SETTINGS, settingsHits(found, query, placeOf));
+  if (commands === null) return all;
   const opened = new Set(commands.flatMap((h) => (h.ref.type === "command" ? [COMMAND_PAGES[h.ref.command]] : [])));
-  return settingsHits(found.filter((f) => f.card !== null || f.entry.page === null || !opened.has(f.entry.page)), query, placeOf);
+  return { ...all, hits: settingsHits(found.filter((f) => f.card !== null || f.entry.page === null || !opened.has(f.entry.page)), query, placeOf) };
 }
 
 /** Whether a Recent entry's subject is gone: false when it is there, or when its list was not read. */
@@ -68,8 +74,9 @@ function present(entry: RecentEntry): boolean {
   const ref = entry.ref;
   if (ref.type === "command") return keyPlace().commands.some((c) => `${c.def.owner}.${c.def.id}` === ref.command);
   if (ref.type === "result") return keyPlace().providers.some((p) => p.key === ref.result.provider);
-  if (ref.type === "settings" && ref.page === null) return (keyPlace().plugins ?? []).some((p) => p.id === ref.plugin);
-  return true;
+  if (ref.type !== "settings") return true;
+  // A plugin's page while it is added; a Papote page this build still has (another would open nothing).
+  return ref.page === null ? (keyPlace().plugins ?? []).some((p) => p.id === ref.plugin) : (SETTINGS_PAGE_IDS as readonly string[]).includes(ref.page);
 }
 
 /** A Recent row as its subject is now: a conversation's title, state and agent. */
@@ -111,7 +118,8 @@ export function createPaletteResults(input: PaletteInput): PaletteResults {
     const list = connected() ? keyPlace().commands : keyPlace().commands.filter((c) => c.def.owner === PAPOTE);
     return commandHits(list, query(), (def) => keysOf(def, overrides())[0] ?? null);
   });
-  const settings = createMemo(() => settingsFound(query(), commands()));
+  // Only All shows a command in place of the page it opens: narrowed to Settings, the command is not listed.
+  const settings = createMemo(() => settingsKind(query(), input.narrowed() === null ? commands() : null));
   /** Rows listed of a kind found here: more narrowed to it. */
   const listed = (kind: string) => limitFor(kind, input.narrowed()) ?? SEARCH_DEFAULTS.limit;
   const results = createMemo(() => {
@@ -130,7 +138,7 @@ export function createPaletteResults(input: PaletteInput): PaletteResults {
       const state = states.find((s) => s.provider.key === p.key);
       map.set(p.key, remoteKind(p.key, state, q, online, (a) => ({ hits: resultHits(a, p.key, q, p.provider.icon ?? null), total: answerTotal(a) })));
     }
-    map.set(SETTINGS, localKind(SETTINGS, settings()));
+    map.set(SETTINGS, settings());
     return map;
   });
   const recent = createMemo(() => {

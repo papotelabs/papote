@@ -3,8 +3,8 @@
 // is open) and, with a workspace open and connected, the server's `conversation.search` of that
 // workspace: its hits (titles and messages) first, then the title matches of conversations in
 // other workspaces or in none, no row twice. While a list loads its kind waits; a list that failed
-// finds nothing. A conversation of another workspace says where it is; one of this workspace, who
-// it is with.
+// leaves its kind `failed` (its results missing, with no Try again: the list is read again on its
+// own). A conversation of another workspace says where it is; one of this workspace, who it is with.
 
 import type { Conversation } from "@bindings/Conversation";
 import type { ConversationsSnapshot } from "@bindings/ConversationsSnapshot";
@@ -13,10 +13,11 @@ import type { TopicState } from "../api/topics";
 import { CONVERSATIONS, WORKSPACES, type Hit, type KindResults } from "../keys/searchHits";
 import { conversationHit, workspaceHit } from "../keys/searchSources";
 import { workspaceNameOf } from "./agentsMenu";
-import { agentsOf } from "./choices";
+import { agentsOf, choices } from "./choices";
 import { connection, knownConversation, topics, workspaces } from "./client";
-import { agentLabel } from "./pame";
+import { agentLabel, providerLabel } from "./pame";
 import { nameRows } from "./paletteNames";
+import { ps } from "./paletteStrings";
 
 type Held = Readonly<Record<string, Conversation | null>>;
 const connected = () => connection.status().kind === "ready";
@@ -26,10 +27,11 @@ export function workspaceName(slug: string): string {
   return workspaceNameOf(slug, workspaces.list);
 }
 
-/** Who a conversation is with, by the agent's label; null when this window does not know. */
+/** Who a conversation is with: the agent's label and its provider's ("Assistant · Claude"); null when this window does not know. */
 export function agentOf(id: string, workspace: string | null): string | null {
-  const agent = knownConversation(id)?.agent;
-  return agent === undefined ? null : agentLabel(agent, agentsOf(workspace));
+  const c = knownConversation(id);
+  if (c === undefined) return null;
+  return ps("with", { agent: agentLabel(c.agent, agentsOf(workspace)), provider: providerLabel(choices.options, c.provider) });
 }
 
 /** The conversations `workspace`'s own list holds, when it was read. */
@@ -52,6 +54,8 @@ export function heldConversations(topic: TopicState<ConversationsSnapshot>, work
 /** The Workspaces kind: found by name, at most `limit` rows; waiting while the list loads. */
 export function workspacesKind(query: string, limit: number): KindResults {
   if (query.trim() !== "" && workspaces.status === "loading") return { kind: WORKSPACES, status: "waiting", hits: [], total: 0 };
+  // Not loaded: its results are missing, not "nothing found".
+  if (query.trim() !== "" && workspaces.status === "error") return { kind: WORKSPACES, status: "failed", hits: [], total: 0, noRetry: true };
   const found = workspaces.status === "ready" ? nameRows(query, workspaces.list, undefined, limit) : null;
   return { kind: WORKSPACES, status: "ready", hits: found?.workspaces.map((r) => workspaceHit(r, query)) ?? [], total: found?.totals.workspaces ?? 0 };
 }
@@ -74,17 +78,28 @@ function titleHits(query: string, held: Held, here: string | null, limit: number
 
 /**
  * The Conversations kind. `server`: what `conversation.search` found in `workspace` (null when it
- * is not asked: no workspace open, or not connected).
+ * is not asked: no workspace open, or not connected). While the server is still searched, or when
+ * it did not answer, the titles this window holds are found at once (mockup 4), the server's rows
+ * coming under them; its status is the server's.
  */
 export function conversationsKind(query: string, limit: number, topic: TopicState<ConversationsSnapshot>, workspace: string | null, server: KindResults | null): KindResults {
   const none = (status: KindResults["status"]): KindResults => ({ kind: CONVERSATIONS, status, hits: [], total: 0 });
   if (query.trim() === "") return none("ready");
-  if (server !== null && server.status !== "ready") return server;
-  if (topic.status === "loading" && connected()) return none("waiting");
-  const held = topic.status === "error" ? {} : heldConversations(topic, workspace) ?? {};
-  if (server === null || workspace === null) return { kind: CONVERSATIONS, status: "ready", ...titleHits(query, held, workspace, limit) };
+  const loading = topic.status === "loading" && connected();
+  // Home's list did not load: the conversations outside this workspace are missing, not "nothing
+  // found"; Try again cannot read the list again (the server's own search, it can).
+  const unread = topic.status === "error";
+  const held = unread ? {} : heldConversations(topic, workspace) ?? {};
+  if (server === null || workspace === null) {
+    if (unread) return { ...none("failed"), noRetry: true };
+    return loading ? none("waiting") : { kind: CONVERSATIONS, status: "ready", ...titleHits(query, held, workspace, limit) };
+  }
+  const status = server.status !== "ready" ? server.status : loading ? "waiting" : unread ? "failed" : "ready";
+  // The server finds this workspace's conversations; until it has, their titles stand in.
+  const answered = server.status === "ready" || server.hits.length > 0;
   const seen = new Set(server.hits.map((h) => h.key));
-  const more = titleHits(query, elsewhere(held, workspace), workspace, limit);
+  const more = titleHits(query, answered ? elsewhere(held, workspace) : held, workspace, limit);
   const added = more.hits.filter((h) => !seen.has(h.key));
-  return { kind: CONVERSATIONS, status: "ready", hits: [...server.hits, ...added], total: server.total + more.total - (more.hits.length - added.length) };
+  const total = server.total + more.total - (more.hits.length - added.length);
+  return { kind: CONVERSATIONS, status, hits: [...server.hits, ...added], total, ...(unread && server.status === "ready" ? { noRetry: true } : {}) };
 }

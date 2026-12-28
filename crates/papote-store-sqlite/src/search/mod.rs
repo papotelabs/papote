@@ -92,12 +92,20 @@ pub(crate) fn rows_of(number: i64) -> (i64, i64) {
 /// How long the backfill leaves the connection to everything else between two batches.
 const BACKFILL_PAUSE: Duration = Duration::from_millis(10);
 
-/// A second connection to the database at `path`, read only, for searches; `None` when it
-/// cannot be opened, and searches then share the store's connection. Opened once the store's
-/// own connection has migrated the file.
+/// How long a search waits on a lock before it fails: it runs at every pause in typing, so it
+/// gives up soon (the next keystroke asks again) rather than queue behind a checkpoint.
+pub(crate) const READER_BUSY_TIMEOUT: Duration = Duration::from_millis(200);
+
+/// A second connection to the database at `path`, read only, for searches, waiting at most
+/// [`READER_BUSY_TIMEOUT`] on a lock; `None` when it cannot be opened, and searches then share
+/// the store's connection. Opened once the store's own connection has migrated the file.
 pub(crate) fn reader(path: &Path) -> Option<Arc<Mutex<Connection>>> {
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    match Connection::open_with_flags(path, flags) {
+    let opened = Connection::open_with_flags(path, flags).and_then(|conn| {
+        conn.busy_timeout(READER_BUSY_TIMEOUT)?;
+        Ok(conn)
+    });
+    match opened {
         Ok(conn) => Some(Arc::new(Mutex::new(conn))),
         Err(e) => {
             eprintln!(

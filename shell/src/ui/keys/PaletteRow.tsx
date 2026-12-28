@@ -44,6 +44,28 @@ function SnippetLine(props: { snippet: NonNullable<Hit["snippet"]> }) {
   );
 }
 
+/**
+ * The noun said before a row's place in Best match and Recent, or null: a Settings row's place
+ * ("Settings › Papote › Appearance") already says what it is (mockups: "Settings › Workspace › Folder").
+ */
+export function placeNoun(kind: string, noun: string | null, detail: string | null): string | null {
+  return kind === SETTINGS && detail !== null && detail !== "" ? null : noun;
+}
+
+/** Its place: "<noun> · <detail>", the query marked in the detail. */
+function Place(props: { noun: string | null; detail: string | null; mark: Mark | null }) {
+  const noun = () => props.noun ?? "";
+  const detail = () => props.detail ?? "";
+  const parts = () => psAround("place.pair", "detail", { noun: noun() });
+  return (
+    <Show when={detail() !== ""} fallback={noun()}>
+      <Show when={noun() !== ""} fallback={<Marked text={detail()} mark={props.mark} />}>
+        {parts()[0]}<Marked text={detail()} mark={props.mark} />{parts()[1]}
+      </Show>
+    </Show>
+  );
+}
+
 export interface RowProps {
   hit: Hit;
   id: string;
@@ -59,12 +81,9 @@ export function PaletteRow(props: RowProps): JSX.Element {
   const h = () => props.hit;
   /** Short places sit beside the title; the rest go under it. */
   const inline = () => h().kind === COMMANDS || h().kind === SETTINGS;
-  const place = () => {
-    const noun = props.noun ?? "";
-    const detail = h().detail ?? "";
-    if (noun === "" || detail === "") return noun === "" ? detail : noun;
-    return ps("place.pair", { noun, detail });
-  };
+  const noun = () => placeNoun(h().kind, props.noun, h().detail);
+  const hasPlace = () => (noun() ?? "") !== "" || (h().detail ?? "") !== "";
+  const place = () => <Place noun={noun()} detail={h().detail} mark={h().detailMark ?? null} />;
   return (
     <div
       id={props.id}
@@ -81,9 +100,9 @@ export function PaletteRow(props: RowProps): JSX.Element {
       <span class={ROW_TEXT}>
         <span class={LINE}>
           <Marked text={h().title} mark={h().mark} />
-          <Show when={inline() && place() !== ""}><span class={PLACE}>{place()}</span></Show>
+          <Show when={inline() && hasPlace()}><span class={PLACE}>{place()}</span></Show>
         </span>
-        <Show when={!inline() && (h().snippet !== null || place() !== "")}>
+        <Show when={!inline() && (h().snippet !== null || hasPlace())}>
           <span class={LINE2}>
             <Show when={h().snippet} fallback={place()}>{(s) => <SnippetLine snippet={s()} />}</Show>
           </span>

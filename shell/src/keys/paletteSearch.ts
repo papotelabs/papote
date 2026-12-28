@@ -3,8 +3,9 @@
 // pause in typing, each ask with a rising `seq`; an answer for an older ask is dropped. Each source
 // has its own state: waiting, answered, given up on after the timeout (a late answer is still
 // taken, marked late), or failed; one that was given up on or failed can be asked again. A source
-// not asked keeps what it last answered, with the text it was for. Timers and the call are given,
-// so it is tested without a page or a socket.
+// not asked keeps what it last answered, with the text it was for; one asked the same text again
+// (more rows, narrowed to its kind) keeps its last answer while the new ask waits, and when it
+// fails or times out. Timers and the call are given, so it is tested without a page or a socket.
 
 import type { PluginSearchParams } from "@bindings/PluginSearchParams";
 
@@ -26,7 +27,10 @@ export interface SourceState<A> {
   /** The ask's `seq`; 0 while the pause runs. */
   seq: number;
   status: SourceStatus;
-  /** Its answer once `answered`. */
+  /**
+   * Its answer once `answered`; while waiting, given up on or failed, the answer an earlier ask of
+   * the same text gave (null when none did).
+   */
   answer: A | null;
   /** It answered after the timeout. */
   late: boolean;
@@ -64,8 +68,12 @@ export function searchParams(
   return params;
 }
 
-/** `limit`: rows asked of each source in All; `narrowed`: of the one kind narrowed to (the most a source takes). */
-export const SEARCH_DEFAULTS = { pauseMs: 120, timeoutMs: 1500, limit: 8, narrowed: 100 } as const;
+/**
+ * `limit`: rows asked of each source in All; `narrowed`: of the one kind narrowed to, the most
+ * `plugin.search` takes (the server refuses more: `MAX_SEARCH_LIMIT`, gateway_slots.rs;
+ * `conversation.search` reads up to 100).
+ */
+export const SEARCH_DEFAULTS = { pauseMs: 120, timeoutMs: 1500, limit: 8, narrowed: 50 } as const;
 
 export class PaletteSearch<A> {
   private seq = 0;
@@ -97,7 +105,7 @@ export class PaletteSearch<A> {
     for (const [key, s] of this.states) if (s.seq === 0 && !now.has(key)) this.states.delete(key);
     for (const { provider, limit } of asks) {
       this.cancelTimer(provider.key);
-      this.states.set(provider.key, { provider, text: q, limit, seq: 0, status: "waiting", answer: null, late: false });
+      this.states.set(provider.key, { provider, text: q, limit, seq: 0, status: "waiting", answer: this.held(provider.key, q), late: false });
     }
     const run = () => {
       this.pause = null;
@@ -143,9 +151,15 @@ export class PaletteSearch<A> {
     this.states.clear();
   }
 
+  /** The answer `key` holds for `text`, to keep while it is asked again. */
+  private held(key: string, text: string): A | null {
+    const s = this.states.get(key);
+    return s?.text === text ? s.answer : null;
+  }
+
   private ask(provider: ProviderRef, text: string, seq: number, limit: number): void {
     this.cancelTimer(provider.key);
-    this.states.set(provider.key, { provider, text, limit, seq, status: "waiting", answer: null, late: false });
+    this.states.set(provider.key, { provider, text, limit, seq, status: "waiting", answer: this.held(provider.key, text), late: false });
     this.timers.set(provider.key, this.deps.setTimer(() => {
       this.timers.delete(provider.key);
       const s = this.states.get(provider.key);
@@ -178,8 +192,8 @@ export class PaletteSearch<A> {
     const s = this.states.get(provider.key);
     if (s?.seq !== seq || (s.status !== "waiting" && s.status !== "timeout")) return;
     this.cancelTimer(provider.key);
+    // What an earlier ask of this text found stays: the source is missing only what it did not answer.
     s.status = "failed";
-    s.answer = null;
     this.deps.onFailure?.(provider, error);
     this.emit();
   }

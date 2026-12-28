@@ -18,7 +18,7 @@ vi.mock("../src/state/locale", () => ({ currentLocale: () => null }));
 vi.mock("../src/state/serverStorage", () => ({ serverKeyPrefix: (name: string) => `papote.${name}.` }));
 vi.mock("../src/state/drafts", async () => (await import("./paletteMocks")).draftsMock());
 vi.mock("../src/state/router", async (importOriginal) => (await import("./paletteMocks")).routerMock(await importOriginal<object>()));
-vi.mock("../src/state/choices", () => ({ agentsOf: () => undefined }));
+vi.mock("../src/state/choices", () => ({ agentsOf: () => undefined, choices: { options: null } }));
 vi.mock("../src/state/shellMenu", async () => (await import("./paletteMocks")).shellMenuMock());
 vi.mock("../src/state/statusLink", () => ({ statusLinkRoute: (r: string) => (r.startsWith("/") ? r : null) }));
 vi.mock("../src/state/toasts", async () => (await import("./paletteMocks")).toastsMock());
@@ -35,6 +35,7 @@ beforeAll(() => {
 afterAll(() => { vi.useRealTimers(); });
 
 const palette = await import("../src/state/palette");
+const recent = await import("../src/state/searchRecent");
 const client = (await import("../src/state/client")) as unknown as { setStatus: (s: { kind: string }) => void };
 const { Palette } = await import("../src/ui/keys/Palette");
 const { PaletteOpener } = await import("../src/ui/keys/PaletteOpener");
@@ -71,6 +72,12 @@ const type = (field: HTMLInputElement, text: string) => {
 const key = (el: Element, name: string, shiftKey = false) =>
   el.dispatchEvent(new KeyboardEvent("keydown", { key: name, shiftKey, bubbles: true, cancelable: true }));
 const chip = (host: Element, kind: string) => host.querySelector<HTMLButtonElement>(`[data-part=kinds] [data-kind="${kind}"]`);
+/** A chip's name as a screen reader gets it: no aria-label, its words in order (flex items, so spaced). */
+const chipName = (host: Element, kind: string) => {
+  const c = chip(host, kind);
+  if (c?.hasAttribute("aria-label") !== false) return null;
+  return [...c.children].map((x) => x.textContent.trim()).filter((t) => t !== "").join(" ");
+};
 const rows = (host: Element) => [...host.querySelectorAll<HTMLElement>("[role=option]")];
 const note = (host: Element, name: string) => host.querySelector<HTMLElement>(`[data-note=${name}]`);
 
@@ -109,9 +116,14 @@ describe("the header search drawn", () => {
     opener.click();
     await typeAndAnswer(field, "main");
     expect(host.querySelector("[data-section=best]")).not.toBeNull();
-    // Each chip's name starts with the words it shows: "Files 6".
-    expect(chip(host, "files.files")?.getAttribute("aria-label")).toBe("Files 6 found");
-    expect(chip(host, "all")?.getAttribute("aria-label")).toMatch(/^All \d+ found$/);
+    // Each chip is named by its own words, the visible ones first: "Files 6", then "found" for screen readers.
+    expect(chipName(host, "files.files")).toBe("Files 6 found");
+    expect(chipName(host, "all")).toMatch(/^All \d+ found$/);
+    // A kind with nothing: no "0", dimmed by its colour, said.
+    expect(chipName(host, "workspaces")).toBe("Workspaces nothing found");
+    expect(chip(host, "workspaces")?.querySelector("[data-part=count]")).toBeNull();
+    expect(chip(host, "workspaces")?.className).toContain("text-muted");
+    expect(chip(host, "workspaces")?.className).not.toContain("opacity-55");
     const chosen = rows(host).find((r) => r.getAttribute("aria-selected") === "true");
     expect(chosen?.id).toBe(field.getAttribute("aria-activedescendant"));
     key(field, "ArrowDown");
@@ -121,8 +133,8 @@ describe("the header search drawn", () => {
     expect(host.querySelector("[data-part=foot] output")?.textContent).toMatch(/results$/);
     chip(host, "files.files")?.click();
     // Narrowed, All shows no count: it would be Files' alone.
-    expect(chip(host, "all")?.getAttribute("aria-label")).toBe("All");
-    expect(chip(host, "all")?.querySelector("span[aria-hidden]")).toBeNull();
+    expect(chipName(host, "all")).toBe("All");
+    expect(chip(host, "all")?.querySelector("[data-part=count]")).toBeNull();
   });
 
   it("runs the chosen row on Enter, and a row on a click", async () => {
@@ -168,10 +180,13 @@ describe("the header search drawn", () => {
     opener.click();
     await typeAndAnswer(field, "rs");
     const all = host.querySelector<HTMLButtonElement>("[data-section=kind][data-kind='files.files'] [data-action=show-all]");
-    expect(all?.textContent).toBe("Show all 6");
+    expect(all?.textContent).toBe("Show all 6 ›");
+    // The pointer's way to the kind: out of the listbox's tree (Tab and the chips are the keys' way).
+    expect(all?.getAttribute("aria-hidden")).toBe("true");
+    expect(all?.getAttribute("tabindex")).toBe("-1");
     all?.click();
     expect(palette.paletteNarrowed()).toBe("files.files");
-    expect(pending("plugin.search").at(-1)?.params.limit).toBe(100);
+    expect(pending("plugin.search").at(-1)?.params.limit).toBe(50);
   });
 
   it("says nothing was found, and what was searched", async () => {
@@ -195,17 +210,121 @@ describe("the header search drawn", () => {
     await wait(120);
     expect(note(host, "searching")).not.toBeNull();
     // Still searched: "…" shown, and said; the count so far, then "…".
-    expect(chip(host, "files.files")?.getAttribute("aria-label")).toBe("Files … still searching");
-    expect(chip(host, "all")?.textContent).toMatch(/^All\d+…$/);
-    expect(chip(host, "all")?.getAttribute("aria-label")).toMatch(/^All \d+… found so far, still searching$/);
+    expect(chipName(host, "files.files")).toBe("Files … still searching");
+    expect(chipName(host, "all")).toMatch(/^All \d+… found so far, still searching$/);
+    expect(note(host, "searching")?.textContent).toContain("Conversations");
     answerConversations([]);
+    await wait(0);
+    // The note follows what is still searched (the spinner's label is not drawn once).
+    expect(note(host, "searching")?.textContent).toBe("Still searching Files…");
     await wait(1500);
-    expect(chip(host, "files.files")?.getAttribute("aria-label")).toBe("Files, nothing found");
+    // Not answered is not "nothing found".
+    expect(chipName(host, "files.files")).toBe("Files did not answer in time");
     const missing = note(host, "missing");
     expect(missing?.textContent).toContain("Files did not answer in time");
+    // Narrowed to it: only that it is missing, never that nothing matches; ↵ runs nothing, so no ↵ hint.
+    chip(host, "files.files")?.click();
+    await wait(1500);
+    expect(note(host, "nothing")).toBeNull();
+    expect(note(host, "missing")).not.toBeNull();
+    expect(host.querySelector("[data-part=foot]")?.textContent).not.toContain("open");
+    expect(chipName(host, "files.files")).toBe("Files did not answer in time");
     const before = pending("plugin.search").length;
-    missing?.querySelector<HTMLButtonElement>("[data-action=retry]")?.click();
+    note(host, "missing")?.querySelector<HTMLButtonElement>("[data-action=retry]")?.click();
     expect(pending("plugin.search")).toHaveLength(before + 1);
+  });
+
+  it("holds only options in the listbox: Recent's Clear is one, reached with the arrows and run with Enter", async () => {
+    recent.recordRecent("dev", {
+      key: "settings\nappearance", kind: "settings", title: "Theme", mark: null, rank: 4, detail: "Settings › Papote › Appearance", snippet: null, icon: "settings",
+      state: null, when: null, keys: null, secondary: false, ref: { type: "settings", page: "papote/appearance", plugin: null, anchor: null },
+    });
+    // A command in Recent is in the empty field's Commands too: Clear must not leave it under Recent.
+    recent.recordRecent("dev", {
+      key: "commands\npapote.shortcuts", kind: "commands", title: "Keyboard shortcuts", mark: null, rank: 4, detail: null, snippet: null, icon: null,
+      state: null, when: null, keys: null, secondary: false, ref: { type: "command", command: "papote.shortcuts" },
+    }, 0);
+    const { host, opener, field } = mount();
+    opener.click();
+    const list = host.querySelector("#palette-list");
+    // A Settings row's place already says Settings: no "Settings ·" before it.
+    expect(list?.querySelector("[data-row='settings:appearance']")?.textContent).toContain("ThemeSettings › Papote › Appearance");
+    expect(list?.querySelector("[data-row='settings:appearance']")?.textContent).not.toContain("Settings ·");
+    // What may be pressed in the listbox is an option, or hidden from assistive software.
+    expect([...(list?.querySelectorAll("button") ?? [])].every((b) => b.getAttribute("aria-hidden") === "true")).toBe(true);
+    const clear = list?.querySelector<HTMLElement>("[data-action=clear-recent]");
+    expect(clear?.getAttribute("role")).toBe("option");
+    expect(clear?.closest("[role=group]")?.getAttribute("data-section")).toBe("recent");
+    key(field, "ArrowUp");
+    expect(field.getAttribute("aria-activedescendant")).toBe(clear?.id);
+    expect(clear?.getAttribute("aria-selected")).toBe("true");
+    key(field, "Enter");
+    await wait(0);
+    expect(recent.recentOf("dev")).toEqual([]);
+    expect(palette.paletteOpen()).toBe(true);
+    expect(host.querySelector("[data-section=recent]")).toBeNull();
+  });
+
+  it("marks the query in a provider row's detail, and shows ↵ only when Enter runs something", async () => {
+    const { host, opener, field } = mount();
+    opener.click();
+    type(field, "main");
+    await wait(120);
+    const a = pending("plugin.search").at(-1);
+    a?.resolve({ value: { seq: a.params.seq, results: [{ id: "n", title: "Notes", detail: "docs · where the main file is", target: "file:n" }] } });
+    answerConversations([]);
+    await wait(0);
+    const marked = host.querySelector("[data-row='files.files:n'] mark");
+    expect(marked?.textContent).toBe("main");
+    expect(marked?.parentElement?.textContent).toBe("docs · where the main file is");
+    type(field, "qqq");
+    await wait(120);
+    answerFiles([]);
+    answerConversations([]);
+    await wait(0);
+    // Only "Ask in a new conversation" to look further: Enter runs nothing, so no ↵ hint.
+    expect(host.querySelector("[data-section=further]")?.textContent).toContain("Ask in a new conversation");
+    expect(palette.paletteSelected()).toBeNull();
+    expect(host.querySelector("[data-part=foot]")?.textContent).not.toContain("↵");
+  });
+
+  it("narrowed to a kind that did not answer but shows rows kept from All, counts them in the footer, never “without” it", async () => {
+    const { host, opener, field } = mount();
+    opener.click();
+    type(field, "main");
+    await wait(120);
+    answerFiles(["main.rs", "domain.rs"], 30);
+    answerConversations([]);
+    await wait(0);
+    chip(host, "files.files")?.click();
+    await wait(1500);
+    expect(rows(host).map((r) => r.dataset.row)).toEqual(["files.files:main.rs", "files.files:domain.rs"]);
+    expect(note(host, "listed")?.textContent).toContain("Showing the first 2 of 32");
+    expect(note(host, "missing")?.textContent).toContain("Files did not answer in time");
+    expect(host.querySelector("[data-part=foot] output")?.textContent).toBe("32 results");
+  });
+
+  it("draws a command run from the search once on the empty field: under Recent with its time, not again under Commands", async () => {
+    const { host, opener, field } = mount();
+    opener.click();
+    rows(host).find((r) => r.dataset.row === "commands:files.reveal")?.click();
+    await wait(0);
+    opener.click();
+    const drawn = rows(host);
+    expect(drawn.filter((r) => r.dataset.row === "commands:files.reveal")).toHaveLength(1);
+    expect(host.querySelector("[data-section=commands] [data-row='commands:files.reveal']")).toBeNull();
+    // The row drawn is Recent's, with its time.
+    expect(palette.paletteRows().find((r) => r.key === "commands\nfiles.reveal")?.when).not.toBeNull();
+    expect(new Set(drawn.map((r) => r.id)).size).toBe(drawn.length);
+    expect(drawn.filter((r) => r.getAttribute("aria-selected") === "true")).toHaveLength(1);
+    // The arrows walk every option once (Recent's Clear included) and come back.
+    const options = host.querySelectorAll("#palette-list [role=option]").length;
+    const seen = new Set<string | null>();
+    for (let i = 0; i < options; i += 1) {
+      key(field, "ArrowDown");
+      seen.add(field.getAttribute("aria-activedescendant"));
+    }
+    expect(seen.size).toBe(options);
   });
 
   it("says when it is not connected", () => {

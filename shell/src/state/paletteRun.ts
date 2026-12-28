@@ -10,7 +10,7 @@ import type { SearchResult } from "../keys/searchResults";
 import { connection, createConversation, messageOf } from "./client";
 import { setDraft } from "./drafts";
 import { keyPlace } from "./keymap";
-import { closePalette, paletteContext } from "./palette";
+import { clearPaletteRecent, closePalette, paletteContext } from "./palette";
 import { nameHref } from "./paletteNames";
 import { ps } from "./paletteStrings";
 import { currentAddress, framedWorkspace, navigate, pluginSettingsHref, settingsHref, workspaceHref } from "./router";
@@ -90,12 +90,23 @@ export async function runHit(hit: Hit): Promise<void> {
   const workspace = keyPlace().workspace;
   const context = paletteContext();
   const ref = hit.ref;
+  // Recent's Clear: the search stays open, on what is left.
+  if (ref.type === "clear-recent") {
+    clearPaletteRecent();
+    return;
+  }
   if (ref.type !== "result") closePalette();
   if (ref.type !== "ask") recordRecent(workspace, hit);
   switch (ref.type) {
     case "command": {
       const command = keyPlace().commands.find((c) => `${c.def.owner}.${c.def.id}` === ref.command);
-      if (command) await command.run(context, "palette");
+      if (command) {
+        await command.run(context, "palette");
+        return;
+      }
+      // Gone since (its plugin removed, or disabled here): said, and Recent forgets it.
+      failed(ps("label"), new Error(ps("run.goneCommand", { title: hit.title })));
+      dropRecent(workspace, [hit.key]);
       return;
     }
     case "result":

@@ -414,7 +414,7 @@
     {
       "id": "6ac74691-a64c-4862-bdff-bd54f25c53b9",
       "name": "Backend › Transport",
-      "description": "How a client and the backend talk: one WebSocket with JSON-RPC 2.0, the version handshake, per-view topic subscriptions with seq-numbered patches, concurrent requests with bounded queues, and the error codes.",
+      "description": "How a client and the backend talk: one WebSocket with JSON-RPC 2.0, the version handshake, per-view topic subscriptions with seq-numbered patches, concurrent requests with bounded queues, the conversation.search method, and the error codes.",
       "dir": "backend/design",
       "sources": [
         {
@@ -440,6 +440,14 @@
         {
           "kind": "file",
           "path": "crates/papote-server/src/stream_lanes.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/rpc_conversation.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/conversation_search/mod.rs"
         }
       ],
       "page": "wiki/backend/design/backend-transport.md"
@@ -500,7 +508,7 @@
     {
       "id": "546377fc-f6ae-478d-9a85-7fb18d923cb8",
       "name": "Backend › Storage",
-      "description": "Where the backend keeps its data (workspace files, one SQLite database, the secret store), how a damaged row and newer data are handled, conversations outside a workspace, and conversation.export with its redaction.",
+      "description": "Where the backend keeps its data (workspace files, one SQLite database, the secret store), how a damaged row and newer data are handled, the conversation search index, conversations outside a workspace, and conversation.export with its redaction.",
       "dir": "backend/design",
       "sources": [
         {
@@ -534,6 +542,22 @@
         {
           "kind": "file",
           "path": "crates/papote-core/src/tools.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/search/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/search/backfill.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/search/find.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/search_index.rs"
         }
       ],
       "page": "wiki/backend/design/backend-storage.md"
@@ -2502,7 +2526,7 @@
     {
       "id": "7910f0e2-eb50-4d9b-9b75-4fa8b69c5a90",
       "name": "Command palette and shortcuts",
-      "description": "The Ctrl K palette that searches and runs commands, how plugins add results to it, and the person's own keyboard shortcuts kept per computer.",
+      "description": "The Ctrl K header search: its kinds and keys, Recent, Best match, Show all and Look further, what it says while searching or when something is missing, how rows keep their place; and the person's own keyboard shortcuts kept per computer.",
       "dir": "features",
       "sources": [
         {
@@ -2512,6 +2536,42 @@
         {
           "kind": "file",
           "path": "shell/src/keys/paletteSearch.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/keys/kindResults.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/keys/searchLayout.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/keys/searchRank.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/paletteSources.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/paletteNameHits.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/searchRecent.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/paletteStrings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/keys/Palette.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/keys/PaletteNotes.tsx"
         },
         {
           "kind": "file",

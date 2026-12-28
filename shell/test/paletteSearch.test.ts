@@ -1,6 +1,7 @@
 // The header search's remote asks (keys/paletteSearch.ts): one per source after a pause, an older
 // ask's answer dropped, a slow source given up on then taken late, a failed one skipped and asked
-// again, a source not asked keeping what it had; and a provider's answer read as data.
+// again, a source not asked keeping what it had, one asked the same text again keeping its answer;
+// and a provider's answer read as data.
 
 import { describe, expect, it } from "vitest";
 import { PaletteSearch, type ProviderRef, type SourceState } from "../src/keys/paletteSearch";
@@ -107,6 +108,33 @@ describe("PaletteSearch", () => {
     expect(h.calls.at(-1)).toMatchObject({ provider: FILES, limit: 100, seq: 2 });
     h.search.query("  ", []);
     expect(h.state("files.files")).toBeUndefined();
+  });
+
+  it("keeps the answer of the same text while it is asked again, and when that ask fails or times out; a new text has none", async () => {
+    const h = harness();
+    h.search.query("x", [ask(FILES)]);
+    h.fire(120);
+    h.calls[0]?.resolve(answer(1, "f1", "f2"));
+    await settled();
+    // Narrowed: more rows of the same text.
+    h.search.query("x", [ask(FILES, 50)], true);
+    expect(h.state("files.files")).toMatchObject({ status: "waiting", limit: 50 });
+    expect(h.state("files.files")?.answer?.results.map((r) => r.id)).toEqual(["f1", "f2"]);
+    h.calls[1]?.reject(new Error("limit 100 is not 1 to 50"));
+    await settled();
+    expect(h.state("files.files")?.status).toBe("failed");
+    expect(h.state("files.files")?.answer?.results.map((r) => r.id)).toEqual(["f1", "f2"]);
+    h.search.retry("files.files");
+    h.fire(1500);
+    expect(h.state("files.files")?.status).toBe("timeout");
+    expect(h.state("files.files")?.answer?.results).toHaveLength(2);
+    // Nonsense is a failure too: what was held stays.
+    h.calls[2]?.resolve({ nope: true });
+    await settled();
+    expect(h.state("files.files")).toMatchObject({ status: "failed" });
+    expect(h.state("files.files")?.answer?.results).toHaveLength(2);
+    h.search.query("xy", [ask(FILES)]);
+    expect(h.state("files.files")?.answer).toBeNull();
   });
 
   it("takes a late detail for its own ask only", async () => {

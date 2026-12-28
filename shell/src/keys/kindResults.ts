@@ -1,6 +1,7 @@
 // What each kind of the header search found for the text on screen, and what its chip says: a
 // count, "…" while it is still searched, nothing (and dimmed) when nothing was found or it could
-// not search. A remote source's state counts only when it was asked this very text. Pure.
+// not search. A remote source's state counts only when it was asked this very text; what an
+// earlier ask of that text found stays while it is asked again, and when that ask fails. Pure.
 
 import type { SourceState } from "./paletteSearch";
 import type { Hit, Kind, KindResults } from "./searchHits";
@@ -12,7 +13,8 @@ export function localKind(kind: string, hits: Hit[]): KindResults {
 
 /**
  * A remote source's rows for `query`: offline while not connected; idle when it was not asked
- * this text (narrowed to another kind); nothing to wait for on an empty field.
+ * this text (narrowed to another kind); nothing to wait for on an empty field. Waiting, given up
+ * on or failed, it keeps the rows an earlier ask of the same text found.
  */
 export function remoteKind<A>(
   kind: string,
@@ -26,9 +28,8 @@ export function remoteKind<A>(
   if (q === "") return none("ready");
   if (!connected) return none("offline");
   if (state?.text !== q) return none("idle");
-  if (state.status === "answered" && state.answer !== null) return { kind, status: "ready", ...read(state.answer) };
-  if (state.status === "answered") return none("failed");
-  return none(state.status);
+  const status = state.status === "answered" ? (state.answer === null ? "failed" : "ready") : state.status;
+  return state.answer === null ? none(status) : { kind, status, ...read(state.answer) };
 }
 
 export interface ChipCount {
@@ -36,28 +37,35 @@ export interface ChipCount {
   count: number | null;
   /** Still searched: "…". */
   waiting: boolean;
-  /** Nothing to go to: drawn dimmed. */
+  /** Nothing to go to: drawn dimmed, with no count. */
   empty: boolean;
+  /** It did not answer (`timeout`) or could not search (`failed`), and holds nothing for the text. */
+  missing: "timeout" | "failed" | null;
 }
 
+const NOTHING: ChipCount = { count: null, waiting: false, empty: false, missing: null };
+
 export function chipCount(r: KindResults | undefined, query: string): ChipCount {
-  if (query.trim() === "" || r === undefined || r.status === "idle") return { count: null, waiting: false, empty: false };
-  if (r.status === "waiting") return { count: null, waiting: true, empty: false };
-  if (r.status !== "ready") return { count: null, waiting: false, empty: true };
-  return { count: r.total, waiting: false, empty: r.total === 0 };
+  if (query.trim() === "" || r === undefined || r.status === "idle") return NOTHING;
+  const held = r.total > 0 ? r.total : null;
+  if (r.status === "waiting") return { ...NOTHING, count: held, waiting: true };
+  if (held !== null) return { ...NOTHING, count: held };
+  const missing = r.status === "timeout" || r.status === "failed" ? r.status : null;
+  return { ...NOTHING, empty: true, missing };
 }
 
 /** All's chip: the counts found so far, "…" after them while a kind is still searched. */
 export function allCount(kinds: readonly Kind[], results: ReadonlyMap<string, KindResults>, query: string): ChipCount {
-  if (query.trim() === "") return { count: null, waiting: false, empty: false };
+  if (query.trim() === "") return NOTHING;
   let count = 0;
   let waiting = false;
   for (const k of kinds) {
     const r = results.get(k.id);
-    if (r?.status === "ready") count += r.total;
-    if (r?.status === "waiting") waiting = true;
+    if (r === undefined || r.status === "idle" || r.status === "offline") continue;
+    count += r.total;
+    if (r.status === "waiting") waiting = true;
   }
-  return { count, waiting, empty: false };
+  return { ...NOTHING, count, waiting };
 }
 
 /** The kinds in `status` (still searched, given up on, failed), in chip order. */

@@ -1,7 +1,9 @@
 // The header search's list (mockups search/redo 1 to 4): its sections (Recent, Best match, each
 // kind with "Show all N", In the title / In the messages, Look further), each a labelled group of
 // the listbox, then the notes of what is missing (PaletteNotes.tsx). Sections and rows are drawn
-// by id, so an update redraws only what changed and a row keeps its place.
+// by id, so an update redraws only what changed and a row keeps its place. The listbox holds only
+// options: Recent's Clear is one (the arrows and Enter reach it); "Show all N" is the pointer's way
+// to the kind, hidden from assistive software, which reaches it as the keys do (Tab, the chips).
 
 import { For, Show, createMemo } from "solid-js";
 import { COMMANDS, CONVERSATIONS, SETTINGS, WORKSPACES, type Hit } from "../../keys/searchHits";
@@ -9,10 +11,8 @@ import type { Section } from "../../keys/searchLayout";
 import { choosePaletteRow, narrowPalette, paletteKinds, paletteLayout, paletteRows, paletteSelected } from "../../state/palette";
 import { runHit } from "../../state/paletteRun";
 import { ps, type PaletteKey } from "../../state/paletteStrings";
-import { clearRecent } from "../../state/searchRecent";
-import { keyPlace } from "../../state/keymap";
 import { Button } from "../lib";
-import { HEAD, HEAD_COUNT, LIST, SHOW_ALL } from "./paletteLook";
+import { HEAD, HEAD_ACTION, HEAD_COUNT, LIST, SHOW_ALL } from "./paletteLook";
 import { PaletteRow } from "./PaletteRow";
 import { ListNotes, NothingFound, TopNotes } from "./PaletteNotes";
 
@@ -51,21 +51,38 @@ export function PaletteList() {
   const SectionView = (props: { id: string; at: number }) => {
     const s = () => sections().get(props.id);
     const headId = () => `palette-head-${String(props.at)}`;
-    const keys = createMemo(() => s()?.hits.map((h) => h.key) ?? [], undefined, { equals: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]) });
+    const keys = createMemo(() => s()?.hits.filter((h) => h.ref.type !== "clear-recent").map((h) => h.key) ?? [], undefined, { equals: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]) });
     const nouns = () => { const t = s()?.type; return t === "best" || t === "recent"; };
+    const clear = () => s()?.hits.find((h) => h.ref.type === "clear-recent");
     return (
       <Show when={s()}>
         {(sec) => (
           <div role="group" aria-labelledby={headId()} data-section={sec().type} data-kind={sec().kind ?? undefined}>
-            <div class={HEAD} id={headId()}>
-              <span>{headText(sec())}</span>
+            <div class={HEAD}>
+              <span id={headId()}>{headText(sec())}</span>
               <Show when={sec().count}>{(n) => <span class={HEAD_COUNT}>{n()}</span>}</Show>
-              <Show when={sec().type === "recent"}>
-                <Button class={SHOW_ALL} emphasis="low" tabindex={-1} data-action="clear-recent" onPress={() => { clearRecent(keyPlace().workspace); }}>{ps("recent.clear")}</Button>
+              <Show when={clear()}>
+                {(c) => (
+                  // An option of the list, reached with the arrows and run with Enter as the rows are.
+                  <div
+                    id={rowId(index().get(c().key) ?? 0)}
+                    role="option"
+                    tabIndex={-1}
+                    class={HEAD_ACTION}
+                    aria-selected={paletteSelected()?.key === c().key}
+                    aria-label={ps("recent.clearName")}
+                    data-action="clear-recent"
+                    onPointerDown={(e) => { e.preventDefault(); }}
+                    onClick={() => { void runHit(c()); }}
+                  >
+                    {ps("recent.clear")}
+                  </div>
+                )}
               </Show>
               <Show when={sec().showAll !== null && sec().kind !== null ? sec() : null}>
                 {(withAll) => (
-                  <Button class={SHOW_ALL} emphasis="low" tabindex={-1} data-action="show-all" onPress={() => { narrowPalette(withAll().kind); }}>
+                  // For the pointer: the keys narrow with Tab, and the kind's chip says its count.
+                  <Button class={SHOW_ALL} emphasis="low" tabindex={-1} aria-hidden="true" data-action="show-all" onPress={() => { narrowPalette(withAll().kind); }}>
                     {ps("showAll", { count: withAll().showAll ?? 0 })}
                   </Button>
                 )}

@@ -31,7 +31,9 @@ export type HitRef =
   /** `workspace`: the conversation's, null outside any. */
   | { type: "conversation"; id: string; workspace: string | null }
   | { type: "settings"; page: string | null; plugin: string | null; anchor: string | null }
-  | { type: "ask"; text: string };
+  | { type: "ask"; text: string }
+  /** Recent's Clear, drawn in its heading: an option of the list, so the keys and screen readers reach it. */
+  | { type: "clear-recent" };
 
 /** The part of a message that matched, with the match marked. */
 export interface Snippet {
@@ -50,6 +52,8 @@ export interface Hit {
   rank: number;
   /** Where it is or who it is: a folder, a plugin, a Settings category, an agent. */
   detail: string | null;
+  /** Where the query stands in `detail` (a provider's snippet), marked as the title's is. */
+  detailMark?: Mark | null;
   snippet: Snippet | null;
   icon: string | null;
   /** A conversation's state, as its list shows it. */
@@ -69,10 +73,18 @@ export type KindStatus = "ready" | "waiting" | "timeout" | "failed" | "offline" 
 export interface KindResults {
   kind: string;
   status: KindStatus;
-  /** Its rows, in its own order (best first). */
+  /**
+   * Its rows, in its own order (best first); while it is searched again, or when that failed, those
+   * an earlier ask of the same text found.
+   */
   hits: Hit[];
-  /** How many match in all (its secondary rows not counted), whatever was listed. */
+  /** How many match in all (its secondary rows not counted), whatever was listed; as `hits`. */
   total: number;
+  /**
+   * Failed in a way Try again cannot fix (a list the shell follows did not load: it is read again
+   * on its own when the connection is): no Try again is offered.
+   */
+  noRetry?: boolean;
 }
 
 /** A snippet the server gave, kept only when its offsets hold in its text. */

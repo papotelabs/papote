@@ -6,8 +6,9 @@ import { describe, expect, it } from "vitest";
 import { allCount, chipCount, kindsIn, localKind, remoteKind } from "../src/keys/kindResults";
 import type { SourceState } from "../src/keys/paletteSearch";
 import { COMMANDS, CONVERSATIONS, SETTINGS, WORKSPACES, kindList, nextKind, snippetOf, type Hit, type Kind, type KindResults } from "../src/keys/searchHits";
-import { EMPTY_LAYOUT, buildLayout, defaultRow, mergeStable, rowsOf, type LayoutInput } from "../src/keys/searchLayout";
-import { RANK_ELSEWHERE, RANK_EXACT, RANK_INSIDE, RANK_PREFIX, RANK_WORD, titleRank } from "../src/keys/searchRank";
+import { CLEAR_RECENT, EMPTY_LAYOUT, buildLayout, defaultRow, mergeStable, rowsOf, type LayoutInput } from "../src/keys/searchLayout";
+import { RANK_ELSEWHERE, RANK_EXACT, RANK_INSIDE, RANK_PREFIX, RANK_WORD, firstMark, titleRank } from "../src/keys/searchRank";
+import { conversationHit, resultHits } from "../src/keys/searchSources";
 
 const FILES = "files.files";
 const KINDS: Kind[] = [
@@ -41,6 +42,31 @@ describe("titleRank", () => {
     expect(titleRank("Prepush rules", "worktree")).toEqual({ rank: RANK_ELSEWHERE, mark: null });
     expect(titleRank("anything", "  ").rank).toBe(RANK_ELSEWHERE);
   });
+
+  it("marks the query's first place in a text, case and accents aside", () => {
+    expect(firstMark("…a conversation is for the person: conversations", "CONV")).toEqual({ start: 3, end: 7 });
+    expect(firstMark("Préférences", "prefe")).toEqual({ start: 0, end: 5 });
+    expect(firstMark("nothing here", "zz")).toBeNull();
+    expect(firstMark("anything", " ")).toBeNull();
+  });
+});
+
+describe("rows", () => {
+  const found = { id: "c1", title: "Worktree preview", workspace: "dev", state: "your-turn" as const, when: 1, detail: "Assistant · Demo" };
+  const snippet = { text: "…never the main worktree.", start: 16, end: 24 };
+
+  it("shows a conversation found by its title with who it is with, and one found in a message with the message", () => {
+    expect(conversationHit({ ...found, snippet }, "worktree")).toMatchObject({ snippet: null, detail: "Assistant · Demo", rank: RANK_PREFIX, state: "your-turn", when: 1 });
+    expect(conversationHit({ ...found, title: "Prepush rules", snippet }, "worktree")).toMatchObject({ snippet, rank: RANK_ELSEWHERE });
+  });
+
+  it("marks the query in a provider row's detail", () => {
+    const answer = { provider: FILES, more: 0, results: [
+      { key: "k", id: "w", provider: FILES, plugin: "wiki", group: "Wiki", title: "Conversations", detail: "features · What a conversation is", icon: null, target: "t", action: null, score: 0, secondary: false, shortcut: null },
+      { key: "n", id: "n", provider: FILES, plugin: "wiki", group: "Wiki", title: "Other", detail: null, icon: null, target: "t", action: null, score: 0, secondary: false, shortcut: null },
+    ] };
+    expect(resultHits(answer, FILES, "conv", null).map((h) => h.detailMark)).toEqual([{ start: 18, end: 22 }, null]);
+  });
 });
 
 describe("kinds", () => {
@@ -72,13 +98,22 @@ describe("kinds", () => {
     expect(remoteKind(FILES, undefined, "", true, read).status).toBe("ready");
     expect(remoteKind(FILES, state({ status: "timeout", answer: null }), "wt", true, read).status).toBe("timeout");
     expect(remoteKind(FILES, state({ answer: null }), "wt", true, read).status).toBe("failed");
-    expect(chipCount(ready(FILES, [], 31), "wt")).toEqual({ count: 31, waiting: false, empty: false });
-    expect(chipCount(waiting(FILES), "wt")).toEqual({ count: null, waiting: true, empty: false });
-    expect(chipCount(ready(FILES, []), "wt").empty).toBe(true);
-    expect(chipCount({ kind: FILES, status: "timeout", hits: [], total: 0 }, "wt").empty).toBe(true);
+    // Asked again, the same text keeps what it found, whether the new ask waits or failed.
+    expect(remoteKind(FILES, state({ status: "waiting" }), "wt", true, read)).toMatchObject({ status: "waiting", total: 2, hits: [{ title: "a" }] });
+    expect(remoteKind(FILES, state({ status: "failed" }), "wt", true, read)).toMatchObject({ status: "failed", total: 2 });
+    expect(chipCount(ready(FILES, [], 31), "wt")).toEqual({ count: 31, waiting: false, empty: false, missing: null });
+    expect(chipCount(waiting(FILES), "wt")).toEqual({ count: null, waiting: true, empty: false, missing: null });
+    expect(chipCount({ kind: FILES, status: "waiting", hits: [], total: 32 }, "wt")).toMatchObject({ count: 32, waiting: true });
+    expect(chipCount({ kind: FILES, status: "failed", hits: [], total: 32 }, "wt")).toMatchObject({ count: 32, empty: false, missing: null });
+    // Nothing: no "0", dimmed.
+    expect(chipCount(ready(FILES, []), "wt")).toEqual({ count: null, waiting: false, empty: true, missing: null });
+    expect(chipCount({ kind: FILES, status: "timeout", hits: [], total: 0 }, "wt")).toMatchObject({ empty: true, missing: "timeout" });
+    expect(chipCount({ kind: FILES, status: "failed", hits: [], total: 0 }, "wt").missing).toBe("failed");
+    expect(chipCount({ kind: FILES, status: "offline", hits: [], total: 0 }, "wt")).toMatchObject({ empty: true, missing: null });
     expect(chipCount(ready(FILES, [], 3), "").count).toBeNull();
     const map = results(ready(COMMANDS, [], 2), waiting(FILES), ready(SETTINGS, [], 1));
-    expect(allCount(KINDS, map, "wt")).toEqual({ count: 3, waiting: true, empty: false });
+    expect(allCount(KINDS, map, "wt")).toEqual({ count: 3, waiting: true, empty: false, missing: null });
+    expect(allCount(KINDS, results(ready(COMMANDS, [], 2), { kind: FILES, status: "failed", hits: [], total: 5 }), "wt").count).toBe(7);
     expect(kindsIn(KINDS, map, "waiting").map((k) => k.id)).toEqual([FILES]);
     expect(localKind(SETTINGS, [hit(SETTINGS, "x", 0), hit(SETTINGS, "y", 0, { secondary: true })]).total).toBe(1);
   });
@@ -89,8 +124,16 @@ describe("buildLayout", () => {
     const commands = ready(COMMANDS, ["a", "b", "c", "d", "e"].map((id) => hit(COMMANDS, id, RANK_ELSEWHERE)));
     const recent = [hit(CONVERSATIONS, "r1", RANK_ELSEWHERE), hit(FILES, "r2", RANK_ELSEWHERE)];
     const all = buildLayout(input({ query: " ", results: results(commands), recent }));
-    expect(all.sections.map((s) => [s.type, keys(s.hits), s.showAll])).toEqual([["recent", ["r1", "r2"], null], ["commands", ["a", "b", "c", "d"], 5]]);
-    expect(buildLayout(input({ query: "", narrowed: FILES, results: results(commands), recent })).sections.map((s) => keys(s.hits))).toEqual([["r2"]]);
+    // Recent's Clear is its first option, never the default row.
+    expect(all.sections.map((s) => [s.type, keys(s.hits), s.showAll])).toEqual([["recent", ["clear", "r1", "r2"], null], ["commands", ["a", "b", "c", "d"], 5]]);
+    expect(all.sections[0]?.hits[0]).toBe(CLEAR_RECENT);
+    expect(defaultRow(all)?.key).toBe(`${CONVERSATIONS}\nr1`);
+    expect(buildLayout(input({ query: "", narrowed: FILES, results: results(commands), recent })).sections.map((s) => keys(s.hits))).toEqual([["clear", "r2"]]);
+    expect(buildLayout(input({ query: "", results: results(commands) })).sections.map((s) => s.type)).toEqual(["commands"]);
+    // A command Recent shows is not listed again under Commands: one row per thing.
+    const ran = buildLayout(input({ query: "", results: results(commands), recent: [hit(COMMANDS, "a", RANK_ELSEWHERE, { when: 5 }), ...recent] }));
+    expect(ran.sections.map((s) => [s.type, keys(s.hits), s.showAll])).toEqual([["recent", ["clear", "a", "r1", "r2"], null], ["commands", ["b", "c", "d", "e"], 5]]);
+    expect(new Set(rowsOf(ran).map((h) => h.key)).size).toBe(rowsOf(ran).length);
     expect(rowsOf(buildLayout(input({ query: "", narrowed: COMMANDS, results: results(commands) })))).toHaveLength(5);
   });
 
@@ -139,6 +182,19 @@ describe("buildLayout", () => {
     const layout = buildLayout(input({ narrowed: FILES, results: results(ready(FILES, [result("a", "Files"), result("s", "Search"), result("b", "Files")])) }));
     expect(layout.sections.map((s) => [s.group, keys(s.hits)])).toEqual([[null, ["a", "b"]], ["Search", ["s"]]]);
     expect(buildLayout(input({ narrowed: FILES, results: results(waiting(FILES)) })).sections).toEqual([]);
+  });
+
+  it("narrowed to a kind that did not answer, offers nothing to look further in; one with rows kept lists them", () => {
+    const ask = hit("ask", "ask", RANK_ELSEWHERE, { secondary: true, ref: { type: "ask", text: "wt" } });
+    for (const status of ["timeout", "failed"] as const) {
+      const layout = buildLayout(input({ narrowed: FILES, results: results({ kind: FILES, status, hits: [], total: 0 }), ask }));
+      expect(layout).toMatchObject({ settled: true, sections: [] });
+    }
+    const kept = buildLayout(input({ narrowed: FILES, results: results({ kind: FILES, status: "failed", hits: [hit(FILES, "a", RANK_INSIDE)], total: 32 }) }));
+    expect(kept.sections.map((s) => keys(s.hits))).toEqual([["a"]]);
+    // In All too, and in Best match.
+    const all = buildLayout(input({ results: results(ready(COMMANDS, []), { kind: FILES, status: "waiting", hits: [hit(FILES, "a", RANK_PREFIX)], total: 4 }) }));
+    expect(all.sections.map((s) => [s.type, keys(s.hits), s.showAll])).toEqual([["best", ["a"], null], ["kind", [], 4]]);
   });
 });
 

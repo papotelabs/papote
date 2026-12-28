@@ -107,8 +107,26 @@ describe("the palette while the names load", () => {
     expect(p.note()).toBeNull();
     expect(p.foot()).toContain("Searching…");
     h.setTopic("error");
-    expect(p.note()).toContain("Nothing matches “zzz”.");
     expect(p.foot()).not.toContain("Searching…");
+    // dev said "Nothing matches" here; the list was never read, so the conversations were not
+    // searched: their results are said missing, and "Searched …" no longer names them. Try again
+    // could not read the list again (the topic retries itself), so none is offered.
+    const missing = document.querySelector("[data-note=missing][data-kind=conversations]");
+    expect(missing?.textContent).toContain("Conversations could not search");
+    expect(missing?.querySelector("[data-action=retry]")).toBeNull();
+    expect(p.note()).toContain("Nothing matches “zzz”.");
+    expect(p.note()).not.toContain("Conversations");
+    expect(p.foot()).toContain("without Conversations");
+  });
+
+  it("says the workspaces are missing when their list failed to load, not that none matches", () => {
+    h.setSpaces("error");
+    const p = opened();
+    p.type("zzz");
+    const missing = document.querySelector("[data-note=missing][data-kind=workspaces]");
+    expect(missing?.textContent).toContain("Workspaces could not search");
+    expect(missing?.querySelector("[data-action=retry]")).toBeNull();
+    expect(p.note()).not.toContain("Workspaces");
   });
 
   it("waits for the workspaces' list too, and only for a query, at most the settle time", async () => {

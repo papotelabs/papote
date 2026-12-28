@@ -6,7 +6,10 @@
 // The list on screen does not move under the person. A new text keeps the list shown until every
 // kind asked has answered, or `SETTLE_MS` has passed (Enter settles it at once); from then on, what
 // arrives late goes below what is shown (keys/searchLayout.ts's mergeStable), and the row chosen
-// stays chosen.
+// stays chosen. The empty field's list (Recent, the first commands) is never kept under a typed
+// text: what Papote finds itself shows at once (mockup 4), and until the list settles each answer
+// builds it again whole, so a plugin's better match still enters Best match; from the settle (the
+// time, Enter, an arrow key, the pointer choosing a row) on, late answers go below.
 
 import { batch, createEffect, createMemo, createRoot, createSignal, on, untrack } from "solid-js";
 import { nextKind, type Hit } from "../keys/searchHits";
@@ -16,7 +19,7 @@ import { keyPlace } from "./keymap";
 import { createPaletteResults } from "./paletteResults";
 import { askSources, retrySource, setSearchRoute, stopSources } from "./paletteSources";
 import { currentSearch } from "./router";
-import { dropRecent } from "./searchRecent";
+import { clearRecent, dropRecent } from "./searchRecent";
 
 /** The most a new text keeps the list before showing what has answered. */
 export const SETTLE_MS = 500;
@@ -36,6 +39,11 @@ export const paletteLayout = shown;
 /** The address the palette opened over: `context.route` of every call it makes. */
 let openedOver = "";
 let settleTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * The list on screen was drawn before every kind it asked had answered, and is not settled yet:
+ * each answer builds it again whole (a plugin's exact match can still enter Best match).
+ */
+let drawing = false;
 
 function here(): string {
   return `${window.location.pathname}${currentSearch()}`;
@@ -54,10 +62,19 @@ const live = createRoot(() => {
   createEffect(on(next, (n) => {
     if (!untrack(open)) return;
     const s = untrack(shown);
-    if (sameQuestion(s, n)) {
+    if (sameQuestion(s, n) && drawing) {
+      // Drawn before every kind answered: built again whole, Best match and order included.
+      setShown(n);
+      if (n.settled) endDrawing();
+    } else if (sameQuestion(s, n)) {
       setShown(mergeStable(s, n));
     } else if (n.settled) {
       showNew(n);
+    } else if (s.query === "" && n.query !== "") {
+      // Never the empty field's list under a text: what has answered at once, rebuilt until settled.
+      showNew(n);
+      drawing = true;
+      settleTimer = setTimeout(() => { settleTimer = null; settleNow(); }, SETTLE_MS);
     } else {
       settleTimer ??= setTimeout(() => { settleTimer = null; settleNow(); }, SETTLE_MS);
     }
@@ -88,17 +105,41 @@ function clearSettle(): void {
   settleTimer = null;
 }
 
-function showNew(layout: Layout): void {
+function endDrawing(): void {
+  drawing = false;
   clearSettle();
-  setShown(layout);
-  setChosen(null);
 }
 
-/** Shows what the current text found so far, without waiting longer: the settle time, or Enter. */
-export function settleNow(): void {
+function showNew(layout: Layout, keep: string | null = null): void {
+  endDrawing();
+  setShown(layout);
+  setChosen(keep);
+}
+
+/**
+ * Shows what the current text found so far, without waiting longer, and keeps it in place from
+ * then on: the settle time, Enter, an arrow key, the pointer choosing a row. A row chosen on the
+ * list it replaces stays chosen when the new list holds it. Answers whether the choice still holds
+ * (true when none was made).
+ */
+export function settleNow(): boolean {
   const n = untrack(live.next);
-  if (!sameQuestion(untrack(shown), n)) showNew(n);
-  else clearSettle();
+  if (sameQuestion(untrack(shown), n)) {
+    endDrawing();
+    return true;
+  }
+  const c = untrack(chosen);
+  const kept = c !== null && rowsOf(n).some((h) => h.key === c);
+  showNew(n, kept ? c : null);
+  return c === null || kept;
+}
+
+/**
+ * Enter: the list settled, then the row to run; null when the row chosen on the list Enter
+ * replaced is not in the new one (the person did not pick what would come first there).
+ */
+export function settleForEnter(): Hit | null {
+  return settleNow() ? untrack(live.selected) : null;
 }
 
 /** The rows on screen, in order. */
@@ -106,12 +147,15 @@ export const paletteRows = live.rows;
 /** The row Enter runs: the one chosen, else the first that may be run by default. */
 export const paletteSelected = live.selected;
 
+/** The person chose a row: a list still being built stays as it is, so the row does not move. */
 export function choosePaletteRow(key: string | null): void {
+  if (drawing) endDrawing();
   setChosen(key);
 }
 
-/** Moves the selection `by` rows, wrapping at both ends. */
+/** Moves the selection `by` rows, wrapping at both ends; a list still being built stays as it is. */
 export function movePaletteSelection(by: number): void {
+  if (drawing) endDrawing();
   const list = live.rows();
   if (list.length === 0) return;
   const at = list.findIndex((h) => h.key === live.selected()?.key);
@@ -125,6 +169,15 @@ function restart(): void {
     setNarrowed(null);
     askSources(untrack(query), null, true);
   });
+  showNew(untrack(live.next));
+}
+
+/**
+ * Recent's Clear: forgets the workspace's Recent and draws the list again, the search staying
+ * open (kept in place, a row Recent shared with Commands would stay under Recent).
+ */
+export function clearPaletteRecent(): void {
+  clearRecent(untrack(() => keyPlace().workspace));
   showNew(untrack(live.next));
 }
 
@@ -147,7 +200,7 @@ export function closePalette(): void {
   if (!open()) return;
   setOpen(false);
   stopSources();
-  clearSettle();
+  endDrawing();
   setQueryText("");
   setNarrowed(null);
   setChosen(null);

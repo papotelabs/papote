@@ -12,7 +12,7 @@ import { onMac } from "../../plugins/keys";
 import { keyPlace } from "../../state/keymap";
 import {
   closePalette, movePaletteSelection, narrowPalette, narrowPaletteBy, paletteFound, paletteKinds, paletteNarrowed, paletteOpen,
-  paletteQuery, paletteRows, paletteSelected, setPaletteQuery, settleNow,
+  paletteQuery, paletteRows, paletteSelected, setPaletteQuery, settleForEnter,
 } from "../../state/palette";
 import { workspaceName } from "../../state/paletteNameHits";
 import { runHit } from "../../state/paletteRun";
@@ -64,9 +64,9 @@ export function Palette() {
     if (i >= 0) document.getElementById(rowId(i))?.scrollIntoView({ block: "nearest" });
   }));
 
+  // A row chosen on a list the new text replaced runs only when the new list holds it.
   const runSelected = () => {
-    settleNow();
-    const hit = paletteSelected();
+    const hit = settleForEnter();
     if (hit) void runHit(hit);
   };
   const onKey = (e: KeyboardEvent & { currentTarget: HTMLInputElement }) => {

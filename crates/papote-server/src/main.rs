@@ -207,14 +207,8 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     boot.log("database open");
     // The messages written before the search index existed are read into it beside the start,
     // never in it: `conversation.search` finds titles at once and messages as they are read.
-    let indexer = store.clone();
-    tokio::spawn(async move {
-        match indexer.finish_search_index().await {
-            Ok(0) => {}
-            Ok(read) => eprintln!("papote-server: search index: {read} messages read into it"),
-            Err(e) => eprintln!("papote-server: search index: filling it stopped: {e}"),
-        }
-    });
+    // A failure is tried again a few times before it waits for the next start.
+    tokio::spawn(papote_server::search_index::fill(store.clone()));
     // Before the providers: an Anthropic, OpenAI, Mistral or Mammouth key may be saved in it.
     boot.waiting("the secret store");
     let secrets = secret_store(&args.data_dir, boot).await?;

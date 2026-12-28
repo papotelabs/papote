@@ -188,6 +188,43 @@ async fn a_batch_stops_early_on_large_bodies_and_resumes_after_a_restart() {
     assert_eq!(found(&store, "walrus").await, ["Beta", "Alpha"]);
 }
 
+/// A tool message of `conversation` holding a result of `size` characters.
+fn large_result(conversation: &Conversation, n: u32, size: usize) -> Message {
+    let mut tool = said(conversation, n, Role::Tool, "");
+    tool.blocks = vec![Block::ToolResult {
+        tool_call_id: papote_core::ids::ToolCallId(format!("toolu_{n}")),
+        content: "x".repeat(size),
+        is_error: false,
+        command: None,
+        failure: None,
+        images: Vec::new(),
+    }];
+    tool
+}
+
+#[tokio::test]
+async fn tool_results_count_toward_a_batch_s_bytes() {
+    let a = conv(1, "dev", "Alpha", 10);
+    let mut messages: Vec<Message> = (1..=4).map(|n| large_result(&a, n, 10_000)).collect();
+    messages.push(said(&a, 5, Role::User, "the walrus after the results"));
+    let store = upgraded(&[a], &messages);
+
+    // No text in them, yet their bodies stop a batch of 15 000 bytes after the second.
+    let first = step(&store, 100, 15_000);
+    assert_eq!((first.read, first.done), (2, false));
+    // One body over the cap alone: the batch reads it and moves past it.
+    let one = step(&store, 100, 1_000);
+    assert_eq!((one.read, one.done), (1, false));
+    let next = step(&store, 100, 1_000);
+    assert_eq!((next.read, next.done), (1, false));
+    assert_eq!(found(&store, "walrus").await, Vec::<String>::new());
+    let last = step(&store, 100, 1_000);
+    assert_eq!((last.read, last.done), (1, false));
+    assert_eq!(found(&store, "walrus").await, ["Alpha"]);
+    let end = step(&store, 100, 1_000);
+    assert_eq!((end.read, end.done), (0, true));
+}
+
 #[tokio::test]
 async fn a_change_of_folding_rebuilds_the_index() {
     let (conversations, messages) = older();

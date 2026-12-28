@@ -58,13 +58,23 @@ function asked(input: LayoutInput): KindResults[] {
   return ids.map((id) => input.results.get(id)).filter((r): r is KindResults => r !== undefined);
 }
 
-/** The best rows across the kinds that answered: by title rank, then kind order, then their own order. */
+/**
+ * Recent's Clear: the first option of its section, drawn in its heading (PaletteList.tsx), so the
+ * arrows and Enter reach it as they reach the rows; never the default.
+ */
+export const CLEAR_RECENT: Hit = {
+  key: "recent\nclear", kind: "recent", title: "", mark: null, rank: RANK_ELSEWHERE, detail: null, snippet: null, icon: null,
+  state: null, when: null, keys: null, secondary: true, ref: { type: "clear-recent" },
+};
+
+/**
+ * The best rows across the kinds, from what each holds (answered, or kept while it is asked
+ * again): by title rank, then kind order, then their own order.
+ */
 export function bestOf(kinds: readonly Kind[], results: ReadonlyMap<string, KindResults>, n: number): Hit[] {
   const pool: { hit: Hit; kind: number; at: number }[] = [];
   kinds.forEach((k, kind) => {
-    const r = results.get(k.id);
-    if (r?.status !== "ready") return;
-    r.hits.forEach((hit, at) => { if (!hit.secondary && hit.rank <= RANK_INSIDE) pool.push({ hit, kind, at }); });
+    results.get(k.id)?.hits.forEach((hit, at) => { if (!hit.secondary && hit.rank <= RANK_INSIDE) pool.push({ hit, kind, at }); });
   });
   pool.sort((a, b) => a.hit.rank - b.hit.rank || a.kind - b.kind || a.at - b.at);
   return pool.slice(0, n).map((p) => p.hit);
@@ -74,16 +84,18 @@ function emptyField(input: LayoutInput): Section[] {
   const commands = input.results.get(COMMANDS);
   if (input.narrowed === COMMANDS) return commands ? [section({ id: `kind:${COMMANDS}`, type: "kind", kind: COMMANDS, hits: commands.hits })] : [];
   const recent = input.recent.filter((h) => input.narrowed === null || h.kind === input.narrowed).slice(0, LAYOUT_LIMITS.recent);
-  const out = recent.length > 0 ? [section({ id: "recent", type: "recent", hits: recent })] : [];
+  const out = recent.length > 0 ? [section({ id: "recent", type: "recent", hits: [CLEAR_RECENT, ...recent] })] : [];
   if (input.narrowed === null && commands && commands.hits.length > 0) {
-    const first = commands.hits.slice(0, LAYOUT_LIMITS.firstCommands);
+    // One row per thing: a command Recent shows is not listed again (each row its own id, chosen once).
+    const inRecent = new Set(recent.map((h) => h.key));
+    const first = commands.hits.filter((h) => !inRecent.has(h.key)).slice(0, LAYOUT_LIMITS.firstCommands);
     out.push(section({ id: "commands", type: "commands", kind: COMMANDS, hits: first, showAll: commands.total > first.length ? commands.total : null }));
   }
   return out;
 }
 
 function further(results: readonly KindResults[], ask: Hit | null): Section[] {
-  const hits = results.filter((r) => r.status === "ready").flatMap((r) => r.hits.filter((h) => h.secondary));
+  const hits = results.flatMap((r) => r.hits.filter((h) => h.secondary));
   if (ask) hits.push(ask);
   return hits.length > 0 ? [section({ id: "further", type: "further", hits })] : [];
 }
@@ -94,7 +106,7 @@ function all(input: LayoutInput, settled: boolean): Section[] {
   const out = best.length > 0 ? [section({ id: "best", type: "best", hits: best })] : [];
   for (const k of input.kinds) {
     const r = input.results.get(k.id);
-    if (r?.status !== "ready") continue;
+    if (r === undefined) continue;
     const rows = r.hits.filter((h) => !h.secondary && !inBest.has(h.key)).slice(0, LAYOUT_LIMITS.perKind);
     const shown = rows.length + best.filter((h) => h.kind === k.id).length;
     // A kind whose rows all went to Best match keeps its heading while it has more to show.
@@ -106,9 +118,10 @@ function all(input: LayoutInput, settled: boolean): Section[] {
 
 function narrowedTo(input: LayoutInput, kind: string, settled: boolean): Section[] {
   const r = input.results.get(kind);
-  if (r?.status !== "ready") return [];
+  if (r === undefined) return [];
   const main = r.hits.filter((h) => !h.secondary);
-  if (main.length === 0) return settled ? further([r], input.ask) : [];
+  // A kind that did not answer has nothing to look further in: the notes say it is missing.
+  if (main.length === 0) return settled && r.status === "ready" ? further([r], input.ask) : [];
   if (kind === CONVERSATIONS) {
     const title = main.filter((h) => h.rank < RANK_ELSEWHERE);
     const messages = main.filter((h) => h.rank >= RANK_ELSEWHERE);

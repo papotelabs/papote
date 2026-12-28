@@ -432,7 +432,14 @@ async fn short_words_read_only_so_much_text() {
 async fn a_file_is_searched_on_a_connection_of_its_own() {
     let dir = tempfile::tempdir().unwrap();
     let store = SqliteStore::open(&dir.path().join("papote.db")).unwrap();
-    assert!(store.reader.is_some());
+    // It gives up on a lock soon: the next keystroke asks again.
+    let reader = store.reader.clone().unwrap();
+    let waits: i64 = reader
+        .lock()
+        .unwrap()
+        .pragma_query_value(None, "busy_timeout", |r| r.get(0))
+        .unwrap();
+    assert_eq!(waits, 200);
     let c = conv(1, "dev", "Notes", 1);
     store
         .commit(ChangeSet {
