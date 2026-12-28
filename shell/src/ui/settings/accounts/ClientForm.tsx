@@ -2,13 +2,15 @@
 // the person's own OAuth client, which takes precedence over Papote's. The client id, and the
 // client secret where the provider's token endpoint wants one, then Save, and Remove once one is
 // set. Collapsed until opened. The secret is never shown back: its field is uncontrolled, read
-// when Save is pressed and emptied at once; left empty, the saved one is kept.
+// when Save is pressed and emptied at once; left empty, the saved one is kept. What a field takes
+// is said in a hint under it, whole at any width.
 
 import type { ProviderView } from "@bindings/ProviderView";
 import { Show, createEffect, createSignal, on, untrack } from "solid-js";
 import { clearClient, setClient } from "../../../state/accounts";
 import { acx } from "../../../state/accountStrings";
 import { Button, Glyph, TextField } from "../../lib";
+import { Noted } from "../../lib/FieldNote";
 import { FORM_ERROR } from "../../look";
 import { ADV, ADV_BODY, ADV_SUMMARY, WS_ACTIONS } from "../look";
 import { failureText } from "./connect";
@@ -69,29 +71,34 @@ export function ClientForm(props: { provider: ProviderView }) {
         </Show>
       </summary>
       <div class={ADV_BODY}>
+        {/* What each field takes is a hint under it, not a placeholder: a placeholder is cut where the field is narrow, and gone once typed in. */}
         <div class={AC_FIELDS}>
-          <TextField
-            label={acx("client.id")}
-            placeholder={acx("client.idPlaceholder")}
-            value={clientId()}
-            disabled={busy()}
-            autocomplete="off"
-            spellcheck={false}
-            data-field="client-id"
-            onInput={(v) => { setClientId(v); }}
-            onSubmit={() => void save()}
-          />
-          <Show when={asksSecret()}>
+          <Noted id={`accounts-${id()}-client-id-hint`} hint={acx("client.idHint")}>
             <TextField
-              ref={(el) => { secretEl = el; }}
-              type="password"
-              label={acx("client.secret")}
-              placeholder={props.provider.clientSecretSet ? acx("client.secretSaved") : acx("client.secretPlaceholder")}
+              label={acx("client.id")}
+              value={clientId()}
               disabled={busy()}
               autocomplete="off"
-              data-field="client-secret"
+              spellcheck={false}
+              aria-describedby={`accounts-${id()}-client-id-hint`}
+              data-field="client-id"
+              onInput={(v) => { setClientId(v); }}
               onSubmit={() => void save()}
             />
+          </Noted>
+          <Show when={asksSecret()}>
+            <Noted id={`accounts-${id()}-client-secret-hint`} hint={acx(props.provider.clientSecretSet ? "client.secretSavedHint" : "client.secretHint")}>
+              <TextField
+                ref={(el) => { secretEl = el; }}
+                type="password"
+                label={acx("client.secret")}
+                disabled={busy()}
+                autocomplete="off"
+                aria-describedby={`accounts-${id()}-client-secret-hint`}
+                data-field="client-secret"
+                onSubmit={() => void save()}
+              />
+            </Noted>
           </Show>
         </div>
         <div class={WS_ACTIONS}>

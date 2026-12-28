@@ -3,7 +3,9 @@
 // then Add, offered only once a Test with the fields as they are connected. OAuth has no Test:
 // Add saves it with no tool, needing sign-in, and its page offers Sign in. The workspace the
 // page is shown in is ticked to start with. The secret stays in its field and goes with each
-// request; nothing is saved before Add.
+// request; nothing is saved before Add. Test and Add first check the name, the ID and the address
+// (state/mcpDraftCheck.ts): each problem is said at its field, the first such field takes the
+// focus, and nothing is sent.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { For, Show, untrack } from "solid-js";
@@ -16,13 +18,13 @@ import { askUnlock } from "../../../state/unlockPrompt";
 import { Button, ButtonLink, Checkbox, Glyph } from "../../lib";
 import { SettingsCrumbs } from "../SettingsCrumbs";
 import { CARD, PAGE_HEAD, SETTINGS_MAIN } from "../look";
-import { DraftForm } from "./DraftForm";
+import { DraftForm, focusDraftField } from "./DraftForm";
 import { lockedOpensPrompt } from "./McpParts";
 import { FOOT, HEAD_ROW, WS_PICK } from "./look";
-import { mcx } from "./mcpStrings";
+import { mcx, problemText } from "./mcpStrings";
 import { TestOutcome } from "./TestOutcome";
 
-export function McpAdd(props: { snapshot: WorkspaceSnapshot }) {
+export function McpAdd(props: { snapshot: WorkspaceSnapshot; /** The ids of the links already saved. */ taken: readonly string[] }) {
   const slug = () => props.snapshot.workspace.slug;
   const flow = createMcpAddFlow({
     test: testDraft,
@@ -30,20 +32,33 @@ export function McpAdd(props: { snapshot: WorkspaceSnapshot }) {
     enable: enableLink,
     locked: (error) => lockedOpensPrompt(error, props.snapshot.workspace.name),
     messageOf,
+    taken: () => props.taken,
+    problemText,
   }, untrack(() => props.snapshot.workspace.slug));
   const s = flow.state;
+  let root: HTMLDivElement | undefined;
   let secretEl: HTMLInputElement | undefined;
   const secret = () => secretEl?.value ?? "";
   const listHref = () => mcpHref(null, slug());
   const confirm = () => (s.test.kind === "confirm" ? s.test.local : null);
 
+  /** Whether the fields pass the form's own check; if not, the first bad one takes the focus. */
+  const checked = (): boolean => {
+    const bad = flow.check();
+    if (bad !== null) focusDraftField(root, bad);
+    return bad === null;
+  };
+  const test = () => {
+    if (checked()) void flow.test(secret());
+  };
   const add = async () => {
+    if (!checked()) return;
     const link = await flow.add(secret());
     if (link !== null) navigate(mcpHref({ page: "link", link: link.id }, slug()));
   };
 
   return (
-    <div class={SETTINGS_MAIN} data-settings-page="mcp-add">
+    <div class={SETTINGS_MAIN} data-settings-page="mcp-add" ref={(el) => { root = el; }}>
       <div class={`${PAGE_HEAD} flex flex-col gap-2`}>
         <SettingsCrumbs label={mcx("crumbs.label")} trail={[{ label: mcx("page.title"), href: listHref() }]} here={mcx("add.crumb")} />
         <h1>{mcx("add.title")}</h1>
@@ -54,6 +69,7 @@ export function McpAdd(props: { snapshot: WorkspaceSnapshot }) {
         fields={s.fields}
         errors={s.errors}
         onField={flow.setField}
+        onLeave={flow.leaveField}
         editing={false}
         secretField={(el) => { secretEl = el; }}
         onSecretInput={flow.secretChanged}
@@ -68,7 +84,7 @@ export function McpAdd(props: { snapshot: WorkspaceSnapshot }) {
         <div class={HEAD_ROW}>
           <h2 id="mcp-test-h" class="me-auto">{mcx("add.test")}</h2>
           <Show when={!flow.addsUntested()}>
-            <Button icon="refresh-cw" disabled={s.busy !== null} aria-busy={s.busy === "test"} data-action="mcp-draft-test" onPress={() => void flow.test(secret())}>
+            <Button icon="refresh-cw" disabled={s.busy !== null} aria-busy={s.busy === "test"} data-action="mcp-draft-test" onPress={test}>
               {s.busy === "test" ? mcx("add.testing") : mcx("add.test")}
             </Button>
           </Show>

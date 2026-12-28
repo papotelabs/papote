@@ -9,7 +9,8 @@
 // The list is the topic `workspace/<slug>/agents` (set again whole on any change of a file). The
 // defaults come from `settings.agents`, listed again when the workspace topic's `agentDefaults`
 // change (here or in another window) when the loaded agents change, or when a tier is mapped again
-// (Providers & models › Tiers: each row's `tier` use is what that mapping gave).
+// (Agents & models › Model tiers: each row's `tier` use is what that mapping gave). A tier warning
+// two agents or more share is said once above the list; their rows, closed until opened, keep a mark.
 
 import type { AgentDefaultView } from "@bindings/AgentDefaultView";
 import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
@@ -17,22 +18,24 @@ import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { createStore, reconcile } from "solid-js/store";
-import { groupAgents, type AgentGroup } from "../../state/agentEntries";
+import { groupAgents, sharedWarnings, tierWarning, type AgentGroup } from "../../state/agentEntries";
 import { useAgents } from "../../state/agentList";
 import { at } from "../../state/agentStrings";
-import { getGeneralAgentDefault, listAgentDefaults } from "../../state/choices";
+import { choices, getGeneralAgentDefault, listAgentDefaults } from "../../state/choices";
 import { messageOf } from "../../state/client";
+import { levelName } from "../../state/levels";
+import { followLink } from "../../state/router";
 import { tiersVersion } from "../../state/tiers";
 import { usePlugins } from "../../state/plugins";
 import { pluginList } from "../../plugins/slots";
 import { GeneralDefault } from "./AgentDefaults";
 import { DEFAULT_APPROVAL } from "../../state/pame";
-import { AgentRow } from "./AgentRow";
+import { AgentRow, tiersHref } from "./AgentRow";
 import { SettingsHead } from "./SettingsHead";
 import { pageLabel } from "./settingsViewStrings";
 import { Button } from "../lib";
 import {
-  AG_CAPTION, AG_CARD, AG_COLS, AG_GNAME, AG_GNOTE, AG_GROUP, AG_GT, AG_ORDER, AG_ORDER_L, AG_PATH, AG_STEP, AG_STEP_ON,
+  AG_CAPTION, AG_CARD, AG_COLS, AG_GNAME, AG_GNOTE, AG_GROUP, AG_GT, AG_ORDER, AG_ORDER_L, AG_PATH, AG_STEP, AG_STEP_ON, AG_TIER_LINK, AG_TIER_WARN,
   SETTINGS_MAIN,
 } from "./look";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
@@ -96,6 +99,8 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
     setReload(reload() + 1);
   };
   const defaultOf = (name: string) => rows.find((r) => r.name === name);
+  /** The tier warnings two agents or more have alike: said once above the list, with the way to Model tiers. */
+  const sharedTiers = createMemo(() => sharedWarnings(rows.map((r) => tierWarning(choices.options, r.tier))));
   const replace = (view: AgentDefaultView) => {
     const index = rows.findIndex((r) => r.name === view.name);
     if (index >= 0) setRows(index, reconcile(view));
@@ -118,7 +123,7 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
         <span class={AG_STEP}>{at("order.conversation")}</span><span class={AG_GT} aria-hidden="true">›</span>
         <span class={AG_STEP_ON}>{at("order.page")}</span><span class={AG_GT} aria-hidden="true">›</span>
         <span class={AG_STEP}>{at("order.general")}</span><span class={AG_GT} aria-hidden="true">›</span>
-        <span class={AG_STEP}>{at("order.approval.launch")}</span>
+        <span class={AG_STEP}>{levelName(DEFAULT_APPROVAL)}</span>
       </div>
       <p class={AG_CAPTION}>{at("caption")}</p>
 
@@ -163,6 +168,14 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
             <p class="text-muted">{at("empty")}</p>
           </Match>
           <Match when={true}>
+            <For each={sharedTiers()}>
+              {(shared) => (
+                <p class={AG_TIER_WARN} data-shared-tier={shared.count}>
+                  {at("tier.shared", { count: shared.count, warning: shared.text })}{" "}
+                  <a class={AG_TIER_LINK} href={tiersHref(ws().slug)} data-action="agent-tiers-link" onClick={(e) => { followLink(e, tiersHref(ws().slug)); }}>{at("tier.map")}</a>
+                </p>
+              )}
+            </For>
             <div class={AG_COLS} aria-hidden="true"><span>{at("cols.agent")}</span><span>{at("cols.default", { workspace: ws().name })}</span></div>
             <For each={groups()}>
               {(group) => (
@@ -178,6 +191,7 @@ export function Agents(props: { snapshot: WorkspaceSnapshot }) {
                         workspaceName={ws().name}
                         inheritedApproval={general()?.approvalMode ?? DEFAULT_APPROVAL}
                         generalEffort={general()?.unavailable ? null : (general()?.effort ?? null)}
+                        sharedTier={sharedTiers().some((shared) => shared.text === tierWarning(choices.options, defaultOf(agent.name)?.tier))}
                         onSaved={replace}
                       />
                     )}

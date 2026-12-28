@@ -120,7 +120,8 @@ function SettingsPage(props: Place & { snapshot: WorkspaceSnapshot }) {
    */
   const crumb = (): { trail: Crumb[]; here: string } | null => {
     const c = category();
-    if (c === null || under()) return null;
+    // Experimental features names its category in its title, and keeps its head as it is when MCP servers joins the list.
+    if (c === null || under() || pageId() === "experimental/features") return null;
     const list = pluginList(plugins().data);
     const sub = subPlace();
     if (sub === null && subCount(c, pageGates(), list.filter((p) => p.added !== null).length) <= 1) return null;

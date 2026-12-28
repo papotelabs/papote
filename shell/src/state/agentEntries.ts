@@ -3,7 +3,11 @@
 
 import type { AgentEntry } from "@bindings/AgentEntry";
 import type { AgentModel } from "@bindings/AgentModel";
+import type { ChoiceOptions } from "@bindings/ChoiceOptions";
+import type { TierUse } from "@bindings/TierUse";
 import { at } from "./agentStrings";
+import { providerLabel } from "./pame";
+import { tierName } from "./tiers";
 
 /** One group of the page: Papote's own, the workspace's files, or one plugin's. */
 export interface AgentGroup {
@@ -35,6 +39,32 @@ export function groupAgents(agents: readonly AgentEntry[]): AgentGroup[] {
     group.agents.push(agent);
   }
   return groups;
+}
+
+/** A word with its first letter raised, as the options beside it are written ("Not set", "High"). */
+export const capitalised = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
+
+/**
+ * An agent's name to read in Settings: a plugin's agent that has no label of its own (`wiki.writer`)
+ * is named by its own part ("Writer"), its plugin being the group's heading; the id stays beside it.
+ */
+export function agentDisplayName(agent: Pick<AgentEntry, "name" | "origin">, label: string): string {
+  if (agent.origin.kind !== "plugin" || label !== agent.name) return label;
+  return capitalised(agent.name.slice(agent.name.indexOf(".") + 1).replaceAll(/[-_.]+/g, " "));
+}
+
+/** What a file's tier came to when it is not the model it asks for, in words; null when it is, or the file names none. */
+export function tierWarning(options: ChoiceOptions | null, use: TierUse | undefined): string | null {
+  if (use === undefined || use.used === use.asked) return null;
+  const provider = providerLabel(options, use.provider);
+  return use.used === null ? at("tier.none", { provider }) : at("tier.standsIn", { asked: tierName(use.asked), provider, used: tierName(use.used) });
+}
+
+/** The warnings two rows or more have alike, each once with how many rows have it. */
+export function sharedWarnings(warnings: readonly (string | null)[]): { text: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const w of warnings) if (w !== null) counts.set(w, (counts.get(w) ?? 0) + 1);
+  return [...counts].filter(([, count]) => count > 1).map(([text, count]) => ({ text, count }));
 }
 
 /** The file's `model` as written in it: a tier, `provider/model`, or "inherits". */

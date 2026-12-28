@@ -8,6 +8,9 @@
 //   `loaded`. A frame whose realm is frozen after all is refused: it could not draw Mermaid.
 // - One draw at a time, in the order asked; 15 s to start, 10 s a draw. A draw that overruns
 //   stops the frame (the next draw starts a new one); so does 5 minutes without a draw.
+// - A start that fails (no answer in time, a module that does not load, a frozen realm, a stop
+//   meanwhile) fails at once every draw asked before it failed, with its error: a document of ten
+//   blocks waits for one start, not ten. A draw asked after the failure starts the frame again.
 // - The block's text is at most 256 KiB; the SVG answered at most 2,000,000 characters.
 // - Messages are taken only from the frame's own window and an opaque origin, shaped `{ papoteFrame: 1, kind, … }`.
 //
@@ -64,6 +67,25 @@ function said(value: unknown, fallback: string): string {
   return typeof value === "string" && value.trim() !== "" ? value.slice(0, 2000) : fallback;
 }
 
+/**
+ * What a frame's failure is, for who words it to the person (ui/lib/diagrams/MarkdownDiagram.tsx):
+ * the frame did not start, was taken away while the draw waited, or the draw overran. Any other
+ * error carries the frame's own words (a syntax error) or a limit's.
+ */
+export type FrameFailure = "start" | "stopped" | "slow";
+
+export class FrameError extends Error {
+  constructor(
+    readonly kind: FrameFailure,
+    message: string,
+  ) {
+    super(message);
+    this.name = "FrameError";
+  }
+}
+
+const notStarted = (message: string) => new FrameError("start", message);
+
 interface Pending {
   resolve(svg: string): void;
   reject(error: Error): void;
@@ -78,6 +100,10 @@ class Frame {
   private queue: Promise<unknown> = Promise.resolve();
   private next = 0;
   private idle: unknown = null;
+  /** How many draws were asked so far: each one's place in the order. */
+  private asked = 0;
+  /** The last start that failed, and the last draw asked before it did: the draws up to it fail with it. */
+  private failed: { error: Error; upTo: number } | null = null;
 
   constructor(
     private readonly key: FrameKey,
@@ -87,7 +113,10 @@ class Frame {
 
   draw(request: DrawRequest): Promise<string> {
     if (request.source.length > MAX_FENCE_SOURCE) return Promise.reject(new Error("The block is over 256 KiB."));
+    const place = ++this.asked;
     const run = async () => {
+      // Asked before a start failed: it waited on that start, and fails with it rather than start again.
+      if (this.failed !== null && place <= this.failed.upTo) throw this.failed.error;
       this.started ??= this.start();
       await this.started;
       return this.send(request);
@@ -99,17 +128,17 @@ class Frame {
   }
 
   /** Takes the frame away; what waits on it fails with `why`. */
-  stop(why = "The render frame was stopped."): void {
+  stop(why: Error = new FrameError("stopped", "The render frame was stopped.")): void {
     if (this.idle !== null) this.deps.clearTimeout(this.idle);
     this.idle = null;
     this.port?.remove();
     this.port = null;
     this.started = null;
-    this.failStart?.(new Error(why));
+    this.failStart?.(why);
     this.failStart = null;
     for (const p of this.pending.values()) {
       this.deps.clearTimeout(p.timer);
-      p.reject(new Error(why));
+      p.reject(why);
     }
     this.pending.clear();
   }
@@ -124,7 +153,7 @@ class Frame {
     // A failed fetch is told when the loader is ready; until then it is not unhandled.
     source.catch(() => undefined);
     const started = new Promise<void>((resolve, reject) => {
-      const timer = this.deps.setTimeout(() => { this.stop("The render frame did not start in 15 s."); }, FRAME_START_MS);
+      const timer = this.deps.setTimeout(() => { this.stop(notStarted("The render frame did not start in 15 s.")); }, FRAME_START_MS);
       const settle = (error: Error | null) => {
         this.deps.clearTimeout(timer);
         this.failStart = null;
@@ -137,19 +166,19 @@ class Frame {
         switch (data.kind) {
           case "ready":
             if (data.frozen === true) {
-              this.stop("The render frame's Object.prototype is frozen: it cannot draw.");
+              this.stop(notStarted("The render frame's Object.prototype is frozen: it cannot draw."));
               return;
             }
             source.then(
               (text) => { this.port?.post(message("load", { source: text })); },
-              (error: unknown) => { this.stop(`The render frame's module could not be fetched: ${error instanceof Error ? error.message : String(error)}`); },
+              (error: unknown) => { this.stop(notStarted(`The render frame's module could not be fetched: ${error instanceof Error ? error.message : String(error)}`)); },
             );
             return;
           case "loaded":
             settle(null);
             return;
           case "failed":
-            this.stop(`The render frame's module did not load: ${said(data.error, "no reason given")}`);
+            this.stop(notStarted(`The render frame's module did not load: ${said(data.error, "no reason given")}`));
             return;
           case "drawn":
             this.settle(data);
@@ -157,8 +186,11 @@ class Frame {
         }
       });
     });
-    // A start that failed is tried again by the next draw.
-    started.catch(() => { if (this.started === started) this.started = null; });
+    // A start that failed fails the draws asked so far (`draw`), and is tried again by one asked later.
+    started.catch((error: unknown) => {
+      if (this.started === started) this.started = null;
+      this.failed = { error: error instanceof Error ? error : notStarted(String(error)), upTo: this.asked };
+    });
     return started;
   }
 
@@ -167,8 +199,9 @@ class Frame {
       const id = ++this.next;
       const timer = this.deps.setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error("Drawing took longer than 10 s."));
-        this.stop("Drawing took longer than 10 s.");
+        const slow = new FrameError("slow", "Drawing took longer than 10 s.");
+        reject(slow);
+        this.stop(slow);
       }, FRAME_DRAW_MS);
       this.pending.set(id, { resolve, reject, timer });
       this.port?.post(message("draw", { id, lang: request.lang, source: request.source, theme: request.theme }));

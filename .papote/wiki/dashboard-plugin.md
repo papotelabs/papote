@@ -39,7 +39,7 @@ Claude, Monitor, the demo plugin and the provider plugins (Anthropic, Codex, Gem
 - **Pull requests** lists up to 20 open pull requests of the repository's GitHub remote, newest first, each with its checks (`passing`, `failing`, `pending`, `none`, `unknown`) and unresolved review threads, using the Git token by reference. Without a GitHub remote, a token or an answer, it says which.
 - **Diagnostics** panels never start the language server and never keep it from its idle stop: the plugin reads the messages the server writes on its pipes (`publishDiagnostics`, `$/progress`, `experimental/serverStatus`) and answers from them. The panel has a Start button when the server is not running. Both plugins share the watch and the panel's handlers (`plugins/shared/language-server`, `watch.rs` and `watching.rs`) and the panel's view (`@papote/plugin-common/diagnostics`), each giving its server's name.
 - **Security** answers counts and scanner states only, from what is kept: it starts no check or scanner and returns no path, rule or value.
-- **Quick start** starts, stops and restarts the scripts the person picked; it never allows a script: a link opens it in the Runner tab, where Allow is.
+- **Quick start** starts, stops and restarts the scripts the person picked; it never allows a script: a link opens it in the Runner tab, where Allow is. Its picker ends with Cancel then Save.
 - **URL check** checks one address, set in the panel's `config`, in a throwaway page of no owner; a host that is neither local nor in `allowedHosts` is refused at once, never on a card. The thumbnail is kept in the backend's memory only.
 
 ### Acting for the person
