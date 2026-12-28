@@ -54,7 +54,7 @@ export async function startPrepared(preset: PresetToStart, request: PlaceRequest
   } catch (error) {
     outcome = { ok: false, message: messageOf(error) };
   }
-  if (!outcome.ok) toasts.pushView(owner, "prepared", FROM, { text: outcome.message, tone: "danger" }, null);
+  if (!outcome.ok) toasts.pushView(owner, "prepared", FROM, { text: outcome.message, tone: "danger", cause: outcome.message }, null);
   return outcome;
 }
 

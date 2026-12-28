@@ -1,6 +1,6 @@
 //! The plugin's part of the protocol (wiki: Plugin runtime › Protocol), on `papote-plugin-sdk`'s
 //! [`Plugin`]: the agent's tools (five that read, four that write: `tools.rs`; `create_pull_request`,
-//! which asks GitHub: `pull_request.rs`), and the Git tab's
+//! which asks GitHub: `pull_request.rs`; `show_changes`, which leaves a card: `show_tool.rs`), and the Git tab's
 //! handlers (`handlers.rs`), whose notices go out as `view.event` through the SDK's [`Outbox`],
 //! and the methods of the core's `conversation.workingFolder` slot (`worktree.rs`).
 
@@ -8,10 +8,12 @@ use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::Value;
 
 use crate::finish;
-use crate::git::{Git, Refusal, deadline_in, open_repo, working_folder, workspace_host_path};
+use crate::git::{Git, Refusal, WORKSPACE, deadline_in, open_repo, working_folder, workspace_host_path};
 use crate::handlers::{self, State};
 use crate::host::Host;
 use crate::limits::Limits;
+use crate::show;
+use crate::show_tool;
 use crate::tools;
 use crate::worktree;
 
@@ -70,6 +72,17 @@ impl GitPlugin {
             }
         }
         answer
+    }
+
+    /// `git.show_changes` (`show_tool.rs`): its result carries a card, and the folder it shows is
+    /// the one it names, so it does not open the call's working folder first: an agent whose own
+    /// worktree is gone can still show the main checkout.
+    fn show_changes(&mut self, arguments: &Value, meta: &Value) -> Result<ToolResult, String> {
+        tools::check(show_tool::NAME, arguments)?;
+        let workspace = self.workspace_path(None)?;
+        let own = working_folder(&workspace, meta[WORKING_FOLDER].as_str()).map_err(String::from).and_then(|(_, top)| show::own_folder(&workspace, &top));
+        let mut git = Git::new(self.host.as_mut(), WORKSPACE, vec![workspace.clone()], self.limits.timeout_read_ms).until(Some(deadline_in(TOOL_MS)));
+        show_tool::call(&mut git, &workspace, &self.limits, arguments, own)
     }
 
     /// The workspace folder's host path, asked of git once per start.
@@ -151,6 +164,9 @@ impl Plugin for GitPlugin {
 
     /// A tool's failure is a result with `isError`.
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
+        if call.name == show_tool::NAME {
+            return self.show_changes(call.arguments, call.meta);
+        }
         self.run_tool(call.name, call.arguments, call.meta, out).map(|value| ToolResult::json(&value))
     }
 

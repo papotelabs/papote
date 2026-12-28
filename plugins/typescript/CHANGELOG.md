@@ -8,7 +8,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
-- When typescript-language-server is not installed, the Diagnostics panel says what to do under its title, and no longer that it was not found a second time: "Install it with TypeScript, globally: `npm install -g typescript-language-server typescript`. Then press Detect again on the TypeScript plugin's page." A tool's answer, which stands alone, says first that it was not found. No TypeScript beside the server, and `node` not found, are sentences too, and name the TypeScript plugin as Papote does.
+- When typescript-language-server is not installed, the Diagnostics panel says what to do under its title, and no longer that it was not found a second time: "Install it with TypeScript, globally: `npm install -g typescript-language-server typescript`. Then run Detect again for the TypeScript plugin (Settings › Marketplace › TypeScript), then press Try again." A tool's answer, which stands alone, says first that it was not found. No TypeScript beside the server, and `node` not found, are sentences too, and name the TypeScript plugin as Papote does.
 
 ### Fixed
 

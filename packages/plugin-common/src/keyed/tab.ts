@@ -5,11 +5,11 @@
 // is shown (what the core holds: no network), and with `refresh` on Refresh, which runs the
 // providers' Detect again. A plugin's `views/<id>.ts` calls `startTab` with what it is.
 
-import { ROOT_ID, el, insert, onEnvironmentChange, onInit, poller, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, onEnvironmentChange, onInit, poller, remove, send, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import type { KeyedProvider } from "./plugin.ts";
 import type { ModelPriceUsd, ProviderModel, ProviderPluginStatus, TierRow } from "./types.ts";
 import {
-  Region, failure, inOrder, keyAdvice, keyBadge, loading, providersLink, readStatus, refreshItems, sentence, small, stateBadge, updatedLine, type Source,
+  Region, failure, inOrder, keyAdvice, keyBadge, loading, providersLink, readStatus, sentence, small, stateBadge, updatedLine, type Source,
 } from "./draw.ts";
 import { chosenBy, modelLabel, pricedCount } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
@@ -39,6 +39,9 @@ function section(label: string, body: ElementNode) {
     el("ui-stack", { gap: 3, pad: 4 }, [el("ui-heading", { level: 3 }, [label]), body]),
   ]);
 }
+
+/** The header's one action, Refresh, disabled while a Detect runs. */
+const refreshItems = (s: Strings, busy: boolean): ToolbarItem[] => [{ key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(busy ? { disabled: true } : {}) }];
 
 function build(tab: Tab, refresh: () => void): Page {
   const { s } = tab;
@@ -94,7 +97,7 @@ function models(st: ProviderPluginStatus, s: Strings): ElementNode {
   }
   const columns = [
     { label: s.t("colModel") },
-    { label: s.t("colId"), hideBelow: "regular" as const },
+    { label: s.t("colId") },
     { label: s.t("colInput"), align: "end" as const },
     { label: s.t("colOutput"), align: "end" as const },
   ];
@@ -135,13 +138,13 @@ function outside(s: Strings): ElementNode {
   return section(s.t("outsideHeading"), body);
 }
 
-/** The sections of a read status: side by side in twos, the models alone on their row for a plugin with a long list. */
+/** The sections of a read status: side by side in twos, the models alone on their row: four columns need the width, or a price breaks in two. */
 function sections(st: ProviderPluginStatus, s: Strings): ElementNode[] {
   const pair = (a: ElementNode, b: ElementNode) => el("ui-grid", { columns: 2, gap: 4 }, [a, b]);
   const top = pair(section(s.t("providerHeading"), provider(st, s)), section(s.t("keyHeading"), key(st, s)));
   const modelList = section(s.t("modelsHeading"), models(st, s));
   const tierList = section(s.t("tiersHeading"), tiers(st, s));
-  return s.plugin.wideModels ? [top, modelList, pair(tierList, outside(s))] : [top, pair(modelList, tierList), outside(s)];
+  return [top, modelList, pair(tierList, outside(s))];
 }
 
 function content(tab: Tab): ElementNode[] {

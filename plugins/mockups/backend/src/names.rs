@@ -6,6 +6,8 @@
 
 use std::fmt;
 
+pub use papote_plugin_support::percent::percent_decoded;
+
 /// The longest name, in characters.
 pub const MAX_NAME: usize = 100;
 /// The most folders a mockup is nested in.
@@ -159,25 +161,4 @@ pub fn encoded(text: &str) -> String {
 pub fn link_of(id: &str) -> String {
     let segments: Vec<String> = id.split('/').map(encoded).collect();
     format!("mockup:{}", segments.join("/"))
-}
-
-/// `text` with each `%XX` turned back into its byte; what is not UTF-8 after is left as it was.
-pub fn percent_decoded(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        let hex = bytes.get(index + 1..index + 3).and_then(|pair| std::str::from_utf8(pair).ok()).and_then(|pair| u8::from_str_radix(pair, 16).ok());
-        match (bytes[index], hex) {
-            (b'%', Some(byte)) => {
-                decoded.push(byte);
-                index += 3;
-            }
-            (byte, _) => {
-                decoded.push(byte);
-                index += 1;
-            }
-        }
-    }
-    String::from_utf8(decoded).unwrap_or_else(|_| text.to_owned())
 }

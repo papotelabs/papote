@@ -3,7 +3,7 @@
 // redraws one thing. Layout and text are here; controls, the tab strip and the overlays have
 // their own files.
 
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal, lazy } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { replacementOf } from "../../plugins/takeover";
 import type { ElementNode } from "../../plugins/tree";
@@ -15,10 +15,8 @@ import { Badge as LibBadge, Chip as LibChip, Code as LibCode, Divider, Heading a
 import { Button, Checkbox, IconButton, Link, Segmented, Select, SwitchControl, TextArea, TextField, emphasisOf, sizeOf } from "./RemoteControls";
 import { Listbox, RadioGroup, Rail, Splitter } from "./RemoteChoices";
 import { Slot } from "./RemoteSlot";
-import { CodeEditor } from "../../editor/CodeEditor";
-import { RemoteLog } from "../../log/RemoteLog";
+import { RemoteLogNode } from "./RemoteLogNode";
 import { RemoteTerminal } from "../../terminal/RemoteTerminal";
-import { DiffView } from "../../editor/DiffView";
 import { RemoteMarkdown } from "./RemoteMarkdown";
 import { RemoteSvg } from "./RemoteSvg";
 import { RemoteImage } from "./RemoteImage";
@@ -50,6 +48,10 @@ import { NodeAnchor } from "./NodeAnchor";
 import { WandHosted } from "./NodeWand";
 
 export type { Ctx } from "./remoteCtx";
+
+// The editor and the diff view are large: loaded when a view first draws one, not with the first screen (the log's is in RemoteLogNode.tsx).
+const CodeEditor = lazy(() => import("../../editor/CodeEditor").then((m) => ({ default: m.CodeEditor })));
+const DiffView = lazy(() => import("../../editor/DiffView").then((m) => ({ default: m.DiffView })));
 
 export function RemoteChildren(props: { ids: readonly string[]; ctx: Ctx }) {
   return <For each={props.ids}>{(id) => <RemoteNode id={id} ctx={props.ctx} />}</For>;
@@ -242,7 +244,7 @@ function partFor(tag: string): Part {
     "ui-slot": Slot,
     "ui-code-editor": CodeEditor,
     "ui-diff": DiffView,
-    "ui-log": RemoteLog,
+    "ui-log": RemoteLogNode,
     "ui-terminal": RemoteTerminal,
     "ui-markdown": RemoteMarkdown,
     "ui-svg": RemoteSvg,

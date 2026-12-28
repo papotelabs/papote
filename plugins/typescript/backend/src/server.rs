@@ -117,9 +117,11 @@ console.log(JSON.stringify(out))";
 
 /// The probe found no server. A tool answers it whole; the Diagnostics panel, whose title says the
 /// server is not installed, shows it from "Install it" on (the shared `Watching` leaves out the
-/// first sentence).
+/// first sentence). The server is looked for in the folders of the programs Detect recorded: hence
+/// Detect again, then the panel's Try again.
 pub const NO_SERVER: &str = "typescript-language-server was not found. Install it with TypeScript, globally: \
-     `npm install -g typescript-language-server typescript`. Then press Detect again on the TypeScript plugin's page.";
+     `npm install -g typescript-language-server typescript`. Then run Detect again for the TypeScript plugin \
+     (Settings › Marketplace › TypeScript), then press Try again.";
 /// The probe found no TypeScript beside the server: not installed, too.
 pub const NO_TYPESCRIPT: &str = "No TypeScript was found beside typescript-language-server. Install both globally: \
      `npm install -g typescript-language-server typescript`. Or, for a project you trust, turn on \

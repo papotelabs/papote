@@ -85,7 +85,7 @@ async function removeWithUndo(id: string, remove: (id: string) => Promise<number
       keepDrafts([id]);
       restoreConversation(id).catch((error: unknown) => {
         forgetDraft(id);
-        toasts.pushView(owner, `restore:${id}`, FROM, { text: restoreFailed(error), tone: "danger" }, null);
+        toasts.pushView(owner, `restore:${id}`, FROM, { text: restoreFailed(error), tone: "danger", cause: messageOf(error) }, null);
       });
     },
     { fixed: true },
@@ -117,7 +117,7 @@ export async function deleteManyWithUndo(ids: readonly string[]): Promise<BulkRe
         const first = restored.failed[0];
         if (first === undefined) return;
         const text = bt("toast.restoreFailed", { failed: restored.failed.length, count: gone.length, message: messageOf(first.error) });
-        toasts.pushView(owner, `restore:${gone.join(",")}`, FROM, { text, tone: "danger" }, null);
+        toasts.pushView(owner, `restore:${gone.join(",")}`, FROM, { text, tone: "danger", cause: messageOf(first.error) }, null);
       });
     },
     { fixed: true },

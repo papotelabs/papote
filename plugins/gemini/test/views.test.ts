@@ -113,12 +113,12 @@ describe("the Gemini tab", () => {
       "cli.inspect": () => ({ cli: { found: false, ...(state ? { state } : {}), version: null, problem: null, detectedAt: NOW } }),
       "auth.read": () => ({ auth: { ...AUTH, selected: null, googleSignIn: false, account: null } }),
     });
-    // Not granted, as an older backend's answer is taken for: the plugin is added again.
+    // Not granted, as an older backend's answer is taken for: Grant again, or Detect again, on the plugin's page.
     for (const state of ["notGranted", undefined]) {
       await start("gemini", absent(state));
       const empty = shell.one("ui-empty");
       expect(empty.props).toMatchObject({ title: "No Gemini CLI yet", icon: "brain" });
-      expect(plain(empty)).toBe("Install the Gemini CLI with npm install -g @google/gemini-cli (see github.com/google-gemini/gemini-cli), then remove this plugin and add it again with gemini ticked, in Settings › Plugins › Gemini.");
+      expect(plain(empty)).toBe("Install the Gemini CLI with npm install -g @google/gemini-cli (see github.com/google-gemini/gemini-cli), then press Grant again beside program:gemini, or Detect again when it is already granted, under What it may touch in Settings › Plugins › Gemini, and Refresh here.");
       expect([...shell.walk(empty.id)].filter((n) => n.tag === "ui-link").map((l) => l.props.href)).toEqual(["https://github.com/google-gemini/gemini-cli", "papote:settings/plugins/gemini"]);
       expect(shell.all("ui-code").map((c) => shell.textOf(c))).toEqual(["npm install -g @google/gemini-cli"]);
       // No badge, no fact, nothing in red; the sign-in waits for the CLI instead of saying what to run.
@@ -129,7 +129,9 @@ describe("the Gemini tab", () => {
       expect(shell.text()).not.toMatch(/Not found|No method chosen|not among the programs/);
     }
     await start("gemini", absent("missing"));
-    expect(plain(shell.one("ui-empty"))).toContain("then press Detect again in Settings › Plugins › Gemini and Refresh here.");
+    // Detect again is on the plugin's settings page, under What it may touch: the sentence says so.
+    expect(plain(shell.one("ui-empty"))).toContain("then press Detect again, under What it may touch in Settings › Plugins › Gemini, and Refresh here.");
+    expect(shell.text()).not.toContain("Detect again in");
   });
 
   it("keeps a sign-in the files show while the CLI is not set up", async () => {
@@ -220,20 +222,35 @@ describe("the Gemini panel", () => {
   });
 
   it("says the CLI is not set up in short, by its state, and what to run when it is not signed in", async () => {
-    const texts = { notGranted: "Install the Gemini CLI, then add this plugin again with gemini ticked, in Settings › Plugins › Gemini.", missing: "Install the Gemini CLI, then press Detect again in Settings › Plugins › Gemini." };
+    const texts = {
+      notGranted: "Install the Gemini CLI, then press Grant again beside program:gemini, or Detect again when it is already granted, under What it may touch in Settings › Plugins › Gemini.",
+      missing: "Install the Gemini CLI, then press Detect again, under What it may touch in Settings › Plugins › Gemini.",
+    };
+    // The runner's own sentence is never shown: the panel says the remedy in its words.
+    const problem = "gemini is not among the programs granted to the Gemini plugin: press Grant again under What it may touch in Gemini's settings (Settings › Plugins › Gemini)";
     for (const [state, text] of Object.entries(texts)) {
       for (const columns of [1, 2]) {
-        await start("panel", backend({ "cli.inspect": () => ({ cli: { found: false, state, version: null, problem: null, detectedAt: NOW } }) }), { columns });
+        await start("panel", backend({ "cli.inspect": () => ({ cli: { found: false, state, version: null, problem, detectedAt: NOW } }) }), { columns });
         expect(shell.byText("ui-status", "Not set up").props.state).toBe("warning");
-        expect(shell.find("ui-text", (n) => plain(n) === text).props).toEqual({ size: "small" });
+        const remedy = shell.find("ui-text", (n) => plain(n) === text);
+        expect(remedy.props).toEqual({ size: "small" });
         expect(shell.byText("ui-link", "Settings › Plugins › Gemini").props.href).toBe("papote:settings/plugins/gemini");
+        // The quota's line stands last, whatever the CLI's state.
+        const quota = shell.byText("ui-text", "Quota: none reported by the CLI.");
+        expect(shell.find("ui-stack", (n) => n.children.includes(remedy.id)).children.slice(-2)).toEqual([remedy.id, quota.id]);
         // Not a failure, and no sign-in asked of a CLI that is not there.
         expect(shell.all("ui-text", { tone: "danger" })).toHaveLength(0);
-        expect(shell.text()).not.toMatch(/not found|Signed in/i);
+        expect(shell.text()).not.toMatch(/not found|Signed in|not among the programs/i);
       }
     }
     await start("panel", backend({ "auth.read": () => ({ auth: { ...AUTH, googleSignIn: false } }) }), { columns: 1 });
     expect(shell.text()).toContain("no sign-in is cached");
+  });
+
+  it("keeps the quota's line when the CLI's read fails", async () => {
+    await start("panel", backend({ "cli.inspect": failing("stopping") }), { columns: 2 });
+    expect(errors()).toContain("Could not read the Gemini CLI's state: stopping.");
+    expect(shell.text()).toContain("Quota: none reported by the CLI.");
   });
 
   it("heads its parts at the default level, which the Dashboard's slot puts under the panel's h3 title", async () => {

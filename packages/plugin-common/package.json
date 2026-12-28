@@ -2,7 +2,7 @@
   "name": "@papote/plugin-common",
   "version": "0.1.0",
   "private": true,
-  "description": "What Papote's plugins share: the backend build helper, the FakeShell test double, the Dashboard's Diagnostics panel the language-server plugins bundle into their views, the failure tellers bound to a plugin's words, and the tab and panel of the key-based provider plugins. No build step: the exports point at sources.",
+  "description": "What Papote's plugins share: the backend build helper, the runner smoke helper (lab, checks, start configuration and JSON-RPC session of the manual smoke scripts), the FakeShell test double, the Dashboard's Diagnostics panel the language-server plugins bundle into their views, the failure tellers bound to a plugin's words, the tab and panel of the key-based provider plugins, and the pieces the views of several plugins repeated: the single-node Place, a form's Save feedback, the locale-bound view, the tab and pane hosting, and the folder-tree pane. No build step: the exports point at sources.",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
@@ -13,6 +13,10 @@
     "./build-backend": {
       "types": "./src/build-backend.d.mts",
       "default": "./src/build-backend.mjs"
+    },
+    "./runner-smoke": {
+      "types": "./src/runner-smoke.d.mts",
+      "default": "./src/runner-smoke.mjs"
     },
     "./testing": {
       "types": "./src/testing/index.ts",
@@ -29,6 +33,26 @@
     "./keyed": {
       "types": "./src/keyed/index.ts",
       "default": "./src/keyed/index.ts"
+    },
+    "./place": {
+      "types": "./src/place/index.ts",
+      "default": "./src/place/index.ts"
+    },
+    "./saveform": {
+      "types": "./src/saveform/index.ts",
+      "default": "./src/saveform/index.ts"
+    },
+    "./localized": {
+      "types": "./src/localized/index.ts",
+      "default": "./src/localized/index.ts"
+    },
+    "./hosting": {
+      "types": "./src/hosting/index.ts",
+      "default": "./src/hosting/index.ts"
+    },
+    "./foldertree": {
+      "types": "./src/foldertree/index.ts",
+      "default": "./src/foldertree/index.ts"
     }
   },
   "files": [

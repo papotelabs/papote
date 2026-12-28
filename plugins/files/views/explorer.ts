@@ -76,6 +76,8 @@ export class Explorer {
   private selected: string | null = null;
   /** The file or folder Copy took, for Paste (Files' own clipboard, never the system's). */
   private clip: string | null = null;
+  /** The file a click or Enter asked the tab to open, until the tab shows a file. */
+  private asked: string | null = null;
   private readonly hooks: ExplorerHooks;
 
   constructor(hooks: ExplorerHooks) {
@@ -136,19 +138,20 @@ export class Explorer {
       {
         range: ({ from, to }) => send(...rows.range(from, to)),
         toggle: ({ key, expanded }) => void this.setFolderOpen(key, expanded),
-        // A click, the arrows, Home, End, the page keys, type-ahead and a right-click only select,
-        // as in every list. Enter and a double-click (`activate`) open a file, or open or close a
-        // folder; its chevron opens or closes it on one click (`toggle`).
-        select: ({ key }) => {
-          this.selected = this.isEntry(key) ? key : null;
+        // A plain click opens a file. The arrows, Home, End, the page keys, type-ahead, a right-click
+        // and a Ctrl or Shift click only select, as does a click on a folder. Enter and a double-click
+        // (`activate`) open a file, or open or close a folder; its chevron does on one click (`toggle`).
+        select: ({ key, via, mods }) => {
+          this.selected = this.tree.isEntry(key) ? key : null;
+          if (via === "click" && !mods.ctrl && !mods.shift && this.tree.isFile(key) && key !== this.hooks.shown()) this.open(key);
         },
         activate: ({ key }) => {
-          const r = this.rowOf(key);
+          const r = this.tree.row(key);
           if (r?.dir) void this.setFolderOpen(key, !r.expanded);
-          else if (this.isFile(key)) this.hooks.open(key);
+          else if (this.tree.isFile(key)) this.open(key);
         },
         key: ({ name, key }) => {
-          if (key === undefined || !this.isEntry(key)) return;
+          if (key === undefined || !this.tree.isEntry(key)) return;
           if (name === "F2") this.rename(key);
           else if (name === "Delete") this.hooks.delete(key);
           else if (name === "Mod+C") this.copy(key);
@@ -158,11 +161,12 @@ export class Explorer {
     );
     rows.attach(list);
     const buttons = new HeaderButtons(s, this.hooks.shown() !== null, {
+      create: (folder) => { this.create(folder, this.selected); },
       reveal: () => { const shown = this.hooks.shown(); if (shown !== null) void this.reveal(shown); },
       settings: () => { send(...menu.open()); },
       refresh: () => { void this.refreshAll(); },
     });
-    const toolbar = el("ui-page-toolbar", { label: s.t("explorerActions"), overflowLabel: s.t("moreActions"), items: [], nowrap: true }, buttons.nodes);
+    const toolbar = el("ui-page-toolbar", { label: s.t("explorerActions"), overflowLabel: s.t("moreActions"), items: [] }, buttons.nodes);
     const menu = new SettingsMenu(s, buttons.settings, this.options.filter, { toggle: (key) => { this.options.set(key, !this.options.filter[key]); } });
     const header = el("ui-page-header", { title: s.t("explorerTitle"), icon: "folder", ...(this.noteText ? { meta: this.noteText } : {}) }, [toolbar]);
     this.ui = { list, rows, header, toolbar, buttons, menu };
@@ -171,8 +175,16 @@ export class Explorer {
     return el("ui-stack", { gap: 0 }, [header, list, menu.node]);
   }
 
+  /** Opens the file `key`, once: a double-click is two clicks then `activate`, and asks for it one time. */
+  private open(key: string): void {
+    if (key === this.asked) return;
+    this.asked = key;
+    this.hooks.open(key);
+  }
+
   /** A file was shown or closed in the main area: Reveal (explorerHeader.ts) is enabled while there is one. */
   shownChanged(): void {
+    this.asked = null;
     if (this.ui) send(setProp(this.ui.buttons.reveal, "disabled", this.hooks.shown() === null));
   }
 
@@ -190,21 +202,6 @@ export class Explorer {
 
   private get s(): Strings {
     return this.hooks.strings();
-  }
-
-  private rowOf(key: string): Row | undefined {
-    return this.tree.rows().find((row) => row.key === key);
-  }
-
-  /** Whether `key` is a file's or a folder's row (not a "more" row). */
-  private isEntry(key: string): boolean {
-    const r = this.rowOf(key);
-    return r !== undefined && r.more === undefined;
-  }
-
-  private isFile(key: string): boolean {
-    const r = this.rowOf(key);
-    return r !== undefined && !r.dir && r.more === undefined;
   }
 
   private rowNode(index: number): ElementNode<"ui-list-item"> | null {
@@ -379,17 +376,10 @@ export class Explorer {
     ]);
   }
 
-  /** The folder a new entry goes in, from the row `at`: the folder itself, or the file's folder. */
-  private folderAt(at: string | null): string {
-    if (at === null) return "";
-    const r = this.rowOf(at);
-    return r?.dir ? at : dirOf(at);
-  }
-
-  /** New file or New folder, in the folder of row `at`: asks the name, makes it, shows it. */
+  /** New file or New folder, in the folder of row `at` (its own folder for a file; none: the workspace folder): asks the name, makes it, shows it. */
   create(folder: boolean, at: string | null): void {
     const s = this.s;
-    const base = this.folderAt(at);
+    const base = this.tree.folderAt(at);
     this.hooks.dialog.open({
       title: s.t(folder ? "newFolderTitle" : "newFileTitle"),
       label: s.t("pathLabel"),
@@ -418,7 +408,7 @@ export class Explorer {
   async paste(at: string): Promise<void> {
     const from = this.clip;
     if (from === null) return;
-    const into = at === "" ? "" : this.folderAt(at);
+    const into = at === "" ? "" : this.tree.folderAt(at);
     const tree = this.tree;
     try {
       const made = await call<unknown>("file.copy", { from, into });

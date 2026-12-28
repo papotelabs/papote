@@ -28,8 +28,9 @@ const LOCATE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// rust-analyzer is not installed. A tool answers it whole; the Diagnostics panel, whose title
 /// says so, shows it from "Install it" on (the shared `Watching` leaves out the first sentence).
+/// It is looked for among the programs Detect recorded: hence Detect again, then the panel's Try again.
 pub const NO_SERVER: &str = "rust-analyzer was not found. Install it with rustup: `rustup component add rust-analyzer`. \
-     Then press Detect again on the Rust plugin's page.";
+     Then run Detect again for the Rust plugin (Settings › Marketplace › Rust), then press Try again.";
 
 /// rust-analyzer.
 pub struct RustAnalyzer;

@@ -6,11 +6,15 @@
 //! The Dashboard's Diagnostics panel calls [`PANEL`], answered from what the shared [`Watching`]
 //! saw of the server without asking it, and [`START`], which starts it as the `status` tool does;
 //! every open view hears [`CHANGED`], with the panel's answer, when that changes.
+//!
+//! `handle` answers the Diagnostics panel's handlers, then Files' editor slots: a file that is
+//! not TypeScript or JavaScript gets nothing, and starts nothing.
 
+use papote_language_server_plugin::forward_to_driver;
 pub use papote_language_server_plugin::watch::{CHANGED, PANEL, START};
 use papote_language_server_plugin::watching::Watching;
 use papote_plugin_common::host::Host;
-use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
+use papote_plugin_sdk::{Outbox, Plugin, ToolCall, ToolResult};
 use serde_json::Value;
 
 use crate::server::{NO_SERVER, NO_TYPESCRIPT, TypeScriptServer};
@@ -45,17 +49,5 @@ impl Plugin for TypeScriptPlugin {
         self.driver.call_tool(call.name, call.arguments, out).map(|value| ToolResult::json(&value))
     }
 
-    /// The Diagnostics panel's handlers, then Files' editor slots. A file that is not TypeScript
-    /// or JavaScript gets nothing, and starts nothing.
-    fn handle(&mut self, method: &str, params: &Value, out: &mut Outbox) -> Result<Value, RpcError> {
-        self.driver.handle(method, params, out)
-    }
-
-    fn timer(&mut self, id: &str, out: &mut Outbox) {
-        self.driver.timer(id, out);
-    }
-
-    fn settings(&mut self, values: &Value, out: &mut Outbox) {
-        self.driver.set_settings(values, out);
-    }
+    forward_to_driver!(driver);
 }

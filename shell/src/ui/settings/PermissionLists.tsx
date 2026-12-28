@@ -36,6 +36,38 @@ export function PermissionLists(props: {
           </ul>
         </Show>
       </section>
+      <Show when={(props.view.available?.length ?? 0) > 0}>
+        <section class="flex flex-col gap-1" aria-labelledby="perm-available-h" data-list="available">
+          <h3 class="m-0 text-sm font-semibold" id="perm-available-h">{ps("lists.available")}</h3>
+          <p class="m-0 text-xs text-muted">{ps("lists.availableLede")}</p>
+          <ul class={PL_LIST} aria-labelledby="perm-available-h">
+            <For each={props.view.available}>
+              {(row) => (
+                <li class={PL_ROW} data-available={row.item}>
+                  <span class={PL_MAIN}>
+                    <span class={PL_HEAD}>
+                      <span class={PCHIP}>{row.item}</span>
+                      <SizeChip size={row.size} />
+                    </span>
+                    <span class={PL_META}>{ps("lists.availableSays", { says: row.says })}</span>
+                  </span>
+                  <span class={PL_BUTTONS}>
+                    <Button
+                      size="small"
+                      disabled={props.busy}
+                      data-action="grant-again"
+                      aria-label={ps("lists.grantAgainLabel", { item: row.item })}
+                      onPress={() => { props.onChange({ grant: [row.item] }); }}
+                    >
+                      {ps("lists.grantAgain")}
+                    </Button>
+                  </span>
+                </li>
+              )}
+            </For>
+          </ul>
+        </section>
+      </Show>
       <section class="flex flex-col gap-1" aria-labelledby="perm-blocked-h" data-list="blocked">
         <h3 class="m-0 text-sm font-semibold" id="perm-blocked-h">{ps("lists.blocked")}</h3>
         <Show

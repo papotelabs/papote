@@ -156,11 +156,11 @@ impl Terminals {
     /// added plugins changes in a function that does not wait. Nothing without a runtime,
     /// where no session can have started.
     pub fn end_soon(self: &Arc<Self>, ws: &WorkspaceSlug, plugin: &PluginId) {
-        if self.existing(ws, plugin).is_none() {
-            return;
-        }
-        let (me, ws, plugin) = (self.clone(), ws.clone(), plugin.clone());
-        crate::per_plugin::end_soon(async move { me.end(&ws, &plugin).await });
+        let me = self.clone();
+        self.registries
+            .end_soon(ws, plugin, |ws, plugin| async move {
+                me.end(&ws, &plugin).await
+            });
     }
 
     /// Ends every session of every workspace at once, killing each tree (the server stops;

@@ -79,13 +79,15 @@ describe("the OpenAI tab", () => {
     expect(t).not.toContain("Papote knows no");
     expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Updated \d{1,2}:\d\d( [AP]M)?$/);
     expect(shell.all("ui-heading").map((h) => shell.textOf(h))).toEqual(["Provider", "API key", "Models", "Tiers", "Service status"]);
+    // The models have the whole width: only the first and the last pair share a row.
+    expect(shell.all("ui-grid").some((g) => [...shell.walk(g.id)].some((n) => n.tag === "ui-table" && n.props.label === "Models"))).toBe(false);
     expect(t).not.toMatch(/[{}]/);
   });
 
   it("lists each model with its price in US dollars per million tokens, Not known without one", async () => {
     await start("openai", backend());
     expect(shell.one("ui-table", { label: "Models" }).props.columns).toEqual([
-      { label: "Model" }, { label: "Id", hideBelow: "regular" }, { label: "Input", align: "end" }, { label: "Output", align: "end" },
+      { label: "Model" }, { label: "Id" }, { label: "Input", align: "end" }, { label: "Output", align: "end" },
     ]);
     expect(rowsOf("Models")).toEqual([
       "GPT-5.2 gpt-5.2 $0.50 $1.50",

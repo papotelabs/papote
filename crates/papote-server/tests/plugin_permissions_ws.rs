@@ -112,6 +112,35 @@ async fn the_lists_are_read_and_changed_all_or_nothing() {
     assert_eq!(lifted["result"]["permissions"]["blocked"], json!([]));
     assert_eq!(lifted["result"]["permissions"]["granted"], json!([]));
 
+    // What the manifest asks and the grant lacks is offered, and granted again by the person's
+    // press; what it does not ask is refused, and nothing changes.
+    assert_eq!(
+        items(&lifted["result"]["permissions"]["available"]),
+        ["network:https://a.example", "network:https://b.example"],
+        "{lifted}"
+    );
+    let stranger = c
+        .call(
+            "plugin.changePermissions",
+            change(json!({ "grant": ["network:https://evil.example"] })),
+        )
+        .await;
+    assert_eq!(code(&stranger), -32602, "{stranger}");
+    let back = c
+        .call(
+            "plugin.changePermissions",
+            change(json!({ "grant": ["network:https://b.example"] })),
+        )
+        .await;
+    let now = &back["result"]["permissions"];
+    assert_eq!(
+        items(&now["granted"]),
+        ["network:https://b.example"],
+        "{back}"
+    );
+    assert_eq!(items(&now["available"]), ["network:https://a.example"]);
+    assert_eq!(now["granted"][0]["origin"]["by"], "person");
+
     // Naming nothing, a bad item, a plugin not added.
     let nothing = c.call("plugin.changePermissions", change(json!({}))).await;
     assert_eq!(code(&nothing), -32602, "{nothing}");

@@ -10,6 +10,7 @@ import { createStrings, type CoreStrings } from "@papote/plugin/provider";
 const EN = {
   title: "Claude",
   intro: "Claude Code on this computer, how much of your plan its turns have used, and the status of Claude's services.",
+  refresh: "Refresh",
   actions: "Claude actions",
   moreActions: "More actions",
   reading: "Reading Claude Code…",

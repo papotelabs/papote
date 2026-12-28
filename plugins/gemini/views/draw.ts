@@ -14,7 +14,7 @@ import type { Key, Strings } from "./strings.ts";
 
 export { Region, failure, loading, providersLink, readRefreshMinutes, sentence, small, type Source } from "@papote/plugin/provider";
 
-/** This plugin's page in the settings: Remove and Add, its permissions with the recorded `gemini` and Detect again, Show the tab. */
+/** This plugin's page in the settings: its permissions with the recorded `gemini`, Grant again and Detect again, Show the tab. */
 export const PLUGIN_SETTINGS = workspaceLink(["settings", "plugins", "gemini"]);
 /** Where Google says how to install the Gemini CLI. */
 export const INSTALL_GUIDE = "https://github.com/google-gemini/gemini-cli";
@@ -89,8 +89,8 @@ export const pluginSettingsLink = (s: Strings) => el("ui-link", { href: PLUGIN_S
 
 /**
  * No `gemini` is ready for the plugin: not set up, never a failure, with the one remedy of its
- * state (`missing`: Detect again finds it; `notGranted`: the plugin is added again with `gemini`
- * ticked). `short` is the panel's: the badge and one line.
+ * state (`missing`: Detect again finds it; `notGranted`: Grant again beside `program:gemini`, or
+ * Detect again when it is granted with no path). `short` is the panel's: the badge and one line.
  */
 export function cliAbsent(state: "missing" | "notGranted", s: Strings, short = false): ElementNode[] {
   const parts = {

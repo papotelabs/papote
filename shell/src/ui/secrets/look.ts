@@ -72,5 +72,9 @@ export const SX_LEFT_ON = "ms-auto text-xs tabular-nums";
 /* ---------- Plugin process states ---------- */
 
 export const SX_KEEP = "inline-block rounded-pill border border-border-strong bg-surface px-[0.45rem] py-[0.05rem] text-xs font-medium text-text";
-/** A stopped-idle plugin's status items: still there, dimmed. */
-export const SX_IDLE_ITEM = "opacity-55 grayscale";
+/**
+ * A stopped-idle plugin's status items: still there, quieter. The muted text colour on the item
+ * and what it holds, in place of the plugins' colour or a tone, and no hue in its icons; never an
+ * opacity, which took an 11px text under 4.5:1 (muted on the status bar: 4.96:1 light, 5.47:1 dark).
+ */
+export const SX_IDLE_ITEM = "text-muted grayscale [&_[data-status]]:text-muted";

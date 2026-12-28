@@ -132,6 +132,13 @@ describe("a notice's actions", () => {
     expect(sent()).toContain("a bell entry");
   });
 
+  it("sends a refusal to the plugin's settings, then Activity, with no Investigate", () => {
+    const host = draw(notice({ workspace: "dev", refused: { plugin: "gemini", resource: "program", target: "gemini" } }));
+    expect([...host.querySelectorAll<HTMLElement>("button")].map((b) => b.dataset.action)).toEqual(["entry-plugin-settings", "entry-activity"]);
+    // No workspace lists the plugin here: its id stands for its name.
+    expect(host.querySelector("[data-action=entry-plugin-settings]")?.textContent).toBe("Open gemini settings");
+  });
+
   it("offers none on another kind of entry", () => {
     expect(investigate(draw(notice({ kind: "turn-finished" })))).toBeNull();
   });

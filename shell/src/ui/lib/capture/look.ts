@@ -41,7 +41,7 @@ export const SKETCH_TEXT = cx(
   "[font-family:sans-serif]",
 );
 export const SKETCH_BAR = "flex flex-wrap items-center gap-2";
-/** Cancel and OK: together at the end of the bar, wrapping as one. */
+/** Cancel and Copy: together at the end of the bar, wrapping as one. */
 export const SKETCH_ACTIONS = "ms-auto flex items-center gap-2";
 export const SKETCH_GROUP = "m-0 flex flex-wrap items-center gap-1 border-0 p-0";
 /** A tool or colour button that is the current one. */

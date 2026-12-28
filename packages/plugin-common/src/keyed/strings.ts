@@ -1,6 +1,6 @@
 // The words of a key-based provider plugin's tab and Dashboard panel, by key with named
 // placeholders, and the locale's numbers, prices and plurals (wiki: UI component guidelines ›
-// 1. Text: i18n); what every provider tab says alike (Refresh, "Updated …", "Not set up") is
+// 1. Text: i18n); what every provider tab says alike ("Updated …", "Not set up") is
 // `@papote/plugin/provider`'s. The shared words name the provider as `{provider}`, filled once
 // with the plugin's name; a plugin's own words (`KeyedProvider.words`) come over them. English
 // only until Papote gives plugins catalogues: a locale without its own falls back to `en`, while
@@ -14,6 +14,7 @@ import type { KeyedProvider } from "./plugin.ts";
 const EN = {
   title: "{provider}",
   intro: "Papote's {provider} provider as it last detected it: its state, where its API key comes from, its models with their prices, and its tiers.",
+  refresh: "Refresh",
   actions: "{provider} actions",
   moreActions: "More actions",
   reading: "Reading the {provider} provider…",

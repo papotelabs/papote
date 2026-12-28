@@ -6,10 +6,11 @@
 // put the state and status beside the limits. `config` is not read: the panel has no setting.
 // Bundled into dist/views/panel.js.
 
-import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { startPanel, swapPage } from "@papote/plugin/provider";
+import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { ApiRead, StatusRead } from "../shared/types.ts";
 import { Region, failure, keyPlaced, limitMeter, loading, namedApiLine, panelNeedKey, reader, sentence, setKeyLine, small, startRefresh, stateBadge, type Source } from "./draw.ts";
-import { columnsOf, limitMeters } from "./model.ts";
+import { limitMeters } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -56,10 +57,10 @@ const drawApi = (): MutationRecord[] => (page ? [...page.head.fill(head()), ...p
 const drawService = (): MutationRecord[] => (page ? page.service.fill(service()) : []);
 
 function redraw(): void {
-  const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
-  page = build();
-  out.push(insert(ROOT_ID, 0, page.root), ...drawApi(), ...drawService());
-  send(...out);
+  const next = build();
+  const out = swapPage(page, next);
+  page = next;
+  send(...out, ...drawApi(), ...drawService());
 }
 
 const reads = reader({
@@ -67,23 +68,14 @@ const reads = reader({
   status: (v) => { status = v; send(...drawService()); },
 });
 
-onContext((context) => {
-  const next = columnsOf(context);
-  if (next === columns) return;
-  columns = next;
-  redraw();
-});
-
-onEnvironmentChange(({ locale }, changed) => {
-  if (!changed.includes("locale")) return;
-  s = strings(locale);
-  redraw();
-});
-
-onInit(async (context, init) => {
-  s = strings(init.locale);
-  columns = columnsOf(context);
-  redraw();
-  startRefresh(() => reads.all(false), () => reads.api(true));
-  await reads.all(false);
+startPanel({
+  name: "anthropic",
+  strings,
+  setStrings: (next) => { s = next; },
+  columns: () => columns,
+  setColumns: (next) => { columns = next; },
+  defaultColumns: 1,
+  redraw,
+  readAll: () => reads.all(false),
+  startReads: (read) => startRefresh(read, () => reads.api(true)),
 });

@@ -9,6 +9,7 @@ import type { PlanUsage } from "@bindings/PlanUsage";
 import type { PlanWindow } from "@bindings/PlanWindow";
 import type { ProviderKind } from "@bindings/ProviderKind";
 import type { ProviderOption } from "@bindings/ProviderOption";
+import { formatTime } from "./format";
 import { providerLabel } from "./pame";
 import { pt } from "./providerStrings";
 
@@ -89,7 +90,7 @@ export function formatReset(unixSeconds: number, now: number = Date.now(), local
   const at = new Date(unixSeconds * 1000);
   const today = new Date(now);
   const sameDay = at.toDateString() === today.toDateString();
-  if (sameDay) return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(at);
+  if (sameDay) return formatTime(at.getTime(), locale);
   if (at.getTime() - now < 6 * DAY_MS) {
     return new Intl.DateTimeFormat(locale, { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(at);
   }
@@ -103,9 +104,7 @@ export function formatReset(unixSeconds: number, now: number = Date.now(), local
 export function formatPast(ms: number, now: number = Date.now(), locale?: string): string {
   const at = new Date(ms);
   const today = new Date(now);
-  if (at.toDateString() === today.toDateString()) {
-    return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(at);
-  }
+  if (at.toDateString() === today.toDateString()) return formatTime(ms, locale);
   if (now - ms < 6 * DAY_MS && ms <= now) {
     return new Intl.DateTimeFormat(locale, { weekday: "short", hour: "2-digit", minute: "2-digit" }).format(at);
   }

@@ -6,7 +6,7 @@
 
 import { For, Show, createSignal } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
-import { clockTime } from "../../state/bellRows";
+import { formatTime as clockTime } from "../../state/format";
 import { workspaces } from "../../state/client";
 import {
   WORKSPACE_MODES,

@@ -1,7 +1,7 @@
 // What the tab and the panel draw alike: the read of the backend's one handler, the reads on a
 // timer, the server's badge and what to do when it is not up. Only `ui-*` components; the words
-// come from strings.ts, and what every provider tab says alike (Refresh, "Updated …", "Not set
-// up") from `@papote/plugin/provider`.
+// come from strings.ts, and what every provider tab says alike ("Updated …", "Not set up") from
+// `@papote/plugin/provider`.
 
 import { loading as reading, notSetUp, notSetUpBadge, sentence } from "@papote/plugin/provider";
 import { ask, el, poller, type ElementNode, type Poller } from "@papote/plugin/view";
@@ -9,7 +9,7 @@ import { stateOf, type OllamaState } from "../shared/types.ts";
 import { REFRESH_MS, serverLook } from "./model.ts";
 import type { Key, Strings } from "./strings.ts";
 
-export { refreshItems, sentence, updatedLine } from "@papote/plugin/provider";
+export { sentence, updatedLine } from "@papote/plugin/provider";
 
 /** Where Ollama is downloaded, for a computer that has none. */
 export const DOWNLOAD = "https://ollama.com/download";

@@ -12,6 +12,7 @@ import { bg } from "../../state/backgroundStrings";
 import { trackBackground } from "../../state/backgroundTrack";
 import { loadChoices } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
+import { loadProviderRows } from "../../state/providerRows";
 import { pt } from "../../state/providerStrings";
 import {
   actionErrorLine, choiceLine, listErrorLine, createProvidersPage, detectedLine, forcedLine, offersAutomatic, unavailableDefaultLine,
@@ -31,7 +32,7 @@ export function Providers() {
     // Each provider's program is run: told in the status bar's tray, for whoever leaves the page meanwhile.
     detect: () => trackBackground(bg("own.detectProviders"), () => connection.request("providers.detect", {})),
     setDefault: (provider) => connection.request("providers.setDefault", { provider }),
-    changed: loadChoices,
+    changed: () => { loadChoices(); loadProviderRows(); },
     messageOf,
   });
   page.load();

@@ -23,14 +23,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::sync::oneshot;
 
-fn ws() -> WorkspaceSlug {
+pub(crate) fn ws() -> WorkspaceSlug {
     WorkspaceSlug::parse("dev").unwrap()
 }
 
 /// A wasm plugin `boxed`, added to `dev`. The runner is an empty file: the test puts its own
 /// compile in place before the one at add time runs, and a start that gets past the compile
 /// fails at the spawn.
-fn host(dir: &Path) -> (Host, PathBuf) {
+pub(crate) fn host(dir: &Path) -> (Host, PathBuf) {
     let folder = dir.join("plugins/boxed");
     std::fs::create_dir_all(&folder).unwrap();
     let component = folder.join("backend.wasm");
@@ -74,7 +74,7 @@ fn grant(host: &Host, kind: BackendKind) -> PluginGrant {
 }
 
 /// Puts a compile of `component` under way that ends with `outcome` when the sender fires.
-fn hold(
+pub(crate) fn hold(
     host: &Host,
     component: &Path,
     outcome: Outcome,
@@ -93,7 +93,7 @@ fn hold(
     release
 }
 
-fn phase(host: &Host) -> (PluginState, Option<String>) {
+pub(crate) fn phase(host: &Host) -> (PluginState, Option<String>) {
     let slot = host.inner.existing(&ws(), "boxed").unwrap();
     let st = lock(&slot.state);
     (st.phase, st.error.clone())

@@ -224,29 +224,12 @@ impl<'a> Git<'a> {
     }
 
     fn full_args(&self, args: &[&str]) -> Vec<String> {
-        let mut full = Vec::with_capacity(args.len() + 30);
-        for folder in &self.safe {
-            full.push("-c".to_owned());
-            full.push(format!("safe.directory={folder}"));
-        }
-        for option in hardening::OPTIONS.iter().chain(&["core.quotePath=false", "color.ui=never"]) {
-            full.push("-c".to_owned());
-            full.push((*option).to_owned());
-        }
-        full.push("--no-pager".to_owned());
-        let command = hardening::command(args);
+        let mut full = hardening::global_options(self.safe.iter().map(String::as_str));
         // `check-ignore` refuses the flag: it takes path names, never pathspec magic or globs.
-        if !matches!(command, Some((_, "check-ignore"))) {
+        if !matches!(hardening::command(args), Some((_, "check-ignore"))) {
             full.push("--literal-pathspecs".to_owned());
         }
-        match command {
-            Some((at, command)) => {
-                full.extend(args[..=at].iter().map(|a| (*a).to_owned()));
-                full.extend(hardening::command_options(command).iter().map(|a| (*a).to_owned()));
-                full.extend(args[at + 1..].iter().map(|a| (*a).to_owned()));
-            }
-            None => full.extend(args.iter().map(|a| (*a).to_owned())),
-        }
+        full.extend(hardening::with_command_options(args));
         full
     }
 

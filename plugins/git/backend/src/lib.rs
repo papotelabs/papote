@@ -1,7 +1,8 @@
 //! The Git plugin's backend, slices G1, G1b and G2 (wiki: Git plugin › Slices): the agent's tools
 //! `git.status`, `git.diff`, `git.log`, `git.show` and `git.blame` (read-only) and `git.stage`,
 //! `git.unstage`, `git.commit` and `git.push` (`edit.rs`), `git.create_pull_request` (`pull_request.rs`, which asks
-//! GitHub's API over `wasi:http`), and the handlers of the Git tab's
+//! GitHub's API over `wasi:http`), `git.show_changes` (`show_tool.rs`, a card that opens the Review screen), and the
+//! handlers of the Git tab's
 //! Changes pane and diff view and of the branch switcher, Git's first writes (`handlers.rs`), answered by running `git`
 //! through the runner's `papote:plugin/process` (granted in `permissions.programs.always`), in
 //! the workspace folder (`/workspace`) or the conversation's working folder inside it.
@@ -57,6 +58,9 @@ pub mod review;
 pub mod review_fold;
 pub mod review_folder;
 pub mod review_marks;
+pub mod show;
+pub mod show_pin;
+pub mod show_tool;
 pub mod sides;
 pub mod status;
 pub mod sweep;
@@ -72,7 +76,6 @@ mod tests;
 mod component {
     use crate::host::{Host, HttpRequest, HttpResponse, Run, RunError, RunOutput};
     use papote_plugin_sdk::http::{Get, Post};
-    use papote_plugin_sdk::programs::{self, Request};
     use std::time::Duration;
 
     /// `git` through the runner, files through `wasi:filesystem` on the pre-opens, GitHub's API
@@ -81,17 +84,7 @@ mod component {
 
     impl Host for Runner {
         fn git(&mut self, run: &Run) -> Result<RunOutput, RunError> {
-            // The empty folder `core.hooksPath` names; git finds no hook there even when it is
-            // missing, so a failure here is not one of the run's.
-            let _ = std::fs::create_dir_all(crate::hardening::HOOKS_DIR);
-            let request = Request {
-                program: "git".to_owned(),
-                args: run.args.to_vec(),
-                cwd: Some(run.cwd.to_owned()),
-                env: run.env.to_vec(),
-                timeout_ms: Some(run.timeout_ms),
-            };
-            programs::run(&request, run.stdin)
+            crate::hardening::run_git(run.args, run.cwd, run.env, run.stdin, run.timeout_ms)
         }
 
         fn file_size(&self, path: &str) -> Option<u64> {

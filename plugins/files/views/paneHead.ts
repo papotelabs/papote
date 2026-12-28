@@ -3,7 +3,7 @@
 // (Text | Rendered for Markdown, Code | Preview for an SVG) and whose action is Refresh. Its props
 // are set in place, each sent only when it changes; Copy path, Save and the switch stay while
 // theirs are shown, so the focus on them does. The box around it is the `files.editor` place
-// (headMenu.ts). The pane keeps the state; this draws it.
+// (headMenu.ts), whose wand the shell draws after the controls. The pane keeps the state; this draws it.
 
 import { LiveProp, Region, el, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import { HeadMenu } from "./headMenu.ts";
@@ -55,7 +55,10 @@ export class PaneHead {
   constructor(s: Strings, actions: HeadActions) {
     this.actions = actions;
     // Save and the switch are controls, not items: their nodes stay while their file is shown, so the focus on them does.
-    this.toolbar = el("ui-page-toolbar", { label: s.t("fileActions"), overflowLabel: s.t("moreActions"), items: [] }, [this.copyBox.node, this.saveButton.box.node, this.switchBox.node], {
+    // The last control is the wand's slot: the shell draws there the wand of the place the box around the header names
+    // (headMenu.ts), and nothing while it names none.
+    const controls = [this.copyBox.node, this.saveButton.box.node, this.switchBox.node, el("ui-row", { gap: 0, wandSlot: true })];
+    this.toolbar = el("ui-page-toolbar", { label: s.t("fileActions"), overflowLabel: s.t("moreActions"), items: [] }, controls, {
       press: ({ key }) => {
         if (key === "refresh") actions.refresh();
         else if (key === "wrap") actions.wrap();

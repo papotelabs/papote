@@ -1,14 +1,13 @@
 // What every provider tab says in the same words and draws the same way, whoever draws it: the
 // CLI providers through tab.ts, the key-based ones through `@papote/plugin-common/keyed`, and
-// Codex, Anthropic and Ollama in their own views. Refresh, "Updated {time}", the link to the
-// providers' settings, a state that is not set up, a backend's sentence. The words are here and
-// not in each plugin's catalogue, so they cannot differ; English until Papote gives plugins
-// catalogues, while the times follow the locale.
+// Anthropic and Ollama in their own views. "Updated {time}", the link to the providers' settings,
+// a state that is not set up, a backend's sentence. The words are here and not in each plugin's
+// catalogue, so they cannot differ; English until Papote gives plugins catalogues, while the
+// times follow the locale.
 
-import { catalogue, el, formats, workspaceLink, type Child, type ElementNode, type Formats, type ToolbarItem, type Words } from "../view/index.js";
+import { catalogue, el, formats, workspaceLink, type Child, type ElementNode, type Formats, type Words } from "../view/index.js";
 
 const EN = {
-  refresh: "Refresh",
   updated: "Updated {time}",
   notSetUp: "Not set up",
   providers: "Settings › Agents & models › Providers",
@@ -33,11 +32,6 @@ export const PROVIDERS = workspaceLink(["settings", "agents", "providers"]);
 
 /** The link to it, named as the app names the page. */
 export const providersLink = (locale: string): ElementNode => el("ui-link", { href: PROVIDERS }, [sharedWord(locale, "providers")]);
-
-/** The header's one action: Refresh, which reads everything again; disabled while it runs. */
-export const refreshItems = (s: { locale: string }, busy: boolean): ToolbarItem[] => [
-  { key: "refresh", label: sharedWord(s.locale, "refresh"), icon: "refresh-cw", ...(busy ? { disabled: true } : {}) },
-];
 
 /** "Updated 14:49", the weekday or the date before the time when it was not today; never seconds. */
 export function updatedText(locale: string, at: number, now = Date.now()): string {

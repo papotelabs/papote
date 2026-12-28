@@ -1,14 +1,16 @@
 //! What the Anthropic models cost, beyond Papote's own list ([`crate::models::BUILTIN`], whose
-//! prices it carries): the other models `GET /v1/models` may list (the Haiku, Sonnet and Opus
-//! families, current and older), by their ids and dated ids, so each is charged and capped at
-//! its own rate. A model in neither is priced at [`dearest`] of all: the per-turn cost cap
-//! never undercounts an unknown one.
+//! prices it carries): the other models `GET /v1/models` may list or Claude Code may run (the
+//! Haiku, Sonnet, Opus and Fable families, current and older), by their ids and dated ids, so
+//! each is charged and capped at its own rate. A model in neither is priced at [`dearest`] of
+//! all: the per-turn cost cap never undercounts an unknown one.
 //!
 //! US dollars per million tokens. Cache writes are 5-minute writes, 1.25 × input (the
 //! presentation's `cache_control` asks for no longer TTL); cache reads as each model's page
-//! says. Sources: Anthropic's pricing page (platform.claude.com) for the 4.x and 3.x
-//! families; Haiku 5.5 from the `costUSD` Claude Code reported for it on 2026-11-18 (the
-//! fixtures of `papote-provider-claude-code`: $0.10 in, $0.50 out, reads $0.01).
+//! says. Sources: Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing),
+//! read 2026-12-27 for the 5.x families and Opus 4.7 and 4.8, their ids from its model
+//! deprecations page, and earlier for the 4.x and 3.x ones; Haiku 5.5 from the `costUSD`
+//! Claude Code reported for it on 2026-11-18 (the fixtures of `papote-provider-claude-code`:
+//! $0.10 in, $0.50 out, reads $0.01).
 
 use papote_core::provider::ModelPrice;
 
@@ -22,7 +24,13 @@ const fn rate(input: f64, output: f64, cache_read: f64) -> ModelPrice {
     }
 }
 
+const FABLE_5_1: ModelPrice = rate(10.0, 50.0, 0.25);
+const FABLE_5: ModelPrice = rate(10.0, 50.0, 1.00);
+const OPUS_5_6: ModelPrice = rate(4.0, 20.0, 0.20);
+const SONNET_5_6: ModelPrice = rate(2.0, 10.0, 0.10);
+const SONNET_5: ModelPrice = rate(2.0, 10.0, 0.20);
 const HAIKU_5_5: ModelPrice = rate(0.10, 0.50, 0.01);
+/// Opus 4.5 to 5 share it.
 const OPUS_4_5: ModelPrice = rate(5.0, 25.0, 0.50);
 const OPUS_4: ModelPrice = rate(15.0, 75.0, 1.50);
 const SONNET_4: ModelPrice = rate(3.0, 15.0, 0.30);
@@ -33,7 +41,15 @@ const HAIKU_3: ModelPrice = rate(0.25, 1.25, 0.03);
 /// The models priced beyond [`crate::models::BUILTIN`], by every id the API or Claude Code
 /// names them with.
 pub const OTHERS: &[(&str, ModelPrice)] = &[
+    ("claude-fable-5-1", FABLE_5_1),
+    ("claude-fable-5", FABLE_5),
+    ("claude-opus-5-6", OPUS_5_6),
+    ("claude-opus-5", OPUS_4_5),
+    ("claude-sonnet-5-6", SONNET_5_6),
+    ("claude-sonnet-5", SONNET_5),
     ("claude-haiku-5-5", HAIKU_5_5),
+    ("claude-opus-4-8", OPUS_4_5),
+    ("claude-opus-4-7", OPUS_4_5),
     ("claude-opus-4-6", OPUS_4_5),
     ("claude-opus-4-5", OPUS_4_5),
     ("claude-opus-4-5-20251101", OPUS_4_5),
@@ -98,6 +114,35 @@ mod tests {
         assert_eq!(HAIKU_5_5.cost_micros(&usage(4, 243, 1140, 0)), 134);
         // A 5-minute write at 1.25 × input.
         assert!((HAIKU_5_5.cache_write - 0.125).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_models_published_since_are_priced_and_an_unknown_one_gets_the_dearest() {
+        let table = crate::prices();
+        // Input, output and cache reads, as published; 5-minute writes at 1.25 × input.
+        for (id, input, output, cache_read) in [
+            ("claude-opus-5-6", 4.0, 20.0, 0.20),
+            ("claude-sonnet-5-6", 2.0, 10.0, 0.10),
+            ("claude-opus-5", 5.0, 25.0, 0.50),
+            ("claude-opus-4-8", 5.0, 25.0, 0.50),
+            ("claude-opus-4-7", 5.0, 25.0, 0.50),
+            ("claude-sonnet-5", 2.0, 10.0, 0.20),
+            ("claude-fable-5-1", 10.0, 50.0, 0.25),
+            ("claude-fable-5", 10.0, 50.0, 1.00),
+        ] {
+            let cache_write = input * 1.25;
+            let published = ModelPrice {
+                input,
+                output,
+                cache_read,
+                cache_write,
+            };
+            assert_eq!(table.price(id), published, "{id}");
+        }
+        let unknown = table.price("claude-mystery-9");
+        assert_eq!(unknown, table.fallback);
+        assert_eq!((unknown.input, unknown.output), (15.0, 75.0));
+        assert_eq!((unknown.cache_read, unknown.cache_write), (1.5, 18.75));
     }
 
     #[test]

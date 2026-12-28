@@ -32,6 +32,19 @@ describe("FileTree", () => {
     expect(t.listed("src")).toBe(true);
   });
 
+  it("says what a row is, and the folder a new entry goes in from it", () => {
+    const t = new FileTree(byName);
+    t.setFolder("", [{ name: "src", dir: true }, { name: "z.rs", dir: false }], 2);
+    t.setOpen("src", true);
+    t.setFolder("src", [{ name: "main.rs", dir: false }]);
+    const more = t.rows().at(-1)?.key ?? "";
+    expect(t.row("src/main.rs")?.name).toBe("main.rs");
+    expect([t.isEntry("src"), t.isEntry("z.rs"), t.isEntry(more), t.isEntry("nope")]).toEqual([true, true, false, false]);
+    expect([t.isFile("src"), t.isFile("z.rs"), t.isFile(more), t.isFile("nope")]).toEqual([false, true, false, false]);
+    // A folder takes it; a file gives its own folder, as does a row not shown; none is the workspace folder.
+    expect([t.folderAt("src"), t.folderAt("src/main.rs"), t.folderAt("z.rs"), t.folderAt("lib/hidden.rs"), t.folderAt(null)]).toEqual(["src", "src", "", "lib", ""]);
+  });
+
   it("lists the known folders outermost first, and forgets one gone from its parent (the Refresh button)", () => {
     const t = new FileTree(byName);
     t.setFolder("", [{ name: "src", dir: true }, { name: "docs", dir: true }]);

@@ -8,8 +8,8 @@ import type { GeminiAuth, GeminiCli } from "../shared/types.ts";
 
 /**
  * Where the Gemini CLI stands, for the words and the badges. Not found is `missing` (granted to
- * the plugin, nothing at its path: Detect again finds it) or `notGranted` (the plugin is added
- * again with `gemini` ticked), which an older backend's answer is taken for: it is the usual one.
+ * the plugin, nothing at its path: Detect again finds it) or `notGranted` (not in the plugin's
+ * live grant: Grant again), which an older backend's answer is taken for: it is the usual one.
  */
 export type CliState = "missing" | "notGranted" | "problem" | "ready";
 

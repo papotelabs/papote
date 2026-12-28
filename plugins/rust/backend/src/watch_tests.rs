@@ -240,7 +240,10 @@ fn a_start_that_fails_says_why_and_a_missing_program_reads_as_not_installed() {
     let answer = call(&mut plugin, PANEL, &mut out);
     assert_eq!(answer["state"], "missing");
     // The panel's title says rust-analyzer is not installed: its reason starts with the remedy.
-    assert_eq!(answer["reason"], "Install it with rustup: `rustup component add rust-analyzer`. Then press Detect again on the Rust plugin's page.");
+    assert_eq!(
+        answer["reason"],
+        "Install it with rustup: `rustup component add rust-analyzer`. Then run Detect again for the Rust plugin (Settings › Marketplace › Rust), then press Try again."
+    );
 }
 
 #[test]

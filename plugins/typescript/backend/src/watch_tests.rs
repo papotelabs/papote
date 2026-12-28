@@ -149,7 +149,7 @@ fn a_server_or_typescript_not_found_reads_as_not_installed() {
     // The panel's title says the server is not installed: its reason starts with the remedy.
     assert_eq!(
         answer["reason"],
-        "Install it with TypeScript, globally: `npm install -g typescript-language-server typescript`. Then press Detect again on the TypeScript plugin's page."
+        "Install it with TypeScript, globally: `npm install -g typescript-language-server typescript`. Then run Detect again for the TypeScript plugin (Settings › Marketplace › TypeScript), then press Try again."
     );
     assert_eq!(told(&out).last(), Some(&json!("missing")));
     // A tool's answer stands alone: it says first what was not found.

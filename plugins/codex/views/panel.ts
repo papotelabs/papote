@@ -12,18 +12,18 @@
 // setting. Each column is a `Region`, drawn again alone when its answer comes. Bundled into
 // dist/views/panel.js.
 
-import { servicesPart, startPanel } from "@papote/plugin/provider";
-import { ROOT_ID, el, insert, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { serviceLook, servicesPanelPage, servicesPart, startPanel, swapPage, type ServicesPanelPage } from "@papote/plugin/provider";
+import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { CodexCli, StatusRead } from "../shared/types.ts";
-import { Region, STATUS_PAGE, cliAbsent, failure, loading, naming, overall, reader, sentence, signInHelp, small, type Source } from "./draw.ts";
-import { cliState, serviceLook } from "./model.ts";
+import { STATUS_PAGE, cliAbsent, failure, loading, naming, overall, reader, sentence, signInHelp, small, type Source } from "./draw.ts";
+import { cliState } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
 let columns = 2;
 let cli: Source<CodexCli> = { state: "loading" };
 let status: Source<StatusRead> = { state: "loading" };
-let page: { root: ElementNode; servicesBox: Region; cliBox: Region } | null = null;
+let page: ServicesPanelPage | null = null;
 
 const narrow = () => columns <= 1;
 
@@ -51,24 +51,17 @@ function codex(): ElementNode {
   return el("ui-stack", { gap: 2 }, parts);
 }
 
-function build(): NonNullable<typeof page> {
-  const servicesBox = new Region({});
-  const cliBox = new Region({});
-  const root = narrow()
-    ? el("ui-stack", { gap: 3 }, [servicesBox.node, cliBox.node])
-    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [servicesBox.node, cliBox.node]);
-  return { root, servicesBox, cliBox };
-}
+const build = (): ServicesPanelPage => servicesPanelPage(narrow());
 
 const drawServices = (): MutationRecord[] => (page ? page.servicesBox.fill(services()) : []);
 const drawCli = (): MutationRecord[] => (page ? page.cliBox.fill(codex()) : []);
 
 /** Draws the whole panel again (a new width or locale). */
 function redraw(): void {
-  const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
-  page = build();
-  out.push(insert(ROOT_ID, 0, page.root), ...drawServices(), ...drawCli());
-  send(...out);
+  const next = build();
+  const out = swapPage(page, next);
+  page = next;
+  send(...out, ...drawServices(), ...drawCli());
 }
 
 /** The two sources, each drawn as its answer comes, an overtaken answer dropped. */
@@ -76,6 +69,7 @@ const reads = reader({
   cli: (v) => { cli = v; send(...drawCli()); },
   status: (v) => { status = v; send(...drawServices()); },
 });
+const readAll = (): Promise<void> => reads.all(false);
 
 startPanel({
   name: "codex",
@@ -84,5 +78,5 @@ startPanel({
   columns: () => columns,
   setColumns: (next) => { columns = next; },
   redraw,
-  readAll: () => reads.all(false),
+  readAll,
 });

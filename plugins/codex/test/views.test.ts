@@ -82,12 +82,12 @@ describe("the Codex tab", () => {
   });
 
   it("says the CLI is not set up, with the one remedy of its state and no failure", async () => {
-    // Not granted, as an older backend's answer is taken for: the plugin is added again.
+    // Not granted, as an older backend's answer is taken for: Grant again, or Detect again, on the plugin's page.
     for (const state of ["notGranted", undefined]) {
       await start("codex", backend({ "cli.inspect": () => absent(state) }));
       const empty = shell.one("ui-empty");
       expect(empty.props).toMatchObject({ title: "No Codex CLI yet", icon: "square-terminal" });
-      expect(plain(empty)).toBe("Install the Codex CLI with npm install -g @openai/codex (see github.com/openai/codex), then remove this plugin and add it again with codex ticked, in Settings › Plugins › Codex.");
+      expect(plain(empty)).toBe("Install the Codex CLI with npm install -g @openai/codex (see github.com/openai/codex), then press Grant again beside program:codex, or Detect again when it is already granted, under What it may touch in Settings › Plugins › Codex, and Refresh here.");
       expect([...shell.walk(empty.id)].filter((n) => n.tag === "ui-link").map((l) => l.props.href)).toEqual(["https://github.com/openai/codex", "papote:settings/plugins/codex"]);
       // No badge, no fact, nothing in red; the sign-in waits for the CLI instead of saying what to run.
       expect(shell.all("ui-kv-item")).toHaveLength(0);
@@ -97,7 +97,16 @@ describe("the Codex tab", () => {
       expect(shell.text()).not.toMatch(/Not found|Not read|not among the programs|This plugin cannot read/);
     }
     await start("codex", backend({ "cli.inspect": () => absent("missing") }));
-    expect(plain(shell.one("ui-empty"))).toContain("then press Detect again in Settings › Plugins › Codex and Refresh here.");
+    expect(plain(shell.one("ui-empty"))).toContain("then press Detect again, under What it may touch in Settings › Plugins › Codex, and Refresh here.");
+  });
+
+  it("never shows the runner's own sentence for a CLI that is not set up, in the tab or the panel", async () => {
+    const problem = "codex is not among the programs granted to the Codex plugin: press Grant again under What it may touch in Codex's settings (Settings › Plugins › Codex)";
+    const inspect = () => ({ cli: { found: false, state: "notGranted", version: null, problem, detectedAt: NOW } });
+    await start("codex", backend({ "cli.inspect": inspect }));
+    expect(shell.text()).not.toContain("not among the programs granted");
+    await start("panel", backend({ "cli.inspect": inspect }), { columns: 2 });
+    expect(shell.text()).not.toContain("not among the programs granted");
   });
 
   it("says why the version could not be read", async () => {
@@ -195,7 +204,10 @@ describe("the Codex panel", () => {
   });
 
   it("says the CLI is not set up in short, by its state and at every width, or not signed in", async () => {
-    const texts = { notGranted: "Install the Codex CLI, then add this plugin again with codex ticked, in Settings › Plugins › Codex.", missing: "Install the Codex CLI, then press Detect again in Settings › Plugins › Codex." };
+    const texts = {
+      notGranted: "Install the Codex CLI, then press Grant again beside program:codex, or Detect again when it is already granted, under What it may touch in Settings › Plugins › Codex.",
+      missing: "Install the Codex CLI, then press Detect again, under What it may touch in Settings › Plugins › Codex.",
+    };
     for (const [state, text] of Object.entries(texts)) {
       for (const columns of [1, 2, 4]) {
         await start("panel", backend({ "cli.inspect": () => absent(state) }), { columns });

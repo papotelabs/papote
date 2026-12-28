@@ -16,7 +16,7 @@ function setup(reportError?: (e: unknown) => void) {
   const sockets: FakeSocket[] = [];
   const timers: Timer[] = [];
   const connection = new Connection({
-    getLaunch: () => Promise.resolve({ port: 4100, token: TOKEN }),
+    getLaunch: () => Promise.resolve({ url: "ws://127.0.0.1:4100", token: TOKEN }),
     openSocket: (url, protocols) => { const s = new FakeSocket(url, protocols); sockets.push(s); return s; },
     setTimer: (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; },
     clearTimer: (handle) => { const i = timers.indexOf(handle as Timer); if (i >= 0) timers.splice(i, 1); },

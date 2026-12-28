@@ -1,6 +1,6 @@
 import type { QuestionData } from "@bindings/QuestionData";
 import { describe, expect, it } from "vitest";
-import { formatCost, formatWhen, timeline } from "../src/state/format";
+import { formatCost, formatTime, formatTimeSeconds, formatWhen, timeline } from "../src/state/format";
 import { canSubmit, choose, chooseOther, describeAnswers, emptyDrafts, toAnswer } from "../src/state/questionForm";
 import { parseRoute, workspaceHref } from "../src/state/routes";
 
@@ -88,9 +88,21 @@ describe("format", () => {
     expect(formatCost(210_000)).toBe("$0.21");
     expect(formatCost(4_000)).toBe("$0.004");
     expect(formatCost(0)).toBe("$0.00");
-    expect(formatWhen(1_000_000, 1_000_000 + 30_000)).toBe("now");
-    expect(formatWhen(0, 5 * 60_000)).toBe("5 min");
-    expect(formatWhen(0, 2 * 3_600_000)).toBe("2 h");
+  });
+
+  it("writes times in the locale's forms, the same in every list", () => {
+    const at = new Date(2026, 10, 20, 21, 46, 8).getTime();
+    expect(formatWhen(at - 30_000, at, "en")).toBe("now");
+    expect(formatWhen(at - 33 * 60_000, at, "en")).toBe("33 min. ago");
+    expect(formatWhen(at - 2 * 3_600_000, at, "en")).toBe("2 hr. ago");
+    // Older than a day: the day, or the time of day in a list under day headings (the bell).
+    expect(formatWhen(at - 3 * 86_400_000, at, "en-GB")).toBe("17 Nov");
+    expect(formatWhen(at - 3 * 86_400_000, at, "en-GB", true)).toBe("21:46");
+    expect(formatTime(at, "en-US").replace(/\s/g, " ")).toBe("9:46 PM");
+    expect(formatTimeSeconds(at, "en-US").replace(/\s/g, " ")).toBe("9:46:08 PM");
+    expect(formatTimeSeconds(at, "en-GB")).toBe("21:46:08");
+    // No locale given: the browser's, whatever it is.
+    expect(formatTime(at)).toBe(new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(at));
   });
 });
 

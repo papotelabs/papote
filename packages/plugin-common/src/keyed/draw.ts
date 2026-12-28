@@ -10,7 +10,7 @@ import { statusOf, type ProviderPluginStatus } from "./types.ts";
 import { hasKey, keyLook, keyRefused, stateLook } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
-export { loading, refreshItems, sentence, updatedLine } from "@papote/plugin/provider";
+export { sentence, updatedLine } from "@papote/plugin/provider";
 
 /** The plugin's settings page, where the API key is typed. */
 export const settingsHref = (plugin: KeyedProvider): string => workspaceLink(["settings", "plugins", "plugin", plugin.id]);
@@ -50,6 +50,9 @@ export { Region } from "@papote/plugin/view";
 
 /** A line of small, quiet text. */
 export const small = (line: string) => el("ui-text", { size: "small", emphasis: "low" }, [line]);
+
+/** "Reading…" with a spinner. */
+export const loading = (s: Strings) => el("ui-spinner", { label: s.t("reading") });
 
 /** A failure in words, as the library's error state. */
 export const failure = (line: string) => el("ui-error-state", { title: line });

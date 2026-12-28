@@ -63,7 +63,7 @@ export async function openSentText(sent: SentText, segment: string): Promise<voi
     const { text } = await connection.request("conversation.promptText", { conversation: sent.conversation, fingerprint: sent.fingerprint });
     await connection.request("plugin.call", { workspace: sent.workspace, plugin: FILES_PLUGIN, handler: KEEP_HANDLER, args: { fingerprint: sent.fingerprint, text } });
   } catch (error) {
-    toasts.pushView(owner, `sent:${sent.fingerprint}`, pst("toast.from"), { text: pst("see.failed", { message: messageOf(error) }), tone: "danger" }, null);
+    toasts.pushView(owner, `sent:${sent.fingerprint}`, pst("toast.from"), { text: pst("see.failed", { message: messageOf(error) }), tone: "danger", cause: messageOf(error) }, null);
     return;
   }
   if (currentAddress() !== from) return;

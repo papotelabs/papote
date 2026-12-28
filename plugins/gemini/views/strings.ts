@@ -10,6 +10,7 @@ import { createStrings, type CoreStrings } from "@papote/plugin/provider";
 const EN = {
   title: "Gemini",
   intro: "The Gemini CLI on this computer, how it is signed in, and the status of Google's Gemini services.",
+  refresh: "Refresh",
   actions: "Gemini actions",
   moreActions: "More actions",
   reading: "Reading the Gemini CLI…",
@@ -25,10 +26,11 @@ const EN = {
   pluginSettings: "Settings › Plugins › Gemini",
   unknown: "Not said",
   noCli: "No Gemini CLI yet",
-  notGrantedText: "Install the Gemini CLI with {command} (see {guide}), then remove this plugin and add it again with gemini ticked, in {settings}.",
-  missingText: "Install the Gemini CLI with {command} (see {guide}), then press Detect again in {settings} and Refresh here.",
-  notGrantedShort: "Install the Gemini CLI, then add this plugin again with gemini ticked, in {settings}.",
-  missingShort: "Install the Gemini CLI, then press Detect again in {settings}.",
+  // Both remedies are on the plugin's page, under What it may touch: Grant again beside a program its manifest asks for and the grant lacks, Detect again for the granted ones.
+  notGrantedText: "Install the Gemini CLI with {command} (see {guide}), then press Grant again beside program:gemini, or Detect again when it is already granted, under What it may touch in {settings}, and Refresh here.",
+  missingText: "Install the Gemini CLI with {command} (see {guide}), then press Detect again, under What it may touch in {settings}, and Refresh here.",
+  notGrantedShort: "Install the Gemini CLI, then press Grant again beside program:gemini, or Detect again when it is already granted, under What it may touch in {settings}.",
+  missingShort: "Install the Gemini CLI, then press Detect again, under What it may touch in {settings}.",
   installCommand: "npm install -g @google/gemini-cli",
   installGuide: "github.com/google-gemini/gemini-cli",
   problem: "The version could not be read: {problem}",

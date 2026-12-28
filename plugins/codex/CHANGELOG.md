@@ -14,7 +14,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Fixed
 
 - Without the Codex CLI, the tab and the panel no longer run `codex`: opening them raised "codex was refused program codex" as a toast, an Activity line and a bell count. The plugin now asks Papote how the program stands, which runs nothing.
-- The Codex CLI not found is drawn as not set up, not as a red "Not found" with two remedies: one sentence says what to do, with its links. When the plugin was added without `codex` (the usual case: the CLI was not installed then), install it, then remove the plugin and add it again with `codex` ticked; when `codex` is among its programs but not found, install it, then press **Detect again** on the plugin's page. The sign-in shows only once the CLI is found. The Dashboard panel says the same in short.
+- The Codex CLI not found is drawn as not set up, not as a red "Not found" with the runner's own sentence under it: one sentence says what to do, with its links. When `codex` is not among the plugin's programs (the usual case: it is unticked when the plugin is added), install the CLI, then press **Grant again** beside `program:codex`, or **Detect again** when it is already granted, under What it may touch on the plugin's page; when `codex` was recorded but its file is gone, install it, then press **Detect again** there. The sign-in shows only once the CLI is found. The Dashboard panel says the same in short.
 - The panel's headings (**Services**, **Codex CLI**) are one level under the panel's title for assistive software, no longer its siblings: the panel draws them at the default level, which the Dashboard places under its title.
 
 ## [0.1.0] - 2026-12-17

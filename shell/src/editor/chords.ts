@@ -4,46 +4,44 @@
 // module when Ctrl+K was pressed in an editor (`armChord`), and offers it the next key before
 // anything else sees it (`takeChord`). The palette opens as it always does; a second key that is
 // one of the view's chords closes it again and runs the chord, any other key lets it be.
+//
+// This module is in the start-up bundle, so it holds no CodeMirror import: the editor (chordKeys.ts,
+// loaded on demand) registers each of its views here by DOM element.
 
-import { Facet, type Extension } from "@codemirror/state";
-import { EditorView, ViewPlugin } from "@codemirror/view";
-
-/** A second key of a chord, as the shell names it (`Mod+F`), and what it runs; true when it did something. */
-export interface Chord {
-  key: string;
-  run: (view: EditorView) => boolean;
+/** What an editor offers the shell for chords: its second keys, running one, and taking the focus. */
+export interface ChordHost {
+  keys: () => readonly string[];
+  run: (key: string) => boolean;
+  focus: () => void;
 }
-
-const chords = Facet.define<Chord, readonly Chord[]>({ combine: (all) => all });
 
 /** How long the second key may follow Ctrl+K, in milliseconds. */
 export const CHORD_MS = 1500;
 
-/** Adds second keys to Ctrl+K in the view. */
-export function chordKeys(list: readonly Chord[]): Extension {
-  return [chordHost, ...list.map((c) => chords.of(c))];
-}
-
 interface Pending {
-  view: EditorView;
+  host: ChordHost;
   until: number;
 }
 
 let pending: Pending | null = null;
-const live = new Set<EditorView>();
+const hosts = new Map<HTMLElement, ChordHost>();
 
-/** Registers the view as one whose Ctrl+K may be a chord's start (one instance: it comes once with any chords). */
-const chordHost: Extension = ViewPlugin.define((view) => {
-  live.add(view);
-  return { destroy: () => { live.delete(view); if (pending?.view === view) pending = null; } };
-});
+/** Registers the editor whose root is `dom`; the returned function unregisters it. */
+export function registerChordHost(dom: HTMLElement, host: ChordHost): () => void {
+  hosts.set(dom, host);
+  return () => {
+    if (hosts.get(dom) !== host) return;
+    hosts.delete(dom);
+    if (pending?.host === host) pending = null;
+  };
+}
 
 /** Ctrl+K pressed with `target` focused: when it is in an editor with chords, the next key may complete one. */
 export function armChord(target: Element | null, now = Date.now()): void {
   pending = null;
   const dom = target?.closest<HTMLElement>(".cm-editor");
-  const view = dom ? EditorView.findFromDOM(dom) : null;
-  if (view && live.has(view) && view.state.facet(chords).length > 0) pending = { view, until: now + CHORD_MS };
+  const host = dom ? hosts.get(dom) : undefined;
+  if (host && host.keys().length > 0) pending = { host, until: now + CHORD_MS };
 }
 
 /**
@@ -54,9 +52,9 @@ export function armChord(target: Element | null, now = Date.now()): void {
 export function takeChord(press: string, same: (a: string, b: string) => boolean, now = Date.now()): (() => void) | null {
   const p = pending;
   pending = null;
-  if (!p || now > p.until || !live.has(p.view)) return null;
-  const found = p.view.state.facet(chords).find((c) => same(press, c.key));
-  if (!found) return null;
-  const { view } = p;
-  return () => { view.focus(); found.run(view); };
+  if (!p || now > p.until) return null;
+  const key = p.host.keys().find((k) => same(press, k));
+  if (key === undefined) return null;
+  const { host } = p;
+  return () => { host.focus(); host.run(key); };
 }

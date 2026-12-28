@@ -10,6 +10,7 @@ import { createStrings, type CoreStrings } from "@papote/plugin/provider";
 const EN = {
   title: "Codex",
   intro: "The OpenAI Codex CLI on this computer, and the status of OpenAI's services.",
+  refresh: "Refresh",
   actions: "Codex actions",
   moreActions: "More actions",
   reading: "Reading the Codex CLI…",
@@ -26,10 +27,11 @@ const EN = {
   unknown: "Not said",
   pluginSettings: "Settings › Plugins › Codex",
   noCli: "No Codex CLI yet",
-  notGrantedText: "Install the Codex CLI with {command} (see {guide}), then remove this plugin and add it again with codex ticked, in {settings}.",
-  missingText: "Install the Codex CLI with {command} (see {guide}), then press Detect again in {settings} and Refresh here.",
-  notGrantedShort: "Install the Codex CLI, then add this plugin again with codex ticked, in {settings}.",
-  missingShort: "Install the Codex CLI, then press Detect again in {settings}.",
+  // Both remedies are on the plugin's page, under What it may touch: Grant again beside a program its manifest asks for and the grant lacks, Detect again for the granted ones.
+  notGrantedText: "Install the Codex CLI with {command} (see {guide}), then press Grant again beside program:codex, or Detect again when it is already granted, under What it may touch in {settings}, and Refresh here.",
+  missingText: "Install the Codex CLI with {command} (see {guide}), then press Detect again, under What it may touch in {settings}, and Refresh here.",
+  notGrantedShort: "Install the Codex CLI, then press Grant again beside program:codex, or Detect again when it is already granted, under What it may touch in {settings}.",
+  missingShort: "Install the Codex CLI, then press Detect again, under What it may touch in {settings}.",
   installCommand: "npm install -g @openai/codex",
   installGuide: "github.com/openai/codex",
   cliSub: "Read by running codex --version. Papote's Codex provider is set in {providers}.",
@@ -82,7 +84,9 @@ export type Key = keyof typeof EN;
 
 const CATALOGUES: Record<string, Partial<Record<Key, string>>> = { en: EN };
 
-/** The words and formats of one locale: the shared provider strings, with the status page's word families (`svc`, `inc`). */
+/** The words and formats of one locale; `word` knows the status page's families `svc` and `inc`. */
 export type Strings = CoreStrings<Key, "svc" | "inc">;
 
-export const strings = (locale: string): Strings => createStrings<Key, "svc" | "inc">(locale, EN, CATALOGUES);
+export function strings(locale: string): Strings {
+  return createStrings<Key, "svc" | "inc">(locale, EN, CATALOGUES);
+}

@@ -6,6 +6,27 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Added
+
+- `git.show_changes`, a read-only tool for the agent to **show** the person a change: it leaves a card in the conversation saying what is compared (a folder's uncommitted changes, what it has checked out against a base, or one commit against its parent), in which folder (`folder`: `.` for the main checkout, `.papote/work/<name>` or `<name>` for a conversation's worktree; by default the folder the conversation works in), and how many files and lines changed, with a **See diff** button that opens the Review screen on it, on `path` when one is named. Nothing opens until the person clicks. When nothing changed it says so and shows no card; an unknown or removed worktree, an unknown base or revision, an argument that does not go with `show` and a file that is not in the change are refused with what to give instead.
+- **See diff** in a conversation's right-click menu (`shell.menu` at `conversation/item`): opens the Review screen on that conversation's worktree branch with its uncommitted work, against what it started from, or on the main checkout's uncommitted changes for a conversation working in the workspace folder. A conversation whose worktree is not made yet, or was removed, says so in a toast; it never falls back to the main checkout.
+
+### Changed
+
+- The Review pane takes the pair its address names: a link to a review (the card's **See diff**, the conversation's menu) fills the two pickers, is kept as the last choice and is read once. Before, the pane kept showing the pair picked last.
+- The Review screen's address follows the file shown, so that a link to a file of the review selects it also when the review is already open on another file, and when the same link is opened again after moving to another file. The screen writes one address at a time, 5 a second at most (the shell drops a view's navigations above 10 a second), and stops writing once the tab shows another page: a review or a mark that answers late no longer brings the person back to the Review screen.
+- A link to a file of a review opens that file wherever it sorts: `review.open` takes the file's `path` and keeps its row in the list past `maxStatusFiles`. A file the change no longer holds (committed or reverted since the card was shown) is said, "… is not in this review.", beside the list; before, another file opened in its place and the address was rewritten.
+- A branch wins over a tag of the same name wherever a comparison or a review names a ref (`main` the branch, not a tag called `main`); the tag is still reached by `refs/tags/<name>`, and a tag with no such branch resolves as before.
+- The Review pane and screen say when git's own list of files was cut ("More files than git's answer could hold"), for the working folder's changes too; `git.show_changes` then answers that a `path` the cut list lacks could not be checked, instead of refusing it as not changed, and its card's data says `cut`.
+- The manifest names the Papote it needs (`"papote": ">=0.2.0-beta.1"`): an older Papote, which knows neither the `conversation/item` menu place nor a route's `pane`, refuses to install or load this version instead of failing on them.
+- A full commit hash is shown by its first 7 characters in the Review's pair line, its pickers and the diff's head label.
+- The blame marks in the Files editor's gutter say what they are: a commit's tooltip and its card's title start with "Last change: ", before the commit's hash and summary.
+
+### Fixed
+
+- A review whose worktree was removed says "This worktree was removed: there is nothing left to compare." on the pane and the screen, instead of a failure toast and "Review not loaded".
+- In the Review pane's compare picker, a choice the lists lack (a branch not fetched, a worktree that is gone) is named in words, not by the picker's internal value.
+
 ### Changed
 
 - The top bar draws the branch selector and the folder selector as one joined block: one rounded border, a thin divider between the two halves, each half keeping its own dropdown, tooltip and accent. The quick Pull and Push buttons now stand after the block. Without a folder selector the branch chip stays a standalone chip.
@@ -13,6 +34,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Added
 
 - `git.create_pull_request` enables GitHub auto-merge (squash) once the pull request is open: the new `autoMerge` argument is on by default and off for a draft. The answer's `autoMerge` is `{ "enabled": true }` or `{ "enabled": false, "reason": … }`; a refusal by GitHub never fails the tool.
+- The guide tells agents never to remove another conversation's worktree or `papote/<name>` branch from a command, `gh pr merge --delete-branch` included (it runs `git worktree remove`), which left a half-deleted folder and a "The folder no longer exists" card.
 
 ### Changed
 

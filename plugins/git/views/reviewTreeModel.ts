@@ -217,6 +217,18 @@ export function nextUnviewed(order: readonly string[], files: ReadonlyMap<string
   return null;
 }
 
+/**
+ * The file a review opens on, `order` being its files as the list shows them: the one `asked` (an
+ * address's, kept even when the review lacks it: the screen then says so), else `current` while it
+ * is still there, else the first not viewed; null when all are viewed.
+ */
+export function firstShown(files: readonly ReviewRow[], order: readonly string[], asked: string | null, current: string | null): string | null {
+  if (asked !== null) return asked;
+  if (current !== null && files.some((f) => f.path === current)) return current;
+  const first = nextUnviewed(order, new Map(files.map((f) => [f.path, f])), null);
+  return first ?? (allViewed(files) ? null : (files[0]?.path ?? null));
+}
+
 /** The file `delta` places from `current` in `order` (no wrapping); the first one when `current` is none. */
 export function neighbour(order: readonly string[], current: string | null, delta: 1 | -1): string | null {
   const at = current === null ? -1 : order.indexOf(current);

@@ -31,6 +31,12 @@ export interface HostPorts {
   watch(params: FsWatchParams): Promise<unknown>;
   unwatch(params: FsUnwatchParams): Promise<unknown>;
   reveal(params: PluginRevealParams): Promise<PluginRevealResult>;
+  /**
+   * Whether the server is on another machine than the person's screen. `papote:reveal` then
+   * refuses: the server would open its own file manager, on a machine the person is not at.
+   * Absent: the server is local.
+   */
+  remote?: () => boolean;
 }
 
 /** The watch id a view names: what `fs.watch` takes as the view's own part. */
@@ -116,6 +122,7 @@ export class HostCalls {
   private async reveal(args: Record<string, unknown>): Promise<{ opened: string }> {
     const { path } = args;
     if (typeof path !== "string" || path === "") throw new Error("papote:reveal: `path` is an absolute path");
+    if (this.ports.remote?.() === true) throw new Error("papote:reveal: not available, the backend runs on another machine");
     const answer = await this.ports.reveal({ workspace: this.workspace, plugin: this.plugin, path });
     return { opened: answer.opened };
   }

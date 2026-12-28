@@ -82,7 +82,7 @@ describe("the Mammouth tab", () => {
   it("lists each model with its price in US dollars per million tokens, Not known without one", async () => {
     await start("mammouth", backend());
     expect(shell.one("ui-table", { label: "Models" }).props.columns).toEqual([
-      { label: "Model" }, { label: "Id", hideBelow: "regular" }, { label: "Input", align: "end" }, { label: "Output", align: "end" },
+      { label: "Model" }, { label: "Id" }, { label: "Input", align: "end" }, { label: "Output", align: "end" },
     ]);
     expect(rowsOf("Models")).toEqual([
       "Claude Opus 5.5 claude-opus-5-5 $4.00 $20.00",

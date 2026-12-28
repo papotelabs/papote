@@ -17,4 +17,12 @@ path?: Array<string>,
 /**
  * The plugin's query (`{ "search": "foo" }`): string values, never the shell's own keys.
  */
-query?: { [key in string]: string }, };
+query?: { [key in string]: string }, 
+/**
+ * The pane shown in the tab's left column: the bare id of one of the plugin's own
+ * `shell.pane` entries whose `bar` is `tab:<tab>`. The address names it as the shell
+ * does, `pane=<plugin>:<id>`; a plain `query` key `pane` stays refused. Absent: the
+ * address names no pane, and the shell shows the tab's first. A pane its `when` hides
+ * is not shown: the core cannot judge that here.
+ */
+pane?: string, };

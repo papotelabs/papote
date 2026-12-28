@@ -8,7 +8,15 @@ use serde_json::json;
 fn files() -> Manifest {
     let m = json!({ "id": "files", "name": "Files", "version": "1.0.0", "api": 1,
         "backend": { "kind": "wasm", "component": "plugin.wasm" },
-        "contribute": { "shell.tab": [{ "id": "files", "title": "Files", "view": "views/tab.js" }] } });
+        "contribute": {
+            "shell.tab": [
+                { "id": "files", "title": "Files", "view": "views/tab.js" },
+                { "id": "history", "title": "History", "view": "views/history.js" } ],
+            "shell.pane": [
+                { "id": "explorer", "title": "Explorer", "bar": "tab:files", "view": "views/explorer.js" },
+                { "id": "log", "title": "Log", "bar": "tab:history", "view": "views/log.js" },
+                { "id": "pages", "title": "Pages", "bar": "tab:wiki", "view": "views/pages.js" },
+                { "id": "notes", "title": "Notes", "bar": "right", "view": "views/notes.js" } ] } });
     parse(&m.to_string()).unwrap()
 }
 
@@ -74,6 +82,63 @@ fn bad_routes_are_refused() {
         (json!({ "tab": "files", "hash": "x" }), "`route`"),
         (json!("/w/dev/files"), "`route`"),
         (json!({ "path": ["a"] }), "`route`"),
+    ];
+    for (raw, why) in cases {
+        let err = route(json!({ "route": raw.clone() })).unwrap_err();
+        assert!(err.contains(why), "{raw}: {err}");
+    }
+}
+
+#[test]
+fn a_pane_of_the_tab_is_named_as_the_shell_names_it() {
+    let r = route(json!({ "route": { "tab": "files", "pane": "explorer" } }));
+    assert_eq!(r, Ok(Some("/w/dev/files?pane=files%3Aexplorer".into())));
+    let r = route(
+        json!({ "route": { "tab": "history", "path": ["a b"], "pane": "log",
+        "query": { "at": "HEAD", "line": "3" } } }),
+    );
+    assert_eq!(
+        r,
+        Ok(Some(
+            "/w/dev/history/a%20b?pane=files%3Alog&at=HEAD&line=3".into()
+        ))
+    );
+    // `null` is no pane, as an absent key.
+    let r = route(json!({ "route": { "tab": "files", "pane": null } }));
+    assert_eq!(r, Ok(Some("/w/dev/files".into())));
+}
+
+#[test]
+fn a_pane_out_of_the_tab_is_refused() {
+    let cases = [
+        (json!({ "tab": "files", "pane": "nope" }), "not one of"),
+        // The bare id only: the core writes the plugin's.
+        (
+            json!({ "tab": "files", "pane": "files:explorer" }),
+            "not one of the plugin's panes",
+        ),
+        (
+            json!({ "tab": "files", "pane": "log" }),
+            "not in the tab \"files\"",
+        ),
+        // Its own pane lent to another plugin's tab is not in its own tab either.
+        (
+            json!({ "tab": "files", "pane": "pages" }),
+            "on the bar \"tab:wiki\"",
+        ),
+        (
+            json!({ "tab": "files", "pane": "notes" }),
+            "on the bar \"right\"",
+        ),
+        (json!({ "tab": "files", "pane": 1 }), "`route`"),
+        (
+            json!({ "tab": "files", "query": { "pane": "files:explorer" } }),
+            "the shell's own",
+        ),
+        (
+            json!({ "tab": "files", "pane": "explorer", "query": { "pane": "x" } }),
+            "the shell's own",
+        ),
     ];
     for (raw, why) in cases {
         let err = route(json!({ "route": raw.clone() })).unwrap_err();

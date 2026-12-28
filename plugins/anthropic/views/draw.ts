@@ -1,16 +1,16 @@
 // What the tab and the panel draw alike: the reads of the two sources (each on its own, so one
 // failing never hides the other), the refresh every few minutes and on a key saved or cleared, the
 // provider's state and advice, a rate-limit meter and the API's status line. Only `ui-*`
-// components; the words come from strings.ts, and what every provider tab says alike (Refresh,
-// "Updated …", "Not set up", the providers' link) from `@papote/plugin/provider`.
+// components; the words come from strings.ts. What every provider plugin shares is in
+// `@papote/plugin/provider`.
 
-import { notSetUpBadge, providersLink } from "@papote/plugin/provider";
-import { ask, el, onViewEvent, poller, workspaceLink, type ElementNode } from "@papote/plugin/view";
+import { inOrder, notSetUpBadge, providersLink, readSource, serviceLook, small, type Source } from "@papote/plugin/provider";
+import { el, onViewEvent, poller, workspaceLink, type ElementNode } from "@papote/plugin/view";
 import { KEY_EVENT, isApiRead, isStatusRead, type ApiRead, type StatusRead } from "../shared/types.ts";
-import { apiStatus, keyLook, serviceLook, stateLook, type LimitMeter } from "./model.ts";
+import { apiStatus, keyLook, stateLook, type LimitMeter } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
-export { loading, refreshItems, sentence, serviceRow, updatedLine } from "@papote/plugin/provider";
+export { Region, failure, loading, sentence, small, type Source } from "@papote/plugin/provider";
 
 /** Where the person saves the key: this plugin's settings page. */
 export const SETTINGS = workspaceLink(["settings", "plugins", "anthropic"]);
@@ -21,28 +21,8 @@ export const STATUS_PAGE = "https://status.claude.com";
 /** How often the views read again while shown. */
 export const REFRESH_MS = 5 * 60_000;
 
-/** A source as last read: reading, read, or failed with the reason. */
-export type Source<T> = { state: "loading" } | { state: "ok"; value: T } | { state: "failed"; reason: string };
-
-const OTHER = "the plugin's backend answered something else";
-
-async function read<T>(handler: string, fresh: boolean, pick: (v: unknown) => T | undefined): Promise<Source<T>> {
-  const got = await ask(handler, fresh ? { fresh: true } : {}, (v) => { const value = pick(v); return value === undefined ? null : { value }; }, OTHER);
-  return got.ok ? { state: "ok", value: got.value.value } : { state: "failed", reason: got.reason };
-}
-
-/** Hands on each read's answer in the order the reads started: an overtaken answer is dropped. */
-export function inOrder<T>(take: (value: T) => void): (read: Promise<T>) => Promise<void> {
-  let started = 0;
-  let shown = 0;
-  return async (pending) => {
-    const mine = ++started;
-    const value = await pending;
-    if (mine < shown) return;
-    shown = mine;
-    take(value);
-  };
-}
+const readAs = <T>(handler: string, fresh: boolean, pick: (v: unknown) => T | undefined): Promise<Source<T>> =>
+  readSource(handler, fresh ? { fresh: true } : {}, pick);
 
 /** What a view does with each source's answer. */
 export interface Sinks {
@@ -54,9 +34,9 @@ export interface Sinks {
 export function reader(sinks: Sinks): { all(fresh: boolean): Promise<void>; api(fresh: boolean): Promise<void> } {
   const api = inOrder(sinks.api);
   const status = inOrder(sinks.status);
-  const readApi = (fresh: boolean) => api(read("api.read", fresh, (v) => (isApiRead(v) ? v : undefined)));
+  const readApi = (fresh: boolean) => api(readAs("api.read", fresh, (v) => (isApiRead(v) ? v : undefined)));
   return {
-    all: async (fresh) => { await Promise.all([readApi(fresh), status(read("status.read", fresh, (v) => (isStatusRead(v) ? v : undefined)))]); },
+    all: async (fresh) => { await Promise.all([readApi(fresh), status(readAs("status.read", fresh, (v) => (isStatusRead(v) ? v : undefined)))]); },
     api: readApi,
   };
 }
@@ -73,15 +53,6 @@ export function startRefresh(tick: () => Promise<void>, keyChanged: () => Promis
   poll.start();
   onViewEvent(KEY_EVENT, () => { void keyChanged(); });
 }
-
-/** A box whose one child is drawn again whole: the SDK's `Region`. */
-export { Region } from "@papote/plugin/view";
-
-/** A line of small, quiet text. */
-export const small = (line: string) => el("ui-text", { size: "small", emphasis: "low" }, [line]);
-
-/** A failure in words, as the library's error state. */
-export const failure = (line: string) => el("ui-error-state", { title: line });
 
 const link = (href: string, text: string) => el("ui-link", { href }, [text]);
 

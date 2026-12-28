@@ -4,30 +4,20 @@
 // comes, so one failing never hides the other. Refresh reads both again, fresh. The key's value
 // is never in any answer: only where it is. Bundled into dist/views/anthropic.js.
 
-import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import type { ApiRead, StatusRead } from "../shared/types.ts";
 import {
-  Region, STATUS_PAGE, advice, apiLine, failure, keyBadge, keyPlaced, limitMeter, loading, needKey, reader, refreshItems, sentence, serviceRow, small, startRefresh, stateBadge,
-  updatedLine, type Source,
-} from "./draw.ts";
-import { httpsOnly, isoMs, keyAccepted, limitMeters, serviceLook } from "./model.ts";
-import { strings, type Key, type Strings } from "./strings.ts";
+  drawSource, httpsOnly, incidentItems, refreshItems, section, sentence, serviceLook, serviceRow, startTab, swapPage, updatedLine,
+} from "@papote/plugin/provider";
+import { el, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import type { ApiRead, StatusRead } from "../shared/types.ts";
+import { Region, STATUS_PAGE, advice, apiLine, keyBadge, keyPlaced, limitMeter, needKey, reader, small, startRefresh, stateBadge, type Source } from "./draw.ts";
+import { keyAccepted, limitMeters } from "./model.ts";
+import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
 let api: Source<ApiRead> = { state: "loading" };
 let status: Source<StatusRead> = { state: "loading" };
 let refreshing = false;
 let page: ReturnType<typeof build> | null = null;
-
-/** A section: a panel with its heading (level 3), what stands beside it, and its body. */
-function section(label: string, beside: ElementNode[], body: Region) {
-  return el("ui-panel", { label }, [
-    el("ui-stack", { gap: 3, pad: 4 }, [
-      el("ui-row", { gap: 2, justify: "between", wrap: true }, [el("ui-heading", { level: 3 }, [label]), ...beside]),
-      body.node,
-    ]),
-  ]);
-}
 
 function build() {
   const provider = new Region({ gap: 3 });
@@ -41,12 +31,12 @@ function build() {
     el("ui-page-header", { title: s.t("title"), icon: "key-round", meta: s.t("intro") }, [el("ui-page-meta", {}, [readLine.node]), toolbar]),
     el("ui-stack", { gap: 4, pad: 3 }, [
       el("ui-grid", { columns: 2, gap: 4 }, [
-        section(s.t("providerHeading"), [], provider),
-        section(s.t("limitsHeading"), [], limits),
+        section(s.t("providerHeading"), [], provider.node),
+        section(s.t("limitsHeading"), [], limits.node),
       ]),
       el("ui-grid", { columns: 2, gap: 4 }, [
-        section(s.t("modelsHeading"), [], models),
-        section(s.t("statusHeading"), [statusLink], service),
+        section(s.t("modelsHeading"), [], models.node),
+        section(s.t("statusHeading"), [statusLink], service.node),
       ]),
     ]),
   ]);
@@ -84,48 +74,36 @@ function drawStatus(read: StatusRead): ElementNode {
   if (st.api.length === 0) parts.push(small(s.t("noApiService")));
   for (const x of st.api) parts.push(serviceRow(x, s, serviceLook));
   if (st.incidents.length === 0) parts.push(small(s.t("noIncident")));
-  else parts.push(el("ui-heading", { level: 4 }, [s.t("incidents")]));
-  for (const i of st.incidents) {
-    const at = isoMs(i.updatedAt);
-    const url = httpsOnly(i.url);
-    parts.push(el("ui-stack", { gap: 1 }, [
-      url ? el("ui-link", { href: url }, [i.name]) : el("ui-text", { emphasis: "high" }, [i.name]),
-      small(s.t("incidentMeta", { status: s.word("inc", i.status), impact: i.impact || "–", time: at === null ? "–" : s.time(at) })),
-      ...(i.latestUpdate ? [el("ui-text", { size: "small" }, [i.latestUpdate])] : []),
-    ]));
-  }
+  parts.push(...incidentItems(st.incidents, s));
   return el("ui-stack", { gap: 3 }, parts);
 }
 
-function fill<T>(region: Region, source: Source<T>, ok: (v: T) => ElementNode, failed: (reason: string) => ElementNode, reading: Key = "reading"): MutationRecord[] {
-  if (source.state === "loading") return region.fill(loading({ t: () => s.t(reading) }));
-  if (source.state === "failed") return region.fill(failed(source.reason));
-  return region.fill(ok(source.value));
-}
+/** A card that needs the API's answer: a failed read says so once, in the Provider card, and this one says when it shows. */
+const needsApi = (region: Region, ok: (read: ApiRead) => ElementNode): MutationRecord[] =>
+  (api.state === "failed" ? region.fill(small(s.t("needApi"))) : drawSource(region, api, s, ok, (r) => r));
 
 function drawApi(): MutationRecord[] {
   if (!page) return [];
-  // A failed read says so once, in the Provider card; the cards that need it say when they show.
-  const later = () => small(s.t("needApi"));
   return [
-    ...fill(page.provider, api, drawProvider, (r) => failure(sentence(s.t("apiFailed", { reason: r })))),
-    ...fill(page.limits, api, drawLimits, later),
-    ...fill(page.models, api, drawModels, later),
+    ...drawSource(page.provider, api, s, drawProvider, (r) => sentence(s.t("apiFailed", { reason: r }))),
+    ...needsApi(page.limits, drawLimits),
+    ...needsApi(page.models, drawModels),
     ...page.readLine.fill(updatedLine(s.locale, api.state === "ok" ? api.value.readAt : null)),
   ];
 }
 
 function drawService(): MutationRecord[] {
   if (!page) return [];
-  const out = fill(page.service, status, drawStatus, (r) => failure(sentence(s.t("svcFailed", { reason: r }))), "readingStatus");
+  const out = drawSource(page.service, status, { t: () => s.t("readingStatus") }, drawStatus, (r) => sentence(s.t("svcFailed", { reason: r })));
   if (status.state === "ok") out.push(setProp(page.statusLink, "href", httpsOnly(status.value.status.url) ?? STATUS_PAGE));
   return out;
 }
 
 function drawPage(): MutationRecord[] {
-  const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
-  page = build();
-  out.push(insert(ROOT_ID, 0, page.root), ...drawApi(), ...drawService());
+  const next = build();
+  const out = swapPage(page, next);
+  page = next;
+  out.push(...drawApi(), ...drawService());
   return out;
 }
 
@@ -147,15 +125,11 @@ async function refreshNow(): Promise<void> {
   }
 }
 
-onEnvironmentChange(({ locale }, changed) => {
-  if (!changed.includes("locale")) return;
-  s = strings(locale);
-  send(...drawPage());
-});
-
-onInit(async (_context, init) => {
-  s = strings(init.locale);
-  send(...drawPage());
-  startRefresh(() => reads.all(false), () => reads.api(true));
-  await reads.all(false);
+startTab({
+  name: "anthropic",
+  strings,
+  setStrings: (next) => { s = next; },
+  drawPage,
+  readAll: (fresh) => reads.all(fresh),
+  startReads: (read) => startRefresh(read, () => reads.api(true)),
 });

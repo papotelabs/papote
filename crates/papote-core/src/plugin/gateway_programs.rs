@@ -115,9 +115,19 @@ impl PluginGateway {
     /// Records in `grant` how the program `name` stands now (an **Always allow** of one not
     /// recorded): no version is asked of it. The other programs' records stay.
     pub(super) async fn record_program(&self, grant: &mut PluginGrant, name: &str) {
-        let Ok(requirement) = parse_program(name) else {
-            return;
-        };
+        if let Ok(requirement) = parse_program(name) {
+            self.record_requirement(grant, requirement).await;
+        }
+    }
+
+    /// [`Self::record_program`] for a whole `requirement`: its version constraint is judged too,
+    /// so a program the manifest wants at `>=2.38` is not recorded found at 2.30.
+    pub(super) async fn record_requirement(
+        &self,
+        grant: &mut PluginGrant,
+        requirement: ProgramRequirement,
+    ) {
+        let name = requirement.name.clone();
         let checks = self.check_programs(&[requirement]).await;
         grant.program_paths.extend(recorded_paths(&checks));
         grant.program_checks.retain(|c| c.name != name);

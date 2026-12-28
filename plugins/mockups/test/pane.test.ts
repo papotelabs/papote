@@ -35,6 +35,35 @@ async function select(key: string, via: string): Promise<void> {
   await shell.settle();
 }
 
+describe("what the pane follows", () => {
+  it("marks the mockup the work area moves to, without reading the listing again", async () => {
+    const list = vi.fn(() => listing("auth/Sign in", "Home"));
+    await start({ list });
+    expect(shell.one("ui-tree").props.selected).toEqual(["all"]);
+    shell.goPane(["Home"]);
+    await shell.settle();
+    expect(shell.one("ui-tree").props.selected).toEqual(["mockup:Home"]);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the listing again when the backend says it changed", async () => {
+    const list = vi.fn(() => listing("Home"));
+    await start({ list });
+    shell.viewEvent("changed");
+    await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  });
+
+  it("draws the tree again, from the listing it has, when the language changes", async () => {
+    const list = vi.fn(() => listing("auth/Sign in"));
+    await start({ list });
+    const before = shell.one("ui-tree").id;
+    shell.changePaneLocale("fr");
+    await shell.settle();
+    expect(shell.one("ui-tree").id).not.toBe(before);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the pane's tree", () => {
   it("gives a mockup's row the menu the tab gives it, with its facts; a folder's row has none", async () => {
     await start({ list: () => listing("auth/Sign in", "Home") }, ["auth", "Sign in"]);

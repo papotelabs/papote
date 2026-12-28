@@ -31,9 +31,17 @@ export const RadioGroup: Part = (props) => (
   />
 );
 
+/**
+ * A view's list inside its `ui-dialog` (Files' Go to file: a field, then 50 results) scrolls
+ * itself, at most as tall as the window leaves under the dialog's title and a field, so those stay
+ * in sight instead of the whole dialog scrolling. Anywhere else a list is as tall as its options.
+ */
+export const LIST_IN_DIALOG = "[.ui-dialog-body_&]:max-block-[max(9rem,100dvh_-_17rem)] [.ui-dialog-body_&]:overflow-y-auto [.ui-dialog-body_&]:overscroll-contain";
+
 export const Listbox: Part = (props) => (
   <LibListbox
     ref={(el) => { bind(el, props.node.id, props.ctx); }}
+    class={LIST_IN_DIALOG}
     label={textOf(props.node.props.label) || "Choice"}
     value={textOf(props.node.props.value)}
     options={choiceOptionsOf(props.node.props.options)}

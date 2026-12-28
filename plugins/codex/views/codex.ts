@@ -5,29 +5,19 @@
 // drawn when its answer comes, so one failing never hides the other. Refresh, the header's one
 // action, detects the CLI again and reads both again. Bundled into dist/views/codex.js.
 
-import { drawSource, refreshItems, startTab, statusAside, tabActions } from "@papote/plugin/provider";
-import { ROOT_ID, el, insert, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { drawSource, drawStatusSource, refreshItems, section, startTab, statusDetail, swapPage, tabActions } from "@papote/plugin/provider";
+import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { CodexCli, StatusRead } from "../shared/types.ts";
 import {
   Region, STATUS_PAGE, cliAbsent, limitsNote, naming, overall, providersLink, reader, sentence, service, signInHelp, small, type Source,
 } from "./draw.ts";
-import { cliState, httpsOnly, isoMs } from "./model.ts";
+import { cliState } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
 let cli: Source<CodexCli> = { state: "loading" };
 let status: Source<StatusRead> = { state: "loading" };
 let page: ReturnType<typeof build> | null = null;
-
-/** A section of the page: a panel with its heading (level 3, under the page's title), what stands beside it, and its body. */
-function section(label: string, beside: ElementNode[], body: ElementNode) {
-  return el("ui-panel", { label }, [
-    el("ui-stack", { gap: 3, pad: 4 }, [
-      el("ui-row", { gap: 2, justify: "between", wrap: true }, [el("ui-heading", { level: 3 }, [label]), ...beside]),
-      body,
-    ]),
-  ]);
-}
 
 function build() {
   const cliBody = new Region({ gap: 2 });
@@ -86,36 +76,20 @@ function drawSignIn(): ElementNode {
   ]);
 }
 
-function drawStatus(read: StatusRead): ElementNode {
-  const st = read.status;
-  const parts: ElementNode[] = [overall(st, s), el("ui-stack", { gap: 1 }, st.components.map((x) => service(x, s)))];
-  if (st.incidents.length > 0) {
-    parts.push(el("ui-heading", { level: 4 }, [s.t("incidents")]));
-    for (const i of st.incidents) {
-      const at = isoMs(i.updatedAt);
-      const url = httpsOnly(i.url);
-      parts.push(el("ui-stack", { gap: 1 }, [
-        url ? el("ui-link", { href: url }, [i.name]) : el("ui-text", { emphasis: "high" }, [i.name]),
-        small(s.t("incidentMeta", { status: s.word("inc", i.status), impact: i.impact || "–", time: at === null ? "–" : s.time(at) })),
-        ...(i.latestUpdate ? [el("ui-text", { size: "small" }, [i.latestUpdate])] : []),
-      ]));
-    }
-  }
-  return el("ui-stack", { gap: 3 }, parts);
-}
+const drawStatus = (read: StatusRead) =>
+  statusDetail(read.status, s, { overall: overall(read.status, s), service: (x) => service(x, s) });
 
 /** The CLI's card and the sign-in's, which the same answer draws. */
 const drawCliRegion = (): MutationRecord[] => (page
   ? [...drawSource(page.cliBody, cli, s, drawCli, (r) => sentence(s.t("cliFailed", { reason: r }))), ...page.authBody.fill(drawSignIn())]
   : []);
-const drawStatusRegion = (): MutationRecord[] => (page
-  ? [...drawSource(page.statusBody, status, naming(s, "readingStatus"), drawStatus, (r) => s.t("svcFailed", { reason: r })), ...statusAside(page, status, s, STATUS_PAGE)]
-  : []);
+const drawStatusRegion = () => (page ? drawStatusSource(page, status, naming(s, "readingStatus"), drawStatus, STATUS_PAGE) : []);
 
 function drawPage(): MutationRecord[] {
-  const out: MutationRecord[] = page ? [remove(ROOT_ID, 0)] : [];
-  page = build();
-  out.push(insert(ROOT_ID, 0, page.root), ...drawCliRegion(), ...drawStatusRegion());
+  const next = build();
+  const out = swapPage(page, next);
+  page = next;
+  out.push(...drawCliRegion(), ...drawStatusRegion());
   return out;
 }
 
@@ -126,6 +100,6 @@ const reads = reader({
 });
 
 /** Refresh detects the CLI again (`codex --version`) and reads the status page again. */
-const { looking, readAll, refreshNow } = tabActions({ page: () => page, strings: () => s, reads, readExtra: () => Promise.resolve(), drawCli: () => drawCliRegion() });
+const { looking, readAll, refreshNow } = tabActions({ page: () => page, strings: () => s, reads, drawCli: () => drawCliRegion() });
 
-startTab({ name: "codex", strings, setStrings: (next) => { s = next; }, drawPage, readAll, setEvery: () => undefined });
+startTab({ name: "codex", strings, setStrings: (next) => { s = next; }, drawPage, readAll });

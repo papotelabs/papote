@@ -12,6 +12,7 @@ const EN = {
   "experimental": "Experimental plugin: it may change or break.",
   "all.button": "All tabs",
   "all.buttonHidden": "All tabs: {title} is open, hidden from the strip",
+  "all.buttonAway": "All tabs: {title} is open, scrolled out of view in the strip",
   "all.list": "All tabs",
   "all.hide": "Hide {title}",
   "all.show": "Show {title}",

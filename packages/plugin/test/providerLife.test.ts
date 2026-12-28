@@ -1,5 +1,5 @@
-// `@papote/plugin/provider`: the drawing helpers, the services part, the tab's actions and the
-// life of the tab, the panel and the refresher, with the SDK's hooks stood in for.
+// `@papote/plugin/provider`: the drawing helpers, the services part and the tab's pieces and actions,
+// with the SDK's hooks stood in for. The life of the tab, the panel and the refresher is in providerRuntime.test.ts.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MutationRecord } from "../src/protocol";
@@ -50,18 +50,16 @@ vi.mock("../src/view/index.js", async (importActual) => {
 vi.stubGlobal("postMessage", () => undefined);
 vi.stubGlobal("addEventListener", () => undefined);
 
-const { el, Region, setProp } = await import("../src/view/index.js");
+const { el, Region } = await import("../src/view/index.js");
 const draw = await import("../src/provider/draw.js");
 const shared = await import("../src/provider/shared.js");
-const { servicesPart, startPanel } = await import("../src/provider/panel.js");
-const { drawSource, statusAside, tabActions, startTab } = await import("../src/provider/tab.js");
-const { startRefresher } = await import("../src/provider/refresher.js");
+const { servicesPanelPage, servicesPart } = await import("../src/provider/panel.js");
+const { drawSource, drawStatusSource, refreshItems, statusAside, tabActions } = await import("../src/provider/tab.js");
 const { createStrings } = await import("../src/provider/strings.js");
-const { DEFAULT_REFRESH_MINUTES } = await import("../src/provider/types.js");
 
 const EN = {
-  reading: "Reading the thing…", servicesHeading: "Services", svcFailed: "Failed: {reason}", svcLink: "Status page",
-  "svc.down": "Down", justNow: "just now", hi: "Hi <b>{name}</b> {n}",
+  reading: "Reading the thing…", servicesHeading: "Services", svcFailed: "Failed: {reason}", svcLink: "Status page", refresh: "Refresh",
+  "svc.down": "Down", justNow: "just now",
 } as const;
 const s = createStrings<keyof typeof EN, "svc">("en", EN, { en: EN });
 const look = (status: string): Look => ({ state: status === "operational" ? "succeeded" : "error" });
@@ -212,6 +210,18 @@ describe("services part", () => {
     expect(JSON.stringify(heading)).toContain("Services");
   });
 
+  it("lays the panel out in a column, or in a grid that keeps both columns, with no link to the plugin's tab", () => {
+    const narrow = servicesPanelPage(true);
+    expect(narrow.root.tag).toBe("ui-stack");
+    expect(narrow.root.children).toHaveLength(2);
+    const wide = servicesPanelPage(false);
+    expect(wide.root.tag).toBe("ui-grid");
+    expect(wide.root.props).toMatchObject({ columns: 2, fold: false });
+    expect(wide.root.children).toHaveLength(2);
+    expect(wide.servicesBox).not.toBe(wide.cliBox);
+    expect(JSON.stringify([narrow.root, wide.root])).not.toContain("ui-link");
+  });
+
   it("falls back to the status page when the read has no https address, and skips a quiet list", () => {
     const quiet = statusRead({ url: "http://x", components: [comp("operational")] });
     const text = JSON.stringify(servicesPart(ok(quiet as never), s, options));
@@ -231,8 +241,8 @@ describe("tab pieces", () => {
   });
 
   it("gives Refresh, the one action, disabled while busy", () => {
-    expect(shared.refreshItems(s, false)).toEqual([{ key: "refresh", label: "Refresh", icon: "refresh-cw" }]);
-    expect(shared.refreshItems(s, true)[0]).toMatchObject({ disabled: true });
+    expect(refreshItems(s, false)).toEqual([{ key: "refresh", label: "Refresh", icon: "refresh-cw" }]);
+    expect(refreshItems(s, true)[0]).toMatchObject({ disabled: true });
   });
 
   const page = () => ({
@@ -249,6 +259,22 @@ describe("tab pieces", () => {
     expect(JSON.stringify(own)).toContain("https://own.example/");
     const fallback = statusAside(p, ok(statusRead({ url: "http://no" }) as never), s, "https://fb/");
     expect(JSON.stringify(fallback.at(-1))).toContain("https://fb/");
+  });
+
+  it("draws the status into the services body, with the failure in the plugin's words and the aside once read", () => {
+    const p = { ...page(), statusBody: new Region() };
+    const done = (v: unknown) => el("ui-text", {}, [String(v)]);
+    expect(JSON.stringify(drawStatusSource(p, { state: "failed", reason: "nope" }, s, done, "https://fb/"))).toContain("Failed: nope");
+    const records = drawStatusSource(p, ok(statusRead() as never), s, done, "https://fb/");
+    expect(records.map((r) => r.op)).toEqual(["remove", "insert", "insert", "prop"]);
+  });
+
+  it("refreshes without a second source to read", async () => {
+    const reads = { all: vi.fn(() => Promise.resolve()), cli: vi.fn(() => Promise.resolve()) };
+    const a = tabActions({ page: () => page(), strings: () => s, reads, drawCli: () => [] });
+    await a.refreshNow();
+    expect(reads.cli).toHaveBeenCalledWith(true);
+    expect(reads.all).toHaveBeenCalledWith(true, false);
   });
 
   function actions(current: ReturnType<typeof page> | null) {
@@ -275,14 +301,14 @@ describe("tab pieces", () => {
     expect(reads.all).toHaveBeenLastCalledWith(false, true);
   });
 
-  it("does nothing when there is no page, or when a refresh runs already, under its old name too", async () => {
+  it("does nothing when there is no page, or when a refresh runs already", async () => {
     const none = actions(null);
     await none.a.refreshNow();
     expect(none.reads.all).not.toHaveBeenCalled();
     expect(none.reads.cli).not.toHaveBeenCalled();
     const run = actions(page());
     const first = run.a.refreshNow();
-    await run.a.detect();
+    await run.a.refreshNow();
     await first;
     expect(run.reads.all).toHaveBeenCalledTimes(1);
     expect(run.reads.cli).toHaveBeenCalledTimes(1);
@@ -300,147 +326,4 @@ describe("tab pieces", () => {
     await running;
     expect(readExtra).toHaveBeenCalledTimes(1);
   });
-});
-
-describe("the tab's life", () => {
-  const make = () => {
-    const h = {
-      name: "p", strings: vi.fn((locale: string) => ({ locale })), setStrings: vi.fn(), drawPage: vi.fn((): MutationRecord[] => []),
-      readAll: vi.fn(() => Promise.resolve()), setEvery: vi.fn(),
-    };
-    startTab(h);
-    return h;
-  };
-
-  it("draws again on a new locale only", () => {
-    const h = make();
-    (hooks.env as unknown as (e: { locale: string }, c: string[]) => void)({ locale: "fr" }, ["theme"]);
-    expect(h.setStrings).not.toHaveBeenCalled();
-    (hooks.env as unknown as (e: { locale: string }, c: string[]) => void)({ locale: "fr" }, ["locale"]);
-    expect(h.setStrings).toHaveBeenCalledWith({ locale: "fr" });
-    expect(h.drawPage).toHaveBeenCalledTimes(1);
-  });
-
-  it("draws, starts the refresher and reads when initialised", async () => {
-    const h = make();
-    await (hooks.init as unknown as (c: object, i: { locale: string }) => Promise<void>)({}, { locale: "de" });
-    expect(h.setStrings).toHaveBeenCalledWith({ locale: "de" });
-    expect(h.readAll).toHaveBeenCalledWith(false);
-    expect(hooks.pollers).toHaveLength(1);
-    expect(h.setEvery).toHaveBeenCalledWith(DEFAULT_REFRESH_MINUTES);
-  });
-});
-
-describe("the panel's life", () => {
-  const make = (columns = 2) => {
-    let cols = columns;
-    const h = {
-      name: "p", strings: vi.fn((locale: string) => ({ locale })), setStrings: vi.fn(), columns: () => cols,
-      setColumns: vi.fn((c: number) => { cols = c; }), redraw: vi.fn(), readAll: vi.fn(() => Promise.resolve()),
-    };
-    startPanel(h);
-    return h;
-  };
-
-  it("redraws on a new width only", () => {
-    const h = make();
-    (hooks.context as unknown as (c: object) => void)({ columns: 2 });
-    expect(h.redraw).not.toHaveBeenCalled();
-    (hooks.context as unknown as (c: object) => void)({ columns: 3 });
-    expect(h.setColumns).toHaveBeenCalledWith(3);
-    expect(h.redraw).toHaveBeenCalledTimes(1);
-  });
-
-  it("redraws on a new locale only", () => {
-    const h = make();
-    (hooks.env as unknown as (e: { locale: string }, c: string[]) => void)({ locale: "fr" }, ["theme"]);
-    expect(h.redraw).not.toHaveBeenCalled();
-    (hooks.env as unknown as (e: { locale: string }, c: string[]) => void)({ locale: "fr" }, ["locale"]);
-    expect(h.setStrings).toHaveBeenCalledWith({ locale: "fr" });
-    expect(h.redraw).toHaveBeenCalledTimes(1);
-  });
-
-  it("draws and reads when initialised", async () => {
-    const h = make();
-    await (hooks.init as unknown as (c: object, i: { locale: string }) => Promise<void>)({ columns: 3 }, { locale: "en" });
-    expect(h.setColumns).toHaveBeenCalledWith(3);
-    expect(h.redraw).toHaveBeenCalled();
-    expect(h.readAll).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("the refresher", () => {
-  const flush = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
-
-  it("starts at the default interval and reads each tick", async () => {
-    const tick = vi.fn(() => 1);
-    const minutes = vi.fn();
-    startRefresher("p", tick, minutes);
-    const p = hooks.pollers[0];
-    expect(minutes).toHaveBeenCalledWith(DEFAULT_REFRESH_MINUTES);
-    expect(p?.opts.everyMs()).toBe(DEFAULT_REFRESH_MINUTES * 60_000);
-    expect(await p?.opts.read()).toBeUndefined();
-    expect(tick).toHaveBeenCalledTimes(1);
-  });
-
-  it("logs a failed refresh with the plugin's name", () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    startRefresher("gem", () => 1, () => undefined);
-    const e = new Error("x");
-    hooks.pollers[0]?.opts.onError(e);
-    expect(error).toHaveBeenCalledWith("%s: the refresh failed", "gem", e);
-  });
-
-  it("takes the interval of the setting once read, restarting the poll", async () => {
-    hooks.settings = { refreshMinutes: 20 };
-    const minutes = vi.fn();
-    startRefresher("p", () => 1, minutes);
-    await flush();
-    expect(minutes).toHaveBeenLastCalledWith(20);
-    expect(hooks.pollers[0]?.opts.everyMs()).toBe(1_200_000);
-    expect(hooks.pollers[0]?.stop).toBe(2);
-  });
-
-  it("keeps the default when the setting is the default or unreadable", async () => {
-    hooks.settings = { refreshMinutes: DEFAULT_REFRESH_MINUTES };
-    const minutes = vi.fn();
-    startRefresher("p", () => 1, minutes);
-    await flush();
-    expect(minutes).toHaveBeenCalledTimes(1);
-    hooks.settings = new Error("no");
-    startRefresher("p", () => 1, minutes);
-    await flush();
-    expect(minutes).toHaveBeenCalledTimes(2);
-  });
-
-  it("follows the settings event, ignoring a wrong value", () => {
-    const minutes = vi.fn();
-    startRefresher("p", () => 1, minutes);
-    const event = hooks.events.get("settings") as unknown as (d: unknown) => void;
-    event({ refreshMinutes: 30 });
-    expect(minutes).toHaveBeenLastCalledWith(30);
-    event({ refreshMinutes: 0 });
-    expect(minutes).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe("strings with rich parts", () => {
-  it("fills the rich text with formatted variables and parts", () => {
-    const parts = { b: (c: string) => el("ui-text", {}, [c]) };
-    const rich = s.rich("hi", parts as never, { name: "Ada", n: 1234 });
-    expect(JSON.stringify(rich)).toContain("Ada");
-    expect(JSON.stringify(rich)).toContain("1,234");
-    expect(s.rich("hi", {})).toBeDefined();
-  });
-
-  it("says a key that has no words as is, with a plural that has no form", () => {
-    expect(s.t("nope" as never)).toBe("nope");
-    expect(s.plural("nope" as never, 2)).toBe("nope");
-    expect(s.time(0)).toMatch(/\d/);
-  });
-});
-
-// setProp stays reachable from the SDK untouched by the stand-ins.
-it("keeps the SDK's own record builders", () => {
-  expect(setProp(el("ui-link", { href: "https://b.example" }), "href", "https://a.example").op).toBe("prop");
 });

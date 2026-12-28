@@ -4,16 +4,16 @@
 // What every provider plugin shares is in `@papote/plugin/provider`.
 
 import {
-  createReader, field, notSetUp, notSetUpBadge, overallRow, providersLink, readSource, readStatusAs, serviceRow, small, type ProviderReader, type Source,
+  createReader, field, notSetUp, notSetUpBadge, overallLook, overallRow, overallText, providersLink, readSource, readStatusAs, serviceLook, serviceRow, small,
+  type ProviderReader, type Source,
 } from "@papote/plugin/provider";
 import { el, workspaceLink, type ElementNode } from "@papote/plugin/view";
 import { cliOf, isStatusRead, type CodexCli, type Service, type StatusRead } from "../shared/types.ts";
-import { overallLook, overallText, serviceLook } from "./model.ts";
 import type { Key, Strings } from "./strings.ts";
 
-export { Region, failure, loading, providersLink, sentence, small, type Source } from "@papote/plugin/provider";
+export { Region, failure, loading, providersLink, readRefreshMinutes, sentence, small, type Source } from "@papote/plugin/provider";
 
-/** This plugin's page in the settings: Remove and Add, its permissions with Detect again, Show the tab. */
+/** This plugin's page in the settings: What it may touch (Grant again, Detect again), Show the tab. */
 export const PLUGIN_SETTINGS = workspaceLink(["settings", "plugins", "codex"]);
 /** Where OpenAI says how to install the Codex CLI. */
 export const INSTALL_GUIDE = "https://github.com/openai/codex";
@@ -36,21 +36,23 @@ export interface Sinks {
   status(value: Source<StatusRead>): void;
 }
 
-/** The reads of the two sources, each in its order: the shared reader, whose one more source Codex has none of. */
-export function reader(sinks: Sinks): ProviderReader {
-  return createReader({ cli: readCli, extra: () => Promise.resolve<Source<null>>({ state: "ok", value: null }), status: readStatus }, { ...sinks, extra: () => undefined });
-}
+export type Reader = Omit<ProviderReader, "extra">;
+
+export const reader = (sinks: Sinks): Reader => createReader({ cli: readCli, status: readStatus }, sinks);
 
 /** The overall line: a mark and words. */
-export const overall = (status: StatusRead["status"], s: Strings) => overallRow(overallLook(status.indicator), overallText(status.indicator, status.description, s));
+export function overall(status: StatusRead["status"], s: Strings) {
+  return overallRow(overallLook(status.indicator), overallText(status.indicator, status.description, s.t("allOk")));
+}
 
 /** One service and its state, in a mark and words. */
 export const service = (x: Service, s: Strings) => serviceRow(x, s, serviceLook);
 
 /**
  * No `codex` is ready for the plugin: not set up, never a failure, with the one remedy of its
- * state (`missing`: Detect again finds it; `notGranted`: the plugin is added again with `codex`
- * ticked). `short` is the panel's: the badge and one line.
+ * state, on the plugin's own page under What it may touch (`notGranted`: Grant again beside
+ * `program:codex`, or Detect again when it is granted but was never found; `missing`: Detect
+ * again). `short` is the panel's: the badge and one line.
  */
 export function cliAbsent(state: "missing" | "notGranted", s: Strings, short = false): ElementNode[] {
   const parts = {

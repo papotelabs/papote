@@ -32,12 +32,13 @@ import { useAskerName } from "../cards/askerContext";
 import { composerHeight, setComposerHeight } from "../../state/layout";
 import { Button, Chip, Splitter, TextArea, pickFiles } from "../lib";
 import { cx } from "../lib/native";
+import { clearOfToasts } from "../frame/toastFloor";
 import { DraftFileStrip } from "./DraftFileStrip";
 import { DraftImageStrip } from "./DraftImageStrip";
 import { createImageDrop } from "./imageDrop";
 import * as I from "./imageLook";
 import * as L from "./look";
-import { DemoStrip } from "./ProviderNotes";
+import { DemoStrip, UnusableStrip } from "./ProviderNotes";
 import { FORM_ERROR } from "../look";
 import { InvestigateError } from "../InvestigateButton";
 
@@ -77,7 +78,7 @@ function EndedFoot(props: { conversation: Conversation }) {
     }
   };
   return (
-    <div class={L.COMPOSER} data-composer="ended">
+    <div ref={clearOfToasts} class={L.COMPOSER} data-composer="ended">
       <div class={L.ENDED_FOOT}>
         <output class={cx(L.HINT, "block")}>{ENDED}</output>
         <span class="flex-1" />
@@ -240,7 +241,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
 
   return (
     <form
-      ref={form}
+      ref={(el) => { form = el; clearOfToasts(el); }}
       class={L.COMPOSER_FORM}
       data-dropping={drop.dragging() ? "" : undefined}
       onSubmit={(e) => { e.preventDefault(); void send(); }}
@@ -264,6 +265,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
         onDblClick={() => { setComposerHeight(null); }}
       />
       <DemoStrip provider={props.conversation.provider} class={L.DEMO_IN_COMPOSER} />
+      <UnusableStrip provider={props.conversation.provider} class={L.DEMO_IN_COMPOSER} />
       <PreparedNote conversation={props.conversation} />
       <ProposedNote conversation={props.conversation} draft={text()} onTake={take} />
       <NextMessage conversation={props.conversation} draft={text()} onTake={take} />

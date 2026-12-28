@@ -8,7 +8,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
-- When rust-analyzer is not installed, the Diagnostics panel says what to do under its title, and no longer that it was not found a second time: "Install it with rustup: `rustup component add rust-analyzer`. Then press Detect again on the Rust plugin's page." A tool's answer, which stands alone, says first that it was not found.
+- When rust-analyzer is not installed, the Diagnostics panel says what to do under its title, and no longer that it was not found a second time: "Install it with rustup: `rustup component add rust-analyzer`. Then run Detect again for the Rust plugin (Settings › Marketplace › Rust), then press Try again." A tool's answer, which stands alone, says first that it was not found.
 - The setting **Run cargo check on save** names the setting it depends on, *Run this project's build scripts and proc macros*, instead of "the setting above".
 
 ### Fixed
