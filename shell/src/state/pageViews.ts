@@ -24,8 +24,9 @@ export function notePluginCodeRan(): void {
   setRan(true);
 }
 
-/** Clears the mark. For tests only: the app never does, short of a reload. */
+/** Clears the mark. For tests only: in a build it does nothing, so no code can clear it short of a reload. */
 export function resetPluginCodeRanForTests(): void {
+  if (import.meta.env.MODE !== "test") return;
   setRan(false);
 }
 

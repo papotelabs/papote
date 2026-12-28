@@ -174,10 +174,16 @@ describe("copyText from a view", () => {
     expect(writeText).toHaveBeenCalledTimes(1);
   });
 
-  it("says when the clipboard refused", async () => {
-    const { a, told } = acts({ clipboard: () => ({ writeText: () => Promise.reject(new Error("denied")) }) });
+  it("says when the clipboard refused, and a failed write does not use up the press", async () => {
+    let fails = true;
+    const written: string[] = [];
+    const { a, told } = acts({ clipboard: () => ({ writeText: (t: string) => { if (fails) return Promise.reject(new Error("denied")); written.push(t); return Promise.resolve(); } }) });
     told();
     await expect(a.copyText("x")).rejects.toMatchObject({ code: "clipboard-failed" });
+    fails = false;
+    await a.copyText("y");
+    expect(written).toEqual(["y"]);
+    await expect(a.copyText("z")).rejects.toMatchObject({ code: "no-gesture" });
     const none = acts({ clipboard: () => undefined });
     none.told();
     await expect(none.a.copyText("x")).rejects.toMatchObject({ code: "clipboard-failed" });

@@ -286,7 +286,12 @@ export function mountIframe(url: string, onMessage: (data: unknown) => void): Fr
   // Laid out (Mermaid measures its text) but never seen nor hit.
   iframe.style.cssText = "position:fixed;inset-inline-start:-20000px;inset-block-start:0;inline-size:1600px;block-size:1200px;border:0;visibility:hidden;pointer-events:none;";
   // The frame loads once, the loader's document. A second `load` means it navigated away (a plugin's
-  // script did it): what is there now is not the loader, so it hears nothing more and is not heard.
+  // script did it): from then on it hears nothing more and is not heard. Best effort, not a wall:
+  // the page cannot see a sandboxed frame navigate before its `load`, and the new document keeps
+  // the same window and the opaque origin "null", so what it posts, and what is posted to it,
+  // between the navigation and that `load` still goes through. What holds whatever document is
+  // there is the sandbox (scripts only, never the shell's origin) and the frame's being the
+  // plugin's own renderer: it is sent only the plugin's module and the block's text.
   let loads = 0;
   let navigatedAway = false;
   iframe.addEventListener("load", () => {
@@ -300,9 +305,9 @@ export function mountIframe(url: string, onMessage: (data: unknown) => void): Fr
   return {
     // The frame's origin is opaque, and an opaque origin has no name to target: postMessage(m,
     // "null") throws a SyntaxError, so "*" is the only target that reaches it. The message goes to
-    // this iframe's window alone, whose sandbox (attribute and the loader's CSP) holds, and only
-    // while it still holds the loader's document: once it navigated away it gets nothing. What is
-    // sent is the plugin's own module and the block's text, nothing of the page's.
+    // this iframe's window alone, whose sandbox attribute holds across any navigation; once its
+    // navigation away is seen (above, best effort) it gets nothing more. What is sent is the
+    // plugin's own module and the block's text, nothing of the page's.
     post: (m) => { if (!navigatedAway) iframe.contentWindow?.postMessage(m, "*"); },
     remove: () => {
       window.removeEventListener("message", listener);

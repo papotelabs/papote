@@ -3,7 +3,7 @@
 //! frame only" scripts into sub-frames, and a plugin's frame (a render frame, a `ui-frame`) must
 //! get none of them.
 //!
-//! - [`FREEZE_SCRIPT`] freezes `Object.prototype` and `JSON`.
+//! - [`FREEZE_SCRIPT`] freezes `Object.prototype` and `JSON`, and pins `Date`'s and `Array`'s `toJSON`.
 //! - [`SAFE_MODE_SCRIPT`], in safe mode only ([`crate::safe_mode`]), tells the shell to leave
 //!   every plugin's interface changes off.
 //! - The launch seam ([`LaunchKey::init_script`]): `window.__PAPOTE_LAUNCH__`, which the shell's
@@ -21,12 +21,20 @@ use crate::token::{LaunchToken, RandomFailed};
 /// not be frozen: Mermaid assigns properties an object inherits from it (wiki: Diagrams plugin).
 ///
 /// It also freezes `JSON` and pins `window.JSON`, so a plugin's page view or `ui` module running
-/// in the main frame cannot swap the functions the shell's wire path encodes and decodes with.
-/// The other built-in prototypes stay unfrozen: a library assigning a property it inherits from
-/// one (as xterm did with `Object.prototype`) would then throw.
+/// in the main frame cannot swap the functions the shell's wire path encodes and decodes with;
+/// and it pins the `toJSON` that `JSON.stringify` would call on the wire's values, even the one
+/// taken at boot: `Date.prototype.toJSON` stays the browser's own, `Array.prototype.toJSON` is
+/// defined as nothing (as it was), both non-writable and non-configurable. A plain object's comes
+/// from the frozen `Object.prototype`; a string, number or boolean of the wire is a primitive,
+/// whose `toJSON` is never asked. The other built-in prototypes stay unfrozen: a library
+/// assigning a property it inherits from one (as xterm did with `Object.prototype`) would then throw.
 pub const FREEZE_SCRIPT: &str = "if (window.top === window) { Object.freeze(Object.prototype); \
 Object.freeze(JSON); Object.defineProperty(window, \"JSON\", \
-{ value: JSON, writable: false, configurable: false }); }";
+{ value: JSON, writable: false, configurable: false }); \
+Object.defineProperty(Date.prototype, \"toJSON\", \
+{ value: Date.prototype.toJSON, writable: false, configurable: false }); \
+Object.defineProperty(Array.prototype, \"toJSON\", \
+{ value: undefined, writable: false, configurable: false }); }";
 
 /// Defines `window.__PAPOTE_SAFE_MODE__ = true`, non-writable and non-configurable, so no page
 /// code can turn safe mode off once the app started in it.

@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { copyImage, type ClipboardHost } from "../src/capture/clipboard";
-import { GESTURE_MS, captureRefusal, lastInput, noteInput, resetInputs, watchInputs } from "../src/capture/grant";
+import { GESTURE_MS, captureRefusal, lastInput, noteCommandInput, noteInput, resetInputs, watchInputs } from "../src/capture/grant";
 
 const BOTH = ["capture.window", "clipboard.write"];
 
@@ -101,6 +101,18 @@ describe("watching the person's inputs", () => {
     now = 900;
     p.send("pointerdown", true, inside);
     expect(lastInput(view)).toBe(900);
+  });
+
+  it("counts a command the shell ran for the person as an input of its plugin's views only", () => {
+    const { view, other } = elements();
+    view.dataset.plugin = "screenshot";
+    other.dataset.plugin = "git";
+    noteCommandInput("screenshot", () => 300);
+    expect(lastInput(view)).toBe(300);
+    expect(lastInput(other)).toBeNull();
+    expect(lastInput()).toBeNull();
+    noteInput(() => 400);
+    expect(lastInput(view)).toBe(400);
   });
 
   it("ignores an event a script made: it is not the person's", () => {

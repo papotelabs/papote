@@ -189,12 +189,15 @@ export class ViewActs {
     if (text === null || jsonByteLength(text, COPY_TEXT_MAX_BYTES) > COPY_TEXT_MAX_BYTES) throw refuse("too-large");
     if (this.deps.grant()?.includes(CLIPBOARD_GRANT) !== true) throw refuse("not-granted");
     if (!this.withinPress() || this.copied) throw refuse("no-gesture");
+    // Held while the write runs, so a second copy of the same press waits its turn and is refused;
+    // given back when the write fails, so a failed write does not use up the press.
     this.copied = true;
     const clipboard = this.deps.clipboard();
     try {
       if (clipboard === undefined) throw new Error("no clipboard");
       await clipboard.writeText(text);
     } catch {
+      this.copied = false;
       throw refuse("clipboard-failed");
     }
   }

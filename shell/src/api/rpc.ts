@@ -195,6 +195,11 @@ export const codes = {
   disconnected: -1,
   /** Not the server's: no answer came in the time the caller gave (`request`'s `timeoutMs`, `hello`). */
   timeout: -2,
+  /**
+   * Not the server's: a request that answers for the person or widens approval, not sent because
+   * no press of theirs came first while plugin code runs in the window (approvalSends.ts).
+   */
+  noPress: -3,
 } as const;
 
 /** Every method: its params and its result (the plugin sources' in sourcesWire.ts). */

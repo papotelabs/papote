@@ -81,7 +81,7 @@ export function AgentPanel(props: {
   };
   // The chip's Popover is the dialog (its name, id, focus and way out); this is its body.
   return (
-    <div aria-busy={busy()} ref={(el) => { agentMenu(el, () => props.value.agent); }}>
+    <div aria-busy={busy()} data-press-zone="" ref={(el) => { agentMenu(el, () => props.value.agent); }}>
       <Show when={choices.status !== "loading" || options() !== null} fallback={<output class={cx(L.PP_WHY, "block")}>Loading the choices…</output>}>
         <Show when={options()} fallback={
           <div class={L.PP_SEC}>
