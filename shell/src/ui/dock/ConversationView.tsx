@@ -18,6 +18,7 @@ import { knownConversation, useConversation, workspaces } from "../../state/clie
 import { resultsByCall } from "../../state/command";
 import { declinedCalls } from "../../state/toolSteps";
 import { DeclinedContext } from "./declinedContext";
+import { ToolNamesProvider } from "./toolNames";
 import { timeline, waitsForPlace } from "../../state/format";
 import { createPromptViews } from "../../state/promptSources";
 import { CostAndContext } from "./CostAndContext";
@@ -297,7 +298,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
           </Show>
         }
         meta={<CostAndContext conversation={conv()} />}
-        tags={<TagList class={L.CROW_TAGS} conversation={conv()} />}
+        tags={<TagList class={L.CV_TAGS} conversation={conv()} />}
         onBack={props.onBack}
         ref={setHead}
       >
@@ -334,6 +335,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         <LinkScopeProvider workspace={conv().workspace} conversation={conv().id}>
          <FenceWorkspaceContext.Provider value={conversationWorkspace}>
          <DeclinedContext.Provider value={declinedOf}>
+         <ToolNamesProvider workspace={conv().workspace}>
           <For each={tail.shown()}>
 
             {(key) => {
@@ -387,6 +389,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
             )}
           </Show>
           <QueuedMessages conversation={conv()} queued={queued()} agent={asker()} />
+         </ToolNamesProvider>
          </DeclinedContext.Provider>
          </FenceWorkspaceContext.Provider>
         </LinkScopeProvider>

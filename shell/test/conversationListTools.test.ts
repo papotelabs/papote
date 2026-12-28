@@ -63,7 +63,7 @@ function mount(frame: string | null) {
     host,
     one,
     /** The rows drawn, by id (the list's own order is its sort's: conversationOrder.test.ts). */
-    shown: () => [...host.querySelectorAll<HTMLElement>("[role=option]")].map((el) => el.dataset.key).sort(),
+    shown: () => [...host.querySelectorAll<HTMLElement>("[role=row][data-key]")].map((el) => el.dataset.key).sort(),
     chip: (state: string) => one(`[data-filter="${state}"]`),
     pressed: () => [...host.querySelectorAll<HTMLElement>('[data-filter][aria-pressed="true"]')].map((el) => el.dataset.filter),
     search: (text: string) => {
@@ -99,7 +99,7 @@ describe("a row's tags", () => {
     await settle();
     expect(listTags()).toEqual(["pill"]);
     expect(shown()).toEqual(["a", "c"]);
-    expect(host.querySelector('[role=option][aria-selected="true"]')).toBeNull();
+    expect(host.querySelector('[role=row][aria-selected="true"]')).toBeNull();
     // A second click, and a double click, pick nothing more.
     one('[data-key="a"] [data-tag="pill"]').click();
     one('[data-key="a"] [data-tag="pill"]').dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
@@ -123,7 +123,7 @@ describe("a row's tags", () => {
     await settle();
     expect(listTags()).toEqual(["pill", "ui"]);
     expect(shown()).toEqual(["a"]);
-    expect(host.querySelector('[role=option][aria-selected="true"]')).toBeNull();
+    expect(host.querySelector('[role=row][aria-selected="true"]')).toBeNull();
   });
 
   it("filter a workspace's list by its own filter, which leaves Home's alone; the list stays flat", async () => {

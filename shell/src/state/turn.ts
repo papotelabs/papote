@@ -135,17 +135,18 @@ export function turnDuration(turn: Pick<Turn, "status" | "startedAt" | "endedAt"
   return Math.max(0, turn.endedAt - turn.startedAt);
 }
 
-/** Where a completed turn says how long it took, and that time. */
+/** How long a completed turn took, and whether it is the conversation's last (which wears the mark). */
 export interface DoneLine {
   readonly ms: number;
-  readonly place: "head" | "tail";
+  readonly last: boolean;
 }
 
 /**
- * Where a completed turn says how long it took (logo mockup, in-app.html screen 5), by message id.
- * The conversation's last turn says it on its name line, with the mark (`head`); an earlier one on
- * a muted line after its last reply (`tail`). A turn still going, stopped (a turn-failed card answered
- * with Stop included) or without a reply says nothing. `turns`: the snapshot's records, by run id.
+ * How long each completed turn took (logo mockup, in-app.html screen 5), by the id of its first
+ * reply: every turn says it on its name line, so the line stays put when the next turn starts; the
+ * last turn's line alone wears the mark (one mark at a time). A turn still going, stopped (a
+ * turn-failed card answered with Stop included) or without a reply says nothing. `turns`: the
+ * snapshot's records, by run id.
  */
 export function doneLines(
   ordered: readonly TurnMessage[],
@@ -154,17 +155,12 @@ export function doneLines(
   const out = new Map<string, DoneLine>();
   const last = ordered.at(-1)?.turnId;
   const firstReply = new Map<string, string>();
-  const lastReply = new Map<string, string>();
   for (const m of ordered) {
-    if (m.role !== "assistant") continue;
-    if (!firstReply.has(m.turnId)) firstReply.set(m.turnId, m.id);
-    lastReply.set(m.turnId, m.id);
+    if (m.role === "assistant" && !firstReply.has(m.turnId)) firstReply.set(m.turnId, m.id);
   }
   for (const [turn, head] of firstReply) {
     const ms = turnDuration(turns[turn]);
-    if (ms === null) continue;
-    if (turn === last) out.set(head, { ms, place: "head" });
-    else out.set(lastReply.get(turn) ?? head, { ms, place: "tail" });
+    if (ms !== null) out.set(head, { ms, last: turn === last });
   }
   return out;
 }

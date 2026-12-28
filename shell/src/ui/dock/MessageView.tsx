@@ -22,7 +22,7 @@ import { parseIncoming } from "./incomingMessage";
 import { MessageFiles } from "./MessageFiles";
 import { MessageImages } from "./MessageImages";
 import { ToolGroup, type ToolsView } from "./ToolGroup";
-import { DoneTail, TurnHead, WaitLine, type TurnView } from "./TurnLines";
+import { TurnHead, WaitLine, type TurnView } from "./TurnLines";
 import { waitOf } from "../../state/turn";
 import * as L from "./look";
 import { contextMenu } from "../lib/contextMenu";
@@ -70,8 +70,6 @@ export function MessageView(props: {
   };
   /** The live turn's wait is drawn here, by the name line or a wait line. */
   const waitsHere = () => waitOf(props.turn.live())?.at === props.message.id;
-  /** The done line of the earlier completed turn this reply ends. */
-  const tail = () => { const d = props.turn.done(props.message.id); return d?.place === "tail" ? d : false; };
   const links = createMemo(() => {
     if (streaming()) return [];
     const texts: string[] = [];
@@ -188,7 +186,6 @@ export function MessageView(props: {
                 </For>
               )}
             </Show>
-            <Show when={tail()}>{(d) => <DoneTail ms={d().ms} />}</Show>
             <Show when={waitHere()}>{(l) => <WaitLine turn={props.turn} wait={l()} />}</Show>
             <Show when={streaming() && props.message.blocks.length === 0 && !waitsHere()}>
               <p class={L.MSG_THINKING_TEXT}>Thinking…<span class={L.CARET} aria-hidden="true" /></p>

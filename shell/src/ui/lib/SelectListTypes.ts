@@ -73,4 +73,11 @@ export interface SelectListProps<T, G = never> extends Omit<Native<HTMLDivElemen
    * `onReorder` away for a while (a filter) though the order stays the person's.
    */
   manualOrder?: boolean;
+  /**
+   * Draws the list as a `treegrid` rather than a `listbox`, for rows that hold controls of their own
+   * (an option may hold none): each row a `row` with one `gridcell`, each group a `rowgroup` under a
+   * header row. Keys, selection and looks are the same. `level`: a row's nesting, 1 at the top;
+   * `expanded`: whether a parent row shows its children, undefined for a row with none. Off by default.
+   */
+  treegrid?: { level: (item: T) => number; expanded: (item: T) => boolean | undefined };
 }

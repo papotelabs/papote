@@ -3,7 +3,7 @@
 // Its summary says how many calls, which tools (in words) how many times, how many failed, and
 // apart from those how many raised a card the person declined (state/toolSteps.ts). Opened, each
 // block is drawn as it would be alone. A later reply folded whole is not drawn itself: the group
-// keeps its anchor (so a link to it lands here) and, after the group, the done or wait line it ends with.
+// keeps its anchor (so a link to it lands here) and, after the group, the wait line it ends with.
 // Such a reply whose instructions changed (state/promptSources.ts) would lose its "Instructions
 // changed": closed, the group shows it above its summary, for the first such reply; opened, each
 // such reply shows its own above its blocks, and the group's goes.
@@ -11,14 +11,14 @@
 import type { Message } from "@bindings/Message";
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { ToolResult } from "../../state/command";
-import { toolWords } from "../../state/format";
+import { useToolWords } from "./toolNames";
 import { foldedChanges, type PromptView } from "../../state/promptSources";
 import { groupState, summarize, toolsText, type Member } from "../../state/toolGroups";
 import { tt } from "../../state/turnStrings";
 import { BlockView, STEP_GLYPH, STEP_WORDS, stepState } from "./Blocks";
 import { useDeclined } from "./declinedContext";
 import { PromptSourcesButton } from "./PromptSourcesButton";
-import { DoneTail, WaitLine, type TurnView } from "./TurnLines";
+import { WaitLine, type TurnView } from "./TurnLines";
 import { waitOf } from "../../state/turn";
 import * as L from "./look";
 
@@ -83,6 +83,7 @@ export function ToolGroup(props: {
   });
   const blocksOf = (message: string) => members().filter((m) => m.message === message).map((m) => m.block);
   const declined = useDeclined();
+  const toolWords = useToolWords();
   const summary = createMemo(() =>
     summarize(members().flatMap((m) => {
       const b = props.messageOf(m.message)?.blocks[m.block];
@@ -93,7 +94,6 @@ export function ToolGroup(props: {
   const state = () => groupState(summary());
   /** The last reply, when it is folded whole: the group ends it, so it carries its lines. */
   const ended = () => { const id = messages().at(-1); return id !== undefined && props.tools.hidden(id) ? id : null; };
-  const tail = () => { const id = ended(); const d = id === null ? undefined : props.turn.done(id); return d?.place === "tail" ? d : false; };
   const waitHere = () => {
     const l = waitOf(props.turn.live());
     return l !== null && !l.head && l.at !== null && l.at === ended() ? l : false;
@@ -135,7 +135,6 @@ export function ToolGroup(props: {
           </For>
         </div>
       </details>
-      <Show when={tail()}>{(d) => <DoneTail ms={d().ms} />}</Show>
       <Show when={waitHere()}>{(l) => <WaitLine turn={props.turn} wait={l()} />}</Show>
     </>
   );

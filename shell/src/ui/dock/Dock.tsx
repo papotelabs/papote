@@ -236,7 +236,7 @@ export function ConversationList(props: {
     moveConversations(groups(), keys, { ...to, index });
   };
   let section: HTMLElement | undefined;
-  const focusList = () => { section?.querySelector<HTMLElement>('#cv-rows [role="option"][tabindex="0"]')?.focus(); };
+  const focusList = () => { section?.querySelector<HTMLElement>('#cv-rows [data-key][tabindex="0"]')?.focus(); };
   // The rows name each conversation's approval level and agent: the person's own levels need their
   // names, a plugin's agent its label. Each in its own workspace (a list on Home mixes them); the
   // agents once a workspace, as the list is mounted (one call each, deduplicated by choices.ts).
@@ -322,6 +322,8 @@ export function ConversationList(props: {
             arrange={arrange}
             movable={(c) => (places().get(c.id)?.depth ?? 0) === 0}
             onExpand={onExpand}
+            // Its rows hold buttons (the fold toggle, the tags): a treegrid's rows, not a listbox's options.
+            treegrid={{ level: (c) => (places().get(c.id)?.depth ?? 0) + 1, expanded: (c) => ((places().get(c.id)?.children ?? 0) > 0 ? !foldedConversations().has(c.id) : undefined) }}
             sortOptions={CONVERSATION_SORTS}
             sort={conversationSort()}
             onSortChange={(next) => { chooseConversationSort(next, props.list.groups); }}

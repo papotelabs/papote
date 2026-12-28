@@ -120,6 +120,17 @@ describe("the turn-failed card", () => {
     expect(host.querySelector('[data-action="stop-and-compact"]')).toBeNull();
   });
 
+  it("names the page its link opens: Model tiers for a missing tier, Providers for a refused sign-in", () => {
+    const link = (host: HTMLElement, name: string) => host.querySelector<HTMLAnchorElement>(`a[data-link="${name}"]`);
+    const tiers = link(mount(failed("no-tier-mapped")), "tiers");
+    expect(tiers?.textContent).toBe("Settings › Agents & models › Model tiers");
+    expect(tiers?.getAttribute("href")).toContain("agents/model-tiers");
+    dispose?.();
+    const providers = link(mount(failed("authentication")), "providers");
+    expect(providers?.textContent).toBe("Settings › Agents & models › Providers");
+    expect(providers?.getAttribute("href")).toContain("agents/providers");
+  });
+
   it("leads with Stop and compact for a conversation too long, which stops first", async () => {
     answerCard.mockClear();
     const host = mount(failed("context-full"));

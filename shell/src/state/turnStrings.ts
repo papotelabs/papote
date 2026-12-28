@@ -15,7 +15,6 @@ const EN = {
   "place.why": "The workspace's limit on agent processes running at once is reached. This conversation goes on as soon as a place is free.",
   "place.link": "Change the limit in Settings › Workspace › Limits",
   "done": "{agent} · Done · {elapsed}",
-  "doneTail": "Done · {elapsed}",
   "failed": "The turn stopped on an error.",
   "tool.running": "Running",
   "tool.done": "Done",
@@ -26,6 +25,8 @@ const EN = {
   "tool.declined": "Declined",
   /** A tool as words (state/format.ts toolWords): its plugin, then the tool. */
   "tool.words": "{plugin} · {tool}",
+  /** The owner of the core's own tools (`papote.ask`), in place of a plugin's name. */
+  "tool.core": "Papote",
   /** A finished call's disclosure (ui/dock/ToolStep.tsx). */
   "tool.show": "Show the input and result of {tool}",
   "tool.id": "Tool",

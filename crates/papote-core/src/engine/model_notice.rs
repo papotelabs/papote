@@ -13,11 +13,13 @@
 //! not repeated while the same words already stand in the conversation; the `no-tier-mapped`
 //! card is raised for each turn that meets the gap (once within a turn).
 
+use super::agent_label::label_in;
 use super::drive::Run;
 use super::{Engine, EngineError, wire};
 use crate::agent_default::Resolved;
 use crate::agent_file::{FileChoice, Tier};
 use crate::card::{Card, CardBody, TurnFailedData, TurnFailedReason};
+use crate::choice::ChoiceOptions;
 use crate::notify::{BODY_MAX, NotificationData, TITLE_MAX};
 use crate::store::ChangeSet;
 use crate::tiers::TierUse;
@@ -59,8 +61,25 @@ fn gap(file: &FileChoice, file_skipped: bool, tier: Option<&TierUse>) -> Option<
     }
 }
 
+/// Where the person maps tiers to models.
+const TIERS_PAGE: &str = "Settings › Agents & models › Model tiers";
+
+/// The agent, provider and model as the person reads them: their display labels, never their
+/// ids. What the agent file asked for stays as written there.
+#[derive(Debug, Clone, Copy)]
+struct Shown<'a> {
+    agent: &'a str,
+    provider: &'a str,
+    model: &'a str,
+}
+
 /// The notice line's title and body, for a gap that did not stop the turn.
-fn notice_text(agent: &str, provider: &str, model: &str, gap: &Gap) -> Option<(String, String)> {
+fn notice_text(shown: Shown<'_>, gap: &Gap) -> Option<(String, String)> {
+    let Shown {
+        agent,
+        provider,
+        model,
+    } = shown;
     let title = format!("{agent} ran on {model}");
     let body = match gap {
         Gap::Unavailable { asked } => format!(
@@ -69,7 +88,7 @@ fn notice_text(agent: &str, provider: &str, model: &str, gap: &Gap) -> Option<(S
         ),
         Gap::StoodIn { asked, used } => format!(
             "The agent file asks for the {} tier, which is not mapped on {provider}; the {} \
-             tier stood in: {model}. Settings › Providers & models maps tiers.",
+             tier stood in: {model}. {TIERS_PAGE} maps tiers.",
             asked.as_str(),
             used.as_str()
         ),
@@ -79,12 +98,28 @@ fn notice_text(agent: &str, provider: &str, model: &str, gap: &Gap) -> Option<(S
 }
 
 /// The `no-tier-mapped` card's message.
-fn no_tier_text(agent: &str, provider: &str, asked: Tier) -> String {
+fn no_tier_text(shown: Shown<'_>, asked: Tier) -> String {
     format!(
-        "{agent} asks for the {} tier, and no tier is mapped on {provider}. Map one in \
-         Settings › Providers & models, or switch model.",
-        asked.as_str()
+        "{} asks for the {} tier, and no tier is mapped on {}. Map one in {TIERS_PAGE}, or \
+         switch model.",
+        shown.agent,
+        asked.as_str(),
+        shown.provider
     )
+}
+
+/// The display labels of `agent`, `provider` and its `model` in `options`; an id stands for a
+/// provider or model `options` does not offer.
+fn labels(options: &ChoiceOptions, agent: &str, provider: &str, model: &str) -> [String; 3] {
+    let offered = options.provider(provider);
+    let model = offered
+        .and_then(|p| p.models.iter().find(|m| m.id == model))
+        .map_or(model, |m| m.label.as_str());
+    [
+        label_in(options, agent),
+        offered.map_or(provider, |p| p.label.as_str()).to_owned(),
+        model.to_owned(),
+    ]
 }
 
 fn cut(text: &str, max: usize) -> String {
@@ -121,6 +156,13 @@ impl Engine {
         };
         let provider = run.choice.provider.clone();
         let model = run.choice.model.clone();
+        let [agent_label, provider_label, model_label] =
+            labels(&options, &agent, &provider, &model);
+        let shown = Shown {
+            agent: &agent_label,
+            provider: &provider_label,
+            model: &model_label,
+        };
         let before = self.ports.store.cards(&run.conv.id).await?;
         let mine: Vec<&Card> = before.iter().filter(|k| k.turn_id == run.turn.id).collect();
         if let Gap::NoTierMapped { asked } = gap {
@@ -131,7 +173,7 @@ impl Engine {
             if said {
                 return Ok(true);
             }
-            let message = no_tier_text(&agent, &provider, asked);
+            let message = no_tier_text(shown, asked);
             let fallback = format!(
                 "Turn failed: {}. {message}",
                 wire(&TurnFailedReason::NoTierMapped)
@@ -147,7 +189,7 @@ impl Engine {
             self.wait_on(run, card).await?;
             return Ok(false);
         }
-        let Some((title, body)) = notice_text(&agent, &provider, &model, &gap) else {
+        let Some((title, body)) = notice_text(shown, &gap) else {
             return Ok(true);
         };
         // Once per conversation for the same words: later turns, and a turn resumed after a
@@ -239,24 +281,81 @@ mod tests {
         assert_eq!(gap_of(&tier, &resolved(None, false)), None);
     }
 
+    const SHOWN: Shown<'static> = Shown {
+        agent: "Model asker",
+        provider: "Anthropic",
+        model: "Sonnet 5.5",
+    };
+
     #[test]
-    fn the_notice_names_the_model_that_ran() {
+    fn the_notice_names_the_model_that_ran_by_its_labels() {
         let gap = Gap::Unavailable {
             asked: "ollama/qwen3".into(),
         };
-        let (title, body) =
-            notice_text("reviewer", "anthropic", "claude-sonnet-5-5", &gap).unwrap();
-        assert_eq!(title, "reviewer ran on claude-sonnet-5-5");
-        assert!(
-            body.contains("ollama/qwen3") && body.contains("anthropic"),
-            "{body}"
+        let (title, body) = notice_text(SHOWN, &gap).unwrap();
+        assert_eq!(title, "Model asker ran on Sonnet 5.5");
+        assert_eq!(
+            body,
+            "The agent file asks for ollama/qwen3, which is not available here, so the usual \
+             default applies: Sonnet 5.5 on Anthropic."
         );
         let stood = Gap::StoodIn {
             asked: Tier::Fast,
             used: Tier::Balanced,
         };
-        let (_, body) = notice_text("reviewer", "anthropic", "claude-sonnet-5-5", &stood).unwrap();
-        assert!(body.contains("fast") && body.contains("balanced"), "{body}");
-        assert!(notice_text("a", "p", "m", &Gap::NoTierMapped { asked: Tier::Fast }).is_none());
+        let (_, body) = notice_text(SHOWN, &stood).unwrap();
+        assert_eq!(
+            body,
+            "The agent file asks for the fast tier, which is not mapped on Anthropic; the \
+             balanced tier stood in: Sonnet 5.5. Settings › Agents & models › Model tiers maps \
+             tiers."
+        );
+        assert!(notice_text(SHOWN, &Gap::NoTierMapped { asked: Tier::Fast }).is_none());
+    }
+
+    #[test]
+    fn the_no_tier_message_names_the_agent_and_provider_by_their_labels() {
+        assert_eq!(
+            no_tier_text(SHOWN, Tier::Best),
+            "Model asker asks for the best tier, and no tier is mapped on Anthropic. Map one \
+             in Settings › Agents & models › Model tiers, or switch model."
+        );
+    }
+
+    #[test]
+    fn labels_come_from_the_options_and_ids_stand_for_what_is_not_offered() {
+        use crate::choice::{AgentOption, ModelOption, ProviderKind, ProviderOption};
+        let options = ChoiceOptions {
+            agents: vec![AgentOption {
+                name: "papote.workspace-configurator".into(),
+                label: "Workspace configurator".into(),
+            }],
+            providers: vec![ProviderOption {
+                id: "anthropic".into(),
+                label: "Anthropic".into(),
+                kind: ProviderKind::Api,
+                reason: None,
+                default_model: "claude-sonnet-5-5".into(),
+                models: vec![ModelOption::new("claude-sonnet-5-5", "Sonnet 5.5")],
+                tier_defaults: Default::default(),
+            }],
+        };
+        assert_eq!(
+            labels(
+                &options,
+                "papote.workspace-configurator",
+                "anthropic",
+                "claude-sonnet-5-5"
+            ),
+            ["Workspace configurator", "Anthropic", "Sonnet 5.5"]
+        );
+        assert_eq!(
+            labels(&options, "model-asker", "anthropic", "claude-gone"),
+            ["Model asker", "Anthropic", "claude-gone"]
+        );
+        assert_eq!(
+            labels(&options, "model-asker", "demo", "demo"),
+            ["Model asker", "demo", "demo"]
+        );
     }
 }
