@@ -87,10 +87,10 @@ describe("the extension gutter", () => {
   });
 
   it("says what each mark is, as its tooltip and its accessible name: who marked the line, and the mark's own words", async () => {
-    const card = { title: "da9ff48 · Refactor", text: "Ada · 2026-12-26 23:33 · lines 1 to 2" };
+    const card = { title: "Last change: da9ff48 · Refactor", text: "Ada · 2026-12-26 23:33 · lines 1 to 2" };
     const blame = [{
       slot: "files.editor.gutter", plugin: "git", priority: 1, items: [
-        { line: 1, icon: "circle", title: "da9ff48 · Refactor · Ada · lines 1 to 2", action: { card } },
+        { line: 1, icon: "circle", title: "Last change: da9ff48 · Refactor · Ada · 2026-12-26 23:33 · lines 1 to 2", action: { card } },
         { line: 3, icon: "pencil", tone: "warning", title: "Not committed yet · line 3" },
       ],
     }];
@@ -98,7 +98,7 @@ describe("the extension gutter", () => {
     await flush();
     const [commit, pending] = Array.from(m.host.querySelectorAll(".cm-ext-gutter .cm-ext-mark[title]"));
     expect(commit?.tagName).toBe("BUTTON");
-    expect([commit?.getAttribute("title"), commit?.getAttribute("aria-label")]).toEqual(["git: da9ff48 · Refactor · Ada · lines 1 to 2", "git: da9ff48 · Refactor · Ada · lines 1 to 2"]);
+    expect([commit?.getAttribute("title"), commit?.getAttribute("aria-label")]).toEqual(Array(2).fill("git: Last change: da9ff48 · Refactor · Ada · 2026-12-26 23:33 · lines 1 to 2"));
     expect(pending?.getAttribute("role")).toBe("img");
     expect([pending?.getAttribute("title"), pending?.getAttribute("aria-label")]).toEqual(["git: Not committed yet · line 3", "git: Not committed yet · line 3"]);
   });

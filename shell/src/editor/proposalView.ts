@@ -27,7 +27,11 @@ function button(text: string, tone: "primary" | "neutral", onPress: () => void, 
   return b;
 }
 
-/** The head: label, and Accept / Reject, or "Out of date" and Dismiss. */
+/**
+ * The head: label, and Accept / Reject, or "Out of date" and Dismiss. Its box is the block widget:
+ * CodeMirror takes a block widget's height from its box and leaves a margin out, which put the
+ * line numbers out of step with their lines, so the space above the head is the box's padding.
+ */
 class HeadWidget extends WidgetType {
   constructor(readonly id: string, readonly label: string, readonly stale: boolean, readonly settle: Settle) {
     super();
@@ -39,22 +43,24 @@ class HeadWidget extends WidgetType {
 
   toDOM(): HTMLElement {
     const box = document.createElement("div");
-    box.className = this.stale ? "cm-proposal-head cm-proposal-stale" : "cm-proposal-head";
-    box.setAttribute("role", "group");
-    box.setAttribute("aria-label", t("proposal.region", { label: this.label }));
-    box.dataset.proposal = this.id;
-    box.dataset.stale = String(this.stale);
-    const label = box.appendChild(document.createElement("span"));
+    box.className = "cm-proposal-headBox";
+    const head = box.appendChild(document.createElement("div"));
+    head.className = this.stale ? "cm-proposal-head cm-proposal-stale" : "cm-proposal-head";
+    head.setAttribute("role", "group");
+    head.setAttribute("aria-label", t("proposal.region", { label: this.label }));
+    head.dataset.proposal = this.id;
+    head.dataset.stale = String(this.stale);
+    const label = head.appendChild(document.createElement("span"));
     label.className = "cm-proposal-label";
     label.textContent = this.label;
     if (this.stale) {
-      const note = box.appendChild(document.createElement("span"));
+      const note = head.appendChild(document.createElement("span"));
       note.className = "cm-proposal-note";
       note.textContent = t("proposal.stale");
-      box.appendChild(button(t("proposal.dismiss"), "neutral", () => { this.settle(this.id, "dismiss"); }));
+      head.appendChild(button(t("proposal.dismiss"), "neutral", () => { this.settle(this.id, "dismiss"); }));
     } else {
-      box.appendChild(button(t("proposal.accept"), "primary", () => { this.settle(this.id, "accept"); }));
-      box.appendChild(button(t("proposal.reject"), "neutral", () => { this.settle(this.id, "reject"); }));
+      head.appendChild(button(t("proposal.accept"), "primary", () => { this.settle(this.id, "accept"); }));
+      head.appendChild(button(t("proposal.reject"), "neutral", () => { this.settle(this.id, "reject"); }));
     }
     return box;
   }
@@ -64,7 +70,7 @@ class HeadWidget extends WidgetType {
   }
 }
 
-/** The lines a proposal's change becomes, under the lines it strikes. */
+/** The lines a proposal's change becomes, under the lines it strikes; the space under them is its box's padding, as the head's. */
 class AddedWidget extends WidgetType {
   constructor(readonly text: string) {
     super();
@@ -76,10 +82,12 @@ class AddedWidget extends WidgetType {
 
   toDOM(): HTMLElement {
     const box = document.createElement("div");
-    box.className = "cm-proposal-add";
-    box.setAttribute("aria-label", t("proposal.added"));
+    box.className = "cm-proposal-addBox";
+    const added = box.appendChild(document.createElement("div"));
+    added.className = "cm-proposal-add";
+    added.setAttribute("aria-label", t("proposal.added"));
     for (const line of this.text.split("\n")) {
-      const row = box.appendChild(document.createElement("div"));
+      const row = added.appendChild(document.createElement("div"));
       row.className = "cm-proposal-addLine";
       row.appendChild(document.createElement("ins")).textContent = line === "" ? "​" : line;
     }
@@ -155,16 +163,32 @@ function decorate(state: EditorState, settle: Settle): DecorationSet {
   return Decoration.set(out, true);
 }
 
-/** Where the text shows in the scroller: after the gutters (`start`), `size` wide; both in CSS pixels. */
+/**
+ * Where the text shows in the scroller: after the gutters (`start`), `size` wide, and how wide the
+ * scroller's own vertical scroll bar is beside it (`bar`, 0 without one); all in CSS pixels.
+ */
 export interface Band {
   start: number;
   size: number;
+  bar: number;
 }
 
-/** The band of a scroller `scrollerWidth` wide (its client width) whose gutters, all at the inline start, are `gutterWidths` wide. */
-export function visibleBand(scrollerWidth: number, gutterWidths: readonly number[]): Band {
+/**
+ * The band of a scroller `scrollerWidth` wide (its client width; `outerWidth` with its scroll bar)
+ * whose gutters, all at the inline start, are `gutterWidths` wide.
+ */
+export function visibleBand(scrollerWidth: number, gutterWidths: readonly number[], outerWidth = scrollerWidth): Band {
   const start = gutterWidths.reduce((sum, w) => sum + w, 0);
-  return { start, size: Math.max(0, scrollerWidth - start) };
+  return { start, size: Math.max(0, scrollerWidth - start), bar: Math.max(0, outerWidth - scrollerWidth) };
+}
+
+/** The band's custom properties and the value of each; "" for one to take away. */
+function bandProperties(band: Band): [name: string, value: string][] {
+  return [
+    ["--cm-proposal-start", `${String(band.start)}px`],
+    ["--cm-proposal-inline", band.size > 0 ? `${String(band.size)}px` : ""],
+    ["--cm-proposal-bar", `${String(band.bar)}px`],
+  ];
 }
 
 /**
@@ -172,28 +196,47 @@ export function visibleBand(scrollerWidth: number, gutterWidths: readonly number
  * wide as the text. False when it is the band already written.
  */
 function writeBand(scroller: HTMLElement, band: Band): boolean {
-  const start = `${String(band.start)}px`;
-  const size = band.size > 0 ? `${String(band.size)}px` : "";
-  if (scroller.style.getPropertyValue("--cm-proposal-start") === start && scroller.style.getPropertyValue("--cm-proposal-inline") === size) return false;
-  scroller.style.setProperty("--cm-proposal-start", start);
-  if (size) scroller.style.setProperty("--cm-proposal-inline", size);
-  else scroller.style.removeProperty("--cm-proposal-inline");
-  return true;
+  let changed = false;
+  for (const [name, value] of bandProperties(band)) {
+    if (scroller.style.getPropertyValue(name) === value) continue;
+    changed = true;
+    if (value) scroller.style.setProperty(name, value);
+    else scroller.style.removeProperty(name);
+  }
+  return changed;
+}
+
+/**
+ * Tells CodeMirror the heads may have a new height: in a narrower band their buttons wrap under
+ * the label. It reads a block widget's height again only once its content was redrawn, changed
+ * height as a whole (never, in a file shorter than the editor) or was mutated; a custom property
+ * of the scroller is none of these, so the line numbers kept the old height's place. Each head's
+ * box notes the band it is laid out in: a mutation of the content, which the editor measures after.
+ */
+function noteBand(view: EditorView, band: Band): void {
+  const note = `${String(band.start)} ${String(band.size)} ${String(band.bar)}`;
+  for (const box of view.contentDOM.querySelectorAll<HTMLElement>(".cm-proposal-headBox")) {
+    if (box.dataset.band !== note) box.dataset.band = note;
+  }
 }
 
 /**
  * Keeps the heads in sight. A head is a block widget, so as wide as the longest line: without
  * line wrapping its Accept and Reject were out of the window. It sticks to the scroller's inline
- * start instead, after the gutters, as wide as the text's visible part (`look` reads the two
- * custom properties), measured again when the editor, its gutters or the proposals change.
+ * start instead, after the gutters, as wide as the text's visible part (`look` reads the custom
+ * properties), measured again when the editor, its gutters or the proposals change.
  */
 const pinHeads = ViewPlugin.fromClass(class {
   private readonly request = {
     key: "proposal-band",
-    read: (view: EditorView): Band => visibleBand(view.scrollDOM.clientWidth, Array.from(view.scrollDOM.querySelectorAll<HTMLElement>(".cm-gutters"), (g) => g.offsetWidth)),
+    read: (view: EditorView): Band => visibleBand(
+      view.scrollDOM.clientWidth,
+      Array.from(view.scrollDOM.querySelectorAll<HTMLElement>(".cm-gutters"), (g) => g.offsetWidth),
+      view.scrollDOM.offsetWidth,
+    ),
     write: (band: Band, view: EditorView): void => {
-      // A head whose width changed may wrap its buttons: one more pass, so the editor reads its new height.
-      if (writeBand(view.scrollDOM, band)) view.requestMeasure({ key: "proposal-heights", read: () => null });
+      writeBand(view.scrollDOM, band);
+      noteBand(view, band);
     },
   };
 
@@ -207,10 +250,21 @@ const pinHeads = ViewPlugin.fromClass(class {
   }
 });
 
+/**
+ * The editor's last 0.6rem, where the change map and the find bar's marks are drawn over the
+ * scroll bar's track (look.ts: CMAP, FSCROLL). Without a scroll bar that is over the text's end.
+ */
+const TRACK_MARKS = "0.6rem";
+
 const look = EditorView.theme({
+  // The widgets' boxes: the space around a head and the added lines is padding (see HeadWidget).
+  ".cm-proposal-headBox": { paddingBlockStart: "var(--space-1)" },
+  ".cm-proposal-addBox": { paddingBlockEnd: "var(--space-1)" },
   ".cm-proposal-head": {
     display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-1) var(--space-2)",
-    margin: "var(--space-1) 0 0", padding: "0.25rem var(--space-2)", fontFamily: "var(--font-sans)", fontSize: "0.75rem",
+    padding: "0.25rem var(--space-2)", fontFamily: "var(--font-sans)", fontSize: "0.75rem",
+    // Its buttons stay clear of the track's marks, less what the scroll bar already keeps free.
+    paddingInlineEnd: `max(var(--space-2), calc(${TRACK_MARKS} + var(--space-1) - var(--cm-proposal-bar, 0px)))`,
     color: "var(--accent-text)", backgroundColor: "var(--accent-soft)", borderInlineStart: "3px solid var(--accent)",
     borderRadius: "var(--radius-sm) var(--radius-sm) 0 0",
     // Pinned to the text's visible part (pinHeads); its buttons wrap under the label when that is narrow.
@@ -224,7 +278,7 @@ const look = EditorView.theme({
   ".cm-proposal-delLine": { backgroundColor: "var(--bad-bg)", boxShadow: "inset 3px 0 0 var(--bad-text)" },
   ".cm-proposal-delLine, .cm-proposal-del": { textDecoration: "line-through", textDecorationColor: "var(--bad-text)" },
   ".cm-proposal-del": { color: "var(--bad-text)" },
-  ".cm-proposal-add": { backgroundColor: "var(--accent-soft)", boxShadow: "inset 3px 0 0 var(--accent)", marginBlockEnd: "var(--space-1)" },
+  ".cm-proposal-add": { backgroundColor: "var(--accent-soft)", boxShadow: "inset 3px 0 0 var(--accent)" },
   ".cm-proposal-addLine": { paddingInline: "6px 2px", whiteSpace: "pre" },
   ".cm-proposal-addLine ins": { textDecoration: "none", color: "var(--text)" },
 });
