@@ -38,6 +38,10 @@ const COMMANDS: &[&str] = &[
     "notify_clickable",
     "notification_click_ack",
     "notification_remove",
+    "remote_backend_get",
+    "remote_backend_set",
+    "remote_backend_clear",
+    "remote_backend_restart",
     "request_attention",
 ];
 

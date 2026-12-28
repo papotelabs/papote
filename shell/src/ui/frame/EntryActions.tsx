@@ -11,7 +11,8 @@ import type { MissingProgram } from "@bindings/MissingProgram";
 import type { PluginAutoUpdatedParams } from "@bindings/PluginAutoUpdatedParams";
 import { undoLast } from "../../state/installFlow";
 import { Match, Show, Switch, createSignal } from "solid-js";
-import { activityHref, entryHref } from "../../state/bellLinks";
+import { activityHref, entryHref, pluginNameIn } from "../../state/bellLinks";
+import { pluginGrantsHref } from "../../state/pluginPage";
 import { answerCard, messageOf, workspaces } from "../../state/client";
 import { pl } from "../../state/pluginLifeStrings";
 import { detectPrograms } from "../../state/programs";
@@ -57,7 +58,8 @@ export function EntryActions(props: { entry: NotificationParams; class: string; 
   return (
     <>
       <EntryButtons {...props} />
-      <Show when={props.entry.kind === "notice"}>
+      {/* Not on a refusal: a permission not granted is no failure to look into, and its entry says where to allow it. */}
+      <Show when={props.entry.kind === "notice" && props.entry.refused === undefined}>
         <InvestigateButton class={props.class} context={() => noticeContext(props.entry, surface())} />
       </Show>
     </>
@@ -103,6 +105,14 @@ function EntryButtons(props: { entry: NotificationParams; class: string; onDone?
       <Match when={props.entry.kind === "notice" && props.entry.workspace}>
         {(ws) => (
           <div class={props.class}>
+            {/* A refusal is allowed on the plugin's page in Settings, in that workspace: the way there. */}
+            <Show when={props.entry.refused}>
+              {(r) => (
+                <Button tone="primary" data-action="entry-plugin-settings" onPress={() => { open(pluginGrantsHref(r().plugin, ws())); }}>
+                  {nt("act.pluginSettings", { plugin: pluginNameIn(workspaces.list, r().plugin, ws()) })}
+                </Button>
+              )}
+            </Show>
             <Button data-action="entry-activity" onPress={() => { open(activityHref(ws())); }}>{nt("act.activity")}</Button>
           </div>
         )}

@@ -14,7 +14,7 @@ import { FakeSocket, FakeWorker, settle } from "./fakes";
 async function readyConnection() {
   const sockets: FakeSocket[] = [];
   const connection = new Connection({
-    getLaunch: () => Promise.resolve({ port: 4100, token: "ab".repeat(32) }),
+    getLaunch: () => Promise.resolve({ url: "ws://127.0.0.1:4100", token: "ab".repeat(32) }),
     openSocket: (url, protocols) => { const s = new FakeSocket(url, protocols); sockets.push(s); return s; },
     setTimer: () => null,
     clearTimer: () => undefined,

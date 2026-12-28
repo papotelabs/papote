@@ -41,4 +41,11 @@ mode: PtyMode,
  * Resume after this offset, the last one the widget parsed (a reconnect): the ring's bytes
  * from there, or the snapshot when the ring no longer holds it. Absent: the snapshot.
  */
-from?: number, };
+from?: number, 
+/**
+ * The browser window's own id, kept across a reload (1 to [`MAX_WINDOW_ID`] characters of
+ * `A-Z a-z 0-9 _ -`). A `hold` that finds the session held by a stream of the same window
+ * on another connection (the window's old socket, not yet seen closed) takes the hold at
+ * once. It grants nothing else: any stream that may attach may take the hold anyway.
+ */
+window?: string, };

@@ -192,7 +192,10 @@ describe("the router and a session on it", () => {
 
   it("attaches with the place, paints the snapshot, goes live on pty.replayed, acks only output", async () => {
     const { fake, s, session } = await attached();
-    expect(fake.calls[0]).toEqual(["pty.attach", { ...place, session: "t_1", cols: 80, rows: 24, mode: "hold" }]);
+    const [method, params] = fake.calls[0] ?? [];
+    expect(method).toBe("pty.attach");
+    expect(params).toEqual({ ...place, session: "t_1", cols: 80, rows: 24, mode: "hold", window: (params as { window: string }).window });
+    expect((params as { window: string }).window).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
     fake.note("pty.data", { stream: "pty_1", seq: 10, data: b64("\x1bcscreen"), snapshot: true });
     expect(session.state.phase).toBe("replaying");
     fake.note("pty.replayed", { stream: "pty_1", seq: 10 });

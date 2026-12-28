@@ -20,6 +20,20 @@ use ts_rs::TS;
 /// the ones every place has.
 pub const START_PLACE: &str = "start";
 
+/// The place of a conversation's own menu (a right-click on its row, its `⋯` menu, the open
+/// conversation's header), offered by the shell and left out when several conversations are
+/// selected. Its facts are [`CONVERSATION_ITEM_FACTS`]. It takes `handler`, `command` and
+/// `copy` items only: the shell draws no submenu and no preset there, so neither a manifest
+/// nor a person's preset may name it for one.
+pub const CONVERSATION_ITEM_PLACE: &str = "conversation/item";
+
+/// The facts of [`CONVERSATION_ITEM_PLACE`], as the shell gives them in `context`:
+/// `conversation` (its id), `title`, `workPlace` (`own`: a folder of its own; `shared`: a
+/// folder made for another conversation; `own-pending`: its own folder, not made yet;
+/// `workspace`: the workspace folder) and `folder` (the working folder's path relative to the
+/// workspace folder, given only for `own` and `shared`).
+pub const CONVERSATION_ITEM_FACTS: [&str; 4] = ["conversation", "title", "workPlace", "folder"];
+
 /// The longest template, in characters (a fixed limit, not a setting).
 pub const MAX_PROMPT_CHARS: usize = 10_000;
 
@@ -123,14 +137,21 @@ pub fn check_setup(prefix: &str, choice: &ChoicePatch) -> Result<(), String> {
     Ok(())
 }
 
-/// Checks a place a person's preset names, in the forms a `shell.menu` entry may use.
+/// Checks a place a person's preset names (or a place row, `place:<place>`): the forms a
+/// `shell.menu` entry may use, but [`CONVERSATION_ITEM_PLACE`], which takes no preset.
 pub fn check_preset_place(place: &str) -> Result<(), String> {
+    if place == CONVERSATION_ITEM_PLACE {
+        return Err(format!(
+            "the place {CONVERSATION_ITEM_PLACE:?} takes no preset: a conversation's menu \
+             draws only a plugin's `handler`, `command` and `copy` items"
+        ));
+    }
     super::slots::check_place(place)
 }
 
 /// The facts of a place the core knows without any manifest (`start`, `conversation/message`,
-/// a tab's or a pane's title), [`ALWAYS_FACTS`] included; `None` for a pane's item or an
-/// owner-named menu, whose facts its owner declares.
+/// `conversation/item`, a tab's or a pane's title), [`ALWAYS_FACTS`] included; `None` for a
+/// pane's item or an owner-named menu, whose facts its owner declares.
 pub fn core_place_facts(place: &str) -> Option<BTreeSet<&str>> {
     let own = core_facts(place)??;
     Some(ALWAYS_FACTS.into_iter().chain(own).collect())
@@ -143,6 +164,8 @@ fn core_facts(place: &str) -> Option<Option<Vec<&'static str>>> {
         Some(Some(Vec::new()))
     } else if place == "conversation/message" {
         Some(Some(vec!["conversation", "message", "role"]))
+    } else if place == CONVERSATION_ITEM_PLACE {
+        Some(Some(CONVERSATION_ITEM_FACTS.to_vec()))
     } else if place.starts_with("tab:") {
         Some(Some(vec!["tab"]))
     } else {

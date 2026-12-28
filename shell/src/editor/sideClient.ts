@@ -10,10 +10,11 @@ import type { EditorView } from "@codemirror/view";
 import { EDITOR_PUSHED_SLOTS, type CodeActionKind, type EditorExtendParams, type EditorSlotName, type FormatOptions } from "@papote/plugin";
 import { isRecord } from "../api/patch";
 import { dropMarks, extensionField, setMarks } from "./extensionField";
-import { rangeArg, type AskExtra, type PlaceClient } from "./extensionClient";
+import { rangeArg, type PlaceClient } from "./extensionClient";
+import { PlaceAsker, type AskExtra } from "./placeAsker";
 import { actionsOf, renameEditsOf, renamePlaceOf, type CodeAction, type RenameEdits, type RenamePlace } from "./refactorItems";
 import { completionsOf, signaturesOf, type CompletionList, type SignatureHelp } from "./assistItems";
-import { contributorOf, definitionsOf, formatOf, highlightsOf, hoversOf, marksOf, referencesOf, resultsOf, slotNameOf, type Definition, type FormatAnswer, type HighlightMark, type HoverSection, type PlaceSlot, type Reference } from "./extensionItems";
+import { contributorOf, formatOf, highlightsOf, hoversOf, marksOf, resultsOf, slotNameOf, type FormatAnswer, type HighlightMark, type HoverSection } from "./extensionItems";
 import { lineColOf } from "./reveal";
 import { errorOf } from "./session";
 
@@ -31,7 +32,7 @@ export interface SideClientSetup {
 }
 
 /** A diff side's client: `attach` it to the side's view once made; `destroy` when the diff goes. */
-export class SideClient implements PlaceClient {
+export class SideClient extends PlaceAsker implements PlaceClient {
   private readonly slots = new Map<EditorSlotName, string>();
   private view: EditorView | null = null;
   private gone = false;
@@ -40,6 +41,7 @@ export class SideClient implements PlaceClient {
   private readonly failed = new Set<string>();
 
   constructor(private readonly setup: SideClientSetup) {
+    super();
     for (const id of setup.slots) {
       const name = slotNameOf(id);
       if (name && !this.slots.has(name)) this.slots.set(name, id);
@@ -112,16 +114,6 @@ export class SideClient implements PlaceClient {
     return results && view ? hoversOf(results, { doc: view.state.doc, toBuffer: null }) : [];
   }
 
-  async places(name: PlaceSlot, pos: number): Promise<Definition[]> {
-    const results = await this.atPlace(name, pos);
-    return results ? definitionsOf(results, name) : [];
-  }
-
-  async references(pos: number): Promise<Reference[] | null> {
-    const results = await this.atPlace("references", pos);
-    return results ? referencesOf(results) : null;
-  }
-
   /** The `completion` slot at `pos`; null when it could not be asked, the text moved, or the side is read-only. */
   async completion(pos: number, trigger?: string): Promise<CompletionList | null> {
     const view = this.view;
@@ -176,7 +168,7 @@ export class SideClient implements PlaceClient {
     return results ? { help: signaturesOf(results) } : null;
   }
 
-  private async atPlace(name: EditorSlotName, pos: number, extra: AskExtra = {}): Promise<unknown[] | null> {
+  protected async atPlace(name: EditorSlotName, pos: number, extra: AskExtra = {}): Promise<unknown[] | null> {
     const slot = this.slots.get(name);
     const view = this.view;
     if (!slot || !view) return null;

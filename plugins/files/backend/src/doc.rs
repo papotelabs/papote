@@ -38,28 +38,24 @@ impl Doc {
         if crlf > lf { "\r\n" } else { "\n" }
     }
 
-    /// The lines, each with its own ending (the last may have none).
-    pub fn lines(&self) -> Vec<(&str, &str)> {
-        let mut out = Vec::new();
+    /// The lines, each with its own ending (the last may have none), one at a time: a file of
+    /// 20 MB of empty lines has 20 million, which no list of them would fit in the component.
+    pub fn lines(&self) -> impl Iterator<Item = (&str, &str)> {
         let mut rest = self.text.as_str();
-        while !rest.is_empty() {
-            match rest.find('\n') {
-                Some(i) => {
-                    let line = &rest[..i];
-                    let (body, end) = match line.strip_suffix('\r') {
-                        Some(b) => (b, "\r\n"),
-                        None => (line, "\n"),
-                    };
-                    out.push((body, end));
-                    rest = &rest[i + 1..];
-                }
-                None => {
-                    out.push((rest, ""));
-                    rest = "";
-                }
+        std::iter::from_fn(move || {
+            if rest.is_empty() {
+                return None;
             }
-        }
-        out
+            let Some(i) = rest.find('\n') else {
+                return Some((std::mem::take(&mut rest), ""));
+            };
+            let line = &rest[..i];
+            rest = &rest[i + 1..];
+            Some(match line.strip_suffix('\r') {
+                Some(body) => (body, "\r\n"),
+                None => (line, "\n"),
+            })
+        })
     }
 }
 

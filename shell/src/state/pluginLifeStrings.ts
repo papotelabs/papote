@@ -28,6 +28,9 @@ const EN = {
   "state.settings": "Settings",
   "state.settingsLabel": "Settings of {plugin}",
   "status.notRunning": "(not running: {plugin} stopped while idle; it starts again when needed)",
+  // A view that failed in the top bar: its icon's name and tooltip, and its menu
+  "view.failed": "{plugin}'s view failed: {reason}",
+  "view.failedMenu": "{plugin}'s failed view",
   // This workspace › Plugins that sit idle
   "idle.h": "Plugins that sit idle",
   "idle.lede": "A plugin runs as its own process, started when something needs it: a tool call, a view, a status item. One left unused is stopped to free memory, and starts again the next time it is needed; nothing it saved is lost.",

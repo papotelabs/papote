@@ -1,6 +1,7 @@
-// The background tray, at the right end of the status bar: a loading icon that tells of the work
+// The background tray, at the right end of the status bar: an icon that tells of the work
 // Papote and the plugins do that no screen shows (a plugin compiled, a repository cloned, an update
-// downloading). Greyed and still while nothing runs; in the accent and turning while something
+// downloading). A greyed check in a circle while nothing runs (no spinner: nothing loads); a
+// spinner in the accent, turning, while something
 // does, with what runs beside it (the icon alone in a narrow window). A press (Enter, Space) opens
 // a popover above it listing each activity: its label and detail, who runs it, for how long, what
 // is left when it gave an estimate, and a bar when it says how far it is. Escape or a press
@@ -62,7 +63,7 @@ export function BackgroundTray(props: BackgroundTrayProps) {
       <Button
         ref={setAnchor}
         emphasis="low"
-        icon="loader"
+        icon={count() > 0 ? "loader" : "circle-check"}
         class={L.TRAY_ITEM}
         label={trayLabel(props.activities)}
         aria-controls={open() ? TRAY_POP_ID : undefined}

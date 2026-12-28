@@ -7,13 +7,15 @@
 import type { SetupField } from "@bindings/SetupField";
 import { createSignal } from "solid-js";
 import { createStore } from "solid-js/store";
-import { browserStorage, readStored, writeStored } from "./browserStorage";
+import { browserStorage, readStored, storedIds, writeStored } from "./browserStorage";
 import type { SetupReplacement } from "./preparedFlow";
+import { serverKeyPrefix } from "./serverStorage";
 
-const KEY_PREFIX = "papote.prepared-note.";
 const FIELDS: readonly SetupField[] = ["agent", "provider", "model"];
 
-const key = (conversation: string): string => KEY_PREFIX + conversation;
+/** The keys' prefix for the server the shell talks to, as drafts.ts's: `papote.prepared-note.` for this machine's own. */
+const keyPrefix = (): string => serverKeyPrefix("prepared-note");
+const key = (conversation: string): string => keyPrefix() + conversation;
 
 const [notes, setNotes] = createStore<Record<string, SetupReplacement[] | undefined>>({});
 
@@ -59,19 +61,11 @@ export function dropNote(conversation: string): void {
 
 /**
  * Forgets every note, stored or in memory, of a conversation `listed` says is gone: run with
- * the `conversations` snapshot, which lists every conversation there is, as drafts.ts's pruneDrafts.
+ * the `conversations` snapshot, which lists every conversation there is on this server, as
+ * drafts.ts's pruneDrafts: another server's stored notes are left alone.
  */
 export function pruneNotes(listed: (conversation: string) => boolean, store: Storage | null = browserStorage()): void {
-  const stored: string[] = [];
-  try {
-    for (let i = 0; store !== null && i < store.length; i += 1) {
-      const k = store.key(i);
-      if (k?.startsWith(KEY_PREFIX)) stored.push(k.slice(KEY_PREFIX.length));
-    }
-  } catch {
-    // A storage that refuses to be read holds nothing to prune.
-  }
-  for (const conversation of new Set([...stored, ...Object.keys(notes)])) {
+  for (const conversation of new Set([...storedIds(keyPrefix(), store), ...Object.keys(notes)])) {
     if (listed(conversation)) continue;
     setNotes(conversation, undefined);
     writeStored(key(conversation), null, store);

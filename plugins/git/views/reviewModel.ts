@@ -3,9 +3,9 @@
 // Folder source names a worktree (`null`: the main checkout), the other two read the folder the
 // view looks at.
 
-import { workspaceLink, type ChoiceOption } from "@papote/plugin/view";
+import { workspaceLink, type ChoiceOption, type Outcome } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
-import { asSource, type ReviewCounts, type ReviewRow, type ReviewSource } from "../shared/review.ts";
+import { asSource, type ReviewCounts, type ReviewFile, type ReviewOk, type ReviewRefused, type ReviewRow, type ReviewSource } from "../shared/review.ts";
 import type { ChangeRow, ChangesOk } from "../shared/types.ts";
 import { treeRows, type TreeRow } from "./changeTree.ts";
 
@@ -41,10 +41,10 @@ export function readKept(kept: unknown): ReviewTarget | null {
 const REVIEW_PANE = "git:review";
 
 /**
- * The tab's address of a reviewed file (its list when `path` is empty): the source in the query,
- * and the Review pane kept open (a route without `pane` shows the tab's first pane, Changes).
+ * The tab's own query of a review: its source. The backend writes the same for a card's See diff
+ * and a conversation's menu (`show::route`; `test/fixtures/reviewRoutes.json` ties the two).
  */
-export function reviewHref(target: ReviewTarget, path = ""): string {
+export function reviewQuery(target: ReviewTarget): Record<string, string> {
   const { source } = target;
   const query: Record<string, string> = { view: "review", kind: source.kind };
   if (source.kind === "pr") query.number = String(source.number);
@@ -53,8 +53,25 @@ export function reviewHref(target: ReviewTarget, path = ""): string {
   if (source.kind === "branches" && source.uncommitted === true) query.uncommitted = "1";
   const folder = sourceFolder(source);
   if (folder !== null) query.folder = folder;
-  query.pane = REVIEW_PANE;
-  return workspaceLink(["git", ...(path === "" ? [] : path.split("/"))], query);
+  return query;
+}
+
+/** A file's path as the address spells it: its segments (none for the review's list). */
+export function pathSegments(path: string): string[] {
+  return path.split("/").filter((s) => s !== "");
+}
+
+/**
+ * The tab's address of a reviewed file (its list when `path` is empty): the source in the query,
+ * and the Review pane kept open (a route without `pane` shows the tab's first pane, Changes).
+ */
+export function reviewHref(target: ReviewTarget, path = ""): string {
+  return workspaceLink(["git", ...pathSegments(path)], { ...reviewQuery(target), pane: REVIEW_PANE });
+}
+
+/** A full commit hash (40 hex digits, 64 for SHA-256) as the screen shows it: its first 7. Any other name as it is. */
+export function shortRef(name: string): string {
+  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(name) ? name.slice(0, 7) : name;
 }
 
 /** A target read from the tab's query; null when it does not name one. */
@@ -125,4 +142,19 @@ export function recount(counts: ReviewCounts, was: ReviewRow["review"], now: Rev
   next[was] -= 1;
   next[now] += 1;
   return next;
+}
+
+/**
+ * The file `read` is what the backend now knows of the row of `path` (a Folder review's file can
+ * change after `review.open`): the row and the counts of `state` follow. True when the row changed.
+ */
+export function reconcileRow(state: ReviewOk | null, path: string, read: Outcome<ReviewFile | ReviewRefused>): boolean {
+  const row = state?.files.find((f) => f.path === path);
+  if (state === null || row === undefined || !read.ok || !("a" in read.value)) return false;
+  const f = read.value;
+  if (row.id === f.id && row.review === f.review) return false;
+  if (row.review !== f.review) state.counts = recount(state.counts, row.review, f.review);
+  row.id = f.id;
+  row.review = f.review;
+  return true;
 }

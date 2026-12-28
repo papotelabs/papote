@@ -40,10 +40,21 @@ export class RootSwitch {
   private switching: Promise<void> = Promise.resolve();
   /** The worktree being given up because it is gone: its calls' failures say nothing more. */
   giving: string | null = null;
+  /** Set while a root is being left, until its state is swapped for the next root's (`swapped`). */
+  private swapping: Promise<void> | null = null;
   private readonly parts: RootParts;
 
   constructor(parts: RootParts) {
     this.parts = parts;
+  }
+
+  /**
+   * Null, or what ends once the root being left is swapped for the next. What shows a file waits
+   * for it (tab.ts): a file asked for while the old root's editor still waits for its save is a
+   * file of the new root, and must not take the pane, its tabs or its marks before the swap.
+   */
+  swapped(): Promise<void> | null {
+    return this.swapping;
   }
 
   show(next: string | null, keepFile = true): Promise<void> {
@@ -67,12 +78,23 @@ export class RootSwitch {
     p.pathDialog.cancel();
     p.quickOpen.close();
     p.history.clear();
-    await p.pane.show(null);
-    p.pane.marks.showRoot(from, to);
-    p.views.showRoot(from, to);
-    p.open.showRoot(from, to);
-    setWorktree(next);
-    p.banner(next);
+    let done = (): void => undefined;
+    this.swapping = new Promise((resolve) => { done = resolve; });
+    try {
+      // The pane's leaving waits for the save of the file shown, and what the person asks of that
+      // file meanwhile (its other mode) overtakes it: asked again, until no editor of this root is left.
+      do {
+        await p.pane.show(null);
+      } while (p.pane.current() !== null);
+      p.pane.marks.showRoot(from, to);
+      p.views.showRoot(from, to);
+      p.open.showRoot(from, to);
+      setWorktree(next);
+      p.banner(next);
+    } finally {
+      this.swapping = null;
+      done();
+    }
     void p.searchSide.rerun();
     await p.explorer.showRoot(from, to);
     // The tabs the store kept for this root lose the files gone since, before one of them is shown.

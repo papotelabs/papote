@@ -28,7 +28,7 @@ The toolkit, by job:
 
 | Function | What it does |
 |---|---|
-| `fail(text, { id?, action?, lasting? })` | A toast in the danger tone, signed with the plugin's name; answers its id. The same `id` told again replaces its toast instead of stacking. `action` is its one button, `{ label: "Retry", run }`. `lasting: true` also raises a bell entry through `notify`, once for an id and its text however often it repeats, until a `toast` or `started` with that id says it is over; a text over 120 characters is cut in the entry's title and kept whole in its body; the bell's refusal is dropped. |
+| `fail(text, { id?, action?, lasting?, cause? })` | A toast in the danger tone, signed with the plugin's name; answers its id. The same `id` told again replaces its toast instead of stacking. `action` is its one button, `{ label: "Retry", run }`. `cause` (the caught error or its message) is what makes the shell offer **Investigate**; a `lasting` failure counts as carrying its text. `ui-form-dialog` takes the same `cause` beside its `error`. `lasting: true` also raises a bell entry through `notify`, once for an id and its text however often it repeats, until a `toast` or `started` with that id says it is over; a text over 120 characters is cut in the entry's title and kept whole in its body; the bell's refusal is dropped. |
 | `started(text, { id? })` | A toast in the neutral tone for something the person launched that keeps running ("Scan started"). The toast of its end (a `toast` or `fail` with the same `id`) replaces it. |
 | `failView(message)` | Gives up: the shell stops the view and shows `message` with **Reload** ([[Plugin system › Remote rendering#A failed view]]). This function used to be called `fail`. |
 

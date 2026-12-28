@@ -85,11 +85,15 @@ pub(crate) enum Parsed {
     SessionLost,
     /// `claude` stopped at `--max-budget-usd` (`subtype: error_max_budget_usd`, seen).
     BudgetReached,
-    /// The segment ended well; `claude`'s own cost figure (the whole session's), for the log.
-    Done {
-        /// `result.total_cost_usd`.
-        total_cost_usd: Option<f64>,
+    /// What `claude` says the calls since its last result cost, in micro-dollars
+    /// ([`crate::own_cost::reported`]): before what a result that names a usable cost gives.
+    Cost {
+        /// `result.model_usage_since_last_result`'s `costUSD`s, summed.
+        micros: u64,
     },
+    /// The segment ended well. `result.total_cost_usd` is not read: after `--resume` it is
+    /// the whole session's.
+    Done,
     /// The segment failed.
     Failed(ProviderError),
 }
@@ -130,7 +134,13 @@ impl Parser {
             "result" => {
                 let window = context_window(&v["modelUsage"], self.model.as_deref());
                 let mut out: Vec<Parsed> = window.map(Parsed::ContextWindow).into_iter().collect();
-                out.push(self.result(&v, now));
+                let end = self.result(&v, now);
+                // A lost session ran nothing: the engine starts another.
+                let cost = crate::own_cost::reported(&v["model_usage_since_last_result"]);
+                if let Some(micros) = cost.filter(|_| end != Parsed::SessionLost) {
+                    out.push(Parsed::Cost { micros });
+                }
+                out.push(end);
                 out
             }
             "prompt_suggestion" => match str_at(&v, "suggestion").trim() {
@@ -262,9 +272,7 @@ impl Parser {
             return Parsed::Failed(ProviderError::new(ProviderErrorKind::Other, said));
         }
         if str_at(v, "subtype") == "success" && v["is_error"] != Value::Bool(true) {
-            return Parsed::Done {
-                total_cost_usd: v["total_cost_usd"].as_f64(),
-            };
+            return Parsed::Done;
         }
         let text = match str_at(v, "result") {
             "" if errors.is_empty() => format!("Claude Code failed ({})", str_at(v, "subtype")),
@@ -471,3 +479,7 @@ mod user;
 #[cfg(test)]
 #[path = "parse_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "parse_cost_tests.rs"]
+mod cost_tests;

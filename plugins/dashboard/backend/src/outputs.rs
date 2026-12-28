@@ -14,7 +14,7 @@
 //! The file's name is the panel's id, checked ([`model::is_id`]) before any path is made of it.
 
 use crate::model;
-use crate::store::replace;
+use papote_plugin_support::stored_file::replace;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::io::{ErrorKind, Read};
@@ -231,7 +231,7 @@ impl Outputs {
         let gap = if held.is_empty() || held.ends_with('\n') { "" } else { "\n" };
         // Through a temporary file and a rename: a write cut short never leaves the file
         // emptied, which would let git take the outputs already there.
-        replace(&self.dir, IGNORE, &format!("{held}{gap}{IGNORE_ALL}"))
+        replace(&self.dir, IGNORE, format!("{held}{gap}{IGNORE_ALL}"))
     }
 
     /// Deletes the output of `panel`; `false` when it had none.

@@ -54,6 +54,7 @@ pub mod root;
 pub mod save;
 pub mod search;
 pub mod sent;
+mod slot_answer;
 pub mod symbols;
 pub mod textdiff;
 pub mod tools;

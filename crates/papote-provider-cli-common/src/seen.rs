@@ -22,6 +22,17 @@ pub struct Announced {
     pub input: Value,
 }
 
+impl Announced {
+    /// A call announced as `id`, for the tool `name`, with `input`, copied from borrowed parts.
+    pub fn new(id: &str, name: &str, input: &Value) -> Self {
+        Self {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            input: input.clone(),
+        }
+    }
+}
+
 /// The calls a segment's stream announced and no call has claimed yet.
 #[derive(Default)]
 pub struct Seen {
@@ -32,11 +43,7 @@ pub struct Seen {
 impl Seen {
     /// Records an announced call and wakes the calls waiting for one.
     pub fn add(&self, id: &str, name: &str, input: &Value) {
-        lock(&self.calls).push_back(Announced {
-            id: id.to_owned(),
-            name: name.to_owned(),
-            input: input.clone(),
-        });
+        lock(&self.calls).push_back(Announced::new(id, name, input));
         self.added.notify_waiters();
     }
 

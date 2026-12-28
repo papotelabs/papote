@@ -26,14 +26,23 @@ export interface BellGroup {
   rows: BellRow[];
 }
 
-/** The entries a chip and the workspace filter keep, in the order given. */
+/**
+ * The entries a chip and the workspace filter keep, in the order given. Needs you: those whose
+ * card still waits, read or not (a settled one needs nobody any more).
+ */
 export function filterEntries(entries: readonly NotificationParams[], filter: BellFilter, workspace: string): NotificationParams[] {
   return entries.filter((e) => {
     if (filter === "unread" && e.read) return false;
-    if (filter === "needs-you" && e.kind !== "needs-you") return false;
+    if (filter === "needs-you" && (e.kind !== "needs-you" || e.settled !== undefined)) return false;
     if (workspace === ALL_WORKSPACES) return true;
     return workspace === NO_WORKSPACE ? e.workspace === undefined : e.workspace === workspace;
   });
+}
+
+/** What each chip says it lists: the loaded entries its filter keeps within `workspace`. */
+export function chipCounts(entries: readonly NotificationParams[], workspace: string): Record<BellFilter, number> {
+  const count = (f: BellFilter) => filterEntries(entries, f, workspace).length;
+  return { all: count("all"), unread: count("unread"), "needs-you": count("needs-you") };
 }
 
 function dayKey(ms: number): string {
@@ -73,19 +82,6 @@ export function bellGroups(entries: readonly NotificationParams[], now: number, 
     group.rows.push(row);
   }
   return groups;
-}
-
-/** When an entry came: "now", "5 min ago" under an hour, else the time of day. */
-export function entryTime(at: number, now: number, locale?: string): string {
-  const minutes = Math.floor(Math.max(0, now - at) / 60_000);
-  if (minutes < 1) return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(0, "second");
-  if (minutes < 60) return new Intl.RelativeTimeFormat(locale, { style: "short" }).format(-minutes, "minute");
-  return clockTime(at, locale);
-}
-
-/** A time of day in the locale's form: "14:20", "2:20 PM". */
-export function clockTime(at: number, locale?: string): string {
-  return new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 }
 
 /** The badge's text: the count, "99+" past 99; null when nothing is unread. */

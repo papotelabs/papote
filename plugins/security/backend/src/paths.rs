@@ -11,19 +11,6 @@ pub fn parse_sq_quote(output: &str) -> Option<String> {
     Some(inner.replace("'\\''", "'").replace("'\\!'", "!"))
 }
 
-/// Text with every `user:password@` of a URL taken out: no answer ever holds a credential.
-pub fn redact(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find("://") {
-        let (head, tail) = rest.split_at(at + 3);
-        out.push_str(head);
-        let end = tail.find(|c: char| c == '/' || c.is_whitespace() || c == '\'' || c == '"').unwrap_or(tail.len());
-        match tail[..end].rfind('@') {
-            Some(userinfo) => rest = &tail[userinfo + 1..],
-            None => rest = tail,
-        }
-    }
-    out.push_str(rest);
-    out
-}
+/// Text with every `user:password@` of a URL taken out: no answer ever holds a credential. Shared
+/// with the Git plugin.
+pub use papote_plugin_support::redact::redact;

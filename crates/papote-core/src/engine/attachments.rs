@@ -6,7 +6,7 @@
 
 use super::{Engine, EngineError};
 use crate::attachment::{
-    Attachment, AttachmentInfo, ImageLimits, ImageMime, UNSENT_KEPT_MS, check_image,
+    Attachment, AttachmentInfo, ImageFacts, ImageLimits, ImageMime, UNSENT_KEPT_MS, check_image,
 };
 use crate::conversation::ConversationState;
 use crate::ids::{AttachmentId, ConversationId};
@@ -39,6 +39,16 @@ impl Engine {
         }
         let facts = check_image(&bytes, &self.image_limits)
             .map_err(|refusal| EngineError::Invalid(refusal.to_string()))?;
+        self.keep_image(conv, facts, bytes).await
+    }
+
+    /// Saves an image as an unsent attachment of `conv`.
+    pub(super) async fn keep_image(
+        &self,
+        conv: &ConversationId,
+        facts: ImageFacts,
+        bytes: Vec<u8>,
+    ) -> Result<AttachmentInfo, EngineError> {
         let size = u32::try_from(bytes.len())
             .map_err(|_| EngineError::Invalid("the image is too big".into()))?;
         let info = AttachmentInfo {

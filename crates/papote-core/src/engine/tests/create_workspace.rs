@@ -19,10 +19,10 @@ use std::sync::{Arc, Mutex};
 
 /// The server's folder work, scripted: what it was asked, and what it answers.
 #[derive(Default)]
-struct FakeFolders {
+pub(super) struct FakeFolders {
     root: Option<String>,
     /// Answered by `make`; `None` makes the plan's own path, made fresh.
-    answer: Mutex<Option<Result<MadeFolder, FolderError>>>,
+    pub(super) answer: Mutex<Option<Result<MadeFolder, FolderError>>>,
     made: Mutex<Vec<FolderPlan>>,
     discarded: Mutex<Vec<MadeFolder>>,
 }
@@ -58,7 +58,7 @@ impl WorkspaceFolders for FakeFolders {
     }
 }
 
-fn root() -> String {
+pub(super) fn root() -> String {
     if cfg!(windows) {
         r"C:\Users\me\Papote".into()
     } else {
@@ -76,7 +76,7 @@ fn home_world(folders: &Arc<FakeFolders>) -> World {
     World { engine, conv, ..w }
 }
 
-fn folders() -> Arc<FakeFolders> {
+pub(super) fn folders() -> Arc<FakeFolders> {
     Arc::new(FakeFolders {
         root: Some(root()),
         ..Default::default()
