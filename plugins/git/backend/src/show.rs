@@ -20,8 +20,9 @@
 //!   branch checked out, a name only this folder has its full hash). The base, when none is named
 //!   ([`default_base`]): the branch the worktree's record says it started from if it is still
 //!   there, else the commit it started from, else the repository's default branch.
-//! - `commit`: one commit against its first parent, both as full hashes, so the address names no
-//!   folder and outlives the worktree it was asked from.
+//! - `commit`: one commit against its first parent (the empty tree for the repository's first
+//!   commit), both as full hashes, so the address names no folder and outlives the worktree it was
+//!   asked from.
 
 use serde_json::{Map, Value, json};
 
@@ -282,15 +283,14 @@ pub fn resolve(git: &mut Git, place: &Place, ask: &Ask) -> Result<Shown, String>
     }
 }
 
-/// One commit against its first parent, both as full hashes.
+/// One commit against its first parent (else the empty tree), both as full hashes.
 fn commit(git: &mut Git, rev: &str) -> Result<Shown, String> {
     let rev = revision(rev)?;
     let Some(head) = compare::verify(git, &rev)? else {
         return Err(format!("{} is not a commit of this repository: give a branch, a tag or a commit hash (git.log lists them)", clip(&rev)));
     };
-    let Some(base) = compare::verify(git, &format!("{head}^1"))? else {
-        return Err(format!("{} is the repository's first commit: it has no parent to compare with (git.show gives its patch)", crate::git::short(&head)));
-    };
+    // The repository's first commit has no parent: it is compared with the empty tree.
+    let base = compare::verify(git, &format!("{head}^1"))?.unwrap_or_else(|| compare::empty_tree_for(&head).to_owned());
     let subject = git.ok(&["log", "-1", "--format=%s", &head]).ok().map(|out| String::from_utf8_lossy(&out).trim().to_owned()).filter(|s| !s.is_empty());
     let source = Source::Branches { base: base.clone(), head: head.clone(), uncommitted: false };
     Ok(Shown { show: Show::Commit, source, folder: None, base, head, uncommitted: false, subject })

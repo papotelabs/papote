@@ -16,7 +16,7 @@ import { failureOf, notLoaded, tell } from "./failures.ts";
 import { setViewedFolder, worktreeOf } from "./folder.ts";
 import { readOnNotices } from "./parts.ts";
 import { listNotes } from "./reviewHeader.ts";
-import { SOURCE_KEY, defaultBase, progress, readKept, readTarget, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
+import { FROM_HISTORY, SOURCE_KEY, defaultBase, progress, readKept, readTarget, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
 import { applyPick, pairOf, sourceOf, withUncommitted, type Lists, type Pair, type Side } from "./reviewPair.ts";
 import { comparePicker } from "./reviewPicker.ts";
 import { words, type Words } from "./strings.ts";
@@ -38,6 +38,8 @@ class ReviewPane {
   private current: { target: ReviewTarget | null; path: string } = { target: null, path: "" };
   /** The pair came from the address (`adopt`): the kept choice does not replace it. */
   private adopted = false;
+  /** The pair is a commit the History opened (`adopt` without keeping it): Open review keeps `from=history`. */
+  private fromHistory = false;
   /** `start` reached its read of the review: from then on a pair taken from the address is read at once. */
   private started = false;
   private root: ElementNode<"ui-stack"> | null = null;
@@ -177,6 +179,7 @@ class ReviewPane {
   /** The person picked something: keeps the source, then reads its review. */
   private picked(): void {
     const target = this.target();
+    this.fromHistory = false;
     if (target !== null) {
       this.keep(target);
       // The tab shows the review: it is not "coming back" to it, so this does not read it twice.
@@ -208,17 +211,22 @@ class ReviewPane {
     const path = target !== null && Array.isArray(route.path) ? route.path.filter((s): s is string => typeof s === "string").join("/") : "";
     const returned = target !== null && this.current.target === null;
     this.current = { target, path };
-    if (target !== null && !sameTarget(target, this.target())) this.adopt(target);
+    if (target !== null && !sameTarget(target, this.target())) this.adopt(target, query.from !== FROM_HISTORY);
     else if (returned && this.opened !== null) void this.load();
     else this.render();
   }
 
-  /** Takes the pair the address names: the pickers show it, it is kept as the last choice, and its review is read (by `start` when the pane has not started). */
-  private adopt(target: ReviewTarget): void {
+  /**
+   * Takes the pair the address names: the pickers show it, its review is read (by `start` when the
+   * pane has not started), and it is kept as the last choice unless `keep` is false (a commit the
+   * History opened: the person's own pick stays the one kept).
+   */
+  private adopt(target: ReviewTarget, keep: boolean): void {
     this.pair = pairOf(target.source);
     this.guessed = false;
     this.adopted = true;
-    this.keep(target);
+    this.fromHistory = !keep;
+    if (keep) this.keep(target);
     if (this.started) void this.load();
     else this.render();
   }
@@ -278,7 +286,8 @@ class ReviewPane {
   private result(): ElementNode[] {
     const w = this.w;
     const review = this.review;
-    if (review === null) return [el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.pick")])];
+    // Nothing picked yet: the compare picker's own placeholder says what to do.
+    if (review === null) return [];
     if (review === "loading") return [el("ui-spinner", { label: w.t("rv.loading") })];
     if (!review.ok || failureOf(w, review) !== null) return [notLoaded(w, "missing.review", () => void this.load())];
     const answer = review.value;
@@ -290,7 +299,7 @@ class ReviewPane {
   private files(r: ReviewOk): ElementNode[] {
     const w = this.w;
     const p = progress(r.counts);
-    const facts: ElementNode[] = [el("ui-text", { emphasis: "high", size: "small" }, [w.t("rv.progress", { reviewed: p.reviewed, total: p.total })])];
+    const facts: ElementNode[] = [el("ui-text", { emphasis: "high", size: "small" }, [w.t("rv.viewedOf", { viewed: p.reviewed, total: p.total })])];
     if (p.modified > 0) facts.push(el("ui-text", { tone: "warning", size: "small" }, [w.t("rv.modified", { count: p.modified })]));
     const out: ElementNode[] = [el("ui-row", { gap: 2, align: "center", wrap: true }, facts)];
     if (r.files.length === 0) return [...out, el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.none")])];
@@ -300,7 +309,7 @@ class ReviewPane {
 
   /** Shows the review in the tab: the screen with its files and their diffs. */
   private openTab(): void {
-    if (this.opened !== null) navigate(reviewHref(this.opened));
+    if (this.opened !== null) navigate(reviewHref(this.opened, "", this.fromHistory && sameTarget(this.opened, this.target())));
   }
 }
 

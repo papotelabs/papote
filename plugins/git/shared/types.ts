@@ -17,9 +17,10 @@ export interface ChangeRow {
 
 /**
  * Why the repository cannot be read, as `changes` answers it; `worktree-gone`: the worktree the
- * view looks at (`folder`) is not there any more, and the view goes back to the main checkout.
+ * view looks at (`folder`) is not there any more, and the view goes back to the main checkout;
+ * `linked-worktree`: the folder is a linked worktree of a repository outside the workspace.
  */
-export const REFUSED_STATES = ["not-repository", "outside", "bare", "git-missing", "timeout", "failed", "worktree-gone"] as const;
+export const REFUSED_STATES = ["not-repository", "outside", "linked-worktree", "bare", "git-missing", "timeout", "failed", "worktree-gone"] as const;
 export type RefusedState = (typeof REFUSED_STATES)[number];
 
 export interface ChangesOk {
@@ -44,6 +45,8 @@ export interface ChangesOk {
   truncated: boolean;
   /** git's status was over the runner's output cap: there are more files than `files`. */
   more?: boolean;
+  /** Whether the repository has a remote to push to; absent when the backend did not say. */
+  hasRemote?: boolean;
   fingerprint: string;
 }
 
@@ -132,6 +135,7 @@ export function asChanges(v: unknown): Changes | null {
     max: v.max,
     truncated: v.truncated,
     ...(v.more === true ? { more: true } : {}),
+    ...(typeof v.hasRemote === "boolean" ? { hasRemote: v.hasRemote } : {}),
     fingerprint: v.fingerprint,
   };
 }

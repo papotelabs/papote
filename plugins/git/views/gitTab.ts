@@ -9,15 +9,18 @@
 // `compare.ts`'s; the pane does the writes. Each page has one `ui-page-header` (title, letter,
 // counts, controls and actions) above its padded body.
 
-import { ROOT_ID, el, insert, navigate, remove, send, setProp, toast, type DiffEvents, type DiffLayout, type ElementNode, type MutationRecord, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, navigate, remove, send, setProp, type DiffLayout, type ElementNode, type MutationRecord, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
 import type { Changes, ChangesOk, DiffSideName, FileDiff } from "../shared/types.ts";
 import { Backend, type Outcome } from "./data.ts";
 import { CompareSection } from "./compare.ts";
+import { diffControls } from "./diffControls.ts";
 import { ReviewSection } from "./reviewDiff.ts";
 import { BlameSection, ConflictSection, HistorySection, type SectionHost } from "./explore.ts";
 import { failedState, failureOf, notLoaded, notLoadedPage, repositoryNotLoaded, tell } from "./failures.ts";
-import { WHITESPACE, changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, viewHref, type Place } from "./model.ts";
-import { branchFacts, letterMeaning, pageHead, stateNotice, worktreeBanner, type HeadBar, type Page } from "./parts.ts";
+import { changesOf, defaultLayout, diffHref, diffSides, editorHref, isWhitespace, letterTone, onDisk, overviewHref, pickChange, samePage, viewHref, type Place } from "./model.ts";
+import { branchFacts, letterMeaning, pageHead, shownLetter, stateNotice, worktreeBanner, type HeadBar, type Page } from "./parts.ts";
+import { ReferencesDialog } from "./references.ts";
+import { reviewHead } from "./reviewTitle.ts";
 import type { WorktreeRow } from "../shared/worktrees.ts";
 import { fallBack, forgetGone, goneFolder, lookAt, viewedFolder } from "./folder.ts";
 import { rowOf } from "./worktreeModel.ts";
@@ -46,7 +49,9 @@ export class GitTab {
   private root: ElementNode<"ui-stack"> | null = null;
   private diff: ElementNode<"ui-diff"> | null = null;
   /** The dialog of a diff's Find references answer, the last child of the root while it is open. */
-  private references: ElementNode<"ui-dialog"> | null = null;
+  private readonly references = new ReferencesDialog();
+  /** The address moved to a review or a comparison still being read: its header shows over a spinner, never the page left. */
+  private pending = false;
   private asked = 0;
   /** Reads under way: a notice that comes meanwhile is about one of them, and is not followed. */
   reading = 0;
@@ -89,8 +94,39 @@ export class GitTab {
    * so that it knows when the tab left it.
    */
   setPlace(place: Place): boolean {
+    const moved = !samePage(place, this.place);
     this.place = place;
-    return this.review.told(place);
+    const read = this.review.told(place);
+    if (moved && this.root !== null) this.enter();
+    return read;
+  }
+
+  /**
+   * The address moved to another page (a review, a commit, another file, back to the overview): it is
+   * drawn at once, its header over a spinner line, while it is read (a review takes seconds), never
+   * with the page left. The overview draws the history it holds. A read of the same page keeps what
+   * it shows until it is done.
+   */
+  private enter(): void {
+    this.file = null;
+    this.blame.reset();
+    this.conflict.reset();
+    this.pending = true;
+    this.render();
+  }
+
+  /** The header of a review or a comparison being read, over a spinner; null for the other pages, which draw their own. */
+  private pendingPage(): Page | null {
+    const w = this.w;
+    const target = this.place.review ?? null;
+    const mode = this.mode();
+    if (mode === "review" && target !== null) {
+      const head = reviewHead(w, target, null, { current: null, fromHistory: this.place.fromHistory, reload: () => void this.load() });
+      return { head, body: [el("ui-spinner", { label: w.t("rv.loading") })] };
+    }
+    if (mode !== "compare") return null;
+    const head = pageHead(this.place.path === "" ? { title: w.t("cmp.title") } : { title: this.place.path, truncate: "middle" });
+    return { head, body: [el("ui-spinner", { label: w.t("cmp.loading") })] };
   }
 
   get fingerprint(): string | null {
@@ -173,6 +209,7 @@ export class GitTab {
       if (!read.ok) tell(this.w, "git-file", this.w.t("fileFailed", { path, reason: read.reason }), () => void this.loadFile(++this.asked));
     }
     if (seq !== this.asked) return;
+    this.pending = false;
     this.render();
   }
 
@@ -186,7 +223,7 @@ export class GitTab {
     const out: MutationRecord[] = [];
     if (this.root) out.push(remove(ROOT_ID, 0));
     this.diff = null;
-    this.references = null;
+    this.references.forget();
     this.compare.forget();
     this.review.forget();
     const page = this.draw();
@@ -211,6 +248,9 @@ export class GitTab {
   private drawPage(): Page {
     const w = this.w;
     if (this.changes === null) {
+      // A review or a comparison draws its own header and spinner from the first frame (a reload of its address).
+      const own = this.loadFailed ? null : this.pendingPage();
+      if (own !== null) return own;
       const head = pageHead({ title: w.t("overviewTitle") });
       if (!this.loadFailed) return { head, body: [el("ui-spinner", { label: w.t("loading") })] };
       return { head, body: [notLoadedPage(w, "missing.repository", () => void this.load())] };
@@ -220,6 +260,8 @@ export class GitTab {
       const body = failedState(this.changes.state) ? [repositoryNotLoaded(w, this.changes.state, () => void this.load())] : stateNotice(w, this.changes);
       return { head: this.repoHead(), body };
     }
+    const pending = this.pending ? this.pendingPage() : null;
+    if (pending !== null) return pending;
     // A later read that failed leaves the changes read before on the page: its toast said so.
     const notes: ElementNode[] = [];
     if (this.mode() === "compare") {
@@ -273,7 +315,7 @@ export class GitTab {
       return { head: pageHead(title), body: [el("ui-text", { emphasis: "low" }, [w.t("noSuchChange", { path })]), el("ui-row", {}, [el("ui-link", { href: overviewHref() }, [w.t("backToOverview")])])] };
     }
     const letter = change.row.letter;
-    const head = { ...title, badge: { label: letter, tone: letterTone(letter, change.side) }, meta: letterMeaning(w, letter) };
+    const head = { ...title, badge: { label: shownLetter(letter), tone: letterTone(letter, change.side) }, meta: letterMeaning(w, letter) };
     const facts: ElementNode[] = [];
     if (this.file?.ok) {
       const f = this.file.value;
@@ -319,37 +361,24 @@ export class GitTab {
 
   /** The diff's controls: which of the file's changes, Unified | Split, and the whitespace option. */
   private controls(sides: DiffSideName[], side: DiffSideName): ElementNode[] {
-    const w = this.w;
-    const controls: ElementNode[] = [];
-    if (sides.length > 1) {
-      controls.push(
-        el("ui-segmented", { label: w.t("sideLabel"), value: side, options: sides.map((s) => ({ value: s, label: w.t(`side.${s}`) })) }, [], {
-          change: ({ value }) => {
-            this.place = { ...this.place, side: value as DiffSideName };
-            void this.loadFile(++this.asked);
-          },
-        }),
-      );
-    }
-    controls.push(
-      el("ui-segmented", { label: w.t("layout"), collapse: true, value: this.layout ?? defaultLayout(this.size), options: [{ value: "inline", label: w.t("unified") }, { value: "split", label: w.t("split") }] }, [], {
-        change: ({ value }) => {
-          this.layout = value === "inline" ? "inline" : "split";
-          if (this.diff) send(setProp(this.diff, "layout", this.layout));
-        },
-      }),
-    );
-    const chosen = this.whitespace ?? (this.file?.ok ? this.file.value.whitespace : "all");
-    controls.push(
-      el("ui-select", { label: w.t("whitespace"), value: chosen, options: WHITESPACE.map((v) => ({ value: v, label: w.t(`ws.${v}`) })) }, [], {
-        change: ({ value }) => {
-          if (!isWhitespace(value)) return;
-          this.whitespace = value;
-          void this.loadFile(++this.asked);
-        },
-      }),
-    );
-    return controls;
+    return diffControls(this.w, {
+      sides,
+      side,
+      layout: this.layout ?? defaultLayout(this.size),
+      whitespace: this.whitespace ?? (this.file?.ok ? this.file.value.whitespace : "all"),
+      setSide: (picked) => {
+        this.place = { ...this.place, side: picked };
+        void this.loadFile(++this.asked);
+      },
+      setLayout: (layout) => {
+        this.layout = layout;
+        if (this.diff) send(setProp(this.diff, "layout", layout));
+      },
+      setWhitespace: (option) => {
+        this.whitespace = option;
+        void this.loadFile(++this.asked);
+      },
+    });
   }
 
   /** The diff's actions: Open in editor, Resolve conflicts, Blame, Refresh. */
@@ -408,36 +437,8 @@ export class GitTab {
     this.diff = el("ui-diff", { path: f.path, layout: this.layout ?? defaultLayout(this.size), a, b, mode: "view", whitespace: isWhitespace(f.whitespace) ? f.whitespace : "all" }, [], {
       // The IDE layer of the working copy found a place: Files' tab opens it, as the editor's own does.
       navigate: ({ path, line }) => { navigate({ route: editorHref(path, line) }); },
-      references: (found) => { this.showReferences(found); },
+      references: (found) => { this.references.show(this.w, this.root, found); },
     });
     return this.diff;
   }
-
-  /**
-   * Find references on the working copy answered: the places in a dialog, each a link to Files at
-   * that line (the References side is Files' own view's, which this tab cannot fill). None: a toast.
-   */
-  private showReferences(found: DiffEvents["references"]): void {
-    const w = this.w;
-    const word = found.word === "" ? found.path : found.word;
-    if (found.items.length === 0) {
-      toast(w.t("referencesNone"), { id: "git-references", tone: "warning" });
-      return;
-    }
-    const root = this.root;
-    if (root === null) return;
-    this.closeReferences();
-    const links = found.items.map((i) => el("ui-link", { href: editorHref(i.path, i.line) }, [w.t("referencesPlace", { path: i.path, line: i.line })]));
-    this.references = el("ui-dialog", { open: true, title: w.t("referencesTo", { word }), size: "regular" }, [el("ui-stack", { gap: 1 }, links)], { close: () => { this.closeReferences(); } });
-    send(insert(root, REFERENCES_AT, this.references));
-  }
-
-  private closeReferences(): void {
-    if (this.references === null || this.root === null) return;
-    this.references = null;
-    send(remove(this.root, REFERENCES_AT));
-  }
 }
-
-/** The index of the references dialog in the page's root: after the header and the body. */
-const REFERENCES_AT = 2;

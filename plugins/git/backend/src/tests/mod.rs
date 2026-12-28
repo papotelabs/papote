@@ -34,6 +34,7 @@ mod pulls_tests;
 mod push_tests;
 mod repo_tests;
 mod repo_tests_more;
+mod review_commit_tests;
 mod review_fold_tests;
 mod review_list_tests;
 mod review_tests;

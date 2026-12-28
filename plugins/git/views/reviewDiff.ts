@@ -6,21 +6,23 @@
 // options) are kept for the whole plugin in `viewState` (`OPTIONS_KEY`). Opening a file, marking
 // one and filtering draw only the part that changed, so the tree keeps its scroll and the filter
 // field its focus. Its sides are read through `side.open`: a commit's blob, the working folder's
-// file (a Folder source), or nothing.
+// file (a Folder source), or nothing. At compact width the list and the file come one at a time
+// (reviewFrame.ts).
 
-import { el, navigate, refill, send, viewState, type DiffLayout, type ElementNode, type Outcome, type ToolbarItem, type ViewSize } from "@papote/plugin/view";
+import { el, navigate, viewState, type DiffLayout, type ElementNode, type Outcome, type ViewSize } from "@papote/plugin/view";
 import type { Review, ReviewFile, ReviewFolded, ReviewOk, ReviewRefused, ReviewRow } from "../shared/review.ts";
 import type { Backend } from "./data.ts";
 import { failureOf, notLoaded, tell } from "./failures.ts";
 import { FileDiff } from "./fileDiff.ts";
 import { editorHref, type Place } from "./model.ts";
-import { pageHead, type HeadBar, type Page } from "./parts.ts";
+import { pageHead, type Page } from "./parts.ts";
 import { FollowedAddress } from "./reviewAddress.ts";
 import { foldedNote } from "./reviewFolded.ts";
 import { fileHeader, listNotes, noFile, noFiles, summaryBar } from "./reviewHeader.ts";
-import { reconcileRow, recount, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
-import { pairLine } from "./reviewPair.ts";
+import { ReviewFrame } from "./reviewFrame.ts";
+import { reconcileRow, recount, sameTarget, type ReviewTarget } from "./reviewModel.ts";
 import { reviewSides } from "./reviewSides.ts";
+import { MessageFold, commitBody, reviewHead, shownCommit } from "./reviewTitle.ts";
 import { ReviewList } from "./reviewTree.ts";
 import { DEFAULT_OPTIONS, OPTIONS_KEY, allFolders, allViewed, fileOrder, filterFiles, firstShown, foldersAbove, isViewed, neighbour, nextUnviewed, readOptions, summarize, viewedFolders, type ListFilter, type ReviewOptions } from "./reviewTreeModel.ts";
 import type { Words } from "./strings.ts";
@@ -53,15 +55,15 @@ export class ReviewSection {
   private filter: ListFilter = { text: "", chip: "all" };
   private readonly collapsed = new Set<string>();
   private seeded = false;
-  private summary: ElementNode<"ui-stack"> | null = null;
-  private right: ElementNode<"ui-stack"> | null = null;
-  /** How the tree and the diff were last drawn; null: not drawn. */
-  private drawnDirection: "row" | "column" | null = null;
+  /** The summary, the list and the file, side by side or one at a time (reviewFrame.ts). */
+  private readonly frame: ReviewFrame;
   /** The file's diff: the person's choices, its controls and the `ui-diff` (fileDiff.ts). */
   private readonly diff: FileDiff;
   private readonly list: ReviewList;
   /** The address follows the file shown (reviewAddress.ts). */
   private readonly address = new FollowedAddress();
+  /** Whether the commit's long message is unfolded (reviewTitle.ts). */
+  private readonly message = new MessageFold();
   /** The file a new address asks for, until a load shows it; null: none, the load keeps the file shown. */
   private asked: string | null = null;
   /** Whether the tab shows this screen: once it left, nothing here writes the address. */
@@ -69,7 +71,7 @@ export class ReviewSection {
 
   constructor(host: ReviewHost) {
     this.host = host;
-    this.diff = new FileDiff({ size: () => host.size(), redraw: () => this.paintRight(), reread: () => void this.show(this.current), showAll: () => this.hideWhitespace(false) });
+    this.diff = new FileDiff({ size: () => host.size(), redraw: () => this.frame.paintFile(), reread: () => void this.show(this.current), showAll: () => this.hideWhitespace(false) });
     this.list = new ReviewList({
       words: () => host.words(),
       locale: () => host.words().locale,
@@ -86,10 +88,20 @@ export class ReviewSection {
         else this.collapsed.add(key);
         this.list.redraw();
       },
-      open: (path) => this.pick(path),
+      open: (path) => this.openFromList(path),
       mark: (path, viewed) => void this.mark(path, viewed),
       editor: (path) => navigate({ route: editorHref(path) }),
       act: (action) => this.act(action),
+    });
+    this.frame = new ReviewFrame({
+      words: () => host.words(),
+      size: () => host.size(),
+      redraw: () => host.redraw(),
+      summary: () => this.summaryNode(),
+      list: () => this.list.draw(),
+      file: () => this.rightNode(),
+      forgetFile: () => this.diff.forget(),
+      hasFile: () => this.current !== null,
     });
   }
 
@@ -137,6 +149,7 @@ export class ReviewSection {
       this.current = null;
       this.seeded = false;
       this.collapsed.clear();
+      this.frame.reset();
     }
     const read = await this.host.backend().reviewOpen(target.source, target.folder, this.asked ?? this.current);
     if (seq !== this.loads) return;
@@ -165,7 +178,7 @@ export class ReviewSection {
   /** The address takes the file shown, so that a link to any file of this review, the one it first opened on too, is another address. Not once the tab left this screen. */
   private follow(): void {
     const target = this.target();
-    if (target !== null && this.active) this.address.want(target, this.current ?? "");
+    if (target !== null && this.active) this.address.want(target, this.current ?? "", this.place.fromHistory === true);
   }
 
   /**
@@ -183,7 +196,10 @@ export class ReviewSection {
       this.address.forget();
       return true;
     }
-    const heard = this.address.told(this.active && sameTarget(place.review ?? null, this.target()), place.path, this.current ?? "");
+    const same = this.active && sameTarget(place.review ?? null, this.target());
+    // The same review picked in the pane is the person's own: the addresses written next drop `from=history`.
+    if (same) this.place = { ...this.place, fromHistory: place.fromHistory === true };
+    const heard = this.address.told(same, place.path, this.current ?? "");
     // The address came back to the file shown (Back): a link still being read no longer says which file to open.
     if (heard === "shown") this.asked = null;
     if (heard !== "read") return false;
@@ -195,6 +211,13 @@ export class ReviewSection {
   private pick(path: string): void {
     this.asked = null;
     void this.show(path);
+  }
+
+  /** A file opened in the tree (a click, Enter): shown, and, one at a time, in the list's place. */
+  private openFromList(path: string): void {
+    const moved = this.frame.opened();
+    this.pick(path);
+    if (moved) this.host.redraw();
   }
 
   /** Reads the file shown; true when the answer changed the file's row (its id or review state). */
@@ -227,14 +250,14 @@ export class ReviewSection {
     this.follow();
     this.file = null;
     this.reveal(path);
-    this.paintRight();
+    this.frame.paintFile();
     const changed = await this.readFile(seq);
     if (seq !== this.reads) return;
     if (changed) {
-      this.paintSummary();
+      this.frame.paintSummary();
       this.list.redraw();
     }
-    this.paintRight();
+    this.frame.paintFile();
   }
 
   /** Draws the list again; the file's header steps (Previous, Next) follow its order, so they are drawn again when they moved. */
@@ -242,7 +265,7 @@ export class ReviewSection {
     const before = this.steps();
     change();
     this.list.redraw();
-    if (this.steps() !== before) this.paintRight();
+    if (this.steps() !== before) this.frame.paintFile();
   }
 
   private steps(): string {
@@ -283,7 +306,7 @@ export class ReviewSection {
     this.options = { ...this.options, hideWhitespace: hide, whitespaceChosen: true };
     this.applyWhitespace();
     this.keep();
-    this.paintSummary();
+    this.frame.paintSummary();
     void this.show(this.current);
   }
 
@@ -364,10 +387,10 @@ export class ReviewSection {
         this.file = null;
       }
     }
-    this.paintSummary();
+    this.frame.paintSummary();
     this.reveal(this.current);
     this.list.redraw();
-    this.paintRight();
+    this.frame.paintFile();
   }
 
   // Drawing ------------------------------------------------------------------------------------
@@ -376,9 +399,7 @@ export class ReviewSection {
   forget(): void {
     this.diff.forget();
     this.list.forget();
-    this.summary = null;
-    this.right = null;
-    this.drawnDirection = null;
+    this.frame.forget();
   }
 
   /** The layout of the diff: the remembered choice, Unified until one is made; the width never decides. */
@@ -386,51 +407,30 @@ export class ReviewSection {
     return this.options.layout ?? "inline";
   }
 
-  /** The view's width changed: the diff keeps its layout, but the tree and the diff stack or sit side by side by the width. */
+  /** The view's width changed: the diff keeps its layout, but the list and the file sit side by side or come one at a time by the width. */
   resized(): void {
-    if (this.drawnDirection !== null && this.drawnDirection !== this.direction()) this.host.redraw();
-  }
-
-  private direction(): "row" | "column" {
-    return this.host.size() === "compact" ? "column" : "row";
+    this.frame.resized();
   }
 
   draw(): Page {
     const w = this.host.words();
     this.forget();
     const target = this.target();
-    const title = { title: w.t("rv.diff.title") };
-    if (target === null) return { head: pageHead(title), body: [el("ui-text", {}, [w.t("rv.diff.needSource")])] };
-    const bar: HeadBar = {
-      label: w.t("actionsLabel"),
-      overflowLabel: w.t("moreActions"),
-      items: [{ key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true } satisfies ToolbarItem],
-      press: () => this.host.reload(),
-    };
-    const head = pageHead(title, [this.what(w, target)], bar);
-    return { head, body: this.screen(w) };
-  }
-
-  /** The pair in a line ("dev ← chat/refactor-queue"); pressing it brings the Review pane, where the pair is changed, to the front. */
-  private what(w: Words, t: ReviewTarget): ElementNode {
-    const line = pairLine(w, t.source);
-    return el("ui-chip", { label: line, size: "small", mono: true }, [], { press: () => navigate(reviewHref(t, this.current ?? "")) });
+    if (target === null) return { head: pageHead({ title: w.t("rv.diff.title") }), body: [el("ui-text", {}, [w.t("rv.diff.needSource")])] };
+    const head = reviewHead(w, target, this.ok(), { current: this.current, fromHistory: this.place.fromHistory, reload: () => this.host.reload() });
+    return { head, body: [...commitBody(w, shownCommit(this.ok(), target), this.message), ...this.screen(w)] };
   }
 
   private screen(w: Words): ElementNode[] {
     const state = this.ok();
     if (state === null || state.files.length === 0) return noFiles(w, this.review, () => this.host.reload());
-    const out = listNotes(w, state);
-    this.summary = el("ui-stack", { gap: 0 }, [this.summaryNode(w, state)]);
-    this.right = el("ui-stack", { gap: 2 }, [this.rightNode()]);
-    const direction = this.direction();
-    this.drawnDirection = direction;
-    out.push(this.summary, el("ui-splitter", { label: w.t("rv.title"), value: direction === "row" ? 30 : 40, min: 15, max: 70, direction }, [this.list.draw(), this.right]));
-    return out;
+    return [...listNotes(w, state), ...this.frame.draw()];
   }
 
-  private summaryNode(w: Words, state: ReviewOk): ElementNode {
-    return summaryBar(w, summarize(state.files), {
+  private summaryNode(): ElementNode {
+    const state = this.ok();
+    if (state === null) return el("ui-stack", { gap: 0 }, []);
+    return summaryBar(this.host.words(), summarize(state.files), {
       layout: this.layout(),
       hideWhitespace: this.options.hideWhitespace,
       setLayout: (layout) => {
@@ -440,18 +440,6 @@ export class ReviewSection {
       },
       setHideWhitespace: (hide) => this.hideWhitespace(hide),
     });
-  }
-
-  private paintSummary(): void {
-    const state = this.ok();
-    if (this.summary === null || state === null) return;
-    send(...refill(this.summary, 1, [this.summaryNode(this.host.words(), state)]));
-  }
-
-  private paintRight(): void {
-    if (this.right === null) return;
-    this.diff.forget();
-    send(...refill(this.right, 1, [this.rightNode()]));
   }
 
   /** The right side: the file's header and its diff, or the end message once every file is viewed. */
@@ -486,7 +474,10 @@ export class ReviewSection {
     if (!("a" in f)) return [el("ui-text", { tone: "warning" }, [w.maybe(`rv.state.${f.state}`, f.message)]), el("ui-text", { size: "small" }, [f.message])];
     const instead = this.diff.instead(w, path, f);
     if (instead !== null) return instead;
-    const { a, b } = reviewSides(w, f, this.target());
+    const target = this.target();
+    // One commit, its left side is its parent, not a merge base.
+    const commit = target !== null && (this.place.fromHistory === true || shownCommit(this.ok(), target) !== null);
+    const { a, b } = reviewSides(w, f, target, commit);
     return this.diff.draw(f, a, b);
   }
 }

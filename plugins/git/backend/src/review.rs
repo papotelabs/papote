@@ -37,7 +37,7 @@ use serde_json::{Value, json};
 use crate::branches;
 use crate::compare::{self, FileArgs};
 use crate::fetch::pick_for;
-use crate::git::{Git, Repo, failure};
+use crate::git::{Git, Repo};
 use crate::github::{self, Repository};
 use crate::limits::{Limits, Whitespace};
 use crate::network;
@@ -190,16 +190,11 @@ pub(crate) fn target(git: &mut Git, source: &Source) -> Result<Result<Target, Va
     };
     let (_, head) = sides.pop().unwrap_or_default();
     let (_, base) = sides.pop().unwrap_or_default();
-    let out = git.run(&["merge-base", &base.commit, &head.commit], None)?;
-    let merge_base = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    if out.exit_code == Some(1) || (out.exit_code == Some(0) && compare::commit_id(&merge_base).is_err()) {
+    let Some(merge_base) = compare::merge_base(git, &base.commit, &head.commit)? else {
         return Ok(Err(
             json!({ "state": "no-merge-base", "message": format!("{base_name} and {head_name} have no common history: there is no merge base to review from") }),
         ));
-    }
-    if out.exit_code != Some(0) {
-        return Err(failure("merge-base", &out));
-    }
+    };
     if matches!(source, Source::Branches { uncommitted: true, .. }) {
         let checked_out = git.ok(&["rev-parse", "--verify", "--end-of-options", "HEAD^{commit}"])?;
         if String::from_utf8_lossy(&checked_out).trim() != head.commit {
@@ -267,7 +262,8 @@ pub fn pulls(git: &mut Git, params: &Value) -> Result<Value, String> {
 /// `review.open { source, path? }`: `{ state: "ok", key, source, base, head, mergeBase, files: [{ path,
 /// letter, added, removed, binary?, from?, untracked?, folded?: { reason: "pattern" | "rename" |
 /// "large", pattern? }, review, id, reviewedAt? }], total, listed,
-/// truncated, more, added, removed, counts: { unreviewed, reviewed, modified }, pull? }`. `review` is the
+/// truncated, more, added, removed, counts: { unreviewed, reviewed, modified }, pull?, commit? }`.
+/// `commit`: the source is one commit (`history::one_commit`), its facts. `review` is the
 /// file's state, `id` its current identity. `path` is the file the screen opens on: when it is one
 /// of the files changed, its row is among `files` even past `maxStatusFiles` (`compare::capped`).
 /// `more`: git's own list was cut, so there are files `total` does not count. A working-folder
@@ -330,6 +326,11 @@ pub fn open(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, Str
     out["key"] = json!(key);
     out["counts"] = json!({ "unreviewed": counts[0], "reviewed": counts[1], "modified": counts[2] });
     out["source"] = params["source"].clone();
+    if let Source::Branches { base, head, uncommitted: false } = &source
+        && let Some(commit) = crate::history::one_commit(git, base, head)?
+    {
+        out["commit"] = commit;
+    }
     Ok(out)
 }
 

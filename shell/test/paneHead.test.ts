@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // A tab's pane (Panes.tsx `TabPane`): its head names who lends it only when that is not already the
-// pane's title ("Mockups Mockups"), and, narrow, a pane whose view fills takes a share of the page.
+// pane's title ("Mockups Mockups"), and, narrow, a pane whose view fills takes half the page.
 
 import type { PluginGrant } from "@bindings/PluginGrant";
 import type { PluginView } from "@bindings/PluginView";
@@ -51,10 +51,10 @@ describe("a tab pane's head", () => {
     expect(host.querySelector("[data-pane-lender]")).toBeNull();
   });
 
-  it("takes a share of a narrow page, with a least height, when its view fills", () => {
+  it("takes half of a narrow page when its view fills", () => {
     const section = draw(paneOf("Wiki", "Pages")).querySelector<HTMLElement>("#tab-pane");
     expect(section?.className.split(/\s+/)).toEqual(expect.arrayContaining([
-      "@max-regular:max-block-[38%]", "@max-regular:fills:block-[38%]", "@max-regular:fills:min-block-[min(16rem,50%)]",
+      "@max-regular:max-block-[38%]", "@max-regular:fills:block-[50%]", "@max-regular:fills:max-block-[50%]",
     ]));
   });
 });

@@ -17,10 +17,14 @@ function side(s: ReviewSide, label: string, target: ReviewTarget | null, w: Word
   return { label: w.t("label.empty"), source: "side", args: named({ path: s.path, ref: "empty" }) };
 }
 
-/** The base and head sides of `f`, labelled: the merge base by its short hash; the head by its name (a commit by its short hash), or as the working folder. */
-export function reviewSides(w: Words, f: ReviewFile, target: ReviewTarget | null): { a: DiffSide; b: DiffSide } {
+/**
+ * The base and head sides of `f`, labelled: the merge base by its short hash, or for one commit
+ * (`commit`) its parent ("Nothing" for the first commit, which has none); the head by its name (a
+ * commit by its short hash), or as the working folder.
+ */
+export function reviewSides(w: Words, f: ReviewFile, target: ReviewTarget | null, commit = false): { a: DiffSide; b: DiffSide } {
   const head = target?.source.kind === "branches" ? shortRef(target.source.head) : "";
-  const a = side(f.a, w.t("rv.diff.label.base", { short: (f.a.commit ?? "").slice(0, 7) }), target, w);
+  const a = side(f.a, w.t(commit ? "rv.diff.label.parent" : "rv.diff.label.base", { short: (f.a.commit ?? "").slice(0, 7) }), target, w);
   const b = side(f.b, f.b.ref === "worktree" ? w.t("rv.diff.label.worktree") : w.t("rv.diff.label.head", { ref: head }), target, w);
   return { a, b };
 }

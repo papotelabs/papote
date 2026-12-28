@@ -102,6 +102,33 @@ fn edge_states_are_answers_the_pane_draws() {
 }
 
 #[test]
+fn a_linked_worktree_of_a_repository_outside_is_said_with_the_repositorys_folder() {
+    let lab = repo();
+    sh(&lab.ws(), &["worktree", "add", "-q", "-b", "side", "../linked"]);
+    let mut host = NativeHost::new(&lab);
+    host.set_workspace(lab.path().join("linked"));
+    let mut p = Server::new(GitPlugin::new(Box::new(host)));
+    let own = lab.ws().display().to_string().replace('\\', "/");
+    for method in ["changes", "branches"] {
+        let answer = handler(&mut p, method, json!({})).unwrap();
+        assert_eq!(answer["state"], "linked-worktree", "{method}: {answer}");
+        let message = answer["message"].as_str().unwrap();
+        assert!(message.contains(&format!("is a linked worktree of the repository in {own}, which Git cannot reach")), "{message}");
+    }
+    assert_eq!(crate::git::repository_folder("C:/r/.git"), "C:/r");
+    assert_eq!(crate::git::repository_folder("C:/r.git"), "C:/r.git");
+}
+
+#[test]
+fn changes_says_whether_there_is_a_remote_to_push_to() {
+    let lab = repo();
+    let mut p = plugin(&lab);
+    assert_eq!(handler(&mut p, "changes", json!({})).unwrap()["hasRemote"], false);
+    sh(&lab.ws(), &["remote", "add", "origin", "https://example.com/x.git"]);
+    assert_eq!(handler(&mut p, "changes", json!({})).unwrap()["hasRemote"], true);
+}
+
+#[test]
 fn no_commit_yet_and_detached_head_are_said() {
     let lab = TempDir::new();
     sh(&lab.ws(), &["init", "-q"]);

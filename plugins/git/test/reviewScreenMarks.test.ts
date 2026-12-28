@@ -36,7 +36,7 @@ describe("v before the backend answers", () => {
     expect(shown(shell)).toBe("c.ts");
     expect(mark.sent).toEqual(["a.ts", "b.ts"]);
     mark.release();
-    await vi.waitFor(() => expect(texts(shell)).toContain("2 / 3 viewed"));
+    await vi.waitFor(() => expect(texts(shell)).toContain("2 of 3 viewed"));
     expect(shown(shell)).toBe("c.ts");
   });
 

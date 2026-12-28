@@ -167,7 +167,7 @@ fn numstat(git: &mut Git, staged: bool) -> Option<Vec<u8>> {
     git.ok(&args).ok()
 }
 
-/// The handler `changes { filter? }`.
+/// The handler `changes { filter? }`; `hasRemote` says whether the repository has a remote.
 pub fn changes(git: &mut Git, repo: &Repo, limits: &Limits, filter: &str) -> Result<Value, String> {
     let (raw, cut) = read_status(git)?;
     let parsed = status::parse(&raw);
@@ -203,6 +203,10 @@ pub fn changes(git: &mut Git, repo: &Repo, limits: &Limits, filter: &str) -> Res
     if cut {
         // git's status was over the runner's 4 MiB: the files past it are not counted.
         answer["more"] = json!(true);
+    }
+    // Whether there is a remote to push to; left out when git could not list them.
+    if let Ok(names) = crate::branches::remote_names(git) {
+        answer["hasRemote"] = json!(!names.is_empty());
     }
     Ok(answer)
 }

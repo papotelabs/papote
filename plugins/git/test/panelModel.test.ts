@@ -44,7 +44,7 @@ describe("the Branch panel's lines", () => {
   });
 
   it("says no upstream, a detached HEAD, a branch with no commits and an operation", () => {
-    expect(branchLines(changes({ upstream: null, ahead: null, behind: null }), w)).toMatchObject({ sync: "no upstream", diverged: false });
+    expect(branchLines(changes({ upstream: null, ahead: null, behind: null }), w)).toMatchObject({ sync: "not published", diverged: false });
     expect(branchLines(changes({ branch: null, detached: true }), w)).toMatchObject({ name: "detached at 4e1c2a9", detached: true });
     expect(branchLines(changes({ branch: null, head: null }), w).name).toBe("detached at ?");
     expect(branchLines(changes({ unborn: true, head: null }), w)).toMatchObject({ name: "main · no commits yet", detached: false });

@@ -10,11 +10,20 @@ import type { Key, Words } from "./strings.ts";
 /** The chip's icon, the mockup's. */
 export const BRANCH_ICON = "git-branch";
 /**
- * The chip's widest, in rem: 22 in the top bar, wider than the mockup's 16 so that a
- * conversation's `papote/<name>` branch reads in full or nearly; 9.5 at phone width (`compact`).
+ * The chip's width, in rem: 12 in the top bar, its narrowest as its widest, so that it keeps one
+ * width whatever it says ("Branch…" while it reads, then the branch) and the tabs beside it never
+ * move; a longer name is cut, and its tooltip says it whole. At phone width (`compact`) it takes
+ * from 6 to 9.5, as the bar leaves room.
  */
-export const CHIP_REM = 22;
+export const CHIP_REM = 12;
+export const CHIP_MIN_REM = 12;
 export const CHIP_REM_COMPACT = 9.5;
+export const CHIP_MIN_REM_COMPACT = 6;
+
+/** The chip's narrowest and widest at a size class, as `ui-chip` takes them. */
+export function chipWidths(size: string): { minWidth: number; maxWidth: number } {
+  return size === "compact" ? { minWidth: CHIP_MIN_REM_COMPACT, maxWidth: CHIP_REM_COMPACT } : { minWidth: CHIP_MIN_REM, maxWidth: CHIP_REM };
+}
 /** The most files of a refused switch kept in its parts (`refusalBox`); the rest are counted. */
 export const FILES_SHOWN = 8;
 
@@ -76,14 +85,22 @@ function upstreamWords(w: Words, b: BranchesOk): string {
   return [w.t("br.tip.tracks", { upstream: b.upstream }), counts.join(", ")].join(" · ");
 }
 
-/** The chip when there is no branch to show: loading, not read (its tooltip says why), or not a repository. */
+/** The chip's name for a folder Git cannot read: no repository, a linked worktree, else the repository not read. */
+function refusedName(state: Exclude<Branches, BranchesOk>["state"]): "br.noRepo" | "br.linked" | "br.repoUnread" {
+  if (state === "not-repository") return "br.noRepo";
+  return state === "linked-worktree" ? "br.linked" : "br.repoUnread";
+}
+
+/** The chip when there is no branch to show: loading, not read (its tooltip says why), or a folder Git cannot read. */
 function refusedFace(w: Words, b: Exclude<Branches, BranchesOk> | null, failure: string | false): ChipFace {
-  let nameKey: "br.noRepo" | "br.unreadable" | "br.loading" = "br.loading";
-  if (b) nameKey = "br.noRepo";
+  let nameKey: "br.noRepo" | "br.linked" | "br.repoUnread" | "br.unreadable" | "br.loading" = "br.loading";
+  if (b) nameKey = refusedName(b.state);
   else if (failure !== false) nameKey = "br.unreadable";
   const name = w.t(nameKey);
   const state = b ? w.maybe(`state.${b.state}`, b.state) : "";
-  const tooltip = b ? `${state}: ${b.message}` : failure || name;
+  // The name first: the chip may cut it, the tooltip never does.
+  const why = b ? `${state}: ${b.message}` : failure || "";
+  const tooltip = why === "" ? name : `${name} · ${why}`;
   return { icon: BRANCH_ICON, tone: "neutral", name, mono: false, dashed: false, counts: null, op: null, tooltip };
 }
 

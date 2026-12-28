@@ -56,9 +56,18 @@ export interface CommitListProps {
   empty?: string;
 }
 
-/** `select`: a commit was pressed or reached with the arrow keys; `activate`: Enter or a double-click on it. */
+/**
+ * How a commit was selected: `click` a press on its row, `key` the arrow keys, Home or End. A view
+ * that opens a commit on one click acts on `click` only, so arrowing past commits does not.
+ */
+export type CommitSelectVia = "click" | "key";
+
+/**
+ * `select`: a commit was pressed (`via` `click`) or reached with the arrow keys, Home or End (`via`
+ * `key`); the second press of a double-click sends none. `activate`: Enter or a double-click on it.
+ */
 export interface CommitListEvents {
-  select: { hash: string };
+  select: { hash: string; via: CommitSelectVia };
   activate: { hash: string };
 }
 

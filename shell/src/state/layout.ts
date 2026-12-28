@@ -20,11 +20,26 @@ export interface KeptLayout {
   composerHeight: number | null;
   /** A tab's left pane width in CSS pixels as its splitter dragged it; null: its default 16.5rem. */
   paneWidth: number | null;
+  /** Each top-bar view item's width once drawn, by `plugin.item`: reserved while it loads again. */
+  barItems: Record<string, number>;
 }
+
+/** The widest a top-bar item's kept width may be, in CSS pixels. */
+export const BAR_ITEM_MAX_PX = 480;
 
 /** A positive finite number, rounded; anything else null. */
 function pixels(w: unknown): number | null {
   return typeof w === "number" && Number.isFinite(w) && w > 0 ? Math.round(w) : null;
+}
+
+/** The kept top-bar item widths that read: finite, from 0 to `BAR_ITEM_MAX_PX`. */
+function barItemWidths(value: unknown): Record<string, number> {
+  const widths: Record<string, number> = {};
+  if (!isRecord(value)) return widths;
+  for (const [key, w] of Object.entries(value)) {
+    if (typeof w === "number" && Number.isFinite(w) && w >= 0 && w <= BAR_ITEM_MAX_PX) widths[key] = Math.round(w);
+  }
+  return widths;
 }
 
 /** A stored value as the layout: what does not read keeps its default. Pure. */
@@ -36,6 +51,7 @@ export function parseLayout(value: unknown): KeptLayout {
     dockWidth: pixels(v.dockWidth),
     composerHeight: pixels(v.composerHeight),
     paneWidth: pixels(v.paneWidth),
+    barItems: barItemWidths(v.barItems),
   };
 }
 
@@ -46,6 +62,7 @@ const [wideSignal, setWideSignal] = createSignal(kept.wide);
 const [dockWidthSignal, setDockWidthSignal] = createSignal<number | null>(kept.dockWidth);
 const [composerHeightSignal, setComposerHeightSignal] = createSignal<number | null>(kept.composerHeight);
 const [paneWidthSignal, setPaneWidthSignal] = createSignal<number | null>(kept.paneWidth);
+let barItems = kept.barItems;
 
 function save(): void {
   writeStored(
@@ -56,8 +73,23 @@ function save(): void {
       dockWidth: dockWidthSignal(),
       composerHeight: composerHeightSignal(),
       paneWidth: paneWidthSignal(),
+      barItems,
     }),
   );
+}
+
+/** The width a top-bar view item had once drawn on this machine, in CSS pixels; null: none kept. */
+export function barItemWidth(key: string): number | null {
+  return Object.hasOwn(barItems, key) ? (barItems[key] ?? null) : null;
+}
+
+/** Keeps a drawn top-bar item's width (capped at `BAR_ITEM_MAX_PX`); saved only when it changed. */
+export function keepBarItemWidth(key: string, width: number): void {
+  if (!Number.isFinite(width)) return;
+  const w = Math.min(Math.max(Math.round(width), 0), BAR_ITEM_MAX_PX);
+  if (barItemWidth(key) === w) return;
+  barItems = { ...barItems, [key]: w };
+  save();
 }
 
 /** A tab's left pane width as its splitter dragged it (one width for every tab's pane); null: the default. */

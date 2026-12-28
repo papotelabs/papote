@@ -95,7 +95,7 @@ What the menu's See diff shows, by the conversation's `workPlace`:
 
 A card's address is fixed when the card is shown. Pressed after its worktree was removed, the Review screen says "This worktree was removed: there is nothing left to compare." ([review.rs](file:plugins/git/backend/src/review.rs) `gone`); a `commit` card names no folder, only two full hashes, and still opens.
 
-The Review pane takes the comparison an address names when it differs from its pickers' ([review.ts](file:plugins/git/views/review.ts)): the pickers show it, it is kept as the last choice, and it is read. The Review screen writes the file it shows into the address, replacing the history entry ([reviewAddress.ts](file:plugins/git/views/reviewAddress.ts)), so See diff pressed again after the person moved to another file is a new address and opens.
+The Review pane takes the comparison an address names when it differs from its pickers' ([review.ts](file:plugins/git/views/review.ts)): the pickers show it, it is kept as the last choice (unless the address has `from=history`: a commit the History opened leaves the person's own pick kept), and it is read. A review of one commit answers its facts as `commit` in `review.open`. The Review screen writes the file it shows into the address, replacing the history entry ([reviewAddress.ts](file:plugins/git/views/reviewAddress.ts)), so See diff pressed again after the person moved to another file is a new address and opens.
 
 ## Not built
 
