@@ -1,7 +1,9 @@
 // The JSON-RPC 2.0 messages of the WebSocket, typed from the Rust types (bindings/, by ts-rs): the
 // methods, the error codes and the request; what arrives is read in incomingWire.ts.
 
-import { nativeStringify } from "./guard";
+// From the leaf bootNative.ts, not guard.ts: the push worker (src/push/sw.ts) bundles this module
+// and must not pull in the app's launch seam nor the press recorder that guard.ts evaluates.
+import { nativeStringify } from "./bootNative";
 import type { ActivityListParams } from "@bindings/ActivityListParams";
 import type { ActivityListResult } from "@bindings/ActivityListResult";
 import type { ActivityUsageParams } from "@bindings/ActivityUsageParams";

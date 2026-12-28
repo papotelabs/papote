@@ -17,7 +17,7 @@ import type { PluginReloadedParams } from "@bindings/PluginReloadedParams";
 import type { RpcError } from "@bindings/RpcError";
 import { experimentalFlagsOf } from "./experimentalWire";
 import { generalChangedOf, type GeneralIncoming } from "./generalWire";
-import { nativeParse } from "./guard";
+import { nativeParse } from "./bootNative";
 import { isRecord, membersOf } from "./json";
 import { linkChangedOf, missingProgramOf, notificationOf, notificationsReadOf, notificationsSettledOf, refusalOf } from "./notificationWire";
 import { turnEndedOf, type PluginAsksIncoming } from "./pluginAsksWire";
