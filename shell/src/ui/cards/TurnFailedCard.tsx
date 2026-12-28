@@ -3,7 +3,7 @@
 // countdown; not on context-full or no-tier-mapped), Switch model (a picker over the agent chip's
 // options) and Stop. Context-full leads with Stop and compact (state/compactAfterStop.ts): Stop
 // first, since the core compacts only on the person's turn, then the compaction; the person sends
-// their message again after. No-tier-mapped and authentication also link to Settings › Providers.
+// their message again after. No-tier-mapped also links to Settings › Model tiers, authentication to Providers.
 
 import type { Card } from "@bindings/Card";
 import { cx } from "../lib/native";
@@ -27,8 +27,8 @@ import { conversationRef, type ErrorContext } from "../../state/investigate";
 
 type TurnFailedRecord = Extract<Card, { kind: "turn-failed" }>;
 
-/** Settings › Providers & models, at its tiers, where a tier is mapped to a model. */
-const providersHref = () => `${settingsHref("agents/model-tiers")}#tiers`;
+/** Settings › Agents & models › Model tiers, where a tier is mapped to a model. */
+const tiersHref = () => `${settingsHref("agents/model-tiers")}#tiers`;
 
 /**
  * "Claude Code asks to wait 4 hr 12 min (until 18:30)": a subscription's limit can be hours away,
@@ -127,8 +127,8 @@ function Pending(props: { card: TurnFailedRecord }) {
           <Show when={data().reason === "no-tier-mapped"}>
             <p class={LINE} data-no-tier="">
               {tfs("providers.hint")}{" "}
-              <a class={TOOL_LINK} href={providersHref()} data-link="providers" onClick={(e) => { followLink(e, providersHref()); }}>
-                {tfs("providers.link")}
+              <a class={TOOL_LINK} href={tiersHref()} data-link="tiers" onClick={(e) => { followLink(e, tiersHref()); }}>
+                {tfs("tiers.link")}
               </a>
             </p>
           </Show>

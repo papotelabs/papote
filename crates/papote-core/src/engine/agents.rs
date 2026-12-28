@@ -13,7 +13,7 @@
 //! that moves its conversation into a workspace (`papote.create_workspace`) takes its agent
 //! again there ([`Engine::publish_header`]), so its next step is the workspace's Assistant.
 
-use super::agent_label::option_of;
+use super::agent_label::{label_in, option_of, source_hint, unique_labels};
 use super::{Engine, EngineError};
 use crate::agent_file::{
     Agent, AgentFiles, AgentOrigin, AgentsSnapshot, FileChoice, ToolFilter, assemble_with,
@@ -223,12 +223,27 @@ impl Engine {
             }
             _ => None,
         };
-        options.agents = agents
-            .iter()
-            .filter(|a| a.entry.loaded())
-            .map(|a| option_of(&a.entry, plugin_name(a)))
-            .collect();
+        options.agents = unique_labels(
+            agents
+                .iter()
+                .filter(|a| a.entry.loaded())
+                .map(|a| {
+                    let name = plugin_name(a);
+                    (option_of(&a.entry, name), source_hint(&a.entry, name))
+                })
+                .collect(),
+        );
         Ok((agents, options))
+    }
+
+    /// The label the person reads for agent `name` in `slug` ([`label_in`]): what the chip
+    /// lists, so a card names the agent as the agent list does.
+    pub(super) async fn agent_label(
+        &self,
+        slug: Option<&WorkspaceSlug>,
+        name: &str,
+    ) -> Result<String, EngineError> {
+        Ok(label_in(&self.choice_options_in(slug).await?, name))
     }
 
     /// The agent file step of a new conversation of `agent` in `slug`: its model (exact or a

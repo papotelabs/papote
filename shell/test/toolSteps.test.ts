@@ -16,6 +16,15 @@ describe("toolWords", () => {
     expect(toolWords("papote__request_permission")).toBe("Papote · request permission");
     expect(toolWords("my-plugin.roll_dice")).toBe("My plugin · roll dice");
   });
+  it("names the owner as the workspace knows it, Papote for the core, the id's rule when unknown", () => {
+    const names: Record<string, string> = { typescript: "TypeScript", "my-plugin": "Dice roller", papote: "Not this", gh: "  " };
+    const nameOf = (owner: string) => names[owner];
+    expect(toolWords("typescript.definition", nameOf)).toBe("TypeScript · definition");
+    expect(toolWords("my-plugin.roll_dice", nameOf)).toBe("Dice roller · roll dice");
+    expect(toolWords("papote__ask", nameOf)).toBe("Papote · ask");
+    expect(toolWords("gh.create_issue", nameOf)).toBe("Gh · create issue");
+    expect(toolWords("other_one.x", nameOf)).toBe("Other one · x");
+  });
   it("keeps a name without a plugin part as it is", () => {
     expect(toolWords("search")).toBe("search");
     expect(toolWords(".x")).toBe(".x");

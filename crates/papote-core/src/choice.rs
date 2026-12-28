@@ -202,7 +202,9 @@ pub struct AgentOption {
     /// Its name, as stored on the conversation (`assistant`).
     pub name: String,
     /// Its display name, for the person only (`Assistant`, `TypeScript debugger` for
-    /// `typescript.debugger`): an agent is addressed by its name. Two agents may share one.
+    /// `typescript.debugger`): an agent is addressed by its name. No two agents of one list
+    /// share one: a colliding label gets its source or its name as a hint, "Rust debugger
+    /// (workspace)".
     pub label: String,
 }
 

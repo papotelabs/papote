@@ -7,7 +7,8 @@ import type { Block } from "@bindings/Block";
 import type { CommandMeta } from "@bindings/CommandMeta";
 import { Match, Switch } from "solid-js";
 import type { ToolResult } from "../../state/command";
-import { toolName, toolWords } from "../../state/format";
+import { toolName } from "../../state/format";
+import { useToolWords } from "./toolNames";
 import { CommandStep } from "./CommandStep";
 import { MessageMarkdown } from "./MessageMarkdown";
 import { ToolStep } from "./ToolStep";
@@ -24,6 +25,7 @@ function commandRun(result: ToolResult | undefined): { result: ToolResult; comma
 
 /** `last`: the block text streams into, which carries the caret at its end. */
 export function BlockView(props: { block: Block; last: boolean; conversation: string; resultOf: (call: string) => ToolResult | undefined; turn: TurnView }) {
+  const toolWords = useToolWords();
   return (
     <Switch>
       <Match when={props.block.type === "text" && props.block}>

@@ -46,6 +46,20 @@ pub fn code_span(text: &str) -> String {
     format!("{fence} {text} {fence}")
 }
 
+/// `text` to read as written in Markdown prose (inside `**…**` too): every ASCII punctuation
+/// character escaped with a backslash, as CommonMark allows, so a name cannot close the bold
+/// around it, open a link or write HTML. For one line: a line break is kept as it is.
+pub fn markdown_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_ascii_punctuation() {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Whether `c` changes how text around it reads without showing itself: a bidirectional
 /// control, a zero-width or other format character, a tag character, or a control character
 /// other than a line break or a tab.
@@ -139,6 +153,16 @@ mod tests {
         assert!(long.contains(&format!("{}…", "a".repeat(9))), "{long}");
         assert_eq!(code_span("C:\\a`b"), "`` C:\\a`b ``");
         assert_eq!(code_span("/p/site"), "` /p/site `");
+    }
+
+    #[test]
+    fn markdown_text_escapes_every_ascii_punctuation() {
+        assert_eq!(markdown_text("Rust debugger"), "Rust debugger");
+        assert_eq!(
+            markdown_text("a**b [x](y) <i> `c` é"),
+            "a\\*\\*b \\[x\\]\\(y\\) \\<i\\> \\`c\\` é"
+        );
+        assert_eq!(markdown_text("C:\\x"), "C\\:\\\\x");
     }
 
     #[test]

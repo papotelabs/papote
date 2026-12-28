@@ -20,6 +20,7 @@ const EN = {
   "switch.loading": "Loading the models…",
   "switch.none": "No model is offered.",
   "providers.link": "Settings › Agents & models › Providers",
+  "tiers.link": "Settings › Agents & models › Model tiers",
   "providers.hint": "Map a model to the tier there, or switch to another model here.",
   "providers.authHint": "Sign in again or change the key in the provider's settings:",
   /** The card's title, by why the turn stopped. */
