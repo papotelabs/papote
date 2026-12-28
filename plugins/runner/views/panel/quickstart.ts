@@ -13,18 +13,22 @@
 //   `saveConfig` on its dashboard and read back, untrusted, from the context (quickModel.ts). A
 //   name the file no longer holds shows as missing, with Remove.
 // - **Reads** `scripts` at the start, on the Runner's `scripts.changed`, `run.ended` and
-//   `history.changed`, after each action, and on the tab's timer (`pollDelay`: 2 s while a run is
-//   live, else 30 s), paused while hidden.
+//   `history.changed`, after each action, and on the tab's timer (reading.ts: 2 s while a run is
+//   live, else 30 s), paused while hidden. A failed read is a toast with Retry, told once; the
+//   scripts read before stay, or their place says they are not loaded.
+// - **Failures are toasts** (failures.ts): a refused Start, Stop or Restart, the picks not saved.
 // - Of the context's size only `columns` is read: one column in a compact box draws icon buttons.
 // Bundled into dist/panels/quickstart.js by `pnpm build`.
 
 import {
-  ROOT_ID, call, el, insert, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, saveConfig, send, workspaceLink,
+  ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, remove, saveConfig, send, workspaceLink,
   type ElementNode,
 } from "@papote/plugin/view";
 import { message, why } from "../errors.ts";
+import { TOAST, notLoaded, tell } from "../failures.ts";
 import { HISTORY_CHANGED, RUN_ENDED } from "../logModel.ts";
-import { asListing, keyOf, pollDelay, type Listing } from "../model.ts";
+import { keyOf, type Listing } from "../model.ts";
+import { scriptsReader } from "../reading.ts";
 import { stateBadge } from "../rows.ts";
 import { strings, type Key, type Strings } from "../strings.ts";
 import { MOST_PICKED, needsOk, pickable, pickedOf, quickItems, samePicks, scriptHref, toggled, type QuickItem } from "./quickModel.ts";
@@ -36,13 +40,11 @@ let columns = 1;
 /** The names the panel's config holds. */
 let picked: string[] = [];
 let listing: Listing | null = null;
+/** Why the last read failed (told in a toast), or null. */
 let problem: string | null = null;
 /** The picks being edited, while the picker is open. */
 let draft: string[] | null = null;
 let saving = false;
-let saveError: string | null = null;
-/** Why the last action failed. */
-let banner: string | null = null;
 /** The scripts with a call under way, by name folded. */
 const busy = new Set<string>();
 let drawn: string | null = null;
@@ -100,11 +102,6 @@ function itemRow(item: QuickItem, now: number): ElementNode {
   return link === null ? line : el("ui-stack", { gap: 2 }, [line, el("ui-row", {}, [link])]);
 }
 
-function callout(text: string, tone: "danger" | "warning", close?: () => void): ElementNode {
-  if (!close) return el("ui-callout", { tone }, [text]);
-  return el("ui-callout", { tone, dismissible: true, dismissLabel: w.t("dismiss") }, [text], { dismiss: close });
-}
-
 /** The picker: a checkbox a script, then Cancel and Save at the end. */
 function picker(chosen: string[]): ElementNode {
   const names = pickable(listing, chosen);
@@ -119,12 +116,9 @@ function picker(chosen: string[]): ElementNode {
       },
     });
   });
-  const none = names.length === 0 ? [el("ui-text", { emphasis: "low" }, [w.t("quick.pickNone")]), el("ui-link", { href: workspaceLink(["runner"]) }, [w.t("panel.open")])] : [];
   return el("ui-stack", { gap: 2 }, [
     el("ui-text", { size: "small", emphasis: "low" }, [w.plural("quick.pickNote", MOST_PICKED)]),
     ...boxes,
-    ...none,
-    ...(saveError ? [callout(saveError, "danger")] : []),
     el("ui-row", { gap: 2, justify: "end" }, [
       el("ui-button", { size: "small", emphasis: "low", disabled: saving }, [w.t("cancel")], { press: () => closePicker() }),
       el("ui-button", { tone: "primary", size: "small", disabled: saving || samePicks(chosen, picked) }, [w.t(saving ? "saving" : "save")], { press: () => void savePicks(chosen) }),
@@ -132,23 +126,26 @@ function picker(chosen: string[]): ElementNode {
   ]);
 }
 
+/** An empty state with its one primary action. */
+function empty(title: Key, text: Key, icon: string, action: Key, press: () => void): ElementNode {
+  return el("ui-empty", { title: w.t(title), text: w.t(text), icon: "play" }, [el("ui-button", { tone: "primary", icon }, [w.t(action)], { press })]);
+}
+
 /** What the panel shows: the picker, the picked scripts, or why there are none. */
 function body(now: number): ElementNode[] {
   if (draft !== null) return [picker(draft)];
-  if (problem !== null && listing === null) {
-    return [el("ui-error-state", { title: w.t("quick.problem", { reason: problem }), retryLabel: w.t("tryAgain") }, [], { retry: () => poll.refresh() })];
+  if (listing === null) {
+    // Not loaded: the reason is the toast's. Reading: the title says it (a spinner's label is visible text too).
+    if (problem !== null) return [notLoaded(w, "scriptsNotLoaded", () => void reader.load(true))];
+    return [el("ui-empty", { title: w.t("quick.reading") }, [el("ui-spinner", {})])];
   }
-  // The title says it: a spinner's label is visible text too, so it has none here.
-  if (listing === null) return [el("ui-empty", { title: w.t("quick.reading") }, [el("ui-spinner", {})])];
   if (picked.length === 0) {
-    return [el("ui-empty", { title: w.t("quick.emptyTitle"), text: w.t("quick.emptyText"), icon: "play" }, [
-      el("ui-button", { tone: "primary", icon: PICK_ICON }, [w.t("quick.pick")], { press: () => openPicker() }),
-    ])];
+    // No script in the workspace: nothing to pick, so the one action opens the tab, where one is written.
+    if (listing.file !== "unreadable" && listing.scripts.length === 0) return [empty("quick.noneTitle", "quick.noneText", "play", "panel.open", () => navigate(workspaceLink(["runner"])))];
+    return [empty("quick.emptyTitle", "quick.emptyText", PICK_ICON, "quick.pick", () => openPicker())];
   }
   const notes: ElementNode[] = [];
-  if (banner) notes.push(callout(banner, "danger", () => { banner = null; draw(); }));
-  if (listing.file === "unreadable") notes.push(callout(w.t("quick.unreadable", { path: listing.path, problem: listing.problem ?? "" }), "warning"));
-  else if (problem !== null) notes.push(el("ui-text", { size: "small", tone: "warning" }, [w.t("failed.reload", { reason: problem })]));
+  if (listing.file === "unreadable") notes.push(el("ui-callout", { tone: "warning" }, [w.t("quick.unreadable", { path: listing.path, problem: listing.problem ?? "" })]));
   if (listing.runsProblem) notes.push(el("ui-text", { size: "small", tone: "warning" }, [w.t("quick.runsProblem", { reason: listing.runsProblem })]));
   const pick = el("ui-row", { justify: "end" }, [el("ui-icon-button", { icon: PICK_ICON, size: "small", label: w.t("quick.pickLabel") }, [], { press: () => openPicker() })]);
   return [pick, ...notes, el("ui-stack", { gap: 2 }, quickItems(picked, listing).map((item) => itemRow(item, now)))];
@@ -157,7 +154,7 @@ function body(now: number): ElementNode[] {
 /** Draws the panel again when what it shows changed. */
 function draw(): void {
   const now = Date.now();
-  const sig = JSON.stringify([w.locale, small(), picked, listing, problem, draft, saving, saveError, banner, [...busy], new Date(now).toDateString()]);
+  const sig = JSON.stringify([w.locale, small(), picked, listing, problem !== null, draft, saving, [...busy], new Date(now).toDateString()]);
   if (sig === drawn) return;
   const records = drawn === null ? [] : [remove(ROOT_ID, 0)];
   drawn = sig;
@@ -167,84 +164,69 @@ function draw(): void {
 
 // ---- actions ---------------------------------------------------------------------------------
 
-/** Runs one action of `name`'s, its buttons off meanwhile; a refusal says why, as the tab says it. */
+/** Runs one action of `name`'s, its buttons off meanwhile; a refusal is a toast that says why, as the tab says it. */
 async function act(name: string, failed: Key, work: () => Promise<unknown>): Promise<void> {
   busy.add(keyOf(name));
-  banner = null;
   draw();
   try {
     await work();
   } catch (e) {
-    banner = w.t(failed, { name, reason: why(e, w) });
+    tell(w, TOAST.quickAct, w.t(failed, { name, reason: why(e, w) }));
   }
   busy.delete(keyOf(name));
-  await poll.now();
+  await reader.load();
   draw();
 }
 
 function openPicker(): void {
   draft = [...picked];
-  saveError = null;
   draw();
 }
 
 function closePicker(): void {
   draft = null;
-  saveError = null;
   draw();
 }
 
-/** Saves the picks as the panel's config; the dashboard sends them back in the context. */
-async function savePicks(chosen: string[]): Promise<void> {
+/** Saves `scripts` as the panel's config (the dashboard sends them back in the context); a refusal is a toast, and nothing changes. */
+async function savePicked(scripts: string[]): Promise<boolean> {
   saving = true;
-  saveError = null;
   draw();
+  let saved = true;
   try {
-    await saveConfig({ scripts: chosen });
-    picked = chosen;
-    draft = null;
+    await saveConfig({ scripts });
+    picked = scripts;
   } catch (e) {
-    saveError = w.t("quick.saveFailed", { reason: message(e) });
+    saved = false;
+    tell(w, TOAST.quickSave, w.t("quick.saveFailed", { reason: message(e) }));
   }
   saving = false;
+  return saved;
+}
+
+/** The picker's Save: it closes once saved, and stays open with the picks when refused. */
+async function savePicks(chosen: string[]): Promise<void> {
+  if (await savePicked(chosen)) draft = null;
   draw();
 }
 
 /** Takes a missing script off the panel. */
 async function removePick(name: string): Promise<void> {
-  const left = toggled(picked, name, false);
-  saving = true;
-  banner = null;
-  draw();
-  try {
-    await saveConfig({ scripts: left });
-    picked = left;
-  } catch (e) {
-    banner = w.t("quick.saveFailed", { reason: message(e) });
-  }
-  saving = false;
+  await savePicked(toggled(picked, name, false));
   draw();
 }
 
 // ---- the shell -------------------------------------------------------------------------------
 
-const poll = poller<Listing>({
-  read: async () => {
-    const got = asListing(await call<unknown>("scripts"));
-    if (!got) throw new Error(w.t("quick.badAnswer"));
-    return got;
-  },
-  onAnswer: (got) => {
-    listing = got;
-    problem = null;
+const reader = scriptsReader(TOAST.quick, {
+  words: () => w,
+  listing: () => listing,
+  done: (got, error) => {
+    if (got) listing = got;
+    problem = error;
     draw();
   },
-  onError: (e) => {
-    problem = message(e);
-    draw();
-  },
-  everyMs: () => pollDelay(listing),
-});
+}, true);
 
 function useContext(context: Record<string, unknown>): void {
   columns = columnsOf(context);
@@ -256,7 +238,7 @@ onInit((context, init) => {
   size = init.size;
   useContext(context);
   draw();
-  poll.start();
+  reader.start();
 });
 
 onContext((context) => {
@@ -272,10 +254,10 @@ onEnvironmentChange((environment) => {
 
 for (const name of ["scripts.changed", HISTORY_CHANGED, RUN_ENDED]) {
   onViewEvent(name, () => {
-    poll.refresh();
+    reader.refresh();
   });
 }
 
 onDispose(() => {
-  poll.stop();
+  reader.stop();
 });

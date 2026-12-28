@@ -85,7 +85,10 @@ async fn a_run_reads_both_pipes_and_ends_with_its_exit_code() {
     );
     assert_eq!(
         log.last().unwrap(),
-        &(Stream::System, "failed, exit code 3\n".into())
+        &(
+            Stream::System,
+            "The script failed with exit code 3.\n".into()
+        )
     );
     assert_eq!(info.log_bytes, run.read(0, usize::MAX).cursor);
 }
@@ -189,10 +192,9 @@ async fn stop_ends_the_whole_tree() {
         .expect("the stop returns")
         .unwrap();
     assert_eq!(info.state, RunState::Stopped);
-    assert!(
-        log(&run).last().unwrap().1.starts_with("stopped"),
-        "{:?}",
-        log(&run)
+    assert_eq!(
+        log(&run).last().unwrap(),
+        &(Stream::System, "The script was stopped.\n".into())
     );
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert!(!marker.exists(), "the grandchild was ended with the tree");

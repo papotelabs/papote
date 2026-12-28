@@ -40,11 +40,15 @@ describe("plugin.json", () => {
     expect(quick).toMatchObject({ id: "quickstart", title: "Quick start", view: "dist/panels/quickstart.js", actsForPerson: true, width: 1, height: "fit" });
     // Honoured only under the family's person grant, which the tab already relies on.
     expect(manifest.permissions).toContain("capability:run.person");
-    expect(Object.keys(manifest.contribute).sort()).toEqual(["conversation.card", "dashboard.panel", "shell.tab"]);
+    expect(Object.keys(manifest.contribute).sort()).toEqual(["conversation.card", "dashboard.panel", "qa.scripts", "shell.tab"]);
+  });
+
+  it("lends QA the scripts' names through its slot, from a handler and no view", () => {
+    expect(manifest.contribute["qa.scripts"]).toEqual([{ handler: "scriptNames" }]);
   });
 
   it("builds every view the manifest names", () => {
-    const views = Object.values(manifest.contribute).flat().map((c) => c.view);
+    const views = Object.values(manifest.contribute).flat().flatMap((c) => ("view" in c ? [c.view] : []));
     for (const view of views) expect(pkg.scripts["build:views"]).toContain(view === "dist/views/tab.js" ? "views/tab.ts" : `--outfile=${view}`);
   });
 
@@ -58,6 +62,15 @@ describe("plugin.json", () => {
       logRingMiB: ["integer", 8, 1, 64],
       agentsMayStart: ["boolean", true, undefined, undefined],
     });
+  });
+
+  it("titles the log settings in plain words, the store text naming them so and no tool", () => {
+    const titled = settings as Record<string, Setting & { title: string; unit: string }>;
+    expect([titled.logKeepDays?.title, titled.logKeepDays?.unit]).toEqual(["Days logs are kept", "days"]);
+    expect([titled.logKeepMiB?.title, titled.logKeepMiB?.unit]).toEqual(["Space for logs", "MiB"]);
+    expect(manifest.about).toContain("*Days logs are kept* and *Space for logs*");
+    expect(manifest.about).not.toMatch(/Log keep|allow_script|ask_allow|save_script/);
+    expect(manifest.about).toContain("An agent may also allow a script itself, when your approval level lets it");
   });
 
   it("keeps the package at the manifest's version, and the release notes on it", () => {
