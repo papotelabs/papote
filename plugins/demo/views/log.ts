@@ -16,11 +16,15 @@
 // as running for long, and a Stop to a ticker already gone does no harm.
 // The lines live in the shell's log store, keyed by the `log` id: the view holds none, and a page
 // built again (a new language, the tab shown again) finds them. Clear is the view's own button:
-// the widget has no destructive control. A path link is the view's to open: it `navigate`s to Files at the line (logLinks.ts).
+// the widget has no destructive control (on an empty log it does nothing). A path link is the
+// view's to open: it `navigate`s to Files at the line (logLinks.ts).
+// The header says in one line what the tab is for a person; this comment holds the how. Its facts
+// say only what matters now (scrolled back, lines dropped, a filter on); a failed call and a
+// command the widget refused are danger toasts, never text in the layout.
 // Bundled into dist/views/log.js by `pnpm build` (plugin.json names that file).
 
 import {
-  LOG_LINES, ROOT_ID, call, command, el, insert, logAppender, navigate, onDispose, onEnvironmentChange, onInit, onViewEvent, remove,
+  LOG_LINES, ROOT_ID, call, command, el, fail, insert, logAppender, navigate, onDispose, onEnvironmentChange, onInit, onViewEvent, remove,
   send, setProp, setText, text, type LogAppender, type LogToolbarControl, type MutationRecord, type ToolbarItem,
 } from "@papote/plugin/view";
 import { FEED, TICKER, type TickerState } from "../shared/types.ts";
@@ -40,6 +44,8 @@ export const FLOOD_COUNT = LOG_LINES.max;
 export const LOG_CWD = "plugins/demo";
 /** Every control of the widget's toolbar. */
 export const TOOLBAR: LogToolbarControl[] = ["find", "filter", "levels", "wrap", "time", "follow", "copy"];
+/** The toast of this tab's failures: a new one replaces the last. */
+const TOAST_ID = "demo-log";
 
 let s: Strings = strings("en");
 let compact = false;
@@ -56,12 +62,12 @@ const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** The page, in the current words, and the nodes that change after it is drawn. */
 function build() {
-  const followState = text(s.t("following"));
+  // Following the newest line is the usual state: only scrolling back is said.
+  const followState = text("");
   const note = text("");
   const filterNote = text("");
   const floodNote = text("");
   const tickNote = text("");
-  const problem = text("");
   const linkText = text("");
   const actions: Record<string, () => unknown> = { generate, tick: toggleTicker, flood, clear };
   const toolbar = el("ui-page-toolbar", { label: s.t("logActions"), overflowLabel: s.t("moreActions"), items: toolbarItems({ flooding: false }) }, [], {
@@ -71,14 +77,14 @@ function build() {
     log: LOG_ID, label: s.t("logLabel"), feed: FEED, timestamps: "time", maxLines: MAX_LINES, cwd: LOG_CWD,
     toolbar: TOOLBAR, lineNumbers: !compact, placeholder: s.t("logPlaceholder"),
   }, [], {
-    follow: ({ on }) => send(setText(followState, s.t(on ? "following" : "scrolledBack"))),
+    follow: ({ on }) => send(setText(followState, on ? "" : s.t("scrolledBack"))),
     dropped: ({ count }) => {
       dropped += count;
       send(setText(note, s.plural("dropped", dropped)));
     },
     cleared: () => {
       dropped = 0;
-      send(setText(note, ""), setText(problem, ""));
+      send(setText(note, ""));
     },
     filter: ({ text: words, levels, shown, held }) => {
       const on = words !== "" || levels.length > 0;
@@ -87,22 +93,21 @@ function build() {
     link: (event) => {
       if (isLogLink(event)) showLink(linkOutcome(event));
     },
-    error: ({ code, message }) => send(setText(problem, s.t("logRefused", { code, message }))),
+    error: ({ code, message }) => void fail(s.t("logRefused", { code, message }), { id: TOAST_ID }),
   });
-  // The page header: the title, what the tab shows, the log's state as facts (`ui-page-meta`, the
-  // problem in its tone), and the actions in a `ui-page-toolbar`, which fold into ⋯ when narrow.
+  // The page header: the title, what the tab is, the log's state as facts (`ui-page-meta`), and
+  // the actions in a `ui-page-toolbar`, which fold into ⋯ when narrow.
   const header = el("ui-page-header", { title: s.t("logTitle"), icon: "square-terminal", meta: s.t("logIntro") }, [
     el("ui-page-meta", {}, [
       el("ui-text", {}, [followState, " ", filterNote, " ", floodNote, " ", note, " ", tickNote]),
       el("ui-text", {}, [linkText]),
-      el("ui-text", { tone: "danger" }, [problem]),
     ]),
     toolbar,
   ]);
   const root = el("ui-stack", { gap: 0 }, [header, log]);
   /** Lines the view writes go through here: at most one `append` each 50 ms. */
   const appender: LogAppender = logAppender(log);
-  return { root, log, appender, note, floodNote, tickNote, problem, linkText, toolbar, flooding: false };
+  return { root, log, appender, note, floodNote, tickNote, linkText, toolbar, flooding: false };
 }
 
 /** The header's actions as the state has them: Generate while no build plays, Start or Stop as the backend says the ticker is. */
@@ -131,9 +136,9 @@ function drawPage(): MutationRecord[] {
   return out;
 }
 
-/** Says a failed call on the page. */
+/** Tells a failed call in a toast: a later one replaces it. */
 function failed(error: unknown): void {
-  if (page) send(setText(page.problem, s.t("backendFailed", { reason: reason(error) })));
+  fail(s.t("backendFailed", { reason: reason(error) }), { id: TOAST_ID });
 }
 
 /** Says what a link the person activated came to; a workspace file is opened in Files at its line. */
@@ -192,7 +197,7 @@ async function toggleTicker(): Promise<void> {
   const start = ticker?.on !== true;
   tickerBusy = true;
   send(...toolbarRecords());
-  if (page) send(setText(page.tickNote, ""), setText(page.problem, ""));
+  if (page) send(setText(page.tickNote, ""));
   try {
     const answer = await call<unknown>(start ? "log.ticker.start" : "log.ticker.stop", start ? { log: LOG_ID } : {});
     if (!isTickerState(answer)) throw new Error(s.t("backendOther"));
@@ -222,7 +227,7 @@ async function flood(): Promise<void> {
   const p = page;
   if (!p) return;
   p.flooding = true;
-  send(...toolbarRecords(), setText(p.problem, ""));
+  send(...toolbarRecords());
   try {
     const answer = await call<unknown>("log.flood", { log: LOG_ID, count: FLOOD_COUNT });
     if (!isFlood(answer)) throw new Error(s.t("backendOther"));

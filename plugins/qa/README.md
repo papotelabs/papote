@@ -4,7 +4,7 @@ A Papote plugin: a **QA** tab of scenarios that a QA agent runs against the app,
 
 ## Scenarios
 
-One Markdown file per scenario, `.papote/qa/scenarios/<id>.md`: front matter (`name`, `script` the Runner script that serves the app, `tags`, and `proposedBy: agent` when the QA agent wrote it), then `## Goal`, `## Steps` (a list, one step per item) and `## Expected`. The id is the name in lower case with other characters made `-`. The tab creates, edits, renames and deletes them in its form; a hand-edited file is read too, and one that cannot be read is named in the tab. The agent proposes new ones with `save_scenario`; their detail says so until the person saves them.
+One Markdown file per scenario, `.papote/qa/scenarios/<id>.md`: front matter (`name`, `script` the Runner script that serves the app, `tags`, and `proposedBy: agent` when the QA agent wrote it), then `## Goal`, `## Steps` (a list, one step per item) and `## Expected`. The id is the name in lower case with other characters made `-`. The tab creates, edits, renames and deletes them in its form, whose **Runner script** field offers the workspace's Runner scripts and takes a typed name too. QA cannot read `.papote/runner`: it offers a slot, `qa.scripts` (`many`, data), and its handler `runnerScripts` asks the slot's contributors through the core's `slot.call`; the Runner fills it with the names alone. Without the Runner, or when the call fails, the field offers nothing and says nothing. A hand-edited file is read too, and one that cannot be read is named in the tab. The agent proposes new ones with `save_scenario`; their detail says so until the person saves them.
 
 ## The tab
 

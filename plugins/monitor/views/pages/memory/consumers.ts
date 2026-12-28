@@ -55,7 +55,7 @@ function list(count: number, rest: boolean, env: PageEnv, w: MemoryWords, change
     const row: Row = { link: new LiveProp(link, "href"), name, sub: new LiveText(""), change: changeLive, changeTone: new LiveProp(change, "tone"), size: new LiveText("") };
     rows.push(row);
     return el("ui-table-row", {}, [
-      el("ui-row", { gap: 2, align: "center" }, [el("ui-text", {}, [link]), el("ui-text", { size: "small", emphasis: "low", truncate: true }, [row.sub.node])]),
+      el("ui-row", { gap: 2, align: "center" }, [el("ui-text", { truncate: true }, [link]), el("ui-text", { size: "small", emphasis: "low", truncate: true }, [row.sub.node])]),
       change,
       el("ui-text", { emphasis: "high", truncate: true }, [row.size.node]),
     ]);

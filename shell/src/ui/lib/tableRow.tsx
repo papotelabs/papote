@@ -184,6 +184,19 @@ export function TableLead(props: { depth: number; expanded: boolean | null; onTo
   );
 }
 
+/**
+ * A first cell's `start` (TableGrip, TableLead) and its content on one line: the start never
+ * wraps away from the content, which takes the room left (a block, a truncated link, wrapping text).
+ */
+export function TableLine(props: { start: JSX.Element; children?: JSX.Element }) {
+  return (
+    <div class={TABLE_PLUS.line}>
+      {props.start}
+      <div class={TABLE_PLUS.lineBody}>{props.children}</div>
+    </div>
+  );
+}
+
 /** A movable row's grip, at the start of its first cell. */
 export function TableGrip() {
   return <RowGrip class={TABLE_PLUS.grip} />;

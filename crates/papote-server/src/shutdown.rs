@@ -131,6 +131,8 @@ pub async fn stop(
     accept.abort();
     // Awaited, so the listener is closed when the next line runs: cancelled is its end.
     let _ = accept.await;
+    // No push goes out once the stop begins: what is on its way is dropped.
+    app.push.shutdown();
     let released = turns_then_plugins(
         app.engine.release_turns(),
         app.engine.stop_plugins(),

@@ -1,6 +1,6 @@
 //! Typed, prefixed, ULID-style ids: `c_…` conversation, `m_…` message, `r_…` run, `k_…` card,
 //! `a_…` attachment, `n_…` notification, `t_…` terminal session, `x_…` script run, `i_…` install
-//! plan, `ac_…` connected account, `bg_…` background activity.
+//! plan, `ac_…` connected account, `bg_…` background activity, `ps_…` push subscription.
 //!
 //! An id is `<prefix>_<26 Crockford base32 chars>`: sortable by creation time and opaque.
 //! The core never makes the random part itself (that needs the OS); it asks an [`IdGen`].
@@ -171,6 +171,14 @@ prefixed_id!(
     /// status bar's tray while it runs. Never stored, never in a URL.
     BackgroundId,
     "bg"
+);
+
+prefixed_id!(
+    /// A Web Push subscription of a browser (`ps_…`, [`crate::push`]): the opaque handle the
+    /// shell keeps for it. A new one at each `push.subscribe`, so a stale handle never reaches
+    /// the subscription that replaced it. Never in a URL.
+    PushSubscriptionId,
+    "ps"
 );
 
 /// The id of a tool call, as the provider gave it (e.g. Anthropic's `toolu_…`).

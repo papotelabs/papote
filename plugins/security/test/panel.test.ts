@@ -26,8 +26,13 @@ const summary = (more: Obj = {}): Obj => ({
 
 let shell: FakeShell;
 
-async function start(handlers: Record<string, (args: Obj) => unknown>, locale = "en"): Promise<void> {
-  shell = new FakeShell(handlers);
+/** A shell whose `settle` does not wait for a call the test holds on purpose. */
+class HoldingShell extends FakeShell {
+  protected override settleWaitsForCalls = false;
+}
+
+async function start(handlers: Record<string, (args: Obj) => unknown>, locale = "en", Shell: typeof FakeShell = FakeShell): Promise<void> {
+  shell = new Shell(handlers);
   shell.install();
   vi.resetModules();
   await import("../views/panel/findings.ts");
@@ -215,6 +220,41 @@ describe("the Security panel", () => {
     expect(shell.text()).toContain("3 open");
     await start({ summary: () => ({ nothing: true }) });
     expect(shell.sent("toast")[0]?.text).toContain("cannot read");
+  });
+
+  it("tells the failure of a Retry pressed during an automatic read, not the automatic read's", async () => {
+    // Each read after the first waits until the test ends it; `settle` does not wait for them.
+    const pending: { fail: (e: Error) => void }[] = [];
+    let first = true;
+    await start(
+      {
+        summary: () => {
+          if (first) {
+            first = false;
+            throw new Error("not a Git repository");
+          }
+          return new Promise((_resolve, reject) => { pending.push({ fail: reject }); });
+        },
+      },
+      "en",
+      HoldingShell,
+    );
+    const toasts = () => shell.sent("toast").length;
+    expect(toasts()).toBe(1);
+    // An automatic read starts; Retry while it runs waits for the next read.
+    shell.viewEvent("findings.changed", {});
+    await vi.waitFor(() => { expect(pending).toHaveLength(1); });
+    await act(shell.byText("ui-button", "Retry"), "press");
+    expect(count()).toBe(2);
+    // The automatic read fails the same way: not told again, and the person's request stays queued.
+    pending[0]?.fail(new Error("not a Git repository"));
+    await vi.waitFor(() => { expect(pending).toHaveLength(2); });
+    await shell.settle();
+    expect(toasts()).toBe(1);
+    // The read the person asked for fails the same way: told, since they asked.
+    pending[1]?.fail(new Error("not a Git repository"));
+    await vi.waitFor(() => { expect(toasts()).toBe(2); });
+    expect(shell.sent("toast").at(-1)?.text).toBe("The findings could not be read: not a Git repository");
   });
 
   it("shows the first read as an empty state with a spinner, and one way on in each empty state", async () => {

@@ -19,6 +19,7 @@ function backend(overrides: Record<string, Handler> = {}): Record<string, Handle
     containers: () => ({ state: "available", containers: [container] }),
     upRuns: () => [],
     actions: () => [],
+    scanState: () => [],
     logs: () => ({ lines: [{ stream: "stdout", text: "listening" }, { stream: "stderr", text: "ECONNREFUSED db:5432" }] }),
     connections: () => ({
       state: "available",

@@ -43,6 +43,30 @@ export function setConnectionStop(stop: () => void): void {
   stopConnection = stop;
 }
 
+/** What drops this browser's push subscription and its kept id: set by state/pushLive.ts in a browser tab. */
+let forgetPush: () => Promise<void> = () => Promise.resolve();
+
+/** Tells this module how to forget push on this device at a sign-out; called once by state/pushLive.ts. */
+export function setPushForget(forget: () => Promise<void>): void {
+  forgetPush = forget;
+}
+
+/** The longest a sign-out waits for push to be forgotten: a hang never holds it up. */
+export const PUSH_FORGET_MS = 1_500;
+
+/** Runs `forget`, waiting `ms` at most; a failure or a hang is let go. */
+async function forgetBounded(forget: () => Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      Promise.resolve().then(forget).catch(() => undefined),
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** True from the moment the person presses Sign out: a deliberate sign-out is never "session expired". */
 let signingOut = false;
 
@@ -74,17 +98,21 @@ export type NotReached = "session" | "everywhere";
 
 /**
  * Sign out: stops the connection first (so the socket the server closes after the DELETE is no
- * "session lost", and nothing reconnects), ends the session on the server (best effort), forgets it
- * here, and loads the page again (the sign-in screen, with no "session ended" note). A server that
- * could not be reached leaves the session to expire by itself: this tab is signed out all the
- * same, and the sign-in screen says so (the note), as for {@link signOutEverywhereAndReload}.
+ * "session lost", and nothing reconnects), drops this browser's push subscription and its kept id
+ * (best effort, `PUSH_FORGET_MS` at most; the server removes the session's subscriptions with the
+ * DELETE), ends the session on the server (best effort), forgets it here, and loads the page again
+ * (the sign-in screen, with no "session ended" note). A server that could not be reached leaves
+ * the session to expire by itself: this tab is signed out all the same, and the sign-in screen says
+ * so (the note), as for {@link signOutEverywhereAndReload}. A session that expires
+ * ({@link sessionLost}) keeps push: the person did not sign out.
  */
 export async function signOutAndReload(
   p: AuthPage = page(),
   end: () => Promise<SignOutResult> = () => signOut(),
   stop: () => void = () => { stopConnection(); },
+  forget: () => Promise<void> = () => forgetPush(),
 ): Promise<void> {
-  await leave(p, stop, async () => ((await end()) === "unreachable" ? "session" : null));
+  await leave(p, stop, forget, async () => ((await end()) === "unreachable" ? "session" : null));
 }
 
 /** The tab's note, in `sessionStorage`, that a sign-out could not reach the server: which one ({@link NotReached}). */
@@ -99,8 +127,9 @@ export async function signOutEverywhereAndReload(
   p: AuthPage = page(),
   end: () => Promise<SignOutResult> = () => signOutEverywhere(),
   stop: () => void = () => { stopConnection(); },
+  forget: () => Promise<void> = () => forgetPush(),
 ): Promise<void> {
-  await leave(p, stop, async () => ((await end()) === "unreachable" ? "everywhere" : null));
+  await leave(p, stop, forget, async () => ((await end()) === "unreachable" ? "everywhere" : null));
 }
 
 /** Reads and clears the note that a sign-out could not reach the server: which one, or null when there is none. */
@@ -114,12 +143,13 @@ export function takeNotReachedNote(p: Pick<AuthPage, "note"> = page()): NotReach
   }
 }
 
-/** Stops the connection, runs `end` (what the server was not reached for, or null), forgets the session and loads the page again. */
-async function leave(p: AuthPage, stop: () => void, end: () => Promise<NotReached | null>): Promise<void> {
+/** Stops the connection, forgets push here, runs `end` (what the server was not reached for, or null), forgets the session and loads the page again. */
+async function leave(p: AuthPage, stop: () => void, forget: () => Promise<void>, end: () => Promise<NotReached | null>): Promise<void> {
   signingOut = true;
   let notReached: NotReached | null = null;
   try {
     stop();
+    await forgetBounded(forget, PUSH_FORGET_MS);
     notReached = await end();
   } finally {
     clearSession();

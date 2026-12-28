@@ -179,6 +179,7 @@ pub async fn serve<S>(
         log_panic(done);
     }
     app.hub.detach_all(conn);
+    app.push.release(conn); // its device's `push.front` ends with it
     // Again: a `screencast.start` that was in flight above has started since.
     app.screencasts.release(conn);
     // Again: a `pty.attach` in flight above has attached since.

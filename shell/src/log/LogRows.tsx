@@ -46,6 +46,8 @@ export interface RowsContext {
   hiddenBefore: (n: number) => number;
   /** A line's time column text, its `title` the full date and time. */
   timeOf: (line: HeldLine) => { text: string; title: string } | null;
+  /** The time cell's inline size when it needs more than its class gives (a 12-hour clock). */
+  timeWidth: Accessor<string | undefined>;
   locale: Accessor<string>;
 }
 
@@ -185,7 +187,7 @@ function Gutter(props: { n: number; level: "error" | "warn" | "none"; time: { te
       </Show>
       <span class={cx(LOG_MARK, LOG_MARK_TONE[props.level], !props.ctx.lineNumbers() && LOG_MARK_EDGE)}>{LEVEL_MARK[props.level]}</span>
       <Show when={props.ctx.timestamps() !== "off"}>
-        <span class={LOG_TIME} title={props.time?.title}>{props.time?.text ?? ""}</span>
+        <span class={LOG_TIME} style={{ "inline-size": props.ctx.timeWidth() }} title={props.time?.title}>{props.time?.text ?? ""}</span>
       </Show>
     </span>
   );

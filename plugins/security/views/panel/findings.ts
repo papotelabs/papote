@@ -33,8 +33,11 @@ let size = "regular";
 let value: Summary | null = null;
 /** Whether the last read failed: told in a toast (failures.ts), drawn only while there is nothing to show. */
 let failed = false;
-/** Whether the read under way was asked by the person (Retry): its failure is then told again. */
-let asked = false;
+/**
+ * Whether the person asked for a read (Retry) that has not started yet: the next read takes it
+ * when it starts, so a read already under way (an automatic one) never consumes it.
+ */
+let queued = false;
 const reads = new ReadTeller(TOAST.panel);
 let started = false;
 let drawn: string | null = null;
@@ -100,7 +103,7 @@ function scannersPart(summary: Summary): ElementNode[] {
 
 /** Reads again because the person asked (Retry): a failure is then told again. */
 function retry(): void {
-  asked = true;
+  queued = true;
   poll.refresh();
 }
 
@@ -124,19 +127,27 @@ function draw(): void {
   send(...records);
 }
 
-function read(): Promise<Outcome<Summary>> {
-  return ask("summary", {}, asSummary, w.t("unreadable"));
+/** A read's answer, and whether the person asked for that read: its failure is then told again. */
+interface Read {
+  outcome: Outcome<Summary>;
+  asked: boolean;
 }
 
-const poll = poller<Outcome<Summary>>({
+/** Reads `summary`, taking the person's request when one waits: it belongs to this read alone. */
+async function read(): Promise<Read> {
+  const asked = queued;
+  queued = false;
+  return { outcome: await ask("summary", {}, asSummary, w.t("unreadable")), asked };
+}
+
+const poll = poller<Read>({
   read,
   // A failure is a toast with the backend's words and Retry, told once (not at each event); what
   // was read before stays, and with nothing to show the panel says "Findings not loaded".
-  onAnswer: (outcome) => {
+  onAnswer: ({ outcome, asked }) => {
     if (outcome.ok) value = outcome.value;
     failed = !outcome.ok;
     reads.end(outcome.ok ? null : w.t("problem", { reason: outcome.reason }), asked, panelTellers.again(w, retry));
-    asked = false;
     draw();
   },
   everyMs: READ_MS,

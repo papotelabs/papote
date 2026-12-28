@@ -1,7 +1,8 @@
 //! The QA plugin's handlers and tools, on `papote-plugin-sdk`. The wire contract is
 //! `plugins/qa/shared/types.ts`. The views call `scenarios`, `saveScenario`, `deleteScenario`,
 //! `moveScenario`, `createScenarioDir`, `renameScenarioDir`, `deleteScenarioDir`, `createRun`, `createBatch`, `attachConversation`, `dropRun`, `runs`, `findings`, `overview`, `evidence`,
-//! `ignore`, `restore`, `markFixing` and `markFixed`; the QA agent gets the tools `list_scenarios`,
+//! `ignore`, `restore`, `markFixing`, `markFixed` and `runnerScripts` (the Runner's script names,
+//! through QA's slot `qa.scripts`: [`crate::runner_scripts`]); the QA agent gets the tools `list_scenarios`,
 //! `read_scenario`, `save_scenario`, `move_scenario`, `begin_run`, `add_finding`, `end_run`, `last_run`, `list_findings` and
 //! `mark_fixed`. A scenario is run by the agent `qa.tester`, in a conversation the tab starts with
 //! the task `createRun` answers. After each change every open view of the plugin hears the event
@@ -10,6 +11,7 @@
 
 use crate::prompt::Settings;
 use crate::run_watch::{CALLER_META, Conversations, NoConversations};
+use crate::runner_scripts::{NoSlots, Slots, runner_scripts};
 use crate::store::Store;
 use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::{Value, json};
@@ -37,6 +39,8 @@ pub struct Qa {
     pub(crate) settings: Settings,
     /// The core's conversations, to know whose turn is over ([`crate::run_watch`]).
     pub(crate) conversations: Box<dyn Conversations>,
+    /// The core's `slot.call`, for the Runner's script names ([`crate::runner_scripts`]).
+    pub(crate) slots: Box<dyn Slots>,
 }
 
 impl Qa {
@@ -47,12 +51,19 @@ impl Qa {
             keep_runs: DEFAULT_KEEP_RUNS,
             settings: Settings::default(),
             conversations: Box::new(NoConversations),
+            slots: Box::new(NoSlots),
         }
     }
 
     /// With the core's conversations (`papote:plugin/conversation` in the component).
     pub fn with_conversations(mut self, conversations: Box<dyn Conversations>) -> Qa {
         self.conversations = conversations;
+        self
+    }
+
+    /// With the core's `slot.call` (`papote:plugin/slots` in the component).
+    pub fn with_slots(mut self, slots: Box<dyn Slots>) -> Qa {
+        self.slots = slots;
         self
     }
 }
@@ -270,6 +281,7 @@ impl Plugin for Qa {
             "restore" => self.restore(params, out),
             "markFixing" => self.mark_fixing(params, out),
             "markFixed" => self.mark_fixed(params, out),
+            "runnerScripts" => Ok(runner_scripts(self.slots.as_ref())),
             _ => return Err(RpcError::no_method(method)),
         }
         .map_err(RpcError::failed)
