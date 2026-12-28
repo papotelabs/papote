@@ -3,14 +3,13 @@
 // the panel in a stand-in shell, normal and during an alert.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FakeShell as CommonFakeShell } from "@papote/plugin-common/testing";
 import { asAlerts, asProcesses, type Alerts } from "../views/shared/answers.ts";
 import { formats } from "../views/shared/format.ts";
 import { pageLink } from "../views/shared/page.ts";
 import { alertLine, footer, rangeFor, readContext, rowAlert, rowHref, topConsumer } from "../views/panels/health/model.ts";
 import { DISK_MS, FIRST_SAMPLE_MS, PanelPoller, USAGE_MS, panelEvery, sourcesFor } from "../views/panels/health/poll.ts";
 import { healthWords } from "../views/panels/health/strings.ts";
-import type { Handler } from "./fakeShell.ts";
+import { FakeShell as CommonFakeShell, type Handler } from "./fakeShell.ts";
 import { ALERTS, AT, backend, processesAnswer } from "./fixtures.ts";
 
 const GiB = 1024 ** 3;
@@ -58,7 +57,7 @@ describe("the alert line", () => {
   it("names the alert, how long it has held and the culprit, with a link to it", () => {
     const first = alerts.active[0];
     if (!first) throw new Error("no alert");
-    expect(alertLine(first, alerts, f, w, now)).toEqual({ lead: "Memory over 25%", rest: "for 3 min · rust-analyzer.exe 6 GB.", href: CULPRIT });
+    expect(alertLine(first, alerts, f, w, now)).toEqual({ lead: "Memory over 25%", rest: "for 3 min · rust-analyzer.exe 6\u00A0GB.", href: CULPRIT });
   });
 
   it("says the CPU's share and the disk's free space; the disk alert leads to Disk", () => {
@@ -69,7 +68,7 @@ describe("the alert line", () => {
     const disk = asAlerts({ ...ALERTS, active: [{ id: "disk", since: AT, overSince: AT, value: 12 * GiB, bar: 20 * GiB, notified: true, culprit: null }] }) as Alerts;
     const d = disk.active[0];
     if (!d) throw new Error("no alert");
-    expect(alertLine(d, disk, f, w, now)).toEqual({ lead: "Disk under 20 GB free", rest: "for 1 min · 12 GB free.", href: pageLink("disk", [], {}) });
+    expect(alertLine(d, disk, f, w, now)).toEqual({ lead: "Disk under 20\u00A0GB free", rest: "for 1 min · 12\u00A0GB free.", href: pageLink("disk", [], {}) });
   });
 
   it("says all is normal in the footer, with the processes once sampled", () => {

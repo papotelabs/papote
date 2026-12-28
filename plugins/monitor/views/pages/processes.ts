@@ -23,7 +23,7 @@ import { defaultDirection, allOthers, kindCounts, othersOf, readQuery, visibleRo
 import { processesWords, type ProcessesWords } from "./processes/strings.ts";
 import { alertOfFilter } from "./alerts/model.ts";
 import { alertWords, type AlertWords } from "./alerts/strings.ts";
-import { KIND_ICON, cpuScale, processTable } from "./processes/table.ts";
+import { KIND_ICON, processTable } from "./processes/table.ts";
 
 /** The kinds that have a chip: the server is one process, always there. */
 const CHIP_KINDS: readonly Kind[] = KINDS.filter((k) => k !== "server");
@@ -132,7 +132,7 @@ function build(env: PageEnv): Drawn<PageEnv> {
   };
   const redraw = () => { send(...update(lastEnv)); };
 
-  // The row menu, one for the page, opened on the row's ⋯ or by a right-click on its name.
+  // The row menu, one for the page, opened on the row's ⋯, by a right-click on the row or by the Menu key.
   // Open the conversation: offered for a process a conversation of this workspace owns, opened
   // beside the page (`?c=`); a conversation of another workspace opens from the row's link.
   const openConversation = el("ui-menu-item", { label: w.t("openConversation"), disabled: true }, [], {
@@ -220,7 +220,6 @@ function build(env: PageEnv): Drawn<PageEnv> {
         selected: pid,
         sort: q.sort,
         ascending: q.dir === "asc",
-        cpuScale: cpuScale(rows),
         href: (p) => hrefTo(e, p),
         owner: (p) => ownerCell(e, p),
         label: w.t(tableLabelKey(q.all, narrowing)),
