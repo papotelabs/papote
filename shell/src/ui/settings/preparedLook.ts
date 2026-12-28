@@ -44,20 +44,25 @@ export const PC_WAND_ROW = "flex flex-wrap items-center justify-between gap-2 bo
 /* ---------- The editor ---------- */
 
 export const PC_EDIT = "flex min-inline-0 max-inline-[52rem] flex-col gap-4";
-export const PC_CRUMBS = "flex flex-wrap items-center gap-1 text-xs text-muted";
 /** The plugin's note above the form. */
 export const PC_PLUGNOTE = "flex items-start gap-2 rounded-sm bg-alt-bg px-3 py-2 text-xs text-alt-text [&_svg]:mbs-[0.15rem]";
 export const PC_CARD = "flex flex-col gap-4 rounded-md border border-border bg-surface p-4 @max-regular/page:p-3";
 /** Labels on the left, fields on the right; one column on a narrow page. */
 export const PC_FORM = "grid grid-cols-[9rem_minmax(0,1fr)] items-start gap-x-4 gap-y-3 @max-[35rem]/page:grid-cols-[minmax(0,1fr)] @max-[35rem]/page:gap-y-1";
 export const PC_LBL = "pbs-[0.4rem] text-sm font-semibold [&>small]:block [&>small]:text-xs [&>small]:font-normal [&>small]:text-muted @max-[35rem]/page:pbs-2";
-export const PC_FIELD = "flex min-inline-0 flex-col gap-2 [&_.ui-text-field]:inline-full [&_.ui-select]:inline-full";
+/** A field and its error under it; a field at fault (`aria-invalid`) framed in the error colour. */
+export const PC_FIELD = cx(
+  "flex min-inline-0 flex-col gap-2 [&_.ui-text-field]:inline-full [&_.ui-select]:inline-full",
+  "[&_:is(.ui-text-field,.ui-select)[aria-invalid=true]]:border-bad-text",
+);
 export const PC_ICONS = "flex flex-wrap gap-1";
 /** An icon choice; the chosen one (`aria-pressed`) ringed. */
 export const PC_ICON_BTN = "border border-border aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:text-accent-text";
 export const PC_SETUP = "grid grid-cols-2 gap-x-3 gap-y-2 @max-[35rem]/page:grid-cols-1 [&_.ui-field]:min-inline-0";
-/** The prompt's box: the text area, then the bar of placeholder chips. */
-export const PC_TPL_BOX = "flex flex-col overflow-hidden rounded-sm border border-border-strong bg-surface focus-within:border-accent";
+/** One select of the setup and its error under it. */
+export const PC_SETUP_CELL = "flex min-inline-0 flex-col gap-1";
+/** The prompt's box: the text area, then the bar of placeholder chips; framed in the error colour when the prompt is at fault. */
+export const PC_TPL_BOX = "flex flex-col overflow-hidden rounded-sm border border-border-strong bg-surface focus-within:border-accent has-[[aria-invalid=true]]:border-bad-text";
 export const PC_TPL_AREA = "min-block-[6.5rem] rounded-none border-0 font-mono leading-[1.55] focus-visible:outline-none";
 export const PC_PH_BAR = "flex flex-wrap items-center gap-1 border-bs border-border bg-surface-2 p-2 text-xs text-muted";
 export const PC_FACTS = "flex flex-wrap items-baseline gap-x-[0.6rem] gap-y-1 text-xs text-muted [&_b]:text-text [&_code]:font-mono [&_code]:text-text";

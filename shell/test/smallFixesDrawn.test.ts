@@ -228,10 +228,10 @@ describe("Settings' log memory select", () => {
   it("is not held to a number field's width", () => {
     const host = mount(() => createComponent(LogSettings, {}));
     const select = need(host, '[data-setting="logMaxMib"]', HTMLSelectElement);
-    // WS_UNIT sizes what it holds to 6.5rem, which cut "8 MiB (default)".
+    // WS_UNIT sizes what it holds to 6.5rem, which cut "8 MB (default)".
     expect(select.closest("span, label")).toBeNull();
     expect(select.classList.contains("max-inline-full")).toBe(true);
-    expect(Array.from(select.options, (o) => o.textContent)).toContain("8 MiB (default)");
+    expect(Array.from(select.options, (o) => o.textContent)).toContain("8 MB (default)");
     // The number field above keeps its unit and its width.
     expect(need(host, '[data-setting="logMaxLines"]', HTMLInputElement).closest("label")).not.toBeNull();
   });

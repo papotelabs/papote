@@ -44,6 +44,20 @@ describe("ring", () => {
     expect(el?.hasAttribute("data-link-ring")).toBe(false);
   });
 
+  it("opens a section with no growing before it scrolls into it, and leaves its durations as they were", () => {
+    document.body.innerHTML = `<details><summary>Advanced</summary><section id="closed"></section></details>`;
+    const details = document.querySelector("details") as HTMLDetailsElement;
+    const laidOut: unknown[] = [];
+    details.getBoundingClientRect = () => {
+      laidOut.push([details.open, details.style.getPropertyValue("--panel-dur"), details.style.getPropertyValue("--panel-fade"), scrolled.length]);
+      return document.body.getBoundingClientRect();
+    };
+    ring('[id="closed"]', null);
+    expect(laidOut).toEqual([[true, "0s", "0s", 0]]);
+    expect(details.style.length).toBe(0);
+    expect(scrolled.map((el) => el.id)).toEqual(["closed"]);
+  });
+
   it("rings an element once when two callers ask while it rings", () => {
     document.body.innerHTML = `<section id="approval-levels"></section>`;
     ring('[id="approval-levels"]', null);

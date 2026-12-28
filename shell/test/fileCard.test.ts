@@ -63,7 +63,8 @@ describe("the file card drawn", () => {
     const chip = find(host, "[data-file-chips] button");
     expect(chip.getAttribute("aria-label")).toBe("Save report.pdf");
     expect(chip.textContent).toContain("report.pdf");
-    expect(chip.textContent).toContain("application/pdf, 3 MB");
+    expect(chip.textContent).toContain("PDF, 3 MB");
+    expect(chip.textContent).not.toContain("application/pdf");
     expect(find(host, "[data-file-card]").getAttribute("aria-label")).toBe("2 files shown by the agent");
   });
 

@@ -87,21 +87,15 @@ impl Engine {
                 (format!("Stop the script {script}"), details)
             }
         };
+        let action = cut(&action, ACTION_MAX);
         let data = ConfirmationData {
-            source: ConfirmSource::Gate,
-            action: cut(&action, ACTION_MAX),
-            details,
-            why: ConfirmWhy::GrantsReach,
             tool: Some(hold.tool().to_owned()),
-            host: None,
-            first_use: false,
-            plugin: None,
-            target: None,
-            warnings: Vec::new(),
-            type_to_confirm: None,
-            choices: Vec::new(),
-            plans: None,
-            account_card: false,
+            ..ConfirmationData::of(
+                ConfirmSource::Gate,
+                action,
+                details,
+                ConfirmWhy::GrantsReach,
+            )
         };
         let text = fallback(&data);
         self.new_card(

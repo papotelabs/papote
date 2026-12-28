@@ -167,20 +167,9 @@ impl Engine {
             details.push_str(FIRST_USE_NOTE);
         }
         let data = ConfirmationData {
-            source: ConfirmSource::Gate,
-            action,
-            details,
-            why,
             tool: Some(format!("{plugin}.{tool}")),
-            host: None,
             first_use,
-            plugin: None,
-            target: None,
-            warnings: Vec::new(),
-            type_to_confirm: None,
-            choices: Vec::new(),
-            plans: None,
-            account_card: false,
+            ..ConfirmationData::of(ConfirmSource::Gate, action, details, why)
         };
         let text = fallback(&data);
         Ok(Some(self.new_card(

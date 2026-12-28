@@ -2,7 +2,10 @@
 //! protocol › Tools of a conversation, the Claude Code row). A segment's list is fixed when it
 //! starts, so after such a call the engine ends the segment and the turn goes on in a new one,
 //! which lists what the call's result promised
-//! ([`SegmentEnd::ToolsChanged`](super::outside::SegmentEnd::ToolsChanged)).
+//! ([`SegmentEnd::ToolsChanged`](super::outside::SegmentEnd::ToolsChanged)). What the agent
+//! does with the list is its adapter's: Claude Code's lists the tools added since its session
+//! started as tools to load on demand, so the start of its request, and its prompt cache,
+//! stay as they were.
 //!
 //! Only the calls of [`MAY_CHANGE_TOOLS`] are looked at, and the list is compared before and
 //! after the call, never with the segment's own: a tool the person added while the segment ran

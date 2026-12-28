@@ -4,6 +4,8 @@
 //! the count of echoes.
 
 use super::{Parsed, Parser, str_at};
+use crate::TOOL_PREFIX;
+use papote_core::tools::dotted_name;
 use serde_json::Value;
 
 impl Parser {
@@ -48,15 +50,30 @@ fn is_echo(v: &Value) -> bool {
     }
 }
 
-/// A tool result's content: a string, or text blocks joined.
+/// A tool result's content: a string, or text blocks joined. The `tool_reference` blocks of
+/// Claude Code's tool search (the definitions it loaded for the model, by wire name) have no
+/// text: they make one more line, `Loaded: dashboard.add_panel`, in Papote's names.
 fn result_text(content: &Value) -> String {
-    match content {
-        Value::String(s) => s.clone(),
-        Value::Array(blocks) => blocks
-            .iter()
-            .filter_map(|b| b["text"].as_str())
-            .collect::<Vec<_>>()
-            .join("\n"),
-        _ => String::new(),
+    let Value::Array(blocks) = content else {
+        return content.as_str().unwrap_or_default().to_owned();
+    };
+    let mut lines: Vec<String> = blocks
+        .iter()
+        .filter_map(|b| b["text"].as_str().map(str::to_owned))
+        .collect();
+    let loaded: Vec<String> = blocks
+        .iter()
+        .filter(|b| str_at(b, "type") == "tool_reference")
+        .map(|b| str_at(b, "tool_name"))
+        .filter(|name| !name.is_empty())
+        .map(|name| dotted_name(name.strip_prefix(TOOL_PREFIX).unwrap_or(name)))
+        .collect();
+    if !loaded.is_empty() {
+        lines.push(format!("Loaded: {}", loaded.join(", ")));
     }
+    lines.join("\n")
 }
+
+#[cfg(test)]
+#[path = "parse_user_tests.rs"]
+mod tests;

@@ -11,7 +11,7 @@ import type { PreparedPreset } from "@bindings/PreparedPreset";
 import { For, Show } from "solid-js";
 import { ASSISTANT, agentLabel, effortLabel, providerLabel, shownModel } from "../../state/pame";
 import { OWN, WAND, placeOfPreset } from "../../state/preparedMenu";
-import { missingText, placeLabel } from "../../state/preparedSettings";
+import { missingText } from "../../state/preparedSettings";
 import { pst } from "../../state/preparedSettingsStrings";
 import { Button, Glyph, IconButton, SwitchControl } from "../lib";
 import {
@@ -34,6 +34,8 @@ export function PresetRow(props: {
   preset: PreparedPreset;
   /** The plugin's name; null for the person's own. */
   pluginName: string | null;
+  /** Its place in words (preparedSettingsPlaces.ts). */
+  placeName: string;
   options: ChoiceOptions | null;
   busy: boolean;
   onShow: (shown: boolean) => void;
@@ -54,7 +56,7 @@ export function PresetRow(props: {
       <div class={PC_MAIN}>
         <div class={PC_NAME}>
           <b>{props.preset.title}</b>
-          <span class={PC_PLACE} data-part="place">{placeLabel(placeOfPreset(props.preset))}</span>
+          <span class={PC_PLACE} data-part="place" title={placeOfPreset(props.preset)}>{props.placeName}</span>
           <Show when={props.preset.edited}><span class={PC_MOD} data-part="edited">{pst("row.edited")}</span></Show>
           <Show when={props.preset.hidden}><span class={PC_TAG}>{pst("row.hidden")}</span></Show>
         </div>
@@ -81,7 +83,7 @@ export function PresetRow(props: {
           {pst("row.edit")}
         </Button>
         <Show when={own()}>
-          <IconButton icon="trash-2" label={pst("row.delete", { title: props.preset.title })} disabled={props.busy} data-action="preset-delete" onPress={props.onDelete} />
+          <IconButton icon="trash-2" label={pst("row.delete", { title: props.preset.title })} disabled={props.busy} aria-haspopup="dialog" data-action="preset-delete" onPress={props.onDelete} />
         </Show>
         <Show when={!own() && props.preset.edited}>
           <Button
@@ -113,7 +115,7 @@ export function GoneRow(props: { gone: GonePreset; busy: boolean; onForget: () =
         <span class={PC_META}>{pst("row.gone", { plugin: plugin() })}</span>
       </div>
       <div class={PC_ACTS} data-part="acts">
-        <IconButton icon="trash-2" label={pst("row.gone.delete", { id: props.gone.id })} disabled={props.busy} data-action="preset-forget" onPress={props.onForget} />
+        <IconButton icon="trash-2" label={pst("row.gone.delete", { id: props.gone.id })} disabled={props.busy} aria-haspopup="dialog" data-action="preset-forget" onPress={props.onForget} />
       </div>
     </div>
   );

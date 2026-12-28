@@ -8,7 +8,6 @@ import { catalogue } from "../../state/catalog";
 const EN = {
   "title.new": "Link the {name} server to {workspace}?",
   "title.existing": "Turn on the {name} server in {workspace}?",
-  "badge": "link-mcp · Papote",
   "reason": "Asked by {agent}:",
   "address": "Address",
   "tools": "Its tools",
@@ -60,8 +59,8 @@ const EN = {
   "signInWaiting": "{lead} (up to 5 minutes). {name}'s tools are back from the next step.",
   "notice.setToken": "Set token…",
   "notice.review": "Review",
-  "settled.declined": "✕ Declined",
-  "settled.declinedWhy": "✕ Declined: “{reason}”",
+  "settled.declined": "✕ You declined linking {name}",
+  "settled.declinedWhy": "✕ You declined linking {name}: “{reason}”",
   "settled.failed": "✕ {name} could not be linked: {reason}",
   "settled.failedBare": "✕ {name} could not be linked",
   "settled.expired": "Expired: the turn ended before an answer · {name} was not linked",

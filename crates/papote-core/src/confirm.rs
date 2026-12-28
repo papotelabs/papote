@@ -5,6 +5,7 @@
 //! command tool, by the conversation's approval mode, and every call of a plugin tool its
 //! manifest marks in `confirm` (`engine/gate.rs`).
 
+use crate::permission_items::Size;
 use crate::plugin::working_folder_end::EndPlan;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -155,6 +156,36 @@ pub struct ConfirmationData {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub account_card: bool,
+    /// From `papote.request_permission`'s gate card and a plugin's own account request: the
+    /// item asked, for whom, in words, with its size and the asker's reason, so the card can
+    /// draw them on its face rather than only in `details`. Absent on every other card, and on
+    /// such cards saved before it existed.
+    // Boxed, so every other card stays small (clippy's `large_enum_variant` on `CardBody`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub grant: Option<Box<ConfirmGrant>>,
+}
+
+/// What a permission card asks to add (`ConfirmationData::grant`): the grantee is always the
+/// plugin, never the agent that asked for it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct ConfirmGrant {
+    /// The id of the plugin that gets the item.
+    pub plugin: String,
+    /// Its name, from its manifest, when the plugin is found. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub plugin_name: Option<String>,
+    /// The item as written (`program:powershell`, `account:google/me@gmail.com`).
+    pub item: String,
+    /// The item in Papote's words (for an account, with its scopes' words).
+    pub says: String,
+    /// Its size, as the conversation's risk sizes rate it.
+    pub size: Size,
+    /// Why, in the asker's own words, as the request holds them.
+    pub reason: String,
 }
 
 /// One choice of a plugin's `confirm.ask` (`choices`): a button of its card.
@@ -196,6 +227,7 @@ impl ConfirmationData {
             choices: Vec::new(),
             plans: None,
             account_card: false,
+            grant: None,
         }
     }
 }
@@ -414,6 +446,15 @@ mod tests {
             fallback(&data),
             "Confirmation: Dashboard: write the note of panel p_1 (changes-workspace)"
         );
+    }
+
+    #[test]
+    fn a_card_saved_before_the_grant_field_still_reads() {
+        let old = json!({ "source": "gate", "action": "Add a permission to docker",
+            "details": "d", "why": "grants-reach", "tool": "papote.request_permission" });
+        let data: ConfirmationData = serde_json::from_value(old).unwrap();
+        assert_eq!(data.grant, None);
+        assert!(serde_json::to_value(&data).unwrap().get("grant").is_none());
     }
 
     #[test]

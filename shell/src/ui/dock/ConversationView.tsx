@@ -16,6 +16,8 @@ import { agentsOf, chooseFor, choices } from "../../state/choices";
 import { kindOf, liveSession } from "../../state/outside";
 import { knownConversation, useConversation, workspaces } from "../../state/client";
 import { resultsByCall } from "../../state/command";
+import { declinedCalls } from "../../state/toolSteps";
+import { DeclinedContext } from "./declinedContext";
 import { timeline, waitsForPlace } from "../../state/format";
 import { createPromptViews } from "../../state/promptSources";
 import { CostAndContext } from "./CostAndContext";
@@ -162,6 +164,9 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   // only, so text streaming into the agent's message does not recompute it.
   const results = createMemo(() => resultsByCall(presentMessages(props.snapshot.messages)));
   const resultOf = (call: string) => results().get(call);
+  /** The calls whose card the person declined: their steps say Declined, not failed (state/toolSteps.ts). */
+  const declined = createMemo(() => declinedCalls(Object.values(props.snapshot.cards)));
+  const declinedOf = (call: string) => declined().has(call);
   const turn = createTurnView(() => props.snapshot, items, (call) => results().has(call));
   /** The instructions each reply's model call was given, and what changed from the call before (PromptSourcesButton.tsx). */
   const promptOf = createPromptViews(() => props.snapshot.messages, () => props.snapshot.turns, items);
@@ -328,7 +333,9 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         </Show>
         <LinkScopeProvider workspace={conv().workspace} conversation={conv().id}>
          <FenceWorkspaceContext.Provider value={conversationWorkspace}>
+         <DeclinedContext.Provider value={declinedOf}>
           <For each={tail.shown()}>
+
             {(key) => {
               const item = (run: NestedRun | undefined) => (
                 <Switch>
@@ -380,6 +387,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
             )}
           </Show>
           <QueuedMessages conversation={conv()} queued={queued()} agent={asker()} />
+         </DeclinedContext.Provider>
          </FenceWorkspaceContext.Provider>
         </LinkScopeProvider>
       </div>

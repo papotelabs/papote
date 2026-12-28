@@ -11,8 +11,10 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// The oldest `claude` accepted: the one this provider was checked against.
-pub const MIN_VERSION: (u64, u64, u64) = (2, 1, 319);
+/// The oldest `claude` accepted. 2.1.358 is the first checked to defer a tool of the request
+/// to its `ToolSearch` (a session that resumes with tools added, [`crate::kept`]): an older
+/// one does not list `ToolSearch` then, and the deferred tools could never be loaded.
+pub const MIN_VERSION: (u64, u64, u64) = (2, 1, 358);
 
 /// Overrides the lookup of `claude`.
 pub const PATH_VAR: &str = "PAPOTE_CLAUDE_PATH";

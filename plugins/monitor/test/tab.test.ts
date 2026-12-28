@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
-import { ALERTS, backend } from "./fixtures.ts";
+import { ALERTS, backend, processesAnswer } from "./fixtures.ts";
 
 let shell: FakeShell;
 /** The shell whose view runs, until `stop`. */
@@ -17,7 +17,8 @@ async function stop(): Promise<void> {
   running = null;
 }
 
-async function start(path: string[] = [], query: Record<string, string> = {}, handlers: Record<string, Handler> = backend(), size = "wide"): Promise<void> {
+/** Starts the tab against `handlers`, without waiting for their answers. */
+async function boot(handlers: Record<string, Handler>, path: string[] = [], query: Record<string, string> = {}, size = "wide"): Promise<void> {
   await stop();
   shell = new FakeShell(handlers);
   running = shell;
@@ -25,6 +26,10 @@ async function start(path: string[] = [], query: Record<string, string> = {}, ha
   vi.resetModules();
   await import("../views/tab.ts");
   shell.init(path, query, size);
+}
+
+async function start(path: string[] = [], query: Record<string, string> = {}, handlers: Record<string, Handler> = backend(), size = "wide"): Promise<void> {
+  await boot(handlers, path, query, size);
   await shell.settle();
   expect(shell.refused).toEqual([]);
 }
@@ -35,34 +40,100 @@ function navigates(): Record<string, unknown>[] {
 
 afterEach(stop);
 
+const PUBLIC_IP = "203.0.113.42";
+const UNAVAILABLE = { state: "unavailable", address: PUBLIC_IP, lastGoodAt: 1_799_999_000, checkedAt: 1_800_000_000, error: "timed out" };
+
+/** Whether the page shows `text`: in a text, or in any prop but a copy button's `text`, which the shell never draws. */
+function shown(text: string): boolean {
+  return [...shell.walk()].some((n) => n.data.includes(text) || Object.entries(n.props).some(([k, v]) => !(n.tag === "ui-copy-button" && k === "text") && JSON.stringify(v ?? "").includes(text)));
+}
+
+const eye = (): Node => shell.find("ui-icon-button", (n) => /the public IP$/.test(String(n.props.label)));
+
 describe("the header", () => {
-  it("names the server, the computer and its addresses", async () => {
+  it("names the server and its addresses in few facts, the rest in tooltips", async () => {
     await start();
     const text = shell.text();
-    expect(shell.one("ui-page-header", { icon: "activity" }).props).toMatchObject({ title: "papote-server", badge: { label: "running", tone: "success" }, meta: "v0.9.0" });
+    expect(shell.one("ui-page-header", { icon: "activity" }).props).toMatchObject({ title: "papote-server", badge: { label: "up", tone: "success" }, meta: "v0.9.0" });
     expect(text).toContain("PID 18244");
     expect(text).toContain("up 3 days 4 hr 12 min");
-    expect(text).toContain("3 processes");
-    expect(text).toContain("this computer: 16 cores · 32 GB");
     expect(text).toContain("192.168.1.23");
-    expect(text).toContain("203.0.113.42");
-    expect(text).toMatch(/sampled every 2 s · \d\d:\d\d:\d\d/);
+    expect(text).toMatch(/sampled \d\d:\d\d:\d\d/);
+    // Seven facts, to stay on two lines: what a page repeats is a tooltip, or left to the page.
+    expect(shell.one("ui-page-meta").children).toHaveLength(7);
+    expect(text).not.toContain("this computer");
+    const tips = shell.all("ui-tooltip").map((t) => String(t.props.text));
+    expect(tips).toContain("This computer: 16 cores · 32 GB");
+    expect(tips).toContain("Sampled every 2 s");
+    expect(tips.some((t) => t.startsWith("Started "))).toBe(true);
   });
 
-  it("gives each address a copy button", async () => {
+  it("says a first read once, by the spinner's label alone, and the badge in full", async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    const held = new Promise((resolve) => { answer = resolve; });
+    await boot(backend({ processes: () => held }));
+    await vi.waitFor(() => { expect(shell.one("ui-spinner").props.label).toBe("Reading Papote's processes…"); });
+    // The spinner draws its label: the same words as a text beside it were said twice.
+    expect(shell.text()).not.toContain("Reading Papote's processes");
+    expect(shell.one("ui-page-header", { icon: "activity" }).props.badge).toEqual({ label: "not sampled", tone: "neutral" });
+    answer(processesAnswer());
+    await shell.settle();
+    expect(shell.all("ui-spinner")).toEqual([]);
+    expect(shell.refused).toEqual([]);
+  });
+
+  it("gives each address a copy button, an icon alone with its name", async () => {
     await start();
-    expect(shell.one("ui-copy-button", { label: "Copy the LAN address" }).props.text).toBe("192.168.1.23");
-    expect(shell.one("ui-copy-button", { label: "Copy the public IP" }).props.text).toBe("203.0.113.42");
+    const lan = shell.one("ui-copy-button", { copyLabel: "Copy the LAN address" });
+    expect(lan.props).toMatchObject({ text: "192.168.1.23", size: "small" });
+    expect(lan.props.label).toBeUndefined();
+    // The public IP is copied without being shown.
+    expect(shell.one("ui-copy-button", { copyLabel: "Copy the public IP" }).props.text).toBe(PUBLIC_IP);
+    expect(shown(PUBLIC_IP)).toBe(false);
   });
 
-  it("says the public IP is off, with a link to its setting, or unavailable with the last good one", async () => {
+  it("masks the public IP until Show is pressed, in place, and again at the next mount", async () => {
+    await start();
+    expect(shown(PUBLIC_IP)).toBe(false);
+    expect(shell.text()).toContain("public IP ••••••••");
+    const button = eye();
+    expect(button.props).toMatchObject({ icon: "eye", label: "Show the public IP" });
+    shell.event(button, "press");
+    await shell.settle();
+    expect(shell.text()).toContain(`public IP ${PUBLIC_IP}`);
+    // The same node, so the focus stays on it; it now hides.
+    expect(eye().id).toBe(button.id);
+    expect(eye().props).toMatchObject({ icon: "eye-off", label: "Hide the public IP" });
+    shell.event(button, "press");
+    await shell.settle();
+    expect(shown(PUBLIC_IP)).toBe(false);
+    shell.event(eye(), "press");
+    await shell.settle();
+    expect(shown(PUBLIC_IP)).toBe(true);
+    // Leaving the tab masks it again, before the tab is shown again; so does a new mount.
+    shell.hide();
+    await shell.settle();
+    expect(shown(PUBLIC_IP)).toBe(false);
+    expect(eye().props).toMatchObject({ icon: "eye", label: "Show the public IP" });
+    await start();
+    expect(shown(PUBLIC_IP)).toBe(false);
+  });
+
+  it("says the public IP is off, with a link to its setting, or unavailable with the last good one, masked too", async () => {
     await start([], {}, backend({ addresses: () => ({ lan: null, publicIp: { state: "off" } }) }));
     expect(shell.text()).toContain("public IP ·");
     expect(shell.one("ui-link", { href: "papote:settings/plugins/monitor#setting-publicIp" })).toBeTruthy();
     expect(shell.text()).toContain("LAN · none");
-    await start([], {}, backend({ addresses: () => ({ lan: null, publicIp: { state: "unavailable", address: "203.0.113.42", lastGoodAt: 1_799_999_000, checkedAt: 1_800_000_000, error: "timed out" } }) }));
+    await start([], {}, backend({ addresses: () => ({ lan: null, publicIp: UNAVAILABLE }) }));
     expect(shell.text()).toContain("public IP · unavailable");
-    expect(shell.text()).toContain("last 203.0.113.42 at");
+    expect(shell.text()).toContain("last •••••••• at");
+    expect(shown(PUBLIC_IP)).toBe(false);
+    shell.event(eye(), "press");
+    await shell.settle();
+    expect(shell.text()).toContain(`last ${PUBLIC_IP} at`);
+    // With no last good address there is nothing to show.
+    await start([], {}, backend({ addresses: () => ({ lan: null, publicIp: { ...UNAVAILABLE, address: null, lastGoodAt: null } }) }));
+    expect(eye().props.disabled).toBe(true);
   });
 });
 

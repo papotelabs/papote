@@ -169,21 +169,15 @@ pub fn confirmation(plan: &CallPlan) -> ConfirmationData {
         _ => format!("Run {} on a task", plan.agent),
     };
     let details = format!("{}\n\n{}", what_happens(plan), quoted(&plan.task));
+    let action = crate::card_text::cut(&action, crate::confirm::ACTION_MAX);
     ConfirmationData {
-        source: ConfirmSource::Gate,
-        action: crate::card_text::cut(&action, crate::confirm::ACTION_MAX),
-        details,
-        why: ConfirmWhy::ChangesWorkspace,
         tool: Some(CALL_AGENT.into()),
-        host: None,
-        first_use: false,
-        plugin: None,
-        target: None,
-        warnings: Vec::new(),
-        type_to_confirm: None,
-        choices: Vec::new(),
-        plans: None,
-        account_card: false,
+        ..ConfirmationData::of(
+            ConfirmSource::Gate,
+            action,
+            details,
+            ConfirmWhy::ChangesWorkspace,
+        )
     }
 }
 

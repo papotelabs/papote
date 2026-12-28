@@ -37,6 +37,7 @@ fn request(conversation: &str, run: &str, max_processes: u32) -> SegmentRequest 
     SegmentRequest {
         run: RunId::parse(run).expect("a run id"),
         conversation: ConversationId::parse(conversation).expect("a conversation id"),
+        agent: "assistant".into(),
         model: "default".into(),
         effort: None,
         system: "Be brief.".into(),

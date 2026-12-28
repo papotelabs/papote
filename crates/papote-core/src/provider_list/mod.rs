@@ -76,7 +76,7 @@ impl ClaudeCheck {
     }
 
     /// The one line the log and the page say: `claude 2.1.319 at <path>, signed in
-    /// (claude.ai)`, `claude 2.1.200 at <path>: is older than 2.1.319`, or `not found`.
+    /// (claude.ai)`, `claude 2.1.200 at <path>: is older than 2.1.358`, or `not found`.
     pub fn line(&self) -> String {
         let Some(path) = &self.path else {
             return "not found".to_owned();

@@ -39,6 +39,8 @@ const EN = {
   "folder.none": "None",
   "folder.path": "Folder path",
   "folder.clear": "Clear",
+  "folder.clearTitle": "Clear the folder of {workspace}?",
+  "folder.clearText": "{workspace} will no longer work in {folder}, and the plugins that need a folder stop until one is set. The files on disk are not touched: nothing is moved or deleted.",
   "folder.cleared": "Folder cleared.",
   "folder.unchanged": "Nothing to save: this is the folder in use.",
   // New conversations
