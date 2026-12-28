@@ -10,7 +10,10 @@
 //   `alt`, `width` and `height` (plain numbers, capped) on img; `open` on details. No other.
 // - `a href` passes the document's own link check and `img src` its image check (`HtmlEnv`), as a
 //   Markdown link and image do: `javascript:` and `data:` never, an `https:` image a placeholder
-//   to click, counted with the others.
+//   to click, counted with the others. Where the view set `wikiLinks`, an `a` with a plugin's link
+//   (`<a href="file:README.md">`) is a chip labelled with its words, as `[words](file:x)` is:
+//   never inside another link, counted in the same MAX_WIKI_LINKS, never `javascript:`, `data:`,
+//   `vbscript:`, `blob:` nor a `file://` address (those keep their words, as before).
 // - The parser gives an HTML block, the Markdown after its blank line and the closing tag as
 //   sibling nodes: one list of siblings is read as one run of tokens, so `<div align="center">`
 //   holds the Markdown up to its `</div>`. A tag left open is closed at the end of its siblings
@@ -27,6 +30,11 @@ import type { MdAlertKind, MdBlock, MdHeadingLevel, MdInline, MdItem, MdTextAlig
 export interface HtmlEnv {
   /** The link a URL makes, or null: its words stay, without a link. */
   link: (url: string) => { kind: "external" | "local"; href: string } | null;
+  /**
+   * Where the view set `wikiLinks`: the chip a plugin's link (`file:README.md`) makes with `words`,
+   * counted in the document's MAX_WIKI_LINKS (past it, its words); null when it is not a chip.
+   */
+  chip: (url: string, words: string) => MdInline | null;
   /** The node an image makes; `inLink`: among a link's words. */
   image: (url: string | undefined, alt: string, inLink: boolean) => MdInline | null;
   level: (depth: MdHeadingLevel) => MdHeadingLevel;
@@ -253,8 +261,11 @@ function converter(env: HtmlEnv, flowMd: boolean) {
   }
 
   function link(el: El, depth: number, inLink: boolean): MdInline[] {
-    const children = phrasing(el.children, depth + 1, true);
     const href = el.attrs.get("href");
+    // A plugin's link, never inside another link: a chip labelled with the element's words.
+    const chip = inLink || href === undefined ? null : env.chip(href, itemsText(el.children, env));
+    if (chip !== null) return [chip];
+    const children = phrasing(el.children, depth + 1, true);
     // No link inside a link, none without an address, none the policy refuses: its words stay.
     const kept = inLink || href === undefined ? null : env.link(href);
     if (kept === null || children.length === 0) return children;

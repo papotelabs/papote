@@ -1,13 +1,12 @@
 // The automation form of a Note (wiki: Automated notes › The panel), drawn in the panel as Edit
 // text is: Title, Prompt, Agent (the shell's agent chip), Trigger (a select, with the hours or the
 // time of the periodic ones), the line saying where it runs, and Make it a manual note (on a note
-// already automated), Cancel and Save. Save checks the draft here; its caller checks the size, saves
-// and approves. A draft that cannot be saved is said in a toast (views/failures.ts), never under
-// the fields.
+// already automated), Cancel and Save. Save checks the draft here: what is wrong is said under each
+// field wrong (several at once), and goes as soon as that field is edited. Its caller checks the
+// size, saves and approves; a refusal of theirs is a toast (views/failures.ts).
 
-import { agentChipValueOf, el, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import { MAX_HOURS, MAX_PROMPT, characters, draftOf, draftProblem, type Automation, type Draft } from "./automation.ts";
-import { tellSave } from "./failures.ts";
+import { LiveProp, agentChipValueOf, el, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { MAX_HOURS, MAX_PROMPT, characters, draftOf, draftProblems, type Automation, type Draft, type DraftField, type Problem } from "./automation.ts";
 import type { Words } from "./strings.ts";
 
 /** What the form's buttons do; `save` and `manual` end once done (the form is then gone) or refused (told in a toast; the form stays). */
@@ -20,6 +19,9 @@ export interface FormActions {
 
 const KINDS = ["manual", "every", "start", "daily"] as const;
 
+/** Sets or clears (`null`) the words under one field; the records, none when they are already so. */
+type SayError = (error: string | null) => MutationRecord[];
+
 export function automationForm(w: Words, title: string, automation: Automation | null, act: FormActions): ElementNode {
   const draft = draftOf(title, automation);
   let busy = false;
@@ -30,28 +32,58 @@ export function automationForm(w: Words, title: string, automation: Automation |
     await what();
     busy = false;
   };
+  /** The fields that can be wrong, while shown: the prompt, and the trigger's hours or time. */
+  const fields: Partial<Record<DraftField, SayError>> = {};
+  const words = (p: Problem) => w.t(p.key, Object.fromEntries(Object.entries(p.vars ?? {}).map(([k, v]) => [k, typeof v === "number" ? w.count(v) : v])));
   const save = () => {
-    const problem = draftProblem(draft);
-    if (problem === null) return run(() => act.save(draft));
-    const vars = Object.fromEntries(Object.entries(problem.vars ?? {}).map(([k, v]) => [k, typeof v === "number" ? w.count(v) : v]));
-    tellSave(w.t(problem.key, vars));
+    const problems = draftProblems(draft);
+    const wrong = Object.entries(problems) as [DraftField, Problem][];
+    if (wrong.length === 0) return run(() => act.save(draft));
+    const out = wrong.flatMap(([field, p]) => fields[field]?.(words(p)) ?? []);
+    if (out.length > 0) send(...out);
     return Promise.resolve();
+  };
+  /** The person edited `field`: what was said wrong of it goes. */
+  const edited = (field: DraftField): MutationRecord[] => fields[field]?.(null) ?? [];
+  const clear = (field: DraftField): void => {
+    const out = edited(field);
+    if (out.length > 0) send(...out);
   };
   const count = () => w.t("promptCount", { count: w.count(characters(draft.prompt)), max: w.count(MAX_PROMPT) });
   const prompt: ElementNode<"ui-text-area"> = el("ui-text-area", { label: w.t("promptField"), value: draft.prompt, rows: 5, hint: count() }, [], {
     input: (p) => {
       draft.prompt = p.value;
-      send(setProp(prompt, "hint", count()));
+      send(setProp(prompt, "hint", count()), ...edited("prompt"));
     },
     submit: () => void save(),
   });
+  const promptError = new LiveProp(prompt, "error");
+  fields.prompt = (e) => promptError.set(e);
   /** The field a periodic trigger adds beside the select: the hours, or the time of day. */
   const detail = (): ElementNode | null => {
+    delete fields.hours;
+    delete fields.time;
     if (draft.kind === "every") {
-      return el("ui-number-field", { label: w.t("hoursField"), value: draft.hours, min: 1, max: MAX_HOURS, step: 1 }, [], { change: (p) => { draft.hours = p.value; } });
+      const hours = el("ui-number-field", { label: w.t("hoursField"), value: draft.hours, min: 1, max: MAX_HOURS, step: 1 }, [], {
+        change: (p) => {
+          draft.hours = p.value;
+          clear("hours");
+        },
+      });
+      const error = new LiveProp(hours, "error");
+      fields.hours = (e) => error.set(e);
+      return hours;
     }
     if (draft.kind !== "daily") return null;
-    return el("ui-text-field", { label: w.t("timeField"), value: draft.at, placeholder: "07:30", maxLength: 5 }, [], { input: (p) => { draft.at = p.value; } });
+    const time = el("ui-text-field", { label: w.t("timeField"), value: draft.at, placeholder: "07:30", maxLength: 5 }, [], {
+      input: (p) => {
+        draft.at = p.value;
+        clear("time");
+      },
+    });
+    const error = new LiveProp(time, "error");
+    fields.time = (e) => error.set(e);
+    return time;
   };
   const first = detail();
   let detailed = first !== null;

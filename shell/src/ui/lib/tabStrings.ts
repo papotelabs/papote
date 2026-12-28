@@ -6,6 +6,7 @@ import type { TabMark } from "@papote/plugin";
 import { fill } from "../../state/catalog";
 
 const EN = {
+  "add": "New tab",
   "close": "Close {label}",
   "more": "More actions for {label}",
   "rename": "Rename {label}",

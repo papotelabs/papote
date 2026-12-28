@@ -16,9 +16,10 @@
 //   the link. Reference-style links resolve through their definitions and pass the same check.
 //   A document whose view set `httpLinks` opens `http:` addresses too, under the same checks.
 //   A reply, and a document whose view set `wikiLinks`, also draw a link of a plugin's scheme
-//   (`[words](file:x)`) or a valid `show:` or `conversation:` link as a chip, as linkText.ts reads
-//   them (never `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's
-//   MAX_WIKI_LINKS, `[[…]]` and `[words](scheme:x)` counted together; never among a link's words.
+//   (`[words](file:x)`, and in a document `<a href="file:x">words</a>` too, but no `file://`
+//   address) or a valid `show:` or `conversation:` link as a chip, as linkText.ts reads them (never
+//   `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's MAX_WIKI_LINKS, `[[…]]`,
+//   `[words](scheme:x)` and `<a>` counted together (`chipOf`); never among a link's words.
 // - Images: a store page shows only a relative path the manifest lists in `aboutImages`, any
 //   other keeps its alt text. A document and a reply show three kinds (`imagePolicy`):
 //   - a file of the workspace (`fileImage`), loaded at once: a relative path (from the document's
@@ -200,17 +201,29 @@ function inlines(nodes: readonly Nodes[], ctx: Context, depth: number): MdInline
   return ctx.wiki === null || ctx.inLink ? out : splitWikiLinks(out, ctx.wiki);
 }
 
+/**
+ * The chip a plugin's link makes (a Markdown link, or an HTML `a`), labelled `words`: past the
+ * document's allowance of links, its words; null when it is no chip (not the policy's, or among a
+ * link's words).
+ */
+function chipOf(url: string, words: string, ctx: Context): MdInline | null {
+  const href = url.trim();
+  if (ctx.inLink || ctx.policy.chip?.(href) !== true) return null;
+  if (ctx.wiki !== null && ctx.wiki.left <= 0) return { t: "text", value: words };
+  if (ctx.wiki !== null) ctx.wiki.left -= 1;
+  return { t: "wiki", href, label: words.trim() || null };
+}
+
+/** An HTML `a`'s address that stays refused, whatever the chip check says: a `file://` address of elsewhere. */
+const HTML_NOT_CHIP = /^file:[\\/]{2}/i;
+
 /** What a Markdown link or reference makes: a chip, a link, its words, or (when the policy drops it) its children. */
 function linkNodes(node: Extract<Nodes, { type: "link" | "linkReference" }>, ctx: Context, depth: number): MdInline[] {
   const target = node.type === "link"
     ? { url: node.url, title: node.title ?? null }
     : ctx.definitions.get(label(node.identifier));
-  if (target && !ctx.inLink && ctx.policy.chip?.(target.url.trim()) === true) {
-    // Past the document's allowance of links, its words.
-    if (ctx.wiki !== null && ctx.wiki.left <= 0) return [{ t: "text", value: textOf(node) }];
-    if (ctx.wiki !== null) ctx.wiki.left -= 1;
-    return [{ t: "wiki", href: target.url.trim(), label: textOf(node).trim() || null }];
-  }
+  const chip = target ? chipOf(target.url, textOf(node), ctx) : null;
+  if (chip !== null) return [chip];
   const outer = ctx.inLink;
   ctx.inLink = true;
   const children = inlines(node.children, ctx, depth + 1);
@@ -382,6 +395,7 @@ function render(text: string, policy: Policy, wikiLinks = false, stream?: Markdo
 function htmlEnv(ctx: Context): HtmlEnv {
   return {
     link: ctx.policy.link,
+    chip: (url, words) => (HTML_NOT_CHIP.test(url.trim()) ? null : chipOf(url, words, ctx)),
     image: ctx.policy.image,
     level: ctx.policy.level,
     slug: (text) => headingSlug(text, ctx.slugs),

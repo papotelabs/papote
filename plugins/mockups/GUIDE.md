@@ -65,7 +65,7 @@ Components and their props (those marked *leaf* hold no children):
 | `ui-select` | `label`, `options`, `value`, `placeholder`, `disabled` | *leaf*. |
 | `ui-segmented` | `label`, `options`, `value`, `disabled` | *leaf*; a few exclusive choices in a row. |
 | `ui-radio-group` | `label`, `options`, `value`, `disabled` | *leaf*. |
-| `ui-checkbox` | `label`, `checked`, `indeterminate`, `detail`, `badge`, `disabled` | *leaf*. |
+| `ui-checkbox` | `label`, `checked`, `indeterminate`, `detail`, `badge`, `disabled`, `done` | *leaf*; `done: true` strikes the label through (a done to-do). |
 | `ui-switch` | `label`, `checked`, `disabled` | *leaf*. |
 | `ui-tabs` | `label` | Holds only `ui-tab`. |
 | `ui-tab` | `label`, `icon`, `current`, `dot`, `lock`, `preview`, `closable` | *leaf*; only in `ui-tabs`. |
@@ -75,7 +75,7 @@ Components and their props (those marked *leaf* hold no children):
 | `ui-panel` | `label`, `tone`, `missing` | A card. No padding of its own: put a padded `ui-stack` in it. With a `tone`, a notice box. |
 | `ui-grid` | `columns` (1 to 12), `gap`, `fold` | Equal columns. |
 | `ui-grid-cell` | `column`, `row`, `columns`, `rows` | Only in `ui-grid`: places and spans a cell. |
-| `ui-scroll` | `label` | A box that scrolls (at most 24rem tall). |
+| `ui-scroll` | `label` | A box that scrolls both ways, at most 24rem tall; in a page that fills its window (one holding a `ui-splitter` or a `ui-markdown`) it takes the room it is given instead. |
 | `ui-table` | `label`, `columns` | Holds only `ui-table-row`. |
 | `ui-table-row` | | Only in `ui-table`: each child is a cell. |
 | `ui-progress` | `label`, `value`, `max`, `tone` | *leaf*; no `value` is an unknown progress. |

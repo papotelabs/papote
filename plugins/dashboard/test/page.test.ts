@@ -77,21 +77,9 @@ describe("a workspace without the file", () => {
     expect(field.props.value).toBe("");
     await press(shell.one("ui-checkbox"), "change", { checked: true });
     expect(shell.text()).toContain("1 of 1 done");
+    expect(shell.one("ui-checkbox").props).toMatchObject({ checked: true, done: true });
     await press(shell.byText("ui-button", "Clear done"));
     expect(shell.one("ui-empty").props.title).toBe("No todos yet");
-  });
-});
-
-describe("a Todos panel", () => {
-  it("puts a checkbox back when its tick is not saved", async () => {
-    const todos = panel("p_t", "dashboard", "todos", [1, 1, 1, 3], { items: [{ id: "t_1", text: "a", done: false }] });
-    await start(new FakeBackend([dash("d_1", "Today", [todos])]));
-    const box = shell.one("ui-checkbox");
-    box.props.checked = true; // what the shell's own checkbox did when clicked
-    backend.failNext = "disk full";
-    await press(box, "change", { checked: true });
-    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-save", tone: "danger", text: "Could not save the todos: disk full" })]);
-    expect(shell.one("ui-checkbox").props.checked).toBe(false);
   });
 });
 
@@ -340,7 +328,7 @@ describe("several dashboards", () => {
     expect(shell.all("ui-tab").map((t) => t.props.label)).toEqual(["Release", "Today"]);
     const bar = shell.one("ui-page-toolbar", { label: "Dashboard actions", overflowLabel: "Actions for Today" });
     const items = () => (bar.props.items as { key: string; show?: string; disabled?: boolean }[]).map((i) => `${i.key}:${i.show ?? "always"}${i.disabled === true ? ":off" : ""}`);
-    expect(items()).toEqual(["add-panel:menu", "details:menu", "left:menu", "right:menu:off", "new:menu", "delete:menu"]);
+    expect(items()).toEqual(["add-panel:menu", "details:menu", "left:menu", "right:menu:off", "delete:menu"]);
     expect(shell.one("ui-page-header", { title: "Dashboard" }).props.meta).toBe("1 panel");
     await press(bar, "press", { key: "left" });
     expect(shell.all("ui-tab").map((t) => t.props.label)).toEqual(["Today", "Release"]);

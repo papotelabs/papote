@@ -78,14 +78,24 @@ export function characters(s: string): number {
   return Array.from(s).length;
 }
 
-/** Why the draft cannot be saved, as a catalogue key and its values; `null` when it can. */
-export function draftProblem(d: Draft): { key: Key; vars?: Record<string, string | number> } | null {
+/** What is wrong with one field, as a catalogue key and its values. */
+export interface Problem {
+  key: Key;
+  vars?: Record<string, string | number>;
+}
+
+/** The fields of the form a draft can be wrong in: the prompt, and the hours or the time of its trigger. */
+export type DraftField = "prompt" | "hours" | "time";
+
+/** What keeps the draft from being saved, field by field, in the form's order; empty when it can be. */
+export function draftProblems(d: Draft): Partial<Record<DraftField, Problem>> {
+  const out: Partial<Record<DraftField, Problem>> = {};
   const count = characters(d.prompt);
-  if (d.prompt.trim() === "") return { key: "promptEmpty" };
-  if (count > MAX_PROMPT) return { key: "promptTooLong", vars: { count, max: MAX_PROMPT } };
-  if (d.kind === "every" && !isHours(d.hours)) return { key: "hoursBad" };
-  if (d.kind === "daily" && !isTime(d.at.trim())) return { key: "timeBad" };
-  return null;
+  if (d.prompt.trim() === "") out.prompt = { key: "promptEmpty" };
+  else if (count > MAX_PROMPT) out.prompt = { key: "promptTooLong", vars: { count, max: MAX_PROMPT } };
+  if (d.kind === "every" && !isHours(d.hours)) out.hours = { key: "hoursBad" };
+  if (d.kind === "daily" && !isTime(d.at.trim())) out.time = { key: "timeBad" };
+  return out;
 }
 
 /** The automation a checked draft saves: only the fields the chip set. */
