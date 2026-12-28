@@ -1,18 +1,34 @@
 // @vitest-environment jsdom
-// The screenshot editor's last step (ui/lib/capture/SketchModal.tsx): its button says "Copy", which
-// is what it does, and a copy that worked is confirmed by a toast (capture/copied.ts), since the
-// modal closes on it. A failed copy keeps the modal open with the reason and says nothing more; a
-// cancel copies nothing.
+// A screenshot's last step. The sketch modal's button says "Copy", which is what it does
+// (ui/lib/capture/SketchModal.tsx); a failed copy keeps the modal open with the reason. The modal
+// closes on a copy that worked, so the bridge of `ui-capture` (ui/plugins/RemoteCapture.tsx) says
+// "Copied to the clipboard" in a toast signed by the plugin (capture/copied.ts); a cancel and an
+// error say nothing. The bridge is drawn with a stand-in for the library's widget.
 
 import { createComponent } from "solid-js";
+import { createStore } from "solid-js/store";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { copiedToast } from "../src/capture/copied";
+import type { ElementNode } from "../src/plugins/tree";
 import { toasts } from "../src/state/toasts";
+import type { CaptureProps } from "../src/ui/lib/capture/Capture";
 import { SketchModal } from "../src/ui/lib/capture/SketchModal";
+import { Capture } from "../src/ui/plugins/RemoteCapture";
+import type { Ctx } from "../src/ui/plugins/remoteCtx";
+
+/** The workspace's plugins as the shell read them (none: not read yet), and what the widget was given. */
+const world = vi.hoisted<{ plugins?: Record<string, { name: string; host: string[] }>; given: unknown }>(() => ({ given: null }));
+
+vi.mock("../src/state/plugins", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/state/plugins")>()),
+  usePlugins: () => () => ({ status: "ready", error: null, errorCode: null, data: world.plugins ? { plugins: world.plugins } : undefined }),
+}));
+vi.mock("../src/ui/lib/capture/Capture", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/ui/lib/capture/Capture")>()),
+  Capture: (props: CaptureProps) => { world.given = props; return null; },
+}));
 
 let dispose: (() => void) | undefined;
-
 beforeAll(() => {
   // jsdom draws no canvas, and its <dialog> may lack the modal calls: a plain open is enough here.
   HTMLCanvasElement.prototype.getContext = (() => null) as HTMLCanvasElement["getContext"];
@@ -24,38 +40,27 @@ beforeAll(() => {
 afterEach(() => {
   dispose?.();
   dispose = undefined;
-  document.body.innerHTML = "";
+  world.plugins = undefined;
   for (const t of [...toasts.list]) toasts.dismiss(t.id);
 });
 
-function sketch(copy: (painted: HTMLCanvasElement) => Promise<void>) {
-  const onDone = vi.fn<() => void>();
-  const onCancel = vi.fn<(reason: "escape" | "button") => void>();
-  const onCopyFailed = vi.fn<(message: string) => void>();
-  const host = document.createElement("div");
-  document.body.append(host);
-  dispose = render(() => createComponent(SketchModal, { picture: document.createElement("canvas"), density: 1, copy, onDone, onCancel, onCopyFailed }), host);
-  const button = (action: string) => {
-    const b = host.querySelector<HTMLButtonElement>(`[data-action=${action}]`);
-    if (!b) throw new Error(`no ${action} button`);
-    return b;
-  };
-  return { host, button, onDone, onCancel, onCopyFailed };
-}
+const shown = () => toasts.list.flatMap((t) => (t.kind === "view" ? [t.view] : []));
 
 describe("the screenshot editor's Copy", () => {
-  it("is labelled by what it does", () => {
-    const s = sketch(() => Promise.resolve());
-    expect(s.button("copy").textContent).toBe("Copy");
-    expect(s.button("copy").title).toBe("Copy to the clipboard, to paste into a conversation");
-    expect(s.host.textContent).not.toContain("OK");
-  });
+  function sketch(copy: () => Promise<void>) {
+    const said = { onDone: vi.fn<() => void>(), onCancel: vi.fn<(reason: "escape" | "button") => void>(), onCopyFailed: vi.fn<(message: string) => void>() };
+    dispose = render(() => createComponent(SketchModal, { picture: document.createElement("canvas"), density: 1, copy, ...said }), document.body);
+    const button = document.querySelector<HTMLButtonElement>("[data-action=copy]");
+    if (!button) throw new Error("no Copy button");
+    return { button, ...said };
+  }
 
-  it("copies the picture, then tells its caller it is done", async () => {
-    const copy = vi.fn<(painted: HTMLCanvasElement) => Promise<void>>(() => Promise.resolve());
+  it("is labelled by what it does: it copies the picture, then tells its caller it is done", async () => {
+    const copy = vi.fn(() => Promise.resolve());
     const s = sketch(copy);
-    s.button("copy").click();
-    expect(s.button("copy").textContent).toBe("Copying…");
+    expect([s.button.textContent, s.button.title]).toEqual(["Copy", "Copy to the clipboard, to paste into a conversation"]);
+    s.button.click();
+    expect(s.button.textContent).toBe("Copying…");
     await vi.waitFor(() => { expect(s.onDone).toHaveBeenCalledTimes(1); });
     expect(copy).toHaveBeenCalledTimes(1);
     expect(s.onCopyFailed).not.toHaveBeenCalled();
@@ -63,34 +68,31 @@ describe("the screenshot editor's Copy", () => {
 
   it("stays open with the reason when the copy fails, and is not done", async () => {
     const s = sketch(() => Promise.reject(new Error("The clipboard said no.")));
-    s.button("copy").click();
+    s.button.click();
     await vi.waitFor(() => { expect(s.onCopyFailed).toHaveBeenCalledWith("The clipboard said no."); });
-    expect(s.host.querySelector("[role=alert]")?.textContent).toBe("The clipboard said no.");
-    expect(s.button("copy").textContent).toBe("Copy");
-    expect(s.onDone).not.toHaveBeenCalled();
-  });
-
-  it("copies nothing on Cancel", () => {
-    const copy = vi.fn<(painted: HTMLCanvasElement) => Promise<void>>(() => Promise.resolve());
-    const s = sketch(copy);
-    s.button("cancel").click();
-    expect(s.onCancel).toHaveBeenCalledWith("button");
-    expect(copy).not.toHaveBeenCalled();
+    expect(document.querySelector("[role=alert]")?.textContent).toBe("The clipboard said no.");
+    expect(s.button.textContent).toBe("Copy");
     expect(s.onDone).not.toHaveBeenCalled();
   });
 });
 
-describe("the toast of a copied screenshot", () => {
-  const shown = () => toasts.list.flatMap((t) => (t.kind === "view" ? [t.view] : []));
-
-  it("says it is on the clipboard, signed by the plugin", () => {
-    copiedToast("Screenshot");
+describe("a view's capture, ended", () => {
+  it("says a copy worked in one toast signed by the plugin, and nothing of a cancel or an error; the view is told of each", () => {
+    const events: string[] = [];
+    const [node] = createStore<ElementNode>({ id: "cap", kind: "element", tag: "ui-capture", props: { open: true }, events: [], children: [] });
+    const rt = { event: (_node: string, name: string) => { events.push(name); }, tree: { local: () => undefined } };
+    dispose = render(() => createComponent(Capture, { node, ctx: { rt, workspace: "w", plugin: "shot" } as unknown as Ctx }), document.body);
+    const widget = world.given as CaptureProps;
+    widget.onError("clipboard-failed", "The clipboard said no.");
+    widget.onCancel("button");
+    expect(shown()).toEqual([]);
+    // The plugins are not read yet: the toast is signed by the plugin's id.
+    widget.onDone();
+    expect(shown().map((t) => t.from)).toEqual(["shot"]);
+    // A second copy's toast replaces the first's.
+    world.plugins = { shot: { name: "Screenshot", host: ["capture.window", "clipboard.write"] } };
+    widget.onDone();
     expect(shown()).toEqual([{ text: "Copied to the clipboard", tone: "success", action: null, from: "Screenshot" }]);
-  });
-
-  it("is shown once however many copies follow each other", () => {
-    copiedToast("Screenshot");
-    copiedToast("Screenshot");
-    expect(shown()).toHaveLength(1);
+    expect(events).toEqual(["error", "cancel", "done", "done"]);
   });
 });

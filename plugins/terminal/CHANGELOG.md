@@ -6,11 +6,6 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
-### Fixed
-
-- Closing a running session when its state cannot be read just then (the sessions could not be listed) now asks first, saying the check failed, instead of closing on what an older listing said. An ended session still closes at once.
-- The agent tool `list_sessions` describes `busy` as what the core answers: `true` while a program runs in front of the shell, `false` at its prompt (it said a list of program names).
-
 ## [0.2.0] - 2026-12-18
 
 ### Added

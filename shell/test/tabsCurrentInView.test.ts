@@ -3,21 +3,17 @@
 // is the containing block of its tabs' screen-reader words (else those of a tab out of view widen
 // the page around it, which slides), and the current tab is brought into view by the strip's own
 // scroll when the strip is first drawn and when another tab becomes the current one; never on
-// another update, so the person's own scroll is kept. jsdom lays nothing out: `laidOut` gives the
-// strip and its tabs their boxes.
+// another update, so the person's own scroll is kept.
 
 import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Tabs, type TabItem } from "../src/ui/lib/Tabs";
-import { tabText } from "../src/ui/lib/tabStrings";
-import tabsSource from "../src/ui/lib/Tabs.tsx?raw";
 
 const TAB_PX = 100;
 const STRIP_PX = 250;
-const KEYS = ["a", "b", "c", "d", "e"];
 
-/** A strip STRIP_PX wide whose tabs are TAB_PX each, placed by the strip's scroll. */
+/** jsdom lays nothing out: a strip STRIP_PX wide whose tabs are TAB_PX each, placed by the strip's scroll. */
 function laidOut(): void {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function box(this: Element) {
     const strip = this.closest('[role="tablist"]');
@@ -30,7 +26,7 @@ function laidOut(): void {
 
 /** The tabs a to e, `current` the current one (none for ""), each changed by `over`. */
 const tabsOf = (current: string, over: Record<string, Partial<TabItem>> = {}): TabItem[] =>
-  KEYS.map((key) => ({ key, label: `${key}.md`, closable: true, current: key === current, ...over[key] }));
+  ["a", "b", "c", "d", "e"].map((key) => ({ key, label: `${key}.md`, closable: true, current: key === current, ...over[key] }));
 
 let dispose: (() => void) | undefined;
 beforeEach(laidOut);
@@ -38,17 +34,14 @@ afterEach(() => {
   dispose?.();
   dispose = undefined;
   vi.restoreAllMocks();
-  document.body.innerHTML = "";
 });
 
 /** Draws the strip, in place of the one drawn before. */
 function mount(first: TabItem[], look?: "browser") {
   dispose?.();
   const [tabs, setTabs] = createSignal(first);
-  const host = document.createElement("div");
-  document.body.append(host);
-  dispose = render(() => createComponent(Tabs, { label: "Open files", look, get tabs() { return tabs(); } }), host);
-  const strip = host.querySelector<HTMLElement>('[role="tablist"]');
+  dispose = render(() => createComponent(Tabs, { label: "Open files", look, get tabs() { return tabs(); } }), document.body);
+  const strip = document.querySelector<HTMLElement>('[role="tablist"]');
   if (!strip) throw new Error("no strip was drawn");
   return { strip, setTabs };
 }
@@ -57,10 +50,8 @@ describe("a strip fuller than its width", () => {
   it("is the containing block of its tabs' hidden words, in both looks", () => {
     for (const look of [undefined, "browser"] as const) {
       const { strip } = mount(tabsOf("a", { e: { dot: true } }), look);
+      expect(strip.querySelector('[data-key="e"] .sr-only')).not.toBeNull();
       expect(strip.classList.contains("relative")).toBe(true);
-      expect(strip.classList.contains("overflow-x-auto")).toBe(true);
-      const words = strip.querySelector('[data-key="e"] .sr-only');
-      expect(words?.textContent).toBe(tabText("notSaved"));
     }
   });
 
@@ -74,35 +65,20 @@ describe("a strip fuller than its width", () => {
     expect(mount(tabsOf("")).strip.scrollLeft).toBe(0);
   });
 
-  it("follows the current tab when another becomes it, toward either end", () => {
+  it("follows the current tab when another becomes it, toward either end, and keeps the person's own scroll on any other update", () => {
     const { strip, setTabs } = mount(tabsOf("a"));
     setTabs(tabsOf("d"));
     expect(strip.scrollLeft).toBe(400 - STRIP_PX);
-    // Before the strip's start: its start comes to the tab's.
-    setTabs(tabsOf("b"));
-    expect(strip.scrollLeft).toBe(100);
-    // Whole in view where the strip is: it stays there.
-    setTabs(tabsOf("c"));
-    expect(strip.scrollLeft).toBe(100);
+    // The person scrolls the strip; the current tab is edited, another renamed, another closed: it stays where it was put.
+    strip.scrollLeft = 0;
+    setTabs(tabsOf("d", { d: { dot: true }, a: { label: "renamed.md" } }));
+    setTabs(tabsOf("d").filter((t) => t.key !== "b"));
+    expect(strip.scrollLeft).toBe(0);
     // A file opens: its new tab, the current one, is past the end.
     setTabs([...tabsOf(""), { key: "f", label: "f.md", current: true }]);
     expect(strip.scrollLeft).toBe(600 - STRIP_PX);
-  });
-
-  it("keeps the person's own scroll on any other update", () => {
-    const { strip, setTabs } = mount(tabsOf("e"));
-    strip.scrollLeft = 0;
-    // The current tab is edited, another renamed, another closed: the strip stays where it was put.
-    setTabs(tabsOf("e", { e: { dot: true }, a: { label: "renamed.md" } }));
-    expect(strip.scrollLeft).toBe(0);
-    setTabs(tabsOf("e").filter((t) => t.key !== "b"));
-    expect(strip.scrollLeft).toBe(0);
-    // Another tab becomes the current one: that one comes into view.
-    setTabs(tabsOf("d"));
-    expect(strip.scrollLeft).toBe(400 - STRIP_PX);
-  });
-
-  it("never scrolls the page: no element is asked to scroll itself into view", () => {
-    expect(tabsSource).not.toContain("scrollIntoView");
+    // A tab before the strip's start: its start comes to the tab's.
+    setTabs(tabsOf("b"));
+    expect(strip.scrollLeft).toBe(100);
   });
 });

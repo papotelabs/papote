@@ -99,16 +99,6 @@ describe("closing", () => {
       "A process is still running in PowerShell 7: node.exe, esbuild.exe. Close and stop it?",
     );
   });
-
-  it("asks about a running session that looked idle when busy could not be checked, never about an ended one", () => {
-    expect(closeQuestion(session({ name: "dev" }), profiles, words, true)).toEqual({
-      title: "Close dev?",
-      text: "Could not check whether a process is still running in dev. Close it anyway?",
-      agent: false,
-    });
-    expect(closeQuestion(session({ state: "ended" }), profiles, words, true)).toBeNull();
-    expect(closeQuestion(session({ busy: true, name: "dev" }), profiles, words, true)?.text).toBe("A process is still running in dev. Close and stop it?");
-  });
 });
 
 describe("the look", () => {
