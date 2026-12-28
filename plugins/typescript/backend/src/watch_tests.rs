@@ -146,12 +146,20 @@ fn a_server_or_typescript_not_found_reads_as_not_installed() {
     let (mut plugin, _, _) = plugin_probing(json!({ "root": "C:\\work\\app" }).to_string());
     let answer = call(&mut plugin, START, &mut out);
     assert_eq!(answer["state"], "missing");
-    assert!(answer["reason"].as_str().unwrap_or_default().starts_with("typescript-language-server was not found"), "{answer}");
+    // The panel's title says the server is not installed: its reason starts with the remedy.
+    assert_eq!(
+        answer["reason"],
+        "Install it with TypeScript, globally: `npm install -g typescript-language-server typescript`. Then press Detect again on the TypeScript plugin's page."
+    );
     assert_eq!(told(&out).last(), Some(&json!("missing")));
+    // A tool's answer stands alone: it says first what was not found.
+    let status = ToolCall { name: "status", arguments: &json!({}), meta: &Value::Null };
+    assert_eq!(plugin.call_tool(status, &mut out).map(|_| ()).expect_err("no server"), crate::server::NO_SERVER);
 
-    // It finds the server but no TypeScript beside it.
+    // It finds the server but no TypeScript beside it: the reason is whole, the title does not say it.
     let (mut plugin, _, _) = plugin_probing(json!({ "root": "C:\\work\\app", "server": "C:/npm/cli.mjs" }).to_string());
-    assert_eq!(call(&mut plugin, START, &mut out)["state"], "missing");
+    let answer = call(&mut plugin, START, &mut out);
+    assert_eq!((&answer["state"], &answer["reason"]), (&json!("missing"), &json!(crate::server::NO_TYPESCRIPT)));
 
     // node itself is not there: FakeHost's programs answer program-missing.
     let mut plugin = TypeScriptPlugin::new(Box::new(FakeHost::new(&[])));

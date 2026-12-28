@@ -37,14 +37,31 @@ function backend(over: Record<string, Handler> = {}): Record<string, Handler> {
 
 let shell: FakeShell;
 
-async function start(view: "anthropic" | "panel", handlers: Record<string, Handler>, context: Record<string, unknown> = {}) {
+/** Starts a view and leaves its reads under way. */
+async function begin(view: "anthropic" | "panel", handlers: Record<string, Handler>, context: Record<string, unknown> = {}) {
   shell = new FakeShell(handlers);
   shell.install();
   vi.resetModules();
   await import(`../views/${view}.ts`);
   shell.init(view === "panel" ? "dashboard.panel" : "shell.tab", context);
+}
+
+async function start(view: "anthropic" | "panel", handlers: Record<string, Handler>, context: Record<string, unknown> = {}) {
+  await begin(view, handlers, context);
   await shell.settle();
   expect(shell.refused).toEqual([]);
+}
+
+/** What a view says it is reading while its two reads are held, then lets them answer. */
+async function readingOf(view: "anthropic" | "panel"): Promise<unknown[]> {
+  let answer: () => void = () => undefined;
+  const gate = new Promise<void>((done) => { answer = done; });
+  await begin(view, backend({ "api.read": () => gate.then(() => OK), "status.read": () => gate.then(() => ALL_OK) }), { columns: 1 });
+  const titles = await vi.waitFor(() => { const all = shell.all("ui-spinner").map((n) => n.props.label); expect(all).not.toEqual([]); return all; });
+  answer();
+  await shell.settle();
+  expect(shell.all("ui-spinner")).toEqual([]);
+  return titles;
 }
 
 // Loads the views once before any test's time limit starts: the first import also compiles every
@@ -77,14 +94,25 @@ describe("the Anthropic API tab", () => {
     expect(t).toContain("The API has more models than are listed here.");
     expect(t).toContain("All systems operational");
     expect(t).toContain("No open incident on the API.");
-    expect(shell.all("ui-heading").map((h) => shell.textOf(h))).toEqual(["Provider", "API status", "Rate limits", "Models"]);
+    expect(shell.all("ui-heading").map((h) => shell.textOf(h))).toEqual(["Provider", "Rate limits", "Models", "Service status"]);
+  });
+
+  it("heads the page with one Refresh and one time, \"Updated\" with no seconds", async () => {
+    await start("anthropic", backend());
+    expect(shell.one("ui-page-toolbar").props.items).toEqual([{ key: "refresh", label: "Refresh", icon: "refresh-cw" }]);
+    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Updated \d{1,2}:\d{2}( [AP]M)?$/);
+  });
+
+  it("names what is read while each card loads", async () => {
+    const api = "Reading the Anthropic API…";
+    expect(await readingOf("anthropic")).toEqual([api, api, api, "Reading the API's status…"]);
   });
 
   it("says a key from ANTHROPIC_API_KEY is there, and that the models and limits need it saved", async () => {
     await start("anthropic", backend({ "api.read": () => ENV }));
     const t = shell.text();
     expect(t).toContain("Key from ANTHROPIC_API_KEY");
-    expect(t).not.toContain("Not configured");
+    expect(t).not.toContain("Not set up");
     expect(shell.textOf(shell.one("ui-kv-item", { label: "Key used" }))).toBe("ANTHROPIC_API_KEY");
     expect(t).toContain("The models and rate limits need the key saved in Papote's secret store");
     expect(t).toContain("Shown only for a key saved in Papote's secret store: this plugin cannot send the key from ANTHROPIC_API_KEY.");
@@ -96,39 +124,42 @@ describe("the Anthropic API tab", () => {
 
   it("says when the core could not tell where the key is", async () => {
     await start("anthropic", backend({ "api.read": () => UNKNOWN }));
-    expect(shell.textOf(shell.one("ui-kv-item", { label: "Key used" }))).toBe("Unknown");
+    expect(shell.all("ui-kv-item", { label: "Key used" })).toHaveLength(0);
     expect(shell.text()).toContain("Papote could not say where its key is");
   });
 
-  it("says no key is found, links to where it goes, and draws no limit nor model", async () => {
+  it("says no key is not set up, in one badge, links to where it goes, and draws no limit nor model", async () => {
     await start("anthropic", backend({ "api.read": () => MISSING }));
     const t = shell.text();
-    expect(t).toContain("Not configured");
-    expect(shell.byText("ui-status", "Not configured").props).toEqual({ state: "warning" });
-    expect(shell.textOf(shell.one("ui-kv-item", { label: "Key used" }))).toBe("None");
+    expect(shell.byText("ui-status", "Not set up").props).toEqual({ state: "warning" });
+    // One fact, one badge: no "Key used: None" beside it.
+    expect(shell.all("ui-kv-item", { label: "Key used" })).toHaveLength(0);
     expect(t).toContain("ANTHROPIC_API_KEY is not set");
-    expect(shell.all("ui-link").map((l) => l.props.href)).toEqual(expect.arrayContaining(["papote:settings/plugins/anthropic", "papote:settings/providers"]));
+    expect(shell.all("ui-link").map((l) => l.props.href)).toEqual(expect.arrayContaining(["papote:settings/plugins/anthropic", "papote:settings/agents/providers"]));
     expect(shell.all("ui-meter")).toHaveLength(0);
     expect(t).toContain("Shown once a key saved in Papote is accepted.");
     expect(t).not.toMatch(/[{}]/);
   });
 
-  it("says the key was refused, with the API's words, and a locked store", async () => {
+  it("says the key was refused, in danger, with the API's words, and a locked store", async () => {
     await start("anthropic", backend({ "api.read": () => REJECTED }));
-    expect(shell.text()).toContain("Key refused");
+    expect(shell.byText("ui-status", "Key refused").props.state).toBe("failed");
+    expect(shell.byText("ui-status", "Saved in Papote").props.state).toBe("failed");
     expect(shell.text()).toContain("The API refused the key saved in Papote: invalid x-api-key.");
     await start("anthropic", backend({ "api.read": () => LOCKED }));
     expect(shell.text()).toContain("Secret store locked");
-    expect(shell.textOf(shell.one("ui-kv-item", { label: "Key used" }))).toBe("Unknown: the store is locked");
+    expect(shell.all("ui-kv-item", { label: "Key used" })).toHaveLength(0);
     expect(shell.all("ui-link").some((l) => l.props.href === "papote:settings/security/secrets")).toBe(true);
   });
 
-  it("keeps the API's status when the API fails, and the API when the status page fails", async () => {
+  it("says once that the API failed, keeps the API's status, and keeps the API when the status page fails", async () => {
     await start("anthropic", backend({ "api.read": failing("refused by the Papote sandbox: api.anthropic.com") }));
-    expect(errors()).toContain("Could not reach the Anthropic API: refused by the Papote sandbox: api.anthropic.com");
+    expect(errors()).toBe("Could not reach the Anthropic API: refused by the Papote sandbox: api.anthropic.com.");
+    // The cards that need the read say when they show, in a muted line each.
+    expect(shell.all("ui-text", { size: "small", emphasis: "low" }).filter((n) => shell.textOf(n) === "Shown once the Anthropic API can be reached.")).toHaveLength(2);
     expect(shell.text()).toContain("All systems operational");
     await start("anthropic", backend({ "status.read": failing("timed out") }));
-    expect(errors()).toContain("Could not read the API's status: timed out.");
+    expect(errors()).toBe("Could not read the API's status: timed out.");
     expect(shell.text()).toContain("Configured");
   });
 
@@ -167,8 +198,8 @@ describe("the Anthropic API panel", () => {
     expect(t).toContain("Degraded performance");
     expect(shell.all("ui-meter")).toHaveLength(2);
     expect(shell.all("ui-grid")).toHaveLength(0);
-    expect(shell.all("ui-link").some((l) => l.props.href === "papote:anthropic")).toBe(true);
-    // The tab's details stay on the tab.
+    // The tab is hidden until the person turns it on: the panel links to none, and its details stay there.
+    expect(shell.all("ui-link")).toHaveLength(0);
     expect(t).not.toContain("claude-opus-5-5");
   });
 
@@ -205,7 +236,7 @@ describe("the Anthropic API panel", () => {
     const pointer = () => shell.all("ui-text").filter((n) => shell.textOf(n).startsWith("Set the key in"));
     for (const read of [MISSING, UNKNOWN]) {
       await start("panel", backend({ "api.read": () => read }), { columns: 1 });
-      expect(shell.byText("ui-status", "Not configured").props).toEqual({ state: "warning" });
+      expect(shell.byText("ui-status", "Not set up").props).toEqual({ state: "warning" });
       const [line] = pointer();
       expect(pointer()).toHaveLength(1);
       expect(line?.props).toEqual({ size: "small" });
@@ -220,18 +251,22 @@ describe("the Anthropic API panel", () => {
     }
   });
 
-  it("says where the key is in each state, and keeps the status when the API fails", async () => {
-    await start("panel", backend({ "api.read": () => MISSING }), { columns: 1 });
-    expect(shell.text()).toContain("Key: None");
+  it("says where the key is only when it is somewhere, and keeps the status when the API fails", async () => {
+    for (const read of [MISSING, UNKNOWN, LOCKED]) {
+      await start("panel", backend({ "api.read": () => read }), { columns: 1 });
+      expect(shell.text()).not.toContain("Key:");
+    }
     await start("panel", backend({ "api.read": () => ENV }), { columns: 1 });
     expect(shell.text()).toContain("Key from ANTHROPIC_API_KEY");
     expect(shell.text()).toContain("Key: ANTHROPIC_API_KEY");
     expect(errors()).toBe("");
-    await start("panel", backend({ "api.read": () => LOCKED }), { columns: 1 });
-    expect(shell.text()).toContain("Key: Unknown: the store is locked");
     await start("panel", backend({ "api.read": failing("offline") }), { columns: 1 });
     expect(errors()).toContain("Could not reach the Anthropic API: offline");
     expect(shell.text()).toContain("All systems operational");
+  });
+
+  it("names what is read while it loads, once", async () => {
+    expect(await readingOf("panel")).toEqual(["Reading the Anthropic API…"]);
   });
 
   it("redraws when the dashboard gives it another width", async () => {

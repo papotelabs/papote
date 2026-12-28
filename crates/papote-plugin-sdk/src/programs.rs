@@ -1,6 +1,7 @@
 //! Programs run through the runner's `papote:process` (wiki: Plugin sandbox › Programs), as plain
 //! types: the WIT ones exist in the component only, so a backend's logic takes these and its
-//! tests fake the run natively. In the component, `run` calls `process.run` and converts.
+//! tests fake the run natively. In the component, `run` calls `process.run` and `state` calls
+//! `process.program-state-of`, and convert.
 
 use std::fmt;
 
@@ -145,10 +146,58 @@ impl fmt::Display for RunError {
 
 impl std::error::Error for RunError {}
 
+/// How a program stands for the plugin, as `process.program-state`: what [`state`] answers
+/// without running anything. A view reads it before it shows a tool's state, where a run of a
+/// program not granted would raise a refusal for the person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProgramState {
+    /// Granted, and a file is at its recorded path: a run would start it.
+    Ready,
+    /// Granted, but no path is recorded for it or nothing is there any more: a run would end
+    /// as [`RunError::ProgramMissing`]. The person installs it and detects the programs again.
+    Missing,
+    /// Not a program the plugin may run now: never granted, an optional one left unticked when
+    /// the plugin was added, or an optional one the last detection did not find (the runner
+    /// cannot tell that one from a name never granted).
+    NotGranted,
+}
+
+impl ProgramState {
+    /// The WIT case's name: `ready`, `missing` or `not-granted`.
+    pub fn code(self) -> &'static str {
+        match self {
+            ProgramState::Ready => "ready",
+            ProgramState::Missing => "missing",
+            ProgramState::NotGranted => "not-granted",
+        }
+    }
+
+    /// Whether a run would start the program.
+    pub fn is_ready(self) -> bool {
+        self == ProgramState::Ready
+    }
+}
+
+impl fmt::Display for ProgramState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.code())
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 mod component {
-    use super::{Request, RunError, RunOutput};
+    use super::{ProgramState, Request, RunError, RunOutput};
     use crate::component::process;
+
+    impl From<process::ProgramState> for ProgramState {
+        fn from(s: process::ProgramState) -> ProgramState {
+            match s {
+                process::ProgramState::Ready => ProgramState::Ready,
+                process::ProgramState::Missing => ProgramState::Missing,
+                process::ProgramState::NotGranted => ProgramState::NotGranted,
+            }
+        }
+    }
 
     impl From<process::RunError> for RunError {
         fn from(e: process::RunError) -> RunError {
@@ -194,10 +243,17 @@ mod component {
             .map(RunOutput::from)
             .map_err(RunError::from)
     }
+
+    /// How the program `name` stands, through `process.program-state-of`: nobody is asked for
+    /// a grant, nothing is reported to the core and nothing starts. Ask it before a run the
+    /// person did not ask for (a view showing whether a tool is there).
+    pub fn state(name: &str) -> ProgramState {
+        process::program_state_of(name).into()
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use component::run;
+pub use component::{run, state};
 
 #[cfg(test)]
 mod tests {
@@ -245,6 +301,19 @@ mod tests {
             s(RunError::Failed("os error".into())),
             "git could not be started: os error"
         );
+    }
+
+    #[test]
+    fn a_state_reads_as_its_wit_case_and_only_ready_runs() {
+        let states = [
+            (ProgramState::Ready, "ready", true),
+            (ProgramState::Missing, "missing", false),
+            (ProgramState::NotGranted, "not-granted", false),
+        ];
+        for (state, code, ready) in states {
+            assert_eq!((state.code(), state.is_ready()), (code, ready));
+            assert_eq!(state.to_string(), code);
+        }
     }
 
     #[test]

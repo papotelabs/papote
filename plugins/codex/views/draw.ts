@@ -1,54 +1,34 @@
-// What the tab and the panel draw alike: a region that is redrawn whole, the reads of the two
-// sources (each on its own, so one failing never hides the other), the overall line, a service,
-// the sign-in help and the usage limits' note. Only `ui-*` components; the words come from
-// strings.ts.
+// What the tab and the panel draw alike: the reads of the two sources (each on its own, so one
+// failing never hides the other), the overall line, a service, the CLI that is not set up, the
+// sign-in help and the usage limits' note. Only `ui-*` components; the words come from strings.ts.
+// What every provider plugin shares is in `@papote/plugin/provider`.
 
-import { ask, call, el, workspaceLink } from "@papote/plugin/view";
+import {
+  createReader, field, notSetUp, notSetUpBadge, overallRow, providersLink, readSource, readStatusAs, serviceRow, small, type ProviderReader, type Source,
+} from "@papote/plugin/provider";
+import { el, workspaceLink, type ElementNode } from "@papote/plugin/view";
 import { cliOf, isStatusRead, type CodexCli, type Service, type StatusRead } from "../shared/types.ts";
 import { overallLook, overallText, serviceLook } from "./model.ts";
-import type { Strings } from "./strings.ts";
+import type { Key, Strings } from "./strings.ts";
 
-/** The address of Settings › Providers & models (the Codex provider's page). */
-export const PROVIDERS = workspaceLink(["settings", "providers"]);
+export { Region, failure, loading, providersLink, sentence, small, type Source } from "@papote/plugin/provider";
 
+/** This plugin's page in the settings: Remove and Add, its permissions with Detect again, Show the tab. */
+export const PLUGIN_SETTINGS = workspaceLink(["settings", "plugins", "codex"]);
+/** Where OpenAI says how to install the Codex CLI. */
+export const INSTALL_GUIDE = "https://github.com/openai/codex";
 /** The status page's address, until a read says its own. */
 export const STATUS_PAGE = "https://status.openai.com";
 
-/** A source as last read: reading, read, or failed with the reason. */
-export type Source<T> = { state: "loading" } | { state: "ok"; value: T } | { state: "failed"; reason: string };
+/** `s` whose "Reading…" names what is read: the words of `key`. */
+export const naming = (s: Strings, key: Key): Strings => ({ ...s, t: (k, vars) => s.t(k === "reading" ? key : k, vars) });
 
-const OTHER = "the plugin's backend answered something else";
-
-async function read<T>(handler: string, args: Record<string, unknown>, pick: (v: unknown) => T | undefined): Promise<Source<T>> {
-  const got = await ask(handler, args, (v) => { const value = pick(v); return value === undefined ? null : { value }; }, OTHER);
-  return got.ok ? { state: "ok", value: got.value.value } : { state: "failed", reason: got.reason };
-}
-
-const field = (v: unknown, key: string): unknown => (typeof v === "object" && v !== null ? (v as Record<string, unknown>)[key] : undefined);
-
-/** The Codex CLI's state; `refresh` runs `codex --version` again. */
+/** The Codex CLI's state; `refresh` detects it again (`codex --version`). */
 export const readCli = (refresh = false): Promise<Source<CodexCli>> =>
-  read("cli.inspect", refresh ? { refresh: true } : {}, (v) => cliOf(field(v, "cli")));
+  readSource("cli.inspect", refresh ? { refresh: true } : {}, (v) => cliOf(field(v, "cli")));
 
 /** The status page; `fresh` skips the answer the backend shares for a minute. */
-export const readStatus = (fresh = false): Promise<Source<StatusRead>> =>
-  read("status.read", fresh ? { fresh: true } : {}, (v) => (isStatusRead(v) ? v : undefined));
-
-/**
- * Hands on each read's answer in the order the reads started: an answer that comes after the
- * answer of a read started later is dropped, so an older read never replaces a fresher one.
- */
-export function inOrder<T>(take: (value: T) => void): (read: Promise<T>) => Promise<void> {
-  let started = 0;
-  let shown = 0;
-  return async (read) => {
-    const mine = ++started;
-    const value = await read;
-    if (mine < shown) return;
-    shown = mine;
-    take(value);
-  };
-}
+export const readStatus = (fresh = false): Promise<Source<StatusRead>> => readStatusAs(isStatusRead, fresh);
 
 /** What a view does with each source's answer. */
 export interface Sinks {
@@ -56,71 +36,38 @@ export interface Sinks {
   status(value: Source<StatusRead>): void;
 }
 
-/** The reads of the two sources, each in its order (`inOrder`), for the tab and the panel alike. */
-export interface Reader {
-  /** Reads both, each handed on as it comes; `fresh` skips the status page's shared answer. `withCli` false leaves the CLI to a Look again that runs. */
-  all(fresh: boolean, withCli?: boolean): Promise<void>;
-  /** Reads the CLI's state; `refresh` runs `codex --version` again. */
-  cli(refresh: boolean): Promise<void>;
+/** The reads of the two sources, each in its order: the shared reader, whose one more source Codex has none of. */
+export function reader(sinks: Sinks): ProviderReader {
+  return createReader({ cli: readCli, extra: () => Promise.resolve<Source<null>>({ state: "ok", value: null }), status: readStatus }, { ...sinks, extra: () => undefined });
 }
-
-export function reader(sinks: Sinks): Reader {
-  const cli = inOrder(sinks.cli);
-  const status = inOrder(sinks.status);
-  return {
-    all: async (fresh, withCli = true) => {
-      await Promise.all([...(withCli ? [cli(readCli())] : []), status(readStatus(fresh))]);
-    },
-    cli: (refresh) => cli(readCli(refresh)),
-  };
-}
-
-/** `statusRefreshMinutes`, or null when it could not be read. */
-export async function readRefreshMinutes(): Promise<unknown> {
-  try {
-    return await call<unknown>("settings.read", {});
-  } catch {
-    return null;
-  }
-}
-
-/** A box whose one child is drawn again whole: the SDK's `Region`. */
-export { Region } from "@papote/plugin/view";
-
-/** A line of small, quiet text. */
-export const small = (line: string) => el("ui-text", { size: "small", emphasis: "low" }, [line]);
-
-/** "Reading…" with a spinner. */
-export const loading = (s: Strings) => el("ui-spinner", { label: s.t("reading") });
-
-/** A failure in words, as the library's error state (the refresher reads again by itself: no Try again). */
-export const failure = (line: string) => el("ui-error-state", { title: line });
 
 /** The overall line: a mark and words. */
-export function overall(status: StatusRead["status"], s: Strings) {
-  const look = overallLook(status.indicator);
-  return el("ui-row", { gap: 2 }, [el("ui-status", look, [overallText(status.indicator, status.description, s)])]);
-}
+export const overall = (status: StatusRead["status"], s: Strings) => overallRow(overallLook(status.indicator), overallText(status.indicator, status.description, s));
 
 /** One service and its state, in a mark and words. */
-export function service(x: Service, s: Strings) {
-  return el("ui-row", { gap: 2, justify: "between", wrap: true }, [
-    el("ui-text", {}, [x.name]),
-    el("ui-status", serviceLook(x.status), [s.word("svc", x.status)]),
-  ]);
+export const service = (x: Service, s: Strings) => serviceRow(x, s, serviceLook);
+
+/**
+ * No `codex` is ready for the plugin: not set up, never a failure, with the one remedy of its
+ * state (`missing`: Detect again finds it; `notGranted`: the plugin is added again with `codex`
+ * ticked). `short` is the panel's: the badge and one line.
+ */
+export function cliAbsent(state: "missing" | "notGranted", s: Strings, short = false): ElementNode[] {
+  const parts = {
+    command: () => el("ui-code", {}, [s.t("installCommand")]),
+    guide: () => el("ui-link", { href: INSTALL_GUIDE }, [s.t("installGuide")]),
+    settings: el("ui-link", { href: PLUGIN_SETTINGS }, [s.t("pluginSettings")]),
+  };
+  if (short) return [notSetUpBadge(s.locale), el("ui-text", { size: "small" }, s.rich(`${state}Short`, parts))];
+  return [notSetUp({ title: s.t("noCli"), icon: "square-terminal" }, s.rich(`${state}Text`, parts))];
 }
 
-/** "Run codex login in a terminal, then press Detect in Settings › Providers & models." */
-export function signInHelp(s: Strings) {
-  return el("ui-text", { size: "small" }, s.rich("signIn", {
+/** A sentence of the sign-in (`signIn`, `signInNote`): `codex login` as code, and the link to the providers. */
+export function signInHelp(s: Strings, key: "signIn" | "signInNote" = "signIn", quiet = false) {
+  return el("ui-text", { size: "small", ...(quiet ? { emphasis: "low" as const } : {}) }, s.rich(key, {
     command: el("ui-code", {}, [s.t("signInCommand")]),
-    providers: providersLink(s),
+    providers: providersLink(s.locale),
   }));
-}
-
-/** The link to Settings › Providers & models, where the Codex provider is set. */
-export function providersLink(s: Strings) {
-  return el("ui-link", { href: PROVIDERS }, [s.t("providers")]);
 }
 
 /** That the CLI reports no plan and no usage limits, and where Codex shows them. */

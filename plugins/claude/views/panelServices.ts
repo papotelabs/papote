@@ -1,13 +1,13 @@
 // The Claude panel's services column and its footer, drawn compact: one badge for the overall
 // state beside the heading (none when all is well, a quiet green line instead), the services
 // that are not operational as small rows with a dot in their state's colour, each open incident
-// as one small quiet line cut with an ellipsis, and the status page and the Claude tab as two
-// small quiet links on one line. Only `ui-*` components; the words come from strings.ts.
+// as one small quiet line cut with an ellipsis, and the status page as a small quiet link. Only
+// `ui-*` components; the words come from strings.ts.
 
 import { failure, loading, type Source } from "@papote/plugin/provider";
-import { el, workspaceLink, type ElementNode } from "@papote/plugin/view";
+import { el, type ElementNode } from "@papote/plugin/view";
 import type { StatusRead } from "../shared/types.ts";
-import { STATUS_PAGE } from "./draw.ts";
+import { STATUS_PAGE, naming } from "./draw.ts";
 import { httpsOnly, overallLook, overallText, serviceLook, troubled } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
@@ -49,7 +49,7 @@ function incidentLine(i: Status["incidents"][number]): ElementNode {
  * operational, the open incidents. One column (`narrow`): the overall mark alone.
  */
 export function servicesColumn(status: Source<StatusRead>, s: Strings, narrow: boolean): ElementNode {
-  if (status.state === "loading") return loading(s);
+  if (status.state === "loading") return loading(naming(s, "readingStatus"));
   if (status.state === "failed") return failure(s.t("svcFailed", { reason: status.reason }));
   const st = status.value.status;
   if (narrow) return overallMark(st, s);
@@ -72,11 +72,11 @@ export function statusPageOf(status: Source<StatusRead>): string {
 }
 
 /**
- * The footer: the status page and the Claude tab, two small links on one line, flush with the
- * column's edge (a button's inline padding would set them in from the heading and the rows).
- * Drawn again with the services, so the status page is the one the last read names.
+ * The footer: the status page as a small link, flush with the column's edge (a button's inline
+ * padding would set it in from the heading and the rows). No link to the Claude tab, which is
+ * hidden until the person shows it. Drawn again with the services, so the status page is the one
+ * the last read names.
  */
 export function footer(s: Strings, statusPage: string): ElementNode {
-  const link = (href: string, text: string) => el("ui-text", { size: "small" }, [el("ui-link", { href, emphasis: "low" }, [text])]);
-  return el("ui-row", { gap: 3, wrap: true }, [link(statusPage, s.t("svcLink")), link(workspaceLink(["claude"]), s.t("openTab"))]);
+  return el("ui-text", { size: "small" }, [el("ui-link", { href: statusPage, emphasis: "low" }, [s.t("svcLink")])]);
 }

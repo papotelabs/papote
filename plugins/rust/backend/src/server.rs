@@ -17,7 +17,7 @@ use papote_language_server_plugin::launch::{DATA, launch};
 use papote_plugin_common::host::Host;
 use papote_plugin_common::server::Server;
 use papote_plugin_common::session::Session;
-use papote_plugin_sdk::programs::Request;
+use papote_plugin_sdk::programs::{Request, RunError};
 use serde_json::{Value, json};
 
 use crate::paths;
@@ -25,6 +25,11 @@ use crate::trust;
 
 /// The longest `cargo locate-project` may take, when the call's budget leaves that much.
 const LOCATE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// rust-analyzer is not installed. A tool answers it whole; the Diagnostics panel, whose title
+/// says so, shows it from "Install it" on (the shared `Watching` leaves out the first sentence).
+pub const NO_SERVER: &str = "rust-analyzer was not found. Install it with rustup: `rustup component add rust-analyzer`. \
+     Then press Detect again on the Rust plugin's page.";
 
 /// rust-analyzer.
 pub struct RustAnalyzer;
@@ -96,7 +101,7 @@ pub fn start(host: &mut dyn Host, settings: &Value) -> Result<Session<RustAnalyz
     let mut locate = Request::new("cargo", ["locate-project", "--manifest-path", "${workspace}/Cargo.toml", "--message-format", "plain"])
         .timeout_ms(budget::step_ms(LOCATE_TIMEOUT));
     locate.env = pinned(false);
-    let output = host.run(&locate).map_err(|error| error.sentence("cargo", "rust", DATA))?;
+    let output = host.run(&locate).map_err(|error| error.sentence("cargo", "Rust", DATA))?;
     if output.timed_out {
         return Err("cargo took too long to find the project (a toolchain being installed?): try again in a moment".to_owned());
     }
@@ -106,7 +111,9 @@ pub fn start(host: &mut dyn Host, settings: &Value) -> Result<Session<RustAnalyz
     let root = paths::root_of_manifest(&String::from_utf8_lossy(&output.stdout))?;
     let mut server = Request::new("rust-analyzer", Vec::<String>::new());
     server.env = pinned(true);
-    launch(host, server, "rust", root, config_of(settings))
+    // The SDK's sentence for a program that is not found names no command: rust-analyzer's own does.
+    let missing = RunError::ProgramMissing(String::new()).sentence("rust-analyzer", "Rust", DATA);
+    launch(host, server, "Rust", root, config_of(settings)).map_err(|reason| if reason == missing { NO_SERVER.to_owned() } else { reason })
 }
 
 /// What to say when `cargo locate-project` failed: a rustup without its home says so plainly.

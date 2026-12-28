@@ -10,11 +10,11 @@ import { fillerFor, formats, richText, supported, type Child, type RichPart } fr
 const EN = {
   title: "Ollama",
   intro: "The Ollama server on this computer: whether it runs, its models, and the models loaded now.",
-  refresh: "Refresh",
   actions: "Ollama actions",
   moreActions: "More actions",
-  reading: "Reading…",
-  readAt: "Read at {time}",
+  readingServer: "Reading the Ollama server…",
+  readingRunning: "Reading the models loaded now…",
+  readingModels: "Reading Ollama's models…",
   failed: "Could not ask the plugin's backend: {reason}",
 
   serverHeading: "Server",
@@ -25,12 +25,13 @@ const EN = {
   factAddress: "Address",
   factVersion: "Version",
   unknown: "Not said",
-  downText: "Ollama is not running.",
-  downHelp: "Open the Ollama app, or run {command} in a terminal. Papote looks for it at {url}.",
+  downTitle: "Ollama is not running",
+  downHelp: "Open the Ollama app, or run {command} in a terminal; if it is not installed, get it from {download}. Papote looks for it at {url}.",
+  downShort: "Ollama is not running: open the Ollama app or run {command}. Not installed? Get it from {download}.",
   serveCommand: "ollama serve",
+  download: "ollama.com/download",
   refusedText: "Papote's sandbox refused to reach {url}: {reason}",
   errorText: "Something answered at {url}, but not as Ollama does: {reason}",
-  reasonLine: "Why: {reason}",
 
   modelsHeading: "Local models",
   modelsTable: "The models on this computer",
@@ -63,7 +64,6 @@ const EN = {
   panelModels: "Models",
   panelLoaded: "Loaded now",
   panelNone: "None",
-  openTab: "Open the Ollama tab",
 
   justNow: "just now",
 } as const;
@@ -87,8 +87,6 @@ export interface Strings {
   bytes(n: number): string;
   /** A share 0 to 1 as a percentage (`52%`). */
   percent(share: number): string;
-  /** A time of day (`14:38`). */
-  time(ms: number): string;
   /** How long ago, in words (`3 days ago`, `just now`). */
   ago(ms: number, now: number): string;
 }
@@ -116,7 +114,6 @@ export function strings(locale: string): Strings {
     },
     bytes: (n) => f.bytes(n),
     percent: (share) => percent.format(share),
-    time: (ms) => f.time(ms),
     ago: (ms, now) => f.ago(ms, now, words.justNow),
   };
 }

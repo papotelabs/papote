@@ -1,33 +1,29 @@
 // The words of a key-based provider plugin's tab and Dashboard panel, by key with named
-// placeholders, and the locale's numbers, prices, plurals and relative ages (wiki: UI component
-// guidelines › 1. Text: i18n). The shared words name the provider as `{provider}`, filled once
+// placeholders, and the locale's numbers, prices and plurals (wiki: UI component guidelines ›
+// 1. Text: i18n); what every provider tab says alike (Refresh, "Updated …", "Not set up") is
+// `@papote/plugin/provider`'s. The shared words name the provider as `{provider}`, filled once
 // with the plugin's name; a plugin's own words (`KeyedProvider.words`) come over them. English
 // only until Papote gives plugins catalogues: a locale without its own falls back to `en`, while
 // numbers, prices and plurals follow the view's locale all the same. A sentence that holds an
 // element (a link, a variable's name) is one string too, its element a placeholder that `rich`
 // fills.
 
-import { fillerFor, formats, richText, supported, type Child, type RichPart } from "@papote/plugin/view";
+import { fillerFor, richText, supported, type Child, type RichPart } from "@papote/plugin/view";
 import type { KeyedProvider } from "./plugin.ts";
 
 const EN = {
   title: "{provider}",
   intro: "Papote's {provider} provider as it last detected it: its state, where its API key comes from, its models with their prices, and its tiers.",
-  refresh: "Refresh",
   actions: "{provider} actions",
   moreActions: "More actions",
-  reading: "Reading…",
+  reading: "Reading the {provider} provider…",
   detecting: "Detecting the providers again: this can take a few seconds.",
-  detected: "Detected {age}",
-  notDetected: "Not detected yet",
   failed: "Could not read the {provider} provider's state: {reason}",
-  providers: "Settings › Providers & models",
   pluginSettings: "the {provider} plugin's settings",
   accountPage: "your {provider} account's API settings",
 
   providerHeading: "Provider",
   "state.available": "Available",
-  "state.not-configured": "Not configured",
   "state.not-supported-yet": "Not supported yet",
   isDefault: "Runs new conversations",
   notDefault: "Not the default provider",
@@ -36,11 +32,12 @@ const EN = {
   keyHeading: "API key",
   "key.env": "Found in {variable}",
   "key.secret": "Found in Papote's secret store",
-  "key.none": "No key found",
   "key.locked": "Secret store locked",
   keyEnvText: "The environment variable {variable} holds it; it comes before the key in {settings}.",
   keySecretText: "The key typed in {settings}, kept in Papote's secret store. Papote never shows it.",
+  keyNoneTitle: "No {provider} API key yet",
   keyNoneText: "Set {variable} before starting Papote, or type the key in {settings}, then press Refresh.",
+  // Follows the sentence above when the plugin names where keys are made.
   keyGetText: "Get a key in {account}.",
   keyLockedText: "{variable} is not set and Papote's secret store is locked, so whether a key is kept there is not known. Unlock it, then press Refresh.",
   "key.refused.env": "Refused by {provider}: the key in {variable}",
@@ -86,7 +83,6 @@ const EN = {
   outsideText: "",
   outsideLink: "",
 
-  openTab: "Open the {provider} tab",
   defaultModel: "Default model",
   modelCount: "Models",
   none: "None",
@@ -96,8 +92,6 @@ const EN = {
   replaceKey: "Replace the refused key in {variable} or {settings}.",
   // Follows each of the three above when the plugin names where keys are made.
   newKeys: "New keys: {account}.",
-
-  justNow: "just now",
 } as const;
 
 export type Key = keyof typeof EN;
@@ -121,8 +115,6 @@ export interface Strings {
   plural(key: Plural, count: number, vars?: Record<string, string | number>): string;
   /** An amount in US dollars, in the locale's way (`$4.00`, `1,36 $US`). */
   usd(amount: number): string;
-  /** How long ago, in words (`3 minutes ago`, `just now`). */
-  ago(ms: number, now: number): string;
 }
 
 /** The sentences that end with where keys are made, for a plugin that names the place. */
@@ -133,6 +125,7 @@ function wordsOf(plugin: KeyedProvider, language: string): Record<Key, string> {
   const words: Record<Key, string> = { ...EN, ...CATALOGUES[language], ...plugin.words };
   if (plugin.account !== undefined) {
     for (const key of WITH_NEW_KEYS) words[key] = `${words[key]} ${words.newKeys}`;
+    words.keyNoneText = `${words.keyNoneText} ${words.keyGetText}`;
   }
   for (const key of Object.keys(words) as Key[]) words[key] = words[key].replaceAll("{provider}", plugin.name);
   return words;
@@ -146,7 +139,6 @@ export function strings(plugin: KeyedProvider, locale: string): Strings {
   const rules = new Intl.PluralRules(loc);
   const format = (v: string | number) => (typeof v === "number" ? number.format(v) : v);
   const fill = fillerFor(loc);
-  const ages = formats(loc);
   return {
     locale: loc,
     plugin,
@@ -165,6 +157,5 @@ export function strings(plugin: KeyedProvider, locale: string): Strings {
       return fill(text, { count, ...vars });
     },
     usd: (amount) => usd.format(amount),
-    ago: (ms, now) => ages.ago(ms, now, words.justNow),
   };
 }

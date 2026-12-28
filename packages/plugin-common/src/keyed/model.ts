@@ -16,7 +16,7 @@ export function stateLook(state: ProviderState): { state: StatusState; icon?: st
 
 /**
  * Where the key was found, on the shared vocabulary; a locked store keeps its lock. A key the
- * provider's API refused is failed, whatever its place.
+ * provider's API refused is failed, whatever its place; a missing one is not set up, no failure.
  */
 export function keyLook(found: KeyFound, refused = false): { state: StatusState; icon?: string } {
   if (refused) return { state: "failed", icon: "key-round" };
@@ -24,7 +24,7 @@ export function keyLook(found: KeyFound, refused = false): { state: StatusState;
     case "env":
     case "secret": return { state: "succeeded", icon: "key-round" };
     case "locked": return { state: "warning", icon: "lock" };
-    default: return { state: "failed" };
+    default: return { state: "idle" };
   }
 }
 

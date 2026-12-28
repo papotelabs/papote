@@ -6,11 +6,15 @@ import type { StatusState } from "@papote/plugin";
 import { columnsOf, httpsOnly, isoMs, troubled } from "@papote/plugin/provider";
 import type { GeminiAuth, GeminiCli } from "../shared/types.ts";
 
-/** Where the Gemini CLI stands, for the words and the badges. */
-export type CliState = "missing" | "problem" | "ready";
+/**
+ * Where the Gemini CLI stands, for the words and the badges. Not found is `missing` (granted to
+ * the plugin, nothing at its path: Detect again finds it) or `notGranted` (the plugin is added
+ * again with `gemini` ticked), which an older backend's answer is taken for: it is the usual one.
+ */
+export type CliState = "missing" | "notGranted" | "problem" | "ready";
 
 export function cliState(cli: GeminiCli): CliState {
-  if (!cli.found) return "missing";
+  if (!cli.found) return cli.state === "missing" ? "missing" : "notGranted";
   return cli.problem ? "problem" : "ready";
 }
 

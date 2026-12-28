@@ -8,6 +8,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
+- The Mammouth tab is hidden until **Show the tab** is on in the plugin's settings (off by default: the Dashboard panel shows the essentials). The key's setting no longer says to press Refresh in the tab: press Detect in **Settings › Agents & models › Providers**.
+- The store page, the key's setting and its permission link to the page where a Mammouth account makes its API keys, instead of writing its address.
 - The tab and the Dashboard panel are drawn by the views the key-based provider plugins share (`@papote/plugin-common/keyed`, with Mistral and OpenAI). Nothing changes on screen.
 
 ## [0.1.1] - 2026-12-18

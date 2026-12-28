@@ -13,14 +13,14 @@
     "url": "https://papote.dev"
   },
   "license": "BUSL-1.1",
-  "releaseNotes": "First version: whether the OpenAI Codex CLI (`codex`) is found and its version, from `codex --version`, and every one of OpenAI's services and the open incidents from status.openai.com, on a Codex tab and a Dashboard panel. The sign-in is not read yet, and the CLI reports no plan or usage limits.",
+  "releaseNotes": "First version: whether the OpenAI Codex CLI (`codex`) is found and its version, from `codex --version`, and every one of OpenAI's services and the open incidents from status.openai.com, on a Codex tab (hidden until **Show the tab** is on in the plugin's settings) and a Dashboard panel. The sign-in is not read yet, and the CLI reports no plan or usage limits. Without the Codex CLI, the tab says what to install and where to add `codex` to the plugin, and nothing is run.",
   "keywords": [
     "codex",
     "openai",
     "status",
     "cli"
   ],
-  "about": "The Codex plugin shows what the OpenAI Codex CLI (`codex`) is doing on this computer, for when a turn on Codex was slow or refused.\n\n- **Codex CLI**: whether `codex` is found and its version, from `codex --version`. **Look again** runs it again.\n- **Sign-in**: not read by this plugin yet. Papote's Codex provider checks it, in Settings › Providers & models. The plugin never reads `~/.codex/auth.json`, which holds your tokens.\n- **Usage limits**: the Codex CLI reports neither your plan nor its usage limits to other programs (`codex login status` names only how it is signed in), so none is shown. Codex shows them itself with `/status`, in a Codex session.\n- **Service status**: every one of OpenAI's services from status.openai.com, and the open incidents.\n\nWith the Dashboard plugin, a **Codex** panel shows the same in small: the services that are not operational and the CLI's version.\n\nIt runs one program, `codex --version`, and reads status.openai.com, and nothing else on the network. It reads no file. To sign in to Codex, run `codex login` in a terminal, then press Detect in Settings › Providers & models.",
+  "about": "The Codex plugin shows what the OpenAI Codex CLI (`codex`) is doing on this computer, for when a turn on Codex was slow or refused.\n\n- **Codex CLI**: whether `codex` is found and its version, from `codex --version`. When the plugin was added before the CLI was installed, `codex` is not among its programs: install the CLI, then remove the plugin and add it again with `codex` ticked. **Refresh** runs the version again.\n- **Sign-in**: not read by this plugin yet. Papote's Codex provider checks it, in Settings › Agents & models › Providers. The plugin never reads `~/.codex/auth.json`, which holds your tokens.\n- **Usage limits**: the Codex CLI reports neither your plan nor its usage limits to other programs (`codex login status` names only how it is signed in), so none is shown. Codex shows them itself with `/status`, in a Codex session.\n- **Service status**: every one of OpenAI's services from status.openai.com, and the open incidents.\n\nThe tab is hidden until **Show the tab** is on in the plugin's settings. With the Dashboard plugin, a **Codex** panel shows the same in small: the services that are not operational and the CLI's version.\n\nIt runs one program, `codex --version`, and reads status.openai.com, and nothing else on the network. It reads no file. To sign in to Codex, run `codex login` in a terminal, then press Detect in Settings › Agents & models › Providers.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/codex.wasm"
@@ -37,6 +37,12 @@
       "minimum": 1,
       "maximum": 60,
       "default": 5
+    },
+    "showTab": {
+      "type": "boolean",
+      "default": false,
+      "title": "Show the tab",
+      "description": "Shows the Codex tab in the header. Off by default: the Dashboard panel shows the essentials."
     }
   },
   "contribute": {
@@ -45,7 +51,8 @@
         "id": "codex",
         "title": "Codex",
         "icon": "square-terminal",
-        "view": "dist/views/codex.js"
+        "view": "dist/views/codex.js",
+        "when": { "setting": { "showTab": true } }
       }
     ],
     "dashboard.panel": [

@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler } from "./fakeShell.ts";
 
 const NOW = Date.now();
+/** Where a Mistral account makes its API keys. */
+const ACCOUNT = "https://console.mistral.ai/api-keys";
 
 const STATUS = {
   provider: "mistral", label: "Mistral", state: "available", detail: "Key from MISTRAL_API_KEY · 3 models listed", problem: null, isDefault: false,
@@ -75,7 +77,7 @@ describe("the Mistral tab", () => {
     expect(t).toContain("3 models, as Mistral's API listed them at the last detection.");
     expect(t).toContain("Mistral Large");
     expect(t).not.toContain("Papote knows no");
-    expect(shell.textOf(shell.one("ui-page-meta"))).toBe("Detected 2 min. ago");
+    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Updated \d{1,2}:\d\d( [AP]M)?$/);
     expect(shell.all("ui-heading").map((h) => shell.textOf(h))).toEqual(["Provider", "API key", "Models", "Tiers", "Service status"]);
     expect(t).not.toMatch(/[{}]/);
   });
@@ -119,10 +121,14 @@ describe("the Mistral tab", () => {
   it("says where to set a missing key: the variable or the plugin's settings", async () => {
     await start("mistral", backend(NO_KEY));
     const t = shell.text();
-    expect(t).toContain("Not configured");
-    expect(t).toContain("No key found");
-    expect(sentence("Set ")).toEqual(["Set ", "ui-code", " before starting Papote, or type the key in ", "ui-link", ", then press Refresh."]);
-    expect(hrefs()).toContain("papote:settings/plugins/plugin/mistral");
+    // One fact, one badge: "Not set up" on the provider, never in the danger tone, and the backend's sentence left out.
+    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["Not set up", "warning"], ["Not the default provider", "idle"]]);
+    expect(t).not.toContain("No Mistral API key: set");
+    expect(shell.one("ui-empty").props).toEqual({ title: "No Mistral API key yet", icon: "key-round" });
+    // The one sentence ends with the page where a key is made.
+    expect(sentence("Set ")).toEqual(["Set ", "ui-code", " before starting Papote, or type the key in ", "ui-link", ", then press Refresh. Get a key in ", "ui-link", "."]);
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
+    expect([...shell.walk(shell.one("ui-empty").id)].filter((n) => n.tag === "ui-link").map((l) => l.props.href)).toEqual(["papote:settings/plugins/plugin/mistral", ACCOUNT]);
     expect(t).toContain("2 models, from Papote's built-in list");
     expect(t).not.toMatch(/[{}]/);
   });
@@ -138,8 +144,8 @@ describe("the Mistral tab", () => {
   it("says a key Mistral refused apart from no key: where it was found and where to replace it", async () => {
     await start("mistral", backend(BAD_KEY));
     const t = shell.text();
-    expect(t).toContain("Not configured");
-    expect(t).toContain("MISTRAL_API_KEY is set, but Mistral refused the key");
+    expect(t).toContain("Not set up");
+    expect(t).toContain("MISTRAL_API_KEY is set, but Mistral refused the key: authentication failed: Unauthorized.");
     expect(t).toContain("Refused by Mistral: the key in MISTRAL_API_KEY");
     expect(t).not.toContain("No key found");
     expect(t).not.toContain("Found in");
@@ -148,7 +154,8 @@ describe("the Mistral tab", () => {
       "Mistral refused the key in ", "ui-code", ". Put a working key in ", "ui-code", ", then start Papote again; or remove ", "ui-code",
       " and type the key in ", "ui-link", ".",
     ]);
-    expect(hrefs()).toContain("papote:settings/plugins/plugin/mistral");
+    expect(sentence("Make a new key")).toEqual(["Make a new key in ", "ui-link", "."]);
+    expect(hrefs()).toEqual(expect.arrayContaining(["papote:settings/plugins/plugin/mistral", ACCOUNT]));
     expect(t).not.toMatch(/[{}]/);
   });
 
@@ -169,10 +176,11 @@ describe("the Mistral tab", () => {
     expect(rowsOf("Models")[0]).toBe("Mistral Large mistral-large-latest $0.50 $1.50");
   });
 
-  it("links to Mistral's status page and to Settings › Providers & models", async () => {
+  it("links to Mistral's status page and to Settings › Agents & models › Providers", async () => {
     await start("mistral", backend());
     expect(shell.byText("ui-link", "status.mistral.ai").props.href).toBe("https://status.mistral.ai");
-    expect(hrefs()).toContain("papote:settings/providers");
+    expect(shell.all("ui-link").filter((l) => shell.textOf(l) === "Settings › Agents & models › Providers").map((l) => l.props.href))
+      .toEqual(["papote:settings/agents/providers", "papote:settings/agents/providers"]);
     expect(shell.all("ui-frame")).toHaveLength(0);
   });
 
@@ -191,7 +199,7 @@ describe("the Mistral tab", () => {
 
   it("says a failed read, and keeps the status page's link", async () => {
     await start("mistral", backend(STATUS, { "status.read": () => { throw new Error("Papote is stopping"); } }));
-    expect(errors()).toBe("Could not read the Mistral provider's state: Papote is stopping");
+    expect(errors()).toBe("Could not read the Mistral provider's state: Papote is stopping.");
     expect(hrefs()).toContain("https://status.mistral.ai");
   });
 
@@ -207,7 +215,7 @@ describe("the Mistral tab", () => {
     await shell.settle();
     expect(shell.records.length).toBeGreaterThan(before);
     expect(shell.refused).toEqual([]);
-    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/il y a 2\smin/);
+    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Updated \d\d:\d\d$/);
     expect(rowsOf("Models")[0]).toMatch(/0,50\s\$US/);
   });
 });
@@ -221,12 +229,12 @@ describe("the Mistral panel", () => {
     expect(shell.textOf(shell.one("ui-kv-item", { label: "Models" }))).toBe("3 models");
     expect(shell.textOf(shell.one("ui-kv-item", { label: "Default model" }))).toBe("Mistral Medium");
     expect(shell.one("ui-kv").props.layout).toBe("inline");
-    expect(hrefs()).toContain("papote:mistral");
+    expect(hrefs()).not.toContain("papote:mistral");
   });
 
   it("says where to set a missing key, stacked at one column", async () => {
     await start("panel", backend(NO_KEY), { columns: 1 });
-    expect(shell.text()).toContain("No key found");
+    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["Not set up", "warning"]]);
     expect(sentence("Set the key")).toEqual(["Set the key in ", "ui-link", "."]);
     expect(shell.one("ui-kv").props.layout).toBe("stacked");
   });
@@ -235,10 +243,10 @@ describe("the Mistral panel", () => {
     await start("panel", backend(BAD_KEY), { columns: 1 });
     expect(shell.text()).toContain("Refused by Mistral: the key in MISTRAL_API_KEY");
     expect(shell.text()).not.toContain("Set the key");
-    expect(sentence("Replace the refused key")).toEqual(["Replace the refused key in ", "ui-code", ", then start Papote again."]);
+    expect(sentence("Replace the refused key")).toEqual(["Replace the refused key in ", "ui-code", ", then start Papote again. New keys: ", "ui-link", "."]);
     await start("panel", backend({ ...BAD_KEY, key: { ...STATUS.key, found: "secret" } }), { columns: 1 });
-    expect(sentence("Replace the refused key")).toEqual(["Replace the refused key in ", "ui-link", "."]);
-    expect(hrefs()).toContain("papote:settings/plugins/plugin/mistral");
+    expect(sentence("Replace the refused key")).toEqual(["Replace the refused key in ", "ui-link", ". New keys: ", "ui-link", "."]);
+    expect(hrefs()).toEqual(expect.arrayContaining(["papote:settings/plugins/plugin/mistral", ACCOUNT]));
   });
 
   it("says nothing of the key when it was found and not refused, nor any price", async () => {
@@ -251,8 +259,8 @@ describe("the Mistral panel", () => {
     await start("panel", backend({ ...STATUS, tiers: [] }), { columns: 1 });
     expect(shell.textOf(shell.one("ui-kv-item", { label: "Default model" }))).toBe("None");
     await start("panel", backend(STATUS, { "status.read": () => { throw new Error("timed out"); } }), { columns: 1 });
-    expect(errors()).toBe("Could not read the Mistral provider's state: timed out");
-    expect(hrefs()).toContain("papote:mistral");
+    expect(errors()).toBe("Could not read the Mistral provider's state: timed out.");
+    expect(hrefs()).not.toContain("papote:mistral");
   });
 
   it("never asks for a Detect, and redraws at another width", async () => {

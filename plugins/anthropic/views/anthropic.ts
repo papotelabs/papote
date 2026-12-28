@@ -4,11 +4,14 @@
 // comes, so one failing never hides the other. Refresh reads both again, fresh. The key's value
 // is never in any answer: only where it is. Bundled into dist/views/anthropic.js.
 
-import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { ApiRead, StatusRead } from "../shared/types.ts";
-import { Region, STATUS_PAGE, advice, apiLine, failure, limitMeter, loading, needKey, reader, small, startRefresh, stateBadge, type Source } from "./draw.ts";
-import { httpsOnly, isoMs, keyAccepted, keyLook, limitMeters, serviceLook } from "./model.ts";
-import { strings, type Strings } from "./strings.ts";
+import {
+  Region, STATUS_PAGE, advice, apiLine, failure, keyBadge, keyPlaced, limitMeter, loading, needKey, reader, refreshItems, sentence, serviceRow, small, startRefresh, stateBadge,
+  updatedLine, type Source,
+} from "./draw.ts";
+import { httpsOnly, isoMs, keyAccepted, limitMeters, serviceLook } from "./model.ts";
+import { strings, type Key, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
 let api: Source<ApiRead> = { state: "loading" };
@@ -26,26 +29,24 @@ function section(label: string, beside: ElementNode[], body: Region) {
   ]);
 }
 
-const refreshItems = (busy: boolean): ToolbarItem[] => [{ key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(busy ? { disabled: true } : {}) }];
-
 function build() {
   const provider = new Region({ gap: 3 });
   const limits = new Region({ gap: 3 });
   const models = new Region({ gap: 2 });
   const service = new Region({ gap: 3 });
   const readLine = new Region({});
-  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems(false) }, [], { press: () => void refreshNow() });
+  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems(s, false) }, [], { press: () => void refreshNow() });
   const statusLink = el("ui-link", { href: STATUS_PAGE }, [s.t("svcLink")]);
   const root = el("ui-stack", { gap: 0 }, [
     el("ui-page-header", { title: s.t("title"), icon: "key-round", meta: s.t("intro") }, [el("ui-page-meta", {}, [readLine.node]), toolbar]),
     el("ui-stack", { gap: 4, pad: 3 }, [
       el("ui-grid", { columns: 2, gap: 4 }, [
         section(s.t("providerHeading"), [], provider),
-        section(s.t("svcHeading"), [statusLink], service),
+        section(s.t("limitsHeading"), [], limits),
       ]),
       el("ui-grid", { columns: 2, gap: 4 }, [
-        section(s.t("limitsHeading"), [], limits),
         section(s.t("modelsHeading"), [], models),
+        section(s.t("statusHeading"), [statusLink], service),
       ]),
     ]),
   ]);
@@ -53,10 +54,11 @@ function build() {
 }
 
 function drawProvider(read: ApiRead): ElementNode {
-  const facts = el("ui-kv", { label: s.t("providerHeading") }, [
-    el("ui-kv-item", { label: s.t("factKey") }, [el("ui-status", keyLook(read.apiKey), [s.word("found", read.apiKey)])]),
-  ]);
-  return el("ui-stack", { gap: 3 }, [stateBadge(read, s), facts, advice(read, s), small(s.t("keyUsed"))]);
+  // "Key used" only when there is a key: with none, the state's badge says so alone.
+  const facts = keyPlaced(read)
+    ? [el("ui-kv", { label: s.t("providerHeading") }, [el("ui-kv-item", { label: s.t("factKey") }, [keyBadge(read, s)])])]
+    : [];
+  return el("ui-stack", { gap: 3 }, [stateBadge(read, s), ...facts, advice(read, s), small(s.t("keyUsed"))]);
 }
 
 function drawLimits(read: ApiRead): ElementNode {
@@ -80,9 +82,7 @@ function drawStatus(read: StatusRead): ElementNode {
   const st = read.status;
   const parts: ElementNode[] = [apiLine(st, s)];
   if (st.api.length === 0) parts.push(small(s.t("noApiService")));
-  for (const x of st.api) {
-    parts.push(el("ui-row", { gap: 2, justify: "between", wrap: true }, [el("ui-text", {}, [x.name]), el("ui-status", serviceLook(x.status), [s.word("svc", x.status)])]));
-  }
+  for (const x of st.api) parts.push(serviceRow(x, s, serviceLook));
   if (st.incidents.length === 0) parts.push(small(s.t("noIncident")));
   else parts.push(el("ui-heading", { level: 4 }, [s.t("incidents")]));
   for (const i of st.incidents) {
@@ -97,27 +97,27 @@ function drawStatus(read: StatusRead): ElementNode {
   return el("ui-stack", { gap: 3 }, parts);
 }
 
-function fill<T>(region: Region, source: Source<T>, ok: (v: T) => ElementNode, failed: (reason: string) => string): MutationRecord[] {
-  if (source.state === "loading") return region.fill(loading(s));
-  if (source.state === "failed") return region.fill(failure(failed(source.reason)));
+function fill<T>(region: Region, source: Source<T>, ok: (v: T) => ElementNode, failed: (reason: string) => ElementNode, reading: Key = "reading"): MutationRecord[] {
+  if (source.state === "loading") return region.fill(loading({ t: () => s.t(reading) }));
+  if (source.state === "failed") return region.fill(failed(source.reason));
   return region.fill(ok(source.value));
 }
 
 function drawApi(): MutationRecord[] {
   if (!page) return [];
-  const failed = (r: string) => s.t("apiFailed", { reason: r });
-  const out = [
-    ...fill(page.provider, api, drawProvider, failed),
-    ...fill(page.limits, api, drawLimits, failed),
-    ...fill(page.models, api, drawModels, failed),
+  // A failed read says so once, in the Provider card; the cards that need it say when they show.
+  const later = () => small(s.t("needApi"));
+  return [
+    ...fill(page.provider, api, drawProvider, (r) => failure(sentence(s.t("apiFailed", { reason: r })))),
+    ...fill(page.limits, api, drawLimits, later),
+    ...fill(page.models, api, drawModels, later),
+    ...page.readLine.fill(updatedLine(s.locale, api.state === "ok" ? api.value.readAt : null)),
   ];
-  if (api.state === "ok") out.push(...page.readLine.fill(small(s.t("readAt", { time: s.time(api.value.readAt) }))));
-  return out;
 }
 
 function drawService(): MutationRecord[] {
   if (!page) return [];
-  const out = fill(page.service, status, drawStatus, (r) => s.t("svcFailed", { reason: r }));
+  const out = fill(page.service, status, drawStatus, (r) => failure(sentence(s.t("svcFailed", { reason: r }))), "readingStatus");
   if (status.state === "ok") out.push(setProp(page.statusLink, "href", httpsOnly(status.value.status.url) ?? STATUS_PAGE));
   return out;
 }
@@ -138,12 +138,12 @@ const reads = reader({
 async function refreshNow(): Promise<void> {
   if (refreshing || !page) return;
   refreshing = true;
-  send(setProp(page.toolbar, "items", refreshItems(true)));
+  send(setProp(page.toolbar, "items", refreshItems(s, true)));
   try {
     await reads.all(true);
   } finally {
     refreshing = false;
-    if (page) send(setProp(page.toolbar, "items", refreshItems(false)));
+    if (page) send(setProp(page.toolbar, "items", refreshItems(s, false)));
   }
 }
 

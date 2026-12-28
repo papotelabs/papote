@@ -8,7 +8,7 @@
 
 import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { ApiRead, StatusRead } from "../shared/types.ts";
-import { Region, TAB, failure, limitMeter, loading, namedApiLine, panelNeedKey, reader, setKeyLine, small, startRefresh, stateBadge, type Source } from "./draw.ts";
+import { Region, failure, keyPlaced, limitMeter, loading, namedApiLine, panelNeedKey, reader, sentence, setKeyLine, small, startRefresh, stateBadge, type Source } from "./draw.ts";
 import { columnsOf, limitMeters } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -20,16 +20,18 @@ let page: { root: ElementNode; head: Region; limits: Region; service: Region } |
 
 function head(): ElementNode {
   if (api.state === "loading") return loading(s);
-  if (api.state === "failed") return failure(s.t("apiFailed", { reason: api.reason }));
+  if (api.state === "failed") return failure(sentence(s.t("apiFailed", { reason: api.reason })));
   const read = api.value;
-  const parts: ElementNode[] = [stateBadge(read, s), small(s.t("keyLine", { where: s.word("found", read.apiKey) }))];
+  const parts: ElementNode[] = [stateBadge(read, s)];
+  if (keyPlaced(read)) parts.push(small(s.t("keyLine", { where: s.word("found", read.apiKey) })));
   if (read.state === "notConfigured") parts.push(setKeyLine(s));
   return el("ui-stack", { gap: 1 }, parts);
 }
 
 function service(): ElementNode {
-  if (status.state === "loading") return loading(s);
-  if (status.state === "failed") return failure(s.t("svcFailed", { reason: status.reason }));
+  // One loading state in the panel: the provider's, above.
+  if (status.state === "loading") return el("ui-stack", { gap: 0 }, []);
+  if (status.state === "failed") return failure(sentence(s.t("svcFailed", { reason: status.reason })));
   return namedApiLine(status.value.status, s);
 }
 
@@ -44,10 +46,9 @@ function build(): NonNullable<typeof page> {
   const h = new Region({});
   const l = new Region({});
   const v = new Region({});
-  const open = el("ui-link", { href: TAB }, [s.t("openTab")]);
   const root = columns <= 1
-    ? el("ui-stack", { gap: 3 }, [h.node, v.node, l.node, open])
-    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [el("ui-stack", { gap: 2 }, [h.node, v.node, open]), l.node]);
+    ? el("ui-stack", { gap: 3 }, [h.node, v.node, l.node])
+    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [el("ui-stack", { gap: 2 }, [h.node, v.node]), l.node]);
   return { root, head: h, limits: l, service: v };
 }
 

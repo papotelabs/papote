@@ -1,19 +1,19 @@
 // What the tab and the panel draw alike: the read of the provider's state (an older answer never
 // replacing a fresher one), the state and key badges, the advice on the key, the links. Only
-// `ui-*` components; the words come from strings.ts, the plugin's links from its `KeyedProvider`.
+// `ui-*` components; the words come from strings.ts, the plugin's links from its `KeyedProvider`,
+// and what every provider tab says alike from `@papote/plugin/provider`.
 
+import { notSetUp, notSetUpBadge, providersLink as providers } from "@papote/plugin/provider";
 import { ask, el, workspaceLink, type ElementNode, type RichPart } from "@papote/plugin/view";
 import type { KeyedProvider } from "./plugin.ts";
 import { statusOf, type ProviderPluginStatus } from "./types.ts";
 import { hasKey, keyLook, keyRefused, stateLook } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
-/** Settings › Providers & models, where the default provider and the tiers are set. */
-export const PROVIDERS = workspaceLink(["settings", "providers"]);
+export { loading, refreshItems, sentence, updatedLine } from "@papote/plugin/provider";
+
 /** The plugin's settings page, where the API key is typed. */
 export const settingsHref = (plugin: KeyedProvider): string => workspaceLink(["settings", "plugins", "plugin", plugin.id]);
-/** The plugin's tab. */
-export const tabHref = (plugin: KeyedProvider): string => workspaceLink([plugin.id]);
 
 /** A source as last read: reading, read, or failed with the reason. */
 export type Source<T> = { state: "loading" } | { state: "ok"; value: T } | { state: "failed"; reason: string };
@@ -51,20 +51,22 @@ export { Region } from "@papote/plugin/view";
 /** A line of small, quiet text. */
 export const small = (line: string) => el("ui-text", { size: "small", emphasis: "low" }, [line]);
 
-/** "Reading…" with a spinner. */
-export const loading = (s: Strings) => el("ui-spinner", { label: s.t("reading") });
-
 /** A failure in words, as the library's error state. */
 export const failure = (line: string) => el("ui-error-state", { title: line });
 
-/** The provider's state as a badge. */
+/** The provider's state as a badge: "Not set up" as every provider tab says it. */
 export function stateBadge(st: ProviderPluginStatus, s: Strings): ElementNode {
+  if (st.state === "not-configured") return notSetUpBadge(s.locale);
   return el("ui-status", stateLook(st.state), [s.word("state", st.state)]);
 }
 
-/** Where the key was found as a badge, and whether the provider refused it: never the key. */
-export function keyBadge(st: ProviderPluginStatus, s: Strings): ElementNode {
+/**
+ * Where the key was found as a badge, and whether the provider refused it: never the key. None
+ * for a missing key: the provider's badge says it is not set up, and one fact has one badge.
+ */
+export function keyBadge(st: ProviderPluginStatus, s: Strings): ElementNode | null {
   const refused = keyRefused(st);
+  if (!refused && st.key.found === "none") return null;
   const word = !refused ? st.key.found : hasKey(st) ? `refused.${st.key.found}` : "refused";
   return el("ui-status", keyLook(st.key.found, refused), [s.word("key", word, { variable: st.key.variable })]);
 }
@@ -72,7 +74,7 @@ export function keyBadge(st: ProviderPluginStatus, s: Strings): ElementNode {
 /** Made anew at each use, so a sentence may name the variable more than once. */
 const variable = (st: ProviderPluginStatus) => () => el("ui-code", {}, [st.key.variable]);
 const settingsLink = (s: Strings) => el("ui-link", { href: settingsHref(s.plugin) }, [s.t("pluginSettings")]);
-export const providersLink = (s: Strings) => el("ui-link", { href: PROVIDERS }, [s.t("providers")]);
+export const providersLink = (s: Strings) => providers(s.locale);
 
 /** The link to where an account makes its keys, as a sentence's `{account}`; nothing for a plugin that names no such place. */
 function accountPart(s: Strings): Record<string, RichPart> {
@@ -80,20 +82,19 @@ function accountPart(s: Strings): Record<string, RichPart> {
   return href === undefined ? {} : { account: el("ui-link", { href }, [s.t("accountPage")]) };
 }
 
-/** A quiet line naming where an account makes its keys; none for a plugin that names no such place. */
-function accountLine(s: Strings, key: "keyGetText" | "keyNewText"): ElementNode[] {
-  if (s.plugin.account === undefined) return [];
-  return [el("ui-text", { size: "small", emphasis: "low" }, s.rich(key, accountPart(s)))];
-}
-
 /** Where to replace a key the provider refused (where it was found, else either place), and where to make a new one. */
 function refusedAdvice(st: ProviderPluginStatus, s: Strings): ElementNode[] {
   const parts = { variable: variable(st), settings: settingsLink(s) };
   const key = st.key.found === "env" ? "keyRefusedEnvText" : st.key.found === "secret" ? "keyRefusedSecretText" : "keyRefusedText";
-  return [el("ui-text", { size: "small", tone: "danger" }, s.rich(key, parts)), ...accountLine(s, "keyNewText")];
+  const more = s.plugin.account === undefined ? [] : [el("ui-text", { size: "small", emphasis: "low" }, s.rich("keyNewText", accountPart(s)))];
+  return [el("ui-text", { size: "small", tone: "danger" }, s.rich(key, parts)), ...more];
 }
 
-/** What the person should read under the key's badge: where it comes from, or where to set or replace one, and to get one. */
+/**
+ * What the person should read in the API key card: where the key comes from, or where to replace
+ * one. A missing key is not set up, never a failure: one sentence says what to do, with its links
+ * (the page where a key is made too, for a plugin that names it).
+ */
 export function keyAdvice(st: ProviderPluginStatus, s: Strings): ElementNode[] {
   if (keyRefused(st)) return refusedAdvice(st, s);
   const parts = { variable: variable(st), settings: settingsLink(s) };
@@ -101,7 +102,7 @@ export function keyAdvice(st: ProviderPluginStatus, s: Strings): ElementNode[] {
     case "env": return [el("ui-text", { size: "small", emphasis: "low" }, s.rich("keyEnvText", parts))];
     case "secret": return [el("ui-text", { size: "small", emphasis: "low" }, s.rich("keySecretText", { settings: settingsLink(s) }))];
     case "locked": return [el("ui-text", { size: "small", tone: "warning" }, s.rich("keyLockedText", { variable: variable(st) }))];
-    default: return [el("ui-text", { size: "small" }, s.rich("keyNoneText", parts)), ...accountLine(s, "keyGetText")];
+    default: return [notSetUp({ title: s.t("keyNoneTitle"), icon: "key-round" }, s.rich("keyNoneText", { ...parts, ...accountPart(s) }))];
   }
 }
 

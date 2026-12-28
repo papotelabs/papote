@@ -5,10 +5,12 @@
 // is shown (what the core holds: no network), and with `refresh` on Refresh, which runs the
 // providers' Detect again. A plugin's `views/<id>.ts` calls `startTab` with what it is.
 
-import { ROOT_ID, el, insert, onEnvironmentChange, onInit, poller, remove, send, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, onEnvironmentChange, onInit, poller, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { KeyedProvider } from "./plugin.ts";
 import type { ModelPriceUsd, ProviderModel, ProviderPluginStatus, TierRow } from "./types.ts";
-import { Region, failure, inOrder, keyAdvice, keyBadge, loading, providersLink, readStatus, small, stateBadge, type Source } from "./draw.ts";
+import {
+  Region, failure, inOrder, keyAdvice, keyBadge, loading, providersLink, readStatus, refreshItems, sentence, small, stateBadge, updatedLine, type Source,
+} from "./draw.ts";
 import { chosenBy, modelLabel, pricedCount } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -38,9 +40,6 @@ function section(label: string, body: ElementNode) {
   ]);
 }
 
-/** The header's one action, Refresh, disabled while a Detect runs. */
-const refreshItems = (s: Strings, busy: boolean): ToolbarItem[] => [{ key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(busy ? { disabled: true } : {}) }];
-
 function build(tab: Tab, refresh: () => void): Page {
   const { s } = tab;
   const body = new Region({ gap: 4, pad: 3 });
@@ -59,13 +58,15 @@ function provider(st: ProviderPluginStatus, s: Strings): ElementNode {
     st.isDefault ? el("ui-status", { state: "succeeded", icon: "star" }, [s.t("isDefault")]) : el("ui-status", { state: "idle" }, [s.t("notDefault")]),
   ];
   const parts: ElementNode[] = [el("ui-row", { gap: 2, wrap: true }, badges)];
-  if (st.detail) parts.push(el("ui-text", st.problem ? { tone: "warning" } : {}, [st.detail]));
+  // The backend's sentence, but for a missing key: the badge says it, and the API key card what to do.
+  if (st.detail && st.problem !== "no-key") parts.push(el("ui-text", st.problem ? { tone: "warning" } : {}, [sentence(st.detail)]));
   parts.push(el("ui-text", { size: "small", emphasis: "low" }, s.rich("providerSub", { providers: providersLink(s) })));
   return el("ui-stack", { gap: 3 }, parts);
 }
 
 function key(st: ProviderPluginStatus, s: Strings): ElementNode {
-  return el("ui-stack", { gap: 3 }, [el("ui-row", { gap: 2, wrap: true }, [keyBadge(st, s)]), ...keyAdvice(st, s)]);
+  const badge = keyBadge(st, s);
+  return el("ui-stack", { gap: 3 }, [...(badge ? [el("ui-row", { gap: 2, wrap: true }, [badge])] : []), ...keyAdvice(st, s)]);
 }
 
 /** A price cell: the amount in US dollars, or "Not known" when Papote's table has none. */
@@ -147,17 +148,15 @@ function content(tab: Tab): ElementNode[] {
   const { s, status } = tab;
   const head: ElementNode[] = tab.detecting ? [el("ui-spinner", { label: s.t("detecting") })] : [];
   if (status.state === "loading") return [...head, loading(s)];
-  if (status.state === "failed") return [...head, failure(s.t("failed", { reason: status.reason })), outside(s)];
+  if (status.state === "failed") return [...head, failure(sentence(s.t("failed", { reason: status.reason }))), outside(s)];
   return [...head, ...sections(status.value, s)];
 }
 
+/** The header's one time: when the providers were last detected. */
 function drawMeta(tab: Tab): MutationRecord[] {
   if (!tab.page) return [];
   const { s, status } = tab;
-  const at = status.state === "ok" ? status.value.detectedAt : null;
-  let line = "";
-  if (status.state === "ok") line = at === null ? s.t("notDetected") : s.t("detected", { age: s.ago(at, Date.now()) });
-  return tab.page.meta.fill(small(line));
+  return tab.page.meta.fill(updatedLine(s.locale, status.state === "ok" ? status.value.detectedAt : null));
 }
 
 function drawBody(tab: Tab): MutationRecord[] {

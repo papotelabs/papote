@@ -29,7 +29,12 @@ describe("the CLI's answer", () => {
 
   it("says where the CLI stands", () => {
     const base = { found: true, version: "1", problem: null, signedIn: null };
-    expect(cliState({ ...base, found: false })).toBe("missing");
+    expect(cliState({ ...base, found: false, state: "missing" })).toBe("missing");
+    // Not granted is the usual one: an older backend's "not found", which names no state, is taken for it.
+    expect(cliState({ ...base, found: false, state: "notGranted" })).toBe("notGranted");
+    expect(cliState({ ...base, found: false })).toBe("notGranted");
+    expect(cliOf({ found: false, state: "missing" })?.state).toBe("missing");
+    expect(cliOf({ found: false, state: "elsewhere" })).not.toHaveProperty("state");
     expect(cliState({ ...base, problem: "boom" })).toBe("problem");
     expect(cliState({ ...base, signedIn: false })).toBe("signedOut");
     expect(cliState(base)).toBe("ready");

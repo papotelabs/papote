@@ -3,22 +3,22 @@
 // Plain functions, tested in test/model.test.ts.
 
 import type { StatusState } from "@papote/plugin";
-import type { CodexCli, Service } from "../shared/types.ts";
+import { columnsOf, httpsOnly, isoMs, troubled } from "@papote/plugin/provider";
+import type { CodexCli } from "../shared/types.ts";
 import type { Strings } from "./strings.ts";
 
-/** Where the Codex CLI stands, for the words and the badges. */
-export type CliState = "missing" | "problem" | "signedOut" | "ready";
+/**
+ * Where the Codex CLI stands, for the words and the badges. Not found is `missing` (granted to
+ * the plugin, nothing at its path: Detect again finds it) or `notGranted` (the plugin is added
+ * again with `codex` ticked), which an older backend's answer is taken for: it is the usual one.
+ */
+export type CliState = "missing" | "notGranted" | "problem" | "signedOut" | "ready";
 
 export function cliState(cli: CodexCli): CliState {
-  if (!cli.found) return "missing";
+  if (!cli.found) return cli.state === "missing" ? "missing" : "notGranted";
   if (cli.problem) return "problem";
   if (cli.signedIn === false) return "signedOut";
   return "ready";
-}
-
-/** The services the panel lists: those that are not operational, in the page's order. */
-export function troubled(services: readonly Service[]): Service[] {
-  return services.filter((x) => x.status !== "operational");
 }
 
 /** A service's state on the shared vocabulary (`ui-status` gives it its tone and mark, words stay the view's); maintenance keeps its wrench. */
@@ -50,20 +50,4 @@ export function overallText(indicator: string, description: string, s: Strings):
   return description === "" ? indicator : description;
 }
 
-/** An `https://` address, or null: only these become links. */
-export function httpsOnly(url: string | null | undefined): string | null {
-  return typeof url === "string" && url.startsWith("https://") ? url : null;
-}
-
-/** An ISO time of the status page in ms, or null. */
-export function isoMs(iso: string | null): number | null {
-  if (!iso) return null;
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) ? ms : null;
-}
-
-/** `columns` of the Dashboard's context, 1 to 4; 2 when it says none. */
-export function columnsOf(context: unknown): number {
-  const c = typeof context === "object" && context !== null ? (context as Record<string, unknown>).columns : undefined;
-  return typeof c === "number" && Number.isInteger(c) && c >= 1 && c <= 4 ? c : 2;
-}
+export { columnsOf, httpsOnly, isoMs, troubled };

@@ -1,11 +1,11 @@
 // The Ollama tab (`shell.tab` `ollama`): whether the Ollama server on this computer answers, its
 // version, the models loaded now and the local models. Read-only, no tool. One read of the
 // backend's `state.read` draws the whole page; the reads come again every 30 s while the tab is
-// shown, and at once on Refresh. Bundled into dist/views/ollama.js.
+// shown, and at once on Refresh, the header's one action. Bundled into dist/views/ollama.js.
 
-import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type Poller, type ToolbarItem } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type Poller } from "@papote/plugin/view";
 import type { LocalModel, OllamaState, RunningModel } from "../shared/types.ts";
-import { Region, failure, loading, serverBadge, serverProblem, small, startReading, type Source } from "./draw.ts";
+import { Region, failure, loading, refreshItems, serverBadge, serverProblem, small, startReading, updatedLine, type Source } from "./draw.ts";
 import { detailOf, expiryOf, isoMs, processorText, sizeText, totalBytes } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -27,16 +27,13 @@ function section(label: string, beside: ElementNode[], body: Region) {
   ]);
 }
 
-/** The header's one action, Refresh, disabled while a refresh runs. */
-const refreshItems = (busy: boolean): ToolbarItem[] => [{ key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(busy ? { disabled: true } : {}) }];
-
 function build() {
   const serverBody = new Region({ gap: 3 });
   const runningBody = new Region({ gap: 3 });
   const modelsBody = new Region({ gap: 3 });
   const modelsCount = new Region({});
   const readLine = new Region({});
-  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems(false) }, [], { press: () => void refreshNow() });
+  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems(s, false) }, [], { press: () => void refreshNow() });
   const root = el("ui-stack", { gap: 0 }, [
     el("ui-page-header", { title: s.t("title"), icon: "cpu", meta: s.t("intro") }, [el("ui-page-meta", {}, [readLine.node]), toolbar]),
     el("ui-stack", { gap: 4, pad: 3 }, [
@@ -51,6 +48,8 @@ function build() {
 }
 
 function drawServer(st: OllamaState): ElementNode {
+  // Nothing answers: not set up, with how to start it, in place of the badge and the facts.
+  if (st.server === "down") return el("ui-stack", { gap: 3 }, serverProblem(st, s, { short: false }));
   const fact = (label: string, value: string, mono: boolean) => el("ui-kv-item", { label, ...(mono ? { mono } : {}) }, [value]);
   const facts = el("ui-kv", { label: s.t("serverHeading") }, [
     fact(s.t("factAddress"), st.url, true),
@@ -120,13 +119,16 @@ function drawModels(st: OllamaState): ElementNode {
 function drawSource(): MutationRecord[] {
   if (!page) return [];
   const p = page;
-  if (source.state === "loading") return [...p.serverBody.fill(loading(s)), ...p.runningBody.fill(loading(s)), ...p.modelsBody.fill(loading(s))];
+  if (source.state === "loading") {
+    return [...p.serverBody.fill(loading(s, "readingServer")), ...p.runningBody.fill(loading(s, "readingRunning")), ...p.modelsBody.fill(loading(s, "readingModels"))];
+  }
   if (source.state === "failed") {
     const why = s.t("failed", { reason: source.reason });
     return [...p.serverBody.fill(failure(why)), ...p.runningBody.fill(small("–")), ...p.modelsBody.fill(small("–")), ...p.modelsCount.fill(small(""))];
   }
   const st = source.value;
-  const out = [...p.serverBody.fill(drawServer(st)), ...p.readLine.fill(small(s.t("readAt", { time: s.time(st.readAt) })))];
+  // The header's one time: when Ollama was last read.
+  const out = [...p.serverBody.fill(drawServer(st)), ...p.readLine.fill(updatedLine(s.locale, st.readAt))];
   if (st.server !== "up") {
     out.push(...p.runningBody.fill(small("–")), ...p.modelsBody.fill(small("–")), ...p.modelsCount.fill(small("")));
     return out;
@@ -152,12 +154,12 @@ function take(next: Source): void {
 async function refreshNow(): Promise<void> {
   if (refreshing || !page || !poll) return;
   refreshing = true;
-  send(setProp(page.toolbar, "items", refreshItems(true)));
+  send(setProp(page.toolbar, "items", refreshItems(s, true)));
   try {
     await poll.now();
   } finally {
     refreshing = false;
-    if (page) send(setProp(page.toolbar, "items", refreshItems(false)));
+    if (page) send(setProp(page.toolbar, "items", refreshItems(s, false)));
   }
 }
 
