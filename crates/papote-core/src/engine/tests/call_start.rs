@@ -243,7 +243,14 @@ fn start_asks_at_a_level_that_asks_and_nothing_starts_before_the_answer() {
         panic!("not a confirmation: {card:?}")
     };
     assert_eq!(data.tool.as_deref(), Some("papote.call_agent"));
-    assert_eq!(data.action, "Start a conversation with helper");
+    // The person reads the card: the agent by its label, then its name once.
+    assert_eq!(data.action, "Start a conversation with Helper");
+    assert!(
+        data.details
+            .starts_with("A new conversation with **Helper** (` helper `) starts"),
+        "{}",
+        data.details
+    );
     assert!(started(&w).is_empty() && starter.turns().is_empty());
 
     w.provider.push_text("Started it.");

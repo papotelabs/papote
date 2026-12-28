@@ -52,7 +52,8 @@ const look = EditorView.theme({
 const syntax = HighlightStyle.define([
   { tag: [tags.keyword, tags.modifier, tags.controlKeyword, tags.operatorKeyword], color: "var(--accent-text)" },
   { tag: [tags.string, tags.special(tags.string), tags.regexp], color: "var(--ok-text)" },
-  { tag: [tags.comment, tags.lineComment, tags.blockComment, tags.docComment], color: "var(--muted)", fontStyle: "italic" },
+  // `--code-comment`: a darker or lighter grey where `muted` lacks contrast (diffLook.ts's changed lines).
+  { tag: [tags.comment, tags.lineComment, tags.blockComment, tags.docComment], color: "var(--code-comment, var(--muted))", fontStyle: "italic" },
   { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--bad-text)" },
   { tag: [tags.typeName, tags.className, tags.namespace, tags.macroName], color: "var(--pending-text)" },
   { tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], color: "var(--text)", fontWeight: "600" },

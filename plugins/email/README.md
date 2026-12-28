@@ -60,11 +60,13 @@ so it can never carry the account's token elsewhere.
 
 ## The tab
 
-**Email** lists the mailboxes the plugin can read, with their state, the three steps to read Gmail
-with an app password (**Read Gmail**: 2-Step Verification, an app password, then the plugin's
-settings), and how to connect another (links to Settings › Security › Connected accounts,
-Settings › Experimental and the plugin's settings). It
-shows no message. It sits right after the Browser plugin's tabs (`"after": "browser"`), beside the
+**Email** lists the mailboxes the plugin can read, with their state, and a link to the plugin's
+settings to add or change a mail server. With no mailbox it shows "No mailbox connected": its one
+action, **Add a mail server**, opens the plugin's settings (Gmail with an app password or any IMAP
+server, which need no experimental feature); a quieter link goes to Settings › Security › Connected
+accounts for a Google or Microsoft account, or to Settings › Experimental while connected accounts
+are off; under it, the Gmail app-password steps in one line. A failed read is a toast with Retry;
+the tab says "Mailboxes not loaded" only when nothing was read before. It shows no message. It sits right after the Browser plugin's tabs (`"after": "browser"`), beside the
 other tab that reaches outside sources for agents. Like every bundled plugin, it shows only once the
 person adds the plugin to a workspace; once added it is visible, and the person may hide it.
 

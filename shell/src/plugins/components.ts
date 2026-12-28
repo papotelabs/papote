@@ -53,12 +53,17 @@ export function rowsOf(value: unknown): number {
   return Number.isInteger(n) ? Math.min(TEXT_AREA_ROWS.max, Math.max(TEXT_AREA_ROWS.min, n)) : TEXT_AREA_ROWS.fallback;
 }
 
-/** The bounds of a `ui-chip`'s `maxWidth`, in rem. */
+/** The bounds of a `ui-chip`'s `maxWidth` and `minWidth`, in rem. */
 export const CHIP_MAX_WIDTH = { min: 4, max: 40 } as const;
 
 /** A chip's widest, in rem: a finite number within {@link CHIP_MAX_WIDTH}; anything else is none. */
 export function chipMaxWidthOf(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= CHIP_MAX_WIDTH.min && value <= CHIP_MAX_WIDTH.max ? value : undefined;
+}
+
+/** A chip's narrowest, in rem: the same bounds as its widest ({@link chipMaxWidthOf}). */
+export function chipMinWidthOf(value: unknown): number | undefined {
+  return chipMaxWidthOf(value);
 }
 
 /** The bounds of a `ui-popover`'s `width`, in rem. */

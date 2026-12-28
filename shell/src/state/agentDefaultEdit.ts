@@ -10,7 +10,7 @@ import type { Effort } from "@bindings/Effort";
 import type { GeneralAgentDefaultView } from "@bindings/GeneralAgentDefaultView";
 import type { ResolvedChoice } from "@bindings/ResolvedChoice";
 import type { SettingsSetGeneralAgentDefaultParams } from "@bindings/SettingsSetGeneralAgentDefaultParams";
-import { EFFORTS, chipEffort, modelOf, providerLabel, providerOf, shownModel } from "./pame";
+import { EFFORTS, chipEffort, effortLabel, modelOf, providerLabel, providerOf, shownModel } from "./pame";
 
 /** The default without its absent fields; null when nothing is left, which clears it. */
 export function normalizeDefault(value: AgentDefault): AgentDefault | null {
@@ -101,14 +101,14 @@ export function resolvedTakesEffort(options: ChoiceOptions | null, resolved: Res
 }
 
 /**
- * "Anthropic · Opus 5.5 · high", as what a new conversation runs on: values, never "default" (a
+ * "Anthropic · Opus 5.5 · High", as what a new conversation runs on: values, never "default" (a
  * model left to the provider by shownModel's words; an effort not set as the level the model then
  * runs at, left out when that is not known either).
  */
 export function resolvedText(options: ChoiceOptions | null, resolved: ResolvedChoice): string {
   const parts = [providerLabel(options, resolved.provider), shownModel(options, resolved)];
   const effort = chipEffort(options, resolved);
-  if (effort !== null) parts.push(effort);
+  if (effort !== null) parts.push(effortLabel(effort));
   return parts.join(" · ");
 }
 

@@ -1,8 +1,9 @@
 // What the Wiki tab and the Pages pane do when something fails (views/failures.ts; plugin authoring
-// guide › Failures and starts go through toasts): the failure is a danger toast with what failed and
-// the backend's words (and Retry for a read), its place says what is missing in the muted colour
-// with Retry, a form refused stays open, and nothing of it is drawn in red. A write that runs on
-// says so, then how it ended, in one toast.
+// guide › Failures and starts go through toasts): a failed read is a danger toast with what failed
+// and the backend's words and Retry, its place says what is missing in the muted colour with Retry;
+// a dialog refused stays open with the refusal as its error; any other write refused is a danger
+// toast; nothing of it is drawn in red in the layout. A write with no dialog that runs on says so,
+// then how it ended, in one toast.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SLOW_MS } from "@papote/plugin/view";
@@ -173,16 +174,15 @@ describe("a change the backend refuses", () => {
       adopting = breaking(h, "adopt", READ_ONLY, false);
     });
     await act(shell.one("ui-icon-button", { label: "Add wiki/old.md to the wiki" }));
-    expect(shell.one("ui-callout", { tone: "success" })).toBeTruthy();
-    expect(shell.toasts()).toEqual([]);
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "wiki-adopt", tone: "success", text: "old added to the wiki" })]);
+    expect(shell.all("ui-callout")).toEqual([]);
 
     await act(shell.one("ui-icon-button", { label: "Delete Release checklist" }));
     await act(shell.one("ui-confirm"), "confirm");
-    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "wiki-delete", tone: "danger", text: `Could not delete Release checklist: ${READ_ONLY}` })]);
+    expect(shell.told("danger")).toEqual([`Could not delete Release checklist: ${READ_ONLY}`]);
+    expect(last()).toMatchObject({ id: "wiki-delete", tone: "danger" });
     expect(last()?.action).toBeUndefined();
     expect(shell.all("ui-confirm")).toEqual([]);
-    // What the adoption came to is no longer said.
-    expect(shell.all("ui-callout")).toEqual([]);
 
     adopting.on = true;
     await act(shell.one("ui-icon-button", { label: "Add wiki/notes/draft.md to the wiki" }));
@@ -197,57 +197,56 @@ describe("a change the backend refuses", () => {
     expect(shell.reds()).toEqual([]);
   });
 
-  it("tells a new page with no name, then one not added, and keeps the form with what was typed", async () => {
+  it("says a new page with no name under its field, then one not created in the dialog, keeping what was typed", async () => {
     let broken = { on: true };
     await start("tab", sample(), [], (h) => {
       broken = breaking(h, "create", READ_ONLY);
     });
     await act(shell.one("ui-page-toolbar"), "press", { key: "new" });
-    await act(shell.byText("ui-button", "Add page"));
-    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "wiki-new-page", tone: "danger", text: "A page needs a name." })]);
+    await act(shell.one("ui-form-dialog"), "submit");
+    expect(shell.fieldError("Name")).toBe("Enter a name.");
+    expect(shell.toasts()).toEqual([]);
     expect(shell.calls.some((c) => c.handler === "create")).toBe(false);
     await act(shell.one("ui-text-field", { label: "Name" }), "input", { value: " Backlinks " });
-    await act(shell.byText("ui-button", "Add page"));
-    expect(last()).toMatchObject({ id: "wiki-new-page", tone: "danger", text: `Could not add Backlinks: ${READ_ONLY}` });
-    expect(last()?.action).toBeUndefined();
-    expect(shell.all("ui-text-field", { label: "Name" })).toHaveLength(1);
-    expect(shell.text()).not.toContain("read-only");
+    await act(shell.one("ui-form-dialog"), "submit");
+    expect(shell.one("ui-form-dialog").props).toMatchObject({ error: `Could not create Backlinks: ${READ_ONLY}`, cause: READ_ONLY, busy: false });
+    expect(shell.toasts()).toEqual([]);
+    expect(shell.one("ui-text-field", { label: "Name" }).props.value).toBe(" Backlinks ");
     expect(shell.reds()).toEqual([]);
-    // Done again, it is added, and no toast says so: the page says it.
+    // Done again, it is created, said in one success toast.
     broken.on = false;
-    await act(shell.byText("ui-button", "Add page"));
+    await act(shell.one("ui-form-dialog"), "submit");
     expect(backend.docs.map((d) => d.name)).toContain("Backlinks");
     expect(shell.all("ui-text-field", { label: "Name" })).toEqual([]);
-    expect(shell.textOf(shell.one("ui-callout", { tone: "success" }))).toContain("Backlinks added.");
-    expect(shell.toasts()).toHaveLength(2);
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "wiki-new-page", tone: "success", text: "Page created" })]);
   });
 
-  it("refuses a too-long page name with the limit, and a refused long name is cut in the toast", async () => {
+  it("refuses a too-long page name with the limit, and a refused long name is cut in the dialog's error", async () => {
     let broken = { on: false };
     await start("tab", sample(), [], (h) => {
       broken = breaking(h, "create", READ_ONLY);
     });
     await act(shell.one("ui-page-toolbar"), "press", { key: "new" });
     await act(shell.one("ui-text-field", { label: "Name" }), "input", { value: "a".repeat(400) });
-    await act(shell.byText("ui-button", "Add page"));
-    expect(last()).toMatchObject({ id: "wiki-new-page", tone: "danger", text: "A page name is at most 200 characters." });
+    await act(shell.one("ui-form-dialog"), "submit");
+    expect(shell.fieldError("Name")).toBe("Enter a name of at most 200 characters.");
     expect(shell.calls.some((c) => c.handler === "create")).toBe(false);
     // A name the form lets through but the backend refuses is never repeated in full.
     broken.on = true;
     await act(shell.one("ui-text-field", { label: "Name" }), "input", { value: "b".repeat(150) });
-    await act(shell.byText("ui-button", "Add page"));
-    expect(last()?.text).toBe(`Could not add ${"b".repeat(40)}…: ${READ_ONLY}`);
+    await act(shell.one("ui-form-dialog"), "submit");
+    expect(shell.one("ui-form-dialog").props.error).toBe(`Could not create ${"b".repeat(40)}…: ${READ_ONLY}`);
   });
 
-  it("tells settings not saved, keeping the dialog open with no line of its own, and a source not removed", async () => {
+  it("says settings not saved in the dialog, keeping it open, and tells a source not removed", async () => {
     let broken = { on: true };
     await start("tab", sample(), ["d1"], (h) => {
       broken = breaking(h, "update", READ_ONLY);
     });
     await act(shell.one("ui-page-toolbar"), "press", { key: "settings" });
     await act(shell.one("ui-form-dialog"), "submit");
-    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "wiki-settings", tone: "danger", text: `Could not save Design principles: ${READ_ONLY}` })]);
-    expect(shell.one("ui-form-dialog").props).toMatchObject({ open: true, title: "Settings of Design principles" });
+    expect(shell.one("ui-form-dialog").props).toMatchObject({ open: true, title: "Settings of Design principles", error: `Could not save Design principles: ${READ_ONLY}`, cause: READ_ONLY });
+    expect(shell.toasts()).toEqual([]);
     expect(shell.reds()).toEqual([]);
     await act(shell.one("ui-form-dialog"), "close", { reason: "button" });
 
@@ -257,19 +256,21 @@ describe("a change the backend refuses", () => {
     expect(backend.docs[0]?.sources).toHaveLength(2);
     expect(shell.text()).not.toContain("read-only");
     expect(shell.reds()).toEqual([]);
-    // Removed once the backend takes it: nothing more is said.
+    // Removed once the backend takes it, in the place of its failure.
     broken.on = false;
     await act(shell.one("ui-icon-button", { label: "Remove the source README.md" }));
     expect(backend.docs[0]?.sources).toEqual([{ kind: "text", text: "Keep it short." }]);
-    expect(shell.toasts()).toHaveLength(2);
+    expect(shell.toasts().map((t) => [t.id, t.tone])).toEqual([["wiki-sources", "danger"], ["wiki-sources", "success"]]);
   });
 });
 
-describe("a save that runs on", () => {
+describe("a source removal that runs on", () => {
   it("says it started only once it has run for a while, then how it ended, in the same toast", async () => {
     let answer: () => void = () => {};
     let failing = false;
-    await start("tab", sample(), ["d3"], (h) => {
+    const b = sample();
+    b.docs[0]?.sources.push({ kind: "file", path: "a.rs" }, { kind: "file", path: "b.rs" });
+    await start("tab", b, ["d1"], (h) => {
       const update = h.update;
       if (!update) throw new Error("no update");
       h.update = (a) =>
@@ -286,41 +287,38 @@ describe("a save that runs on", () => {
       for (let i = 0; i < 12; i += 1) await vi.advanceTimersByTimeAsync(1);
     };
     const told = () => shell.toasts().map((t) => [t.id, t.tone, t.text]);
-    const save = async (): Promise<void> => {
-      shell.event(shell.one("ui-page-toolbar"), "press", { key: "settings" });
-      await turn();
-      shell.event(shell.one("ui-form-dialog"), "submit");
+    shell.event(shell.one("ui-disclosure"), "toggle", { open: true });
+    await turn();
+    const removing = async (name: string): Promise<void> => {
+      shell.event(shell.one("ui-icon-button", { label: `Remove the source ${name}` }), "press");
       await turn();
       expect(shell.calls.at(-1)?.handler).toBe("update");
     };
-    await save();
+    await removing("README.md");
     await turn(SLOW_MS / 2);
     expect(told()).toEqual([]);
     await turn(SLOW_MS / 2);
-    expect(told()).toEqual([["wiki-settings", "neutral", "Saving Restarts…"]]);
+    expect(told()).toEqual([["wiki-sources", "neutral", "Saving the sources of Design principles…"]]);
     answer();
     await turn();
-    expect(told().at(-1)).toEqual(["wiki-settings", undefined, "Saved. Its file is .papote/wiki/runner/restarts.md."]);
-    expect(told()).toHaveLength(2);
-    expect(shell.all("ui-form-dialog")).toEqual([]);
+    expect(told()).toEqual([["wiki-sources", "neutral", "Saving the sources of Design principles…"], ["wiki-sources", "success", "Source removed"]]);
 
-    // A save that ends sooner says nothing in a toast.
-    await save();
+    // One that ends sooner says only that it worked.
+    await removing("a.rs");
     answer();
     await turn();
     await turn(SLOW_MS);
-    expect(told()).toHaveLength(2);
+    expect(told().slice(2)).toEqual([["wiki-sources", "success", "Source removed"]]);
 
     // One that fails after its start was told takes the start's place.
     failing = true;
-    await save();
+    await removing("b.rs");
     await turn(SLOW_MS);
-    expect(told().at(-1)).toEqual(["wiki-settings", "neutral", "Saving Restarts…"]);
+    expect(told().at(-1)).toEqual(["wiki-sources", "neutral", "Saving the sources of Design principles…"]);
     answer();
     await turn();
-    expect(told().at(-1)).toEqual(["wiki-settings", "danger", `Could not save Restarts: ${READ_ONLY}`]);
-    expect(told()).toHaveLength(4);
-    expect(shell.all("ui-form-dialog", { open: true })).toHaveLength(1);
+    expect(told().at(-1)).toEqual(["wiki-sources", "danger", `Could not remove the source b.rs: ${READ_ONLY}`]);
+    expect(told()).toHaveLength(5);
     expect(shell.refused).toEqual([]);
   });
 });
@@ -378,7 +376,7 @@ describe("the Pages pane when a read fails", () => {
     expect(shell.toasts().map((t) => t.id)).toEqual(["wiki-search", "wiki-search"]);
     broken.on = false;
     await act(shell.byText("ui-button", "Retry"));
-    expect(shell.one("ui-list-item", { label: "Restarts" }).props.key).toBe("d3");
+    expect(shell.textOf(shell.one("ui-list-item", { key: "d3" }))).toBe("Restarts");
     expect(shell.text()).not.toContain("not loaded");
     // And from the toast's own button.
     broken.on = true;
@@ -387,7 +385,7 @@ describe("the Pages pane when a read fails", () => {
     broken.on = false;
     shell.pressToast("wiki-search");
     await shell.settle();
-    expect(shell.one("ui-list-item", { label: "Restarts" })).toBeTruthy();
+    expect(shell.one("ui-list-item", { key: "d3" })).toBeTruthy();
     expect(shell.toasts()).toHaveLength(3);
     // An emptied field shows the tree again.
     await act(field(), "input", { value: "" });

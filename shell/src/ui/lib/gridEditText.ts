@@ -1,4 +1,4 @@
-// What an editable grid says: its live region, its outline's word, its grip's name, its keys
+// What an editable grid says: its live region, its outline's word, its handle's and grip's names, its keys
 // note (wiki: Dashboard plugin, "Dragging: a shell widget"; the mockup's dashboard-edit page). The
 // English is kept here, behind one function, until the shell has an i18n layer (wiki: UI
 // component guidelines, 1).
@@ -24,6 +24,7 @@ const TEXT = {
   outlineResizeFit: "{wide}, fits its content",
   outlineOutside: "Outside the grid · not here",
   outlineTooLarge: "Too large · not here",
+  handle: "Move {label}",
   handleTitle: "Drag to move, or press Space or Enter to pick it up",
   grip: "Resize {label}: drag, or press Space then the arrows",
   gripTitle: "Drag to resize",
@@ -65,4 +66,15 @@ export function spotWords(label: string, spot: Spot, locale = "en"): Record<stri
     wide: count("columns", spot.columns, locale),
     high: spot.fit ? TEXT.fit : count("rows", spot.rows, locale),
   };
+}
+
+/**
+ * The outline's word, with its mark (never colour alone): where a move would drop the cell, the
+ * size a resize would give it, or why it cannot go there.
+ */
+export function outlineWord(mode: "move" | "resize", spot: Spot, fits: boolean, locale = "en"): string {
+  if (!fits) return `✕ ${gridSay(mode === "move" ? "outlineOutside" : "outlineTooLarge")}`;
+  const w = spotWords("", spot, locale);
+  if (mode === "move") return `✓ ${gridSay("outlineMove", w)}`;
+  return `✓ ${gridSay(spot.fit ? "outlineResizeFit" : "outlineResize", w)}`;
 }

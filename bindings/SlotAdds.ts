@@ -13,7 +13,10 @@ slot: string,
  */
 count: number, 
 /**
- * Each entry's name, in manifest order: its `id`, else `kind`, `scheme`, `handler`; an
- * entry with none of them is counted but not named.
+ * Each entry in the words a person reads, in manifest order: its title when the manifest
+ * gives one (a tab's, a command's, a status item's, a Dashboard panel's `title`; another
+ * plugin's slot may say `label`; a menu item without one, its command's), else its
+ * name: its `id`, else `kind`, `scheme`, `handler`. An entry with none of them is counted
+ * but not named. Display only: [`ContributionOrder::entry`] keeps the name.
  */
 names: Array<string>, };

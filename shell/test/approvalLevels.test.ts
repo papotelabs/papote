@@ -86,7 +86,7 @@ function field(host: ParentNode, sel: string): HTMLInputElement {
 describe("the approval levels editor", () => {
   it("draws the locked rows and Reset or Delete as the server says, and saves only the level's fields", async () => {
     const host = await mount();
-    const locked = () => [...host.querySelectorAll('[data-row="locked"]')].map((r) => r.querySelector("span span")?.textContent);
+    const locked = () => [...host.querySelectorAll('[data-row="locked"]')].map((r) => r.querySelector(".font-mono")?.textContent);
     expect(locked()).toEqual(["plugin.grant:*", "workspace.delete:*"]);
     expect(host.querySelector('[data-action="reset-level"]')).not.toBeNull();
     // A level the server marks as the person's own, with another locked row: no shell table decides.
@@ -100,6 +100,12 @@ describe("the approval levels editor", () => {
     q(third, '[data-action="move-up"]').click();
     await settle();
     expect(request).toHaveBeenCalledWith("settings.saveLevel", expect.anything());
+    // What it is for: a field of several lines, saved when a change is committed.
+    const what = q(host, 'textarea[data-part="level-description"]') as HTMLTextAreaElement;
+    what.value = "For careful work.";
+    what.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(stored.find((l) => l.id === "mine")?.description).toBe("For careful work.");
   });
 
   it("starts another level with no Try it answer and no marked row", async () => {

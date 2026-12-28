@@ -274,24 +274,18 @@ pub fn confirmation(plan: &AddPlan) -> ConfirmationData {
         "\n\nAdding the source does not add the plugin to any workspace: that is a separate \
          card, with its permissions.",
     );
+    let action = format!(
+        "Add the folder {} as a plugin source",
+        cut(&plan.relative, FOLDER_ON_CARD_MAX)
+    );
     ConfirmationData {
-        source: ConfirmSource::Gate,
-        action: format!(
-            "Add the folder {} as a plugin source",
-            cut(&plan.relative, FOLDER_ON_CARD_MAX)
-        ),
-        details,
-        why: ConfirmWhy::GrantsReach,
         tool: Some(ADD_PLUGIN_SOURCE.into()),
-        host: None,
-        first_use: false,
-        plugin: None,
-        target: None,
-        warnings: Vec::new(),
-        type_to_confirm: None,
-        choices: Vec::new(),
-        plans: None,
-        account_card: false,
+        ..ConfirmationData::of(
+            ConfirmSource::Gate,
+            action,
+            details,
+            ConfirmWhy::GrantsReach,
+        )
     }
 }
 

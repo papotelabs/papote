@@ -186,7 +186,7 @@ describe("the Security panel", () => {
     expect(shell.one("ui-empty").props.title).toBe("No open findings");
   });
 
-  it("offers Try again when the read fails, and says an answer it cannot read", async () => {
+  it("tells a failed read in a toast with Retry, says Findings not loaded, and keeps what it read before", async () => {
     let fail = true;
     await start({
       summary: () => {
@@ -194,14 +194,45 @@ describe("the Security panel", () => {
         return summary();
       },
     });
-    const error = shell.one("ui-error-state");
-    expect(error.props.title).toContain("not a Git repository");
+    const toasts = () => shell.sent("toast").map((t) => [t.id, t.tone, t.text]);
+    expect(toasts()).toEqual([["security-panel-findings", "danger", "The findings could not be read: not a Git repository"]]);
+    expect(shell.all("ui-error-state")).toEqual([]);
+    expect(shell.text()).toContain("Findings not loaded");
+    expect(shell.text()).not.toContain("not a Git repository");
+    // Read again by itself, failing the same: not told twice. The person's Retry tells it again.
+    shell.viewEvent("findings.changed", {});
+    await shell.settle();
+    expect(toasts()).toHaveLength(1);
+    await act(shell.byText("ui-button", "Retry"), "press");
+    expect(toasts()).toHaveLength(2);
     fail = false;
-    await act(error, "retry");
-    expect(shell.all("ui-error-state")).toHaveLength(0);
+    await act(shell.byText("ui-button", "Retry"), "press");
+    expect(shell.text()).toContain("3 open");
+    fail = true;
+    shell.viewEvent("findings.changed", {});
+    await shell.settle();
+    expect(toasts()).toHaveLength(3);
     expect(shell.text()).toContain("3 open");
     await start({ summary: () => ({ nothing: true }) });
-    expect(shell.one("ui-error-state").props.title).toContain("cannot read");
+    expect(shell.sent("toast")[0]?.text).toContain("cannot read");
+  });
+
+  it("shows the first read as an empty state with a spinner, and one way on in each empty state", async () => {
+    let answer: (value: unknown) => void = () => {};
+    shell = new FakeShell({ summary: () => new Promise((resolve) => { answer = resolve; }) });
+    shell.install();
+    vi.resetModules();
+    await import("../views/panel/findings.ts");
+    shell.post({ t: "init", api: 1, slot: "dashboard.panel", context: {}, theme: { mode: "light", tokens: {} }, locale: "en", size: "regular" });
+    await vi.waitFor(() => { expect(shell.calls).toHaveLength(1); });
+    expect(shell.one("ui-empty").props.title).toBe("Reading the last scans…");
+    expect(shell.one("ui-spinner").props.label).toBe("Reading the last scans…");
+    // Nothing checked yet: the empty state carries the link to the tab, and no footer repeats it.
+    answer(summary({ sections: sections(), checks: { state: "notRun" } }));
+    await shell.settle();
+    const empty = shell.one("ui-empty");
+    expect([...shell.walk(empty.id)].filter((n) => n.tag === "ui-link").map((n) => n.props.href)).toEqual(["papote:security"]);
+    expect(hrefs()).toEqual(["papote:security"]);
   });
 
   it("draws again in the new locale", async () => {

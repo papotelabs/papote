@@ -2,8 +2,9 @@
 // tab's panes on the start side, the right side's panes at the end, and the compact bottom bar).
 // Each item is a button with `aria-pressed`, an icon, a badge, and a tooltip with its name and
 // state (vertical) or its label shown under the icon (horizontal). The tooltip waits half a second
-// under the pointer, comes at once with keyboard focus, and stays away after a press until the
-// pointer has left: the pane the press opened is where it would be drawn. Every item is a Tab stop; the
+// under the pointer, comes at once with keyboard focus and stays until a blur, a press or Escape
+// (a pointer passing over does not take it), and stays away after a press until the pointer has
+// left: the pane the press opened is where it would be drawn. Every item is a Tab stop; the
 // arrow keys along the bar, Home and End move among them too. Calls back with the item's key;
 // `menu` gives an item its right-click menu.
 
@@ -87,39 +88,62 @@ function keyboardFocused(el: Element): boolean {
 }
 
 /**
- * Which item's tooltip shows (its key): after RAIL_TIP_DELAY_MS under the pointer, at once with
- * keyboard focus, and not after a press until the pointer has left the item.
+ * Which button's tooltip shows (its place in the bar, as `Index` keeps the buttons): after
+ * RAIL_TIP_DELAY_MS under the pointer, at once with keyboard focus, and not after a press until
+ * the pointer has left it. The pointer's and the keyboard's are kept apart: the pointer leaving
+ * takes its own tooltip away, and the focused button's comes back until a blur, a press or Escape.
+ * A button that goes away (its pane did) takes its tooltip and its pending wait with it.
  */
 function createRailTips() {
-  const [shown, setShown] = createSignal<string | null>(null);
+  const [hovered, setHovered] = createSignal<number | null>(null);
+  const [focused, setFocused] = createSignal<number | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let pressed: string | null = null;
-  const wait = () => { clearTimeout(timer); };
+  /** The button the pending wait is for. */
+  let waiting: number | null = null;
+  let pressed: number | null = null;
+  const wait = () => {
+    clearTimeout(timer);
+    waiting = null;
+  };
   onCleanup(wait);
   return {
-    shown,
-    enter: (key: string) => {
+    shown: (): number | null => hovered() ?? focused(),
+    enter: (at: number) => {
       wait();
-      if (pressed !== key) timer = setTimeout(() => setShown(key), RAIL_TIP_DELAY_MS);
+      if (pressed === at) return;
+      waiting = at;
+      timer = setTimeout(() => {
+        waiting = null;
+        setHovered(at);
+      }, RAIL_TIP_DELAY_MS);
     },
-    leave: (key: string) => {
+    leave: (at: number) => {
       wait();
       pressed = null;
-      if (shown() === key) setShown(null);
+      if (hovered() === at) setHovered(null);
     },
-    press: (key: string) => {
+    press: (at: number) => {
       wait();
-      pressed = key;
-      setShown(null);
+      pressed = at;
+      setHovered(null);
+      setFocused(null);
     },
-    focus: (key: string, el: Element) => {
-      if (!keyboardFocused(el)) return;
-      wait();
-      setShown(key);
+    focus: (at: number, el: Element) => {
+      if (keyboardFocused(el)) setFocused(at);
+    },
+    blur: (at: number) => {
+      if (focused() === at) setFocused(null);
     },
     hide: () => {
       wait();
-      setShown(null);
+      setHovered(null);
+      setFocused(null);
+    },
+    gone: (at: number) => {
+      if (waiting === at) wait();
+      if (pressed === at) pressed = null;
+      if (hovered() === at) setHovered(null);
+      if (focused() === at) setFocused(null);
     },
   };
 }
@@ -200,6 +224,8 @@ export function Rail(props: RailProps) {
       <Index each={own.items}>
         {(item, i) => {
           const tip = `${prefix}-${i}`;
+          // The button goes (a pane went away): its tooltip and its wait go with it.
+          onCleanup(() => { tips.gone(i); });
           const badge = () => item().badge?.trim().slice(0, RAIL_BADGE_MAX) ?? "";
           const name = () => item().name ?? (badge() !== "" ? lib("rail.badge", { label: item().label, badge: badge() }) : item().label);
           const horizontal = () => orientation() === "horizontal";
@@ -222,11 +248,11 @@ export function Rail(props: RailProps) {
                 aria-describedby={!horizontal() && item().detail ? tip : undefined}
                 data-key={item().key}
                 onClick={(e) => { own.onSelect?.(item().key, e.currentTarget); }}
-                onPointerEnter={() => { tips.enter(item().key); }}
-                onPointerLeave={() => { tips.leave(item().key); }}
-                onPointerDown={() => { tips.press(item().key); }}
-                onFocus={(e) => { tips.focus(item().key, e.currentTarget); }}
-                onBlur={tips.hide}
+                onPointerEnter={() => { tips.enter(i); }}
+                onPointerLeave={() => { tips.leave(i); }}
+                onPointerDown={() => { tips.press(i); }}
+                onFocus={(e) => { tips.focus(i, e.currentTarget); }}
+                onBlur={() => { tips.blur(i); }}
               >
                 <span class={horizontal() ? "ui-rail-icon relative inline-flex items-center justify-center" : "ui-rail-icon contents"}>
                   <Show when={item().glyph} fallback={<Icon name={item().icon ?? "panel-left"} />}>{(g) => g()()}</Show>
@@ -243,7 +269,7 @@ export function Rail(props: RailProps) {
                 <Show
                   when={horizontal()}
                   fallback={
-                    <span class={cx(TIP, TIP_SIDE[own.side ?? "start"])} id={tip} aria-hidden="true" data-shown={tips.shown() === item().key ? "" : undefined}>
+                    <span class={cx(TIP, TIP_SIDE[own.side ?? "start"])} id={tip} aria-hidden="true" data-shown={tips.shown() === i ? "" : undefined}>
                       <b class="block text-sm font-semibold text-white">{item().label}</b>
                       <Show when={item().detail}>{(d) => <span class="block">{d()}</span>}</Show>
                     </span>

@@ -82,7 +82,7 @@ export function PreparedPrompt(props: {
           </For>
         </fieldset>
       </div>
-      <Show when={props.error}>{(e) => <p class={PC_ERR} id={errorId()} role="alert" data-field-error="prompt">{e()}</p>}</Show>
+      <Show when={props.error}>{(e) => <p class={PC_ERR} id={errorId()} data-field-error="prompt">{e()}</p>}</Show>
       <div class={PC_FACTS} data-part="facts">
         <span>{pst("edit.facts")}</span>
         <span>{pst("edit.facts.always", { names: ALWAYS_FACTS.map((n) => `{${n}}`).join(", ") })}</span>

@@ -20,17 +20,16 @@ import { mcpHref } from "../../state/routes";
 import { followLink } from "../../state/router";
 import { Button, ButtonLink, TextField } from "../lib";
 import { cx } from "../lib/native";
-import { BADGE_CORE } from "../look";
 import { InvestigateError } from "../InvestigateButton";
 import { LinkMark, lockedOpensPrompt } from "../settings/mcp/McpParts";
 import { RichText } from "../settings/WithPart";
 import { useAskerName } from "./askerContext";
-import { ACTIONS, LINE, REQ, REQ_TITLE } from "./look";
-import { EXPLAIN_IN_ROW, ExplainHere } from "../ExplainButton";
+import { ACTIONS, LINE, REQ } from "./look";
 import { lmc, lmcCount } from "./linkMcpWords";
 import { AddressRows, ContactNote, LocalConfirm, SignIn, ToolsBlock } from "./LinkMcpParts";
 import { LinkedOauth } from "./LinkMcpSignIn";
-import { Settled } from "./parts";
+import { CardHead, Settled } from "./parts";
+import { cardBadge } from "./cardWords";
 
 type LinkMcpRecord = Extract<Card, { kind: "link-mcp" }>;
 
@@ -51,8 +50,8 @@ export function LinkMcpCard(props: { card: LinkMcpRecord; workspace: string | nu
       <Match when={props.card.status === "declined" || outcome()?.decision === "declined"}>
         <Settled tone="no">
           <span>
-            <Show when={outcome()?.reason} fallback={lmc("settled.declined")}>
-              {(r) => lmc("settled.declinedWhy", { reason: escapeHidden(r()) })}
+            <Show when={outcome()?.reason} fallback={lmc("settled.declined", { name: name() })}>
+              {(r) => lmc("settled.declinedWhy", { name: name(), reason: escapeHidden(r()) })}
             </Show>
           </span>
         </Settled>
@@ -128,18 +127,12 @@ function Pending(props: { card: LinkMcpRecord; workspaceName: string }) {
 
   return (
     <fieldset class={cx(REQ, "min-inline-0")} aria-labelledby={titleId} data-link-mcp={data().id}>
-      <div class={REQ_TITLE}>
-        <LinkMark id={data().id} name={data().name} />
-        <span id={titleId} class="min-inline-0 [overflow-wrap:anywhere]">
-          <RichText
-            text={lmc(data().existing ? "title.existing" : "title.new", { workspace: props.workspaceName })}
-            parts={{ name: () => <b>{escapeHidden(data().name)}</b> }}
-          />
-        </span>
-        <span class="flex-1" />
-        <span class={BADGE_CORE}>{lmc("badge")}</span>
-        <ExplainHere class={EXPLAIN_IN_ROW} />
-      </div>
+      <CardHead icon={<LinkMark id={data().id} name={data().name} />} badge={cardBadge("link-mcp")} titleId={titleId}>
+        <RichText
+          text={lmc(data().existing ? "title.existing" : "title.new", { workspace: props.workspaceName })}
+          parts={{ name: () => <b>{escapeHidden(data().name)}</b> }}
+        />
+      </CardHead>
       <p class={cx(LINE, "m-0 [overflow-wrap:anywhere]")}>
         <span class="text-muted">{lmc("reason", { agent: asker() })}</span> “{escapeHidden(data().reason)}”
       </p>

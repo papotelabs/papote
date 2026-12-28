@@ -95,7 +95,8 @@ export class ConvBody {
     const s = this.settings();
     if (this.key === null) {
       this.drawn = "no-tag";
-      return el("ui-empty", { title: w.t("tagEmptyTitle"), text: w.t("tagEmptyText"), icon: "tag" });
+      // Not set up: one empty state, holding the field and the one button that sets it up.
+      return el("ui-empty", { title: w.t("tagEmptyTitle"), text: w.t("tagEmptyText"), icon: "tag" }, this.tagForm(false));
     }
     const key = this.key;
     const answer = feed.answer(key);
@@ -133,17 +134,22 @@ export class ConvBody {
     }
     if (this.kind !== BY_TAG) return [];
     const tag = panelTag(this.panel.config);
-    if (tag !== "" && !this.editing) {
-      const change = el("ui-button", { size: "small", emphasis: "low", icon: "pencil", label: w.t("tagChangeOf", { title: this.panel.title }) }, [w.t("tagChange")], { press: () => this.edit(true) });
-      return [el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [el("ui-badge", { icon: "tag" }, [tag]), change])];
-    }
+    // Without a tag the panel is not set up: its empty state holds the field (`buildContent`).
+    if (tag === "") return [];
+    if (this.editing) return [el("ui-row", { gap: 2, align: "end", wrap: true }, this.tagForm(true))];
+    const change = el("ui-button", { size: "small", emphasis: "low", icon: "pencil", label: w.t("tagChangeOf", { title: this.panel.title }) }, [w.t("tagChange")], { press: () => this.edit(true) });
+    return [el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [el("ui-badge", { icon: "tag" }, [tag]), change])];
+  }
+
+  /** The tag's field and Show, its one main action; `cancel`: with Cancel, on a tag already set. */
+  private tagForm(cancel: boolean): ElementNode[] {
+    const w = this.host.w;
     const field = el("ui-text-field", { label: w.t("tagField"), placeholder: w.t("tagPlaceholder"), value: this.typed, maxLength: MAX_TAG }, [], {
       input: (p) => { this.typed = p.value; },
       submit: (p) => void this.saveTag(p.value),
     });
-    const buttons = [el("ui-button", { tone: "primary" }, [w.t("tagShow")], { press: () => void this.saveTag(this.typed) })];
-    if (tag !== "") buttons.push(el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => this.edit(false) }));
-    return [el("ui-row", { gap: 2, align: "end", wrap: true }, [field, ...buttons])];
+    const show = el("ui-button", { tone: "primary" }, [w.t("tagShow")], { press: () => void this.saveTag(this.typed) });
+    return cancel ? [field, show, el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => this.edit(false) })] : [field, show];
   }
 
   /** Opens (or closes) the field on the tag set. */

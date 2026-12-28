@@ -8,6 +8,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
+- The Mistral tab is hidden until **Show the tab** is on in the plugin's settings (off by default: the Dashboard panel shows the essentials). The key's setting no longer says to press Refresh in the tab: press Detect in **Settings › Agents & models › Providers**.
+- With no key, the tab's one sentence ends with where a key is made, "Get a key in your Mistral account's API settings", a link to console.mistral.ai/api-keys; a refused key says where to make a new one. The store page, the key's setting and its permission link to that page too.
 - The tab and the Dashboard panel are drawn by the views the key-based provider plugins share (`@papote/plugin-common/keyed`, with Mammouth and OpenAI). On screen, one line is new: when Papote knows no price for any listed model, the Models section says its cost cap counts each at Mistral's dearest price.
 
 ## [0.1.1] - 2026-12-18

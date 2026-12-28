@@ -56,11 +56,12 @@ const schedule = new Schedule(() => check(), () => config.minutes * 60_000);
 
 const STATE: Record<Health, StatusState> = { up: "succeeded", down: "failed", unknown: "warning" };
 
-function healthBadge(health: Health, detail?: string): ElementNode {
-  return el("ui-status", { state: STATE[health], ...(detail ? { detail } : {}) }, [w.t(health)]);
+/** Up, down or loaded with no code, in words: the code itself is said once, among the facts. */
+function healthBadge(health: Health): ElementNode {
+  return el("ui-status", { state: STATE[health] }, [w.t(health)]);
 }
 
-/** The settings form: the address and the interval, Save and Cancel. */
+/** The settings form: the address and the interval, then Cancel and the primary Save at its end. */
 function form(d: NonNullable<typeof draft>): ElementNode {
   const url = el("ui-text-field", { label: w.t("url"), value: d.url, placeholder: "http://localhost:5173", maxLength: MAX_URL, hint: w.t("urlHint"), ...(d.error ? { error: d.error } : {}), autoFocus: true }, [], {
     input: ({ value }) => { d.url = value; },
@@ -73,9 +74,9 @@ function form(d: NonNullable<typeof draft>): ElementNode {
     url,
     minutes,
     ...(saveError ? [el("ui-callout", { tone: "danger" }, [saveError])] : []),
-    el("ui-row", { gap: 2 }, [
-      el("ui-button", { tone: "primary", size: "small", disabled: saving }, [w.t(saving ? "saving" : "save")], { press: () => void save() }),
+    el("ui-row", { gap: 2, justify: "end" }, [
       el("ui-button", { size: "small", emphasis: "low", disabled: saving }, [w.t("cancel")], { press: () => closeForm() }),
+      el("ui-button", { tone: "primary", size: "small", disabled: saving }, [w.t(saving ? "saving" : "save")], { press: () => void save() }),
     ]),
   ]);
 }
@@ -102,7 +103,7 @@ function problemsText(p: Problems): string {
 /** The facts of an answer, and when it came. */
 function facts(c: Checked, at: number): ElementNode {
   const items = [
-    el("ui-kv-item", { label: w.t("status") }, [c.status === null ? w.t("noStatus") : String(c.status)]),
+    ...(c.status === null ? [] : [el("ui-kv-item", { label: w.t("status") }, [String(c.status)])]),
     el("ui-kv-item", { label: w.t("time") }, [w.t("ms", { ms: c.elapsedMs })]),
     el("ui-kv-item", { label: w.t("title") }, [el("ui-text", { truncate: true }, [c.title.trim() === "" ? w.t("untitled") : c.title])]),
     ...(c.url === config.url ? [] : [el("ui-kv-item", { label: w.t("landed") }, [el("ui-text", { truncate: true }, [c.url])])]),
@@ -120,17 +121,16 @@ function picture(c: Checked): ElementNode[] {
   ])];
 }
 
-/** Why the last check failed: the host not allowed (and how to allow it), or down with the core's words. */
+/** Why the last check failed: the host not allowed (never checked: no "last checked", and how to allow it), or down with the core's words. */
 function failed(f: NonNullable<typeof failure>): ElementNode[] {
-  const when = el("ui-text", { size: "small", emphasis: "low" }, [w.t("checked"), " ", el("ui-time", { at: f.at })]);
   if (f.why.kind === "host") {
     const href = settingsRoute("allowedHosts") ?? workspaceLink(["settings", "plugins", "plugin", "browser"]);
-    return [el("ui-callout", { tone: "warning", title: w.t("hostTitle"), icon: "shield" }, [w.t("hostText"), " ", el("ui-link", { href }, [w.t("hostLink")])]), when];
+    return [el("ui-callout", { tone: "warning", title: w.t("hostTitle"), icon: "shield" }, [w.t("hostText"), " ", el("ui-link", { href }, [w.t("hostLink")])])];
   }
   return [
     el("ui-row", { gap: 2, align: "center" }, [healthBadge("down")]),
     el("ui-callout", { tone: "danger", title: w.t(f.why.kind === "timeout" ? "timeout" : "failed") }, [f.why.message]),
-    when,
+    el("ui-text", { size: "small", emphasis: "low" }, [w.t("checked"), " ", el("ui-time", { at: f.at })]),
   ];
 }
 
@@ -153,7 +153,7 @@ function body(): ElementNode[] {
   }
   const { checked, at } = last;
   const badge = el("ui-row", { gap: 2, align: "center" }, [
-    healthBadge(healthOf(checked), checked.status === null ? undefined : String(checked.status)),
+    healthBadge(healthOf(checked)),
     el("ui-text", { size: "small", emphasis: "low" }, [w.t("every", { minutes: config.minutes })]),
   ]);
   const thumb = picture(checked);

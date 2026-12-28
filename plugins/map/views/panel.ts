@@ -12,9 +12,9 @@ import {
   type MutationRecord, type WireElement,
 } from "@papote/plugin/view";
 import { CHANGED, PLACE_QUERY, TAB, type Place } from "../shared/types.ts";
-import { TOAST, again, notLoaded } from "./failures.ts";
+import { TOAST, again, notLoadedPage } from "./failures.ts";
 import { frame } from "./geo.ts";
-import { imageArgs, mapSize, placesRev, readPlaces } from "./model.ts";
+import { imageArgs, mapSize, placesRev, readPlaces, shortCoordinate } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 /** The most places listed under the map; the rest are counted. */
@@ -33,11 +33,13 @@ const placesRead = new ReadTeller(TOAST.panelPlaces);
 const openMap = () => navigate(workspaceLink([TAB]));
 
 function content(): WireElement {
-  if (places === null) return unread ? notLoaded(s, "placesNotLoaded", () => void refresh(true)) : el("ui-spinner", { label: s.t("panelReading") });
+  if (places === null) {
+    if (unread) return notLoadedPage(s, "placesNotLoaded", () => void refresh(true));
+    return el("ui-empty", { title: s.t("reading") }, [el("ui-spinner", { label: s.t("reading") })]);
+  }
   if (places.length === 0) {
-    return el("ui-stack", { gap: 2, align: "start" }, [
-      el("ui-text", { emphasis: "low" }, [s.t("panelEmpty")]),
-      el("ui-button", { icon: "map" }, [s.t("openMap")], { press: openMap }),
+    return el("ui-empty", { icon: "map-pin", title: s.t("emptyTitle"), text: s.t("panelEmptyText") }, [
+      el("ui-button", { tone: "primary", icon: "map" }, [s.t("openMap")], { press: openMap }),
     ]);
   }
   const box = mapSize(size, true);
@@ -48,7 +50,10 @@ function content(): WireElement {
   const rest = places.length - shown.length;
   return el("ui-stack", { gap: 2 }, [
     // The backend draws "© OpenStreetMap contributors" inside the image, on a pale band: no second line here.
-    el("ui-image", { label: s.t("mapLabel", { lat: camera.lat, lon: camera.lon, zoom: camera.zoom, places: s.plural("placesCount", places.length) }), source: "image", args, rev, fit: "contain" }),
+    el("ui-image", {
+      label: s.t("mapLabel", { lat: shortCoordinate(camera.lat), lon: shortCoordinate(camera.lon), zoom: camera.zoom, places: s.plural("placesCount", places.length) }),
+      source: "image", args, rev, fit: "contain",
+    }),
     // A stack that aligns nothing: each link hugs its text, and wraps within the panel's width.
     el("ui-stack", { gap: 1 }, [
       ...links,

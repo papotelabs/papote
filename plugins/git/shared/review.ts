@@ -16,15 +16,17 @@ export type ReviewMark = "unreviewed" | "reviewed" | "modified";
 const MARKS: readonly string[] = ["unreviewed", "reviewed", "modified"];
 const isMark = (v: unknown): v is ReviewMark => typeof v === "string" && MARKS.includes(v);
 
-/** Why there is nothing to review, besides `refused`: a ref missing or refused, no merge base, no commits, or the repository's state. */
-const NO_REVIEW = new Set<string>(["missing-ref", "bad-ref", "no-merge-base", "no-commits", ...REFUSED_STATES]);
+/** Why there is nothing to review, besides `refused`: a ref missing or refused, no merge base, no commits, one commit whose parent a shallow clone lacks, or the repository's state. */
+const NO_REVIEW = new Set<string>(["missing-ref", "bad-ref", "no-merge-base", "no-commits", "shallow", ...REFUSED_STATES]);
 
 /** An answer that is not the review: `refused` (with its `reason`, `not-github` for one) or another state. */
 export interface ReviewRefused {
-  state: "refused" | "missing-ref" | "bad-ref" | "no-merge-base" | "no-commits" | RefusedState;
+  state: "refused" | "missing-ref" | "bad-ref" | "no-merge-base" | "no-commits" | "shallow" | RefusedState;
   reason?: string;
   message: string;
   which?: "base" | "head";
+  /** `shallow`: the commit, whose header is shown all the same. */
+  commit?: ReviewCommit;
 }
 
 function asRefused(v: Record<string, unknown>): ReviewRefused | null {
@@ -32,6 +34,8 @@ function asRefused(v: Record<string, unknown>): ReviewRefused | null {
   const out: ReviewRefused = { state: v.state as ReviewRefused["state"], message: v.message };
   if (isStr(v.reason)) out.reason = v.reason;
   if (v.which === "base" || v.which === "head") out.which = v.which;
+  const commit = asCommit(v.commit);
+  if (commit !== null) out.commit = commit;
   return out;
 }
 
@@ -106,6 +110,19 @@ export interface ReviewCounts {
   modified: number;
 }
 
+/** The one commit a review shows (its head against its first parent, or the first commit against nothing). */
+export interface ReviewCommit {
+  hash: string;
+  short: string;
+  /** The parents' full hashes, the first first: none for the first commit, two or more for a merge. */
+  parents: string[];
+  author: string;
+  date: string;
+  subject: string;
+  /** The message after its subject, maybe empty. */
+  body: string;
+}
+
 export interface ReviewOk {
   state: "ok";
   key: string;
@@ -118,6 +135,14 @@ export interface ReviewOk {
   /** git's own list was cut: there are files neither `files` nor `total` counts. */
   more: boolean;
   pull?: Pull;
+  commit?: ReviewCommit;
+}
+
+function asCommit(v: unknown): ReviewCommit | null {
+  if (!isRec(v) || !isStr(v.hash) || !isStr(v.short) || !isStr(v.author) || !isStr(v.date) || !isStr(v.subject)) return null;
+  const parents = Array.isArray(v.parents) && v.parents.every(isStr) ? v.parents : null;
+  if (parents === null) return null;
+  return { hash: v.hash, short: v.short, parents, author: v.author, date: v.date, subject: v.subject, body: isStr(v.body) ? v.body : "" };
 }
 
 export type Review = ReviewOk | ReviewRefused;
@@ -149,6 +174,8 @@ export function asReview(v: unknown): Review | null {
   const out: ReviewOk = { state: "ok", key: v.key, base: refOf(v.base), head: refOf(v.head), files, counts: { unreviewed, reviewed, modified }, total: v.total, truncated: v.truncated === true, more: v.more === true };
   const pull = asPull(v.pull);
   if (pull !== null) out.pull = pull;
+  const commit = asCommit(v.commit);
+  if (commit !== null) out.commit = commit;
   return out;
 }
 

@@ -73,9 +73,9 @@ describe("whether a rebuild is needed", () => {
     expect(pillLabel({ failed: false, requested: false })).toBe(dl("pill.title"));
     expect(pillLabel({ failed: false, requested: true })).toBe(dl("pill.requested"));
     expect(pillLabel({ failed: true, requested: false })).toBe(dl("pill.failed"));
-    // The visible "DEV" stays part of each name.
+    // Each name starts with the visible "DEV" as a word of its own (WCAG 2.5.3, label in name).
     for (const need of [{ failed: false, requested: false }, { failed: false, requested: true }, { failed: true, requested: false }]) {
-      expect(pillLabel(need).toLowerCase()).toContain("dev");
+      expect(pillLabel(need)).toMatch(/^DEV\b/);
     }
   });
 });

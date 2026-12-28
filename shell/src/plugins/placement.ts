@@ -32,6 +32,22 @@ export function place(anchor: Box, size: { width: number; height: number }, view
   return { left: clamp(at.left, size.width, view.width), top: clamp(at.top, size.height, view.height) };
 }
 
+/**
+ * A tall overlay that never covers its anchor (Popover's `fit`): below it, or above it when it does
+ * not fit below and there is more room above; its height capped to the room on that side, the
+ * rest scrolled inside it. `align`: the anchor's edge it lines up with; `view.top`: where the room
+ * above starts (under the app's top bar).
+ */
+export function placeBeside(anchor: Box, size: { width: number; height: number }, view: { width: number; height: number; top: number }, align: "start" | "end", gap = 4): { left: number; top: number; maxHeight: number } {
+  const below = anchor.top + anchor.height + gap;
+  const roomBelow = view.height - EDGE - below;
+  const roomAbove = anchor.top - gap - Math.max(EDGE, view.top + gap);
+  const down = size.height <= roomBelow || roomBelow >= roomAbove;
+  const maxHeight = Math.max(0, down ? roomBelow : roomAbove);
+  const left = align === "start" ? anchor.left : anchor.left + anchor.width - size.width;
+  return { left: clamp(left, size.width, view.width), top: down ? below : anchor.top - gap - Math.min(size.height, maxHeight), maxHeight };
+}
+
 /** `first` when it fits or `second` does not, else `second`. */
 const pick = (first: number, second: number, fitsFirst: boolean, fitsSecond: boolean): number => (fitsFirst || !fitsSecond ? first : second);
 

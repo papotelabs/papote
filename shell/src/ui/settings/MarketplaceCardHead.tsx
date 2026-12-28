@@ -5,13 +5,13 @@
 import type { PluginMark as Mark } from "@bindings/PluginMark";
 import { Show, type JSX } from "solid-js";
 import { mx } from "../../state/marketStrings";
-import { followLink, navigate } from "../../state/router";
+import { followLink, isPlainClick, navigate } from "../../state/router";
 import { MK_ID, MK_OPEN, MK_TOP } from "./marketLook";
 import { PluginLogo } from "./PluginLogo";
 
 /** A click on the card's body (not on a link, a control or selected text) opens `href`. */
 export function cardClick(e: MouseEvent, href: string): void {
-  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  if (!isPlainClick(e)) return;
   if (e.target instanceof Element && e.target.closest("a, button, input, select, textarea, dialog")) return;
   if ((window.getSelection()?.toString() ?? "") !== "") return;
   navigate(href);

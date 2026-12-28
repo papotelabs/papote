@@ -9,8 +9,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Changed
 
 - What fails is told in a toast, never drawn in the tab or the Mockups pane: mockups or a mockup that could not be read say "… not loaded" in their place, with **Retry** (on the toast too), and what was read before stays shown. A read the tab or the pane makes again by itself tells the same failure once.
-- A mockup not made, not renamed or moved, or not deleted says why in a toast; the New mockup and Rename or move dialogs stay open with what was typed, with no red line of their own.
-- A change that takes over a second says so ("Saving …", "Deleting …"), then how it ended, in the same toast.
+- New mockup and Rename or move say under the name what to type when it is empty, too long or taken in that folder, and the error goes as soon as it is edited; a write the backend then refuses says why at the top of the dialog, which stays open with what was typed. A dialog or a delete is busy while its write runs, and a second submit does nothing. The buttons name the act: **Create mockup**, **Save**, **Delete mockup**.
+- Every change that ends well says so in one short toast ("Mockup created", "Saved", "… deleted"); the green line in the tab is gone. A delete asks "Delete {name}?" and says which file goes and what stays.
+- **Edit** is **Edit in Files**, named for its mockup, and opens the file as Text. The header's actions fold into its menu as the tab narrows (Rename or move, Delete mockup), Edit in Files last; the wand sits in the header, and the line under the title is the file's path in every mode, the mode's note going to the body.
+- A live mockup is laid out at its own width, in a box that scrolls sideways, rather than squeezed into the tab. Source shows one wrapped block, ready to paste, with Copy.
+- Cards name the mockup's kind in words; the pane's search reads "Search mockups", and a result is the mockup's name as a link, then its folder. The kinds' descriptions are in plain words.
 
 ## [0.1.15] - 2026-12-18
 

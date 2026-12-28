@@ -12,7 +12,8 @@ use serde_json::{Value, json};
 /// worktreeRuns }`, `allowed` the script as last approved when it changed since (with its
 /// `program` and `args` as the core would get them, for **Allow** to show each word), `savedBy`
 /// `{ by: "agent", conversation, title, at }` when an agent's `save_script` wrote this very line,
-/// `allowedBy` the same shape when an agent's `allow_script` allowed it as it is; an invalid one
+/// `allowedBy` the same shape when an agent's `allow_script` allowed it as it is, `declined: true`
+/// while it needs the OK and the person declined this very line on the card; an invalid one
 /// `{ name, raw, approval: invalid, problem, run, worktreeRuns }`. `run` is its live run in the
 /// workspace folder, else its latest there, else null; `worktreeRuns` its live runs in agents'
 /// own folders, oldest first. `records` is [`crate::approval::Approvals::records`], read once
@@ -43,6 +44,9 @@ pub fn listed(entry: &Entry, records: &Records, runs: &[Value]) -> Value {
             v["approval"] = json!("needs-ok");
             v["allowed"] = allowed.map_or(Value::Null, with_words);
             v["savedBy"] = records.saved_by(s, &d).unwrap_or(Value::Null);
+            if records.declined(s, &d) {
+                v["declined"] = json!(true);
+            }
         }
     }
     v

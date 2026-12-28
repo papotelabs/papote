@@ -53,3 +53,5 @@ export const ROW_SPIN = "inline-block leading-none animate-[ui-spin_2s_linear_in
 /** The title is never cut on its line: it wraps, a long word anywhere, on three lines at most (the whole of it is its `title`). */
 export const ROW_TITLE = "line-clamp-3 font-semibold [overflow-wrap:anywhere]";
 export const ROW_WORKSPACE = "truncate text-xs text-muted";
+/** What a working row waits for ("Waiting for a place"), under its title. */
+export const ROW_NOTE = "text-xs text-pending-text";

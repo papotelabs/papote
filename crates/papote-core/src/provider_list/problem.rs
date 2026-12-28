@@ -38,7 +38,7 @@ pub enum ProviderProblem {
 /// Its `Display` is the few words the page and the log say after the path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClaudeProblem {
-    /// Older than `minimum` (`2.1.319`), the oldest accepted.
+    /// Older than `minimum` (`2.1.358`), the oldest accepted.
     TooOld {
         /// The oldest version accepted, dotted.
         minimum: String,

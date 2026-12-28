@@ -53,6 +53,16 @@ export function linkScheme(link: string): string | null {
   return NOT_OWNED.has(scheme) ? null : scheme;
 }
 
+/**
+ * What `link` names, without its scheme (`Plan#Scope` for `wiki:Plan#Scope`): what a chip reads
+ * until its owner gives a title. A link with no scheme a plugin may own, or nothing after it, whole.
+ */
+export function linkRest(link: string): string {
+  const scheme = linkScheme(link);
+  const rest = scheme === null ? "" : link.slice(scheme.length + 1).trim();
+  return rest === "" ? link : rest;
+}
+
 function ownable(link: string): boolean {
   return link.length <= MAX_LINK && !CONTROL.test(link) && linkScheme(link) !== null;
 }

@@ -62,20 +62,13 @@ impl Engine {
             code_span(&hold.cwd)
         );
         let data = ConfirmationData {
-            source: ConfirmSource::Gate,
-            action,
-            details,
-            why: ConfirmWhy::GrantsReach,
             tool: Some(TERMINAL_CREATE.to_owned()),
-            host: None,
-            first_use: false,
-            plugin: None,
-            target: None,
-            warnings: Vec::new(),
-            type_to_confirm: None,
-            choices: Vec::new(),
-            plans: None,
-            account_card: false,
+            ..ConfirmationData::of(
+                ConfirmSource::Gate,
+                action,
+                details,
+                ConfirmWhy::GrantsReach,
+            )
         };
         let text = fallback(&data);
         self.new_card(

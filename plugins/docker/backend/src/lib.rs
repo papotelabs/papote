@@ -20,6 +20,7 @@ pub mod image;
 pub mod jobs;
 pub mod logs;
 pub mod plugin;
+pub mod probe;
 pub mod runner;
 pub mod security;
 pub mod security_sweep;

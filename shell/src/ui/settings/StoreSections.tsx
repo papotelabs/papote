@@ -74,7 +74,6 @@ import {
   MP_SHOT_IMG,
   MP_SHOT_PH,
   MP_SHOTS,
-  MP_SLOT,
   MP_VAL,
   MP_VAL_UNUSABLE,
   MP_VALS,
@@ -310,7 +309,6 @@ export function AddsSection(props: P) {
                       <Show when={r.names.length > MAX_NAMES}><span class={NMETA}>{mp("adds.more", { count: r.names.length - MAX_NAMES })}</span></Show>
                     </span>
                   </Show>
-                  <span class={MP_SLOT}>{r.from}</span>
                 </div>
               </li>
             )}

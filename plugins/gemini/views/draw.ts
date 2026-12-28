@@ -5,21 +5,24 @@
 
 import type { StatusState } from "@papote/plugin";
 import {
-  createReader, field, overallRow, readSource, readStatusAs, serviceRow, small, type ProviderReader, type Source,
+  createReader, field, notSetUp, notSetUpBadge, overallRow, readSource, readStatusAs, serviceRow, small, type ProviderReader, type Source,
 } from "@papote/plugin/provider";
 import { el, workspaceLink, type ElementNode } from "@papote/plugin/view";
 import { isAuth, isCli, isStatusRead, type GeminiAuth, type GeminiCli, type Service, type StatusRead } from "../shared/types.ts";
 import { overallLook, serviceLook, type SignIn } from "./model.ts";
-import type { Strings } from "./strings.ts";
+import type { Key, Strings } from "./strings.ts";
 
-export { Region, failure, loading, readRefreshMinutes, small, type Source } from "@papote/plugin/provider";
+export { Region, failure, loading, providersLink, readRefreshMinutes, sentence, small, type Source } from "@papote/plugin/provider";
 
-/** Settings › Providers & models, where Papote's Gemini provider is set. */
-export const PROVIDERS = workspaceLink(["settings", "providers"]);
-/** This plugin's settings, where its permissions show the recorded `gemini` and Detect again. */
+/** This plugin's page in the settings: its permissions with the recorded `gemini`, Grant again and Detect again, Show the tab. */
 export const PLUGIN_SETTINGS = workspaceLink(["settings", "plugins", "gemini"]);
+/** Where Google says how to install the Gemini CLI. */
+export const INSTALL_GUIDE = "https://github.com/google-gemini/gemini-cli";
 /** The status page's address, until a read says its own. */
 export const STATUS_PAGE = "https://status.cloud.google.com";
+
+/** `s` whose "Reading…" names what is read: the words of `key`. */
+export const naming = (s: Strings, key: Key): Strings => ({ ...s, t: (k, vars) => s.t(k === "reading" ? key : k, vars) });
 
 /** The Gemini CLI's state; `refresh` runs `gemini --version` again. */
 export const readCli = (refresh = false): Promise<Source<GeminiCli>> =>
@@ -81,8 +84,20 @@ export function signInAdvice(sign: SignIn, problem: string | null, s: Strings): 
   }
 }
 
-/** The link to Settings › Providers & models. */
-export const providersLink = (s: Strings) => el("ui-link", { href: PROVIDERS }, [s.t("providers")]);
-
-/** The link to this plugin's permissions. */
+/** The link to this plugin's page in the settings. */
 export const pluginSettingsLink = (s: Strings) => el("ui-link", { href: PLUGIN_SETTINGS }, [s.t("pluginSettings")]);
+
+/**
+ * No `gemini` is ready for the plugin: not set up, never a failure, with the one remedy of its
+ * state (`missing`: Detect again finds it; `notGranted`: Grant again beside `program:gemini`, or
+ * Detect again when it is granted with no path). `short` is the panel's: the badge and one line.
+ */
+export function cliAbsent(state: "missing" | "notGranted", s: Strings, short = false): ElementNode[] {
+  const parts = {
+    command: () => el("ui-code", {}, [s.t("installCommand")]),
+    guide: () => el("ui-link", { href: INSTALL_GUIDE }, [s.t("installGuide")]),
+    settings: pluginSettingsLink(s),
+  };
+  if (short) return [notSetUpBadge(s.locale), el("ui-text", { size: "small" }, s.rich(`${state}Short`, parts))];
+  return [notSetUp({ title: s.t("noCli"), icon: "brain" }, s.rich(`${state}Text`, parts))];
+}

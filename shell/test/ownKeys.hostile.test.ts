@@ -28,7 +28,7 @@ describe("own keys only", () => {
     });
     expect(chips.join(" | ")).not.toContain("undefined");
     expect(chips[0]).toBe("constructor “Evil”");
-    expect(chips[1]).toBe("1 for toString");
+    expect(chips[1]).toBe("An entry for another plugin");
   });
 
   it("says `{__proto__}` and `{constructor}` are missing rather than expanding them", () => {

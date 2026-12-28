@@ -9,8 +9,9 @@ import type { PluginPermissions } from "@bindings/PluginPermissions";
 import type { Requirement } from "@bindings/Requirement";
 import { codes } from "../api/rpc";
 import { HOST_TITLE, HOST_WORDS, isHostCapability } from "./hostLines";
-import { pcs, toolsTile } from "./pluginCountStrings";
+import { pcs, slotOfText, toolsTile } from "./pluginCountStrings";
 import { splitProgram } from "./sandboxLines";
+import { slotOwner, slotWords } from "./slotWords";
 import { storePageWords as spw } from "./storePageStrings";
 
 /** Why the page could not show a plugin, from `plugin.details`'s error code. */
@@ -111,18 +112,6 @@ export function requirementNote(r: Requirement, added: boolean, workspace: strin
   }
 }
 
-/** Each core slot as the page names what a plugin lends it: one and many. */
-export const SLOT_WORDS: Record<string, { one: string; many: string; icon: string }> = {
-  "shell.tab": { one: "tab", many: "tabs", icon: "kanban" },
-  "shell.pane": { one: "pane", many: "panes", icon: "folder" },
-  "shell.status": { one: "status item", many: "status items", icon: "circle-play" },
-  "conversation.card": { one: "card", many: "cards", icon: "square" },
-  "shell.widget": { one: "widget", many: "widgets", icon: "square" },
-  "shell.command": { one: "command", many: "commands", icon: "square-terminal" },
-  "shell.link": { one: "link scheme", many: "link schemes", icon: "share-2" },
-  "conversation.workingFolder": { one: "working-folder handler", many: "working-folder handlers", icon: "folder" },
-};
-
 /** One tile of "What it adds". */
 export interface AddRow {
   key: string;
@@ -130,17 +119,16 @@ export interface AddRow {
   title: string;
   /** The names it lends, as given (tab titles, card kinds, tool names…). */
   names: string[];
-  /** Where it comes from in plugin.json: the slot id, `tools`, `agents`, `settings`, `offer`. */
-  from: string;
   /** A Lucide icon name (Glyph). */
   icon: string;
   /** Spans the grid's width (a long list of names). */
   wide: boolean;
 }
 
-/** A slot's words, from own keys only: a manifest's `constructor` slot is unknown, not Object's. */
-export function slotWords(slot: string): (typeof SLOT_WORDS)[string] | undefined {
-  return Object.hasOwn(SLOT_WORDS, slot) ? SLOT_WORDS[slot] : undefined;
+/** The tile's title of `count` entries of `slot`: "A tab", "5 Dashboard panels", "2 entries for Demo". */
+export function slotTitle(slot: string, count: number, nameOf?: (plugin: string) => string | null): string {
+  const words = slotWords(slot);
+  return words ? counted(count, words.one, words.many) : slotOfText(count, nameOf?.(slotOwner(slot)) ?? null);
 }
 
 function counted(count: number, one: string, many: string): string {
@@ -151,17 +139,19 @@ function counted(count: number, one: string, many: string): string {
 /** Most names listed on a tile; the rest are counted. */
 export const MAX_NAMES = 6;
 
-/** "What it adds", in the manifest's order of slots, then tools, agents, settings and offers. */
-export function addRows(adds: Adds): AddRow[] {
+/**
+ * "What it adds", in the manifest's order of slots, then tools, agents, settings and offers.
+ * `nameOf`: a plugin's name (null when not known), for a slot another plugin offers.
+ */
+export function addRows(adds: Adds, nameOf?: (plugin: string) => string | null): AddRow[] {
   const rows: AddRow[] = [];
   for (const s of adds.slots) {
     if (s.count <= 0) continue;
     const words = slotWords(s.slot);
     rows.push({
       key: `slot:${s.slot}`,
-      title: words ? counted(s.count, words.one, words.many) : pcs("slotUnknown", { count: s.count, slot: s.slot }),
+      title: slotTitle(s.slot, s.count, nameOf),
       names: s.names,
-      from: s.slot,
       icon: words?.icon ?? "plug",
       wide: false,
     });
@@ -171,23 +161,21 @@ export function addRows(adds: Adds): AddRow[] {
       key: "tools",
       title: toolsTile(adds.tools.length),
       names: adds.tools,
-      from: "tools",
       icon: "wrench",
       wide: adds.tools.length > 3,
     });
   }
   if (adds.agents.length > 0) {
-    rows.push({ key: "agents", title: counted(adds.agents.length, "agent", "agents"), names: adds.agents, from: "agents", icon: "bot", wide: false });
+    rows.push({ key: "agents", title: counted(adds.agents.length, "agent", "agents"), names: adds.agents, icon: "bot", wide: false });
   }
   if (adds.settings > 0) {
-    rows.push({ key: "settings", title: counted(adds.settings, "setting", "settings"), names: [], from: "settings", icon: "settings", wide: false });
+    rows.push({ key: "settings", title: counted(adds.settings, "setting", "settings"), names: [], icon: "settings", wide: false });
   }
   for (const o of adds.offers) {
     rows.push({
       key: `offer:${o.id}`,
       title: `A slot for other plugins: ${o.id}`,
       names: [o.kind, o.accepts ? `accepts ${o.accepts}` : undefined].filter((x): x is string => typeof x === "string" && x !== ""),
-      from: "offer",
       icon: "plug",
       wide: false,
     });

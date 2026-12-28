@@ -4,7 +4,9 @@
 // Home as in a workspace),
 // then each `shell.search` provider's groups (Files: "Files", then decision 18's "Search" rows).
 // A combobox with its listbox: the arrows choose, Enter runs, Esc closes; a result's `shortcut`
-// runs it from anywhere in the palette. A modal <dialog>: the page behind is inert meanwhile.
+// runs it from anywhere in the palette. The highlighted row stays on its item while the list
+// updates under it, until the query changes. "Nothing matches" waits for the providers and for the
+// conversations' and workspaces' lists. A modal <dialog>: the page behind is inert meanwhile.
 
 import { For, Show, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 import { pressBinding, sameKeys } from "../../keys/chord";
@@ -96,10 +98,27 @@ export function Palette() {
     return index;
   });
   const indexOf = (key: string | null) => (key === null ? -1 : rowIndex().get(key) ?? -1);
-  const selected = createMemo(() => {
+  /** The query (and opening) the held row was chosen for: a new one lets it go. */
+  let heldFor = "";
+  /**
+   * The highlighted row, by key: the person's choice while it is listed; else the row highlighted
+   * already, held while the list updates (a conversation's activity reorders it, results come in),
+   * as long as it is listed and the query is the same; else the default. Enter runs this one.
+   */
+  const selected = createMemo<string | null>((held) => {
     const c = chosen();
-    return c !== null && rowIndex().has(c) ? c : fallback();
-  });
+    if (c !== null && rowIndex().has(c)) return c;
+    const now = `${String(paletteOpen())}\n${paletteQuery()}`;
+    const keep = now === heldFor && held !== null && rowIndex().has(held);
+    heldFor = now;
+    return keep ? held : fallback();
+  }, null);
+  /**
+   * A query names conversations and workspaces too: while their lists load, nothing matching is
+   * not known yet, so it is "Searching…" rather than "Nothing matches".
+   */
+  const namesLoading = () => paletteQuery().trim() !== "" && (headers().status === "loading" || workspaces.status === "loading");
+  const searching = () => palettePending() > 0 || namesLoading();
   const more = () => paletteAnswers().reduce((n, a) => n + a.more, 0);
   const pluginName = (id: string) => keyPlace().providers.find((p) => p.plugin.id === id)?.plugin.name ?? id;
 
@@ -307,13 +326,13 @@ export function Palette() {
               </div>
             )}
           </For>
-          <Show when={rows().length === 0 && palettePending() === 0}>
+          <Show when={rows().length === 0 && !searching()}>
             <output class="pal-note block">{T.nothing(paletteQuery().trim())}</output>
           </Show>
         </div>
         <div class="palette-foot">
           <span>{T.foot}</span>
-          <Show when={palettePending() > 0}><output>{T.searching}</output></Show>
+          <Show when={searching()}><output>{T.searching}</output></Show>
           <Show when={more() > 0}><span>{T.more(more())}</span></Show>
           <Show when={connection.status().kind !== "ready"}><output>{T.offline}</output></Show>
           <Show when={keyPlace().workspace === null && paletteQuery().trim() !== ""}><span>{T.noWorkspace}</span></Show>

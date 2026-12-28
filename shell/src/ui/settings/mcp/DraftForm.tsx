@@ -9,6 +9,7 @@
 
 import type { LocalAddress } from "@bindings/LocalAddress";
 import { Show } from "solid-js";
+import type { CheckedField } from "../../../state/mcpDraftCheck";
 import type { DraftField, DraftFields } from "../../../state/mcpLinkRules";
 import { Checkbox, TextField } from "../../lib";
 import { Advanced } from "../Advanced";
@@ -24,6 +25,8 @@ export interface DraftFormProps {
   fields: DraftFields;
   errors: Partial<Record<DraftField | "form", string>>;
   onField: <K extends keyof DraftFields>(key: K, value: DraftFields[K]) => void;
+  /** The focus left the name, the ID or the address: the caller checks it if it was edited. */
+  onLeave: (key: CheckedField) => void;
   /** Editing a saved link: the id is fixed. */
   editing: boolean;
   /** The secret's field, for the caller to read when it sends. */
@@ -48,8 +51,11 @@ const AUTH_WORDS = {
 
 export function DraftForm(props: DraftFormProps) {
   const idPattern = () => `${props.fields.id || "id"}.<tool>`;
+  // Made once: the radios are drawn per choice object, and new ones at each change of the ID (the
+  // secret's hint names it) would draw the secret field again, empty.
+  const choices = AUTH_CHOICES.map((a) => ({ value: a, label: mcx(AUTH_WORDS[a][0]), detail: mcx(AUTH_WORDS[a][1]) }));
   const words = (): AuthWords => ({
-    choices: AUTH_CHOICES.map((a) => ({ value: a, label: mcx(AUTH_WORDS[a][0]), detail: mcx(AUTH_WORDS[a][1]) })),
+    choices,
     bearerSecret: mcx("add.token"),
     headerName: mcx("add.headerName"),
     headerSecret: mcx("add.headerValue"),
@@ -62,20 +68,20 @@ export function DraftForm(props: DraftFormProps) {
         <h2 id="mcp-srv-h">{mcx("add.server")}</h2>
         <div class={FORM}>
           <Field hint={mcx("add.nameHint")} {...(props.errors.name === undefined ? {} : { error: props.errors.name })}>
-            {(attrs) => <TextField label={mcx("add.name")} value={props.fields.name} disabled={props.disabled} data-field="mcp-name" onInput={(v) => { props.onField("name", v); }} {...attrs} />}
+            {(attrs) => <TextField label={mcx("add.name")} value={props.fields.name} disabled={props.disabled} data-field="mcp-name" onInput={(v) => { props.onField("name", v); }} onBlur={() => { props.onLeave("name"); }} {...attrs} />}
           </Field>
           <Field
             hint={props.editing ? mcx("add.idFixed", { pattern: idPattern() }) : mcx("add.idHint", { pattern: idPattern(), dash: "-" })}
             {...(props.errors.id === undefined ? {} : { error: props.errors.id })}
           >
-            {(attrs) => <TextField label={mcx("add.id")} class="font-mono" value={props.fields.id} disabled={props.disabled || props.editing} spellcheck={false} data-field="mcp-id" onInput={(v) => { props.onField("id", v); }} {...attrs} />}
+            {(attrs) => <TextField label={mcx("add.id")} class="font-mono" value={props.fields.id} disabled={props.disabled || props.editing} spellcheck={false} data-field="mcp-id" onInput={(v) => { props.onField("id", v); }} onBlur={() => { props.onLeave("id"); }} {...attrs} />}
           </Field>
           <Field
             class={FULL}
             hint={mcx("add.urlHint", { https: "https://", http: "http://", localhost: "localhost" })}
             {...(props.errors.url === undefined ? {} : { error: props.errors.url })}
           >
-            {(attrs) => <TextField label={mcx("add.url")} type="url" class="font-mono" value={props.fields.url} disabled={props.disabled} spellcheck={false} inputmode="url" data-field="mcp-url" onInput={(v) => { props.onField("url", v); }} {...attrs} />}
+            {(attrs) => <TextField label={mcx("add.url")} type="url" class="font-mono" value={props.fields.url} disabled={props.disabled} spellcheck={false} inputmode="url" data-field="mcp-url" onInput={(v) => { props.onField("url", v); }} onBlur={() => { props.onLeave("url"); }} {...attrs} />}
           </Field>
           <Show when={props.confirm}>
             {(local) => (
@@ -128,6 +134,11 @@ export function DraftForm(props: DraftFormProps) {
       </Advanced>
     </>
   );
+}
+
+/** Moves the focus to a checked field of the form drawn under `root`: the first one with a problem. */
+export function focusDraftField(root: ParentNode | undefined, field: CheckedField): void {
+  root?.querySelector<HTMLElement>(`[data-field="mcp-${field}"]`)?.focus();
 }
 
 /** The line under the secret: where it is kept, or that the saved one is kept, or must be typed again. */

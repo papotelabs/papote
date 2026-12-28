@@ -6,7 +6,9 @@
 //! started through `papote-process` ([`segment`]), the prompt on its stdin (a stream-json line
 //! when the message has images: [`input`]), its stream-json read into Papote's events
 //! ([`parse`]), and Papote's tools served to it over a loopback MCP endpoint ([`mcp`]) so every
-//! call passes the engine's gates. Every Claude Code built-in tool is off. [`detect`] says
+//! call passes the engine's gates. Every Claude Code built-in tool is off, but its tool search
+//! when the segment has tools: a resumed session keeps the start of its request, and so its
+//! prompt cache, by loading the tools added since through it ([`kept`]). [`detect`] says
 //! whether a usable `claude` is installed. Each conversation gets its own temporary folder
 //! for Claude Code ([`tmp`]), removed when the conversation is purged, with any segment of it
 //! still running ([`running`]). The files a segment writes are swept once, before the first
@@ -23,9 +25,12 @@ pub mod detect;
 mod feed;
 mod files;
 mod input;
+mod kept;
+mod kept_note;
 mod mcp;
 mod mcp_beat;
 mod mcp_late;
+mod mcp_list;
 mod memory;
 mod output;
 mod own_cost;
@@ -68,6 +73,11 @@ pub const DEFAULT_EFFORT: Effort = Effort::High;
 
 /// The prefix Claude Code gives the tools of Papote's MCP server (`mcp__papote__files__read`).
 pub(crate) const TOOL_PREFIX: &str = "mcp__papote__";
+
+/// The one Claude Code built-in tool a segment with tools leaves on (`--tools ToolSearch`):
+/// the model loads with it the definitions of the tools listed as deferred ([`mcp_list`]).
+/// `claude` runs it itself, on names Papote listed: no call of it reaches Papote.
+pub(crate) const TOOL_SEARCH: &str = "ToolSearch";
 
 /// How the provider runs `claude`. The four limits (`claudeStartSeconds`, `claudeIdleMinutes`,
 /// `claudeMaxProcesses` and `claudeMaxMemoryMb`) are workspace settings, read at each segment

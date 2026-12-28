@@ -14,6 +14,8 @@ import { isObject } from "@papote/plugin/view";
  */
 export interface CodexCli {
   found: boolean;
+  /** How `codex` stands for the plugin (asked without running it); missing from an older backend. */
+  state?: "ready" | "missing" | "notGranted";
   version: string | null;
   /** Why the version could not be read, in words; null when it was. */
   problem: string | null;
@@ -50,6 +52,7 @@ export function cliOf(v: unknown): CodexCli | undefined {
   if (v.signedIn !== undefined && v.signedIn !== null && typeof v.signedIn !== "boolean") return undefined;
   return {
     found: v.found,
+    ...(v.state === "ready" || v.state === "missing" || v.state === "notGranted" ? { state: v.state } : {}),
     version: v.version ?? null,
     problem: v.problem ?? null,
     ...(typeof v.detectedAt === "number" ? { detectedAt: v.detectedAt } : {}),

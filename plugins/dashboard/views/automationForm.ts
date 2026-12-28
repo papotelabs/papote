@@ -58,8 +58,8 @@ export function automationForm(w: Words, title: string, automation: Automation |
   const options = [
     { value: "manual", label: w.t("triggerManual") },
     { value: "every", label: w.t("triggerEvery") },
-    { value: "start", label: w.t("triggerStart") },
     { value: "daily", label: w.t("triggerDaily") },
+    { value: "start", label: w.t("triggerStart") },
   ];
   const trigger: ElementNode<"ui-row"> = el("ui-row", { gap: 2, align: "end", wrap: true }, [
     el("ui-select", { label: w.t("triggerField"), value: draft.kind, options }, [], {
@@ -78,7 +78,8 @@ export function automationForm(w: Words, title: string, automation: Automation |
   ]);
   const manual = act.manual;
   return el("ui-stack", { gap: 2 }, [
-    el("ui-text-field", { label: w.t("titleField"), value: draft.title }, [], { input: (p) => { draft.title = p.value; } }),
+    el("ui-text", { size: "small", emphasis: "low" }, [w.t("formIntro")]),
+    el("ui-text-field", { label: w.t("titleField"), value: draft.title, autoFocus: true }, [], { input: (p) => { draft.title = p.value; } }),
     prompt,
     el("ui-agent-chip", { value: draft.chip, label: w.t("agentField") }, [], {
       change: (p) => {
@@ -88,13 +89,12 @@ export function automationForm(w: Words, title: string, automation: Automation |
     }),
     trigger,
     el("ui-text", { size: "small", emphasis: "low" }, [w.t("automationLocal")]),
-    el("ui-row", { gap: 2, justify: "between", align: "center", wrap: true }, [
-      el("ui-row", {}, manual ? [el("ui-button", { emphasis: "low" }, [w.t("makeManual")], { press: () => void run(manual) })] : []),
-      el("ui-row", { gap: 2 }, [
-        el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => act.cancel() }),
-        el("ui-button", { tone: "primary" }, [w.t("save")], { press: () => void save() }),
-      ]),
-    ]),
     el("ui-text", { size: "small", emphasis: "low" }, [w.t("noteSecret")]),
+    // The end of the form, at the end of its line whatever wraps: Cancel, then the main action.
+    el("ui-row", { gap: 2, justify: "end", align: "center", wrap: true }, [
+      ...(manual ? [el("ui-button", { emphasis: "low" }, [w.t("makeManual")], { press: () => void run(manual) })] : []),
+      el("ui-button", {}, [w.t("cancel")], { press: () => act.cancel() }),
+      el("ui-button", { tone: "primary" }, [w.t("save")], { press: () => void save() }),
+    ]),
   ]);
 }

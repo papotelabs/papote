@@ -61,22 +61,35 @@ export interface FormText {
   lon: string;
 }
 
-/** The form read, or which field is wrong. */
+/** The longest name and note, as the backend counts them (places.rs: characters, once trimmed). */
+export const MAX_NAME = 80;
+export const MAX_NOTE = 500;
+
+export type FormField = keyof FormText;
+export type FormProblem = "formNoName" | "formNameLong" | "formNoteLong" | "formBadLat" | "formBadLon";
+
+/** The form read, or what is wrong with each wrong field. */
 export type FormRead =
   | { ok: true; fields: { name: string; note: string; lat: number; lon: number } }
-  | { ok: false; problem: "formNoName" | "formNameLong" | "formNoteLong" | "formBadLat" | "formBadLon" };
+  | { ok: false; problems: Partial<Record<FormField, FormProblem>> };
+
+/** Characters as Rust's `chars().count()` counts them: code points, not UTF-16 units. */
+const length = (text: string): number => [...text.trim()].length;
+
+/** The name as typed is too long: told while it is typed. */
+export const nameTooLong = (text: string): boolean => length(text) > MAX_NAME;
 
 export function readForm(text: FormText): FormRead {
-  const name = text.name.trim();
-  const note = text.note.trim();
-  if (name === "") return { ok: false, problem: "formNoName" };
-  if ([...name].length > 80) return { ok: false, problem: "formNameLong" };
-  if ([...note].length > 500) return { ok: false, problem: "formNoteLong" };
   const lat = parseCoordinate(text.lat);
-  if (lat === null || lat < -90 || lat > 90) return { ok: false, problem: "formBadLat" };
   const lon = parseCoordinate(text.lon);
-  if (lon === null || lon < -180 || lon > 180) return { ok: false, problem: "formBadLon" };
-  return { ok: true, fields: { name, note, lat, lon } };
+  const problems: Partial<Record<FormField, FormProblem>> = {};
+  if (length(text.name) === 0) problems.name = "formNoName";
+  else if (nameTooLong(text.name)) problems.name = "formNameLong";
+  if (length(text.note) > MAX_NOTE) problems.note = "formNoteLong";
+  if (lat === null || lat < -90 || lat > 90) problems.lat = "formBadLat";
+  if (lon === null || lon < -180 || lon > 180) problems.lon = "formBadLon";
+  if (lat === null || lon === null || Object.keys(problems).length > 0) return { ok: false, problems };
+  return { ok: true, fields: { name: text.name.trim(), note: text.note.trim(), lat, lon } };
 }
 
 /** Zoom in or out by one, within the tiles' range. */
@@ -84,8 +97,13 @@ export function zoomBy(camera: Camera, step: number): Camera {
   return { ...camera, zoom: Math.min(MAX_ZOOM, Math.max(0, camera.zoom + step)) };
 }
 
-/** A coordinate for the form and the status line: at most six decimals. */
+/** A coordinate for the form: at most six decimals, so an edit keeps the place where it was. */
 export function coordinateText(n: number): string {
   return String(Math.round(n * 1e6) / 1e6);
+}
+
+/** A coordinate to read (the table, the header, the maps' labels): at most four decimals, about 10 m. */
+export function shortCoordinate(n: number): string {
+  return String(Math.round(n * 1e4) / 1e4);
 }
 

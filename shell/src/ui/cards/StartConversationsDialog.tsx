@@ -8,7 +8,7 @@ import type { ConversationStartPrepared } from "@bindings/ConversationStartPrepa
 import { cancelStart, confirmStart, startCard, startSending } from "../../state/conversationStart";
 import { scs, scsCount } from "../../state/conversationStartStrings";
 import { escapeHidden } from "../../state/escapeHidden";
-import { Button, Dialog } from "../lib";
+import { Button, Dialog, DialogFooter } from "../lib";
 
 /** The id of the line that signs the card, the dialog's accessible description. */
 const SIGNED_ID = "start-conversations-signed";
@@ -69,13 +69,13 @@ export function StartConversationsDialog() {
               <For each={card().conversations}>{(entry) => <Entry entry={entry} />}</For>
             </ul>
             <p class="m-0 text-xs text-muted" data-start-note="">{scs("note")}</p>
-            <div class="flex flex-wrap items-center justify-end gap-2">
+            <DialogFooter>
               {/* Focus starts on Cancel, the safe answer; a button pressed while sending keeps its focus (held disabled). */}
-              <Button emphasis="low" size="large" autofocus disabled={startSending()} data-action="start-cancel" onPress={() => { cancelStart(); }}>{scs("cancel")}</Button>
-              <Button tone="primary" size="large" disabled={startSending()} data-action="start-confirm" onPress={() => { void confirmStart(); }}>
+              <Button autofocus disabled={startSending()} data-action="start-cancel" onPress={() => { cancelStart(); }}>{scs("cancel")}</Button>
+              <Button tone="primary" disabled={startSending()} data-action="start-confirm" onPress={() => { void confirmStart(); }}>
                 {startSending() ? scs("starting") : scsCount("start", card().conversations.length)}
               </Button>
-            </div>
+            </DialogFooter>
           </>
         )}
       </Show>

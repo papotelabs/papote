@@ -6,16 +6,16 @@
 // services and the quota in a two-column `ui-grid` that keeps both columns at any width
 // (`fold: false`), the services drawn compact (panelServices.ts: one overall badge beside the
 // heading, the services that are not operational, the open incidents); from three columns the
-// meters sit side by side in a two-column grid of their own. A quiet footer (the status page, the
-// Claude tab) closes the services column, or the panel at one column. Claude Code not installed or
-// not signed in replaces the quota with what to do. `config` is not read: the panel has no
+// meters sit side by side in a two-column grid of their own. A quiet footer (the status page; no
+// link to the Claude tab, hidden until the person shows it) closes the services column, or the
+// panel at one column. Claude Code not set up or not signed in replaces the quota with what to do. `config` is not read: the panel has no
 // setting. The services and the quota are `Region`s, each drawn again alone when its answer
 // comes, so a focus elsewhere is kept. Bundled into dist/views/panel.js.
 
 import { startPanel, swapPage } from "@papote/plugin/provider";
 import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { ClaudeCli, PlanUsage, StatusRead } from "../shared/types.ts";
-import { Region, failure, loading, meter, reader, signInHelp, small, providersLink, type Source } from "./draw.ts";
+import { Region, cliAbsent, failure, loading, meter, naming, reader, sentence, signInHelp, small, type Source } from "./draw.ts";
 import { cliState, meters, planMeters, planName } from "./model.ts";
 import { footer, servicesColumn, statusPageOf } from "./panelServices.ts";
 import { strings, type Strings } from "./strings.ts";
@@ -35,12 +35,8 @@ const services = (): ElementNode => servicesColumn(status, s, narrow());
 /** Claude Code not installed or not signed in: what to do, in the quota's place. */
 function cliBlock(c: ClaudeCli): ElementNode | null {
   const state = cliState(c);
-  if (state === "missing") {
-    return el("ui-stack", { gap: 1 }, [
-      el("ui-text", { tone: "danger" }, [s.t("notInstalled")]),
-      providersLink(s),
-    ]);
-  }
+  // Not set up, as the tab says it, in short.
+  if (state === "missing") return el("ui-stack", { gap: 2 }, cliAbsent(s, true));
   if (state === "signedOut") return el("ui-stack", { gap: 1 }, [el("ui-text", { tone: "danger" }, [s.t("signedOut")]), signInHelp(s)]);
   return null;
 }
@@ -54,8 +50,8 @@ function planHeading(): string {
 function plan(): ElementNode {
   const blocked = cli.state === "ok" ? cliBlock(cli.value) : null;
   if (blocked) return blocked;
-  if (quota.state === "loading") return loading(s);
-  if (quota.state === "failed") return failure(s.t("quotaFailed", { reason: quota.reason }));
+  if (quota.state === "loading") return loading(naming(s, "readingQuota"));
+  if (quota.state === "failed") return failure(sentence(s.t("quotaFailed", { reason: quota.reason })));
   const head: ElementNode[] = [];
   // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
   if (!narrow()) head.push(el("ui-heading", {}, [planHeading()]));

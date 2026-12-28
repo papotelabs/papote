@@ -3,7 +3,7 @@
 // how it ended and who started it (you, or "an agent: <conversation title>"); the log column opens
 // a run's stored log below, which the tab places itself (runLog.ts), under a head with **Delete
 // log**. The live run's row leads back to Run. A run whose log went keeps its row, "log removed".
-// In a narrow table the run id, the duration and who started it hide (`hideBelow`). A run in an
+// In a narrow table the duration and who started it hide (`hideBelow`). A run in an
 // agent's worktree is marked with its folder; while it is live, its log opens here (Run shows the
 // workspace's run), under a head with Stop.
 
@@ -77,7 +77,7 @@ function logCell(r: PastRun, s: HistoryState, w: Strings, a: HistoryActions): Ch
 function row(r: PastRun, s: HistoryState, w: Strings, now: number, a: HistoryActions): ElementNode {
   const mark = worktreeMark(r, w);
   const started: Child = mark ? el("ui-row", { gap: 1, align: "center", wrap: true }, [w.when(r.startedAt, now), mark]) : w.when(r.startedAt, now);
-  return el("ui-table-row", {}, [el("ui-code", {}, [r.id]), started, took(r, w), ended(r, w), by(r, w), logCell(r, s, w, a)]);
+  return el("ui-table-row", {}, [started, took(r, w), ended(r, w), by(r, w), logCell(r, s, w, a)]);
 }
 
 /** The table of the script's runs, or why there is none. */
@@ -85,9 +85,8 @@ export function historyTable(s: HistoryState, w: Strings, now: number, a: Histor
   if (s.error) return el("ui-text", { size: "small", tone: "warning" }, [w.t("hist.problem", { reason: s.error })]);
   if (s.runs === null) return el("ui-text", { size: "small", emphasis: "low" }, [w.t("hist.reading")]);
   if (s.runs.length === 0) return el("ui-empty", { title: w.t("hist.emptyTitle"), text: w.t("hist.emptyText", { name: s.name }), icon: "clock" });
-  // In a narrow table the run id, the duration and who started it are left out (`hideBelow`).
+  // A run is named by when it started, never by its id. In a narrow table the duration and who started it are left out (`hideBelow`).
   const columns = [
-    { label: w.t("hist.run"), hideBelow: "regular" as const },
     { label: w.t("hist.started") },
     { label: w.t("hist.took"), hideBelow: "regular" as const },
     { label: w.t("hist.exit") },
@@ -97,11 +96,11 @@ export function historyTable(s: HistoryState, w: Strings, now: number, a: Histor
   return el("ui-table", { label: w.t("hist.label", { name: s.name }), columns }, s.runs.map((r) => row(r, s, w, now, a)));
 }
 
-/** Above an opened log: which run it is, its worktree, and **Delete log** (Stop while it is live). */
-export function pastHead(r: PastRun, busy: boolean, w: Strings, a: HistoryActions): ElementNode {
+/** Above an opened log: which run it is, by when it started, its worktree, and **Delete log** (Stop while it is live). */
+export function pastHead(r: PastRun, busy: boolean, w: Strings, now: number, a: HistoryActions): ElementNode {
   const mark = worktreeMark(r, w);
   const which = el("ui-row", { gap: 1, align: "center", wrap: true }, [
-    el("ui-badge", { icon: "clock" }, [w.t(isLive(r) ? "hist.liveHead" : "hist.stored", { id: r.id })]),
+    el("ui-badge", { icon: "clock" }, [w.t(isLive(r) ? "hist.liveHead" : "hist.stored", { when: w.when(r.startedAt, now) })]),
     ...(mark ? [mark] : []),
   ]);
   const button = isLive(r)
@@ -111,10 +110,10 @@ export function pastHead(r: PastRun, busy: boolean, w: Strings, a: HistoryAction
 }
 
 /** **Delete log**'s confirmation. */
-export function deleteLogDialog(r: PastRun, w: Strings, a: HistoryActions): ElementNode {
+export function deleteLogDialog(r: PastRun, w: Strings, now: number, a: HistoryActions): ElementNode {
   return el(
     "ui-confirm",
-    { open: true, title: w.t("hist.deleteTitle", { id: r.id }), text: w.t("hist.deleteText"), confirmLabel: w.t("hist.deleteLog"), cancelLabel: w.t("cancel"), tone: "danger" },
+    { open: true, title: w.t("hist.deleteTitle", { when: w.when(r.startedAt, now) }), text: w.t("hist.deleteText"), confirmLabel: w.t("hist.deleteLog"), cancelLabel: w.t("cancel"), tone: "danger" },
     [],
     { confirm: () => a.confirmDeleteLog(r.id), close: () => a.cancelDeleteLog() },
   );

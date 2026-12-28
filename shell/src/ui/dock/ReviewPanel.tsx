@@ -3,7 +3,7 @@
 // composer, under the conversation's head. It says who prepared it, with a link to that
 // conversation; its setup, each part saved at once (ReviewSetup.tsx: title, agent, provider, model,
 // effort, approval level, working folder, tags); and the task in a large box, to edit. Nothing is
-// sent by itself: Send (or Ctrl+Enter) sends the box's text with `conversation.send`, as the
+// sent by itself: Send (or Enter) sends the box's text with `conversation.send`, as the
 // composer does, and the conversation then shows as any other. Reject asks for an optional reason
 // in place, then `conversation.reject` deletes it as Delete does (the same Undo toast; the panel
 // closes) and tells the conversation that prepared it.
@@ -105,7 +105,7 @@ export function ReviewPanel(props: {
     setError(null);
     try {
       // The conversation leaves as a deleted one does: the panel goes with it.
-      await rejectWithUndo(conversation, reason());
+      await rejectWithUndo(conversation, reason(), props.conversation.title);
       forgetEdit(conversation);
       setRejecting(null);
     } catch (err) {
@@ -151,13 +151,19 @@ export function ReviewPanel(props: {
         <TextArea
           label={cvt("review.task")}
           class={L.REVIEW_TASK}
-          rows={14}
+          rows={3}
+          grow={0.5}
           value={text()}
           readOnly={locked()}
           aria-busy={busy()}
           data-review-task=""
           onInput={(v) => { setEdited((all) => ({ ...all, [id()]: v })); }}
-          onSubmit={() => { void send(); }}
+          onKeyDown={(e) => {
+            // Enter sends, Ctrl+Enter too; Shift+Enter is a new line. A second press finds it locked.
+            if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+            e.preventDefault();
+            void send();
+          }}
         />
         <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-review-error="">{m()}</p><InvestigateError surface="conversation-panel" area="Review panel" message={m()} /></>}</Show>
         <div class={L.REVIEW_TOOLS}>

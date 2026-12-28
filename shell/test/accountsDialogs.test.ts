@@ -228,11 +228,22 @@ describe("a provider's own client", () => {
     expect(inputOf("[data-field='client-secret']").getAttribute("type")).toBe("password");
   });
 
+  /** The hint a field names with `aria-describedby`: under it, never cut as a placeholder was. */
+  const hintOf = (sel: string) => document.getElementById(inputOf(sel).getAttribute("aria-describedby") ?? "")?.textContent;
+
   it("asks for a secret when one is saved already, and says an empty field keeps it", async () => {
     draw({ ownClient: true, clientId: "id-1", clientSecretSet: true });
-    expect(inputOf("[data-field='client-secret']").placeholder).toContain("Leave empty to keep it");
+    expect(hintOf("[data-field='client-secret']")).toBe("Saved. Leave empty to keep it.");
     await press("[data-action='client-save']");
     expect(fake.setClient).toHaveBeenCalledWith("google", "id-1", null);
+  });
+
+  it("says what each field takes in a hint under it, with no placeholder to be cut", () => {
+    draw({ needsClientSecret: true });
+    expect(hintOf("[data-field='client-id']")).toBe("From the provider's developer console.");
+    expect(hintOf("[data-field='client-secret']")).toBe("Kept in the secret store.");
+    expect(inputOf("[data-field='client-id']").placeholder).toBe("");
+    expect(inputOf("[data-field='client-secret']").placeholder).toBe("");
   });
 
   it("says why saving failed, then clears the error on the next try", async () => {

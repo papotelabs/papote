@@ -38,12 +38,15 @@ function mapPos(pos: number, chunks: NonNullable<ReturnType<typeof getChunks>>["
   return other + (pos - ours);
 }
 
+/** A fold bar's button: what it reveals, its visible text, its accessible name, and its decorative arrow. */
+export interface FoldButton { how: FoldReveal; text: string; label: string; arrow?: string }
+
 /** The buttons of a fold of `lines` lines, by what they reveal. */
-export function foldButtons(lines: number, top: boolean, bottom: boolean): { how: FoldReveal; text: string; label: string }[] {
+export function foldButtons(lines: number, top: boolean, bottom: boolean): FoldButton[] {
   if (lines <= REVEAL) return [{ how: "all", text: t("diff.showLines", { count: lines }), label: t("diff.showLinesLabel", { count: lines }) }];
-  const out: { how: FoldReveal; text: string; label: string }[] = [];
-  if (!bottom) out.push({ how: "up", text: t("diff.expandUp", { count: REVEAL }), label: t("diff.expandUpLabel", { count: REVEAL }) });
-  if (!top) out.push({ how: "down", text: t("diff.expandDown", { count: REVEAL }), label: t("diff.expandDownLabel", { count: REVEAL }) });
+  const out: FoldButton[] = [];
+  if (!bottom) out.push({ how: "up", arrow: "↑", text: t("diff.expandUp", { count: REVEAL }), label: t("diff.expandUpLabel", { count: REVEAL }) });
+  if (!top) out.push({ how: "down", arrow: "↓", text: t("diff.expandDown", { count: REVEAL }), label: t("diff.expandDownLabel", { count: REVEAL }) });
   out.push({ how: "all", text: t("diff.expandAll", { count: lines }), label: t("diff.expandAllLabel", { count: lines }) });
   return out;
 }
@@ -67,10 +70,16 @@ class FoldWidget extends WidgetType {
     const outer = document.createElement("div");
     outer.className = "cm-collapsedLines";
     outer.setAttribute("role", "group");
-    for (const { how, text, label } of foldButtons(this.lines, this.top, this.bottom)) {
+    for (const { how, text, label, arrow } of foldButtons(this.lines, this.top, this.bottom)) {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = text;
+      if (arrow) {
+        const mark = document.createElement("span");
+        mark.setAttribute("aria-hidden", "true");
+        mark.textContent = arrow;
+        button.append(mark);
+      }
+      button.append(text);
       button.setAttribute("aria-label", label);
       button.dataset.reveal = how;
       button.addEventListener("click", () => {

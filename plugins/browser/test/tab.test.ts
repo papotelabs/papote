@@ -116,25 +116,8 @@ describe("the tab strip", () => {
   });
 });
 
+// What the new-tab page draws, its recent sites and the bar's focus: tabPages.test.ts.
 describe("the new-tab page", () => {
-  it("shows when the tab has no address, with the recent sites, and opens one in that tab", async () => {
-    await start(backend(world({ tabs: [person(1, { url: "about:blank", title: "" }), person(2)], active: "t1" })));
-    expect(shell.all("ui-browser")).toEqual([]);
-    expect(shell.text()).toContain("Papote Browser");
-    expect(shell.text()).toContain("Agents' pages are always open as tabs");
-    const chip = shell.one("ui-chip");
-    expect(chip.props.label).toBe("localhost:5172");
-    await send(chip, "press");
-    expect(calls("page.open")).toEqual([{ url: "http://localhost:5172/", tab: "t1" }]);
-  });
-
-  it("opens what is typed in its search box", async () => {
-    await start(backend(world({ tabs: [person(1, { url: "about:blank", title: "" })] })));
-    expect(shell.text()).toContain("The sites you open appear here.");
-    await send(shell.one("ui-text-field", { label: "Search or type an address" }), "submit", { value: " docs.rs " });
-    expect(opened()).toEqual(["docs.rs"]);
-  });
-
   it("opens a first tab when there is none, and a typed address opens a page in it", async () => {
     await start(backend(world({ tabs: [], active: null })));
     expect(calls("page.tab_new")).toHaveLength(1);
@@ -182,7 +165,7 @@ describe("the new-tab page", () => {
     shell.shown(true);
     await settled();
     expect(page().props.page).toEqual({ tab: 1 });
-    expect(shell.text()).not.toContain("Papote Browser");
+    expect(shell.all("ui-empty")).toEqual([]);
   });
 });
 

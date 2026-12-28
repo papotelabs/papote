@@ -15,9 +15,15 @@
 //!   alone, or refuse it), records the approval as an agent's ([`By::Agent`]), which the tab
 //!   shows as "allowed by an agent". The `digest` `list_scripts` read is required: a call without
 //!   it, or after the line changed, is refused.
+//! - **Decline** on the card calls the `decline` handler ([`Runner::decline`]), checked as `allow`
+//!   is (the card's `digest`; a handler, so only the plugin's views reach it, never an agent). The
+//!   declined digest is kept beside the approvals: while the line is that one, `listed` says
+//!   `declined`, and `ask_allow`, `start`, `restart` and `allow_script` show no card and tell the
+//!   agent the person declined ([`declined_words`]). The person's Allow, or a save in the tab,
+//!   clears it.
 
 use super::agent::CONVERSATION_META;
-use super::{Runner, SCRIPTS_CHANGED, listed, now_ms};
+use super::{Runner, SCRIPTS_CHANGED, listed, now_ms, refused};
 use crate::approval::{By, State, digest};
 use crate::file::{Entry, SHOWN};
 use crate::script::Script;
@@ -32,6 +38,15 @@ fn line_of(script: &Script) -> String {
     script.line().unwrap_or_else(|| script.argv.join(" "))
 }
 
+/// What an agent is told of a line the person declined, whatever tool it called.
+fn declined_words(script: &Script) -> String {
+    format!(
+        "The person declined {} (`{}`): nothing ran, nothing was allowed and no card was shown. Do not ask again (ask_allow, start, restart or allow_script) unless the person says so; they can still allow it themselves in the Runner tab.",
+        script.name,
+        line_of(script)
+    )
+}
+
 impl Runner {
     /// The `script` handler: `{ script }`, the script named `name` as [`listed`] gives it now,
     /// without its runs, or null when the file has no script of that name. Nothing is asked of
@@ -41,6 +56,28 @@ impl Runner {
         let records = self.approvals.records();
         let script = scripts.index_of(name).map(|i| card_data(&listed(&scripts.entries[i], &records, &[])));
         Ok(json!({ "script": script }))
+    }
+
+    /// The `decline` handler, the card's **Decline**: notes that the person declined the script
+    /// as the card showed it (`digest`; a line changed since is refused, as `allow` refuses it),
+    /// and answers `{ script }` as `script` does. A script already allowed is left as it is.
+    pub(super) fn decline(&mut self, args: &Args<'_>, out: &mut Outbox) -> Result<Value, RpcError> {
+        let name = args.string("name").map_err(RpcError::invalid_params)?;
+        let shown = args.string("digest").map_err(RpcError::invalid_params)?;
+        let script = self.valid(&self.readable()?, name)?;
+        if digest(&script) != shown {
+            return Err(refused("changed", format!("{name} changed in {SHOWN} since it was shown: look at it again")));
+        }
+        if let State::NeedsOk { .. } = self.approvals.state(&script) {
+            self.approvals.decline(&script, now_ms()).map_err(RpcError::failed)?;
+            out.event(SCRIPTS_CHANGED, json!({}));
+        }
+        self.script_now(name)
+    }
+
+    /// Whether the person declined `script` as it is now.
+    fn is_declined(&self, script: &Script) -> bool {
+        self.approvals.records().declined(script, &digest(script))
     }
 
     /// The valid script named `name`, its entry as the file holds it, and whether it may start.
@@ -63,6 +100,9 @@ impl Runner {
     /// and the card lets the person allow it right there.
     pub(super) fn needs_ok(&self, entry: &Entry, script: &Script) -> ToolResult {
         let name = &script.name;
+        if self.is_declined(script) {
+            return ToolResult::json(&json!({ "started": false, "reason": "declined", "script": name, "message": declined_words(script) }));
+        }
         let message = format!(
             "{name} needs the person's OK before it can run: it was written outside the Runner tab's form (by an agent, a git pull or a hand edit) and the person has not allowed this line. Nothing ran. A card with Allow is shown to the person in the conversation: tell them to look at it, then wait for their answer (end your turn). Do not call start again in a loop; start {name} once they say it is allowed."
         );
@@ -77,6 +117,9 @@ impl Runner {
         let (name, line) = (&script.name, line_of(&script));
         if state == State::Allowed {
             return Ok(ToolResult::text(format!("{name} is already allowed as it is (`{line}`): no card was shown. Start it.")));
+        }
+        if self.is_declined(&script) {
+            return Ok(ToolResult::text(declined_words(&script)));
         }
         let said = format!(
             "A card asking the person to allow {name} (`{line}`) is shown in the conversation. Nothing is allowed yet: tell the person to check the line and click Allow on the card, then wait for their answer (end your turn). Start {name} once they say it is allowed; do not call ask_allow or start again in a loop."
@@ -103,6 +146,9 @@ impl Runner {
         let line = line_of(&script);
         if state == State::Allowed {
             return Ok(ToolResult::text(format!("{} is already allowed as it is (`{line}`): nothing was recorded. Start it.", script.name)));
+        }
+        if self.is_declined(&script) {
+            return Err(declined_words(&script));
         }
         let conversation = &meta[CONVERSATION_META];
         let title = conversation["title"].as_str();

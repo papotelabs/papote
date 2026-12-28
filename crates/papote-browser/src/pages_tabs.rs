@@ -41,6 +41,7 @@ impl Page {
             title: history.title,
             favicon,
             loading,
+            load_error: lock(&self.load_error).shown(),
         })
     }
 }
@@ -125,20 +126,14 @@ impl Browser {
         }
         let id = TabRef::of(owner).map(|r| r.to_string()).unwrap_or_default();
         TabInfo {
-            id,
-            page: owner.clone(),
-            owner: match owner {
-                PageOwner::Conversation(_) => owner.clone(),
-                _ => PageOwner::Person,
-            },
             url: seen.url,
             title: seen.title,
             favicon: seen.favicon,
             loading: seen.loading,
             active,
             closed,
-            shares: Vec::new(),
-            access: None,
+            load_error: seen.load_error,
+            ..TabInfo::new(id, owner.clone())
         }
     }
 

@@ -172,6 +172,14 @@ export interface IconButtonProps extends ButtonNative {
   onPress?: (e: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
 }
 
+/**
+ * An icon button's look, for an element that only looks like one: a row's pointer-only toggle
+ * inside an option, which may hold no control (its keyboard way is the row's own key).
+ */
+export function iconButtonLook(size: Size | "medium" = "medium"): string {
+  return cx(ICON_BUTTON, ICON_BUTTON_SIZE[size]);
+}
+
 export function IconButton(props: IconButtonProps) {
   const [own, rest] = splitProps(props, ["icon", "label", "tone", "size", "disabled", "type", "onPress", "class", "title", "ref"]);
   const hold = createHeldDisabled(() => own.disabled ?? false);

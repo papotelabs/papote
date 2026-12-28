@@ -29,7 +29,6 @@ use checks::{
     check_backend, check_contribute_needs, check_identity, check_requires, keep_logo, warn_files,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
 
@@ -166,84 +165,6 @@ pub enum ConfirmReason {
     ChangesWorkspace,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Raw {
-    #[serde(rename = "$schema", default)]
-    schema: Option<String>,
-    id: String,
-    name: String,
-    #[serde(default)]
-    description: String,
-    #[serde(default)]
-    category: Option<String>,
-    version: String,
-    api: u32,
-    #[serde(default)]
-    papote: Option<String>,
-    #[serde(default)]
-    logo: Option<String>,
-    #[serde(default)]
-    icon: Option<String>,
-    // Any JSON here, checked leniently by `mark::read`: a bad mark is dropped with a warning.
-    #[serde(default)]
-    mark: Option<Value>,
-    #[serde(default)]
-    backend: Option<Backend>,
-    #[serde(default)]
-    contribute: BTreeMap<String, Vec<Value>>,
-    // A list of items, or the older object: `perms::read_permissions` reads either.
-    #[serde(default)]
-    permissions: Value,
-    #[serde(default)]
-    programs: Option<perms::RawPrograms>,
-    // A map of tools to their size, or the older list of names: `perms::read_tools`.
-    #[serde(default)]
-    tools: perms::RawTools,
-    #[serde(default)]
-    confirm: BTreeMap<String, ConfirmReason>,
-    #[serde(default)]
-    settings: BTreeMap<String, Value>,
-    #[serde(default)]
-    offer: BTreeMap<String, Value>,
-    #[serde(default)]
-    requires: BTreeMap<String, String>,
-    #[serde(default)]
-    agents: Vec<String>,
-    #[serde(default)]
-    guide: Option<String>,
-    #[serde(default)]
-    note: Option<String>,
-    #[serde(default)]
-    experimental: bool,
-    #[serde(default)]
-    power: bool,
-    #[serde(default)]
-    ui: Option<UiSection>,
-    #[serde(default)]
-    frames: BTreeMap<String, FrameEntry>,
-    // The store page keys: any JSON here, checked leniently by `store_page::read` (`flatten`
-    // cannot be used: serde does not combine it with `deny_unknown_fields`).
-    #[serde(default)]
-    publisher: Option<Value>,
-    #[serde(default)]
-    about: Option<Value>,
-    #[serde(default)]
-    screenshots: Option<Value>,
-    #[serde(default)]
-    keywords: Option<Value>,
-    #[serde(default)]
-    homepage: Option<Value>,
-    #[serde(default)]
-    repository: Option<Value>,
-    #[serde(default)]
-    support: Option<Value>,
-    #[serde(default)]
-    license: Option<Value>,
-    #[serde(default)]
-    release_notes: Option<Value>,
-}
-
 /// A checked `plugin.json`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Manifest {
@@ -297,6 +218,9 @@ pub struct Manifest {
     /// The settings, by key, each checked against the schema subset, its default included
     /// ([`super::settings::schema::parse_all`]).
     pub settings: BTreeMap<String, super::settings::SettingSchema>,
+    /// The keys of `settings`, each once, in the order `plugin.json` writes them: the order of
+    /// the settings page's rows ([`super::settings::SettingsPage::new`]).
+    pub settings_order: Vec<String>,
     /// Slots it offers, by bare name, read strictly; their contributors are called through
     /// `slot.call` ([`super::slot_call`]).
     pub offer: BTreeMap<String, OfferEntry>,
@@ -424,7 +348,8 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
     check_requires(&raw.requires, &mut warnings).map_err(invalid)?;
     warn_files(raw.guide.as_deref(), &raw.agents, &mut warnings);
     let settings =
-        super::settings::schema::parse_all(&raw.settings, &permissions).map_err(invalid)?;
+        super::settings::schema::parse_all(&raw.settings.entries, &permissions).map_err(invalid)?;
+    let settings_order = raw.settings.order;
     let offer = offer::parse(raw.offer).map_err(invalid)?;
     let contribute = contribute::parse(raw.contribute, &mut warnings).map_err(invalid)?;
     contribute::check_tabs_after(&id, &contribute.tabs).map_err(invalid)?;
@@ -457,6 +382,7 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
         tool_sizes,
         confirm,
         settings,
+        settings_order,
         offer,
         requires: raw.requires,
         agents: raw.agents,
@@ -473,6 +399,10 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
 
 #[path = "manifest_checks.rs"]
 mod checks;
+
+#[path = "manifest_raw.rs"]
+mod raw;
+use raw::Raw;
 
 #[path = "manifest_permissions.rs"]
 mod perms;

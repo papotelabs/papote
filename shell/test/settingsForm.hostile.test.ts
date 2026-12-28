@@ -98,8 +98,14 @@ describe("saveCaps: hostile input", () => {
 
 describe("Settings route: hostile addresses", () => {
   it("does not read extra parts, odd categories or escapes as a Settings page", () => {
+    // An unknown category and a page under it: Settings' own not-found, its side list kept, never a page.
+    for (const path of ["/settings/this-workspace/extra", "/settings/constructor/folder"]) {
+      const route = parseRoute(path);
+      expect(route.name, path).toBe("settings");
+      if (route.name === "settings") expect(pageIdOf(route.category ?? "", route.page), path).toBeNull();
+    }
     for (const path of [
-      "/settings/this-workspace/extra",
+      "/settings/this-workspace/extra/more",
       "/settings/workspace/folder/extra",
       "/settings/workspace/Folder",
       "/settings/This-Workspace",
@@ -110,7 +116,7 @@ describe("Settings route: hostile addresses", () => {
       "/settings/workspace%2Ffolder",
       "/settings/-x",
       "/settings/__proto__",
-      "/settings/constructor/folder",
+      "/settings/__proto__/folder",
       "/settings/%E0%A4%A",
       "/settingsx",
     ]) {

@@ -15,9 +15,10 @@
 // come in the backend's answer. Each plugin's `views/diagnostics.ts` calls `diagnosticsPanel()`,
 // bundled into its dist/panels/diagnostics.js by `pnpm build`.
 
+import { sentence } from "@papote/plugin/provider";
 import {
-  ROOT_ID, call, el, insert, navigate, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send, settingsRoute,
-  type ElementNode, type Poller,
+  ROOT_ID, ReadTeller, call, el, insert, navigate, notLoadedPage, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send, settingsRoute,
+  type Child, type ElementNode, type Poller,
 } from "@papote/plugin/view";
 import { asAnswer, problemHref, problemKey, stateLook, type PanelAnswer, type Problem } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
@@ -31,9 +32,13 @@ let w: Strings = strings("en");
 let answer: PanelAnswer | null = null;
 let problem: string | null = null;
 let starting = false;
+/** The person asked for the read that runs (Retry, Start): its failure is told even when it is the last one again. */
+let asked = false;
 let drawn: string | null = null;
 /** Made by {@link diagnosticsPanel}, once the view runs: it registers a visibility handler. */
 let poll: Poller;
+/** Tells a failed read in a toast, once and not at each read again. */
+const teller = new ReadTeller("diagnostics");
 
 /** A failed call's words: the backend's own message when it gave one. */
 function reasonOf(e: unknown): string {
@@ -45,13 +50,41 @@ function reasonOf(e: unknown): string {
   return String(e);
 }
 
+/**
+ * A backend's or a server's text with its `code spans` drawn as code. The text is untrusted:
+ * nothing else of Markdown is read (no link, no emphasis), and a backtick that is never closed
+ * stays as written.
+ */
+export function codeSpans(text: string): Child[] {
+  const out: Child[] = [];
+  let at = 0;
+  for (const match of text.matchAll(/`([^`]+)`/g)) {
+    if (match.index > at) out.push(text.slice(at, match.index));
+    out.push(el("ui-code", {}, [match[1] ?? ""]));
+    at = match.index + match[0].length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+
+/** Reads again because the person asked. */
+function retry(): void {
+  asked = true;
+  poll.refresh();
+}
+
+/** A read ended: `reason` is why it failed, told in a toast with Retry, or null when it worked. */
+function ended(reason: string | null): void {
+  problem = reason === null ? null : sentence(w.t("readFailed", { reason }));
+  teller.end(problem, asked, { label: w.t("retry"), run: retry });
+  asked = false;
+}
+
 /** Takes an answer, or says it could not be read. */
 function take(value: unknown): void {
   const read = asAnswer(value);
-  if (read) {
-    answer = read;
-    problem = null;
-  } else problem = w.t("readFailed", { reason: w.t("unreadable") });
+  if (read) answer = read;
+  ended(read ? null : w.t("unreadable"));
 }
 
 /** The line at the top: the server's state, and its counts while it runs. */
@@ -68,11 +101,13 @@ function header(a: PanelAnswer): ElementNode {
   return el("ui-row", { gap: 2, wrap: true, align: "center" }, parts);
 }
 
-/** One problem: its severity, its place (a link to it), and its message. */
+/** One problem: its message (its code spans as code), its severity, and its place (a link to it). */
 function row(p: Problem, index: number): ElementNode {
   const href = problemHref(p);
   const at = w.t("at", { path: p.path, line: p.line });
-  return el("ui-list-item", { key: problemKey(p, index), label: p.message }, [
+  // No `label`, which is plain text: the message is the row's first child, and names the row.
+  return el("ui-list-item", { key: problemKey(p, index) }, [
+    el("ui-text", {}, codeSpans(p.message)),
     el("ui-status", { state: p.severity === "error" ? "error" : "warning" }, [w.t(p.severity === "error" ? "severity.error" : "severity.warning")]),
     href === null ? el("ui-text", { size: "small" }, [at]) : el("ui-link", { href }, [at]),
   ]);
@@ -94,11 +129,10 @@ function list(a: PanelAnswer): ElementNode {
   return el("ui-stack", { gap: 1 }, [items, el("ui-text", { size: "small", emphasis: "low" }, [w.t("more", { shown: shown.length, total })])]);
 }
 
-/** A button to the plugin's settings, when the shell gives its address. */
-function settingsButton(): ElementNode[] {
+/** A link to the plugin's settings, when the shell gives its address. */
+function settingsLink(): ElementNode[] {
   const route = settingsRoute();
-  if (route === null) return [];
-  return [el("ui-button", { emphasis: "low" }, [w.t("settings")], { press: () => { navigate(route); } })];
+  return route === null ? [] : [el("ui-link", { href: route }, [w.t("settings")])];
 }
 
 /** What the panel shows under its header. */
@@ -109,13 +143,19 @@ function body(a: PanelAnswer): ElementNode | null {
       return el("ui-empty", { title: w.t("notRunning.title", { server }), text: w.t("notRunning.text"), icon: "plug" }, [
         el("ui-button", { tone: "primary", disabled: starting }, [w.t(starting ? "starting" : "start", { server })], { press: start }),
       ]);
+    // Not installed and did not start are states with a way out, never failures: no danger tone
+    // (wiki: UI guidelines › Patterns). The title says what is; the backend's reason, what to do.
     case "missing":
-      return el("ui-empty", { title: w.t("missing.title", { server }), ...(a.reason === null ? {} : { text: a.reason }), icon: "package" }, [
-        el("ui-button", { disabled: starting }, [w.t(starting ? "starting" : "tryAgain", { server })], { press: start }),
-        ...settingsButton(),
-      ]);
     case "failed":
-      return el("ui-error-state", { title: w.t("failed.title", { server }), ...(a.reason === null ? {} : { text: a.reason }), retryLabel: w.t("tryAgain") }, settingsButton(), { retry: start });
+      return el("ui-empty", { title: w.t(`${a.state}.title`, { server }), icon: a.state === "missing" ? "package" : "triangle-alert" }, [
+        el("ui-stack", { gap: 2, align: "center" }, [
+          ...(a.reason === null ? [] : [el("ui-text", { size: "small", emphasis: "low" }, codeSpans(sentence(a.reason)))]),
+          el("ui-row", { gap: 2, wrap: true }, [
+            el("ui-button", { disabled: starting }, [w.t(starting ? "starting" : "tryAgain", { server })], { press: start }),
+            ...settingsLink(),
+          ]),
+        ]),
+      ]);
     case "running":
     case "busy":
       if (a.problems.length > 0) return list(a);
@@ -131,7 +171,8 @@ function draw(): void {
   drawn = sig;
   const parts: ElementNode[] = [];
   if (problem !== null) {
-    parts.push(el("ui-error-state", { title: problem, retryLabel: w.t("tryAgain") }, [], { retry: () => { poll.refresh(); } }));
+    // The toast told why (`ended`): the panel says what is missing, with Retry.
+    parts.push(notLoadedPage(w.t("notLoaded"), { label: w.t("retry"), run: retry }));
   } else if (answer === null) {
     parts.push(el("ui-empty", { title: w.t("reading") }, [el("ui-spinner", {})]));
   } else {
@@ -139,7 +180,7 @@ function draw(): void {
     const below = body(answer);
     if (below) parts.push(below);
     if (answer.health !== null && (answer.state === "running" || answer.state === "busy")) {
-      parts.push(el("ui-text", { size: "small", tone: "warning" }, [answer.health]));
+      parts.push(el("ui-text", { size: "small", tone: "warning" }, codeSpans(answer.health)));
     }
   }
   records.push(insert(ROOT_ID, 0, el("ui-stack", { gap: 2 }, parts)));
@@ -150,10 +191,11 @@ function draw(): void {
 function start(): void {
   if (starting) return;
   starting = true;
+  asked = true;
   draw();
   call("startServer").then(
     (value) => { take(value); },
-    (e: unknown) => { problem = w.t("readFailed", { reason: reasonOf(e) }); },
+    (e: unknown) => { ended(reasonOf(e)); },
   ).finally(() => {
     starting = false;
     draw();
@@ -170,7 +212,7 @@ export function diagnosticsPanel(): void {
       draw();
     },
     onError: (e) => {
-      problem = w.t("readFailed", { reason: reasonOf(e) });
+      ended(reasonOf(e));
       draw();
     },
     everyMs: READ_MS,

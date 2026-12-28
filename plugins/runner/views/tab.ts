@@ -2,7 +2,7 @@
 // the scripts on the left (scriptList.ts), each with its state and ▶ or ■; the selected script on
 // the right, its head (Start / Stop / Restart, Edit, Delete), **Needs your OK** with **Allow**, the
 // form of **New script** and **Edit**, the empty states, in Run the live or last run's log
-// (runLog.ts), with a failed run's banner and its last error lines, and in History its past runs
+// (runLog.ts), with a failed run's last error lines, and in History its past runs
 // with their stored logs (historyPane.ts). Marked `actsForPerson` in the manifest, so the core
 // acts for the person while serving its calls. Bundled into dist/views/tab.js.
 //
@@ -14,29 +14,31 @@
 // view keeps its own place in each stored log, so several windows never show a line twice).
 //
 // The list is read from the backend's `scripts` at the start, on `scripts.changed` and
-// `run.ended`, after each action, and again every 2 s while a run is live (30 s otherwise), through
-// the SDK `poller` (paused while the tab is hidden, read again when it is shown). Each
-// read redraws only what changed, and never the form or the log: the head and the log are two
-// places, the log's kept while the same run is shown.
+// `run.ended`, after each action, and again on a timer (reading.ts, which tells a failed read in a
+// toast). Each read redraws only what changed, and never the form or the log: the head and the log
+// are two places, the log's kept while the same run is shown.
 
 import {
-  ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send,
+  ROOT_ID, el, call, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, remove, send,
   type ElementNode, type SelectPayload,
 } from "@papote/plugin/view";
-import { deleteDialog, detail, loggedRun, type DetailActions, type DetailState, type Note, type ScriptView } from "./detail.ts";
-import { ScriptForm, type Draft } from "./form.ts";
-import { layoutOf, type Layout } from "./layout.ts";
-import { message, reasonOf, why } from "./errors.ts";
+import { callout, deleteDialog, detail, loggedRun, type DetailActions, type DetailState, type Note, type ScriptView } from "./detail.ts";
+import { ScriptForm } from "./form.ts";
+import { TOAST } from "./failures.ts";
+import { isNoFolder, layoutOf, type Layout } from "./layout.ts";
+import { reasonOf, why } from "./errors.ts";
 import { FEED, HISTORY_CHANGED, RUN_ENDED } from "./logModel.ts";
 import { scriptMenu, type BulkActions, type MenuActions } from "./menu.ts";
-import { asListing, find, keyOf, pickOf, pollDelay, type Entry, type Listing } from "./model.ts";
+import { find, keyOf, pickOf, queryOf, type Entry, type Listing } from "./model.ts";
 import { Place } from "@papote/plugin-common/place";
+import { scriptsReader } from "./reading.ts";
 import { nameKey } from "./rows.ts";
 import { RunPane } from "./runPane.ts";
-import { ScriptList, type ListHooks } from "./scriptList.ts";
+import type { ListHooks, ScriptList } from "./scriptList.ts";
 import { afterSelect, entriesOf, keysOf, planOf, targetsOf, type Named } from "./selection.ts";
 import { strings, type Key, type Strings } from "./strings.ts";
 import { summary } from "./summary.ts";
+import { scriptColumn, splitTree, type Column } from "./tabTree.ts";
 
 let w: Strings = strings("en");
 let compact = false;
@@ -66,6 +68,8 @@ const isBusy = (name: string): boolean => busy.has(keyOf(name));
 /** What is drawn now; the whole tree is built again when the layout changes. */
 let layoutKey = "";
 let scripts: ScriptList | null = null;
+/** Side by side, the right column: the form, or the selected script's column. */
+let side: Place | null = null;
 let right: Place | null = null;
 /** Above the tab: Delete's confirmation, or the menu. */
 let dialog: Place | null = null;
@@ -76,30 +80,22 @@ function current(): Entry | undefined {
 
 // ---- reading -------------------------------------------------------------------------------
 
-/** Reads `scripts` every `pollDelay` while shown; `load` reads at once and waits for the redraw. */
-const poll = poller<Listing>({
-  read: async () => {
-    const got = asListing(await call<unknown>("scripts"));
-    if (!got) throw new Error("the backend's answer was not a list of scripts");
-    return got;
-  },
-  onAnswer: (got) => {
-    listing = got;
-    loadError = null;
-    keepSelection();
+const reader = scriptsReader(TOAST.scripts, {
+  words: () => w,
+  listing: () => listing,
+  untold: isNoFolder,
+  done: (got, error) => {
+    if (got) {
+      listing = got;
+      keepSelection();
+    }
+    loadError = error;
     render();
   },
-  onError: (e) => {
-    loadError = message(e);
-    render();
-  },
-  everyMs: () => pollDelay(listing),
-  readOnStart: false,
 });
 
-function load(): Promise<void> {
-  return poll.now();
-}
+/** Reads the list at once and waits for the redraw. */
+const load = (): Promise<void> => reader.load();
 
 /** Selects what the address names; a name or run that is not there says so. Never starts anything. */
 function applyAddress(): void {
@@ -118,7 +114,7 @@ function applyAddress(): void {
       pane.chosen = run;
     }
   } else if (pick.kind === "no-script") addressNote = w.t("address.noScript", { name: pick.name });
-  else if (pick.kind === "no-run") addressNote = w.t("address.noRun", { id: pick.id });
+  else if (pick.kind === "no-run") addressNote = w.t("address.noRun");
   keepSelection();
 }
 
@@ -302,8 +298,10 @@ const listHooks: ListHooks = {
   },
 };
 
-/** A form for `editing` (null: a new script), holding `start` when it replaces one already open. */
-function makeForm(editing: Entry | null, start?: Draft): ScriptForm {
+/** A form for `editing` (null: a new script), holding what `from` holds when it replaces one already open. */
+function makeForm(editing: Entry | null, from?: ScriptForm): ScriptForm {
+  // At the compact size the form is shown alone: it leads back to the list, when there is one.
+  const back = compact && listing?.scripts.length ? { back: () => select(null) } : {};
   return new ScriptForm(editing, listing?.path ?? "", w, {
     save: (args) => void save(args),
     cancel: () => {
@@ -311,7 +309,8 @@ function makeForm(editing: Entry | null, start?: Draft): ScriptForm {
       render();
     },
     askDelete: () => editing && actions.askDelete(editing),
-  }, start);
+    ...back,
+  }, from);
 }
 
 function openForm(editing: Entry | null): void {
@@ -344,17 +343,21 @@ async function save(args: Record<string, unknown>): Promise<void> {
 
 // ---- drawing ---------------------------------------------------------------------------------
 
+/** What tells a layout from another: a whole-tab state by what it says, the form alone by which form it is. */
+function sigOf(layout: Layout): string {
+  const what = layout.kind === "split" ? [layout.panes, layout.panes === "form" ? form?.id : 0] : layout.text;
+  return JSON.stringify([layout.kind, what, w.locale]);
+}
+
 function render(): void {
   // Several scripts selected are shown as the list's selection, never as one script.
   const layout = layoutOf({ listing, loadError, compact, formOpen: form !== null, selected: selected !== null && marked.length < 2 });
-  // A whole-tab state is built again when what it says changes (another reason, another error).
-  const key = JSON.stringify([layout.kind, layout.kind === "split" ? layout.panes : layout.text, w.locale]);
-  if (key !== layoutKey) build(layout, key);
+  if (sigOf(layout) !== layoutKey) build(layout);
   scripts?.update(busy, marked);
   updateRight();
   // The list alone (the compact size) has no right side to say why an action failed: it says it.
   const lone = right ? null : banner;
-  scripts?.note.set(lone ?? "", () => (lone ? callout(lone, "danger", () => { banner = null; render(); }) : null));
+  scripts?.note.set(lone ?? "", () => (lone ? callout(lone, "danger", () => { banner = null; render(); }, w) : null));
   const [l, gone, open] = [listing, deleting, menu];
   if (l && gone) dialog?.set(`delete:${gone.map((e) => e.name).join("\n")}`, () => deleteDialog(gone, l.path, actions, w));
   else if (l && open) dialog?.set(`menu:${open.id}`, () => scriptMenu(entriesOf(l, open.keys), open.at, isBusy, menuActions, w));
@@ -362,69 +365,58 @@ function render(): void {
 }
 
 /** Builds the tab's whole tree for `layout`. A form already drawn is made again with what it holds. */
-function build(layout: Layout, key: string): void {
+function build(layout: Layout): void {
   const hadRoot = layoutKey !== "";
-  layoutKey = key;
   scripts = null;
+  side = null;
   right = null;
   pane.attach(null);
-  if (form) form = { form: makeForm(form.form.editing, form.form.values()), id: ++formCount };
+  if (form) form = { form: makeForm(form.form.editing, form.form), id: ++formCount };
+  layoutKey = sigOf(layout);
   const dialogNode = el("ui-stack", { gap: 0 }, []);
   dialog = new Place(dialogNode);
-  const body = layout.kind === "split" ? split(layout.panes) : layout.node(w, () => openForm(null), () => void load());
-  // Both straight under the root: a `ui-scroll` or `ui-splitter` fills the tab only there.
+  const body = layout.kind === "split" ? split(layout.panes) : layout.node(w, () => openForm(null), () => void reader.load(true));
+  // Both straight under the root: a `ui-scroll`, a column that holds one, or a `ui-splitter` fills the tab only there.
   send(...(hadRoot ? [remove(ROOT_ID, 1), remove(ROOT_ID, 0)] : []), insert(ROOT_ID, 0, body), insert(ROOT_ID, 1, dialogNode));
 }
 
-function leftPane(): ElementNode {
-  scripts = new ScriptList(listHooks, w);
-  return scripts.node;
+/** The script's column takes its places: the head's, and the log's under it. */
+function useColumn(column: Column): ElementNode {
+  right = column.head;
+  pane.attach(column.under);
+  return column.node;
 }
 
-function split(panes: "both" | "list" | "detail"): ElementNode {
-  if (panes === "list") return leftPane();
-  // The head in a row, which does not grow: only the stack below it takes the room left, where
-  // the log fills it.
-  const head = el("ui-row", {}, []);
-  const under = el("ui-stack", { gap: 0 }, []);
-  right = new Place(head);
-  pane.attach(new Place(under));
-  const rightNode = el("ui-stack", { gap: 0 }, [head, under]);
-  // A splitter's region scrolls by itself.
-  if (panes === "both") return el("ui-splitter", { label: w.t("splitter"), value: 32, min: 20, max: 60 }, [leftPane(), rightNode]);
-  // The script alone: the way back scrolls with it, so the scroll box is the tab's whole body.
-  const back = el("ui-row", { padInline: 4, padBlock: 2 }, [el("ui-button", { size: "small", emphasis: "low", icon: "arrow-left" }, [w.t("back")], { press: () => select(null) })]);
-  return el("ui-scroll", { label: w.t("title") }, [back, rightNode]);
+function split(panes: "both" | "list" | "detail" | "form"): ElementNode {
+  const tree = splitTree(panes, w, listHooks, form?.form.node ?? null, () => select(null));
+  scripts = tree.scripts;
+  side = tree.side;
+  if (tree.column) useColumn(tree.column);
+  return tree.body;
 }
 
-/** A message with a button that closes it, a line of `text` a line of its own. */
-function callout(text: string, tone: "danger" | "warning", close: () => void): ElementNode {
-  const lines = text.split("\n");
-  const said = lines.length === 1 ? [text] : [el("ui-stack", { gap: 1 }, lines.map((line) => el("ui-text", {}, [line])))];
-  return el("ui-callout", { tone, dismissible: true, dismissLabel: w.t("dismiss") }, said, { dismiss: close });
-}
-
-/** What the right side says above the script or the selection: a failed action, a bad address, a failed read. */
+/** What the right side says above the script or the selection: a failed action, a bad address. */
 function notes(): ElementNode[] {
   const boxed = (node: ElementNode) => el("ui-stack", { padInline: 4, padBlock: 2 }, [node]);
   const parts: ElementNode[] = [];
-  if (banner) parts.push(boxed(callout(banner, "danger", () => { banner = null; render(); })));
-  if (addressNote) parts.push(boxed(callout(addressNote, "warning", () => { addressNote = null; render(); })));
-  if (loadError) parts.push(boxed(el("ui-text", { size: "small", tone: "warning" }, [w.t("failed.reload", { reason: loadError })])));
+  if (banner) parts.push(boxed(callout(banner, "danger", () => { banner = null; render(); }, w)));
+  if (addressNote) parts.push(boxed(callout(addressNote, "warning", () => { addressNote = null; render(); }, w)));
   return parts;
 }
 
 function updateRight(): void {
-  if (!right || !listing) return;
+  if (!listing) return;
   const l = listing;
-  if (form) {
-    const open = form;
-    right.set(`form:${open.id}`, () => open.form.node);
-    pane.show(null);
-    return;
-  }
+  // Side by side, the right column is the form or the script's column, built when one takes the other's place.
+  const open = form;
+  side?.set(open ? `form:${open.id}` : "script", () => {
+    right = null;
+    pane.attach(null);
+    return open ? open.form.node : useColumn(scriptColumn());
+  });
+  if (!right) return;
   const now = Date.now();
-  const said = [new Date(now).toDateString(), banner, addressNote, loadError];
+  const said = [new Date(now).toDateString(), banner, addressNote];
   const several = marked.length > 1 ? entriesOf(l, marked) : [];
   if (several.length > 1) {
     right.set(JSON.stringify(["many", several, [...busy], said]), () => summary(several, isBusy, bulk, w, now, notes()));
@@ -443,17 +435,12 @@ function updateRight(): void {
 
 // ---- the shell -------------------------------------------------------------------------------
 
-function queryOf(context: unknown): Record<string, unknown> {
-  const q = (context as { query?: unknown } | null)?.query;
-  return typeof q === "object" && q !== null ? (q as Record<string, unknown>) : {};
-}
-
 onInit(async (context, init) => {
   w = strings(init.locale);
   compact = init.size === "compact";
   query = queryOf(context);
   render();
-  poll.start();
+  reader.start();
   await load();
   applyAddress();
   render();
@@ -487,6 +474,6 @@ onViewEvent(RUN_ENDED, (data) => {
 onViewEvent(HISTORY_CHANGED, () => pane.reloadHistory());
 
 onDispose(() => {
-  poll.stop();
+  reader.stop();
   pane.leave();
 });

@@ -148,7 +148,7 @@ export function McpRow(props: { link: McpLinkView; workspace: string; workspaceN
             <span>
               <Show when={props.link.status.state === "failing"} fallback={mcx("row.needsSignIn", { reason: r() })}>
                 <Show when={props.link.checkedAt} fallback={mcx("row.failingNever", { reason: r() })}>
-                  {(at) => mcx("row.failing", { reason: r(), when: formatTime(at()) })}
+                  {(at) => <>{mcx("row.failing", { reason: r(), when: formatTime(at()) })}</>}
                 </Show>
               </Show>
             </span>

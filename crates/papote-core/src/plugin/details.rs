@@ -198,7 +198,8 @@ pub struct Dependent {
 pub struct ContributionOrder {
     /// The slot id (`files.save.transform`).
     pub slot: String,
-    /// The entry's name in [`SlotAdds::names`] terms; absent when it has none.
+    /// The entry's name: its `id`, else `kind`, `scheme`, `handler` (never the title
+    /// [`SlotAdds::names`] shows); absent when it has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub entry: Option<String>,
@@ -240,8 +241,11 @@ pub struct SlotAdds {
     pub slot: String,
     /// How many entries.
     pub count: u32,
-    /// Each entry's name, in manifest order: its `id`, else `kind`, `scheme`, `handler`; an
-    /// entry with none of them is counted but not named.
+    /// Each entry in the words a person reads, in manifest order: its title when the manifest
+    /// gives one (a tab's, a command's, a status item's, a Dashboard panel's `title`; another
+    /// plugin's slot may say `label`; a menu item without one, its command's), else its
+    /// name: its `id`, else `kind`, `scheme`, `handler`. An entry with none of them is counted
+    /// but not named. Display only: [`ContributionOrder::entry`] keeps the name.
     pub names: Vec<String>,
 }
 
@@ -281,6 +285,15 @@ fn entry_name(entry: &Value) -> Option<String> {
         .find_map(|k| text_field(entry, k))
 }
 
+/// An entry of another plugin's slot as a person reads it: its `title` (a Dashboard panel's),
+/// else its `label`, else its [`entry_name`].
+fn entry_title(entry: &Value) -> Option<String> {
+    ["title", "label"]
+        .iter()
+        .find_map(|k| text_field(entry, k).filter(|t| !t.trim().is_empty()))
+        .or_else(|| entry_name(entry))
+}
+
 fn adds(m: &Manifest, agents: Vec<String>) -> Adds {
     let c = &m.contribute;
     let mut slots = Vec::new();
@@ -293,29 +306,14 @@ fn adds(m: &Manifest, agents: Vec<String>) -> Adds {
             });
         }
     };
-    push(
-        "shell.tab",
-        c.tabs.iter().map(|t| t.id.clone()).collect(),
-        c.tabs.len(),
-    );
-    push(
-        "shell.status",
-        c.status.iter().map(|s| s.id.clone()).collect(),
-        c.status.len(),
-    );
-    push(
-        "conversation.card",
-        c.cards.iter().map(|k| k.kind.clone()).collect(),
-        c.cards.len(),
-    );
-    for (slot, names) in c.named() {
+    for (slot, names) in c.titled() {
         let n = names.len();
         push(slot, names, n);
     }
     for (slot, list) in &c.other {
         push(
             slot,
-            list.iter().filter_map(entry_name).collect(),
+            list.iter().filter_map(entry_title).collect(),
             list.len(),
         );
     }
