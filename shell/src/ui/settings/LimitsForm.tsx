@@ -17,7 +17,7 @@ import type { SaveOutcome, SettingsRequest } from "../../state/settingsForm";
 import { Button, Glyph, TextField } from "../lib";
 import { NMAIN, NMETA } from "../look";
 import { lim } from "./limitStrings";
-import { limitRange, limitUnit } from "./limitText";
+import { limitRange, limitUnit, unitColumn } from "./limitText";
 import { CARD, NOTE_LINE, SETROW_STACK, WS_ACTIONS, WS_FIELD, WS_POST, WS_PRE, WS_ROW_ERROR, WS_UNIT } from "./look";
 
 /** What a form's Save does with the drafts, and what it shows: as the `save*` of the state modules. */
@@ -235,6 +235,7 @@ export function LimitsForm<K extends LimitKey, F extends LimitField<K>>(props: {
       class={props.title ? CARD : "flex flex-col gap-3"}
       aria-label={props.title ? undefined : props.label}
       aria-labelledby={props.title ? `${props.id}-h` : undefined}
+      style={{ "--ws-post": unitColumn(props.fields) }}
       novalidate
       onSubmit={(e) => void form.submit(e)}
     >

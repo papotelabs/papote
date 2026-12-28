@@ -86,6 +86,17 @@ describe("a chart, drawn", () => {
     expect(host.querySelector("[data-chart-tip]")?.textContent).toContain("4");
   });
 
+  it("says each cell the keys move to in its live region, not only the first", () => {
+    const { host, box } = draw("ltr");
+    const said = () => host.querySelector("[aria-live]")?.textContent ?? "";
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));
+    const first = said();
+    expect(first).toContain("1");
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true }));
+    expect(said()).not.toBe(first);
+    expect(said()).toContain("4");
+  });
+
   it("places its tooltip by the plot's own sides, in right-to-left too", () => {
     const { host, box } = draw("rtl");
     box.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true }));

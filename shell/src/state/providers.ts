@@ -135,26 +135,14 @@ const KEY_VARIABLES: Readonly<Record<string, string>> = {
 };
 
 /**
- * The details the server sends with `no-key` when no key is set anywhere (provider_list/view.rs
- * `anthropic` and `keyed_detail`, openai-compat's state.rs): "Papote found no API key" says as much.
- * Any other detail (the secret store is locked, so a saved key cannot be read) tells more.
- */
-const NO_KEY_ANYWHERE = /^(?:no API key saved in Papote and )?\w+ is not set(?:, nor the .+ plugin's API key)?$/;
-
-/** A `no-key` row whose detail is not that no key is set: whether one is saved is not known. */
-function keyUnread(row: ProviderStatus): boolean {
-  return row.problem === "no-key" && row.detail !== "" && !NO_KEY_ANYWHERE.test(row.detail);
-}
-
-/**
  * Why a row is not configured, as a plain sentence of ours chosen on its `problem` (the server's
  * `detail` is for a tooltip or a second line); null for a row with no problem. A provider reached
  * over HTTP that was not found (Ollama) is not running or has no model: the detail says which. A
- * program that was not found is not installed.
+ * program that was not found is not installed. `locked`: the key's variable is not set and the
+ * secret store is locked, so whether a key is saved there is not known.
  */
 export function problemLine(row: ProviderStatus): string | null {
   if (row.problem === null) return null;
-  if (keyUnread(row)) return pt("problem.no-key.unread", { provider: row.label });
   const local = row.problem === "not-found" && row.kind === "api";
   return pt(local ? "problem.not-found.api" : (`problem.${row.problem}` satisfies ProviderStringKey), { provider: row.label });
 }
@@ -162,12 +150,12 @@ export function problemLine(row: ProviderStatus): string | null {
 /**
  * The server's `detail`, when it still tells something the sentence does not: how an available
  * row was found (its version and path), the version found too old, why a check or a key failed,
- * why a key could not be read (a locked secret store), whether a local server did not answer or
- * has no model. Null when the sentence says it all (no key set anywhere, a program not found, not
- * signed in): the detail is its tooltip.
+ * whether a local server did not answer or has no model. Null when the sentence says it all (no
+ * key set anywhere, the secret store locked, a program not found, not signed in): the detail is
+ * its tooltip.
  */
 export function detailLine(row: ProviderStatus): string | null {
-  if (row.problem === "no-key") return keyUnread(row) ? row.detail : null;
+  if (row.problem === "no-key" || row.problem === "locked") return null;
   if (row.problem === "not-found") return row.kind === "api" ? row.detail : null;
   return row.problem === "not-signed-in" ? null : row.detail;
 }
@@ -183,7 +171,7 @@ export function addedPlugins(status: TopicState<unknown>["status"], added: reado
 
 /**
  * What to do about a row's problem, in a short sentence under it; null when its one action says
- * enough (a missing key: Set the API key).
+ * enough (a missing key: Set the API key; a locked store: Unlock).
  */
 export function adviceLine(row: ProviderStatus): string | null {
   if (row.problem === null) return null;
@@ -202,18 +190,34 @@ export function adviceLine(row: ProviderStatus): string | null {
     case "check-failed":
       return row.kind === "outside-agent" ? pt(`advice.${row.problem}` satisfies ProviderStringKey) : null;
     case "no-key":
+    case "locked":
       return null;
   }
 }
 
+/** A row's one fixing action: where its key is set, Unlock the secret store, or Detect again. */
+export type RowFix = { kind: "key"; plugin: string } | { kind: "unlock"; secret: string } | { kind: "detect" };
+
 /**
  * The one action on a row that fixes its problem: for a key, where it is set (the provider's own
- * plugin, which has its id); for a program or a local server the person installs, starts or signs
- * in to elsewhere, the page's Detect again. Null for a row with no problem.
+ * plugin, which has its id); for a key the locked secret store hides, Unlock (its plugin's secret
+ * `apiKey` is the one wanted); for a program or a local server the person installs, starts or
+ * signs in to elsewhere, the page's Detect again. Null for a row with no problem.
  */
-export function rowFix(row: ProviderStatus): { kind: "key"; plugin: string } | { kind: "detect" } | null {
+export function rowFix(row: ProviderStatus): RowFix | null {
   if (row.problem === null) return null;
+  if (row.problem === "locked") return { kind: "unlock", secret: `secret:${row.id}/apiKey` };
   return row.problem === "no-key" || row.problem === "bad-key" ? { kind: "key", plugin: row.id } : { kind: "detect" };
+}
+
+/**
+ * Whether the secret store going from `before` to `now` calls for a Detect: it was unlocked
+ * while the view shows a row whose key it hid. The server re-checks the Anthropic key alone after
+ * an unlock (anthropic_key_watch.rs) and pushes no list; the keys of OpenAI, Mistral and Mammouth
+ * are read at Detect only.
+ */
+export function detectAfterUnlock(before: boolean | undefined, now: boolean | undefined, view: ProvidersView | null): boolean {
+  return before === true && now === false && (view?.providers.some((p) => p.problem === "locked") ?? false);
 }
 
 /** Make default is offered on an available row that is not already the person's choice (disabled while forced). */

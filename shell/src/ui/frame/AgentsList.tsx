@@ -105,7 +105,7 @@ export function AgentsList(props: AgentsListProps) {
             <b>{agt("empty.title")}</b>
             <p>
               <Show when={props.scope === "workspace" && props.workspace} fallback={agt("empty.all")}>
-                {(slug) => agt("empty.workspace", { workspace: props.workspaceName(slug()) })}
+                {(slug) => <>{agt("empty.workspace", { workspace: props.workspaceName(slug()) })}</>}
               </Show>
             </p>
           </div>

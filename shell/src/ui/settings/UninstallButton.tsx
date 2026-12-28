@@ -14,7 +14,7 @@ import { listWords } from "../../state/pluginAdmin";
 import { uninstallPlugin } from "../../state/pluginInstall";
 import { marketplaceHref, navigate } from "../../state/router";
 import { toasts } from "../../state/toasts";
-import { Button, Dialog } from "../lib";
+import { Button, Dialog, DialogFooter } from "../lib";
 import { ins } from "./installStrings";
 import { MP_BLOCKED } from "./storeLook";
 
@@ -69,13 +69,12 @@ export function UninstallButton(props: { plugin: string; name: string; version: 
             {ins("uninstall.text", { name: props.name, version: props.version })}
           </p>
           <Show when={error()}>{(m) => <><p class="m-0 text-xs text-bad-text" role="alert" data-uninstall-error="true">{m()}</p><InvestigateError surface="install" area="Plugin page: uninstall" message={m()} plugin={props.plugin} /></>}</Show>
-          <div class="flex items-center gap-2">
-            <span class="flex-1" />
+          <DialogFooter>
             <Button size="large" emphasis="low" autofocus onPress={() => setAsking(false)}>{ins("cancel")}</Button>
             <Button size="large" tone="danger" disabled={busy()} data-action="confirm-uninstall" onPress={() => void uninstall()}>
               {ins("uninstall.confirm")}
             </Button>
-          </div>
+          </DialogFooter>
         </Dialog>
       </Show>
     </>

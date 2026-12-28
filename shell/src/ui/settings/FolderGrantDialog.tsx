@@ -4,7 +4,7 @@
 
 import { Show } from "solid-js";
 import type { FolderGrantAsk } from "../../state/folderSetting";
-import { Button, Dialog } from "../lib";
+import { Button, Dialog, DialogFooter } from "../lib";
 import { st } from "./pluginSettingsStrings";
 import { SizeChip } from "./SizeChip";
 
@@ -21,10 +21,10 @@ export function FolderGrantDialog(props: { ask: FolderGrantAsk | null; plugin: s
             </p>
             <p class="m-0 text-sm">{st(ask().access === "write" ? "grant.write" : "grant.read", { plugin: props.plugin, folder: ask().folder })}</p>
             <p class="m-0 text-xs text-muted">{st("grant.later")}</p>
-            <div class="flex justify-end gap-2">
-              <Button emphasis="low" data-action="folder-grant-cancel" onPress={() => { props.onAnswer(false); }}>{st("grant.cancel")}</Button>
-              <Button tone="primary" data-action="folder-grant-confirm" onPress={() => { props.onAnswer(true); }}>{st("grant.confirm")}</Button>
-            </div>
+            <DialogFooter>
+              <Button size="large" emphasis="low" data-action="folder-grant-cancel" onPress={() => { props.onAnswer(false); }}>{st("grant.cancel")}</Button>
+              <Button size="large" tone="primary" data-action="folder-grant-confirm" onPress={() => { props.onAnswer(true); }}>{st("grant.confirm")}</Button>
+            </DialogFooter>
           </>
         )}
       </Show>

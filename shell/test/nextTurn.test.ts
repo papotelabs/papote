@@ -30,7 +30,8 @@ vi.mock("../src/state/plugins", async (importOriginal) => ({
 }));
 
 import { chooseFor, setChoices } from "../src/state/choices";
-import { matchedName, itemWords } from "../src/state/levelRules";
+import { itemWords } from "../src/state/levelRules";
+import { matchedName } from "../src/ui/settings/levelRowNames";
 import { mergeNextTurn, nextTurnNote, nextTurnOf, turnRunning } from "../src/state/nextTurn";
 import { approvalWords } from "../src/state/pame";
 import { AgentChip } from "../src/ui/dock/AgentChip";
@@ -165,9 +166,10 @@ describe("the approval levels' words", () => {
   });
 
   it("names the third locked row and what tool.add items do", () => {
-    expect(matchedName({ row: "locked", index: 0 })).toBe("the locked row for large permissions");
-    expect(matchedName({ row: "locked", index: 2 })).toBe("the locked row for adding a large tool");
-    expect(matchedName({ row: "locked", index: 9 })).toBe("a locked row");
+    const locked: LevelRule[] = [{ item: "plugin.grant:*", state: "ask", size: "large" }, { item: "workspace.delete:*", state: "ask" }, { item: "tool.add:*", state: "ask", size: "large" }];
+    expect(matchedName({ row: "locked", index: 0 }, { locked })).toBe("the locked row “Adds any permission to any plugin”");
+    expect(matchedName({ row: "locked", index: 2 }, { locked })).toBe("the locked row “Adds any tool to a conversation”");
+    expect(matchedName({ row: "locked", index: 9 }, { locked })).toBe("a locked row");
     expect(itemWords("tool.add:*")).toBe("Adds any tool to a conversation");
     expect(itemWords("tool.add:git.*")).toBe("Adds any tool of git to a conversation");
     expect(itemWords("tool.add:git.p*")).toBe("Adds any tool matching git.p* to a conversation");
