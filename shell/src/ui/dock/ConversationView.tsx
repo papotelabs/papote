@@ -16,13 +16,16 @@ import { chooseFor, choices } from "../../state/choices";
 import { kindOf, liveSession } from "../../state/outside";
 import { knownConversation, useConversation, workspaces } from "../../state/client";
 import { resultsByCall } from "../../state/command";
-import { timeline } from "../../state/format";
+import { declinedCalls } from "../../state/toolSteps";
+import { DeclinedContext } from "./declinedContext";
+import { timeline, waitsForPlace } from "../../state/format";
 import { createPromptViews } from "../../state/promptSources";
 import { CostAndContext } from "./CostAndContext";
 import { titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
 import { AskerContext } from "../cards/askerContext";
-import { doneLines, lastTurn, liveTurn, turnHeads } from "../../state/turn";
+import { doneLines, lastTurn, liveTurn, turnHeads, waitOf } from "../../state/turn";
+import { processLimitHref } from "../../state/claudeSettings";
 import { hiddenByFold } from "../../state/agentCall";
 import { nestedRunsOf, type NestedRun } from "../../state/nestedRuns";
 import { messageCountText, tt } from "../../state/turnStrings";
@@ -159,6 +162,9 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   // only, so text streaming into the agent's message does not recompute it.
   const results = createMemo(() => resultsByCall(presentMessages(props.snapshot.messages)));
   const resultOf = (call: string) => results().get(call);
+  /** The calls whose card the person declined: their steps say Declined, not failed (state/toolSteps.ts). */
+  const declined = createMemo(() => declinedCalls(Object.values(props.snapshot.cards)));
+  const declinedOf = (call: string) => declined().has(call);
   const turn = createTurnView(() => props.snapshot, items, (call) => results().has(call));
   /** The instructions each reply's model call was given, and what changed from the call before (PromptSourcesButton.tsx). */
   const promptOf = createPromptViews(() => props.snapshot.messages, () => props.snapshot.turns, items);
@@ -292,7 +298,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         onBack={props.onBack}
         ref={setHead}
       >
-        <StateChip state={conv().state} compacting={compacting(conv().id)} />
+        <StateChip state={conv().state} compacting={compacting(conv().id)} waiting={waitsForPlace(conv())} />
         <Show when={!run()}>
           <StopButton conversation={conv()} onError={setActionError} />
           <ConversationMenu
@@ -324,7 +330,9 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         </Show>
         <LinkScopeProvider workspace={conv().workspace} conversation={conv().id}>
          <FenceWorkspaceContext.Provider value={conversationWorkspace}>
+         <DeclinedContext.Provider value={declinedOf}>
           <For each={tail.shown()}>
+
             {(key) => {
               const item = (run: NestedRun | undefined) => (
                 <Switch>
@@ -371,11 +379,12 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
           <Show when={pendingReply(turn)}>
             {(l) => (
               <div class={L.MSG_AGENT} data-turn-pending>
-                <div class={L.MSG_BODY}><WaitLine agent={turn.agent()} since={l().since} /></div>
+                <div class={L.MSG_BODY}><WaitLine turn={turn} wait={l()} /></div>
               </div>
             )}
           </Show>
           <QueuedMessages conversation={conv()} queued={queued()} agent={asker()} />
+         </DeclinedContext.Provider>
          </FenceWorkspaceContext.Provider>
         </LinkScopeProvider>
       </div>
@@ -431,6 +440,7 @@ function createTurnView(snapshot: () => ConversationSnapshot, items: () => reado
       failed: id !== undefined && failedTurns().has(id),
       hasResult,
       startedAt: id === undefined ? null : snapshot().turns[id]?.startedAt ?? null,
+      placeSince: snapshot().conversation.waitingForPlaceSince ?? null,
     });
   });
   const done = createMemo(() => doneLines(ordered(), snapshot().turns));
@@ -439,11 +449,12 @@ function createTurnView(snapshot: () => ConversationSnapshot, items: () => reado
     isHead: (id) => heads().has(id),
     live,
     done: (id) => done().get(id),
+    limitHref: () => processLimitHref(snapshot().conversation.workspace),
   };
 }
 
 /** The live turn's wait, when its reply has no message yet: drawn after the person's message. */
 function pendingReply(turn: TurnView) {
-  const l = turn.live();
-  return l.kind === "thinking" && l.at === null ? l : false;
+  const l = waitOf(turn.live());
+  return l?.at === null ? l : false;
 }

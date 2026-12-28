@@ -141,6 +141,8 @@ export interface TextAreaProps extends Omit<AreaNative, "rows"> {
   disabled?: boolean;
   rows?: number;
   onInput?: (value: string, e: InputEvent & { currentTarget: HTMLTextAreaElement }) => void;
+  /** The browser's `change`: the value was committed (focus left after an edit). */
+  onChange?: JSX.EventHandler<HTMLTextAreaElement, Event>;
   /** Mod+Enter (Ctrl, ⌘ on macOS); Enter alone is a new line. */
   onSubmit?: (value: string) => void;
 }
@@ -267,12 +269,14 @@ export interface CheckboxProps extends Omit<InputNative, "checked"> {
   detail?: string;
   /** A short mark after the label (`Recommended`). */
   badge?: string;
+  /** Drawn as a choice (framed, its label in the choices' weight) without a detail or a badge too, to line up with those that have one. */
+  framed?: boolean;
   onChange?: (checked: boolean) => void;
 }
 
 export function Checkbox(props: CheckboxProps) {
-  const [own, rest] = splitProps(props, ["checked", "indeterminate", "label", "labelView", "disabled", "detail", "badge", "onChange", "class"]);
-  const full = () => own.detail !== undefined || own.badge !== undefined;
+  const [own, rest] = splitProps(props, ["checked", "indeterminate", "label", "labelView", "disabled", "detail", "badge", "framed", "onChange", "class"]);
+  const full = () => own.framed === true || own.detail !== undefined || own.badge !== undefined;
   return (
     <label class={classes(full() ? CHECK_FULL : CHECK, own.class)}>
       <input

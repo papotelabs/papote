@@ -138,7 +138,7 @@ const rowOf = (pid: number) => shell.find("ui-table-row", (r) => r.props.key ===
 const navigates = () => shell.messages.filter((m) => (m as { t?: string }).t === "navigate") as Record<string, unknown>[];
 
 describe("the Processes page", () => {
-  it("names each process's owner under its name, a conversation as a link, an inherited one muted", async () => {
+  it("names each process's owner beside its name, a conversation as a link, an inherited one muted", async () => {
     await start(["processes"]);
     expect(shell.textOf(rowOf(17702))).toContain("Rust plugin");
     expect(shell.textOf(rowOf(20412))).toContain("Terminal · pwsh in shell");

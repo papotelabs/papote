@@ -7,9 +7,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDays } from "../views/dates.ts";
 import type { CalendarEvent } from "../views/model.ts";
-import { MAX_LIST_BYTES, MAX_LIST_ROWS, WEEK_TITLES_PER_DAY } from "../views/month.ts";
+import { MAX_LIST_BYTES, MAX_LIST_ROWS, WEEK_LINES } from "../views/month.ts";
 import { FakeBackend } from "./backend.ts";
-import { FakeShell } from "./fakeShell.ts";
+import { FakeShell, type Node } from "./fakeShell.ts";
 
 /** The shell's limits. */
 const MAX_MESSAGE_BYTES = 1_000_000;
@@ -54,7 +54,7 @@ function daily(series: number, from: string, days: number, note?: string): Calen
 
 /** The largest message the view sent, in bytes of JSON, as the shell counts it. */
 const largestMessage = () => Math.max(...shell.messages.map((m) => Buffer.byteLength(JSON.stringify(m))));
-const rows = () => shell.all("ui-list-item");
+const rows = () => shell.all("ui-table-row");
 
 function expectWithinTheShell(): void {
   expect(largestMessage()).toBeLessThan(MAX_MESSAGE_BYTES);
@@ -62,15 +62,15 @@ function expectWithinTheShell(): void {
 }
 
 describe("the tab with more events than it may show", () => {
-  it("shows a week of 800 daily events as 20 a day and a count, its day's list cut", async () => {
+  it("shows a week of 800 daily events as the titles a day holds and a count, its day's list cut", async () => {
     await start("tab", daily(800, "2026-12-13", 7), { view: "week" });
     expectWithinTheShell();
     const cells = shell.all("ui-panel");
     expect(cells).toHaveLength(7);
     for (const cell of cells) {
-      // The day's button, its first titles, then the count of the others.
-      expect(shell.text(cell).split(" Daily ")).toHaveLength(1 + WEEK_TITLES_PER_DAY);
-      expect(shell.text(cell)).toMatch(/ Daily 019 \+780 more$/u);
+      // The day's button, its first titles (a line each, one line kept for the count), then the count of the others.
+      expect(shell.text(cell).split(" Daily ")).toHaveLength(WEEK_LINES);
+      expect(shell.text(cell)).toMatch(/ Daily 015 \+784 more$/u);
     }
     expect(rows()).toHaveLength(MAX_LIST_ROWS);
     expect(shell.text()).toContain("300 more events are not shown in this list.");
@@ -80,26 +80,28 @@ describe("the tab with more events than it may show", () => {
     await start("tab", daily(250, "2026-12-01", 31), { view: "agenda" });
     expectWithinTheShell();
     expect(rows()).toHaveLength(MAX_LIST_ROWS);
-    expect(rows().at(-1)?.props).toMatchObject({ label: "Daily 249", detail: "Wed, Dec 2 · All day · Every day" });
+    // The day is said on its first row only.
+    expect(shell.text(rows()[250] as Node)).toBe("Wed, Dec 2 All day Daily 000 Every day");
+    expect(shell.text(rows().at(-1) as Node)).toBe("All day Daily 249 Every day");
     expect(shell.text()).toContain("7,250 more events are not shown in this list.");
     // A row shown is still picked, edited and deleted as itself.
     const last = rows().at(-1);
-    shell.event(shell.one("ui-item-list"), "select", { key: last?.props.key });
+    shell.event(shell.one("ui-table"), "rowclick", { key: last?.props.key, via: "key" });
     await shell.settle();
     expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2026-12-02", view: "agenda" }));
     expectWithinTheShell();
   });
 
   it("cuts a list by what its rows say, not only by their number", async () => {
-    // 400 events on one day, each with the longest note there is, in two-byte letters.
-    const note = "é".repeat(2000);
-    const events = Array.from({ length: 400 }, (_, i): CalendarEvent => ({ id: `n${i}`, title: `Noted ${i}`, date: "2026-12-19", note }));
+    // 400 events on one day, each with the longest title and note there are, in four-byte characters.
+    const note = "😀".repeat(2000);
+    const events = Array.from({ length: 400 }, (_, i): CalendarEvent => ({ id: `n${i}`, title: "😀".repeat(200), date: "2026-12-19", note }));
     await start("tab", events);
     expectWithinTheShell();
     const shown = rows().length;
-    // A row is its note's 4,000 bytes and some: about a hundred fit, far under the rows' own limit.
+    // A row is its title's 800 bytes three times, its note cut at 160 characters and some: far fewer fit than the rows' own limit.
     expect(shown).toBeGreaterThan(80);
-    expect(shown).toBeLessThanOrEqual(Math.floor(MAX_LIST_BYTES / 4000));
+    expect(shown).toBeLessThanOrEqual(Math.floor(MAX_LIST_BYTES / 3000));
     expect(shell.text()).toContain(`${400 - shown} more events are not shown in this list.`);
     // One that fits alone is whole: no count.
     await start("tab", events.slice(0, 1));
@@ -138,7 +140,7 @@ describe("the panel with more events than it may show", () => {
   it("stays small, and says how many later events the backend left out", async () => {
     await start("panel", daily(800, "2026-12-01", 31));
     expectWithinTheShell();
-    expect(rows()).toHaveLength(8);
+    expect(shell.all("ui-list-item")).toHaveLength(8);
     expect(shell.text()).toContain("+5,592 more");
     expect(shell.text()).not.toContain("not shown");
     backend.more = 3_400;
@@ -150,7 +152,7 @@ describe("the panel with more events than it may show", () => {
     shell.viewEvent("changed", {});
     await shell.settle();
     expect(shell.told("danger")).toEqual(["Could not read the calendar: stopped"]);
-    expect(rows()).toHaveLength(8);
+    expect(shell.all("ui-list-item")).toHaveLength(8);
     expect(shell.text()).toContain("3,400 later events are not shown");
   });
 });

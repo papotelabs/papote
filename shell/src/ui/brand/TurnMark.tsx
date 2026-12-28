@@ -3,7 +3,8 @@
 // only on what is alive. A wait (thinking, a tool running) is one path, tail and ring: a solid pale track
 // under a tangerine stroke that leaves the tail's tip, runs up the tail and round the ring, holds the
 // whole "o" closed and lets go; writing nods a tangerine tail; done is the bubble's outline, still (the
-// person asked for an outline where the mockup fills it); an error leaves the ring open at the top right.
+// person asked for an outline where the mockup fills it); an error leaves the ring open at the top right;
+// held (the turn waits for a free process place) is the ring in dots, muted and still.
 // Under reduced motion a wait holds the tail and the start of the ring drawn, never closed.
 
 import { Match, Switch } from "solid-js";
@@ -43,6 +44,11 @@ export function TurnMark(props: { state: MarkState; size?: number; class?: strin
           </Match>
           <Match when={props.state === "done"}>
             <path class={M.MARK_OUTLINE} d={OUTLINE} />
+          </Match>
+          <Match when={props.state === "held"}>
+            {/* pathLength 100: eight dots round the ring */}
+            <circle class={M.MARK_HELD} cx="13" cy="11" r="7.5" pathLength="100" />
+            <polygon class={M.MARK_TAIL} points={TAIL} />
           </Match>
           <Match when={props.state === "error"}>
             <circle class={M.MARK_BROKEN} cx="13" cy="11" r="7.5" pathLength="100" transform="rotate(-20 13 11)" />

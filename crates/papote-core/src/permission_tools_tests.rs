@@ -117,7 +117,7 @@ fn a_secret_is_the_plugins_own() {
 #[test]
 fn the_card_says_what_it_lets_happen_and_the_agents_reason() {
     let r = req("docker", "network:https://quay.io").unwrap();
-    let data = confirmation(&r, Size::Small);
+    let data = confirmation(&r, Size::Small, None);
     assert_eq!(data.source, ConfirmSource::Gate);
     assert_eq!(data.tool.as_deref(), Some(REQUEST_PERMISSION));
     assert_eq!(data.why, ConfirmWhy::GrantsReach);
@@ -135,7 +135,7 @@ fn an_accounts_card_lists_every_scope_in_plain_words_and_where_it_reaches() {
         json!(["gmail.readonly", "gmail.send"]),
     )
     .unwrap();
-    let data = confirmation(&r, Size::Large);
+    let data = confirmation(&r, Size::Large, None);
     let d = &data.details;
     for words in [
         "**Uses your Google account `me@gmail.com`** (large permission",
@@ -157,6 +157,55 @@ fn an_accounts_card_lists_every_scope_in_plain_words_and_where_it_reaches() {
         text.contains("gmail.readonly, gmail.send"),
         "the scopes are listed"
     );
+}
+
+#[test]
+fn the_card_names_the_grant_for_the_plugin_with_its_size_and_reason() {
+    let r = req("demo", "program:powershell").unwrap();
+    let data = confirmation(&r, Size::Large, Some("Demo"));
+    assert_eq!(data.action, "Add a permission to Demo");
+    let grant = data.grant.unwrap();
+    assert_eq!(grant.plugin, "demo");
+    assert_eq!(grant.plugin_name.as_deref(), Some("Demo"));
+    assert_eq!(grant.item, "program:powershell");
+    assert_eq!(grant.says, r.item.words());
+    assert_eq!(grant.size, Size::Large);
+    assert_eq!(grant.reason, "to pull an image");
+    // Without a name from a manifest, the id stands in.
+    let bare = confirmation(&r, Size::Large, None);
+    assert_eq!(bare.action, "Add a permission to demo");
+    assert_eq!(bare.grant.unwrap().plugin_name, None);
+}
+
+#[test]
+fn an_accounts_grant_says_its_scopes_and_the_plugins_reason() {
+    let r = account("account:google/me@gmail.com", json!(["gmail.readonly"])).unwrap();
+    let data = plugin_account_confirmation(&r, Size::Large, "Mail");
+    assert_eq!(data.source, ConfirmSource::Plugin);
+    assert_eq!(data.action, "Add a permission to Mail");
+    assert!(data.account_card);
+    let grant = data.grant.unwrap();
+    assert_eq!(grant.plugin, "mail");
+    assert_eq!(grant.plugin_name.as_deref(), Some("Mail"));
+    assert_eq!(grant.item, "account:google/me@gmail.com");
+    assert!(grant.says.contains("read your email"), "{}", grant.says);
+    assert_eq!(grant.reason, "to read the invoices");
+}
+
+#[test]
+fn the_grant_on_the_wire_is_camel_case_and_lowercase_sized() {
+    let r = req("demo", "program:git").unwrap();
+    let wire = serde_json::to_value(confirmation(&r, Size::Medium, None)).unwrap();
+    let grant = &wire["grant"];
+    assert_eq!(grant["plugin"], "demo");
+    assert!(grant.get("pluginName").is_none(), "absent when unknown");
+    assert_eq!(grant["item"], "program:git");
+    assert_eq!(grant["size"], "medium");
+    assert_eq!(grant["reason"], "to pull an image");
+    let named = serde_json::to_value(confirmation(&r, Size::Medium, Some("Demo"))).unwrap();
+    assert_eq!(named["grant"]["pluginName"], "Demo");
+    let back: ConfirmationData = serde_json::from_value(named).unwrap();
+    assert_eq!(back.grant.unwrap().plugin_name.as_deref(), Some("Demo"));
 }
 
 #[test]

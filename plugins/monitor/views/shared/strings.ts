@@ -7,14 +7,15 @@ import { catalogue, type Words } from "./i18n.ts";
 const EN = {
   // The header.
   serverName: "papote-server",
-  running: "running",
-  notSampled: "waiting for the first sample",
+  // The badge: the server answers and is sampled. Not "running": a row says "active" or "idle" of
+  // the same server. The shell cuts a header's badge at 12 characters.
+  up: "up",
+  notSampled: "not sampled",
   version: "v{version}",
   pid: "PID {pid}",
-  uptime: "up {duration} · since {since}",
-  "processes.one": "{count} process",
-  "processes.other": "{count} processes",
-  machine: "this computer: {cores} · {memory}",
+  uptime: "up {duration}",
+  uptimeTip: "Started {since}",
+  machine: "This computer: {cores} · {memory}",
   "cores.one": "{count} core",
   "cores.other": "{count} cores",
   usage: "CPU {cpu} · memory {memory}",
@@ -28,12 +29,17 @@ const EN = {
   publicIpUnavailable: "unavailable",
   publicIpLastGood: "last {address} at {time}",
   publicIpTip: "Asked of api.ipify.org at {time}",
+  // What stands for the public IP until it is asked for: never its length or its shape.
+  publicIpMasked: "••••••••",
+  showPublicIp: "Show the public IP",
+  hidePublicIp: "Hide the public IP",
   copyLan: "Copy the LAN address",
   copyPublicIp: "Copy the public IP",
   copied: "Copied",
   alertSince: "{alert} since {time}",
   alertMore: "+{count}",
-  sampled: "sampled every {seconds} s · {time}",
+  sampled: "sampled {time}",
+  sampledTip: "Sampled every {seconds} s",
   // The sub-navigation and the range.
   pages: "Monitor pages",
   overview: "Overview",

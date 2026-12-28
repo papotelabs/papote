@@ -11,13 +11,8 @@ import { CARD } from "./look";
 /* ---------- The page: back link and breadcrumb ---------- */
 
 export const MP_NAV = "flex flex-wrap items-center gap-x-3 gap-y-1 text-sm [&>.tool-link]:font-semibold [&>.tool-link]:no-underline";
-export const MP_CRUMBS = "m-0 flex list-none flex-wrap items-center gap-[0.3rem] p-0 text-xs text-muted";
 /** The back link's arrow: it points the other way right to left. */
 export const MP_BACK_ICON = "me-[0.15rem] align-[-0.15em] rtl:-scale-x-100";
-/** A crumb after the first: a › before it (a ‹ right to left). */
-export const MP_CRUMB_NEXT = "before:me-[0.3rem] before:content-['›'] rtl:before:content-['‹']";
-export const MP_CRUMB_LINK = "text-inherit";
-export const MP_CRUMB_HERE = "font-semibold text-text [overflow-wrap:anywhere]";
 /** "What it says about itself, needs, adds and asks for comes from its plugin.json." */
 export const MP_LEGEND = "m-0 flex items-center gap-[0.35rem] text-xs text-muted";
 export const MP_LEGEND_FILE = "font-mono text-xs text-text";

@@ -6,9 +6,15 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The Codex tab is hidden until **Show the tab** is on in the plugin's settings (off by default: the Dashboard panel shows the essentials). The panel no longer links to the tab.
+- The tab is laid out as the Claude and Gemini tabs are: **Codex CLI**, **Sign-in** (a card of its own), **Usage limits**, **Service status**. One **Refresh** in the header runs `codex --version` again and reads the status again (**Look again** is gone), with one "Updated" time beside it instead of "Status read at", "Checked" and "asked every … minutes". Links and words name **Settings › Agents & models › Providers**. Each loading state names what is read.
+
 ### Fixed
 
-- The Dashboard panel says why the Codex CLI is not found when the plugin knows it (`codex` is not among the programs granted to the plugin, say), on a small line under "The Codex CLI is not found.", as the tab does.
+- Without the Codex CLI, the tab and the panel no longer run `codex`: opening them raised "codex was refused program codex" as a toast, an Activity line and a bell count. The plugin now asks Papote how the program stands, which runs nothing.
+- The Codex CLI not found is drawn as not set up, not as a red "Not found" with the runner's own sentence under it: one sentence says what to do, with its links. When `codex` is not among the plugin's programs (the usual case: it is unticked when the plugin is added), install the CLI, then press **Grant again** beside `program:codex`, or **Detect again** when it is already granted, under What it may touch on the plugin's page; when `codex` was recorded but its file is gone, install it, then press **Detect again** there. The sign-in shows only once the CLI is found. The Dashboard panel says the same in short.
 - The panel's headings (**Services**, **Codex CLI**) are one level under the panel's title for assistive software, no longer its siblings: the panel draws them at the default level, which the Dashboard places under its title.
 
 ## [0.1.0] - 2026-12-17

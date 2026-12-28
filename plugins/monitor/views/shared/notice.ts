@@ -21,8 +21,7 @@ export function failures<S extends string>(errors: Partial<Record<S, PollError>>
 
 /** The notice for `lines` (`"loading"`: the spinner); empty when there are none. */
 export function notice<E>(lines: readonly string[] | "loading", w: NoticeWords): Drawn<E> {
-  if (lines === "loading") {
-    return { node: el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("loading") }), el("ui-text", { size: "small" }, [w.t("loading")])]), update: () => [] };
-  }
+  // The spinner draws its label beside it: the words are said once, by it.
+  if (lines === "loading") return { node: el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("loading") })]), update: () => [] };
   return { node: el("ui-stack", { gap: lines.length > 0 ? 1 : 0 }, lines.map((t) => el("ui-text", { size: "small", tone: "danger" }, [t]))), update: () => [] };
 }

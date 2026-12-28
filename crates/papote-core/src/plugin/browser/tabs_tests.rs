@@ -43,6 +43,20 @@ fn a_page_owner_is_the_person_a_tab_or_a_conversation_on_the_wire() {
 }
 
 #[test]
+fn a_tab_says_its_load_error_only_when_it_has_one() {
+    let mut tab = TabInfo::new("t3", PageOwner::Tab(TabId(3)));
+    assert_eq!(tab.owner, PageOwner::Person);
+    let wire = serde_json::to_value(&tab).unwrap();
+    assert_eq!(wire.get("loadError"), None, "absent, not null: {wire}");
+    assert_eq!(serde_json::from_value::<TabInfo>(wire).unwrap(), tab);
+    tab.load_error = Some("net::ERR_CONNECTION_REFUSED".into());
+    let wire = serde_json::to_value(&tab).unwrap();
+    assert_eq!(wire["loadError"], "net::ERR_CONNECTION_REFUSED");
+    let agent = PageOwner::Conversation(ConversationId::parse(CONV).expect("an id"));
+    assert_eq!(TabInfo::new(CONV, agent.clone()).owner, agent);
+}
+
+#[test]
 fn a_site_is_the_lower_case_host_of_a_web_address() {
     assert_eq!(
         site_of("https://Docs.RS/tokio?x=1").as_deref(),

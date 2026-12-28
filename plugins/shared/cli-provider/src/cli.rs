@@ -1,8 +1,9 @@
 //! A provider's command-line tool as `<program> --version` run through `papote:process` shows it:
 //! found or not, its version, or why it could not be read. The path is the one Papote recorded
-//! when the plugin was granted the program; the component cannot read it.
+//! when the plugin was granted the program; the component cannot read it. The program is run only
+//! once `programs::state` says it is ready ([`Cli::detect`]).
 
-use papote_plugin_sdk::programs::{Request, RunError, RunOutput};
+use papote_plugin_sdk::programs::{ProgramState, Request, RunError, RunOutput};
 use serde_json::{Value, json};
 
 /// How long `<program> --version` may take, in milliseconds: within the handler's 15 s.
@@ -39,18 +40,37 @@ impl Cli {
         Request::new(self.program, ["--version"]).timeout_ms(VERSION_TIMEOUT_MS)
     }
 
-    /// `{ found, version, problem, detectedAt }` from the run of `<program> --version`.
+    /// The tool's state as the views read it. `state` is how the program stands for the plugin
+    /// (`programs::state`, which asks nobody and runs nothing), and `run` starts
+    /// [`Cli::version_request`]: it is called only for a program that is ready, so a tool that
+    /// is not installed, or not granted, raises no refusal for the person.
+    pub fn detect(
+        &self,
+        state: ProgramState,
+        run: impl FnOnce(&Request) -> Result<RunOutput, RunError>,
+        now: u64,
+    ) -> Value {
+        match state {
+            ProgramState::Ready => self.inspect(run(&self.version_request()), now),
+            ProgramState::Missing => absent("missing", now),
+            ProgramState::NotGranted => absent("notGranted", now),
+        }
+    }
+
+    /// `{ found, state, version, problem, detectedAt }` from the run of `<program> --version`;
+    /// `state` is `ready`, `missing` (granted, nothing at its path) or `notGranted`.
     pub fn inspect(&self, run: Result<RunOutput, RunError>, now: u64) -> Value {
         let (found, version, problem) = match run {
-            Err(RunError::ProgramMissing(_)) => (false, None, None),
+            Err(RunError::ProgramMissing(_)) => return absent("missing", now),
+            Err(RunError::NotGranted(_)) => return absent("notGranted", now),
             Err(e) => (
-                !e.is_missing(),
+                true,
                 None,
                 Some(e.sentence(self.program, self.plugin, "/data")),
             ),
             Ok(out) => self.read_output(&out),
         };
-        json!({ "found": found, "version": version, "problem": problem, "detectedAt": now })
+        json!({ "found": found, "state": "ready", "version": version, "problem": problem, "detectedAt": now })
     }
 
     fn read_output(&self, out: &RunOutput) -> (bool, Option<String>, Option<String>) {
@@ -86,6 +106,11 @@ impl Cli {
             ),
         }
     }
+}
+
+/// A tool no run would start, with no problem to tell: `state` says which remedy the views give.
+fn absent(state: &str, now: u64) -> Value {
+    json!({ "found": false, "state": state, "version": null, "problem": null, "detectedAt": now })
 }
 
 /// Whether `word` is a version: `0.21.0`, `0.99.0-alpha.2`. It starts with a digit, holds a dot

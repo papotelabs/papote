@@ -87,8 +87,8 @@ describe("a link or a pill right under a stack", () => {
     for (const name of ["outside", "cut", "unresolved", "badge", "status"] as const) {
       expect(given(stack, part[name], "max-inline-full") || part[name].classList.contains("max-inline-full"), name).toBe(true);
     }
-    // The chip caps itself.
-    expect(part.owned.classList.contains("max-inline-full")).toBe(true);
+    // The chip caps itself: its line's width, less the punctuation drawn with it (chipLook.ts's CHIP_BOX).
+    expect([...part.owned.classList].some((k) => k.startsWith("max-inline-[calc(100%_-_"))).toBe(true);
   });
 
   it("leaves the rest stretched: a text, a row, and a badge deeper than a child", () => {

@@ -42,11 +42,18 @@ pub struct SegmentRequest {
     /// The conversation, for the files the adapter keeps per conversation (Claude Code's
     /// temporary folder), which [`OutsideAgent::forget_conversation`] removes at the purge.
     pub conversation: ConversationId,
+    /// The agent that runs the segment (`assistant`, `rust.writer`): the called agent for a
+    /// nested run, the conversation's for a call beside the turns. A session resumed under
+    /// another name was handed off: an adapter that keeps what a session started with (Claude
+    /// Code's, to keep its prompt cache) starts over then.
+    pub agent: String,
     /// The conversation's model id at this provider (`default`, `haiku`, a `claude-…` id).
     pub model: String,
     /// The effort, already dropped by the engine for a model that takes none.
     pub effort: Option<Effort>,
-    /// Papote's instructions: the agent's own are replaced, never added to.
+    /// Papote's instructions: the agent's own are replaced, never added to. A resumed session
+    /// may be sent the ones it started with instead, with what changed told in `prompt`, by an
+    /// adapter that keeps its prompt cache that way (Claude Code's).
     pub system: String,
     /// What the agent reads as the person's message: a resume note, a transcript, the text.
     /// Never an argument of a process (process lists show arguments).
@@ -68,6 +75,9 @@ pub struct SegmentRequest {
     /// The start and idle timeouts and the process count, from the conversation's workspace
     /// settings; an adapter with no such limits ignores them.
     pub limits: crate::claude_limits::SegmentLimits,
+    /// Where the adapter says that this start waits for a process slot, so the conversation
+    /// shows it; an adapter with no slots ignores it.
+    pub slot_wait: crate::slot_wait::SlotWait,
 }
 
 /// An image handed to an outside agent with the prompt.
@@ -334,8 +344,9 @@ pub trait SegmentStream: Send {
 pub trait OutsideAgent: Send + Sync {
     /// A fresh session id for a conversation's first segment.
     fn new_session_id(&self) -> String;
-    /// Starts a segment. May wait for a free slot (a cap on conversations running at once);
-    /// a segment of a conversation that already holds one (a nested run) shares it.
+    /// Starts a segment. May wait for a free slot (a cap on conversations running at once),
+    /// saying so on the request's [`SegmentRequest::slot_wait`]; a segment of a conversation
+    /// that already holds one (a nested run) shares it.
     async fn start(&self, request: SegmentRequest)
     -> Result<Box<dyn SegmentStream>, ProviderError>;
     /// Removes what the agent keeps of conversation `conv` outside Papote's store (Claude
@@ -367,6 +378,9 @@ pub struct CompactRequest {
     pub working_folder: Option<String>,
     /// The workspace's limits; the process count applies to the compaction's process too.
     pub limits: crate::claude_limits::SegmentLimits,
+    /// Where the adapter says that the compaction waits for a process slot, as a segment's
+    /// start does ([`SegmentRequest::slot_wait`]).
+    pub slot_wait: crate::slot_wait::SlotWait,
 }
 
 /// What an outside agent's own compaction reports.

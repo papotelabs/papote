@@ -50,6 +50,8 @@ const EN = {
   "idle.tooMany": "Enter at most {max} minutes.",
   "idle.tooFew": "Enter at least {min} minute.",
   "idle.listH": "Plugins in {workspace} now",
+  "idle.listCount.one": "{count} plugin",
+  "idle.listCount.other": "{count} plugins",
   "idle.listLabel": "Plugins in {workspace} and their state",
   "idle.listEmpty": "No plugin is added to {workspace}.",
   "idle.listLoading": "Loading the plugins…",
@@ -113,6 +115,8 @@ const words = catalogue(EN);
 
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
 export const pl = words.t;
+/** The text of `base`'s plural form for `count` (`{count}` is put in too). */
+export const plCount = words.count;
 
 /** Why a plugin is stopped, after `minutes` idle (Settings › This workspace); 0 or less: idle with no count. */
 export function idleStoppedTitle(minutes: number): string {

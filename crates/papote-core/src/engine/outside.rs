@@ -14,7 +14,8 @@
 use super::drive::{Driven, Run, cap_reached};
 use super::model_log::model_use;
 use super::outside_prompt::{PromptPlan, new_messages_of, segment_prompt};
-use super::signal::{Flag, race};
+use super::place_wait::PlaceWait;
+use super::signal::Flag;
 use super::{Engine, EngineError};
 use crate::card::TurnCap;
 use crate::ids::MessageId;
@@ -48,7 +49,8 @@ pub(super) enum SegmentEnd {
     /// added one, `papote.propose_plugin` added a plugin with no card, a plugin was read or
     /// started again: [`Engine::tools_changed`]): its result is held, as a handoff's, and the
     /// turn goes on in a new segment whose list holds them (a segment's list is fixed when it
-    /// starts).
+    /// starts; an adapter may list the ones added since the session started as tools to load
+    /// on demand, to keep the session's prompt cache).
     ToolsChanged,
     /// The agent's `papote.create_workspace` moved the conversation into a workspace: its
     /// result is held the same way, and the turn goes on in a new segment, the workspace's (a
@@ -207,9 +209,11 @@ impl Engine {
         let system = format!("{system}\n\n{TOOL_NAMES_NOTE}");
         let (record, prompt_texts) = files.record(&system);
         let prompt_sources = Some(record);
+        let (wait, slot_wait) = PlaceWait::new();
         let request = SegmentRequest {
             run: run.turn.id.clone(),
             conversation: run.conv.id.clone(),
+            agent: run.choice.agent.clone(),
             model: run.choice.model.clone(),
             effort: self.effort_sent(&run.choice),
             system,
@@ -225,8 +229,12 @@ impl Engine {
                     .saturating_sub(run.turn.cost_micros)
             }),
             limits: self.segment_limits(&run.conv).await?,
+            slot_wait,
         };
-        let stream = match race(stop, agent.start(request)).await {
+        // A start waiting for a process slot shows the conversation waiting for a place.
+        let starting = self.watch_place(&run.conv, &wait, stop, agent.start(request));
+        let started = starting.await;
+        let stream = match started {
             None => return Ok(SegmentEnd::Stopped),
             Some(Err(e)) => {
                 self.fail(run, e).await?;

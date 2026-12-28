@@ -9,6 +9,9 @@ const EN = {
   "page.scopeTitle": "Applies to this Papote on this computer, every workspace",
   "page.lede":
     "Features that are not finished. They may change or go away in a later version. Updates is on unless you turn it off; the others stay off until you turn them on here. A choice applies to the whole of Papote on this computer, in every workspace.",
+  // The page's title, whichever flags are on; the side list's short form is settingsViewStrings.ts's "Features".
+  "page.title": "Experimental features",
+  // The card's name for assistive software: the title above already names it on screen.
   "list.title": "Features",
   "list.loading": "Reading the experimental features…",
   "list.failed": "The experimental features could not be read: {message}",
@@ -26,11 +29,14 @@ const EN = {
   "experimentalPlugins.badgeTitle": "Its author marks this plugin as experimental: it may change or break.",
   "mcpServers.label": "MCP servers",
   "mcpServers.hint": "Links to outside MCP servers, whose tools agents can use. While off, the saved servers stay but are not connected.",
+  // Under the hint, always there so the row keeps its height: the link while on, plain words while off.
   "mcpServers.now": "Now in the list: {link}",
+  "mcpServers.later": "Listed when on: {link}",
   "mcpServers.link": "Experimental › MCP servers",
   "connectedAccounts.label": "Connected accounts",
   "connectedAccounts.hint": "Sign in to Google, Microsoft or Meta once, then let plugins use the account. While off, the saved accounts stay but no plugin can use them.",
   "connectedAccounts.now": "Now in the list: {link}",
+  "connectedAccounts.later": "Listed when on: {link}",
   "connectedAccounts.link": "Security › Connected accounts",
   "remoteBackend.label": "Remote backend",
   "remoteBackend.hint": "Run Papote's backend on another machine or in a container, and reach it from this app or a browser. The app connects to it after a restart.",

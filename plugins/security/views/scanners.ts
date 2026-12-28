@@ -6,54 +6,59 @@
 
 import { LiveProp, el, type Child, type Drawn, type ElementNode, type StatusState } from "@papote/plugin/view";
 import { ALL, BUILTIN, isActive, type ChecksState, type ScanState } from "./model.ts";
-import { SETTINGS, type Ui } from "./parts.ts";
+import { settingOf, type Ui } from "./parts.ts";
 import type { SecurityWords } from "./strings.ts";
 
-/** A scanner's state as a badge on the shared vocabulary, in the locale's words. */
-export function stateBadge(w: SecurityWords, scan: ScanState): ElementNode {
-  const [label, state]: [string, StatusState] = (() => {
-    switch (scan.state) {
-      case "running":
-        return [w.t("stateRunning"), "running"];
-      case "queued":
-        return [w.t("stateQueued"), "running"];
-      case "done":
-        return scan.fresh ? [w.t("stateOk"), "succeeded"] : [w.t("stateOutOfDate"), "warning"];
-      case "failed":
-        return [w.t("stateFailed"), "failed"];
-      case "interrupted":
-        return [w.t("stateInterrupted"), "warning"];
-      case "stopped":
-        return [w.t("stateStopped"), "stopped"];
-      case "unavailable":
-        return [w.t("stateUnavailable"), "idle"];
-      case "notRun":
-        return [scan.on ? w.t("stateNotRun") : w.t("stateOff"), "idle"];
-      default:
-        return [scan.state, "idle"];
-    }
-  })();
-  return el("ui-status", { state }, [label]);
+/** "done" on the shared vocabulary: it says the run ended, never that all is well, so no success while a finding is open. */
+const done = (w: SecurityWords, open: number): [string, StatusState] => [w.t("stateDone"), open > 0 ? "idle" : "succeeded"];
+
+/** A scanner's state in the locale's words and on the shared vocabulary; `open`: its open findings. */
+export function stateOf(w: SecurityWords, scan: ScanState, open = 0): [string, StatusState] {
+  switch (scan.state) {
+    case "running":
+      return [w.t("stateRunning"), "running"];
+    case "queued":
+      return [w.t("stateQueued"), "running"];
+    case "done":
+      return scan.fresh ? done(w, open) : [w.t("stateOutOfDate"), "warning"];
+    case "failed":
+      return [w.t("stateFailed"), "failed"];
+    case "interrupted":
+      return [w.t("stateInterrupted"), "warning"];
+    case "stopped":
+      return [w.t("stateStopped"), "stopped"];
+    case "unavailable":
+      return [w.t("stateUnavailable"), "idle"];
+    case "notRun":
+      return [scan.on ? w.t("stateNotRun") : w.t("stateOff"), "idle"];
+    default:
+      return [scan.state, "idle"];
+  }
 }
 
-/** The built-in checks' state as a badge. */
-export function checksBadge(w: SecurityWords, checks: ChecksState): ElementNode {
-  const [label, state]: [string, StatusState] = (() => {
-    switch (checks.state) {
-      case "running":
-        return [w.t("stateRunning"), "running"];
-      case "failed":
-        return [w.t("stateFailed"), "failed"];
-      case "interrupted":
-        return [w.t("stateInterrupted"), "warning"];
-      case "notRun":
-        return [w.t("stateNotRun"), "idle"];
-      default:
-        return [w.t("stateOk"), "succeeded"];
-    }
-  })();
-  return el("ui-status", { state }, [label]);
+/** The built-in checks' state, as a scanner's. */
+export function checksStateOf(w: SecurityWords, checks: ChecksState, open = 0): [string, StatusState] {
+  switch (checks.state) {
+    case "running":
+      return [w.t("stateRunning"), "running"];
+    case "failed":
+      return [w.t("stateFailed"), "failed"];
+    case "interrupted":
+      return [w.t("stateInterrupted"), "warning"];
+    case "notRun":
+      return [w.t("stateNotRun"), "idle"];
+    default:
+      return done(w, open);
+  }
 }
+
+const badge = ([label, state]: [string, StatusState]): ElementNode => el("ui-status", { state }, [label]);
+
+/** A scanner's state as a badge; `open`: its open findings. */
+export const stateBadge = (w: SecurityWords, scan: ScanState, open = 0): ElementNode => badge(stateOf(w, scan, open));
+
+/** The built-in checks' state as a badge. */
+export const checksBadge = (w: SecurityWords, checks: ChecksState, open = 0): ElementNode => badge(checksStateOf(w, checks, open));
 
 /** The label of a scanner's run button. */
 export function runLabel(scan: ScanState, w: SecurityWords): string {
@@ -74,7 +79,7 @@ export function stopButton(ui: Ui, scan: ScanState): ElementNode {
   return el("ui-button", { size: "small", emphasis: "low", tone: "danger", disabled: ui.loading }, [ui.w.t("stop")], { press: () => ui.stop([scan.id]) });
 }
 
-/** A scanner's actions: Stop while it runs, Run (again) when it is on, the way to turn it on when off. */
+/** A scanner's actions: Stop while it runs, Run (again) when it is on, the way to its own setting when off. */
 export function scannerActions(ui: Ui, scan: ScanState): Child[] {
   const { w } = ui;
   if (isActive(scan)) return [stopButton(ui, scan)];
@@ -82,7 +87,7 @@ export function scannerActions(ui: Ui, scan: ScanState): Child[] {
   return [
     scan.id === "trufflehog"
       ? el("ui-button", { size: "small", emphasis: "low" }, [w.t("turnOn")], { press: () => ui.askConsent() })
-      : el("ui-link", { href: SETTINGS }, [w.t("turnOn")]),
+      : el("ui-link", { href: settingOf(scan.id) }, [w.t("turnOn")]),
   ];
 }
 
@@ -93,15 +98,28 @@ export interface ListData {
   counts: ReadonlyMap<string, number>;
 }
 
-function countBadge(w: SecurityWords, count: number): ElementNode {
-  return el("ui-badge", { tone: count > 0 ? "warning" : "neutral" }, [w.plural("openFindings", count)]);
+/** One row of the list: its key, its name, its state and its open findings, each when it has one to show. */
+interface Row {
+  key: string;
+  label: string;
+  state?: [string, StatusState];
+  count?: number;
+  dim?: boolean;
 }
 
-/** A scanner's row: its count only once it has a result to count. */
-function scanItem(w: SecurityWords, scan: ScanState, count: number): ElementNode {
-  const parts: Child[] = [stateBadge(w, scan)];
-  if (count > 0 || scan.state === "done") parts.push(countBadge(w, count));
-  return el("ui-list-item", { key: scan.id, label: scan.label, dim: !scan.on }, parts);
+/** All scanners, the leak checks and each scanner; a count only once there is a result to count. */
+function rowsOf(w: SecurityWords, data: ListData): Row[] {
+  const count = (source: string): number => data.counts.get(source) ?? 0;
+  const rows: Row[] = [{ key: ALL, label: w.t("allScanners"), count: count(ALL) }];
+  if (data.checks) {
+    const open = count(BUILTIN);
+    rows.push({ key: BUILTIN, label: w.t("leakChecks"), state: checksStateOf(w, data.checks, open), ...(data.checks.state !== "notRun" || open > 0 ? { count: open } : {}) });
+  }
+  for (const scan of data.scans) {
+    const open = count(scan.id);
+    rows.push({ key: scan.id, label: scan.label, state: stateOf(w, scan, open), dim: !scan.on, ...(open > 0 || scan.state === "done" ? { count: open } : {}) });
+  }
+  return rows;
 }
 
 /**
@@ -110,14 +128,11 @@ function scanItem(w: SecurityWords, scan: ScanState, count: number): ElementNode
  */
 export function scannerList(ui: Ui, data: ListData): Drawn<string> {
   const { w } = ui;
-  const count = (source: string): number => data.counts.get(source) ?? 0;
-  const rows: ElementNode[] = [el("ui-list-item", { key: ALL, label: w.t("allScanners") }, [countBadge(w, count(ALL))])];
-  if (data.checks) {
-    const parts: Child[] = [checksBadge(w, data.checks)];
-    if (data.checks.state !== "notRun" || count(BUILTIN) > 0) parts.push(countBadge(w, count(BUILTIN)));
-    rows.push(el("ui-list-item", { key: BUILTIN, label: w.t("leakChecks") }, parts));
-  }
-  for (const scan of data.scans) rows.push(scanItem(w, scan, count(scan.id)));
+  const rows = rowsOf(w, data).map((row) => {
+    const parts: Child[] = row.state ? [badge(row.state)] : [];
+    if (row.count !== undefined) parts.push(el("ui-badge", { tone: row.count > 0 ? "warning" : "neutral" }, [w.plural("openFindings", row.count)]));
+    return el("ui-list-item", { key: row.key, label: row.label, ...(row.dim === undefined ? {} : { dim: row.dim }) }, parts);
+  });
   const node = el("ui-item-list", { label: w.t("scannersPane"), density: "compact", selected: [] }, rows, {
     select: (e) => {
       if (e.key) ui.select(e.key);
@@ -125,4 +140,19 @@ export function scannerList(ui: Ui, data: ListData): Drawn<string> {
   });
   const selected = new LiveProp(node, "selected");
   return { node, update: (scope) => selected.set([scope]) };
+}
+
+/**
+ * The list at the compact size: one select above the findings, each option a row's name, state
+ * and open findings. Every scanner is one press away and the findings keep the height.
+ */
+export function scannerSelect(ui: Ui, data: ListData): Drawn<string> {
+  const { w } = ui;
+  const options = rowsOf(w, data).map((row) => {
+    const facts = [row.label, row.state?.[0], row.count === undefined ? undefined : w.plural("openFindings", row.count)];
+    return { value: row.key, label: facts.filter((f) => f !== undefined).join(" · ") };
+  });
+  const node = el("ui-select", { label: w.t("scannersPane"), value: ui.scope, options }, [], { change: (e) => ui.select(e.value) });
+  const value = new LiveProp(node, "value");
+  return { node, update: (scope) => value.set(scope) };
 }

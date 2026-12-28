@@ -17,6 +17,7 @@ import { EXPLAIN_IN_LINE, ExplainHere } from "../ExplainButton";
 import { Button, Glyph } from "../lib";
 import { BADGE_CORE } from "../look";
 import { createTicker } from "./ticker";
+import { cardBadge } from "./cardWords";
 
 type AgentCallRecord = Extract<Card, { kind: "agent-call" }>;
 
@@ -54,7 +55,7 @@ export function AgentCallCard(props: { card: AgentCallRecord; turns: Record<stri
           <Glyph name={folded() ? "chevron-right" : "chevron-down"} />
           {folded() ? acs("show") : acs("hide")}
         </Button>
-        <span class={BADGE_CORE}>agent-call · Papote</span>
+        <span class={BADGE_CORE}>{cardBadge("agent-call")}</span>
         <ExplainHere class={EXPLAIN_IN_LINE} />
       </fieldset>
       <Show when={folded()}><p class={LINE_MUTED}>{acs("folded")}</p></Show>

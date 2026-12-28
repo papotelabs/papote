@@ -158,6 +158,33 @@ describe("the robot's dropdown", () => {
     expect(t.rows().map((r) => r.textContent.trim())).toEqual(["⏸Fix the login", "◐Write the tests", "◐Untitled conversation"]);
   });
 
+  it("says which working conversation waits for a place, in words and with a mark that stands still", async () => {
+    const waiting = titled(conversation("w1", "dev", "working"), "Write the tests", { createdAt: 2, waitingForPlaceSince: 50 });
+    const t = mount({ open: true, conversations: { ...ROWS, w1: waiting } });
+    await drawn();
+    const row = (id: string) => t.rows().find((r) => r.dataset.conversation === id);
+    // Still in Working, counted with it, and opened as any row.
+    expect(t.group("working")?.querySelector("h4")?.textContent).toBe("Working · 2");
+    expect(t.button.dataset.working).toBe("2");
+    expect(row("w1")?.dataset.state).toBe("working");
+    expect(row("w1")?.dataset.waiting).toBe("place");
+    expect(row("w1")?.getAttribute("href")).toBe(row("w2")?.getAttribute("href")?.replace("w2", "w1"));
+    expect(row("w1")?.querySelector('[data-part="agents-waiting"]')?.textContent).toBe("Waiting for a place");
+    expect(row("w1")?.textContent.trim().startsWith("◌Write the tests")).toBe(true);
+    expect(row("w1")?.querySelector('[aria-hidden="true"]')?.innerHTML).not.toContain("animate");
+    // A working row that runs keeps its turning mark and says nothing more; so does one that needs the person.
+    expect(row("w2")?.textContent.trim()).toBe("◐Untitled conversation");
+    expect(row("w2")?.hasAttribute("data-waiting")).toBe(false);
+    expect(row("w2")?.querySelector('[aria-hidden="true"]')?.innerHTML).toContain("animate");
+    expect(row("n1")?.querySelector('[data-part="agents-waiting"]')).toBeNull();
+    // The wait over: the row itself, back to Working's mark.
+    const before = row("w1");
+    t.set({ conversations: ROWS });
+    expect(row("w1")).toBe(before);
+    expect(row("w1")?.textContent.trim()).toBe("◐Write the tests");
+    expect(row("w1")?.hasAttribute("data-waiting")).toBe(false);
+  });
+
   it("never cuts a title on its line: it wraps on three lines at most, whole in its title", async () => {
     const long = "Needs your answer about the release checklist before the build goes on";
     const t = mount({ open: true, scope: "all", conversations: byId([titled(conversation("n1", "dev", "needs-you"), long)]) });

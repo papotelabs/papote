@@ -69,6 +69,13 @@ describe("the groups", () => {
     expect(agentsGroups(same, "all", null).working.map((c) => c.id)).toEqual(["b", "a"]);
   });
 
+  it("keep a conversation that waits for a free place with those working", () => {
+    const waiting = { ...conversation("waits", "dev", "working"), createdAt: 40, waitingForPlaceSince: 41 };
+    const g = agentsGroups({ ...rows, waits: waiting }, "workspace", "dev");
+    expect(g.working.map((c) => c.id)).toEqual(["waits", "work-dev-new", "work-dev-old"]);
+    expect(g.needsYou.map((c) => c.id)).toEqual(["need-dev"]);
+  });
+
   it("are empty while the headers are not known", () => {
     expect(agentsGroups(undefined, "all", null)).toEqual({ needsYou: [], working: [] });
   });

@@ -32,6 +32,8 @@ export interface Tab {
   loading: boolean;
   closed: boolean;
   shares: Share[];
+  /** The engine's code (`net::ERR_CONNECTION_REFUSED`) while the tab shows the engine's own error page; `null` otherwise. */
+  loadError: string | null;
 }
 
 /** `page.tabs`' answer: the tabs and the id of the active one. */
@@ -70,6 +72,7 @@ export function readTab(v: unknown): Tab | null {
     loading: v.loading === true,
     closed: v.closed === true,
     shares,
+    loadError: typeof v.loadError === "string" && v.loadError !== "" ? v.loadError : null,
   };
 }
 
@@ -144,11 +147,25 @@ export function securityOf(url: string): Security {
   return parsed.protocol === "https:" ? "secure" : "insecure";
 }
 
-/** The sites for the new-tab page: the hosts of the open tabs and of what was typed, newest first, once each, at most `max`. */
-export function recentSites(tabs: readonly Tab[], typed: readonly string[], max = 8): { host: string; url: string }[] {
-  const seen = new Set<string>();
+/** The addresses kept for the recent sites after a fresh tab list: each web address a person's tab is at goes last, and one that failed to load is dropped. */
+export function remember(seen: readonly string[], tabs: readonly Tab[], max = 30): string[] {
+  let out = [...seen];
+  for (const t of tabs) {
+    if (t.agent !== null || securityOf(t.url) === "none") continue;
+    out = out.filter((u) => u !== t.url);
+    if (t.loadError === null) out.push(t.url);
+  }
+  return out.slice(-max);
+}
+
+/**
+ * The sites for the new-tab page: the hosts of the open tabs and of what was typed, newest first,
+ * once each, at most `max`; never a host the person removed, nor a tab's address that did not load.
+ */
+export function recentSites(tabs: readonly Tab[], typed: readonly string[], removed: ReadonlySet<string> = new Set(), max = 8): { host: string; url: string }[] {
+  const seen = new Set<string>(removed);
   const out: { host: string; url: string }[] = [];
-  const urls = [...typed].reverse().concat(tabs.filter((t) => t.agent === null).map((t) => t.url).reverse());
+  const urls = [...typed].reverse().concat(tabs.filter((t) => t.agent === null && t.loadError === null).map((t) => t.url).reverse());
   for (const url of urls) {
     if (securityOf(url) === "none") continue;
     const host = hostOf(url);
