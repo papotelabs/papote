@@ -6,7 +6,7 @@
 
 import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
-import { createComponent } from "solid-js";
+import { createComponent, createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -21,7 +21,7 @@ import { NO_PREFS, saveTabPrefs } from "../src/state/tabOrder";
 import { listRoom } from "../src/ui/frame/AllTabs";
 import { allTabsEntries } from "../src/ui/frame/frameMenus";
 import { HeaderTabs } from "../src/ui/frame/HeaderTabs";
-import { FADE_PX, inView, keyTarget, moreAt, reveal, wheelSideways } from "../src/ui/frame/tabStrip";
+import { FADE_PX, createStripView, inView, keyTarget, moreAt, reveal, wheelSideways } from "../src/ui/frame/tabStrip";
 
 function plugin(id: string, over: Partial<PluginView> = {}): PluginView {
   return {
@@ -159,6 +159,37 @@ describe("a strip's scroll", () => {
     expect(to(4, { key: "ArrowRight", altKey: true, shiftKey: true })).toBeNull();
     el.style.direction = "rtl";
     expect(to(4, { key: "ArrowLeft" })).toBe("t5");
+  });
+});
+
+describe("the open tab brought back", () => {
+  it("only when the shown tabs' sequence or the open tab changes, not for a new list of the same tabs", () => {
+    const keys = Array.from({ length: 10 }, (_, i) => `t${String(i)}`);
+    const el = document.createElement("div");
+    for (const k of keys) {
+      const a = document.createElement("a");
+      a.dataset.key = k;
+      el.append(a);
+    }
+    document.body.append(el);
+    lay(el, 300);
+    const [order, setOrder] = createSignal<readonly string[]>(keys);
+    const [current, setCurrent] = createSignal<string | null>("t5");
+    createRoot((done) => {
+      dispose = done;
+      createStripView(current, order).ref(el);
+    });
+    const tab = (k: string) => el.querySelector<HTMLElement>(`[data-key="${k}"]`) as HTMLElement;
+    expect(inView(el, tab("t5"))).toBe(true);
+    // The person scrolls it away; the plugins' list changes for something else: the strip stays.
+    el.scrollLeft = 0;
+    setOrder([...keys]);
+    expect(el.scrollLeft).toBe(0);
+    setOrder([...keys].reverse());
+    expect(inView(el, tab("t5"))).toBe(true);
+    el.scrollLeft = 0;
+    setCurrent("t9");
+    expect(inView(el, tab("t9"))).toBe(true);
   });
 });
 

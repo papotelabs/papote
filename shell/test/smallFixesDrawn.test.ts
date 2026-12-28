@@ -179,16 +179,16 @@ describe("the New workspace dialog", () => {
   });
 
   it("keeps Investigate for a refusal the server answers", async () => {
-    createWorkspace.mockRejectedValue(new Error("The folder is not absolute."));
+    createWorkspace.mockRejectedValue(new Error("Could not create the folder: access denied."));
     const host = mount(() => createComponent(NewWorkspaceDialog, { open: true, onClose: () => undefined }));
     const name = need(host, '[data-field="workspace-name"]', HTMLInputElement);
     name.value = "Diet";
     name.dispatchEvent(new InputEvent("input", { bubbles: true }));
     need(host, '[data-action="create-workspace"]', HTMLButtonElement).click();
-    await vi.waitFor(() => { expect(alertText(host)).toBe("The folder is not absolute."); });
+    await vi.waitFor(() => { expect(alertText(host)).toBe("Could not create the folder: access denied."); });
     expect(createWorkspace).toHaveBeenCalledWith("Diet", null);
     expect(host.querySelector('[data-action="investigate"]')).not.toBeNull();
-    // The server's code does not say which field it refused: at the bottom, and the Name is not marked.
+    // A refusal naming no field: at the bottom, and the Name is not marked (newWorkspaceRefused.test.ts has the rest).
     const refusal = need(host, "[data-form-error]", HTMLElement);
     expect(need(host, 'input[name="folder"]', HTMLInputElement).compareDocumentPosition(refusal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(name.hasAttribute("aria-invalid") || name.hasAttribute("aria-describedby")).toBe(false);

@@ -2,7 +2,8 @@
 // why (its tooltip says the same), that opens a menu with Reload and Investigate, what the
 // failure line offers in the other slots (ViewFailed.tsx). Said once to a screen reader when it
 // appears. Drawn once per plugin view, however many of the bar's items it failed in, and its
-// Reload starts them all again (barFailure.ts).
+// Reload starts them all again (barFailure.ts). Investigate is greyed, saying it is starting,
+// until its conversation is made or could not be (state/investigate.ts also starts one per error).
 
 import { Show, createSignal } from "solid-js";
 import { messageOf } from "../../state/client";
@@ -28,10 +29,20 @@ export function BarViewFailed(props: {
   const [button, setButton] = createSignal<HTMLButtonElement>();
   /** Why Investigate could not start, said in the failure's place. */
   const [problem, setProblem] = createSignal<string | null>(null);
+  /** Investigate is starting: its item is greyed and says so until the start settles. */
+  const [busy, setBusy] = createSignal(false);
   const label = () => pl("view.failed", { plugin: props.pluginName, reason: props.reason });
-  const start = () => {
+  const start = async () => {
+    if (busy()) return;
+    setBusy(true);
     setProblem(null);
-    investigate(props.context()).catch((err: unknown) => { setProblem(ivs("button.failed", { message: messageOf(err) })); });
+    try {
+      await investigate(props.context());
+    } catch (err: unknown) {
+      setProblem(ivs("button.failed", { message: messageOf(err) }));
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <Show when={claim.shown()}>
@@ -49,7 +60,14 @@ export function BarViewFailed(props: {
       {/* The menu sets the button's aria-haspopup and aria-expanded. */}
       <Menu open={open()} anchor={button()} label={pl("view.failedMenu", { plugin: props.pluginName })} data-menu="view-failed" onClose={() => setOpen(false)}>
         <MenuItem icon="refresh-cw" label={pl("state.reload")} data-action="reload-view" onSelect={claim.reloadAll} />
-        <MenuItem icon="search" label={ivs("button")} title={ivs("button.title")} data-action="investigate" onSelect={start} />
+        <MenuItem
+          icon="search"
+          label={busy() ? ivs("button.busy") : ivs("button")}
+          title={ivs("button.title")}
+          disabled={busy()}
+          data-action="investigate"
+          onSelect={() => { void start(); }}
+        />
       </Menu>
     </Show>
   );
