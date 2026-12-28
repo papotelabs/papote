@@ -1,7 +1,8 @@
 // `ui-menu` (of `MenuItem`s and `MenuDivider`s) and `ui-popover`: drawn in a layer above the page
 // (a portal on the page, or in the open modal dialog the anchor is in), opaque, placed by their
-// anchor or at a point. The caller owns `open`; Escape, a press outside, Tab out of a menu and a
-// chosen item call `onClose` with the reason. Their way out is overlay.ts's.
+// anchor or at a point. The caller owns `open`; Escape, a press outside, Tab out of a menu, a
+// chosen item and a popover's own Close (on a phone, or when it leaves no room outside it: popoverLook.ts)
+// call `onClose` with the reason. Their way out is overlay.ts's.
 
 import { Show, createComputed, createContext, createEffect, createSignal, onCleanup, splitProps, useContext, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
@@ -15,12 +16,13 @@ import { copyText } from "./textMenu";
 import { DISABLED, FOCUS_INSET, OVERLAY, PANEL, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
 import { MENU_ITEMS, boxOf, focusFirst, layerFor, menuKeys, useOverlay, usePosition } from "./overlay";
-import { popoverWidthLook, popoverWidthStyle } from "./popoverLook";
+import { lib } from "./libStrings";
+import { POPOVER_CLOSE, POPOVER_CLOSE_BAR, leavesNoRoom, popoverCloseBarShow, popoverWidthLook, popoverWidthStyle } from "./popoverLook";
 
 /** A menu panel's look; the shell's `shell.menu` (ui/plugins/ShellMenu.tsx) draws its panel with it too. */
 export const MENU = cx(
   OVERLAY,
-  "ui-menu flex flex-col gap-px inline-max min-inline-[12rem] max-inline-[min(22rem,calc(100vw-16px))] max-block-[calc(100vh-16px)] overflow-y-auto p-1 border-border-strong",
+  "ui-menu flex flex-col gap-px inline-max min-inline-[12rem] max-inline-[min(22rem,calc(100vw-16px))] max-block-[calc(100dvh-16px)] overflow-y-auto overscroll-contain p-1 border-border-strong",
   PANEL,
 );
 const MENU_ITEM = cx(
@@ -50,7 +52,8 @@ const MENU_KEYS = "ms-auto flex-none font-mono text-xs font-semibold text-muted"
 const POPOVER = cx(
   OVERLAY,
   // Its width is popoverLook.ts's.
-  "ui-popover max-block-[calc(100vh-16px)] overflow-auto p-3 border-border",
+  // dvh: a phone's window less its browser bars, so the end is never under them.
+  "ui-popover max-block-[calc(100dvh-16px)] overflow-auto overscroll-contain p-3 border-border",
   PANEL,
 );
 
@@ -222,6 +225,14 @@ export function Popover(props: PopoverProps) {
   useAnchorState(anchor, open, "dialog");
   useOverlay({ open, panel, anchor, close: (r) => { own.onClose(r); }, focusIn: focusFirst });
   const pos = usePosition(open, panel, () => boxOf(own.anchor) ?? boxOf(own.near), () => own.placement ?? "bottom-start");
+  // Placed (on open, on a resize of it or the window): whether a press outside it is still possible.
+  const [cramped, setCramped] = createSignal(false);
+  createEffect(() => {
+    const at = pos();
+    const el = panel();
+    const box = at && el ? { left: at.left, top: at.top, width: el.offsetWidth, height: el.offsetHeight } : null;
+    setCramped(box !== null && leavesNoRoom(box, { width: window.innerWidth, height: window.innerHeight }));
+  });
   return (
     <Show when={own.open}>
       <Portal mount={layerFor(own.anchor ?? own.near)}>
@@ -235,6 +246,20 @@ export function Popover(props: PopoverProps) {
           data-overlay="popover"
           style={{ ...popoverWidthStyle(own.width), left: `${pos()?.left ?? 0}px`, top: `${pos()?.top ?? 0}px`, opacity: pos() ? 1 : 0 }}
         >
+          {/* A way out by touch where a press outside is out of reach; not where focus starts (overlay.ts's focusFirst). */}
+          <div class={cx(POPOVER_CLOSE_BAR, popoverCloseBarShow(cramped()))} data-cramped={cramped() ? "" : undefined}>
+            <button
+              type="button"
+              class={cx(POPOVER_CLOSE, FOCUS_INSET)}
+              aria-label={lib("dialog.close")}
+              title={lib("dialog.close")}
+              data-overlay-close=""
+              data-action="close-popover"
+              onClick={() => { own.onClose("button"); }}
+            >
+              <Icon name="x" />
+            </button>
+          </div>
           {own.children}
         </div>
       </Portal>
