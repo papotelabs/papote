@@ -48,7 +48,7 @@ describe("the Review screen on one commit", () => {
   });
 
   it("shows the header of a commit whose parent a shallow clone lacks, and why its changes cannot be shown, never its files", async () => {
-    const message = "This clone holds only the latest commits, and the parent of bbbbbbb is not among them. To get the rest of the history, run git fetch --unshallow in a terminal.";
+    const message = "This clone holds only the latest commits, and the parent of bbbbbbb is not among them. To get the rest, run git fetch --unshallow in a terminal; if the history still stops here, the remote is cut too: fetch from a complete one.";
     const answer = { state: "shallow", message, commit: commit({ body: "Why it was done." }) };
     const { shell } = await startScreen([rowOf("a.ts")], { source: SOURCE, query: QUERY, handlers: { "review.open": () => answer } });
     expect(shell.one("ui-page-header").props).toMatchObject({ title: "Commit bbbbbbb", meta: "Fix the parser" });

@@ -90,8 +90,9 @@ pub fn conversations(git: &mut Git, hashes: &[String]) -> Result<Vec<(String, Op
 /// The most characters of a commit's message after its subject that [`one_commit`] answers.
 const MAX_BODY: usize = 4000;
 
-/// What a shallow clone lacks, and the way out, after a sentence about one commit.
-pub const UNSHALLOW: &str = "this clone holds only the latest commits; git fetch --unshallow in a terminal gets the rest of the history";
+/// What a shallow clone lacks, and the way out, after a sentence about one commit. The remote may
+/// be shallow too, so `--unshallow` only promises the history the remote holds.
+pub const UNSHALLOW: &str = "this clone holds only the latest commits; git fetch --unshallow in a terminal fetches the history the remote holds, and if the clone is still shallow after it, the remote is shallow too and a complete one is needed";
 
 /// The parents the commit object `hash` names (`git cat-file commit`). A shallow clone's oldest
 /// commits still name theirs, which git hides (`%P` is empty, `<hash>^1` does not resolve) because
@@ -165,7 +166,7 @@ pub fn shallow_review(git: &mut Git, base: &str, head: &str) -> Result<Option<Va
     let Some((mut commit, _)) = facts(git, head)? else { return Ok(None) };
     commit["parents"] = json!(recorded);
     let message = format!(
-        "This clone holds only the latest commits, and the parent of {} is not among them. To get the rest of the history, run git fetch --unshallow in a terminal.",
+        "This clone holds only the latest commits, and the parent of {} is not among them. To get the rest, run git fetch --unshallow in a terminal; if the history still stops here, the remote is cut too: fetch from a complete one.",
         crate::git::short(head)
     );
     Ok(Some(json!({ "state": "shallow", "message": message, "commit": commit })))

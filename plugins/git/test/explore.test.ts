@@ -97,7 +97,7 @@ describe("the history on the overview", () => {
     const b = backend();
     b.commits = [commit(5, [4]), commit(4, [3], { shallow: true })];
     await startTab(b);
-    expect(shell.text()).toContain("The history stops at 0404040: this clone holds only the latest commits. To get the rest, run git fetch --unshallow in a terminal.");
+    expect(shell.text()).toContain("The history stops at 0404040: this clone holds only the latest commits. To get the rest, run git fetch --unshallow in a terminal; if the history still stops here, the remote is cut too: fetch from a complete one.");
     await act(shell.one("ui-commit-list"), "select", { hash: hash(4), via: "click" });
     expect(String(shell.sent("navigate").at(-1)?.route)).toContain(`base=${hash(3)}&head=${hash(4)}`);
     // A clone that is whole says nothing of it.

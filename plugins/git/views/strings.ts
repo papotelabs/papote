@@ -197,7 +197,7 @@ const EN = {
   historyEmpty: "No commits yet.",
   historyFailed: "Could not read the history: {reason}",
   historyMore: "Load older commits",
-  historyCut: "The history stops at {short}: this clone holds only the latest commits. To get the rest, run git fetch --unshallow in a terminal.",
+  historyCut: "The history stops at {short}: this clone holds only the latest commits. To get the rest, run git fetch --unshallow in a terminal; if the history still stops here, the remote is cut too: fetch from a complete one.",
   historyLoading: "Reading the history…",
   blame: "Blame",
   blameTitle: "Blame",

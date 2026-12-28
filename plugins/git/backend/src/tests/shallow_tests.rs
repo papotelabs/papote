@@ -57,7 +57,8 @@ fn a_review_of_that_commit_says_why_its_changes_cannot_be_shown_whatever_its_bas
     for base in [b.as_str(), empty_tree_for(&c)] {
         let answer = open(&mut p, base, &c);
         assert_eq!(answer["state"], "shallow", "{answer}");
-        assert!(answer["message"].as_str().unwrap().contains("git fetch --unshallow"), "{answer}");
+        let message = answer["message"].as_str().unwrap();
+        assert!(message.contains("git fetch --unshallow") && message.contains("fetch from a complete one"), "{answer}");
         assert!(answer.get("files").is_none(), "{answer}");
         assert_eq!((answer["commit"]["subject"].as_str(), answer["commit"]["parents"].clone()), (Some("Add c"), json!([b])));
     }
@@ -72,10 +73,11 @@ fn the_agents_tools_never_show_the_whole_tree_as_that_commits_changes() {
     let (lab, b, c, other) = shallow_lab();
     let mut p = plugin(&lab);
     let refused = call(&mut p, "show_changes", json!({ "rev": c })).unwrap_err();
-    assert!(refused.contains("its parent was not fetched") && refused.contains("git fetch --unshallow"), "{refused}");
+    assert!(refused.contains("its parent was not fetched") && refused.contains("a complete one is needed. Show"), "{refused}");
     let shown = call(&mut p, "show", json!({ "rev": c })).unwrap();
     assert_eq!((shown["files"].clone(), shown["patch"].clone(), shown["parents"].clone()), (json!([]), json!(""), json!([b])));
-    assert!(shown["note"].as_str().unwrap().contains("not fetched"), "{shown}");
+    let note = shown["note"].as_str().unwrap();
+    assert!(note.contains("not fetched") && note.contains("the history the remote holds"), "{shown}");
     // A true first commit is still shown, against nothing.
     let first = call(&mut p, "show_changes", json!({ "rev": other })).unwrap();
     assert_eq!(first["files"], 1, "{first}");
