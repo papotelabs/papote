@@ -6,6 +6,7 @@
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
 import { wholeFields, type FieldCheck, type FieldDrafts, type FieldErrors, type WholeField } from "./fieldLimits";
 import { sendChecked, type SaveOutcome, type SettingsRequest } from "./settingsForm";
+import { settingsHref } from "./settingsHrefs";
 
 /** The settings fields this section edits. */
 export type ClaudeKey = "claudeStartSeconds" | "claudeIdleMinutes" | "claudeMaxProcesses" | "claudeMaxMemoryMb";
@@ -16,11 +17,20 @@ export type ClaudeField = WholeField<ClaudeKey>;
 export const CLAUDE_FIELDS: readonly ClaudeField[] = [
   { key: "claudeStartSeconds", min: 5, max: 600, default: 60, unit: { one: "second", many: "seconds" } },
   { key: "claudeIdleMinutes", min: 1, max: 240, default: 10, unit: { one: "minute", many: "minutes" } },
-  { key: "claudeMaxProcesses", min: 1, max: 16, default: 4, unit: { one: "process", many: "processes" } },
+  // 0 is no limit, the default; 1 to 16 is a limit.
+  { key: "claudeMaxProcesses", min: 0, max: 16, default: 0, unit: { one: "process", many: "processes" }, zero: "no limit" },
   { key: "claudeMaxMemoryMb", min: 512, max: 32768, default: 4096, unit: { one: "MB", many: "MB" } },
 ];
 
 const fields = wholeFields(CLAUDE_FIELDS, "Claude Code");
+
+/** The id of the Claude Code card, and the address fragment a link may use. */
+export const CLAUDE_ANCHOR = "claude-settings";
+
+/** Where the limit on processes at once is set: the Claude Code card of Settings › Workspace › Limits. */
+export function processLimitHref(workspace: string | null): string {
+  return `${settingsHref("workspace/limits", workspace)}#${CLAUDE_ANCHOR}`;
+}
 
 /** The field of `key`. */
 export const claudeField = fields.field;

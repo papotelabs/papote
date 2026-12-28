@@ -14,7 +14,8 @@
 use super::drive::{Driven, Run, cap_reached};
 use super::model_log::model_use;
 use super::outside_prompt::{PromptPlan, new_messages_of, segment_prompt};
-use super::signal::{Flag, race};
+use super::place_wait::PlaceWait;
+use super::signal::Flag;
 use super::{Engine, EngineError};
 use crate::card::TurnCap;
 use crate::ids::MessageId;
@@ -207,6 +208,7 @@ impl Engine {
         let system = format!("{system}\n\n{TOOL_NAMES_NOTE}");
         let (record, prompt_texts) = files.record(&system);
         let prompt_sources = Some(record);
+        let (wait, slot_wait) = PlaceWait::new();
         let request = SegmentRequest {
             run: run.turn.id.clone(),
             conversation: run.conv.id.clone(),
@@ -225,8 +227,12 @@ impl Engine {
                     .saturating_sub(run.turn.cost_micros)
             }),
             limits: self.segment_limits(&run.conv).await?,
+            slot_wait,
         };
-        let stream = match race(stop, agent.start(request)).await {
+        // A start waiting for a process slot shows the conversation waiting for a place.
+        let starting = self.watch_place(&run.conv, &wait, stop, agent.start(request));
+        let started = starting.await;
+        let stream = match started {
             None => return Ok(SegmentEnd::Stopped),
             Some(Err(e)) => {
                 self.fail(run, e).await?;

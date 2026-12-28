@@ -178,6 +178,7 @@ impl Engine {
             proposed_by: None,
             prepared_by: None,
             automation: None,
+            waiting_for_place_since: None,
             created_at: now,
             updated_at: now,
         }
