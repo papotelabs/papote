@@ -77,11 +77,10 @@ export class ChangeList {
 
   constructor(hooks: ListHooks) {
     this.hooks = hooks;
-    void this.restore();
   }
 
-  /** Reads the kept Compact folders choice; a read after the person's own toggle is dropped. */
-  private async restore(): Promise<void> {
+  /** Reads the kept Compact folders choice, once the list is made; a read after the person's own toggle is dropped. Never rejects. */
+  async start(): Promise<void> {
     const before = this.compact;
     try {
       const kept = await viewState.get(COMPACT_KEY);

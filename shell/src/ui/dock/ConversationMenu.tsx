@@ -7,7 +7,8 @@
 // and Edit tags… another (TagsDialog.tsx; `conversation.setTags`).
 // The list rows' right-click menu (RowMenu.tsx) shares its
 // items and its picker. A right-click on the header (`head`) opens the same items as data, with
-// Copy link and Copy id (dockMenus.ts).
+// Copy link and Copy id (dockMenus.ts). All three hold what the plugins of the conversation's
+// workspace lend it (state/conversationPluginItems.ts).
 
 import { cx } from "../lib/native";
 import type { Conversation } from "@bindings/Conversation";
@@ -33,6 +34,8 @@ import { contextMenu } from "../lib/contextMenu";
 import { conversationCopy } from "./conversationCopy";
 import { STATE_ITEM, conversationLink, endItem, headEntries } from "./dockMenus";
 import { dmt } from "../../state/dockMenuStrings";
+import { usePluginItems } from "../../state/conversationPluginItems";
+import { PluginItems } from "./PluginItems";
 import { RenameConversationDialog } from "./RenameDialog";
 import { TagsDialog } from "./TagsDialog";
 
@@ -52,6 +55,8 @@ export function ConversationMenu(props: {
   const [button, setButton] = createSignal<HTMLButtonElement>();
   const outside = () => props.conversation.workspace === null;
   const ends = useEndActions(() => props.conversation);
+  // Read while the conversation shows, as the end actions are: the header's menu is drawn at once.
+  const lent = usePluginItems(() => props.conversation);
   const closeMove = () => {
     setView("closed");
     button()?.focus();
@@ -87,6 +92,7 @@ export function ConversationMenu(props: {
         conversationLink(location.origin, c.id),
         c.id,
         conversationCopy(() => c.title),
+        lent(),
       );
     });
   });
@@ -139,7 +145,8 @@ function runAction(onError: (message: string | null) => void, action: Promise<vo
 
 /**
  * The items both conversation menus hold after their first: Open in full view, Move to a
- * workspace…, the state items, Compact, Learn, Export conversation, Delete….
+ * workspace…, what the plugins of its workspace lend (PluginItems.tsx), the state items, Compact,
+ * Learn, Export conversation, Delete….
  */
 export function SharedItems(props: {
   conversation: Conversation;
@@ -155,6 +162,7 @@ export function SharedItems(props: {
   onError: (message: string | null) => void;
 }) {
   const ends = useEndActions(() => props.conversation);
+  const lent = usePluginItems(() => props.conversation);
   const offers = () => conversationOffers(props.conversation, { frame: props.frame, full: props.full, worktree: worktreeParam() }, ends());
   const id = () => props.conversation.id;
   const run = (action: Promise<void>) => { runAction(props.onError, action); };
@@ -181,6 +189,7 @@ export function SharedItems(props: {
       <Show when={offers().move}>
         <MenuItem icon="arrow-right" label={dmt("item.move")} data-action="move" aria-haspopup="dialog" onSelect={() => { props.onMove(); }} />
       </Show>
+      <PluginItems groups={lent()} />
       <MenuDivider />
       <MenuItem
         icon="pencil"

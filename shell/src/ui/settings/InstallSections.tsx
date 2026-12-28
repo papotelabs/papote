@@ -7,12 +7,14 @@ import type { InstallPlan } from "@bindings/InstallPlan";
 import type { PluginDetails } from "@bindings/PluginDetails";
 import { For, Show, createMemo, type JSX } from "solid-js";
 import { permissionKey, permissionKeys, problemText, type Picked } from "../../state/installStrings";
+import { formatTime } from "../../state/format";
 import { permissionRows } from "../../state/storePage";
 import { uiAddedText } from "../../state/uiClaimLines";
 import { Glyph } from "../lib";
 import { cx } from "../lib/native";
 import { NMAIN, NMETA } from "../look";
 import { BADGE_FILE, IF_NEW, IF_NOTE, IF_PATH, IF_PROBLEMS } from "./installLook";
+import { PermissionItem } from "./PermissionItem";
 import {
   MP_CATNOTE,
   MP_DD,
@@ -49,25 +51,17 @@ export function InstallPermissions(props: { details: PluginDetails; plan: Instal
         <ul class={MP_PERMS}>
           <For each={rows()}>
             {(r) => (
-              <li class={MP_PERM} data-permission={r.key}>
-                <Glyph name={r.icon} class={MP_PERM_ICON} />
-                <div class={NMAIN}>
-                  <b>{r.title}</b>
-                  <span class={cx(NMETA, MP_VALS)}>
-                    <For each={r.values}>
-                      {(v) => (
-                        <>
-                          <span class={MP_VAL}>{v}</span>
-                          <Show when={isNew(r.key, v)}>
-                            <span class={IF_NEW} data-new-permission="true">{ins("perm.newIn", { version: props.plan.version })}</span>
-                          </Show>
-                        </>
-                      )}
-                    </For>
-                  </span>
-                  <Show when={r.note}>{(n) => <span class={NMETA}>{n()}</span>}</Show>
-                </div>
-              </li>
+              <PermissionItem
+                row={r}
+                value={(v) => (
+                  <>
+                    <span class={MP_VAL}>{v}</span>
+                    <Show when={isNew(r.key, v)}>
+                      <span class={IF_NEW} data-new-permission="true">{ins("perm.newIn", { version: props.plan.version })}</span>
+                    </Show>
+                  </>
+                )}
+              />
             )}
           </For>
         </ul>
@@ -186,7 +180,7 @@ export function PlanNotes(props: { plan: InstallPlan }) {
 
 /** The Details column: what the package is and where it came from, which no source owns. */
 export function InstallDetails(props: { details: PluginDetails; plan: InstallPlan; path: string; picked: Picked; readAt: number; children?: JSX.Element }) {
-  const readAt = () => new Date(props.readAt).toLocaleTimeString(undefined, { timeStyle: "short" });
+  const readAt = () => formatTime(props.readAt);
   return (
     <aside class={MP_SIDE} aria-label={ins("details.title")}>
       <section class={MP_SEC} aria-labelledby="if-det-h" data-part="details">

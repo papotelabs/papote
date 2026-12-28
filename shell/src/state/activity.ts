@@ -33,9 +33,33 @@ export function matches(entry: ActivityEntry, filter: ActivityFilter): boolean {
   return filter.outcome === "all" || entry.outcome === filter.outcome;
 }
 
-/** The plugins the log names, sorted by id: the plugin filter's choices. */
-export function pluginsSeen(entries: readonly ActivityEntry[]): string[] {
-  return [...new Set(entries.map((e) => e.plugin))].sort((a, b) => a.localeCompare(b));
+/** The plugin filter's choices, sorted by id: the plugins the log names and `more` (those added to the workspace, the one chosen). */
+export function pluginsSeen(entries: readonly ActivityEntry[], more: readonly string[] = []): string[] {
+  return [...new Set([...entries.map((e) => e.plugin), ...more])].sort((a, b) => a.localeCompare(b));
+}
+
+/** The `reason` of a program's start (the core's `PROCESS_STARTED`); its end is another entry. */
+const STARTED = "started";
+
+/**
+ * One row per program run: a start whose end is in the list is left out, the end's row stays. An
+ * end takes the oldest start of its plugin and program not yet ended; a start with no end stays
+ * ("started": it still runs, or its end is not loaded). A refused program never started.
+ */
+export function mergeRuns(newestFirst: readonly ActivityEntry[]): ActivityEntry[] {
+  const open = new Map<string, number[]>();
+  const ended = new Set<number>();
+  for (const e of [...newestFirst].reverse()) {
+    if (e.interface !== "process" || e.outcome === "refused") continue;
+    const key = `${e.plugin}\u0000${e.target}`;
+    const starts = open.get(key) ?? [];
+    if (e.reason === STARTED) open.set(key, [...starts, e.number]);
+    else if (starts.length > 0) {
+      ended.add(starts[0] ?? e.number);
+      open.set(key, starts.slice(1));
+    }
+  }
+  return newestFirst.filter((e) => !ended.has(e.number));
 }
 
 /** How many entries ended so. */
@@ -106,22 +130,6 @@ export function formatBytes(bytes: number): string {
     unit += 1;
   }
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
-}
-
-/** The time of an entry as the log shows it: `14:05:09` today, a date and time before. */
-export function formatAt(ms: number, now: number = Date.now()): string {
-  const at = new Date(ms);
-  const today = new Date(now);
-  const time = at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  if (at.toDateString() === today.toDateString()) return time;
-  return `${at.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${time}`;
-}
-
-/** A row's time, compact: `14:05:09` (24 h); the row's tooltip carries the date. */
-export function formatClock(ms: number): string {
-  const at = new Date(ms);
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
 }
 
 /** A token count, compact: `340`, `1.2k`, `12k`, `1.2M`. */

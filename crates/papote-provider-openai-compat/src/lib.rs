@@ -70,3 +70,75 @@ pub fn provider(
         p.with_models(models)
     }
 }
+
+/// [`provider`] offering `models`, or what `builtin_models` gives when `models` is empty.
+pub fn provider_offering_builtin_when_empty(
+    id: &str,
+    label: &str,
+    prices: PriceTable,
+    models: Vec<ModelOption>,
+    builtin_models: fn() -> Vec<ModelOption>,
+    network: CompatNetwork,
+) -> CompatProvider {
+    let models = if models.is_empty() {
+        builtin_models()
+    } else {
+        models
+    };
+    provider(id, label, prices, models, network)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use papote_core::provider::{ModelPrice, Provider};
+
+    fn prices() -> PriceTable {
+        let price = ModelPrice {
+            input: 1.0,
+            output: 1.0,
+            cache_read: 0.0,
+            cache_write: 0.0,
+        };
+        PriceTable {
+            models: Vec::new(),
+            fallback: price,
+        }
+    }
+
+    fn network() -> CompatNetwork {
+        CompatNetwork::new(CompatConfig::new("http://127.0.0.1:1/v1", None))
+            .expect("a plain config builds a network")
+    }
+
+    fn built_in() -> Vec<ModelOption> {
+        vec![ModelOption::new("built-in", "Built-in")]
+    }
+
+    #[test]
+    fn no_models_given_offers_the_built_in_ones() {
+        let p = provider_offering_builtin_when_empty(
+            "x",
+            "X",
+            prices(),
+            Vec::new(),
+            built_in,
+            network(),
+        );
+        assert_eq!(p.models(), built_in());
+    }
+
+    #[test]
+    fn models_given_are_offered_instead_of_the_built_in_ones() {
+        let given = vec![ModelOption::new("given", "Given")];
+        let p = provider_offering_builtin_when_empty(
+            "x",
+            "X",
+            prices(),
+            given.clone(),
+            built_in,
+            network(),
+        );
+        assert_eq!(p.models(), given);
+    }
+}

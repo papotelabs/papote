@@ -73,11 +73,95 @@ fn a_save_writes_what_the_chain_gave_and_answers_it_as_transform() {
             json!({ "path": "a.txt", "base": base, "rev": 2, "changes": [{ "from": 4, "to": 4, "insert": "todo " }] }),
         )
         .unwrap();
-    // Written with the file's own line endings; the transform is against the text saved.
+    // Written with the file's own line endings; the transform is against the text saved, and
+    // only what differs: a cursor after "two" stays there.
     assert_eq!(ws.file("a.txt"), "one\r\nTODO two\r\n");
-    assert_eq!(saved["transform"], json!([{ "from": 4, "to": 13, "insert": "TODO two\n" }]));
+    assert_eq!(saved["transform"], json!([{ "from": 4, "to": 8, "insert": "TODO" }]));
     assert_eq!(saved["version"], json!(crate::workspace::version_of(b"one\r\nTODO two\r\n")));
     assert_eq!(core.sent()[0]["args"]["text"], "one\ntodo two\n");
+}
+
+/// A chain that answers its text with `\r\n` (a formatter that writes Windows endings): the file
+/// keeps its own line endings, byte for byte, and the transform holds no `\r`.
+#[test]
+fn a_chain_answering_crlf_writes_the_files_own_line_endings() {
+    let cases: [(&str, &[u8], &str); 2] = [("crlf", b"a\r\nb\r\n", "A\r\nc\r\n"), ("lf", b"a\nb\n", "A\nc\n")];
+    for (name, on_disk, written) in cases {
+        let mut ws = Ws::new(&format!("save-chain-{name}"), &[("a.txt", on_disk)]);
+        let base = ws.handler("editor.open", json!({ "path": "a.txt" })).unwrap()["version"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let core = FakeCore::default();
+        core.answer(
+            "files.save.transform",
+            Ok(json!({ "steps": [{ "plugin": "fmt" }], "result": { "path": "a.txt", "text": "A\r\nc\r\n" }, "errors": [] })),
+        );
+        ws.server.plugin.slots = Box::new(core.clone());
+        let save = json!({ "path": "a.txt", "base": base, "rev": 1, "changes": [{ "from": 2, "to": 3, "insert": "c" }] });
+        let saved = ws.handler("editor.save", save).unwrap();
+        assert_eq!(ws.file("a.txt"), written, "{name}");
+        assert_eq!(saved["transform"], json!([{ "from": 0, "to": 1, "insert": "A" }]), "{name}");
+        assert_eq!(saved["version"], json!(crate::workspace::version_of(written.as_bytes())), "{name}");
+    }
+}
+
+/// `changes` applied to `a`, their offsets in UTF-16 units, as the widget applies a transform.
+fn applied(a: &str, changes: &[crate::save::Change]) -> String {
+    let units: Vec<u16> = a.encode_utf16().collect();
+    let mut out: Vec<u16> = Vec::new();
+    let mut at = 0;
+    for c in changes {
+        out.extend(&units[at..c.from]);
+        out.extend(c.insert.encode_utf16());
+        at = c.to;
+    }
+    out.extend(&units[at..]);
+    String::from_utf16(&out).unwrap()
+}
+
+/// The transform goes into a buffer under a cursor: each change holds only what differs, and
+/// still turns the saved text into the chain's.
+#[test]
+fn a_transform_is_cut_down_to_what_differs() {
+    use crate::save::Change;
+    use crate::textdiff::{changes, tighten};
+    let cases = [
+        ("let x=1\nfoo\n", "let x = 1;\nfoo\n"),
+        ("a\nb\nc\n", "a\nc\n"),
+        ("fn f(){\n}\n", "fn f() {}\n"),
+        ("😀 a=1\nz\n", "😀 a = 1\nz\n"),
+        ("é😀\nb\n", "é😀😀\nb\n"),
+        ("same\n", "same\n"),
+        ("", "new\n"),
+        ("tabs\there\n", "tabs    here\n"),
+    ];
+    for (a, b) in cases {
+        let tight = tighten(a, changes(a, b).unwrap());
+        assert_eq!(applied(a, &tight), b, "{a:?} to {b:?}");
+        assert!(tight.iter().all(|c| c.from != c.to || !c.insert.is_empty()), "{a:?} to {b:?}");
+    }
+    // The line the chain rewrote: only its changed middle, so a cursor at its end stays there.
+    let line = tighten("let x=1\nfoo\n", changes("let x=1\nfoo\n", "let x = 1;\nfoo\n").unwrap());
+    let middle = Change {
+        from: 5,
+        to: 7,
+        insert: " = 1;".into(),
+    };
+    assert_eq!(line, [middle]);
+    // A whole-text change (the diff gave up) is cut down too.
+    let whole = vec![Change {
+        from: 0,
+        to: 4,
+        insert: "a\nB\n".into(),
+    }];
+    assert_eq!(applied("a\nb\n", &tighten("a\nb\n", whole.clone())), "a\nB\n");
+    assert_eq!(tighten("a\nb\n", whole)[0].from, 2);
+    // A change that does not fit the text (inside a character, past the end, backwards) stays as it is.
+    let change = |from, to| Change { from, to, insert: "x".into() };
+    for odd in [change(1, 2), change(9, 12), change(3, 0)] {
+        assert_eq!(tighten("😀\n", vec![odd.clone()]), [odd]);
+    }
 }
 
 #[test]
@@ -107,28 +191,31 @@ fn a_failing_chain_saves_nothing_and_format_on_save_off_skips_it() {
 #[test]
 fn options_come_from_the_settings_and_a_change_is_told_the_view() {
     let mut ws = Ws::new("editor-options", &[]);
-    let defaults = json!({ "liveDebounceMs": 300, "liveMaxKB": 1024, "inlayHints": true, "autoSave": "off", "autoSaveDelayMs": 1000, "onDiskChange": "merge" });
+    // Auto save is on by default, after a delay of a second.
+    let defaults =
+        json!({ "liveDebounceMs": 300, "liveMaxKB": 1024, "inlayHints": true, "autoSave": "afterDelay", "autoSaveDelayMs": 1000, "onDiskChange": "merge" });
     assert_eq!(ws.handler("editor.options", json!({})).unwrap(), defaults);
     ws.notes();
     ws.settings(&json!({ "liveDebounceMs": 500 }));
     let note = ws.notes().remove(0);
     assert_eq!(
         note["params"],
-        json!({ "name": "options", "data": { "liveDebounceMs": 500, "liveMaxKB": 1024, "inlayHints": true, "autoSave": "off", "autoSaveDelayMs": 1000, "onDiskChange": "merge" } })
+        json!({ "name": "options", "data": { "liveDebounceMs": 500, "liveMaxKB": 1024, "inlayHints": true, "autoSave": "afterDelay", "autoSaveDelayMs": 1000, "onDiskChange": "merge" } })
     );
     ws.settings(&json!({ "liveDebounceMs": 500, "inlayHints": false }));
     let note = ws.notes().remove(0);
     assert_eq!(note["params"]["data"]["inlayHints"], false);
     ws.settings(&json!({ "liveDebounceMs": 500, "inlayHints": true }));
     assert_eq!(ws.notes().remove(0)["params"]["data"]["inlayHints"], true);
-    // Auto save is the view's: a change of it is told the view too.
-    ws.settings(&json!({ "liveDebounceMs": 500, "autoSave": "afterDelay", "autoSaveDelayMs": 400 }));
+    // Auto save is the view's: a change of it is told the view too, and `off`, chosen, stays off.
+    ws.settings(&json!({ "liveDebounceMs": 500, "autoSave": "off", "autoSaveDelayMs": 400 }));
     let note = ws.notes().remove(0);
     assert_eq!(
         note["params"]["data"],
-        json!({ "liveDebounceMs": 500, "liveMaxKB": 1024, "inlayHints": true, "autoSave": "afterDelay", "autoSaveDelayMs": 400, "onDiskChange": "merge" })
+        json!({ "liveDebounceMs": 500, "liveMaxKB": 1024, "inlayHints": true, "autoSave": "off", "autoSaveDelayMs": 400, "onDiskChange": "merge" })
     );
-    ws.settings(&json!({ "liveDebounceMs": 500, "autoSave": "afterDelay", "autoSaveDelayMs": 400, "onDiskChange": "ask" }));
+    assert_eq!(ws.handler("editor.options", json!({})).unwrap()["autoSave"], "off");
+    ws.settings(&json!({ "liveDebounceMs": 500, "autoSave": "off", "autoSaveDelayMs": 400, "onDiskChange": "ask" }));
     assert_eq!(ws.notes().remove(0)["params"]["data"]["onDiskChange"], "ask");
     ws.settings(&json!({ "exclude": ["x"] }));
     assert!(ws.notes().is_empty());

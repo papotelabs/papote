@@ -9,7 +9,7 @@ import { ASSISTANT } from "../state/pame";
 import { homeHref, navigate } from "../state/router";
 import { createStartChoice } from "../state/startChoice";
 import { AgentChip } from "./dock/AgentChip";
-import { DemoStrip } from "./dock/ProviderNotes";
+import { DemoStrip, UnusableStrip } from "./dock/ProviderNotes";
 import { AgentAvatar, WorkspaceAvatar } from "./brand/Avatar";
 import { avatarOfWorkspace } from "../state/workspaceAvatars";
 import { Button, Chip, type FullChoice, Listbox, Popover, TextArea } from "./lib";
@@ -85,6 +85,7 @@ export function HomePrompt() {
   return (
     <form class={PROMPT} id="home-prompt" onSubmit={(e) => { e.preventDefault(); void ask(); }}>
       <Show when={pame.value()}>{(v) => <DemoStrip provider={v().provider} id="home-demo" />}</Show>
+      <Show when={pame.value()}>{(v) => <UnusableStrip provider={v().provider} id="home-unusable" />}</Show>
       <TextArea
         aria-label="Ask or change anything"
         placeholder="Ask or change anything…"

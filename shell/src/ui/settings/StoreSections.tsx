@@ -19,7 +19,7 @@ import {
   requirementNote,
   requirementState,
 } from "../../state/storePage";
-import { LARGE_WORDS, RUNS_AS_YOU, SANDBOX_LINE, backendOf, flagFor, programFlagsOf } from "../../state/sandboxLines";
+import { SANDBOX_LINE, backendOf, flagFor, programFlagsOf } from "../../state/sandboxLines";
 import { rootNote, unmatched } from "../../state/unusable";
 import { Loader } from "../brand/Loader";
 import { CantStartLine, RootWarning } from "../plugins/UnusableNote";
@@ -31,7 +31,9 @@ import { Badge, ButtonLink, Glyph } from "../lib";
 import { cx } from "../lib/native";
 import { NMAIN, NMETA } from "../look";
 import { BADGE_NON } from "./look";
-import { PLABEL, PLABEL_BIG, PLABELS, SANDBOX_NOTE } from "../plugins/grantLook";
+import { SANDBOX_NOTE } from "../plugins/grantLook";
+import { ProgramLabels } from "../plugins/ProgramLabels";
+import { PermissionItem } from "./PermissionItem";
 import { NoSandboxNote } from "../plugins/NoSandboxNote";
 import { UiClaimsNote } from "../plugins/UiClaimsNote";
 import { useGrantCodeCopy } from "../plugins/RemoteCopy";
@@ -65,8 +67,6 @@ import {
   MP_KW_LIST,
   MP_KW_TEXT,
   MP_NONE,
-  MP_PERM,
-  MP_PERM_ICON,
   MP_PERM_LEAD,
   MP_PERMS,
   MP_SEC,
@@ -347,37 +347,20 @@ export function PermissionsSection(props: P & { unusable: readonly UnusableRoot[
         <ul class={MP_PERMS}>
           <For each={rows()}>
             {(r) => (
-              <li class={MP_PERM} data-permission={r.key}>
-                <Glyph name={r.icon} class={MP_PERM_ICON} />
-                <div class={NMAIN}>
-                  <b>{r.title}</b>
-                  <span class={cx(NMETA, MP_VALS)}>
-                    <For each={r.values}>
-                      {(v) => {
-                        const note = () => (r.key.startsWith("files.") ? rootNote(unusable(), v) : null);
-                        const flag = () => (r.key.startsWith("programs.") ? flagFor(flags(), v) : null);
-                        return (
-                          <>
-                            <span class={note() !== null ? MP_VAL_UNUSABLE : MP_VAL}>{v}</span>
-                            <Show when={flag()}>
-                              {(f) => (
-                                <span class={PLABELS} data-program={f().name}>
-                                  <span class={PLABEL}>{RUNS_AS_YOU}</span>
-                                  <Show when={f().large}>
-                                    {(large) => <span class={PLABEL_BIG} data-large={large()}>{LARGE_WORDS[large()]}</span>}
-                                  </Show>
-                                </span>
-                              )}
-                            </Show>
-                            <Show when={note()}>{(n) => <RootWarning root={v} note={n()} workspace={props.workspace} />}</Show>
-                          </>
-                        );
-                      }}
-                    </For>
-                  </span>
-                  <Show when={r.note}>{(n) => <span class={NMETA}>{n()}</span>}</Show>
-                </div>
-              </li>
+              <PermissionItem
+                row={r}
+                value={(v) => {
+                  const note = () => (r.key.startsWith("files.") ? rootNote(unusable(), v) : null);
+                  const flag = () => (r.key.startsWith("programs.") ? flagFor(flags(), v) : null);
+                  return (
+                    <>
+                      <span class={note() !== null ? MP_VAL_UNUSABLE : MP_VAL}>{v}</span>
+                      <ProgramLabels flag={flag()} />
+                      <Show when={note()}>{(n) => <RootWarning root={v} note={n()} workspace={props.workspace} />}</Show>
+                    </>
+                  );
+                }}
+              />
             )}
           </For>
         </ul>

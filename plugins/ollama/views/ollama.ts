@@ -3,7 +3,8 @@
 // backend's `state.read` draws the whole page; the reads come again every 30 s while the tab is
 // shown, and at once on Refresh. Bundled into dist/views/ollama.js.
 
-import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type Poller, type ToolbarItem } from "@papote/plugin/view";
+import { refreshItems, section } from "@papote/plugin/provider";
+import { ROOT_ID, el, insert, onEnvironmentChange, onInit, remove, send, setProp, type ElementNode, type MutationRecord, type Poller } from "@papote/plugin/view";
 import type { LocalModel, OllamaState, RunningModel } from "../shared/types.ts";
 import { Region, failure, loading, serverBadge, serverProblem, small, startReading, type Source } from "./draw.ts";
 import { detailOf, expiryOf, isoMs, processorText, sizeText, totalBytes } from "./model.ts";
@@ -17,34 +18,21 @@ let page: ReturnType<typeof build> | null = null;
 
 const now = () => Date.now();
 
-/** A section of the page: a panel with its heading (level 3, under the page's title), what stands beside it, and its body. */
-function section(label: string, beside: ElementNode[], body: Region) {
-  return el("ui-panel", { label }, [
-    el("ui-stack", { gap: 3, pad: 4 }, [
-      el("ui-row", { gap: 2, justify: "between", wrap: true }, [el("ui-heading", { level: 3 }, [label]), ...beside]),
-      body.node,
-    ]),
-  ]);
-}
-
-/** The header's one action, Refresh, disabled while a refresh runs. */
-const refreshItems = (busy: boolean): ToolbarItem[] => [{ key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(busy ? { disabled: true } : {}) }];
-
 function build() {
   const serverBody = new Region({ gap: 3 });
   const runningBody = new Region({ gap: 3 });
   const modelsBody = new Region({ gap: 3 });
   const modelsCount = new Region({});
   const readLine = new Region({});
-  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems(false) }, [], { press: () => void refreshNow() });
+  const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: refreshItems(s, false) }, [], { press: () => void refreshNow() });
   const root = el("ui-stack", { gap: 0 }, [
     el("ui-page-header", { title: s.t("title"), icon: "cpu", meta: s.t("intro") }, [el("ui-page-meta", {}, [readLine.node]), toolbar]),
     el("ui-stack", { gap: 4, pad: 3 }, [
       el("ui-grid", { columns: 2, gap: 4 }, [
-        section(s.t("serverHeading"), [], serverBody),
-        section(s.t("runningHeading"), [], runningBody),
+        section(s.t("serverHeading"), [], serverBody.node),
+        section(s.t("runningHeading"), [], runningBody.node),
       ]),
-      section(s.t("modelsHeading"), [modelsCount.node], modelsBody),
+      section(s.t("modelsHeading"), [modelsCount.node], modelsBody.node),
     ]),
   ]);
   return { root, serverBody, runningBody, modelsBody, modelsCount, readLine, toolbar };
@@ -152,12 +140,12 @@ function take(next: Source): void {
 async function refreshNow(): Promise<void> {
   if (refreshing || !page || !poll) return;
   refreshing = true;
-  send(setProp(page.toolbar, "items", refreshItems(true)));
+  send(setProp(page.toolbar, "items", refreshItems(s, true)));
   try {
     await poll.now();
   } finally {
     refreshing = false;
-    if (page) send(setProp(page.toolbar, "items", refreshItems(false)));
+    if (page) send(setProp(page.toolbar, "items", refreshItems(s, false)));
   }
 }
 

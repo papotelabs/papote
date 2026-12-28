@@ -10,6 +10,7 @@ import { EditorState, Text } from "@codemirror/state";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHORD_MS, armChord, takeChord } from "../src/editor/chords";
+import { chordKeys } from "../src/editor/chordKeys";
 import { codeFolding, contributedFold } from "../src/editor/codeFolding";
 import { codeFormat, formatActionsOf, formatEntries, indentationOf } from "../src/editor/codeFormat";
 import { codeHints, hintDecorations, inlayHintsOn } from "../src/editor/codeHints";
@@ -322,5 +323,18 @@ describe("the Ctrl+K chords", () => {
     expect(takeChord("Mod+F", same, 1000 + CHORD_MS + 1)).toBeNull();
     armChord(document.body);
     expect(takeChord("Mod+F", same)).toBeNull();
+  });
+
+  it("leaves the registry when its view is destroyed, which clears a pending chord", () => {
+    const run = vi.fn(() => true);
+    const view = new EditorView({ state: EditorState.create({ doc: TEXT, extensions: [chordKeys([{ key: "Mod+F", run }])] }), parent: document.body });
+    armChord(view.contentDOM);
+    const dom = view.dom;
+    view.destroy();
+    expect(takeChord("Mod+F", same)).toBeNull();
+    document.body.append(dom);
+    armChord(dom.querySelector(".cm-content"));
+    expect(takeChord("Mod+F", same)).toBeNull();
+    expect(run).not.toHaveBeenCalled();
   });
 });

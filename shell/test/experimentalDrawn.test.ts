@@ -86,7 +86,7 @@ describe("the flags' states", () => {
   it("lists the five flags, each with its switch, once the flags are read", () => {
     draw();
     expect(q("[data-settings-page='experimental']")).not.toBeNull();
-    expect(["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts"].map((f) => flag(f) !== null)).toEqual([true, true, true, true, true]);
+    expect(["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts", "remoteBackend"].map((f) => flag(f) !== null)).toEqual([true, true, true, true, true, true]);
     expect(toggle("connectedAccounts")?.getAttribute("aria-checked")).toBe("false");
   });
 

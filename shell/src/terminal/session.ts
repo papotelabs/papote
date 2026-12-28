@@ -79,6 +79,11 @@ export function createTerminalSession(deps: SessionDeps) {
   /** Set while the socket is down: attach again, from `resumeFrom`, once the wire is ready. */
   let waiting = false;
   let resumeFrom: number | undefined;
+  /**
+   * This window asked to hold and was seated as a viewer (the server may not have seen its old
+   * socket close yet, after a reload): it takes the hold once nobody holds. Cleared on holding.
+   */
+  let claiming = false;
 
   const setPhase = (phase: SessionPhase, message: string | null = null) => {
     if (state.phase === phase && state.message === message) return;
@@ -131,6 +136,9 @@ export function createTerminalSession(deps: SessionDeps) {
   const held = (holder: boolean, elsewhere: boolean) => {
     const changed = holder !== state.holder;
     setState({ holder, heldElsewhere: elsewhere });
+    if (holder) claiming = false;
+    // Nobody holds now: the seat that was ahead of this window's own (its old connection, after a reload) is gone.
+    else if (claiming && !elsewhere) stream?.hold();
     if (!changed) return;
     deps.emit("holder", { holding: holder });
     if (holder && box) {
@@ -178,6 +186,7 @@ export function createTerminalSession(deps: SessionDeps) {
   /** Lets go of the current stream, if any. */
   const detach = () => {
     generation += 1;
+    claiming = false;
     settler.dispose();
     stream?.detach();
     stream = null;
@@ -228,7 +237,9 @@ export function createTerminalSession(deps: SessionDeps) {
       const a = s.attached;
       if (acked > 0) s.ack(acked);
       // A viewer draws the holder's size; the holder's box sets it.
+      claiming = !want.readOnly && !a.holder;
       setState({ holder: a.holder, heldElsewhere: a.heldElsewhere, cols: a.cols, rows: a.rows });
+      if (claiming && !a.heldElsewhere) s.hold();
       deps.screen.resize(a.cols, a.rows);
       deps.emit("holder", { holding: a.holder });
       if (a.holder) {

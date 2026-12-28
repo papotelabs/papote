@@ -94,7 +94,7 @@ export function paletteContext(): Record<string, unknown> {
 
 const owner = {};
 function failed(sign: string, error: unknown): void {
-  toasts.pushView(owner, null, sign, { text: messageOf(error), tone: "danger" }, null);
+  toasts.pushView(owner, null, sign, { text: messageOf(error), tone: "danger", cause: messageOf(error) }, null);
 }
 
 /** Opens a result's link through its scheme's owner (`link.resolve`), then goes to its route. */

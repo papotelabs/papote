@@ -13,6 +13,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Fixed
 
 - The **Security** panel says "No open findings" (with its check-marked shield) only once the leak checks have read the repository; before, with nothing open, a neutral state says why (not run yet, running, failed, cut short) and what to do: opening the Security tab runs them, Scan again there runs them again.
+- The findings' wand (**Investigate all findings**) in the Security tab now stands after **Show marked safe**, on the row of the section chips when there is room and with the checkbox on the next row when there is not, rather than alone on an empty band under the chips. A right-click on the row opens the same menu as before.
 
 ## [0.1.0] - 2026-12-18
 

@@ -9,6 +9,9 @@ const EN = {
   "grants.unblocked": "Unblocked {item}.",
   "grants.blocked": "Blocked {item}.",
   "grants.doneRestarted": "{done} {restarted}",
+  "grants.regranted": "Granted {item} again.",
+  "grants.detectNote": "Looks for the granted programs on PATH again and checks each version; Papote installs nothing. A program you removed comes back with Grant again, above.",
+  "grants.detected": "Programs detected again.",
   // The Granted and Blocked lists (PermissionLists.tsx)
   "lists.granted": "Granted",
   "lists.blocked": "Blocked",
@@ -20,6 +23,11 @@ const EN = {
   "lists.unblockLabel": "Unblock {item}",
   "lists.block": "Block",
   "lists.blockLabel": "Block {item}",
+  "lists.available": "Asked by the plugin, not granted",
+  "lists.availableLede": "Its manifest asks for these and the grant no longer holds them (you removed them): it asks, or is refused, by the approval level meanwhile.",
+  "lists.availableSays": "{says}. Not granted.",
+  "lists.grantAgain": "Grant again",
+  "lists.grantAgainLabel": "Grant {item} again",
   "lists.remove": "Remove",
   "lists.removeLabel": "Remove {item}",
 } as const;

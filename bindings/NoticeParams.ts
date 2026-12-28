@@ -12,11 +12,13 @@ export type NoticeParams = {
  */
 workspace: WorkspaceSlug, 
 /**
- * One line: for a refusal, `<plugin> was refused <resource> <target>.`
+ * One line with no final full stop. For a refusal, the plugin's name and what it could
+ * not do (`Git could not connect to https://a.org`,
+ * [`crate::plugin::refused_notice::title`]).
  */
 title: string, 
 /**
- * More, when there is any.
+ * More, when there is any: for a refusal, where to allow it.
  */
 body?: string, 
 /**

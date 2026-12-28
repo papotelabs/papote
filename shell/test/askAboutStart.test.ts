@@ -106,6 +106,6 @@ describe("askAboutLines", () => {
   it("says a failure in a toast", async () => {
     flow.askAbout.mockRejectedValue(new Error("no git"));
     await askAboutLines(lines, "dev", null);
-    expect(toastsMock.pushView).toHaveBeenCalledWith(expect.anything(), "prepared", "Papote", { text: "no git", tone: "danger" }, null);
+    expect(toastsMock.pushView).toHaveBeenCalledWith(expect.anything(), "prepared", "Papote", { text: "no git", tone: "danger", cause: "no git" }, null);
   });
 });

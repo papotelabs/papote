@@ -16,8 +16,7 @@ use crate::attachment::file::{
     FILE_MAX_BYTES, FILE_PART_MAX_BYTES, StagingError, placed_path, safe_name,
 };
 use crate::attachment::{
-    Attachment, AttachmentInfo, AttachmentTie, FileAttachment, FileAttachmentInfo, ImageRefusal,
-    check_image, sniff,
+    AttachmentTie, FileAttachment, FileAttachmentInfo, ImageRefusal, check_image, sniff,
 };
 use crate::card::CardBody;
 use crate::ids::{AttachmentId, ConversationId, MessageId, ToolCallId};
@@ -152,32 +151,6 @@ impl Engine {
             bytes: size,
             image,
         })
-    }
-
-    /// Saves an image as an unsent attachment of `conv`.
-    async fn keep_image(
-        &self,
-        conv: &ConversationId,
-        facts: crate::attachment::ImageFacts,
-        bytes: Vec<u8>,
-    ) -> Result<AttachmentInfo, EngineError> {
-        let size = u32::try_from(bytes.len())
-            .map_err(|_| EngineError::Invalid("the image is too big".into()))?;
-        let info = AttachmentInfo {
-            id: AttachmentId::generate(self.ports.ids.as_ref()),
-            mime: facts.mime,
-            width: facts.width,
-            height: facts.height,
-            size,
-        };
-        let attachment = Attachment {
-            info: info.clone(),
-            conversation: conv.clone(),
-            message: None,
-            created_at: self.ports.clock.now(),
-        };
-        self.ports.store.add_attachment(attachment, bytes).await?;
-        Ok(info)
     }
 
     /// Saves a file as an unsent file attachment of `conv`: its bytes staged first, so a

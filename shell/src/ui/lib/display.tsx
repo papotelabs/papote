@@ -89,7 +89,7 @@ export function Panel(props: Omit<Native<HTMLElement>, "ref"> & { label?: string
 export function Scroll(props: Native<HTMLElement> & { label: string; children?: JSX.Element }) {
   const [own, rest] = splitProps(props, ["label", "children", "class"]);
   return (
-    <section {...rest} class={classes(SCROLL, own.class)} aria-label={own.label} tabindex="0">
+    <section {...rest} class={classes(SCROLL, own.class)} role="region" aria-label={own.label} tabindex="0">
       {own.children}
     </section>
   );

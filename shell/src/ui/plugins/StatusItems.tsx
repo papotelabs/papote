@@ -3,7 +3,8 @@
 // An item with `area: "header"` or `"workspace"` is drawn in the top bar instead (Topbar.tsx), with the same parts.
 // Right-click: the plugin's settings page; a failed plugin's adds Reload (frameMenus.ts).
 // A view may `navigate` to a route (a pane's rule); its open popovers and menus close when the
-// address moves. A top-bar item's view hears the bar's size class, the status bar's `compact`.
+// address moves. A top-bar item's view hears the bar's size class, the status bar's `compact`; one
+// that fails there is retried once, then is a warning icon with a menu (barFailure.ts).
 
 import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
@@ -62,8 +63,8 @@ function StatusItem(props: { workspace: string; entry: PluginStatus; place: Stat
   const item = () => props.entry.item;
   const title = () => item().title ?? item().id;
   const key = () => `${plugin().id}.${item().id}`;
-  // A plugin stopped for being idle keeps its items, dimmed, with a "not running" hint; they come
-  // back as they were once it runs again (decided 2026-11-20).
+  // A plugin stopped for being idle keeps its items, in the muted colour, with a "not running" hint;
+  // they come back as they were once it runs again (decided 2026-11-20).
   const idle = () => plugin().state === "stopped-idle";
   return (
     <span
@@ -89,8 +90,9 @@ function StatusItem(props: { workspace: string; entry: PluginStatus; place: Stat
               slot="shell.status"
               context={{ id: item().id }}
               label={title()}
-              pending={<span class="text-muted">{title()} …</span>}
+              pending={<span class="text-muted">{title()}</span>}
               compact
+              inBar={header()}
               sizeFrom={header() ? barOf : undefined}
               onNavigate={goToRoute}
               closeOnNavigate
@@ -102,8 +104,10 @@ function StatusItem(props: { workspace: string; entry: PluginStatus; place: Stat
         {(value) => <ValueItem value={value()} plugin={plugin()} statusKey={key()} title={title()} header={header()} />}
       </Match>
       <Match when={true}>
-        <span class={lookOf(header()).neutral} data-from={`Lent by ${plugin().name}`} data-status={key()} aria-busy="true">
-          <LucideIcon name={item().icon} /> <span class="text-muted">{title()} …</span>
+        {/* No value yet: its plain title, for as long as its plugin has not given one (it may not have
+            started: minutes). Busy only while the plugin starts. */}
+        <span class={lookOf(header()).neutral} data-from={`Lent by ${plugin().name}`} data-status={key()} aria-busy={plugin().state === "starting" ? "true" : undefined}>
+          <LucideIcon name={item().icon} /> <span class="text-muted">{title()}</span>
         </span>
       </Match>
     </Switch>

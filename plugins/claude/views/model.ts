@@ -2,8 +2,8 @@
 // quota's meters (percent, reset, tone), durations, the services that are not operational, and the
 // state of Claude Code. Plain functions, tested in test/model.test.ts.
 
-import type { StatusState, Tone } from "@papote/plugin";
-import { columnsOf, httpsOnly, isoMs, troubled } from "@papote/plugin/provider";
+import type { Tone } from "@papote/plugin";
+import { columnsOf, httpsOnly, isoMs, overallLook, serviceLook, troubled } from "@papote/plugin/provider";
 import { isWindow, type ClaudeCli, type PlanUsage } from "../shared/types.ts";
 import type { Strings } from "./strings.ts";
 
@@ -119,35 +119,6 @@ export function untilText(ms: number, s: Strings): string {
   return s.t("durMinutes", { m });
 }
 
-/** A service's state on the shared vocabulary (`ui-status` gives it its tone and mark, words stay the view's); maintenance keeps its wrench. */
-export function serviceLook(status: string): { state: StatusState; icon?: string } {
-  switch (status) {
-    case "operational": return { state: "succeeded" };
-    case "degraded_performance": return { state: "warning" };
-    case "under_maintenance": return { state: "idle", icon: "wrench" };
-    default: return { state: "error" };
-  }
-}
-
-/** The status page's overall indicator on the shared vocabulary. */
-export function overallLook(indicator: string): { state: StatusState; icon?: string } {
-  switch (indicator) {
-    case "none": return { state: "succeeded" };
-    case "minor": return { state: "warning" };
-    case "maintenance": return { state: "idle", icon: "wrench" };
-    default: return { state: "error" };
-  }
-}
-
-/**
- * The overall line: "All systems operational" in the view's words when nothing is wrong, else
- * the page's own description (in English: the status page has no other).
- */
-export function overallText(indicator: string, description: string, s: Strings): string {
-  if (indicator === "none") return s.t("allOk");
-  return description === "" ? indicator : description;
-}
-
 /** Where Claude Code stands, for the words and the badges. */
 export type CliState = "missing" | "signedOut" | "problem" | "ready";
 
@@ -165,4 +136,4 @@ export function planName(subscription: string | null): string | null {
   return t.charAt(0).toLocaleUpperCase() + t.slice(1);
 }
 
-export { columnsOf, httpsOnly, isoMs, troubled };
+export { columnsOf, httpsOnly, isoMs, overallLook, serviceLook, troubled };

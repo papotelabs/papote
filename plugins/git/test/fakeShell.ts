@@ -31,9 +31,39 @@ export async function preload(load: () => Promise<unknown>): Promise<void> {
   await shell.settle();
 }
 
+/** The timers started since a shell was last installed, and the mark of the `setTimeout` that notes them. */
+let started: unknown[] = [];
+const NOTED = Symbol("papote-git-test-timers");
+/** The real `clearTimeout`, taken before any test fakes the timers: a fake one leaves a real timer running. */
+const clearReal = globalThis.clearTimeout;
+
+/**
+ * Stops the timers the view of the shell installed before left running, and notes the ones started
+ * from now on. A view outlives its test: one that waits two seconds for its write of the address to
+ * come back (views/reviewAddress.ts) would else write it again into the shell of a later test.
+ */
+function stopEarlierTimers(): void {
+  for (const timer of started) clearReal(timer as ReturnType<typeof setTimeout>);
+  started = [];
+  const scope = globalThis as unknown as { setTimeout: ((...args: unknown[]) => unknown) & { [NOTED]?: true } };
+  const base = scope.setTimeout;
+  // Noted already, unless a test's fake timers took its place since.
+  if (base[NOTED] === true) return;
+  scope.setTimeout = Object.assign((...args: unknown[]): unknown => {
+    const timer = base(...args);
+    started.push(timer);
+    return timer;
+  }, { [NOTED]: true as const });
+}
+
 export class FakeShell extends CommonFakeShell {
   /** The views' own store (`viewState`), as Papote keeps it for the plugin in the workspace. */
   readonly state = new Map<string, unknown>();
+
+  override install(): void {
+    stopEarlierTimers();
+    super.install();
+  }
 
   /** Answers `state-get` and `state-set` from `state`; a value goes as its JSON, as the shell's does. */
   protected override onMessage(message: Message): boolean {

@@ -4,11 +4,11 @@
 // `@papote/plugin/provider`.
 
 import {
-  createReader, field, overallRow, readSource, readStatusAs, serviceRow, small, type ProviderReader, type Source,
+  createReader, field, overallRow, overallText, readSource, readStatusAs, serviceRow, small, type ProviderReader, type Source,
 } from "@papote/plugin/provider";
 import { el, workspaceLink, type ElementNode } from "@papote/plugin/view";
 import { cliOf, isPlan, isStatusRead, type ClaudeCli, type PlanUsage, type Service, type StatusRead } from "../shared/types.ts";
-import { meterFigure, meterName, meterReset, overallLook, overallText, serviceLook, type Meter } from "./model.ts";
+import { meterFigure, meterName, meterReset, overallLook, serviceLook, type Meter } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
 export { Region, failure, loading, readRefreshMinutes, small, type Source } from "@papote/plugin/provider";
@@ -57,7 +57,7 @@ export function reader(sinks: Sinks): Reader {
 
 /** The overall line: a mark and words. */
 export function overall(status: StatusRead["status"], s: Strings) {
-  return overallRow(overallLook(status.indicator), overallText(status.indicator, status.description, s));
+  return overallRow(overallLook(status.indicator), overallText(status.indicator, status.description, s.t("allOk")));
 }
 
 /** One service and its state, in a mark and words. */

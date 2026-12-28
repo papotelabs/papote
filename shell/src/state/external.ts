@@ -7,9 +7,15 @@
 // password. Anything else is refused and nothing opens. `http:` passes only for a caller that
 // says so (`http: true`): a link of a `ui-markdown` whose view set `httpLinks` (wiki: Automated
 // notes, "Links in a note"), and a log's loopback address (log/open.ts).
+//
+// With a remote server (state/remoteServer.ts), a link that points at this computer or its network
+// (state/localLinks.ts) is refused with a toast too: its author wrote it on another machine.
 
 import { xt } from "./externalStrings";
+import { pointsAtThisComputer } from "./localLinks";
+import { serverIsRemote } from "./remoteServer";
 import { notEncrypted, safeHttpsUrl, safeWebUrl } from "./storePage";
+import { toasts } from "./toasts";
 
 /**
  * Whether the page runs inside Tauri: the flag Tauri 2 sets on the window, which is what
@@ -33,6 +39,19 @@ function checked(url: string, options: ExternalOptions): string | null {
   return options.http === true ? safeWebUrl(url) : safeHttpsUrl(url);
 }
 
+/** The owner of the toast below. */
+const LOCAL_LINK = {};
+
+/**
+ * Whether `href` is refused because the server is another machine and the link points at this
+ * computer or its network (state/localLinks.ts): it says so in a toast, and nothing opens.
+ */
+function refusedAsLocal(href: string): boolean {
+  if (!serverIsRemote() || !pointsAtThisComputer(href)) return false;
+  toasts.pushApp(LOCAL_LINK, "local-link", { title: xt("local.title"), detail: xt("local.detail"), tone: "warning" }, null);
+  return true;
+}
+
 /**
  * Opens `url` outside Papote. Refuses anything but a well-formed `https:` address without user
  * info (`http:` too with `options.http`). In Tauri, the opener plugin, loaded only then (a browser
@@ -40,7 +59,7 @@ function checked(url: string, options: ExternalOptions): string | null {
  */
 export async function openExternal(url: string, options: ExternalOptions = {}): Promise<OpenResult> {
   const href = checked(url, options);
-  if (href === null) return "refused";
+  if (href === null || refusedAsLocal(href)) return "refused";
   if (isTauri()) {
     try {
       const { openUrl } = await import("@tauri-apps/plugin-opener");
@@ -66,7 +85,8 @@ export async function openExternal(url: string, options: ExternalOptions = {}): 
 export function onExternalClick(event: MouseEvent, url: string, options: ExternalOptions = {}): void {
   // Left (`click`) and middle (`auxclick`); the right button's menu stays the browser's.
   if (event.button !== 0 && event.button !== 1) return;
-  if (checked(url, options) === null) {
+  const href = checked(url, options);
+  if (href === null || refusedAsLocal(href)) {
     event.preventDefault();
     return;
   }

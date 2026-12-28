@@ -9,7 +9,7 @@
 import { foldAll, foldCode, foldGutter, foldService, unfoldAll, unfoldCode } from "@codemirror/language";
 import { Prec, type EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { chordKeys } from "./chords";
+import { chordKeys } from "./chordKeys";
 import { contributionsOf, extensionField, type ExtensionState } from "./extensionField";
 import { t } from "./strings";
 

@@ -127,15 +127,6 @@ impl Run {
         }
     }
 
-    /// Whether call `id` added a tool in this run's turn (a granted `papote.request_tool`): only
-    /// an agent's change carries its call, and an agent may reuse a call id in a later turn.
-    pub fn added_by(&self, id: &crate::ids::ToolCallId) -> bool {
-        self.conv
-            .tool_changes
-            .iter()
-            .any(|c| c.tool_call.as_ref() == Some(id) && c.turn.as_ref() == Some(&self.turn.id))
-    }
-
     /// Puts the tag changes plugins made meanwhile into `conv` ([`super::plugin_tags`]),
     /// adds past the cap left out (the tags may have changed since they were judged). Whether
     /// the tags changed.
