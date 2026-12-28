@@ -31,7 +31,7 @@ function groupsOf(text: string): number[] | null {
 }
 
 /** The eight groups of `host` when it is an IPv6 address as the URL parser writes it (hex groups, at most one `::`, no dotted tail), else null. */
-function ipv6Of(host: string): number[] | null {
+export function ipv6Of(host: string): number[] | null {
   const halves = host.split("::");
   if (halves.length > 2) return null;
   const head = groupsOf(halves[0] ?? "");
