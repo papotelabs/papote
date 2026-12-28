@@ -8,7 +8,7 @@ import { RpcFailure, codes } from "../src/api/rpc";
 import { parseIncoming } from "../src/api/incomingWire";
 import { sourceRefusalOf } from "../src/api/sourcesWire";
 import { installedFromSource, type MarketItem } from "../src/state/marketplace";
-import { advancedHint, hasProblem, moveTarget, stateLine } from "../src/state/sourceRows";
+import { advancedHint, hasProblem, lastCheckedOf, moveTarget, stateLine } from "../src/state/sourceRows";
 
 import { NOW, source } from "./sourceFixtures";
 
@@ -76,13 +76,30 @@ describe("advancedHint", () => {
   const updates = { policy: "ask", checkAtStart: true, checkDaily: true } as const;
 
   it("counts the sources, the problems, the policy and the checks", () => {
-    expect(advancedHint([source("a"), source("b")], updates, 1)).toBe("sources (3 saved), update policy (Ask), checks at start and daily");
+    expect(advancedHint([source("a"), source("b")], updates)).toBe("sources (2 saved), update policy (Ask), checks at start and daily");
     expect(advancedHint([source("a", { state: "unreachable" })], { ...updates, policy: "never", checkDaily: false }))
       .toBe("sources (1 saved, 1 with a problem), update policy (Never), checks at start");
   });
 
+  it("never calls a row saved that the command line adds for this run", () => {
+    // The shell's own folder row (an older server), then a derived row of the server.
+    expect(advancedHint([source("a"), source("b")], updates, 1)).toBe("sources (2 saved, 1 for this run only), update policy (Ask), checks at start and daily");
+    expect(advancedHint([source("d", { derived: true, kind: "local-folder" })], null, 0, false)).toBe("sources (1 for this run only)");
+    expect(advancedHint([source("d", { derived: true }), source("a"), source("b")], null, 0, false)).toBe("sources (2 saved, 1 for this run only)");
+  });
+
   it("says less while loading", () => {
     expect(advancedHint(null, null)).toBe("sources, update policy, checks");
+  });
+});
+
+describe("when the sources were checked", () => {
+  it("takes the latest check of a source that is on, a folder's read included", () => {
+    const early = NOW - 60_000;
+    expect(lastCheckedOf([source("a", { lastChecked: early }), source("b", { lastChecked: null })])).toBe(early);
+    expect(lastCheckedOf([source("a", { lastChecked: early }), source("b", { lastChecked: NOW })])).toBe(NOW);
+    expect(lastCheckedOf([source("o", { state: "off", lastChecked: NOW })])).toBeNull();
+    expect(lastCheckedOf([])).toBeNull();
   });
 });
 

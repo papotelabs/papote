@@ -176,9 +176,9 @@ describe("a turn's time", () => {
     msg("a3", "t2", "assistant", "complete", [text("done")]),
   ];
 
-  it("says it on the last turn's name line and after an earlier turn's last reply", () => {
+  it("says it on every turn's name line, the last turn's marked as last", () => {
     const lines = doneLines(history, { t1: record("completed", 0, 41_000), t2: record("completed", 50_000, 102_000) });
-    expect([...lines]).toEqual([["a2", { ms: 41_000, place: "tail" }], ["a3", { ms: 52_000, place: "head" }]]);
+    expect([...lines]).toEqual([["a1", { ms: 41_000, last: false }], ["a3", { ms: 52_000, last: true }]]);
   });
 
   it("says nothing for a turn still going, stopped, without a record or without a reply", () => {
@@ -187,9 +187,9 @@ describe("a turn's time", () => {
     expect(doneLines([msg("u", "t", "user")], { t: record("completed", 0, 10) }).size).toBe(0);
   });
 
-  it("moves the last turn's line to its end once a new turn starts", () => {
+  it("keeps the last turn's line where it is once a new turn starts, without the mark", () => {
     const lines = doneLines([...history, msg("u3", "t3", "user")], { t2: record("completed", 50_000, 102_000) });
-    expect([...lines]).toEqual([["a3", { ms: 52_000, place: "tail" }]]);
+    expect([...lines]).toEqual([["a3", { ms: 52_000, last: false }]]);
   });
 });
 

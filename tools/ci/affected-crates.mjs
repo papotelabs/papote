@@ -1,8 +1,9 @@
 // The crates of the Cargo workspace a pull request's changes can break, for CI's Rust job: the
 // crates whose folder holds a changed file, every crate that depends on one of them (directly
-// or not), and papote-guards, which reads every crate's sources. A change outside the crates
-// that only some crates read (a plugin's files, the pinned rtk) adds those crates; any other
-// change, or none, means the whole workspace.
+// or not), and papote-guards, which reads every crate's sources. A file outside the crates that
+// one is compiled from (COMPILED_IN) counts as a file of that crate. A change outside the crates
+// that only some crates' tests read (a plugin's files, the pinned rtk) adds those crates; any
+// other change, or none, means the whole workspace.
 //
 // Usage: node tools/ci/affected-crates.mjs <changed-files.txt> [--doc]
 // Prints `all`, or the `-p <crate>` arguments for cargo, on one line. With --doc, only the
@@ -11,6 +12,12 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+/**
+ * Folders outside the crates that a crate is compiled from (`include_str!`), with that crate: a
+ * change there is a change of the crate, so its dependents come too. docs/use-cases/: the pages
+ * of the `workspaces` guide (crates/papote-core/src/housekeeping.rs).
+ */
+export const COMPILED_IN = { "docs/use-cases/": "papote-core" };
 /** Crates whose tests read the plugins' folders (manifests, agents, the demo's build). */
 export const READ_PLUGINS = ["papote-core", "papote-plugin-host", "papote-server", "papote-guards"];
 /** Crates whose tests read tools/rtk/pin.json. */
@@ -72,7 +79,9 @@ export function affectedCrates(changed, crates) {
   const extra = new Set();
   for (const file of files) {
     const owner = crates.filter((c) => file.startsWith(`${c.dir}/`)).sort((a, b) => b.dir.length - a.dir.length)[0];
+    const compiledIn = Object.keys(COMPILED_IN).find((dir) => file.startsWith(dir));
     if (owner !== undefined) direct.add(owner.name);
+    else if (compiledIn !== undefined) direct.add(COMPILED_IN[compiledIn]);
     else if (file.startsWith("plugins/") || file.startsWith("packages/plugin/")) READ_PLUGINS.forEach((c) => extra.add(c));
     else if (file.startsWith("tools/rtk/")) READ_RTK.forEach((c) => extra.add(c));
     else if (file === ".config/nextest.toml") extra.add("papote-guards");

@@ -66,11 +66,47 @@ export function liveSession(conversation: ProviderOf): OutsideSession | null {
   return session?.provider === conversation.provider ? session : null;
 }
 
-/** "Claude Code ran claude-opus-5-5", or null before the agent named its model. */
+/** "Claude Code ran Opus 5.5", or null before the agent named its model. */
 export function ranLine(options: ChoiceOptions | null, conversation: ProviderOf): string | null {
   const session = liveSession(conversation);
   if (!session?.model) return null;
-  return pt("ran", { provider: providerLabel(options, session.provider), model: session.model });
+  return pt("ran", { provider: providerLabel(options, session.provider), model: namedModel(options, session.provider, session.model) });
+}
+
+/**
+ * A model a run or a card names by its id, in words: its label where its provider offers it, else
+ * where another provider offers that id (Claude Code names the model an API provider lists), else
+ * the id made readable ({@link readableModelId}).
+ */
+export function namedModel(options: ChoiceOptions | null, provider: string, model: string): string {
+  const providers = options?.providers ?? [];
+  const own = providers.find((p) => p.id === provider)?.models.find((m) => m.id === model);
+  if (own) return own.label;
+  for (const p of providers) {
+    const found = p.models.find((m) => m.id === model);
+    if (found) return found.label;
+  }
+  return readableModelId(model);
+}
+
+/**
+ * A Claude model id as words: "claude-opus-5-5" → "Opus 5.5", "claude-sonnet-4-5-20250929" →
+ * "Sonnet 4.5" (the date dropped), "claude-3-5-haiku" → "3.5 Haiku"; any other id as it is.
+ */
+export function readableModelId(id: string): string {
+  const match = /^claude-(.+?)(?:-\d{8})?$/.exec(id);
+  const rest = match?.[1];
+  if (rest === undefined) return id;
+  const groups: string[] = [];
+  let numeric = false;
+  for (const token of rest.split("-")) {
+    const isNumber = /^\d+$/.test(token);
+    const at = groups.length - 1;
+    if (isNumber && numeric && at >= 0) groups[at] = `${groups[at] ?? ""}.${token}`;
+    else groups.push(isNumber ? token : token.charAt(0).toUpperCase() + token.slice(1));
+    numeric = isNumber;
+  }
+  return groups.join(" ");
 }
 
 /** The turn's notice line while it is set ("Claude Code is retrying: overloaded"). */

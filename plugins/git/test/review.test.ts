@@ -1,5 +1,5 @@
 // The Review panel (views/review.ts) and its screen in the Git tab (views/reviewDiff.ts) against a
-// stand-in shell and backend: the "n of m reviewed" line, a review that cannot be read, the file's
+// stand-in shell and backend: the "n of m viewed" line, a review that cannot be read, the file's
 // diff and its Viewed toggle. The compare picker has its own file (reviewPicker.test.ts).
 
 import { describe, expect, it, vi } from "vitest";
@@ -55,7 +55,7 @@ describe("the Review panel's source", () => {
     fail = false;
     shell.pressToast("git-review");
     await shell.settle();
-    expect(texts()).toContain("1 of 3 reviewed");
+    expect(texts()).toContain("1 of 3 viewed");
     // Nothing is drawn in red.
     expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
   });
@@ -99,16 +99,16 @@ describe("the Review panel's focus", () => {
 describe("the Review panel's files", () => {
   it("says how many are reviewed and how many are modified", async () => {
     await startPane(backend(), { source: PR_12, folder: null });
-    expect(texts()).toContain("1 of 3 reviewed");
-    expect(texts()).toContain("1 modified");
+    expect(texts()).toContain("1 of 3 viewed");
+    expect(texts()).toContain("1 edited since viewed");
   });
 
   it("leaves out the modified count when no file is modified", async () => {
     const b = backend();
     b.reviews.set(JSON.stringify(PR_12), review(PR_12, { counts: { unreviewed: 2, reviewed: 1, modified: 0 } }));
     await startPane(b, { source: PR_12, folder: null });
-    expect(texts()).toContain("1 of 3 reviewed");
-    expect(texts().some((t) => t.endsWith("modified"))).toBe(false);
+    expect(texts()).toContain("1 of 3 viewed");
+    expect(texts().some((t) => t.endsWith("edited since viewed"))).toBe(false);
   });
 
   it("holds no file list: its button opens the review in the tab", async () => {
@@ -171,7 +171,7 @@ describe("a reviewed file's diff in the Git tab", () => {
     // The file is the tree's selection, and the header says it is viewed.
     expect(shell.one("ui-tree").props.selected).toEqual(["file:unstaged:src/a.rs"]);
     expect(shell.one("ui-switch", { label: "Viewed" }).props.checked).toBe(true);
-    expect(texts()).toContain("1 / 3 viewed");
+    expect(texts()).toContain("1 of 3 viewed");
   });
 
   it("marks the file through review.mark from its header, and says a mark not kept in a toast", async () => {
@@ -181,13 +181,13 @@ describe("a reviewed file's diff in the Git tab", () => {
     await startTab(b, query);
     await act(shell.one("ui-switch", { label: "Viewed" }), "change", { checked: false });
     expect(b.reviewCalls.filter((c) => c.handler === "review.mark")).toEqual([{ handler: "review.mark", source: BRANCHES, path: "src/a.rs", reviewed: false, id: "i1" }]);
-    expect(texts()).toContain("0 / 3 viewed");
+    expect(texts()).toContain("0 of 3 viewed");
     const again = backend();
     again.reviewFiles.set("src/a.rs", sides);
     await startTab(again, query, { "review.mark": () => { throw new Error("boom"); } });
     await act(shell.one("ui-switch", { label: "Viewed" }), "change", { checked: false });
     expect(shell.toasts().at(-1)).toMatchObject({ id: "git-review-mark", tone: "danger", text: "Could not mark src/a.rs: boom" });
-    expect(texts()).toContain("1 / 3 viewed");
+    expect(texts()).toContain("1 of 3 viewed");
   });
 
   it("says a file's diff that could not be read in a toast, and Diff not loaded with Retry in its place", async () => {

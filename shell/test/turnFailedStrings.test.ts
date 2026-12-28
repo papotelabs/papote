@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Card } from "@bindings/Card";
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
-import { modelPicks, offered, parsePick, settledLine } from "../src/state/turnFailedStrings";
+import { modelPicks, offered, parsePick, settledLine, turnFailedTitle } from "../src/state/turnFailedStrings";
 
 type Rec = Extract<Card, { kind: "turn-failed" }>;
 
@@ -31,12 +31,27 @@ describe("settledLine", () => {
 });
 
 describe("offered", () => {
-  it("interrupted: resume only", () => { expect(offered("interrupted")).toEqual({ resume: true, retry: false, switchModel: false }); });
-  it("context-full: switch, no retry", () => { expect(offered("context-full")).toEqual({ resume: false, retry: false, switchModel: true }); });
-  it("no-tier-mapped: switch and stop, no retry (the core refuses it)", () => {
-    expect(offered("no-tier-mapped")).toEqual({ resume: false, retry: false, switchModel: true });
+  it("interrupted: resume only", () => { expect(offered("interrupted")).toEqual({ resume: true, retry: false, switchModel: false, compact: false }); });
+  it("context-full: stop and compact, switch, no retry", () => {
+    expect(offered("context-full")).toEqual({ resume: false, retry: false, switchModel: true, compact: true });
   });
-  it("others: retry and switch", () => { expect(offered("rate-limit")).toEqual({ resume: false, retry: true, switchModel: true }); });
+  it("no-tier-mapped: switch and stop, no retry (the core refuses it)", () => {
+    expect(offered("no-tier-mapped")).toEqual({ resume: false, retry: false, switchModel: true, compact: false });
+  });
+  it("others: retry and switch", () => { expect(offered("rate-limit")).toEqual({ resume: false, retry: true, switchModel: true, compact: false }); });
+});
+
+describe("the title", () => {
+  it("says why the turn stopped, by reason", () => {
+    expect(turnFailedTitle("context-full")).toBe("The conversation is too long for the model");
+    expect(turnFailedTitle("rate-limit")).toBe("Rate limit reached");
+    expect(turnFailedTitle("authentication")).toBe("The provider refused the sign-in");
+    expect(turnFailedTitle("other")).toBe("The model call failed");
+  });
+  it("reads a reason it does not know, or a catalogue key that is no reason, as a failed call", () => {
+    expect(turnFailedTitle("something-new")).toBe("The model call failed");
+    expect(turnFailedTitle("x")).toBe("The model call failed");
+  });
 });
 
 describe("model picks", () => {

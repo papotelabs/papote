@@ -28,12 +28,21 @@ const EN = {
   "nextTurn.provider": "provider",
   "nextTurn.model": "model",
   "nextTurn.effort": "effort",
+  // The filter above a long list of agents, and its empty result
+  "agents.filter": "Filter agents",
+  "agents.none": "No agent matches",
   // The panel's note once the conversation has messages
   "cache.note": "Changing this makes the next model call, in the running turn or the next, reread the conversation at full price.",
   // The chip's tooltip and accessible name
   "chip.title": "{agent} · {provider} {model}",
   "chip.titleEffort": "{agent} · {provider} {model} · {effort}",
-  "chip.noEffort": "no effort",
+  "chip.noEffort": "no effort setting",
+  "effort.noneModel": "This model has no effort setting.",
+  // The effort levels, wherever one is shown (pame.ts `effortLabel`)
+  "effort.low": "Low",
+  "effort.medium": "Medium",
+  "effort.high": "High",
+  "effort.max": "Max",
   // An effort picker's empty option, naming the level it then runs at
   "effort.notSet": "Not set ({effort})",
   "effort.notSetUnknown": "Not set",

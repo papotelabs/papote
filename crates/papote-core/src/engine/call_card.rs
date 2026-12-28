@@ -14,16 +14,18 @@ use crate::ids::ToolCallId;
 use crate::store::ChangeSet;
 
 impl Engine {
-    /// The card for `nested`, the run `caller`'s call `id` starts for `plan`.
+    /// The card for `nested`, the run `caller`'s call `id` starts for `plan`; `label` is the
+    /// called agent's display label, which its plain text names it by.
     pub(super) fn agent_call_card(
         &self,
         caller: &Turn,
         id: &ToolCallId,
         plan: &CallPlan,
+        label: &str,
         nested: &Turn,
     ) -> Card {
         let data = call_agent::agent_call_data(plan, nested.id.clone());
-        let text = call_agent::agent_call_fallback(&data);
+        let text = call_agent::agent_call_fallback(&data, label);
         let mut card = self.new_card(caller, Some(id.clone()), CardBody::AgentCall(data), text);
         card.status = None;
         card

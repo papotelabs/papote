@@ -3,8 +3,8 @@
 // A wait draws the bubble's ring (TurnMark "wait") from the start, with the time counting live; past 10 s
 // its line says "still thinking". A turn that waits for a free process place says so on that line
 // instead, with a mark that stands still, why, and where the limit is set. A completed turn says how
-// long it took: on its name line when it is the last, on a muted line after its last reply when it is not.
-// Which place has it is ConversationView's `TurnView`, read from state/turn.ts.
+// long it took on its name line; the last turn's line alone wears the done mark. ConversationView's
+// `TurnView` says which, read from state/turn.ts.
 
 import { Match, Show, Switch, createSignal, onCleanup } from "solid-js";
 import { followLink } from "../../state/router";
@@ -20,7 +20,7 @@ export interface TurnView {
   /** Whether a message is the first reply of its turn, which carries the name line. */
   isHead: (message: string) => boolean;
   live: () => TurnLive;
-  /** How long the completed turn a message heads (`head`) or ends (`tail`) took, from its record. */
+  /** How long the completed turn a message heads took, from its record, and whether it is the last. */
   done: (message: string) => DoneLine | undefined;
   /** Where the conversation's workspace sets its limit on processes at once, for a wait for a place. */
   limitHref: () => string;
@@ -41,7 +41,7 @@ export function TurnHead(props: { message: string; turn: TurnView }) {
   const waiting = () => { const l = waitOf(live()); return l !== null && l.head && l.at === props.message ? l : false; };
   const writing = () => { const l = live(); return l.kind === "writing" && l.head === props.message; };
   const failed = () => { const l = live(); return l.kind === "error" && l.head === props.message; };
-  const done = () => { const d = props.turn.done(props.message); return d?.place === "head" ? d : false; };
+  const done = () => props.turn.done(props.message) ?? false;
   return (
     <Switch fallback={<p class={L.TURN_WHO} data-turn-head>{props.turn.agent()}</p>}>
       <Match when={waiting()}>{(l) => <WaitLine turn={props.turn} wait={l()} />}</Match>
@@ -56,7 +56,7 @@ export function TurnHead(props: { message: string; turn: TurnView }) {
       <Match when={done()}>
         {(d) => (
           <p class={L.TURN_WHO} data-turn-head="done">
-            <TurnMark state="done" />{tt("done", { agent: props.turn.agent(), elapsed: elapsedText(d().ms) })}
+            <Show when={d().last}><TurnMark state="done" /></Show>{tt("done", { agent: props.turn.agent(), elapsed: elapsedText(d().ms) })}
           </p>
         )}
       </Match>
@@ -109,11 +109,6 @@ function PlaceLine(props: { since: number; href: string }) {
       </p>
     </div>
   );
-}
-
-/** "Done · 41 sec", muted, after the last reply of a completed turn that is not the last. */
-export function DoneTail(props: { ms: number }) {
-  return <p class={L.DONE_TAIL} data-turn-done>{tt("doneTail", { elapsed: elapsedText(props.ms) })}</p>;
 }
 
 /**

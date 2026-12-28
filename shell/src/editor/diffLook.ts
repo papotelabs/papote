@@ -44,15 +44,20 @@ export const diffTheme = EditorView.theme({
   "&.cm-merge-a .cm-changedText, .cm-deletedChunk .cm-deletedText": { background: "color-mix(in srgb, var(--bad-text) 22%, transparent)" },
   "&.cm-merge-b .cm-changedText, .cm-insertedLine .cm-changedText": { background: "color-mix(in srgb, var(--ok-text) 22%, transparent)" },
   ".cm-insertedLine": { backgroundColor: "var(--ok-bg)" },
+  // Comments in `muted` fall under 4.5:1 on the changed-text marks: `text-2` holds it, both themes.
+  ".cm-changedLine, .cm-inlineChangedLine, .cm-insertedLine, .cm-deletedChunk": { "--code-comment": "var(--text-2)" },
   ".cm-deletedLine del": { textDecoration: "none" },
   "&.cm-merge-a .cm-changedLineGutter, .cm-deletedLineGutter": { background: "var(--bad-text)" },
   "&.cm-merge-b .cm-changedLineGutter, .cm-changedLineGutter": { background: "var(--ok-text)" },
+  // A flat bar: `background` replaces merge's gradient, and its `⦚` marks at both ends go.
   ".cm-collapsedLines": {
-    color: "var(--muted)", backgroundColor: "var(--surface-2)", fontFamily: "var(--font-sans)", fontSize: "0.75rem",
-    padding: "0.2rem var(--space-3)", display: "flex", gap: "var(--space-3)",
+    color: "var(--muted)", background: "var(--surface-2)", fontFamily: "var(--font-sans)", fontSize: "0.75rem",
+    padding: "0.2rem var(--space-3)", display: "flex", gap: "var(--space-3)", cursor: "default",
+    "&::before, &::after": { content: "none" },
   },
   ".cm-collapsedLines button": {
     font: "inherit", color: "inherit", background: "none", border: "0", padding: "0", cursor: "pointer",
+    display: "inline-flex", gap: "0.25em",
     "&:hover, &:focus-visible": { color: "var(--text)", textDecoration: "underline" },
   },
 });

@@ -297,10 +297,10 @@ describe("the Connections view", () => {
     state: "available", projects: ["shop", "other"], project: "shop", services, links, notes: [`note${ESC}`], scan: null, ...over,
   });
 
-  it("shows a missing or stopped engine as a message", async () => {
+  it("shows a missing engine as the not-set-up state, in the tab's words and with its one link", async () => {
     await start(backend({ connections: () => ({ state: "missing", message: "no program" }) }));
     await openConnections();
-    expect(shell.text()).toContain("no program");
+    expect(shell.one("ui-empty").props.title).toBe("Docker is not set up");
     expect(shell.all("ui-link")).toHaveLength(1);
   });
 

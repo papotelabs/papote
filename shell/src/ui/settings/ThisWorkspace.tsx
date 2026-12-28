@@ -49,15 +49,16 @@ export function LimitsPage(props: { snapshot: WorkspaceSnapshot }) {
     <div class={SETTINGS_MAIN} data-settings-page="limits">
       <SettingsHead title={pageLabel("workspace/limits")} scope="workspace" workspace={ws()} lead={sv("lead.workspace/limits", { workspace: ws().name })} />
 
+      {/* What a turn may take (its cap, its waits, Claude Code), then the commands it runs, then the plugins and their Activity. */}
       <TurnCap workspace={ws()} />
 
       <MessageSettings workspace={ws()} />
 
-      <IdleStop workspace={ws()} />
+      <ClaudeSettings workspace={ws()} />
 
       <CommandSettings workspace={ws()} />
 
-      <ClaudeSettings workspace={ws()} />
+      <IdleStop workspace={ws()} />
 
       <ActivityRetention workspace={ws()} />
 

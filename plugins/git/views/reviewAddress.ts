@@ -14,7 +14,7 @@
 // waited, the screen still shows the file of the write dropped: it is written again, once.
 
 import { navigate } from "@papote/plugin/view";
-import { pathSegments, reviewQuery, type ReviewTarget } from "./reviewModel.ts";
+import { historyMark, pathSegments, reviewQuery, type ReviewTarget } from "./reviewModel.ts";
 
 /** A write the shell has not told back after this long was dropped. */
 export const LOST_MS = 2_000;
@@ -28,11 +28,15 @@ const SECOND = 1_000;
  */
 export type Told = "read" | "own" | "shown";
 
-/** A file to write into the address; `again`: it is written once more if the shell drops it. */
+/**
+ * A file to write into the address; `again`: it is written once more if the shell drops it;
+ * `fromHistory`: the review is a commit the History opened, and the address keeps `from=history`.
+ */
 interface Write {
   target: ReviewTarget;
   path: string;
   again: boolean;
+  fromHistory: boolean;
 }
 
 export class FollowedAddress {
@@ -49,9 +53,9 @@ export class FollowedAddress {
   /** Gives the write under way up once it is `LOST_MS` old. */
   private lostTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** The screen shows `path` (`""`: no file) of the review of `target`: the address is to name it. */
-  want(target: ReviewTarget, path: string): void {
-    this.next = { target, path, again: true };
+  /** The screen shows `path` (`""`: no file) of the review of `target`: the address is to name it (with `from=history` when `fromHistory`). */
+  want(target: ReviewTarget, path: string, fromHistory = false): void {
+    this.next = { target, path, again: true, fromHistory };
     this.pump();
   }
 
@@ -105,7 +109,7 @@ export class FollowedAddress {
   private drop(): void {
     const lost = this.flying;
     this.land();
-    if (lost !== null && lost.again && this.next === null) this.next = { target: lost.target, path: lost.path, again: false };
+    if (lost !== null && lost.again && this.next === null) this.next = { target: lost.target, path: lost.path, again: false, fromHistory: lost.fromHistory };
   }
 
   /** Sends what waits to be written, when it may go. */
@@ -135,6 +139,6 @@ export class FollowedAddress {
       this.drop();
       this.pump();
     }, LOST_MS);
-    navigate({ path: pathSegments(next.path), query: reviewQuery(next.target), replace: true });
+    navigate({ path: pathSegments(next.path), query: { ...reviewQuery(next.target), ...historyMark(next.fromHistory) }, replace: true });
   }
 }

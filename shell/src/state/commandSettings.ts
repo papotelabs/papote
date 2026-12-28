@@ -29,8 +29,8 @@ export interface CommandField extends WholeField<CommandKey> {
 export const COMMAND_FIELDS: readonly CommandField[] = [
   { key: "commandTimeoutSeconds", min: 5, max: 3600, default: 120, unit: { one: "second", many: "seconds" }, group: "main" },
   { key: "commandOutputsKeepDays", min: 1, max: 3650, default: 30, unit: { one: "day", many: "days" }, group: "main" },
-  { key: "commandOutputsMaxMib", min: 10, max: 102_400, default: 200, unit: { one: "MiB", many: "MiB" }, group: "main" },
-  { key: "commandMaxOutputKib", min: 64, max: 65_536, default: 4096, unit: { one: "KiB", many: "KiB" }, group: "advanced" },
+  { key: "commandOutputsMaxMib", min: 10, max: 102_400, default: 200, unit: { one: "MB", many: "MB" }, group: "main" },
+  { key: "commandMaxOutputKib", min: 64, max: 65_536, default: 4096, unit: { one: "KB", many: "KB" }, group: "advanced" },
   { key: "commandResultLines", min: 20, max: 2000, default: 200, unit: { one: "line", many: "lines" }, group: "advanced" },
   { key: "commandResultChars", min: 2000, max: 200_000, default: 30_000, unit: { one: "character", many: "characters" }, group: "advanced" },
   { key: "commandHeadLines", min: 1, max: 1000, default: 60, unit: { one: "line", many: "lines" }, group: "advanced" },

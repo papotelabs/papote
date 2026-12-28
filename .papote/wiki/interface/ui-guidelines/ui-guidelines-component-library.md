@@ -24,6 +24,11 @@ The contract has more than a hundred components; for a plugin tab these are the 
 | A deletion or other act that cannot be undone | `ui-confirm` with `tone: danger` |
 | Read-only content or a three-way choice in a dialog | `ui-dialog` |
 | Long output, code, a diff | `ui-log`, `ui-code-block`, `ui-diff` |
+| Content wider than the room (a mockup at its own width) | `ui-scroll` with `contentWidth` |
+
+- **`ui-scroll`:** `contentWidth` (px, at most 4000, `MAX_SCROLL_CONTENT_WIDTH` in [display.ts](file:packages/plugin/src/display.ts)) lays the content out at least that wide; the box scrolls sideways, never widens what holds it, and is as tall as its content, so the page scrolls up and down. In a page that fills, a `ui-scroll` inside a `ui-disclosure` is capped at 12rem and a Markdown document above that fold keeps 8rem (`FOLD` in [viewLook.ts](file:shell/src/ui/plugins/viewLook.ts)).
+- **`ui-page-header`:** `wandSlot` draws the wand of the nearest enclosing `menu` place at the end of its title row, after the actions, where it stays when the header folds ([pageHeader.ts](file:packages/plugin/src/pageHeader.ts)).
+- **`ui-code-block`:** its language and copy button sit beside the code, at the top of the end edge, never over a line ([Copy.tsx](file:shell/src/ui/lib/copy/Copy.tsx)).
 
 ## SelectList (shell-only)
 
@@ -31,6 +36,8 @@ The contract has more than a hundred components; for a plugin tab these are the 
 
 - Click selects; Ctrl/Cmd+click toggles; Shift+click ranges; ↑ ↓ Home End Page Up/Down move focus; Space toggles; Ctrl/Cmd+A selects all; Escape clears.
 - `onActivate` (Enter, double-click) and `onMenu` (right-click, Menu key, Shift+F10) are apart from selection.
+- `activateOn` is `"double-click"` (the default) or `"click"`, for a navigation list ([[UI guidelines › Patterns#Lists]]): with `"click"` a plain click selects and activates, a Ctrl/Cmd or Shift click only selects, and a double-click activates once. The conversation list uses `"click"`.
+- `treegrid` (off by default) draws the list as a `treegrid` instead of a `listbox`, for rows that hold controls of their own: axe refuses a control inside an `option`. Each row is a `row` with one `gridcell`, each group a `rowgroup` under a header row; the caller gives each row's `level` and `expanded`. Keys, selection and looks stay the same. The conversation list uses it.
 - Optional and off by default: sorting (`sortOptions`), pages (`pageSize`), and moving rows (`onReorder`; the caller applies the move, `applyMove` computes it).
 - Used by the dock's conversation list, All tabs ([AllTabs.tsx](file:shell/src/ui/frame/AllTabs.tsx)) and `ui-item-list`.
 

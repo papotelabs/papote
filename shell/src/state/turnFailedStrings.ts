@@ -20,8 +20,22 @@ const EN = {
   "switch.loading": "Loading the models…",
   "switch.none": "No model is offered.",
   "providers.link": "Settings › Agents & models › Providers",
+  "tiers.link": "Settings › Agents & models › Model tiers",
   "providers.hint": "Map a model to the tier there, or switch to another model here.",
   "providers.authHint": "Sign in again or change the key in the provider's settings:",
+  /** The card's title, by why the turn stopped. */
+  "title.provider-unavailable": "The provider is unavailable",
+  "title.rate-limit": "Rate limit reached",
+  "title.context-full": "The conversation is too long for the model",
+  "title.authentication": "The provider refused the sign-in",
+  "title.compaction-failed": "Compacting failed",
+  "title.interrupted": "Papote restarted during the turn",
+  "title.no-tier-mapped": "No model for this tier",
+  "title.other": "The model call failed",
+  /** Context full: stop the turn, then compact the conversation (the core compacts only on the person's turn). */
+  "compact": "Stop and compact",
+  "compact.title": "Stops this turn, then shrinks the conversation to a summary the model reads from the next message",
+  "compact.hint": "Compacting ends this turn first: send your message again once the conversation is compacted.",
 } as const;
 
 export type TurnFailedKey = keyof typeof EN;
@@ -49,13 +63,24 @@ export function settledLine(card: TurnFailedRecord, options: ChoiceOptions | nul
   return { tone: "no", text: tfs("expired") };
 }
 
+/** The card's title for why the turn stopped; a reason this shell does not know reads as `other`'s. */
+export function turnFailedTitle(reason: string): string {
+  const key = `title.${reason}`;
+  return isKey(key) ? tfs(key) : tfs("title.other");
+}
+
+function isKey(key: string): key is TurnFailedKey {
+  return Object.hasOwn(EN, key);
+}
+
 /** Which buttons a pending card offers for its reason. */
-export function offered(reason: TurnFailedRecord["data"]["reason"]): { resume: boolean; retry: boolean; switchModel: boolean } {
+export function offered(reason: TurnFailedRecord["data"]["reason"]): { resume: boolean; retry: boolean; switchModel: boolean; compact: boolean } {
   return {
     resume: reason === "interrupted",
     // Try again would meet the same missing tier: the core refuses it for `no-tier-mapped`.
     retry: reason !== "interrupted" && reason !== "context-full" && reason !== "no-tier-mapped",
     switchModel: reason !== "interrupted",
+    compact: reason === "context-full",
   };
 }
 

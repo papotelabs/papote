@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildPlan, describeStep, parseArgs } from "./plan.mjs";
+import { COMPILED_IN, buildPlan, describeStep, parseArgs } from "./plan.mjs";
 import { resolveCommand } from "./exec.mjs";
 import { mergeChanges, parseNameStatus, parseUntracked } from "./git.mjs";
 
@@ -32,6 +32,14 @@ test("Rust: --full and a lockfile run the whole workspace", () => {
     assert.deepEqual(plan.find((s) => s.id === "rust-test").args, ["test", "--locked", "--no-fail-fast"]);
     assert.ok(!ids(plan).includes("rust-test-guards"));
   }
+});
+
+test("Rust: a use-case page is compiled into papote-core, so it runs that crate's steps", () => {
+  const page = ids(buildPlan(mod("docs/use-cases/trip-planning.md"), opts, env, "abc"));
+  assert.deepEqual(page, ["main", "guard", "rust-fmt", "rust-clippy", "rust-test-guards", "rust-test-papote-core", "rust-bindings", "rust-cfg", "scan", "gitleaks"]);
+  assert.deepEqual(ids(buildPlan(mod("docs/use-cases/a.md", "crates/papote-core/src/a.rs"), opts, env, "abc")), page);
+  assert.equal(COMPILED_IN["docs/use-cases/"], "papote-core");
+  assert.ok(!ids(buildPlan(mod("docs/a.md", "docs/use-cases.md"), opts, env, "abc")).includes("rust-fmt"));
 });
 
 test("a removed crate is not tested", () => {

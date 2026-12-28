@@ -245,7 +245,7 @@ describe("the link-mcp card drawn", () => {
   it("settles to one line for each outcome", () => {
     const line = (over: Record<string, unknown>) => { const t = mount(linkCard(over)).textContent; dispose?.(); return t; };
     expect(line({ status: "answered", outcome: { decision: "linked", reason: null, tools: ["linear.a", "linear.b", "linear.c"] } })).toContain("Linked Linear (3 tools)");
-    expect(line({ status: "declined", outcome: { decision: "declined", reason: "Use GitHub", tools: [] } })).toContain("Declined: “Use GitHub”");
+    expect(line({ status: "declined", outcome: { decision: "declined", reason: "Use GitHub", tools: [] } })).toContain("You declined linking Linear: “Use GitHub”");
     expect(line({ status: "answered", outcome: { decision: "failed", reason: "a plugin is called linear", tools: [] } })).toContain("Linear could not be linked: a plugin is called linear");
     expect(line({ status: "expired" })).toContain("Linear was not linked");
   });

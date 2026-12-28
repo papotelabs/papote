@@ -49,7 +49,8 @@ pub(super) enum SegmentEnd {
     /// added one, `papote.propose_plugin` added a plugin with no card, a plugin was read or
     /// started again: [`Engine::tools_changed`]): its result is held, as a handoff's, and the
     /// turn goes on in a new segment whose list holds them (a segment's list is fixed when it
-    /// starts).
+    /// starts; an adapter may list the ones added since the session started as tools to load
+    /// on demand, to keep the session's prompt cache).
     ToolsChanged,
     /// The agent's `papote.create_workspace` moved the conversation into a workspace: its
     /// result is held the same way, and the turn goes on in a new segment, the workspace's (a
@@ -212,6 +213,7 @@ impl Engine {
         let request = SegmentRequest {
             run: run.turn.id.clone(),
             conversation: run.conv.id.clone(),
+            agent: run.choice.agent.clone(),
             model: run.choice.model.clone(),
             effort: self.effort_sent(&run.choice),
             system,

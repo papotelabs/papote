@@ -49,9 +49,18 @@ export function updateAllLabel(count: number): string {
   return count === 2 ? ux("strip.updateBoth") : ux("strip.updateAll");
 }
 
-/** The Advanced › On demand line: when a source was last checked and how many updates there are. */
-export function checkedLine(checkedAt: number | null, count: number, ago: (ms: number) => string): string {
-  if (checkedAt === null) return ux("chk.never");
+/**
+ * The Advanced › On demand line: when a source was last read (`read`, the rows' latest) or
+ * checked for updates (`checkedAt`), and, only once the update check ran, how many updates it
+ * found, dated by that check, never by a row's later read.
+ */
+export function checkedLine(read: number | null, checkedAt: number | null, count: number, ago: (ms: number) => string): string {
+  if (checkedAt === null) return read === null ? ux("chk.never") : ux("chk.read", { ago: ago(read) });
+  if (read !== null && read > checkedAt) {
+    return count === 0
+      ? ux("chk.later.zero", { ago: ago(read), checked: ago(checkedAt) })
+      : uxCount("chk.later", count, { ago: ago(read), checked: ago(checkedAt) });
+  }
   const at = ago(checkedAt);
   return count === 0 ? ux("chk.last.zero", { ago: at }) : uxCount("chk.last", count, { ago: at });
 }

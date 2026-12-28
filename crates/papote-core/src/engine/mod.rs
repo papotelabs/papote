@@ -8,6 +8,7 @@ mod accessors;
 mod add_plugin_source;
 mod agent_defaults;
 mod agent_defaults_tool;
+mod agent_label;
 mod agents;
 mod agents_bound;
 mod answer;

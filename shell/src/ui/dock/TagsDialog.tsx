@@ -9,7 +9,7 @@ import { createEffect, createSignal, on } from "solid-js";
 import { messageOf, setConversationTags } from "../../state/client";
 import { TAGS_MAX, TAG_MAX_LENGTH, normaliseTags, submitConversationTags } from "../../state/conversationTags";
 import { dmt } from "../../state/dockMenuStrings";
-import { Button, Dialog } from "../lib";
+import { Button, Dialog, DialogFooter } from "../lib";
 import { TagInput } from "../lib/TagInput";
 
 export function TagsDialog(props: {
@@ -49,12 +49,12 @@ export function TagsDialog(props: {
           data-field="conversation-tags"
           onChange={(next) => { setTags(normaliseTags(next)); setError(null); }}
         />
-        <div class="flex items-center justify-end gap-2">
-          <Button size="large" data-action="cancel-tags" onPress={() => { props.onClose(); }}>{dmt("tags.cancel")}</Button>
-          <Button size="large" type="submit" tone="primary" disabled={saving()} data-action="confirm-tags">
+        <DialogFooter>
+          <Button data-action="cancel-tags" onPress={() => { props.onClose(); }}>{dmt("tags.cancel")}</Button>
+          <Button type="submit" tone="primary" disabled={saving()} data-action="confirm-tags">
             {saving() ? dmt("tags.saving") : dmt("tags.save")}
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Dialog>
   );

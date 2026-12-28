@@ -14,6 +14,7 @@ const EN = {
   "grants.detected": "Programs detected again.",
   // The Granted and Blocked lists (PermissionLists.tsx)
   "lists.granted": "Granted",
+  "lists.secretSays": "Uses the secret “{title}”",
   "lists.blocked": "Blocked",
   "lists.blockedSays": "{says}. Refused at once, with no card.",
   "lists.grantedSays": "{says}. {origin}.",

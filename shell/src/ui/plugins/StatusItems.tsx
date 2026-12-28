@@ -9,7 +9,7 @@
 import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { StatusValue } from "@bindings/StatusValue";
-import { For, Match, Show, Switch, createMemo } from "solid-js";
+import { For, Match, Show, Switch, createMemo, onCleanup } from "solid-js";
 import { pluginList, statusItems, workFacts, type PluginStatus, type StatusPlace } from "../../state/plugins";
 import { followLink, navigate, pluginSettingsHref } from "../../state/router";
 import { statusLinkRoute } from "../../state/statusLink";
@@ -20,6 +20,7 @@ import { failedPluginEntries, statusEntries } from "../frame/frameMenus";
 import { HEADER_ITEM, HEADER_VIEW, PLUGIN_ITEM, STATUS_VIEW, TOP_BAR } from "../frame/statusLook";
 import { pl } from "../../state/pluginLifeStrings";
 import { SX_IDLE_ITEM } from "../secrets/look";
+import { BAR_RESERVE, barReserveStyle, keepDrawnWidth } from "./barReserve";
 import { createPluginReload } from "./pluginReload";
 import { RemoteView } from "./RemoteView";
 import { goToRoute } from "./viewHelpers";
@@ -76,7 +77,9 @@ function StatusItem(props: { workspace: string; entry: PluginStatus; place: Stat
       <Match when={item().view}>
         {(path) => (
           <span
-            class={cx(lookOf(header()).neutral, header() ? HEADER_VIEW : STATUS_VIEW)}
+            ref={(el) => { if (header()) onCleanup(keepDrawnWidth(el, key())); }}
+            class={cx(lookOf(header()).neutral, header() ? cx(HEADER_VIEW, BAR_RESERVE) : STATUS_VIEW)}
+            style={header() ? barReserveStyle(key()) : undefined}
             data-from={`Lent by ${plugin().name}`}
             data-status={key()}
             data-area={area()}
@@ -90,7 +93,7 @@ function StatusItem(props: { workspace: string; entry: PluginStatus; place: Stat
               slot="shell.status"
               context={{ id: item().id }}
               label={title()}
-              pending={<span class="text-muted">{title()}</span>}
+              pending={<span class="text-muted" data-bar-pending="">{title()}</span>}
               compact
               inBar={header()}
               sizeFrom={header() ? barOf : undefined}

@@ -6,7 +6,7 @@ import type { Conversation } from "@bindings/Conversation";
 import { Show, createEffect, createSignal, on } from "solid-js";
 import { messageOf, renameConversation } from "../../state/client";
 import { TITLE_MAX, submitConversationRename } from "../../state/conversationRename";
-import { Button, Dialog, TextField } from "../lib";
+import { Button, Dialog, DialogFooter, TextField } from "../lib";
 import { FORM_ERROR } from "../look";
 
 export function RenameConversationDialog(props: { open: boolean; conversation: Conversation; onClose: () => void }) {
@@ -43,12 +43,12 @@ export function RenameConversationDialog(props: { open: boolean; conversation: C
           onInput={(value) => { setText(value); setError(null); }}
         />
         <Show when={error()}>{(m) => <p class={FORM_ERROR} role="alert" data-form-error="">{m()}</p>}</Show>
-        <div class="flex items-center justify-end gap-2">
-          <Button size="large" data-action="cancel-rename" onPress={() => { props.onClose(); }}>Cancel</Button>
-          <Button size="large" type="submit" tone="primary" disabled={saving()} data-action="confirm-rename">
+        <DialogFooter>
+          <Button data-action="cancel-rename" onPress={() => { props.onClose(); }}>Cancel</Button>
+          <Button type="submit" tone="primary" disabled={saving()} data-action="confirm-rename">
             {saving() ? "Renaming…" : "Rename"}
           </Button>
-        </div>
+        </DialogFooter>
       </form>
     </Dialog>
   );

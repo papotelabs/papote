@@ -135,9 +135,9 @@ describe("the review panel", () => {
     const title = document.getElementById(region?.getAttribute("aria-labelledby") ?? "");
     expect(title?.textContent).toBe("Review before sending");
     const lead = host.querySelector("[data-review-by]");
-    expect(lead?.textContent).toBe("Prepared by rust.writer. Nothing runs until you send the task.");
+    expect(lead?.textContent).toBe("Prepared by Rust writer. Nothing runs until you send the task.");
     const link = host.querySelector<HTMLAnchorElement>('[data-action="open-preparer"]');
-    expect(link?.textContent).toBe("rust.writer");
+    expect(link?.textContent).toBe("Rust writer");
     expect(link?.getAttribute("href")).toContain("c=c_caller");
   });
 
@@ -182,7 +182,8 @@ describe("the review panel", () => {
     const box = host.querySelector<HTMLTextAreaElement>("textarea[data-review-task]");
     expect(box?.value).toBe("Review the change in crate x");
     expect(box?.closest("label")?.querySelector(".ui-field-label")?.textContent).toBe("Task");
-    expect(box?.rows).toBeGreaterThanOrEqual(10);
+    // Three rows, growing with the task (lib/autoGrow.ts).
+    expect(box?.rows).toBe(3);
     await flush();
     expect(fakes.send).not.toHaveBeenCalled();
     if (!box) throw new Error("no box");
@@ -225,7 +226,13 @@ describe("the review panel", () => {
     box.dispatchEvent(new InputEvent("input", { bubbles: true }));
     let accept: () => void = () => undefined;
     fakes.send.mockImplementationOnce(() => new Promise<void>((resolve) => { accept = resolve; }));
-    send.click();
+    // Shift+Enter is a new line and Enter while an IME composes is its own; Enter sends, once when pressed twice.
+    const key = (init: KeyboardEventInit) => { box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init })); };
+    key({ shiftKey: true });
+    key({ isComposing: true });
+    expect(fakes.send).not.toHaveBeenCalled();
+    key({});
+    key({});
     await flush();
     // Pending: what would be typed now would be lost when the edit is forgotten.
     expect(box.readOnly).toBe(true);
@@ -238,7 +245,7 @@ describe("the review panel", () => {
     expect(box.readOnly).toBe(true);
     expect(send.disabled).toBe(true);
     send.click();
-    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }));
+    key({ ctrlKey: true });
     await flush();
     expect(fakes.send).toHaveBeenCalledTimes(1);
     expect(fakes.send.mock.calls[0]?.slice(0, 2)).toEqual(["c_s", "Review crate x"]);
@@ -270,7 +277,7 @@ describe("the review's setup, saved at once", () => {
     const host = mount({ ...prepared, id: "c_e", provider: "anthropic", model: "opus", effort: null });
     const select = host.querySelector<HTMLSelectElement>('select[data-review-pick="effort"]');
     expect(select?.value).toBe("");
-    expect(select?.options[0]?.textContent).toBe("Not set (high)");
+    expect(select?.options[0]?.textContent).toBe("Not set (High)");
     expect(select?.textContent).not.toMatch(/default/i);
   });
 
@@ -348,7 +355,7 @@ describe("Reject", () => {
     await flush();
     expect(fakes.reject).toHaveBeenCalledWith("c_j", "Not needed any more");
     expect(fakes.send).not.toHaveBeenCalled();
-    expect(JSON.stringify(toasts.list)).toContain("Conversation rejected");
+    expect(JSON.stringify(toasts.list)).toContain("“Review the fix” rejected");
   });
 
   it("says a refusal where Send's are, and keeps the question open", async () => {

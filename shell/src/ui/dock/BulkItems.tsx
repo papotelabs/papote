@@ -10,7 +10,7 @@ import { For, Show, createSignal, createUniqueId } from "solid-js";
 import { bt, btCount, type BulkStringKey } from "../../state/bulkStrings";
 import type { BulkOffer, BulkOffers, BulkStateOffer } from "../../state/conversationBulk";
 import type { StateAction } from "../../state/conversationMenu";
-import { Button, Dialog, MenuDivider, MenuItem, Popover } from "../lib";
+import { Button, Dialog, DialogFooter, MenuDivider, MenuItem, Popover } from "../lib";
 import { STATE_ITEM, WorkspaceChoices } from "./ConversationMenu";
 import * as L from "./look";
 
@@ -112,10 +112,10 @@ export function BulkDeleteDialog(props: { open: boolean; count: number; onConfir
       onClose={() => { props.onClose(); }}
     >
       <p class="m-0 text-sm">{bt("confirm.body")}</p>
-      <div class="flex items-center justify-end gap-2">
+      <DialogFooter>
         <Button data-action="cancel-delete" onPress={() => { props.onClose(); }}>{bt("confirm.cancel")}</Button>
         <Button tone="danger" data-action="confirm-delete" onPress={() => { props.onConfirm(); }}>{bt("confirm.delete")}</Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

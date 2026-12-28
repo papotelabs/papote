@@ -170,6 +170,58 @@ async fn tabs_open_activate_duplicate_and_close() {
     assert!(matches!(bad, Err(BrowserFailure::Invalid(_))));
 }
 
+/// Waits until the first tab is done loading with `want` as its `loadError`: a call answers
+/// before the engine commits the document it leads to.
+async fn load_error_becomes(browser: &Browser, want: Option<&str>) {
+    for _ in 0..150 {
+        let first = tabs(browser).await.tabs.remove(0);
+        if !first.loading && first.load_error.as_deref() == want {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("never {want:?}: {:?}", tabs(browser).await.tabs);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_tab_says_when_it_shows_the_engines_error_page() {
+    const REFUSED: Option<&str> = Some("net::ERR_CONNECTION_REFUSED");
+    let data = tempfile::tempdir().expect("a folder");
+    let Some(browser) = browser(&data).await else {
+        return;
+    };
+    let dead = common::dead_address().await;
+    let broken = format!(
+        "<title>Broken</title><img src=\"{dead}/x.png\"><iframe src=\"{dead}/in\"></iframe>"
+    );
+    let site = common::serve(HashMap::from([
+        ("/one", Route::html("<title>One</title>")),
+        ("/broken", Route::html(broken)),
+    ]))
+    .await;
+    let person =
+        |method: &'static str, params: Value| ask(&browser, PageOwner::Person, method, params);
+    let open = |url: String| person("browser.open", json!({ "url": url }));
+    open(format!("{site}/one")).await.expect("opened");
+    load_error_becomes(&browser, None).await;
+
+    // Nothing answers: the open fails, and the tab says which error page it shows.
+    open(dead.clone()).await.expect_err("refused");
+    load_error_becomes(&browser, REFUSED).await;
+    // Back to the document that loaded clears it; Forward to the dead address sets it again.
+    let back = json!({ "action": "back" });
+    person("browser.navigate", back).await.expect("back");
+    load_error_becomes(&browser, None).await;
+    let forward = json!({ "action": "forward" });
+    person("browser.navigate", forward).await.expect("forward");
+    load_error_becomes(&browser, REFUSED).await;
+
+    // A document that loads clears it, whatever its image and its frame fail to load.
+    open(format!("{site}/broken")).await.expect("opened");
+    let first = tabs(&browser).await.tabs.remove(0);
+    assert_eq!((first.title.as_str(), first.load_error), ("Broken", None));
+}
+
 /// A viewer that takes every frame and forgets it.
 struct Viewer;
 

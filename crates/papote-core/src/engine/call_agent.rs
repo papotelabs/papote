@@ -119,7 +119,15 @@ impl Engine {
                     plan.agent
                 )),
                 State::Ask => {
-                    let data = call_agent::confirmation(&plan);
+                    // The card the person reads names the agent by its label.
+                    let label = match self
+                        .agent_label(run.conv.workspace.as_ref(), &plan.agent)
+                        .await
+                    {
+                        Ok(label) => label,
+                        Err(e) => return failed(e.to_string()),
+                    };
+                    let data = call_agent::confirmation(&plan, &label);
                     let text = confirm::fallback(&data);
                     let body = CardBody::Confirmation(data);
                     ToolStep::Show(Box::new(self.new_card(

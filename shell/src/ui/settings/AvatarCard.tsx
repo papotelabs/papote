@@ -2,8 +2,8 @@
 // once, apart from the page's Save: Choose image… (cut square, drawn at most 256 px, re-encoded in
 // the shell: avatarImage.ts), New figure (another of the 8 × 5 figures and colourings), Make your
 // own… (a dialog to arrange the tangram pieces: AvatarMaker.tsx, which saves on its own) and Use
-// default (back to the face the slug picks). Each sends one `settings.set { avatar }`; the result
-// holds no avatar: the new one comes back as the topic's `set ["workspace","avatar"]` patch, which
+// default (back to the workspace's initial, on the colouring the slug picks). Each sends one
+// `settings.set { avatar }`; the result holds no avatar: the new one comes back as the topic's `set ["workspace","avatar"]` patch, which
 // the preview reads, as do the other places the avatar shows (their `workspaces` patch).
 
 import type { Workspace } from "@bindings/Workspace";
@@ -27,7 +27,7 @@ const TEXT = {
   newFigure: "New figure",
   useDefault: "Use default",
   saving: "Saving…",
-  derived: "The figure Papote picked for this workspace.",
+  derived: "The default: the workspace's initial, on colours Papote picked for it.",
   figure: "A figure you picked.",
   custom: "A figure you made.",
   image: "An image you picked.",
@@ -100,14 +100,13 @@ export function AvatarCard(props: { workspace: Workspace }) {
         <div class="flex min-inline-0 flex-col gap-2">
           <p class="text-sm text-muted">{describe()}</p>
           <div class={WS_ACTIONS}>
-            <Button size="large" disabled={pending()} data-action="choose-avatar-image" onPress={() => void chooseImage()}>
+            <Button disabled={pending()} data-action="choose-avatar-image" onPress={() => void chooseImage()}>
               {TEXT.chooseImage}
             </Button>
-            <Button size="large" disabled={pending()} data-action="new-avatar-figure" onPress={() => void newFigure()}>
+            <Button disabled={pending()} data-action="new-avatar-figure" onPress={() => void newFigure()}>
               {TEXT.newFigure}
             </Button>
             <Button
-              size="large"
               disabled={pending()}
               aria-haspopup="dialog"
               data-action="make-avatar"
@@ -116,7 +115,7 @@ export function AvatarCard(props: { workspace: Workspace }) {
               {MAKER_TEXT.open}
             </Button>
             <Show when={stored() !== null}>
-              <Button size="large" disabled={pending()} data-action="reset-avatar" onPress={() => void send(null)}>
+              <Button disabled={pending()} data-action="reset-avatar" onPress={() => void send(null)}>
                 {TEXT.useDefault}
               </Button>
             </Show>

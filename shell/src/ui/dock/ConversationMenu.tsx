@@ -13,8 +13,9 @@
 import { cx } from "../lib/native";
 import type { Conversation } from "@bindings/Conversation";
 import { For, Show, createEffect, createSignal, createUniqueId } from "solid-js";
-import { messageOf, moveConversation, setConversationState, workspaces } from "../../state/client";
+import { messageOf, moveConversation, workspaces } from "../../state/client";
 import { deleteWithUndo } from "../../state/conversationDelete";
+import { setStateWithUndo } from "../../state/conversationStateUndo";
 import { compacting, runCompaction } from "../../state/conversationCompact";
 import { exportWithToast } from "../../state/conversationExportToast";
 import { choices } from "../../state/choices";
@@ -82,12 +83,12 @@ export function ConversationMenu(props: {
           compactWith: () => { setView("compact"); },
           learn: () => { openLearn([c]); },
           exportFile: () => { void exportWithToast(c.id); },
-          setState: (offer) => { runAction(props.onError, setConversationState(c.id, offer.to)); },
+          setState: (offer) => { runAction(props.onError, setStateWithUndo(c, offer.to)); },
           // The item's action is the shown one: the dialog gets the declared one.
           end: (action) => { openEnd({ conversation: c.id, action: offers.ends.find((a) => a.id === action.id) ?? action, card: null }); },
           rename: () => { setView("rename"); },
           editTags: () => { setView("tags"); },
-          remove: () => { runAction(props.onError, deleteWithUndo(c.id)); },
+          remove: () => { runAction(props.onError, deleteWithUndo(c.id, c.title)); },
         },
         conversationLink(location.origin, c.id),
         c.id,
@@ -217,7 +218,7 @@ export function SharedItems(props: {
             detail={offer.why ?? offer.detail}
             disabled={offer.why !== null}
             data-action={`state-${offer.action}`}
-            onSelect={() => { run(setConversationState(id(), offer.to)); }}
+            onSelect={() => { run(setStateWithUndo(props.conversation, offer.to)); }}
           />
         )}
       </For>
@@ -279,7 +280,7 @@ export function SharedItems(props: {
         detail={offers().deleteWhy ?? undefined}
         disabled={offers().deleteWhy !== null}
         data-action="delete"
-        onSelect={() => { run(deleteWithUndo(id())); }}
+        onSelect={() => { run(deleteWithUndo(id(), props.conversation.title)); }}
       />
     </>
   );
@@ -330,10 +331,15 @@ export function CompactPopover(props: {
   const labelId = createUniqueId();
   const own = () => `${props.conversation.provider}/${props.conversation.model}`;
   const options = () => {
+    // A model that bears its provider's name (the demo's) is named once.
     const all = (choices.options?.providers ?? []).flatMap((p) =>
-      p.models.map((m) => ({ value: `${p.id}/${m.id}`, label: `${p.label} · ${m.label}`, detail: undefined as string | undefined })),
+      p.models.map((m) => ({
+        value: `${p.id}/${m.id}`,
+        label: m.label.toLowerCase().includes(p.label.toLowerCase()) ? m.label : `${p.label} · ${m.label}`,
+        detail: undefined as string | undefined,
+      })),
     );
-    const mine = all.filter((o) => o.value === own()).map((o) => ({ ...o, detail: "this conversation's" }));
+    const mine = all.filter((o) => o.value === own()).map((o) => ({ ...o, detail: dmt("compact.own") }));
     return [...mine, ...all.filter((o) => o.value !== own())];
   };
   const pick = (value: string) => {

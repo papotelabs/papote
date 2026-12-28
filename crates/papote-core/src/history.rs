@@ -176,6 +176,37 @@ mod tests {
         assert!(contents[1].starts_with("[output of plugin git:"));
     }
 
+    #[test]
+    fn a_tool_search_call_of_claude_code_is_passed_on_as_any_call() {
+        // Claude Code's own `ToolSearch` is recorded like a tool call, with a `Loaded:` result;
+        // a provider that never offered it is sent both, paired, and the result is not marked
+        // as a plugin's (the name has no plugin part). No provider checks a history call's
+        // name against the tools it offers.
+        let search = Block::ToolCall {
+            id: ToolCallId("s".into()),
+            name: "ToolSearch".into(),
+            input: json!({ "query": "select:dashboard__add_panel" }),
+            started_at: None,
+        };
+        let loaded = Block::ToolResult {
+            tool_call_id: ToolCallId("s".into()),
+            content: "Loaded: dashboard.add_panel".into(),
+            is_error: false,
+            command: None,
+            failure: None,
+            images: Vec::new(),
+        };
+        let h = history_of(&[
+            msg(1, Role::User, MessageStatus::Complete, vec![text("hi")]),
+            msg(2, Role::Assistant, MessageStatus::Complete, vec![search]),
+            msg(3, Role::Tool, MessageStatus::Complete, vec![loaded.clone()]),
+        ]);
+        assert_eq!(h.len(), 3);
+        assert!(h[2].has_result_for(&ToolCallId("s".into())));
+        assert!(h[2].blocks == vec![loaded], "the result is as recorded");
+        assert!(matches!(&h[1].blocks[0], Block::ToolCall { name, .. } if name == "ToolSearch"));
+    }
+
     fn id(n: u8) -> String {
         format!("{n:026}")
     }

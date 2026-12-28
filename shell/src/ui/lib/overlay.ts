@@ -5,7 +5,7 @@
 
 import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import type { ClosePayload, Placement } from "@papote/plugin";
-import { place, type Box } from "../../plugins/placement";
+import { place, placeBeside, type Box } from "../../plugins/placement";
 
 /** The open overlays, innermost last: Escape closes the last only. */
 const stack: object[] = [];
@@ -101,7 +101,8 @@ function giveFocusBack(to: Element | null): void {
 
 /**
  * The panel's place, recomputed when it opens, when it changes size, and on scroll or resize
- * (once per frame). `null` until measured: draw the panel hidden until then.
+ * (once per frame). `null` until measured: draw the panel hidden until then. `fit`: beside the
+ * anchor without covering it, with the height it may take (placement.ts `placeBeside`).
  */
 export function usePosition(
   open: Accessor<boolean>,
@@ -109,15 +110,24 @@ export function usePosition(
   anchor: Accessor<Box | null>,
   placement: Accessor<Placement>,
   gap = 4,
-): Accessor<{ left: number; top: number } | null> {
-  const [pos, setPos] = createSignal<{ left: number; top: number } | null>(null);
+  fit: Accessor<boolean> = () => false,
+): Accessor<{ left: number; top: number; maxHeight?: number } | null> {
+  const [pos, setPos] = createSignal<{ left: number; top: number; maxHeight?: number } | null>(null);
   let frame = 0;
   const measure = () => {
     frame = 0;
     const p = panel();
     const a = anchor();
     if (!p || !a || !open()) return;
-    setPos(place(a, { width: p.offsetWidth, height: p.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, placement(), gap));
+    const view = { width: window.innerWidth, height: window.innerHeight };
+    if (!fit()) {
+      setPos(place(a, { width: p.offsetWidth, height: p.offsetHeight }, view, placement(), gap));
+      return;
+    }
+    // Capped, its whole height is what it scrolls through; above its anchor, it stays under the top bar.
+    const bar = document.querySelector("[data-topbar]")?.getBoundingClientRect().bottom ?? 0;
+    const size = { width: p.offsetWidth, height: p.scrollHeight + p.offsetHeight - p.clientHeight };
+    setPos(placeBeside(a, size, { ...view, top: bar }, placement().endsWith("end") ? "end" : "start", gap));
   };
   const soon = () => { if (frame === 0) frame = requestAnimationFrame(measure); };
   createEffect(() => {
@@ -151,10 +161,13 @@ export function boxOf(el: Element | undefined): Box | null {
   return { left: r.left, top: r.top, width: r.width, height: r.height };
 }
 
-/** The first element in `panel` that takes focus, or the panel itself. */
+/**
+ * The first element in `panel` that takes focus, or the panel itself. A popover's own Close
+ * (`data-overlay-close`, for touch) is skipped: focus starts on its content, a picker's filter.
+ */
 export function focusFirst(panel: HTMLElement): void {
   const first = panel.querySelector<HTMLElement>(
-    "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])",
+    "button:not([disabled]):not([data-overlay-close]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])",
   );
   (first ?? panel).focus();
 }

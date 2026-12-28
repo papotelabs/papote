@@ -34,6 +34,19 @@ export function ringSelector(target: LinkTarget | undefined): string | null {
   return null;
 }
 
+/** The durations a section grows open in (DISCLOSURE, ui/lib/look.ts). */
+const PANEL_DURATIONS = ["--panel-dur", "--panel-fade"];
+
+/** Opens a section with no growing: while it grows, what is in it has no place to scroll to yet. */
+function openAtOnce(section: HTMLDetailsElement): void {
+  if (section.open) return;
+  for (const name of PANEL_DURATIONS) section.style.setProperty(name, "0s");
+  section.open = true;
+  // Laid out open, now: the durations put back would otherwise apply to this opening too.
+  section.getBoundingClientRect();
+  for (const name of PANEL_DURATIONS) section.style.removeProperty(name);
+}
+
 /**
  * Rings what `selector` finds in the work area (or under `root`, an element's id; null: the whole
  * document) once it is drawn, within RING_WAIT_MS, inside its drawings too (their shadow roots:
@@ -54,7 +67,7 @@ export function ring(selector: string, root: string | null = "work-area", onMiss
     // Every element a page holds (HTML, SVG, MathML) has a dataset; one of another namespace is only scrolled to.
     const data = el instanceof HTMLElement || el instanceof SVGElement || el instanceof MathMLElement ? el.dataset : null;
     if (data?.linkRing !== undefined) return;
-    for (let d = el.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+    for (let d = el.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) openAtOnce(d);
     if (data) data.linkRing = "";
     el.scrollIntoView({ block: "center", behavior: "smooth" });
     if (data) setTimeout(() => { delete data.linkRing; }, RING_MS);

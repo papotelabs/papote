@@ -61,7 +61,25 @@ pub const WORKSPACES_GUIDE_ID: &str = "workspaces";
 
 /// A catalogue of use cases, each pairing what people asked for with the workspace that served
 /// it: `papote.guide { plugin: "workspaces" }` answers it without asking the plugin host.
-pub const WORKSPACE_RECIPES: &str = include_str!("workspace_recipes.md");
+///
+/// `workspace_recipes.md` (the introduction, which says how to read both shapes, and the short
+/// cases), then the pages people read in the repository, whole and unchanged, so that each of
+/// those cases has one text. All of it is compiled in: nothing is read at run time.
+///
+/// `docs/use-cases/` is thereby a source of this crate, outside its folder. What decides from
+/// paths that Rust is rebuilt, tested or shipped names it: CI's areas (`ci.yml`),
+/// `tools/ci/affected-crates.mjs`, `scripts/prepush/plan.mjs`, `RUST_INPUTS`
+/// (`tools/dev/worktree-preview-lib.mjs`), the `Dockerfile` with `.dockerignore`, and
+/// `.gitattributes` for its line ends. A page embedded from another folder is added to each.
+pub const WORKSPACE_RECIPES: &str = concat!(
+    include_str!("workspace_recipes.md"),
+    "\n",
+    include_str!("../../../docs/use-cases/software-project.md"),
+    "\n",
+    include_str!("../../../docs/use-cases/personal-budget.md"),
+    "\n",
+    include_str!("../../../docs/use-cases/trip-planning.md"),
+);
 
 /// Most characters of a tag.
 pub const TAG_MAX: usize = 32;
@@ -335,6 +353,10 @@ pub fn builtin_guide(plugin: &str) -> Option<&'static str> {
 }
 
 #[cfg(test)]
+#[path = "housekeeping_workspaces_tests.rs"]
+mod workspaces_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -437,15 +459,6 @@ mod tests {
         assert!(parse_close(&json!({ "now": true })).is_err());
         assert_eq!(parse_guide(&json!({ "plugin": " git " })), Ok("git".into()));
         assert!(parse_guide(&json!({})).is_err());
-    }
-
-    /// `workspaces` is Papote's catalogue of use cases, and no plugin can take that id.
-    #[test]
-    fn workspaces_names_the_use_case_catalogue() {
-        assert!(crate::plugin::names::RESERVED_IDS.contains(&WORKSPACES_GUIDE_ID));
-        assert!(crate::plugin::names::PluginId::parse("workspaces").is_err());
-        assert_eq!(builtin_guide("workspaces"), Some(WORKSPACE_RECIPES));
-        assert!(!WORKSPACE_RECIPES.trim().is_empty());
     }
 
     /// `papote` is Papote's own guide to writing plugins, and no plugin can take that id.

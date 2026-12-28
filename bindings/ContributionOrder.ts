@@ -10,7 +10,8 @@ export type ContributionOrder = {
  */
 slot: string, 
 /**
- * The entry's name in [`SlotAdds::names`] terms; absent when it has none.
+ * The entry's name: its `id`, else `kind`, `scheme`, `handler` (never the title
+ * [`SlotAdds::names`] shows); absent when it has none.
  */
 entry?: string, 
 /**

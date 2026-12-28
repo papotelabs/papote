@@ -14,7 +14,10 @@ const EN = {
   "toolsChip": "{tools}: {names}{more}",
   "toolsMore": " and {count} more",
   "slotChip": "{count} {word}",
-  "slotUnknown": "{count} for {slot}",
+  "slotOf.one": "An entry for {plugin}",
+  "slotOf.other": "{count} entries for {plugin}",
+  "slotOther.one": "An entry for another plugin",
+  "slotOther.other": "{count} entries for another plugin",
   "tile.a": "A {word}",
   "tile.an": "An {word}",
   "tile.many": "{count} {word}",
@@ -78,6 +81,11 @@ export function cantStartText(name: string, count: number): string {
 /** The add-plugin card's sentence about the plugins it requires. */
 export function requiresSentence(count: number, names: string, workspace: string): string {
   return plural(forms, "requiresWhole", count, { names, workspace });
+}
+
+/** A slot no table names, by the plugin that offers it: "2 entries for Demo", else "… for another plugin". */
+export function slotOfText(count: number, plugin: string | null): string {
+  return plugin === null ? plural(forms, "slotOther", count) : plural(forms, "slotOf", count, { plugin });
 }
 
 /** "A, B and C" (`and`) or "A, B or C" (`or`); one item alone; none is empty. */

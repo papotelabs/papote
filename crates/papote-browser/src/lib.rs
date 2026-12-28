@@ -44,6 +44,7 @@ mod input_scripts;
 mod keys;
 mod launch;
 mod layout;
+mod load_error;
 mod locate;
 mod lookup;
 mod marked;

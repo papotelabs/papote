@@ -213,7 +213,11 @@ impl Engine {
             let declared = self.declares(&request.plugin, &request.item);
             run.sizes.size_of_grant_request(&request.item, declared)
         };
-        let data = tools::confirmation(&request, size);
+        let name = {
+            let found = self.ports.plugins.found();
+            found.get(&request.plugin).map(|m| m.name.clone())
+        };
+        let data = tools::confirmation(&request, size, name.as_deref());
         let text = confirm::fallback(&data);
         let card = self.new_card(
             &run.turn,

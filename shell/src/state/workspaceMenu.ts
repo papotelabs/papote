@@ -8,9 +8,10 @@
 
 import type { Conversation } from "@bindings/Conversation";
 import type { Workspace } from "@bindings/Workspace";
+import type { WorkspaceCreateField } from "@bindings/WorkspaceCreateField";
 import type { WorkspaceDeleteParams } from "@bindings/WorkspaceDeleteParams";
 import { createSignal } from "solid-js";
-import { readWorkspaceDeleteRefusal } from "../api/errorData";
+import { readWorkspaceDeleteRefusal, workspaceCreateField } from "../api/errorData";
 import { RpcFailure, codes } from "../api/rpc";
 import { titleOrUntitled } from "./conversationStrings";
 import type { HostOs } from "./unusable";
@@ -104,20 +105,24 @@ export async function submitRename(
   }
 }
 
+/** New workspace's outcome: a refusal about one field (`refused`) is the person's input, said under it. */
+export type CreateOutcome = FormOutcome<Workspace> | { kind: "refused"; field: WorkspaceCreateField; error: string };
+
 /** Creates a workspace named `name`, in the trimmed `folder` when one is typed. */
 export async function submitCreate(
   nameText: string,
   folderText: string,
   create: (name: string, folder: string | null) => Promise<Workspace>,
   explain: Explain,
-): Promise<FormOutcome<Workspace>> {
+): Promise<CreateOutcome> {
   const name = cleanName(nameText);
   if (name === null) return { kind: "invalid", error: wt("name.empty") };
   const folder = folderText.trim();
   try {
     return { kind: "done", value: await create(name, folder === "" ? null : folder) };
   } catch (error) {
-    return { kind: "failed", error: explain(error) };
+    const at = workspaceCreateField(error);
+    return at === null ? { kind: "failed", error: explain(error) } : { kind: "refused", field: at.field, error: explain(error) };
   }
 }
 

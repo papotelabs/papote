@@ -155,7 +155,10 @@ impl Engine {
             }],
             prompt_sources: None,
         };
-        let card = self.agent_call_card(&run.turn, id, plan, &turn);
+        let label = self
+            .agent_label(run.conv.workspace.as_ref(), &plan.agent)
+            .await?;
+        let card = self.agent_call_card(&run.turn, id, plan, &label, &turn);
         run.conv.message_count = run.conv.message_count.saturating_add(1);
         run.conv.updated_at = now;
         run.sync_title();

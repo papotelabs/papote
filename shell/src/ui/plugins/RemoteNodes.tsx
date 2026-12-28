@@ -10,7 +10,7 @@ import type { ElementNode } from "../../plugins/tree";
 import { activeTakeover } from "../../state/takeover";
 import { PageView } from "./PageView";
 import type { Align, Gap } from "@papote/plugin";
-import { chipMaxWidthOf, justifyOf, padStepOf, textOf, toneOf } from "../../plugins/components";
+import { chipMaxWidthOf, chipMinWidthOf, justifyOf, padStepOf, textOf, toneOf } from "../../plugins/components";
 import { Badge as LibBadge, Chip as LibChip, Code as LibCode, Divider, Heading as LibHeading, Row as LibRow, Spinner as LibSpinner, Stack as LibStack, Text as LibText, type HeadingLevel } from "../lib/layout";
 import { Button, Checkbox, IconButton, Link, Segmented, Select, SwitchControl, TextArea, TextField, emphasisOf, sizeOf } from "./RemoteControls";
 import { Listbox, RadioGroup, Rail, Splitter } from "./RemoteChoices";
@@ -191,6 +191,7 @@ const Chip: Part = (props) => {
       dashed={flag(props.node.props.dashed)}
       join={props.node.props.join === "start" || props.node.props.join === "end" ? props.node.props.join : undefined}
       maxWidth={chipMaxWidthOf(props.node.props.maxWidth)}
+      minWidth={chipMinWidthOf(props.node.props.minWidth)}
       ref={(el) => { bind(el, props.node.id, props.ctx); }}
       data-node={props.node.id}
       onPress={props.ctx.rt.tree.listens(props.node.id, "press") ? () => { props.ctx.rt.event(props.node.id, "press"); } : undefined}

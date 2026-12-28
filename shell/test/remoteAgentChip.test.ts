@@ -133,7 +133,7 @@ describe("ui-agent-chip", () => {
     expect(document.getElementById(field.getAttribute("aria-labelledby") ?? "")?.textContent).toBe("Agent");
     expect(q(field, '[data-chip="agent"]').textContent).toBe("Assistant");
     expect(q(field, '[data-chip="model"]').textContent).toBe("Haiku 4.5");
-    expect(q(field, '[data-chip="effort"]').textContent).toBe("high");
+    expect(q(field, '[data-chip="effort"]').textContent).toBe("High");
     expect(request).toHaveBeenCalledWith("settings.agents", { workspace: "dev" });
     expect(request).toHaveBeenCalledWith("conversation.choices", { workspace: "dev" });
   });
@@ -163,7 +163,7 @@ describe("ui-agent-chip", () => {
     q(panel, '[data-pp-choices="effort"] [data-value="low"]').click();
     await flush();
     expect(changes().at(-1)).toEqual({ node: "chip", payload: { value: { agent: "assistant", provider: "anthropic", model: "balanced", effort: "low" } } });
-    expect(q(host, '[data-chip="effort"]').textContent).toBe("low");
+    expect(q(host, '[data-chip="effort"]').textContent).toBe("Low");
     q(panel, '[data-pp-choices="agent"] [data-value="wiki.writer"]').click();
     await flush();
     expect(changes().at(-1)).toEqual({ node: "chip", payload: { value: { agent: "wiki.writer", provider: "anthropic", model: "balanced", effort: "low" } } });
@@ -179,7 +179,7 @@ describe("ui-agent-chip", () => {
     await flush();
     expect(q(host, '[data-chip="agent"]').textContent).toBe("Wiki writer");
     expect(q(host, '[data-chip="model"]').textContent).toBe("Qwen");
-    expect(q(host, '[data-chip="effort"]').textContent).toBe("max");
+    expect(q(host, '[data-chip="effort"]').textContent).toBe("Max");
   });
 
   it("shows an agent's new default once the workspace's defaults change, with no wait drawn between", async () => {

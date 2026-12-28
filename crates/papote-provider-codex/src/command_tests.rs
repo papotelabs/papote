@@ -15,6 +15,7 @@ pub(crate) fn request(
     SegmentRequest {
         run: RunId::generate(&ids),
         conversation: ConversationId::generate(&ids),
+        agent: "assistant".into(),
         model: model.into(),
         effort,
         system: "You are Papote's assistant.".into(),

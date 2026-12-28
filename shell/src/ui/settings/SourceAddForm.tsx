@@ -272,7 +272,7 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
               autocomplete="off"
               disabled={adding()}
               aria-invalid={addressError() !== null ? "true" : undefined}
-              aria-describedby={addressError() !== null ? "add-addr-err add-addr-h" : "add-addr-h"}
+              aria-describedby={addressError() !== null ? "add-addr-err" : "add-addr-h"}
               data-field="source-address"
               onInput={(v) => { typeAddress(v); }}
               onBlur={leaveAddress}
@@ -298,10 +298,13 @@ export function SourceAddForm(props: { onClose: () => void; onAdded: (view: Sour
           />
         </Show>
         <FieldError id="add-addr" field="address" text={!isOnThisComputer(form.kind) ? addressError() : null} />
-        <span aria-hidden="true" />
-        <span class={ADD_HINT} id="add-addr-h">
-          {addressHint()}
-        </span>
+        {/* The hint gives way to the address's error, which says the same thing more precisely. */}
+        <Show when={isOnThisComputer(form.kind) || addressError() === null}>
+          <span aria-hidden="true" />
+          <span class={ADD_HINT} id="add-addr-h">
+            {addressHint()}
+          </span>
+        </Show>
 
         <Show when={!local()}>
           <RootChoice
