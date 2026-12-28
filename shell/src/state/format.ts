@@ -62,6 +62,11 @@ export function formatTime(ms: number, locale?: string): string {
   return formatsOf(locale).time(ms);
 }
 
+/** A whole hour of the day as `formatTime` writes a time: `10:00 PM`, `22:00`. */
+export function formatHour(hour: number, locale?: string): string {
+  return formatTime(new Date(2000, 0, 1, hour).getTime(), locale);
+}
+
 /** A time of day with seconds, the locale's medium form (the Activity pane): `9:46:08 PM`, `21:46:08`. */
 export function formatTimeSeconds(ms: number, locale?: string): string {
   return new Date(ms).toLocaleTimeString(locale ?? currentLocale(), { timeStyle: "medium" });

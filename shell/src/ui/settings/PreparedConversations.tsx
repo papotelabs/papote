@@ -17,14 +17,15 @@ import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, o
 import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import { pluginList, usePlugins } from "../../state/plugins";
-import { OWN } from "../../state/preparedMenu";
+import { OWN, placeOfPreset } from "../../state/preparedMenu";
 import { askPresetsAgain, takeList, usePresetList } from "../../state/preparedPresets";
 import {
-  editOf, groupPresets, hiddenEdit, matchesFilter, placeCounts, placeLabel, placesOf, wandEdit, wandPlaces,
+  editOf, groupPresets, hiddenEdit, matchesFilter, placeCounts, placeLabel, placeNamesOf, placesOf, wandEdit, wandPlaces,
   type PresetFilter, type PresetForm,
 } from "../../state/preparedSettings";
 import { pst } from "../../state/preparedSettingsStrings";
 import { Button, Chip, SwitchControl } from "../lib";
+import { Confirm } from "../lib/feedback/Feedback";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
 import { PAGE_HEAD, PAGE_TITLE, SETTINGS_MAIN } from "./look";
 import { PreparedEditor } from "./PreparedEditor";
@@ -38,6 +39,8 @@ import { WorkspaceScope } from "./WorkspaceScope";
 
 /** Which preset the editor holds: a preset's id, or a new one of the person's own. */
 type Editing = { id: string } | { id: null };
+/** The removal the person is asked to confirm: the preset as they read it in the question. */
+type Asking = { kind: "delete" | "forget"; id: string; title: string; plugin: string };
 
 export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
   const ws = () => props.snapshot.workspace;
@@ -45,6 +48,8 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
   const plugins = usePlugins(() => ws().slug);
   const presets = () => list()?.presets ?? [];
   const pluginName = (id: string) => pluginList(plugins().data).find((p) => p.id === id)?.name ?? id;
+  const names = createMemo(() => placeNamesOf(plugins().data));
+  const label = (place: string) => placeLabel(place, names());
 
   // The workspace's own options, as the New-conversation form gets them: the editor's lists and checks.
   const [options, setOptions] = createSignal<ChoiceOptions | null>(null);
@@ -67,8 +72,9 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
   const [error, setError] = createSignal<string | null>(null);
   /** Why the editor closed on its own (its preset went away meanwhile). */
   const [notice, setNotice] = createSignal<string | null>(null);
+  const [asking, setAsking] = createSignal<Asking | null>(null);
   // Another workspace picked: its own list, from the top.
-  createEffect(on(() => ws().slug, () => { setEditing(null); setFilter({ kind: "all" }); setError(null); setNotice(null); }, { defer: true }));
+  createEffect(on(() => ws().slug, () => { setEditing(null); setFilter({ kind: "all" }); setError(null); setNotice(null); setAsking(null); }, { defer: true }));
 
   let heading: HTMLHeadingElement | undefined;
   const backToList = () => {
@@ -117,6 +123,17 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
   const shown = createMemo(() => presets().filter((p) => matchesFilter(p, filter())));
   const groups = createMemo(() => groupPresets(shown()));
   const hiddenCount = () => presets().filter((p) => p.hidden).length;
+  /** The plugins' sentence goes under the first plugin's group only; it names Reset only when one shows. */
+  const firstPluginGroup = () => groups().find((g) => g.key !== OWN)?.key;
+  const pluginNote = () => pst("group.plugin.note", { workspace: ws().name })
+    + (presets().some((p) => p.plugin !== OWN && p.edited) ? pst("group.plugin.reset") : "");
+  /** Removes what the person confirmed: the id they were asked about, not whatever is there now. */
+  const confirmRemove = () => {
+    const a = asking();
+    setAsking(null);
+    // Its row goes with it: focus goes back to the page's heading rather than nowhere.
+    if (a !== null) void remove(a.id).then((ok) => { if (ok) queueMicrotask(() => { heading?.focus(); }); });
+  };
   const isFilter = (f: PresetFilter) => {
     const now = filter();
     return now.kind === f.kind && (now.kind !== "place" || (f.kind === "place" && f.place === now.place));
@@ -149,7 +166,8 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                   {(p) => (
                     <Chip
                       selected={isFilter({ kind: "place", place: p.place })}
-                      label={pst("filter.place", { place: placeLabel(p.place), count: p.count })}
+                      label={pst("filter.place", { place: label(p.place), count: p.count })}
+                      title={p.place}
                       data-filter-place={p.place}
                       onPress={() => setFilter({ kind: "place", place: p.place })}
                     />
@@ -187,18 +205,21 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                       <fieldset class="m-0 min-inline-0 border-0 p-0" aria-label={group.key === OWN ? pst("group.own", { workspace: ws().name }) : pluginName(group.key)} data-preset-group={group.key}>
                         <div class={PC_GROUP}>
                           <b class={PC_GROUP_NAME}>{group.key === OWN ? pst("group.own", { workspace: ws().name }) : pluginName(group.key)}</b>
-                          <span>{group.key === OWN ? pst("group.own.note", { workspace: ws().name }) : pst("group.plugin.note", { workspace: ws().name })}</span>
+                          <Show when={group.key === OWN || group.key === firstPluginGroup()}>
+                            <span data-part="group-note">{group.key === OWN ? pst("group.own.note", { workspace: ws().name }) : pluginNote()}</span>
+                          </Show>
                         </div>
                         <For each={group.presets}>
                           {(preset) => (
                             <PresetRow
                               preset={preset}
                               pluginName={preset.plugin === OWN ? null : pluginName(preset.plugin)}
+                              placeName={label(placeOfPreset(preset))}
                               options={options()}
                               busy={busy()}
                               onShow={(on) => { void set([hiddenEdit(preset, !on)]); }}
                               onEdit={() => { edit(preset.id); }}
-                              onDelete={() => { void remove(preset.id); }}
+                              onDelete={() => { setAsking({ kind: "delete", id: preset.id, title: preset.title, plugin: "" }); }}
                               onReset={() => { void reset(preset.id); }}
                             />
                           )}
@@ -213,7 +234,13 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
                         <span>{pst("group.gone.note")}</span>
                       </div>
                       <For each={list()?.gone ?? []}>
-                        {(gone) => <GoneRow gone={gone} busy={busy()} onForget={() => { void remove(gone.id); }} />}
+                        {(gone) => (
+                          <GoneRow
+                            gone={gone}
+                            busy={busy()}
+                            onForget={() => { setAsking({ kind: "forget", id: gone.id, title: gone.change.title ?? gone.id, plugin: gone.id.split(".")[0] ?? gone.id }); }}
+                          />
+                        )}
                       </For>
                     </fieldset>
                   </Show>
@@ -225,7 +252,18 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
               places={wandPlaces(presets(), list()?.wandHidden ?? [])}
               hidden={list()?.wandHidden ?? []}
               busy={busy()}
+              label={label}
               onChange={(place, on) => { void set([wandEdit(place, on)]); }}
+            />
+            <Confirm
+              open={asking() !== null}
+              tone="danger"
+              title={pst(asking()?.kind === "forget" ? "forget.title" : "delete.title", { title: asking()?.title ?? "" })}
+              text={pst(asking()?.kind === "forget" ? "forget.text" : "delete.text", { workspace: ws().name, plugin: asking()?.plugin ?? "" })}
+              confirmLabel={pst(asking()?.kind === "forget" ? "forget.do" : "delete.do")}
+              data-node="preset-remove"
+              onConfirm={confirmRemove}
+              onClose={() => { setAsking(null); }}
             />
           </>
         }
@@ -253,7 +291,14 @@ export function PreparedConversations(props: { snapshot: WorkspaceSnapshot }) {
 }
 
 /** Each place's "Show the wand button" switch (wiki: The person's presets › What can be changed). */
-function WandSwitches(props: { places: string[]; hidden: readonly string[]; busy: boolean; onChange: (place: string, shown: boolean) => void }) {
+function WandSwitches(props: {
+  places: string[];
+  hidden: readonly string[];
+  busy: boolean;
+  /** A place in words. */
+  label: (place: string) => string;
+  onChange: (place: string, shown: boolean) => void;
+}) {
   return (
     <section class={PC_WAND_CARD} aria-labelledby="pc-wand-title" data-part="wand-switches">
       <h2 id="pc-wand-title">{pst("wand.title")}</h2>
@@ -262,9 +307,9 @@ function WandSwitches(props: { places: string[]; hidden: readonly string[]; busy
         <For each={props.places}>
           {(place) => (
             <div class={PC_WAND_ROW} data-wand-place={place}>
-              <span>{placeLabel(place)}</span>
+              <span title={place}>{props.label(place)}</span>
               <SwitchControl
-                label={pst("wand.switch", { place: placeLabel(place) })}
+                label={pst("wand.switch", { place: props.label(place) })}
                 labelHidden
                 checked={!props.hidden.includes(place)}
                 disabled={props.busy}

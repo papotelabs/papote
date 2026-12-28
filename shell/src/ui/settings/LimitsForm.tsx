@@ -17,7 +17,7 @@ import type { SaveOutcome, SettingsRequest } from "../../state/settingsForm";
 import { Button, Glyph, TextField } from "../lib";
 import { NMAIN, NMETA } from "../look";
 import { lim } from "./limitStrings";
-import { CARD, NOTE_LINE, SETROW_STACK, WS_ACTIONS, WS_FIELD, WS_FIELD_ERROR, WS_UNIT } from "./look";
+import { CARD, NOTE_LINE, SETROW_STACK, WS_ACTIONS, WS_FIELD, WS_POST, WS_PRE, WS_ROW_ERROR, WS_UNIT } from "./look";
 
 /** What a form's Save does with the drafts, and what it shows: as the `save*` of the state modules. */
 export interface LimitsFormOptions<D, E> {
@@ -118,10 +118,11 @@ export function LimitRow(props: {
   value: string;
   error: string | null | undefined;
   onInput: (text: string) => void;
-  /** Reset to the default, when the row has one. */
-  reset?: { disabled: boolean; label: string; text: string; onPress: () => void };
+  /** Reset to the default, when the row has one: drawn only while the field holds another value. */
+  reset?: { atDefault: boolean; label: string; text: string; onPress: () => void };
   ref?: (el: HTMLInputElement) => void;
 }) {
+  let input: HTMLInputElement | undefined;
   return (
     <div class={SETROW_STACK}>
       <div class={NMAIN}>
@@ -129,10 +130,11 @@ export function LimitRow(props: {
         <span class={NMETA} id={`${props.id}-hint`}>{props.hint}</span>
       </div>
       <div class={WS_FIELD}>
+        {/* The currency and the unit each keep their width, so the fields of a card stand in one column. */}
         <label class={WS_UNIT}>
-          <Show when={props.currency}>{(c) => <>{c()}{" "}</>}</Show>
+          <span class={WS_PRE}>{props.currency ?? ""}</span>
           <TextField
-            ref={(el: HTMLInputElement) => { props.ref?.(el); }}
+            ref={(el: HTMLInputElement) => { input = el; props.ref?.(el); }}
             class="font-mono"
             type="number"
             inputmode={props.currency === undefined ? "numeric" : "decimal"}
@@ -148,19 +150,20 @@ export function LimitRow(props: {
             value={props.value}
             onInput={(v) => { props.onInput(v); }}
           />
-          <Show when={props.unit}>{(u) => <>{" "}{u()}</>}</Show>
+          <span class={WS_POST}>{props.unit ?? ""}</span>
         </label>
-        <Show when={props.reset}>
+        <Show when={props.reset?.atDefault === false ? props.reset : undefined}>
           {(r) => (
-            <Button size="small" disabled={r().disabled} data-action={`reset-${props.name}`} aria-label={r().label} onPress={() => { r().onPress(); }}>
+            // Gone once pressed: the focus goes to the field it reset.
+            <Button size="small" data-action={`reset-${props.name}`} aria-label={r().label} onPress={() => { r().onPress(); input?.focus(); }}>
               {r().text}
             </Button>
           )}
         </Show>
-        <Show when={props.error}>
-          {(m) => <p class={WS_FIELD_ERROR} id={`${props.id}-error`} role="alert">{m()}</p>}
-        </Show>
       </div>
+      <Show when={props.error}>
+        {(m) => <p class={WS_ROW_ERROR} id={`${props.id}-error`} role="alert">{m()}</p>}
+      </Show>
     </div>
   );
 }
@@ -169,7 +172,7 @@ export function LimitRow(props: {
 export function LimitsActions(props: { action: string; saving: boolean; save: string; savingText: string; failed: string | null; done: string | null }) {
   return (
     <div class={WS_ACTIONS}>
-      <Button type="submit" tone="primary" size="large" disabled={props.saving} data-action={props.action}>
+      <Button type="submit" tone="primary" disabled={props.saving} data-action={props.action}>
         {props.saving ? props.savingText : props.save}
       </Button>
       <Show when={props.failed}>
@@ -255,7 +258,7 @@ export function LimitsForm<K extends LimitKey, F extends LimitField<K>>(props: {
               error={form.errors()[field.key]}
               onInput={(v) => { edit(field.key, v); }}
               reset={{
-                disabled: props.isDefault(field, text(field)),
+                atDefault: props.isDefault(field, text(field)),
                 label: lim("resetLabel", { field: props.labelOf(field.key) }),
                 text: lim("reset"),
                 onPress: () => { edit(field.key, String(field.default)); },

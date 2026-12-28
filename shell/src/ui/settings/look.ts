@@ -44,15 +44,30 @@ export const LAYOUT_SIDE = cx(
   "@min-regular/page:@max-[60rem]/page:grid-cols-[12rem_minmax(0,1fr)] @max-[60rem]/page:gap-4",
   "@max-regular/page:grid-cols-[minmax(0,1fr)]",
 );
-/** The categories, the open one's sub-pages under it. At compact width they wrap as pills, the sub-pages on a row of their own after them. */
+/**
+ * The search, then the categories with the open one's sub-pages under it. It scrolls on its own,
+ * no taller than the page's visible area (the window less the bar and the status bar), with room
+ * for the entries' focus ring. At compact width it is a column of rows above the page.
+ */
 export const SIDENAV = cx(
-  "sticky inset-bs-4 flex flex-col gap-[2px]",
-  "@max-regular/page:static @max-regular/page:flex-row @max-regular/page:flex-wrap @max-regular/page:gap-2",
+  "sticky inset-bs-4 -m-1 flex max-block-[calc(100dvh-6.5rem)] flex-col gap-[2px] overflow-y-auto p-1",
+  "@max-regular/page:static @max-regular/page:m-0 @max-regular/page:max-block-none @max-regular/page:gap-2 @max-regular/page:overflow-visible @max-regular/page:p-0",
 );
+/**
+ * The categories and the open one's sub-pages. At compact width two rows that scroll sideways,
+ * each with its thin scrollbar showing there is more: the categories' (SIDENAV_CATS), then under
+ * it the sub-pages' (SIDENAV_SUB, placed against this box so the categories' row does not clip it).
+ */
+export const SIDENAV_TREE = "flex flex-col gap-[2px] @max-regular/page:relative @max-regular/page:has-[[data-category-pages]]:pbe-[3.75rem]";
+export const SIDENAV_CATS = "contents @max-regular/page:flex @max-regular/page:flex-row @max-regular/page:gap-2 @max-regular/page:overflow-x-auto @max-regular/page:p-1";
 /** The page column, right of the list: the crumb, then the page. */
 export const SETTINGS_COL = "flex min-inline-0 flex-col gap-1";
-/** "Agents & models ›" above a page's title: the category the page is in. */
-export const PAGE_CRUMB = "m-0 text-xs text-muted";
+/** Settings' breadcrumb (SettingsCrumbs.tsx): small and muted, the page shown in the text's colour. */
+export const CRUMBS = "m-0 flex list-none flex-wrap items-center gap-[0.3rem] p-0 text-xs text-muted";
+/** A step after the first: a › before it (a ‹ right to left). */
+export const CRUMB_NEXT = "before:me-[0.3rem] before:content-['›'] rtl:before:content-['‹']";
+export const CRUMB_LINK = "text-inherit hover:text-text";
+export const CRUMB_HERE = "font-semibold text-text [overflow-wrap:anywhere]";
 /** Settings › Plugins' count of plugin updates in the left list (wiki: "a badge on Plugins"). */
 export const NAV_COUNT = "ms-auto inline-flex min-inline-[1.25rem] justify-center rounded-pill bg-accent px-[0.4rem] text-xs font-semibold text-on-accent";
 /** The workspace's name at the end of the Workspace category. */
@@ -67,19 +82,18 @@ const SIDENAV_ENTRY = cx(
 );
 /** A category; the open one (`aria-current`) tinted. A pill at compact width. */
 export const SIDENAV_LINK = cx(SIDENAV_ENTRY, "py-[0.45rem] text-sm");
-/** The open category's sub-pages, set in from it; at compact width a row of their own, scrolled sideways. */
+/** The open category's sub-pages, set in from it; at compact width a row of their own under the categories', scrolled sideways. */
 export const SIDENAV_SUB = cx(
   "mbe-1 flex flex-col gap-[2px] ps-4",
-  "@max-regular/page:order-last @max-regular/page:mbe-0 @max-regular/page:basis-full @max-regular/page:flex-row @max-regular/page:gap-2",
-  "@max-regular/page:overflow-x-auto @max-regular/page:ps-0 @max-regular/page:pbe-[2px] @max-regular/page:[scrollbar-width:none]",
-  "@max-regular/page:[&::-webkit-scrollbar]:hidden",
+  "@max-regular/page:absolute @max-regular/page:inset-x-0 @max-regular/page:inset-be-0 @max-regular/page:mbe-0 @max-regular/page:flex-row",
+  "@max-regular/page:gap-2 @max-regular/page:overflow-x-auto @max-regular/page:p-1",
 );
 /** A sub-page; the one shown (`aria-current`) tinted. */
 export const SIDENAV_SUBLINK = cx(SIDENAV_ENTRY, "py-[0.35rem] text-sm");
 /** Above the categories: the search box, then "Ask the Settings agent". One row at compact width. */
 export const SIDENAV_TOP = cx(
   "mbe-2 flex flex-col gap-2",
-  "@max-regular/page:mbe-0 @max-regular/page:basis-full @max-regular/page:flex-row @max-regular/page:flex-wrap @max-regular/page:items-center",
+  "@max-regular/page:mbe-0 @max-regular/page:flex-row @max-regular/page:flex-wrap @max-regular/page:items-center",
 );
 /** The search box: the list's width; what the row has left at compact width. */
 export const SIDENAV_SEARCH = "inline-full @max-regular/page:inline-auto @max-regular/page:min-inline-[10rem] @max-regular/page:flex-1";
@@ -98,7 +112,7 @@ export const SIDENAV_FOUND_NAME = cx(
 export const SIDENAV_FOUND_LINK = cx(SIDENAV_SUBLINK, "ms-4 @max-regular/page:ms-0");
 /** Its name, and under it the card it was found by. */
 export const SIDENAV_FOUND_TEXT = "flex min-inline-0 flex-col";
-export const SIDENAV_FOUND_CARD = "truncate text-xs font-normal text-muted";
+export const SIDENAV_FOUND_CARD = "text-xs font-normal text-muted [overflow-wrap:anywhere]";
 /** "No setting matches", where the categories were. */
 export const SIDENAV_NONE = "m-0 block px-[0.7rem] py-[0.45rem] text-sm text-muted @max-regular/page:basis-full @max-regular/page:px-0";
 
@@ -115,6 +129,11 @@ export const SETROW_STACK = cx(SETROW_BASE, "@max-[35rem]/page:grid-cols-[minmax
 /** A number field with its unit, and its error under it, at the row's end. */
 export const WS_FIELD = "flex flex-col items-end gap-1 @max-[35rem]/page:items-start";
 export const WS_FIELD_ERROR = "m-0 max-inline-[18rem] text-end text-xs text-bad-text @max-[35rem]/page:text-start";
+/** A number field's error as a row of its own under the row's words and field: it never squeezes the label. */
+export const WS_ROW_ERROR = "col-span-full -mbs-1 text-end text-xs text-bad-text @max-[35rem]/page:text-start";
+/** The currency before a number field and the unit after it, each its own width, so a card's fields line up. */
+export const WS_PRE = "min-inline-[0.75rem] text-end";
+export const WS_POST = "min-inline-[5.5rem]";
 export const WS_UNIT = cx(
   "inline-flex items-center gap-2 text-sm text-muted",
   "[&_:is(.ui-text-field,.ui-select)]:inline-[6.5rem] [&_:is(.ui-text-field,.ui-select)]:text-end [&_:is(.ui-text-field,.ui-select)]:tabular-nums",

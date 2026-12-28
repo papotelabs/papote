@@ -1,21 +1,83 @@
 // What Settings' search reads (state/settingsSearch.ts), built once: per sub-page, the shell places
 // of the core's `places.json` on it (the cards `find_place` knows, by title and description), then
-// the page's own lead from the strings files. No list of card titles is kept here, so a renamed
-// card is found by its new name as soon as its place says it (test/places.test.ts keeps the
-// table true to the shell).
+// the cards the page draws with their settings' labels, then the page's own lead. No word is
+// copied here: the cards' titles and labels are the strings catalogues' the pages draw, so a
+// renamed setting is found by its new name (test/places.test.ts keeps the places true to the shell).
 
 import placesText from "../../../../crates/papote-core/src/places.json?raw";
 import { at } from "../../state/agentStrings";
+import { CLAUDE_FIELDS } from "../../state/claudeSettings";
+import { COMMAND_FIELDS } from "../../state/commandSettings";
+import { xp } from "../../state/experimentalStrings";
+import { ns } from "../../state/notificationStrings";
+import { pl } from "../../state/pluginLifeStrings";
+import { pt } from "../../state/providerStrings";
+import { secx } from "../../state/secretStrings";
 import { SETTINGS_PAGE_IDS, type PageGates, type SettingsPageId } from "../../state/settingsCategories";
 import { placeCards, searchEntries, type SearchCard, type SearchEntry } from "../../state/settingsSearch";
+import { alt } from "./automationLimitsStrings";
+import { att } from "./autoTitleStrings";
+import { cls } from "./claudeSettingsStrings";
+import { cs } from "./commandSettingsStrings";
 import { gs } from "./generalStrings";
+import { lv } from "./levelStrings";
+import { lt } from "./logSettingsStrings";
+import { mss } from "./messageSettingsStrings";
+import { nwt } from "./newWorkspacesStrings";
 import { categoryLabel, pageLabel, pageLead } from "./settingsViewStrings";
+import { tw } from "./thisWorkspaceStrings";
 
 /** The leads written in another file than the frame's. No workspace is named: its name is not a setting. */
 const OTHER_LEADS: Partial<Record<SettingsPageId, () => string>> = {
   "papote/general": () => gs("page.intro"),
   "papote/appearance": () => gs("look.intro"),
   "agents/agent-defaults": () => `${at("general.title")}. ${at("intro", { workspace: "" })}`,
+};
+
+/** A card as its page draws it: its title (shown under the page found), its id, its settings' labels. */
+const card = (title: string, anchor: string | null, labels: readonly string[]): SearchCard => ({ title, description: labels.join(" · "), anchor });
+
+/** Each page's cards and the labels of the settings in them, in the page's order. */
+const SETTING_CARDS: Partial<Record<SettingsPageId, () => SearchCard[]>> = {
+  "papote/general": () => [
+    card(lt("title"), "logs", [lt("lines.label"), lt("memory.label")]),
+    card(nwt("title"), null, [nwt("label")]),
+    card(att("title"), "auto-title", [att("switch.label"), att("model.label")]),
+    card(alt("title"), "automations", [alt("concurrency.label"), alt("kept.label")]),
+  ],
+  "papote/updates": () => [card(gs("channel.title"), null, [gs("channel.stable"), gs("channel.beta"), gs("check.title"), gs("install.title")])],
+  "papote/appearance": () => [
+    card(gs("look.theme"), "appearance-theme", [gs("look.colours"), gs("look.theme.light"), gs("look.theme.dark")]),
+    card(gs("look.motion"), "appearance-motion", [gs("look.animate")]),
+  ],
+  "papote/notifications": () => [
+    card(ns("dnd.title"), "notifications-dnd", [ns("adv.schedule"), ns("adv.through")]),
+    card(ns("kinds.title"), "notifications-kinds", [ns("kinds.toast"), ns("kinds.sound"), ns("kinds.desktop")]),
+    card(ns("sounds.title"), "notifications-sounds", [ns("sounds.volume"), ns("sounds.away")]),
+    card(ns("ws.title"), "notifications-workspaces", []),
+    card(ns("adv.duration"), "notifications-advanced", [ns("adv.seconds"), ns("adv.desktop"), ns("adv.showText")]),
+  ],
+  "workspace/folder": () => [
+    card(tw("folder.title"), "workspace-folder", [tw("folder.current"), tw("folder.path")]),
+    card(tw("ownFolder.section"), "new-conversations-section", [tw("ownFolder.label")]),
+  ],
+  "workspace/limits": () => [
+    card(tw("cap.title"), "per-turn-cap", [tw("cap.steps"), tw("cap.cost")]),
+    card(mss("title"), "message-settings", [mss("messageWaitMinutes.label")]),
+    card(cls("title"), "claude-settings", CLAUDE_FIELDS.map((f) => cls(`${f.key}.label`))),
+    card(cs("main.title"), "command-settings", COMMAND_FIELDS.map((f) => cs(`${f.key}.label`))),
+    card(pl("idle.h"), "idle-stop", [pl("idle.field"), pl("idle.never")]),
+    card(gs("retention.title"), "activity-retention", [gs("retention.days.label"), gs("retention.entries.label")]),
+  ],
+  "agents/providers": () => [card(pt("list.label"), "providers", [pt("choice.toAutomatic")])],
+  "agents/model-tiers": () => [card(pt("tiers.title"), "tiers", [])],
+  "agents/agent-defaults": () => [card(at("general.title"), null, [at("order.label"), at("order.approval.label")])],
+  "agents/approval-levels": () => [card(lv("title"), "approval-levels", [lv("try.label"), lv("lockedRows.title")]), card(lv("deny.title"), "always-deny", [])],
+  "agents/risk-sizes": () => [card(lv("sizes.title"), "risk-sizes", [])],
+  "security/secrets": () => [card(secx("store.h"), "secret-store", []), card(secx("key.h"), "secret-key", []), card(secx("list.h"), "secrets-kept", [])],
+  "experimental/features": () => [
+    card(xp("list.title"), "experimental-flags", (["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts", "remoteBackend"] as const).map((f) => xp(`${f}.label`))),
+  ],
 };
 
 function parsed(): unknown {
@@ -29,13 +91,14 @@ function parsed(): unknown {
 
 let index: Map<SettingsPageId, SearchCard[]> | undefined;
 
-/** Each sub-page's cards: its places, then its lead. Read on the first search. */
+/** Each sub-page's cards: its places, then the cards it draws, then its lead. Read on the first search. */
 function cards(): Map<SettingsPageId, SearchCard[]> {
   if (index !== undefined) return index;
   const built = placeCards(parsed());
   for (const page of SETTINGS_PAGE_IDS) {
     const lead = pageLead(page, "") ?? OTHER_LEADS[page]?.() ?? null;
-    if (lead !== null) built.set(page, [...(built.get(page) ?? []), { title: "", description: lead, anchor: null }]);
+    const own = [...(SETTING_CARDS[page]?.() ?? []), ...(lead === null ? [] : [card("", null, [lead])])];
+    if (own.length > 0) built.set(page, [...(built.get(page) ?? []), ...own]);
   }
   index = built;
   return built;

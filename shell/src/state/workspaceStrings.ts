@@ -52,7 +52,7 @@ const EN = {
   "card.more.other": "+{count} more plugins",
   "card.moreLabel": "and {names}",
   "switcher.label": "Switch workspace",
-  "switcher.openCurrent": "Workspace: {name}. Open it",
+  "switcher.openCurrent": "{name}: open this workspace",
   "switcher.openHome": "Home. Open a workspace",
   "switcher.home": "Home",
   "switcher.heading": "Workspaces",

@@ -9,14 +9,14 @@ const EN = {
   "claudeStartSeconds.label": "Start timeout",
   "claudeStartSeconds.hint": "A start that sends no first message in this time fails as unavailable.",
   "claudeIdleMinutes.label": "Silence timeout",
-  "claudeIdleMinutes.hint": "A running segment that prints nothing for this long, with no Papote call running, is stopped.",
+  "claudeIdleMinutes.hint": "A run of Claude Code that prints nothing for this long, while no Papote tool is working for it, is stopped.",
   "claudeMaxProcesses.label": "Processes at once",
-  "claudeMaxProcesses.hint": "The next segment waits for a free place.",
+  "claudeMaxProcesses.hint": "Past it, the next run waits until one ends.",
   "claudeMaxMemoryMb.label": "Memory per process tree",
   "claudeMaxMemoryMb.hint":
     "The memory the Claude Code process and what it starts may hold, in MB. Past it the tree is killed and the turn fails with the reason.",
   failed: "The Claude Code settings were not saved: {error}",
-  applies: "A change applies to the next segment.",
+  applies: "A change applies to the next run.",
 } as const;
 
 export type ClaudeSettingsKey = keyof typeof EN;

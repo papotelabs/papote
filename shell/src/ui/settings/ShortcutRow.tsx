@@ -9,6 +9,7 @@ import { For, Match, Show, Switch, createSignal } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { pressBinding } from "../../keys/chord";
 import { bindChange, type KeyCommandDef } from "../../keys/keymap";
+import { scopeName } from "../../keys/scopeWords";
 import { keepChange, recordKey, type Recorded, type ShortcutRow as Row } from "../../keys/shortcutRows";
 import { keyLabel, onMac } from "../../plugins/keys";
 import { keys, overrides, resetBindings, setBindings } from "../../state/keymap";
@@ -23,7 +24,8 @@ const EN = {
   cell: "Keys of {title}: {keys}. Press to change",
   cellYours: "Keys of {title}: {keys}, set by you. Press to change",
   none: "no key",
-  recording: "Press the new keys… · Esc cancels · Backspace leaves it empty",
+  recording: "Press the new keys…",
+  recordingHint: "Esc cancels · Backspace leaves it empty",
   recordingName: "Recording the keys of {title}",
   reserved: "Reserved by Papote",
   reservedNote: "reserved",
@@ -54,6 +56,8 @@ export function ShortcutRow(props: {
 }) {
   const mac = onMac();
   const label = (k: string) => keyLabel(k, mac);
+  const scope = (s: string) => scopeName(s, props.defs);
+  const hintId = () => `rec-${props.row.key}`;
   const [asked, setAsked] = createSignal<Recorded | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
@@ -123,13 +127,13 @@ export function ShortcutRow(props: {
 
   return (
     <tr classList={{ conflict: props.row.conflicts.length > 0 }} data-command={props.row.key} ref={(el) => { contextMenu(el, menu); }}>
-      <th scope="row">
+      {/* The command id is searched and copied (the row's menu), shown only in the tooltip. */}
+      <th scope="row" title={props.row.key}>
         {props.row.def.title}
         <Show when={props.row.def.global}>
           {" "}
           <Badge class="ms-1 align-middle" title={kt("globalNote")}>{kt("global")}</Badge>
         </Show>
-        <span class="cid">{props.row.key}</span>
       </th>
       <td>
         <Switch>
@@ -146,13 +150,14 @@ export function ShortcutRow(props: {
               class="keycell rec"
               data-key-recorder=""
               aria-label={kt("recordingName", { title: props.row.def.title })}
-              aria-describedby={`rec-${props.row.key}`}
+              aria-describedby={hintId()}
               onKeyDown={onRecorderKey}
               onBlur={() => { stop(false); }}
               onPress={() => { stop(true); }}
             >
-              <output id={`rec-${props.row.key}`}>{kt("recording")}</output>
+              {kt("recording")}
             </Button>
+            <span class="ks-rec-hint" id={hintId()}>{kt("recordingHint")}</span>
           </Match>
           <Match when={true}>
             <Button
@@ -192,7 +197,7 @@ export function ShortcutRow(props: {
                 <Match when={(() => { const v = a(); return v.kind === "taken" ? v : null; })()}>
                   {(t) => (
                     <>
-                      <span>{kt("taken", { key: label(t().key), who: t().holders.map(who).join(", "), scope: props.row.def.scope })}</span>
+                      <span>{kt("taken", { key: label(t().key), who: t().holders.map(who).join(", "), scope: scope(props.row.def.scope) })}</span>
                       <span class="spacer" />
                       <Button onPress={() => { setAsked(null); cell?.focus(); }}>{kt("cancel")}</Button>
                       <Button tone="primary" data-action="replace" disabled={busy()} onPress={() => { void bind(t().key); }}>{kt("replace")}</Button>
@@ -215,7 +220,7 @@ export function ShortcutRow(props: {
         </Show>
         <Show when={error()}>{(m) => <><p class="form-error" role="alert">{m()}</p><InvestigateError surface="settings" area="Keyboard shortcuts: shortcut" message={m()} /></>}</Show>
       </td>
-      <td class="scope">{props.row.def.scope}</td>
+      <td class="scope" title={props.row.def.scope}>{scope(props.row.def.scope)}</td>
       <td>
         <Show when={props.row.def.locked} fallback={
           <Show when={props.row.yours}>

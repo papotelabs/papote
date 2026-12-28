@@ -3,8 +3,8 @@
 // card names itself and its one field, which shows the workspace's wait and says its range; Save
 // sends the change once and says so, and the field follows the snapshot's patch; a value out of
 // range is announced on the field and nothing is sent; a Save the server refuses says why and keeps
-// what was typed; Reset puts the default back; another workspace drops what was typed. And the
-// Limits page (ThisWorkspace.tsx) draws the card between the per-turn cap and the idle stop.
+// what was typed; Reset, drawn only away from the default, puts it back; another workspace drops
+// what was typed. And the Limits page (ThisWorkspace.tsx) draws its cards in their order.
 
 import type { Workspace } from "@bindings/Workspace";
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
@@ -107,7 +107,7 @@ describe("the Messages between conversations card", () => {
     expect([field().min, field().max, field().step]).toEqual(["1", "240", "1"]);
     expect(field().closest("label")?.textContent).toContain("minutes");
     const hint = named(host, field(), "aria-describedby");
-    expect(hint).toContain("papote.send_message");
+    expect(hint).toContain("waits for its answer");
     expect(hint).toContain("1 to 240. Default 10.");
     expect(field().hasAttribute("aria-invalid")).toBe(false);
 
@@ -166,17 +166,21 @@ describe("the Messages between conversations card", () => {
     expect(setSettings).toHaveBeenLastCalledWith("dev", { [KEY]: 31 });
   });
 
-  it("puts the default back with Reset, which is off at the default", () => {
-    const { field, type, reset } = mount(25);
-    expect(reset().getAttribute("aria-label")).toBe(`Reset ${LABEL} to its default`);
-    expect(reset().disabled).toBe(false);
+  it("puts the default back with Reset, drawn only away from the default", () => {
+    const { host, field, type, reset } = mount(25);
+    const resetButton = () => host.querySelector(`[data-action="reset-${KEY}"]`);
+    // Its name starts with its words and says which setting.
+    expect(reset().getAttribute("aria-label")).toBe(`Reset to default: ${LABEL}`);
+    expect(reset().textContent).toBe("Reset to default");
     reset().click();
     expect(field().value).toBe("10");
-    expect(reset().disabled).toBe(true);
+    expect(resetButton()).toBeNull();
+    // The focus is not lost with the button: it goes to the field reset.
+    expect(document.activeElement).toBe(field());
     // Reset alone saves nothing: the workspace waits 25 minutes until Save.
     expect(setSettings).not.toHaveBeenCalled();
     type("11");
-    expect(reset().disabled).toBe(false);
+    expect(resetButton()).not.toBeNull();
   });
 
   it("drops what was typed when the page moves to another workspace", async () => {
@@ -191,7 +195,7 @@ describe("the Messages between conversations card", () => {
 });
 
 describe("Settings › Workspace › Limits", () => {
-  it("draws the Messages card between the per-turn cap and the idle stop, with the workspace's wait", () => {
+  it("draws the Messages card between the per-turn cap and Claude Code, with the workspace's wait", () => {
     const snapshot = { workspace: workspace("dev", 45) } as unknown as WorkspaceSnapshot;
     const host = hostOf(() => createComponent(LimitsPage, { snapshot }));
     const page = q(host, '[data-settings-page="limits"]');
@@ -199,8 +203,11 @@ describe("Settings › Workspace › Limits", () => {
     const cards = [...page.querySelectorAll("form")].map((f) => f.id);
     const at = cards.indexOf(MESSAGE_ANCHOR);
     expect(cards[at - 1]).toBe("per-turn-cap");
-    expect(cards[at + 1]).toBe("idle-stop");
+    expect(cards[at + 1]).toBe("claude-settings");
+    expect(cards.slice(at + 2, at + 5)).toEqual(["command-settings", "idle-stop", "activity-retention"]);
     const field = q(page, `#${MESSAGE_ANCHOR} input[data-setting="${KEY}"]`);
     expect(field instanceof HTMLInputElement && field.value).toBe("45");
+    // The idle stop's list of plugins is folded until opened.
+    expect(q(page, "#idle-stop [aria-expanded]").getAttribute("aria-expanded")).toBe("false");
   });
 });

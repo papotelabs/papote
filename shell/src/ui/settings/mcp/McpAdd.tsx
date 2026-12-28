@@ -13,7 +13,8 @@ import { createMcpAddFlow } from "../../../state/mcpAddFlow";
 import { addLink, enableLink, testDraft } from "../../../state/mcpLinks";
 import { followLink, mcpHref, navigate } from "../../../state/router";
 import { askUnlock } from "../../../state/unlockPrompt";
-import { Breadcrumb, Button, ButtonLink, Checkbox, Glyph } from "../../lib";
+import { Button, ButtonLink, Checkbox, Glyph } from "../../lib";
+import { SettingsCrumbs } from "../SettingsCrumbs";
 import { CARD, PAGE_HEAD, SETTINGS_MAIN } from "../look";
 import { DraftForm } from "./DraftForm";
 import { lockedOpensPrompt } from "./McpParts";
@@ -44,11 +45,7 @@ export function McpAdd(props: { snapshot: WorkspaceSnapshot }) {
   return (
     <div class={SETTINGS_MAIN} data-settings-page="mcp-add">
       <div class={`${PAGE_HEAD} flex flex-col gap-2`}>
-        <Breadcrumb
-          label={mcx("crumbs.label")}
-          items={[{ key: "list", label: mcx("page.title") }, { key: "add", label: mcx("add.crumb") }]}
-          onSelect={() => { navigate(listHref()); }}
-        />
+        <SettingsCrumbs label={mcx("crumbs.label")} trail={[{ label: mcx("page.title"), href: listHref() }]} here={mcx("add.crumb")} />
         <h1>{mcx("add.title")}</h1>
         <p>{mcx("add.lead")}</p>
       </div>
