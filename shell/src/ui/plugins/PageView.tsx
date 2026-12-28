@@ -27,6 +27,7 @@ import { watchFrame } from "./frameWatch";
 import type { RemoteViewProps } from "./RemoteView";
 import { themeTokens } from "./themeTokens";
 import { ViewFailed } from "./ViewFailed";
+import { createAutoRetry } from "./barFailure";
 import { observeShown } from "./viewShown";
 import { observeSizeClass, sizeTargetOf } from "./viewSize";
 
@@ -150,6 +151,7 @@ export function PageView(props: PageViewProps) {
     const s = state();
     return s.kind === "running" && s.drawn;
   };
+  const retry = createAutoRetry({ enabled: () => props.inBar === true, state, reload });
 
   return (
     <section
@@ -164,8 +166,8 @@ export function PageView(props: PageViewProps) {
       aria-label={props.label}
     >
       <Switch>
-        <Match when={(() => { const s = state(); return s.kind === "failed" ? s : null; })()}>
-          {(s) => <ViewFailed pluginName={props.pluginName} plugin={props.plugin} view={`${props.slot}:${props.viewId}`} reason={s().reason} compact={props.compact} onReload={reload} failed={props.failed} />}
+        <Match when={retry.failed()}>
+          {(s) => <ViewFailed pluginName={props.pluginName} plugin={props.plugin} view={`${props.slot}:${props.viewId}`} path={props.path} reason={s().reason} compact={props.compact} inBar={props.inBar} onReload={retry.reload} failed={props.failed} />}
         </Match>
         <Match when={!drawn()}>
           <Show when={props.pending} fallback={<output class={cx(LOADING_LINE, "block")}>Loading {props.pluginName}'s view…</output>}>

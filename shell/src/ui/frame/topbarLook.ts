@@ -1,5 +1,6 @@
 // The top bar's shared looks (Topbar.tsx, HeaderTabs.tsx, and the icon buttons it holds).
 
+import { FOCUS_INSET } from "../lib/look";
 import { cx } from "../lib/native";
 
 /** Touch targets at compact width (the mockup's 44px). */
@@ -11,10 +12,11 @@ export const TOUCH = "max-regular:min-block-[44px]";
  */
 export const TB_ICON = "regular:inline-[1.75rem] regular:block-[1.75rem]";
 
-/** A header tab: the bar's full height, the accent underline on the open one. */
+/** A header tab: the bar's full height, the accent underline on the open one; its focus ring inside it, for the strip clips what is outside. */
 export const TAB = cx(
   "relative inline-flex flex-none items-center gap-[0.4rem] border-be-2 border-be-transparent px-[0.7rem] text-sm whitespace-nowrap text-muted no-underline",
   "hover:bg-bg hover:text-text aria-[current=page]:border-be-accent aria-[current=page]:font-semibold aria-[current=page]:text-text",
+  FOCUS_INSET,
   TOUCH,
 );
 
@@ -34,22 +36,38 @@ export const TAB_XP = "inline-flex items-center justify-center text-bad-text [&_
 /**
  * The bar: one row. Above the whole frame (z 30), its popovers too. From regular width its
  * controls are at most 1.75rem high, so with its 0.375rem padding it is about 40px. At compact
- * width the header tabs wrap to a row of their own (HeaderTabs.tsx) and the first row stays one
- * row at 390px: the 44px targets 4px apart (their own padding spaces their icons), the workspace
- * items taking what is left (WORKSPACE_ITEMS).
+ * width the header tabs wrap to a row of their own (HeaderTabs.tsx), the rows touching (their 44px
+ * targets space them). Under 44rem the first row cannot hold everything, so it keeps what never
+ * changes (the logo, the switcher, whose name is cut, then Search, the robot, the bell and the
+ * gear) and a second row holds Back and Forward, the workspace items and the header items
+ * (BAR_BREAK and the `order`s below): nothing overlaps or leaves at 390px.
  */
-export const BAR = "topbar relative z-30 flex flex-none items-center gap-3 border-be border-border bg-surface px-4 py-[0.375rem] max-wide:gap-2 max-regular:flex-wrap max-regular:gap-x-1 max-regular:px-3 max-regular:py-1";
+export const BAR = "topbar relative z-30 flex flex-none items-center gap-3 border-be border-border bg-surface px-4 py-[0.375rem] max-wide:gap-2 max-regular:flex-wrap max-regular:gap-x-1 max-regular:gap-y-0 max-regular:px-3 max-regular:py-1";
+
+/** Under 44rem: ends the bar's first row, before Back and Forward (an empty line, no height). */
+export const BAR_BREAK = "hidden basis-full max-[44rem]:order-4 max-[44rem]:block";
+
+/** Back and Forward (HistoryNav.tsx): after the logo; under 44rem, first on the bar's second row. */
+export const HISTORY_NAV = "-ms-1 max-regular:ms-0 max-[44rem]:order-5";
+
+/** The switcher's buttons; under 44rem they take what the first row leaves, the name cut with an ellipsis. */
+export const SWITCHER_BOX = "inline-flex flex-none items-center max-[44rem]:min-inline-0 max-[44rem]:flex-[1_1_0%]";
 
 /**
  * Items after the switcher: pulled toward it (the mockup's -space-1), 0.5rem shorter than the bar's
- * gap. At compact width they take the room the bar's first row leaves and no more: a zero basis,
+ * gap. At compact width they take the room their row leaves and no more: a zero basis,
  * so the row never wraps for them (a wrapping row breaks on content widths before anything
  * shrinks), grown into what is left, each item down to its view's root shrinking so a chip's
- * label is cut with its ellipsis rather than pushing Search, the bell and the gear to a second row.
+ * label is cut with its ellipsis; what still does not fit is clipped at the view's edge, never
+ * drawn over the next item. Under 44rem they are on the second row, after Back and Forward.
  */
 export const WORKSPACE_ITEMS = cx(
-  "-ms-1 inline-flex min-inline-0 flex-none items-center gap-1 max-regular:ms-0 max-regular:flex-[1_1_0%]",
+  "-ms-1 inline-flex min-inline-0 flex-none items-center gap-1 max-regular:ms-0 max-regular:flex-[1_1_0%] max-[44rem]:order-6",
   "max-regular:[&_[data-status]]:min-inline-0 max-regular:[&_[data-status]]:shrink max-regular:[&_.remote-view]:min-inline-0 max-regular:[&_.remote-root]:min-inline-0",
+  "max-regular:[&_.remote-root]:overflow-clip max-regular:[&_.remote-root]:[overflow-clip-margin:3px]",
 );
-/** The items plugins lend the header; no box while there is none, or its gap would take the chip's room. */
-export const HEADER_ITEMS = "inline-flex flex-none items-center gap-1 empty:hidden";
+/**
+ * The items plugins lend the header; no box while there is none, or its gap would take the chip's
+ * room. Under 44rem they end the second row.
+ */
+export const HEADER_ITEMS = "inline-flex flex-none items-center gap-1 empty:hidden max-[44rem]:order-7 max-[44rem]:ms-auto";

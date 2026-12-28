@@ -44,7 +44,7 @@ export function connectionBanner(status: ConnectionStatus): ConnectionBannerText
 export function connectionLabel(status: ConnectionStatus): string {
   switch (status.kind) {
     case "ready":
-      return `Connected · papote-server ${status.server.server}`;
+      return `Connected · Papote ${status.server.server}`;
     case "connecting":
       return "Connecting";
     case "reconnecting":

@@ -20,6 +20,7 @@ import { safeMode } from "../../state/safeMode";
 import { appInFront } from "../../state/appFront";
 import { PageView } from "./PageView";
 import { ViewFailed } from "./ViewFailed";
+import { createAutoRetry } from "./barFailure";
 import { themeMode } from "../../state/theme";
 import { themeTokens } from "./themeTokens";
 import { viewOpened } from "../../state/viewsOpen";
@@ -69,6 +70,11 @@ export interface RemoteViewProps {
    * item: the bar's, so it hears `compact` at phone width only); the slot's own when it finds none.
    */
   sizeFrom?: (frame: HTMLElement) => Element | null;
+  /**
+   * Drawn in the top bar (a status item with `area` header or workspace): a failure there is
+   * retried once by itself, then shown as a warning icon with a menu, once per plugin view (barFailure.ts).
+   */
+  inBar?: boolean;
   /** The view's open popovers and menus close (`close`, reason `navigate`) when the address moves: a status item's. */
   closeOnNavigate?: boolean;
   /** A hosted view wrote its settings back (`config`); absent: refused, `no-host`. */
@@ -210,6 +216,7 @@ function WorkerView(props: RemoteViewProps) {
     const s = state();
     return s.kind === "running" && s.drawn;
   };
+  const retry = createAutoRetry({ enabled: () => props.inBar === true, state, reload });
   // A part that throws while drawing the tree (a prop no reader caught) costs only this slot: the
   // view stops and shows why, with Reload, as a crash of its worker does (wiki: Plugin runtime).
   const drawFailed = (error: unknown) => {
@@ -239,8 +246,8 @@ function WorkerView(props: RemoteViewProps) {
       data-size={size()}
     >
       <Switch>
-        <Match when={(() => { const s = state(); return s.kind === "failed" ? s : null; })()}>
-          {(s) => <ViewFailed pluginName={props.pluginName} plugin={props.plugin} view={`${props.slot}:${props.viewId}`} reason={s().reason} compact={props.compact} onReload={reload} failed={props.failed} />}
+        <Match when={retry.failed()}>
+          {(s) => <ViewFailed pluginName={props.pluginName} plugin={props.plugin} view={`${props.slot}:${props.viewId}`} path={props.path} reason={s().reason} compact={props.compact} inBar={props.inBar} onReload={retry.reload} failed={props.failed} />}
         </Match>
         <Match when={!drawn()}>
           <Show when={props.pending} fallback={<output class={cx(LOADING_LINE, "block")}>Loading {props.pluginName}'s view…</output>}>

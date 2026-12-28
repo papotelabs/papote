@@ -6,7 +6,7 @@ The list is `CORE_SLOTS` in [contribute_parse.rs](file:crates/papote-core/src/pl
 
 | Slot | An entry gives | Handled by |
 |---|---|---|
-| `shell.tab` | A page with a header tab, at `/w/<workspace>/<id>`. `id`, `title`, `view` | The shell draws the view. A tab whose id is taken by an earlier plugin, or is `conversations`, `plugins`, `customisations` or `settings`, is left out ([slots.ts](file:shell/src/plugins/slots.ts)) |
+| `shell.tab` | A page with a header tab, at `/w/<workspace>/<id>`. `id`, `title`, `view` | The shell draws the view. Default order: the stable plugins' tabs, `dashboard`, `files`, `git`, `runner`, `terminal`, `wiki`, `mockups`, `diagrams`, `security`, `monitor` first (`CORE_TAB_PLUGINS`), then the others by id; then the `experimental` plugins' by id. A tab's `after` moves it only within its own group (stable or experimental). A tab whose id is taken by an earlier plugin, or is `conversations`, `plugins`, `customisations` or `settings`, is left out ([slots.ts](file:shell/src/plugins/slots.ts)) |
 | `shell.pane` | A pane in the left column of a tab (`bar: "tab:<id>"`) or the right bar. `id`, `title`, `bar`, `view` | The shell |
 | `shell.status` | A small live item, in the status bar, the top bar (`area: "header"`) or after the workspace switcher (`area: "workspace"`). A `handler` or a `view` | A handler answers `{ text, icon?, tone?, tooltip?, link? }` when asked; the backend may push a new value with `status.changed` |
 | `shell.command` | A Ctrl+K command. `id`, `title` and one of `handler`, `link`, `event` | `plugin.runCommand`: the core calls the handler with `{ workspace, command, context }` |

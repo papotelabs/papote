@@ -41,10 +41,11 @@ const GROUP = "ui-select-group flex flex-col gap-[2px]";
 const GROUP_LABEL = "ui-select-group-label flex items-center gap-2 px-2 pbs-3 pbe-1 text-xs font-bold text-muted";
 /**
  * A row: hovered, selected (the accent's tint) or current (the accent's line too, as a list's open
- * item). A drag draws itself (dragGhost.ts).
+ * item). A drag draws itself (dragGhost.ts). Never shrunk: in a list lower than its rows, which
+ * scrolls, the touch size's minimum height would else let a row be squeezed under its content.
  */
 const ITEM = cx(
-  "ui-select-item flex inline-full cursor-default items-start rounded-md border border-transparent px-[0.6rem] py-[0.55rem] text-start select-none",
+  "ui-select-item flex inline-full flex-none cursor-default items-start rounded-md border border-transparent px-[0.6rem] py-[0.55rem] text-start select-none",
   "not-aria-selected:hover:border-border not-aria-selected:hover:bg-bg aria-selected:bg-accent-soft",
   "aria-[current=true]:border-accent-line aria-[current=true]:bg-accent-soft",
   FOCUS_INSET,
