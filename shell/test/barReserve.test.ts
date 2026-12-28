@@ -131,6 +131,14 @@ describe("a status item drawn by a view", () => {
     expect(observed).toHaveLength(1);
   });
 
+  it("in the top bar, follows the last width measured without being mounted again", () => {
+    keepBarItemWidth("git.branch", 192);
+    const status = item("header");
+    keepBarItemWidth("git.branch", 210);
+    expect(status.style.getPropertyValue("--bar-reserve")).toBe("210px");
+    expect(document.querySelector('[data-status="git.branch"]')).toBe(status);
+  });
+
   it("in the status bar, reserves nothing and measures nothing", () => {
     keepBarItemWidth("git.branch", 192);
     const status = item("right");

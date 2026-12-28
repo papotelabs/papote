@@ -3,11 +3,11 @@
 // the files, and History to go back; any other review keeps "Review" and its pair. A commit's diff
 // names its left side as the commit's parent ("Nothing" for the first commit's files).
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { asReview } from "../shared/review.ts";
 import { MessageFold, bodyFolds, bodyParagraphs } from "../views/reviewTitle.ts";
 import { preload, type Node } from "./fakeShell.ts";
-import { act, rowOf, sidesOf, startScreen } from "./reviewScreenFixtures.ts";
+import { act, reviewOf, rowOf, sidesOf, startScreen } from "./reviewScreenFixtures.ts";
 
 await preload(() => import("../views/tab.ts"));
 
@@ -47,6 +47,21 @@ describe("the Review screen on one commit", () => {
     expect(first.shell.text()).toContain("The repository's first commit: every file is new.");
   });
 
+  it("shows the header of a commit whose parent a shallow clone lacks, and why its changes cannot be shown, never its files", async () => {
+    const message = "This clone holds only the latest commits, and the parent of bbbbbbb is not among them. To get the rest of the history, run git fetch --unshallow in a terminal.";
+    const answer = { state: "shallow", message, commit: commit({ body: "Why it was done." }) };
+    const { shell } = await startScreen([rowOf("a.ts")], { source: SOURCE, query: QUERY, handlers: { "review.open": () => answer } });
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "Commit bbbbbbb", meta: "Fix the parser" });
+    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Ada · /);
+    const text = shell.text();
+    expect(text).toContain("Why it was done.");
+    expect(text).toContain("This commit's changes cannot be shown: its parent was not fetched.");
+    expect(text).toContain("git fetch --unshallow");
+    expect(text).not.toContain("first commit");
+    expect([shell.all("ui-tree"), shell.all("ui-diff")]).toEqual([[], []]);
+    expect(asReview(answer)).toMatchObject({ state: "shallow", commit: { hash: HEAD } });
+  });
+
   it("names the commit the History opened when the answer has no facts of it, and keeps Review and the pair for any other review", async () => {
     for (const more of [{}, { commit: commit({ hash: "d".repeat(40) }) }]) {
       const { shell } = await open(more);
@@ -83,6 +98,26 @@ describe("the Review screen on one commit", () => {
     await act(shell, fold, "toggle", { open: true });
     await act(shell, shell.one("ui-page-toolbar"), "press", { key: "refresh" });
     expect(shell.one("ui-disclosure").props.open).toBe(true);
+  });
+
+  it("folds a long message again once a commit with a short body or none was shown in between", async () => {
+    const other = "c".repeat(40);
+    const next = { ...SOURCE, head: other };
+    for (const body of ["", "Short."]) {
+      const { shell, backend } = await open({ commit: commit({ body: "a\nb\nc" }) });
+      backend.reviews.set(JSON.stringify(next), reviewOf(next, [rowOf("a.ts")], { commit: commit({ hash: other, short: "ccccccc", body }) }));
+      await act(shell, shell.one("ui-disclosure"), "toggle", { open: true });
+      shell.context([], { ...QUERY, head: other });
+      await vi.waitFor(async () => {
+        await shell.settle();
+        expect(shell.one("ui-page-header").props.title).toBe("Commit ccccccc");
+      });
+      shell.context([], QUERY);
+      await vi.waitFor(async () => {
+        await shell.settle();
+        expect(shell.one("ui-disclosure").props.open).toBe(false);
+      });
+    }
   });
 
   it("shows a short body as is, unfolded", async () => {

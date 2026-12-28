@@ -96,7 +96,8 @@ describe("the Review screen on a commit the History opened", () => {
 });
 
 describe("the Review pane's Open the review", () => {
-  async function opened(query: Record<string, string>): Promise<Record<string, string>> {
+  /** Open the review's address, once the pane started on `query` and then, if given, was told `later`. */
+  async function opened(query: Record<string, string>, later?: Record<string, string>): Promise<Record<string, string>> {
     const b = backend();
     b.reviews.set(JSON.stringify(COMMIT), review(COMMIT));
     const s = new FakeShell(b.handlers());
@@ -105,6 +106,10 @@ describe("the Review pane's Open the review", () => {
     await import("../views/review.ts");
     s.initReview([], query);
     await s.settle();
+    if (later !== undefined) {
+      s.reviewContext([], later);
+      await s.settle();
+    }
     const button = s.all("ui-button").find((n) => s.textOf(n) === "Open the review");
     expect(button).toBeDefined();
     if (button !== undefined) s.event(button, "press");
@@ -116,5 +121,10 @@ describe("the Review pane's Open the review", () => {
   it("keeps from=history for a commit the History opened, and writes none for a pair the address named", async () => {
     expect(await opened(FROM_HISTORY)).toEqual({ ...FROM_HISTORY, pane: "git:review" });
     expect(await opened(PLAIN)).toEqual({ ...PLAIN, pane: "git:review" });
+  });
+
+  it("drops from=history once a link names the same commit without it, and takes it back from one that has it", async () => {
+    expect(await opened(FROM_HISTORY, PLAIN)).toEqual({ ...PLAIN, pane: "git:review" });
+    expect(await opened(PLAIN, FROM_HISTORY)).toEqual({ ...FROM_HISTORY, pane: "git:review" });
   });
 });

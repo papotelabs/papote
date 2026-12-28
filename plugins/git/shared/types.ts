@@ -18,9 +18,11 @@ export interface ChangeRow {
 /**
  * Why the repository cannot be read, as `changes` answers it; `worktree-gone`: the worktree the
  * view looks at (`folder`) is not there any more, and the view goes back to the main checkout;
- * `linked-worktree`: the folder is a linked worktree of a repository outside the workspace.
+ * `linked-worktree`: the folder is a linked worktree of a repository outside the workspace;
+ * `git-dir-elsewhere`: its repository keeps its data outside the workspace, in a folder that is no
+ * working folder (a bare repository's worktree, a `--separate-git-dir` repository).
  */
-export const REFUSED_STATES = ["not-repository", "outside", "linked-worktree", "bare", "git-missing", "timeout", "failed", "worktree-gone"] as const;
+export const REFUSED_STATES = ["not-repository", "outside", "linked-worktree", "git-dir-elsewhere", "bare", "git-missing", "timeout", "failed", "worktree-gone"] as const;
 export type RefusedState = (typeof REFUSED_STATES)[number];
 
 export interface ChangesOk {
@@ -231,6 +233,8 @@ export interface HistoryCommit {
   date: string;
   subject: string;
   refs: HistoryRef[];
+  /** A shallow clone's oldest commit: `parents` were not fetched, and the history stops here. */
+  shallow?: true;
 }
 
 /** A page of the log, newest first: `skip` commits were left before it, `more` says there are further ones. */
@@ -252,7 +256,7 @@ function asCommit(v: unknown): HistoryCommit | null {
   const parents = strings(v.parents);
   const refs = Array.isArray(v.refs) ? v.refs.map(asRef) : [];
   if (!parents || !refs.every((r): r is HistoryRef => r !== null)) return null;
-  return { hash: v.hash, short: v.short, parents, author: v.author, date: v.date, subject: v.subject, refs };
+  return { hash: v.hash, short: v.short, parents, author: v.author, date: v.date, subject: v.subject, refs, ...(v.shallow === true ? { shallow: true as const } : {}) };
 }
 
 /** The answer of `history`. */

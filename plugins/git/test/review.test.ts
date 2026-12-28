@@ -108,7 +108,7 @@ describe("the Review panel's files", () => {
     b.reviews.set(JSON.stringify(PR_12), review(PR_12, { counts: { unreviewed: 2, reviewed: 1, modified: 0 } }));
     await startPane(b, { source: PR_12, folder: null });
     expect(texts()).toContain("1 of 3 viewed");
-    expect(texts().some((t) => t.endsWith("modified"))).toBe(false);
+    expect(texts().some((t) => t.endsWith("edited since viewed"))).toBe(false);
   });
 
   it("holds no file list: its button opens the review in the tab", async () => {

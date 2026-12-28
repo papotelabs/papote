@@ -115,8 +115,44 @@ fn a_linked_worktree_of_a_repository_outside_is_said_with_the_repositorys_folder
         let message = answer["message"].as_str().unwrap();
         assert!(message.contains(&format!("is a linked worktree of the repository in {own}, which Git cannot reach")), "{message}");
     }
-    assert_eq!(crate::git::repository_folder("C:/r/.git"), "C:/r");
-    assert_eq!(crate::git::repository_folder("C:/r.git"), "C:/r.git");
+    assert_eq!(crate::git::repository_folder("C:/r/.git"), Some("C:/r"));
+    assert_eq!(crate::git::repository_folder("C:/r.git"), None);
+}
+
+/// The workspace on `folder`: what `changes` and `branches` answer, both the same refusal.
+fn refused_at(lab: &TempDir, folder: &std::path::Path) -> Value {
+    let mut host = NativeHost::new(lab);
+    host.set_workspace(folder.to_path_buf());
+    let mut p = Server::new(GitPlugin::new(Box::new(host)));
+    let answer = handler(&mut p, "changes", json!({})).unwrap();
+    assert_eq!(handler(&mut p, "branches", json!({})).unwrap()["state"], answer["state"]);
+    answer
+}
+
+#[test]
+fn a_repository_that_keeps_its_data_in_no_working_folder_is_said_with_that_folder() {
+    let lab = repo();
+    let at = |p: &std::path::Path| p.display().to_string().replace('\\', "/");
+    // A linked worktree of a bare repository.
+    sh(lab.path(), &["clone", "-q", "--bare", "ws", "bare.git"]);
+    sh(&lab.path().join("bare.git"), &["worktree", "add", "-q", "-b", "side", "../barewt"]);
+    // A repository made with --separate-git-dir: its main checkout, then a linked worktree of it.
+    let (sep, data) = (lab.path().join("sep"), lab.path().join("sepdata"));
+    sh(lab.path(), &["init", "-q", "--separate-git-dir", &at(&data), "sep"]);
+    write(&sep, "a.txt", "one\n");
+    sh(&sep, &["add", "a.txt"]);
+    sh(&sep, &["commit", "-q", "-m", "First"]);
+    sh(&sep, &["worktree", "add", "-q", "-b", "side", "../sepwt"]);
+    for (folder, dir, linked) in [("barewt", "bare.git", true), ("sepwt", "sepdata", true), ("sep", "sepdata", false)] {
+        let answer = refused_at(&lab, &lab.path().join(folder));
+        assert_eq!(answer["state"], "git-dir-elsewhere", "{folder}: {answer}");
+        let message = answer["message"].as_str().unwrap();
+        assert!(
+            message.contains(&format!("keeps its data in {}, outside this workspace's folder and with no working folder", at(&lab.path().join(dir)))),
+            "{message}"
+        );
+        assert_eq!(message.contains("is a linked worktree"), linked, "{message}");
+    }
 }
 
 #[test]

@@ -111,11 +111,16 @@ export class GitTab {
     this.file = null;
     this.blame.reset();
     this.conflict.reset();
+    if (this.mode() === "overview") this.history.revisit();
     this.pending = true;
     this.render();
   }
 
-  /** The header of a review or a comparison being read, over a spinner; null for the other pages, which draw their own. */
+  /**
+   * The header of a review, a comparison or a file being read, over a spinner; null for the
+   * overview, which draws the history it holds, and a blame, which draws its own. A file waits for
+   * the status read again: the one held may not list it yet.
+   */
   private pendingPage(): Page | null {
     const w = this.w;
     const target = this.place.review ?? null;
@@ -124,6 +129,7 @@ export class GitTab {
       const head = reviewHead(w, target, null, { current: null, fromHistory: this.place.fromHistory, reload: () => void this.load() });
       return { head, body: [el("ui-spinner", { label: w.t("rv.loading") })] };
     }
+    if (mode === "diff" || mode === "conflict") return { head: pageHead({ title: this.place.path, truncate: "middle" }), body: [el("ui-spinner", { label: w.t("loading") })] };
     if (mode !== "compare") return null;
     const head = pageHead(this.place.path === "" ? { title: w.t("cmp.title") } : { title: this.place.path, truncate: "middle" });
     return { head, body: [el("ui-spinner", { label: w.t("cmp.loading") })] };

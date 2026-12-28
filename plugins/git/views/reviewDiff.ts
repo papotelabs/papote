@@ -168,6 +168,7 @@ export class ReviewSection {
       for (const key of viewedFolders(state.files, this.options.compact)) this.collapsed.add(key);
     }
     this.current = firstShown(state.files, fileOrder(state.files, this.options, w.locale), this.asked ?? missing, this.current);
+    if (this.asked !== null) this.frame.linked();
     this.asked = null;
     this.follow();
     // The file may sit in a folder seeded as closed: open it, so that the tree has its row selected.
@@ -417,8 +418,8 @@ export class ReviewSection {
     this.forget();
     const target = this.target();
     if (target === null) return { head: pageHead({ title: w.t("rv.diff.title") }), body: [el("ui-text", {}, [w.t("rv.diff.needSource")])] };
-    const head = reviewHead(w, target, this.ok(), { current: this.current, fromHistory: this.place.fromHistory, reload: () => this.host.reload() });
-    return { head, body: [...commitBody(w, shownCommit(this.ok(), target), this.message), ...this.screen(w)] };
+    const head = reviewHead(w, target, this.review, { current: this.current, fromHistory: this.place.fromHistory, reload: () => this.host.reload() });
+    return { head, body: [...commitBody(w, shownCommit(this.review, target), this.message), ...this.screen(w)] };
   }
 
   private screen(w: Words): ElementNode[] {
@@ -476,7 +477,7 @@ export class ReviewSection {
     if (instead !== null) return instead;
     const target = this.target();
     // One commit, its left side is its parent, not a merge base.
-    const commit = target !== null && (this.place.fromHistory === true || shownCommit(this.ok(), target) !== null);
+    const commit = target !== null && (this.place.fromHistory === true || shownCommit(this.review, target) !== null);
     const { a, b } = reviewSides(w, f, target, commit);
     return this.diff.draw(f, a, b);
   }
