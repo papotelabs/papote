@@ -10,17 +10,31 @@ export interface Slot {
   filled(): boolean;
 }
 
+/**
+ * Slots that share `parent`, in order after its `first` children, which stay: each call answers
+ * the next slot. An empty slot leaves nothing in the tree (no box that would take room), so a
+ * slot's place depends on the ones before it: send the records in the order the `set`s were called.
+ */
+export function slotsOf(parent: Parent, first: number): () => Slot {
+  const held: boolean[] = [];
+  return () => {
+    const at = held.length;
+    held.push(false);
+    return {
+      set(node) {
+        const index = first + held.slice(0, at).filter(Boolean).length;
+        const out: MutationRecord[] = [];
+        if (held[at] === true) out.push(remove(parent, index));
+        held[at] = node !== null;
+        if (node !== null) out.push(insert(parent, index, node));
+        return out;
+      },
+      filled: () => held[at] === true,
+    };
+  };
+}
+
 /** The slot at child `index` of `parent`. It must be the last child of its parent, or the only one. */
 export function slot(parent: Parent, index: number): Slot {
-  let held = false;
-  return {
-    set(node) {
-      const out: MutationRecord[] = [];
-      if (held) out.push(remove(parent, index));
-      held = node !== null;
-      if (node !== null) out.push(insert(parent, index, node));
-      return out;
-    },
-    filled: () => held,
-  };
+  return slotsOf(parent, index)();
 }

@@ -5,12 +5,12 @@ import { describe, expect, it } from "vitest";
 import { navButtons, siteMark, stripTabs } from "../views/chromeModel.ts";
 import { words } from "../views/strings.ts";
 import {
-  activeOf, agentName, candidates, controllerOf, isNewTab, listFailure, pageProp, readCandidates, readTab, readTabs, recentSites, sameTabs, securityOf, shareParams, sharedWith, tabTitle,
+  activeOf, agentName, candidates, controllerOf, isNewTab, listFailure, pageProp, readCandidates, readTab, readTabs, recentSites, remember, sameTabs, securityOf, shareParams, sharedWith, tabTitle,
   type Tab,
 } from "../views/tabsModel.ts";
 import { agentPage, person } from "./harness.ts";
 
-const tab = (over: Partial<Tab> = {}): Tab => ({ id: "t1", page: { tab: 1 }, agent: null, url: "http://localhost:5173/", title: "", loading: false, closed: false, shares: [], ...over });
+const tab = (over: Partial<Tab> = {}): Tab => ({ id: "t1", page: { tab: 1 }, agent: null, url: "http://localhost:5173/", title: "", loading: false, closed: false, shares: [], loadError: null, ...over });
 const w = words("en");
 
 describe("the tab list", () => {
@@ -108,10 +108,30 @@ describe("the site mark", () => {
 });
 
 describe("the new-tab page's recent sites", () => {
+  const tabs = [tab({ url: "http://localhost:5173/a" }), tab({ id: "t2", url: "https://docs.rs/x" }), tab({ id: "c", agent: "c_a", url: "https://agent.test/" }), tab({ id: "t3", url: "about:blank" })];
+
   it("lists each host once, newest first, never an agent's page or a non-web address", () => {
-    const tabs = [tab({ url: "http://localhost:5173/a" }), tab({ id: "t2", url: "https://docs.rs/x" }), tab({ id: "c", agent: "c_a", url: "https://agent.test/" }), tab({ id: "t3", url: "about:blank" })];
     expect(recentSites(tabs, ["https://github.com/", "http://localhost:5173/old"]).map((s) => s.host)).toEqual(["localhost:5173", "github.com", "docs.rs"]);
-    expect(recentSites(tabs, [], 1)).toHaveLength(1);
+    expect(recentSites(tabs, [], new Set(), 1)).toHaveLength(1);
+  });
+
+  it("leaves out a host the person removed, even with a tab open on it, and a tab's address that did not load", () => {
+    expect(recentSites(tabs, ["https://github.com/"], new Set(["docs.rs", "github.com"])).map((s) => s.host)).toEqual(["localhost:5173"]);
+    const down = [...tabs, tab({ id: "t4", url: "http://127.0.0.1:59999/", loadError: "net::ERR_CONNECTION_REFUSED" })];
+    expect(recentSites(down, []).map((s) => s.host)).toEqual(["docs.rs", "localhost:5173"]);
+  });
+
+  it("remembers where the person's tabs went, newest last, and forgets an address that failed to load", () => {
+    const kept = remember(["https://docs.rs/x", "https://old.test/"], tabs);
+    expect(kept).toEqual(["https://old.test/", "http://localhost:5173/a", "https://docs.rs/x"]);
+    expect(remember(kept, [tab({ url: "https://old.test/", loadError: "net::ERR_NAME_NOT_RESOLVED" })])).toEqual(["http://localhost:5173/a", "https://docs.rs/x"]);
+    expect(remember(kept, tabs, 2)).toEqual(["http://localhost:5173/a", "https://docs.rs/x"]);
+  });
+
+  it("reads a tab's load error defensively: the engine's code, or none", () => {
+    const wire = { id: "t1", page: { tab: 1 } };
+    expect(readTab({ ...wire, loadError: "net::ERR_CONNECTION_REFUSED" })?.loadError).toBe("net::ERR_CONNECTION_REFUSED");
+    for (const loadError of [undefined, null, "", 3, {}]) expect(readTab({ ...wire, loadError })?.loadError).toBeNull();
   });
 });
 

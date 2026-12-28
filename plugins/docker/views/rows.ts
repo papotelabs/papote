@@ -4,7 +4,35 @@
 
 import { el, type Child, type ElementNode, type StatusState } from "@papote/plugin/view";
 import { plain } from "./answers.ts";
-import type { Action, Container, Link, Scan, Svc, UpRun } from "./model.ts";
+import type { Action, Container, DockerFiles, Link, Scan, Service, Svc, UpRun } from "./model.ts";
+import { fileLink } from "./states.ts";
+
+/** What a compose service is made of: its image, or the build it comes from. */
+function serviceWhat(s: Service): string {
+  if (s.image) return plain(s.image);
+  if (!s.build) return "";
+  const dockerfile = s.dockerfile ? ` (${plain(s.dockerfile)})` : "";
+  return `built from ${plain(s.build)}${dockerfile}`;
+}
+
+/** A compose file of the Files view: its quiet link and Up (`running`: its up runs now), then its services. */
+export function composeRows(compose: DockerFiles["composeFiles"][number], running: boolean, busy: boolean, up: () => void): Child[] {
+  const out: Child[] = [el("ui-row", { gap: 2, align: "center", wrap: true }, [
+    fileLink(compose.path),
+    el("ui-button", { size: "small", disabled: busy || running }, [running ? "Bringing up…" : "Up"], { press: up }),
+  ])];
+  for (const s of compose.services) {
+    out.push(el("ui-row", { gap: 2, align: "center" }, [el("ui-text", {}, [plain(s.name)]), el("ui-text", { size: "small" }, [serviceWhat(s)])]));
+  }
+  return out;
+}
+
+/** A Dockerfile of the Files view: its quiet link, then its stages and the ports it exposes. */
+export function dockerfileRow(file: DockerFiles["dockerfiles"][number]): ElementNode {
+  const stages = file.stages.map((s) => plain(s.name ? `${s.name}: ${s.image}` : s.image)).join(" → ");
+  const ports = file.exposes.length > 0 ? ` · exposes ${file.exposes.map((x) => plain(x)).join(", ")}` : "";
+  return el("ui-stack", { gap: 1 }, [fileLink(file.path), el("ui-text", { size: "small" }, [`${stages}${ports}`])]);
+}
 
 /** A container's state on the shared vocabulary: running unless unhealthy (failed) or starting (pending), stopped ones are stopped, the rest wait. */
 export function containerState(state: string, health?: string | null): StatusState {
