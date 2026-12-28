@@ -9,13 +9,21 @@
 // when it leaves nothing unsaved the tab goes. Else the dialog "Save changes to <name>?" asks:
 // Save (closed once saved; a refused save keeps it open), Don't save (the buffer is dropped), or
 // Cancel (nothing more is closed). Closing several asks for each unsaved one in turn.
+//
+// Across reloads (tabsStore.ts): each root's tabs, their order and its current file are written
+// to the view's store when they change, one write after another, and come back with `restore`;
+// a file gone since is dropped quietly. While the store cannot be read nothing is written, so
+// the tabs it holds are not lost: the read is tried again before each write.
 
 import { moved, nameOf } from "./address.ts";
 import type { SaveDialog } from "./dialogs.ts";
 import { EditorTabs } from "./editorTabs.ts";
+import { rootKey, slugOf } from "./root.ts";
+import { isSent } from "./sent.ts";
 import type { Strings } from "./strings.ts";
 import { PerRoot } from "./perRoot.ts";
 import { TabList, renameKept, type TabsKept } from "./tabList.ts";
+import { isGoneFile, loadKept, storeKept, withRoot, type KeptRoots } from "./tabsStore.ts";
 import type { ViewMemory } from "./viewState.ts";
 
 /**
@@ -25,6 +33,8 @@ import type { ViewMemory } from "./viewState.ts";
  */
 export interface ClosingPane {
   dirty: ReadonlySet<string>;
+  /** The file shown, if any. */
+  current(): string | null;
   isReadOnly(path: string): boolean;
   /** The file the pane shows. */
   current(): string | null;
@@ -58,6 +68,18 @@ export class OpenFiles {
   private readonly roots = new PerRoot<TabsKept>(() => ({ paths: [], current: null }));
   /** Counts the roots shown: a close started at another root stops after its next wait. */
   private root = 0;
+  /** The root whose tabs the strip shows, once a switch said so (root.ts's until then). */
+  private at: string | null = null;
+  /** Every root's tabs as the store holds them; null until read (a read that failed leaves it so). */
+  private kept: KeptRoots | null = null;
+  /** The store's reads and writes, and the checks of what it gave back, one after another. */
+  private storing: Promise<void> = Promise.resolve();
+  /** The roots whose tabs came from the store and were not checked against the disk yet. */
+  private readonly unchecked = new Set<string>();
+  /** The current file the store kept for the root shown when it was read. */
+  private last: string | null = null;
+  /** The tabs as last handed to the store, as JSON: a redraw that changed none writes nothing. */
+  private written = "";
 
   constructor(hooks: OpenFilesHooks) {
     this.hooks = hooks;
@@ -67,6 +89,94 @@ export class OpenFiles {
       readOnly: (path) => hooks.pane.isReadOnly(path),
       select: (path) => void this.select(path),
       close: (path) => void this.close([path]),
+      synced: () => { this.keepTabs(); },
+    });
+  }
+
+  // --- Kept across reloads (tabsStore.ts) -----------------------------------------------------------
+
+  private here(): string {
+    return this.at ?? rootKey();
+  }
+
+  private stored(step: () => Promise<void>): Promise<void> {
+    this.storing = this.storing.then(step).catch((e: unknown) => { console.warn("files: the open tabs:", e); });
+    return this.storing;
+  }
+
+  /**
+   * Brings back the tabs the store kept: the root shown gets its own, before any opened meanwhile,
+   * and the other roots get theirs when shown. Answers the root's last current file when its tab is
+   * back, for the tab to show when the address names none.
+   */
+  async restore(): Promise<string | null> {
+    await this.stored(() => this.readKept());
+    return this.last !== null && this.tabs.has(this.last) ? this.last : null;
+  }
+
+  /** Resolves once the tabs the store gave the root shown were checked against the disk. */
+  settled(): Promise<void> {
+    return this.storing;
+  }
+
+  private async readKept(): Promise<void> {
+    if (this.kept !== null) return;
+    const kept = await loadKept();
+    if (kept === null || this.kept !== null) return;
+    this.kept = kept;
+    const here = this.here();
+    for (const [key, tabs] of kept) {
+      this.unchecked.add(key);
+      if (key !== here) {
+        if (this.roots.get(key) === undefined) this.roots.set(key, tabs);
+        continue;
+      }
+      const open = this.tabs.keep();
+      this.last = tabs.current;
+      this.tabs.restore({ paths: [...tabs.paths, ...open.paths.filter((p) => !tabs.paths.includes(p))], current: open.current });
+    }
+    this.strip.sync();
+    await this.prune(here);
+  }
+
+  /** Drops, quietly, the tabs the store gave the root `key` whose file is gone; never the file shown, nor one with unsaved edits. */
+  private async prune(key: string): Promise<void> {
+    if (key !== this.here() || !this.unchecked.delete(key)) return;
+    const asked = this.tabs.paths.filter((p) => !isSent(p));
+    const gone = await Promise.all(asked.map((p) => isGoneFile(slugOf(key), p)));
+    if (key !== this.here()) return;
+    for (const [i, path] of asked.entries()) {
+      if (gone[i] !== true || path === this.hooks.pane.current() || this.hooks.pane.dirty.has(path)) continue;
+      this.tabs.close(path);
+      this.hooks.views.forget(path);
+    }
+    this.strip.sync();
+  }
+
+  /** The strip was drawn: the tabs of the root shown go to the store when they changed. */
+  private keepTabs(): void {
+    const key = this.here();
+    const json = JSON.stringify([key, this.tabs.keep()]);
+    if (json === this.written) return;
+    this.written = json;
+    this.write(key);
+  }
+
+  /** Writes the tabs of the root `key` as they are by then (`gone`: none, the root is no more), after the reads and writes before it. */
+  private write(key: string, gone = false): void {
+    void this.stored(async () => {
+      // Not read yet: a read that failed is tried again, and while it fails nothing is written over what the store holds.
+      await this.readKept();
+      if (this.kept === null) {
+        this.written = "";
+        return;
+      }
+      const tabs = key === this.here() ? this.tabs.keep() : this.roots.get(key);
+      const none = gone || tabs === undefined || tabs.paths.length === 0;
+      // No tab, and none kept: nothing to write.
+      if (none && !this.kept.has(key)) return;
+      this.kept = withRoot(this.kept, key, none ? { paths: [], current: null } : tabs);
+      await storeKept(this.kept);
     });
   }
 
@@ -92,8 +202,10 @@ export class OpenFiles {
   showRoot(from: string, to: string): void {
     this.root += 1;
     this.hooks.dialog.cancel();
+    this.at = to;
     this.tabs.restore(this.roots.swap(from, this.tabs.keep(), to));
     this.strip.sync();
+    void this.stored(() => this.prune(to));
   }
 
   /**
@@ -104,13 +216,16 @@ export class OpenFiles {
     const paths = this.roots.get(key)?.paths.filter((p) => dirty.has(p)) ?? [];
     if (paths.length === 0) this.roots.forget(key);
     else this.roots.set(key, { paths, current: null });
+    this.write(key, true);
     return paths.length;
   }
 
   /** A file or folder of the root `key`, not shown, was renamed or moved: its kept tabs follow. */
   renamedAt(key: string, from: string, to: string): void {
     const kept = this.roots.get(key);
-    if (kept !== undefined) this.roots.set(key, renameKept(kept, from, to));
+    if (kept === undefined) return;
+    this.roots.set(key, renameKept(kept, from, to));
+    this.write(key);
   }
 
   /** A mark changed (unsaved, read-only). */

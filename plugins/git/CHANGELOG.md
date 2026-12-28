@@ -20,6 +20,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The Review pane and screen say when git's own list of files was cut ("More files than git's answer could hold"), for the working folder's changes too; `git.show_changes` then answers that a `path` the cut list lacks could not be checked, instead of refusing it as not changed, and its card's data says `cut`.
 - The manifest names the Papote it needs (`"papote": ">=0.2.0-beta.1"`): an older Papote, which knows neither the `conversation/item` menu place nor a route's `pane`, refuses to install or load this version instead of failing on them.
 - A full commit hash is shown by its first 7 characters in the Review's pair line, its pickers and the diff's head label.
+- The blame marks in the Files editor's gutter say what they are: a commit's tooltip and its card's title start with "Last change: ", before the commit's hash and summary.
 
 ### Fixed
 

@@ -124,6 +124,30 @@ export class FileTree {
     return this.model.indexOf(key);
   }
 
+  /** The visible row `key`. */
+  row(key: string): Row | undefined {
+    return this.rows().find((r) => r.key === key);
+  }
+
+  /** Whether `key` is a visible file's or folder's row (not a "more" row). */
+  isEntry(key: string): boolean {
+    const r = this.row(key);
+    return r !== undefined && r.more === undefined;
+  }
+
+  /** Whether `key` is a visible file's row. */
+  isFile(key: string): boolean {
+    return this.isEntry(key) && this.row(key)?.dir === false;
+  }
+
+  /** The folder a new entry goes in, from the row `at`: the folder itself, or the file's folder (`""`, the workspace folder, for none). */
+  folderAt(at: string | null): string {
+    if (at === null) return "";
+    if (this.row(at)?.dir) return at;
+    const cut = at.lastIndexOf("/");
+    return cut < 0 ? "" : at.slice(0, cut);
+  }
+
   private changed(): void {
     this.model.invalidate();
     this.flat = null;

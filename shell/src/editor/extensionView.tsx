@@ -114,11 +114,35 @@ function gutterMarkers(state: EditorState, emit: (name: string, payload: unknown
   return RangeSet.of(at.map((pos) => new ExtMarker(lines.get(pos) ?? [], diags.get(pos) ?? null, state.doc.lineAt(pos).number, emit).range(pos)));
 }
 
-/** The gutter column of one drawn editor: `emit` carries a `handler` action to its view. */
-const extGutterOf = (emit: (name: string, payload: unknown) => void) => gutter({
+/**
+ * What sizes the gutter column before any mark is drawn: the room of one mark when `reserved`
+ * (marks may come: blame, diagnostics), so their arrival does not push the text aside; else none.
+ */
+class SpacerMarker extends GutterMarker {
+  constructor(readonly reserved: boolean) {
+    super();
+  }
+  override eq(o: SpacerMarker): boolean {
+    return o.reserved === this.reserved;
+  }
+  override toDOM(): Node {
+    const el = document.createElement("span");
+    el.className = "cm-ext-marks";
+    if (this.reserved) el.appendChild(document.createElement("span")).className = "cm-ext-room";
+    return el;
+  }
+}
+
+/**
+ * The gutter column of one drawn editor: `emit` carries a `handler` action to its view; `mayMark`
+ * says whether the node asks a slot that draws here (read again on each update: the node's slots
+ * can change).
+ */
+const extGutterOf = (emit: (name: string, payload: unknown) => void, mayMark: () => boolean) => gutter({
   class: "cm-ext-gutter",
   markers: (view) => cachedMarkers(extGutters, view, [view.state.field(extensionField, false), view.state.doc], () => gutterMarkers(view.state, emit)),
-  initialSpacer: () => new ExtMarker([], null, 0, emit),
+  initialSpacer: () => new SpacerMarker(mayMark()),
+  updateSpacer: (spacer) => (spacer instanceof SpacerMarker && spacer.reserved === mayMark() ? spacer : new SpacerMarker(mayMark())),
 });
 
 /** One line's change bar: a thin bar, and a wedge at the line's bottom or top where lines were removed. */
@@ -314,7 +338,8 @@ export function extensionView(client: PlaceClient, emit: (name: string, payload:
   }, { hoverTime: 300 });
 
   return [
-    Prec.high(extGutterOf(emit)), // Before the line numbers, as the mockup has it.
+    // Before the line numbers, as the mockup has it; its room is kept when the gutter or diagnostics slot may fill it.
+    Prec.high(extGutterOf(emit, () => client.slotId("gutter") !== null || client.slotId("diagnostics") !== null)),
     Prec.high(changeGutter), // Then the change bars, next to the line numbers.
     hover,
     defField,
@@ -372,7 +397,8 @@ export const extensionLook = EditorView.theme({
   ".cm-change-rm-below::after": { insetBlockEnd: "-3px" },
   ".cm-change-rm-above::before": { insetBlockStart: "-3px" },
   ".cm-ext-marks": { display: "inline-flex", alignItems: "center", gap: "1px" },
-  ".cm-ext-mark": {
+  // A mark, and the room kept for one before any is drawn (SpacerMarker): the same box.
+  ".cm-ext-mark, .cm-ext-room": {
     display: "inline-grid", placeItems: "center", inlineSize: "0.95rem", blockSize: "0.95rem", border: "0", borderRadius: "3px",
     padding: "0", background: "none", color: "var(--muted)",
   },
