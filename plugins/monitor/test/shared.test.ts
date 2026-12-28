@@ -30,6 +30,19 @@ describe("formats", () => {
     expect(Array.from(cut)).toHaveLength(ROW_TEXT_MAX);
   });
 
+  it("cuts between graphemes, never a letter from its accent nor an emoji from its parts", () => {
+    const accent = "e\u0301";
+    // The accented letter is the last one kept: a cut between code points would drop its accent.
+    expect(clip(`abc${accent}fgh`, 5)).toBe(`abc${accent}…`);
+    // Five graphemes in six code points fit in five.
+    expect(clip(`abc${accent}d`, 5)).toBe(`abc${accent}d`);
+    const thumb = "\u{1F44D}\u{1F3FD}";
+    expect(clip(`abc${thumb}defg`, 5)).toBe(`abc${thumb}…`);
+    const family = "\u{1F469}\u200D\u{1F469}\u200D\u{1F467}";
+    expect(clip(`ab${family}cdef`, 4)).toBe(`ab${family}…`);
+    expect(clip(`ab${family}c`, 4)).toBe(`ab${family}c`);
+  });
+
   it("gives percents a decimal only under 10", () => {
     expect(f.percent(22.4)).toBe("22%");
     expect(f.percent(4.56)).toBe("4.6%");

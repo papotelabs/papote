@@ -126,10 +126,11 @@ const EN = {
   confirmMark: "Mark safe",
   consentTitle: "Turn on TruffleHog?",
   consentText:
-    "TruffleHog sends each secret it finds in the history to the service it belongs to (GitHub, AWS…) to learn whether it still works, and lists only the ones that do. Those secrets leave this machine.",
+    "TruffleHog sends each secret it finds in the history to the service it belongs to (GitHub, AWS…) to learn whether it still works, and lists only the ones that do.",
+  consentLeaves: "Those secrets leave this machine.",
   consentWhere: "It is turned on in the plugin's settings.",
   keepOff: "Keep it off",
-  accept: "I accept: open the settings",
+  openSettings: "Open the settings",
   stopFailed: "Could not stop: {reason}",
 } as const;
 

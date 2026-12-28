@@ -80,9 +80,9 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions): Slo
   const slot = (): Slot => self.slot as Slot;
   const name = new LiveText("");
   // The first cell is the link itself: the table draws the tree's guides and chevron before the
-  // cell, and only an inline cell stays on their line (a stack, a row or a text is a block, and
-  // went under them, unindented). A parent kept for context is the quiet link. `truncate`: one
-  // line, so a squeezed column never breaks a name ("papote-server") in the middle.
+  // cell, on the same line whatever the cell is (the shell's ui-table keeps a row's lead and its
+  // content on one line). A parent kept for context is the quiet link. `truncate`: one line, so a
+  // squeezed column never breaks a name ("papote-server") in the middle.
   const link = el("ui-link", { href: "", truncate: true }, [name.node]);
   const linkHref = new LiveProp(link, "href");
   const nameLook = new LiveProp(link, "emphasis");

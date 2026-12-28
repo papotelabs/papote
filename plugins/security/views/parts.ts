@@ -188,16 +188,16 @@ export function markDialog(w: SecurityWords, finding: Finding, act: MarkActions)
   };
 }
 
-export function consentDialog(w: SecurityWords, close: () => void): ElementNode {
+/**
+ * Asks before TruffleHog is turned on: a yes/no question with nothing to fill in, so the library's
+ * `ui-confirm`, whose buttons it draws (Keep it off, then Open the settings). The main action only
+ * goes to TruffleHog's setting, where the person turns it on: `open` never turns the scanner on.
+ */
+export function consentDialog(w: SecurityWords, act: { open(): void; close(): void }): ElementNode {
   return el(
-    "ui-dialog",
-    { open: true, title: w.t("consentTitle"), size: "small" },
-    [
-      el("ui-text", {}, [w.t("consentText")]),
-      el("ui-text", { size: "small" }, [w.t("consentWhere")]),
-      el("ui-button", { emphasis: "low" }, [w.t("keepOff")], { press: close }),
-      el("ui-link", { href: settingOf("trufflehog") }, [w.t("accept")]),
-    ],
-    { close },
+    "ui-confirm",
+    { open: true, title: w.t("consentTitle"), text: w.t("consentText"), confirmLabel: w.t("openSettings"), cancelLabel: w.t("keepOff"), tone: "primary" },
+    [el("ui-text", { emphasis: "high", tone: "warning" }, [w.t("consentLeaves")]), el("ui-text", { size: "small" }, [w.t("consentWhere")])],
+    { confirm: () => act.open(), close: () => act.close() },
   );
 }

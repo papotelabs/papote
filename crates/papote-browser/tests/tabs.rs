@@ -10,8 +10,8 @@ use papote_core::ids::ConversationId;
 use papote_core::plugin::browser::screencast::relay::RelayInput;
 use papote_core::plugin::browser::screencast::{CastSettings, Frame, FrameSink, StreamId};
 use papote_core::plugin::browser::{
-    BrowserAnswer, BrowserFailure, BrowserRequest, BrowserSource, PageAccess, PageOwner, TabId,
-    TabInfo, TabList,
+    BrowserAnswer, BrowserFailure, BrowserRequest, BrowserSource, LogEntry, PageAccess, PageOwner,
+    TabId, TabInfo, TabList,
 };
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -220,6 +220,50 @@ async fn a_tab_says_when_it_shows_the_engines_error_page() {
     open(format!("{site}/broken")).await.expect("opened");
     let first = tabs(&browser).await.tabs.remove(0);
     assert_eq!((first.title.as_str(), first.load_error), ("Broken", None));
+}
+
+/// An agent's local page moving its main frame by itself (a link, `location.href`) to a host
+/// the origin rules refuse: the guard fails the document request (`BlockedByClient`), the
+/// engine commits its error page, and the tab the person watches says so with that code.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_agents_page_sent_to_a_refused_host_shows_the_blocked_error_page() {
+    const BLOCKED: Option<&str> = Some("net::ERR_BLOCKED_BY_CLIENT");
+    let data = tempfile::tempdir().expect("a folder");
+    let Some(browser) = browser(&data).await else {
+        return;
+    };
+    // `127.0.0.2` is refused by the rules' text (no `allowedHosts`), on a port where nothing
+    // listens: were it ever sent, it would fail on the machine, never leave it.
+    let port = common::dead_address().await;
+    let port = port.rsplit(':').next().expect("a port").to_owned();
+    let away = format!("http://127.0.0.2:{port}/away");
+    let page = format!(
+        "<title>Local</title><a id=link href=\"{away}\">Away</a>\
+         <button id=script onclick=\"location.href='{away}?script'\">Go</button>"
+    );
+    let site = common::serve(HashMap::from([("/page", Route::html(page))])).await;
+    let agent_does = |method: &'static str, params: Value| ask(&browser, agent(), method, params);
+    let open = || agent_does("browser.open", json!({ "url": format!("{site}/page") }));
+
+    for (button, url) in [
+        ("#link", away.clone()),
+        ("#script", format!("{away}?script")),
+    ] {
+        open().await.expect("the local page opens");
+        load_error_becomes(&browser, None).await;
+        let clicked = agent_does("browser.click", json!({ "selector": button })).await;
+        println!("{button}: {clicked:?}");
+        load_error_becomes(&browser, BLOCKED).await;
+        // The guard is what failed it: the page's log has it blocked by the rules.
+        let Ok(BrowserAnswer::Logs(logs)) = agent_does("browser.logs", json!({})).await else {
+            panic!("the logs")
+        };
+        let blocked = logs
+            .entries
+            .iter()
+            .any(|e| matches!(e, LogEntry::BlockedRequest { url: u, .. } if *u == url));
+        assert!(blocked, "{button}: {:#?}", logs.entries);
+    }
 }
 
 /// A viewer that takes every frame and forgets it.

@@ -20,7 +20,8 @@ describe("the engine's code", () => {
 
   it.each([
     [REFUSED, "errRefused"], ["net::ERR_NAME_NOT_RESOLVED", "errNoSite"], ["net::ERR_TIMED_OUT", "errTimeout"], ["net::ERR_CONNECTION_TIMED_OUT", "errTimeout"],
-    ["net::ERR_INTERNET_DISCONNECTED", "errOffline"], ["net::ERR_CERT_DATE_INVALID", "errCertificate"], ["net::ERR_UNSAFE_PORT", "errPort"], ["net::ERR_FAILED", "errOther"], ["odd", "errOther"],
+    ["net::ERR_INTERNET_DISCONNECTED", "errOffline"], ["net::ERR_CERT_DATE_INVALID", "errCertificate"], ["net::ERR_UNSAFE_PORT", "errPort"], ["net::ERR_BLOCKED_BY_CLIENT", "errBlocked"],
+    ["net::ERR_FAILED", "errOther"], ["odd", "errOther"], ["constructor", "errOther"],
   ] as const)("says %s in plain words (%s), naming the host", (code, key) => {
     expect(loadWords(code)).toBe(key);
     const said = words("en").t(key, { host: "127.0.0.1:59999" });

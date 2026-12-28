@@ -25,7 +25,7 @@ export interface UpRun { file: string; state: string; startedAt: number; endedAt
 /** An engine start or stop, or containers started or stopped, run in the background (`actions`). */
 export interface Action { kind: "engineStart" | "engineStop" | "start" | "stop"; ids: string[]; state: string; startedAt: number; endedAt: number | null; message: string | null }
 export interface Link { from: string; to: string; source: "env" | "dependsOn" | "observed"; port?: number | null; keys: string[] }
-export interface Scan { project: string; state: string; method: string; passes: number; until: number; seen: { from: string; to: string; port: number; passes: number }[]; notes: string[]; message?: string | null }
+export interface Scan { project: string; state: string; method: string; passes: number; startedAt: number; until: number; seen: { from: string; to: string; port: number; passes: number }[]; notes: string[]; message?: string | null }
 export interface Svc { name: string; image?: string | null; state?: string | null; health?: string | null }
 export type Connections =
   | { state: "available"; projects: string[]; project: string | null; services: Svc[]; links: Link[]; notes: string[]; scan?: Scan | null }
