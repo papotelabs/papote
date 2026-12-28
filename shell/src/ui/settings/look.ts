@@ -337,6 +337,8 @@ export const TV_ERR = "col-span-full m-0 text-xs text-bad-text";
 /** On a Settings › Agents row: what its file's tier resolved to (`warn`: another tier stood in, or none). */
 export const AG_TIER = "ag-fold m-0 text-xs text-muted";
 export const AG_TIER_WARN = "ag-fold m-0 rounded-sm border border-pending-border bg-pending-bg px-2 py-1 text-xs text-pending-text";
+/** That warning in a few words beside the agent's name, which a closed row shows too. */
+export const AG_TIER_MARK = "rounded-sm border border-pending-border bg-pending-bg px-[0.4rem] text-xs font-semibold text-pending-text";
 export const AG_TIER_LINK = "text-accent-text underline underline-offset-2";
 
 /* ---------- A plugin's process state (ProcessLine, IdleStop's list) ---------- */

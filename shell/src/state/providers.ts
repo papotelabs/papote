@@ -10,6 +10,7 @@ import type { ProviderState } from "@bindings/ProviderState";
 import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
 import { createStore } from "solid-js/store";
+import type { TopicState } from "../api/topics";
 import { withoutTrailing } from "./trimEnd";
 import { formatPast } from "./outside";
 import { pt, type ProviderStringKey } from "./providerStrings";
@@ -134,24 +135,50 @@ const KEY_VARIABLES: Readonly<Record<string, string>> = {
 };
 
 /**
+ * The details the server sends with `no-key` when no key is set anywhere (provider_list/view.rs
+ * `anthropic` and `keyed_detail`, openai-compat's state.rs): "Papote found no API key" says as much.
+ * Any other detail (the secret store is locked, so a saved key cannot be read) tells more.
+ */
+const NO_KEY_ANYWHERE = /^(?:no API key saved in Papote and )?\w+ is not set(?:, nor the .+ plugin's API key)?$/;
+
+/** A `no-key` row whose detail is not that no key is set: whether one is saved is not known. */
+function keyUnread(row: ProviderStatus): boolean {
+  return row.problem === "no-key" && row.detail !== "" && !NO_KEY_ANYWHERE.test(row.detail);
+}
+
+/**
  * Why a row is not configured, as a plain sentence of ours chosen on its `problem` (the server's
  * `detail` is for a tooltip or a second line); null for a row with no problem. A provider reached
- * over HTTP that was not found (Ollama) is not running; a program that was not found is not installed.
+ * over HTTP that was not found (Ollama) is not running or has no model: the detail says which. A
+ * program that was not found is not installed.
  */
 export function problemLine(row: ProviderStatus): string | null {
   if (row.problem === null) return null;
+  if (keyUnread(row)) return pt("problem.no-key.unread", { provider: row.label });
   const local = row.problem === "not-found" && row.kind === "api";
   return pt(local ? "problem.not-found.api" : (`problem.${row.problem}` satisfies ProviderStringKey), { provider: row.label });
 }
 
 /**
  * The server's `detail`, when it still tells something the sentence does not: how an available
- * row was found (its version and path), the version found too old, why a check or a key failed.
- * Null when the sentence says it all (no key, not found, not signed in): the detail is its tooltip.
+ * row was found (its version and path), the version found too old, why a check or a key failed,
+ * why a key could not be read (a locked secret store), whether a local server did not answer or
+ * has no model. Null when the sentence says it all (no key set anywhere, a program not found, not
+ * signed in): the detail is its tooltip.
  */
 export function detailLine(row: ProviderStatus): string | null {
-  const said = row.problem === "no-key" || row.problem === "not-found" || row.problem === "not-signed-in";
-  return said ? null : row.detail;
+  if (row.problem === "no-key") return keyUnread(row) ? row.detail : null;
+  if (row.problem === "not-found") return row.kind === "api" ? row.detail : null;
+  return row.problem === "not-signed-in" ? null : row.detail;
+}
+
+/** The plugins added to the workspace shown, where a provider's key is set: null while they are listed, `unknown` when they could not be. */
+export type AddedPlugins = ReadonlySet<string> | "unknown" | null;
+
+/** {@link AddedPlugins} from the plugins topic's status and, once it has data, the ids added. */
+export function addedPlugins(status: TopicState<unknown>["status"], added: readonly string[] | undefined): AddedPlugins {
+  if (added !== undefined) return new Set(added);
+  return status === "error" ? "unknown" : null;
 }
 
 /**

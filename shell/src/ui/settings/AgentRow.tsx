@@ -28,7 +28,7 @@ import { AgentAvatar } from "../brand/Avatar";
 import { provDot } from "../dock/look";
 import { AgentDefaults } from "./AgentDefaults";
 import {
-  AG_DESC, AG_DETAILS, AG_TIER, AG_TIER_LINK, AG_TIER_WARN, AG_ERR, AG_ID, AG_INH, AG_K, AG_KV, AG_MAIN, AG_META, AG_MONO, AG_NAME, AG_OWN, AG_PROBLEM, AG_PROBLEM_LEAD,
+  AG_DESC, AG_DETAILS, AG_TIER, AG_TIER_LINK, AG_TIER_MARK, AG_TIER_WARN, AG_ERR, AG_ID, AG_INH, AG_K, AG_KV, AG_MAIN, AG_META, AG_MONO, AG_NAME, AG_OWN, AG_PROBLEM, AG_PROBLEM_LEAD,
   AG_ROW, AG_ROW_SET, AG_SHOW, AG_SRC, AG_SRC_PATH, AG_WARN, AG_WARNS, AG_WARN_NAME,
 } from "./look";
 
@@ -62,6 +62,9 @@ export function AgentRow(props: {
       <div class={AG_MAIN}>
         <AgentName agent={props.agent} label={label()} workspace={props.workspace}>
           <Show when={set()}><span class={AG_OWN} data-own-default="">{at("ownDefault")}</span></Show>
+          <Show when={tierWarning(choices.options, props.defaults?.tier)}>
+            {(warning) => <span class={AG_TIER_MARK} title={warning()} data-agent-tier={props.sharedTier === true ? "shared" : "mark"}>{at("tier.mark")}</span>}
+          </Show>
           <WarningsToggle agent={props.agent} open={warnsOpen()} controls={warnsId} onToggle={() => setWarnsOpen(!warnsOpen())} />
           <Button class={AG_DETAILS} emphasis="low" aria-expanded={open()} aria-label={at("details.aria", { agent: label() })} data-action="agent-details" onPress={() => setOpen(!open())}>
             {at("details")} <span aria-hidden="true">{open() ? "▴" : "▾"}</span>
@@ -112,8 +115,8 @@ export function AgentRow(props: {
             )}
           </Show>
         </div>
-        <Show when={props.defaults?.tier}>
-          {(use) => <TierUse use={use()} resolved={props.defaults?.resolved} workspace={props.workspace} shared={props.sharedTier === true} />}
+        <Show when={props.sharedTier === true ? undefined : props.defaults?.tier}>
+          {(use) => <TierUse use={use()} resolved={props.defaults?.resolved} workspace={props.workspace} />}
         </Show>
         <WarningsList agent={props.agent} open={warnsOpen()} id={warnsId} />
       </div>
@@ -202,16 +205,15 @@ function AgentSource(props: { agent: AgentEntry; pluginName: string | null; work
 
 /**
  * What the file's tier came to on the provider a new conversation runs on: the model it asks for, or
- * why another tier stood in, or that none is mapped (with the way to Tiers).
+ * why another tier stood in, or that none is mapped (with the way to Tiers). Shown once Details
+ * opens the row: a warning is marked beside the name meanwhile, and one other agents share is
+ * said whole above the list instead.
  */
-function TierUse(props: { use: TierUseView; resolved: ResolvedChoice | undefined; workspace: string; shared: boolean }) {
+function TierUse(props: { use: TierUseView; resolved: ResolvedChoice | undefined; workspace: string }) {
   const provider = () => providerLabel(choices.options, props.use.provider);
   const asked = () => tierName(props.use.asked);
   return (
     <Switch>
-      <Match when={props.shared}>
-        <p class={AG_TIER_WARN} data-agent-tier="shared" title={tierWarning(choices.options, props.use) ?? undefined}>{at("tier.mark")}</p>
-      </Match>
       <Match when={props.use.used === null}>
         <p class={AG_TIER_WARN} data-agent-tier="none">
           {at("tier.none", { provider: provider() })}{" "}

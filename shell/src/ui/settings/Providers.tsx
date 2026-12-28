@@ -19,7 +19,7 @@ import { pluginList, usePlugins } from "../../state/plugins";
 import { loadProviderRows } from "../../state/providerRows";
 import { pt } from "../../state/providerStrings";
 import {
-  actionErrorLine, choiceLine, listErrorLine, createProvidersPage, detectedLine, forcedLine, offersAutomatic, unavailableDefaultLine,
+  actionErrorLine, addedPlugins, choiceLine, listErrorLine, createProvidersPage, detectedLine, forcedLine, offersAutomatic, unavailableDefaultLine,
 } from "../../state/providers";
 import { Button, Glyph, Spinner } from "../lib";
 import { LOADING_LINE, NOTICE, NOTICE_BAD } from "../look";
@@ -50,10 +50,10 @@ export function Providers(props: { snapshot: WorkspaceSnapshot }) {
   const automaticBusy = () => s.busy?.kind === "default" && s.busy.provider === null;
   const slug = () => props.snapshot.workspace.slug;
   const plugins = usePlugins(slug);
-  /** The plugins added to the workspace shown, where a provider's key is set; null until they are listed. */
-  const added = createMemo((): ReadonlySet<string> | null => {
+  /** The plugins added to the workspace shown, where a provider's key is set; null while they are listed, `unknown` when that failed. */
+  const added = createMemo(() => {
     const data = plugins().data;
-    return data === undefined ? null : new Set(pluginList(data).filter((p) => p.added !== null).map((p) => p.id));
+    return addedPlugins(plugins().status, data === undefined ? undefined : pluginList(data).filter((p) => p.added !== null).map((p) => p.id));
   });
   return (
     <div class={SETTINGS_MAIN} data-settings-page="providers">

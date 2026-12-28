@@ -12,7 +12,7 @@ import type { Tone } from "@papote/plugin";
 import { Match, Show, Switch } from "solid-js";
 import { providerDot } from "../../state/pame";
 import { pt } from "../../state/providerStrings";
-import { adviceLine, detailLine, kindLabel, modelsText, offersMakeDefault, problemLine, reasonLine, rowFix, stateLabel, type ProvidersBusy } from "../../state/providers";
+import { adviceLine, detailLine, kindLabel, modelsText, offersMakeDefault, problemLine, reasonLine, rowFix, stateLabel, type AddedPlugins, type ProvidersBusy } from "../../state/providers";
 import { followLink, pluginSettingsHref, storeHref } from "../../state/router";
 import { provDot } from "../dock/look";
 import { Badge, Button, ButtonLink } from "../lib";
@@ -32,7 +32,7 @@ export function ProviderRow(props: {
   forcedNote: string | undefined;
   /** The workspace Settings is shown for, and the ids of the plugins added to it; null until they are listed. */
   workspace: string;
-  added: ReadonlySet<string> | null;
+  added: AddedPlugins;
   onMakeDefault: (provider: string) => void;
   /** The page's Detect, offered on a row it can fix and in the row's right-click menu. */
   onDetect: () => void;
@@ -42,12 +42,14 @@ export function ProviderRow(props: {
   const fix = () => rowFix(props.row);
   /**
    * Where the row's API key is set: its plugin's settings when the plugin is added to the workspace
-   * shown, else the plugin's page of the Marketplace, to add it first. Null until the plugins are listed.
+   * shown, else the plugin's page of the Marketplace, to add it first; that page too, under a name
+   * true either way, when the plugins could not be listed. Null while they are being listed.
    */
   const keyLink = () => {
     const f = fix();
     if (f?.kind !== "key" || props.added === null) return null;
     const values = { provider: props.row.label };
+    if (props.added === "unknown") return { href: storeHref(f.plugin, props.workspace), text: pt("fix.openPlugin"), label: pt("fix.openPluginLabel", values) };
     return props.added.has(f.plugin)
       ? { href: pluginSettingsHref(f.plugin, props.workspace), text: pt("fix.setKey"), label: pt("fix.setKeyLabel", values) }
       : { href: storeHref(f.plugin, props.workspace), text: pt("fix.addPlugin"), label: pt("fix.addPluginLabel", values) };

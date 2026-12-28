@@ -5,7 +5,7 @@ import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
 import { describe, expect, it } from "vitest";
 import {
-  actionErrorLine, adviceLine, choiceLine, listErrorLine, createProvidersPage, detailLine, detectedLine, forcedLine, kindLabel, modelNames, modelsText,
+  actionErrorLine, addedPlugins, adviceLine, choiceLine, listErrorLine, createProvidersPage, detailLine, detectedLine, forcedLine, kindLabel, modelNames, modelsText,
   offersAutomatic, offersMakeDefault, problemLine, reasonLine, rowFix, stateLabel, unavailableDefaultLine, type ProvidersDeps,
 } from "../src/state/providers";
 import { pt } from "../src/state/providerStrings";
@@ -194,7 +194,17 @@ describe("the readings of a view", () => {
     expect(problemLine(anthropic)).toBe("Papote found no API key for Anthropic API.");
     expect(problemLine({ ...anthropic, problem: "bad-key" })).toBe("Anthropic API refused the API key Papote has.");
     expect(problemLine(cli("not-found"))).toBe("Claude Code is not installed, or Papote cannot find it.");
-    expect(problemLine(ollamaDown)).toBe("Ollama is not running on this computer.");
+    // True whether Ollama did not answer or answered with no model: the detail, shown, says which.
+    const noModel = { ...ollamaDown, detail: "127.0.0.1:11434 answered, but no model is pulled yet" };
+    for (const row of [ollamaDown, noModel]) expect([problemLine(row), detailLine(row)]).toEqual(["Papote found no Ollama model on this computer.", row.detail]);
+    // A locked secret store: whether a key is saved is not known, so "no API key" is not claimed and the detail shows.
+    for (const detail of ["the secret store is locked and ANTHROPIC_API_KEY is not set", "MISTRAL_API_KEY is not set and the secret store is locked"]) {
+      expect([problemLine({ ...anthropic, detail }), detailLine({ ...anthropic, detail })]).toEqual(["Papote could not read an API key for Anthropic API.", detail]);
+    }
+    // The server's words when no key is set anywhere: the sentence says as much, the detail stays its tooltip.
+    for (const detail of ["no API key saved in Papote and ANTHROPIC_API_KEY is not set", "MISTRAL_API_KEY is not set, nor the Mistral plugin's API key", ""]) {
+      expect([problemLine({ ...anthropic, detail }), detailLine({ ...anthropic, detail })]).toEqual(["Papote found no API key for Anthropic API.", null]);
+    }
     expect(problemLine(cli("too-old"))).toBe("This version of Claude Code is too old for Papote.");
     expect(problemLine(cli("not-signed-in"))).toBe("Claude Code is installed, but not signed in.");
     expect(problemLine(cli("check-failed"))).toBe("Papote could not run Claude Code.");
@@ -210,10 +220,16 @@ describe("the readings of a view", () => {
   it("keeps the server's detail as a second line only where it tells more than the sentence", () => {
     expect(detailLine(claude)).toBe(claude.detail);
     expect(detailLine(anthropic)).toBeNull();
-    expect(detailLine(ollamaDown)).toBeNull();
+    expect(detailLine({ ...claude, problem: "not-found", detail: "claude was not found on PATH" })).toBeNull();
     expect(detailLine({ ...claude, problem: "not-signed-in" })).toBeNull();
     expect(detailLine({ ...claude, problem: "too-old", detail: "claude 1.0.0, needs 2.0" })).toBe("claude 1.0.0, needs 2.0");
     expect(detailLine({ ...anthropic, problem: "bad-key", detail: "refused: 401" })).toBe("refused: 401");
+  });
+
+  it("knows the plugins added once listed, waits while they load, and says so when they could not be listed", () => {
+    expect(addedPlugins("loading", undefined)).toBeNull();
+    expect(addedPlugins("error", undefined)).toBe("unknown");
+    expect(addedPlugins("error", ["openai"])).toEqual(new Set(["openai"]));
   });
 
   it("offers one fix per problem: where the key is set, or Detect again", () => {

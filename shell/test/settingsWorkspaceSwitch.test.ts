@@ -134,9 +134,11 @@ describe("Settings › Agents on another workspace", () => {
     const shared = [...host.querySelectorAll("[data-shared-tier]")];
     expect(shared.map((p) => p.textContent)).toEqual([`2 agents: no tier mapped on Demo: the file's model is skipped. ${map}`]);
     expect(shared[0]?.querySelector("a")?.getAttribute("href")).toBe("/settings/agents/model-tiers?ws=a#tiers");
-    // Their rows keep a mark; a warning one agent alone has stays whole on its row, with the link.
+    // Their rows keep a mark; a warning one agent alone has is marked on its closed row too, and whole with the link once opened.
     expect(host.querySelectorAll('[data-agent-tier="shared"]')).toHaveLength(2);
-    expect(host.querySelector('[data-agent="wiki.writer"] [data-agent-tier="stands-in"] a')?.textContent).toBe(map);
+    const own = host.querySelector('[data-agent="wiki.writer"] [data-agent-tier="mark"]');
+    expect([own?.textContent, own?.getAttribute("title"), own?.closest(".ag-fold") ?? null]).toEqual(["Tier not mapped", "Fast isn't mapped on Demo: uses Balanced", null]);
+    expect(host.querySelector('[data-agent="wiki.writer"] .ag-fold[data-agent-tier="stands-in"] a')?.textContent).toBe(map);
     expect(host.querySelector("[data-approval-order]")?.textContent).toContain("Which approval level applies:");
     expect(host.querySelector("[data-approval-order]")?.textContent).toContain("Only most important");
   });

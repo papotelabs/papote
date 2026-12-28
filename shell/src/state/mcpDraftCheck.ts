@@ -6,6 +6,7 @@
 // (mcpLinkRules.ts, `fieldOfInvalid`), and an address on this computer or the network is left to
 // its confirmation. Pure: the words are the caller's (mcpStrings.ts, `invalid.<problem>`).
 
+import { ipv6Of } from "./localLinks";
 import type { DraftFields } from "./mcpLinkRules";
 
 /** The fields checked here, in the form's order: the first with a problem takes the focus. */
@@ -29,8 +30,32 @@ const ID_SHAPE = /^[a-z][a-z0-9-]{0,23}$/;
 const RESERVED_IDS: readonly string[] = ["papote", "shell", "conversation", "own", "mcp", "account", "workspaces", "add"];
 /** A control character, or one that changes the direction text is drawn in (`is_bidi_control`). */
 const NOT_PLAIN = /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
-/** This computer, as the URL parser writes a host: `localhost`, `127.x`, `[::1]`, or a `127.x` carried in IPv6. */
-const LOOPBACK_HOST = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\])$/i;
+/** This computer, as the URL parser writes a name or an IPv4 host: `localhost`, `127.x`. */
+const LOOPBACK_HOST = /^(localhost|127(?:\.\d{1,3}){3})$/i;
+
+/**
+ * Whether an IPv6 host's eight groups are this computer as the server reads them (`canonical` of
+ * plugin/network.rs, then `is_loopback`): `::1`, or a `127.x` carried in IPv6, whether mapped
+ * (`::ffff:7f00:1`), IPv4-compatible (`::7f00:1`), behind NAT64 (`64:ff9b::7f00:1`), wrapped by
+ * 6to4 (`2002:7f00:1::`) or a Teredo client's (`2001:0::/32`, its last 32 bits inverted).
+ */
+function loopbackIpv6(groups: readonly number[]): boolean {
+  const [a = 0, b = 0, , , , f = 0, high = 0, low = 0] = groups;
+  const zeros = groups.slice(0, 5).every((g) => g === 0);
+  // `::` and `::1` are IPv6's own unspecified and loopback addresses, not an IPv4 one carried.
+  if (zeros && f === 0 && high === 0 && low <= 1) return low === 1;
+  const nat64 = a === 0x64 && b === 0xff9b && groups.slice(2, 6).every((g) => g === 0);
+  if ((zeros && (f === 0 || f === 0xffff)) || nat64) return high >> 8 === 127;
+  if (a === 0x2002) return b >> 8 === 127;
+  return a === 0x2001 && b === 0 && high >> 8 === 0x80;
+}
+
+/** Whether `hostname`, as the URL parser writes it (an IPv6 one in brackets), is this computer. */
+function loopbackHost(hostname: string): boolean {
+  if (!hostname.startsWith("[")) return LOOPBACK_HOST.test(hostname);
+  const groups = ipv6Of(hostname.slice(1, -1));
+  return groups !== null && loopbackIpv6(groups);
+}
 
 export function isChecked(field: string): field is CheckedField {
   return CHECKED_FIELDS.some((f) => f === field);
@@ -72,7 +97,7 @@ function urlProblem(address: string): DraftProblem | null {
   if (url.hostname === "") return "url.notAddress";
   if (url.protocol === "https:") return null;
   if (url.protocol !== "http:") return "url.scheme";
-  return LOOPBACK_HOST.test(url.hostname) ? null : "url.httpLocal";
+  return loopbackHost(url.hostname) ? null : "url.httpLocal";
 }
 
 /**

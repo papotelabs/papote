@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/state/router", async (importOriginal) => ({ ...(await importOriginal<object>()), navigate: () => undefined, framedWorkspace: () => "dev" }));
 
-import type { ProvidersBusy } from "../src/state/providers";
+import type { AddedPlugins, ProvidersBusy } from "../src/state/providers";
 import { pluginSettingsHref, storeHref } from "../src/state/router";
 import { ProviderRow } from "../src/ui/settings/ProviderRow";
 
@@ -26,7 +26,7 @@ const ready: ProviderStatus = { ...base, state: "available", detail: "OPENAI_API
 let dispose: (() => void) | undefined;
 afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""; });
 
-function draw(row: ProviderStatus, over: { added?: ReadonlySet<string> | null; busy?: ProvidersBusy | null } = {}) {
+function draw(row: ProviderStatus, over: { added?: AddedPlugins; busy?: ProvidersBusy | null } = {}) {
   const onDetect = vi.fn();
   const onMakeDefault = vi.fn();
   const view: ProvidersView = { providers: [row], detectedAt: null, forcedBy: null, savedDefault: null };
@@ -52,12 +52,18 @@ describe("a provider that is not configured", () => {
     expect(host.textContent).toContain("Not configured");
     dispose?.();
     expect(text(draw({ ...base, problem: "bad-key", detail: "OpenAI refused the key: 401" }).part("detail"))).toBe("OpenAI refused the key: 401");
+    dispose?.();
+    // A locked secret store: no claim that there is no key, and why is in sight, not only in the tooltip.
+    const locked = draw({ ...base, detail: "OPENAI_API_KEY is not set and the secret store is locked" });
+    expect([text(locked.part("problem")), text(locked.part("detail"))]).toEqual(["Papote could not read an API key for OpenAI.", "OPENAI_API_KEY is not set and the secret store is locked"]);
   });
 
   // Where the API key is set: the plugin's settings when it is added to the workspace, else its Marketplace page.
   it.each([
     [new Set(["openai"]), "Set the API key", "Set the API key: OpenAI", pluginSettingsHref("openai", "dev")],
     [new Set<string>(), "Add the plugin", "Add the plugin", storeHref("openai", "dev")],
+    // The plugins could not be listed: the plugin's page, under a name true whether it is added or not.
+    ["unknown" as const, "Open the plugin's page", "Open the plugin's page: OpenAI", storeHref("openai", "dev")],
   ])("offers one link to where the key is set: %#", (added, words, label, href) => {
     const { host, actions } = draw(base, { added });
     const link = host.querySelector<HTMLAnchorElement>('[data-set-key="openai"]');

@@ -27,6 +27,8 @@ function PasswordInput(props: {
   describedBy?: string;
   /** The typing mistake this field is about, in words. */
   mistake: string | null;
+  /** A request runs: nothing typed meanwhile, which a late refusal would empty. */
+  busy: boolean;
   /** The person types in it again: its mistake was about another text. */
   onEdit: () => void;
   onSubmit?: () => void;
@@ -43,6 +45,7 @@ function PasswordInput(props: {
           type="password"
           autocomplete={props.autocomplete}
           data-field={props.name}
+          disabled={props.busy}
           aria-invalid={props.mistake === null ? undefined : "true"}
           aria-describedby={described() === "" ? undefined : described()}
           onInput={() => { props.onEdit(); }}
@@ -140,6 +143,8 @@ export function NewPasswordForm(props: { submitLabel: string; note?: string; onC
       await setMasterPassword(password ?? "", null);
       props.onDone();
     } catch (err) {
+      // Before the refusal is said: its field takes the focus, which a disabled one cannot.
+      setBusy(false);
       trouble.refused(err);
     } finally {
       setBusy(false);
@@ -147,8 +152,8 @@ export function NewPasswordForm(props: { submitLabel: string; note?: string; onC
   };
   return (
     <div class={SX_PWSET} data-form="new-master-password">
-      <PasswordInput label={secx("key.newPassword")} ref={(el) => { first = el; }} autocomplete="new-password" name="first-password" describedBy={hintId} mistake={trouble.at("first")} onEdit={trouble.edited} />
-      <PasswordInput label={secx("key.again")} ref={(el) => { again = el; }} autocomplete="new-password" name="first-password-again" describedBy={hintId} mistake={trouble.at("again")} onEdit={trouble.edited} onSubmit={() => void submit()} />
+      <PasswordInput label={secx("key.newPassword")} ref={(el) => { first = el; }} autocomplete="new-password" name="first-password" describedBy={hintId} busy={busy()} mistake={trouble.at("first")} onEdit={trouble.edited} />
+      <PasswordInput label={secx("key.again")} ref={(el) => { again = el; }} autocomplete="new-password" name="first-password-again" describedBy={hintId} busy={busy()} mistake={trouble.at("again")} onEdit={trouble.edited} onSubmit={() => void submit()} />
       <p class="sx-wide text-xs text-muted" id={hintId}>{secx("key.hint", { min: MIN_PASSWORD })}</p>
       <Failure message={trouble.failure()} class="sx-wide" />
       <div class="sx-wide flex flex-wrap items-center gap-2">
@@ -201,6 +206,7 @@ export function ChangePasswordDialog(props: { open: boolean; onClose: () => void
       await setMasterPassword(password ?? "", now ?? "");
       close();
     } catch (err) {
+      setBusy(false);
       trouble.refused(err);
     } finally {
       setBusy(false);
@@ -208,9 +214,9 @@ export function ChangePasswordDialog(props: { open: boolean; onClose: () => void
   };
   return (
     <Dialog open={props.open} title={secx("change.title")} size="small" data-dialog="change-master-password" onClose={close}>
-      <PasswordInput label={secx("change.current")} ref={(el) => { current = el; }} autocomplete="current-password" name="current-password" mistake={trouble.at("current")} onEdit={trouble.edited} />
-      <PasswordInput label={secx("change.new")} ref={(el) => { first = el; }} autocomplete="new-password" name="new-password" mistake={trouble.at("first")} onEdit={trouble.edited} />
-      <PasswordInput label={secx("change.again")} ref={(el) => { again = el; }} autocomplete="new-password" name="new-password-again" mistake={trouble.at("again")} onEdit={trouble.edited} onSubmit={() => void submit()} />
+      <PasswordInput label={secx("change.current")} ref={(el) => { current = el; }} autocomplete="current-password" name="current-password" busy={busy()} mistake={trouble.at("current")} onEdit={trouble.edited} />
+      <PasswordInput label={secx("change.new")} ref={(el) => { first = el; }} autocomplete="new-password" name="new-password" busy={busy()} mistake={trouble.at("first")} onEdit={trouble.edited} />
+      <PasswordInput label={secx("change.again")} ref={(el) => { again = el; }} autocomplete="new-password" name="new-password-again" busy={busy()} mistake={trouble.at("again")} onEdit={trouble.edited} onSubmit={() => void submit()} />
       <p class="m-0 text-xs text-muted">{secx("change.hint", { min: MIN_PASSWORD })}</p>
       <DialogFoot failure={trouble.failure()} busy={busy()} submit={secx("change.submit")} action="submit-change-password" onCancel={close} onSubmit={() => void submit()} />
     </Dialog>
@@ -240,6 +246,7 @@ export function ToVaultDialog(props: { open: boolean; locked: boolean; onClose: 
       await moveKeyToVault(password === undefined || password === "" ? null : password);
       close();
     } catch (err) {
+      setBusy(false);
       trouble.refused(err);
     } finally {
       setBusy(false);
@@ -248,7 +255,7 @@ export function ToVaultDialog(props: { open: boolean; locked: boolean; onClose: 
   return (
     <Dialog open={props.open} title={secx("toVault.title")} size="small" data-dialog="switch-to-vault" onClose={close}>
       <p class="m-0 text-sm">{secx("toVault.lede")}</p>
-      <PasswordInput label={secx("toVault.password")} ref={(el) => { field = el; }} autocomplete="current-password" name="vault-password" mistake={trouble.at("current")} onEdit={trouble.edited} onSubmit={() => void submit()} />
+      <PasswordInput label={secx("toVault.password")} ref={(el) => { field = el; }} autocomplete="current-password" name="vault-password" busy={busy()} mistake={trouble.at("current")} onEdit={trouble.edited} onSubmit={() => void submit()} />
       <DialogFoot failure={trouble.failure()} busy={busy()} submit={secx("toVault.submit")} action="submit-switch-to-vault" onCancel={close} onSubmit={() => void submit()} />
     </Dialog>
   );

@@ -128,6 +128,11 @@ describe("Risk sizes", () => {
     expect(q(host, '[data-part="sizes-none"]').textContent).toBe("No size matches “nothing such”.");
     q(host, '[data-field="sizes-filter"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(host.querySelectorAll("[data-size-group]")).toHaveLength(2);
+    // An item that has a row already is sent to the list, which is under the form, not above it.
+    type(host, '[data-part="add-size"] [data-field="row-target"]', "bash");
+    (q(host, '[data-part="add-size"]') as HTMLFormElement).requestSubmit();
+    await settle();
+    expect(q(host, '[data-part="add-size"] [role="alert"]').textContent).toBe("program:bash has a row already: change its size in the list.");
   });
 
   it("keeps the typed row when the server refuses it", async () => {

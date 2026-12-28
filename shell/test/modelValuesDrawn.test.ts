@@ -218,10 +218,12 @@ describe("an agent's row in Settings › Agents", () => {
     expect([details?.getAttribute("aria-expanded"), details?.getAttribute("aria-label"), row?.hasAttribute("data-open")]).toEqual(["false", "Details of Page writer", false]);
     // What a closed row hides is marked for the row's look: its file's values and its default's selects.
     expect(host.querySelector('select[data-default-field="effort"]')?.closest(".ag-fold")).not.toBeNull();
+    // The tier mark is beside the name, outside what a closed row hides.
+    const mark = host.querySelector('[data-agent-tier="shared"]');
+    expect([mark?.textContent, mark?.getAttribute("title")]).toEqual(["Tier not mapped", "no tier mapped on Demo: the file's model is skipped"]);
+    expect([mark?.closest(".ag-fold") ?? null, mark?.parentElement?.contains(details ?? null)]).toEqual([null, true]);
     details?.click();
     expect([details?.getAttribute("aria-expanded"), row?.hasAttribute("data-open")]).toEqual(["true", true]);
     expect(host.querySelector('[data-file="effort"]')?.textContent).toBe("EffortMedium");
-    const mark = host.querySelector('[data-agent-tier="shared"]');
-    expect([mark?.textContent, mark?.getAttribute("title")]).toEqual(["Tier not mapped", "no tier mapped on Demo: the file's model is skipped"]);
   });
 });

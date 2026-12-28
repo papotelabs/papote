@@ -29,7 +29,9 @@ const CASES: readonly (readonly [CheckedField, DraftProblem | null, readonly str
   ["url", "url.credentials", ["https://user:pw@example.com/mcp", "https://user@example.com/mcp"]],
   ["url", "url.query", ["https://example.com/mcp?key=1", "https://example.com/mcp#top", "https://example.com/mcp?"]],
   ["url", "url.scheme", ["ftp://example.com/mcp"]],
-  ["url", "url.httpLocal", ["http://example.com/mcp", "http://192.168.1.20/mcp"]],
+  ["url", "url.httpLocal", ["http://example.com/mcp", "http://192.168.1.20/mcp", "http://[::]/mcp", "http://[::808:808]/mcp", "http://[::ffff:192.168.1.20]/mcp", "http://[2002:808:808::]/mcp", "http://[2001:db8::7f00:1]/mcp"]],
+  // A 127.x carried in IPv6, in every form the server reads as IPv4: IPv4-compatible, mapped, NAT64, 6to4, Teredo (inverted).
+  ["url", null, ["http://[::127.0.0.1]:3000/mcp", "http://[::ffff:127.0.0.1]/mcp", "http://[64:ff9b::7f00:1]/mcp", "http://[2002:7f00:1::]/mcp", "http://[2001:0:1:2:3:4:80ff:fffe]/mcp"]],
   // https anywhere (an address on the network is left to the server's confirmation), http to this computer alone.
   ["url", null, ["https://mcp.linear.app/mcp", "https://192.168.1.20/mcp", "https://10.0.0.5:8443/mcp", "http://127.0.0.1:9/mcp", "http://localhost:3000/mcp", "http://LOCALHOST/mcp", "http://[::1]:8080/mcp", "http://127.8.9.1/mcp"]],
 ];

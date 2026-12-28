@@ -80,7 +80,7 @@ const EN = {
   "sizes.declaredBy": "declared by {plugin}",
   "sizes.add": "Add a row",
   "sizes.addSize": "Size of the new row",
-  "sizes.taken": "{item} has a row already: change its size above.",
+  "sizes.taken": "{item} has a row already: change its size in the list.",
   "sizes.overrides": "Overrides the {size} that {plugin} declares.",
   "sizes.addTool": "Size a plugin tool",
   "sizes.pickTool": "Choose a tool",

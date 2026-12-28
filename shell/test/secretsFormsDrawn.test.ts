@@ -126,6 +126,28 @@ describe("a typing mistake", () => {
     expect(FORMS[form].call).toHaveBeenCalledWith(...FORMS[form].sent);
     for (const sent of Object.keys(FORMS[form].good)) expect(field(sent).value, sent).toBe("");
   });
+
+  it.each([
+    ["new", "weakPassword", "first-password", SHORT],
+    ["change", "wrongPassword", "current-password", WRONG],
+    // Not the dialog's first field, which the dialog itself would focus again.
+    ["change", "weakPassword", "new-password", SHORT],
+    ["vault", "wrongPassword", "vault-password", WRONG],
+  ] as const)("%s: the fields are off while the store answers, and on again before a refusal's field is focused", async (form, reason, name, text) => {
+    let refuse: (error: unknown) => void = () => undefined;
+    FORMS[form].call.mockReturnValueOnce(new Promise<void>((_, reject) => { refuse = reject; }));
+    FORMS[form].draw(() => undefined);
+    send(form, FORMS[form].good);
+    const sent = Object.keys(FORMS[form].good);
+    // Nothing can be typed meanwhile, which the late refusal would empty.
+    expect(sent.map((f) => field(f).disabled)).toEqual(sent.map(() => true));
+    // A browser takes the focus off a field it disables; jsdom leaves it there.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    refuse(refusal(reason));
+    await vi.waitFor(() => { expect(mistakes()).toEqual([name]); });
+    expect(sent.map((f) => field(f).disabled)).toEqual(sent.map(() => false));
+    expectMistake(name, text);
+  });
 });
 
 describe("a real failure", () => {
