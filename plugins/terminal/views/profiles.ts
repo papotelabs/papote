@@ -8,7 +8,7 @@
 // The person's only: these handlers are the tab's, and an agent never sees a custom profile.
 
 import { announce, call, el, insert, remove, send, setProp, setText, text, type ElementNode, type MutationRecord } from "@papote/plugin/view";
-import { LIMITS, commandLine, customProfilesOf, draftOf, profileOf, type CustomProfile, type Draft, type Field } from "./custom.ts";
+import { LIMITS, commandLine, customProfilesOf, draftOf, problemsOf, profileOf, type CustomProfile, type Draft, type Field, type Problem } from "./custom.ts";
 import { reasonOf } from "./model.ts";
 import type { Key, Strings } from "./strings.ts";
 
@@ -100,16 +100,22 @@ export class ProfilesDialog {
       return node;
     };
     /** Shows a problem on its field and clears the others; a field with no error of its own (the folder, whose shell-drawn field checks the path itself, and the NUL case) uses the line. */
-    const showProblem = (field: Field | null, message: string) => {
-      const records = Object.entries(errorSetters).map(([f, set]) => set(f === field ? message : null));
-      const own = field !== null && errorSetters[field] !== undefined;
-      send(...records, setText(error, own ? "" : message));
+    const showProblems = (found: Problem[]) => {
+      const message = (f: string) => {
+        const p = found.find((x) => x.field === f);
+        return p ? w.t(p.key, p.vars) : null;
+      };
+      const records = Object.entries(errorSetters).map(([f, set]) => set(message(f)));
+      const lines = found.filter((p) => errorSetters[p.field] === undefined).map((p) => w.t(p.key, p.vars));
+      send(...records, setText(error, lines.join(" ")));
     };
     const save = async () => {
       if (this.busy) return;
+      const found = problemsOf(draft);
+      if (found.length > 0) return showProblems(found);
       const checked = profileOf(draft, profile?.id ?? "");
-      if ("problem" in checked) return showProblem(checked.problem.field, w.t(checked.problem.key, checked.problem.vars));
-      showProblem(null, "");
+      if ("problem" in checked) return showProblems([checked.problem]);
+      showProblems([]);
       this.busy = true;
       try {
         const answer = await call("save_profile", { profile: checked.profile });

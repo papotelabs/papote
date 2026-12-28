@@ -80,6 +80,8 @@ export function reloadWindow(): void {
 
 /** Asks the app to open the failed rebuild's log; a refusal is told in a toast. The toast's Open log and the DEV pill's menu. */
 export async function openBuildLog(): Promise<void> {
+  // The build log is a file of the app's own machine; a browser has no app to ask.
+  if (!isTauri()) return;
   try {
     await (await tauriBridge()).invoke<null>("dev_open_build_log");
   } catch (err) {

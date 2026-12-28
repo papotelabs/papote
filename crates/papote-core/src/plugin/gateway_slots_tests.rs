@@ -12,12 +12,16 @@ fn files() -> Value {
         "backend": { "kind": "wasm", "component": "plugin.wasm" },
         "contribute": {
             "shell.tab": [{ "id": "files", "title": "Files", "view": "views/tab.js" }],
+            "shell.pane": [{ "id": "changes", "title": "Changes", "bar": "tab:files",
+                "view": "views/changes.js" }],
             "shell.command": [
                 { "id": "quick-open", "title": "Go to file", "handler": "quickOpen" },
                 { "id": "docs", "title": "Docs", "link": "/w/dev/files" } ],
             "shell.menu": [
                 { "id": "search-here", "place": "pane:explorer/item", "title": "Search here",
                   "handler": "searchHere" },
+                { "id": "see-diff", "place": "conversation/item", "title": "See diff",
+                  "handler": "seeDiff" },
                 { "id": "open", "place": "pane:explorer/item", "command": "quick-open" },
                 { "id": "open-with", "place": "pane:explorer/item", "title": "Open with",
                   "submenu": "core:viewers" } ],
@@ -139,6 +143,44 @@ fn a_menu_item_calls_its_handler_with_place_and_item() {
         json!({ "workspace": "dev", "place": "files.explorer",
             "context": { "route": "/w/dev" }, "item": "search-here" })
     );
+}
+
+#[test]
+fn a_conversations_menu_item_gets_its_facts_and_may_open_a_pane() {
+    let s = setup(true);
+    let facts = json!({ "conversation": "c_1", "title": "Fix the tree", "workPlace": "own",
+        "folder": ".papote/work/fix-the-tree" });
+    let run = |answer: Value| {
+        s.plugins.push_handler(Ok(answer));
+        block_on(s.gateway.run_menu_item(
+            &dev(),
+            "files",
+            "see-diff",
+            "conversation/item",
+            facts.as_object().cloned().unwrap(),
+        ))
+    };
+    let got = run(json!({ "route": { "tab": "files", "pane": "changes",
+        "query": { "diff": "c_1" } } }))
+    .unwrap();
+    assert_eq!(
+        got.route.as_deref(),
+        Some("/w/dev/files?pane=files%3Achanges&diff=c_1")
+    );
+    let calls = s.plugins.handler_calls();
+    assert_eq!(calls[0].1, "seeDiff");
+    assert_eq!(
+        calls[0].2,
+        json!({ "workspace": "dev", "place": "conversation/item", "context": facts,
+            "item": "see-diff" })
+    );
+    // A pane that is not the plugin's fails the call: the shell never guesses.
+    match run(json!({ "route": { "tab": "files", "pane": "explorer" } })) {
+        Err(GatewayError::Plugin(PluginError::Protocol(why))) => {
+            assert!(why.contains("not one of the plugin's panes"), "{why}");
+        }
+        other => panic!("{other:?}"),
+    }
 }
 
 #[test]

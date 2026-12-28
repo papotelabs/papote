@@ -12,7 +12,7 @@ fn row(p: &mut super::Rig) -> Value {
 }
 
 /// Rewrites the worktree record's entry of `fix` with `edit`.
-fn edit_record(lab: &TempDir, edit: impl FnOnce(&mut Value)) {
+pub fn edit_record(lab: &TempDir, edit: impl FnOnce(&mut Value)) {
     let path = lab.path().join("data").join("worktrees.json");
     let mut record: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     edit(&mut record["fix"]);
@@ -106,13 +106,24 @@ fn an_unknown_or_hostile_slug_is_refused() {
     let mut p = plugin(&lab);
     worktree(&mut p, &lab);
     let outside = lab.path().display().to_string();
-    for slug in ["nope", "..", "../fix", "fix/..", "/etc", outside.as_str(), "C:\\Windows", ".papote/work/fix", "FIX", ""] {
+    for slug in ["..", "../fix", "fix/..", "/etc", outside.as_str(), "C:\\Windows", ".papote/work/fix", "FIX", ""] {
         for method in ["review.open", "review.file", "review.mark"] {
             let source = json!({ "kind": "folder", "base": "main", "folder": slug });
             let params = json!({ "source": source, "path": "a.txt", "reviewed": true });
             assert!(handler(&mut p, method, params).is_err(), "{method} {slug:?}");
         }
     }
+    // A worktree's name git lists no worktree for (it was removed since the link was made) is an
+    // answer the screen draws, in the review's own handlers; nothing is read from the main checkout.
+    for method in ["review.open", "review.file", "review.mark"] {
+        let source = json!({ "kind": "branches", "base": "main", "head": "papote/nope", "uncommitted": true, "folder": "nope" });
+        let answer = handler(&mut p, method, json!({ "source": source, "path": "a.txt", "reviewed": true })).unwrap();
+        assert_eq!(answer["state"], "worktree-gone", "{method}");
+        assert!(answer["message"].as_str().unwrap().starts_with("the worktree .papote/work/nope was removed"), "{answer}");
+        assert!(answer.get("files").is_none() && answer.get("patch").is_none(), "{answer}");
+    }
+    let other = handler(&mut p, "file", json!({ "folder": "nope", "path": "a.txt", "side": "unstaged" }));
+    assert!(other.unwrap_err().contains("there is no worktree .papote/work/nope"), "any other handler still refuses");
     let wrong = handler(&mut p, "review.open", json!({ "source": { "kind": "folder", "base": "main", "folder": 7 } }));
     assert!(wrong.unwrap_err().contains("source.folder must be"));
 }

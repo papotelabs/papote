@@ -55,21 +55,7 @@ impl Host for Switched {
         Ok(Box::new(HeldPipe(held)))
     }
 
-    fn read(&self, path: &str) -> Result<String, String> {
-        self.inner.read(path)
-    }
-
-    fn exists(&self, path: &str) -> bool {
-        self.inner.exists(path)
-    }
-
-    fn env(&self, name: &str) -> Option<String> {
-        self.inner.env(name)
-    }
-
-    fn project_file(&self) -> Option<String> {
-        self.inner.project_file()
-    }
+    forward_reads_to!(inner);
 }
 
 /// A spawned server's pipes, as the session sees them: closed once stopped.

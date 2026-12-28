@@ -94,8 +94,10 @@ impl Engine {
 
     /// Runs the call the agent asked for and sends it the result, unless the turn must stop
     /// there: a card waits, the person stopped it, or the cap was reached at the end of the
-    /// step and this is its last call (its result is held and the turn pauses). Returns how
-    /// the segment ends then.
+    /// step and this is its last call (its result is held and the turn pauses); or the turn
+    /// must go on in another segment: a handoff, a call that changed the tools the agent is
+    /// offered ([`Engine::tools_changed`]), a move into a workspace (its result is held too).
+    /// Returns how the segment ends then.
     pub(super) async fn serve_call(
         &self,
         run: &mut Run,
@@ -141,10 +143,18 @@ impl Engine {
             name: &name,
             input: &input,
         };
+        // Read before the call: `papote.create_workspace` moves the conversation into one.
+        let outside = run.conv.workspace.is_none();
+        // Read before it too, for a call that may change the tools the agent is offered.
+        let offered = Box::pin(self.tools_before(run, &name, stop)).await;
         // Boxed: the segment's futures above stay small ([`Engine::run_call`]).
         let ended =
             Box::pin(self.run_call(run, stop, &cards, &added, call, &mut results_at)).await?;
         self.mark_synced(run);
+        // Only for a call that has its result: a card, a stop or a handoff ends the segment
+        // anyway, and the next one lists the tools as they are then.
+        let relisted = matches!(ended, CallEnd::Recorded { .. })
+            && Box::pin(self.tools_changed(run, offered, stop)).await;
         match ended {
             CallEnd::Stopped => Ok(Some(SegmentEnd::Stopped)),
             CallEnd::Suspend => Ok(Some(SegmentEnd::Waiting)),
@@ -154,12 +164,20 @@ impl Engine {
                 drop(reply);
                 Ok(Some(SegmentEnd::HandedOff))
             }
-            // Held the same way: the segment's list cannot grow, so the next one, which lists
-            // the tool, reads the result from Papote's record (wiki: Agent protocol › Tools of
-            // a conversation).
-            CallEnd::Recorded { .. } if run.added_by(&call_id) => {
+            // Held the same way: the call changed the tools the agent is offered (a tool it
+            // requested, a plugin it added or read again), and the segment's list is fixed. The
+            // next one, which lists them, reads the result from Papote's record (wiki: Agent
+            // protocol › Tools of a conversation).
+            CallEnd::Recorded { .. } if relisted => {
                 drop(reply);
                 Ok(Some(SegmentEnd::ToolsChanged))
+            }
+            // Held the same way: the call moved the conversation into a workspace, and the
+            // segment keeps what it started with, Home's tools, instructions and folder. The
+            // next one, the workspace's, reads the result from Papote's record.
+            CallEnd::Recorded { .. } if outside && run.conv.workspace.is_some() => {
+                drop(reply);
+                Ok(Some(SegmentEnd::Moved))
             }
             CallEnd::Recorded {
                 content,

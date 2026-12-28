@@ -66,13 +66,13 @@ export interface AfterInstall {
 }
 
 /** The toast's text: the install, then the add when one was asked. */
-function toastText(result: PluginInstallResult, name: string, replaced: string | null, add: AfterInstall["add"]): { text: string; tone: "success" | "danger" } {
+function toastText(result: PluginInstallResult, name: string, replaced: string | null, add: AfterInstall["add"]): { text: string; tone: "success" | "danger"; cause?: string } {
   const workspace = add?.workspaceName ?? "";
   switch (add?.outcome.kind) {
     case "added":
       return { text: six("toast.added", { name, version: result.version, workspace }), tone: "success" };
     case "failed":
-      return { text: six("toast.addFailed", { name, version: result.version, workspace, message: add.outcome.message }), tone: "danger" };
+      return { text: six("toast.addFailed", { name, version: result.version, workspace, message: add.outcome.message }), tone: "danger", cause: add.outcome.message };
     case "ask":
       // The Add dialog asks next: no "add it from its page".
       return { text: six("toast.installedAsk", { name, version: result.version }), tone: "success" };

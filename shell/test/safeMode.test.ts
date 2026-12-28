@@ -52,7 +52,7 @@ describe("safe mode", () => {
 
 describe("the launch seam", () => {
   it("is taken off window when launch.ts is evaluated, and still answers every reconnect", async () => {
-    const launch = { port: 4100, token: "ab".repeat(16) };
+    const launch = { url: "ws://127.0.0.1:4100", token: "ab".repeat(16) };
     const hook = vi.fn(() => Promise.resolve(launch));
     Object.defineProperty(window, "__PAPOTE_LAUNCH__", { value: hook, configurable: true, writable: false });
     const { getLaunch } = await import("../src/api/launch");

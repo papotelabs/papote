@@ -52,6 +52,53 @@ fn the_command_decides_its_options_and_its_checks() {
 }
 
 #[test]
+fn a_run_starts_with_the_safe_folders_the_hardening_and_no_pager() {
+    let expected: Vec<String> = [
+        "-c",
+        "safe.directory=C:/a",
+        "-c",
+        "safe.directory=C:/b",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "core.hooksPath=${data}/git-no-hooks",
+        "-c",
+        "credential.helper=",
+        "-c",
+        "core.askPass=",
+        "-c",
+        "protocol.allow=never",
+        "-c",
+        "protocol.ext.allow=never",
+        "-c",
+        "protocol.file.allow=always",
+        "-c",
+        "protocol.https.allow=always",
+        "-c",
+        "submodule.recurse=false",
+        "-c",
+        "core.quotePath=false",
+        "-c",
+        "color.ui=never",
+        "--no-pager",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    assert_eq!(global_options(["C:/a", "C:/b"]), expected);
+    assert_eq!(global_options(None)[..2], ["-c", "core.fsmonitor=false"]);
+    assert_eq!(global_options(Some("C:/a"))[..2], ["-c", "safe.directory=C:/a"]);
+}
+
+#[test]
+fn the_command_options_follow_the_command_after_any_leading_options() {
+    assert_eq!(with_command_options(&["-c", "a=b", "log", "-1", "--", "x"]), ["-c", "a=b", "log", "--no-textconv", "--no-ext-diff", "-1", "--", "x"]);
+    assert_eq!(with_command_options(&["blame", "f"]), ["blame", "--no-textconv", "f"]);
+    assert_eq!(with_command_options(&["status", "-s"]), ["status", "-s"]);
+    assert_eq!(with_command_options(&["-c", "a=b"]), ["-c", "a=b"]);
+    assert!(with_command_options(&[]).is_empty());
+}
+
+#[test]
 fn the_refusal_says_why_and_how_to_undo_it_and_clips_control_characters() {
     let program = refusal("Git", "local", "filter.x.clean");
     assert!(program.starts_with("Git does not run git in this repository"), "{program}");

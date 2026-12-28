@@ -151,22 +151,8 @@ impl Engine {
             return self.drive_outside(run, provider, stop).await;
         }
         loop {
-            if stop.is_raised() {
-                self.end_stopped_run(run).await?;
-                return Ok(Driven::Ended);
-            }
-            match self.run_pending_tools(run, stop).await? {
-                Flow::Continue => {}
-                Flow::Suspend => return Ok(Driven::Ended),
-                Flow::Stopped => {
-                    self.end_stopped_run(run).await?;
-                    return Ok(Driven::Ended);
-                }
-                Flow::HandedOff => return Ok(Driven::HandedOff),
-            }
-            if let Some(cap) = self.cap_of(run).await? {
-                self.pause(run, cap).await?;
-                return Ok(Driven::Ended);
+            if let Some(driven) = self.before_model_call(run, stop).await? {
+                return Ok(driven);
             }
             // The person's messages queued meanwhile: read now, after the last tool results.
             self.read_queued(run).await?;
@@ -187,6 +173,33 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// What a turn does before each model call or segment: ends when stopped, runs the pending
+    /// tool calls, pauses on a reached cap. `Some` when the turn does not go on to the model.
+    pub(super) async fn before_model_call(
+        &self,
+        run: &mut Run,
+        stop: &Flag,
+    ) -> Result<Option<Driven>, EngineError> {
+        if stop.is_raised() {
+            self.end_stopped_run(run).await?;
+            return Ok(Some(Driven::Ended));
+        }
+        match self.run_pending_tools(run, stop).await? {
+            Flow::Continue => {}
+            Flow::Suspend => return Ok(Some(Driven::Ended)),
+            Flow::Stopped => {
+                self.end_stopped_run(run).await?;
+                return Ok(Some(Driven::Ended));
+            }
+            Flow::HandedOff => return Ok(Some(Driven::HandedOff)),
+        }
+        if let Some(cap) = self.cap_of(run).await? {
+            self.pause(run, cap).await?;
+            return Ok(Some(Driven::Ended));
+        }
+        Ok(None)
     }
 
     /// One model call. On a stop the request is dropped (cancelling it at the provider) and

@@ -109,6 +109,41 @@ fn a_copy_item_names_a_fact_and_does_nothing_else() {
 }
 
 #[test]
+fn a_conversations_own_menu_takes_handler_command_and_copy_items_only() {
+    let item = |action: &Value| {
+        let mut m = json!({ "id": "see-diff", "place": "conversation/item", "title": "See diff" });
+        let fields = action.as_object().cloned().unwrap();
+        m.as_object_mut().unwrap().extend(fields);
+        m
+    };
+    for ok in [
+        json!({ "handler": "seeDiff" }),
+        json!({ "command": "quick-open" }),
+        json!({ "copy": { "fact": "folder", "absolute": true } }),
+        json!({ "copy": { "fact": "workPlace" } }),
+    ] {
+        let mut v = files_like();
+        v["shell.menu"].as_array_mut().unwrap().push(item(&ok));
+        let (c, _) = read(v).unwrap_or_else(|e| panic!("{ok}: {e}"));
+        assert_eq!(c.menus.last().unwrap().place, "conversation/item");
+    }
+    for bad in [
+        json!({ "submenu": "core:viewers" }),
+        json!({ "submenu": "diffItems" }),
+        json!({ "prepared": { "prompt": "Review {conversation}" } }),
+    ] {
+        let e = refused(|v| v["shell.menu"].as_array_mut().unwrap().push(item(&bad)));
+        assert!(
+            e.contains("takes only `handler`, `command` and `copy`"),
+            "{bad}: {e}"
+        );
+    }
+    // The refusal of an unknown place names the new one among the forms.
+    let unknown = refused(|v| v["shell.menu"][0]["place"] = json!("conversation/items"));
+    assert!(unknown.contains("conversation/item,"), "{unknown}");
+}
+
+#[test]
 fn views_and_handlers_include_the_new_slots() {
     let (c, _) = read(files_like()).unwrap();
     let views = c.views();

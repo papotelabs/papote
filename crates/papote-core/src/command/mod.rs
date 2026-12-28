@@ -6,16 +6,29 @@
 //! and host (spec: Approval levels per workspace).
 //!
 //! The pieces, all pure: [`reach`] (the judge of a run's hosts), [`output`] (saved output and
-//! reading it back), [`compact`] (`rtk`'s filters, its markers, head and tail), [`input`]
-//! (schemas and checks). The ports that act are in [`runner`]; the engine drives them
-//! (`engine::command`).
+//! reading it back), [`compact`] (`rtk`'s filters, its markers, head and tail), [`ansi`] (colour
+//! codes out of every reply), [`vitest`] (Vitest's output summed up by Papote itself), [`log`]
+//! (`papote.trim_log`), [`input`] (schemas and checks). The ports that act are in [`runner`];
+//! the engine drives them (`engine::command`).
 
+pub mod ansi;
 pub mod compact;
 pub mod input;
+pub mod log;
 pub mod output;
 pub mod reach;
 pub mod runner;
 pub mod settings;
+pub mod vitest;
+mod vitest_block;
+mod vitest_render;
+
+#[cfg(test)]
+mod log_tests;
+#[cfg(test)]
+mod vitest_pick_tests;
+#[cfg(test)]
+pub(crate) mod vitest_tests;
 
 #[cfg(any(test, feature = "fakes"))]
 pub mod fake;
@@ -50,6 +63,14 @@ pub struct CommandLimits {
     pub trim_lines: usize,
     /// Most bytes of a file `papote.trim_log` reads.
     pub log_bytes: usize,
+}
+
+impl CommandLimits {
+    /// Characters of a digest (a Vitest run summed up, `papote.trim_log`'s answer): a quarter
+    /// of a result's cap, 2,000 at least. Derived, so no setting of its own.
+    pub fn digest_chars(&self) -> usize {
+        (self.result_chars / 4).max(2_000)
+    }
 }
 
 /// Most bytes of a file `papote.trim_log` reads: the one bound no setting names.

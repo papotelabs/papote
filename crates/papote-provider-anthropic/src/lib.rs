@@ -38,9 +38,9 @@ pub const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
 pub const LABEL: &str = "Anthropic";
 
 /// Prices of Papote's own list ([`models::BUILTIN`]) and of the other models the API may list
-/// ([`prices::OTHERS`]: the Haiku, Sonnet and Opus families). A model in neither is priced at
-/// the highest of every rate known ([`prices::dearest`]), so the per-turn cost cap never
-/// undercounts it.
+/// or Claude Code may run ([`prices::OTHERS`]: the Haiku, Sonnet, Opus and Fable families). A
+/// model in neither is priced at the highest of every rate known ([`prices::dearest`]), so the
+/// per-turn cost cap never undercounts it.
 pub fn prices() -> PriceTable {
     let models: Vec<(String, ModelPrice)> = models::BUILTIN
         .iter()

@@ -117,6 +117,7 @@ export function Experimental(props: { snapshot: WorkspaceSnapshot }) {
                 hint={xp("connectedAccounts.hint")}
                 more={connectedAccountsOn() ? accountsNow() : undefined}
               />
+              <FlagRow flag="remoteBackend" id="xp-backend" label={xp("remoteBackend.label")} hint={xp("remoteBackend.hint")} />
             </div>
           </Match>
         </Switch>

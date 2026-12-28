@@ -38,7 +38,7 @@ import { DraftImageStrip } from "./DraftImageStrip";
 import { createImageDrop } from "./imageDrop";
 import * as I from "./imageLook";
 import * as L from "./look";
-import { DemoStrip } from "./ProviderNotes";
+import { DemoStrip, UnusableStrip } from "./ProviderNotes";
 import { FORM_ERROR } from "../look";
 import { InvestigateError } from "../InvestigateButton";
 
@@ -265,6 +265,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
         onDblClick={() => { setComposerHeight(null); }}
       />
       <DemoStrip provider={props.conversation.provider} class={L.DEMO_IN_COMPOSER} />
+      <UnusableStrip provider={props.conversation.provider} class={L.DEMO_IN_COMPOSER} />
       <PreparedNote conversation={props.conversation} />
       <ProposedNote conversation={props.conversation} draft={text()} onTake={take} />
       <NextMessage conversation={props.conversation} draft={text()} onTake={take} />

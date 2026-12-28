@@ -4,26 +4,21 @@
 // A power plugin's `"runtime": "page"` entry is drawn by PageView instead, outside safe mode.
 
 import { cx } from "../lib/native";
-import { ErrorBoundary, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup, onMount, untrack, type JSX } from "solid-js";
+import { ErrorBoundary, Match, Show, Switch, createEffect, createMemo, createSignal, on, untrack, type JSX } from "solid-js";
 import type { NavigateMessage } from "../../plugins/protocol";
-import { ConfigRefusal, NOT_HOSTED, ViewRuntime, type ViewEnvironment } from "../../plugins/runtime";
+import { ConfigRefusal, NOT_HOSTED, ViewRuntime } from "../../plugins/runtime";
 import { reasonOf } from "../../plugins/runtimeErrors";
 import { viewHeadingOffset } from "../../plugins/slotHeading";
 import { viewWorkspaceOf } from "../../plugins/viewWorkspace";
 import { workspaces } from "../../state/client";
 import { closeOverlays } from "../../plugins/overlays";
-import { currentLocale } from "../../state/locale";
-import { currentAddress, viewWorktree } from "../../state/router";
-import { forgetViews, listenToViewEvents, reloadsOf, usePlugins, viewDeps } from "../../state/plugins";
+import { currentAddress } from "../../state/router";
+import { forgetViews, reloadsOf, usePlugins, viewDeps } from "../../state/plugins";
 import { sameRunner, viewRunnerOf, type ViewRunner } from "../../plugins/pageEntry";
 import { safeMode } from "../../state/safeMode";
 import { appInFront } from "../../state/appFront";
+import { BrowserUnavailable } from "./BrowserUnavailable";
 import { PageView } from "./PageView";
-import { ViewFailed } from "./ViewFailed";
-import { themeMode } from "../../state/theme";
-import { themeTokens } from "./themeTokens";
-import { viewOpened } from "../../state/viewsOpen";
-import type { SizeClass } from "../../styles/breakpoints";
 import { LinkScopeProvider } from "../links/LinkScope";
 import { GridCellEditContext } from "../lib/GridEditParts";
 import { FenceWorkspaceContext } from "../lib/diagrams/fenceWorkspace";
@@ -31,8 +26,7 @@ import { RemoteChildren } from "./RemoteNodes";
 import { WandHostContext } from "./wandSlots";
 import { pluginOf } from "./viewHelpers";
 import { FramedContext, createCtx } from "./remoteCtx";
-import { observeShown } from "./viewShown";
-import { observeSizeClass, sizeTargetOf } from "./viewSize";
+import { ViewProgress, isDrawn, useRuntimeSession, useViewSurroundings } from "./viewChrome";
 import { LOADING_LINE } from "../look";
 
 export interface RemoteViewProps {
@@ -81,11 +75,6 @@ export interface RemoteViewProps {
   headingOffset?: number;
 }
 
-/** The core slots whose views count as open for the idle stop: not a status item or a card, always there. */
-const KEEPS_PLUGIN_UP: ReadonlySet<string> = new Set(["shell.tab", "shell.pane", "shell.viewer", "shell.widget"]);
-/** A view slot a plugin owns (a Dashboard panel) is shown as a tab is: it keeps its plugin up too. */
-const keepsPluginUp = (slot: string) => KEEPS_PLUGIN_UP.has(slot) || !(slot.startsWith("shell.") || slot.startsWith("conversation."));
-
 /** A page view's place in safe mode: a quiet note, not a failure. */
 const SAFE_MODE_OFF = "block rounded-sm border border-border p-3 text-sm text-muted";
 const SAFE_MODE_OFF_COMPACT = "block px-[0.3rem] text-muted";
@@ -111,6 +100,9 @@ export function RemoteView(props: RemoteViewProps) {
       <Match when={(() => { const r = runner(); return r?.kind === "page" ? r : null; })()}>
         {(r) => <PageView {...props} shadow={r().shadow} />}
       </Match>
+      <Match when={runner()?.kind === "blocked"}>
+        <BrowserUnavailable what="view" pluginName={props.pluginName} />
+      </Match>
       <Match when={runner()?.kind === "off"}>
         <p class={props.compact ? SAFE_MODE_OFF_COMPACT : SAFE_MODE_OFF} role="note" data-plugin={props.plugin} data-view={props.path} data-view-state="safe-mode">
           Safe mode: {props.pluginName}'s view is off.
@@ -128,32 +120,8 @@ function WorkerView(props: RemoteViewProps) {
   // then rebuild the runtime, restarting the view (the header's camera blinked out at each tab switch).
   const pluginId = createMemo(() => props.plugin);
   const workspaceId = createMemo(() => props.workspace);
-  // The slot's size class, from its own width or `sizeFrom`'s (viewSize.ts); the status bar's is always compact.
-  const [measured, setMeasured] = createSignal<SizeClass>("regular");
-  const size = (): SizeClass => (props.compact && !props.sizeFrom ? "compact" : measured());
-  let frame: HTMLDivElement | undefined;
-  onMount(() => {
-    if (!frame) return;
-    const target = sizeTargetOf(frame, props.compact === true, props.sizeFrom);
-    if (target) onCleanup(observeSizeClass(target, setMeasured));
-  });
-  // Whether the slot is on screen: the view is told `hidden` and `visible` (viewShown.ts).
-  const [shown, setShown] = createSignal(true);
-  onMount(() => {
-    if (frame) onCleanup(observeShown(frame, setShown));
-  });
-  // What the view is told of its surroundings: read in the effect below, and untracked at start.
-  const environment = (): ViewEnvironment => ({
-    size: size(),
-    theme: { mode: themeMode(), tokens: themeTokens(themeMode()) },
-    locale: currentLocale(),
-    worktree: viewWorktree(props.workspace),
-  });
-  // A tab, pane or viewer keeps its plugin from the idle stop while it is mounted (state/openViews.ts).
-  createEffect(() => {
-    if (!keepsPluginUp(props.slot)) return;
-    onCleanup(viewOpened(workspaceId(), pluginId()));
-  });
+  // The environment is read in the effect below, and untracked at start.
+  const { setFrame, size, shown, environment } = useViewSurroundings(props);
   // The plugin's grant as the core serves it, read when the view asks to copy (`copy-text`).
   const plugins = usePlugins(() => props.workspace);
   const grant = () => pluginOf(plugins().data?.plugins, props.plugin)?.host;
@@ -173,30 +141,9 @@ function WorkerView(props: RemoteViewProps) {
       return new ViewRuntime(deps, { slot: props.slot, context: props.context, ...environment(), plugin: props.plugin, ...(workspace ? { workspace } : {}) });
     });
   });
-  // The worker starts here, and stops when a reload replaces the runtime or the slot goes. Its
-  // plugin's events reach it while it runs (`notice`); none once it is disposed.
-  createEffect(() => {
-    const rt = runtime();
-    // Untracked: only a new runtime restarts it, not a signal its start happens to read.
-    const unlisten = untrack(() => {
-      const stop = listenToViewEvents(props.workspace, props.plugin, rt);
-      void rt.start();
-      return stop;
-    });
-    onCleanup(() => {
-      unlisten();
-      rt.dispose();
-    });
-  });
-  // A new size class, theme or locale reaches the running view as an `init` again (the runtime
-  // sends nothing when nothing changed); before it starts, its first `init` has them.
-  createEffect(() => { runtime().setEnvironment(environment()); });
-  // Out of sight and back reaches it as `hidden` / `visible`; a new runtime (Reload) is told too.
-  createEffect(() => { runtime().setVisible(shown()); });
+  useRuntimeSession(props, runtime, { shown, environment });
   // The window back in front while the view shows reaches it as `focus` (not at mount).
   createEffect(on(appInFront, (front) => { if (front) untrack(runtime).focus(); }, { defer: true }));
-  // A new context (the address moved) reaches the running view as `context`.
-  createEffect(() => { runtime().setContext(props.context); });
   // A status item's popover is anchored on the item, not the page: a move of the address closes it.
   createEffect(on(currentAddress, () => {
     if (props.closeOnNavigate) closeOverlays(runtime(), "navigate");
@@ -206,10 +153,7 @@ function WorkerView(props: RemoteViewProps) {
     setGeneration(generation() + 1);
   };
   const state = () => runtime().state();
-  const drawn = () => {
-    const s = state();
-    return s.kind === "running" && s.drawn;
-  };
+  const drawn = () => isDrawn(state());
   // A part that throws while drawing the tree (a prop no reader caught) costs only this slot: the
   // view stops and shows why, with Reload, as a crash of its worker does (wiki: Plugin runtime).
   const drawFailed = (error: unknown) => {
@@ -230,7 +174,7 @@ function WorkerView(props: RemoteViewProps) {
 
   return (
     <div
-      ref={frame}
+      ref={setFrame}
       class="remote-view"
       classList={{ compact: props.compact === true }}
       data-plugin={props.plugin}
@@ -238,16 +182,7 @@ function WorkerView(props: RemoteViewProps) {
       data-view-state={drawn() ? "drawn" : state().kind}
       data-size={size()}
     >
-      <Switch>
-        <Match when={(() => { const s = state(); return s.kind === "failed" ? s : null; })()}>
-          {(s) => <ViewFailed pluginName={props.pluginName} plugin={props.plugin} view={`${props.slot}:${props.viewId}`} reason={s().reason} compact={props.compact} onReload={reload} failed={props.failed} />}
-        </Match>
-        <Match when={!drawn()}>
-          <Show when={props.pending} fallback={<output class={cx(LOADING_LINE, "block")}>Loading {props.pluginName}'s view…</output>}>
-            {props.pending}
-          </Show>
-        </Match>
-      </Switch>
+      <ViewProgress {...props} state={state()} onReload={reload} />
       <Show when={drawn()}>
         <section class="remote-root" aria-label={props.label} ref={setRoot}>
           <LinkScopeProvider workspace={props.workspace} conversation={null}>

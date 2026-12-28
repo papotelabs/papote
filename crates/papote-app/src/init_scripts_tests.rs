@@ -34,7 +34,24 @@ fn the_seam_calls_launch_with_the_key_and_can_be_deleted() {
         script.contains(&format!("const key = \"{hex}\";")),
         "{script}"
     );
-    assert!(script.contains("\"launch\", { key }"), "{script}");
+    assert!(script.contains("\"launch\", { key, retry"), "{script}");
+    // The commands that repoint the app are on the same object, each with the key.
+    for member in [
+        "seam.remoteBackendSet = (address, accessKey)",
+        "seam.remoteBackendClear = ()",
+        "seam.remoteBackendRestart = ()",
+    ] {
+        assert!(script.contains(member), "{member}");
+    }
+    for command in [
+        "\"remote_backend_set\", { launchKey: key",
+        "\"remote_backend_clear\", { launchKey: key",
+        "\"remote_backend_restart\", { launchKey: key",
+    ] {
+        assert!(script.contains(command), "{command}");
+    }
+    assert!(script.contains("value: seam"));
+    assert!(script.contains("Object.freeze(seam)"));
     assert!(
         script.contains("configurable: true"),
         "the shell deletes it"

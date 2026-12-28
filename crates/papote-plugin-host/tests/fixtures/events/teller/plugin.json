@@ -9,7 +9,11 @@
   "contribute": {
     "shell.tab": [{ "id": "tells", "title": "Tells", "view": "views/tab.js" }],
     "shell.command": [{ "id": "go", "title": "Go", "handler": "go" }],
-    "shell.menu": [{ "id": "go-here", "place": "teller.list", "title": "Go here", "handler": "go" }],
+    "shell.pane": [{ "id": "side", "title": "Side", "bar": "tab:tells", "view": "views/tab.js" }],
+    "shell.menu": [
+      { "id": "go-here", "place": "teller.list", "title": "Go here", "handler": "go" },
+      { "id": "see-here", "place": "conversation/item", "title": "See here", "handler": "go" }
+    ],
     "shell.search": [{ "id": "tells", "title": "Tells", "handler": "search" }],
     "shell.link": [{ "scheme": "tell", "handler": "resolveLinks" }]
   }

@@ -17,6 +17,7 @@ fn nothing() -> Detection {
         claude: ClaudeCheck::not_found(),
         gemini: GeminiCheck::default(),
         anthropic_key: ApiKeyFound::Missing,
+        anthropic_check: ApiKeyCheck::NotChecked,
         openai: KeyedCheck::default(),
         ollama: None,
         codex: CodexCheck::default(),
@@ -457,6 +458,7 @@ fn gemini_ok() -> GeminiCheck {
     }
 }
 
+mod anthropic;
 mod claude;
 mod codex;
 mod gemini;

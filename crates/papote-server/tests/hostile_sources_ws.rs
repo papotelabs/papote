@@ -394,10 +394,12 @@ async fn a_remote_that_answers_garbage_or_never_is_unreachable_and_blocks_nothin
     let mut c = client(server.port).await;
     let before = saved(&data);
 
-    // Garbage instead of TLS: unreachable at once.
+    // Garbage instead of TLS: unreachable, mostly at once, sometimes only at the transport's
+    // limit of 15 s (one run in five on Windows), so the wait is longer than that limit.
     let garbage = remote(b"HTTP/1.1 200 OK\r\n\r\n\x00\xff garbage \xfe").await;
     let probe = json!({ "kind": "company-copy", "address": garbage });
-    let reply = c.call("plugin.sourceProbe", probe).await;
+    let waiting = c.send("plugin.sourceProbe", probe).await;
+    let reply = reply_within(&mut c, waiting, Duration::from_secs(60)).await;
     assert_eq!(reason(&reply), "source-unreachable", "{reply}");
 
     // Never a word: the probe waits for the transport's limit, and meanwhile the connection
