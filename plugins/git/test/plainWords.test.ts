@@ -65,15 +65,28 @@ describe("a folder Git cannot read", () => {
     expect(text).not.toMatch(/grant/i);
   });
 
+  it("says a repository whose data is in no working folder, with a regular clone as the way, never that folder to point at", async () => {
+    const b = new FakeBackend();
+    b.changes = { state: "git-dir-elsewhere", message: "C:/wt is a linked worktree of a repository that keeps its data in C:/r.git, outside this workspace's folder" };
+    await startPane(b);
+    const text = shell.text();
+    expect(text).toContain("This repository keeps its data outside the workspace's folder");
+    expect(text).toContain("make a regular clone of the repository");
+    expect(text).toContain("keeps its data in C:/r.git");
+    expect(text).not.toContain("the repository's own folder");
+  });
+
   it("names the branch chip by what the folder is", () => {
     const name = (state: string): string => chipFace(w, { state, message: "m" } as Parameters<typeof chipFace>[1], false).name;
-    expect([name("not-repository"), name("linked-worktree"), name("outside"), name("bare"), name("timeout")]).toEqual([
+    expect([name("not-repository"), name("linked-worktree"), name("outside"), name("bare"), name("timeout"), name("git-dir-elsewhere")]).toEqual([
       "No repository",
       "Linked worktree",
       "Repository not read",
       "Repository not read",
       "Repository not read",
+      "Repository not read",
     ]);
+    expect(chipFace(w, { state: "git-dir-elsewhere", message: "m" }, false).tooltip).toBe("Repository not read · This repository keeps its data outside the workspace's folder: m");
   });
 });
 

@@ -211,8 +211,17 @@ class ReviewPane {
     const path = target !== null && Array.isArray(route.path) ? route.path.filter((s): s is string => typeof s === "string").join("/") : "";
     const returned = target !== null && this.current.target === null;
     this.current = { target, path };
-    if (target !== null && !sameTarget(target, this.target())) this.adopt(target, query.from !== FROM_HISTORY);
-    else if (returned && this.opened !== null) void this.load();
+    const fromHistory = query.from === FROM_HISTORY;
+    if (target !== null && !sameTarget(target, this.target())) {
+      this.adopt(target, !fromHistory);
+      return;
+    }
+    // The same pair, its mark changed: a link without it makes the commit the person's pick.
+    if (target !== null && fromHistory !== this.fromHistory) {
+      this.fromHistory = fromHistory;
+      if (!fromHistory) this.keep(target);
+    }
+    if (returned && this.opened !== null) void this.load();
     else this.render();
   }
 

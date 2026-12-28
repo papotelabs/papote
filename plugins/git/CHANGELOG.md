@@ -16,7 +16,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - `git.show_changes` with `show: commit` shows the repository's first commit against nothing, instead of refusing it for having no parent.
 - **Push** in the Changes pane is off in a repository with no remote, with "This repository has no remote to push to." beside it; `changes` answers `hasRemote`.
-- Plainer words: a branch with no upstream is "not published" in the branch selector and the Branch panel, and Push's note says "main is not on origin yet. Publish the branch to push it there."; the overview no longer says "Discard comes later."; the Review says "viewed" everywhere the person reads it, as "1 of 3 viewed" in the pane and on the screen, and "edited since viewed" for a file changed since.
+- Plainer words: a branch with no upstream is "not published" in the branch selector and "Not published" in the Branch panel, and Push's note says "main is not on origin yet. Publish the branch to push it there."; the overview no longer says "Discard comes later."; the Review says "viewed" everywhere the person reads it, as "1 of 3 viewed" in the pane and on the screen, and "edited since viewed" for a file changed since.
 - Git's own views show an untracked file as `U` and a conflict as `!`, as Files marks them; the answers and the agent's tools keep git's letters (`?`, `UU`).
 - The branch chip of a folder Git cannot read says what it is: "No repository", "Linked worktree", else "Repository not read".
 - The branch chip keeps one width, 12 rem (from 6 to 9.5 at phone width), whatever it says: "Branch…" while it reads, then the branch, no longer pushes the tabs beside it. A longer name is cut; its tooltip starts with the whole name, for a folder Git cannot read too.
@@ -33,6 +33,14 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Fixed
 
+- A shallow clone (`git clone --depth`) no longer passes its oldest commit off as the repository's first, with every file added. The History marks it (`shallow`, with the parents its object names) and says under the list that the history stops there, that `git fetch --unshallow` in a terminal fetches what the remote holds, and that a remote cut too needs a complete one instead; opening it shows its header and message and says its changes cannot be shown because its parent was not fetched (`review.open` answers `shallow`, an older address with the empty tree too). `git.show_changes` refuses it with that way out, and `git.show` answers no files and no patch, with a note. A true first commit inside a shallow clone still opens against nothing.
+- A linked worktree of a bare repository, or of one made with `--separate-git-dir`, and the main checkout of the latter, are said with a state of their own (`git-dir-elsewhere`): the repository keeps its data in a folder that is no working folder, and the way is a regular clone; before, the advice was to set the workspace's folder to that data folder, which Git refuses.
+- History: a commit clicked again after coming back from its Review screen opens at once, not once the repository is read again.
+- A file opened from a link or the Changes pane shows its header over a spinner until the status is read again, instead of "… has no change now" for a moment.
+- At compact width, a Review address that names a file opens on that file, **All files** going back to the list; the screen's own address, Refresh and a notice leave the list where it is.
+- The Review pane's **Open the review** no longer puts `from=history` back after a link named the same commit without it.
+- A long commit message folds again when its commit is shown again after one with a short message or none.
+- The Dashboard's Branch panel starts its lines with a capital ("Up to date with origin/main", "Not published", "Detached at 4e1c2a9"), and its panels end the backend's sentences in their empty states with a period ("This repository has no remote to list pull requests of.").
 - A workspace whose folder is a linked worktree of a repository outside it is said as such, with a state of its own (`linked-worktree`): "This folder is a linked worktree", what to do (set the workspace's folder to the repository's own folder), and that folder's path. Before, it read as a repository outside what Git was granted, which a grant could not fix.
 - A review whose worktree was removed says "This worktree was removed: there is nothing left to compare." on the pane and the screen, instead of a failure toast and "Review not loaded".
 - In the Review pane's compare picker, a choice the lists lack (a branch not fetched, a worktree that is gone) is named in words, not by the picker's internal value.

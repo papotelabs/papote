@@ -53,6 +53,33 @@ describe("the Review screen at compact width", () => {
     expect(shell.one("ui-tree").props.selected).toEqual([keyOf("src/big.ts")]);
   });
 
+  it("opens an address that names a file on that file, All files going back to the list", async () => {
+    const { shell } = await startScreen(fresh(), { size: "compact", route: ["src", "small.ts"] });
+    expect([parts(shell), shown(shell)]).toEqual([FILE, "src/small.ts"]);
+    await act(shell, shell.byText("ui-button", "All files"), "press");
+    expect(parts(shell)).toEqual(LIST);
+    // A link to another file of the same review, later: that file, in the list's place.
+    shell.context(["docs", "x", "y", "new.md"], QUERY);
+    await vi.waitFor(async () => {
+      await shell.settle();
+      expect([parts(shell), shown(shell)]).toEqual([FILE, "docs/x/y/new.md"]);
+    });
+  });
+
+  it("stays on the list through its own address, Refresh and a notice", async () => {
+    const { shell } = await startScreen(fresh(), { size: "compact" });
+    const own = shell.sent("navigate").at(-1) as { path?: string[]; query?: Record<string, string> } | undefined;
+    expect(own?.path?.length).toBeGreaterThan(0);
+    shell.context(own?.path ?? [], own?.query ?? {});
+    await shell.settle();
+    expect(parts(shell)).toEqual(LIST);
+    await act(shell, shell.one("ui-page-toolbar"), "press", { key: "refresh" });
+    expect(parts(shell)).toEqual(LIST);
+    shell.viewEvent("changes", { fingerprint: "moved", folder: null });
+    await shell.settle();
+    expect(parts(shell)).toEqual(LIST);
+  });
+
   it("stays on the list when a key moves or marks there", async () => {
     const { shell } = await startScreen(fresh(), { size: "compact" });
     await act(shell, shell.one("ui-tree"), "select", { key: keyOf("docs/x/y/new.md"), via: "key" });

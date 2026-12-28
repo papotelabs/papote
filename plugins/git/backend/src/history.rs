@@ -90,32 +90,86 @@ pub fn conversations(git: &mut Git, hashes: &[String]) -> Result<Vec<(String, Op
 /// The most characters of a commit's message after its subject that [`one_commit`] answers.
 const MAX_BODY: usize = 4000;
 
-/// The commit a review of `base` against `head` shows, when it shows one: `head` a full hash, and
-/// `base` its first parent, or the empty tree when it has none. `{ hash, short, parents, author,
-/// date, subject, body }`, the body cut at [`MAX_BODY`] characters; None for any other pair.
-pub fn one_commit(git: &mut Git, base: &str, head: &str) -> Result<Option<Value>, String> {
-    if crate::compare::commit_id(head).is_err() {
+/// What a shallow clone lacks, and the way out, after a sentence about one commit. The remote may
+/// be shallow too, so `--unshallow` only promises the history the remote holds.
+pub const UNSHALLOW: &str = "this clone holds only the latest commits; git fetch --unshallow in a terminal fetches the history the remote holds, and if the clone is still shallow after it, the remote is shallow too and a complete one is needed";
+
+/// The parents the commit object `hash` names (`git cat-file commit`). A shallow clone's oldest
+/// commits still name theirs, which git hides (`%P` is empty, `<hash>^1` does not resolve) because
+/// they were not fetched; only a repository's true first commit names none.
+pub fn recorded_parents(git: &mut Git, hash: &str) -> Result<Vec<String>, String> {
+    let raw = git.ok(&["cat-file", "commit", hash])?;
+    let text = String::from_utf8_lossy(&raw);
+    Ok(text.lines().take_while(|line| !line.is_empty()).filter_map(|line| line.strip_prefix("parent ")).map(|p| p.trim().to_owned()).collect())
+}
+
+/// The parents of a commit git lists with none (`seen` empty), when it is a shallow clone's
+/// boundary rather than a first commit; None for any other.
+pub fn cut_parents(git: &mut Git, hash: &str, seen: &[String]) -> Result<Option<Vec<String>>, String> {
+    if !seen.is_empty() {
         return Ok(None);
     }
+    let recorded = recorded_parents(git, hash)?;
+    Ok((!recorded.is_empty()).then_some(recorded))
+}
+
+/// `head`'s facts: `{ hash, short, parents, author, date, subject, body }` with the parents git
+/// sees, the body cut at [`MAX_BODY`] characters; None when git describes no commit.
+fn facts(git: &mut Git, head: &str) -> Result<Option<(Value, Vec<String>)>, String> {
     let out = git.ok(&["show", "-s", "--format=%H%x1f%P%x1f%an%x1f%aI%x1f%B", "--end-of-options", head, "--"])?;
     let text = String::from_utf8_lossy(&out);
     let fields: Vec<&str> = text.splitn(5, FIELD).collect();
     let [hash, parents, author, date, message] = fields.as_slice() else { return Ok(None) };
-    let parents: Vec<&str> = parents.split_whitespace().collect();
-    let shown = match parents.first() {
-        Some(first) => *first == base,
-        None => crate::compare::is_empty_tree(base),
-    };
-    if !shown {
-        return Ok(None);
-    }
+    let parents: Vec<String> = parents.split_whitespace().map(str::to_owned).collect();
     let message = message.trim();
     let (subject, body) = message.split_once('\n').map_or((message, ""), |(subject, body)| (subject.trim(), body.trim()));
     let hash = hash.trim();
-    Ok(Some(json!({
+    let value = json!({
         "hash": hash, "short": crate::git::short(hash), "parents": parents, "author": author, "date": date,
         "subject": subject, "body": body.chars().take(MAX_BODY).collect::<String>(),
-    })))
+    });
+    Ok(Some((value, parents)))
+}
+
+/// The commit a review of `base` against `head` shows, when it shows one: `head` a full hash, and
+/// `base` its first parent, or the empty tree when it is the repository's first commit. Its
+/// [`facts`]; None for any other pair.
+pub fn one_commit(git: &mut Git, base: &str, head: &str) -> Result<Option<Value>, String> {
+    if crate::compare::commit_id(head).is_err() {
+        return Ok(None);
+    }
+    let Some((value, parents)) = facts(git, head)? else { return Ok(None) };
+    let shown = match parents.first() {
+        Some(first) => first == base,
+        None => crate::compare::is_empty_tree(base) && recorded_parents(git, head)?.is_empty(),
+    };
+    Ok(shown.then_some(value))
+}
+
+/// A review of one commit whose parent a shallow clone did not fetch: `head` a full hash git
+/// shows with no parent though its object names some, and `base` its first parent or the empty
+/// tree (an address written before this was told apart). `{ state: "shallow", message, commit }`,
+/// the commit's facts with the parents it names; None for any other pair, a true first commit too.
+pub fn shallow_review(git: &mut Git, base: &str, head: &str) -> Result<Option<Value>, String> {
+    let based = crate::compare::is_empty_tree(base) || crate::compare::commit_id(base).is_ok();
+    if crate::compare::commit_id(head).is_err() || !based || crate::compare::verify(git, &format!("{head}^1"))?.is_some() {
+        return Ok(None);
+    }
+    if crate::compare::verify(git, head)?.is_none() {
+        return Ok(None);
+    }
+    let recorded = recorded_parents(git, head)?;
+    let first = recorded.first().map(String::as_str);
+    if first.is_none() || !(crate::compare::is_empty_tree(base) || first == Some(base)) {
+        return Ok(None);
+    }
+    let Some((mut commit, _)) = facts(git, head)? else { return Ok(None) };
+    commit["parents"] = json!(recorded);
+    let message = format!(
+        "This clone holds only the latest commits, and the parent of {} is not among them. To get the rest, run git fetch --unshallow in a terminal; if the history still stops here, the remote is cut too: fetch from a complete one.",
+        crate::git::short(head)
+    );
+    Ok(Some(json!({ "state": "shallow", "message": message, "commit": commit })))
 }
 
 pub struct LogArgs {
@@ -162,6 +216,16 @@ pub fn show(git: &mut Git, rev: &str, whitespace: Whitespace, limits: &Limits) -
     let hash = fields[0].trim().to_owned();
     let message = fields[7].trim_end().to_owned();
     let conversation = conversations(git, std::slice::from_ref(&hash))?.into_iter().next().and_then(|(_, c)| c);
+    let seen: Vec<String> = fields[1].split_whitespace().map(str::to_owned).collect();
+    if let Some(parents) = cut_parents(git, &hash, &seen)? {
+        // git would show every file of the commit as added: its parent is not here to compare with.
+        return Ok(json!({
+            "hash": hash, "parents": parents,
+            "author": fields[2], "email": fields[3], "date": fields[4], "committer": fields[5], "committed": fields[6],
+            "message": message, "conversation": conversation, "files": [], "patch": "", "truncated": false,
+            "note": format!("its changes cannot be shown: its parent was not fetched ({UNSHALLOW}). files and patch are left empty, not the whole tree"),
+        }));
+    }
     let context = format!("-U{}", limits.diff_context);
     let mut common = vec!["show", "--format=", "--diff-merges=first-parent", "--no-ext-diff", "--no-textconv"];
     if let Some(flag) = whitespace.diff_flag() {

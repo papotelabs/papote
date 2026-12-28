@@ -16,15 +16,17 @@ export type ReviewMark = "unreviewed" | "reviewed" | "modified";
 const MARKS: readonly string[] = ["unreviewed", "reviewed", "modified"];
 const isMark = (v: unknown): v is ReviewMark => typeof v === "string" && MARKS.includes(v);
 
-/** Why there is nothing to review, besides `refused`: a ref missing or refused, no merge base, no commits, or the repository's state. */
-const NO_REVIEW = new Set<string>(["missing-ref", "bad-ref", "no-merge-base", "no-commits", ...REFUSED_STATES]);
+/** Why there is nothing to review, besides `refused`: a ref missing or refused, no merge base, no commits, one commit whose parent a shallow clone lacks, or the repository's state. */
+const NO_REVIEW = new Set<string>(["missing-ref", "bad-ref", "no-merge-base", "no-commits", "shallow", ...REFUSED_STATES]);
 
 /** An answer that is not the review: `refused` (with its `reason`, `not-github` for one) or another state. */
 export interface ReviewRefused {
-  state: "refused" | "missing-ref" | "bad-ref" | "no-merge-base" | "no-commits" | RefusedState;
+  state: "refused" | "missing-ref" | "bad-ref" | "no-merge-base" | "no-commits" | "shallow" | RefusedState;
   reason?: string;
   message: string;
   which?: "base" | "head";
+  /** `shallow`: the commit, whose header is shown all the same. */
+  commit?: ReviewCommit;
 }
 
 function asRefused(v: Record<string, unknown>): ReviewRefused | null {
@@ -32,6 +34,8 @@ function asRefused(v: Record<string, unknown>): ReviewRefused | null {
   const out: ReviewRefused = { state: v.state as ReviewRefused["state"], message: v.message };
   if (isStr(v.reason)) out.reason = v.reason;
   if (v.which === "base" || v.which === "head") out.which = v.which;
+  const commit = asCommit(v.commit);
+  if (commit !== null) out.commit = commit;
   return out;
 }
 

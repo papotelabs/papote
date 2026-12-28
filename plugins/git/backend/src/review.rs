@@ -269,7 +269,8 @@ pub fn pulls(git: &mut Git, params: &Value) -> Result<Value, String> {
 /// `more`: git's own list was cut, so there are files `total` does not count. A working-folder
 /// source also answers `uncounted`: how many untracked files have their lines in no total
 /// (`folder_list`). Other states
-/// (`missing-ref`, `bad-ref`, `no-merge-base`, `refused`) say why in `message`.
+/// (`missing-ref`, `bad-ref`, `no-merge-base`, `refused`) say why in `message`; `shallow` (one
+/// commit whose parent a shallow clone did not fetch) also has `commit`.
 pub fn open(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, String> {
     let args = Args::new(params);
     args.only(&["source", "path"])?;
@@ -289,6 +290,12 @@ pub fn open(git: &mut Git, limits: &Limits, params: &Value) -> Result<Value, Str
             Ok(row) => pull = Some(row),
             Err(answer) => return Ok(refused(answer)),
         }
+    }
+    // One commit whose parent a shallow clone lacks: said, never every file as added.
+    if let Source::Branches { base, head, uncommitted: false } = &source
+        && let Some(answer) = crate::history::shallow_review(git, base, head)?
+    {
+        return Ok(answer);
     }
     let t = match target(git, &source)? {
         Ok(t) => t,

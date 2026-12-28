@@ -16,7 +16,11 @@ const phoneWide = (): boolean => typeof matchMedia === "function" && !matchMedia
  */
 export const BAR_RESERVE = "regular:has-[[data-bar-pending]]:[min-inline-size:var(--bar-reserve)]";
 
-/** The box's style: the kept width as `--bar-reserve`; none when nothing is kept. */
+/**
+ * The box's style: the kept width as `--bar-reserve`; none when nothing is kept. Reactive: it follows
+ * each new measurement (a view reloaded in a box that stays mounted). No layout loop: the width is
+ * measured only once drawn, and reserved only while pending.
+ */
 export function barReserveStyle(key: string): Record<string, string> {
   const width = barItemWidth(key);
   return width ? { "--bar-reserve": `${width}px` } : {};

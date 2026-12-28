@@ -22,12 +22,12 @@
 //!   there, else the commit it started from, else the repository's default branch.
 //! - `commit`: one commit against its first parent (the empty tree for the repository's first
 //!   commit), both as full hashes, so the address names no folder and outlives the worktree it was
-//!   asked from.
+//!   asked from. A shallow clone's oldest commit, whose parent was not fetched, is refused.
 
 use serde_json::{Map, Value, json};
 
 use crate::compare;
-use crate::git::{Git, Kind, Repo};
+use crate::git::{Git, Kind, Repo, short};
 use crate::paths::{clip, relative_to, revision};
 use crate::review::Source;
 use crate::show_pin;
@@ -289,8 +289,19 @@ fn commit(git: &mut Git, rev: &str) -> Result<Shown, String> {
     let Some(head) = compare::verify(git, &rev)? else {
         return Err(format!("{} is not a commit of this repository: give a branch, a tag or a commit hash (git.log lists them)", clip(&rev)));
     };
-    // The repository's first commit has no parent: it is compared with the empty tree.
-    let base = compare::verify(git, &format!("{head}^1"))?.unwrap_or_else(|| compare::empty_tree_for(&head).to_owned());
+    let base = match compare::verify(git, &format!("{head}^1"))? {
+        Some(parent) => parent,
+        // A shallow clone's oldest commit names a parent that was not fetched: nothing to compare with.
+        None if !crate::history::recorded_parents(git, &head)?.is_empty() => {
+            return Err(format!(
+                "commit {} cannot be shown: its parent was not fetched, as {}. Show a later commit, or tell the person",
+                short(&head),
+                crate::history::UNSHALLOW
+            ));
+        }
+        // The repository's first commit has no parent: it is compared with the empty tree.
+        None => compare::empty_tree_for(&head).to_owned(),
+    };
     let subject = git.ok(&["log", "-1", "--format=%s", &head]).ok().map(|out| String::from_utf8_lossy(&out).trim().to_owned()).filter(|s| !s.is_empty());
     let source = Source::Branches { base: base.clone(), head: head.clone(), uncommitted: false };
     Ok(Shown { show: Show::Commit, source, folder: None, base, head, uncommitted: false, subject })

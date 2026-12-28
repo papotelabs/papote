@@ -3,8 +3,8 @@
 // the commit itself: "Commit 26d5e03", its subject, author and date, what it is compared with when
 // that is not plain (a merge, the first commit), and History to go back to the list.
 
-import { el, navigate, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
-import type { ReviewCommit, ReviewOk } from "../shared/review.ts";
+import { el, navigate, type ElementNode, type Outcome, type ToolbarItem } from "@papote/plugin/view";
+import type { Review, ReviewCommit } from "../shared/review.ts";
 import { when } from "./explore.ts";
 import { overviewHref } from "./model.ts";
 import { pageHead, type HeadBar } from "./parts.ts";
@@ -25,9 +25,9 @@ function openedCommit(target: ReviewTarget, hooks: TitleHooks): string | null {
   return hooks.fromHistory === true && target.source.kind === "branches" ? shortRef(target.source.head) : null;
 }
 
-/** The commit the review shows, when the backend read one and the address names it. */
-export function shownCommit(state: ReviewOk | null, target: ReviewTarget): ReviewCommit | null {
-  const commit = state?.commit;
+/** The commit the review shows, when the backend read one and the address names it: a review's, or one whose changes cannot be shown (`shallow`). */
+export function shownCommit(read: Outcome<Review> | null, target: ReviewTarget): ReviewCommit | null {
+  const commit = read?.ok === true ? read.value.commit : undefined;
   return commit !== undefined && target.source.kind === "branches" && target.source.head === commit.hash ? commit : null;
 }
 
@@ -87,17 +87,20 @@ export function bodyFolds(body: string): boolean {
 
 /** The commit's message after its subject, drawn above the files, one text per line and a gap between paragraphs; a long one is folded; nothing when there is none. */
 export function commitBody(w: Words, commit: ReviewCommit | null, fold: MessageFold): ElementNode[] {
-  if (commit === null || commit.body.trim() === "") return [];
+  if (commit === null) return [];
+  const hash = commit.hash;
+  // Asked of every commit shown, a short or empty body included: a long one shown again starts folded.
+  const open = fold.isOpen(hash);
+  if (commit.body.trim() === "") return [];
   const lines = (p: string[]): ElementNode => el("ui-stack", { gap: 0 }, p.map((line) => el("ui-text", { size: "small" }, [line])));
   const text = el("ui-stack", { gap: 2 }, bodyParagraphs(commit.body).map(lines));
   if (!bodyFolds(commit.body)) return [text];
-  const hash = commit.hash;
-  return [el("ui-disclosure", { label: w.t("rv.commit.message"), open: fold.isOpen(hash) }, [text], { toggle: ({ open }) => fold.set(hash, open) })];
+  return [el("ui-disclosure", { label: w.t("rv.commit.message"), open }, [text], { toggle: ({ open: now }) => fold.set(hash, now) })];
 }
 
 /** The header: the commit when the review is one, else "Review" with the pair; Refresh, and History for a commit. */
-export function reviewHead(w: Words, target: ReviewTarget, state: ReviewOk | null, hooks: TitleHooks): ElementNode<"ui-page-header"> {
-  const commit = shownCommit(state, target);
+export function reviewHead(w: Words, target: ReviewTarget, read: Outcome<Review> | null, hooks: TitleHooks): ElementNode<"ui-page-header"> {
+  const commit = shownCommit(read, target);
   const opened = commit === null ? openedCommit(target, hooks) : commit.short;
   const items: ToolbarItem[] = opened === null ? [] : [{ key: "history", label: w.t("rv.commit.history"), icon: "arrow-left" }];
   items.push({ key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true });

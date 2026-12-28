@@ -93,6 +93,18 @@ describe("the history on the overview", () => {
     expect(shell.sent("navigate")).toHaveLength(opened + 1);
   });
 
+  it("says where a shallow clone's history stops, and opens that commit against the parent it names, not the empty tree", async () => {
+    const b = backend();
+    b.commits = [commit(5, [4]), commit(4, [3], { shallow: true })];
+    await startTab(b);
+    expect(shell.text()).toContain("The history stops at 0404040: this clone holds only the latest commits. To get the rest, run git fetch --unshallow in a terminal; if the history still stops here, the remote is cut too: fetch from a complete one.");
+    await act(shell.one("ui-commit-list"), "select", { hash: hash(4), via: "click" });
+    expect(String(shell.sent("navigate").at(-1)?.route)).toContain(`base=${hash(3)}&head=${hash(4)}`);
+    // A clone that is whole says nothing of it.
+    await startTab(backend());
+    expect(shell.text()).not.toContain("git fetch --unshallow");
+  });
+
   it("opens a SHA-256 first commit against that format's empty tree", () => {
     expect(commitTarget("ab".repeat(32), []).source).toEqual({ kind: "branches", base: EMPTY_TREES[1], head: "ab".repeat(32) });
   });

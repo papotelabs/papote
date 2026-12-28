@@ -46,8 +46,8 @@ export class HistorySection {
   private selected: string | null = null;
   /**
    * The commit a click just opened: the `activate` of the same double-click comes after it, and
-   * must not open it a second time (a second entry in the tab's history). Forgotten when the log
-   * is read again, which coming back to the overview does.
+   * must not open it a second time (a second entry in the tab's history). Forgotten as soon as the
+   * History is shown again (`revisit`), and when the log is read again.
    */
   private opened: string | null = null;
 
@@ -64,6 +64,11 @@ export class HistorySection {
     this.loaded = false;
     this.busy = false;
     this.selected = null;
+    this.opened = null;
+  }
+
+  /** The History is shown again (the tab came back to the overview): a click opens any commit, the one opened last too. */
+  revisit(): void {
     this.opened = null;
   }
 
@@ -136,6 +141,9 @@ export class HistorySection {
       activate: ({ hash }) => this.open(hash),
     });
     out.push(list);
+    // A shallow clone: where its history stops, once the list reached it.
+    const cut = this.more ? undefined : this.commits.find((c) => c.shallow === true);
+    if (cut !== undefined) out.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("historyCut", { short: cut.short })]));
     if (this.more) out.push(el("ui-row", {}, [el("ui-button", { size: "small", disabled: this.busy }, [w.t("historyMore")], { press: () => void this.loadMore() })]));
     return out;
   }

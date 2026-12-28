@@ -24,6 +24,7 @@ export const REVIEW_EN = {
   "rv.state.no-merge-base": "The two branches have no common history.",
   "rv.state.no-commits": "The repository has no commits yet.",
   "rv.state.worktree-gone": "This worktree was removed: there is nothing left to compare.",
+  "rv.state.shallow": "This commit's changes cannot be shown: its parent was not fetched.",
   "rv.modified": "{count} edited since viewed",
   "rv.none": "Nothing changed: there is nothing to review.",
   "rv.truncated": "Only the first {listed} of {total} files are listed.",

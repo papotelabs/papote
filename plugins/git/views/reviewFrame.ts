@@ -3,8 +3,8 @@
 // `ui-splitter`. At compact width (a phone, or a narrow window beside the conversations) the page
 // is too short to share: a stacked splitter left the list a box of a few rows cut under its
 // filter, and the diff another. There the screen shows one at a time, each with the room under the
-// summary: the list until a file is opened from it, then that file, with All files to go back; a
-// view narrowed while the person reads a file keeps that file.
+// summary: the list until a file is opened from it, then that file, with All files to go back; an
+// address that names a file opens on it; a view narrowed while the person reads a file keeps it.
 // The summary and the file are drawn again in place (`paintSummary`, `paintRight`), so the tree
 // keeps its scroll and its focus.
 
@@ -65,6 +65,11 @@ export class ReviewFrame {
     if (this.drawn === null || this.drawn === next) return;
     if (next === "single") this.listShown = !this.parts.hasFile();
     this.parts.redraw();
+  }
+
+  /** An address named the file shown (a link, a reload): one at a time, the file comes first, All files a press away. */
+  linked(): void {
+    this.listShown = false;
   }
 
   /** A file opened from the list: one at a time, the file takes the list's place. False when nothing moved. */

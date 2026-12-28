@@ -5,6 +5,7 @@
 // Papote opens again as it was left, a restart included.
 
 import { createSignal } from "solid-js";
+import { createStore, unwrap } from "solid-js/store";
 import { isRecord } from "../api/patch";
 import { readStoredJson, writeStored } from "./browserStorage";
 import { navigate, rightPaneParam, withConversation, withRightPane } from "./router";
@@ -62,7 +63,8 @@ const [wideSignal, setWideSignal] = createSignal(kept.wide);
 const [dockWidthSignal, setDockWidthSignal] = createSignal<number | null>(kept.dockWidth);
 const [composerHeightSignal, setComposerHeightSignal] = createSignal<number | null>(kept.composerHeight);
 const [paneWidthSignal, setPaneWidthSignal] = createSignal<number | null>(kept.paneWidth);
-let barItems = kept.barItems;
+// A store, so a box's reserved width follows each new measurement of its own key only.
+const [barItems, setBarItems] = createStore<Record<string, number>>(kept.barItems);
 
 function save(): void {
   writeStored(
@@ -73,14 +75,15 @@ function save(): void {
       dockWidth: dockWidthSignal(),
       composerHeight: composerHeightSignal(),
       paneWidth: paneWidthSignal(),
-      barItems,
+      barItems: unwrap(barItems),
     }),
   );
 }
 
-/** The width a top-bar view item had once drawn on this machine, in CSS pixels; null: none kept. */
+/** The width a top-bar view item had once drawn on this machine, in CSS pixels; null: none kept. Reactive, per key. */
 export function barItemWidth(key: string): number | null {
-  return Object.hasOwn(barItems, key) ? (barItems[key] ?? null) : null;
+  const w: unknown = barItems[key];
+  return typeof w === "number" ? w : null;
 }
 
 /** Keeps a drawn top-bar item's width (capped at `BAR_ITEM_MAX_PX`); saved only when it changed. */
@@ -88,7 +91,7 @@ export function keepBarItemWidth(key: string, width: number): void {
   if (!Number.isFinite(width)) return;
   const w = Math.min(Math.max(Math.round(width), 0), BAR_ITEM_MAX_PX);
   if (barItemWidth(key) === w) return;
-  barItems = { ...barItems, [key]: w };
+  setBarItems(key, w);
   save();
 }
 
