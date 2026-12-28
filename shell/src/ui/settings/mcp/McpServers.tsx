@@ -38,7 +38,7 @@ export function McpServers(props: { page: McpPage | null; snapshot: WorkspaceSna
   return (
     <Switch fallback={<McpListPage topic={topic} snapshot={props.snapshot} />}>
       <Match when={props.page?.page === "add"}>
-        <McpAdd snapshot={props.snapshot} />
+        <McpAdd snapshot={props.snapshot} taken={topic.state().data?.links.map((l) => l.id) ?? []} />
       </Match>
       <Match when={linkPage()} keyed>
         {(link) => <McpDetail link={link} topic={topic} snapshot={props.snapshot} />}

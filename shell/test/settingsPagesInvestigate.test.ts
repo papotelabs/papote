@@ -59,7 +59,7 @@ async function investigated(draw: () => unknown, where: string): Promise<string>
 
 describe("Settings pages that could not read", () => {
   it("Providers investigates the list that failed", async () => {
-    const text = await investigated(() => createComponent(Providers, {}), '[data-view-error="providers"]');
+    const text = await investigated(() => createComponent(Providers, { snapshot }), '[data-view-error="providers"]');
     expect(text).toContain("- Page or section: Providers");
   });
 

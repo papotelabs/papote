@@ -114,7 +114,8 @@ function SettingsPage(props: Place & { snapshot: WorkspaceSnapshot }) {
   /** The category the page is in, above its title, when the side list shows the page under it. */
   const crumb = () => {
     const c = category();
-    if (c === null || under()) return null;
+    // Experimental features names its category in its title, and keeps its head as it is when MCP servers joins the list.
+    if (c === null || under() || pageId() === "experimental/features") return null;
     const added = pluginList(plugins().data).filter((p) => p.added !== null).length;
     return subCount(c, pageGates(), added) > 1 ? settingsCategory(c).label : null;
   };

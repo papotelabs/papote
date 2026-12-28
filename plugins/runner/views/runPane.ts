@@ -91,7 +91,7 @@ export class RunPane {
       place.set(`log:${run.id}`, () => {
         this.leave();
         this.logProblem = null;
-        this.log = new RunLog({ run: run.id, name: e.name ?? "", cwd: e.valid ? e.cwd : null, compact, past: false }, w, { problem: (p) => this.setLogProblem(p) });
+        this.log = new RunLog({ run: run.id, startedAt: run.startedAt, name: e.name ?? "", cwd: e.valid ? e.cwd : null, compact, past: false }, w, { problem: (p) => this.setLogProblem(p) });
         return this.log.node;
       });
       return;

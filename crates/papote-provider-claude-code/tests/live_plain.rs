@@ -51,6 +51,7 @@ async fn a_plain_prompt_starts_answers_and_ends_under_the_memory_cap() {
         tools: Vec::new(),
         budget_micros: Some(200_000),
         limits,
+        slot_wait: Default::default(),
     };
     let began = Instant::now();
     let mut segment = provider.start(request).await.unwrap();

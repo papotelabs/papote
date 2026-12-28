@@ -14,6 +14,7 @@ The grants and links are in SQLite on purpose: a cloned repository cannot add a 
 
 - A row that no longer decodes does not fail a listing: it is skipped and logged on stderr (`papote-store-sqlite: a row that no longer decodes was skipped`). A read of one record by its key, and the settings tables, still fail, so a skipped row never silently stands for another setting ([lib.rs](file:crates/papote-store-sqlite/src/lib.rs)).
 - Data written by a newer Papote is refused, not read; opening an older database for migration first takes a snapshot beside it ([upgrade.rs](file:crates/papote-store-sqlite/src/upgrade.rs), [snapshot.rs](file:crates/papote-store-sqlite/src/snapshot.rs)).
+- A step may rewrite data, not only the schema, when a default changes: a workspace's record holds every setting, so a new default never reaches an old workspace by itself. Migration 37 sets a stored `claudeMaxProcesses` of 4 (the old default) to 0 (no limit), once; any other value, and a 4 set later, is kept ([claude_processes_migration.rs](file:crates/papote-store-sqlite/src/claude_processes_migration.rs)).
 
 ## Conversations outside a workspace
 

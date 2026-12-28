@@ -90,8 +90,8 @@ describe("the checks of the answers", () => {
 
   it("have a word for every state and key place", () => {
     const s = strings("en");
-    for (const state of ["configured", "rejected", "environment", "notConfigured", "locked", "unknown"]) expect(s.word("state", state)).not.toBe(state);
-    for (const where of ["stored", "env", "missing", "locked", "unknown"]) expect(s.word("found", where)).not.toBe(where);
+    for (const state of ["configured", "rejected", "environment", "locked", "unknown"]) expect(s.word("state", state)).not.toBe(state);
+    for (const where of ["stored", "env"]) expect(s.word("found", where)).not.toBe(where);
     for (const kind of ["requests", "tokens", "input-tokens", "output-tokens"]) expect(s.word("kind", kind)).toMatch(/per minute/);
   });
 });

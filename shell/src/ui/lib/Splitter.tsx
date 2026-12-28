@@ -151,11 +151,17 @@ export interface SplitViewProps extends Native<HTMLDivElement> {
 
 /**
  * A region: a column that scrolls. A `ui-scroll` in it fills it, uncapped (not displayLook's 24rem):
- * the region already gives it its height and scrolls, so a capped box would stop short of it.
+ * the region already gives it its height and scrolls, so a capped box would stop short of it. So
+ * does one in a column (a header, the `ui-scroll`, a footer row) that is the region's stack, or a
+ * stack of that stack: those stacks take the region's height and may shrink, the box takes the room
+ * left, and the footer stays in sight instead of scrolling away with the region.
  */
 const REGION = cx(
   "ui-splitter-region flex flex-col min-block-0 min-inline-0 overflow-auto",
   "[&_.ui-scroll]:[--scroll-max:none] [&>.ui-scroll]:flex-[1_1_auto]",
+  "[&>.ui-stack:has(>.ui-scroll,>.ui-stack>.ui-scroll)]:min-block-0 [&>.ui-stack:has(>.ui-scroll,>.ui-stack>.ui-scroll)]:flex-[1_1_auto]",
+  "[&>.ui-stack>.ui-stack:has(>.ui-scroll)]:min-block-0 [&>.ui-stack>.ui-stack:has(>.ui-scroll)]:flex-[1_1_auto]",
+  "[&>.ui-stack>.ui-scroll]:flex-[1_1_auto] [&>.ui-stack>.ui-stack>.ui-scroll]:flex-[1_1_auto]",
 );
 
 /**

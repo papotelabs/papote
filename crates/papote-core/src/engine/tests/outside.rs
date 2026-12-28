@@ -26,12 +26,14 @@ pub(super) struct Cc {
     pub(super) agent: Arc<FakeAgent>,
     pub(super) plugins: Arc<FakePlugins>,
     pub(super) conv: ConversationId,
+    pub(super) sink: Arc<RecordingSink>,
 }
 
 pub(super) fn cc() -> Cc {
     let store = Arc::new(MemoryStore::default());
     let agent = Arc::new(FakeAgent::default());
     let plugins = Arc::new(FakePlugins::default());
+    let sink = Arc::new(RecordingSink::default());
     let engine = Engine::new(
         Ports {
             store: store.clone(),
@@ -41,7 +43,7 @@ pub(super) fn cc() -> Cc {
             plugins: plugins.clone(),
             clock: Arc::new(FakeClock::default()),
             ids: Arc::new(CountingIds::default()),
-            sink: Arc::new(RecordingSink::default()),
+            sink: sink.clone(),
         },
         EngineConfig {
             system_prompt: DEFAULT_SYSTEM_PROMPT.into(),
@@ -58,6 +60,7 @@ pub(super) fn cc() -> Cc {
         agent,
         plugins,
         conv,
+        sink,
     }
 }
 

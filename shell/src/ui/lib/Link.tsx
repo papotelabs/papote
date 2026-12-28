@@ -2,7 +2,8 @@
 // a page of the view's own workspace written `papote:<route>` (state/workspaceLink.ts); an
 // `https://` address opens outside Papote. A link of a plugin's scheme (`file:…`) resolves through
 // its owner (`shell.link`) as a message's links do, drawn as a link chip with the view's words,
-// when the view stands in a workspace; anything else is drawn as text, never as a link.
+// at a link's size and weight, when the view stands in a workspace; anything else is drawn as
+// text, never as a link.
 
 import { Match, Switch, splitProps, type JSX } from "solid-js";
 import type { Emphasis, Tone } from "@papote/plugin";
@@ -92,7 +93,8 @@ export function Link(props: LinkProps) {
         )}
       </Match>
       <Match when={owned()}>
-        <LinkChip link={own.href} label={null} look={{ emphasis: own.emphasis, truncate: own.truncate, title: own.title }}>{own.children}</LinkChip>
+        {/* A link still: its size and weight here, not a chip's among words (chipLook.ts's CHIP_LINK_TEXT). */}
+        <LinkChip link={own.href} label={null} look={{ emphasis: own.emphasis, truncate: own.truncate, title: own.title, link: own.standalone === true ? "standalone" : "inherit" }}>{own.children}</LinkChip>
       </Match>
       <Match when={external()}>
         {(u) => (

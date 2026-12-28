@@ -83,6 +83,9 @@ describe("the Quick start panel", () => {
     expect(shell.all("ui-checkbox")).toEqual([]);
     await press(button("Pick the scripts of this panel"));
     await press(shell.one("ui-checkbox", { label: "lint" }), "change", { checked: true });
+    // The picker's buttons, at the end: Cancel, then Save.
+    const row = shell.find("ui-row", (r) => r.children.includes(shell.byText("ui-button", "Save").id));
+    expect([row.props.justify, row.children.map((c) => shell.textOf(shell.nodes.get(c) as Node))]).toEqual(["end", ["Cancel", "Save"]]);
     await press(shell.byText("ui-button", "Save"));
     expect(shell.text()).toContain("The panel's scripts were not saved: the dashboard file is read-only");
     expect(shell.all("ui-checkbox")).toHaveLength(3);

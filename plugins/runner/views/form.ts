@@ -4,12 +4,17 @@
 // (a Git worktree, the `worktree` mark). Save writes it through the
 // backend's `save`, which records it as the person's: what is saved here can start at once.
 //
+// Its shape is a column: the page header, the fields in a `ui-scroll`, and a footer that does not
+// scroll (why Save was refused, then Cancel and Save), so Save stays in sight in a short window.
+// The shell gives the scroll box the room left when that column is the tab's body or sits in a
+// splitter's region (wiki: UI guidelines › Patterns, Forms).
+//
 // The fields belong to the shell (it shows what the person types): the form keeps their values
 // from `input` and is built once, so the tab's reads of the list never redraw it. Only the
-// variables, the message and the Save button change, each in a place of its own.
+// variables, the message, a field's error and the Save button change, each in a place of its own.
 
 import { el, type Child, type ElementNode, type KvEntry } from "@papote/plugin/view";
-import { SaveFeedback } from "@papote/plugin-common/saveform";
+import { RequiredFields, SaveFeedback } from "@papote/plugin-common/saveform";
 import { isLive, type Entry, type EnvVar } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
@@ -59,7 +64,13 @@ export interface FormActions {
   save(args: Record<string, unknown>): void;
   cancel(): void;
   askDelete(): void;
+  /** **All scripts**, above a form shown alone when there is a list to go back to. */
+  back?: () => void;
 }
+
+/** The fields a script cannot be saved without, and what each says when empty. */
+const REQUIRED = { name: "form.nameMissing", line: "form.commandMissing" } as const;
+export type Required = keyof typeof REQUIRED;
 
 export class ScriptForm {
   readonly node: ElementNode;
@@ -72,16 +83,19 @@ export class ScriptForm {
   /** The environment editor's rows, as typed. */
   private pairs: KvEntry[];
   private readonly feedback: SaveFeedback;
+  private readonly required: RequiredFields<Required>;
 
-  /** `start`: what the fields hold, the draft of `editing` by default. */
-  constructor(editing: Entry | null, path: string, w: Strings, actions: FormActions, start: Draft = draftOf(editing)) {
+  /** `from`: a form this one replaces (the layout changed): it starts with what that one holds and says. */
+  constructor(editing: Entry | null, path: string, w: Strings, actions: FormActions, from?: ScriptForm) {
     this.editing = editing;
     this.path = path;
     this.w = w;
     this.actions = actions;
+    const start = from?.values() ?? draftOf(editing);
     this.draft = { ...start, env: start.env.map(([n, v]) => [n, v]) };
     this.pairs = this.draft.env.map(([name, value]) => ({ name, value }));
-    this.feedback = new SaveFeedback({ save: w.t("save"), saving: w.t("saving") }, () => this.submit());
+    this.feedback = new SaveFeedback({ save: w.t("save"), saving: w.t("saving") }, () => this.submit(), from?.feedback.shown ?? null);
+    this.required = new RequiredFields({ name: w.t(REQUIRED.name), line: w.t(REQUIRED.line) }, from?.required);
     this.node = this.draw();
   }
 
@@ -105,15 +119,27 @@ export class ScriptForm {
     this.feedback.setSaving(saving);
   }
 
+  /** Save, or Enter in a field: nothing is sent while a required field is empty, and each empty one says so. */
   private submit(): void {
-    const got = saveArgs(this.values(), this.previous, this.w);
+    const d = this.values();
+    if (!this.required.check(d)) return this.showError(null);
+    const got = saveArgs(d, this.previous, this.w);
     if (!got.ok) return this.showError(got.error);
     this.showError(null);
     this.actions.save(got.args);
   }
 
-  private field(label: string, hint: string, value: string, onInput: (v: string) => void, maxLength?: number): ElementNode {
-    return el("ui-text-field", { label, value, hint, ...(maxLength ? { maxLength } : {}) }, [], { input: ({ value: v }) => onInput(v), submit: () => this.submit() });
+  /** A required field was typed in: it no longer says it is empty once it holds something. */
+  private typed(key: Required, value: string): void {
+    this.draft[key] = value;
+    this.required.typed(key, value);
+  }
+
+  /** A text field; `key`: the required field it is, which says when it is empty. */
+  private field(label: string, hint: string, value: string, onInput: (v: string) => void, maxLength?: number, key?: Required): ElementNode<"ui-text-field"> {
+    const props = { label, value, hint, ...(key ? this.required.props(key) : {}), ...(maxLength ? { maxLength } : {}) };
+    const node = el("ui-text-field", props, [], { input: ({ value: v }) => onInput(v), submit: () => this.submit() });
+    return key ? this.required.bind(key, node) : node;
   }
 
   private envEditor(): ElementNode {
@@ -146,20 +172,22 @@ export class ScriptForm {
       head.push(el("ui-page-toolbar", { label: w.t("actions.form"), overflowLabel: w.t("moreActions"), items }, [], { press: () => this.actions.askDelete() }));
     }
     const d = this.draft;
+    const back = this.actions.back;
     return el("ui-stack", { gap: 0 }, [
+      ...(back ? [el("ui-row", { padInline: 3, padBlock: 2 }, [el("ui-button", { size: "small", emphasis: "low", icon: "arrow-left" }, [w.t("back")], { press: back })])] : []),
       el("ui-page-header", { title, meta: w.t("form.note", { path: this.path }) }, head),
       // No `ui-panel` around the fields, as the mockup's card has: a panel fills its box and clips
-      // what is past its edge, which cut the form off in a short window.
-      el("ui-stack", { gap: 4, pad: 4 }, [
-        el("ui-stack", { gap: 4 }, [
-          this.field(w.t("form.name"), w.t("form.nameHint"), d.name, (v) => { d.name = v; }, 60),
-          this.field(w.t("form.command"), w.t("form.commandHint"), d.line, (v) => { d.line = v; }),
+      // what is past its edge. The scroll box is this stack's own child: only there does it take the room left.
+      el("ui-scroll", { label: w.t("form.fields") }, [
+        el("ui-stack", { gap: 3, pad: 3 }, [
+          this.field(w.t("form.name"), w.t("form.nameHint"), d.name, (v) => this.typed("name", v), 60, "name"),
+          this.field(w.t("form.command"), w.t("form.commandHint"), d.line, (v) => this.typed("line", v), undefined, "line"),
           this.field(w.t("form.folder"), w.t("form.folderHint"), d.cwd, (v) => { d.cwd = v; }),
           el("ui-checkbox", { label: w.t("form.worktree"), detail: w.t("form.worktreeHint"), checked: d.worktree }, [], { change: ({ checked }) => { d.worktree = checked; } }),
           this.envEditor(),
         ]),
-        ...this.feedback.footer(w.t("cancel"), () => this.actions.cancel()),
       ]),
+      ...this.feedback.footer(w.t("cancel"), () => this.actions.cancel()),
     ]);
   }
 }

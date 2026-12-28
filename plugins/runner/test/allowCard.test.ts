@@ -41,7 +41,10 @@ describe("what the card reads", () => {
     expect(phaseOf(card, { valid: false, name: "storybook", problem: "x", draft: { line: "", words: null, cwd: null, env: [], worktree: false }, run: null, worktreeRuns: [] })).toEqual({ kind: "changed" });
     const by = { title: "Fix the login", at: 5 };
     expect(phaseOf(card, { ...card, needsOk: false, allowedBy: by })).toEqual({ kind: "allowed", by });
-    expect([{ kind: "needs-ok" }, { kind: "reading" }, { kind: "changed" }, { kind: "gone" }, { kind: "allowed", by: null }].map((p) => offersAllow(p as never))).toEqual([true, true, false, false, false]);
+    expect([{ kind: "needs-ok" }, { kind: "reading" }, { kind: "changed" }, { kind: "gone" }, { kind: "allowed", by: null }, { kind: "declined" }].map((p) => offersAllow(p as never))).toEqual([true, true, false, false, false, false]);
+    // Declined counts for the very line the card shows, while it still needs the OK.
+    expect(phaseOf(card, { ...card, declined: true })).toEqual({ kind: "declined" });
+    expect(phaseOf(card, { ...card, digest: "other", declined: true })).toEqual({ kind: "changed" });
   });
 
   it("reads a script answer, a missing script and a malformed answer apart", () => {
@@ -98,7 +101,12 @@ describe("the card", () => {
     await open(b.handlers(), data);
     expect(shell.one("ui-heading").props.level).toBe(3);
     expect(shell.text()).toContain("storybook needs your OK before it can run");
-    expect(shell.text()).toContain("An agent wrote it with save_script in the conversation Storybook for the Button");
+    // In the person's words, and short: no tool's name, nothing about approval levels.
+    expect(shell.text()).toContain("An agent wrote this script in the conversation Storybook for the Button. It cannot run until you allow it. pnpm");
+    expect(shell.text()).not.toMatch(/save_script|allow_script|ask_allow|approval level/);
+    expect(shell.text()).toContain("What Allow does not cover: what pnpm storybook --port 6006 does");
+    // Allow, then Decline in low emphasis, then the way to the tab.
+    expect(shell.all("ui-button").map((n) => [shell.textOf(n), n.props.tone ?? n.props.emphasis])).toEqual([["Allow", "primary"], ["Decline", "low"]]);
     expect(shell.all("ui-code").map((n) => shell.textOf(n))).toEqual(["pnpm", "storybook", "--port", "6006", "web", "PORT=6006"]);
     expect(shell.text()).toContain("Runs in the agent's worktree");
     expect(shell.byText("ui-link", "Open in the Runner tab").props.href).toBe("papote:runner?script=storybook");
@@ -110,6 +118,52 @@ describe("the card", () => {
     expect(b.approved.get("storybook")).toBe(data.digest);
     expect(shell.text()).toContain("Allowed. storybook can start now: tell the agent to go on.");
     expect(allowButton()).toEqual([]);
+  });
+
+  it("declines the line it shows by its digest, then says so with only the way to the tab", async () => {
+    const b = new FakeBackend([storybook], []);
+    const data = dataOf(b, storybook);
+    await open(b.handlers(), data);
+    await press(shell.byText("ui-button", "Decline"));
+    expect(shell.calls.at(-1)).toEqual({ handler: "decline", args: { name: "storybook", digest: data.digest } });
+    expect(b.declined.get("storybook")).toBe(data.digest);
+    expect(shell.text()).toBe("Declined. storybook will not run. Open in the Runner tab");
+    expect(shell.all("ui-button")).toEqual([]);
+    expect(shell.byText("ui-link", "Open in the Runner tab").props.href).toBe("papote:runner?script=storybook");
+    // Drawn again later, it still says so; allowed in the tab since, it says allowed.
+    await open(b.handlers(), data);
+    expect(shell.text()).toBe("Declined. storybook will not run. Open in the Runner tab");
+    b.approve(storybook);
+    shell.viewEvent("scripts.changed", {});
+    await shell.settle();
+    expect(shell.text()).toContain("Allowed. storybook can start now");
+  });
+
+  it("refuses to decline a line changed since the card was drawn, and says why another refusal", async () => {
+    const b = new FakeBackend([storybook], []);
+    const handlers = b.handlers();
+    let fail: Error | null = new Refusal("unreadable", "cannot be read");
+    await open({ ...handlers, decline: (args) => {
+      if (fail) throw fail;
+      return (handlers.decline as Handler)(args);
+    } }, dataOf(b, storybook));
+    await press(shell.byText("ui-button", "Decline"));
+    expect(shell.text()).toContain("storybook was not declined: the scripts file cannot be read, so nothing is written over it.");
+    expect(allowButton()).toHaveLength(1);
+    fail = null;
+    b.scripts[0] = { ...storybook, command: "pnpm storybook --port 7007" };
+    await press(shell.byText("ui-button", "Decline"));
+    expect(b.declined.has("storybook")).toBe(false);
+    expect(shell.text()).toContain("storybook changed in the scripts file since this card was drawn");
+  });
+
+  it("leaves out what Allow does not cover only for a bare program asked its version or help", async () => {
+    const version: FakeScript = { name: "ux-version", command: "node --version" };
+    const b = new FakeBackend([version, { name: "local", command: "./node --version" }], []);
+    await open(b.handlers(), dataOf(b, version));
+    expect(shell.text()).not.toContain("What Allow does not cover");
+    await open(b.handlers(), dataOf(b, b.scripts[1] as FakeScript));
+    expect(shell.text()).toContain("What Allow does not cover: what ./node --version does");
   });
 
   it("shows the line allowed before beside the new one", async () => {

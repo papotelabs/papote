@@ -1,6 +1,7 @@
 // Small pure helpers the views share: ordering, costs, times, state labels.
 
 import type { Block } from "@bindings/Block";
+import type { Conversation } from "@bindings/Conversation";
 import type { ConversationState } from "@bindings/ConversationState";
 import { formats, type Formats } from "@papote/plugin";
 import { compareText } from "./compare";
@@ -89,6 +90,17 @@ export const STATE_LABEL: Record<ConversationState, { mark: string; text: string
   done: { mark: "✓", text: "Done" },
   ended: { mark: "–", text: "Ended" },
 };
+
+/**
+ * A working conversation that waits for a free process place (the workspace's limit on processes
+ * at once is reached): its own mark, which stands still, and its words in place of Working's.
+ */
+export const PLACE_LABEL = { mark: "◌", text: "Waiting for a place" } as const;
+
+/** Whether a conversation waits for a free process place: working, with nothing running for it. */
+export function waitsForPlace(c: Pick<Conversation, "state" | "waitingForPlaceSince">): boolean {
+  return c.state === "working" && c.waitingForPlaceSince !== undefined;
+}
 
 /** The text blocks of a message, joined: for a list's last-line preview. */
 export function plainText(blocks: readonly Block[]): string {
