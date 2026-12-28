@@ -31,7 +31,7 @@ Fix: one helper (`wordedTellers`, shared by six plugins already) for all, then r
 
 ### 3. Loading has four shapes and several wordings
 
-- A bare `ui-spinner` in the page: Wiki ([wikiTab.ts](file:plugins/wiki/views/wikiTab.ts) lines 125, 146, 251), Security's findings ("Reading the repository" with no ellipsis, [tab.ts](file:plugins/security/views/tab.ts) line 259).
+- A bare `ui-spinner` in the page: Wiki ([wikiView.ts](file:plugins/wiki/views/wikiView.ts) lines 135, 161, 261), Security's findings ("Reading the repository" with no ellipsis, [tab.ts](file:plugins/security/views/tab.ts) line 259).
 - `ui-empty` with a title and a spinner child: Runner and QA `layout.ts`.
 - `ui-empty` with only text, no spinner: Terminal ([empty.ts](file:plugins/terminal/views/empty.ts) line 11).
 - The shell's own `<output>` with a `Loader`: dock, bell, agents list.
@@ -40,7 +40,7 @@ Words: "Reading…" (Anthropic, Claude, Codex, Gemini, Email, Ollama, Monitor pa
 
 ### 4. Dialogs: two families for the same job
 
-Forms are `ui-form-dialog` in Wiki, QA, Calendar, Map, Dashboard, Mockups, Browser and Files, with `submitLabel`, `busy`, `error`. **Security** ([parts.ts](file:plugins/security/views/parts.ts) lines 161-182: Mark safe, consent) and **Terminal** ([profiles.ts](file:plugins/terminal/views/profiles.ts) lines 78, 148: custom profiles) build a `ui-dialog` with their own buttons, so busy, error and disabled-until-valid are drawn by hand. Confirm labels diverge: "Delete" (Runner), "Delete scenario" (QA), "Bring up" (Docker), "Stop and delete" (Runner, running script). Fix: `ui-form-dialog` and `ui-confirm` everywhere; one title form "Delete {name}?".
+Forms are `ui-form-dialog` in Wiki, QA, Calendar, Map, Dashboard, Mockups, Browser and Files, with `submitLabel`, `busy`, `error`. **Security** ([parts.ts](file:plugins/security/views/parts.ts) lines 161-182: Mark safe, consent) and **Terminal** ([profiles.ts](file:plugins/terminal/views/profiles.ts) lines 78, 148: custom profiles) build a `ui-dialog` with their own buttons, so busy, error and disabled-until-valid are drawn by hand. Confirm labels diverge: "Delete" (Runner), "Delete scenario" (QA), "Bring up" (Docker), "Stop and delete" (Runner, running script). Fix: `ui-form-dialog` and `ui-confirm` everywhere; one title form "Delete {name}?", which Wiki and Mockups use (checked 2026-12-28).
 
 ### 5. Header and toolbar: where the actions sit
 

@@ -33,7 +33,7 @@ export const GRID_CELL_HEAD = cx(
  * box is clipped (the rounded corners cut it); content taller than the box scrolls inside it
  * instead of being cut off, so a form in a short window stays reachable.
  */
-export const PANEL_SURFACE = "ui-panel relative flex min-inline-0 flex-1 flex-col overflow-x-hidden overflow-y-auto rounded-md border border-border bg-surface";
+export const PANEL_SURFACE = "ui-panel relative flex min-inline-0 flex-1 has-[>.ui-scroll-wide]:flex-none flex-col overflow-x-hidden overflow-y-auto rounded-md border border-border bg-surface";
 /** Another plugin's content: a band in the plugins' colour along the top (`.db-frame.lent`). */
 export const PANEL_LENT = "[border-block-start:3px_solid_color-mix(in_srgb,var(--plug)_45%,var(--border))]";
 /** What it should hold is not there: dashed, on the page's background (`.db-frame.gone`). */
@@ -111,7 +111,18 @@ export const GRID_CELL_DOC = cx(
  * `sr-only` words of a link, a lent view's live regions) inside the box, scrolling with the rest:
  * else it is laid out against the panel around, which then scrolls as a whole, its head with it.
  */
-export const SCROLL = cx("ui-scroll relative min-block-0 min-inline-0 overflow-auto max-block-[var(--scroll-max,24rem)]", FOCUS_INSET);
+const SCROLL_BOX = cx("ui-scroll relative min-block-0 min-inline-0 overflow-auto", FOCUS_INSET);
+export const SCROLL = cx(SCROLL_BOX, "max-block-[var(--scroll-max,24rem)]");
+
+/**
+ * A scroll box whose content has a width of its own (`contentWidth`): it scrolls sideways only, as
+ * tall as its content (no cap, never shrunk, nor the panel right around it: PANEL_SURFACE), so what
+ * is around it scrolls up and down. It adds none of that width to what it sits in (`contain:
+ * inline-size`, so no parent sized by its content grows), and takes the room left in a row, where it
+ * would else have none. Its content: at least that wide, else the box's.
+ */
+export const SCROLL_WIDE = cx(SCROLL_BOX, "ui-scroll-wide flex-none [contain:inline-size] [.ui-row>&]:flex-[1_1_0]");
+export const SCROLL_WIDE_CONTENT = "min-inline-[var(--content-w)]";
 
 /** The mockup's `table.t`: small type, a muted upper-case head, a rule under each row; sideways scroll in its own box. */
 export const TABLE = {

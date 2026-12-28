@@ -338,4 +338,20 @@ describe("a page header's menu", () => {
     expect(wands[0]?.closest("[data-node=slot]")).not.toBeNull();
     expect(need(page.querySelector(".ui-page-header-end"), "row's end").childElementCount).toBe(0);
   });
+
+  it("draws the wand of the stack around it at the end of its title row when it is a wandSlot", async () => {
+    const stack = (header: Wire) => el("m", "ui-stack", { gap: 0, menu: "p.page", menuContext: { id: "x" } }, [header, el("b", "ui-text", {}, [text("bt", "Body")])]);
+    const page = await mount(stack(fileHeader({ wandSlot: true })));
+    const end = need(page.querySelector<HTMLElement>(".ui-page-header-row > .ui-page-header-end"), "row's end");
+    const wands = [...page.querySelectorAll<HTMLElement>("[data-action=prepared-wand]")];
+    // The stack's, claimed: drawn once, in the header's row, not after the stack's children.
+    expect(wands).toHaveLength(1);
+    expect(end.contains(wands[0] ?? null)).toBe(true);
+    expect(JSON.parse(wands[0]?.dataset.context ?? "{}")).toEqual({ id: "x" });
+    dispose?.(); document.body.innerHTML = "";
+    // Not a slot: the stack keeps its wand, after its children.
+    const plain = await mount(stack(fileHeader({})));
+    const wand = need(plain.querySelector<HTMLElement>("[data-action=prepared-wand]"), "wand");
+    expect(wand.closest(".ui-page-header")).toBeNull();
+  });
 });

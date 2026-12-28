@@ -105,10 +105,19 @@ export interface PanelProps {
  * A box whose content scrolls, both ways, in the room it is given. `label` is its accessible name:
  * it is a focusable region, so the keyboard scrolls it. In a tab's main area it takes the room
  * left, as a list does; elsewhere it is at most 24rem tall.
+ *
+ * `contentWidth` (px, a positive number, at most 4000; anything else is ignored): the content is
+ * laid out at least that wide, and the box scrolls sideways while it is narrower (a mockup 1440 px
+ * wide in a narrow pane, at its own size). A wider box gives the content its whole width. The box
+ * never widens what it sits in, and is then as tall as its content: what is around it scrolls down.
  */
 export interface ScrollProps {
   label: string;
+  contentWidth?: number;
 }
+
+/** A `ui-scroll`'s widest `contentWidth`, in px: a larger one is taken as this. */
+export const MAX_SCROLL_CONTENT_WIDTH = 4000;
 
 /** A column of a `ui-table`: its heading, and `end` to align its cells at the end (numbers). */
 export interface TableColumn {

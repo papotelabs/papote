@@ -44,11 +44,15 @@ const PANE_RAIL = cx(
 /**
  * The open pane of a tab, beside the rail, as wide as its splitter put it (`--tab-pane-w`, else
  * 16.5rem); above the page, a share of its height, while the page is narrow (no splitter then, and
- * its own bottom border instead of the splitter's line).
+ * its own bottom border instead of the splitter's line). There a pane sized by its content is as
+ * tall as it, up to 38%; one whose view fills (a tree, a list) has no height of its own, so it takes
+ * 38% outright, at least 16rem (its search and several rows) unless that is over half the page,
+ * and its content scrolls inside.
  */
 const TAB_PANE = cx(
   "@container/lpane flex min-block-0 min-inline-0 inline-[var(--tab-pane-w,16.5rem)] flex-none flex-col bg-surface",
   "@max-regular:inline-auto @max-regular:max-block-[38%] @max-regular:border-be @max-regular:border-border",
+  "@max-regular:fills:block-[38%] @max-regular:fills:min-block-[min(16rem,50%)]",
 );
 /** The pane's narrowest, and the room the page keeps beside the rail and the pane, in rem. */
 const PANE_MIN_REM = 12;
@@ -184,7 +188,10 @@ function PaneHead(props: { workspace: string; snapshot: PluginsSnapshot | undefi
     <>
       <h2>{props.entry.pane.title}</h2>
       <span class="flex-1" />
-      <span class="text-xs font-semibold text-plug">{props.entry.plugin.name}</span>
+      {/* Who lends it, unless the pane is named after its plugin ("Mockups" twice). */}
+      <Show when={props.entry.plugin.name !== props.entry.pane.title}>
+        <span class="text-xs font-semibold text-plug" data-pane-lender>{props.entry.plugin.name}</span>
+      </Show>
       <WandButton workspace={props.workspace} place={`pane:${props.entry.key}/title`} context={{ pane: props.entry.key }} owner={props.entry.plugin.id} />
       <Show when={hasMenu()}>
         <IconButton
