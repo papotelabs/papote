@@ -31,7 +31,7 @@ use papote_core::plugin::view_ref::ViewRef;
 use papote_core::plugin::{Asset, ConversationRef, PluginError, PluginHost};
 use papote_core::provider::ToolSpec;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -83,53 +83,16 @@ impl PluginHost for Host {
         self.inner.account_changed(target, status);
     }
 
-    /// Idle plugins are started in parallel, each in its own task. Those whose tool list is
-    /// unknown are waited for, all under one start timeout; those with a known list (from a
-    /// start before a restart) are offered it at once. A plugin already starting is not
-    /// waited for; a failed one offers nothing.
     async fn tools(&self, ws: &WorkspaceSlug) -> Vec<ToolSpec> {
-        let slots = self.backends(ws);
-        let mut starts = Vec::new();
-        for slot in &slots {
-            let (phase, known) = {
-                let st = lock(&slot.state);
-                (st.phase, st.tools.is_some())
-            };
-            // A plugin stopped idle offers the list it gave and starts on its next call; one
-            // never started is started now.
-            let start = match phase {
-                PluginState::Idle => true,
-                PluginState::StoppedIdle => !known,
-                _ => false,
-            };
-            if start {
-                let start = self.inner.start_in_background(slot.clone());
-                if !known {
-                    starts.push(start);
-                }
-            }
-        }
-        if !starts.is_empty() {
-            let all = async {
-                for start in starts {
-                    // A start that failed shows on the topic.
-                    let _ = start.await;
-                }
-            };
-            // Past the timeout the starts go on in their tasks: offered on a later step.
-            let _ = tokio::time::timeout(self.inner.timeouts.start, all).await;
-        }
-        slots
-            .iter()
-            .filter_map(|slot| {
-                let st = lock(&slot.state);
-                match st.phase {
-                    PluginState::Failed | PluginState::NoBackend => None,
-                    _ => st.tools.clone(),
-                }
-            })
-            .flatten()
-            .collect()
+        self.step_tools(ws).await
+    }
+
+    fn unsettled(&self, ws: &WorkspaceSlug) -> BTreeSet<String> {
+        self.unsettled_in(ws)
+    }
+
+    async fn settle_starts(&self, ws: &WorkspaceSlug, except: &BTreeSet<String>) {
+        self.starts_settled(ws, except).await;
     }
 
     async fn call_tool(

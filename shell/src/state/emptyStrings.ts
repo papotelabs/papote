@@ -3,6 +3,7 @@
 // component guidelines, "What exists"). Nothing is concatenated.
 
 import { catalogue } from "./catalog";
+import { withoutTrailingDots } from "./trailingDots";
 
 const EN = {
   "figure.cat": "A sitting cat, waiting",
@@ -19,7 +20,25 @@ const EN = {
   "conversations.new": "New conversation",
   "conversations.error": "The conversations could not be listed",
   "conversations.none": "No conversation open",
-  "conversations.noneLine": "Pick one in the list, or start one with ＋ New.",
+  // `{new}` is the list's button, drawn as one piece that never splits (`conversations.noneNew`).
+  "conversations.noneLine": "Pick one in the list, or start one with {new}.",
+  "conversations.noneNew": "＋ New",
+
+  // An address that names nothing (ui/brand/NotFound.tsx), and a read that failed.
+  "notFound.home": "Go to Home",
+  "notFound.workspace": "There is no workspace “{slug}”",
+  "notFound.workspaceLine": "It may have been deleted, or the address is mistyped.",
+  "notFound.address": "Nothing lives at this address",
+  "notFound.addressLine": "The address may be mistyped.",
+  "notFound.conversation": "This conversation does not exist",
+  "notFound.conversationLine": "It may have been deleted, or the address is mistyped.",
+  "notFound.tab": "There is no tab “{tab}” in this workspace",
+  "notFound.tabLine": "Its plugin may have been removed, or the address is mistyped.",
+  "notFound.firstTab": "Go to its first tab",
+  "notFound.list": "Back to the list",
+  "failed.workspace": "This workspace could not be opened: {error}.",
+  "failed.conversation": "This conversation could not be opened: {error}.",
+  "failed.unknown": "unknown error",
 
   "work.noPlugins": "Nobody lives here yet",
   "work.noPluginsLine": "{name} has no plugins. Add one to move in: its tabs and panes appear here. Until then, talk to the Assistant.",
@@ -29,6 +48,7 @@ const EN = {
   "work.ask": "Ask the Assistant",
   "work.error": "This workspace's plugins could not be listed",
 
+  "home.workspacesLine": "Each one has its own plugins, conversations and settings.",
   "home.firstTitle": "Start here",
   "home.firstLine": "A workspace is a place for one part of your life, with its own tools and agents: meals, a budget, a garden.",
   "home.firstAction": "Create your first workspace",
@@ -41,5 +61,14 @@ const EN = {
 
 export type EmptyStringKey = keyof typeof EN;
 
+const strings = catalogue(EN);
+
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
-export const et = catalogue(EN).t;
+export const et = strings.t;
+/** The text of `key` before and after its `{slot}`, for an element drawn there. */
+export const etAround = strings.around;
+
+/** A read that failed, in words: `key`'s sentence with the reason, ended by one full stop. */
+export function failedLine(key: "failed.workspace" | "failed.conversation", error: string | null): string {
+  return et(key, { error: withoutTrailingDots(error ?? et("failed.unknown")) });
+}

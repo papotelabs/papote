@@ -38,8 +38,8 @@ export interface PathFieldProps extends Omit<InputNative, "onBlur" | "onKeyDown"
   disabled?: boolean;
   extensions?: readonly string[];
   writable?: boolean;
-  /** Where the dialog opens when `value` is empty or cannot be listed. */
-  start?: string;
+  /** Where the dialog opens when `value` is empty or cannot be listed: a folder, or several (the first that lists). */
+  start?: string | readonly string[];
   /** The dialog's title; by `mode` when absent. */
   dialogTitle?: string;
   /** Each keystroke (the library's own; a plugin view gets no such event). */

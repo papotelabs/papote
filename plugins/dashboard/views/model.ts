@@ -97,7 +97,7 @@ export interface ChoiceGroup {
   failure?: string;
 }
 
-/** The chooser's groups, each named by its plugin's display name: the Dashboard's own first, then each lending plugin in the order added. */
+/** The chooser's groups, each named by its plugin's display name: the Dashboard's own first, then each lending plugin by that name, A to Z whatever its case. */
 export function chooserGroups(w: Words, list: SlotList): ChoiceGroup[] {
   const own: ChoiceGroup = {
     plugin: OWN,
@@ -128,18 +128,21 @@ export function chooserGroups(w: Words, list: SlotList): ChoiceGroup[] {
     groupOf(c.plugin).choices.push({ plugin: c.plugin, panel: c.id, title: c.title ?? c.id, description, ...(c.icon ? { icon: c.icon } : {}), ...size });
   }
   for (const u of list.unavailable) groupOf(u.plugin).failure = u.message;
-  // The others in the order the plugins were added (the person's order), the Dashboard's first.
-  const order = (plugin: string) => {
-    const i = list.plugins.findIndex((x) => x.id === plugin);
-    return i < 0 ? list.plugins.length : i;
-  };
-  return [own, ...groups.slice(1).sort((x, y) => order(x.plugin) - order(y.plugin))];
+  const names = new Intl.Collator(w.locale, { sensitivity: "base" });
+  return [own, ...groups.slice(1).sort((x, y) => names.compare(x.title, y.title))];
 }
 
 /** What deleting a dashboard takes with it. */
 export function deleteCounts(d: DashboardData): { panels: number; todos: number } {
   const todos = d.panels.reduce((n, p) => n + (p.plugin === OWN && p.panel === TODOS ? (todoItems(p.config)?.length ?? 0) : 0), 0);
   return { panels: d.panels.length, todos };
+}
+
+/** What the delete dialog says of them: todos are named only when there are some. */
+export function deleteWords(w: Words, n: { panels: number; todos: number }): string {
+  if (n.panels === 0) return w.t("deleteEmpty");
+  if (n.todos === 0) return w.plural("deletePanels", n.panels);
+  return w.t("deleteBody", { panels: w.plural("panelsCount", n.panels), todos: w.plural("todosCount", n.todos) });
 }
 
 /** Whether removing the panel loses what the person wrote (an automated note: its prompt and its output here), and asks first. */

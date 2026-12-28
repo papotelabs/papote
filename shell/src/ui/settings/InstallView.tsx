@@ -24,10 +24,10 @@ import { BADGE_NON } from "./look";
 import { BADGE_FILE, IF_FROM, IF_PATH } from "./installLook";
 import { AvailableFromNote } from "./InstallFromLink";
 import { InstallFlow } from "./InstallFlow";
-import { InstallDetails, InstallPermissions, InstallPowers, InstallProblems, PlanNotes } from "./InstallSections";
+import { InstallBody } from "./InstallBody";
+import { InstallDetails } from "./InstallSections";
 import { PluginLogo } from "./PluginLogo";
-import { AddsSection, DependenciesSection } from "./StoreSections";
-import { MP_ACT, MP_BY, MP_COLS, MP_FACTS, MP_HERO, MP_ID, MP_MAIN, MP_NAME, MP_SEP, MP_SHORT, MP_STATELINE } from "./storeLook";
+import { MP_ACT, MP_BY, MP_FACTS, MP_HERO, MP_ID, MP_NAME, MP_SEP, MP_SHORT, MP_STATELINE } from "./storeLook";
 import { ins, insAround } from "./installStrings";
 
 export function InstallView(props: { result: PluginInstallPlanResult; path: string; picked: Picked; readAt: number; snapshot: WorkspaceSnapshot }) {
@@ -105,20 +105,17 @@ export function InstallView(props: { result: PluginInstallPlanResult; path: stri
         </p>
       </header>
 
-      <InstallProblems plan={plan()} />
-      <PlanNotes plan={plan()} />
-
-      <div class={MP_COLS}>
-        <div class={MP_MAIN}>
-          <InstallPermissions details={details()} plan={plan()} />
-          <InstallPowers plan={plan()} />
-          <DependenciesSection details={details()} workspace={slug()} workspaceName={wsName()} />
-          <AddsSection details={details()} workspace={slug()} workspaceName={wsName()} />
-        </div>
-        <InstallDetails details={details()} plan={plan()} path={props.path} picked={props.picked} readAt={props.readAt}>
-          <AvailableFromNote plugin={plan().plugin} name={plan().name} workspace={slug()} />
-        </InstallDetails>
-      </div>
+      <InstallBody
+        details={details()}
+        plan={plan()}
+        workspace={slug()}
+        workspaceName={wsName()}
+        aside={
+          <InstallDetails details={details()} plan={plan()} path={props.path} picked={props.picked} readAt={props.readAt}>
+            <AvailableFromNote plugin={plan().plugin} name={plan().name} workspace={slug()} />
+          </InstallDetails>
+        }
+      />
 
       <Show when={confirming()}>
         <InstallFlow

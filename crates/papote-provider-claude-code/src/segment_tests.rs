@@ -300,10 +300,7 @@ async fn with_sleeper() -> (Bare, ChildStdout) {
 #[tokio::test]
 async fn a_good_result_leaves_nothing_running() {
     let (b, stdout) = with_sleeper().await;
-    let done = Parsed::Done {
-        total_cost_usd: None,
-    };
-    b.tx.send(Item::Parsed(done)).await.unwrap();
+    b.tx.send(Item::Parsed(Parsed::Done)).await.unwrap();
     b.tx.send(Item::Eof).await.unwrap();
     let last = ends_clean(b, stdout).await;
     assert!(matches!(last, Some(Ok(SegmentEvent::Finished))));
@@ -429,10 +426,7 @@ async fn a_message_queued_meanwhile_goes_to_stdin_and_its_echo_says_it_was_read(
         Some(Ok(SegmentEvent::UserMessageRead))
     ));
     // Every message read: the result closes stdin, and the segment finishes.
-    let done = Parsed::Done {
-        total_cost_usd: None,
-    };
-    b.tx.send(Item::Parsed(done)).await.unwrap();
+    b.tx.send(Item::Parsed(Parsed::Done)).await.unwrap();
     b.tx.send(Item::Eof).await.unwrap();
     assert!(matches!(
         b.segment.next_event().await,
@@ -454,12 +448,16 @@ async fn a_result_before_the_echo_keeps_stdin_open_until_the_next_result() {
     let inbox = b.segment.inbox().unwrap();
     inbox.send("One more thing".into(), Vec::new()).unwrap();
     let _ = b.stdin.try_recv().unwrap();
-    let done = || Parsed::Done {
-        total_cost_usd: None,
-    };
-    // Claude's turn ended before it read the message: it reads it in another turn.
-    b.tx.send(Item::Parsed(done())).await.unwrap();
+    // Claude's turn ended before it read the message: it reads it in another turn. The
+    // first result's own cost is reported at once.
+    let cost = Parsed::Cost { micros: 574_804 };
+    b.tx.send(Item::Parsed(cost)).await.unwrap();
+    b.tx.send(Item::Parsed(Parsed::Done)).await.unwrap();
     b.tx.send(Item::Parsed(Parsed::UserRead)).await.unwrap();
+    assert!(matches!(
+        b.segment.next_event().await,
+        Some(Ok(SegmentEvent::Cost { micros: 574_804 }))
+    ));
     assert!(matches!(
         b.segment.next_event().await,
         Some(Ok(SegmentEvent::UserMessageRead))
@@ -473,7 +471,7 @@ async fn a_result_before_the_echo_keeps_stdin_open_until_the_next_result() {
         b.segment.next_event().await,
         Some(Ok(SegmentEvent::StepStarted))
     ));
-    b.tx.send(Item::Parsed(done())).await.unwrap();
+    b.tx.send(Item::Parsed(Parsed::Done)).await.unwrap();
     b.tx.send(Item::Eof).await.unwrap();
     assert!(matches!(
         b.segment.next_event().await,

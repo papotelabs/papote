@@ -11,8 +11,9 @@ import type { NotificationKind } from "@bindings/NotificationKind";
 import type { NotificationParams } from "@bindings/NotificationParams";
 import type { NotificationSettled } from "@bindings/NotificationSettled";
 import { For, Match, Show, Switch, createSignal } from "solid-js";
-import { entryTime } from "../../state/bellRows";
+import { pluginNameIn } from "../../state/bellLinks";
 import { knownConversation, workspaces } from "../../state/client";
+import { formatWhen } from "../../state/format";
 import { nt, ntCount } from "../../state/notificationStrings";
 import { agentLabel } from "../../state/pame";
 import { bell, notificationClock, openEntry } from "../../state/notifications";
@@ -48,7 +49,10 @@ function whereOf(n: NotificationParams): string {
  * the shell holds knows: nothing is fetched for it.
  */
 export function sourceOf(n: NotificationParams): string | null {
-  if (n.kind === "notice") return n.refused ? nt("entry.plugin", { plugin: n.refused.plugin }) : null;
+  if (n.kind === "notice") {
+    const plugin = n.refused?.plugin ?? n.programMissing?.plugin;
+    return plugin === undefined ? null : pluginNameIn(workspaces.list, plugin, n.workspace);
+  }
   if (n.conversation === undefined) return null;
   const c = knownConversation(n.conversation);
   if (c === undefined) return null;
@@ -59,7 +63,7 @@ export function sourceOf(n: NotificationParams): string | null {
 /** The meta line: where, from what, when. */
 export function EntryMeta(props: { entry: NotificationParams; when?: boolean; id?: string }) {
   const source = () => sourceOf(props.entry);
-  const when = () => entryTime(props.entry.at, notificationClock());
+  const when = () => formatWhen(props.entry.at, notificationClock(), undefined, true);
   const text = () => {
     const where = whereOf(props.entry);
     const s = source();
@@ -69,30 +73,18 @@ export function EntryMeta(props: { entry: NotificationParams; when?: boolean; id
   return <span class={NMETA} id={props.id}>{text()}</span>;
 }
 
-/** The bold title and the words after it, as the bell writes them. */
+/** The bold title with its kind's words on one line ("Diet plan needs you"), the body on the next: never joined. */
 function EntryText(props: { entry: NotificationParams; class: string; id?: string }) {
-  const rest = () => {
+  const tail = () => {
     const n = props.entry;
-    const body = n.body;
-    switch (n.kind) {
-      case "needs-you":
-        if (n.settled !== undefined) return { gap: true, text: body === undefined ? nt("entry.needed") : nt("entry.neededBody", { body }) };
-        return { gap: true, text: body === undefined ? nt("entry.needs") : nt("entry.needsBody", { body }) };
-      case "turn-finished":
-        return { gap: false, text: body === undefined ? nt("entry.turn") : nt("entry.turnBody", { body }) };
-      case "notice":
-        return { gap: false, text: body === undefined ? "" : nt("entry.notice", { body }) };
-      case "notify":
-        return { gap: true, text: body ?? "" };
-      case "plugin-updated":
-        return { gap: true, text: body ?? "" };
-    }
+    if (n.kind === "needs-you") return ` ${nt(n.settled === undefined ? "entry.needs" : "entry.needed")}`;
+    return n.kind === "turn-finished" ? nt("entry.turn") : "";
   };
   return (
     <p class={props.class} id={props.id}>
       <b>{props.entry.title}</b>
-      {rest().gap ? " " : ""}
-      {rest().text}
+      {tail()}
+      <Show when={props.entry.body}>{(body) => <span class="block" data-part="entry-body">{body()}</span>}</Show>
     </p>
   );
 }

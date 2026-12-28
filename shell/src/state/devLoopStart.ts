@@ -48,7 +48,7 @@ export function startDevLoop(): void {
   createRoot(() => {
     createEffect(on(() => devLoop.state.error, (error) => {
       if (error === null) return;
-      toasts.pushView(OWNER, "restart-failed", "Papote", { text: dl("act.failed", { message: error }), tone: "danger", timeoutMs: TOAST_MAX_MS }, null);
+      toasts.pushView(OWNER, "restart-failed", "Papote", { text: dl("act.failed", { message: error }), tone: "danger", timeoutMs: TOAST_MAX_MS, cause: error }, null);
     }, { defer: true }));
   });
   const tell = createBuildFailedNotice(
@@ -80,9 +80,11 @@ export function reloadWindow(): void {
 
 /** Asks the app to open the failed rebuild's log; a refusal is told in a toast. The toast's Open log and the DEV pill's menu. */
 export async function openBuildLog(): Promise<void> {
+  // The build log is a file of the app's own machine; a browser has no app to ask.
+  if (!isTauri()) return;
   try {
     await (await tauriBridge()).invoke<null>("dev_open_build_log");
   } catch (err) {
-    toasts.pushView(OWNER, "open-log-failed", "Papote", { text: dl("failed.openFailed", { message: rejectionText(err) }), tone: "danger", timeoutMs: TOAST_MAX_MS }, null);
+    toasts.pushView(OWNER, "open-log-failed", "Papote", { text: dl("failed.openFailed", { message: rejectionText(err) }), tone: "danger", timeoutMs: TOAST_MAX_MS, cause: rejectionText(err) }, null);
   }
 }

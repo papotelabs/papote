@@ -109,6 +109,10 @@ describe("the Gemini tab", () => {
     expect(shell.text()).toContain("Not found");
     expect(shell.all("ui-code").some((c) => shell.textOf(c) === "npm install -g @google/gemini-cli")).toBe(true);
     expect(facts().some((f) => f.startsWith("Version"))).toBe(false);
+    // Detect again is on the plugin's settings page, under What it may touch: the sentence says so.
+    expect(shell.text()).toContain("then press Detect again, under What it may touch in");
+    expect(shell.text()).not.toContain("Detect again in");
+    expect(shell.byText("ui-link", "this plugin's permissions").props.href).toBe("papote:settings/plugins/gemini");
   });
 
   it("says why the version could not be read", async () => {
@@ -197,13 +201,14 @@ describe("the Gemini panel", () => {
     expect(shell.text()).not.toContain("not installed");
     // No reason from the backend: the sentence, then the link to the plugin's permissions.
     const permissions = shell.byText("ui-link", "this plugin's permissions");
-    expect(shell.find("ui-stack", (n) => n.children.includes(sentence.id)).children).toEqual([sentence.id, permissions.id]);
+    const quota = shell.byText("ui-text", "Quota: none reported by the CLI");
+    expect(shell.find("ui-stack", (n) => n.children.includes(sentence.id)).children).toEqual([sentence.id, permissions.id, quota.id]);
     await start("panel", backend({ "auth.read": () => ({ auth: { ...AUTH, googleSignIn: false } }) }), { columns: 1 });
     expect(shell.text()).toContain("no sign-in is cached");
   });
 
   it("says why the CLI is not found when the backend said, small and quiet, before the link to the permissions", async () => {
-    const problem = "gemini is not among the programs granted to the Gemini plugin: add the plugin again to grant it";
+    const problem = "gemini is not among the programs granted to the Gemini plugin: press Grant again under What it may touch in Gemini's settings (Settings › Plugins › Gemini)";
     for (const columns of [1, 2]) {
       await start("panel", backend({ "cli.inspect": () => ({ cli: { found: false, version: null, problem, detectedAt: NOW } }) }), { columns });
       const sentence = shell.byText("ui-text", "The Gemini CLI is not found.");
@@ -212,7 +217,8 @@ describe("the Gemini panel", () => {
       const permissions = shell.byText("ui-link", "this plugin's permissions");
       expect(permissions.props.href).toBe("papote:settings/plugins/gemini");
       const stack = shell.find("ui-stack", (n) => n.children.includes(sentence.id));
-      expect(stack.children.slice(-3)).toEqual([sentence.id, why.id, permissions.id]);
+      expect(stack.children.slice(-4, -1)).toEqual([sentence.id, why.id, permissions.id]);
+      expect(shell.text()).toContain("Quota: none reported by the CLI");
     }
   });
 

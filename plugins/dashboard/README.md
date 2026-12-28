@@ -6,7 +6,7 @@ Everything is kept in one file of the workspace folder, `.papote/dashboard/dashb
 
 ## Notes
 
-A Note is Markdown shown rendered; **Edit text** in its head changes it. Its links open: `https:` and `http:` addresses in the system's browser, and `[[wiki:Page]]`, `[[file:path]]` and `[[conversation:<id>]]` as link chips. A note is plain text in a shared file: never put a secret in it.
+A Note is Markdown shown rendered; the pencil in its head (**Edit text**) changes it. Its links open: `https:` and `http:` addresses in the system's browser, and `[[wiki:Page]]`, `[[file:path]]` and `[[conversation:<id>]]` as link chips. A note is plain text in a shared file: never put a secret in it.
 
 ## Conversation panels
 
@@ -21,15 +21,15 @@ Four built-in panels follow the workspace's conversations. Each title opens its 
 
 ## Automated notes
 
-A Note can be written by an agent instead of by hand. **Automate…** in its head opens a form:
+A Note can be written by an agent instead of by hand. **Have an agent write it…**, in the panel's ⋯ menu, opens a form:
 
 - **Title** and **Prompt**: the message each run sends the agent, up to 4,000 characters.
 - **Agent**: the agent chip, as in a conversation (agent, provider, model, effort). No approval level is kept: a run is judged by the agent's default approval in the workspace, and whatever would ask the person is refused.
-- **Trigger**: Manual (only on **Run now**), Every N hours (1 to 168), At Papote start, or Daily at a time (HH:MM, this computer's local time).
+- **When it runs**: only when **Run now** is pressed, every few hours (1 to 168), every day at a set time (HH:MM, this computer's local time), or when Papote starts.
 
-Each run's answer replaces the note's text. The panel shows this computer's last output under one status line, with **Run now** in its head and **Edit automation** in place of Edit text.
+Each run's answer replaces the note's text. The panel shows this computer's last output under one status line, with two icon buttons in its head: **Run now**, and a pencil that opens its prompt and schedule in place of its text.
 
-**It runs only where it was approved.** The prompt, the agent and the trigger are in the shared file, so they reach every teammate; the approval is kept by Papote on each computer. Saving the form, **Run here** or **Run now** approves what the panel shows. A note that came with the file says "Not running on this computer" and shows its prompt and agent; one changed outside Papote asks again. **Turn off on this computer**, in the panel's pencil menu, removes the approval and leaves the automation in the file.
+**It runs only where it was approved.** The prompt, the agent and the trigger are in the shared file, so they reach every teammate; the approval is kept by Papote on each computer. Saving the form, **Run here** or **Run now** approves what the panel shows. A note that came with the file says "Not running on this computer" and shows its prompt and agent; one changed outside Papote asks again. **Turn off on this computer**, in the panel's ⋯ menu, removes the approval and leaves the automation in the file.
 
 **The output stays on this computer**, in `.papote/dashboard/local/`, which git ignores (the plugin writes a `.gitignore` there). Two teammates running the same automation see two answers, and a run never changes `dashboards.json`. **Make it a manual note**, in the form, writes this computer's last output into the shared file as the note's text.
 

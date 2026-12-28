@@ -3,7 +3,7 @@
 
 use super::{EndAction, MenuEntry, PropType, RESERVED_SCHEMES, VIEWERS_SUBMENU, ViewerMatch};
 use crate::plugin::names::{PluginId, check_entry_id, check_handler, check_icon};
-use crate::plugin::prepared::{START_PLACE, check_prepared};
+use crate::plugin::prepared::{CONVERSATION_ITEM_PLACE, START_PLACE, check_prepared};
 
 /// Most end actions a `conversation.workingFolder` entry declares.
 const MAX_END_ACTIONS: usize = 5;
@@ -156,10 +156,10 @@ pub(in crate::plugin) fn check_place(place: &str) -> Result<(), String> {
     let bad = || {
         format!(
             "`place` {place:?} must be tab:<tab>/title, pane:<pane>/title, pane:<pane>/item, \
-             conversation/message, start or <plugin>.<menu>"
+             conversation/message, {CONVERSATION_ITEM_PLACE}, start or <plugin>.<menu>"
         )
     };
-    if place == "conversation/message" || place == START_PLACE {
+    if place == "conversation/message" || place == CONVERSATION_ITEM_PLACE || place == START_PLACE {
         return Ok(());
     }
     if let Some(tab) = place
@@ -216,7 +216,9 @@ fn check_copy_fact(fact: &str) -> Result<(), String> {
 }
 
 /// A menu item does exactly one thing, and has a label unless its command gives one. The
-/// place `start` (the New-conversation form's wand) takes presets only.
+/// place `start` (the New-conversation form's wand) takes presets only; a conversation's own
+/// menu ([`CONVERSATION_ITEM_PLACE`]) takes neither a submenu nor a preset, which the shell
+/// does not draw there.
 pub(in crate::plugin) fn check_menu_action(m: &MenuEntry) -> Result<(), String> {
     let action = match (&m.command, &m.handler, &m.submenu, &m.prepared, &m.copy) {
         (Some(c), None, None, None, None) => {
@@ -234,6 +236,12 @@ pub(in crate::plugin) fn check_menu_action(m: &MenuEntry) -> Result<(), String> 
     if m.place == START_PLACE && m.prepared.is_none() {
         return Err(format!(
             "the place {START_PLACE:?} takes only `prepared` items"
+        ));
+    }
+    if m.place == CONVERSATION_ITEM_PLACE && (m.submenu.is_some() || m.prepared.is_some()) {
+        return Err(format!(
+            "the place {CONVERSATION_ITEM_PLACE:?} takes only `handler`, `command` and `copy` \
+             items: a conversation's menu draws no `submenu` and no `prepared` item"
         ));
     }
     match (&m.title, &m.command) {

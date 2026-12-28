@@ -17,6 +17,7 @@ import { Chip, Popover } from "../lib";
 import { AgentPanel } from "./AgentPanel";
 import { demoNotice } from "../../state/outside";
 import { pt } from "../../state/providerStrings";
+import { loadProviderRows } from "../../state/providerRows";
 import * as L from "./look";
 import { agentMenu } from "./dockMenuDecls";
 
@@ -60,6 +61,8 @@ export function AgentChip(props: {
     if (workspace === null) return;
     if (before === undefined || before[0] !== workspace || isOpen) loadWorkspaceAgents(workspace);
   }));
+  // The providers that are not set up are listed in the panel too: read on show and on each open.
+  createEffect(on(open, () => { loadProviderRows(); }));
   const effort = () => chipEffort(options(), props.value);
   const demo = () => demoNotice(options(), props.value.provider) !== null;
   const provider = () => providerLabel(options(), props.value.provider);

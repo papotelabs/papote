@@ -59,6 +59,8 @@ function docSide(doc: EditorDocument | undefined, label: string): SideState {
   if (phase.kind === "failed") return { kind: "failed", code: phase.code, message: phase.message };
   if (phase.kind === "binary") return { kind: "failed", code: "binary", message: `${label || "A side"} is not text.` };
   if (doc.info.mode === "window") return { kind: "failed", code: "too-large", message: `${label || "A side"} is over the editor's limit.` };
+  // A cut text is less than the file's: not compared, and never resolved into (diffSides.ts).
+  if (doc.info.readOnlyReason !== null) return { kind: "failed", code: doc.info.readOnlyReason, message: `${label || "A side"} has a line too long for the editor to hold whole.` };
   return { kind: "ready", doc };
 }
 

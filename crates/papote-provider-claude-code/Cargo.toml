@@ -33,6 +33,8 @@ tokio = { workspace = true, features = ["rt", "time", "fs"] }
 [dev-dependencies]
 tempfile.workspace = true
 papote-core = { workspace = true, features = ["fakes"] }
+# The real price table, for the test that prices recorded runs as the server does.
+papote-provider-anthropic.workspace = true
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "test-util"] }
 
 [lints]

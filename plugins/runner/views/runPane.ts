@@ -10,7 +10,7 @@ import { message } from "./errors.ts";
 import { HistoryPane } from "./historyPane.ts";
 import { RETRY_MS, asTail, type TailLine } from "./logModel.ts";
 import { keyOf, type Run } from "./model.ts";
-import type { Place } from "./place.ts";
+import type { Place } from "@papote/plugin-common/place";
 import { RunLog } from "./runLog.ts";
 import type { Strings } from "./strings.ts";
 

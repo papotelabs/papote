@@ -9,6 +9,7 @@ import type { ProgramCheck } from "@bindings/ProgramCheck";
 import { For, Show, createSignal } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { messageOf } from "../../state/client";
+import { formatTime } from "../../state/format";
 import { pl } from "../../state/pluginLifeStrings";
 import { detectPrograms, lastDetected, programLook } from "../../state/programs";
 import { DETECT_ANCHOR, programAnchor } from "../../state/settingsAnchor";
@@ -34,7 +35,7 @@ export function StorePrograms(props: { plugin: string; workspace: string; worksp
   };
   const when = () => {
     const at = latest()?.at;
-    return at === undefined ? null : new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" });
+    return at === undefined ? null : formatTime(at);
   };
   return (
     <div class="flex flex-col gap-2 border-bs border-border pbs-3" data-part="programs">

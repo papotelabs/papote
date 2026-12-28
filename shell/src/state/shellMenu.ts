@@ -9,13 +9,15 @@ import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import { createSignal } from "solid-js";
 import { unwrap } from "solid-js/store";
+import { readPluginError } from "../api/errorData";
 import { isRecord } from "../api/patch";
+import { RpcFailure, codes } from "../api/rpc";
 import { linkOwners, deliverViewEvent, pluginTabs, viewersFor, type MenuItem } from "./plugins";
 import { callPlugin } from "./plugins";
 import { keepShellParams, tabHref } from "./pluginAddress";
 import { connection, messageOf, workspaces } from "./client";
 import { runMenuCopy } from "./menuCopy";
-import { currentSearch, navigate } from "./router";
+import { currentPlace, navigate } from "./router";
 import { statusLinkRoute } from "./statusLink";
 import { toasts } from "./toasts";
 
@@ -83,22 +85,29 @@ export function factsOf(value: Readonly<Record<string, unknown>>): Record<string
   }
 }
 
+/** What failed, in words: a handler's own refusal as the plugin wrote it, without the core's "plugin error <code>:". */
+function reasonOf(error: unknown): string {
+  const said = error instanceof RpcFailure && error.code === codes.pluginError ? readPluginError(error.data)?.message.trim() : undefined;
+  return said === undefined || said === "" ? messageOf(error) : said;
+}
+
 /** Errors of menu actions are said in a toast, signed by the plugin. */
 const owner = {};
 function failed(plugin: string, error: unknown): void {
-  toasts.pushView(owner, null, plugin, { text: messageOf(error), tone: "danger" }, null);
+  toasts.pushView(owner, null, plugin, { text: reasonOf(error), tone: "danger", cause: reasonOf(error) }, null);
 }
 
 /**
  * Follows the `route` a handler answered (`plugin.runCommand`, `plugin.runMenuItem`): the core
- * built and checked it; the shell keeps its own parameters (`c`, `pane`…), as when a view
- * navigates.
+ * built and checked it; the shell keeps its own parameters (`c`, `rpane`…), as when a view
+ * navigates, but those the route sets (its `pane`) and a worktree of another workspace
+ * (`keepShellParams`).
  */
 function follow(result: PluginRunResult): void {
   if (result.route === undefined) return;
   const to = statusLinkRoute(result.route);
   if (to === null) throw new Error("The plugin answered an address Papote cannot open.");
-  navigate(keepShellParams(to, currentSearch()));
+  navigate(keepShellParams(to, currentPlace()));
 }
 
 /**
@@ -134,7 +143,7 @@ export async function runCommand(
   }
   if (command.link !== undefined) {
     const to = statusLinkRoute(command.link);
-    if (to !== null) navigate(keepShellParams(to, currentSearch()));
+    if (to !== null) navigate(keepShellParams(to, currentPlace()));
     else failed(plugin.name, new Error(`The command “${command.title}” has no address Papote can open.`));
     return;
   }
@@ -146,11 +155,14 @@ export async function runCommand(
   }
 }
 
+/** What picking an item needs of the menu it was in: a `shell.menu` open, or a menu the shell draws itself (a conversation's). */
+export type MenuRun = Pick<MenuRequest, "workspace" | "place" | "context">;
+
 /**
  * Picks a menu item that is not a submenu: its command (`plugin.runCommand`), or its handler
  * through `plugin.runMenuItem`, following the route either answers.
  */
-export async function runMenuItem(r: MenuRequest, item: MenuItem): Promise<void> {
+export async function runMenuItem(r: MenuRun, item: MenuItem): Promise<void> {
   if (item.entry.copy !== undefined) {
     // Started before any await: the browser wants the clipboard write inside the click.
     const folder = workspaces.list.find((w) => w.slug === r.workspace)?.folder;

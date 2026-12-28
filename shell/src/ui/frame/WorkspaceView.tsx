@@ -12,6 +12,8 @@ import type { RouteInfo } from "@papote/plugin";
 import { codes } from "../../api/rpc";
 import { useWorkspace } from "../../state/client";
 import { byRecent, presentConversations } from "../../state/conversationGroups";
+import { et, failedLine } from "../../state/emptyStrings";
+import { NotFound, namesNothing } from "../brand/NotFound";
 import { rightPanes, usePlugins, useWorkFacts } from "../../state/plugins";
 import { followLink, navigate, pluginQuery, rightPaneParam, route } from "../../state/router";
 import { Dock, type ListSource } from "../dock/Dock";
@@ -45,13 +47,17 @@ export function WorkspaceView(props: { slug: string; page?: FramePage }) {
   });
   return (
     <Switch>
+      {/* No such workspace: the neutral not-found state. A read that failed stays a danger notice. */}
+      <Match when={topic().status === "error" && namesNothing(topic().errorCode)}>
+        <PageColumn>
+          <NotFound title={et("notFound.workspace", { slug: props.slug })} line={et("notFound.workspaceLine")} action={et("notFound.home")} href="/" name="workspace" />
+        </PageColumn>
+      </Match>
       <Match when={topic().status === "error"}>
         <PageColumn>
           <div class={VIEW_ERROR} role="alert" data-view-error="workspace">
-            {topic().errorCode === codes.notFound
-              ? `There is no workspace “${props.slug}”.`
-              : `This workspace could not be opened: ${topic().error ?? "unknown error"}.`}{" "}
-            <a href="/" onClick={(e) => { followLink(e, "/"); }}>Go to Home</a>
+            {failedLine("failed.workspace", topic().error)}{" "}
+            <a href="/" onClick={(e) => { followLink(e, "/"); }}>{et("notFound.home")}</a>
           </div>
         </PageColumn>
       </Match>

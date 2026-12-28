@@ -2,7 +2,7 @@
 // modal over the library's Dialog. One folder at a time, listed through the `browser` it is given
 // (the whole machine for the shell, a plugin's granted folders for a plugin): a path field, Up,
 // breadcrumbs, the entries in a virtual list (folders first, in the locale's order), a hidden
-// files switch, and Cancel / Choose. The caller owns `open`; Choose calls `onChoose`, the caller
+// files check box, and Cancel / Choose. The caller owns `open`; Choose calls `onChoose`, the caller
 // closes it. A folder that cannot be read shows why in the list's place, and the path field, the
 // breadcrumbs and Up still work. No key pressed inside reaches what is under the dialog.
 // Right-click menus (fileDialogMenu.ts): an entry's or a crumb's Open, the path field's Go to this
@@ -20,7 +20,7 @@ import { MenuEntries } from "./MenuEntries";
 import { mt } from "./menuStrings";
 import { fieldMenu } from "./textMenu";
 import { Dialog } from "./Dialog";
-import { SwitchControl, TextField } from "./fields";
+import { Checkbox, TextField } from "./fields";
 import { Glyph } from "./Icon";
 import { Spinner } from "./layout";
 import { VirtualList, type RowInfo } from "./VirtualList";
@@ -41,7 +41,7 @@ import {
   type PickMode,
   type Top,
 } from "./fileBrowse";
-import { browseErrorOf, entryIcon, folderMessage, titleKey, whyText } from "./fileDialogWords";
+import { browseErrorOf, countsText, entryIcon, folderMessage, startsOf, titleKey, whyText } from "./fileDialogWords";
 import { fcount, ft } from "./fileStrings";
 import { cx } from "./native";
 import { InvestigateError } from "../InvestigateButton";
@@ -58,7 +58,10 @@ const PLACE = "flex flex-col block-[min(24rem,100dvh_-_25rem)] min-block-[9rem] 
 const PLACE_NOTE = "m-auto flex items-center gap-2 p-4 text-center text-sm text-muted";
 const PLACE_ERROR = "m-auto max-inline-[28rem] p-4 text-center text-sm text-bad-text";
 const ROW_META = "text-xs text-muted tabular-nums";
-const FOOT = "flex flex-wrap items-center justify-between gap-3";
+/** One line: the hidden entries' check box, what the folder holds (or why Choose is off), then the buttons. */
+const FOOT = "flex flex-wrap items-center gap-x-4 gap-y-2";
+const HIDDEN = "flex-none text-muted";
+const STATUS = "m-0 min-inline-[6rem] flex-1 text-xs text-muted";
 const ACTIONS = "ms-auto flex gap-2";
 
 /** Show hidden files: remembered for the session, for every picker. */
@@ -81,8 +84,8 @@ export interface FileDialogProps {
   writable?: boolean;
   /** The choice it opens on: that folder, or a file's folder with the file highlighted. */
   value?: string;
-  /** The folder it opens at when `value` is empty or cannot be listed; the top when neither can. */
-  start?: string;
+  /** The folder it opens at when `value` is empty or cannot be listed (several: the first that lists); the top when none can. */
+  start?: string | readonly string[];
   /** The choosing button's label; Choose when absent. */
   confirm?: string;
   /** The caller's own rule for a pick: a reason Choose is off, or null to allow it. */
@@ -208,7 +211,7 @@ export function FileDialog(props: FileDialogProps) {
     focusOnReady = true;
     setFieldError(null);
     void learnTop();
-    void openAt([props.value, props.start].filter((p): p is string => typeof p === "string" && p !== ""));
+    void openAt(startsOf([props.value ?? "", ...startsOf(props.start)]));
   }));
 
   // The hidden files switch lists the folder again, keeping the highlight.
@@ -283,9 +286,8 @@ export function FileDialog(props: FileDialogProps) {
     const p = pick();
     const why = p.ok || p.why === "need-file" || p.why === "need-entry" ? null : whyText(p.why);
     if (why !== null) return why;
-    const all = entries();
-    const folders = all.filter((e) => e.kind === "folder").length;
-    return result() ? ft("dialog.counts", { folders: fcount("dialog.folders", folders), files: fcount("dialog.files", all.length - folders) }) : "";
+    const r = result();
+    return r ? countsText(r.path, entries(), props.mode) : "";
   };
 
   /** The menu of an entry or of the list's empty space, which the list leaves to the dialog. */
@@ -448,7 +450,8 @@ export function FileDialog(props: FileDialogProps) {
           <output class="m-0 block text-xs text-pending-text" data-part="file-dialog-more">{fcount("dialog.more", result()?.more ?? 0)}</output>
         </Show>
         <div class={FOOT}>
-          <SwitchControl label={ft("dialog.hidden")} checked={showHidden()} data-action="file-dialog-hidden" onChange={setShowHidden} />
+          <Checkbox class={HIDDEN} label={ft(props.mode === "folder" ? "dialog.hiddenFolders" : "dialog.hidden")} checked={showHidden()} data-action="file-dialog-hidden" onChange={setShowHidden} />
+          <output class={STATUS} data-part="file-dialog-status">{status()}</output>
           <div class={ACTIONS}>
             <Button size="large" data-action="file-dialog-cancel" onPress={() => { props.onClose("button"); }}>{ft("dialog.cancel")}</Button>
             <Button size="large" tone="primary" disabled={!pick().ok} data-action="file-dialog-choose" onPress={choose}>
@@ -456,7 +459,6 @@ export function FileDialog(props: FileDialogProps) {
             </Button>
           </div>
         </div>
-        <output class="m-0 block text-xs text-muted" data-part="file-dialog-status">{status()}</output>
         <Show when={rowMenu()}>
           {(m) => (
             <Menu open={rowMenuOpen()} at={m().at} near={m().near} label={mt("menu.label")} data-menu="file-dialog" onClose={() => { setRowMenuOpen(false); }}>

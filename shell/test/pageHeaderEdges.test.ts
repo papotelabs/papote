@@ -2,7 +2,9 @@
 // A page header at the edges of its tab and with a menu of its own: the `headed` variant of
 // tailwind.css (a tab page whose view opens with its `ui-page-header` drops its padding, TAB_PAGE),
 // and a header's `menu` / `menuContext` (right-click and the Menu key open the place; its wand ends
-// the title row, after the actions, unless a `wandSlot` inside takes it), as a `ui-stack`'s.
+// the title row, after the actions, unless a `wandSlot` inside takes it), as a `ui-stack`'s. And
+// the page that scrolls under that header, a dashboard: the header sticks (`page-head`), and its
+// grid's panels as the bridge draws them (ui/plugins/RemoteGrid.tsx, ui/lib/GridEditParts.tsx).
 
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
@@ -48,6 +50,8 @@ vi.mock("../src/ui/plugins/WandButton", () => ({
 
 const { RemoteView } = await import("../src/ui/plugins/RemoteView");
 const { TAB_PAGE } = await import("../src/ui/plugins/viewLook");
+const { GridOutline } = await import("../src/ui/lib/GridEditParts");
+const { GRID_CELL_DOC } = await import("../src/ui/lib/displayLook");
 
 beforeAll(() => {
   vi.stubGlobal("ResizeObserver", class { observe(): void { /* none */ } unobserve(): void { /* none */ } disconnect(): void { /* none */ } });
@@ -117,6 +121,155 @@ describe("a tab page that opens with its page header", () => {
     expect((await mount(el("r", "ui-stack", { gap: 0 }, [el("n", "ui-text", {}, [text("nx", "Note")]), header()]))).matches(selector)).toBe(false);
     dispose?.(); document.body.innerHTML = "";
     expect((await mount(body())).matches(selector)).toBe(false);
+  });
+});
+
+/** The `page-head` variant's selectors, as tailwind.css writes them, from the page. */
+function pageHeadSelector(): string {
+  const found = /@custom-variant page-head \((.*)\);/.exec(tailwindCss)?.[1];
+  if (found === undefined) throw new Error("no page-head variant");
+  return found.replaceAll("&", ":scope");
+}
+
+describe("the header a tab page opens with, when the page scrolls", () => {
+  const header = (id = "h") => el(id, "ui-page-header", { title: "Dashboard", icon: "layout-dashboard" });
+  const body = (children: Wire[] = []) => el("b", "ui-stack", { gap: 3, pad: 3 }, children);
+  const ids = (page: HTMLElement) => [...page.querySelectorAll<HTMLElement>(pageHeadSelector())].map((h) => h.dataset.node);
+
+  it("sticks to the page's top, on its background, above a grid's layers and under the overlays", () => {
+    expect(TAB_PAGE.split(/\s+/)).toEqual(expect.arrayContaining(["page-head:sticky", "page-head:inset-bs-0", "page-head:z-30", "page-head:bg-bg"]));
+    // What takes the focus under it is scrolled clear of it.
+    expect(TAB_PAGE.split(/\s+/)).toContain("headed:[scroll-padding-block-start:3.5rem]");
+  });
+
+  it("is the view's first node, or the first node of its first stacks", async () => {
+    expect(ids(await mount(header(), body()))).toEqual(["h"]);
+    dispose?.(); document.body.innerHTML = "";
+    expect(ids(await mount(el("r", "ui-stack", { gap: 0 }, [header(), body()])))).toEqual(["h"]);
+    dispose?.(); document.body.innerHTML = "";
+    expect(ids(await mount(el("r", "ui-stack", { gap: 0 }, [el("m", "ui-stack", { gap: 0 }, [header(), body()])])))).toEqual(["h"]);
+  });
+
+  it("is no header further down, nor one a box that may scroll opens with", async () => {
+    // A detail's header under the page's own, first in its stack: only the page's sticks.
+    expect(ids(await mount(el("r", "ui-stack", { gap: 0 }, [header(), body([header("h2")])])))).toEqual(["h"]);
+    dispose?.(); document.body.innerHTML = "";
+    expect(ids(await mount(el("r", "ui-stack", { gap: 0 }, [el("n", "ui-text", {}, [text("nx", "Note")]), header()])))).toEqual([]);
+    dispose?.(); document.body.innerHTML = "";
+    // Through a scroll box it would stick to that box, not to the page.
+    expect(ids(await mount(el("s", "ui-scroll", { label: "List" }, [header()])))).toEqual([]);
+  });
+
+  it("keeps a stack that holds a fixed-rows grid as tall as its content in a page that fills", async () => {
+    expect(TAB_PAGE.split(/\s+/)).toContain("[&_.ui-stack:has(.ui-grid-fixed)]:fills:min-block-[auto]");
+    const page = await mount(el("r", "ui-stack", { gap: 0 }, [header(), body([el("g", "ui-grid", { columns: 4, fixedRows: true })])]));
+    expect(page.querySelector(".ui-stack .ui-grid")?.classList.contains("ui-grid-fixed")).toBe(true);
+    dispose?.(); document.body.innerHTML = "";
+    const plain = await mount(el("r", "ui-stack", { gap: 0 }, [header(), body([el("g", "ui-grid", { columns: 4 })])]));
+    expect(plain.querySelector(".ui-grid")?.classList.contains("ui-grid-fixed")).toBe(false);
+  });
+});
+
+describe("a dashboard's panels in their grid", () => {
+  const panel = (id: string, title: string, place: Record<string, unknown>, label: string | null = title) =>
+    el(id, "ui-grid-cell", { key: `p_${id}`, ...(label === null ? {} : { label }), ...place }, [
+      el(`${id}p`, "ui-panel", { label: title }, [
+        el(`${id}r`, "ui-row", { justify: "between" }, [
+          el(`${id}i`, "ui-row", {}, [el(`${id}h`, "ui-heading", { level: 3 }, [el(`${id}g`, "ui-grid-handle", {}, [text(`${id}t`, title)])])]),
+          el(`${id}a`, "ui-row", {}, [el(`${id}e`, "ui-icon-button", { icon: "pencil", label: `Edit ${title}` })]),
+        ]),
+      ]),
+    ]);
+  const grid = (props: Record<string, unknown> = {}) => el("g", "ui-grid", { columns: 4, fixedRows: true, editable: true, maxRows: 8, label: "Panels", ...props }, [
+    panel("a", "Runs", { column: 1, row: 1, columns: 2, rows: 2 }),
+    panel("b", "Note", { column: 3, row: 1, columns: 1, rows: "fit" }),
+    panel("c", "Todos", { column: 4, row: 1, columns: 1, rows: 1 }, null),
+  ], ["move", "resize"]);
+  const cell = (page: HTMLElement, id: string) => need(page.querySelector<HTMLElement>(`[data-grid-key=p_${id}]`), `cell ${id}`);
+  const press = (target: Element, key: string) => { target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); };
+
+  it("is as tall as its content at the top of its row when it fits it, its rows tall otherwise", async () => {
+    const page = await mount(grid());
+    const fit = cell(page, "b").classList;
+    expect(fit.contains("self-start")).toBe(true);
+    expect(fit.contains("min-block-[var(--grid-row)]")).toBe(true);
+    expect(cell(page, "b").style.getPropertyValue("--cell-h")).toBe("");
+    expect(cell(page, "a").classList.contains("self-start")).toBe(false);
+    expect(cell(page, "a").style.getPropertyValue("--cell-h")).toBe("2");
+  });
+
+  it("writes a Markdown document small, without a page's padding, in a fixed-rows grid only", async () => {
+    const doc = GRID_CELL_DOC.split(/\s+/);
+    const page = await mount(grid());
+    expect([...cell(page, "a").classList]).toEqual(expect.arrayContaining(doc));
+    expect([...cell(page, "b").classList]).toEqual(expect.arrayContaining(doc));
+    dispose?.(); document.body.innerHTML = "";
+    const plain = cell(await mount(grid({ fixedRows: false })), "b").classList;
+    expect(doc.some((c) => plain.contains(c))).toBe(false);
+    expect(plain.contains("self-start")).toBe(false);
+  });
+
+  it("names a move handle after the panel it moves, its title still in the name", async () => {
+    const page = await mount(grid());
+    const handle = need(cell(page, "a").querySelector<HTMLElement>("button[data-grid-handle]"), "handle");
+    expect(handle.getAttribute("aria-label")).toBe("Move Runs");
+    expect(handle.textContent).toBe("Runs");
+    expect(handle.getAttribute("aria-label")).toContain(handle.textContent);
+    expect(handle.title).toBe("Drag to move, or press Space or Enter to pick it up");
+    // A cell with no label: the handle's own text names it.
+    expect(need(cell(page, "c").querySelector("button[data-grid-handle]"), "handle").hasAttribute("aria-label")).toBe(false);
+  });
+
+  it("draws the handle as its text, a block that is cut, where the grid is not editable", async () => {
+    const page = await mount(grid({ editable: false }));
+    expect(page.querySelector("button[data-grid-handle]")).toBeNull();
+    const handle = need(cell(page, "a").querySelector<HTMLElement>(".ui-grid-handle"), "handle");
+    expect(handle.tagName).toBe("SPAN");
+    expect([...handle.classList]).toEqual(expect.arrayContaining(["block", "truncate"]));
+  });
+
+  it("says a keyboard resize's size in the keys note, under the title, and not in the outline", async () => {
+    const page = await mount(grid());
+    const grip = need(page.querySelector<HTMLElement>("[data-grid-grip=p_a]"), "grip");
+    press(grip, " ");
+    const outline = () => need(page.querySelector<HTMLElement>("[data-grid-outline]"), "outline");
+    expect(outline().dataset.mode).toBe("resize");
+    expect(outline().classList.contains("items-end")).toBe(true);
+    expect(outline().childElementCount).toBe(0);
+    const word = () => need(cell(page, "a").querySelector<HTMLElement>("[data-grid-keys] [data-grid-word]"), "word");
+    expect(word().textContent).toBe("✓ 2 columns × 2 rows");
+    expect(word().getAttribute("aria-hidden")).toBe("true");
+    press(grip, "ArrowDown");
+    expect(word().textContent).toBe("✓ 2 columns × 3 rows");
+    press(grip, "Escape");
+    expect(page.querySelector("[data-grid-outline]")).toBeNull();
+  });
+
+  it("keeps a keyboard move's word in its outline, at the top", async () => {
+    const page = await mount(grid());
+    const handle = need(cell(page, "a").querySelector<HTMLElement>("button[data-grid-handle]"), "handle");
+    press(handle, " ");
+    const outline = need(page.querySelector<HTMLElement>("[data-grid-outline]"), "outline");
+    expect(outline.classList.contains("items-start")).toBe(true);
+    expect(outline.textContent).toBe("✓ Drop here · column 1, row 1");
+    expect(cell(page, "a").querySelector("[data-grid-keys]")).not.toBeNull();
+    expect(cell(page, "a").querySelector("[data-grid-word]")).toBeNull();
+    press(handle, "Escape");
+  });
+
+  it("puts a pointer resize's word at the bottom of its outline, and says why a size is refused", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const spot = { column: 1, row: 1, columns: 3, rows: 1, fit: true as const };
+    dispose = render(() => [
+      createComponent(GridOutline, { spot, drawn: spot, fits: true, mode: "resize", locale: "en" }),
+      createComponent(GridOutline, { spot, drawn: spot, fits: false, mode: "resize", locale: "en" }),
+    ], host);
+    const [fits, refused] = [...host.querySelectorAll<HTMLElement>("[data-grid-outline]")];
+    expect(fits?.classList.contains("items-end")).toBe(true);
+    expect(fits?.textContent).toBe("✓ 3 columns, fits its content");
+    expect(refused?.dataset.gridOutline).toBe("refused");
+    expect(refused?.textContent).toBe("✕ Too large · not here");
   });
 });
 

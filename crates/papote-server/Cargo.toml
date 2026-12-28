@@ -59,6 +59,12 @@ papote-browser.workspace = true
 papote-terminal.workspace = true
 papote-secret-store.workspace = true
 anyhow.workspace = true
+# The remote backend's TLS (src/tls.rs) and its sessions' random values (src/sessions.rs); both
+# already in the lock (the plugin runner and the OAuth crate use them).
+rustls.workspace = true
+tokio-rustls.workspace = true
+# The OS randomness of the session ids, and of `IdGen::secret_bytes` (the go-ahead token of `conversation.start`).
+getrandom.workspace = true
 base64.workspace = true
 async-trait.workspace = true
 futures-util.workspace = true
@@ -80,11 +86,12 @@ tokio-tungstenite.workspace = true
 trash.workspace = true
 ts-rs.workspace = true
 ulid.workspace = true
-# The OS randomness of `IdGen::secret_bytes` (the go-ahead token of `conversation.start`).
-getrandom.workspace = true
 
 [dev-dependencies]
 papote-plugin-host.workspace = true
+# test-util: the front door's time limits (a body's deadline, a stalled write) are tested on
+# paused time.
+tokio = { workspace = true, features = ["test-util"] }
 # source_check_ws makes a repository with papote-publish's operations: a throwaway signing key and
 # a plugin zip.
 aws-lc-rs.workspace = true

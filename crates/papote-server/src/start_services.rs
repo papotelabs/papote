@@ -44,10 +44,10 @@ pub(crate) async fn providers(
             force,
             debug_demo: cfg!(debug_assertions),
         },
-        Arc::new(EnvDetector::new(
-            args.claude_path.clone(),
-            Some(secrets.clone()),
-        )),
+        Arc::new(
+            EnvDetector::new(args.claude_path.clone(), Some(secrets.clone()))
+                .with_anthropic_base_url(args.anthropic_base_url.clone()),
+        ),
         Arc::new(
             RealFactory::new(
                 args.model.clone(),

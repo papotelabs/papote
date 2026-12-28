@@ -18,7 +18,7 @@ import { contextMenu } from "../lib/contextMenu";
 import { focusFirst, useOverlay } from "../lib/overlay";
 import { BellList } from "./BellList";
 import { bellHeadEntries } from "./frameMenus";
-import { BELL_ANCHOR, BELL_BADGE, BELL_BUTTON, BELL_MOON, BELL_WRAP, POP, POP_BODY, POP_FOOT, POP_HEAD, POP_NEW } from "./bellLook";
+import { BELL_ANCHOR, BELL_BADGE, BELL_BUTTON, BELL_MOON, BELL_WRAP, POP, POP_BODY, POP_FOOT, POP_HEAD } from "./bellLook";
 
 export function Bell(props: { workspace: string | null }) {
   const [filter, setFilter] = createSignal<BellFilter>("all");
@@ -83,9 +83,6 @@ export function Bell(props: { workspace: string | null }) {
         <section ref={panel} class={POP} id="notif-pop" role="dialog" aria-label={nt("bell.title")} data-overlay="">
           <div class={POP_HEAD} ref={(el) => { contextMenu(el, () => bellHeadEntries(unreadHere(), markAll)); }}>
             <h3>{nt("bell.title")}</h3>
-            <Show when={unread() > 0}>
-              <span class={POP_NEW}>{nt("bell.new", { count: unread() })}</span>
-            </Show>
             <span class="flex-1" />
             <Button emphasis="low" disabled={unreadHere() === 0} data-action="bell-mark-all" onPress={markAll}>
               {nt("bell.markAll")}
@@ -96,7 +93,6 @@ export function Bell(props: { workspace: string | null }) {
             <BellList filter={filter()} onFilter={setFilter} workspace={ws()} onWorkspace={setWs} onDone={() => setOpen(false)} />
           </div>
           <div class={POP_FOOT}>
-            <span class="text-xs text-muted">{nt("bell.foot")}</span>
             <span class="flex-1" />
             <ButtonLink
               href={settings()}

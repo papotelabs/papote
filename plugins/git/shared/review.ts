@@ -115,6 +115,8 @@ export interface ReviewOk {
   counts: ReviewCounts;
   total: number;
   truncated: boolean;
+  /** git's own list was cut: there are files neither `files` nor `total` counts. */
+  more: boolean;
   pull?: Pull;
 }
 
@@ -144,7 +146,7 @@ export function asReview(v: unknown): Review | null {
   if (!isNum(unreviewed) || !isNum(reviewed) || !isNum(modified)) return null;
   const files = v.files.map(asRow);
   if (!files.every((r): r is ReviewRow => r !== null)) return null;
-  const out: ReviewOk = { state: "ok", key: v.key, base: refOf(v.base), head: refOf(v.head), files, counts: { unreviewed, reviewed, modified }, total: v.total, truncated: v.truncated === true };
+  const out: ReviewOk = { state: "ok", key: v.key, base: refOf(v.base), head: refOf(v.head), files, counts: { unreviewed, reviewed, modified }, total: v.total, truncated: v.truncated === true, more: v.more === true };
   const pull = asPull(v.pull);
   if (pull !== null) out.pull = pull;
   return out;

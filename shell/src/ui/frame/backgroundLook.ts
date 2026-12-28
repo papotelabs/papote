@@ -9,8 +9,8 @@ import { OWN_ITEM } from "./statusLook";
 
 /**
  * The button: one of the bar's own items, drawn on the library's Button, whose frame, padding and
- * icon size give way to the bar's (hence the `!`). Idle, its icon is greyed and still; while
- * something runs (`data-running`) it takes the accent and turns, unless the person asked for
+ * icon size give way to the bar's (hence the `!`). Idle, its icon (a check, no spinner) is greyed; while
+ * something runs (`data-running`) its spinner takes the accent and turns, unless the person asked for
  * reduced motion: the colour and the text beside it then say it alone.
  */
 export const TRAY_ITEM = cx(

@@ -87,7 +87,7 @@ pub fn marker(row: &Value, workspace: &str, path: &str) -> Value {
     }
     let text = |key: &str| row[key].as_str().unwrap_or_default();
     let summary: String = text("summary").chars().take(MAX_SUMMARY).collect();
-    let mut title = format!("{} · {summary} · {} · {} · {}", text("commit"), text("author"), short_date(text("date")), span(row));
+    let mut title = format!("Last change: {} · {summary} · {} · {} · {}", text("commit"), text("author"), short_date(text("date")), span(row));
     match row["conversation"].as_str().and_then(conversation_id) {
         Some(id) => {
             title.push_str(&format!(" · written in the conversation {id}; click to open it"));
@@ -95,7 +95,7 @@ pub fn marker(row: &Value, workspace: &str, path: &str) -> Value {
         }
         // A card with the commit's facts, drawn by the editor: the Git tab has no commit route to link to yet.
         None => {
-            let card = json!({ "title": format!("{} · {summary}", text("commit")), "text": format!("{} · {} · {}", text("author"), short_date(text("date")), span(row)) });
+            let card = json!({ "title": format!("Last change: {} · {summary}", text("commit")), "text": format!("{} · {} · {}", text("author"), short_date(text("date")), span(row)) });
             json!({ "line": line, "icon": "circle", "tone": "neutral", "title": title, "action": { "card": card } })
         }
     }

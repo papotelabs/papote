@@ -70,7 +70,8 @@ export function MessageMarkdown(props: { text: string; streaming?: boolean }) {
   });
   onCleanup(() => { clearTimeout(timer); });
   // Parsed on the page when small, else in a worker (state/parsedMarkdown.ts).
-  const parsed = createParsedMarkdown(() => ({ kind: "message", text: shown() }));
+  // A stream's partial texts stay out of the cache of parsed texts.
+  const parsed = createParsedMarkdown(() => ({ kind: "message", text: shown() }), undefined, { cache: () => props.streaming !== true });
   return (
     <div
       class={MSG_MD}

@@ -316,10 +316,11 @@ impl Segment {
     /// The event of a parsed line, keeping the state it changes.
     fn event_of(&mut self, parsed: Parsed) -> Step {
         let event = match parsed {
-            Parsed::Done { total_cost_usd } => {
-                self.result_read(total_cost_usd);
+            Parsed::Done => {
+                self.result_read();
                 return Step::Again;
             }
+            Parsed::Cost { micros } => SegmentEvent::Cost { micros },
             Parsed::Failed(e) => return Step::Answer(self.failed(e)),
             Parsed::Init { session_id, model } => {
                 self.started = true;
@@ -362,16 +363,9 @@ impl Segment {
 
     /// The result line: `Finished` waits for the suggestion that may follow, once stdin is
     /// closed. With a message of the person written and not yet read, stdin stays open:
-    /// `claude` reads it in another turn, whose result ends the segment. Claude's own cost is
-    /// logged, not used.
-    fn result_read(&mut self, total_cost_usd: Option<f64>) {
-        if let Some(cost) = total_cost_usd {
-            eprintln!(
-                "papote-server: claude-code segment of {} done; claude's own \
-                 figure ${cost:.4} at list price (not used)",
-                self.run
-            );
-        }
+    /// `claude` reads it in another turn, whose result ends the segment. Claude's own cost of
+    /// the calls behind this result came just before, as [`SegmentEvent::Cost`].
+    fn result_read(&mut self) {
         self.done = self.feed.close_if_read(self.echoed);
     }
 

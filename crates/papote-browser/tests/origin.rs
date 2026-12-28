@@ -407,17 +407,25 @@ document.getElementById('t').textContent = 'top ' + localStorage.getItem('papote
     browser.service().stop().await.expect("stopped");
 }
 
+/// The page opens its own `confirm` from a timer once it is resized to 375 px, which the test
+/// asks for after the click has answered. Set at load, that timer raced the click: a dialog the
+/// page opens while a click's events are on their way is taken for the click's own, and the
+/// engine drops an event that reaches it while a dialog shows (`Page::input`).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_dialog_never_freezes_the_page() {
     let data = tempfile::tempdir().expect("a folder");
     let Some(browser) = engine(&data).await else {
         return;
     };
-    let page = r#"<!doctype html><p id="a">none</p><button id="del">Delete</button>
+    let page = r#"<!doctype html><p id="a">none</p><p id="o">unasked</p>
+<button id="del">Delete</button>
 <script>alert('loaded');
 document.getElementById('del').onclick = () =>
   document.getElementById('a').textContent = confirm('Delete it?') ? 'deleted' : 'kept';
-setTimeout(() => { if (!confirm('On its own?')) document.title = 'dismissed'; }, 300);
+addEventListener('resize', () => {
+  if (innerWidth === 375) setTimeout(() =>
+    document.getElementById('o').textContent = confirm('On its own?') ? 'agreed' : 'dismissed');
+});
 </script>"#;
     let site = common::serve(HashMap::from([("/", Route::html(page))])).await;
     ask(&browser, agent(), "browser.open", json!({ "url": site }))
@@ -432,6 +440,12 @@ setTimeout(() => { if (!confirm('On its own?')) document.title = 'dismissed'; },
     .await
     .expect("clicked");
     shows(&browser, "deleted").await;
+    // No click, text or key is under way any more: what the timer opens now is the page's own.
+    let size = json!({ "width": 375, "height": 667 });
+    ask(&browser, agent(), "browser.resize", size)
+        .await
+        .expect("resized");
+    shows(&browser, "dismissed").await;
     let entries = logs(&browser, agent()).await.entries;
     let dialogs: Vec<&str> = entries
         .iter()
@@ -443,18 +457,9 @@ setTimeout(() => { if (!confirm('On its own?')) document.title = 'dismissed'; },
     let said = |words: [&str; 2]| dialogs.iter().any(|t| words.iter().all(|w| t.contains(w)));
     assert!(said(["alert", "loaded"]), "{dialogs:?}");
     assert!(said(["Delete it?", "accepted"]), "{dialogs:?}");
-    let mut dismissed = false;
-    for _ in 0..30 {
-        if let Ok(BrowserAnswer::Status(status)) =
-            ask(&browser, agent(), "browser.status", json!({})).await
-        {
-            dismissed = status.page.is_some_and(|p| p.title == "dismissed");
-        }
-        if dismissed {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    }
-    assert!(dismissed, "a confirm no input caused is dismissed");
+    assert!(
+        said(["On its own?", "dismissed"]),
+        "a confirm no input caused is dismissed: {dialogs:?}"
+    );
     browser.service().stop().await.expect("stopped");
 }

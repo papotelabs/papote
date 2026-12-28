@@ -156,8 +156,8 @@ describe("workspaceHref, queryString and keepTab: hostile parts", () => {
   });
 
   it("keeps the shell's parameters when it follows a route, and takes no host from it", () => {
-    expect(keepShellParams("/w/dev/files", "?c=c_1&line=5")).toBe("/w/dev/files?c=c_1");
-    expect(keepShellParams("//evil.example/x", "?c=c_1")).not.toContain("evil.example/x?");
+    expect(keepShellParams("/w/dev/files", { pathname: "/w/dev/git", search: "?c=c_1&line=5" })).toBe("/w/dev/files?c=c_1");
+    expect(keepShellParams("//evil.example/x", { pathname: "/w/dev/git", search: "?c=c_1&wt=fix-x" })).not.toContain("evil.example/x?");
   });
 });
 

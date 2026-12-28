@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { codes } from "../src/api/rpc";
 import { Topics } from "../src/api/topics";
-import { findWorkspaceOf } from "../src/state/workspaceOf";
+import { TopicFailure, findWorkspaceOf } from "../src/state/workspaceOf";
 import { FakeTransport, settle } from "./fakes";
 
 const T = "conversation/c_1";
@@ -33,6 +33,9 @@ describe("findWorkspaceOf", () => {
     const found = findWorkspaceOf(topics, "c_1");
     transport.failLast("sub", codes.notFound, "no such conversation");
     await expect(found).rejects.toThrow("no such conversation");
+    // With its code, which tells "no such conversation" from a read that failed.
+    await expect(found).rejects.toBeInstanceOf(TopicFailure);
+    await expect(found).rejects.toMatchObject({ code: codes.notFound });
     expect(transport.of("unsub")).toHaveLength(1);
   });
 

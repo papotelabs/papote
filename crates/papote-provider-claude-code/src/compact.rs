@@ -1,20 +1,20 @@
 //! Claude Code's own compaction of a session, on the person's **Compact**: `claude -p --resume
 //! <session>` with `/compact` on stdin, slash commands left on (a segment turns them off), no
 //! tool and no MCP server. Its stream-json says `compact_boundary` once the session shrank,
-//! with the tokens before; the `result` line gives this process's own usage, priced as a segment's. Without a boundary the engine
+//! with the tokens before; the `result` line gives this process's own cost, read as a
+//! segment's ([`crate::own_cost`]). Without a boundary the engine
 //! falls back on Papote's own summary. Its process takes the conversation's process slot and
 //! runs under the segments' memory cap ([`crate::compact_run`]); past it, the compaction fails
 //! naming the cap.
 
 use crate::Shared;
-use crate::cache_price::{self, CacheWrites};
 use crate::command::{SET, allowed_env, model_flag};
 use crate::compact_run::{self, Ran};
 use crate::memory::over_cap_ending;
 use crate::tmp::TMP_VAR;
 use papote_core::outside::{CompactRequest, NativeCompaction};
 use papote_core::process_owners::ProcessOwner;
-use papote_core::provider::{PriceTable, ProviderError, ProviderErrorKind, Usage};
+use papote_core::provider::{PriceTable, ProviderError, ProviderErrorKind};
 use papote_process::Spec;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -63,10 +63,11 @@ pub(crate) fn compact_spec(
 /// What the output said: the tokens before when the session compacted, and the cost.
 ///
 /// The cost is this process's own: `result.model_usage_since_last_result` (per model, "the
-/// calls this process counted since it started, for its first" result) priced from `prices`,
-/// as a segment's steps are. `total_cost_usd` and `modelUsage` are not read: after `--resume`
-/// they are the whole session's (wiki: Claude Code provider › Cost and usage). A result
-/// without that field costs 0.
+/// calls this process counted since it started, for its first" result), each model at the
+/// `costUSD` Claude Code gives it, else its tokens priced from `prices`
+/// ([`crate::own_cost::or_priced`]). `total_cost_usd` and `modelUsage` are not read: after
+/// `--resume` they are the whole session's (wiki: Claude Code provider › Cost and usage). A
+/// result without that field costs 0.
 pub(crate) fn read_output(
     stdout: &str,
     prices: &PriceTable,
@@ -83,7 +84,7 @@ pub(crate) fn read_output(
                 boundary = Some(v["compact_metadata"]["pre_tokens"].as_u64());
             }
             (Some("result"), _) => {
-                cost = own_cost(&v["model_usage_since_last_result"], prices);
+                cost = crate::own_cost::or_priced(&v["model_usage_since_last_result"], prices);
                 if v["is_error"].as_bool() == Some(true) {
                     error = Some(v["result"].as_str().unwrap_or("it failed").to_owned());
                 }
@@ -93,37 +94,6 @@ pub(crate) fn read_output(
     }
     (boundary, cost, error)
 }
-
-/// The cost in micro-dollars of `by_model` (`{ "<model>": { inputTokens, outputTokens,
-/// cacheReadInputTokens, cacheCreationInputTokens, … } }`) at `prices`; 0 when it is not an
-/// object.
-fn own_cost(by_model: &serde_json::Value, prices: &PriceTable) -> u64 {
-    let Some(models) = by_model.as_object() else {
-        return 0;
-    };
-    let tokens = |m: &serde_json::Value, k: &str| m[k].as_u64().unwrap_or(0);
-    models
-        .iter()
-        .map(|(model, m)| {
-            let usage = Usage {
-                input_tokens: tokens(m, "inputTokens"),
-                output_tokens: tokens(m, "outputTokens"),
-                cache_read_tokens: tokens(m, "cacheReadInputTokens"),
-                cache_write_tokens: 0,
-            };
-            // The 5-minute writes cost 1.25 × input, the 1-hour ones (and all, without the
-            // breakdown) 2 ×.
-            let writes = CacheWrites::read(
-                tokens(m, "cacheCreationInputTokens"),
-                &serde_json::json!({
-                    "ephemeral_5m_input_tokens": m["cacheCreationEphemeral5mInputTokens"],
-                }),
-            );
-            cache_price::cost_micros(&prices.price(model), &usage, writes)
-        })
-        .fold(0u64, u64::saturating_add)
-}
-
 /// Compacts the session; `Ok(None)` when it ran but did not compact.
 pub(crate) async fn compact(
     shared: &Shared,
@@ -272,10 +242,14 @@ mod tests {
             &RESUMED_RESULT.replace('\n', ""),
         ]
         .join("\n");
-        // 1,700 opus tokens at $10 and 300 cache writes at $20 (1 hour, no breakdown), and 100
-        // haiku ones at $1 the million, not the session's $4.20.
+        // Opus at the $0.02 Claude Code gives it, and 100 haiku tokens, which have no cost of
+        // their own, at $1 the million: not the session's $4.20.
         let read = read_output(&out, &prices());
-        assert_eq!(read, (Some(Some(182_000)), 23_100, None));
+        assert_eq!(read, (Some(Some(182_000)), 20_100, None));
+        // Without a cost of its own, opus is priced by its tokens: 1,700 at $10 and 300 cache
+        // writes at $20 (1 hour, no breakdown).
+        let unpriced = out.replace(r#","costUSD":0.02"#, "");
+        assert_eq!(read_output(&unpriced, &prices()).1, 23_100);
     }
 
     fn cost_of(usage: &str) -> u64 {

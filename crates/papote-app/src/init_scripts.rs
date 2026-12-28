@@ -9,7 +9,9 @@
 //! - The launch seam ([`LaunchKey::init_script`]): `window.__PAPOTE_LAUNCH__`, which the shell's
 //!   `launch.ts` takes and deletes before any plugin code runs. It calls `launch` with this
 //!   start's key, kept in its closure only; the command refuses a call without it
-//!   ([`LaunchKey::check`]), so page code that finds no seam cannot ask for the token.
+//!   ([`LaunchKey::check`]), so page code that finds no seam cannot ask for the token. The same
+//!   object carries the commands that change where the app connects (`remoteBackendSet`,
+//!   `remoteBackendClear`, `remoteBackendRestart`), which ask for the key too.
 
 use crate::token::{LaunchToken, RandomFailed};
 
@@ -43,6 +45,12 @@ impl LaunchKey {
         LaunchToken::generate().map(Self)
     }
 
+    /// The key's text, for a test that calls the commands as the seam does.
+    #[cfg(test)]
+    pub fn expose(&self) -> &str {
+        self.0.expose()
+    }
+
     /// `Ok` when `given` is this key, compared in constant time so the time taken says nothing
     /// of how close a guess was; else [`WRONG_KEY`].
     pub fn check(&self, given: Option<&str>) -> Result<(), String> {
@@ -71,10 +79,17 @@ impl LaunchKey {
   const key = "{key}";
   const internals = window.__TAURI_INTERNALS__;
   const invoke = internals && internals.invoke;
+  const call = (cmd, args) => invoke
+    ? invoke.call(internals, cmd, args)
+    : window.__TAURI_INTERNALS__.invoke(cmd, args);
+  const seam = (retry) => call("launch", {{ key, retry: retry === true }});
+  seam.remoteBackendSet = (address, accessKey) =>
+    call("remote_backend_set", {{ launchKey: key, address, key: accessKey == null ? null : accessKey }});
+  seam.remoteBackendClear = () => call("remote_backend_clear", {{ launchKey: key }});
+  seam.remoteBackendRestart = () => call("remote_backend_restart", {{ launchKey: key }});
+  Object.freeze(seam);
   Object.defineProperty(window, "__PAPOTE_LAUNCH__", {{
-    value: () => invoke
-      ? invoke.call(internals, "launch", {{ key }})
-      : window.__TAURI_INTERNALS__.invoke("launch", {{ key }}),
+    value: seam,
     writable: false,
     configurable: true,
     enumerable: false,

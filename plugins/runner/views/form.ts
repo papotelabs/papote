@@ -8,7 +8,8 @@
 // from `input` and is built once, so the tab's reads of the list never redraw it. Only the
 // variables, the message and the Save button change, each in a place of its own.
 
-import { el, insert, remove, send, setProp, setText, text, type Child, type ElementNode, type KvEntry, type WireText } from "@papote/plugin/view";
+import { el, type Child, type ElementNode, type KvEntry } from "@papote/plugin/view";
+import { SaveFeedback } from "@papote/plugin-common/saveform";
 import { isLive, type Entry, type EnvVar } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
@@ -70,10 +71,7 @@ export class ScriptForm {
   private readonly draft: Draft;
   /** The environment editor's rows, as typed. */
   private pairs: KvEntry[];
-  private readonly messageHost: ElementNode;
-  private readonly saveLabel: WireText;
-  private readonly saveButton: ElementNode<"ui-button">;
-  private message: ElementNode | null = null;
+  private readonly feedback: SaveFeedback;
 
   /** `start`: what the fields hold, the draft of `editing` by default. */
   constructor(editing: Entry | null, path: string, w: Strings, actions: FormActions, start: Draft = draftOf(editing)) {
@@ -83,9 +81,7 @@ export class ScriptForm {
     this.actions = actions;
     this.draft = { ...start, env: start.env.map(([n, v]) => [n, v]) };
     this.pairs = this.draft.env.map(([name, value]) => ({ name, value }));
-    this.messageHost = el("ui-stack", { gap: 0 }, []);
-    this.saveLabel = text(w.t("save"));
-    this.saveButton = el("ui-button", { tone: "primary", icon: "save" }, [this.saveLabel], { press: () => this.submit() });
+    this.feedback = new SaveFeedback({ save: w.t("save"), saving: w.t("saving") }, () => this.submit());
     this.node = this.draw();
   }
 
@@ -101,16 +97,12 @@ export class ScriptForm {
 
   /** Shows `error` (or nothing) above the buttons. */
   showError(error: string | null): void {
-    const records = [];
-    if (this.message) records.push(remove(this.messageHost, 0));
-    this.message = error === null ? null : el("ui-panel", { tone: "danger" }, [el("ui-text", { size: "small" }, [error])]);
-    if (this.message) records.push(insert(this.messageHost, 0, this.message));
-    if (records.length > 0) send(...records);
+    this.feedback.showError(error);
   }
 
   /** Save is pressed and waits for the backend, or is free again. */
   setSaving(saving: boolean): void {
-    send(setProp(this.saveButton, "disabled", saving), setText(this.saveLabel, this.w.t(saving ? "saving" : "save")));
+    this.feedback.setSaving(saving);
   }
 
   private submit(): void {
@@ -166,11 +158,7 @@ export class ScriptForm {
           el("ui-checkbox", { label: w.t("form.worktree"), detail: w.t("form.worktreeHint"), checked: d.worktree }, [], { change: ({ checked }) => { d.worktree = checked; } }),
           this.envEditor(),
         ]),
-        this.messageHost,
-        el("ui-row", { gap: 2, justify: "end" }, [
-          el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => this.actions.cancel() }),
-          this.saveButton,
-        ]),
+        ...this.feedback.footer(w.t("cancel"), () => this.actions.cancel()),
       ]),
     ]);
   }

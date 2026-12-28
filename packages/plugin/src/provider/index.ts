@@ -9,6 +9,7 @@ export * from "./types.js";
 export * from "./model.js";
 export * from "./strings.js";
 export * from "./draw.js";
+export * from "./status.js";
 export * from "./refresher.js";
 export * from "./panel.js";
 export * from "./tab.js";

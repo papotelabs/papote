@@ -3,7 +3,7 @@
 // What stays here is the shell's own guard: a worker is untrusted, so everything it posts is
 // read through these parsers before the runtime or the tree acts on it.
 
-import { ANNOUNCE_TEXT_MAX, TONES, httpsHref, type AnnounceMessage, type MutationRecord, type Tone, type ToastMessage, type WireNode, type WorkerMessage } from "@papote/plugin";
+import { ANNOUNCE_TEXT_MAX, TOAST_CAUSE_MAX, TONES, httpsHref, type AnnounceMessage, type MutationRecord, type Tone, type ToastMessage, type WireNode, type WorkerMessage } from "@papote/plugin";
 import { isRecord } from "../api/patch";
 import { parseNavigate, type NavigateRefusal } from "./navigate";
 import { parseSuggest, type ReadSuggest } from "./suggestions";
@@ -147,6 +147,7 @@ export function parseToast(data: Record<string, unknown>): ToastMessage | null {
   if (typeof data.id === "string" && data.id !== "" && data.id.length <= TOAST_ID_MAX) toast.id = data.id;
   if (typeof data.tone === "string" && (TONES as readonly string[]).includes(data.tone)) toast.tone = data.tone as Tone;
   if (typeof data.timeoutMs === "number" && Number.isFinite(data.timeoutMs)) toast.timeoutMs = data.timeoutMs;
+  if (typeof data.cause === "string" && data.cause.trim() !== "") toast.cause = data.cause.trim().slice(0, TOAST_CAUSE_MAX);
   const action = data.action;
   if (!isRecord(action) || typeof action.label !== "string" || action.label.trim() === "") return toast;
   const label = action.label.trim().slice(0, TOAST_LABEL_MAX);

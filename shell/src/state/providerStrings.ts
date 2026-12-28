@@ -7,12 +7,11 @@
 
 const EN = {
   "demo.chip": "Demo",
-  "demo.lead": "Demo provider: no model is called, it only echoes your message.",
-  "demo.reason": "Why: {reason}.",
-  "demo.connect": "To connect one, install Claude Code and run {login}, or set {key}, then press {detect}.",
-  "demo.detect": "Detect in Settings › Agents & models › Providers",
+  "demo.lead": "Demo: no AI model is connected, so replies only repeat your message.",
+  // `{settings}` is a link to the page, named as Settings names it (`np.settings`).
+  "demo.connect": "Connect one in {settings}.",
   "demo.choose": "Choose another provider in the agent chip to have a model answer.",
-  "demo.label": "Demo provider: no model is called",
+  "demo.label": "Demo: no AI model is connected",
   "ran": "{provider} ran {model}",
   "est": "est.",
   "est.title": "An estimate at list price: the plan covers this provider's turns.",
@@ -29,6 +28,21 @@ const EN = {
   "wait": "{provider} asks to wait {duration}",
   "wait.until": "{provider} asks to wait until {when} ({duration})",
   "wait.left": "{duration} left",
+  // A provider listed but not set up: the chip's Provider row and the composer's strip (state/providerRows.ts).
+  "unusable.why.unknown": "not set up",
+  "unusable.why.no-key": "no API key",
+  "unusable.why.bad-key": "key refused",
+  "unusable.why.not-found": "not found",
+  "unusable.why.notRunning": "not running",
+  "unusable.why.not-signed-in": "not signed in",
+  "unusable.why.too-old": "too old",
+  "unusable.why.check-failed": "could not be checked",
+  "unusable.option": "{provider}: not set up ({why}). It cannot be chosen until it is.",
+  "unusable.note": "{provider}: not set up, {why}.",
+  "unusable.setup": "Set up in Settings › Agents & models › Providers",
+  "unusable.strip.lead": "{provider} is not usable: {why}.",
+  "unusable.strip.tail": "A message sent now would fail. Choose another provider in the agent chip, or set it up:",
+  "unusable.strip.label": "{provider} is not usable",
   // Settings › Agents & models › Providers (ui/settings/Providers.tsx).
   "page.scopeTitle": "For every workspace on this computer",
   "page.lead": "The providers Papote can run conversations on, and the one new conversations start on.",

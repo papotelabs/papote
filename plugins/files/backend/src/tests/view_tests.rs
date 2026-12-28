@@ -92,7 +92,7 @@ fn info_tells_text_binary_and_too_large() {
         &[("a.rs", b"fn a() {}\n"), ("p.png", b"\x89PNG\r\n\x1a\n\0\0\0rest"), ("big.txt", &[b'x'; 2048])],
     );
     let a = ws.handler("file.info", json!({ "path": "a.rs" })).unwrap();
-    assert_eq!(a, json!({ "path": "a.rs", "size": 10, "binary": false, "tooLarge": false, "maxOpenMB": 10 }));
+    assert_eq!(a, json!({ "path": "a.rs", "size": 10, "binary": false, "tooLarge": false, "maxOpenMB": 20 }));
     let p = ws.handler("file.info", json!({ "path": "p.png" })).unwrap();
     assert_eq!(p["binary"], true);
     assert_eq!(p["type"], "PNG image");

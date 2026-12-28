@@ -66,13 +66,13 @@ export interface AfterInstall {
 }
 
 /** The toast's text: the install, then the add when one was asked. */
-function toastText(result: PluginInstallResult, name: string, replaced: string | null, add: AfterInstall["add"]): { text: string; tone: "success" | "danger" } {
+function toastText(result: PluginInstallResult, name: string, replaced: string | null, add: AfterInstall["add"]): { text: string; tone: "success" | "danger"; cause?: string } {
   const workspace = add?.workspaceName ?? "";
   switch (add?.outcome.kind) {
     case "added":
       return { text: six("toast.added", { name, version: result.version, workspace }), tone: "success" };
     case "failed":
-      return { text: six("toast.addFailed", { name, version: result.version, workspace, message: add.outcome.message }), tone: "danger" };
+      return { text: six("toast.addFailed", { name, version: result.version, workspace, message: add.outcome.message }), tone: "danger", cause: add.outcome.message };
     case "ask":
       // The Add dialog asks next: no "add it from its page".
       return { text: six("toast.installedAsk", { name, version: result.version }), tone: "success" };
@@ -109,6 +109,7 @@ export async function undoLast(plugin: string, name: string): Promise<void> {
   } catch (error: unknown) {
     const refusal = installRefusalOf(error);
     const text = refusal ? refusalText(refusal, { picked: null, nameOf: () => name, workspaceName }) : `Undo failed: ${messageOf(error)}`;
-    toasts.pushView(OWNER, plugin, name, { text, tone: "danger" }, null);
+    // A refusal says why itself; any other failure has a cause to look into.
+    toasts.pushView(OWNER, plugin, name, refusal ? { text, tone: "danger" } : { text, tone: "danger", cause: messageOf(error) }, null);
   }
 }

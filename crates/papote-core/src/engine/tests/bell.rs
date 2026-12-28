@@ -28,6 +28,33 @@ fn a_completed_turn_raises_turn_finished_with_the_answers_start() {
 }
 
 #[test]
+fn turn_finished_quotes_one_plain_sentence_of_the_last_answer() {
+    let w = world();
+    w.provider.push_text(
+        "## Result\n\n**Fixed** the `title` in [the desk](crates/desk.rs). The tests pass.\n\n\
+         ```json\n{ \"passed\": 12 }\n```",
+    );
+    w.send("Fix the title.");
+    let bell = w.sink.notifications();
+    assert_eq!(
+        bell[0].body.as_deref(),
+        Some("Fixed the title in the desk.")
+    );
+}
+
+#[test]
+fn turn_finished_has_no_body_when_the_last_answer_holds_no_prose() {
+    let w = world();
+    w.provider
+        .push_text("```json\n{ \"id\": \"c_01MAT3PNG6A12FK3JYM62Z4VYN\" }\n```");
+    w.send("Show the record.");
+    let bell = w.sink.notifications();
+    assert_eq!(bell.len(), 1);
+    assert_eq!(bell[0].kind, NotificationKind::TurnFinished);
+    assert_eq!(bell[0].body, None);
+}
+
+#[test]
 fn a_question_raises_needs_you_with_its_card() {
     let w = world();
     w.provider

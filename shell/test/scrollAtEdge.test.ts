@@ -62,4 +62,12 @@ describe("TAB_PAGE", () => {
   it("keeps a content view's padding, and drops it for a view that fills or opens with its header", () => {
     expect(c).toEqual(expect.arrayContaining(["p-5", "fills:p-0", "headed:p-0"]));
   });
+
+  it("is the box that scrolls, so the header it opens with has it to stick to", () => {
+    expect(c).toEqual(expect.arrayContaining(["overflow-auto", "page-head:sticky", "page-head:inset-bs-0"]));
+  });
+
+  it("shrinks the stacks of a view that fills, but one that holds a grid of fixed rows", () => {
+    expect(c).toEqual(expect.arrayContaining(["[&_.ui-stack]:fills:min-block-0", "[&_.ui-stack:has(.ui-grid-fixed)]:fills:min-block-[auto]"]));
+  });
 });

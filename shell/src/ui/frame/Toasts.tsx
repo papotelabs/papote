@@ -8,7 +8,8 @@
 // open the stack steps aside: it would cover the dropdown, which lists the same entries. A press
 // on a bell entry's toast, outside its buttons, opens what its row in the bell opens (its
 // conversation, a notice's Activity, a plugin's link). A toast's right-click menu: Dismiss | Copy text.
-// An error toast (a notice, a view's or the shell's danger toast) offers Investigate.
+// A failure that carries its cause (a view's or the shell's danger toast with `cause`, a notice
+// that is no refusal) offers Investigate; a plain message does not.
 
 import { For, Match, Show, Switch } from "solid-js";
 import { externalTitle } from "../../state/external";
@@ -124,7 +125,7 @@ function ViewToastItem(props: { id: number; view: ViewToast }) {
         <span class="text-sm">{props.view.text}</span>
         <span class="sr-only">, from {props.view.from}</span>
         {/* The buttons go under the words, never beside them: a column of their own squeezed a long message. */}
-        <Show when={props.view.action !== null || props.view.tone === "danger"}>
+        <Show when={props.view.action !== null || props.view.cause !== undefined}>
           <span class={TOAST_ACTS} data-fold="">
             <Show when={props.view.action}>
               {(label) => (
@@ -137,8 +138,9 @@ function ViewToastItem(props: { id: number; view: ViewToast }) {
                 </Button>
               )}
             </Show>
-            <Show when={props.view.tone === "danger"}>
-              <InvestigateButton context={() => ({ surface: "toast", message: props.view.text, details: { From: props.view.from }, at: shownAt })} />
+            {/* Only a failure that carries its cause: a plain message leaves nothing to look into. */}
+            <Show when={props.view.cause}>
+              {(cause) => <InvestigateButton context={() => ({ surface: "toast", message: props.view.text, details: { From: props.view.from, Cause: cause() }, at: shownAt })} />}
             </Show>
           </span>
         </Show>

@@ -8,7 +8,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
-- The tab and the Dashboard panel are drawn by the views the key-based provider plugins share (`@papote/plugin-common/keyed`, with Mistral and OpenAI). Nothing changes on screen.
+- The tab and the Dashboard panel are drawn by the views the key-based provider plugins share (`@papote/plugin-common/keyed`, with Mistral and OpenAI). The Models table always shows its Id column (the model id, in code text), also in a narrow tab, where it was hidden: columns Model, Id, Input, Output.
 
 ## [0.1.1] - 2026-12-18
 

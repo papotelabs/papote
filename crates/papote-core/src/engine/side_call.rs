@@ -4,7 +4,8 @@
 //!
 //! On a model API it is one request. On an outside agent (Claude Code) it is a segment of its
 //! own, in a new session that touches neither the conversation's session nor its record; only
-//! the last step's answer counts, and a tool it asks for is refused.
+//! the last step's answer counts, a tool it asks for is refused, and its cost is the agent's
+//! own figure when it gives one ([`SegmentEvent::Cost`]), else the tokens at the price table.
 
 use super::model_log::model_use;
 use super::{Engine, EngineError};
@@ -133,14 +134,22 @@ impl Engine {
         };
         let mut stream = agent.start(request).await?;
         let mut text = String::new();
+        // What the steps since the agent's last own cost were estimated at.
+        let mut estimated = 0u64;
         while let Some(event) = stream.next_event().await {
             match event? {
                 SegmentEvent::Started { model, .. } => spent.model = model,
                 // Only the last step's answer counts.
                 SegmentEvent::StepStarted => text.clear(),
                 SegmentEvent::Model(ProviderEvent::TextDelta(d)) => text.push_str(&d),
+                // The agent's own cost of those steps replaces the estimate.
+                SegmentEvent::Cost { micros } => {
+                    let before = spent.cost.saturating_sub(std::mem::take(&mut estimated));
+                    spent.cost = before.saturating_add(micros);
+                }
                 SegmentEvent::Model(ProviderEvent::Usage(u)) => {
                     let cost = provider.price(&spent.model).cost_micros(&u);
+                    estimated = estimated.saturating_add(cost);
                     spent.cost = spent.cost.saturating_add(cost);
                     let sum = &mut spent.usage;
                     sum.input_tokens = sum.input_tokens.saturating_add(u.input_tokens);

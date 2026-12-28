@@ -83,7 +83,7 @@ describe("the OpenAI tab", () => {
   it("lists each model with its price in US dollars per million tokens, Not known without one", async () => {
     await start("openai", backend());
     expect(shell.one("ui-table", { label: "Models" }).props.columns).toEqual([
-      { label: "Model" }, { label: "Id", hideBelow: "regular" }, { label: "Input", align: "end" }, { label: "Output", align: "end" },
+      { label: "Model" }, { label: "Id" }, { label: "Input", align: "end" }, { label: "Output", align: "end" },
     ]);
     expect(rowsOf("Models")).toEqual([
       "GPT-5.2 gpt-5.2 $0.50 $1.50",
