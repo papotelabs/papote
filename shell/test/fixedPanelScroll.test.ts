@@ -30,7 +30,8 @@ describe("a fixed panel's scroll box", () => {
   it("leaves the scroll box capped elsewhere and the fit cell and panel unchanged", () => {
     expect(classes(SCROLL)).toContain("max-block-[var(--scroll-max,24rem)]");
     expect(GRID_CELL_FIT).not.toContain("ui-scroll");
-    expect(panelLook({})).not.toContain("ui-scroll");
+    // The panel's one rule on a scroll box is for the wide one (`contentWidth`), never for a plain one.
+    expect(classes(panelLook({})).filter((c) => c.includes("ui-scroll"))).toEqual(["has-[>.ui-scroll-wide]:flex-none"]);
     expect(classes(panelLook({}))).toEqual(expect.arrayContaining(["flex", "flex-col"]));
   });
 });

@@ -3,6 +3,7 @@
 // per column, from its children in order. The grid's bridge is RemoteGrid.tsx.
 
 import { createMemo } from "solid-js";
+import { MAX_SCROLL_CONTENT_WIDTH } from "@papote/plugin";
 import { textOf, toneOf } from "../../plugins/components";
 import { barOf } from "../lib/meters/meterModel";
 import { Avatar as LibAvatar, Empty as LibEmpty, Panel as LibPanel, Progress as LibProgress, Scroll as LibScroll } from "../lib/display";
@@ -23,8 +24,14 @@ export const Panel: Part = (props) => {
   );
 };
 
+/** A `ui-scroll`'s `contentWidth`: a positive finite number of px, at most MAX_SCROLL_CONTENT_WIDTH; anything else none. */
+export function contentWidthOf(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return undefined;
+  return Math.min(Math.ceil(value), MAX_SCROLL_CONTENT_WIDTH);
+}
+
 export const Scroll: Part = (props) => (
-  <LibScroll label={textOf(props.node.props.label)} data-node={props.node.id}>
+  <LibScroll label={textOf(props.node.props.label)} contentWidth={contentWidthOf(props.node.props.contentWidth)} data-node={props.node.id}>
     <RemoteChildren ids={props.node.children} ctx={props.ctx} />
   </LibScroll>
 );

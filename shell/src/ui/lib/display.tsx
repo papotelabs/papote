@@ -13,7 +13,7 @@ import { NameAvatar } from "../brand/Avatar";
 import { EmptyState } from "../brand/EmptyState";
 import { Icon } from "./Icon";
 import { GAP } from "./look";
-import { AVATAR_LABELLED, AVATAR_SIZE_OF, GRID, panelLook, GRID_CELL, GRID_CELL_DOC, GRID_CELL_FIT, GRID_CELL_FOLD, GRID_CELL_FIXED, GRID_CELL_HEAD, GRID_FIXED_ROWS, GRID_GAP_VAR, PROGRESS, PROGRESS_FILL, PROGRESS_UNKNOWN, SCROLL, TABLE } from "./displayLook";
+import { AVATAR_LABELLED, AVATAR_SIZE_OF, GRID, panelLook, GRID_CELL, GRID_CELL_DOC, GRID_CELL_FIT, GRID_CELL_FOLD, GRID_CELL_FIXED, GRID_CELL_HEAD, GRID_FIXED_ROWS, GRID_GAP_VAR, PROGRESS, PROGRESS_FILL, PROGRESS_UNKNOWN, SCROLL, SCROLL_WIDE, SCROLL_WIDE_CONTENT, TABLE } from "./displayLook";
 import { GRID_CELL_PICKED } from "./gridEditLook";
 import type { DropSide, ReorderTarget } from "./listOrder";
 import type { BarSegment } from "./meters/meterModel";
@@ -95,12 +95,17 @@ export function Panel(props: Omit<Native<HTMLElement>, "ref"> & { label?: string
   );
 }
 
-/** A box whose content scrolls; `label` names it, as a region the keyboard can scroll. */
-export function Scroll(props: Native<HTMLElement> & { label: string; children?: JSX.Element }) {
-  const [own, rest] = splitProps(props, ["label", "children", "class"]);
+/**
+ * A box whose content scrolls; `label` names it, as a region the keyboard can scroll. With
+ * `contentWidth` (px), the content is at least that wide and the box scrolls sideways when narrower.
+ */
+export function Scroll(props: Native<HTMLElement> & { label: string; contentWidth?: number; children?: JSX.Element }) {
+  const [own, rest] = splitProps(props, ["label", "contentWidth", "children", "class"]);
   return (
-    <section {...rest} class={classes(SCROLL, own.class)} role="region" aria-label={own.label} tabindex="0">
-      {own.children}
+    <section {...rest} class={classes(own.contentWidth === undefined ? SCROLL : SCROLL_WIDE, own.class)} role="region" aria-label={own.label} tabindex="0">
+      <Show when={own.contentWidth} fallback={own.children}>
+        {(w) => <div class={SCROLL_WIDE_CONTENT} style={{ "--content-w": `${w()}px` }}>{own.children}</div>}
+      </Show>
     </section>
   );
 }

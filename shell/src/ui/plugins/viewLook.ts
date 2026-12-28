@@ -30,6 +30,15 @@ export const SCROLL_AT_EDGE = cx(
 );
 
 /**
+ * In a page that fills, a fold below a Markdown document (the Wiki's Sources): its `ui-scroll` is
+ * capped at 12rem rather than 24, and the document keeps 8rem, a few lines, the page scrolling when
+ * even that leaves no room (an 800px-high window with the fold open). `fills:` comes first, as it
+ * is the page that fills: after the selector, it would ask it of the fold's own box, which does not. A
+ * plugin's fold sits in a wrapper (RemoteFeedback.tsx), hence the `~*>`.
+ */
+export const FOLD = "fills:[&_.ui-disclosure_.ui-scroll]:[--scroll-max:12rem] [&_.ui-markdown:has(~*>.ui-disclosure)]:min-block-[8rem]";
+
+/**
  * A tab page's own scroll box, in the two shapes that make the page fill (`fills`, tailwind.css):
  * straight under the view's root, or straight under a stack of the root. The box grows and shrinks
  * into the room left, uncapped (no 24rem), and the stack that holds it does too, so a header before
@@ -60,7 +69,8 @@ const PAGE_SCROLL = cx(
  * stack of the root (a header, the scroll box, a footer row). That box takes the room left,
  * uncapped, and what is beside it keeps its own height, so the footer stays in sight. A `ui-scroll`
  * deeper does not make a page fill (a content view may hold a short one); in a page that fills for
- * another widget, one that holds such a widget grows into the room left, uncapped.
+ * another widget, one that holds such a widget grows into the room left, uncapped, and one in a
+ * fold is a short box among the content (FOLD).
  *
  * That header (`page-head`, tailwind.css) sticks to the top of the page when the page is what
  * scrolls (a dashboard): on the page's background, above what scrolls under it (a grid's layers go
@@ -84,6 +94,7 @@ export const TAB_PAGE = cx(
   PAGE_SCROLL,
   "[&_.ui-splitter]:flex-[1_1_auto] [&_.ui-code-editor]:flex-[1_1_auto] [&_.ui-diff]:flex-[1_1_auto] [&_.ui-log]:flex-[1_1_auto] [&_.ui-terminal]:flex-[1_1_auto] [&_.ui-markdown]:flex-[1_1_auto] [&_.ui-markdown]:pbs-4 [&_.ui-virtual-list]:[--list-min:4.5rem]",
   "[&_.ui-markdown]:px-[calc(var(--pad-inline)_+_var(--space-5))]",
+  FOLD,
   SCROLL_AT_EDGE,
 );
 
