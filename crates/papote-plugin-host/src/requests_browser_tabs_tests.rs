@@ -63,7 +63,7 @@ impl Fake {
         tabs.push(json!({ "id": A, "page": { "conversation": A },
             "owner": { "conversation": A }, "url": "http://localhost/own", "title": "",
             "favicon": null, "loading": false, "active": false, "closed": false,
-            "shares": [], "access": null }));
+            "shares": [], "access": null, "loadError": "net::ERR_FAILED" }));
         json!({ "tabs": tabs, "active": "t1" })
     }
 }
@@ -372,6 +372,8 @@ async fn the_person_lists_every_tab_with_its_shares_and_an_agent_only_its_own() 
         .map_err(show)?;
     assert_eq!(all["tabs"].as_array().map(Vec::len), Some(3));
     assert_eq!(all["active"], "t1");
+    assert_eq!(all["tabs"][2]["loadError"], "net::ERR_FAILED");
+    assert_eq!(all["tabs"][0].get("loadError"), None, "absent when none");
 
     let mine = s
         .call(AGENT_A, "browser.tabs", json!({}))
@@ -383,6 +385,7 @@ async fn the_person_lists_every_tab_with_its_shares_and_an_agent_only_its_own() 
     assert_eq!(ids, ["t2", A]);
     assert_eq!(mine["tabs"][0]["access"], "read");
     assert_eq!(mine["tabs"][1]["access"], "control");
+    assert_eq!(mine["tabs"][1].get("loadError"), None, "the view's only");
     assert_eq!(mine["active"], Value::Null);
     let theirs = s
         .call(AGENT_B, "browser.tabs", json!({}))
