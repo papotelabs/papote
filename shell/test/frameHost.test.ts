@@ -1,13 +1,14 @@
 // `shell.fence` and render frames (wiki: Diagrams plugin): which plugin draws a fence language,
-// and the frame host's protocol, limits and stops, with a fake frame and fake timers. The frame
-// itself (crates/papote-app/src/frame_protocol.rs) is checked in the app.
+// and the frame host's protocol, limits and stops, with a fake frame and fake timers: a start that
+// fails fails the draws waiting on it at once, and a draw asked later starts the frame again. The
+// frame itself (crates/papote-app/src/frame_protocol.rs) is checked in the app.
 
 import type { PluginGrant } from "@bindings/PluginGrant";
 import type { PluginView } from "@bindings/PluginView";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fenceOwners } from "../src/plugins/fences";
-import { FRAME_DRAW_MS, FRAME_IDLE_MS, FRAME_START_MS, FrameHost, MAX_FENCE_SOURCE, OPAQUE_ORIGIN, frameListener, frameUrl, type FrameDeps } from "../src/plugins/frameHost";
+import { FRAME_DRAW_MS, FRAME_IDLE_MS, FRAME_START_MS, FrameError, FrameHost, MAX_FENCE_SOURCE, OPAQUE_ORIGIN, frameListener, frameUrl, type FrameDeps } from "../src/plugins/frameHost";
 
 function grant(id: string, addedAt: number): PluginGrant {
   return { plugin: id, version: "0.1.0", permissions: {} as PluginGrant["permissions"], programPaths: {},
@@ -158,6 +159,81 @@ describe("FrameHost", () => {
     await page.advance(FRAME_DRAW_MS);
     await expect(q).rejects.toThrow("longer than 10 s");
     expect(page.counts().removed).toBe(2);
+  });
+
+  /** Why `draw` failed; null when it was drawn. Waits for the draw itself, never for a number of ticks. */
+  const failureOf = (draw: Promise<string>): Promise<unknown> => draw.then(() => null, (error: unknown) => error);
+  const drawsSent = (page: ReturnType<typeof fakePage>) => page.sent.filter((m) => m.kind === "draw").map((m) => m.source);
+
+  it("fails every draw that waited on a start at once when it fails", async () => {
+    const page = fakePage();
+    const waiting = ["a", "b", "c"].map((source) => page.host.draw(key, { ...ask, source }));
+    await page.tick();
+    expect(page.counts().mounted).toBe(1);
+    // One start's time, not three: were each draw to start the frame again, this would wait for ever.
+    await page.advance(FRAME_START_MS);
+    const failures = await Promise.all(waiting.map(failureOf));
+    expect(page.counts()).toEqual({ mounted: 1, removed: 1 });
+    for (const error of failures) {
+      expect(error).toBeInstanceOf(FrameError);
+      expect(error).toMatchObject({ kind: "start" });
+      expect(error).toBe(failures[0]);
+    }
+  });
+
+  it("fails the waiting draws with a module that does not load, and with a stop during the start", async () => {
+    const bad = fakePage();
+    const a = bad.host.draw(key, ask);
+    const b = bad.host.draw(key, ask);
+    await bad.tick();
+    await bad.say({ kind: "ready", frozen: false });
+    await bad.say({ kind: "failed", error: "SyntaxError: Unexpected token" });
+    await expect(a).rejects.toThrow("SyntaxError");
+    await expect(b).rejects.toThrow("SyntaxError");
+    expect(bad.counts().mounted).toBe(1);
+
+    const stopped = fakePage();
+    const c = stopped.host.draw(key, ask);
+    const d = stopped.host.draw(key, ask);
+    await stopped.tick();
+    stopped.host.stopPlugin("diagrams");
+    expect(await failureOf(c)).toMatchObject({ kind: "stopped" });
+    expect(await failureOf(d)).toMatchObject({ kind: "stopped" });
+    expect(stopped.counts().mounted).toBe(1);
+  });
+
+  it("starts a new frame for a draw queued behind one that overran", async () => {
+    const page = fakePage();
+    const slow = page.host.draw(key, { ...ask, source: "slow" });
+    const next = page.host.draw(key, { ...ask, source: "next" });
+    await page.tick();
+    await page.say({ kind: "ready", frozen: false });
+    await page.say({ kind: "loaded" });
+    await vi.waitFor(() => { expect(drawsSent(page)).toEqual(["slow"]); });
+    await page.advance(FRAME_DRAW_MS);
+    expect(await failureOf(slow)).toMatchObject({ kind: "slow" });
+    // The frame was stopped by the overrun, not by a failed start: the queued draw starts another.
+    await vi.waitFor(() => { expect(page.counts()).toEqual({ mounted: 2, removed: 1 }); });
+    await page.say({ kind: "ready", frozen: false });
+    await page.say({ kind: "loaded" });
+    await vi.waitFor(() => { expect(drawsSent(page)).toEqual(["slow", "next"]); });
+    await page.say({ kind: "drawn", id: 2, svg: "<svg id='next'/>" });
+    await expect(next).resolves.toBe("<svg id='next'/>");
+  });
+
+  it("fails only the draws asked before a second start failed, each start once", async () => {
+    const page = fakePage();
+    const first = page.host.draw(key, ask);
+    await page.tick();
+    await page.advance(FRAME_START_MS);
+    await expect(first).rejects.toThrow("did not start");
+    const second = page.host.draw(key, ask);
+    const third = page.host.draw(key, ask);
+    await page.tick();
+    await page.advance(FRAME_START_MS);
+    await expect(second).rejects.toThrow("did not start");
+    await expect(third).rejects.toThrow("did not start");
+    expect(page.counts()).toEqual({ mounted: 2, removed: 2 });
   });
 
   it("caps the block and the drawing, and stops an idle frame", async () => {

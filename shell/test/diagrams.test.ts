@@ -20,6 +20,12 @@ describe("a drawing that fails", () => {
     await expect(drawSafely(() => Promise.reject(42))).resolves.toEqual({ ok: false, message: "the drawing failed." });
   });
 
+  it("tells the failure as its caller words it, when given how", async () => {
+    const worded = (error: unknown) => ({ reason: error instanceof RangeError ? "too large" : "failed", detail: drawingError(error) });
+    await expect(drawSafely(() => Promise.reject(new RangeError("9000 nodes")), worded)).resolves.toEqual({ ok: false, reason: "too large", detail: "9000 nodes" });
+    await expect(drawSafely(() => Promise.resolve(1), worded)).resolves.toEqual({ ok: true, value: 1 });
+  });
+
   it("keeps the reason to one short line", () => {
     expect(drawingError(new Error("x".repeat(1000)))).toHaveLength(300);
     expect(drawingError("  a\n\n b ")).toBe("a b");
