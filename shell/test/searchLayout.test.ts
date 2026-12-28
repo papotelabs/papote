@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { allCount, chipCount, kindsIn, localKind, remoteKind } from "../src/keys/kindResults";
 import type { SourceState } from "../src/keys/paletteSearch";
-import { COMMANDS, CONVERSATIONS, SETTINGS, kindList, nextKind, snippetOf, type Hit, type Kind, type KindResults } from "../src/keys/searchHits";
+import { COMMANDS, CONVERSATIONS, SETTINGS, WORKSPACES, kindList, nextKind, snippetOf, type Hit, type Kind, type KindResults } from "../src/keys/searchHits";
 import { EMPTY_LAYOUT, buildLayout, defaultRow, mergeStable, rowsOf, type LayoutInput } from "../src/keys/searchLayout";
 import { RANK_ELSEWHERE, RANK_EXACT, RANK_INSIDE, RANK_PREFIX, RANK_WORD, titleRank } from "../src/keys/searchRank";
 
@@ -20,7 +20,7 @@ const KINDS: Kind[] = [
 function hit(kind: string, id: string, rank: number, over: Partial<Hit> = {}): Hit {
   return {
     key: `${kind}\n${id}`, kind, title: id, mark: null, rank, detail: null, snippet: null, icon: null, state: null, when: null, keys: null,
-    secondary: false, ref: kind === CONVERSATIONS ? { type: "conversation", id } : { type: "command", command: id }, ...over,
+    secondary: false, ref: kind === CONVERSATIONS ? { type: "conversation", id, workspace: "dev" } : { type: "command", command: id }, ...over,
   };
 }
 const ready = (kind: string, hits: Hit[], total = hits.length): KindResults => ({ kind, status: "ready", hits, total });
@@ -44,10 +44,10 @@ describe("titleRank", () => {
 });
 
 describe("kinds", () => {
-  it("lists Commands, Conversations with a workspace, each provider, then Settings, and Tab wraps through All", () => {
+  it("lists Commands, Workspaces, Conversations, each provider, then Settings, and Tab wraps through All", () => {
     const label = (id: string) => id.toUpperCase();
-    expect(kindList([{ key: FILES, title: "Files", icon: "file" }], true, label).map((k) => k.id)).toEqual([COMMANDS, CONVERSATIONS, FILES, SETTINGS]);
-    expect(kindList([], false, label).map((k) => k.id)).toEqual([COMMANDS, SETTINGS]);
+    expect(kindList([{ key: FILES, title: "Files", icon: "file" }], label).map((k) => k.id)).toEqual([COMMANDS, WORKSPACES, CONVERSATIONS, FILES, SETTINGS]);
+    expect(kindList([], label).map((k) => k.label)).toEqual(["COMMANDS", "WORKSPACES", "CONVERSATIONS", "SETTINGS"]);
     const ids = ["a", "b"];
     expect(nextKind(ids, null, 1)).toBe("a");
     expect(nextKind(ids, "b", 1)).toBeNull();

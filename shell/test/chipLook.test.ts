@@ -1,10 +1,10 @@
 // `ui-chip`'s options for Git's branch switcher: a filled `warning` tone, `dashed`, `mono`, a
-// `label` cut with an ellipsis and `maxWidth` (ui/lib/chipLook.ts, plugins/components.ts).
+// `label` cut with an ellipsis, `maxWidth` and `minWidth` (ui/lib/chipLook.ts, plugins/components.ts).
 
 import { describe, expect, it } from "vitest";
-import { CHIP_MAX_WIDTH, chipMaxWidthOf } from "../src/plugins/components";
+import { CHIP_MAX_WIDTH, chipMaxWidthOf, chipMinWidthOf } from "../src/plugins/components";
 import { ViewTree } from "../src/plugins/tree";
-import { chipCaretLook, chipLabelLook, chipLook, chipMaxWidthStyle } from "../src/ui/lib/chipLook";
+import { chipCaretLook, chipLabelLook, chipLook, chipMaxWidthStyle, chipMinWidthStyle } from "../src/ui/lib/chipLook";
 
 const base = { tone: "neutral", selected: false, size: "small", pressable: true, dashed: false } as const;
 const classes = (s: string) => s.split(/\s+/);
@@ -95,7 +95,27 @@ describe("maxWidth", () => {
 
   it("is a prop a ui-chip is accepted with, beside label, mono and dashed", () => {
     const tree = new ViewTree();
-    const chip = { id: "c", kind: "element", tag: "ui-chip", props: { label: "main", mono: true, dashed: true, maxWidth: 16, tone: "warning", caret: true }, events: ["press"], children: [] };
+    const chip = { id: "c", kind: "element", tag: "ui-chip", props: { label: "main", mono: true, dashed: true, maxWidth: 16, minWidth: 8, tone: "warning", caret: true }, events: ["press"], children: [] };
     expect(tree.apply([{ op: "insert", parent: "~", index: 0, node: chip }])).toEqual([]);
+  });
+});
+
+describe("minWidth", () => {
+  it("has the bounds of maxWidth", () => {
+    expect(chipMinWidthOf(8)).toBe(8);
+    expect(chipMinWidthOf(CHIP_MAX_WIDTH.min)).toBe(CHIP_MAX_WIDTH.min);
+    expect(chipMinWidthOf(CHIP_MAX_WIDTH.max)).toBe(CHIP_MAX_WIDTH.max);
+    for (const bad of [undefined, "8", 3.9, 40.5, Number.NaN, {}]) expect(chipMinWidthOf(bad)).toBeUndefined();
+  });
+
+  it("is never wider than maxWidth, and a plain length (a percentage would reserve nothing in the top bar)", () => {
+    expect(chipMinWidthStyle(8)).toBe("8rem");
+    expect(chipMinWidthStyle(12, 9.5)).toBe("9.5rem");
+    expect(chipMinWidthStyle(8, 22)).toBe("8rem");
+    expect(chipMinWidthStyle(undefined, 22)).toBeUndefined();
+  });
+
+  it("puts the caret at the end edge of a chip wider than its content", () => {
+    expect(classes(chipCaretLook("neutral", false))).toContain("ms-auto");
   });
 });

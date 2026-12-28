@@ -6,7 +6,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import { COMPONENTS, type ComponentEvents, type ComponentProps } from "../src/components";
 import { DIFF_WHITESPACE, type DiffWhitespace } from "../src/diff";
 import type { EditorAction, GutterItem } from "../src/editorExtensions";
-import { GIT_MAX_BLAME_LINES, GIT_MAX_COMMITS, GIT_MAX_CONFLICTS, GIT_MAX_REFS } from "../src/git";
+import { GIT_MAX_BLAME_LINES, GIT_MAX_COMMITS, GIT_MAX_CONFLICTS, GIT_MAX_REFS, type CommitSelectVia } from "../src/git";
 import { createView, type Port } from "../src/view/view";
 
 const port: Port = { postMessage: () => undefined, addEventListener: () => undefined };
@@ -26,7 +26,9 @@ describe("the Git components", () => {
       v.el("ui-conflict", { label: "Conflicts", text: "<<<<<<< a\n=======\n>>>>>>> b\n", useLabels: ["Mine", "Theirs", "Both"] }),
     ];
     expect(nodes.map((n) => n.tag)).toEqual(["ui-commit-list", "ui-blame", "ui-conflict"]);
-    expectTypeOf<ComponentEvents["ui-commit-list"]["select"]>().toEqualTypeOf<{ hash: string }>();
+    expectTypeOf<ComponentEvents["ui-commit-list"]["select"]>().toEqualTypeOf<{ hash: string; via: CommitSelectVia }>();
+    expectTypeOf<CommitSelectVia>().toEqualTypeOf<"click" | "key">();
+    expectTypeOf<ComponentEvents["ui-commit-list"]["activate"]>().toEqualTypeOf<{ hash: string }>();
     expectTypeOf<ComponentEvents["ui-blame"]["select"]>().toEqualTypeOf<{ hash: string; line: number }>();
     expectTypeOf<ComponentEvents["ui-conflict"]["change"]>().toEqualTypeOf<{ text: string; resolved: number; total: number }>();
     expectTypeOf<ComponentProps["ui-commit-list"]["commits"][number]["hash"]>().toEqualTypeOf<string>();

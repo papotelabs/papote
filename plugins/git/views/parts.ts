@@ -51,9 +51,19 @@ export function branchLine(w: Words, changes: ChangesOk): ElementNode {
   return el("ui-row", { gap: 1, align: "center", wrap: true }, branchFacts(w, changes));
 }
 
-/** A status letter as a badge: `M`, `A`, `UU`… */
+/**
+ * A status letter as the person reads it, as Files marks the same file: `U` untracked (git's `?`),
+ * `!` a conflict (git's two letters, `UU`); the others as git writes them. Display only: the
+ * answers and the agent's tools keep git's letters.
+ */
+export function shownLetter(letter: string): string {
+  if (letter.length > 1) return "!";
+  return letter === "?" ? "U" : letter;
+}
+
+/** A status letter as a badge: `M`, `A`, `U`, `!`… */
 export function letterBadge(letter: string, tone: Tone): ElementNode {
-  return el("ui-badge", { tone }, [letter]);
+  return el("ui-badge", { tone }, [shownLetter(letter)]);
 }
 
 /** What a status letter means, in words (`Modified`), shown beside its badge. */

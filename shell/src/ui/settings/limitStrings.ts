@@ -7,13 +7,15 @@ import { catalogue } from "../../state/catalog";
 
 const EN = {
   range: "{min} to {max}. Default {default}.",
+  rangeZero: "0 for {zero}, or {min} to {max}. Default: {default}.",
+  unitZero: "{unit} ({zero})",
   reset: "Reset to default",
-  resetLabel: "Reset {field} to its default",
+  resetLabel: "Reset to default: {field}",
   save: "Save",
   saving: "Saving…",
   saved: "Saved.",
   unchanged: "Nothing to save: these are the values in use.",
-  note: "Kept on this computer, in Papote's own database (SQLite), not in {workspace}'s files in git. {applies}",
+  note: "Kept on this computer, in Papote's own database, not in {workspace}'s files in git. {applies}",
 } as const;
 
 export type LimitStringKey = keyof typeof EN;

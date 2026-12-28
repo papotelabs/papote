@@ -82,10 +82,11 @@ describe("ConversationList on Home", () => {
       workspaceName: null,
       onNew: () => undefined,
     }), host);
-    const rowEls = () => [...host.querySelectorAll<HTMLElement>("[role=option]")];
+    const rowEls = () => [...host.querySelectorAll<HTMLElement>("[role=row][data-key]")];
     const labels = () => [...host.querySelectorAll<HTMLElement>(".ui-select-group-label")].map((el) => el.textContent);
     const before = rowEls();
-    const groupBefore = host.querySelector('[role="group"]');
+    const groupBefore = host.querySelector('[role="rowgroup"]');
+    expect(groupBefore).not.toBeNull();
     expect(before.map((el) => el.dataset.key)).toEqual(["a", "b", "c"]);
     expect(labels()[0]).toContain("· 2");
 
@@ -96,14 +97,14 @@ describe("ConversationList on Home", () => {
     expect(after.length).toBe(3);
     // The list may reorder (b is now the most recent): compare each row's node by its key.
     for (const el of after) expect(el).toBe(before.find((o) => o.dataset.key === el.dataset.key));
-    expect(host.querySelector('[role="group"]')).toBe(groupBefore);
+    expect(host.querySelector('[role="rowgroup"]')).toBe(groupBefore);
 
     // A row added to the first group: its label counts it, the rows already there stay.
     setState("rows", (rows) => [...rows, make("d", "x", { updatedAt: 9 })]);
     await Promise.resolve();
     expect(labels()[0]).toContain("· 3");
     expect(rowEls().map((el) => el.dataset.key).sort()).toEqual(["a", "b", "c", "d"]);
-    expect(host.querySelector('[role="group"]')).toBe(groupBefore);
+    expect(host.querySelector('[role="rowgroup"]')).toBe(groupBefore);
     for (const el of before) expect(el.isConnected).toBe(true);
   });
 });

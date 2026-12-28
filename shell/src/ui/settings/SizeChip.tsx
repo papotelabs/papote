@@ -2,6 +2,8 @@
 // colours the rest of the shell gives quiet, pending and bad things. Drawn on every item row.
 
 import type { Size } from "@bindings/Size";
+import { capitalised } from "../../state/agentEntries";
+import { SIZES } from "../../state/riskSizes";
 import { lv } from "./levelStrings";
 import { SIZE_CHIP } from "./levelsLook";
 
@@ -9,6 +11,9 @@ import { SIZE_CHIP } from "./levelsLook";
 export function sizeWord(size: Size): string {
   return lv(`size.${size}`);
 }
+
+/** The sizes as Risk sizes' buttons write them: capitalised, like the buttons beside them (the chip keeps lower case). */
+export const SIZE_CHOICES = SIZES.map((s) => ({ value: s, label: capitalised(sizeWord(s)) }));
 
 export function SizeChip(props: { size: Size }) {
   return (

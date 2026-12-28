@@ -1,6 +1,7 @@
 // What the header search's tests (palette.test.ts, paletteDrawn.test.ts) put in place of the
-// server, the keymap, Settings' index, the router and the toasts: each test file names these
-// factories in its own vi.mock calls, and reads what they saw in `h`.
+// server, the workspace list, Home's conversations, the keymap, Settings' index, the router and the
+// toasts: each test file names these factories in its own vi.mock calls, and reads what they saw
+// in `h`.
 
 import { createSignal } from "solid-js";
 
@@ -15,7 +16,19 @@ export const h = {
   drafts: [] as [string, string][],
   /** The workspace's list as this window holds it; null: not read yet. */
   held: null as Record<string, unknown> | null,
+  /** The topics asked through useTopic, in order (null: none). */
+  topics: [] as (string | null)[],
 };
+
+type Status = "loading" | "ready" | "error";
+/** A conversation of Home's list. */
+export const conv = (id: string, title: string, workspace: string | null, updatedAt = 5) => ({ id, title, workspace, state: "done", updatedAt, agent: "assistant" });
+const HOME = { status: "ready" as Status, conversations: { c1: conv("c1", "Main thing", "dev") } as Record<string, unknown> };
+const SPACES = { status: "ready" as Status, list: [{ slug: "dev", name: "Dev bench" }, { slug: "other", name: "Other place" }] };
+const [home, setHome] = createSignal(HOME);
+const [spaces, setSpaces] = createSignal(SPACES);
+/** Home's `conversations` topic: its state and its conversations. */
+export { setHome, setSpaces };
 
 export function resetSeen(): void {
   h.asks.length = 0;
@@ -23,7 +36,10 @@ export function resetSeen(): void {
   h.ran.length = 0;
   h.toasts.length = 0;
   h.drafts.length = 0;
+  h.topics.length = 0;
   h.held = null;
+  setHome(HOME);
+  setSpaces(SPACES);
 }
 
 const [status, setStatus] = createSignal<{ kind: string }>({ kind: "ready" });
@@ -31,8 +47,19 @@ const [status, setStatus] = createSignal<{ kind: string }>({ kind: "ready" });
 const fakeConnection = {
   request: (method: string, params: Record<string, unknown>) => new Promise((resolve, reject) => { h.asks.push({ method, params, resolve, reject }); }),
   onPluginEvent: (fn: (typeof h.events)[number]) => { h.events.push(fn); return () => undefined; },
+  onReady: () => () => undefined,
   status,
 };
+
+function useTopic(name: () => string | null) {
+  return () => {
+    const topic = name();
+    h.topics.push(topic);
+    const s = home();
+    const ready = topic !== null && s.status === "ready";
+    return { status: topic === null ? "loading" : s.status, error: null, errorCode: null, data: ready ? { conversations: s.conversations } : undefined };
+  };
+}
 
 /** The client, its connection faked; with `real` (a drawn test, whose components follow more of
  * the connection), the rest of the real one behind the fake, never started. */
@@ -46,6 +73,8 @@ export const clientMock = (real?: { connection: object }) => ({
     },
   }),
   setStatus,
+  workspaces: { get status() { return spaces().status; }, error: null, get list() { return spaces().list; } },
+  useTopic,
   knownConversation: (id: string) => (id === "c1" ? { agent: "rust-engineer" } : undefined),
   topics: { peek: (topic: string) => (topic === "workspace/dev" && h.held !== null ? { conversations: h.held } : undefined) },
   createConversation: () => Promise.resolve("c9"),
@@ -74,8 +103,11 @@ export const settingsIndexMock = () => ({
   ],
 });
 
-export const routerMock = () => ({
+export const routerMock = (real?: object) => ({
+  ...real,
   currentSearch: () => "",
+  currentAddress: () => "/w/dev",
+  framedWorkspace: () => null,
   navigate: (to: string) => { h.navigated.push(to); },
   workspaceHref: (slug: string, c: string | null) => `/w/${slug}?c=${c ?? ""}`,
   settingsHref: (page: string, ws: string | null) => `/settings/${page}?ws=${ws ?? ""}`,

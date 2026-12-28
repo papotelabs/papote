@@ -1,7 +1,7 @@
-//! Running the migrations of [`super::MIGRATIONS`]: one transaction per step, with the code
-//! some steps need beside their script. A child of [`super`], which re-exports it.
+//! Running the schema's steps ([`super::MIGRATIONS`]): each script in its own transaction with
+//! the version it brings the database to, and the code some steps run after their script.
 
-use super::{LATEST, MIGRATIONS};
+use super::MIGRATIONS;
 use papote_core::store::StoreError;
 use rusqlite::Connection;
 
@@ -14,6 +14,9 @@ const CODE_STEPS: &[(usize, CodeStep)] = &[
     (34, crate::presets_migration::current_presets),
     (35, crate::presets_migration::current_presets),
 ];
+
+/// The data version this build writes: the number of [`MIGRATIONS`].
+const LATEST: usize = MIGRATIONS.len();
 
 /// The data version the database is at (SQLite's `user_version`; 0 for a new file).
 pub(crate) fn version(conn: &Connection) -> rusqlite::Result<usize> {

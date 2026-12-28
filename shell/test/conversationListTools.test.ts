@@ -1,17 +1,22 @@
 // @vitest-environment jsdom
-// Home's conversation list drawn with its tools (ui/dock/Dock.tsx ConversationList, ListTools.tsx,
+// The conversation list drawn with its tools (ui/dock/Dock.tsx ConversationList, ListTools.tsx,
 // TagList.tsx): a row's tags as pills on a line of their own, a click on one picking it in the tag
 // filter without selecting the row; the state chips pressed several at once, with their counts;
 // the tag picker's check boxes; a pattern typed in the search; and Clear, which resets them all.
-// A workspace's panel has no tools, and its pills are not clickable.
+// A workspace's list has the same tools with a filter of its own, and stays flat. A plain click
+// opens a row; a modified one only selects.
 
 import type { Conversation } from "@bindings/Conversation";
-import { createComponent } from "solid-js";
+import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { clearListFilters, listAppliedQuery, listFiltered, listQuery, listStates, listTags } from "../src/state/conversationFilter";
+import { listFilterOf } from "../src/state/conversationFilter";
+import { navigate } from "../src/state/router";
 
-const { ConversationList } = await import("../src/ui/dock/Dock");
+const { ConversationList, StateChip } = await import("../src/ui/dock/Dock");
+const { ListTools } = await import("../src/ui/dock/ListTools");
+const { taskUnsent } = await import("../src/ui/dock/suggestion");
+const { clear: clearListFilters, appliedQuery: listAppliedQuery, filtered: listFiltered, query: listQuery, states: listStates, tags: listTags } = listFilterOf(null);
 
 const make = (id: string, over: Partial<Conversation>): Conversation => ({
   id, workspace: null, title: `T-${id}`, tags: [], state: "your-turn", agent: "assistant", provider: "demo", model: "demo",
@@ -36,6 +41,7 @@ afterEach(() => {
   dispose = undefined;
   document.body.innerHTML = "";
   clearListFilters();
+  listFilterOf("w").clear();
 });
 
 function mount(frame: string | null) {
@@ -57,7 +63,7 @@ function mount(frame: string | null) {
     host,
     one,
     /** The rows drawn, by id (the list's own order is its sort's: conversationOrder.test.ts). */
-    shown: () => [...host.querySelectorAll<HTMLElement>("[role=option]")].map((el) => el.dataset.key).sort(),
+    shown: () => [...host.querySelectorAll<HTMLElement>("[role=row][data-key]")].map((el) => el.dataset.key).sort(),
     chip: (state: string) => one(`[data-filter="${state}"]`),
     pressed: () => [...host.querySelectorAll<HTMLElement>('[data-filter][aria-pressed="true"]')].map((el) => el.dataset.filter),
     search: (text: string) => {
@@ -93,7 +99,7 @@ describe("a row's tags", () => {
     await settle();
     expect(listTags()).toEqual(["pill"]);
     expect(shown()).toEqual(["a", "c"]);
-    expect(host.querySelector('[role=option][aria-selected="true"]')).toBeNull();
+    expect(host.querySelector('[role=row][aria-selected="true"]')).toBeNull();
     // A second click, and a double click, pick nothing more.
     one('[data-key="a"] [data-tag="pill"]').click();
     one('[data-key="a"] [data-tag="pill"]').dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
@@ -117,20 +123,48 @@ describe("a row's tags", () => {
     await settle();
     expect(listTags()).toEqual(["pill", "ui"]);
     expect(shown()).toEqual(["a"]);
-    expect(host.querySelector('[role=option][aria-selected="true"]')).toBeNull();
+    expect(host.querySelector('[role=row][aria-selected="true"]')).toBeNull();
   });
 
-  it("are not clickable in a workspace's panel, which has no tools", async () => {
+  it("filter a workspace's list by its own filter, which leaves Home's alone; the list stays flat", async () => {
     const { host, shown, one } = mount("w");
-    expect(host.querySelector('[data-part="conversation-list-tools"]')).toBeNull();
-    const pill = one('[data-key="a"] [data-tag="pill"]');
-    expect(pill.title).toBe("#pill");
-    pill.click();
+    expect(host.querySelector('[data-action="full-view"]')?.textContent).toBe("All conversations");
+    expect(host.querySelector("[role=group]")).toBeNull();
+    one('[data-key="a"] [data-tag="pill"]').click();
     await settle();
+    expect(listFilterOf("w").tags()).toEqual(["pill"]);
     expect(listTags()).toEqual([]);
-    expect(shown()).toEqual(["a", "b", "c", "d"]);
-    // The click is the row's, as anywhere else on it.
-    expect(host.querySelector('[data-key="a"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(shown()).toEqual(["a", "c"]);
+  });
+});
+
+describe("a row", () => {
+  afterEach(() => { navigate("/"); });
+
+  it("opens on a plain click, once; a click with Ctrl only selects", () => {
+    const { host, one } = mount(null);
+    const open = () => new URLSearchParams(location.search).get("c");
+    expect(host.querySelector('[data-action="full-view"]')?.textContent).toBe("Open in full view");
+    one('[data-key="b"]').click();
+    expect(open()).toBe("b");
+    one('[data-key="c"]').dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    expect(open()).toBe("b");
+    expect(host.querySelector('[data-key="c"]')?.getAttribute("aria-selected")).toBe("true");
+    // A double-click's second click and its dblclick open nothing more.
+    one('[data-key="d"]').dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 }));
+    one('[data-key="d"]').dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(open()).toBe("b");
+  });
+
+  it("says Not sent while a prepared task waits, in Your turn's state, and Ended always in words", () => {
+    const prepared = make("p", { messageCount: 0, nextMessage: "Do it", preparedBy: { conversation: "c_x", agent: "rust.writer" } } as Partial<Conversation>);
+    expect([taskUnsent(prepared), taskUnsent({ ...prepared, state: "done" })]).toEqual([true, false]);
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(() => [createComponent(StateChip, { state: "your-turn", unsent: true }), createComponent(StateChip, { state: "ended" })], host);
+    const [unsent, ended] = [...host.querySelectorAll<HTMLElement>("[data-state]")];
+    expect([unsent?.dataset.state, unsent?.textContent, unsent?.title]).toEqual(["your-turn", "✎ Not sent", "Its task waits to be sent"]);
+    expect([ended?.querySelector(".st-l"), ended?.textContent]).toEqual([null, "– Ended"]);
   });
 });
 
@@ -241,5 +275,30 @@ describe("the search and Clear", () => {
     one('[data-action="clear-conversation-filters"]').click();
     await settle();
     expect(shown()).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("applies a query still waiting for its pause to the place it was typed in, never the next one", () => {
+    const [place, setPlace] = createSignal<string | null>("w");
+    const host = document.createElement("div");
+    document.body.append(host);
+    vi.useFakeTimers();
+    try {
+      dispose = render(() => createComponent(ListTools, {
+        get filter() { return listFilterOf(place()); },
+        counts: { all: 0, "needs-you": 0, "your-turn": 0, working: 0, done: 0, ended: 0 }, tags: [], shown: 0, total: 0, onFocusList: () => undefined,
+      }), host);
+      const field = host.querySelector<HTMLInputElement>('[data-part="conversation-search"]');
+      const type = (text: string) => { if (field) field.value = text; field?.dispatchEvent(new InputEvent("input", { bubbles: true })); };
+      type("diet");
+      setPlace(null);
+      expect(field?.value).toBe("");
+      type("pill");
+      // The place changed while "diet" waited: it was applied to "w" at once, before "pill" was typed here.
+      expect(listFilterOf("w").appliedQuery()).toBe("diet");
+      vi.advanceTimersByTime(5000);
+      expect([listFilterOf("w").appliedQuery(), listAppliedQuery()]).toEqual(["diet", "pill"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

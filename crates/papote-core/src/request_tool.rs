@@ -158,25 +158,19 @@ pub fn confirmation(request: &ToolRequest, about: &ToolAbout) -> ConfirmationDat
         ""
     };
     let reason: String = request.reason.lines().map(|l| format!("> {l}\n")).collect();
+    let details = format!(
+        "`{}` ({} tool). {what}\n{calls}\n{file}\nThe agent gave \
+         this reason, in its own words:\n\n{reason}\nIt is added to this conversation only.",
+        request.tool, about.size
+    );
     ConfirmationData {
-        source: ConfirmSource::Gate,
-        action,
-        details: format!(
-            "`{}` ({} tool). {what}\n{calls}\n{file}\nThe agent gave \
-             this reason, in its own words:\n\n{reason}\nIt is added to this conversation only.",
-            request.tool, about.size
-        ),
-        why: ConfirmWhy::GrantsReach,
         tool: Some(REQUEST_TOOL.to_owned()),
-        host: None,
-        first_use: false,
-        plugin: None,
-        target: None,
-        warnings: Vec::new(),
-        type_to_confirm: None,
-        choices: Vec::new(),
-        plans: None,
-        account_card: false,
+        ..ConfirmationData::of(
+            ConfirmSource::Gate,
+            action,
+            details,
+            ConfirmWhy::GrantsReach,
+        )
     }
 }
 

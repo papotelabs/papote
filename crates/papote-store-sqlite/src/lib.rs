@@ -11,6 +11,7 @@ mod accounts;
 mod activity;
 mod attachments;
 mod automations;
+mod claude_processes_migration;
 mod commands;
 mod commit;
 mod deletions;

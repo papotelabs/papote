@@ -8,6 +8,9 @@ const EN = {
   // Advanced's summary line
   "hint.sources.one": "{count} saved",
   "hint.sources.other": "{count} saved",
+  "hint.unsaved.one": "{count} for this run only",
+  "hint.unsaved.other": "{count} for this run only",
+  "hint.savedUnsaved": "{saved}, {unsaved}",
   "hint.problems.one": "{count} with a problem",
   "hint.problems.other": "{count} with a problem",
   "hint.line": "sources ({sources}), update policy ({policy}), {checks}",
@@ -132,7 +135,7 @@ const EN = {
   "add.kind.community-registry": "Community registry",
   "add.kind.offline-export": "Offline export (a folder)",
   "add.kind.local-folder": "Local folder (a plugin you’re writing)",
-  "add.kindHint": "A copy of another source (a mirror, an offline copy on a share) is a company copy given the original’s root, and its badge follows that root: a copy of the Papote catalogue’s root grants {badge}.",
+  "add.kindHint": "A copy of another source (a mirror, an offline copy on a share) is a company copy given the original’s root, and its badge follows that root: {badge} for a copy of the Papote catalogue’s root.",
   "add.address": "Address or folder",
   "add.urlPlaceholder": "https://plugins.example.com/papote",
   "add.urlHint": "An https address; plain http is refused.",
@@ -243,7 +246,7 @@ export function sx(key: SourceKey, values: Record<string, string | number> = {})
 
 /** A key with `.one` and `.other` forms, by `count`'s plural form. */
 export function sxCount(
-  base: "hint.sources" | "hint.problems" | "plugins" | "rm.stay" | "rm.doneKept" | "add.fpCount",
+  base: "hint.sources" | "hint.unsaved" | "hint.problems" | "plugins" | "rm.stay" | "rm.doneKept" | "add.fpCount",
   count: number,
   values: Record<string, string | number> = {},
 ): string {

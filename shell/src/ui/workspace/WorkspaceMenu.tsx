@@ -32,7 +32,7 @@ async function copyLink(slug: string, name: string): Promise<void> {
     toasts.pushView(OWNER, "copy-link", from, { text: wt("copied", { name }), tone: "success" }, null);
   } catch (error) {
     const message = error instanceof Error ? error.message : wt("copyUnavailable");
-    toasts.pushView(OWNER, "copy-link", from, { text: wt("copyFailed", { message }), tone: "danger" }, null);
+    toasts.pushView(OWNER, "copy-link", from, { text: wt("copyFailed", { message }), tone: "danger", cause: message }, null);
   }
 }
 

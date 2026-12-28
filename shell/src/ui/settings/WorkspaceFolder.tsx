@@ -19,6 +19,7 @@ import {
 } from "../../state/workspaceFolder";
 import { shellBrowser } from "../../state/fs";
 import { Button, PathField } from "../lib";
+import { Confirm } from "../lib/feedback/Feedback";
 import { CARD, SETROW_STACK, WS_ACTIONS, WS_FOLDER_FIELD, WS_FOLDER_NOW } from "./look";
 import { NMAIN } from "../look";
 import { lim } from "./limitStrings";
@@ -40,6 +41,8 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
   const [error, setError] = createSignal<string | null>(null);
   const [saving, setSaving] = createSignal(false);
   const [done, setDone] = createSignal<string | null>(null);
+  /** The folder Clear asks about, while its question is open. */
+  const [clearing, setClearing] = createSignal<string | null>(null);
 
   // The folder just saved, shown until the topic's patch changes the snapshot: no flash of the
   // previous one in between.
@@ -53,6 +56,7 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
     setError(null);
     setDone(null);
     setPending(undefined);
+    setClearing(null);
   }, { defer: true }));
 
   // Reached from a plugin's "Set the folder" link, at once or later on the same page: brought into
@@ -115,7 +119,7 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
           <b>{tw("folder.current")}</b>
           <span class={WS_FOLDER_NOW} data-folder-current="">
             <Show when={current()} fallback={<span class="text-muted">{tw("folder.none")}</span>}>
-              {(path) => path()}
+              {(path) => <>{path()}</>}
             </Show>
           </span>
         </div>
@@ -142,19 +146,29 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
         />
       </div>
       <div class={WS_ACTIONS}>
-        <Button type="submit" tone="primary" size="large" disabled={saving()} data-action="save-workspace-folder">
+        <Button type="submit" tone="primary" disabled={saving()} data-action="save-workspace-folder">
           {saving() ? lim("saving") : lim("save")}
         </Button>
         <Show when={clearState() !== "hidden"}>
           <Button
-            size="large"
             disabled={saving() || clearState() === "disabled"}
+            aria-haspopup="dialog"
             data-action="clear-workspace-folder"
-            onPress={() => void send(true)}
+            onPress={() => { setClearing(current()); }}
           >
             {tw("folder.clear")}
           </Button>
         </Show>
+        {/* Clear acts on what the person read in the question: the folder shown when it was asked. */}
+        <Confirm
+          open={clearing() !== null}
+          title={tw("folder.clearTitle", { workspace: props.workspace.name })}
+          text={tw("folder.clearText", { workspace: props.workspace.name, folder: clearing() ?? "" })}
+          confirmLabel={tw("folder.clear")}
+          data-node="clear-workspace-folder"
+          onConfirm={() => { const asked = clearing(); setClearing(null); if (asked !== null && asked === current()) void send(true); }}
+          onClose={() => { setClearing(null); }}
+        />
         <Show when={error()}>
           {(m) => <><p class="text-xs text-bad-text" role="alert" id="folder-error" data-save-error="">{m()}</p><InvestigateError surface="settings" area="Workspace: folder" message={m()} /></>}
         </Show>

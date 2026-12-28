@@ -8,6 +8,7 @@
 //! | `save` | `name`, `command`, `cwd?`, `env?`, `worktree?`, `previous?`, `version?` | `{ version, script, running }` |
 //! | `delete` | `name`, `version?` | `{ version, stopped, forgotten }`; the script's history and stored logs go too |
 //! | `allow` | `name`, `digest` | `{ script }` |
+//! | `decline` | `name`, `digest` | `{ script }`: the card's Decline of that line, noted beside the approvals (`plugin_allow.rs`) |
 //! | `script` | `name` | `{ script }`: one script as listed now, or null; never asks the core, so the `allow` card (`plugin_allow.rs`) may call it |
 //! | `start`, `restart` | `name` | the core's run record |
 //! | `stop` | `run` | the core's final run record |
@@ -142,6 +143,10 @@ impl Runner {
             "allow" => {
                 only(&["name", "digest"])?;
                 self.allow(&args, out)
+            }
+            "decline" => {
+                only(&["name", "digest"])?;
+                self.decline(&args, out)
             }
             "script" => {
                 only(&["name"])?;

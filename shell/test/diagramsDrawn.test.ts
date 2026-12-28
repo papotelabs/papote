@@ -12,7 +12,9 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 const drawInFrame = vi.fn<() => Promise<string>>();
 vi.mock("../src/state/frames", () => ({ drawInFrame, framesAvailable: () => true }));
 
-const { FrameDiagram } = await import("../src/ui/lib/diagrams/MarkdownDiagram");
+const { FrameDiagram, fenceFailure } = await import("../src/ui/lib/diagrams/MarkdownDiagram");
+const { fenceNoun } = await import("../src/ui/lib/diagrams/diagramStrings");
+const { FrameError } = await import("../src/plugins/frameHost");
 const { setThemeChoice } = await import("../src/state/theme");
 const { UiPicture } = await import("../src/ui/lib/diagrams/UiPicture");
 const { ViewRuntime } = await import("../src/plugins/runtime");
@@ -51,6 +53,68 @@ describe("a fenced block drawn by a frame", () => {
     await drawn();
     expect(drawInFrame).toHaveBeenCalledTimes(2);
     expect(shownRect(host)).toBe("drawing-2");
+  });
+});
+
+describe("a fenced block that could not be drawn", () => {
+  function block(lang: string, source: string): HTMLElement {
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(() => createComponent(FrameDiagram, { lang, source, drawer: { workspace: "w", plugin: "diagrams", frame: "draw" } }), host);
+    return host;
+  }
+  const failedBlock = (host: HTMLElement) => vi.waitFor(() => {
+    const box = host.querySelector<HTMLElement>("[data-diagram-failed]");
+    if (!box) throw new Error("the block has not failed yet");
+    return box;
+  });
+
+  it("names a block by what it is: a mockup, a wireframe, else a diagram", () => {
+    expect(["mermaid", "dot", "salt", " SALT ", "mockup-ui", "Mockup-html", "mockup"].map(fenceNoun))
+      .toEqual(["diagram", "diagram", "wireframe", "wireframe", "mockup", "mockup", "diagram"]);
+  });
+
+  it("words a frame that was stopped plainly", () => {
+    expect(fenceFailure(new FrameError("stopped", "The render frame was stopped."))).toEqual({ reason: "the plugin that draws it was stopped or reloaded.", detail: null });
+  });
+
+  it("says why above its source, which is folded until asked for", async () => {
+    drawInFrame.mockImplementation(() => Promise.reject(new Error("Parse error on line 2: unexpected end")));
+    const host = block("mermaid", "graph TD\n a -->");
+    // Busy first, named as what it is.
+    expect(host.querySelector("figure")?.getAttribute("aria-label")).toBe("Diagram");
+    expect(host.querySelector("[aria-busy]")?.textContent).toBe("Drawing the diagram…");
+    const box = await failedBlock(host);
+    expect([...box.children].map((el) => el.tagName)).toEqual(["P", "DETAILS"]);
+    expect(box.firstElementChild?.textContent).toBe("This diagram could not be drawn: Parse error on line 2: unexpected end");
+    const details = box.querySelector("details");
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector("summary")?.textContent).toBe("Show source");
+    expect(details?.querySelector("pre")?.textContent).toBe("graph TD\n a -->");
+    expect(details?.querySelector("pre")?.dataset.lang).toBe("mermaid");
+    // The source's box scrolls by the keyboard, named as what the block is.
+    expect(["role", "aria-label", "tabindex"].map((name) => details?.querySelector("pre")?.getAttribute(name))).toEqual(["group", "Diagram source", "0"]);
+    // A drawer's own reason is said once: nothing more is kept with the source.
+    expect(details?.querySelectorAll("p")).toHaveLength(0);
+  });
+
+  it("says a frame that did not start in plain words, what it reported kept with the source", async () => {
+    drawInFrame.mockImplementation(() => Promise.reject(new FrameError("start", "The render frame did not start within 15 s.")));
+    const host = block("mockup-ui", "<ui-button>Save</ui-button>");
+    expect(host.querySelector("figure")?.getAttribute("aria-label")).toBe("Mockup");
+    expect(host.querySelector("[aria-busy]")?.textContent).toBe("Drawing the mockup…");
+    const box = await failedBlock(host);
+    expect(box.firstElementChild?.textContent).toBe("This mockup could not be drawn: the plugin that draws it did not start.");
+    expect(box.querySelector("details")?.open).toBe(false);
+    expect(box.querySelector("details p")?.textContent).toBe("What the plugin reported: The render frame did not start within 15 s.");
+  });
+
+  it("calls a salt block a wireframe", async () => {
+    drawInFrame.mockImplementation(() => Promise.reject(new FrameError("slow", "Drawing took longer than 10 s.")));
+    const box = await failedBlock(block("salt", "{ [OK] }"));
+    expect(box.firstElementChild?.textContent).toBe("This wireframe could not be drawn: drawing it took too long.");
+    expect(box.querySelector("details pre")?.getAttribute("aria-label")).toBe("Wireframe source");
+    expect(box.querySelector("details p")).toBeNull();
   });
 });
 

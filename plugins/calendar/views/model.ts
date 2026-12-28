@@ -147,7 +147,7 @@ export type Problem =
   | { key: "titleEmpty" }
   | { key: "titleLong"; max: number }
   | { key: "dateBad" }
-  | { key: "timeBad"; time: string }
+  | { key: "timeBad" }
   | { key: "startMissing" }
   | { key: "endBeforeStart" }
   | { key: "noteLong"; max: number }
@@ -156,51 +156,62 @@ export type Problem =
   | { key: "untilBefore" }
   | { key: "countBad"; max: number };
 
-const inRange = (n: number | null, max: number): n is number => n !== null && Number.isInteger(n) && n >= 1 && n <= max;
+/** The form's fields a problem is told under. */
+export type Field = "title" | "date" | "start" | "end" | "note" | "interval" | "until" | "count";
+/** What is wrong with each field of a draft. */
+export type Problems = Partial<Record<Field, Problem>>;
 
-/** The draft's repeat rule, none when it does not repeat, or what is wrong. */
-function repeatOf(d: Draft, date: Day): { repeat?: Repeat } | { problem: Problem } {
-  if (d.every === "") return {};
-  if (!inRange(d.interval, MAX_INTERVAL)) return { problem: { key: "intervalBad", max: MAX_INTERVAL } };
+const inRange = (n: number | null, max: number): n is number => n !== null && Number.isInteger(n) && n >= 1 && n <= max;
+/** A title or a note over `max` characters (as the backend counts them, by code point). */
+export const tooLong = (text: string, max: number): boolean => [...text.trim()].length > max;
+
+/** The draft's repeat rule, none when it does not repeat; what is wrong goes into `problems`. */
+function repeatOf(d: Draft, date: string, problems: Problems): Repeat | undefined {
+  if (d.every === "") return undefined;
   const repeat: Repeat = { every: d.every };
-  if (d.interval !== 1) repeat.interval = d.interval;
+  if (!inRange(d.interval, MAX_INTERVAL)) problems.interval = { key: "intervalBad", max: MAX_INTERVAL };
+  else if (d.interval !== 1) repeat.interval = d.interval;
   if (d.ends === "until") {
-    if (!isDay(d.until)) return { problem: { key: "untilBad" } };
-    if (d.until < date) return { problem: { key: "untilBefore" } };
-    repeat.until = d.until;
+    if (!isDay(d.until)) problems.until = { key: "untilBad" };
+    else if (d.until < date) problems.until = { key: "untilBefore" };
+    else repeat.until = d.until;
   } else if (d.ends === "count") {
-    if (!inRange(d.count, MAX_COUNT)) return { problem: { key: "countBad", max: MAX_COUNT } };
-    repeat.count = d.count;
+    if (inRange(d.count, MAX_COUNT)) repeat.count = d.count;
+    else problems.count = { key: "countBad", max: MAX_COUNT };
   }
-  return { repeat };
+  return repeat;
 }
 
-/** The fields to send to `add` or `update`, or what is wrong; without `withRepeat`, the draft's rule is left out (one day of a repeating event). */
-export function checkDraft(d: Draft, withRepeat = true): { fields: Record<string, unknown> } | { problem: Problem } {
+/** The times of a timed event, or what is wrong with them, into `fields` and `problems`. */
+function timesOf(d: Draft, fields: Record<string, unknown>, problems: Problems): void {
+  const start = d.start.trim();
+  const end = d.end.trim();
+  if (start === "") problems.start = { key: "startMissing" };
+  else if (isTime(start)) fields.start = start;
+  else problems.start = { key: "timeBad" };
+  if (end === "") return;
+  if (!isTime(end)) problems.end = { key: "timeBad" };
+  else if (fields.start !== undefined && end < start) problems.end = { key: "endBeforeStart" };
+  else fields.end = end;
+}
+
+/**
+ * The fields to send to `add` or `update`, or what is wrong with each field, all at once; without
+ * `withRepeat`, the draft's rule is left out (one day of a repeating event).
+ */
+export function checkDraft(d: Draft, withRepeat = true): { fields: Record<string, unknown> } | { problems: Problems } {
+  const problems: Problems = {};
   const title = d.title.trim();
-  if (title === "") return { problem: { key: "titleEmpty" } };
-  if ([...title].length > MAX_TITLE) return { problem: { key: "titleLong", max: MAX_TITLE } };
+  if (title === "") problems.title = { key: "titleEmpty" };
+  else if (tooLong(title, MAX_TITLE)) problems.title = { key: "titleLong", max: MAX_TITLE };
   const date = d.date.trim();
-  if (!isDay(date)) return { problem: { key: "dateBad" } };
+  if (!isDay(date)) problems.date = { key: "dateBad" };
   const fields: Record<string, unknown> = { title, date };
-  if (!d.allDay) {
-    const start = d.start.trim();
-    const end = d.end.trim();
-    for (const t of [start, end]) if (t !== "" && !isTime(t)) return { problem: { key: "timeBad", time: t } };
-    if (start === "") return { problem: { key: "startMissing" } };
-    fields.start = start;
-    if (end !== "") {
-      if (end < start) return { problem: { key: "endBeforeStart" } };
-      fields.end = end;
-    }
-  }
+  if (!d.allDay) timesOf(d, fields, problems);
   const note = d.note.trim();
-  if ([...note].length > MAX_NOTE) return { problem: { key: "noteLong", max: MAX_NOTE } };
-  if (note !== "") fields.note = note;
-  if (withRepeat) {
-    const r = repeatOf(d, date);
-    if ("problem" in r) return r;
-    if (r.repeat) fields.repeat = r.repeat;
-  }
-  return { fields };
+  if (tooLong(note, MAX_NOTE)) problems.note = { key: "noteLong", max: MAX_NOTE };
+  else if (note !== "") fields.note = note;
+  const repeat = withRepeat ? repeatOf(d, date, problems) : undefined;
+  if (repeat) fields.repeat = repeat;
+  return Object.keys(problems).length > 0 ? { problems } : { fields };
 }

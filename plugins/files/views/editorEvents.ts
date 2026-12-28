@@ -47,6 +47,8 @@ function hasLongLine(ready: object): boolean {
 /** The handlers of the editor node `self()` showing `path`. */
 export function editorEvents(host: EditorHost, path: string, self: () => ElementNode<"ui-code-editor">): EventHandlers<"ui-code-editor"> {
   const live = () => host.live(self());
+  /** What this editor last said of its buffer (`dirty`): whether it differs from the disk. */
+  let unsaved = false;
   return {
     save: () => host.saves.start(self(), path),
     navigate: ({ path: to, line }) => host.hooks.navigate(to, line),
@@ -76,16 +78,24 @@ export function editorEvents(host: EditorHost, path: string, self: () => Element
       // Unsaved edits this view did not know of (the Files tab left before their delayed save ran,
       // then opened again) are saved after the delay, as edits just made. A mark already set stays
       // as it is: a save that was refused is not tried again until the next change.
+      unsaved = dirty;
       if (host.setDirty(path, dirty) && dirty && live()) host.autoSave.changed(path);
     },
     change: () => {
       if (live()) host.autoSave.changed(path);
     },
     saved: ({ version }) => {
-      host.setDirty(path, false);
+      // The editor says `dirty: false` before `saved` when the buffer is the text saved. Edits made
+      // while the save ran leave it unsaved with no word (it was unsaved already; their `change`
+      // may come later still): the mark stays, or the document would be closed with them, and
+      // their own delayed save waits again, which the editor's going carries out (paneSave.ts).
+      // Whether this ends the save running is paneSave.ts's (`saved`): not when another was asked
+      // while it ran, which the editor runs next.
+      if (!unsaved) host.setDirty(path, false);
+      else if (live()) host.autoSave.changed(path);
       if (live()) host.sync.saved(path, version);
       if (!host.saves.auto) toast(host.strings().t("saved", { name: nameOf(path) }), { id: "files-saved", timeoutMs: 2000 });
-      if (host.current() === path) host.saves.done(true);
+      if (host.current() === path) host.saves.saved(unsaved);
     },
     conflict: ({ theirs }) => {
       if (!live()) return;

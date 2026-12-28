@@ -6,7 +6,7 @@
 
 import type { PlanUsage } from "@bindings/PlanUsage";
 import type { ProviderStatus } from "@bindings/ProviderStatus";
-import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { choices } from "../../state/choices";
 import { providerDot } from "../../state/pame";
 import { costEstimated, demoNotice, noticeLine, planParts, ranLine, type ProviderOf } from "../../state/outside";
@@ -14,13 +14,14 @@ import { loadProviderRows, providerRows, unusableNotice, whyUnusable } from "../
 import { pt, ptParts } from "../../state/providerStrings";
 import { followLink, settingsHref } from "../../state/router";
 import { useSecrets } from "../../state/secrets";
-import { Code, Link } from "../lib";
+import { Link } from "../lib";
 import { cx } from "../lib/native";
 import * as L from "./look";
 
 /**
- * The demo announced, above a composer or Home's prompt, when `provider` is the demo: no model is
- * called, why the demo runs, and how to get a real provider.
+ * The demo announced, above a composer or Home's prompt, when `provider` is the demo: no model
+ * answers, and where to connect one (a link to Settings' Providers page). Why the demo runs is not
+ * said here: the server's reason is a command-line flag, a variable's name or a detection log.
  */
 export function DemoStrip(props: { provider: string; id?: string; /** Its place in the parent. */ class?: string }) {
   const notice = () => demoNotice(choices.options, props.provider);
@@ -31,9 +32,10 @@ export function DemoStrip(props: { provider: string; id?: string; /** Its place 
           <span class={cx(L.provDot("p-demo"), L.DEMO_DOT_PLACE)} aria-hidden="true" />
           <p class={L.DEMO_TEXT}>
             <b class={L.DEMO_LEAD}>{pt("demo.lead")}</b>{" "}
-            <Show when={n().reason}>{(r) => <>{pt("demo.reason", { reason: r() })} </>}</Show>
             <Show when={n().isDefault} fallback={pt("demo.choose")}>
-              <For each={ptParts("demo.connect")}>{(part) => <ConnectPart part={part} />}</For>
+              <For each={ptParts("demo.connect")}>
+                {(part) => (typeof part === "string" ? part : <Link href={settingsHref("agents/providers")} data-notice-link="providers">{pt("np.settings")}</Link>)}
+              </For>
             </Show>
           </p>
         </div>
@@ -103,25 +105,6 @@ export function UnusableNotes(props: { rows: readonly ProviderStatus[]; onLeave:
         </p>
       </div>
     </Show>
-  );
-}
-
-/** A piece of "To connect one…": its words, the command and the variable as code, Detect as a link to its page. */
-function ConnectPart(props: { part: string | { name: string } }) {
-  return (
-    <Switch>
-      <Match when={typeof props.part === "string" ? props.part : null}>{(text) => text()}</Match>
-      <Match when={typeof props.part === "string" ? null : props.part.name}>
-        {(name) => (
-          <Switch fallback={<Code>ANTHROPIC_API_KEY</Code>}>
-            <Match when={name() === "login"}><Code>claude auth login</Code></Match>
-            <Match when={name() === "detect"}>
-              <Link href={settingsHref("agents/providers")} data-notice-link="providers">{pt("demo.detect")}</Link>
-            </Match>
-          </Switch>
-        )}
-      </Match>
-    </Switch>
   );
 }
 

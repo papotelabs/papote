@@ -1,7 +1,8 @@
 // The header search's kinds (mockups search/redo 1 to 4): All, then each kind with its count, "…"
-// while it is still searched, dimmed when it has nothing to go to. Toggle chips in a labelled
-// group, each named with its count; the field keeps the focus (Tab and Shift+Tab there move
-// between them), so a press on one gives it back.
+// while it is still searched, dimmed when it has nothing to go to; narrowed to a kind, All shows no
+// count (it would be that kind's alone). Toggle chips in a labelled group, each named by what it
+// shows then what that means ("Files 6 found"), so the name holds the visible words; the field
+// keeps the focus (Tab and Shift+Tab there move between them), so a press on one gives it back.
 
 import { For, Show } from "solid-js";
 import { allCount, chipCount, type ChipCount } from "../../keys/kindResults";
@@ -10,24 +11,27 @@ import { ps } from "../../state/paletteStrings";
 import { Chip } from "../lib";
 import { KINDS, KIND_COUNT, KIND_EMPTY } from "./paletteLook";
 
+const NO_COUNT: ChipCount = { count: null, waiting: false, empty: false };
+
 function countText(c: ChipCount): string | null {
   if (c.count !== null) return ps(c.waiting ? "chip.nMore" : "chip.n", { count: c.count });
   return c.waiting ? ps("chip.dots") : null;
 }
 
+/** The chip's name: its visible words first ("Files 6…"), then what they mean. */
+export function chipName(kind: string, c: ChipCount): string {
+  if (c.count !== null) return ps(c.waiting ? "chip.countMore" : "chip.count", { kind, count: c.count });
+  if (c.waiting) return ps("chip.waiting", { kind });
+  return c.empty ? ps("chip.none", { kind }) : kind;
+}
+
 function KindChip(props: { id: string | null; label: string; count: ChipCount; onPicked: () => void }) {
   const on = () => paletteNarrowed() === props.id;
-  const name = () => {
-    const kind = props.label;
-    if (props.count.count !== null) return ps("chip.count", { kind, count: props.count.count });
-    if (props.count.waiting) return ps("chip.waiting", { kind });
-    return props.count.empty ? ps("chip.none", { kind }) : kind;
-  };
   return (
     <Chip
       label={props.label}
       selected={on()}
-      aria-label={name()}
+      aria-label={chipName(props.label, props.count)}
       tabindex={-1}
       data-kind={props.id ?? "all"}
       class={props.count.empty && !on() ? KIND_EMPTY : undefined}
@@ -42,9 +46,10 @@ function KindChip(props: { id: string | null; label: string; count: ChipCount; o
 }
 
 export function PaletteKinds(props: { onPicked: () => void }) {
+  const all = () => (paletteNarrowed() === null ? allCount(paletteKinds(), paletteFound(), paletteQuery()) : NO_COUNT);
   return (
     <div role="group" aria-label={ps("kinds")} class={KINDS} data-part="kinds">
-      <KindChip id={null} label={ps("kind.all")} count={allCount(paletteKinds(), paletteFound(), paletteQuery())} onPicked={props.onPicked} />
+      <KindChip id={null} label={ps("kind.all")} count={all()} onPicked={props.onPicked} />
       <For each={paletteKinds()}>
         {(k) => <KindChip id={k.id} label={k.label} count={chipCount(paletteFound().get(k.id), paletteQuery())} onPicked={props.onPicked} />}
       </For>

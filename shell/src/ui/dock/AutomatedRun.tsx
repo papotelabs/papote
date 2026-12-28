@@ -7,7 +7,7 @@
 import type { AutomationTag } from "@bindings/AutomationTag";
 import type { Conversation } from "@bindings/Conversation";
 import { runBanner } from "../../state/automatedRun";
-import { choices } from "../../state/choices";
+import { agentsOf, choices } from "../../state/choices";
 import { cvt } from "../../state/conversationStrings";
 import { agentLabel, shownModel } from "../../state/pame";
 import { nameIn } from "../../state/pluginAdmin";
@@ -28,7 +28,7 @@ export function RunBanner(props: { conversation: Conversation; run: AutomationTa
 export function RunAgent(props: { conversation: Conversation }) {
   return (
     <span class="min-inline-0 truncate" data-run-agent={props.conversation.agent}>
-      {agentLabel(props.conversation.agent, choices.options?.agents)} · {shownModel(choices.options, props.conversation)}
+      {agentLabel(props.conversation.agent, agentsOf(props.conversation.workspace))} · {shownModel(choices.options, props.conversation)}
     </span>
   );
 }

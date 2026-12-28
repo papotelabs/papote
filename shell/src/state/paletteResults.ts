@@ -1,22 +1,26 @@
 // What each kind of the header search found for the text (keys/kindResults.ts): the commands and
 // the Settings pages (Settings' own index: ui/settings/settingsSearchIndex.ts) at once, the
-// conversations and the providers from their sources (state/paletteSources.ts). Not connected,
-// Papote's own commands, the conversation titles this window holds and Settings still answer.
-// Also the Recent rows, and "Ask in a new conversation".
+// workspaces and conversations from the lists the shell holds and the server
+// (state/paletteNameHits.ts), the providers from their sources (state/paletteSources.ts). Not
+// connected, Papote's own commands, the workspaces, the conversation titles this window holds and
+// Settings still answer. Also the Recent rows, and "Ask in a new conversation".
 
-import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
+import type { ConversationsSnapshot } from "@bindings/ConversationsSnapshot";
 import { createMemo, type Accessor } from "solid-js";
+import type { TopicState } from "../api/topics";
 import { PAPOTE, keysOf } from "../keys/keymap";
 import { localKind, remoteKind } from "../keys/kindResults";
-import { COMMANDS, CONVERSATIONS, SETTINGS, kindList, type Hit, type Kind, type KindResults } from "../keys/searchHits";
+import { SEARCH_DEFAULTS } from "../keys/paletteSearch";
+import { COMMANDS, CONVERSATIONS, SETTINGS, WORKSPACES, kindList, type Hit, type Kind, type KindResults } from "../keys/searchHits";
 import { RANK_ELSEWHERE } from "../keys/searchRank";
 import { answerTotal } from "../keys/searchResults";
-import { commandHits, conversationHits, localConversationHits, resultHits, settingsHits, type ConversationPeople } from "../keys/searchSources";
+import { commandHits, conversationHits, resultHits, settingsHits } from "../keys/searchSources";
 import { settingsSearchEntries } from "../ui/settings/settingsSearchIndex";
-import { connection, knownConversation, topics } from "./client";
+import { connection, useTopic, workspaces } from "./client";
 import { pageGates } from "./experimental";
 import { keyPlace, overrides } from "./keymap";
-import { conversationState, providerStates } from "./paletteSources";
+import { agentOf, conversationsKind, heldConversations, workspacesKind } from "./paletteNameHits";
+import { conversationState, limitFor, providerStates } from "./paletteSources";
 import { ps } from "./paletteStrings";
 import { DEFAULT_PAGE } from "./settingsCategories";
 import { searchSettings, searchWords, type SearchHit } from "./settingsSearch";
@@ -31,17 +35,9 @@ const COMMAND_PAGES: Readonly<Record<string, string>> = {
   [`${PAPOTE}.shortcuts`]: "papote/keyboard-shortcuts",
 };
 
-const BUILT_IN = { [COMMANDS]: "kind.commands", [CONVERSATIONS]: "kind.conversations", [SETTINGS]: "kind.settings" } as const;
+const OWN = { [COMMANDS]: "kind.commands", [WORKSPACES]: "kind.workspaces", [CONVERSATIONS]: "kind.conversations", [SETTINGS]: "kind.settings" } as const;
 
 const connected = () => connection.status().kind === "ready";
-
-/** The conversations this window holds of `workspace`: its list's snapshot, when it was read. */
-function heldConversations(workspace: string | null): WorkspaceSnapshot["conversations"] | null {
-  if (workspace === null) return null;
-  return (topics.peek(`workspace/${workspace}`) as WorkspaceSnapshot | undefined)?.conversations ?? null;
-}
-
-const people: ConversationPeople = (id) => knownConversation(id)?.agent ?? null;
 
 function placeOf(hit: SearchHit): string {
   const category = hit.entry.categoryLabel;
@@ -56,14 +52,15 @@ function settingsFound(query: string, commands: readonly Hit[]): Hit[] {
   return settingsHits(found.filter((f) => f.card !== null || f.entry.page === null || !opened.has(f.entry.page)), query, placeOf);
 }
 
-/** Whether a Recent entry's subject is gone: false when it is there, or when that is not known yet. */
-function gone(entry: RecentEntry, workspace: string | null): boolean {
+/** Whether a Recent entry's subject is gone: false when it is there, or when its list was not read. */
+function gone(entry: RecentEntry, topic: TopicState<ConversationsSnapshot>, workspace: string | null): boolean {
   const ref = entry.ref;
-  if (ref.type === "conversation") {
-    const held = heldConversations(workspace);
-    return held !== null && (held[ref.id] ?? null) === null;
-  }
-  return false;
+  if (ref.type === "workspace") return workspaces.status === "ready" && !workspaces.list.some((w) => w.slug === ref.slug);
+  if (ref.type !== "conversation") return false;
+  if (topic.status === "ready" && topic.data !== undefined) return (topic.data.conversations[ref.id] ?? null) === null;
+  // Home's list not read: the open workspace's own says for its conversations.
+  const held = ref.workspace === workspace && topic.status !== "error" ? heldConversations(topic, workspace) : null;
+  return held !== null && (held[ref.id] ?? null) === null;
 }
 
 /** Whether a Recent entry can be offered now: its command, its provider still here. */
@@ -75,9 +72,14 @@ function present(entry: RecentEntry): boolean {
   return true;
 }
 
-/** The keys of the workspace's Recent entries whose subject is gone, to forget. */
-export function deadRecent(workspace: string | null): string[] {
-  return recentOf(workspace).filter((e) => gone(e, workspace)).map((e) => e.key);
+/** A Recent row as its subject is now: a conversation's title, state and agent. */
+function recentHit(entry: RecentEntry, topic: TopicState<ConversationsSnapshot>, workspace: string | null): Hit {
+  const hit = hitOf(entry);
+  const ref = entry.ref;
+  if (ref.type !== "conversation") return hit;
+  const held = heldConversations(topic, workspace)?.[ref.id] ?? null;
+  const detail = ref.workspace === workspace ? agentOf(ref.id, workspace) ?? hit.detail : hit.detail;
+  return held === null ? { ...hit, detail } : { ...hit, title: held.title, state: held.state, detail };
 }
 
 export interface PaletteResults {
@@ -85,13 +87,24 @@ export interface PaletteResults {
   results: Accessor<Map<string, KindResults>>;
   recent: Accessor<Hit[]>;
   ask: Accessor<Hit | null>;
+  /** The keys of the workspace's Recent entries whose subject is gone, to forget. */
+  dead: Accessor<string[]>;
+}
+
+export interface PaletteInput {
+  query: Accessor<string>;
+  narrowed: Accessor<string | null>;
+  /** Home's conversations are held only while the search is open. */
+  open: Accessor<boolean>;
 }
 
 /** What `query` finds, kept up to date. Call it in a reactive root. */
-export function createPaletteResults(query: Accessor<string>): PaletteResults {
+export function createPaletteResults(input: PaletteInput): PaletteResults {
+  const { query } = input;
+  const topic = useTopic<ConversationsSnapshot>(() => (input.open() ? "conversations" : null));
   const kinds = createMemo(() => {
     const providers = keyPlace().providers.map((p) => ({ key: p.key, title: p.provider.title, icon: p.provider.icon ?? null }));
-    return kindList(providers, keyPlace().workspace !== null, (id) => ps(BUILT_IN[id]));
+    return kindList(providers, (id) => ps(OWN[id]));
   });
   const commands = createMemo(() => {
     // Not connected, plugins' commands wait for the connection; Papote's own still run.
@@ -99,20 +112,19 @@ export function createPaletteResults(query: Accessor<string>): PaletteResults {
     return commandHits(list, query(), (def) => keysOf(def, overrides())[0] ?? null);
   });
   const settings = createMemo(() => settingsFound(query(), commands()));
+  /** Rows listed of a kind found here: more narrowed to it. */
+  const listed = (kind: string) => limitFor(kind, input.narrowed()) ?? SEARCH_DEFAULTS.limit;
   const results = createMemo(() => {
     const q = query();
     const workspace = keyPlace().workspace;
     const online = connected();
     const map = new Map<string, KindResults>();
     map.set(COMMANDS, localKind(COMMANDS, commands()));
-    if (workspace !== null) {
-      if (online) {
-        map.set(CONVERSATIONS, remoteKind(CONVERSATIONS, conversationState(), q, true, (a) => ({ hits: conversationHits(a.results, q, people), total: a.total })));
-      } else {
-        const held = Object.values(heldConversations(workspace) ?? {}).flatMap((c) => (c ? [c] : []));
-        map.set(CONVERSATIONS, localKind(CONVERSATIONS, localConversationHits(held, q, people)));
-      }
-    }
+    map.set(WORKSPACES, workspacesKind(q, listed(WORKSPACES)));
+    const server = workspace !== null && online
+      ? remoteKind(CONVERSATIONS, conversationState(), q, true, (a) => ({ hits: conversationHits(a.results, q, workspace, (id) => agentOf(id, workspace)), total: a.total }))
+      : null;
+    map.set(CONVERSATIONS, conversationsKind(q, listed(CONVERSATIONS), topic(), workspace, server));
     const states = providerStates();
     for (const p of keyPlace().providers) {
       const state = states.find((s) => s.provider.key === p.key);
@@ -123,13 +135,11 @@ export function createPaletteResults(query: Accessor<string>): PaletteResults {
   });
   const recent = createMemo(() => {
     const workspace = keyPlace().workspace;
-    return recentOf(workspace).filter((e) => present(e) && !gone(e, workspace)).map((e) => {
-      const hit = hitOf(e);
-      if (e.ref.type !== "conversation") return hit;
-      // A conversation as it is now: its title and its state.
-      const held = heldConversations(workspace)?.[e.ref.id] ?? null;
-      return held === null ? hit : { ...hit, title: held.title, state: held.state, detail: held.agent };
-    });
+    return recentOf(workspace).filter((e) => present(e) && !gone(e, topic(), workspace)).map((e) => recentHit(e, topic(), workspace));
+  });
+  const dead = createMemo(() => {
+    const workspace = keyPlace().workspace;
+    return recentOf(workspace).filter((e) => gone(e, topic(), workspace)).map((e) => e.key);
   });
   const ask = createMemo<Hit | null>(() => {
     const q = query().trim();
@@ -139,5 +149,5 @@ export function createPaletteResults(query: Accessor<string>): PaletteResults {
       icon: "message-square", state: null, when: null, keys: null, secondary: true, ref: { type: "ask", text: q },
     };
   });
-  return { kinds, results, recent, ask };
+  return { kinds, results, recent, ask, dead };
 }

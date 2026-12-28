@@ -1,7 +1,7 @@
 // `ui-capture` as the library draws it (wiki: Screenshot plugin, "3. ui-capture"): when `open`
 // turns true, the window is captured first (the veil says so meanwhile, and is left out of the
 // picture), then the veil shows the picture for the person to select an area, then the sketch
-// modal opens on it, and OK puts a PNG on the clipboard. Where the picture comes from (the window
+// modal opens on it, and Copy puts a PNG on the clipboard. Where the picture comes from (the window
 // rebuilt from the page, or the desktop app's screen) is `acquire`'s (capture/route.ts); the
 // window by default. The picture stays in this component's memory and goes with it. One capture
 // in the window at a time.

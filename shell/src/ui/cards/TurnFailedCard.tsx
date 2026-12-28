@@ -1,20 +1,22 @@
-// The `turn-failed` card. Reason `interrupted` (Papote restarted mid-turn): Resume / Stop. Other
-// reasons: Try again (greyed through a `retryAfterSeconds` countdown; not on context-full or
-// no-tier-mapped), Switch model (a picker over the agent chip's options) and Stop. No-tier-mapped
-// and authentication also link to Settings › Providers & models. Compact and retry waits for its backend method.
+// The `turn-failed` card, titled by why the turn stopped. Reason `interrupted` (Papote restarted
+// mid-turn): Resume / Stop. Other reasons: Try again (greyed through a `retryAfterSeconds`
+// countdown; not on context-full or no-tier-mapped), Switch model (a picker over the agent chip's
+// options) and Stop. Context-full leads with Stop and compact (state/compactAfterStop.ts): Stop
+// first, since the core compacts only on the person's turn, then the compaction; the person sends
+// their message again after. No-tier-mapped also links to Settings › Model tiers, authentication to Providers.
 
 import type { Card } from "@bindings/Card";
-import type { TurnFailedReason } from "@bindings/TurnFailedReason";
 import { cx } from "../lib/native";
 import { Match, Show, Switch, createSignal } from "solid-js";
 import { ACTIONS, CODE_BLOCK, LINE, REQ_BAD } from "./look";
 import { AnswerError, CardTitle, Settled, createAnswer } from "./parts";
 import { Button, Glyph, Listbox } from "../lib";
 import { choices } from "../../state/choices";
-import { LONG_WAIT_SECONDS, formatDuration, formatReset } from "../../state/outside";
+import { LONG_WAIT_SECONDS, formatDuration, formatReset, namedModel } from "../../state/outside";
 import { providerDot, providerLabel } from "../../state/pame";
 import { pt } from "../../state/providerStrings";
-import { modelPicks, offered, parsePick, settledLine, tfs } from "../../state/turnFailedStrings";
+import { modelPicks, offered, parsePick, settledLine, tfs, turnFailedTitle } from "../../state/turnFailedStrings";
+import { stopAndCompact } from "../../state/compactAfterStop";
 import { provDot, TOOL_LINK } from "../dock/look";
 import { followLink, settingsHref } from "../../state/router";
 import { createTicker } from "./ticker";
@@ -25,8 +27,8 @@ import { conversationRef, type ErrorContext } from "../../state/investigate";
 
 type TurnFailedRecord = Extract<Card, { kind: "turn-failed" }>;
 
-/** Settings › Providers & models, at its tiers, where a tier is mapped to a model. */
-const providersHref = () => `${settingsHref("agents/model-tiers")}#tiers`;
+/** Settings › Agents & models › Model tiers, where a tier is mapped to a model. */
+const tiersHref = () => `${settingsHref("agents/model-tiers")}#tiers`;
 
 /**
  * "Claude Code asks to wait 4 hr 12 min (until 18:30)": a subscription's limit can be hours away,
@@ -38,17 +40,6 @@ function waitLine(provider: string, seconds: number, shownAt: number): string {
   return pt("wait.until", { ...values, when: formatReset((shownAt + seconds * 1000) / 1000) });
 }
 
-const REASON: Record<TurnFailedReason, string> = {
-  "provider-unavailable": "the provider is unavailable",
-  "rate-limit": "rate limit",
-  "context-full": "context full",
-  authentication: "the provider refused the key or the sign-in",
-  "compaction-failed": "compaction failed",
-  interrupted: "Papote restarted",
-  "no-tier-mapped": "no model for this tier",
-  other: "an error",
-};
-
 /** What Investigate tells of a failed turn: the provider's message, its reason, provider and model. */
 function turnFailedContext(card: TurnFailedRecord): ErrorContext {
   const d = card.data;
@@ -56,7 +47,7 @@ function turnFailedContext(card: TurnFailedRecord): ErrorContext {
   if (d.retryAfterSeconds !== undefined) details["Try again after (s)"] = String(d.retryAfterSeconds);
   return {
     surface: "turn-failed",
-    message: d.message === "" ? `The turn stopped: ${REASON[d.reason]}` : d.message,
+    message: d.message === "" ? turnFailedTitle(d.reason) : d.message,
     conversation: conversationRef(card.conversationId),
     code: d.reason,
     details,
@@ -88,14 +79,26 @@ function Pending(props: { card: TurnFailedRecord }) {
   const now = createTicker((t) => until() > t);
   const left = () => Math.max(0, Math.ceil((until() - now()) / 1000));
 
+  // Stop and compact: busy from the press until the compaction has started (or was given up).
+  const [compacting, setCompacting] = createSignal(false);
+  const stopAndCompactNow = () => {
+    if (answer.busy() || compacting()) return;
+    setCompacting(true);
+    const stop = async () => {
+      await answer.send({ kind: "turn-failed", choice: "stop" });
+      return answer.error() === null;
+    };
+    void stopAndCompact(props.card.conversationId, stop).finally(() => setCompacting(false));
+  };
+
   return (
-    <fieldset class={cx(REQ_BAD, "min-inline-0")} aria-label={`The turn stopped: ${REASON[data().reason]}`}>
+    <fieldset class={cx(REQ_BAD, "min-inline-0")} aria-label={turnFailedTitle(data().reason)}>
       <CardTitle icon={<Glyph name="triangle-alert" />} kind="turn-failed">
-        <span>The turn stopped: {REASON[data().reason]}</span>
+        {turnFailedTitle(data().reason)}
       </CardTitle>
-      <div class="flex items-center gap-2 text-xs">
+      <div class="flex items-center gap-2 text-xs" data-turn-failed="model">
         <span class={provDot(providerDot(data().provider))} aria-hidden="true" />
-        {data().provider} · {data().model}
+        {providerLabel(choices.options, data().provider)} · {namedModel(choices.options, data().provider, data().model)}
       </div>
       <Switch>
         <Match when={shown().resume}>
@@ -124,8 +127,8 @@ function Pending(props: { card: TurnFailedRecord }) {
           <Show when={data().reason === "no-tier-mapped"}>
             <p class={LINE} data-no-tier="">
               {tfs("providers.hint")}{" "}
-              <a class={TOOL_LINK} href={providersHref()} data-link="providers" onClick={(e) => { followLink(e, providersHref()); }}>
-                {tfs("providers.link")}
+              <a class={TOOL_LINK} href={tiersHref()} data-link="tiers" onClick={(e) => { followLink(e, tiersHref()); }}>
+                {tfs("tiers.link")}
               </a>
             </p>
           </Show>
@@ -137,7 +140,21 @@ function Pending(props: { card: TurnFailedRecord }) {
               </a>
             </p>
           </Show>
+          <Show when={shown().compact}>
+            <p class={LINE} data-compact-hint="">{tfs("compact.hint")}</p>
+          </Show>
           <div class={ACTIONS}>
+            <Show when={shown().compact}>
+              <Button
+                tone="primary"
+                disabled={answer.busy() || compacting()}
+                title={tfs("compact.title")}
+                data-action="stop-and-compact"
+                onPress={stopAndCompactNow}
+              >
+                {tfs("compact")}
+              </Button>
+            </Show>
             <Show when={shown().retry}>
               <Button
                 tone="primary"
@@ -150,7 +167,7 @@ function Pending(props: { card: TurnFailedRecord }) {
             </Show>
             <Show when={shown().switchModel}>
               <Button
-                tone={shown().retry ? undefined : "primary"}
+                tone={shown().retry || shown().compact ? undefined : "primary"}
                 disabled={answer.busy()}
                 data-action="switch-model"
                 aria-expanded={picking()}

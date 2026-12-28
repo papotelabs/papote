@@ -1,19 +1,23 @@
-// The header search's rows, of every kind alike (a command, a conversation, a provider's result, a
-// Settings page), and its kinds: Commands, Conversations and Settings are Papote's own; every
-// `shell.search` provider present is one more (Files, Wiki, Mockups, Dashboard…), so a plugin that
-// is not added has no kind and a new one gets its own. Pure.
+// The header search's rows, of every kind alike (a command, a workspace, a conversation, a
+// provider's result, a Settings page), and its kinds: Commands, Workspaces, Conversations and
+// Settings are Papote's own; every `shell.search` provider present is one more (Files, Wiki,
+// Mockups, Dashboard…), so a plugin that is not added has no kind and a new one gets its own. Pure.
 
 import type { ConversationState } from "@bindings/ConversationState";
 import type { Mark } from "./searchRank";
 import type { SearchResult } from "./searchResults";
 
 export const COMMANDS = "commands";
+export const WORKSPACES = "workspaces";
 export const CONVERSATIONS = "conversations";
 export const SETTINGS = "settings";
 
+/** Papote's own kinds, which its words name. */
+export type OwnKind = typeof COMMANDS | typeof WORKSPACES | typeof CONVERSATIONS | typeof SETTINGS;
+
 /** A kind of result: one chip of the search. */
 export interface Kind {
-  /** `commands`, `conversations`, `settings`, or a provider's key (`<plugin>.<id>`). */
+  /** `commands`, `workspaces`, `conversations`, `settings`, or a provider's key (`<plugin>.<id>`). */
   id: string;
   label: string;
   icon: string | null;
@@ -23,7 +27,9 @@ export interface Kind {
 export type HitRef =
   | { type: "command"; command: string }
   | { type: "result"; result: SearchResult }
-  | { type: "conversation"; id: string }
+  | { type: "workspace"; slug: string }
+  /** `workspace`: the conversation's, null outside any. */
+  | { type: "conversation"; id: string; workspace: string | null }
   | { type: "settings"; page: string | null; plugin: string | null; anchor: string | null }
   | { type: "ask"; text: string };
 
@@ -77,15 +83,15 @@ export function snippetOf(raw: { text: string; start: number; end: number } | nu
   return { text, start, end };
 }
 
-/** The kinds in chip order: Commands, Conversations (with a workspace), the providers, Settings. */
-export function kindList(
-  providers: readonly { key: string; title: string; icon: string | null }[],
-  hasWorkspace: boolean,
-  label: (id: typeof COMMANDS | typeof CONVERSATIONS | typeof SETTINGS) => string,
-): Kind[] {
+/** A workspace's icon, as the app draws one. */
+export const WORKSPACE_ICON = "layout-dashboard";
+
+/** The kinds in chip order: Commands, Workspaces, Conversations, the providers (a workspace's), Settings. */
+export function kindList(providers: readonly { key: string; title: string; icon: string | null }[], label: (id: OwnKind) => string): Kind[] {
   return [
     { id: COMMANDS, label: label(COMMANDS), icon: "square-terminal" },
-    ...(hasWorkspace ? [{ id: CONVERSATIONS, label: label(CONVERSATIONS), icon: "message-square" }] : []),
+    { id: WORKSPACES, label: label(WORKSPACES), icon: WORKSPACE_ICON },
+    { id: CONVERSATIONS, label: label(CONVERSATIONS), icon: "message-square" },
     ...providers.map((p) => ({ id: p.key, label: p.title, icon: p.icon })),
     { id: SETTINGS, label: label(SETTINGS), icon: "settings" },
   ];

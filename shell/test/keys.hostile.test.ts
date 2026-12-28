@@ -40,8 +40,17 @@ describe("palette: matchCommands", () => {
   it("marks where the query stands in the title, and nowhere when it matched elsewhere", () => {
     const [hit] = matchCommands([def("Open file")], "file");
     expect(hit?.mark).toEqual({ start: 5, end: 9 });
-    const [owner] = matchCommands([def("Open file")], "papote");
+    const [owner] = matchCommands([def("Open file", { owner: "files", ownerName: "Files" })], "files");
     expect(owner?.mark).toBeNull();
+  });
+
+  it("finds a plugin's command by its plugin's name, and the shell's own by what the row shows only", () => {
+    const items = [def("Open Settings"), def("Go to Home"), def("Capture", { owner: "screenshot", ownerName: "Screenshot" })];
+    // "Papote" is not on the shell's rows: its letters find none of them.
+    expect(matchCommands(items, "papote")).toEqual([]);
+    expect(matchCommands(items, "te")).toEqual([]);
+    expect(matchCommands(items, "set").map((m) => m.item.def.title)).toEqual(["Open Settings"]);
+    expect(matchCommands(items, "screenshot").map((m) => m.item.def.title)).toEqual(["Capture"]);
   });
 
   it("ranks a title that starts with the query first, then one that holds it, then the rest", () => {

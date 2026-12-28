@@ -8,12 +8,14 @@ mod accessors;
 mod add_plugin_source;
 mod agent_defaults;
 mod agent_defaults_tool;
+mod agent_label;
 mod agents;
 mod answer;
 mod answer_images;
 mod attachments;
 mod auto_title;
 mod bell;
+mod bell_sentence;
 mod beside;
 mod call_agent;
 mod call_answer;
@@ -81,6 +83,7 @@ mod outside_queue;
 mod pause;
 mod permission_accounts;
 mod permission_tools;
+mod place_wait;
 mod plugin_asks;
 mod plugin_call;
 mod plugin_confirm;
@@ -340,6 +343,8 @@ pub struct Engine {
     /// Where the engine's own long work shows, a compaction or an automation's run
     /// ([`Engine::with_background`]); records nothing by default.
     background: Arc<crate::background::BackgroundRegistry>,
+    /// The conversations whose start waits for a process slot ([`place_wait`]). In memory.
+    place_waits: place_wait::PlaceWaits,
 }
 
 impl Engine {
@@ -407,6 +412,7 @@ impl Engine {
             started: Default::default(),
             accounts: None,
             background: crate::background::BackgroundRegistry::detached(),
+            place_waits: Default::default(),
         }
     }
 

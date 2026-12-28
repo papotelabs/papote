@@ -1,4 +1,11 @@
-//! The schema and its migrations, numbered by SQLite's `user_version`.
+//! The schema and its migrations, numbered by SQLite's `user_version`. What runs them is
+//! [`steps`].
+
+#[path = "schema_steps.rs"]
+mod steps;
+
+pub use steps::migrate;
+pub(crate) use steps::{run_steps, version};
 
 /// One script per version; version `i + 1` is `MIGRATIONS[i]`.
 pub(crate) const MIGRATIONS: &[&str] = &[
@@ -427,15 +434,10 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // 36: the exact texts of the instructions model calls were given, kept once under their
     // fingerprint, and the conversations naming each (the Instructions details of a reply).
     crate::prompt_texts::MIGRATION,
-    // 37: the index `conversation.search` reads: the searchable text of each message, folded,
-    // under trigrams. Empty here; filled in the background after the start ([`crate::search`]).
+    // 37: `claudeMaxProcesses` has no limit by default: a workspace's stored 4, the default
+    // until then, becomes 0, once ([`crate::claude_processes_migration`]).
+    crate::claude_processes_migration::MIGRATION,
+    // 38: the index `conversation.search` reads. Only its empty tables: the messages already
+    // here are read into it after the start ([`crate::search`]).
     crate::search::MIGRATION,
 ];
-
-/// The data version this build writes: the number of [`MIGRATIONS`].
-pub(crate) const LATEST: usize = MIGRATIONS.len();
-
-#[path = "schema_steps.rs"]
-mod steps;
-pub use steps::migrate;
-pub(crate) use steps::{run_steps, version};

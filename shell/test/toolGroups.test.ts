@@ -70,8 +70,19 @@ describe("summarize", () => {
       { name: "files.read", state: "done" },
       { name: "files.search", state: "failed" },
     ]);
-    expect(s).toEqual({ total: 3, tools: [{ name: "files.search", count: 2 }, { name: "files.read", count: 1 }], failed: 1, waiting: 0 });
+    expect(s).toEqual({ total: 3, tools: [{ name: "files.search", count: 2 }, { name: "files.read", count: 1 }], failed: 1, waiting: 0, declined: 0 });
     expect(toolsText(s)).toBe("files.search ×2, files.read");
+  });
+
+  it("counts a declined call apart from the failed ones", () => {
+    const declined = { name: "a", state: "declined" } as const;
+    const s = summarize([declined, { name: "a", state: "done" }]);
+    expect(s.failed).toBe(0);
+    expect(s.declined).toBe(1);
+    expect(groupState(s)).toBe("done");
+    expect(groupState(summarize([declined, declined]))).toBe("declined");
+    expect(groupState(summarize([declined, { name: "a", state: "failed" }]))).toBe("partial");
+    expect(groupState(summarize([]))).toBe("done");
   });
 
   it("marks a group ✕ when every call failed, ⚠ when some did, a dot on a call never answered, else ✓", () => {

@@ -7,6 +7,8 @@
 !Cargo.lock
 !crates/
 !tools/rtk/pin.json
+# Optional: the release repository's root.json, for the Marketplace (Dockerfile).
+!catalogue-root.json
 # The shell's build: the pnpm workspace (every member's manifest, for the lockfile), the shell,
 # the plugin contract's sources (the shell imports them) and the generated bindings.
 !package.json

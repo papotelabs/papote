@@ -8,7 +8,7 @@ import { createSignal } from "solid-js";
 import type { CheckScope } from "../../state/checkNow";
 import { checkNow } from "../../state/checkNowRun";
 import { updates } from "../../state/updateClient";
-import { Button, Dialog } from "../lib";
+import { Button, Dialog, DialogFooter } from "../lib";
 import { gs } from "./generalStrings";
 
 export function CheckNowButton() {
@@ -35,13 +35,12 @@ export function CheckNowButton() {
       </Button>
       <Dialog open={asking()} size="small" title={gs("ask.title")} data-dialog="update-check-scope" onClose={() => { setAsking(false); }}>
         <p class="m-0 text-sm">{gs("ask.lede")}</p>
-        {/* The recommended answer first, as the person reads and tabs; Cancel apart, at the end. */}
-        <div class="flex flex-wrap items-center gap-2">
-          <Button tone="primary" data-action="update-check-all" onPress={() => { choose("papote-and-plugins"); }}>{gs("ask.all")}</Button>
-          <Button data-action="update-check-papote" onPress={() => { choose("papote"); }}>{gs("ask.papote")}</Button>
-          <span class="flex-1" />
+        {/* As every dialog's footer: at the end, Cancel first, the recommended answer last. */}
+        <DialogFooter>
           <Button emphasis="low" data-action="update-check-cancel" onPress={() => { setAsking(false); }}>{gs("ask.cancel")}</Button>
-        </div>
+          <Button data-action="update-check-papote" onPress={() => { choose("papote"); }}>{gs("ask.papote")}</Button>
+          <Button tone="primary" data-action="update-check-all" onPress={() => { choose("papote-and-plugins"); }}>{gs("ask.all")}</Button>
+        </DialogFooter>
       </Dialog>
     </>
   );

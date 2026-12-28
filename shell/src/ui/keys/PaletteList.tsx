@@ -4,7 +4,7 @@
 // by id, so an update redraws only what changed and a row keeps its place.
 
 import { For, Show, createMemo } from "solid-js";
-import { COMMANDS, CONVERSATIONS, SETTINGS, type Hit } from "../../keys/searchHits";
+import { COMMANDS, CONVERSATIONS, SETTINGS, WORKSPACES, type Hit } from "../../keys/searchHits";
 import type { Section } from "../../keys/searchLayout";
 import { choosePaletteRow, narrowPalette, paletteKinds, paletteLayout, paletteRows, paletteSelected } from "../../state/palette";
 import { runHit } from "../../state/paletteRun";
@@ -19,7 +19,9 @@ import { ListNotes, NothingFound, TopNotes } from "./PaletteNotes";
 /** A DOM id for a row: its key may hold any character. */
 export const rowId = (index: number): string => `palette-row-${String(index)}`;
 
-const NOUN: Record<string, PaletteKey> = { [COMMANDS]: "noun.commands", [CONVERSATIONS]: "noun.conversations", [SETTINGS]: "noun.settings" };
+const NOUN: Record<string, PaletteKey> = {
+  [COMMANDS]: "noun.commands", [WORKSPACES]: "noun.workspaces", [CONVERSATIONS]: "noun.conversations", [SETTINGS]: "noun.settings",
+};
 
 /** What a row of `kind` is, said in Best match and Recent. */
 function nounOf(kind: string): string | null {

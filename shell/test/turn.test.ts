@@ -4,7 +4,7 @@
 import type { Block } from "@bindings/Block";
 import { describe, expect, it } from "vitest";
 import type { Turn } from "@bindings/Turn";
-import { IDLE, doneLines, lastTurn, liveTurn, turnDuration, turnHeads, type TurnMessage } from "../src/state/turn";
+import { IDLE, doneLines, lastTurn, liveTurn, turnDuration, turnHeads, waitOf, type TurnMessage } from "../src/state/turn";
 import { elapsedText, messageCountText, tt } from "../src/state/turnStrings";
 
 function msg(id: string, turnId: string, role: string, status = "complete", blocks: Block[] = [], createdAt = 1000): TurnMessage {
@@ -101,6 +101,58 @@ describe("the live turn", () => {
   });
 });
 
+describe("a turn that waits for a free process place", () => {
+  const user = msg("u", "t", "user", "complete", [text("hi")], 500);
+  const placed = (turn: TurnMessage[], o: Partial<{ working: boolean; failed: boolean; hasResult: (c: string) => boolean; placeSince: number | null }> = {}) =>
+    liveTurn(turn, { working: o.working ?? true, failed: o.failed ?? false, hasResult: o.hasResult ?? none, startedAt: 450, placeSince: o.placeSince === undefined ? 9000 : o.placeSince });
+
+  it("says so after the person's message for the wait that opens the turn, from when that wait began", () => {
+    expect(placed([user])).toEqual({ kind: "place", turn: "t", at: null, head: true, since: 9000 });
+  });
+
+  it("says so at the last reply's end in the middle of a turn, after a tool result", () => {
+    const reply = msg("a", "t", "assistant", "complete", [call("c1")]);
+    const result = msg("r1", "t", "tool", "complete", [], 1500);
+    expect(placed([user, reply, result], { hasResult: () => true })).toEqual({ kind: "place", turn: "t", at: "a", head: false, since: 9000 });
+  });
+
+  it("shows no tool as running after a card's answer whose call has no result yet", () => {
+    const reply = msg("a", "t", "assistant", "complete", [text("One question"), call("ask")]);
+    expect(placed([user, reply])).toMatchObject({ kind: "place", at: "a", head: false });
+  });
+
+  it("is back to thinking as soon as the wait for a place is over", () => {
+    expect(placed([user], { placeSince: null })).toEqual({ kind: "thinking", turn: "t", at: null, head: true, since: 450 });
+    expect(live([user])).toMatchObject({ kind: "thinking" });
+  });
+
+  it("leaves a failed turn and one that is not working as they are", () => {
+    const reply = msg("a", "t", "assistant", "complete", [text("x")]);
+    expect(placed([user, reply], { failed: true })).toEqual({ kind: "error", turn: "t", head: "a" });
+    expect(placed([user, msg("a", "t", "assistant", "interrupted")])).toEqual({ kind: "error", turn: "t", head: "a" });
+    expect(placed([user, reply], { working: false })).toEqual(IDLE);
+    expect(placed([])).toEqual(IDLE);
+  });
+
+  it("is a wait, as thinking is; a tool, writing, an error and idle are not", () => {
+    const place = placed([user]);
+    expect(waitOf(place)).toBe(place);
+    const thinks = live([user]);
+    expect(waitOf(thinks)).toBe(thinks);
+    expect(waitOf(IDLE)).toBeNull();
+    expect(waitOf({ kind: "tool", turn: "t", call: "c" })).toBeNull();
+    expect(waitOf({ kind: "writing", turn: "t", head: "a" })).toBeNull();
+    expect(waitOf({ kind: "error", turn: "t", head: null })).toBeNull();
+  });
+
+  it("is worded as a wait for a place, with why and where, naming no single provider", () => {
+    expect(tt("place", { elapsed: elapsedText(720_000, "en-US") })).toBe("Waiting for a free place · 12 min");
+    expect(tt("place.why")).toContain("limit on agent processes running at once is reached");
+    expect(`${tt("place.why")} ${tt("place.link")}`).not.toMatch(/Claude|Codex|Gemini|thinking/i);
+    expect(tt("place.link")).toContain("Settings › Workspace › Limits");
+  });
+});
+
 const record = (status: Turn["status"], startedAt: number, endedAt?: number) => ({
   status, startedAt, ...(endedAt === undefined ? {} : { endedAt }),
 });
@@ -124,9 +176,9 @@ describe("a turn's time", () => {
     msg("a3", "t2", "assistant", "complete", [text("done")]),
   ];
 
-  it("says it on the last turn's name line and after an earlier turn's last reply", () => {
+  it("says it on every turn's name line, the last turn's marked as last", () => {
     const lines = doneLines(history, { t1: record("completed", 0, 41_000), t2: record("completed", 50_000, 102_000) });
-    expect([...lines]).toEqual([["a2", { ms: 41_000, place: "tail" }], ["a3", { ms: 52_000, place: "head" }]]);
+    expect([...lines]).toEqual([["a1", { ms: 41_000, last: false }], ["a3", { ms: 52_000, last: true }]]);
   });
 
   it("says nothing for a turn still going, stopped, without a record or without a reply", () => {
@@ -135,9 +187,9 @@ describe("a turn's time", () => {
     expect(doneLines([msg("u", "t", "user")], { t: record("completed", 0, 10) }).size).toBe(0);
   });
 
-  it("moves the last turn's line to its end once a new turn starts", () => {
+  it("keeps the last turn's line where it is once a new turn starts, without the mark", () => {
     const lines = doneLines([...history, msg("u3", "t3", "user")], { t2: record("completed", 50_000, 102_000) });
-    expect([...lines]).toEqual([["a3", { ms: 52_000, place: "tail" }]]);
+    expect([...lines]).toEqual([["a3", { ms: 52_000, last: false }]]);
   });
 });
 

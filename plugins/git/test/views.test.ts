@@ -94,7 +94,10 @@ describe("the Changes pane's tree", () => {
     expect(text).toContain("4 changed files");
     expect(text).toContain("main");
     expect(text).toContain("↑2");
-    expect(shell.all("ui-badge", { tone: "danger" }).map((n) => shell.textOf(n))).toEqual(["UU", "D"]);
+    // As Files marks them: a conflict `!`, never `U`, which is an untracked file.
+    expect(shell.all("ui-badge", { tone: "danger" }).map((n) => shell.textOf(n))).toEqual(["!", "D"]);
+    expect(shell.textOf(rowOf("file:untracked:notes/new.md"))).toContain("U");
+    expect(shell.text()).not.toContain("UU");
     expect(shell.textOf(rowOf("file:unstaged:old.txt"))).toContain("−4");
     expect(shell.textOf(rowOf("file:unstaged:runner.toml"))).toContain("+3");
     expect(shell.all("ui-link")).toEqual([]);
@@ -295,7 +298,7 @@ describe("Push in the Changes pane", () => {
     await startPane(b);
     await act(shell.byText("ui-button", "Push"), "press");
     // What the branch is, not a failure: said in the pane with its button, and in place of the start's toast.
-    expect(shell.text()).toContain("main has no upstream branch yet: publish it to origin");
+    expect(shell.text()).toContain("main is not on origin yet. Publish the branch to push it there.");
     expect(shell.toasts().at(-1)).toMatchObject({ id: "git-push", tone: "warning" });
     expect(dangers()).toEqual([]);
     b.queued.push = [{ ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: true, upstream: "origin/main", upstreamSet: true, list: null }];

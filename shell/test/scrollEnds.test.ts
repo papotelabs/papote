@@ -5,7 +5,7 @@
 import { createComponent, createRoot } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { EDGE, ScrollEnds, createFollowEnd, endsOf, type FollowEnd } from "../src/ui/dock/ScrollEnds";
+import { EDGE, SHOW_TOP, ScrollEnds, createFollowEnd, endsOf, type FollowEnd } from "../src/ui/dock/ScrollEnds";
 
 describe("where a list stands", () => {
   it("is at both ends when it does not scroll, or has no height", () => {
@@ -82,10 +82,13 @@ describe("the buttons", () => {
     expect(m.away("to-top")).toBe(true);
     expect(m.away("to-end")).toBe(true);
     expect(m.button("to-end")?.className).toContain("invisible");
+    // No strip under messages that fit.
+    expect(m.button("to-end")?.closest("[data-scroll-ends]")?.className).toBe("hidden");
   });
 
   it("opens at the end: only Go to the top shows", () => {
     const m = mount({ scroll: 1000, client: 300 });
+    expect(m.button("to-end")?.closest("[data-scroll-ends]")?.className).toContain("justify-end");
     expect(m.el.scrollTop).toBe(700);
     expect(m.away("to-top")).toBe(false);
     expect(m.away("to-end")).toBe(true);
@@ -203,6 +206,51 @@ describe("content that grows without a node added", () => {
     const added = document.createElement("div");
     s.el.append(added);
     await vi.waitFor(() => { expect(observed).toContain(added); });
+  });
+});
+
+describe("a waiting card taller than the view", () => {
+  /** A card at `top` px of the list's content, `height` tall, as the list's child. */
+  const tallCard = (list: HTMLElement, top: number, height: number) => {
+    const item = document.createElement("div");
+    item.setAttribute(SHOW_TOP, "");
+    item.getBoundingClientRect = () => ({ top: top - list.scrollTop, height } as DOMRect);
+    list.append(item);
+    return item;
+  };
+
+  it("comes into view from its top, once, and the end is followed again only from the end", async () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.el.getBoundingClientRect = () => ({ top: 0, height: 300 } as DOMRect);
+    m.height.scroll = 1600;
+    tallCard(m.el, 800, 800);
+    await vi.waitFor(() => { expect(m.el.scrollTop).toBe(800); });
+    expect(m.follow.following()).toBe(false);
+    // Its content settles: the list stays where it is.
+    for (const cb of sizes) cb();
+    await new Promise<void>((done) => { requestAnimationFrame(() => { done(); }); });
+    expect(m.el.scrollTop).toBe(800);
+    // The person goes to the latest message: it follows the end, the card is not shown again.
+    m.button("to-end")?.click();
+    expect(m.el.scrollTop).toBe(1300);
+    m.height.scroll = 1700;
+    m.el.append(document.createElement("p"));
+    await vi.waitFor(() => { expect(m.el.scrollTop).toBe(1400); });
+  });
+
+  it("is followed to the end when it fits the view, or when the person already scrolled or typed", async () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.el.getBoundingClientRect = () => ({ top: 0, height: 300 } as DOMRect);
+    m.height.scroll = 1200;
+    tallCard(m.el, 1000, 200);
+    await vi.waitFor(() => { expect(m.el.scrollTop).toBe(900); });
+    // The person types first: a card that grows taller is theirs to place.
+    m.el.dispatchEvent(new Event("keydown"));
+    m.height.scroll = 1500;
+    const grown = m.el.lastElementChild;
+    if (grown instanceof HTMLElement) grown.getBoundingClientRect = () => ({ top: 1000 - m.el.scrollTop, height: 500 } as DOMRect);
+    for (const cb of sizes) cb();
+    await vi.waitFor(() => { expect(m.el.scrollTop).toBe(1200); });
   });
 });
 

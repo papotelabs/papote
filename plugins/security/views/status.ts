@@ -5,7 +5,7 @@
 // states never draws them again.
 
 import { el, type Child, type ElementNode } from "@papote/plugin/view";
-import { ALL, BUILTIN, groupNotes, isActive, splitNotes, summaryOf, type Answer, type ChecksState, type ImageState, type NoteLine, type ScanState } from "./model.ts";
+import { ALL, BUILTIN, groupNotes, isActive, offAndEmpty, openCounts, splitNotes, summaryOf, type Answer, type ChecksState, type ImageState, type NoteLine, type ScanState } from "./model.ts";
 import { FAILURE_MENU, failureFacts } from "./failure.ts";
 import type { Ui } from "./parts.ts";
 import { checksBadge, runButton, scannerActions, stateBadge, stopButton } from "./scanners.ts";
@@ -32,10 +32,13 @@ function head(ui: Ui, answer: Answer | null): Child[] {
   const { w, scope } = ui;
   const heading = (text: string, more: Child[]): ElementNode => el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-heading", { level: 3 }, [text]), ...more]);
   if (scope === ALL) return [heading(w.t("allScanners"), []), el("ui-text", { size: "small" }, [w.t("scannersOutro")])];
-  if (scope === BUILTIN) return [heading(w.t("leakChecks"), answer ? [checksBadge(w, answer.checks)] : []), el("ui-text", { size: "small" }, [w.t("scannersIntro")])];
+  const open = openCounts(answer?.findings ?? []).get(scope) ?? 0;
+  if (scope === BUILTIN) return [heading(w.t("leakChecks"), answer ? [checksBadge(w, answer.checks, open)] : []), el("ui-text", { size: "small" }, [w.t("scannersIntro")])];
   const scan = answer?.scans.find((s) => s.id === scope);
   if (!scan) return [];
-  const out: Child[] = [heading(scan.label, [stateBadge(w, scan), ...scannerActions(ui, scan)])];
+  // Off with nothing listed, the findings' place says so and carries the one way to turn it on.
+  const actions = offAndEmpty(answer, scope) ? [] : scannerActions(ui, scan);
+  const out: Child[] = [heading(scan.label, [stateBadge(w, scan, open), ...actions])];
   const detail = scannerDetail(w, scan);
   if (detail) out.push(el("ui-text", { size: "small" }, [detail]));
   if (scan.via === "docker") out.push(el("ui-text", { size: "small" }, [w.t("ranInDocker")]));
@@ -157,12 +160,12 @@ function restNotes(ui: Ui, lines: NoteLine[]): Child[] {
 }
 
 /**
- * The top of the right side for the selected row: its head, the tab's own errors (`errors`: a
- * read or an action that failed), what runs, the errors and warnings, then the notes.
+ * The top of the right side for the selected row: its head, what runs, the scanners' errors and
+ * warnings, then the notes. The tab's own failures (a read, an action) are toasts (failures.ts).
  */
-export function scopeStatus(ui: Ui, answer: Answer | null, errors: string[]): ElementNode {
+export function scopeStatus(ui: Ui, answer: Answer | null): ElementNode {
   const { w, scope } = ui;
-  const items: Child[] = [...head(ui, answer), ...errors.map((e) => callout(w, "danger", undefined, e))];
+  const items: Child[] = [...head(ui, answer)];
   if (answer) {
     const scans = answer.scans.filter((s) => scope === ALL || s.id === scope);
     const withChecks = scope === ALL || scope === BUILTIN;

@@ -6,16 +6,17 @@
 // `backend.keepAlive` (a request for the Rust side).
 
 import type { Workspace } from "@bindings/Workspace";
-import { For, Match, Show, Switch } from "solid-js";
+import { For, Match, Show, Switch, createSignal } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
-import { pl } from "../../state/pluginLifeStrings";
+import { pl, plCount } from "../../state/pluginLifeStrings";
 import { pluginList, usePlugins } from "../../state/plugins";
 import { followLink, pluginSettingsHref } from "../../state/router";
 import { DEFAULT_IDLE_MINUTES, IDLE_MINUTES_RANGE, saveIdle, type IdleDraft } from "../../state/settingsForm";
 import { ButtonLink, Checkbox, TextField } from "../lib";
+import { Disclosure } from "../lib/feedback/Feedback";
 import { LOADING_LINE, NMAIN, NMETA } from "../look";
 import { LimitsActions, createLimitsForm } from "./LimitsForm";
-import { CARD, PROC_LIST, PROC_ROW, SETROW_STACK, WS_FIELD, WS_FIELD_ERROR, WS_UNIT } from "./look";
+import { CARD, PROC_LIST, PROC_ROW, SETROW_STACK, WS_FIELD, WS_ROW_ERROR, WS_UNIT } from "./look";
 import { ProcessLine } from "./ProcessLine";
 
 export function IdleStop(props: { workspace: Workspace }) {
@@ -81,8 +82,8 @@ export function IdleStop(props: { workspace: Workspace }) {
                 onChange={(on) => { edit({ never: on }); }}
               />
             </div>
-            <Show when={error()}>{(m) => <p class={WS_FIELD_ERROR} id="idle-error">{m()}</p>}</Show>
           </div>
+          <Show when={error()}>{(m) => <p class={WS_ROW_ERROR} id="idle-error">{m()}</p>}</Show>
         </div>
       </div>
       <LimitsActions
@@ -98,13 +99,18 @@ export function IdleStop(props: { workspace: Workspace }) {
   );
 }
 
-/** The workspace's added plugins and their processes now. */
+/** The workspace's added plugins and their processes now, folded until opened: the list can be long. */
 function PluginStates(props: { workspace: Workspace }) {
   const plugins = usePlugins(() => props.workspace.slug);
   const added = () => pluginList(plugins().data).filter((p) => p.added !== null);
+  const [open, setOpen] = createSignal(false);
   return (
-    <div class="flex flex-col gap-2">
-      <h3>{pl("idle.listH", { workspace: props.workspace.name })}</h3>
+    <Disclosure
+      label={pl("idle.listH", { workspace: props.workspace.name })}
+      detail={plugins().status === "ready" ? plCount("idle.listCount", added().length) : undefined}
+      open={open()}
+      onToggle={setOpen}
+    >
       <Switch>
         <Match when={plugins().status === "error"}>
           <p class="m-0 text-xs text-bad-text" role="alert">{pl("idle.listFailed", { message: plugins().error ?? "" })}</p>
@@ -139,6 +145,6 @@ function PluginStates(props: { workspace: Workspace }) {
           </ul>
         </Match>
       </Switch>
-    </div>
+    </Disclosure>
   );
 }

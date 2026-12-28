@@ -25,7 +25,7 @@ export function GlobalKeyHost() {
       toasts.pushView(OWNER, `taken:${binding}`, FROM, { text, tone: "warning" }, null);
     },
     failed: (title, reason) => {
-      toasts.pushView(OWNER, `failed:${title}`, FROM, { text: captureText("key.failed", { title, reason }), tone: "danger" }, null);
+      toasts.pushView(OWNER, `failed:${title}`, FROM, { text: captureText("key.failed", { title, reason }), tone: "danger", cause: reason }, null);
     },
   });
 
@@ -48,7 +48,7 @@ export function GlobalKeyHost() {
           hold: (workspace, plugin, info) => { heldCaptures.hold(workspace, plugin, info); },
           noteInput: () => { noteInput(); },
           failed: (title, message) => {
-            toasts.pushView(OWNER, `capture:${title}`, FROM, { text: captureText("error.captureScreen", { reason: message }), tone: "danger" }, null);
+            toasts.pushView(OWNER, `capture:${title}`, FROM, { text: captureText("error.captureScreen", { reason: message }), tone: "danger", cause: message }, null);
           },
         });
       }))

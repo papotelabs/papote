@@ -282,7 +282,8 @@ describe("the page's place and words", () => {
 describe("Advanced's summary with plugin updates off", () => {
   it("names the sources alone", async () => {
     const { advancedHint } = await import("../src/state/sourceRows");
-    expect(advancedHint([], null, 1, false)).toBe("sources (1 saved)");
+    // The shell's own folder row: listed, and not saved.
+    expect(advancedHint([], null, 1, false)).toBe("sources (1 for this run only)");
     expect(advancedHint(null, null, 1, false)).toBe("sources, update policy, checks");
   });
 });

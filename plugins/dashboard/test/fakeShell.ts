@@ -63,6 +63,19 @@ export class FakeShell extends CommonFakeShell {
     return [...this.all("ui-text", { tone: "danger" }), ...this.all("ui-error-state"), ...this.all("ui-callout", { tone: "danger" })];
   }
 
+  /** The buttons reading `words`, and the icon buttons whose label starts with them (a panel's head holds icons only). */
+  buttons(words: string): Node[] {
+    return [...this.all("ui-button").filter((n) => this.textOf(n) === words), ...this.all("ui-icon-button").filter((n) => String(n.props.label).startsWith(words))];
+  }
+
+  /** The person opens the ⋯ menu of the panel `title` and selects `item` (one of a submenu's too). */
+  async choose(title: string, item: string): Promise<void> {
+    this.event(this.one("ui-icon-button", { label: `Actions for ${title}` }), "press");
+    await this.settle();
+    this.event(this.one("ui-menu-item", { label: item }), "select");
+    await this.settle();
+  }
+
   /** An event of the person's: a new press, with one act on an automation. */
   override event(node: Node, name: string, payload: unknown = null): void {
     this.free = true;

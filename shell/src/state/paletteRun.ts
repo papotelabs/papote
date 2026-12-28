@@ -1,7 +1,9 @@
 // Running what the header search found: a command, a provider's result (its action, a route or a
-// command of its own plugin, or its link), a conversation, a Settings page, or "Ask in a new
-// conversation" (a new conversation with the text as its draft, never sent). What was opened is
-// noted in Recent; a result that can no longer be opened leaves it.
+// command of its own plugin, or its link), a workspace (where it was left), a conversation (where
+// the agents menu's row leads: in place in the workspace on screen), a Settings page, or "Ask in a
+// new conversation" (a new conversation with the text as its draft, never sent). What was opened
+// is noted in Recent; a result that can no longer be opened leaves it, unless the connection was
+// what failed.
 
 import type { Hit } from "../keys/searchHits";
 import type { SearchResult } from "../keys/searchResults";
@@ -9,8 +11,9 @@ import { connection, createConversation, messageOf } from "./client";
 import { setDraft } from "./drafts";
 import { keyPlace } from "./keymap";
 import { closePalette, paletteContext } from "./palette";
+import { nameHref } from "./paletteNames";
 import { ps } from "./paletteStrings";
-import { navigate, pluginSettingsHref, settingsHref, workspaceHref } from "./router";
+import { currentAddress, framedWorkspace, navigate, pluginSettingsHref, settingsHref, workspaceHref } from "./router";
 import { SETTINGS_PAGE_IDS, type SettingsPageId } from "./settingsCategories";
 import { dropRecent, recordRecent } from "./searchRecent";
 import { runCommand } from "./shellMenu";
@@ -19,7 +22,7 @@ import { toasts } from "./toasts";
 
 const owner = {};
 function failed(sign: string, error: unknown): void {
-  toasts.pushView(owner, null, sign, { text: messageOf(error), tone: "danger" }, null);
+  toasts.pushView(owner, null, sign, { text: messageOf(error), tone: "danger", cause: messageOf(error) }, null);
 }
 
 /** Opens a result's link through its scheme's owner (`link.resolve`), then goes to its route. */
@@ -96,10 +99,14 @@ export async function runHit(hit: Hit): Promise<void> {
       return;
     }
     case "result":
-      if (!(await runResult(ref.result))) dropRecent(workspace, [hit.key]);
+      // Not connected, the result may well open later: it stays.
+      if (!(await runResult(ref.result)) && connection.status().kind === "ready") dropRecent(workspace, [hit.key]);
+      return;
+    case "workspace":
+      navigate(nameHref({ kind: "workspace", id: ref.slug, workspace: ref.slug }, currentAddress(), framedWorkspace()));
       return;
     case "conversation":
-      if (workspace !== null) navigate(workspaceHref(workspace, ref.id));
+      navigate(nameHref({ kind: "conversation", id: ref.id, workspace: ref.workspace }, currentAddress(), framedWorkspace()));
       return;
     case "settings": {
       const to = settingsTarget(ref.page, ref.plugin, ref.anchor, workspace);

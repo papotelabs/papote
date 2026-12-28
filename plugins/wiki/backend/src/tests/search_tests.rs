@@ -87,6 +87,22 @@ fn text_and_url_sources_match_but_file_paths_do_not() {
 }
 
 #[test]
+fn the_excerpt_leaves_out_markdown_marks_unless_they_were_searched_for() {
+    let shown = |text: &str, query: &str| search(&[stored("a", "A page", "", "", text)], query, MAX_HITS).hits[0].excerpt.clone();
+
+    assert_eq!(
+        shown("| Where | What |\n|---|:-:|\n| | **Worktree** | a `folder` |", "worktree"),
+        "Where What Worktree a folder"
+    );
+    assert_eq!(shown("## Git\n\n> - See [[Git tab#Branches]]\n##", "see"), "Git See Git tab#Branches");
+    assert_eq!(
+        shown("Read [the guide](https://x.dev/offline).", "offline"),
+        "Read the guide (https://x.dev/offline)."
+    );
+    assert_eq!(shown("Use **bold** here.", "**bold"), "Use **bold** here.");
+}
+
+#[test]
 fn the_excerpt_is_one_line_around_the_match_with_ellipses_where_cut() {
     let text = format!("{}\nthe needle\nis here {}", "x ".repeat(80), "y ".repeat(80));
     let docs = [stored("a", "Page", "", "", &text)];

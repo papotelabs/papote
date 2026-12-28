@@ -17,7 +17,8 @@ vi.mock("../src/state/experimental", () => ({ pageGates: () => ({ mcpServers: fa
 vi.mock("../src/state/locale", () => ({ currentLocale: () => null }));
 vi.mock("../src/state/serverStorage", () => ({ serverKeyPrefix: (name: string) => `papote.${name}.` }));
 vi.mock("../src/state/drafts", async () => (await import("./paletteMocks")).draftsMock());
-vi.mock("../src/state/router", async () => (await import("./paletteMocks")).routerMock());
+vi.mock("../src/state/router", async (importOriginal) => (await import("./paletteMocks")).routerMock(await importOriginal<object>()));
+vi.mock("../src/state/choices", () => ({ agentsOf: () => undefined }));
 vi.mock("../src/state/shellMenu", async () => (await import("./paletteMocks")).shellMenuMock());
 vi.mock("../src/state/statusLink", () => ({ statusLinkRoute: (r: string) => (r.startsWith("/") ? r : null) }));
 vi.mock("../src/state/toasts", async () => (await import("./paletteMocks")).toastsMock());
@@ -108,7 +109,9 @@ describe("the header search drawn", () => {
     opener.click();
     await typeAndAnswer(field, "main");
     expect(host.querySelector("[data-section=best]")).not.toBeNull();
-    expect(chip(host, "files.files")?.getAttribute("aria-label")).toBe("Files, 6 found");
+    // Each chip's name starts with the words it shows: "Files 6".
+    expect(chip(host, "files.files")?.getAttribute("aria-label")).toBe("Files 6 found");
+    expect(chip(host, "all")?.getAttribute("aria-label")).toMatch(/^All \d+ found$/);
     const chosen = rows(host).find((r) => r.getAttribute("aria-selected") === "true");
     expect(chosen?.id).toBe(field.getAttribute("aria-activedescendant"));
     key(field, "ArrowDown");
@@ -116,6 +119,10 @@ describe("the header search drawn", () => {
     expect(next?.id).not.toBe(chosen?.id);
     expect(field.getAttribute("aria-activedescendant")).toBe(next?.id);
     expect(host.querySelector("[data-part=foot] output")?.textContent).toMatch(/results$/);
+    chip(host, "files.files")?.click();
+    // Narrowed, All shows no count: it would be Files' alone.
+    expect(chip(host, "all")?.getAttribute("aria-label")).toBe("All");
+    expect(chip(host, "all")?.querySelector("span[aria-hidden]")).toBeNull();
   });
 
   it("runs the chosen row on Enter, and a row on a click", async () => {
@@ -176,7 +183,9 @@ describe("the header search drawn", () => {
     answerConversations([]);
     await wait(0);
     expect(note(host, "nothing")?.textContent).toContain("Nothing matches “qqq”.");
-    expect(note(host, "nothing")?.textContent).toContain("dev");
+    // The workspace by its name, not its slug; the field says it too.
+    expect(note(host, "nothing")?.textContent).toContain("in Dev bench.");
+    expect(field.placeholder).toBe("Search Dev bench, or run a command");
   });
 
   it("says which kind did not answer in time, and Try again asks it again", async () => {
@@ -185,8 +194,13 @@ describe("the header search drawn", () => {
     type(field, "zz");
     await wait(120);
     expect(note(host, "searching")).not.toBeNull();
+    // Still searched: "…" shown, and said; the count so far, then "…".
+    expect(chip(host, "files.files")?.getAttribute("aria-label")).toBe("Files … still searching");
+    expect(chip(host, "all")?.textContent).toMatch(/^All\d+…$/);
+    expect(chip(host, "all")?.getAttribute("aria-label")).toMatch(/^All \d+… found so far, still searching$/);
     answerConversations([]);
     await wait(1500);
+    expect(chip(host, "files.files")?.getAttribute("aria-label")).toBe("Files, nothing found");
     const missing = note(host, "missing");
     expect(missing?.textContent).toContain("Files did not answer in time");
     const before = pending("plugin.search").length;

@@ -14,6 +14,7 @@ import {
   closePalette, movePaletteSelection, narrowPalette, narrowPaletteBy, paletteFound, paletteKinds, paletteNarrowed, paletteOpen,
   paletteQuery, paletteRows, paletteSelected, setPaletteQuery, settleNow,
 } from "../../state/palette";
+import { workspaceName } from "../../state/paletteNameHits";
 import { runHit } from "../../state/paletteRun";
 import { ps } from "../../state/paletteStrings";
 import { IconButton, LucideIcon } from "../lib";
@@ -41,6 +42,10 @@ export function Palette() {
     return count === null ? ps("live.kind", { kind: k.label }) : ps("chip.count", { kind: k.label, count });
   };
   const focusField = () => { input?.focus(); };
+  const placeholder = () => {
+    const ws = keyPlace().workspace;
+    return ws === null ? ps("placeholder.none") : ps("placeholder", { workspace: workspaceName(ws) });
+  };
 
   createEffect(on(paletteOpen, (isOpen) => {
     if (!dialog) return;
@@ -128,7 +133,7 @@ export function Palette() {
             aria-activedescendant={selectedIndex() >= 0 ? rowId(selectedIndex()) : undefined}
             autocomplete="off"
             spellcheck={false}
-            placeholder={keyPlace().workspace === null ? ps("placeholder.none") : ps("placeholder", { workspace: keyPlace().workspace ?? "" })}
+            placeholder={placeholder()}
             value={paletteQuery()}
             onInput={(e) => { setPaletteQuery(e.currentTarget.value); }}
             onKeyDown={onKey}

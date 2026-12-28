@@ -121,7 +121,7 @@ export function AvatarMaker(props: AvatarMakerProps) {
           />
           <p class={MAKER_NOTE} id={hintId}>{MAKER_TEXT.keys}</p>
           <output class={`block ${MAKER_HINT}`} data-avatar-overlap={overlap() ? "" : undefined}>
-            <Show when={overlap()}>{(pair) => MAKER_TEXT.overlap(pieceName(pair()[0]), pieceName(pair()[1]))}</Show>
+            <Show when={overlap()}>{(pair) => <>{MAKER_TEXT.overlap(pieceName(pair()[0]), pieceName(pair()[1]))}</>}</Show>
           </output>
         </div>
         <div class={MAKER_SIDE}>

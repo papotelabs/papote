@@ -12,9 +12,17 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - **Run now** says the run started, then, in the same toast, that the note was updated, that it was stopped, or why it failed. A save that takes over a second says "Saving the dashboard…", then how it ended.
 - A missing grant, a plugin that did not load and a run that failed stay drawn in their panel: they are its state.
 - In Ctrl K, the line under a dashboard's name says how many panels it holds.
+- A panel's head stays on one line at every width: its title is cut, and its buttons are icons. The ⋯ button, "Actions for {title}", opens the panel's menu, as a right click does: **Width** and **Height** are submenus, a lent panel's menu starts with "From {plugin}", and the plugin's chip is left out where it would repeat the title or in a panel one column wide.
+- A Note's head holds a pencil (its text; on an agent-written note, its prompt and schedule) and **Run now**. **Have an agent write it…** is in the panel's menu; its form says each run replaces the note's text and names the schedules in plain words.
+- **Add a panel** is one searchable list, grouped by plugin (the Dashboard's own first, then by name), with ↓ ↑ Home End and Enter from the search field. A full-width **Add a panel** row always follows the last panel, and an empty dashboard shows one **Add a panel** button.
+- The dashboards' ⋯ menu, "Actions for {name}", is the same at every width and adds **Move left** and **Move right**. The rename dialog says an empty name at its field and a failed save in the dialog.
+- Todos lists first, with the box to add at the end, on one line in a panel one column wide. Working now says "Assistant · 2 steps · $0.00" under each conversation, with the caps only when there are any.
+- Loading, empty, not set up and no access are each one state with its action (the tag's field, **Write the note**, the link that fixes it).
+- One word, "todo" and "todos", wherever the page names them; deleting a dashboard that has none no longer says "and 0 todo items".
 
 ### Fixed
 
+- The grid keeps its four columns on a page a little wider than 768 px, where it folded to one column before the page did.
 - In Ctrl K, when more dashboards match than are listed, the search says how many it left out (it said nothing), and the dashboards whose name starts with what was typed are the ones listed.
 - A panel lent by another plugin has its headings, and the titles of its empty and failed states, one level under the panel's title for assistive software (`h4` under the title's `h3`), no longer its siblings or above it.
 

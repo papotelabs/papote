@@ -129,8 +129,8 @@ export function layoutTools(units: readonly Unit[]): ToolLayout {
   return { groups: runs.groups, parts, hidden };
 }
 
-/** How a call of a group ended. */
-export type CallState = "done" | "failed" | "waiting";
+/** How a call of a group ended; `declined`: the person declined the card it raised, neither done nor failed. */
+export type CallState = "done" | "failed" | "waiting" | "declined";
 
 export interface GroupSummary {
   /** Every call of the group. */
@@ -140,15 +140,21 @@ export interface GroupSummary {
   readonly failed: number;
   /** Calls never answered. */
   readonly waiting: number;
+  /** Calls whose card the person declined: counted apart, never as failed. */
+  readonly declined: number;
 }
 
 /** A group's mark: a call's, or `partial` when some calls failed and others did not. */
 export type GroupState = CallState | "partial";
 
-/** The group's mark: ✕ when every call failed, ⚠ when only some did, a dot when one was never answered, else ✓. */
+/**
+ * The group's mark: ✕ when every call failed, ⚠ when only some did (a declined call is neither),
+ * a dot when one was never answered, – when every call was declined, else ✓.
+ */
 export function groupState(summary: GroupSummary): GroupState {
   if (summary.failed > 0) return summary.failed === summary.total ? "failed" : "partial";
-  return summary.waiting > 0 ? "waiting" : "done";
+  if (summary.waiting > 0) return "waiting";
+  return summary.total > 0 && summary.declined === summary.total ? "declined" : "done";
 }
 
 /** What a group's summary says of its calls (`name`: as the person reads it). */
@@ -156,15 +162,17 @@ export function summarize(calls: readonly { name: string; state: CallState }[]):
   const counts = new Map<string, number>();
   let failed = 0;
   let waiting = 0;
+  let declined = 0;
   for (const c of calls) {
     counts.set(c.name, (counts.get(c.name) ?? 0) + 1);
     if (c.state === "failed") failed++;
     if (c.state === "waiting") waiting++;
+    if (c.state === "declined") declined++;
   }
-  return { total: calls.length, tools: [...counts].map(([name, count]) => ({ name, count })), failed, waiting };
+  return { total: calls.length, tools: [...counts].map(([name, count]) => ({ name, count })), failed, waiting, declined };
 }
 
-/** "files.search ×3, files.read ×7": the tools of a summary, a tool run once without its count. */
+/** "Files · search ×3, Files · read ×7": the tools of a summary, a tool run once without its count. */
 export function toolsText(summary: GroupSummary): string {
   return summary.tools.map((t) => (t.count > 1 ? `${t.name} ×${t.count}` : t.name)).join(", ");
 }

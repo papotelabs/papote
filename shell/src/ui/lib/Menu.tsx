@@ -37,10 +37,16 @@ const MENU_CHECK = "ui-menu-check inline-[0.9rem] flex-none text-center text-acc
  * of that menu starts at the same place. A submenu is a panel of its own, beside its parent's.
  */
 const MENU_CHECK_KEPT = cx(MENU_CHECK, "hidden [.ui-menu:has([role=menuitemcheckbox])_&]:block");
+/**
+ * An item's label: one line when it fits the panel's cap; a longer one (a shell's name) wraps onto
+ * a second line, long words breaking, and is cut after it. The row centres its icon, check mark
+ * and keys beside it.
+ */
+const MENU_LABEL = "ui-menu-label line-clamp-2 [overflow-wrap:anywhere]";
 /** What an item adds to its label (why it is disabled, how many it fits): a quieter second line. */
 const MENU_DETAIL = "ui-menu-detail block truncate text-xs text-muted";
 /** Keys and the submenu mark, at the end of the row. */
-const MENU_KEYS = "ms-auto font-mono text-xs font-semibold text-muted";
+const MENU_KEYS = "ms-auto flex-none font-mono text-xs font-semibold text-muted";
 const POPOVER = cx(
   OVERLAY,
   // Its width is popoverLook.ts's.
@@ -187,7 +193,7 @@ export function MenuItem(props: MenuItemProps) {
       <span class={check() ? MENU_CHECK : MENU_CHECK_KEPT} aria-hidden="true">{own.checked === true ? "✓" : ""}</span>
       <Icon name={own.icon ?? null} />
       <span class="flex-1 min-inline-0">
-        <span class="block truncate">{own.label}</span>
+        <span class={MENU_LABEL}>{own.label}</span>
         <Show when={own.detail}>{(d) => <span class={MENU_DETAIL}>{d()}</span>}</Show>
       </span>
       <Show when={own.keys}>{(k) => <span class={MENU_KEYS}>{k()}</span>}</Show>
@@ -206,16 +212,19 @@ export interface PopoverProps extends OverlayPlace, Native<HTMLDivElement> {
   width?: number;
   /** `fill`: the window's width less its margins at compact size. */
   compactWidth?: "fill";
+  /** Below its anchor, or above where there is more room, never over it: its height capped to that room, scrolled inside. Shell only. */
+  fit?: boolean;
 }
 
 export function Popover(props: PopoverProps) {
-  const [own, rest] = splitProps(props, ["open", "anchor", "near", "label", "onClose", "children", "placement", "width", "compactWidth", "class"]);
+  const [own, rest] = splitProps(props, ["open", "anchor", "near", "label", "onClose", "children", "placement", "width", "compactWidth", "class", "fit"]);
   const [panel, setPanel] = createSignal<HTMLElement>();
   const open = () => own.open;
   const anchor = () => own.anchor;
   useAnchorState(anchor, open, "dialog");
   useOverlay({ open, panel, anchor, close: (r) => { own.onClose(r); }, focusIn: focusFirst });
-  const pos = usePosition(open, panel, () => boxOf(own.anchor) ?? boxOf(own.near), () => own.placement ?? "bottom-start");
+  const pos = usePosition(open, panel, () => boxOf(own.anchor) ?? boxOf(own.near), () => own.placement ?? "bottom-start", 4, () => own.fit === true);
+  const capped = () => { const h = pos()?.maxHeight; return h === undefined ? {} : { "max-height": `${h}px` }; };
   return (
     <Show when={own.open}>
       <Portal mount={layerFor(own.anchor ?? own.near)}>
@@ -227,7 +236,7 @@ export function Popover(props: PopoverProps) {
           aria-label={own.label}
           tabindex="-1"
           data-overlay="popover"
-          style={{ ...popoverWidthStyle(own.width), left: `${pos()?.left ?? 0}px`, top: `${pos()?.top ?? 0}px`, opacity: pos() ? 1 : 0 }}
+          style={{ ...popoverWidthStyle(own.width), ...capped(), left: `${pos()?.left ?? 0}px`, top: `${pos()?.top ?? 0}px`, opacity: pos() ? 1 : 0 }}
         >
           {own.children}
         </div>

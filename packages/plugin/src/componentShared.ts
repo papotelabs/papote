@@ -94,7 +94,8 @@ export interface ClosePayload {
 
 /** A `shell.menu` place opened on a node, with the facts of the item (`{ path, dir }`). `wandSlot`: the
  * wand the shell adds for the nearest enclosing `menu` (`ui-stack`, `ui-row`, list row) is drawn at the end
- * of this node, not of that one, whose right-click still covers all of it. Within one view; none: ignored. */
+ * of this node, not of that one, whose right-click still covers all of it; on a `ui-page-header`, at the
+ * end of its title row. Within one view; none: ignored. */
 export interface MenuProps {
   menu?: string;
   menuContext?: Record<string, unknown>;

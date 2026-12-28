@@ -63,7 +63,7 @@ class PagesPane extends FolderTreePane<Words, Backend, Listing> {
 
   protected head(): ElementNode {
     const w = this.w;
-    const field = el("ui-text-field", { label: w.t("searchLabel"), placeholder: w.t("searchPlaceholder"), value: this.query }, [], {
+    const field = el("ui-text-field", { label: w.t("searchLabel"), labelHidden: true, search: true, placeholder: w.t("searchPlaceholder"), value: this.query }, [], {
       input: ({ value }) => void this.search(value),
     });
     return el("ui-stack", { gap: 1 }, [field, el("ui-row", { justify: "end" }, [el("ui-link", { href: workspaceLink(["wiki"], { new: "1" }) }, [w.t("newPage")])])]);
@@ -148,9 +148,10 @@ class PagesPane extends FolderTreePane<Words, Backend, Listing> {
     const results = this.results;
     if (results === null) return [el("ui-spinner", { label: w.t("loading") })];
     if (results.total === 0) return [el("ui-text", { emphasis: "low" }, [w.t("noMatch", { query: this.query.trim() })])];
+    // The title is the link (a row with no label draws its children as its first line), then the folder and the excerpt.
     const hits = results.hits.map((hit) => {
       const detail = [hit.dir, hit.excerpt].filter((part) => part !== "").join(" · ");
-      return el("ui-list-item", { key: hit.id, label: hit.name, ...(detail === "" ? {} : { detail }) }, [el("ui-link", { href: pageHref(hit.id) }, [w.t("menuOpen")])]);
+      return el("ui-list-item", { key: hit.id, ...(detail === "" ? {} : { detail }) }, [el("ui-link", { href: pageHref(hit.id) }, [hit.name])]);
     });
     const rows: ElementNode[] = [el("ui-item-list", { label: w.t("searchLabel") }, hits)];
     if (results.total > results.hits.length) rows.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("shownOf", { shown: results.hits.length, total: results.total })]));

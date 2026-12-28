@@ -78,6 +78,22 @@ describe("the pane's tree", () => {
     expect(byLabel.get("All mockups")?.props.menuContext).toBeUndefined();
   });
 
+  it("searches as the Wiki's pane does: each name found a link, then its folder, and no Open", async () => {
+    await start({ list: () => listing("auth/Sign in", "Home") });
+    const field = shell.one("ui-text-field", { label: "Search mockups" });
+    expect(field.props).toMatchObject({ search: true, labelHidden: true, placeholder: "Search mockups" });
+    shell.event(field, "input", { value: "sign" });
+    await shell.settle();
+    const row = shell.one("ui-list-item", { key: "auth/Sign in" });
+    expect(row.props).toMatchObject({ detail: "auth" });
+    expect(row.props.label).toBeUndefined();
+    expect(shell.textOf(row)).toBe("Sign in");
+    expect(shell.one("ui-link", { href: "papote:mockups/auth/Sign%20in" })).toBeTruthy();
+    shell.event(field, "input", { value: "zzz" });
+    await shell.settle();
+    expect(shell.text()).toContain("No mockup matches “zzz”.");
+  });
+
   it("opens a mockup on a click, not when a right-click or a key selects its row", async () => {
     await start({ list: () => listing("auth/Sign in", "Home") });
     await select("mockup:Home", "menu");

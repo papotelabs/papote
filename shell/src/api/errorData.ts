@@ -6,6 +6,7 @@
 // - `-32002` from plugin.add / addPlan / remove → ChangeRefusalData, tagged by `reason`
 // - `-32002` on an ended conversation (a send, an image) → ConflictData `{ reason: "ended" }`
 // - `-32002` on an automation approved or run with a stale hash → ConflictData `{ reason: "changed-since-shown" }`
+// - `-32602` of `workspace.create` about one field → WorkspaceCreateFieldData `{ field }`
 // - `-32005` → PluginUnavailableData `{ reason }`
 // - `-32006` → PluginErrorData `{ code, message }`
 
@@ -16,6 +17,8 @@ import type { PluginErrorData } from "@bindings/PluginErrorData";
 import type { PluginRef } from "@bindings/PluginRef";
 import type { RequirementFault } from "@bindings/RequirementFault";
 import type { UnavailableReason } from "@bindings/UnavailableReason";
+import type { WorkspaceCreateField } from "@bindings/WorkspaceCreateField";
+import type { WorkspaceCreateFieldData } from "@bindings/WorkspaceCreateFieldData";
 import type { WorkspaceDeleteRefusalData } from "@bindings/WorkspaceDeleteRefusalData";
 import { isRecord, membersOf } from "./json";
 import { RpcFailure, codes } from "./rpc";
@@ -43,6 +46,7 @@ const NOT_FOUND = membersOf<NotFoundReason>({
 });
 const UNAVAILABLE = membersOf<UnavailableReason>({ unavailable: true, timeout: true, protocol: true });
 const CONFLICT = membersOf<ConflictReason>({ ended: true, "changed-since-shown": true });
+const CREATE_FIELDS = membersOf<WorkspaceCreateField>({ name: true, folder: true });
 
 export function text(value: unknown): string | null {
   return typeof value === "string" ? value.slice(0, MAX_TEXT) : null;
@@ -155,6 +159,17 @@ export function readPluginError(data: unknown): PluginErrorData | null {
 /** Whether `error` is the `-32002` refusal of a stale plan (`reason: "changed"`). */
 export function isPlanChanged(error: unknown): boolean {
   return error instanceof RpcFailure && error.code === codes.conflict && readRefusal(error.data)?.reason === "changed";
+}
+
+/**
+ * The field a `-32602` of `workspace.create` refused (WorkspaceCreateFieldData: `name` or
+ * `folder`), for the dialog to say it under that field; `null` for a refusal that names no field,
+ * or any other error.
+ */
+export function workspaceCreateField(error: unknown): WorkspaceCreateFieldData | null {
+  if (!(error instanceof RpcFailure) || error.code !== codes.invalidParams || !isRecord(error.data)) return null;
+  const field = oneOf(CREATE_FIELDS, error.data.field);
+  return field === null ? null : { field };
 }
 
 /**

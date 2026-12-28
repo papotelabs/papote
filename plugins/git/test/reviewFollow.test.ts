@@ -147,7 +147,7 @@ describe("the Review screen once the tab left it", () => {
     expect(s.all("ui-tree")).toEqual([]);
     // Back on the review: the backend kept the mark.
     await at(s, ["b.ts"]);
-    await vi.waitFor(() => expect(texts(s)).toContain("2 / 2 viewed"));
+    await vi.waitFor(() => expect(texts(s)).toContain("2 of 2 viewed"));
     expect(shown(s)).toBe("b.ts");
   });
 });

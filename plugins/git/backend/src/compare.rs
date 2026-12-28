@@ -9,7 +9,8 @@
 //!   (and never starting with `-`), then resolved with `rev-parse --verify --end-of-options
 //!   <ref>^{commit}`, the branch of that name first (a tag of the same name does not hide it); a
 //!   name no ref has falls back to the one remote-tracking branch of that name (`origin/<ref>`).
-//!   Every later command names commits by their full hash only.
+//!   Every later command names commits by their full hash only. `base` may also be git's empty
+//!   tree ([`EMPTY_TREES`]): the head is then compared with nothing, as a first commit is shown.
 //! - `compare.file { base, head, path, from? , whitespace? }`: `base` (the merge base) and `head`
 //!   are full hashes from `compare`'s answer; `ui-diff` then reads each side through `side.open`
 //!   with `{ ref: "commit", commit, path }`.
@@ -61,6 +62,37 @@ pub fn ref_name(text: &str) -> Result<String, String> {
 pub fn commit_id(text: &str) -> Result<String, String> {
     let hex = text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
     if hex && (text.len() == 40 || text.len() == 64) { Ok(text.to_owned()) } else { Err(format!("{} is not a full commit hash", clip(text))) }
+}
+
+/// Git's empty tree, in a SHA-1 and a SHA-256 repository: the base of a repository's first commit,
+/// which has no parent. git knows it without the object being stored.
+pub const EMPTY_TREES: [&str; 2] = ["4b825dc642cb6eb9a060e54bf8d69288fbee4904", "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"];
+
+/// Whether `id` is git's empty tree.
+pub fn is_empty_tree(id: &str) -> bool {
+    EMPTY_TREES.contains(&id)
+}
+
+/// The empty tree of the repository `commit` (a full hash) belongs to, by the hash's length.
+pub fn empty_tree_for(commit: &str) -> &'static str {
+    if commit.len() == 64 { EMPTY_TREES[1] } else { EMPTY_TREES[0] }
+}
+
+/// The merge base of the commits `base` and `head` (full hashes); None when they have no common
+/// history. A base that is the empty tree is its own: the head is compared with nothing.
+pub(crate) fn merge_base(git: &mut Git, base: &str, head: &str) -> Result<Option<String>, String> {
+    if is_empty_tree(base) {
+        return Ok(Some(base.to_owned()));
+    }
+    let out = git.run(&["merge-base", base, head], None)?;
+    let id = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if out.exit_code == Some(1) || (out.exit_code == Some(0) && commit_id(&id).is_err()) {
+        return Ok(None);
+    }
+    if out.exit_code != Some(0) {
+        return Err(crate::git::failure("merge-base", &out));
+    }
+    Ok(Some(id))
 }
 
 /// A ref resolved: the commit it names, and the remote-tracking branch it was found as, if any.
@@ -178,6 +210,10 @@ pub fn resolve_sides(git: &mut Git, base: &str, head: &str) -> Result<Result<Vec
             Ok(name) => name,
             Err(message) => return Ok(Err(state("bad-ref", message, Some(which)))),
         };
+        if which == "base" && is_empty_tree(&name) {
+            sides.push((name.clone(), Resolved { commit: name, via: None }));
+            continue;
+        }
         match resolve(git, &name)? {
             Some(found) => sides.push((name, found)),
             None => {
@@ -199,14 +235,9 @@ pub fn compare(git: &mut Git, limits: &Limits, base: &str, head: &str, keep: Opt
     };
     let (head_name, head_ref) = sides.pop().unwrap_or_default();
     let (base_name, base_ref) = sides.pop().unwrap_or_default();
-    let merge_base = git.run(&["merge-base", &base_ref.commit, &head_ref.commit], None)?;
-    let merge_base_id = String::from_utf8_lossy(&merge_base.stdout).trim().to_owned();
-    if merge_base.exit_code == Some(1) || (merge_base.exit_code == Some(0) && commit_id(&merge_base_id).is_err()) {
+    let Some(merge_base_id) = merge_base(git, &base_ref.commit, &head_ref.commit)? else {
         return Ok(state("no-merge-base", format!("{base_name} and {head_name} have no common history: there is no merge base to compare from"), None));
-    }
-    if merge_base.exit_code != Some(0) {
-        return Err(crate::git::failure("merge-base", &merge_base));
-    }
+    };
     let range = [merge_base_id.as_str(), head_ref.commit.as_str(), "--"];
     let mut names = diff_base(Whitespace::All);
     names.extend(["--name-status", "-z"]);

@@ -10,6 +10,7 @@ import { rowsOf } from "../../keys/searchLayout";
 import { listText } from "../../state/catalog";
 import { connection } from "../../state/client";
 import { keyPlace } from "../../state/keymap";
+import { workspaceName } from "../../state/paletteNameHits";
 import { paletteFound, paletteKinds, paletteLayout, paletteNarrowed, paletteQuery, retryPaletteKind } from "../../state/palette";
 import { ps, psCount, type PaletteKey } from "../../state/paletteStrings";
 import { Button, LucideIcon, Spinner } from "../lib";
@@ -51,7 +52,7 @@ export function NothingFound() {
   const searched = () => {
     const kinds = labels(askedKinds().filter((k) => paletteFound().get(k.id)?.status === "ready"));
     const ws = keyPlace().workspace;
-    return ws === null ? ps("nothing.searchedNone", { kinds }) : ps("nothing.searched", { kinds, workspace: ws });
+    return ws === null ? ps("nothing.searchedNone", { kinds }) : ps("nothing.searched", { kinds, workspace: workspaceName(ws) });
   };
   const title = () => {
     const query = paletteLayout().query;

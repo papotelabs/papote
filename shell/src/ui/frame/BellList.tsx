@@ -4,12 +4,12 @@
 // pages on demand, and the empty, loading and error states.
 
 import { For, Match, Show, Switch, createMemo } from "solid-js";
-import { ALL_WORKSPACES, NO_WORKSPACE, bellGroups, filterEntries, type BellFilter } from "../../state/bellRows";
+import { ALL_WORKSPACES, NO_WORKSPACE, bellGroups, chipCounts, filterEntries, type BellFilter } from "../../state/bellRows";
 import { workspaces } from "../../state/client";
 import { nt } from "../../state/notificationStrings";
 import { bell, notificationClock } from "../../state/notifications";
 import { Loader } from "../brand/Loader";
-import { Button, Chip, Glyph, Select, type Choice } from "../lib";
+import { Button, Chip, Glyph, Picker, type Choice } from "../lib";
 import { cx } from "../lib/native";
 import { FORM_ERROR } from "../look";
 import { InvestigateError } from "../InvestigateButton";
@@ -33,7 +33,9 @@ export function BellList(props: BellListProps) {
     ...workspaces.list.map((w) => ({ value: w.slug, label: w.name })),
     { value: NO_WORKSPACE, label: nt("bell.ws.none") },
   ]);
-  const allLabel = () => (bell.state.more ? nt("bell.chip.all") : nt("bell.chip.allCount", { count: bell.state.entries.length }));
+  // Each chip counts what it lists in the chosen workspace, of the entries loaded: "+" while older ones are not.
+  const counts = createMemo(() => chipCounts(bell.state.entries, props.workspace));
+  const count = (f: BellFilter) => (bell.state.more ? nt("bell.count.more", { count: counts()[f] }) : counts()[f]);
   const dayLabel = (day: string) => {
     if (day === "today") return nt("bell.today");
     return day === "yesterday" ? nt("bell.yesterday") : day;
@@ -41,16 +43,16 @@ export function BellList(props: BellListProps) {
   return (
     <>
       <fieldset class={cx(POP_CHIPS, "m-0 min-inline-0 border-0 p-0")} aria-label={nt("bell.title")}>
-        <Chip selected={props.filter === "all"} onPress={() => { props.onFilter("all"); }} data-filter="all">{allLabel()}</Chip>
+        <Chip selected={props.filter === "all"} onPress={() => { props.onFilter("all"); }} data-filter="all">{nt("bell.chip.allCount", { count: count("all") })}</Chip>
         <Chip selected={props.filter === "unread"} onPress={() => { props.onFilter("unread"); }} data-filter="unread">
-          {nt("bell.chip.unread", { count: bell.state.unread })}
+          {nt("bell.chip.unread", { count: count("unread") })}
         </Chip>
         <Chip selected={props.filter === "needs-you"} onPress={() => { props.onFilter("needs-you"); }} data-filter="needs-you">
-          {nt("bell.chip.needs", { count: bell.state.needsYou })}
+          {nt("bell.chip.needs", { count: count("needs-you") })}
         </Chip>
-        <Select
+        <Picker
           class={POP_WS}
-          aria-label={nt("bell.ws")}
+          label={nt("bell.ws")}
           data-filter="workspace"
           value={props.workspace}
           options={wsOptions()}

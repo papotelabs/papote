@@ -7,7 +7,7 @@
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Hit } from "../src/keys/searchHits";
-import { answerConversations, answerFiles, h, pending, resetSeen } from "./paletteMocks";
+import { answerConversations, answerFiles, conv, h, pending, resetSeen, setHome, setSpaces } from "./paletteMocks";
 
 vi.mock("../src/state/client", async () => (await import("./paletteMocks")).clientMock());
 vi.mock("../src/state/keymap", async () => (await import("./paletteMocks")).keymapMock());
@@ -16,7 +16,8 @@ vi.mock("../src/state/experimental", () => ({ pageGates: () => ({ mcpServers: fa
 vi.mock("../src/state/locale", () => ({ currentLocale: () => null }));
 vi.mock("../src/state/serverStorage", () => ({ serverKeyPrefix: (name: string) => `papote.${name}.` }));
 vi.mock("../src/state/drafts", async () => (await import("./paletteMocks")).draftsMock());
-vi.mock("../src/state/router", async () => (await import("./paletteMocks")).routerMock());
+vi.mock("../src/state/router", async (importOriginal) => (await import("./paletteMocks")).routerMock(await importOriginal<object>()));
+vi.mock("../src/state/choices", () => ({ agentsOf: () => undefined }));
 vi.mock("../src/state/shellMenu", async () => (await import("./paletteMocks")).shellMenuMock());
 vi.mock("../src/state/statusLink", () => ({ statusLinkRoute: (r: string) => (r.startsWith("/") ? r : null) }));
 vi.mock("../src/state/toasts", async () => (await import("./paletteMocks")).toastsMock());
@@ -36,6 +37,7 @@ const shownKeys = () => palette.paletteLayout().sections.map((s) => [s.type, s.h
 beforeEach(() => {
   palette.closePalette();
   client.setStatus({ kind: "ready" });
+  keymap.setKeyPlace({ ...keymap.keyPlace(), workspace: "dev" });
   resetSeen();
   localStorage.clear();
   recent.clearRecent("dev");
@@ -160,10 +162,71 @@ describe("the header search", () => {
   });
 });
 
+describe("workspaces and conversations by name", () => {
+  const found = (kind: string) => palette.paletteFound().get(kind);
+  const ids = (kind: string) => found(kind)?.hits.map((x) => [x.key.split("\n")[1], x.detail]);
+  const home = (n = 0) => ({ c1: conv("c1", "Main thing", "dev"), c5: conv("c5", "Main plan", "other", 9), c6: conv("c6", "Main notes", null, 7), ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`m${String(i)}`, conv(`m${String(i)}`, `Main ${String(i)}`, null, 1)])) });
+
+  it("finds them on Home, without a workspace: Workspaces after Commands, conversations by title with where each is", () => {
+    keymap.setKeyPlace({ ...keymap.keyPlace(), workspace: null });
+    setHome({ status: "ready", conversations: home() });
+    palette.openPalette();
+    expect(h.topics.at(-1)).toBe("conversations");
+    expect(palette.paletteKinds().map((k) => k.id).slice(0, 3)).toEqual(["commands", "workspaces", "conversations"]);
+    palette.setPaletteQuery("place");
+    expect(ids("workspaces")).toEqual([["other", null]]);
+    palette.setPaletteQuery("main");
+    expect(ids("conversations")).toEqual([["c5", "Other place"], ["c6", "Outside any workspace"], ["c1", "Dev bench"]]);
+    expect(h.asks).toEqual([]);
+    palette.closePalette();
+    expect(h.topics.at(-1)).toBeNull();
+    keymap.setKeyPlace({ ...keymap.keyPlace(), workspace: "dev" });
+  });
+
+  it("in a workspace, puts the server's hits first, then the other workspaces' titles, no row twice, and counts them all", async () => {
+    setHome({ status: "ready", conversations: home(10) });
+    palette.openPalette();
+    palette.setPaletteQuery("main");
+    await wait(120);
+    answerFiles([]);
+    answerConversations([{ id: "c1", title: "Main thing" }, { id: "c2", title: "Other", snippet: { text: "the main one", start: 4, end: 8 } }], 2);
+    await wait(0);
+    expect(ids("conversations")?.slice(0, 4)).toEqual([["c1", "Rust engineer"], ["c2", null], ["c5", "Other place"], ["c6", "Outside any workspace"]]);
+    // 2 from the server, 12 elsewhere; 8 of these listed in All.
+    expect(found("conversations")?.total).toBe(14);
+    expect(found("conversations")?.hits).toHaveLength(10);
+    palette.narrowPalette("conversations");
+    expect(pending("conversation.search").at(-1)?.params.limit).toBe(100);
+    answerConversations([{ id: "c1", title: "Main thing" }, { id: "c2", title: "Other", snippet: { text: "the main one", start: 4, end: 8 } }], 2);
+    await wait(0);
+    expect(found("conversations")?.hits.length).toBe(14);
+  });
+
+  it("waits while a list loads, and finds nothing in a list that failed", () => {
+    setHome({ status: "loading", conversations: {} });
+    setSpaces({ status: "loading", list: [] });
+    keymap.setKeyPlace({ ...keymap.keyPlace(), workspace: null });
+    palette.openPalette();
+    palette.setPaletteQuery("zzz");
+    expect([found("workspaces")?.status, found("conversations")?.status]).toEqual(["waiting", "waiting"]);
+    // The list keeps what it showed: nothing is known found yet.
+    expect(palette.paletteLayout().query).toBe("");
+    setHome({ status: "error", conversations: {} });
+    setSpaces({ status: "error", list: [] });
+    expect([found("workspaces")?.status, found("conversations")?.status]).toEqual(["ready", "ready"]);
+    keymap.setKeyPlace({ ...keymap.keyPlace(), workspace: "dev" });
+  });
+
+  it("says no “Papote” after Papote's own commands; a plugin's keeps its name", () => {
+    palette.openPalette();
+    expect(found("commands")?.hits.map((x) => x.detail)).toEqual([null, null, "Files"]);
+  });
+});
+
 describe("running a row", () => {
   const row = (over: Partial<Hit>): Hit => ({
     key: "conversations\nc1", kind: "conversations", title: "Main thing", mark: null, rank: 1, detail: null, snippet: null, icon: null, state: "done",
-    when: null, keys: null, secondary: false, ref: { type: "conversation", id: "c1" }, ...over,
+    when: null, keys: null, secondary: false, ref: { type: "conversation", id: "c1", workspace: "dev" }, ...over,
   });
 
   it("opens a conversation and a Settings page, and notes both in Recent, newest first", async () => {
@@ -176,12 +239,43 @@ describe("running a row", () => {
     expect(recent.recentOf("dev").map((e) => e.key)).toEqual(["settings\nf", "conversations\nc1"]);
     palette.openPalette();
     expect(shownKeys()[0]).toEqual(["recent", ["f", "c1"]]);
+    // A conversation of this workspace says who it is with, by the agent's label.
+    expect(palette.paletteLayout().sections[0]?.hits[1]?.detail).toBe("Rust engineer");
   });
 
-  it("drops a Recent conversation that was deleted", async () => {
+  it("opens a workspace, and a conversation of another workspace or of none, where the switcher and the agents menu lead", async () => {
+    await run.runHit(row({ key: "workspaces\nother", kind: "workspaces", ref: { type: "workspace", slug: "other" } }));
+    expect(h.navigated.at(-1)).toMatch(/^\/w\/other/);
+    await run.runHit(row({ key: "conversations\nc6", ref: { type: "conversation", id: "c6", workspace: null } }));
+    expect(h.navigated.at(-1)).toBe("/?c=c6");
+    expect(recent.recentOf("dev").map((e) => e.ref)).toEqual([{ type: "conversation", id: "c6", workspace: null }, { type: "workspace", slug: "other" }]);
+  });
+
+  it("forgets a Recent conversation or workspace that was deleted, only once its list was read", async () => {
     await run.runHit(row({}));
-    h.held = { c1: null };
+    await run.runHit(row({ key: "workspaces\nother", kind: "workspaces", ref: { type: "workspace", slug: "other" } }));
+    setHome({ status: "loading", conversations: {} });
+    setSpaces({ status: "loading", list: [] });
     palette.openPalette();
+    expect(recent.recentOf("dev")).toHaveLength(2);
+    setHome({ status: "ready", conversations: { c1: null } });
+    setSpaces({ status: "ready", list: [{ slug: "dev", name: "Dev bench" }] });
+    expect(recent.recentOf("dev")).toEqual([]);
+  });
+
+  it("reads an older Recent conversation, stored without its workspace, as of the list's own", () => {
+    localStorage.setItem("papote.search-recent.older", JSON.stringify([{ kind: "conversations", key: "conversations\nc7", title: "Old", at: 1, ref: { type: "conversation", id: "c7" } }]));
+    expect(recent.recentOf("older")[0]?.ref).toEqual({ type: "conversation", id: "c7", workspace: "older" });
+    expect(recent.readRecent([{ kind: "x", key: "x", title: "X", at: 1, ref: { type: "conversation", id: "c", workspace: 3 } }], "w")).toEqual([]);
+  });
+
+  it("keeps a result in Recent when it failed for want of the connection", async () => {
+    const result = { key: "files.files\nr", id: "r", provider: "files.files", plugin: "files", group: "Files", title: "r", detail: null, icon: null, target: null, score: 0, secondary: false, shortcut: null, action: { command: "nope", args: {} } };
+    client.setStatus({ kind: "closed" });
+    await run.runHit(row({ key: "files.files\nr", kind: "files.files", ref: { type: "result", result } }));
+    expect(recent.recentOf("dev").map((e) => e.key)).toEqual(["files.files\nr"]);
+    client.setStatus({ kind: "ready" });
+    await run.runHit(row({ key: "files.files\nr", kind: "files.files", ref: { type: "result", result } }));
     expect(recent.recentOf("dev")).toEqual([]);
   });
 

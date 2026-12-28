@@ -1,16 +1,17 @@
 // Each source of the header search made into rows (searchHits.ts): the commands, the Settings
-// pages found (state/settingsSearch.ts), the conversations the server found (`conversation.search`)
-// or, not connected, those whose title this window holds, and a provider's answer. Pure.
+// pages found (state/settingsSearch.ts), the workspaces and conversations found by name
+// (state/paletteNames.ts), the conversations the server found (`conversation.search`), and a
+// provider's answer. Pure.
 
 import type { ConversationHit } from "@bindings/ConversationHit";
 import type { ConversationSearchAnswer } from "@bindings/ConversationSearchAnswer";
 import type { ConversationState } from "@bindings/ConversationState";
 import { isRecord } from "../api/json";
 import type { SearchHit } from "../state/settingsSearch";
-import { fold, matchCommands } from "./commandMatch";
-import type { KeyCommandDef } from "./keymap";
-import { COMMANDS, CONVERSATIONS, SETTINGS, snippetOf, type Hit } from "./searchHits";
-import { RANK_ELSEWHERE, titleRank } from "./searchRank";
+import { matchCommands } from "./commandMatch";
+import { PAPOTE, type KeyCommandDef } from "./keymap";
+import { COMMANDS, CONVERSATIONS, SETTINGS, WORKSPACES, WORKSPACE_ICON, snippetOf, type Hit } from "./searchHits";
+import { RANK_ELSEWHERE, titleRank, type Mark } from "./searchRank";
 import type { ProviderAnswer } from "./searchResults";
 
 /** `<owner>.<id>`: a command's key in the search. */
@@ -18,14 +19,16 @@ export const commandId = (def: KeyCommandDef): string => `${def.owner}.${def.id}
 
 /**
  * The palette's commands for `query`, best title match first (then as matchCommands orders them);
- * all of them, in list order, for an empty one. `firstKey`: the key shown beside it.
+ * all of them, in list order, for an empty one. `firstKey`: the key shown beside it. A plugin's
+ * command says whose it is; Papote's own need no "Papote" after them.
  */
 export function commandHits(items: readonly { def: KeyCommandDef }[], query: string, firstKey: (def: KeyCommandDef) => string | null): Hit[] {
   const ranked = matchCommands(items, query).map((m, at) => {
     const d = m.item.def;
     const t = titleRank(d.title, query);
     const hit: Hit = {
-      key: `${COMMANDS}\n${commandId(d)}`, kind: COMMANDS, title: d.title, mark: t.mark ?? m.mark, rank: t.rank, detail: d.ownerName, snippet: null,
+      key: `${COMMANDS}\n${commandId(d)}`, kind: COMMANDS, title: d.title, mark: t.mark ?? m.mark, rank: t.rank,
+      detail: d.owner === PAPOTE ? null : d.ownerName, snippet: null,
       icon: d.icon ?? null, state: null, when: null, keys: firstKey(d), secondary: false, ref: { type: "command", command: commandId(d) },
     };
     return { hit, at };
@@ -51,36 +54,44 @@ export function settingsHits(found: readonly SearchHit[], query: string, place: 
   });
 }
 
-/** Who a conversation is with, when this window knows it: "rust-engineer · Claude". */
-export type ConversationPeople = (id: string) => string | null;
-
-function conversationHit(id: string, title: string, state: ConversationState, when: number, snippet: Hit["snippet"], query: string, people: ConversationPeople): Hit {
-  const t = titleRank(title, query);
+/** A workspace found by its name (`mark`: where the query stands in it, from paletteNames.ts). */
+export function workspaceHit(row: { id: string; title: string; mark: Mark | null }, query: string): Hit {
+  const t = titleRank(row.title, query);
   return {
-    key: `${CONVERSATIONS}\n${id}`, kind: CONVERSATIONS, title, mark: t.mark,
-    // Found in a message and not in its title: it goes under "In the messages".
-    rank: snippet !== null && t.rank === RANK_ELSEWHERE ? RANK_ELSEWHERE : Math.min(t.rank, RANK_ELSEWHERE - 1),
-    detail: people(id), snippet, icon: "message-square", state, when, keys: null, secondary: false, ref: { type: "conversation", id },
+    key: `${WORKSPACES}\n${row.id}`, kind: WORKSPACES, title: row.title, mark: t.mark ?? row.mark, rank: t.rank, detail: null, snippet: null,
+    icon: WORKSPACE_ICON, state: null, when: null, keys: null, secondary: false, ref: { type: "workspace", slug: row.id },
   };
 }
 
-/** The server's hits, in its order (best first). */
-export function conversationHits(results: readonly ConversationHit[], query: string, people: ConversationPeople): Hit[] {
-  return results.map((r) => conversationHit(r.id, r.title, r.state, r.lastActivity, snippetOf(r.snippet), query, people));
+/** A conversation, as found by the server or by its title. */
+export interface ConversationFound {
+  id: string;
+  title: string;
+  /** Its workspace, null outside any. */
+  workspace: string | null;
+  state: ConversationState | null;
+  when: number | null;
+  snippet: Hit["snippet"];
+  /** Who it is with, or (one of another workspace) where it is. */
+  detail: string | null;
 }
 
-/** Not connected: the conversations this window holds whose title has every word typed, latest first. */
-export function localConversationHits(
-  list: readonly { id: string; title: string; state: ConversationState; updatedAt: number }[],
-  query: string,
-  people: ConversationPeople,
-): Hit[] {
-  const words = fold(query.trim()).split(/\s+/).filter((w) => w !== "");
-  if (words.length === 0) return [];
-  return list
-    .filter((c) => { const t = fold(c.title); return words.every((w) => t.includes(w)); })
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .map((c) => conversationHit(c.id, c.title, c.state, c.updatedAt, null, query, people));
+export function conversationHit(c: ConversationFound, query: string): Hit {
+  const t = titleRank(c.title, query);
+  return {
+    key: `${CONVERSATIONS}\n${c.id}`, kind: CONVERSATIONS, title: c.title, mark: t.mark,
+    // Found in a message and not in its title: it goes under "In the messages".
+    rank: c.snippet !== null && t.rank === RANK_ELSEWHERE ? RANK_ELSEWHERE : Math.min(t.rank, RANK_ELSEWHERE - 1),
+    detail: c.detail, snippet: c.snippet, icon: "message-square", state: c.state, when: c.when, keys: null, secondary: false,
+    ref: { type: "conversation", id: c.id, workspace: c.workspace },
+  };
+}
+
+/** The server's hits of `workspace`, in its order (best first); `people`: who each is with. */
+export function conversationHits(results: readonly ConversationHit[], query: string, workspace: string, people: (id: string) => string | null): Hit[] {
+  return results.map((r) => conversationHit({
+    id: r.id, title: r.title, workspace, state: r.state, when: r.lastActivity, snippet: snippetOf(r.snippet), detail: people(r.id),
+  }, query));
 }
 
 const STATES: ReadonlySet<unknown> = new Set<ConversationState>(["your-turn", "working", "needs-you", "done", "ended"]);

@@ -174,8 +174,14 @@ onEnvironmentChange((environment) => {
 });
 
 onVisibilityChange((shown) => {
-  if (shown) poller?.resume();
-  else poller?.pause();
+  if (shown) {
+    poller?.resume();
+    return;
+  }
+  poller?.pause();
+  // Drawn now, while hidden: the tab comes back with the public IP masked.
+  mounted?.frame.remask();
+  draw();
 });
 
 onDispose(() => {

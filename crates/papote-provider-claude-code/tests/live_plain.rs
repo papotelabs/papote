@@ -41,6 +41,7 @@ async fn a_plain_prompt_starts_answers_and_ends_under_the_memory_cap() {
     let request = SegmentRequest {
         run: RunId::generate(&ids),
         conversation: ConversationId::generate(&ids),
+        agent: "assistant".into(),
         model: "haiku".into(),
         effort: None,
         system: "Answer in one word.".into(),
@@ -51,6 +52,7 @@ async fn a_plain_prompt_starts_answers_and_ends_under_the_memory_cap() {
         tools: Vec::new(),
         budget_micros: Some(200_000),
         limits,
+        slot_wait: Default::default(),
     };
     let began = Instant::now();
     let mut segment = provider.start(request).await.unwrap();

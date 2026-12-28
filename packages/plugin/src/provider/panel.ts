@@ -47,14 +47,15 @@ export interface ServicesPanelPage {
 
 /**
  * The services and the CLI one above the other at one column (`narrow`), else in a two-column grid
- * that keeps both columns at any width; `open` (the link to the plugin's tab) closes the services.
+ * that keeps both columns at any width. No link to the plugin's tab: it is hidden until its
+ * "Show the tab" setting is on.
  */
-export function servicesPanelPage(narrow: boolean, open: ElementNode): ServicesPanelPage {
+export function servicesPanelPage(narrow: boolean): ServicesPanelPage {
   const servicesBox = new Region({});
   const cliBox = new Region({});
   const root = narrow
-    ? el("ui-stack", { gap: 3 }, [servicesBox.node, cliBox.node, open])
-    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [el("ui-stack", { gap: 2 }, [servicesBox.node, open]), cliBox.node]);
+    ? el("ui-stack", { gap: 3 }, [servicesBox.node, cliBox.node])
+    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [servicesBox.node, cliBox.node]);
   return { root, servicesBox, cliBox };
 }
 

@@ -13,7 +13,7 @@ import { nextKind, type Hit } from "../keys/searchHits";
 import { EMPTY_LAYOUT, buildLayout, defaultRow, mergeStable, rowsOf, sameQuestion, type Layout } from "../keys/searchLayout";
 import { connection } from "./client";
 import { keyPlace } from "./keymap";
-import { createPaletteResults, deadRecent } from "./paletteResults";
+import { createPaletteResults } from "./paletteResults";
 import { askSources, retrySource, setSearchRoute, stopSources } from "./paletteSources";
 import { currentSearch } from "./router";
 import { dropRecent } from "./searchRecent";
@@ -42,7 +42,7 @@ function here(): string {
 }
 
 const live = createRoot(() => {
-  const found = createPaletteResults(query);
+  const found = createPaletteResults({ query, narrowed, open });
   const next = createMemo(() => buildLayout({
     query: query(),
     narrowed: narrowed(),
@@ -69,6 +69,8 @@ const live = createRoot(() => {
   });
   // Another workspace: nothing of the last one's search stays.
   createEffect(on(() => keyPlace().workspace, () => { if (untrack(open)) restart(); }, { defer: true }));
+  // Recent forgets what is gone, once the lists that say so are read.
+  createEffect(on(found.dead, (keys) => { dropRecent(untrack(() => keyPlace().workspace), keys); }));
   // The connection back: what waited for it is asked.
   createEffect(on(() => connection.status().kind === "ready", (ready) => {
     if (ready && untrack(open)) askSources(untrack(query), untrack(narrowed), true);
@@ -137,8 +139,6 @@ export function openPalette(): void {
   setSearchRoute(openedOver);
   setQueryText("");
   setNarrowed(null);
-  const ws = keyPlace().workspace;
-  dropRecent(ws, deadRecent(ws));
   setOpen(true);
   showNew(untrack(live.next));
 }

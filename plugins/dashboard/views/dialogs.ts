@@ -2,33 +2,46 @@
 // Dashboards, › Todos, › Layout): the details dialog (name and icon), a confirmation (delete a
 // dashboard, remove a panel holding what the person wrote), and a panel's size-and-place menu.
 
-import { el, type ElementNode } from "@papote/plugin/view";
+import { el, send, setProp, type ElementNode } from "@papote/plugin/view";
 import type { Height } from "../shared/layout.ts";
-import type { DashboardData, PanelData } from "../shared/types.ts";
-import { tellSave } from "./failures.ts";
+import { OWN, type DashboardData, type PanelData } from "../shared/types.ts";
 import { HEIGHTS, ICON_WORDS, heightWord, widthWord } from "./model.ts";
 import type { Words } from "./strings.ts";
 
-/** The details dialog: `save` answers whether it saved; refused (its caller tells why in a toast), the dialog stays open. */
-export function detailsDialog(w: Words, d: DashboardData, save: (name: string, icon: string) => Promise<boolean>, close: () => void): ElementNode {
+/**
+ * The details dialog. An empty name is said under its field, until typed in. `save` answers `null`
+ * once saved (the dialog closes), else why not, shown as the dialog's `error`: never a toast, which
+ * would be behind the dialog. `shown`: whether the dialog is still the one open when `save` ends.
+ */
+export function detailsDialog(w: Words, d: DashboardData, save: (name: string, icon: string) => Promise<string | null>, close: () => void, shown: () => boolean): ElementNode {
   let name = d.name;
   let icon = d.icon;
+  let flagged = false;
+  const flag = (error: string | null) => {
+    flagged = error !== null;
+    send(setProp(field, "error", error));
+  };
+  const field: ElementNode<"ui-text-field"> = el("ui-text-field", { label: w.t("nameField"), value: d.name, autoFocus: true }, [], {
+    input: (p) => {
+      name = p.value;
+      if (flagged) flag(null);
+    },
+  });
   const submit = async () => {
-    if (name.trim() === "") tellSave(w.t("nameEmpty"));
-    else if (await save(name.trim(), icon)) close();
+    if (name.trim() === "") return flag(w.t("nameEmpty"));
+    send(setProp(dialog, "busy", true), setProp(dialog, "error", null));
+    const why = await save(name.trim(), icon);
+    if (why === null) close();
+    else if (shown()) send(setProp(dialog, "busy", false), setProp(dialog, "error", why));
   };
   const labels = Object.fromEntries(Object.entries(ICON_WORDS).map(([name, key]) => [name, w.t(key)]));
-  return el(
+  const dialog: ElementNode<"ui-form-dialog"> = el(
     "ui-form-dialog",
-    { open: true, title: w.t("detailsTitle"), size: "small", submitLabel: w.t("save"), cancelLabel: w.t("cancel") },
-    [
-      el("ui-stack", { gap: 3 }, [
-        el("ui-text-field", { label: w.t("nameField"), value: d.name }, [], { input: (p) => { name = p.value; } }),
-        el("ui-icon-picker", { label: w.t("iconField"), value: d.icon, labels }, [], { change: (p) => { icon = p.value; } }),
-      ]),
-    ],
+    { open: true, title: w.t("detailsTitle"), size: "small", submitLabel: w.t("save"), cancelLabel: w.t("cancel"), tone: "primary" },
+    [el("ui-stack", { gap: 3 }, [field, el("ui-icon-picker", { label: w.t("iconField"), value: d.icon, labels }, [], { change: (p) => { icon = p.value; } })])],
     { submit: () => void submit(), close },
   );
+  return dialog;
 }
 
 /** A yes-or-no question with a dangerous yes. */
@@ -57,6 +70,8 @@ export interface MenuActions {
   remove(): void;
   /** Turn off on this computer, for an automated note approved here; `null`: not offered. */
   turnOff?: (() => void) | null;
+  /** Have an agent write it…, for a hand-written Note: opens its form; `null`: not offered. */
+  automate?: (() => void) | null;
   close(): void;
 }
 
@@ -69,9 +84,10 @@ export interface MoveTarget {
 }
 
 /**
- * The frame's pencil menu, and its right click (wiki: › Layout): Width, Height, Move earlier, Move
- * later, Move to dashboard › (the others, when there are), Remove; Move to dashboard and Remove for
- * a panel not offered. `place`: the panel's place in the reading order, from 1, of `count`.
+ * The frame's ⋯ menu, and its right click (wiki: › Layout): "From {plugin}" over a lent panel's
+ * (`from`), then Width › and Height › (the size set checked), Move earlier, Move later, Move to
+ * dashboard › (the others, when there are), what its kind adds, Remove; Move to dashboard and
+ * Remove for a panel not offered. `place`: the panel's place in the reading order, from 1, of `count`.
  */
 export function panelMenu(
   w: Words,
@@ -81,38 +97,39 @@ export function panelMenu(
   removeOnly: boolean,
   act: MenuActions,
   targets: readonly MoveTarget[] = [],
+  from: string | null = null,
 ): ElementNode {
-  const items: ElementNode[] = [];
+  const items: ElementNode[] = from === null ? [] : [el("ui-menu-heading", { label: w.t("menuFrom", { plugin: from }) })];
   if (!removeOnly) {
-    for (const width of [1, 2, 3, 4]) {
-      items.push(el("ui-menu-item", { label: w.t("menuWidth", { size: widthWord(w, width) }), checked: p.width === width }, [], { select: () => act.width(width) }));
-    }
-    items.push(el("ui-divider"));
-    for (const height of HEIGHTS) {
-      items.push(el("ui-menu-item", { label: w.t("menuHeight", { size: heightWord(w, height) }), checked: p.height === height }, [], { select: () => act.height(height) }));
-    }
+    const widths = [1, 2, 3, 4].map((width) => el("ui-menu-item", { label: widthWord(w, width), checked: p.width === width }, [], { select: () => act.width(width) }));
+    // One row cuts what the Dashboard's own panels draw (Spend's tiles): offered only where it is set.
+    const heights = HEIGHTS.filter((height) => height !== 1 || p.plugin !== OWN || p.height === 1).map((height) =>
+      el("ui-menu-item", { label: heightWord(w, height), checked: p.height === height }, [], { select: () => act.height(height) }),
+    );
     items.push(
+      el("ui-menu-item", { label: w.t("menuWidth") }, widths),
+      el("ui-menu-item", { label: w.t("menuHeight") }, heights),
       el("ui-divider"),
       el("ui-menu-item", { label: w.t("moveEarlier"), icon: "arrow-left", disabled: place.at <= 1 }, [], { select: () => act.step(-1) }),
       el("ui-menu-item", { label: w.t("moveLater"), icon: "arrow-right", disabled: place.at >= place.count }, [], { select: () => act.step(1) }),
-      el("ui-divider"),
     );
   }
   if (targets.length > 0) {
     const others = targets.map((t) =>
       el("ui-menu-item", { label: t.full ? w.t("moveToFull", { name: t.name }) : t.name, icon: t.icon, disabled: t.full }, [], { select: () => act.transfer(t.id) }),
     );
-    items.push(el("ui-menu-item", { label: w.t("moveTo"), icon: "arrow-right-left" }, others), el("ui-divider"));
+    items.push(el("ui-menu-item", { label: w.t("moveTo"), icon: "arrow-right-left" }, others));
   }
-  const turnOff = act.turnOff;
-  if (turnOff) {
-    // The revoke is sent in this press, before the menu closes.
+  if (!removeOnly || targets.length > 0) items.push(el("ui-divider"));
+  // Each closes the menu itself: the revoke is sent in this press, and the form opens once it is gone.
+  for (const [own, label, icon] of [[act.automate, "automate", "bot"], [act.turnOff, "turnOff", "eye-off"]] as const) {
+    if (!own) continue;
     const select = () => {
-      turnOff();
+      own();
       act.close();
     };
-    items.push(el("ui-menu-item", { label: w.t("turnOff"), icon: "eye-off" }, [], { select }), el("ui-divider"));
+    items.push(el("ui-menu-item", { label: w.t(label), icon }, [], { select }), el("ui-divider"));
   }
   items.push(el("ui-menu-item", { label: w.t("remove"), icon: "trash-2", danger: true }, [], { select: () => act.remove() }));
-  return el("ui-menu", { open: true, label: w.t("menuLabel", { title: p.title }), ...where }, items, { close: () => act.close() });
+  return el("ui-menu", { open: true, label: w.t("panelActions", { title: p.title }), ...where }, items, { close: () => act.close() });
 }

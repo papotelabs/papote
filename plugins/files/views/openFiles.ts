@@ -9,25 +9,43 @@
 // when it leaves nothing unsaved the tab goes. Else the dialog "Save changes to <name>?" asks:
 // Save (closed once saved; a refused save keeps it open), Don't save (the buffer is dropped), or
 // Cancel (nothing more is closed). Closing several asks for each unsaved one in turn.
+//
+// Across reloads (tabsStore.ts): each root's tabs, their order and its current file are written
+// to the view's store when they change, one write after another, and come back with `restore`;
+// a file gone since is dropped quietly. While the store cannot be read nothing is written, so
+// the tabs it holds are not lost: the read is tried again before each write.
 
 import { moved, nameOf } from "./address.ts";
 import type { SaveDialog } from "./dialogs.ts";
 import { EditorTabs } from "./editorTabs.ts";
+import { rootKey, slugOf } from "./root.ts";
+import { isSent } from "./sent.ts";
 import type { Strings } from "./strings.ts";
 import { PerRoot } from "./perRoot.ts";
 import { TabList, renameKept, type TabsKept } from "./tabList.ts";
+import { isGoneFile, loadKept, storeKept, withRoot, type KeptRoots } from "./tabsStore.ts";
 import type { ViewMemory } from "./viewState.ts";
 
-/** What closing needs of the file pane (filePane.ts). */
+/**
+ * What closing needs of the file pane (filePane.ts). Each act names its file and does nothing when
+ * the pane shows another: the strip may say a tab is current while the pane still waits for the
+ * save of the file before it.
+ */
 export interface ClosingPane {
   dirty: ReadonlySet<string>;
+  /** The file shown, if any. */
+  current(): string | null;
   isReadOnly(path: string): boolean;
-  /** Saves the file shown; true once on disk, false when refused or failed. */
-  saveNow(): Promise<boolean>;
-  /** Carries out the auto save of the file shown that waits or runs; true when no unsaved edit is left. */
-  flushed(): Promise<boolean>;
-  /** Drops the unsaved edits of the file shown; its tab closes next. */
-  discard(): void;
+  /** The file the pane shows. */
+  current(): string | null;
+  /** Saves `path`, the file shown; true once on disk, false when refused or failed. */
+  saveNow(path: string): Promise<boolean>;
+  /** Carries out the save of `path`, the file shown, that waits or runs, to its end (the going's cap does not hold); true when no unsaved edit is left. */
+  flushed(path: string): Promise<boolean>;
+  /** While `ask` asks about the unsaved edits of the file shown, no auto save of it starts. */
+  asking<T>(ask: () => Promise<T>): Promise<T>;
+  /** Drops the unsaved edits of `path`, the file shown; its tab closes next. */
+  discard(path: string): void;
 }
 
 export interface OpenFilesHooks {
@@ -50,6 +68,18 @@ export class OpenFiles {
   private readonly roots = new PerRoot<TabsKept>(() => ({ paths: [], current: null }));
   /** Counts the roots shown: a close started at another root stops after its next wait. */
   private root = 0;
+  /** The root whose tabs the strip shows, once a switch said so (root.ts's until then). */
+  private at: string | null = null;
+  /** Every root's tabs as the store holds them; null until read (a read that failed leaves it so). */
+  private kept: KeptRoots | null = null;
+  /** The store's reads and writes, and the checks of what it gave back, one after another. */
+  private storing: Promise<void> = Promise.resolve();
+  /** The roots whose tabs came from the store and were not checked against the disk yet. */
+  private readonly unchecked = new Set<string>();
+  /** The current file the store kept for the root shown when it was read. */
+  private last: string | null = null;
+  /** The tabs as last handed to the store, as JSON: a redraw that changed none writes nothing. */
+  private written = "";
 
   constructor(hooks: OpenFilesHooks) {
     this.hooks = hooks;
@@ -59,6 +89,94 @@ export class OpenFiles {
       readOnly: (path) => hooks.pane.isReadOnly(path),
       select: (path) => void this.select(path),
       close: (path) => void this.close([path]),
+      synced: () => { this.keepTabs(); },
+    });
+  }
+
+  // --- Kept across reloads (tabsStore.ts) -----------------------------------------------------------
+
+  private here(): string {
+    return this.at ?? rootKey();
+  }
+
+  private stored(step: () => Promise<void>): Promise<void> {
+    this.storing = this.storing.then(step).catch((e: unknown) => { console.warn("files: the open tabs:", e); });
+    return this.storing;
+  }
+
+  /**
+   * Brings back the tabs the store kept: the root shown gets its own, before any opened meanwhile,
+   * and the other roots get theirs when shown. Answers the root's last current file when its tab is
+   * back, for the tab to show when the address names none.
+   */
+  async restore(): Promise<string | null> {
+    await this.stored(() => this.readKept());
+    return this.last !== null && this.tabs.has(this.last) ? this.last : null;
+  }
+
+  /** Resolves once the tabs the store gave the root shown were checked against the disk. */
+  settled(): Promise<void> {
+    return this.storing;
+  }
+
+  private async readKept(): Promise<void> {
+    if (this.kept !== null) return;
+    const kept = await loadKept();
+    if (kept === null || this.kept !== null) return;
+    this.kept = kept;
+    const here = this.here();
+    for (const [key, tabs] of kept) {
+      this.unchecked.add(key);
+      if (key !== here) {
+        if (this.roots.get(key) === undefined) this.roots.set(key, tabs);
+        continue;
+      }
+      const open = this.tabs.keep();
+      this.last = tabs.current;
+      this.tabs.restore({ paths: [...tabs.paths, ...open.paths.filter((p) => !tabs.paths.includes(p))], current: open.current });
+    }
+    this.strip.sync();
+    await this.prune(here);
+  }
+
+  /** Drops, quietly, the tabs the store gave the root `key` whose file is gone; never the file shown, nor one with unsaved edits. */
+  private async prune(key: string): Promise<void> {
+    if (key !== this.here() || !this.unchecked.delete(key)) return;
+    const asked = this.tabs.paths.filter((p) => !isSent(p));
+    const gone = await Promise.all(asked.map((p) => isGoneFile(slugOf(key), p)));
+    if (key !== this.here()) return;
+    for (const [i, path] of asked.entries()) {
+      if (gone[i] !== true || path === this.hooks.pane.current() || this.hooks.pane.dirty.has(path)) continue;
+      this.tabs.close(path);
+      this.hooks.views.forget(path);
+    }
+    this.strip.sync();
+  }
+
+  /** The strip was drawn: the tabs of the root shown go to the store when they changed. */
+  private keepTabs(): void {
+    const key = this.here();
+    const json = JSON.stringify([key, this.tabs.keep()]);
+    if (json === this.written) return;
+    this.written = json;
+    this.write(key);
+  }
+
+  /** Writes the tabs of the root `key` as they are by then (`gone`: none, the root is no more), after the reads and writes before it. */
+  private write(key: string, gone = false): void {
+    void this.stored(async () => {
+      // Not read yet: a read that failed is tried again, and while it fails nothing is written over what the store holds.
+      await this.readKept();
+      if (this.kept === null) {
+        this.written = "";
+        return;
+      }
+      const tabs = key === this.here() ? this.tabs.keep() : this.roots.get(key);
+      const none = gone || tabs === undefined || tabs.paths.length === 0;
+      // No tab, and none kept: nothing to write.
+      if (none && !this.kept.has(key)) return;
+      this.kept = withRoot(this.kept, key, none ? { paths: [], current: null } : tabs);
+      await storeKept(this.kept);
     });
   }
 
@@ -84,8 +202,10 @@ export class OpenFiles {
   showRoot(from: string, to: string): void {
     this.root += 1;
     this.hooks.dialog.cancel();
+    this.at = to;
     this.tabs.restore(this.roots.swap(from, this.tabs.keep(), to));
     this.strip.sync();
+    void this.stored(() => this.prune(to));
   }
 
   /**
@@ -96,13 +216,16 @@ export class OpenFiles {
     const paths = this.roots.get(key)?.paths.filter((p) => dirty.has(p)) ?? [];
     if (paths.length === 0) this.roots.forget(key);
     else this.roots.set(key, { paths, current: null });
+    this.write(key, true);
     return paths.length;
   }
 
   /** A file or folder of the root `key`, not shown, was renamed or moved: its kept tabs follow. */
   renamedAt(key: string, from: string, to: string): void {
     const kept = this.roots.get(key);
-    if (kept !== undefined) this.roots.set(key, renameKept(kept, from, to));
+    if (kept === undefined) return;
+    this.roots.set(key, renameKept(kept, from, to));
+    this.write(key);
   }
 
   /** A mark changed (unsaved, read-only). */
@@ -140,11 +263,12 @@ export class OpenFiles {
     return run;
   }
 
-  /** Saves `path`'s edits, showing its tab first. */
+  /** Saves `path`'s edits, once the pane shows it: its tab may be current before the pane left the file before. */
   async save(path: string): Promise<void> {
-    if (!this.hooks.pane.dirty.has(path)) return;
-    if (path !== this.tabs.current) await this.hooks.show(path, false);
-    await this.hooks.pane.saveNow();
+    const pane = this.hooks.pane;
+    if (!pane.dirty.has(path)) return;
+    if (pane.current() !== path) await this.hooks.show(path, path === this.tabs.current);
+    await pane.saveNow(path);
   }
 
   private async closeNow(paths: readonly string[], keep?: string): Promise<void> {
@@ -174,19 +298,25 @@ export class OpenFiles {
   /**
    * Shows `path`, asks about its unsaved edits, and saves or drops them; false to stop closing,
    * as when the tab shows another root than `root` after a wait. An auto save that waits or runs
-   * goes first: when it leaves nothing unsaved, nothing is asked.
+   * goes first, to its end: when it leaves nothing unsaved, nothing is asked, and nothing is asked
+   * while a write still runs. No auto save starts while the dialog asks.
    */
   private async settle(path: string, root: number): Promise<boolean> {
-    if (path !== this.tabs.current) await this.hooks.show(path, true);
-    if (this.root !== root || this.tabs.current !== path) return false;
-    if (await this.hooks.pane.flushed()) return this.root === root && this.tabs.current === path;
-    if (this.root !== root || this.tabs.current !== path) return false;
-    const choice = await this.hooks.dialog.ask(nameOf(path));
-    if (this.root !== root || choice === "cancel") return false;
+    const pane = this.hooks.pane;
+    // The file is asked about in its own editor, under its own tab. One may be there without the
+    // other: its tab is current before the pane left the file before it, and the pane still shows
+    // it, waiting for its save, when another tab was picked. Showing it again drops that going.
+    const here = () => this.root === root && this.tabs.current === path && pane.current() === path;
+    if (pane.current() !== path || this.tabs.current !== path) await this.hooks.show(path, true);
+    if (!here()) return false;
+    if (await pane.flushed(path)) return here();
+    if (!here()) return false;
+    const choice = await pane.asking(() => this.hooks.dialog.ask(nameOf(path)));
+    if (choice === "cancel" || !here()) return false;
     if (choice === "discard") {
-      this.hooks.pane.discard();
+      pane.discard(path);
       return true;
     }
-    return (await this.hooks.pane.saveNow()) && this.root === root;
+    return (await pane.saveNow(path)) && this.root === root;
   }
 }

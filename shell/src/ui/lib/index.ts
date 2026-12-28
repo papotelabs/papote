@@ -4,7 +4,7 @@
 // raw <button>, <input>, <select>, <textarea> or <dialog> outside this folder is a lint error.
 
 export { Button, ButtonLink, IconButton, type ButtonLinkProps, type ButtonProps, type IconButtonProps } from "./Button";
-export { Dialog, Tooltip, TOOLTIP_DELAY_MS, type DialogProps } from "./Dialog";
+export { Dialog, DialogFooter, Tooltip, TOOLTIP_DELAY_MS, type DialogProps } from "./Dialog";
 export { Checkbox, Segmented, Select, SwitchControl, TextArea, TextField, type Choice } from "./fields";
 export { Glyph, LucideIcon, iconFor } from "./Icon";
 export { Badge, Chip, Code, Divider, Heading, Row, Spinner, Stack, Text, type HeadingLevel } from "./layout";

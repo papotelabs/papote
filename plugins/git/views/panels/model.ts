@@ -46,15 +46,23 @@ export const PULLS_ICON = "git-pull-request";
 /** The icon of the Worktrees panel's rows and empty states: the worktree selector's own. */
 export { WORKTREE_ICON } from "../worktreeModel.ts";
 
+/** A line shown alone: its first letter capitalised ("2 unstaged · more files…" stays as is). */
+function capitalised(text: string): string {
+  const first = text.codePointAt(0);
+  if (first === undefined) return text;
+  const head = String.fromCodePoint(first);
+  return head.toUpperCase() + text.slice(head.length);
+}
+
 /**
- * A message git or the backend wrote, shown alone as a sentence: its first letter capitalised
- * ("the repository's git directory…" reads "The repository's git directory…").
+ * A message git or the backend wrote, shown alone as a sentence: its first letter capitalised and
+ * a period at its end when it has no mark there ("the repository has no remote" reads "The
+ * repository has no remote."). The backend writes them without one: other views put them inside
+ * their own sentence.
  */
 export function sentence(message: string): string {
-  const first = message.codePointAt(0);
-  if (first === undefined) return message;
-  const head = String.fromCodePoint(first);
-  return head.toUpperCase() + message.slice(head.length);
+  const text = capitalised(message.trimEnd());
+  return text === "" || /[.!?…]$/u.test(text) ? text : `${text}.`;
 }
 
 /** A conversation of the workspace. */
@@ -66,10 +74,10 @@ export function conversationLink(id: string): string {
 
 /** The Branch panel's lines, from a `changes` answer. */
 export interface BranchLines {
-  /** The branch, `detached at 4e1c2a9`, or `main · no commits yet`. */
+  /** The branch, `Detached at 4e1c2a9`, or `main · no commits yet`. */
   name: string;
   detached: boolean;
-  /** `↑2 ↓1 origin/main`, `up to date with origin/main`, or `no upstream`. */
+  /** `↑2 ↓1 origin/main`, `Up to date with origin/main`, or `Not published`. */
   sync: string;
   /** Whether the branch is off its upstream (ahead or behind): the line's tone. */
   diverged: boolean;
@@ -107,7 +115,7 @@ export function branchLines(c: ChangesOk, w: PanelWords): BranchLines {
     detached: c.branch === null && !c.unborn,
     sync,
     diverged: c.upstream !== null && (ahead > 0 || behind > 0),
-    changes: parts.length === 0 ? w.t("clean") : parts.join(" · "),
+    changes: parts.length === 0 ? w.t("clean") : capitalised(parts.join(" · ")),
     dirty: parts.length > 0,
     conflicts: c.conflicts.length > 0,
     operation: c.operation === null ? null : w.t("operation", { operation: c.operation }),

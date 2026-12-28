@@ -40,11 +40,35 @@ export function secretsErrorText(error: unknown, fallback: (error: unknown) => s
   return reason === null ? fallback(error) : refusalText(reason);
 }
 
-/** Why a new password (typed twice) cannot be sent, or null when it can. Never says the password. */
-export function newPasswordProblem(password: string, again: string): string | null {
-  if (password === "") return secx("check.empty");
-  if (Array.from(password).length < MIN_PASSWORD) return secx("check.short", { min: MIN_PASSWORD });
-  if (password !== again) return secx("check.mismatch");
+/** A password form's fields: the current password, the new one, the new one typed again. */
+export type PasswordField = "current" | "first" | "again";
+
+/** A typing mistake in a password form: what to say, and the field to say it under. */
+export interface PasswordMistake {
+  field: PasswordField;
+  text: string;
+}
+
+/**
+ * Why a new password (typed twice) cannot be sent, at the field it is about: the first when it is
+ * empty or too short, the second when the two differ. Null when it can. Never says the password.
+ */
+export function newPasswordMistake(password: string, again: string): PasswordMistake | null {
+  if (password === "") return { field: "first", text: secx("check.empty") };
+  if (Array.from(password).length < MIN_PASSWORD) return { field: "first", text: secx("check.short", { min: MIN_PASSWORD }) };
+  if (password !== again) return { field: "again", text: secx("check.mismatch") };
+  return null;
+}
+
+/**
+ * The typing mistake a refused `secrets.*` call names: a wrong current password, or a new one the
+ * server finds too short. Null for a real failure (an unreadable file, no vault…), which is said
+ * apart and offers Investigate.
+ */
+export function refusedPasswordMistake(error: unknown): PasswordMistake | null {
+  const reason = secretsRefusalOf(error);
+  if (reason === "wrongPassword") return { field: "current", text: secx("check.wrongCurrent") };
+  if (reason === "weakPassword") return { field: "first", text: secx("check.short", { min: MIN_PASSWORD }) };
   return null;
 }
 

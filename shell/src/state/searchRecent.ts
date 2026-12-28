@@ -1,7 +1,8 @@
 // What the person last opened from the header search, per workspace (none: `-`), kept on this
 // machine in localStorage, newest first and bounded: the "Recent" of the empty field (mockup
 // search/redo 1). An entry is stored as data and read back through the same checks as an answer;
-// one whose subject is gone (a conversation deleted, a plugin removed) is dropped when found so.
+// one whose subject is gone (a conversation or a workspace deleted, a plugin removed) is dropped
+// once the list that says so was read.
 
 import { createSignal } from "solid-js";
 import type { Hit, HitRef } from "../keys/searchHits";
@@ -27,13 +28,24 @@ export interface RecentEntry {
 
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
-function refOf(raw: unknown): RecentEntry["ref"] | null {
+/** A conversation's workspace as stored: none stored (an older entry) is `here`, the list's own. */
+function workspaceOf(raw: Record<string, unknown>, here: string | null): string | null | undefined {
+  if (!("workspace" in raw)) return here;
+  if (raw.workspace === null) return null;
+  return str(raw.workspace) ?? undefined;
+}
+
+function refOf(raw: unknown, here: string | null): RecentEntry["ref"] | null {
   if (!isRecord(raw)) return null;
   const command = str(raw.command);
   const id = str(raw.id);
   switch (raw.type) {
     case "command": return command === null ? null : { type: "command", command };
-    case "conversation": return id === null ? null : { type: "conversation", id };
+    case "workspace": { const slug = str(raw.slug); return slug === null ? null : { type: "workspace", slug }; }
+    case "conversation": {
+      const workspace = workspaceOf(raw, here);
+      return id === null || workspace === undefined ? null : { type: "conversation", id, workspace };
+    }
     case "settings": {
       const page = str(raw.page);
       const plugin = str(raw.plugin);
@@ -50,8 +62,11 @@ function refOf(raw: unknown): RecentEntry["ref"] | null {
   }
 }
 
-/** The entries of a stored list, the malformed and repeated ones left out, at most `RECENT_MAX`. */
-export function readRecent(raw: unknown): RecentEntry[] {
+/**
+ * The entries of a stored list, the malformed and repeated ones left out, at most `RECENT_MAX`.
+ * `here`: the workspace whose list it is (a conversation stored without one is of it).
+ */
+export function readRecent(raw: unknown, here: string | null = null): RecentEntry[] {
   if (!Array.isArray(raw)) return [];
   const out: RecentEntry[] = [];
   for (const e of raw as unknown[]) {
@@ -60,7 +75,7 @@ export function readRecent(raw: unknown): RecentEntry[] {
     const kind = str(e.kind);
     const key = str(e.key);
     const title = str(e.title);
-    const ref = refOf(e.ref);
+    const ref = refOf(e.ref, here);
     if (kind === null || key === null || title === null || ref === null || typeof e.at !== "number" || out.some((x) => x.key === key)) continue;
     out.push({ kind, key, title: title.slice(0, 200), detail: str(e.detail)?.slice(0, 300) ?? null, icon: str(e.icon), at: e.at, ref });
   }
@@ -98,7 +113,7 @@ export function recentOf(workspace: string | null): RecentEntry[] {
   const key = keyOf(workspace);
   let list = cache.get(key);
   if (list === undefined) {
-    list = readRecent(readStoredJson(key));
+    list = readRecent(readStoredJson(key), workspace);
     cache.set(key, list);
   }
   return list;

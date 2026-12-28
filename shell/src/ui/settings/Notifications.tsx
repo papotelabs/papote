@@ -6,9 +6,11 @@
 
 import { For, Show, createSignal } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
-import { clockTime } from "../../state/bellRows";
+import { formatHour, formatTime as clockTime } from "../../state/format";
 import { workspaces } from "../../state/client";
 import {
+  NIGHT_FROM,
+  NIGHT_TO,
   WORKSPACE_MODES,
   dndForAnHour,
   dndUntilClock,
@@ -88,7 +90,7 @@ function DoNotDisturb(props: { change: Change }) {
             <span class="text-muted">{ns("dnd.off")}</span>
             <span class="flex-1" />
             <Button data-action="dnd-hour" onPress={() => { until(dndForAnHour(Date.now())); }}>{ns("dnd.hour")}</Button>
-            <Button data-action="dnd-tomorrow" onPress={() => { until(dndUntilTomorrow(Date.now())); }}>{ns("dnd.tomorrow")}</Button>
+            <Button data-action="dnd-tomorrow" onPress={() => { until(dndUntilTomorrow(Date.now())); }}>{ns("dnd.tomorrow", { time: formatHour(NIGHT_TO) })}</Button>
             <span class={DND_UNTIL}>
               <span class="text-xs text-muted" aria-hidden="true">{ns("dnd.untilLabel")}</span>
               <TextField
@@ -108,7 +110,7 @@ function DoNotDisturb(props: { change: Change }) {
         {(end) => (
           <div class={DND_ON} data-dnd="on">
             <Glyph name="moon" />
-            <b>{nightlyOnly() ? ns("dnd.nightly", { time: clockTime(end()) }) : ns("dnd.on", { time: clockTime(end()) })}</b>
+            <b>{nightlyOnly() ? ns("dnd.nightly", { time: clockTime(end()), start: formatHour(NIGHT_FROM) }) : ns("dnd.on", { time: clockTime(end()) })}</b>
             <span class="flex-1" />
             <Show when={!nightlyOnly()}>
               <Button data-action="dnd-off" onPress={() => { props.change((p) => { p.dndUntil = null; }); }}>{ns("dnd.turnOff")}</Button>
@@ -116,7 +118,7 @@ function DoNotDisturb(props: { change: Change }) {
           </div>
         )}
       </Show>
-      <Show when={bad()}><p class={FORM_ERROR} role="alert">{ns("dnd.badTime")}</p></Show>
+      <Show when={bad()}><p class={FORM_ERROR} role="alert">{ns("dnd.badTime", { time: formatHour(17) })}</p></Show>
       <p class={SUB}>{ns("dnd.sub")}</p>
     </section>
   );

@@ -31,9 +31,16 @@ export class FakeShell extends CommonFakeShell {
     this.post({ t: "toast-action", id });
   }
 
-  /** A failure drawn in the layout, which the views never do: red text, an error state, a danger banner, a dialog's error line. */
+  /** A failure drawn in the layout, which the views never do: red text, an error state, a danger banner (a dialog's own error is not one). */
   reds(): Node[] {
-    return [...this.all("ui-text", { tone: "danger" }), ...this.all("ui-error-state"), ...this.all("ui-callout", { tone: "danger" }), ...this.all("ui-form-dialog").filter((n) => n.props.error !== undefined)];
+    return [...this.all("ui-text", { tone: "danger" }), ...this.all("ui-error-state"), ...this.all("ui-callout", { tone: "danger" })];
+  }
+
+  /** The error under the field labelled `label`, if any. */
+  fieldError(label: string): unknown {
+    const field = [...this.all("ui-text-field", { label }), ...this.all("ui-text-area", { label }), ...this.all("ui-combobox", { label })];
+    if (field.length !== 1) throw new Error(`${field.length} fields are labelled ${label}`);
+    return field[0]?.props.error;
   }
 
   init(path: string[] = [], size = "wide", query: Record<string, string> = {}): void {

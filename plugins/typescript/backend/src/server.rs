@@ -115,13 +115,17 @@ if(entry){out.server=entry;starts.unshift(pkg);break}}\
 for(const start of starts){try{out.tsserver=require.resolve('typescript/lib/tsserver.js',{paths:[start]});break}catch{}}\
 console.log(JSON.stringify(out))";
 
-/// The probe found no server: the Diagnostics panel says it is not installed.
-pub const NO_SERVER: &str = "typescript-language-server was not found: install it with TypeScript, globally \
-     (`npm install -g typescript-language-server typescript`), then run Detect again for the TypeScript plugin (Settings › Marketplace › TypeScript), then press Try again (the server is looked for in the folders of the programs Detect recorded).";
+/// The probe found no server. A tool answers it whole; the Diagnostics panel, whose title says the
+/// server is not installed, shows it from "Install it" on (the shared `Watching` leaves out the
+/// first sentence). The server is looked for in the folders of the programs Detect recorded: hence
+/// Detect again, then the panel's Try again.
+pub const NO_SERVER: &str = "typescript-language-server was not found. Install it with TypeScript, globally: \
+     `npm install -g typescript-language-server typescript`. Then run Detect again for the TypeScript plugin \
+     (Settings › Marketplace › TypeScript), then press Try again.";
 /// The probe found no TypeScript beside the server: not installed, too.
-pub const NO_TYPESCRIPT: &str = "no TypeScript was found beside typescript-language-server: install both globally \
-     (`npm install -g typescript-language-server typescript`), or turn on \"Use the project's own TypeScript\" \
-     in the TypeScript plugin's settings for a project you trust.";
+pub const NO_TYPESCRIPT: &str = "No TypeScript was found beside typescript-language-server. Install both globally: \
+     `npm install -g typescript-language-server typescript`. Or, for a project you trust, turn on \
+     \"Use the project's own TypeScript\" in the TypeScript plugin's settings.";
 
 /// What the probe found: the workspace's folder on the host, the server's `.js` and the global
 /// `tsserver.js`, all `/`-separated.
@@ -135,7 +139,7 @@ pub struct Found {
 /// Runs the probe, in the plugin's folder.
 pub fn probe(host: &mut dyn Host) -> Result<Found, String> {
     let request = Request::new("node", ["-e", PROBE, "${workspace}"]).timeout_ms(budget::step_ms(PROBE_TIMEOUT));
-    let output = host.run(&request).map_err(|error| error.sentence("node", "typescript", DATA))?;
+    let output = host.run(&request).map_err(|error| error.sentence("node", "TypeScript", DATA))?;
     if output.timed_out {
         return Err("node took too long to find typescript-language-server: try again".to_owned());
     }
@@ -190,5 +194,5 @@ pub fn start(host: &mut dyn Host, settings: &Value) -> Result<Session<TypeScript
     let found = probe(host)?;
     let tsserver = if uses_project_typescript(settings) { None } else { Some(found.tsserver.ok_or(NO_TYPESCRIPT)?) };
     let request = Request::new("node", [found.server.as_str(), "--stdio"]);
-    launch(host, request, "typescript", found.root, initialization_options(settings, tsserver.as_deref()))
+    launch(host, request, "TypeScript", found.root, initialization_options(settings, tsserver.as_deref()))
 }

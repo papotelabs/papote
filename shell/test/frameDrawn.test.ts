@@ -163,7 +163,7 @@ describe("the toast stack", () => {
   it("a view's error toast puts its action and Investigate on one line under its words", () => {
     const host = mount(() => createComponent(Toasts, {}));
     const run = vi.fn();
-    const id = toasts.pushView({}, null, "Git", { text: "The branch list did not come", tone: "danger", action: { label: "Retry", open: "https://example.com/pulls" } }, run);
+    const id = toasts.pushView({}, null, "Git", { text: "The branch list did not come", tone: "danger", cause: "git: exit 128", action: { label: "Retry", open: "https://example.com/pulls" } }, run);
     const toast = host.querySelector<HTMLElement>(`[data-toast="${String(id)}"]`);
     // One line holds both, under the words: no button takes a column of its own beside them.
     const line = toast?.querySelector<HTMLElement>("[data-fold]");
@@ -218,9 +218,17 @@ describe("the All tabs list", () => {
     host.querySelector<HTMLButtonElement>("[data-action=all-tabs]")?.click();
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
     expect(options).toHaveLength(2);
-    const eye = options[0]?.querySelector("[data-action=hide-tab]");
-    expect(eye?.getAttribute("tabindex")).toBe("-1");
+    // The eye is no control inside the option (axe's nested-interactive): not a button, not focusable, hidden from the tree.
+    const eye = options[0]?.querySelector<HTMLElement>("[data-action=hide-tab]");
+    expect(eye?.tagName).toBe("SPAN");
+    expect(eye?.hasAttribute("tabindex")).toBe(false);
+    expect(options[0]?.querySelector("button, a, input, [tabindex]")).toBeNull();
     expect(eye?.getAttribute("aria-hidden")).toBe("true");
+    // A click on it hides the tab, and does not pick the row.
+    eye?.click();
+    expect(onHide).toHaveBeenLastCalledWith("files", true);
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(2);
+    onHide.mockClear();
     const space = (row: HTMLElement | undefined) => { if (row) key(row, { key: " ", code: "Space" }); };
     space(options[0]);
     expect(onHide).toHaveBeenLastCalledWith("files", true);

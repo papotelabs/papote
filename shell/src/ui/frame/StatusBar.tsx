@@ -12,7 +12,7 @@ import { bg } from "../../state/backgroundStrings";
 import { connection } from "../../state/client";
 import { pluginList, usePlugins } from "../../state/plugins";
 import { conversationParam, followLink, navigate, settingsHref } from "../../state/router";
-import { clockTime } from "../../state/bellRows";
+import { formatTime as clockTime } from "../../state/format";
 import { nt } from "../../state/notificationStrings";
 import { dndUntilNow } from "../../state/notifications";
 import { Glyph } from "../lib";

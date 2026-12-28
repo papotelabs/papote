@@ -4,14 +4,14 @@
 import { catalogue, listText } from "./catalog";
 
 const EN = {
-  "label": "Agents",
-  "label.detail": "Agents: {detail}",
+  "label": "Active conversations",
+  "label.detail": "Active conversations: {detail}",
   "label.need.one": "{count} needs you",
   "label.need.other": "{count} need you",
   "label.working.one": "{count} working",
   "label.working.other": "{count} working",
-  "title": "Agents",
-  "close": "Close agents",
+  "title": "Active conversations",
+  "close": "Close the list",
   "scope": "Conversations shown",
   "scope.workspace": "This workspace",
   "scope.all": "All workspaces",
@@ -33,7 +33,7 @@ const strings = catalogue(EN);
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
 export const agt = strings.t;
 
-/** The robot's name: "Agents", or "Agents: 2 need you and 1 working" while any does. */
+/** The robot's name, as its popover's title: "Active conversations", or "Active conversations: 2 need you and 1 working" while any does. */
 export function agentsLabel(needsYou: number, working: number): string {
   const parts: string[] = [];
   if (needsYou > 0) parts.push(strings.count("label.need", needsYou));
