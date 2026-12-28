@@ -86,7 +86,10 @@ pub struct RiskSizes {
 /// never a message. Reading other conversations is medium; the tools that change settings,
 /// plugins, links or workspaces, and the one that sends a message into another conversation,
 /// are large, so adding one to a conversation asks on every level that asks at all (the locked
-/// row `tool.add:*` · large). `papote.tag` and `papote.rename` have no row: small, since they
+/// row `tool.add:*` · large). Creating or opening a workspace is medium: it changes no other
+/// workspace (deleting one is large). Reading a plugin source again is small: under the sandbox it
+/// reaches nothing its grant does not hold, and a source whose plugin has a native backend is
+/// large whatever the table says (`engine::core_gate`). `papote.tag` and `papote.rename` have no row: small, since they
 /// change the calling conversation and the ones it started, and a tag or a title is a label the
 /// person sees on the list and changes again in one click. Changing the title or the tags of any
 /// other conversation is a permission of its own, `papote.edit_conversation`, medium. So is
@@ -116,10 +119,14 @@ const CORE_TOOL_SIZES: [(&str, Size); 21] = [
     ("set_security_settings", Size::Large),
     ("propose_plugin", Size::Large),
     ("add_plugin_source", Size::Large),
-    ("reload_plugin_source", Size::Large),
+    // Reading a source again under the sandbox changes nothing its grant does not hold; a
+    // source whose plugin has a native backend is large whatever this row says (the core gate).
+    ("reload_plugin_source", Size::Small),
     ("request_permission", Size::Large),
     ("link_mcp", Size::Large),
-    ("create_workspace", Size::Large),
+    // Creating or opening a workspace changes no file of another one: Home's first move, which
+    // runs with no card where medium acts go through.
+    ("create_workspace", Size::Medium),
     ("delete_workspace", Size::Large),
 ];
 

@@ -43,8 +43,7 @@ impl Engine {
         let files = IncludedFiles::of(&layers, run.agent.source.as_ref());
         if let Some(slug) = &conv.workspace {
             let folder = layers.workspace.as_ref().and_then(|w| w.folder.as_deref());
-            self.watch_instruction_files(run, slug, folder, &files)
-                .await?;
+            self.watch_instruction_files(slug, folder, &files).await?;
         }
         // An unattended run's layer 4 ends with what Papote tells it of the run.
         if let Some(block) = self.unattended_block(run) {

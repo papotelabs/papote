@@ -57,7 +57,8 @@ asks for beyond its grant in this workspace with your next step: what \
 papote__request_permission would do with it at your approval level (add it at once, or ask the \
 person on a card), or that only the person can add it (your level refuses, or they blocked \
 it). Nothing is granted by the reload itself: until an item is granted the plugin runs without \
-it.";
+it. Your approval level judges the reload: small for a sandboxed plugin, large for one with a \
+native backend, which then asks the person on a card at every level that asks at all.";
 
 /// Most characters of the folder on the card's one-line `action`, so it stays within
 /// [`crate::confirm::ACTION_MAX`] with the words around it.

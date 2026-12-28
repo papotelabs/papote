@@ -16,8 +16,13 @@ use crate::plugin::run::RunHold;
 use crate::plugin::terminal::CreateHold;
 use crate::plugin::{ConversationRef, PluginError};
 use futures_util::future::Either;
+use gated::Gating;
 use serde_json::Value;
 use std::path::Path;
+
+/// A held `terminal.create` or `run.start`/`run.stop`, judged by what it would run.
+#[path = "plugin_call_gated.rs"]
+mod gated;
 
 /// Most programs one call lends itself in a conversation set to never ask (whose level asks
 /// nothing of everyday acts, [`Engine::asks_nothing`]: *Only most important*, *Never ask*).
@@ -94,16 +99,6 @@ struct NeverAskLoans {
     missing: Vec<String>,
 }
 
-/// The program an `argv[0]` names as a level's `program:` item does: the file's name, without
-/// its folder or a `.exe`.
-fn program_name(argv0: &str) -> &str {
-    let name = argv0.rsplit(['/', '\\']).next().unwrap_or(argv0);
-    match name.len().checked_sub(4).and_then(|at| name.get(at..)) {
-        Some(ext) if ext.eq_ignore_ascii_case(".exe") => &name[..name.len() - 4],
-        _ => name,
-    }
-}
-
 /// Whether the sandbox's refusal is of a program of `owner` that a grant could cure.
 fn is_lendable_program(refusal: &Refusal, owner: &GrantOwner) -> bool {
     refusal.resource == RefusedResource::Program
@@ -169,12 +164,12 @@ impl Engine {
         let (run, plugin) = (call.run, call.plugin);
         let never_asks = self.asks_nothing(run);
         let owner = GrantOwner::from(plugin);
-        let mut asks = (call.terminal_asks, call.run_asks);
+        let mut gating = Gating::asking((call.terminal_asks, call.run_asks));
         loop {
-            let mut round = self.call_once(call, never_asks, asks).await;
+            let mut round = self.call_once(call, never_asks, &gating).await;
             // A hold put on only because the program was not known yet, whose real program
-            // the level lets through: the call runs again, with no hold of that kind.
-            let released = self.release_gated(call, &round, &mut asks).await;
+            // the level lets through: the call runs again, letting through that request only.
+            let released = self.release_gated(call, &round, &mut gating).await;
             let mut again = false;
             if never_asks {
                 let refused = std::mem::take(&mut round.refused);
@@ -191,65 +186,6 @@ impl Engine {
         }
     }
 
-    /// What a held `terminal.create` or `run.start` of `round` does, judged by the program it
-    /// would run: `Go` when the level lets it through (and the `asks` of that kind are cleared
-    /// so the call runs again without the hold, whose result is dropped), `Card` or `Refuse`
-    /// otherwise. `None` for a round with no such hold.
-    async fn gated_step(
-        &self,
-        call: &PluginCall<'_>,
-        round: &CallRound,
-    ) -> Option<(bool, HeldCall)> {
-        let (run, id) = (call.run, call.id);
-        let step = match (&round.gated.0, &round.gated.1) {
-            (Some(hold), _) => (
-                true,
-                self.held_call(
-                    run,
-                    id,
-                    super::terminal_gate::is_terminal_card,
-                    "capability:terminal",
-                    hold.argv.first().map(|p| program_name(p)),
-                )
-                .await,
-            ),
-            (None, Some(hold)) => (
-                false,
-                self.held_call(
-                    run,
-                    id,
-                    super::run_gate::is_run_card,
-                    "capability:run",
-                    hold.argv.first().map(|p| program_name(p)),
-                )
-                .await,
-            ),
-            (None, None) => return None,
-        };
-        // A store that cannot be read holds the call on its card.
-        Some((step.0, step.1.unwrap_or(HeldCall::Card)))
-    }
-
-    /// Clears the `asks` of a hold that [`Engine::gated_step`] lets through; whether it did.
-    async fn release_gated(
-        &self,
-        call: &PluginCall<'_>,
-        round: &CallRound,
-        asks: &mut (bool, bool),
-    ) -> bool {
-        match self.gated_step(call, round).await {
-            Some((terminal, HeldCall::Go)) => {
-                if terminal {
-                    asks.0 = false;
-                } else {
-                    asks.1 = false;
-                }
-                true
-            }
-            _ => false,
-        }
-    }
-
     /// One run of the call through the host, with the desks that catch what holds or refuses
     /// it. While it runs, the runner is lent what this turn lent the plugin, and what the
     /// conversation lent it when it `never_asks` ([`super::lending`]); a Stop that drops the
@@ -258,7 +194,7 @@ impl Engine {
         &self,
         call: &PluginCall<'_>,
         never_asks: bool,
-        (terminal_asks, run_asks): (bool, bool),
+        gating: &Gating,
     ) -> CallRound {
         let PluginCall {
             run,
@@ -271,8 +207,15 @@ impl Engine {
         let _lend = self.lend_for_call(run, slug, plugin, never_asks);
         let ticket = self.refusals.begin(slug, plugin);
         let origin = self.origins.begin(&run.conv.id, plugin);
-        let creates = self.terminals.begin(&run.conv.id, plugin, terminal_asks);
-        let runs = self.runs.begin(&run.conv.id, plugin, run_asks);
+        let conv = &run.conv.id;
+        let creates = match &gating.allowed.0 {
+            Some(hold) => self.terminals.begin_allowing(conv, plugin, hold.clone()),
+            None => self.terminals.begin(conv, plugin, gating.asks.0),
+        };
+        let runs = match &gating.allowed.1 {
+            Some(hold) => self.runs.begin_allowing(conv, plugin, hold.clone()),
+            None => self.runs.begin(conv, plugin, gating.asks.1),
+        };
         // While the call runs, what its plugin reaches beyond its permissions is put to
         // this turn's approval level, which may ask the person (step ③,
         // [`super::grant_hold`]).

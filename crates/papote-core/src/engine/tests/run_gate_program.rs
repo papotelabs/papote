@@ -15,7 +15,7 @@ use crate::plugin::run::RunAction;
 use std::sync::Arc;
 
 /// A world whose workspace's Always deny list is `items`.
-fn denying(items: &[&str]) -> super::World {
+pub(super) fn denying(items: &[&str]) -> super::World {
     let mut w = world();
     let store = Arc::new(MemoryLevels::default());
     let items: Vec<Item> = items.iter().map(|i| Item::parse(i).unwrap()).collect();

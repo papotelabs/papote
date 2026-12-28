@@ -193,23 +193,28 @@ fn at_a_shipped_level_a_small_item_needs_the_persons_card_and_the_reload_says_so
     for mode in [ApprovalMode::AskEvery, ApprovalMode::AskLarge] {
         let w = changed_world(None, &[SMALL], &[]);
         choose(&w, mode.clone());
-        // These levels ask before the reload itself: the person confirms its gate card.
         w.provider
             .push_tool_call("toolu_1", "papote__reload_plugin_source", json!({}));
         w.provider.push_text("Done.");
         w.send("Go.");
-        let card = w.pending_card();
-        let yes = crate::card::CardAnswer::Confirmation {
-            choice: crate::confirm::ConfirmChoice::Confirm,
-            reason: None,
-            typed: None,
-            pick: None,
-            options: None,
-        };
-        let run = block_on(w.engine.answer_card(&card.id, &yes))
-            .unwrap()
-            .unwrap();
-        block_on(w.engine.drive(&run)).unwrap();
+        // Ask every asks before the reload itself: the person confirms its gate card. Ask for
+        // shells lets a small reload of a sandboxed plugin through.
+        if mode == ApprovalMode::AskEvery {
+            let card = w.pending_card();
+            let yes = crate::card::CardAnswer::Confirmation {
+                choice: crate::confirm::ConfirmChoice::Confirm,
+                reason: None,
+                typed: None,
+                pick: None,
+                options: None,
+            };
+            let run = block_on(w.engine.answer_card(&card.id, &yes))
+                .unwrap()
+                .unwrap();
+            block_on(w.engine.drive(&run)).unwrap();
+        } else {
+            assert_eq!(confirmations(&w), 0, "{mode}: {:?}", w.cards());
+        }
         let (text, is_error) = result_of(&w, "toolu_1");
         assert!(!is_error, "{text}");
         assert!(

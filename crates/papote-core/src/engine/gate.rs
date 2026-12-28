@@ -17,7 +17,7 @@ use crate::confirm::{
     ACTION_MAX, ConfirmDecision, ConfirmSource, ConfirmWhy, ConfirmationData, fallback,
 };
 use crate::ids::ToolCallId;
-use crate::permission_items::{Item, Kind, State};
+use crate::permission_items::{Act, Item, Kind, Matched, Size, State, Verdict};
 use crate::plugin::added::PluginGrant;
 use crate::plugin::manifest::ConfirmReason;
 use crate::plugin::names::PluginId;
@@ -137,9 +137,14 @@ impl Engine {
         let (why, first_use) = match (verdict.state, marked) {
             (State::Ask, Some(reason)) => (reason.into(), false),
             (State::Ask, None) => (ConfirmWhy::ChangesWorkspace, false),
-            // A tool its manifest marks shows its card on every call, whatever the level
-            // allows, but on a level that never asks.
-            (_, Some(reason)) if !self.never_asks(run) => (reason.into(), false),
+            // A large tool only Everything else lets through still asks on a level that asks at
+            // all: a large act needs the person's card wherever a card can be shown.
+            (_, Some(reason)) if self.large_by_default(run, &verdict, plugin, tool) => {
+                (reason.into(), false)
+            }
+            // Any other marked tool the level lets through (its size, or an Allow row of the
+            // person's own on it) runs with no card: its mark is the card's reason when one is
+            // shown.
             (_, Some(_)) => return Ok(None),
             (_, None) => {
                 if self.asks_nothing(run) {
@@ -193,6 +198,43 @@ impl Engine {
             text,
         )))
     }
+
+    /// Whether `verdict`, an Allow of a call of `plugin`'s bare `tool`, came from the level's
+    /// Everything else alone for a tool that is large (its manifest's size, or the person's Risk
+    /// sizes table's when a row covers it), on a level that asks at all
+    /// ([`Engine::large_needs_card`]).
+    fn large_by_default(
+        &self,
+        run: &Run,
+        verdict: &Verdict,
+        plugin: &PluginId,
+        tool: &str,
+    ) -> bool {
+        let declared = {
+            let found = self.ports.plugins.found();
+            found
+                .get(plugin.as_str())
+                .and_then(|m| m.tool_sizes.get(tool).copied())
+                .unwrap_or(Size::Small)
+        };
+        // An act that cannot be read is judged large: it asks rather than slips through.
+        let size = Item::parse(&format!("tool:{plugin}.{tool}")).map_or(Size::Large, |item| {
+            run.sizes.size_of_declared(&item, declared)
+        });
+        self.large_needs_card(run, verdict, size)
+    }
+
+    /// Whether a call of a tool of `size` that `verdict` lets through still shows its card: a
+    /// large one that only the level's Everything else allows, on a level that asks at all
+    /// (*Only most important* lets small and medium tools through, not large ones). An Allow
+    /// row of the person's own (`Matched::Rule`, which **Always allow** adds) lets it through,
+    /// and so does a level that never asks, where only a deny refuses.
+    pub(super) fn large_needs_card(&self, run: &Run, verdict: &Verdict, size: Size) -> bool {
+        verdict.state == State::Allow
+            && verdict.matched == Matched::EverythingElse
+            && size == Size::Large
+            && !self.never_asks(run)
+    }
 }
 
 impl Engine {
@@ -216,7 +258,10 @@ impl Engine {
         capability: &str,
     ) -> Result<bool, EngineError> {
         Ok(
-            match self.held_call(run, id, is_card, capability, None).await? {
+            match self
+                .held_call(run, id, is_card, capability, HeldProgram::Unknown)
+                .await?
+            {
                 // Let through by the level's own rows (not by a card the person confirmed,
                 // which stands for this call's start): other programs may be judged otherwise.
                 HeldCall::Go => {
@@ -245,23 +290,43 @@ impl Engine {
     }
 
     /// What a held call does, by the level's verdict on the capability and on the program it
-    /// would run: `program` (`argv[0]` of the script or the shell), or when it is not known yet
-    /// (`None`; a stop runs none) a shell, `program:bash`. A Deny of either (the level's rows or
-    /// the Always deny list) refuses with no card. Otherwise an Ask holds the call on the gate's
-    /// card, unless a confirmed card lets it through: this call's own, or any of the turn's for
-    /// a rule that asks once a turn.
+    /// would run ([`HeldProgram`]: a stop runs none and is judged by the capability alone). A
+    /// Deny of either (the level's rows or the Always deny list) refuses with no card.
+    /// Otherwise an Ask holds the call on the gate's card, unless a confirmed card lets it
+    /// through: this call's own, or any of the turn's for a rule that asks once a turn.
+    ///
+    /// A program name no item can hold (a space in it) cannot be matched against the level's
+    /// rows: it asks, as an act the level cannot read does, but on a level that never asks,
+    /// where only a deny refuses and no card is shown, it is refused with no card, since a deny
+    /// row might cover it.
     pub(super) async fn held_call(
         &self,
         run: &Run,
         id: &ToolCallId,
         is_card: fn(&Card) -> bool,
         capability: &str,
-        program: Option<&str>,
+        program: HeldProgram<'_>,
     ) -> Result<HeldCall, EngineError> {
         let own = self.judge(run, capability);
-        let item = format!("program:{}", program.unwrap_or("bash"));
-        let by_program = self.judge(run, &item);
-        for (act, verdict) in [(capability, &own), (item.as_str(), &by_program)] {
+        let item = match program {
+            HeldProgram::Unknown => Some("program:bash".to_owned()),
+            HeldProgram::Stop => None,
+            HeldProgram::Named(name) => Some(format!("program:{name}")),
+        };
+        if let (HeldProgram::Named(name), Some(item)) = (program, &item)
+            && Act::parse(item).is_err()
+            && self.never_asks(run)
+        {
+            return Ok(HeldCall::Refuse(format!(
+                "refused: the program name {name:?} cannot be judged by the approval level (a \
+                 level names a program by letters, digits and `._-+`), and a level that never \
+                 asks shows no card for it. Start a program whose name has none of the others."
+            )));
+        }
+        let by_program = item.as_deref().map(|i| (i, self.judge(run, i)));
+        let judged =
+            std::iter::once((capability, &own)).chain(by_program.as_ref().map(|(i, v)| (*i, v)));
+        for (act, verdict) in judged {
             if verdict.state == State::Deny {
                 let level = &run.level_here().level.name;
                 return Ok(HeldCall::Refuse(super::command::refused_text(
@@ -269,10 +334,9 @@ impl Engine {
                 )));
             }
         }
-        let verdict = if own.state == State::Allow {
-            by_program
-        } else {
-            own
+        let verdict = match by_program {
+            Some((_, v)) if own.state == State::Allow => v,
+            _ => own,
         };
         if verdict.state == State::Allow {
             return Ok(HeldCall::Go);
@@ -295,6 +359,17 @@ impl Engine {
             HeldCall::Card
         })
     }
+}
+
+/// The program a held call would run, as [`Engine::held_call`] judges it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum HeldProgram<'a> {
+    /// Not known yet (before the call): a shell stands for it, `program:bash`.
+    Unknown,
+    /// A stop of a run: it starts no program, and is judged by the capability alone.
+    Stop,
+    /// The program's name, `argv[0]` without its folder.
+    Named(&'a str),
 }
 
 /// What a held call does ([`Engine::held_call`]).

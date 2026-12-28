@@ -111,6 +111,7 @@ pub mod store;
 pub(crate) mod text_file;
 pub mod tiers;
 pub mod time;
+pub mod tool_bound;
 pub mod tool_gate;
 pub mod tools;
 pub mod turn_ended;

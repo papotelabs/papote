@@ -9,9 +9,9 @@
 //! against Stop ([`super::command_run`]).
 
 use super::Engine;
+use super::command_scope::{OnceScope, gate_asks, too_long_for_card};
 use super::command_words::shell_words;
 use super::drive::Run;
-use super::gate::gate_answer;
 use super::tools::ToolStep;
 use crate::card::{Card, CardBody};
 use crate::card_text::{ARGUMENTS_MAX, code_block, code_span, cut};
@@ -25,7 +25,6 @@ use crate::command::{CommandLimits, CommandPorts, resolve_cwd_or};
 use crate::confirm::{ConfirmSource, ConfirmWhy, ConfirmationData, PluginChoice};
 use crate::conversation::Conversation;
 use crate::ids::{ToolCallId, WorkspaceSlug};
-use crate::message::Role;
 use crate::permission_items::{Matched, State, Verdict};
 use crate::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
 use crate::plugin::large::classify_program;
@@ -209,6 +208,11 @@ impl Engine {
             .await
             .ok_or_else(|| failed(format!("program not found: {program}")))?;
         if !gate_passed && gate_asks(run, cards, &call.argv, &verdict) {
+            // The card shows the line whole: one it would have to cut is not run. A level that
+            // lets it through shows no card, and runs it whatever its length.
+            if let Some(e) = too_long_for_card(&call.argv) {
+                return Err(failed(e));
+            }
             let card = self.gate_card(run, id, &call.argv, &cwd, verdict.once_a_turn);
             return Ok(ToolStep::Show(Box::new(card)));
         }
@@ -270,15 +274,7 @@ impl Engine {
         };
         let item = format!("program:{}", argv[0]);
         let covers = if once_a_turn {
-            let same = match argv.get(1) {
-                Some(sub) => format!("{} {}", argv[0], sub),
-                None => argv[0].clone(),
-            };
-            format!(
-                " It also covers every later run of {} (any other arguments) for the rest of \
-                 this turn, with no new card.",
-                code_span(&same)
-            )
+            OnceScope::of(argv).card_text()
         } else {
             String::new()
         };
@@ -414,12 +410,6 @@ impl CommandPlace {
     }
 }
 
-/// Whether the level's `verdict` on `program` holds the call on the gate's card: an Ask, unless
-/// it is "once a turn" and a card of this turn was confirmed for the same program.
-fn gate_asks(run: &Run, cards: &[Card], argv: &[String], verdict: &Verdict) -> bool {
-    verdict.state == State::Ask && !(verdict.once_a_turn && confirmed_in_turn(run, cards, argv))
-}
-
 /// Logs `program` refused in `slug` to Activity, under `papote`, with the refusal's text.
 fn report_refused(ports: &CommandPorts, slug: &WorkspaceSlug, program: &str, why: &str) {
     let mut activity = Activity::one(
@@ -433,43 +423,4 @@ fn report_refused(ports: &CommandPorts, slug: &WorkspaceSlug, program: &str, why
     );
     activity.in_tool_call = true;
     ports.runner.report(activity);
-}
-
-/// Whether a gate card of this turn was confirmed for a `papote.run_trimmed` call running the
-/// same program with the same first argument (its subcommand: `git status`, not `git push`) as
-/// `argv`. Only that tool's cards count: a card confirmed for another tool (a plugin's, whose
-/// input may hold an `argv` too) approved that call, not this program.
-fn confirmed_in_turn(run: &Run, cards: &[Card], argv: &[String]) -> bool {
-    let head = |argv: &[String]| (argv.first().cloned(), argv.get(1).cloned());
-    let program_of = |call: &ToolCallId| {
-        run.history
-            .iter()
-            .filter(|m| m.turn_id == run.turn.id && m.role == Role::Assistant)
-            .flat_map(|m| m.tool_calls())
-            .find(|(id, _, _)| *id == call)
-            .map(|(_, _, input)| {
-                let argv: Vec<String> = input
-                    .get("argv")
-                    .and_then(Value::as_array)
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|s| s.as_str().map(str::to_owned))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                head(&argv)
-            })
-    };
-    let wanted = head(argv);
-    cards
-        .iter()
-        .filter(|k| k.turn_id == run.turn.id && is_run_trimmed_card(k))
-        .filter(|k| gate_answer(k) == Some(Ok(())))
-        .filter_map(|k| k.tool_call_id.as_ref())
-        .any(|call| program_of(call).as_ref() == Some(&wanted))
-}
-
-/// Whether `card` is the gate's card of a `papote.run_trimmed` call.
-fn is_run_trimmed_card(card: &Card) -> bool {
-    matches!(&card.body, CardBody::Confirmation(d) if d.tool.as_deref() == Some(RUN_TRIMMED))
 }

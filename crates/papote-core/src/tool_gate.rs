@@ -20,7 +20,6 @@ use crate::delete_workspace::DELETE_WORKSPACE;
 use crate::edit_conversation::EDIT_CONVERSATION;
 use crate::global_settings_tool::SET_GLOBAL_SETTINGS;
 use crate::link_mcp::LINK_MCP;
-use crate::permission_items::Size;
 use crate::permission_tools::REQUEST_PERMISSION;
 use crate::propose::PROPOSE_PLUGIN;
 use crate::request_tool::REQUEST_TOOL;
@@ -66,17 +65,20 @@ impl CallGate {
     }
 }
 
-/// The size a core tool that changes conversations, workspaces or plugin sources is judged at
-/// as `tool:<name>` (the person's Risk sizes table still wins when a row covers it); `None` for
-/// any other tool. A reload of a source whose plugin has a native backend is large
-/// ([`crate::engine`]'s core gate raises it).
-pub fn core_tool_size(name: &str) -> Option<Size> {
-    match name {
-        DELETE_CONVERSATION => Some(Size::Large),
-        EDIT_CONVERSATION | SET_CONVERSATION_STATE | CREATE_WORKSPACE => Some(Size::Medium),
-        RELOAD_PLUGIN_SOURCE => Some(Size::Small),
-        _ => None,
-    }
+/// Whether `name` is a core tool that changes conversations, workspaces or plugin sources, whose
+/// every call is judged as the act `tool:<name>` at the size the Risk sizes table gives it
+/// ([`crate::permission_items::RiskSizes::size_of`]: the person's row, else Papote's own size
+/// for the tool), as a plugin's tool is. A reload of a source whose plugin has a native backend
+/// is large whatever the table says ([`crate::engine`]'s core gate raises it).
+pub fn is_judged_core_tool(name: &str) -> bool {
+    matches!(
+        name,
+        DELETE_CONVERSATION
+            | EDIT_CONVERSATION
+            | SET_CONVERSATION_STATE
+            | CREATE_WORKSPACE
+            | RELOAD_PLUGIN_SOURCE
+    )
 }
 
 /// The gate of a call of the dotted tool `name` (`git.push`, `papote.set_settings`), as the
@@ -104,7 +106,7 @@ pub fn call_gate(name: &str) -> CallGate {
         // A locked row: it asks on every level that asks at all.
         DELETE_WORKSPACE => CallGate::Act("workspace.delete:*"),
         ADD_PLUGIN_SOURCE | PROPOSE_PLUGIN | LINK_MCP | SEND_MESSAGE => CallGate::Card,
-        _ if core_tool_size(name).is_some() => CallGate::Tool,
+        _ if is_judged_core_tool(name) => CallGate::Tool,
         _ if name.split_once('.').is_some_and(|(o, _)| o == CORE_OWNER) => CallGate::None,
         _ => CallGate::Tool,
     }
@@ -129,8 +131,23 @@ mod tests {
         ] {
             assert_eq!(call_gate(name), CallGate::Tool, "{name}");
         }
-        assert_eq!(core_tool_size(DELETE_CONVERSATION), Some(Size::Large));
-        assert_eq!(core_tool_size("git.push"), None);
+        assert!(is_judged_core_tool(DELETE_CONVERSATION));
+        assert!(!is_judged_core_tool("git.push"));
+        // Their size is the Risk sizes table's, Papote's own row when the person set none.
+        let shipped = crate::permission_items::RiskSizes::shipped();
+        let size = |name: &str| shipped.size_of(&Item::parse(&format!("tool:{name}")).unwrap());
+        assert_eq!(
+            size(DELETE_CONVERSATION),
+            crate::permission_items::Size::Large
+        );
+        assert_eq!(
+            size(EDIT_CONVERSATION),
+            crate::permission_items::Size::Medium
+        );
+        assert_eq!(
+            size(RELOAD_PLUGIN_SOURCE),
+            crate::permission_items::Size::Small
+        );
         assert_eq!(call_gate(SET_SETTINGS), CallGate::Act("settings.change:*"));
         assert_eq!(
             call_gate(SET_AGENT_DEFAULTS),

@@ -25,6 +25,7 @@ use crate::conversation::{Conversation, PreparedBy, WorkingFolder};
 use crate::notify::NotificationData;
 use crate::plugin::working_folder::check_path;
 use crate::store::ChangeSet;
+use crate::tool_bound::{BoundAgent, bind_to};
 
 impl Engine {
     /// `new`: the conversation, with the called agent and the task as its next message, unsent,
@@ -87,16 +88,11 @@ impl Engine {
             shared_folder: shared.is_some() && has_an_owner(&run.conv),
             started,
         });
-        // Never more tools than its caller has: the caller's agent, and whatever bound it.
-        bind_to(
-            &mut conv.tool_bound,
-            run.conv
-                .tool_bound
-                .iter()
-                .chain(&run.turn.handed_from)
-                .cloned()
-                .chain(std::iter::once(run.choice.agent.clone())),
-        );
+        // Never more tools than its caller has: the tools its run could be offered now,
+        // recorded, so its own conversation's agent, its callers (a nested run's), the agents
+        // it was handed over from and its conversation's bound all bound this one too.
+        conv.tool_bound = run.conv.tool_bound.clone();
+        bind_to(&mut conv.tool_bound, [callers_bound(run)]);
         conv.title = super::send::title_from(&plan.task);
         conv.next_message = (!started).then(|| plan.task.clone());
         conv.updated_at = self.ports.clock.now();
@@ -132,14 +128,13 @@ impl Engine {
     }
 }
 
-/// Adds each of `agents` to `bound` (a [`Conversation::tool_bound`]) that it does not hold yet,
-/// keeping the order.
-pub(super) fn bind_to(bound: &mut Vec<String>, agents: impl IntoIterator<Item = String>) {
-    for agent in agents {
-        if !bound.contains(&agent) {
-            bound.push(agent);
-        }
-    }
+/// What `run`'s agent bounds a conversation by ([`Conversation::tool_bound`]): the tools the
+/// run may be offered now, with the conversation's changes, as recorded layers.
+pub(super) fn callers_bound(run: &Run) -> BoundAgent {
+    BoundAgent::recorded(
+        run.choice.agent.clone(),
+        &run.agent.effective(&run.live_tools()),
+    )
 }
 
 /// The saved working folder of `caller`, copied for a conversation prepared in it; `None` when

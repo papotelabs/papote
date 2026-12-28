@@ -8,7 +8,6 @@
 //!
 //! The first read after a start is only a baseline (nothing is remembered across a restart).
 
-use super::drive::Run;
 use super::{Engine, EngineError};
 use crate::agent_file::AgentOrigin;
 // `AgentOrigin` is the agent files' own type, re-exported by `agent_file`.
@@ -72,12 +71,13 @@ impl Engine {
         );
     }
 
-    /// Compares the workspace files that went into `run`'s instructions (`files`) with what was
-    /// read last in the workspace `slug` whose folder is `folder`, and tells the bell of each
-    /// one that changed.
+    /// Compares the workspace's instruction files with what was read last in the workspace
+    /// `slug` whose folder is `folder`, and tells the bell of each one that changed: its
+    /// `.papote/instructions.md` that went into a step's instructions (`files`), and every agent
+    /// file of the workspace, its overrides included, read now. Any of them may be the next
+    /// turn's agent, or the bound of a conversation, whichever runs this step.
     pub(super) async fn watch_instruction_files(
         &self,
-        run: &Run,
         slug: &WorkspaceSlug,
         folder: Option<&str>,
         files: &IncludedFiles,
@@ -85,41 +85,48 @@ impl Engine {
         let Some(folder) = folder else {
             return Ok(());
         };
-        let agent_text = run.agent.source.as_ref().map(|s| (&s.source.path, &s.text));
+        let mut read: Vec<(String, Seen)> = files
+            .sources
+            .iter()
+            .filter(|s| {
+                matches!(s.origin, AgentOrigin::Workspace)
+                    && s.kind == PromptSourceKind::WorkspaceInstructions
+            })
+            .map(|s| {
+                let seen = Seen {
+                    fingerprint: s.fingerprint.clone(),
+                    tools: None,
+                };
+                (s.path.clone(), seen)
+            })
+            .collect();
+        let agent_files = self
+            .agent_files
+            .workspace_files(folder)
+            .await
+            .into_iter()
+            .chain(self.agent_files.override_files(folder).await);
+        for file in agent_files {
+            // One that cannot be read is no text to compare: the next read that works is.
+            if let Ok(text) = &file.text {
+                let seen = Seen {
+                    fingerprint: fingerprint(text),
+                    tools: tools_of(text),
+                };
+                read.push((file.path, seen));
+            }
+        }
         let mut told = Vec::new();
         {
             let mut seen = self
                 .instruction_seen
                 .lock()
                 .unwrap_or_else(|p| p.into_inner());
-            for source in &files.sources {
-                let ours = matches!(source.origin, AgentOrigin::Workspace);
-                let kind = source.kind;
-                if !ours
-                    || !matches!(
-                        kind,
-                        PromptSourceKind::WorkspaceInstructions | PromptSourceKind::Agent
-                    )
-                {
-                    continue;
-                }
-                let tools = match agent_text {
-                    Some((path, text))
-                        if kind == PromptSourceKind::Agent && *path == source.path =>
-                    {
-                        tools_of(text)
-                    }
-                    _ => None,
-                };
-                let now = Seen {
-                    fingerprint: source.fingerprint.clone(),
-                    tools,
-                };
-                let key = (folder.to_owned(), source.path.clone());
+            for (path, now) in read {
+                let key = (folder.to_owned(), path.clone());
                 match seen.insert(key, now.clone()) {
                     Some(before) if before.fingerprint != now.fingerprint => {
-                        let more = gained(&before.tools, &now.tools);
-                        told.push((source.path.clone(), more));
+                        told.push((path, gained(&before.tools, &now.tools)));
                     }
                     _ => {}
                 }

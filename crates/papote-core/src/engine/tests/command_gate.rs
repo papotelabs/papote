@@ -56,7 +56,9 @@ fn ask_large_asks_once_a_turn_for_a_shell_and_never_for_a_medium_program() {
     c.mode(ApprovalMode::AskLarge);
     c.call("t1", json!({ "argv": ["ffmpeg", "-version"] }));
     c.call("t2", json!({ "argv": ["bash", "-c", "ls"] }));
-    c.call("t3", json!({ "argv": ["bash", "-c", "pwd"] }));
+    // The same line again: a shell's card covers only that exact line
+    // (`command_gate_once` checks that another line asks again).
+    c.call("t3", json!({ "argv": ["bash", "-c", "ls"] }));
     c.w.provider.push_text("Done.");
     let run = c.w.send("Go.");
     assert_eq!(c.w.turn(&run).status, TurnStatus::Waiting);

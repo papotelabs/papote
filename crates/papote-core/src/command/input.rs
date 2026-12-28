@@ -139,16 +139,6 @@ pub fn parse_run(input: &Value) -> Result<RunInput, String> {
     if w.argv.iter().any(|a| a.contains('\0')) {
         return Err(invalid("an argument holds a NUL character"));
     }
-    // The gate's card shows the command line whole, hidden characters as their escapes; one it
-    // would have to cut is one the person could not judge, so it is not run.
-    let shown = crate::card_text::visible(&crate::engine::command_words::shell_words(&w.argv));
-    if shown.chars().count() > crate::card_text::ARGUMENTS_MAX {
-        return Err(invalid(format!(
-            "the command line is over {} characters as the person would read it: write the \
-             long text to a file and pass its path",
-            crate::card_text::ARGUMENTS_MAX
-        )));
-    }
     if let Some(t) = w.timeout_seconds
         && !(1..=MAX_TIMEOUT_SECONDS).contains(&t)
     {
@@ -253,15 +243,10 @@ mod tests {
     }
 
     #[test]
-    fn a_command_line_the_card_would_cut_is_refused() {
-        use crate::card_text::ARGUMENTS_MAX;
-        let fits = json!({ "argv": ["echo", "a".repeat(ARGUMENTS_MAX - 5)] });
-        assert!(parse_run(&fits).is_ok());
-        let long = json!({ "argv": ["echo", "a".repeat(ARGUMENTS_MAX)] });
-        assert!(parse_run(&long).unwrap_err().contains("characters"));
-        // Counted as shown: hidden characters are escapes of six characters or more.
-        let hidden = json!({ "argv": ["echo", "\u{200B}".repeat(ARGUMENTS_MAX / 8)] });
-        assert!(parse_run(&hidden).is_err());
+    fn a_long_command_line_is_read_whatever_its_length() {
+        // Whether it runs is the gate's to say: refused only where a card would show it.
+        let long = json!({ "argv": ["git", "commit", "-m", "a".repeat(10_000)] });
+        assert!(parse_run(&long).is_ok());
     }
 
     #[test]

@@ -221,9 +221,45 @@ fn a_held_restart_is_one_start_card_that_says_it_stops_the_live_run() {
     assert_eq!(verdicts(&seen), [HoldVerdict::Held, HoldVerdict::Go]);
 }
 
+/// A world on the person's own level "stops": *Ask for shells* with `capability:run` → Ask on
+/// top, so a stop, which runs no program, asks by the capability it is judged by.
+fn asking_capability_run() -> (World, ApprovalMode) {
+    use crate::approval_levels::{LevelStore, MemoryLevels};
+    use crate::permission_items::{ApprovalLevel, Item, Preset, Rule, SizeCondition, State};
+    let levels = Arc::new(MemoryLevels::default());
+    let mut w = world();
+    let mut mine = ApprovalLevel::preset(Preset::AskForShells);
+    mine.id = "stops".into();
+    mine.name = "Stops".into();
+    mine.rules.insert(
+        0,
+        Rule {
+            item: Item::parse("capability:run").unwrap(),
+            size: SizeCondition::Any,
+            state: State::Ask,
+            once_a_turn: false,
+        },
+    );
+    block_on(levels.save_level(&w.scope(), &mine)).unwrap();
+    w.engine = w.restarted().with_levels(levels);
+    (w, ApprovalMode::new("stops").unwrap())
+}
+
+#[test]
+fn a_stop_runs_no_program_and_is_judged_by_the_capability_alone() {
+    // *Ask for shells* asks before a shell, not before `capability:run`: a stop, which starts
+    // no program, is not judged as one (`program:bash`) and goes ahead.
+    let (w, seen) = runner_world(ApprovalMode::AskLarge, 1, RunAction::Stop);
+    let run = w.send("Stop dev.");
+    assert_eq!(w.turn(&run).status, TurnStatus::Completed);
+    assert!(w.cards().is_empty(), "{:?}", w.cards());
+    assert_eq!(verdicts(&seen), [HoldVerdict::Held, HoldVerdict::Go]);
+}
+
 #[test]
 fn a_held_stop_of_anothers_run_is_carded_as_run_stop_and_may_be_declined() {
-    let (w, seen) = runner_world(ApprovalMode::AskLarge, 1, RunAction::Stop);
+    let (w, mode) = asking_capability_run();
+    let (w, seen) = runner_world_in(w, mode, 1, RunAction::Stop);
     let run = w.send("Stop dev.");
     let card = w.pending_card();
     let CardBody::Confirmation(data) = &card.body else {

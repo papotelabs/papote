@@ -89,7 +89,7 @@ impl Engine {
                 self.apply_restart_plugin_call(run, input).await
             }
             crate::send_message::SEND_MESSAGE => self.apply_send_message_call(run, input).await,
-            _ if crate::tool_gate::core_tool_size(name).is_some() => {
+            _ if crate::tool_gate::is_judged_core_tool(name) => {
                 self.run_confirmed_core_tool(run, id, name, input).await
             }
             crate::call_agent::CALL_AGENT => match crate::call_agent::parse_call(input) {

@@ -240,14 +240,14 @@ impl Engine {
 
     /// The manifest of `folder`'s own `plugin.json`; `None` when it has none (a folder of
     /// several plugins) or it does not read, which the reload itself then reports.
-    async fn folder_manifest(&self, folder: &Path) -> Option<Manifest> {
+    pub(super) async fn folder_manifest(&self, folder: &Path) -> Option<Manifest> {
         let text = self.folder_sources.manifest_text(folder).await.ok()??;
         crate::plugin::manifest::parse(&text).ok()
     }
 
     /// The source to read again, with its folder (canonical): the one named, checked, or the
     /// one reading the workspace's `.papote/plugin`; the error is the result text.
-    async fn reload_target(
+    pub(super) async fn reload_target(
         &self,
         ws: &WorkspaceSlug,
         input: &Value,

@@ -105,6 +105,10 @@ fn plain(c: char) -> char {
 /// The ASCII letter a common Cyrillic or Greek look-alike stands for (`е` U+0435 for `e`), so a
 /// marker spelt with them (`[еnd of page]`) is read as the marker it looks like.
 fn homoglyph(c: char) -> Option<char> {
+    // Every look-alike is outside ASCII: plain text, most of a plugin's output, skips the scan.
+    if c.is_ascii() {
+        return None;
+    }
     const PAIRS: &str = "\
         а:a е:e о:o р:p с:c у:y х:x і:i ј:j ѕ:s ԁ:d ԛ:q ԝ:w \
         А:A В:B Е:E К:K М:M Н:H О:O Р:P С:C Т:T Х:X І:I Ј:J Ѕ:S \

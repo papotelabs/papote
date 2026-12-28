@@ -76,12 +76,13 @@ pub(crate) fn is_one_line(text: &str) -> bool {
 }
 
 /// Whether `c` shows as blank or as nothing on a card, though it is a letter, a symbol or a
-/// selector: the Hangul and Braille fillers, and the variation selectors. A word hidden in
+/// selector: the Hangul and Braille fillers, and the variation selectors but U+FE0E and
+/// U+FE0F, which only pick text or emoji style (`⚠️`) and stay as they are. A word hidden in
 /// them, or a gap that looks like a separator, must not pass for plain text.
 fn is_filler(c: char) -> bool {
     matches!(c,
         '\u{115F}' | '\u{1160}' | '\u{2800}' | '\u{3164}' | '\u{FFA0}'
-        | '\u{FE00}'..='\u{FE0F}'
+        | '\u{FE00}'..='\u{FE0D}'
         | '\u{E0100}'..='\u{E01EF}')
 }
 
@@ -161,8 +162,13 @@ mod tests {
         );
         assert_eq!(visible("two\nlines\tand é"), "two\nlines\tand é");
         assert_eq!(
-            visible("a\u{3164}b\u{2800}c\u{115F}\u{1160}d\u{FFA0}e\u{FE0F}f\u{E0100}"),
-            "a\\u{3164}b\\u{2800}c\\u{115F}\\u{1160}d\\u{FFA0}e\\u{FE0F}f\\u{E0100}"
+            visible("a\u{3164}b\u{2800}c\u{115F}\u{1160}d\u{FFA0}e\u{FE00}f\u{E0100}"),
+            "a\\u{3164}b\\u{2800}c\\u{115F}\\u{1160}d\\u{FFA0}e\\u{FE00}f\\u{E0100}"
+        );
+        // The emoji and text style selectors show as the emoji they style.
+        assert_eq!(
+            visible("\u{26A0}\u{FE0F} \u{2764}\u{FE0E}"),
+            "\u{26A0}\u{FE0F} \u{2764}\u{FE0E}"
         );
     }
 

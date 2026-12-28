@@ -190,13 +190,15 @@ pub struct Conversation {
     #[ts(optional)]
     pub prepared_by: Option<PreparedBy>,
     /// The agents whose tools bound this conversation's, for good and across all its turns,
-    /// first first: the agent that made it (`papote.call_agent` in mode `new` or `start`) with
-    /// the agents that agent was bound by, and each agent a handoff left. Whatever agent runs a
-    /// turn here is offered only the tools each of them has too (`Engine::turn_agent`), so a
-    /// conversation never gets a tool its caller lacked. Absent: unbound.
+    /// first first: the agent that made it (`papote.call_agent` in mode `new` or `start`) and
+    /// each agent a handoff left, each with the tools it had then (its own and those of every
+    /// agent bounding it: a nested run's callers, the conversation's own agent), recorded when
+    /// the bound was set. Whatever agent runs a turn here is offered only the tools each of
+    /// them allows too (`Engine::turn_agent`), so a conversation never gets a tool its caller
+    /// lacked, and an agent file edited later never widens it. Absent: unbound.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[ts(as = "Option<Vec<String>>", optional)]
-    pub tool_bound: Vec<String>,
+    #[ts(as = "Option<Vec<crate::tool_bound::BoundAgent>>", optional)]
+    pub tool_bound: Vec<crate::tool_bound::BoundAgent>,
     /// The automation it is a run of (wiki: Automated notes › A run): a **hidden**
     /// conversation, holding one unattended turn. It is in no list (the `conversations` and
     /// `workspace/<slug>` topics, the stores' listings, the bell) and is read through

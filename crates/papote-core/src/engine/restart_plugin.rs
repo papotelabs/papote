@@ -97,17 +97,26 @@ impl Engine {
     /// What `run`'s level says about the restart act. A restart of a plugin with a native
     /// backend starts a program that runs as the person with no sandbox, so it is large
     /// whatever the table says; any other restart is sized by the table (small unless the
-    /// person adds a row).
+    /// person adds a row). A large one only Everything else allows asks on every level that
+    /// asks at all, as any large core tool does ([`Engine::large_needs_card`]).
     fn restart_verdict(&self, run: &Run, native: bool) -> Verdict {
-        if !native {
-            return self.judge(run, RESTART_PLUGIN_ACT);
-        }
         let Ok(act) = Act::parse(RESTART_PLUGIN_ACT) else {
             return self.judge(run, RESTART_PLUGIN_ACT);
         };
         let here = run.level_here();
-        let size = run.sizes.size_of(act.item()).max(Size::Large);
-        here.level.decide_item(act.item(), &here.always_deny, size)
+        let mut size = run.sizes.size_of(act.item());
+        if native {
+            size = size.max(Size::Large);
+        }
+        let verdict = here.level.decide_item(act.item(), &here.always_deny, size);
+        if self.large_needs_card(run, &verdict, size) {
+            Verdict {
+                state: State::Ask,
+                ..verdict
+            }
+        } else {
+            verdict
+        }
     }
 
     /// Whether `plugin`, as the workspace's record holds it, has a native backend. A record

@@ -10,6 +10,8 @@ use crate::conversation::micros_to_usd;
 impl Engine {
     /// Pauses the turn on a `budget-paused` card with `scope: "turn"`.
     pub(super) async fn pause(&self, run: &mut Run, cap: TurnCap) -> Result<(), EngineError> {
+        // A turn paused at its cap has ended what it was lent for the turn.
+        self.end_turn_lends(run);
         let settings = self.settings_of(&run.conv).await?;
         // What the pool this turn leads or draws on has spent ([`super::start`]); the turn's own
         // when it shares none. A turn drawing on a pool is shown the pool's ceiling. A cap reached
