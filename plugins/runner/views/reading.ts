@@ -1,4 +1,4 @@
-// How the Runner tab and the Quick start panel read the backend's `scripts`: when asked (`load`,
+// How the Runner tab reads the backend's `scripts`: when asked (`load`,
 // `refresh`) and on the SDK `poller`'s timer (`pollDelay`: 2 s while a run is live, 30 s
 // otherwise; paused while the view is hidden, read again when it is shown). A read that fails is
 // told in a toast with the reason and Retry, once for the same failure and not at each poll (the
@@ -30,8 +30,8 @@ export interface Reader {
   load(asked?: boolean): Promise<void>;
 }
 
-/** A reader of the scripts whose failures are told in the toast `toast`; `readOnStart`: `start` reads at once. */
-export function scriptsReader(toast: string, hooks: ReaderHooks, readOnStart = false): Reader {
+/** A reader of the scripts whose failures are told in the toast `toast`; `start` waits for the first `load`. */
+export function scriptsReader(toast: string, hooks: ReaderHooks): Reader {
   const teller = new ReadTeller(toast);
   let asked = false;
   const end = (failure: string | null): void => {
@@ -54,7 +54,7 @@ export function scriptsReader(toast: string, hooks: ReaderHooks, readOnStart = f
       hooks.done(null, reason);
     },
     everyMs: () => pollDelay(hooks.listing()),
-    readOnStart,
+    readOnStart: false,
   });
   const load = (byPerson = false): Promise<void> => {
     asked = byPerson;

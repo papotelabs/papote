@@ -19,7 +19,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - **The list** shows each script's state alone; the head and Quick start keep the time. Times follow Papote's format for your language.
 - "in the workspace folder" and "in {folder}" replace "Folder the workspace". The tab no longer says the scripts file is shared through git: "Kept in {path}."; the advice never to put a secret in it stays.
 - **The allow card and Needs your OK** name no tool: "An agent wrote this script in the conversation {title}. It cannot run until you allow it." What Allow does not cover is always said, except for a bare program asked only `--version` or `--help`.
-- **Dashboard panels**: a read that fails is a toast with the reason and **Retry**, told once, and the panel says "Runs not loaded" or "Scripts not loaded" only when it has nothing to show; what was read before stays. A refused Start, Stop or Restart and picks that were not saved are toasts too. An empty **Runs** has one button, **Open Runner**. **Quick start** in a workspace with no script says so, with **Open Runner**; its picker has **Cancel** then **Save** at the end. The tab's own failed read is told the same way.
+- **The tab's failed read** is a toast with the reason and **Retry**, told once, and the tab says "Scripts not loaded" only when it has nothing to show; what was read before stays.
+- **Quick start**'s picker has **Cancel** then **Save** at the end.
 
 ## [0.2.1] - 2026-12-20
 

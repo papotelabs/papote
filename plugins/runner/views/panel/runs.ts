@@ -23,11 +23,10 @@
 // Bundled into dist/panels/runs.js by `pnpm build`.
 
 import {
-  ROOT_ID, ReadTeller, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send, workspaceLink,
+  ROOT_ID, call, el, insert, navigate, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send, workspaceLink,
   type ElementNode,
 } from "@papote/plugin/view";
 import { message } from "../errors.ts";
-import { TOAST, again, notLoaded } from "../failures.ts";
 import { HISTORY_CHANGED, RUN_ENDED } from "../logModel.ts";
 import { asHistory, type PastRun } from "../historyModel.ts";
 import { strings, type Strings } from "../strings.ts";
@@ -42,11 +41,7 @@ let columns = 2;
 /** Whether the runs were read once. */
 let read = false;
 let runs: PastRun[] = [];
-/** The last read failed with no runs read before: their place says they are not loaded. */
-let unread = false;
-/** The read under way was asked by the person (Retry): its failure is told again. */
-let asked = false;
-const runsRead = new ReadTeller(TOAST.runs);
+let problem: string | null = null;
 let drawn: string | null = null;
 
 /**
@@ -78,37 +73,29 @@ function list(rows: PanelRow[]): ElementNode {
   return el("ui-item-list", { label: w.t("panel.runs") }, rows.map(row), { activate: open });
 }
 
-/** What the panel shows: the runs under the link to the tab, or one state: not loaded, reading, or none yet. */
-function body(rows: PanelRow[]): ElementNode[] {
-  const tab = workspaceLink(["runner"]);
-  if (unread) return [notLoaded(w, "runsNotLoaded", retry)];
-  if (!read) return [el("ui-empty", { title: w.t("panel.reading") }, [el("ui-spinner", {})])];
-  // The empty state's one action opens the tab: no second link above it.
-  if (rows.length === 0) {
-    return [el("ui-empty", { title: w.t("panel.emptyTitle"), text: w.t("panel.emptyText"), icon: "play" }, [
-      el("ui-button", { tone: "primary", icon: "play" }, [w.t("panel.open")], { press: () => navigate(tab) }),
-    ])];
+/** What the panel shows under its link: the runs, or why there are none. */
+function body(rows: PanelRow[]): ElementNode {
+  if (problem !== null) {
+    return el("ui-error-state", { title: w.t("panel.problem", { reason: problem }), retryLabel: w.t("tryAgain") }, [], { retry: () => { load(); } });
   }
-  return [el("ui-row", { justify: "end" }, [el("ui-link", { href: tab }, [w.t("panel.open")])]), list(rows)];
+  if (!read) return el("ui-empty", { title: w.t("panel.reading") }, [el("ui-spinner", {})]);
+  if (rows.length === 0) return el("ui-empty", { title: w.t("panel.emptyTitle"), text: w.t("panel.emptyText"), icon: "play" });
+  return list(rows);
 }
 
 /** Draws the panel again when what it shows changed. */
 function draw(): void {
   const rows = panelRows(runs, w, Date.now(), narrow(columns, size));
-  const sig = JSON.stringify([w.locale, narrow(columns, size), unread, read, rows]);
+  const sig = JSON.stringify([w.locale, narrow(columns, size), problem, read, rows]);
   if (sig === drawn) return;
   const records = drawn === null ? [] : [remove(ROOT_ID, 0)];
   drawn = sig;
-  records.push(insert(ROOT_ID, 0, el("ui-stack", { gap: 1 }, body(rows))));
+  const root = el("ui-stack", { gap: 1 }, [
+    el("ui-row", { justify: "end" }, [el("ui-link", { href: workspaceLink(["runner"]) }, [w.t("panel.open")])]),
+    body(rows),
+  ]);
+  records.push(insert(ROOT_ID, 0, root));
   send(...records);
-}
-
-/** A read ended: a failure is a toast with Retry, once for the same failure; the runs read before stay. */
-function ended(failure: string | null): void {
-  runsRead.end(failure === null ? null : w.t("runsProblem", { reason: failure }), asked, again(w, retry));
-  asked = false;
-  unread = failure !== null && !read;
-  draw();
 }
 
 /**
@@ -123,22 +110,20 @@ const poll = poller<unknown>({
     if (got) {
       read = true;
       runs = got;
-    }
-    ended(got ? null : w.t("panel.badAnswer"));
+      problem = null;
+    } else problem = w.t("panel.badAnswer");
+    draw();
   },
-  onError: (e) => ended(message(e)),
+  onError: (e) => {
+    problem = message(e);
+    draw();
+  },
   everyMs: READ_MS,
 });
 
 /** Reads the runs now. */
 function load(): void {
   poll.refresh();
-}
-
-/** Retry: the person asks for the read. */
-function retry(): void {
-  asked = true;
-  load();
 }
 
 onInit((context, init) => {
