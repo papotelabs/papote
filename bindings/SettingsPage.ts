@@ -15,6 +15,11 @@ plugin: string,
  */
 schema: { [key in string]: SettingSchema }, 
 /**
+ * The keys of `schema`, each once and none other, in the order the manifest writes them:
+ * the order of the page's rows. Absent in an older answer (read as empty).
+ */
+order: Array<string>, 
+/**
  * The values and the file's state.
  */
 settings: PluginSettings, };

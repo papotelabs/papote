@@ -18,7 +18,7 @@ import { InvestigateError } from "../InvestigateButton";
 import { connection } from "../../state/client";
 import { loadLevels } from "../../state/levels";
 import { ANYTHING_ELSE } from "../../state/permissionWords";
-import { GRANTS_ANCHOR } from "../../state/pluginPage";
+import { GRANTS_ANCHOR, secretTitleOf } from "../../state/pluginPage";
 import { revokeErrorText } from "../../state/pluginRevoke";
 import { SANDBOX_LINE } from "../../state/sandboxLines";
 import { Button, Glyph } from "../lib";
@@ -50,7 +50,10 @@ export function PluginGrants(props: {
   workspaceName: string;
   /** Changed by the page after it granted something (a machine folder setting): the lists are read again. */
   refresh?: number;
+  /** The title of each of its secrets, by id: a secret item is shown by it, the item as written under it. */
+  secretTitles?: Readonly<Record<string, string>>;
 }) {
+  const titleOf = (item: string) => secretTitleOf(item, props.plugin, props.secretTitles ?? {});
   const [load, setLoad] = createSignal<Load>({ status: "loading" });
   const [busy, setBusy] = createSignal(false);
   const [failure, setFailure] = createSignal<string | null>(null);
@@ -125,7 +128,7 @@ export function PluginGrants(props: {
               );
             }
             if (state.status !== "ready") return null;
-            return <PermissionLists view={state.view} busy={busy()} none={empty()} onChange={change} />;
+            return <PermissionLists view={state.view} busy={busy()} none={empty()} onChange={change} titleOf={titleOf} />;
           }}
         </Match>
       </Switch>

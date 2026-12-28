@@ -45,7 +45,7 @@ afterEach(() => { dispose?.(); dispose = undefined; document.body.innerHTML = ""
 
 const part = (name: string) => document.body.querySelector<HTMLElement>(`[data-part="file-dialog-${name}"]`);
 /** The dialog open with these, once it shows the folder `at`. */
-async function open(props: { mode?: "folder" | "file"; value?: string; start?: string | readonly string[] }, at: string): Promise<void> {
+async function open(props: { mode?: "folder" | "file"; value?: string; start?: string | readonly string[]; notFound?: string }, at: string): Promise<void> {
   const host = document.createElement("div");
   document.body.append(host);
   dispose = render(() => createComponent(FileDialog, { open: true, mode: "folder", browser, onChoose: () => undefined, onClose: () => undefined, ...props }), host);
@@ -93,6 +93,26 @@ describe("the shell's own pickers", () => {
     window.localStorage.setItem(PICKER_FOLDER_KEY, "x".repeat(5000));
     expect(pickerStarts()).toEqual([]);
     expect([null, undefined, "", String.raw`C:\Users\me\Papote`].map(homeFolderOf)).toEqual([null, null, null, HOME]);
+  });
+});
+
+describe("a typed path that does not exist", () => {
+  async function typeGone(): Promise<string | null | undefined> {
+    const field = part("path") as HTMLInputElement;
+    field.value = String.raw`D:\gone`;
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await vi.waitFor(() => { expect(document.body.querySelector("[role=alert]")).not.toBeNull(); });
+    return document.body.querySelector("[role=alert]")?.textContent;
+  }
+
+  it("is told in the library's words, or in the caller's own", async () => {
+    await open({ start: HOME }, HOME);
+    expect(await typeGone()).toBe("There is no folder at this path.");
+    dispose?.();
+    document.body.innerHTML = "";
+    await open({ start: HOME, notFound: "Nothing to install there." }, HOME);
+    expect(await typeGone()).toBe("Nothing to install there.");
   });
 });
 
