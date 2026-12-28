@@ -12,6 +12,7 @@ pub(crate) fn request(session: SessionStart, model: &str) -> SegmentRequest {
     SegmentRequest {
         run: RunId::generate(&One),
         conversation: ConversationId::generate(&One),
+        agent: "assistant".into(),
         model: model.into(),
         effort: None,
         system: "Be brief.".into(),

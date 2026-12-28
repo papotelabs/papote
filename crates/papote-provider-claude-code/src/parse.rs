@@ -85,6 +85,9 @@ pub(crate) enum Parsed {
     SessionLost,
     /// `claude` stopped at `--max-budget-usd` (`subtype: error_max_budget_usd`, seen).
     BudgetReached,
+    /// `claude` compacted the session by itself (`system/compact_boundary`): what its context
+    /// held of the conversation is now a summary.
+    Compacted,
     /// What `claude` says the calls since its last result cost, in micro-dollars
     /// ([`crate::own_cost::reported`]): before what a result that names a usable cost gives.
     Cost {
@@ -113,9 +116,20 @@ pub(crate) struct Parser {
     model: Option<String>,
     /// The user lines of stdin echoed so far (`--replay-user-messages`), the prompt's first.
     echoes: usize,
+    /// The segment asked for Claude Code's tool search: `init` may list it.
+    search: bool,
 }
 
 impl Parser {
+    /// A parser for a segment that asked for Claude Code's tool search (`search`) or for no
+    /// built-in tool at all, as [`Parser::default`] is.
+    pub fn new(search: bool) -> Self {
+        Self {
+            search,
+            ..Self::default()
+        }
+    }
+
     /// What `line` says, `now` being the Unix time in seconds (for a wait to report).
     pub fn feed(&mut self, line: &str, now: u64) -> Vec<Parsed> {
         let Ok(v) = serde_json::from_str::<Value>(line) else {
@@ -147,28 +161,6 @@ impl Parser {
                 "" => Vec::new(),
                 text => vec![Parsed::Suggestion(text.to_owned())],
             },
-            _ => Vec::new(),
-        }
-    }
-
-    fn system(&mut self, v: &Value) -> Vec<Parsed> {
-        match str_at(v, "subtype") {
-            "init" => {
-                let parsed = init(v);
-                if let Parsed::Init { model, .. } = &parsed {
-                    self.model = Some(model.clone());
-                }
-                vec![parsed]
-            }
-            "api_retry" => {
-                let error = str_at(v, "error").to_owned();
-                let attempt = v["attempt"].as_u64().unwrap_or(0);
-                let most = v["max_retries"].as_u64().unwrap_or(0);
-                let said =
-                    format!("Claude Code is retrying: {error} (attempt {attempt} of {most})");
-                self.retry_error = Some(error);
-                vec![Parsed::Notice(said)]
-            }
             _ => Vec::new(),
         }
     }
@@ -355,43 +347,6 @@ fn image_refused(m: &Value) -> Option<Parsed> {
     )))
 }
 
-/// `system/init`, failing closed: any tool that is not Papote's, a missing or malformed
-/// `tools` list (a `claude` release that renamed it would otherwise pass unchecked), or
-/// Papote's server not connected, fails the segment.
-fn init(v: &Value) -> Parsed {
-    let Some(tools) = v["tools"].as_array() else {
-        let said = "Claude Code's init message has no list of tools, so Papote cannot check that \
-                    it offers none of its own";
-        return Parsed::Failed(ProviderError::new(ProviderErrorKind::Other, said));
-    };
-    let foreign: Vec<&str> = tools
-        .iter()
-        .filter_map(Value::as_str)
-        .filter(|t| !t.starts_with(TOOL_PREFIX))
-        .collect();
-    if !foreign.is_empty() {
-        let said = format!(
-            "Claude Code offered its own tools ({}), which Papote does not allow",
-            foreign.join(", ")
-        );
-        return Parsed::Failed(ProviderError::new(ProviderErrorKind::Other, said));
-    }
-    let papote = v["mcp_servers"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|s| str_at(s, "name") == "papote");
-    let status = papote.map_or("missing", |s| str_at(s, "status"));
-    if status != "connected" {
-        let said = format!("Claude Code could not reach Papote's tools (server {status})");
-        return Parsed::Failed(ProviderError::new(ProviderErrorKind::Unavailable, said));
-    }
-    Parsed::Init {
-        session_id: str_at(v, "session_id").to_owned(),
-        model: str_at(v, "model").to_owned(),
-    }
-}
-
 fn plan_usage(info: &Value) -> PlanUsage {
     let window = |w: &Value| {
         w.is_object().then(|| PlanWindow {
@@ -472,6 +427,9 @@ fn text_event(text: &str, make: fn(String) -> ProviderEvent) -> Vec<Parsed> {
 fn str_at<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or_default()
 }
+
+#[path = "parse_system.rs"]
+mod system;
 
 #[path = "parse_user.rs"]
 mod user;

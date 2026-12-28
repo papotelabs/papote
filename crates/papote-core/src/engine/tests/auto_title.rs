@@ -391,6 +391,7 @@ fn an_outside_agent_writes_the_title_in_a_segment_of_its_own() {
     assert_eq!(block_on(w.engine.auto_title(&run)), Ok(Some(TITLE.into())));
     let request = w.agent.requests()[0].clone();
     assert_eq!(request.system, TITLE_SYSTEM);
+    assert_eq!(request.agent, "assistant", "the conversation's agent");
     assert!(request.tools.is_empty());
     assert_eq!(request.budget_micros, Some(TITLE_BUDGET_MICROS));
     assert_eq!(request.effort, Some(Effort::Low));

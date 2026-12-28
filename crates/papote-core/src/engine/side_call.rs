@@ -119,6 +119,7 @@ impl Engine {
         let request = SegmentRequest {
             run: RunId::generate(self.ports.ids.as_ref()),
             conversation: conv.id.clone(),
+            agent: conv.agent.clone(),
             model: call.model.clone(),
             effort: call.effort,
             system: call.system.to_owned(),

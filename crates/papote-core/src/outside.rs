@@ -42,11 +42,18 @@ pub struct SegmentRequest {
     /// The conversation, for the files the adapter keeps per conversation (Claude Code's
     /// temporary folder), which [`OutsideAgent::forget_conversation`] removes at the purge.
     pub conversation: ConversationId,
+    /// The agent that runs the segment (`assistant`, `rust.writer`): the called agent for a
+    /// nested run, the conversation's for a call beside the turns. A session resumed under
+    /// another name was handed off: an adapter that keeps what a session started with (Claude
+    /// Code's, to keep its prompt cache) starts over then.
+    pub agent: String,
     /// The conversation's model id at this provider (`default`, `haiku`, a `claude-…` id).
     pub model: String,
     /// The effort, already dropped by the engine for a model that takes none.
     pub effort: Option<Effort>,
-    /// Papote's instructions: the agent's own are replaced, never added to.
+    /// Papote's instructions: the agent's own are replaced, never added to. A resumed session
+    /// may be sent the ones it started with instead, with what changed told in `prompt`, by an
+    /// adapter that keeps its prompt cache that way (Claude Code's).
     pub system: String,
     /// What the agent reads as the person's message: a resume note, a transcript, the text.
     /// Never an argument of a process (process lists show arguments).
