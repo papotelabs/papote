@@ -40,6 +40,20 @@ export function writeStored(key: string, value: string | null, store: Storage | 
   }
 }
 
+/** The part after `prefix` of each key stored under it; what could be read before a storage that refuses. */
+export function storedIds(prefix: string, store: Storage | null): string[] {
+  const ids: string[] = [];
+  try {
+    for (let i = 0; store !== null && i < store.length; i += 1) {
+      const k = store.key(i);
+      if (k?.startsWith(prefix)) ids.push(k.slice(prefix.length));
+    }
+  } catch {
+    // A storage that refuses to be read holds nothing more to list.
+  }
+  return ids;
+}
+
 /** The JSON stored under `key`, parsed; undefined when absent, unreadable or not JSON. */
 export function readStoredJson(key: string, store: Storage | null = browserStorage()): unknown {
   const raw = readStored(key, store);

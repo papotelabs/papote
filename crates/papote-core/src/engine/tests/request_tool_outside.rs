@@ -32,11 +32,11 @@ fn world() -> Cc {
 }
 
 /// What the segment's endpoint lists in `tools/list` (`Route.tools`), dotted.
-fn listed(request: &SegmentRequest) -> Vec<String> {
+pub(super) fn listed(request: &SegmentRequest) -> Vec<String> {
     request.tools.iter().map(|t| dotted_name(&t.name)).collect()
 }
 
-fn reply_to(w: &Cc, call: &str) -> Option<(String, bool)> {
+pub(super) fn reply_to(w: &Cc, call: &str) -> Option<(String, bool)> {
     w.agent
         .replies()
         .into_iter()

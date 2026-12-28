@@ -23,10 +23,9 @@ import { replacedLine } from "../../state/sourceInstallStrings";
 import { imageDataUrl } from "../../plugins/imageData";
 import { Button } from "../lib";
 import { InstallFlow } from "./InstallFlow";
-import { InstallPermissions, InstallPowers, InstallProblems, PlanNotes } from "./InstallSections";
+import { InstallBody } from "./InstallBody";
 import { SourceDetails, SourceHero } from "./SourceInstallParts";
-import { AddsSection, DependenciesSection } from "./StoreSections";
-import { MP_COLS, MP_MAIN, MP_STATELINE } from "./storeLook";
+import { MP_STATELINE } from "./storeLook";
 
 export function SourceInstallView(props: { result: PluginSourcePlanResult; snapshot: WorkspaceSnapshot }) {
   const slug = () => props.snapshot.workspace.slug;
@@ -94,27 +93,24 @@ export function SourceInstallView(props: { result: PluginSourcePlanResult; snaps
         <span class={MP_STATELINE} data-state={plan().kind}>{replacedLine(plan().replaces, props.result.replacesOrigin)}</span>
       </SourceHero>
 
-      <InstallProblems plan={plan()} />
-      <PlanNotes plan={plan()} />
-
-      <div class={MP_COLS}>
-        <div class={MP_MAIN}>
-          <InstallPermissions details={details()} plan={plan()} />
-          <InstallPowers plan={plan()} />
-          <DependenciesSection details={details()} workspace={slug()} workspaceName={wsName()} />
-          <AddsSection details={details()} workspace={slug()} workspaceName={wsName()} />
-        </div>
-        <SourceDetails
-          source={source()}
-          plugin={plan().plugin}
-          name={plan().name}
-          version={plan().version}
-          replaces={plan().replaces}
-          api={details().api}
-          license={details().license ?? null}
-          workspace={slug()}
-        />
-      </div>
+      <InstallBody
+        details={details()}
+        plan={plan()}
+        workspace={slug()}
+        workspaceName={wsName()}
+        aside={
+          <SourceDetails
+            source={source()}
+            plugin={plan().plugin}
+            name={plan().name}
+            version={plan().version}
+            replaces={plan().replaces}
+            api={details().api}
+            license={details().license ?? null}
+            workspace={slug()}
+          />
+        }
+      />
 
       <Show when={confirming()}>
         <InstallFlow

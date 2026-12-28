@@ -7,7 +7,7 @@ import { call, el, type ElementNode } from "@papote/plugin/view";
 import { deleteLogDialog, historyTable, pastHead, type HistoryActions } from "./history.ts";
 import { asHistory, openedRun, type PastRun } from "./historyModel.ts";
 import { isLive } from "./model.ts";
-import { Place } from "./place.ts";
+import { Place } from "@papote/plugin-common/place";
 import { RunLog } from "./runLog.ts";
 import type { Strings } from "./strings.ts";
 

@@ -119,6 +119,13 @@ export function normalizePlace(plugin: string, place: string): string {
   return place;
 }
 
+/**
+ * The place of a conversation's own menus (a list row's right-click, the open conversation's ⋯
+ * and its header's right-click; state/conversationPluginItems.ts). Its entries run a `handler`, a
+ * `command` or a `copy`: the core refuses a `submenu` and a preset (`prepared`) there.
+ */
+export const CONVERSATION_ITEM_PLACE = "conversation/item";
+
 export interface MenuItem {
   plugin: PluginView;
   entry: MenuEntry;

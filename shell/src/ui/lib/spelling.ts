@@ -32,7 +32,16 @@ export interface WordAt {
 }
 
 const WORD_CHAR = /[\p{L}\p{M}\p{N}'’]/u;
-const EDGE_QUOTES = /^['’]+|['’]+$/gu;
+const QUOTE = /['’]/u;
+
+/** `text` without the apostrophes at both ends. */
+function withoutEdgeQuotes(text: string): string {
+  let from = 0;
+  let to = text.length;
+  while (from < to && QUOTE.test(text.charAt(from))) from++;
+  while (to > from && QUOTE.test(text.charAt(to - 1))) to--;
+  return text.slice(from, to);
+}
 
 /**
  * The word a right-click is on: the selection when it is one word, else the word around the caret
@@ -47,7 +56,7 @@ export function wordAt(text: string, selStart: number, selEnd: number): WordAt |
     while (end < text.length && WORD_CHAR.test(text.charAt(end))) end++;
   }
   const raw = text.slice(start, end);
-  const word = raw.replace(EDGE_QUOTES, "");
+  const word = withoutEdgeQuotes(raw);
   const length = word.match(/./gsu)?.length ?? 0;
   if (length === 0 || length > MAX_WORD || !/\p{L}/u.test(word) || !/^[\p{L}\p{M}\p{N}'’]+$/u.test(word)) return null;
   const lead = raw.indexOf(word);

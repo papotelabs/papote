@@ -12,7 +12,7 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import type { PresetChange } from "@bindings/PresetChange";
 import type { PresetEdit } from "@bindings/PresetEdit";
-import { addedPlugins, normalizePlace } from "../plugins/contributions";
+import { CONVERSATION_ITEM_PLACE, addedPlugins, normalizePlace } from "../plugins/contributions";
 import { EFFORTS, modelOf, providerOf } from "./pame";
 import { MAX_PROMPT_CHARS, placeholdersOf } from "./prepared";
 import { OWN, placeOfPreset } from "./preparedMenu";
@@ -46,6 +46,7 @@ export const PRESET_ICONS: readonly string[] = [
 export function coreFacts(place: string): string[] | null {
   if (place === START_PLACE) return [];
   if (place === MESSAGE_PLACE) return ["conversation", "message", "role"];
+  if (place === CONVERSATION_ITEM_PLACE) return ["conversation", "title", "workPlace", "folder"];
   if (place.startsWith("tab:")) return ["tab"];
   if (place.startsWith("pane:") && place.endsWith("/title")) return ["pane"];
   return null;
@@ -78,7 +79,8 @@ function offeredFacts(plugins: readonly { menuPlaces?: MenuPlace[] }[]): Map<str
 /**
  * The places a preset of the person's own can be offered at: Papote's (`start`, a message), then
  * those the workspace's plugins name with a `shell.menu` entry or a preset, each once, by plugin.
- * `keep` (an own preset's current place) is listed even when no plugin names it now.
+ * `keep` (an own preset's current place) is listed even when no plugin names it now. A
+ * conversation's own menu (`conversation/item`) is none of them: it takes no preset.
  */
 export function placesOf(snapshot: PluginsSnapshot | undefined, presets: readonly PreparedPreset[], keep: string | null): PlaceOption[] {
   const out: PlaceOption[] = [coreOption(START_PLACE), coreOption(MESSAGE_PLACE)];
@@ -86,7 +88,8 @@ export function placesOf(snapshot: PluginsSnapshot | undefined, presets: readonl
   const offered = offeredFacts(plugins);
   const seen = new Set(out.map((o) => o.place));
   const push = (place: string, plugin: string | null) => {
-    if (seen.has(place)) return;
+    // A conversation's own menu takes no preset (the core refuses one there): never offered.
+    if (seen.has(place) || place === CONVERSATION_ITEM_PLACE) return;
     seen.add(place);
     out.push({ ...coreOption(place, offered), plugin });
   };

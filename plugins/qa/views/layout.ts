@@ -6,7 +6,7 @@
 
 import { el, type ElementNode } from "@papote/plugin/view";
 import { notLoadedPage } from "./failures.ts";
-import { Place } from "./place.ts";
+import { Place } from "@papote/plugin-common/place";
 import { ScenarioList, type ListHooks } from "./scenarioList.ts";
 import type { Strings } from "./strings.ts";
 

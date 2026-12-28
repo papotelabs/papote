@@ -25,7 +25,7 @@ pub struct Decision {
 /// a debug build offers it whatever the default).
 pub fn can_be_default(provider: Picked, detection: &Detection, debug_demo: bool) -> bool {
     match provider {
-        Picked::Anthropic => detection.anthropic_key.is_set(),
+        Picked::Anthropic => detection.anthropic_usable(),
         Picked::ClaudeCode => detection.claude.usable(),
         Picked::Codex => detection.codex.usable(),
         Picked::GeminiCli => detection.gemini.usable(),
@@ -97,12 +97,12 @@ pub fn decide(
         (force.provider, force.reason.clone().unwrap_or(named))
     } else if let Some(saved) = saved.filter(|p| can_be_default(*p, detection, debug_demo)) {
         (saved, SAVED_REASON.to_owned())
-    } else if detection.anthropic_key == ApiKeyFound::Stored {
+    } else if detection.anthropic_usable() && detection.anthropic_key == ApiKeyFound::Stored {
         (
             Picked::Anthropic,
             "an Anthropic API key is saved in Papote".to_owned(),
         )
-    } else if detection.anthropic_key == ApiKeyFound::Env {
+    } else if detection.anthropic_usable() && detection.anthropic_key == ApiKeyFound::Env {
         (Picked::Anthropic, "ANTHROPIC_API_KEY is set".to_owned())
     } else if detection.claude.usable() {
         (Picked::ClaudeCode, detection.claude.line())

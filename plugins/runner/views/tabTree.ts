@@ -8,7 +8,7 @@
 //   and the one child of the region's stack when beside the list.
 
 import { el, type ElementNode } from "@papote/plugin/view";
-import { Place } from "./place.ts";
+import { Place } from "@papote/plugin-common/place";
 import { ScriptList, type ListHooks } from "./scriptList.ts";
 import type { Strings } from "./strings.ts";
 

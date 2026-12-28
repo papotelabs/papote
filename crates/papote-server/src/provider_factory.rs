@@ -252,6 +252,20 @@ impl ProviderFactory for RealFactory {
         }
         Ok(set)
     }
+
+    fn unoffered_models(&self, provider: Picked, detection: &Detection) -> Vec<ModelOption> {
+        match provider {
+            Picked::Anthropic => papote_provider_anthropic::models(),
+            Picked::OpenAi => self.openai.offered(&detection.openai),
+            Picked::Mistral => self.mistral.offered(&detection.mistral),
+            Picked::Mammouth => self.mammouth.offered(&detection.mammouth),
+            Picked::ClaudeCode
+            | Picked::Codex
+            | Picked::GeminiCli
+            | Picked::Ollama
+            | Picked::Demo => Vec::new(),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -36,6 +36,7 @@ import { Bell } from "./Bell";
 import { DevPill } from "./DevPill";
 import { HeaderTabs } from "./HeaderTabs";
 import { HistoryNav } from "./HistoryNav";
+import { SignOutButton } from "./SignOutButton";
 import { BAR, HEADER_ITEMS, TB_ICON, TOUCH, WORKSPACE_ITEMS } from "./topbarLook";
 import { POP_ITEM, POP_ITEM_TEXT, POP_SEP } from "../dock/look";
 import { NMAIN, NMETA } from "../look";
@@ -134,6 +135,7 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
       <PaletteOpener />
       <Agents workspace={props.workspace?.slug ?? null} />
       <Bell workspace={props.workspace?.slug ?? null} />
+      <SignOutButton />
       <a
         class={GEAR}
         href={gearHref()}

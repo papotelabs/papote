@@ -11,7 +11,8 @@
 // `input` and is built once, so the tab's reads never redraw it. Only the message, a required
 // field's error and the Save button change, each in a place of its own.
 
-import { el, insert, remove, send, setProp, setText, text, type ElementNode, type WireText } from "@papote/plugin/view";
+import { el, type ElementNode } from "@papote/plugin/view";
+import { RequiredFields, SaveFeedback } from "@papote/plugin-common/saveform";
 import type { ScenarioInput, ScenarioRow } from "../shared/types.ts";
 import type { Strings } from "./strings.ts";
 import { cleanDir } from "./tree.ts";
@@ -70,12 +71,6 @@ export interface FormActions {
 /** The fields a scenario cannot be saved without: what each says when empty, and the most characters the backend takes. */
 const REQUIRED = { name: { missing: "fNameMissing", max: 120 }, script: { missing: "fScriptMissing", max: 60 } } as const;
 type Required = keyof typeof REQUIRED;
-const REQUIRED_KEYS = Object.keys(REQUIRED) as Required[];
-
-/** Why the scenario was not saved, above the buttons. */
-function messageOf(error: string): ElementNode {
-  return el("ui-stack", { padInline: 4, padBlock: 2 }, [el("ui-panel", { tone: "danger" }, [el("ui-text", { size: "small" }, [error])])]);
-}
 
 export class ScenarioForm {
   readonly node: ElementNode;
@@ -86,15 +81,8 @@ export class ScenarioForm {
   private readonly draft: Draft;
   /** The folders offered in the Folder field. */
   private readonly folders: readonly string[];
-  private readonly messageHost: ElementNode;
-  private readonly saveLabel: WireText;
-  private readonly saveButton: ElementNode<"ui-button">;
-  /** What is said above the buttons, and its node. */
-  private shown: string | null;
-  private message: ElementNode | null;
-  /** The required fields that say they are empty. */
-  private readonly missing: Set<Required>;
-  private readonly required: Record<Required, ElementNode<"ui-text-field">>;
+  private readonly feedback: SaveFeedback;
+  private readonly required: RequiredFields<Required>;
 
   /** `start`: what the fields hold (the scenario's own by default), or the form this one replaces (the layout changed), whose values and messages it takes. */
   constructor(editing: ScenarioRow | null, s: Strings, actions: FormActions, start: Draft | ScenarioForm = draftOf(editing), folders: readonly string[] = []) {
@@ -104,14 +92,8 @@ export class ScenarioForm {
     this.actions = actions;
     this.folders = folders;
     this.draft = start instanceof ScenarioForm ? start.values() : { ...start };
-    this.missing = new Set(from?.missing);
-    this.shown = from?.shown ?? null;
-    this.message = this.shown === null ? null : messageOf(this.shown);
-    // A row: it keeps its height in the column, where a stack would take a share of the room left.
-    this.messageHost = el("ui-row", {}, this.message ? [this.message] : []);
-    this.saveLabel = text(s.t("save"));
-    this.saveButton = el("ui-button", { tone: "primary", icon: "save" }, [this.saveLabel], { press: () => this.submit() });
-    this.required = { name: this.requiredField("name", s.t("fName"), s.t("fNameHint")), script: this.requiredField("script", s.t("fScript"), s.t("fScriptHint")) };
+    this.feedback = new SaveFeedback({ save: s.t("save"), saving: s.t("saving") }, () => this.submit(), from?.feedback.shown ?? null);
+    this.required = new RequiredFields({ name: s.t(REQUIRED.name.missing), script: s.t(REQUIRED.script.missing) }, from?.required);
     this.node = this.draw();
   }
 
@@ -127,49 +109,29 @@ export class ScenarioForm {
 
   /** Shows `error` (or nothing) above the buttons. */
   showError(error: string | null): void {
-    const records = [];
-    if (this.message) records.push(remove(this.messageHost, 0));
-    this.shown = error;
-    this.message = error === null ? null : messageOf(error);
-    if (this.message) records.push(insert(this.messageHost, 0, this.message));
-    if (records.length > 0) send(...records);
+    this.feedback.showError(error);
   }
 
   /** Save is pressed and waits for the backend, or is free again. */
   setSaving(saving: boolean): void {
-    send(setProp(this.saveButton, "disabled", saving), setText(this.saveLabel, this.s.t(saving ? "saving" : "save")));
+    this.feedback.setSaving(saving);
   }
 
   /** Save, or Enter in a field: nothing is sent while a required field is empty, and each empty one says so. */
   private submit(): void {
-    const input = this.input();
-    const empty = REQUIRED_KEYS.filter((key) => input[key] === "");
-    this.flag(empty);
+    const filled = this.required.check(this.draft);
     this.showError(null);
-    if (empty.length === 0) this.actions.save(input);
-  }
-
-  /** Says at each field of `empty` that it is empty, and nothing at the other required fields. */
-  private flag(empty: readonly Required[]): void {
-    const records = [];
-    for (const key of REQUIRED_KEYS) {
-      const on = empty.includes(key);
-      if (on === this.missing.has(key)) continue;
-      if (on) this.missing.add(key);
-      else this.missing.delete(key);
-      records.push(setProp(this.required[key], "error", on ? this.s.t(REQUIRED[key].missing) : null));
-    }
-    if (records.length > 0) send(...records);
+    if (filled) this.actions.save(this.input());
   }
 
   /** A required field, of at most the backend's count of characters: once typed in, it no longer says it is empty. */
   private requiredField(key: Required, label: string, hint: string): ElementNode<"ui-text-field"> {
-    const error = this.missing.has(key) ? { error: this.s.t(REQUIRED[key].missing) } : {};
     const onInput = ({ value }: { value: string }) => {
       this.draft[key] = value;
-      if (value.trim() !== "" && this.missing.has(key)) this.flag([...this.missing].filter((k) => k !== key));
+      this.required.typed(key, value);
     };
-    return el("ui-text-field", { label, hint, value: this.draft[key], maxLength: REQUIRED[key].max, ...error }, [], { input: onInput, submit: () => this.submit() });
+    const props = { label, hint, value: this.draft[key], maxLength: REQUIRED[key].max, ...this.required.props(key) };
+    return this.required.bind(key, el("ui-text-field", props, [], { input: onInput, submit: () => this.submit() }));
   }
 
   private field(label: string, hint: string | null, key: keyof Draft, area?: number): ElementNode {
@@ -194,27 +156,23 @@ export class ScenarioForm {
     const s = this.s;
     const title = this.editing ? s.t("formEdit") : s.t("formNew");
     const back = this.actions.back;
+    // Back, the fields and the footer (the shared one's) pad inline by 3, as the page header does.
     return el("ui-stack", { gap: 0 }, [
-      ...(back ? [el("ui-row", { padInline: 4, padBlock: 2 }, [el("ui-button", { size: "small", emphasis: "low", icon: "arrow-left" }, [s.t("back")], { press: back })])] : []),
+      ...(back ? [el("ui-row", { padInline: 3, padBlock: 2 }, [el("ui-button", { size: "small", emphasis: "low", icon: "arrow-left" }, [s.t("back")], { press: back })])] : []),
       el("ui-page-header", { title, meta: s.t("formNote") }, []),
       // The scroll box is this stack's own child: only there does the shell give it the room left.
       el("ui-scroll", { label: s.t("formFields") }, [
-        el("ui-stack", { gap: 4, pad: 4 }, [
-          this.required.name,
+        el("ui-stack", { gap: 4, pad: 3 }, [
+          this.requiredField("name", s.t("fName"), s.t("fNameHint")),
           this.folderField(),
-          this.required.script,
+          this.requiredField("script", s.t("fScript"), s.t("fScriptHint")),
           this.field(s.t("fTags"), s.t("fTagsHint"), "tags"),
           this.field(s.t("fGoal"), null, "goal", 3),
           this.field(s.t("fSteps"), null, "steps", 5),
           this.field(s.t("fExpected"), null, "expected", 3),
         ]),
       ]),
-      el("ui-divider"),
-      this.messageHost,
-      el("ui-row", { gap: 2, justify: "end", padInline: 4, padBlock: 2 }, [
-        el("ui-button", { emphasis: "low" }, [s.t("cancel")], { press: () => this.actions.cancel() }),
-        this.saveButton,
-      ]),
+      ...this.feedback.footer(s.t("cancel"), () => this.actions.cancel()),
     ]);
   }
 }

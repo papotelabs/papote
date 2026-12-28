@@ -3,7 +3,12 @@
 // frameElement.ts): only an `http(s)` origin granted by `permissions.embed`, exactly or with a `:*`
 // port, never Papote's own pages; sandboxed unless the plugin is power; `allow` kept to `frames`.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Where the server is (state/remoteServer.ts): this machine unless a test says otherwise.
+const remote = vi.hoisted(() => ({ value: false }));
+vi.mock("../src/state/remoteServer", () => ({ serverIsRemote: () => remote.value }));
+
 import { FRAME_SANDBOX, originGranted, planFrame, type FrameGrant } from "../src/plugins/frameOrigin";
 import { frameElement } from "../src/ui/plugins/frameElement";
 
@@ -58,6 +63,40 @@ describe("a frame's origin", () => {
 
   it("reads no entry that is not an http(s) origin as a grant", () => {
     expect(originGranted("https://a.example", ["*", ":*", "https://*", "https://a.example/path"])).toBe(false);
+  });
+});
+
+describe("a frame when the server is another machine", () => {
+  // The plugin and its grant come from the server: what it names "localhost" is this computer here.
+  const LOCAL = [
+    "http://localhost:3000/", "http://127.0.0.1:8080/admin", "http://[::1]:9000/", "http://192.168.1.1/", "http://10.0.0.5:8123/",
+    "http://172.16.4.2/", "http://169.254.169.254/latest/meta-data", "http://nas/", "http://printer.local/", "http://[::ffff:127.0.0.1]:3000/", "http://[fd00::2]/", "http://0.0.0.0:5000/",
+  ];
+  /** A grant of exactly the origin of `src`, as a hostile or careless manifest would carry. */
+  const granted = (src: string): Partial<FrameGrant> => ({ embed: [new URL(src).origin] });
+
+  it.each(LOCAL)("never shows %s, even granted, and says why", (src) => {
+    const refused = planFrame({ src, title: "Dashboard" }, grant(granted(src)), SHELL, true);
+    expect(refused).toMatchObject({ ok: false, message: expect.stringContaining("this computer or its network") as unknown });
+    expect(frameElement(refused).tagName).toBe("P");
+    // The server on this machine: the same frame is the person's own, shown as before.
+    expect(planFrame({ src, title: "Dashboard" }, grant(granted(src)), SHELL, false)).toMatchObject({ ok: true });
+  });
+
+  it("still shows a granted public origin, and still refuses one that is not granted", () => {
+    expect(planFrame({ src: "https://grafana.example.com/d/1", title: "Dashboard" }, grant(), SHELL, true)).toMatchObject({ ok: true, sandbox: FRAME_SANDBOX });
+    expect(planFrame({ src: "https://other.example.com/", title: "Dashboard" }, grant(), SHELL, true)).toMatchObject({ ok: false, message: expect.stringContaining("not granted") as unknown });
+  });
+
+  it("asks where the server is when the caller does not say", () => {
+    expect(plan("http://localhost:3000/")).toMatchObject({ ok: true });
+    remote.value = true;
+    try {
+      expect(plan("http://localhost:3000/")).toMatchObject({ ok: false, message: expect.stringContaining("another machine") as unknown });
+      expect(plan("https://grafana.example.com/")).toMatchObject({ ok: true });
+    } finally {
+      remote.value = false;
+    }
   });
 });
 

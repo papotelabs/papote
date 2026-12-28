@@ -93,7 +93,7 @@ function models(st: ProviderPluginStatus, s: Strings): ElementNode {
   }
   const columns = [
     { label: s.t("colModel") },
-    { label: s.t("colId"), hideBelow: "regular" as const },
+    { label: s.t("colId") },
     { label: s.t("colInput"), align: "end" as const },
     { label: s.t("colOutput"), align: "end" as const },
   ];

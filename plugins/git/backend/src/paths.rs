@@ -67,19 +67,5 @@ pub fn revision(rev: &str) -> Result<String, String> {
 }
 
 /// Text from git with every `user:password@` of a URL taken out (wiki: Git plugin › Rules for
-/// the tools: no answer ever contains a credential).
-pub fn redact(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find("://") {
-        let (head, tail) = rest.split_at(at + 3);
-        out.push_str(head);
-        let end = tail.find(|c: char| c == '/' || c.is_whitespace() || c == '\'' || c == '"').unwrap_or(tail.len());
-        match tail[..end].rfind('@') {
-            Some(userinfo) => rest = &tail[userinfo + 1..],
-            None => rest = tail,
-        }
-    }
-    out.push_str(rest);
-    out
-}
+/// the tools: no answer ever contains a credential), shared with the Security plugin.
+pub use papote_plugin_support::redact::redact;

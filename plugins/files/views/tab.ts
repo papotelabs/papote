@@ -350,12 +350,17 @@ onViewEvent("proposal", (data) => {
   if (path !== null) pane.sync.proposalNotice(path);
 });
 
-/** Asks the backend for the editor's options once; the defaults hold until they come. */
+/**
+ * Asks the backend for the editor's options once, before any file is shown. Until they come the
+ * widget's defaults hold and nothing is saved by itself (autoSave.ts): a person who turned auto
+ * save off never gets a save made on the default. After a failure they come with the next
+ * `options` notice, or when the tab is opened again.
+ */
 async function loadOptions(): Promise<void> {
   try {
     pane.setOptions(await call<unknown>("editor.options", {}));
   } catch (error) {
-    console.warn("files: no editor options from the backend; the defaults apply", error);
+    console.warn("files: no editor options from the backend; the defaults apply, without auto save", error);
   }
 }
 

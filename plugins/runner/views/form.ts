@@ -13,7 +13,8 @@
 // from `input` and is built once, so the tab's reads of the list never redraw it. Only the
 // variables, the message, a field's error and the Save button change, each in a place of its own.
 
-import { el, insert, remove, send, setProp, setText, text, type Child, type ElementNode, type KvEntry, type WireText } from "@papote/plugin/view";
+import { el, type Child, type ElementNode, type KvEntry } from "@papote/plugin/view";
+import { RequiredFields, SaveFeedback } from "@papote/plugin-common/saveform";
 import { isLive, type Entry, type EnvVar } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
@@ -70,12 +71,6 @@ export interface FormActions {
 /** The fields a script cannot be saved without, and what each says when empty. */
 const REQUIRED = { name: "form.nameMissing", line: "form.commandMissing" } as const;
 export type Required = keyof typeof REQUIRED;
-const REQUIRED_KEYS = Object.keys(REQUIRED) as Required[];
-
-/** Why the script was not saved, above the buttons. */
-function messageOf(error: string): ElementNode {
-  return el("ui-stack", { padInline: 3, padBlock: 2 }, [el("ui-panel", { tone: "danger" }, [el("ui-text", { size: "small" }, [error])])]);
-}
 
 export class ScriptForm {
   readonly node: ElementNode;
@@ -87,15 +82,8 @@ export class ScriptForm {
   private readonly draft: Draft;
   /** The environment editor's rows, as typed. */
   private pairs: KvEntry[];
-  private readonly messageHost: ElementNode;
-  private readonly saveLabel: WireText;
-  private readonly saveButton: ElementNode<"ui-button">;
-  /** What is said above the buttons, and its node. */
-  private shown: string | null;
-  private message: ElementNode | null;
-  /** The required fields that say they are empty. */
-  private readonly missing: Set<Required>;
-  private readonly required: Record<Required, ElementNode<"ui-text-field">>;
+  private readonly feedback: SaveFeedback;
+  private readonly required: RequiredFields<Required>;
 
   /** `from`: a form this one replaces (the layout changed): it starts with what that one holds and says. */
   constructor(editing: Entry | null, path: string, w: Strings, actions: FormActions, from?: ScriptForm) {
@@ -106,17 +94,8 @@ export class ScriptForm {
     const start = from?.values() ?? draftOf(editing);
     this.draft = { ...start, env: start.env.map(([n, v]) => [n, v]) };
     this.pairs = this.draft.env.map(([name, value]) => ({ name, value }));
-    this.missing = new Set(from?.missing);
-    this.shown = from?.shown ?? null;
-    this.message = this.shown === null ? null : messageOf(this.shown);
-    // A row: it keeps its height in the column, where a stack would take a share of the room left.
-    this.messageHost = el("ui-row", {}, this.message ? [this.message] : []);
-    this.saveLabel = text(w.t("save"));
-    this.saveButton = el("ui-button", { tone: "primary", icon: "save" }, [this.saveLabel], { press: () => this.submit() });
-    this.required = {
-      name: this.field(w.t("form.name"), w.t("form.nameHint"), this.draft.name, (v) => this.typed("name", v), 60, "name"),
-      line: this.field(w.t("form.command"), w.t("form.commandHint"), this.draft.line, (v) => this.typed("line", v), undefined, "line"),
-    };
+    this.feedback = new SaveFeedback({ save: w.t("save"), saving: w.t("saving") }, () => this.submit(), from?.feedback.shown ?? null);
+    this.required = new RequiredFields({ name: w.t(REQUIRED.name), line: w.t(REQUIRED.line) }, from?.required);
     this.node = this.draw();
   }
 
@@ -132,52 +111,35 @@ export class ScriptForm {
 
   /** Shows `error` (or nothing) above the buttons. */
   showError(error: string | null): void {
-    const records = [];
-    if (this.message) records.push(remove(this.messageHost, 0));
-    this.shown = error;
-    this.message = error === null ? null : messageOf(error);
-    if (this.message) records.push(insert(this.messageHost, 0, this.message));
-    if (records.length > 0) send(...records);
+    this.feedback.showError(error);
   }
 
   /** Save is pressed and waits for the backend, or is free again. */
   setSaving(saving: boolean): void {
-    send(setProp(this.saveButton, "disabled", saving), setText(this.saveLabel, this.w.t(saving ? "saving" : "save")));
+    this.feedback.setSaving(saving);
   }
 
+  /** Save, or Enter in a field: nothing is sent while a required field is empty, and each empty one says so. */
   private submit(): void {
     const d = this.values();
-    const empty = REQUIRED_KEYS.filter((k) => d[k].trim() === "");
-    this.flag(empty);
-    if (empty.length > 0) return this.showError(null);
+    if (!this.required.check(d)) return this.showError(null);
     const got = saveArgs(d, this.previous, this.w);
     if (!got.ok) return this.showError(got.error);
     this.showError(null);
     this.actions.save(got.args);
   }
 
-  /** Says at each field of `empty` that it is empty, and nothing at the other required fields. */
-  private flag(empty: readonly Required[]): void {
-    const records = [];
-    for (const key of REQUIRED_KEYS) {
-      const on = empty.includes(key);
-      if (on === this.missing.has(key)) continue;
-      if (on) this.missing.add(key);
-      else this.missing.delete(key);
-      records.push(setProp(this.required[key], "error", on ? this.w.t(REQUIRED[key]) : null));
-    }
-    if (records.length > 0) send(...records);
-  }
-
   /** A required field was typed in: it no longer says it is empty once it holds something. */
   private typed(key: Required, value: string): void {
     this.draft[key] = value;
-    if (value.trim() !== "" && this.missing.has(key)) this.flag([...this.missing].filter((k) => k !== key));
+    this.required.typed(key, value);
   }
 
-  private field(label: string, hint: string, value: string, onInput: (v: string) => void, maxLength?: number, required?: Required): ElementNode<"ui-text-field"> {
-    const error = required && this.missing.has(required) ? { error: this.w.t(REQUIRED[required]) } : {};
-    return el("ui-text-field", { label, value, hint, ...error, ...(maxLength ? { maxLength } : {}) }, [], { input: ({ value: v }) => onInput(v), submit: () => this.submit() });
+  /** A text field; `key`: the required field it is, which says when it is empty. */
+  private field(label: string, hint: string, value: string, onInput: (v: string) => void, maxLength?: number, key?: Required): ElementNode<"ui-text-field"> {
+    const props = { label, value, hint, ...(key ? this.required.props(key) : {}), ...(maxLength ? { maxLength } : {}) };
+    const node = el("ui-text-field", props, [], { input: ({ value: v }) => onInput(v), submit: () => this.submit() });
+    return key ? this.required.bind(key, node) : node;
   }
 
   private envEditor(): ElementNode {
@@ -218,19 +180,14 @@ export class ScriptForm {
       // what is past its edge. The scroll box is this stack's own child: only there does it take the room left.
       el("ui-scroll", { label: w.t("form.fields") }, [
         el("ui-stack", { gap: 3, pad: 3 }, [
-          this.required.name,
-          this.required.line,
+          this.field(w.t("form.name"), w.t("form.nameHint"), d.name, (v) => this.typed("name", v), 60, "name"),
+          this.field(w.t("form.command"), w.t("form.commandHint"), d.line, (v) => this.typed("line", v), undefined, "line"),
           this.field(w.t("form.folder"), w.t("form.folderHint"), d.cwd, (v) => { d.cwd = v; }),
           el("ui-checkbox", { label: w.t("form.worktree"), detail: w.t("form.worktreeHint"), checked: d.worktree }, [], { change: ({ checked }) => { d.worktree = checked; } }),
           this.envEditor(),
         ]),
       ]),
-      el("ui-divider"),
-      this.messageHost,
-      el("ui-row", { gap: 2, justify: "end", padInline: 3, padBlock: 2 }, [
-        el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => this.actions.cancel() }),
-        this.saveButton,
-      ]),
+      ...this.feedback.footer(w.t("cancel"), () => this.actions.cancel()),
     ]);
   }
 }

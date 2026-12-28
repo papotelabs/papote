@@ -22,7 +22,7 @@ use crate::secret_store::SecretText;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-const URL: &str = "https://mcp.acme.example/mcp";
+pub(super) const URL: &str = "https://mcp.acme.example/mcp";
 
 pub(super) struct Linking {
     pub w: World,
@@ -38,10 +38,34 @@ fn id(text: &str) -> LinkId {
     LinkId::parse(text).unwrap()
 }
 
-/// An engine with links and the ports to make them, over fakes, the MCP servers feature on;
-/// the server of `acme-search` lists `search` and `delete`.
+/// An engine with links and the ports to make them ([`with_linking`]), over [`world`].
 pub(super) fn linking() -> Linking {
     let w = world();
+    let (engine, fakes) = with_linking(w.restarted(), w.clock.clone());
+    Linking {
+        w,
+        engine,
+        store: fakes.store,
+        secrets: fakes.secrets,
+        client: fakes.client,
+        plugins: fakes.plugins,
+    }
+}
+
+/// The fakes [`with_linking`] wires an engine to.
+pub(super) struct LinkFakes {
+    pub store: Arc<FakeLinkStore>,
+    pub secrets: Arc<FakeLinkSecrets>,
+    pub client: Arc<FakeMcpClient>,
+    pub plugins: Arc<FakeLinkPlugins>,
+}
+
+/// `engine` with links and the ports to make them, over fakes, the MCP servers feature on;
+/// the server of `acme-search` lists `search` and `delete`.
+pub(super) fn with_linking(
+    engine: Engine,
+    clock: Arc<crate::fakes::FakeClock>,
+) -> (Engine, LinkFakes) {
     let store = Arc::new(FakeLinkStore::default());
     let secrets = Arc::new(FakeLinkSecrets::default());
     let client = Arc::new(FakeMcpClient::default());
@@ -61,26 +85,20 @@ pub(super) fn linking() -> Linking {
         secrets: secrets.clone(),
         drafts,
         plugins: plugins.clone(),
-        clock: w.clock.clone(),
+        clock: clock.clone(),
     };
-    let registry = Arc::new(LinkRegistry::new(
-        store.clone(),
-        client.clone(),
-        w.clock.clone(),
-    ));
-    let engine = w
-        .restarted()
+    let registry = Arc::new(LinkRegistry::new(store.clone(), client.clone(), clock));
+    let engine = engine
         .with_flag_source(super::links::mcp_servers_on())
         .with_links(registry, Arc::new(|_| {}))
         .with_link_ports(ports);
-    Linking {
-        w,
-        engine,
+    let fakes = LinkFakes {
         store,
         secrets,
         client,
         plugins,
-    }
+    };
+    (engine, fakes)
 }
 
 pub(super) fn propose(extra: Value) -> Value {

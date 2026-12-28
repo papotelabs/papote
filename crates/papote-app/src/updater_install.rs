@@ -137,6 +137,7 @@ impl Updates {
         error: &str,
     ) -> UpdateStatus {
         log::warn!("install failed: {error}");
+        // `resume` does nothing for a held-back sidecar (remote backend: no program to start).
         if self.0.sidecar.resume() {
             log::info!("starting papote-server again after the failed install");
         }

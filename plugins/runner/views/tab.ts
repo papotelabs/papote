@@ -30,7 +30,7 @@ import { reasonOf, why } from "./errors.ts";
 import { FEED, HISTORY_CHANGED, RUN_ENDED } from "./logModel.ts";
 import { scriptMenu, type BulkActions, type MenuActions } from "./menu.ts";
 import { find, keyOf, pickOf, queryOf, type Entry, type Listing } from "./model.ts";
-import { Place } from "./place.ts";
+import { Place } from "@papote/plugin-common/place";
 import { scriptsReader } from "./reading.ts";
 import { nameKey } from "./rows.ts";
 import { RunPane } from "./runPane.ts";

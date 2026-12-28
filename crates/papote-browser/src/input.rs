@@ -219,8 +219,11 @@ impl Page {
     }
 
     /// Sends the input event `method` with `params`, marked as the owner's own input while it
-    /// is dispatched: a `confirm` its handler opens is accepted ([`crate::dialog`]), one a
-    /// timer opens meanwhile is not, since the dispatch lasts only as long as its handlers.
+    /// is dispatched: a `confirm` its handler opens is accepted ([`crate::dialog`]). The mark
+    /// lasts from the send to the engine's answer, which is longer than the handlers: a
+    /// `confirm` a timer of the page opens in between, before the page got the event, cannot
+    /// be told from the handler's and is accepted too; and an event that reaches the engine
+    /// while such a dialog shows is dropped by it and answered as sent all the same.
     async fn input(&self, method: &str, params: Value) -> Result<Value, BrowserFailure> {
         let _acting = self.acting.now();
         self.call(method, params).await

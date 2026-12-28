@@ -37,7 +37,9 @@ import { Button, Listbox, Segmented, type Choice, type FullChoice } from "../lib
 import { cx } from "../lib/native";
 import * as L from "./look";
 import { FORM_ERROR } from "../look";
-import { PlanLine } from "./ProviderNotes";
+import { PlanLine, UnusableNotes } from "./ProviderNotes";
+import { providerRows, unusableRows, whyUnusable } from "../../state/providerRows";
+import { pt } from "../../state/providerStrings";
 import { agentMenu } from "./dockMenuDecls";
 import { ToolsSection } from "./ToolsSection";
 import { InvestigateError } from "../InvestigateButton";
@@ -112,11 +114,21 @@ export function AgentPanel(props: {
                   class={L.PP_SEGMENTED}
                   data-pp-choices="provider"
                   value={props.value.provider}
-                  options={opts().providers.map((p) => ({ value: p.id, label: p.label, detail: p.id }))}
+                  options={[
+                    ...opts().providers.map((p) => ({ value: p.id, label: p.label, detail: p.id })),
+                    // Listed but not set up: shown greyed, never chosen; the notes below say why.
+                    ...unusableRows(opts(), providerRows.view).map((r) => ({
+                      value: r.id,
+                      label: r.label,
+                      detail: pt("unusable.option", { provider: r.label, why: whyUnusable(r) }),
+                      disabled: true,
+                    })),
+                  ]}
                   disabled={busy()}
                   lead={(o) => <span class={L.provDot(providerDot(o.value))} aria-hidden="true" />}
                   onChange={(provider) => void choose({ provider })}
                 />
+                <UnusableNotes rows={unusableRows(opts(), providerRows.view)} onLeave={props.onLeave} />
                 <Show when={props.plan !== undefined}>
                   <PlanLine plan={props.plan ?? null} />
                 </Show>

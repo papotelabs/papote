@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 use super::{call, commit_all, github_token, plugin_with, printed, repo, scan_state, tick, write};
 use crate::allowlist::{self, Marking, Unmarking};
 use crate::parsers;
-use crate::paths::redact;
 use crate::report::{By, Issue, IssueKind, Report};
 
 /// Runs `f` and fails when it took over `seconds`: the check for super-linear work.
@@ -207,13 +206,6 @@ fn marking_refuses_ids_paths_and_reasons_built_to_escape() {
     assert!(allowlist::read(&lab.ws()).is_ok());
     assert!(allowlist::revoke(&lab.ws(), Unmarking { id: Some("ffffffffffffffff".into()), path: None }).is_err());
     assert!(allowlist::revoke(&lab.ws(), Unmarking { id: None, path: None }).is_err());
-}
-
-#[test]
-fn redact_is_linear_on_hostile_text() {
-    let text = "://@".repeat(200_000);
-    within(5, || redact(&text));
-    assert_eq!(redact("fatal: https://user:pass@host/x"), "fatal: https://host/x");
 }
 
 #[test]
