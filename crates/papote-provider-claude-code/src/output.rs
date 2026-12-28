@@ -31,7 +31,8 @@ pub(crate) async fn read_stdout<R: AsyncRead + Unpin>(
     route: Arc<Route>,
 ) {
     let mut reader = BufReader::new(stdout);
-    let mut parser = Parser::new(route.offer.search);
+    let mut parser =
+        Parser::new(route.offer.search).with_deferred(!route.offer.deferred.is_empty());
     let mut keeper = route.offer.keeper.clone();
     loop {
         let line = match read_line(&mut reader).await {

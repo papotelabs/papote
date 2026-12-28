@@ -118,9 +118,19 @@ pub(crate) struct Parser {
     echoes: usize,
     /// The segment asked for Claude Code's tool search: `init` may list it.
     search: bool,
+    /// The request sent tools as deferred ([`crate::kept`]): `init` must then list the tool
+    /// search, which loads them.
+    deferred: bool,
 }
 
 impl Parser {
+    /// The same parser for a request that sent some of its tools deferred: a `claude` whose
+    /// `init` then lacks the tool search cannot load them, and the segment fails.
+    pub fn with_deferred(mut self, deferred: bool) -> Self {
+        self.deferred = deferred;
+        self
+    }
+
     /// A parser for a segment that asked for Claude Code's tool search (`search`) or for no
     /// built-in tool at all, as [`Parser::default`] is.
     pub fn new(search: bool) -> Self {

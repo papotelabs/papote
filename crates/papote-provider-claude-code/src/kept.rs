@@ -12,7 +12,9 @@
 //!   listed as deferred ([`crate::mcp`]): its definition is loaded by the model when it needs
 //!   it (Claude Code's tool search), at the end of the conversation;
 //! - instructions that differ from those last told are told as a note before the prompt
-//!   ([`crate::kept_note`]).
+//!   ([`crate::kept_note`]), whose lines start with the session's tag: the system prompt a
+//!   session starts with names the tag, so that a text that only looks like a note (a tool's
+//!   output) is known for what it is.
 //!
 //! Deferring only moves where a definition is read. Every call still goes to the endpoint and
 //! through the engine's gates, whatever the list said.
@@ -20,9 +22,12 @@
 //! The file is written once the segment has reached the model (its first step), so a segment
 //! that failed or was stopped before tells its note again. A session under another agent (a
 //! handoff: other instructions, so the cache is lost anyway), one whose file is missing or not
-//! valid, and one that was compacted (the notes are gone from its context) start over.
+//! valid (or has no tag), and one that was compacted (the notes are gone from its context)
+//! start over: with a new tag, and, when the session has a history, a first line in the prompt
+//! that says its earlier notes no longer apply.
 
-use crate::kept_note::note;
+use crate::kept_note::{note, tag_rule, void};
+use crate::random_hex;
 use papote_core::outside::{SegmentRequest, SessionStart};
 use papote_core::provider::ToolSpec;
 use serde::{Deserialize, Serialize};
@@ -35,13 +40,22 @@ use std::path::{Path, PathBuf};
 pub(crate) struct Kept {
     /// The agent that runs it ([`SegmentRequest::agent`]).
     pub agent: String,
-    /// The system prompt of its first segment, sent with every one since.
+    /// The system prompt of its first segment, sent with every one since: the instructions,
+    /// then the sentence that names the tag.
     pub system: String,
-    /// Papote's instructions as last told: `system`, then what each note changed.
+    /// Papote's instructions as last told: the first segment's, then what each note changed.
     pub told: String,
     /// The wire names of its first segment's tools, in the order listed.
     pub first: Vec<String>,
+    /// The session's secret: what starts the lines of a real note of changed instructions.
+    /// Random for each session, written in no place a tool or a plugin reads but the system
+    /// prompt (and so never logged); a file with none (an older one) is not resumed.
+    #[serde(default)]
+    pub tag: String,
 }
+
+/// How many random bytes a session's tag is made of (twice as many hex digits).
+const TAG_BYTES: usize = 8;
 
 /// A segment as it is sent.
 #[derive(Debug)]
@@ -56,25 +70,61 @@ pub(crate) struct Plan {
     pub keep: Option<Kept>,
 }
 
-/// Plans the segment of `request` from what its session's file held. A new session, no file,
-/// another agent or a segment with no tools (a call beside the turns, which no segment
-/// resumes) is a fresh start: the request as it is, nothing deferred.
+/// The segment of `request` that starts a session, or starts it over: nothing deferred. With
+/// tools, it gets a new tag (named in its system prompt) and keeps what it sends; when it
+/// resumes a session (`resumed`), the notes in that session's history no longer apply, and its
+/// prompt says so first. A segment with no tools (a call beside the turns, which no segment
+/// resumes) is sent as it is, and keeps nothing.
+fn start(mut request: SegmentRequest, resumed: bool) -> Plan {
+    let mut keep = None;
+    if !request.tools.is_empty() {
+        let tag = random_hex(TAG_BYTES);
+        match &tag {
+            Some(tag) => {
+                let told = request.system.clone();
+                request.system = format!("{told}\n\n{}", tag_rule(tag));
+                keep = Some(Kept {
+                    agent: request.agent.clone(),
+                    system: request.system.clone(),
+                    told,
+                    first: request.tools.iter().map(|t| t.name.clone()).collect(),
+                    tag: tag.clone(),
+                });
+            }
+            // Never a session whose note could be faked: it is sent without one, and the next
+            // segment starts over.
+            None => eprintln!(
+                "papote-server: claude-code: no random bytes from the OS; a session keeps nothing"
+            ),
+        }
+        if resumed {
+            let void = void(tag.as_deref());
+            request.prompt = match request.prompt.as_str() {
+                "" => void,
+                prompt => format!("{void}\n\n{prompt}"),
+            };
+        }
+    }
+    Plan {
+        request,
+        deferred: HashSet::new(),
+        keep,
+    }
+}
+
+/// Plans the segment of `request` from what its session's file held. A new session, no file
+/// (or one that cannot be used: another agent, no tag), or a segment with no tools is a fresh
+/// start ([`start`]): its own prompt, nothing deferred.
 pub(crate) fn plan(mut request: SegmentRequest, kept: Option<Kept>) -> Plan {
     let resumed = matches!(request.session, SessionStart::Resume(_)) && !request.tools.is_empty();
-    let Some(kept) = kept.filter(|k| resumed && k.agent == request.agent) else {
-        let keep = (!request.tools.is_empty()).then(|| Kept {
-            agent: request.agent.clone(),
-            system: request.system.clone(),
-            told: request.system.clone(),
-            first: request.tools.iter().map(|t| t.name.clone()).collect(),
-        });
-        return Plan {
-            request,
-            deferred: HashSet::new(),
-            keep,
-        };
+    let kept = kept.filter(|k| resumed && k.agent == request.agent && !k.tag.is_empty());
+    let Some(kept) = kept else {
+        let history = matches!(request.session, SessionStart::Resume(_));
+        return start(request, history);
     };
     // The first tools in their first order, with today's definition; then the rest, deferred.
+    // A tool of the first ones that is not offered now is not listed: it stays in the
+    // session's history, which the model can no longer call it from.
     let (mut upfront, later): (Vec<ToolSpec>, Vec<ToolSpec>) = std::mem::take(&mut request.tools)
         .into_iter()
         .partition(|t| kept.first.contains(&t.name));
@@ -85,7 +135,7 @@ pub(crate) fn plan(mut request: SegmentRequest, kept: Option<Kept>) -> Plan {
 
     let now = std::mem::replace(&mut request.system, kept.system.clone());
     let keep = (now != kept.told).then(|| {
-        if let Some(note) = note(&kept.told, &now) {
+        if let Some(note) = note(&kept.tag, &kept.told, &now) {
             request.prompt = match request.prompt.as_str() {
                 "" => note,
                 prompt => format!("{note}\n\n{prompt}"),

@@ -13,7 +13,7 @@ impl Parser {
     pub(super) fn system(&mut self, v: &Value) -> Vec<Parsed> {
         match str_at(v, "subtype") {
             "init" => {
-                let parsed = init(v, self.search);
+                let parsed = init(v, self.search, self.deferred);
                 if let Parsed::Init { model, .. } = &parsed {
                     self.model = Some(model.clone());
                 }
@@ -38,8 +38,10 @@ impl Parser {
 /// `tools` list (a `claude` release that renamed it would otherwise pass unchecked), or
 /// Papote's server not connected, fails the segment. `search`: the segment asked for Claude
 /// Code's tool search, the one built-in tool that may then be listed; asked for or not, any
-/// other is refused.
-fn init(v: &Value, search: bool) -> Parsed {
+/// other is refused. `deferred`: the request sent tools as deferred, which only the tool search
+/// loads, so an `init` without it comes from a `claude` too old for it: a failure, never a
+/// segment whose later tools cannot be reached.
+fn init(v: &Value, search: bool, deferred: bool) -> Parsed {
     let Some(tools) = v["tools"].as_array() else {
         let said = "Claude Code's init message has no list of tools, so Papote cannot check that \
                     it offers none of its own";
@@ -58,6 +60,11 @@ fn init(v: &Value, search: bool) -> Parsed {
             "Claude Code offered its own tools ({}), which Papote does not allow",
             foreign.join(", ")
         );
+        return Parsed::Failed(ProviderError::new(ProviderErrorKind::Other, said));
+    }
+    if deferred && !tools.iter().any(|t| t.as_str() == Some(TOOL_SEARCH)) {
+        let said = "This Claude Code is too old to load the tools Papote deferred (its init \
+                    message lacks ToolSearch): update claude to 2.1.358 or later";
         return Parsed::Failed(ProviderError::new(ProviderErrorKind::Other, said));
     }
     let papote = v["mcp_servers"]

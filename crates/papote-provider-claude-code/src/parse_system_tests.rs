@@ -48,6 +48,24 @@ fn a_segment_that_asked_for_the_search_may_list_none_of_it() {
 }
 
 #[test]
+fn deferred_tools_with_no_tool_search_in_init_are_a_claude_too_old() {
+    let without = init_line(&["mcp__papote__files__read"]);
+    let out = Parser::new(true).with_deferred(true).feed(&without, 0);
+    let said = failed_with(&out).expect("a failure");
+    assert!(
+        said.contains("too old") && said.contains("2.1.358"),
+        "{said}"
+    );
+
+    // With it listed, or with nothing deferred, the segment goes on.
+    let with = init_line(&["ToolSearch", "mcp__papote__files__read"]);
+    let out = Parser::new(true).with_deferred(true).feed(&with, 0);
+    assert!(matches!(out[0], Parsed::Init { .. }), "{out:?}");
+    let out = Parser::new(true).with_deferred(false).feed(&without, 0);
+    assert!(matches!(out[0], Parsed::Init { .. }), "{out:?}");
+}
+
+#[test]
 fn a_compact_boundary_is_read_and_another_subtype_is_not() {
     let boundary = json!({"type": "system", "subtype": "compact_boundary",
         "compact_metadata": {"trigger": "auto", "pre_tokens": 190000}});
