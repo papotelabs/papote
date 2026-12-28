@@ -1,17 +1,21 @@
 // Settings › Agents & models › Providers (`/settings/agents/providers[?ws=<ws>]`; wiki: Providers,
 // "Settings › Providers & models: the provider list and Detect"; mockup generic/providers.html, its
-// Providers card). For this computer, every workspace: the snapshot only picks the frame. The list
-// comes from `providers.list` on open and on each reconnection; Detect and Make default answer the
+// Providers card). For this computer, every workspace: the snapshot picks the frame, and the
+// workspace whose plugins say where a provider's API key is set (its plugin's settings when added
+// there, else the Marketplace). The list comes from `providers.list` on open and on each
+// reconnection; Detect (also offered as Detect again on a row it can fix) and Make default answer the
 // new list, after which the agent chip's options are listed again (state/providers.ts). Advanced,
 // Add provider, Who runs on what and Usage & budget are not in this build. The tiers have their own
 // page, Model tiers (Tiers.tsx), which reads them when it opens.
 
-import { For, Match, Show, Switch, onCleanup } from "solid-js";
+import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
+import { For, Match, Show, Switch, createMemo, onCleanup } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { bg } from "../../state/backgroundStrings";
 import { trackBackground } from "../../state/backgroundTrack";
 import { loadChoices } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
+import { pluginList, usePlugins } from "../../state/plugins";
 import { pt } from "../../state/providerStrings";
 import {
   actionErrorLine, choiceLine, listErrorLine, createProvidersPage, detectedLine, forcedLine, offersAutomatic, unavailableDefaultLine,
@@ -25,7 +29,7 @@ import { pageLabel } from "./settingsViewStrings";
 
 const FORCED_NOTE_ID = "providers-forced";
 
-export function Providers() {
+export function Providers(props: { snapshot: WorkspaceSnapshot }) {
   const page = createProvidersPage({
     list: () => connection.request("providers.list", {}),
     // Each provider's program is run: told in the status bar's tray, for whoever leaves the page meanwhile.
@@ -43,7 +47,13 @@ export function Providers() {
   const forced = () => forcedLine(s.view?.forcedBy ?? null);
   const unavailable = () => (s.view === null ? null : unavailableDefaultLine(s.view));
   const automaticBusy = () => s.busy?.kind === "default" && s.busy.provider === null;
-
+  const slug = () => props.snapshot.workspace.slug;
+  const plugins = usePlugins(slug);
+  /** The plugins added to the workspace shown, where a provider's key is set; null until they are listed. */
+  const added = createMemo((): ReadonlySet<string> | null => {
+    const data = plugins().data;
+    return data === undefined ? null : new Set(pluginList(data).filter((p) => p.added !== null).map((p) => p.id));
+  });
   return (
     <div class={SETTINGS_MAIN} data-settings-page="providers">
       <SettingsHead title={pageLabel("agents/providers")} scope="all" scopeTitle={pt("page.scopeTitle")} lead={pt("page.lead")} />
@@ -119,6 +129,8 @@ export function Providers() {
                       view={view()}
                       busy={s.busy}
                       forcedNote={forced() === null ? undefined : FORCED_NOTE_ID}
+                      workspace={slug()}
+                      added={added()}
                       onMakeDefault={page.setDefault}
                       onDetect={page.detect}
                     />

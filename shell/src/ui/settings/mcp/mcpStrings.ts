@@ -4,6 +4,7 @@
 // named placeholders and the `.one`/`.other` forms read by `mcxCount`.
 
 import { catalogue } from "../../../state/catalog";
+import type { DraftProblem } from "../../../state/mcpDraftCheck";
 
 const EN = {
   "page.title": "MCP servers",
@@ -101,6 +102,21 @@ const EN = {
   "add.advancedOauth": "client id, call timeout",
   "add.timeout": "Call timeout, in seconds",
   "add.timeoutHint": "Blank for the default.",
+  // What the form checks itself before anything is sent (state/mcpDraftCheck.ts), each said at its field.
+  "invalid.name.empty": "Enter a name.",
+  "invalid.name.long": "Use a name of at most 60 characters.",
+  "invalid.name.plain": "Use one line of plain text for the name.",
+  "invalid.id.empty": "Enter an ID.",
+  "invalid.id.shape": "Use 1 to 24 lower-case letters, digits and -, starting with a letter.",
+  "invalid.id.reserved": "The ID {id} is reserved for Papote. Choose another.",
+  "invalid.id.taken": "Another server already has the ID {id}. Choose another.",
+  "invalid.url.empty": "Enter the server's address.",
+  "invalid.url.long": "Use an address of at most 2,000 characters.",
+  "invalid.url.notAddress": "This is not an address. Enter it in full, starting with https://.",
+  "invalid.url.credentials": "Remove the user name and password from the address. To pass a key, choose a bearer token or a custom header below.",
+  "invalid.url.query": "Remove the ? or # and what follows it. To pass a key, choose a bearer token or a custom header below.",
+  "invalid.url.scheme": "Use an address that starts with https://.",
+  "invalid.url.httpLocal": "Use https://. An http:// address is only for a server on this computer (localhost).",
   "add.test": "Test",
   "add.testing": "Testing…",
   "add.testIdle": "Connects and lists the tools it would lend. Nothing is saved until you click Add, and Add waits for a test that worked.",
@@ -218,6 +234,10 @@ export type McpKey = keyof typeof EN;
 const words = catalogue(EN);
 /** The text of `key`, with `{name}` put in from `values`. */
 export const mcx = words.t;
+/** A problem the form found itself, in words for the field it is shown at. */
+export function problemText(problem: DraftProblem, fields: { id: string }): string {
+  return mcx(`invalid.${problem}`, { id: fields.id.trim() });
+}
 /** The text of `base`'s plural form for `count` (`{count}` is put in too). */
 export const mcxCount = words.count;
 /** The text cut around one `{slot}`, for an element inside a sentence. */

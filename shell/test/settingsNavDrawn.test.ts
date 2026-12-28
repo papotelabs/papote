@@ -105,11 +105,11 @@ describe("Settings' side list", () => {
     expect(nav.querySelector("a[data-plugin-settings-link=git]")?.getAttribute("aria-current")).toBe("page");
   });
 
-  it("hides MCP servers until its flag is on: Experimental alone is then its one page", () => {
+  it("hides MCP servers until its flag is on, Features listed either way so the flag's switch does not move", () => {
     const { nav } = mount(at({ category: "experimental", page: "experimental/features" }));
-    expect(pages(nav)).toEqual([]);
-    expect(nav.querySelector("[data-category-pages]")).toBeNull();
-    expect(category(nav, "experimental")?.getAttribute("aria-current")).toBe("page");
+    expect(pages(nav)).toEqual(["experimental/features"]);
+    expect(category(nav, "experimental")?.getAttribute("aria-current")).toBe("true");
+    expect(page(nav, "experimental/features")?.getAttribute("aria-current")).toBe("page");
     expect(nav.textContent).not.toContain("MCP servers");
 
     takeFlags({ remoteMarketplace: false, updates: false, mcpServers: true });
@@ -120,7 +120,7 @@ describe("Settings' side list", () => {
     expect(page(nav, "experimental/features")?.getAttribute("aria-current")).toBe("page");
 
     takeFlags({ remoteMarketplace: false, updates: false, mcpServers: false });
-    expect(pages(nav)).toEqual([]);
+    expect(pages(nav)).toEqual(["experimental/features"]);
   });
 
   it("opens no category on an address the tree lacks", () => {

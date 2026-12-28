@@ -2,7 +2,9 @@
 // one alone its sub-pages. A category's entry leads to its first sub-page. Plugins lists the
 // Marketplace, then one page per plugin added to the workspace; Experimental lists MCP servers,
 // and Security Connected accounts, only while its flag is on. A category with one page to show
-// draws no sub-list: its entry is that page (Experimental with MCP servers off). At compact width
+// draws no sub-list: its entry is that page (Security with Connected accounts off). Experimental
+// always draws its own, Features alone while MCP servers is off, so that turning the flag on from
+// that page adds an entry and moves nothing. At compact width
 // the categories are a row of pills and the open one's pages a second row under them. Above them
 // all, the search box (SettingsSearch.tsx: while a text is typed, the pages it finds stand in
 // place of the categories) and "Ask the Settings agent" (AskSettingsAgent.tsx).
@@ -111,7 +113,9 @@ function Category(props: { category: SettingsCategory; place: NavPlace; workspac
     const shown = visiblePages(id(), pageGates());
     return SETTINGS_PAGES.filter((p) => shown.includes(p.id));
   };
-  const listed = () => open() && subCount(id(), pageGates(), props.added.length) > 1;
+  // Experimental lists its pages even when Features is the only one: its list grows from that very
+  // page (the MCP servers flag), and a row of pills appearing above it would move the switch pressed.
+  const listed = () => open() && (id() === "experimental" || subCount(id(), pageGates(), props.added.length) > 1);
   /** With no sub-list the entry is the page itself. */
   const current = (): "page" | "true" | undefined => {
     if (!open()) return undefined;

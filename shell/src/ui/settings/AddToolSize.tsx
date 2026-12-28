@@ -12,9 +12,8 @@ import { InvestigateError } from "../InvestigateButton";
 import { SIZES, readPluginTools, toolItem, type ToolOwner } from "../../state/riskSizes";
 import { Button, Segmented, Select, type Choice } from "../lib";
 import { lv } from "./levelStrings";
-import { sizeWord } from "./SizeChip";
+import { SIZE_CHOICES, sizeWord } from "./SizeChip";
 
-const SIZE_CHOICES: Choice[] = SIZES.map((s) => ({ value: s, label: sizeWord(s) }));
 const isSize = (v: string): v is Size => (SIZES as readonly string[]).includes(v);
 
 export function AddToolSize(props: {

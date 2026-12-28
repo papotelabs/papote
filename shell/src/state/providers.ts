@@ -133,8 +133,29 @@ const KEY_VARIABLES: Readonly<Record<string, string>> = {
 };
 
 /**
- * What to do about a row's problem, under its detail; null when the detail says enough (a missing
- * key or `claude` is the "No AI provider found" dialog's advice, state/noProvider.ts `howKey`).
+ * Why a row is not configured, as a plain sentence of ours chosen on its `problem` (the server's
+ * `detail` is for a tooltip or a second line); null for a row with no problem. A provider reached
+ * over HTTP that was not found (Ollama) is not running; a program that was not found is not installed.
+ */
+export function problemLine(row: ProviderStatus): string | null {
+  if (row.problem === null) return null;
+  const local = row.problem === "not-found" && row.kind === "api";
+  return pt(local ? "problem.not-found.api" : (`problem.${row.problem}` satisfies ProviderStringKey), { provider: row.label });
+}
+
+/**
+ * The server's `detail`, when it still tells something the sentence does not: how an available
+ * row was found (its version and path), the version found too old, why a check or a key failed.
+ * Null when the sentence says it all (no key, not found, not signed in): the detail is its tooltip.
+ */
+export function detailLine(row: ProviderStatus): string | null {
+  const said = row.problem === "no-key" || row.problem === "not-found" || row.problem === "not-signed-in";
+  return said ? null : row.detail;
+}
+
+/**
+ * What to do about a row's problem, in a short sentence under it; null when its one action says
+ * enough (a missing key: Set the API key).
  */
 export function adviceLine(row: ProviderStatus): string | null {
   if (row.problem === null) return null;
@@ -146,13 +167,25 @@ export function adviceLine(row: ProviderStatus): string | null {
         : pt("advice.bad-key", { variable, provider: row.label });
     }
     case "not-found":
-      return row.id === "ollama" ? pt("advice.ollama.notFound") : null;
+      if (row.id === "ollama") return pt("advice.ollama.notFound");
+      return row.kind === "outside-agent" ? pt("advice.not-found") : null;
     case "too-old":
     case "not-signed-in":
     case "check-failed":
+      return row.kind === "outside-agent" ? pt(`advice.${row.problem}` satisfies ProviderStringKey) : null;
     case "no-key":
       return null;
   }
+}
+
+/**
+ * The one action on a row that fixes its problem: for a key, where it is set (the provider's own
+ * plugin, which has its id); for a program or a local server the person installs, starts or signs
+ * in to elsewhere, the page's Detect again. Null for a row with no problem.
+ */
+export function rowFix(row: ProviderStatus): { kind: "key"; plugin: string } | { kind: "detect" } | null {
+  if (row.problem === null) return null;
+  return row.problem === "no-key" || row.problem === "bad-key" ? { kind: "key", plugin: row.id } : { kind: "detect" };
 }
 
 /** Make default is offered on an available row that is not already the person's choice (disabled while forced). */

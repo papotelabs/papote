@@ -200,7 +200,28 @@ describe("an agent's row in Settings › Agents", () => {
       host.remove();
       return text;
     };
-    expect(first(entry("medium"), "low")).toBe("Not set (medium)");
-    expect(first(entry(), "low")).toBe("Not set (low)");
+    expect(first(entry("medium"), "low")).toBe("Not set (Medium)");
+    expect(first(entry(), "low")).toBe("Not set (Low)");
+  });
+
+  it("is closed until Details opens it, names a plugin's agent in words, and marks a default of its own and a shared tier warning", () => {
+    ready();
+    const lent = { ...entry("medium"), name: "wiki.page-writer", origin: { kind: "plugin", plugin: "wiki" } } as unknown as AgentEntry;
+    const own = { ...view, name: lent.name, label: lent.name, default: { effort: "low" }, tier: { asked: "best", provider: "demo", used: null } } as unknown as AgentDefaultView;
+    const host = mount(() => createComponent(AgentRow, {
+      agent: lent, defaults: own, pluginName: "Wiki", workspace: "dev", workspaceName: "Dev", inheritedApproval: "never", generalEffort: null, sharedTier: true, onSaved: () => undefined,
+    }));
+    const row = host.querySelector("[data-agent]");
+    const details = host.querySelector<HTMLButtonElement>('[data-action="agent-details"]');
+    expect([host.querySelector("b")?.textContent, host.querySelector("[data-own-default]")?.textContent]).toEqual(["Page writer", "Own default"]);
+    expect(host.textContent).toContain("wiki.page-writer");
+    expect([details?.getAttribute("aria-expanded"), details?.getAttribute("aria-label"), row?.hasAttribute("data-open")]).toEqual(["false", "Details of Page writer", false]);
+    // What a closed row hides is marked for the row's look: its file's values and its default's selects.
+    expect(host.querySelector('select[data-default-field="effort"]')?.closest(".ag-fold")).not.toBeNull();
+    details?.click();
+    expect([details?.getAttribute("aria-expanded"), row?.hasAttribute("data-open")]).toEqual(["true", true]);
+    expect(host.querySelector('[data-file="effort"]')?.textContent).toBe("EffortMedium");
+    const mark = host.querySelector('[data-agent-tier="shared"]');
+    expect([mark?.textContent, mark?.getAttribute("title")]).toEqual(["Tier not mapped", "no tier mapped on Demo: the file's model is skipped"]);
   });
 });

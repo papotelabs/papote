@@ -190,8 +190,9 @@ describe("the locked rows", () => {
     dispose?.();
     const host = draw([{ item: "tool.add:*", size: "large", state: "ask" }, { item: "workspace.delete:*", state: "ask" }]);
     const rows = [...host.querySelectorAll('[data-row="locked"]')].map((r) => r.textContent);
-    expect(rows[0]).toContain("Adds any tool to a conversation, when it is large: asks on every level that asks at all");
-    expect(rows[1]).toContain("Deletes a workspace: asks on every level that asks at all");
+    // The plain words lead, the item as written follows, and Locked and Ask are one mark.
+    expect(rows[0]).toBe("Adds any tool to a conversationtool.add:*When it is large: asks on every level that asks at all, whatever is below.Locked · Ask");
+    expect(rows[1]).toContain("Deletes a workspaceworkspace.delete:*Asks on every level that asks at all");
     expect(host.querySelector('[data-locked-rows="never-asks"]')).toBeNull();
   });
 });

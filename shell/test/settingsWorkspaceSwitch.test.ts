@@ -16,6 +16,8 @@ import type { PresetList } from "../src/state/preparedPresets";
 const fake = vi.hoisted(() => ({
   general: new Map<string, () => Promise<unknown>>(),
   choices: new Map<string, () => Promise<unknown>>(),
+  agents: [] as { name: string }[],
+  rows: [] as unknown[],
 }));
 const request = vi.hoisted(() => vi.fn((method: string, params: { workspace?: string }) => {
   if (method === "conversation.choices") return fake.choices.get(params.workspace ?? "")?.() ?? new Promise(() => undefined);
@@ -28,10 +30,10 @@ vi.mock("../src/state/client", async (importOriginal) => {
 });
 vi.mock("../src/state/choices", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  listAgentDefaults: () => Promise.resolve([]),
+  listAgentDefaults: () => Promise.resolve(fake.rows),
   getGeneralAgentDefault: (slug: string) => fake.general.get(slug)?.() ?? new Promise(() => undefined),
 }));
-vi.mock("../src/state/agentList", () => ({ useAgents: () => () => ({ status: "ready", data: { agents: [] }, error: null }) }));
+vi.mock("../src/state/agentList", () => ({ useAgents: () => () => ({ status: "ready", data: { agents: fake.agents }, error: null }) }));
 vi.mock("../src/state/plugins", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   usePlugins: () => () => ({ status: "loading", data: undefined, error: null }),
@@ -74,6 +76,7 @@ import { AgentDefaults } from "../src/ui/settings/AgentDefaults";
 import { setChoices } from "../src/state/choices";
 import { Agents } from "../src/ui/settings/Agents";
 import { PreparedConversations } from "../src/ui/settings/PreparedConversations";
+import { categoryLabel, pageLabel } from "../src/ui/settings/settingsViewStrings";
 
 const snapshotOf = (slug: string) => ({
   workspace: { slug, name: slug.toUpperCase() }, agentDefaults: [], generalAgentDefault: null,
@@ -89,6 +92,8 @@ afterEach(() => {
   document.body.innerHTML = "";
   fake.general.clear();
   fake.choices.clear();
+  fake.agents = [];
+  fake.rows = [];
   presetList.set(undefined);
 });
 
@@ -117,6 +122,23 @@ describe("Settings › Agents on another workspace", () => {
     switchTo("b");
     await settle();
     expect(reset()).toBeNull();
+  });
+
+  it("says a tier warning two agents share once above the list, with the way to Model tiers, and the last level by its name", async () => {
+    const tier = { asked: "best", provider: "demo", used: null };
+    fake.agents = ["git.engineer", "git.reviewer", "wiki.writer"].map((name) => ({ name, description: "", origin: { kind: "plugin", plugin: name.slice(0, name.indexOf(".")) }, disallowedTools: [], ignored: [], unmappedTools: [] }));
+    fake.rows = fake.agents.map(({ name }, i) => ({ name, label: name, default: null, defaultUnavailable: false, resolved: { provider: "demo", model: "demo", effort: null }, tier: i < 2 ? tier : { ...tier, asked: "fast", used: "balanced" } }));
+    const { host } = mountOn(Agents, "a");
+    await settle();
+    const map = `Map tiers in ${categoryLabel("agents")} › ${pageLabel("agents/model-tiers")}`;
+    const shared = [...host.querySelectorAll("[data-shared-tier]")];
+    expect(shared.map((p) => p.textContent)).toEqual([`2 agents: no tier mapped on Demo: the file's model is skipped. ${map}`]);
+    expect(shared[0]?.querySelector("a")?.getAttribute("href")).toBe("/settings/agents/model-tiers?ws=a#tiers");
+    // Their rows keep a mark; a warning one agent alone has stays whole on its row, with the link.
+    expect(host.querySelectorAll('[data-agent-tier="shared"]')).toHaveLength(2);
+    expect(host.querySelector('[data-agent="wiki.writer"] [data-agent-tier="stands-in"] a')?.textContent).toBe(map);
+    expect(host.querySelector("[data-approval-order]")?.textContent).toContain("Which approval level applies:");
+    expect(host.querySelector("[data-approval-order]")?.textContent).toContain("Only most important");
   });
 
   it("names the level an agent's unset approval follows: the general default's", () => {
@@ -154,9 +176,9 @@ describe("Settings › Agents on another workspace", () => {
       return text;
     };
     try {
-      expect(draw(null, null)).toBe("Not set (high)");
-      expect(draw("low", "medium")).toBe("Not set (medium)");
-      expect(draw("low", null)).toBe("Not set (high)");
+      expect(draw(null, null)).toBe("Not set (High)");
+      expect(draw("low", "medium")).toBe("Not set (Medium)");
+      expect(draw("low", null)).toBe("Not set (High)");
     } finally {
       setChoices({ status: "loading", error: null, options: null });
     }
