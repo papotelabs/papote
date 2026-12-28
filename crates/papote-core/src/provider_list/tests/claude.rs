@@ -21,13 +21,13 @@ fn each_reason_claude_or_the_key_is_not_usable_has_its_problem() {
         version: Some("2.1.200".into()),
         sign_in: None,
         problem: Some(ClaudeProblem::TooOld {
-            minimum: "2.1.319".into(),
+            minimum: "2.1.358".into(),
         }),
         ..claude_ok()
     };
     assert_eq!(
         too_old.line(),
-        "claude 2.1.200 at C:\\c\\claude.exe: is older than 2.1.319"
+        "claude 2.1.200 at C:\\c\\claude.exe: is older than 2.1.358"
     );
     let signed_out = ClaudeCheck {
         sign_in: None,

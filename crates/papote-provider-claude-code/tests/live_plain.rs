@@ -41,6 +41,7 @@ async fn a_plain_prompt_starts_answers_and_ends_under_the_memory_cap() {
     let request = SegmentRequest {
         run: RunId::generate(&ids),
         conversation: ConversationId::generate(&ids),
+        agent: "assistant".into(),
         model: "haiku".into(),
         effort: None,
         system: "Answer in one word.".into(),

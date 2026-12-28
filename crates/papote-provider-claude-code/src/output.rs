@@ -21,13 +21,19 @@ pub(crate) const LINE_TOO_LONG: &str = "a line of claude's output is over 4 MiB"
 /// once its `tool_use` is queued, so the endpoint's request for it always comes after it. A
 /// line over 4 MiB is a failure (`other`), not an end of the output (wiki: Claude Code
 /// provider › Events); a read error is an end.
+///
+/// What the session started with is written at the segment's first step and forgotten when
+/// `claude` compacts the session ([`crate::kept::Keeper`], the route's): here, where the
+/// lines are read in order, so neither waits on the engine nor holds a lock.
 pub(crate) async fn read_stdout<R: AsyncRead + Unpin>(
     stdout: R,
     tx: mpsc::Sender<Item>,
     route: Arc<Route>,
 ) {
     let mut reader = BufReader::new(stdout);
-    let mut parser = Parser::default();
+    let mut parser =
+        Parser::new(route.offer.search).with_deferred(!route.offer.deferred.is_empty());
+    let mut keeper = route.offer.keeper.clone();
     loop {
         let line = match read_line(&mut reader).await {
             Ok(Line::Read(line)) => line,
@@ -42,6 +48,12 @@ pub(crate) async fn read_stdout<R: AsyncRead + Unpin>(
         // A clock before 1970 is no reason to stop reading: `now` only times a rate-limit wait.
         let now = unix_now().unwrap_or(0);
         for parsed in parser.feed(&text, now) {
+            // The session's file follows the stream, before the engine reads the same line.
+            match &parsed {
+                Parsed::StepStarted => keeper.reached_model().await,
+                Parsed::Compacted => keeper.compacted().await,
+                _ => {}
+            }
             let call = match &parsed {
                 Parsed::Model(ProviderEvent::ToolCall { id, .. }) => Some(id.clone()),
                 _ => None,
