@@ -7,8 +7,9 @@
 //! (a fallible allocation of `mib` MiB, to meet the memory cap), `big` and `big_notify` (an
 //! answer or a notification of `bytes` bytes, to meet the line limit), `trap` (`unreachable`)
 //! and `exit` (`wasi:cli/exit`). The broker's: `fetch` (a `wasi:http` GET of `url`, with an
-//! `authorization` header when given), `run`, `stream`, `start` and `kill`
-//! (`papote:plugin/process`: to completion, streamed, and a program kept and killed), `secret`
+//! `authorization` header when given), `run`, `stream`, `start`, `kill` and `program_state`
+//! (`papote:plugin/process`: to completion, streamed, a program kept and killed, and how
+//! `program` stands, asked without running it), `secret`
 //! (`papote:plugin/secrets`), `settings` (`papote:plugin/settings`) and `slot`
 //! (`papote:plugin/slots`, sends `params` as the `slot.call` params), `slot_list` (the
 //! same, `slot.list` through `slots.contributions`) and `claude` (`papote:plugin/claude`,
@@ -119,6 +120,7 @@ impl Guest for Plugin {
                     "stream",
                     "start",
                     "kill",
+                    "program_state",
                     "secret",
                     "settings",
                     "slot",
@@ -249,6 +251,11 @@ fn call(params: &Value) -> Value {
         "stream" => stream(args),
         "start" => start(args),
         "kill" => kill(),
+        // `ProgramState::Ready`, `ProgramState::Missing` or `ProgramState::NotGranted`.
+        "program_state" => {
+            let program = args["program"].as_str().unwrap_or_default();
+            text(format!("{:?}", process::program_state_of(program)), false)
+        }
         "secret" => reply(secrets::read(args["id"].as_str().unwrap_or_default())),
         "settings" => reply(settings::get()),
         "slot" => reply(slots::call(&args["params"].to_string())),

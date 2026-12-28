@@ -63,30 +63,47 @@ describe("the Ollama tab", () => {
     expect(shell.calls.map((c) => c.handler)).toEqual(["state.read"]);
   });
 
-  it("heads the page with its title, when it was read, and Refresh", async () => {
+  it("heads the page with its title, one time (\"Updated\", no seconds) and one Refresh", async () => {
     await start("ollama", backend(UP));
     expect(shell.one("ui-page-header").props).toMatchObject({ title: "Ollama", icon: "cpu" });
-    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Read at /);
+    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Updated \d{1,2}:\d{2}( [AP]M)?$/);
+    expect(shell.one("ui-page-toolbar").props.items).toEqual([{ key: "refresh", label: "Refresh", icon: "refresh-cw" }]);
     expect(shell.all("ui-heading").map((h) => shell.textOf(h))).toEqual(["Server", "Loaded now", "Local models"]);
   });
 
-  it("says Ollama is not running, how to start it, and draws no list", async () => {
+  it("names what is read while it loads", async () => {
+    let answer: () => void = () => undefined;
+    const gate = new Promise<void>((done) => { answer = done; });
+    shell = new FakeShell({ "state.read": () => gate.then(() => UP) });
+    shell.install();
+    vi.resetModules();
+    await import("../views/ollama.ts");
+    shell.init("shell.tab", {});
+    await vi.waitFor(() => expect(shell.all("ui-spinner").map((n) => n.props.label)).toEqual([
+      "Reading the Ollama server…", "Reading the models loaded now…", "Reading Ollama's models…",
+    ]));
+    answer();
+    await shell.settle();
+    expect(shell.all("ui-spinner")).toHaveLength(0);
+  });
+
+  it("says Ollama is not running as not set up and no failure: how to start it, where to get it, and no list", async () => {
     await start("ollama", backend(DOWN));
-    expect(shell.one("ui-status").props.state).toBe("failed");
+    expect(shell.all("ui-status")).toEqual([]);
+    expect(shell.one("ui-empty").props).toEqual({ title: "Ollama is not running", icon: "cpu" });
     const t = text();
-    expect(t).toContain("Not running");
-    expect(t).toContain("Ollama is not running.");
-    expect(t).toContain("Open the Ollama app, or run ollama serve in a terminal. Papote looks for it at http://127.0.0.1:11434.");
+    expect(t).toContain("Open the Ollama app, or run ollama serve in a terminal; if it is not installed, get it from ollama.com/download. Papote looks for it at http://127.0.0.1:11434.");
     expect(shell.all("ui-code").map((c) => shell.textOf(c))).toEqual(["ollama serve"]);
-    expect(t).toContain("Why: the connection was refused");
+    expect(shell.byText("ui-link", "ollama.com/download").props.href).toBe("https://ollama.com/download");
+    expect(shell.all("ui-text").some((n) => n.props.tone === "danger")).toBe(false);
     expect(shell.all("ui-table")).toHaveLength(0);
-    expect(shell.textOf(shell.one("ui-kv-item", { label: "Version" }))).toBe("Not said");
+    expect(t).not.toMatch(/[{}]/);
   });
 
   it("tells a sandbox refusal and another server apart from Ollama not running", async () => {
     await start("ollama", backend({ ...DOWN, server: "refused", reason: "refused by the Papote sandbox: not granted" }));
-    expect(text()).toContain("Papote's sandbox refused to reach http://127.0.0.1:11434: refused by the Papote sandbox: not granted");
-    expect(text()).not.toContain("Ollama is not running.");
+    expect(text()).toContain("Papote's sandbox refused to reach http://127.0.0.1:11434: refused by the Papote sandbox: not granted.");
+    expect(text()).not.toContain("Ollama is not running");
     await start("ollama", backend({ ...DOWN, server: "error", reason: "HTTP 404" }));
     expect(text()).toContain("Not Ollama");
     expect(text()).toContain("Something answered at http://127.0.0.1:11434, but not as Ollama does: HTTP 404");
@@ -94,7 +111,7 @@ describe("the Ollama tab", () => {
 
   it("keeps the other list when one fails", async () => {
     await start("ollama", backend({ ...UP, models: null, modelsError: "Ollama's /api/tags answered HTTP 500" }));
-    expect(errors()).toBe("Could not read the local models: Ollama's /api/tags answered HTTP 500");
+    expect(errors()).toBe("Could not read the local models: Ollama's /api/tags answered HTTP 500.");
     expect(rows("The models loaded now")).toHaveLength(1);
   });
 
@@ -108,7 +125,7 @@ describe("the Ollama tab", () => {
 
   it("says when the backend could not be asked", async () => {
     await start("ollama", { "state.read": failing("the plugin stopped") });
-    expect(errors()).toBe("Could not ask the plugin's backend: the plugin stopped");
+    expect(errors()).toBe("Could not ask the plugin's backend: the plugin stopped.");
   });
 
   it("reads again on Refresh, the button disabled meanwhile", async () => {
@@ -141,7 +158,8 @@ describe("the Ollama panel", () => {
     expect(t).toContain("Loaded now");
     expect(t).toContain("llama3.2:latest 3.56 GB · 100% GPU");
     expect(shell.all("ui-grid")).toHaveLength(0);
-    expect(shell.all("ui-link").some((l) => l.props.href === "papote:ollama")).toBe(true);
+    // The tab is hidden until the person turns it on: the panel links to none.
+    expect(shell.all("ui-link")).toEqual([]);
   });
 
   it("at two columns: the summary and the models loaded now side by side", async () => {
@@ -170,13 +188,14 @@ describe("the Ollama panel", () => {
     }
   });
 
-  it("says Ollama is not running, with no list", async () => {
+  it("says Ollama is not running as not set up, in one line with how to start it and where to get it, with no list", async () => {
     await start("panel", backend(DOWN), { columns: 1 });
+    expect(shell.one("ui-status").props).toEqual({ state: "warning" });
     const t = text();
-    expect(t).toContain("Not running");
-    expect(t).toContain("Ollama is not running.");
+    expect(t).toContain("Not set up");
+    expect(t).toContain("Ollama is not running: open the Ollama app or run ollama serve. Not installed? Get it from ollama.com/download.");
+    expect(shell.all("ui-link").map((l) => l.props.href)).toEqual(["https://ollama.com/download"]);
     expect(t).not.toContain("Loaded now");
-    expect(t).not.toContain("Why:");
   });
 
   it("says None when no model is loaded", async () => {

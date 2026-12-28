@@ -66,11 +66,11 @@ export function expiryOf(iso: string | null, now: number): Expiry {
   return { kind: "at", ms };
 }
 
-/** The server's badge: its state on the shared vocabulary, and its word. */
+/** The server's badge: its state on the shared vocabulary, and its word. Not running is a state to act on, never a failure. */
 export function serverLook(server: ServerState): { state: StatusState; word: Key } {
   switch (server) {
     case "up": return { state: "succeeded", word: "up" };
-    case "down": return { state: "failed", word: "down" };
+    case "down": return { state: "warning", word: "down" };
     case "refused": return { state: "error", word: "refused" };
     default: return { state: "warning", word: "notOllama" };
   }

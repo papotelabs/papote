@@ -1,18 +1,17 @@
 // The Ollama plugin's panel for the Dashboard (`dashboard.panel` `status`, titled Ollama): up or
 // down, the version, how many models and how much disk they take, and the models loaded now, in a
 // view the Dashboard hosts in a `ui-slot`. It draws only its content (the Dashboard draws the frame
-// and the title) and never sees the layout.
+// and the title), never sees the layout, and links to no tab: the tab is hidden until the person
+// turns it on.
 //
 // One column (`context.columns` 1): all in one stack. Two or more: the server and the counts on
 // the left, the models loaded now on the right, in a two-column `ui-grid` that keeps both columns
 // at any width (`fold: false`). `config` is not read: the panel has no setting. Bundled into
 // dist/views/panel.js.
 
-import {
-  ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, workspaceLink, type ElementNode, type MutationRecord, type Poller,
-} from "@papote/plugin/view";
+import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, type ElementNode, type MutationRecord, type Poller } from "@papote/plugin/view";
 import type { OllamaState } from "../shared/types.ts";
-import { Region, failure, loading, serverBadge, serverProblem, small, startReading, type Source } from "./draw.ts";
+import { Region, failure, loading, sentence, serverBadge, serverProblem, small, startReading, type Source } from "./draw.ts";
 import { columnsOf, processorText, sizeText, totalBytes } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -25,7 +24,7 @@ let page: { root: ElementNode; summary: Region; loaded: Region } | null = null;
 const narrow = () => columns <= 1;
 
 function summary(): ElementNode {
-  if (source.state === "loading") return loading(s);
+  if (source.state === "loading") return loading(s, "readingServer");
   if (source.state === "failed") return failure(s.t("failed", { reason: source.reason }));
   const st = source.value;
   const head = el("ui-row", { gap: 2, wrap: true }, [serverBadge(st, s), ...(st.version ? [small(`v${st.version}`)] : [])]);
@@ -38,14 +37,14 @@ function summary(): ElementNode {
   const parts: ElementNode[] = [head];
   // Stacked at one column: inline, the value broke between the size's number and its unit.
   if (facts.length > 0) parts.push(el("ui-kv", { label: s.t("serverHeading"), layout: narrow() ? "stacked" : "inline" }, facts));
-  else parts.push(small(s.t("modelsFailed", { reason: st.modelsError ?? s.t("unknown") })));
+  else parts.push(small(sentence(s.t("modelsFailed", { reason: st.modelsError ?? s.t("unknown") }))));
   return el("ui-stack", { gap: 2 }, parts);
 }
 
 function loadedList(st: OllamaState): ElementNode {
   // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
   const heading = el("ui-heading", {}, [s.t("panelLoaded")]);
-  if (st.running === null) return el("ui-stack", { gap: 1 }, [heading, small(s.t("runningFailed", { reason: st.runningError ?? s.t("unknown") }))]);
+  if (st.running === null) return el("ui-stack", { gap: 1 }, [heading, small(sentence(s.t("runningFailed", { reason: st.runningError ?? s.t("unknown") })))]);
   if (st.running.length === 0) return el("ui-stack", { gap: 1 }, [heading, small(s.t("panelNone"))]);
   return el("ui-stack", { gap: 1 }, [
     heading,
@@ -65,10 +64,9 @@ function loaded(): ElementNode {
 function build(): NonNullable<typeof page> {
   const summaryBox = new Region({});
   const loadedBox = new Region({});
-  const open = el("ui-link", { href: workspaceLink(["ollama"]) }, [s.t("openTab")]);
   const root = narrow()
-    ? el("ui-stack", { gap: 3 }, [summaryBox.node, loadedBox.node, open])
-    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [el("ui-stack", { gap: 2 }, [summaryBox.node, open]), loadedBox.node]);
+    ? el("ui-stack", { gap: 3 }, [summaryBox.node, loadedBox.node])
+    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [summaryBox.node, loadedBox.node]);
   return { root, summary: summaryBox, loaded: loadedBox };
 }
 

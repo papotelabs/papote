@@ -121,6 +121,27 @@ interface process {
   /// reads both outputs to the end and waits for it: `spawn` and the child's methods, for a
   /// program run to completion.
   run: func(request: request, stdin: option<list<u8>>) -> result<run-output, run-error>;
+
+  /// How a program stands for the plugin now, by its granted name.
+  enum program-state {
+    /// Granted, and a file is at its recorded path: `spawn` and `run` would start it.
+    ready,
+    /// Granted, but no path is recorded for it or nothing is there any more: `run` would
+    /// answer `program-missing`. The person installs it and detects the programs again.
+    missing,
+    /// Not a program the plugin may run now, installed or not: a name it was never granted,
+    /// an optional program left unticked when the plugin was added, and also an optional
+    /// program the last detection did not find (it is granted only where its path is
+    /// recorded, so the runner cannot tell it from a name never granted).
+    not-granted,
+  }
+
+  /// Whether `spawn` or `run` could start `program`, without starting it: for a view that
+  /// shows a tool's state, or a plugin that does without an optional program. Unlike a run of
+  /// a program not granted, it asks nobody for the grant, reports nothing to the core (no
+  /// refusal, no notice) and starts nothing. It reads what the runner holds now: the grant and
+  /// the paths the last detection recorded, never the `PATH`.
+  program-state-of: func(program: string) -> program-state;
 }
 
 /// The plugin's declared secrets, for code that must hold the value itself (an in-process

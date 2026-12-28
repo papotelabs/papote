@@ -36,7 +36,7 @@ Fix: one helper (`wordedTellers`, shared by six plugins already) for all, then r
 - `ui-empty` with only text, no spinner: Terminal ([empty.ts](file:plugins/terminal/views/empty.ts) line 11).
 - The shell's own `<output>` with a `Loader`: dock, bell, agents list.
 
-Words: "Reading…" (Anthropic, Claude, Codex, Gemini, Email, Ollama, Monitor panel), "Reading the repository…" (Git), "Loading" with no ellipsis (Browser), "Loading…" (Files), "Loading {title}…" (Dashboard panels). The guideline is "Reading the X…" ([[UI guidelines › Patterns#Whole-tab states]]).
+Words: "Reading…" (Email, Security, Monitor panel), "Reading the repository…" (Git), "Loading" with no ellipsis (Browser), "Loading…" (Files), "Loading {title}…" (Dashboard panels). The guideline is "Reading the X…" ([[UI guidelines › Patterns#Whole-tab states]]).
 
 ### 4. Dialogs: two families for the same job
 

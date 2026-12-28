@@ -4,11 +4,16 @@
 
 import type { CodexCli } from "../shared/types.ts";
 
-/** Where the Codex CLI stands, for the words and the badges. */
-export type CliState = "missing" | "problem" | "signedOut" | "ready";
+/**
+ * Where the Codex CLI stands, for the words and the badges. Not found is `missing` (granted to
+ * the plugin, nothing at its path: Detect again finds it) or `notGranted` (`codex` is not among
+ * the plugin's programs, or was never found: Grant again or Detect again), which an older
+ * backend's answer is taken for: it is the usual one.
+ */
+export type CliState = "missing" | "notGranted" | "problem" | "signedOut" | "ready";
 
 export function cliState(cli: CodexCli): CliState {
-  if (!cli.found) return "missing";
+  if (!cli.found) return cli.state === "missing" ? "missing" : "notGranted";
   if (cli.problem) return "problem";
   if (cli.signedIn === false) return "signedOut";
   return "ready";

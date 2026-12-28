@@ -6,6 +6,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The OpenAI tab is hidden until **Show the tab** is on in the plugin's settings (off by default: the Dashboard panel shows the essentials). The key's setting no longer says to press Refresh in the tab: press Detect in **Settings › Agents & models › Providers**.
+- With no key, the tab's one sentence ends with where a key is made, "Get a key in your OpenAI account's API settings", a link to platform.openai.com/api-keys; a refused key says where to make a new one. The store page, the key's setting and its permission link to that page too.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

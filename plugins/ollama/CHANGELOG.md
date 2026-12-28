@@ -6,6 +6,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The Ollama tab is hidden until **Show the tab** is on in the plugin's settings (off by default: the Dashboard panel shows the essentials). The panel no longer links to the tab.
+- The tab says what every provider tab says, in the same words: one **Refresh** in the header, with one time beside it, "Updated 14:49", instead of "Read at". Each loading state names what is read ("Reading Ollama's models…"), and every failure ends with a full stop.
+- Ollama not running, or not installed, is drawn as not set up and no longer as a red "Not running": one sentence says how to start it (the Ollama app, or `ollama serve`) and where to get it, with a link to ollama.com/download. The Dashboard panel says the same in one line.
+
 ### Fixed
 
 - The Dashboard panel, at one column, sets **Models** over its value: beside it, the value broke between the size's number and its unit ("7.93" then "GB").
