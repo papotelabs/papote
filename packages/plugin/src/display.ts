@@ -103,8 +103,10 @@ export interface PanelProps {
 
 /**
  * A box whose content scrolls, both ways, in the room it is given. `label` is its accessible name:
- * it is a focusable region, so the keyboard scrolls it. In a tab's main area it takes the room
- * left, as a list does; elsewhere it is at most 24rem tall.
+ * it is a focusable region, so the keyboard scrolls it. As a tab's body it takes the room left, as
+ * a list does: straight under the view's root, or under a stack of the root (a header, the scroll
+ * box, a footer `ui-row` that stays in sight); so does one in a `ui-splitter`'s region, alone or in
+ * such a column. Elsewhere it is at most 24rem tall.
  */
 export interface ScrollProps {
   label: string;

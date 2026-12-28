@@ -36,38 +36,33 @@ async function start(view: "codex" | "panel", handlers: Record<string, Handler>,
   expect(shell.refused).toEqual([]);
 }
 
-/** The pieces of the `ui-text` whose text starts with `start`: its texts, and its elements by tag. */
-function sentence(start: string): string[] {
-  const text = shell.find("ui-text", (n) => shell.textOf(n).startsWith(start));
-  return text.children.map((id) => shell.nodes.get(id)!).map((n) => (n.kind === "text" ? n.data : n.tag));
-}
+/** A node's text as it reads: no space before the punctuation that follows an element. */
+const plain = (n: Parameters<FakeShell["textOf"]>[0]): string => shell.textOf(n).replace(/\s+/g, " ").replace(/ ([),.])/g, "$1");
+/** The `ui-text` whose text starts with `start`, as it reads. */
+const sentence = (start: string): string => plain(shell.find("ui-text", (n) => shell.textOf(n).startsWith(start)));
 
 const errors = (): string => shell.all("ui-error-state").map((n) => String(n.props.title)).join("\n");
 const failing = (message: string): Handler => () => { throw new Error(message); };
 const facts = () => shell.all("ui-kv-item").map((n) => `${String(n.props.label)}: ${shell.textOf(n)}`);
+const absent = (state?: string) => ({ cli: { found: false, ...(state ? { state } : {}), version: null, problem: null, detectedAt: NOW } });
 
 afterEach(() => vi.clearAllTimers());
 
 describe("the Codex tab", () => {
-  it("draws the CLI, the usage limits' note and every service", async () => {
+  it("draws the CLI, the sign-in it cannot read, the usage limits' note and every service", async () => {
     await start("codex", backend());
     const t = shell.text();
     expect(t).toContain("Found");
-    expect(facts()).toEqual([
-      "Version: 0.98.0", "Signed in with: Not read by this plugin", "Plan: Not reported by the Codex CLI", "Checked: 1 min. ago",
-    ]);
-    expect(sentence("This plugin cannot read")).toEqual([
-      "This plugin cannot read how Codex is signed in yet: Papote's Codex provider checks it, in ", "ui-link", ".",
-    ]);
-    expect(shell.all("ui-link").some((l) => l.props.href === "papote:settings/providers")).toBe(true);
-    expect(sentence("The Codex CLI does not report")).toEqual([
-      "The Codex CLI does not report your plan or its usage limits to other programs: ", "ui-code", " says only how it is signed in, so Papote has none to show.",
-    ]);
+    expect(facts()).toEqual(["Version: 0.98.0"]);
+    expect(shell.byText("ui-status", "Not read").props.state).toBe("idle");
+    expect(sentence("This plugin cannot read")).toBe("This plugin cannot read how Codex is signed in yet: Papote's Codex provider checks it, in Settings › Agents & models › Providers. To sign in, run codex login in a terminal.");
+    expect(shell.all("ui-link").filter((l) => l.props.href === "papote:settings/agents/providers")).toHaveLength(2);
+    expect(sentence("The Codex CLI does not report")).toBe("The Codex CLI does not report your plan or its usage limits to other programs: codex login status says only how it is signed in, so Papote has none to show.");
     expect(shell.all("ui-meter")).toHaveLength(0);
     expect(t).toContain("All systems operational");
     expect(t).toContain("Login Operational");
-    expect(t).toContain("asked every 5 minutes. No open incident.");
-    expect(t).not.toMatch(/[{}]/);
+    expect(shell.all("ui-button")).toHaveLength(0);
+    expect(t).not.toMatch(/asked every|Look again|Checked|[{}]/);
   });
 
   it("draws a sign-in when the backend says it", async () => {
@@ -81,18 +76,37 @@ describe("the Codex tab", () => {
   it("says what to do when the backend says it is not signed in", async () => {
     await start("codex", backend({ "cli.inspect": () => ({ cli: { ...CLI, signedIn: false } }) }));
     expect(shell.text()).toContain("Not signed in");
-    expect(sentence("Run ")).toEqual(["Run ", "ui-code", " in a terminal, then press Detect in ", "ui-link", "."]);
+    expect(sentence("Run ")).toBe("Run codex login in a terminal, then press Detect in Settings › Agents & models › Providers.");
     expect(shell.all("ui-code").some((c) => shell.textOf(c) === "codex login")).toBe(true);
     expect(facts().some((f) => f.startsWith("Signed in with"))).toBe(false);
   });
 
-  it("says the CLI is not found, and why when the runner said", async () => {
-    await start("codex", backend({ "cli.inspect": () => ({ cli: { found: false, version: null, problem: "codex is not among the programs granted to the Codex plugin: press Grant again under What it may touch in Codex's settings (Settings › Plugins › Codex)", detectedAt: NOW } }) }));
-    const t = shell.text();
-    expect(t).toContain("Not found");
-    expect(t).toContain("No codex program was found for this plugin.");
-    expect(t).toContain("not among the programs granted");
-    expect(shell.all("ui-kv-item")).toHaveLength(0);
+  it("says the CLI is not set up, with the one remedy of its state and no failure", async () => {
+    // Not granted, as an older backend's answer is taken for: Grant again, or Detect again, on the plugin's page.
+    for (const state of ["notGranted", undefined]) {
+      await start("codex", backend({ "cli.inspect": () => absent(state) }));
+      const empty = shell.one("ui-empty");
+      expect(empty.props).toMatchObject({ title: "No Codex CLI yet", icon: "square-terminal" });
+      expect(plain(empty)).toBe("Install the Codex CLI with npm install -g @openai/codex (see github.com/openai/codex), then press Grant again beside program:codex, or Detect again when it is already granted, under What it may touch in Settings › Plugins › Codex, and Refresh here.");
+      expect([...shell.walk(empty.id)].filter((n) => n.tag === "ui-link").map((l) => l.props.href)).toEqual(["https://github.com/openai/codex", "papote:settings/plugins/codex"]);
+      // No badge, no fact, nothing in red; the sign-in waits for the CLI instead of saying what to run.
+      expect(shell.all("ui-kv-item")).toHaveLength(0);
+      expect(shell.all("ui-status").filter((b) => b.props.state !== "succeeded")).toHaveLength(0);
+      expect(shell.all("ui-text", { tone: "danger" })).toHaveLength(0);
+      expect(shell.text()).toContain("Shows once the Codex CLI is found.");
+      expect(shell.text()).not.toMatch(/Not found|Not read|not among the programs|This plugin cannot read/);
+    }
+    await start("codex", backend({ "cli.inspect": () => absent("missing") }));
+    expect(plain(shell.one("ui-empty"))).toContain("then press Detect again, under What it may touch in Settings › Plugins › Codex, and Refresh here.");
+  });
+
+  it("never shows the runner's own sentence for a CLI that is not set up, in the tab or the panel", async () => {
+    const problem = "codex is not among the programs granted to the Codex plugin: press Grant again under What it may touch in Codex's settings (Settings › Plugins › Codex)";
+    const inspect = () => ({ cli: { found: false, state: "notGranted", version: null, problem, detectedAt: NOW } });
+    await start("codex", backend({ "cli.inspect": inspect }));
+    expect(shell.text()).not.toContain("not among the programs granted");
+    await start("panel", backend({ "cli.inspect": inspect }), { columns: 2 });
+    expect(shell.text()).not.toContain("not among the programs granted");
   });
 
   it("says why the version could not be read", async () => {
@@ -106,7 +120,7 @@ describe("the Codex tab", () => {
     expect(errors()).toContain("Could not read OpenAI's status: refused by the Papote sandbox: status.openai.com.");
     expect(shell.text()).toContain("0.98.0");
     await start("codex", backend({ "cli.inspect": failing("Papote is stopping") }));
-    expect(errors()).toContain("Could not read the Codex CLI's state: Papote is stopping");
+    expect(errors()).toContain("Could not read the Codex CLI's state: Papote is stopping.");
     expect(shell.text()).toContain("Responses Operational");
   });
 
@@ -115,44 +129,36 @@ describe("the Codex tab", () => {
     expect(errors()).toContain("the plugin's backend answered something else");
   });
 
-  it("looks again by running codex --version again", async () => {
-    await start("codex", backend());
-    const look = shell.all("ui-button").find((b) => shell.textOf(b) === "Look again")!;
-    shell.event(look, "press");
-    await shell.settle();
-    expect(shell.calls.filter((c) => c.handler === "cli.inspect").map((c) => c.args)).toEqual([{}, { refresh: true }]);
-    expect(look.props.disabled).toBeNull();
+  it("names what it reads while it reads", async () => {
+    const never = (): Promise<unknown> => new Promise(() => undefined);
+    await start("codex", backend({ "cli.inspect": never, "status.read": never }), {}, true);
+    expect(shell.all("ui-spinner").map((n) => n.props.label)).toEqual(["Reading the Codex CLI…", "Reading OpenAI's status…"]);
+    await start("panel", backend({ "cli.inspect": never, "status.read": never }), { columns: 2 }, true);
+    expect(shell.all("ui-spinner").map((n) => n.props.label).sort()).toEqual(["Reading OpenAI's status…", "Reading the Codex CLI…"]);
   });
 
   it("heads the page with its title, what it shows, when the status was read, and Refresh", async () => {
     await start("codex", backend());
     expect(shell.one("ui-page-header").props).toMatchObject({ title: "Codex", icon: "square-terminal", meta: expect.stringContaining("OpenAI Codex CLI") });
-    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Status read at /);
+    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Updated \d{1,2}:\d\d( [AP]M)?$/);
     expect(shell.one("ui-page-toolbar").props.items).toEqual([{ key: "refresh", label: "Refresh", icon: "refresh-cw" }]);
-    expect(shell.all("ui-heading").map((h) => `${String(h.props.level)} ${shell.textOf(h)}`)).toEqual(["3 Codex CLI", "3 Usage limits", "3 Service status"]);
+    expect(shell.all("ui-heading").map((h) => `${String(h.props.level)} ${shell.textOf(h)}`)).toEqual(["3 Codex CLI", "3 Sign-in", "3 Usage limits", "3 Service status"]);
   });
 
-  it("asks the status page fresh on Refresh, once while it runs", async () => {
+  it("detects codex again and asks the status page fresh on Refresh, once while it runs", async () => {
     await start("codex", backend());
     const bar = shell.one("ui-page-toolbar");
     shell.event(bar, "press", { key: "refresh" });
     shell.event(bar, "press", { key: "refresh" });
     await shell.settle();
     expect(shell.calls.filter((c) => c.handler === "status.read").map((c) => c.args)).toEqual([{}, { fresh: true }]);
-    expect(shell.calls.filter((c) => c.handler === "cli.inspect").map((c) => c.args)).toEqual([{}, {}]);
+    expect(shell.calls.filter((c) => c.handler === "cli.inspect").map((c) => c.args)).toEqual([{}, { refresh: true }]);
     expect(bar.props.items).toEqual([{ key: "refresh", label: "Refresh", icon: "refresh-cw" }]);
   });
 
   it("links to the status page the backend names", async () => {
     await start("codex", backend());
     expect(shell.all("ui-link").some((l) => l.props.href === "https://status.openai.com/" && shell.textOf(l) === "status.openai.com")).toBe(true);
-  });
-
-  it("shows the interval the settings notice gives", async () => {
-    await start("codex", backend());
-    shell.viewEvent("settings", { refreshMinutes: 10 });
-    await shell.settle();
-    expect(shell.text()).toContain("asked every 10 minutes");
   });
 
   it("draws again when the locale changes", async () => {
@@ -162,7 +168,7 @@ describe("the Codex tab", () => {
     await shell.settle();
     expect(shell.records.length).toBeGreaterThan(before);
     expect(shell.refused).toEqual([]);
-    expect(shell.text()).toMatch(/il y a 1\smin/);
+    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Updated \d\d:\d\d$/);
   });
 
   it("lists the open incidents with their latest update", async () => {
@@ -183,7 +189,8 @@ describe("the Codex panel", () => {
     expect(t).not.toContain("Codex Degraded");
     expect(t).toContain("Codex CLI 0.98.0");
     expect(shell.all("ui-grid")).toHaveLength(0);
-    expect(shell.all("ui-link").some((l) => l.props.href === "papote:codex")).toBe(true);
+    // The tab is hidden until the person shows it: the panel links to no tab.
+    expect(shell.all("ui-link").map((l) => l.props.href)).toEqual([]);
   });
 
   it("at two columns: only the services that are not operational, the incidents and the limits' line", async () => {
@@ -196,35 +203,24 @@ describe("the Codex panel", () => {
     expect(shell.one("ui-grid").props).toMatchObject({ columns: 2, fold: false });
   });
 
-  it("at two columns: Open the Codex tab under the services", async () => {
-    await start("panel", backend(), { columns: 2 });
-    const open = shell.byText("ui-link", "Open the Codex tab");
-    const [left, right] = shell.one("ui-grid").children;
-    const under = (id: string | undefined) => [...shell.walk(id ?? "")].includes(open);
-    expect(under(left)).toBe(true);
-    expect(under(right)).toBe(false);
-    expect(shell.text()).toContain("All systems operational");
-  });
-
-  it("says the CLI is not found, or not signed in, in the CLI's place", async () => {
-    await start("panel", backend({ "cli.inspect": () => ({ cli: { found: false, version: null, problem: null } }) }), { columns: 1 });
-    expect(shell.text()).toContain("The Codex CLI is not found.");
-    // No reason from the backend: the sentence alone.
-    expect(shell.all("ui-text", { size: "small", emphasis: "low" })).toHaveLength(0);
+  it("says the CLI is not set up in short, by its state and at every width, or not signed in", async () => {
+    const texts = {
+      notGranted: "Install the Codex CLI, then press Grant again beside program:codex, or Detect again when it is already granted, under What it may touch in Settings › Plugins › Codex.",
+      missing: "Install the Codex CLI, then press Detect again, under What it may touch in Settings › Plugins › Codex.",
+    };
+    for (const [state, text] of Object.entries(texts)) {
+      for (const columns of [1, 2, 4]) {
+        await start("panel", backend({ "cli.inspect": () => absent(state) }), { columns });
+        expect(shell.byText("ui-status", "Not set up").props.state).toBe("warning");
+        expect(shell.find("ui-text", (n) => plain(n) === text).props).toEqual({ size: "small" });
+        expect(shell.byText("ui-link", "Settings › Plugins › Codex").props.href).toBe("papote:settings/plugins/codex");
+        // Not a failure.
+        expect(shell.all("ui-text", { tone: "danger" })).toHaveLength(0);
+        expect(shell.text()).not.toMatch(/not found/i);
+      }
+    }
     await start("panel", backend({ "cli.inspect": () => ({ cli: { ...CLI, signedIn: false } }) }), { columns: 2 });
     expect(shell.text()).toContain("The Codex CLI is not signed in");
-  });
-
-  it("says why the CLI is not found when the backend said, on a small quiet line under the sentence, at every width", async () => {
-    const problem = "codex is not among the programs granted to the Codex plugin: press Grant again under What it may touch in Codex's settings (Settings › Plugins › Codex)";
-    for (const columns of [1, 2, 4]) {
-      await start("panel", backend({ "cli.inspect": () => ({ cli: { found: false, version: null, problem, detectedAt: NOW } }) }), { columns });
-      const sentence = shell.byText("ui-text", "The Codex CLI is not found.");
-      const why = shell.byText("ui-text", problem);
-      expect(why.props).toEqual({ size: "small", emphasis: "low" });
-      const stack = shell.find("ui-stack", (n) => n.children.includes(sentence.id));
-      expect(stack.children).toEqual([sentence.id, why.id]);
-    }
   });
 
   it("heads its parts at the default level, which the Dashboard's slot puts under the panel's h3 title", async () => {
@@ -241,7 +237,7 @@ describe("the Codex panel", () => {
     expect(shell.text()).toContain("Codex CLI 0.98.0");
     await start("panel", backend({ "cli.inspect": failing("stopping") }), { columns: 1 });
     expect(shell.text()).toContain("All systems operational");
-    expect(errors()).toContain("Could not read the Codex CLI's state: stopping");
+    expect(errors()).toContain("Could not read the Codex CLI's state: stopping.");
   });
 
   it("draws each answer in its own place, and redraws for another width", async () => {

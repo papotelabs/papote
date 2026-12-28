@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // A page header at the edges of its tab and with a menu of its own: the `headed` variant of
 // tailwind.css (a tab page whose view opens with its `ui-page-header` drops its padding, TAB_PAGE),
-// and a header's `menu` / `menuContext` (right-click and the Menu key open the place; its wand ends
-// the title row, after the actions, unless a `wandSlot` inside takes it), as a `ui-stack`'s. And
-// the page that scrolls under that header, a dashboard: the header sticks (`page-head`), and its
-// grid's panels as the bridge draws them (ui/plugins/RemoteGrid.tsx, ui/lib/GridEditParts.tsx).
+// its `fills` variant for a page whose body is a scroll box (two shapes, no deeper), and a header's
+// `menu` / `menuContext` (right-click and the Menu key open the place; its wand ends the title row,
+// after the actions, unless a `wandSlot` inside takes it), as a `ui-stack`'s. And the page that
+// scrolls under that header, a dashboard: the header sticks (`page-head`), and its grid's panels as
+// the bridge draws them (ui/plugins/RemoteGrid.tsx, ui/lib/GridEditParts.tsx).
 
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
@@ -121,6 +122,67 @@ describe("a tab page that opens with its page header", () => {
     expect((await mount(el("r", "ui-stack", { gap: 0 }, [el("n", "ui-text", {}, [text("nx", "Note")]), header()]))).matches(selector)).toBe(false);
     dispose?.(); document.body.innerHTML = "";
     expect((await mount(body())).matches(selector)).toBe(false);
+  });
+});
+
+/** The `fills` variant's condition, as tailwind.css writes it, as a selector of the page. */
+function fillsSelector(): string {
+  const found = /@custom-variant fills \((.*)\);/.exec(tailwindCss)?.[1];
+  if (found === undefined) throw new Error("no fills variant");
+  return found.replace(/^&/, "*");
+}
+
+describe("a tab page whose body is a scroll box", () => {
+  const scroll = (id = "s") => el(id, "ui-scroll", { label: "Form" }, [el(`${id}t`, "ui-text", {}, [text(`${id}x`, "Fields")])]);
+  const row = (id: string) => el(id, "ui-row", {}, [el(`${id}t`, "ui-text", {}, [text(`${id}x`, id)])]);
+  const again = () => { dispose?.(); document.body.innerHTML = ""; };
+
+  it("fills with the scroll box straight under the root, beside the view's other nodes", async () => {
+    const selector = fillsSelector();
+    expect((await mount(scroll())).matches(selector)).toBe(true);
+    again();
+    expect((await mount(scroll(), el("d", "ui-stack", { gap: 0 }))).matches(selector)).toBe(true);
+  });
+
+  it("fills with the scroll box in a stack of the root: a header, the box, a footer", async () => {
+    const page = await mount(el("c", "ui-stack", { gap: 0 }, [row("head"), scroll(), row("foot")]));
+    expect(page.matches(fillsSelector())).toBe(true);
+    // What TAB_PAGE's own selectors reach: the column and its scroll box, not the header or the footer.
+    const column = need(page.querySelector(":scope > .remote-view > .remote-root > .ui-stack"), "column");
+    expect(column.querySelector(":scope > .ui-scroll")).not.toBeNull();
+    expect([...column.children].map((c) => c.classList.contains("ui-row"))).toEqual([true, false, true]);
+  });
+
+  it("does not fill for a scroll box deeper: two stacks down, or in a panel (a short box in a content page)", async () => {
+    const selector = fillsSelector();
+    const deep = el("r", "ui-stack", { gap: 3 }, [el("b", "ui-stack", { gap: 2 }, [row("note"), scroll()])]);
+    expect((await mount(deep)).matches(selector)).toBe(false);
+    again();
+    expect((await mount(el("r", "ui-stack", {}, [el("p", "ui-panel", { label: "Last rolls" }, [scroll()])]))).matches(selector)).toBe(false);
+    again();
+    expect((await mount(el("r", "ui-stack", {}, [row("only")]))).matches(selector)).toBe(false);
+  });
+
+  it("still fills for a widget sized by its container, at any depth", async () => {
+    const deep = el("r", "ui-stack", {}, [el("b", "ui-stack", {}, [el("m", "ui-markdown", { text: "Text" })])]);
+    expect((await mount(deep)).matches(fillsSelector())).toBe(true);
+  });
+
+  it("keeps a column's footer in sight in a splitter's region, one or two stacks down", async () => {
+    const column = (id: string) => el(id, "ui-stack", { gap: 0 }, [row(`${id}h`), scroll(`${id}s`), row(`${id}f`)]);
+    const page = await mount(el("sp", "ui-splitter", { label: "Split", value: 40, min: 20, max: 60 }, [column("a"), el("o", "ui-stack", { gap: 0 }, [column("b")])]));
+    const regions = [...page.querySelectorAll<HTMLElement>(".ui-splitter-region")];
+    expect(regions).toHaveLength(2);
+    const look = (regions[0]?.className ?? "").split(/\s+/);
+    // The stacks on the way to the box take the region's height and may shrink; the box takes the room left.
+    expect(look).toEqual(expect.arrayContaining([
+      "[&>.ui-stack:has(>.ui-scroll,>.ui-stack>.ui-scroll)]:min-block-0", "[&>.ui-stack:has(>.ui-scroll,>.ui-stack>.ui-scroll)]:flex-[1_1_auto]",
+      "[&>.ui-stack>.ui-stack:has(>.ui-scroll)]:min-block-0", "[&>.ui-stack>.ui-stack:has(>.ui-scroll)]:flex-[1_1_auto]",
+      "[&>.ui-stack>.ui-scroll]:flex-[1_1_auto]", "[&>.ui-stack>.ui-stack>.ui-scroll]:flex-[1_1_auto]",
+    ]));
+    // Those selectors, on the regions drawn: each reaches its column's stacks and scroll box.
+    expect(regions[0]?.querySelector(":scope > .ui-stack:has(> .ui-scroll, > .ui-stack > .ui-scroll) > .ui-scroll")).not.toBeNull();
+    expect(regions[1]?.querySelector(":scope > .ui-stack:has(> .ui-scroll, > .ui-stack > .ui-scroll) > .ui-stack:has(> .ui-scroll) > .ui-scroll")).not.toBeNull();
   });
 });
 

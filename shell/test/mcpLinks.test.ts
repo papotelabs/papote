@@ -191,6 +191,8 @@ function flowWith(answers: (DraftTest | Error)[], workspace: string | null = "de
     enable: (ws, id) => { sent.enabled.push(`${ws}:${id}`); return Promise.resolve(link({ id })); },
     locked: () => false,
     messageOf: (e) => (e instanceof Error ? e.message : String(e)),
+    taken: () => [],
+    problemText: (problem) => problem,
   };
   return { flow: createMcpAddFlow(deps, workspace), sent };
 }
@@ -231,6 +233,7 @@ describe("the add form", () => {
   it("goes back to untested when a field or the secret changes", async () => {
     const { flow } = flowWith([connected(["a"]), connected(["a"])]);
     flow.setField("name", "A");
+    flow.setField("url", "https://a.example/mcp");
     await flow.test("");
     expect(flow.canAdd()).toBe(true);
     flow.setField("url", "https://other.example/mcp");
@@ -245,7 +248,7 @@ describe("the add form", () => {
     const local = { address: "192.168.1.20", kind: "private" as const };
     const { flow, sent } = flowWith([{ outcome: "needsConfirmation", local }, connected(["a"])]);
     flow.setField("name", "Lab");
-    flow.setField("url", "http://192.168.1.20/mcp");
+    flow.setField("url", "https://192.168.1.20/mcp");
     await flow.test("");
     expect(flow.state.test).toEqual({ kind: "confirm", local });
     flow.confirmLocal(true);
@@ -253,7 +256,7 @@ describe("the add form", () => {
     expect(flow.state.fields.localAddress).toBe("192.168.1.20");
     await flow.test("");
     expect(sent.tested[1]?.localAddress).toBe("192.168.1.20");
-    flow.setField("url", "http://192.168.1.21/mcp");
+    flow.setField("url", "https://192.168.1.21/mcp");
     expect(flow.state.fields.localAddress).toBeNull();
   });
 
@@ -263,6 +266,7 @@ describe("the add form", () => {
       { outcome: "failed", reason: "did not answer in 10 s" },
     ]);
     flow.setField("name", "X");
+    flow.setField("url", "https://refused.example/mcp");
     await flow.test("");
     expect(flow.state.errors.url).toBe("the address has no host");
     expect(flow.state.test.kind).toBe("idle");

@@ -68,6 +68,33 @@ describe("a limits form", () => {
     expect(host.querySelector("#claude-settings-claudeMaxProcesses-error")?.textContent).not.toBe("");
   });
 
+  it("words 0 processes as no limit beside the field and in its hint, and a count as a count", () => {
+    const { host, field, type } = mount();
+    const unit = () => field("claudeMaxProcesses").closest("label")?.textContent.trim();
+    const hint = host.querySelector("#claude-settings-claudeMaxProcesses-hint")?.textContent ?? "";
+    expect(hint).toContain("0 for no limit, or 1 to 16. Default: no limit.");
+    expect(hint).toContain("memory up to Memory per process tree");
+    expect(hint).not.toContain("{memory}");
+    expect(unit()).toBe("processes");
+    type("claudeMaxProcesses", "0");
+    expect(unit()).toBe("processes (no limit)");
+    type("claudeMaxProcesses", "1");
+    expect(unit()).toBe("process");
+  });
+
+  it("saves 0 processes, and refuses 17 without asking for \"0 processes\"", async () => {
+    const { host, type, save } = mount();
+    type("claudeMaxProcesses", "17");
+    save();
+    await settle();
+    expect(setSettings).not.toHaveBeenCalled();
+    expect(host.querySelector("#claude-settings-claudeMaxProcesses-error")?.textContent).toBe("Enter 0 for no limit, or a whole number of processes from 1 to 16.");
+    type("claudeMaxProcesses", "0");
+    save();
+    await settle();
+    expect(setSettings).toHaveBeenCalledWith("a", { claudeMaxProcesses: 0 });
+  });
+
   it("puts the default back with Reset, which is off at the default", () => {
     const { host, field, type } = mount();
     const reset = () => host.querySelector<HTMLButtonElement>('[data-action="reset-claudeStartSeconds"]');

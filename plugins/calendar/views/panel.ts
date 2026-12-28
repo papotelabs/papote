@@ -5,7 +5,8 @@
 // software (the grid's own name says which day is today); one-letter weekdays in a compact slot. Picking an event (a click, or Enter on
 // the row with the focus) opens the Calendar tab on its day (`?day=`); moving the focus does not.
 // The Dashboard draws the frame and the title: this draws only the content. Until the first read
-// ends it shows a spinner, never "Nothing in the next 7 days". It reads with the backend's `list`
+// ends it shows the reading state, never "Nothing in the next 7 days"; with nothing ahead, an empty
+// state whose one action opens the Calendar (wiki: UI guidelines › Patterns). It reads with the backend's `list`
 // and again on `changed` (a change anywhere), and when shown again (`onVisibilityChange`), in case
 // the day turned; never on a timer. A read that fails is told in a toast (failures.ts), once for
 // the same failure: the panel keeps the events it read, or says they are not loaded. Bundled into
@@ -16,7 +17,7 @@ import {
   type ElementNode, type MutationRecord,
 } from "@papote/plugin/view";
 import { addDays, firstOf, lastOf, monthGrid, monthOf, today, weekStart, type Day } from "./dates.ts";
-import { TOAST, again, notLoaded, readEvents } from "./failures.ts";
+import { TOAST, again, notLoadedPage, readEvents } from "./failures.ts";
 import { byDay, CHANGED, occurrenceKey, TAB_ID, type CalendarEvent } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -95,25 +96,28 @@ function upcoming(now: Day, events: CalendarEvent[]): ElementNode[] {
     const e = byKey.get(key);
     if (e) open(e.date);
   };
-  const list = el("ui-item-list", { label: s.t("panelUpcoming"), density: "compact", empty: s.t("panelEmpty", { days: UPCOMING_DAYS }) }, rows, {
-    select: pick,
-    activate: pick,
-  });
+  // Nothing ahead: the empty state, its one action opening the Calendar (so no link under it).
+  if (rows.length === 0) {
+    const openButton = el("ui-button", { tone: "primary", icon: "calendar" }, [s.t("panelOpen")], { press: () => open() });
+    return [el("ui-empty", { icon: "calendar", title: s.t("panelEmpty", { days: UPCOMING_DAYS }), text: s.t("panelEmptyText") }, [openButton])];
+  }
+  const list = el("ui-item-list", { label: s.t("panelUpcoming"), density: "compact" }, rows, { select: pick, activate: pick });
   const out: ElementNode[] = [list];
   if (soon.length > MAX_ROWS) out.push(el("ui-text", { size: "small", emphasis: "low" }, [s.plural("more", soon.length - MAX_ROWS)]));
+  out.push(el("ui-link", { href: workspaceLink([TAB_ID]) }, [s.t("panelOpen")]));
   return out;
 }
 
 function content(): ElementNode<"ui-stack"> {
-  const link = el("ui-link", { href: workspaceLink([TAB_ID]) }, [s.t("panelOpen")]);
-  if (unread) return el("ui-stack", { gap: 2 }, [notLoaded(s, "eventsNotLoaded", () => void refresh(true)), link]);
+  if (unread) return el("ui-stack", { gap: 2 }, [notLoadedPage(s, "eventsNotLoaded", () => void refresh(true))]);
   // Before the first read ends nothing is known: no "Nothing in the next 7 days" yet.
-  if (last === null) return el("ui-stack", { gap: 2 }, [el("ui-spinner", { label: s.t("panelReading") }), link]);
+  const reading = s.t("reading");
+  if (last === null) return el("ui-stack", { gap: 2 }, [el("ui-empty", { title: reading }, [el("ui-spinner", { label: reading })])]);
   const now = last.day;
   const parts: ElementNode[] = [];
   if (last.more > 0) parts.push(el("ui-text", { tone: "warning", size: "small" }, [s.plural("readMore", last.more)]));
   const events = last.events;
-  const list = el("ui-stack", { gap: 2 }, [...upcoming(now, events), link]);
+  const list = el("ui-stack", { gap: 2 }, upcoming(now, events));
   if (columns >= 2) {
     parts.push(el("ui-grid", { columns: 2, gap: 3, fold: false }, [list, miniMonth(now, byDay(events))]));
   } else {

@@ -16,13 +16,14 @@ import { agentsOf, chooseFor, choices } from "../../state/choices";
 import { kindOf, liveSession } from "../../state/outside";
 import { knownConversation, useConversation, workspaces } from "../../state/client";
 import { resultsByCall } from "../../state/command";
-import { timeline } from "../../state/format";
+import { timeline, waitsForPlace } from "../../state/format";
 import { createPromptViews } from "../../state/promptSources";
 import { CostAndContext } from "./CostAndContext";
 import { titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
 import { AskerContext } from "../cards/askerContext";
-import { doneLines, lastTurn, liveTurn, turnHeads } from "../../state/turn";
+import { doneLines, lastTurn, liveTurn, turnHeads, waitOf } from "../../state/turn";
+import { processLimitHref } from "../../state/claudeSettings";
 import { hiddenByFold } from "../../state/agentCall";
 import { nestedRunsOf, type NestedRun } from "../../state/nestedRuns";
 import { messageCountText, tt } from "../../state/turnStrings";
@@ -295,7 +296,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         onBack={props.onBack}
         ref={setHead}
       >
-        <StateChip state={conv().state} compacting={compacting(conv().id)} unsent={taskUnsent(conv())} />
+        <StateChip state={conv().state} compacting={compacting(conv().id)} unsent={taskUnsent(conv())} waiting={waitsForPlace(conv())} />
         <Show when={!run()}>
           <StopButton conversation={conv()} onError={setActionError} />
           <ConversationMenu
@@ -374,7 +375,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
           <Show when={pendingReply(turn)}>
             {(l) => (
               <div class={L.MSG_AGENT} data-turn-pending>
-                <div class={L.MSG_BODY}><WaitLine agent={turn.agent()} since={l().since} /></div>
+                <div class={L.MSG_BODY}><WaitLine turn={turn} wait={l()} /></div>
               </div>
             )}
           </Show>
@@ -434,6 +435,7 @@ function createTurnView(snapshot: () => ConversationSnapshot, items: () => reado
       failed: id !== undefined && failedTurns().has(id),
       hasResult,
       startedAt: id === undefined ? null : snapshot().turns[id]?.startedAt ?? null,
+      placeSince: snapshot().conversation.waitingForPlaceSince ?? null,
     });
   });
   const done = createMemo(() => doneLines(ordered(), snapshot().turns));
@@ -442,11 +444,12 @@ function createTurnView(snapshot: () => ConversationSnapshot, items: () => reado
     isHead: (id) => heads().has(id),
     live,
     done: (id) => done().get(id),
+    limitHref: () => processLimitHref(snapshot().conversation.workspace),
   };
 }
 
 /** The live turn's wait, when its reply has no message yet: drawn after the person's message. */
 function pendingReply(turn: TurnView) {
-  const l = turn.live();
-  return l.kind === "thinking" && l.at === null ? l : false;
+  const l = waitOf(turn.live());
+  return l?.at === null ? l : false;
 }

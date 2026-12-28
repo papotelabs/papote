@@ -1,12 +1,12 @@
 // What the Run and History tabs read from the backend about a run's log (wiki: Runner plugin, Logs
 // and history), checked before drawing: the `run.log` events, the `log` handler's pages, the `tail`
-// answer, and the small choices made from them (the log's id, the divider that ends a run, the text
+// answer, and the small choices made from them (the log's id, the text
 // Find looks for, where a path link goes). Pure, so it is tested without a shell.
 //
 // A stored log is a list of records, each what the log widget's `append` takes, or `{ end }`, the
 // run's end (backend/src/stored.rs). A place in it is a byte offset the backend gives.
 
-import { fileLink, toneOfState, type LogLine, type LogLinkEvent, type LogStream, type Tone } from "@papote/plugin/view";
+import { fileLink, type LogLine, type LogLinkEvent, type LogStream } from "@papote/plugin/view";
 import { asRun, asStoppedBy, type Run, type RunState, type StoppedBy } from "./model.ts";
 
 /** The view event carrying a run's new records (`backend/src/pump.rs`'s `FEED`). */
@@ -160,12 +160,6 @@ export function asTail(v: unknown): TailLine[] | null {
 export function findQuery(text: string): string {
   const whole = text.endsWith("…") ? text.slice(0, -1) : text;
   return [...whole].slice(0, FIND_CHARS).join("");
-}
-
-/** The tone of the divider that ends a run. */
-export function endTone(state: RunState): "success" | "danger" | "neutral" {
-  const tone: Tone = toneOfState(state);
-  return tone === "success" || tone === "danger" ? tone : "neutral";
 }
 
 /** Where a link in the log goes in Papote: a workspace file opens in Files at its line; anything else is not the view's (a URL the shell opens itself). */

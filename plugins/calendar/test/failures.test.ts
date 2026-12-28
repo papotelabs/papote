@@ -59,7 +59,8 @@ async function changed(): Promise<void> {
 }
 
 const toolbar = (key: string) => act(shell.one("ui-page-toolbar"), "press", { key });
-const rows = () => shell.all("ui-list-item").map((n) => n.props.label);
+/** The events listed: the tab's table rows, or the panel's list. */
+const rows = () => [...shell.titles(), ...shell.all("ui-list-item").map((n) => n.props.label)];
 const lists = () => shell.calls.filter((c) => c.handler === "list").length;
 const iconButton = (label: string) => shell.find("ui-icon-button", (n) => n.props.label === label);
 const WHY = "Could not read the calendar: no backend";
@@ -73,7 +74,7 @@ describe("the tab when the events cannot be read", () => {
     expect(shell.toasts()).toEqual([expect.objectContaining({ id: "calendar-tab-events", tone: "danger", text: WHY, action: { label: "Retry" } })]);
     expect(shell.one("ui-empty").props).toEqual(NOT_LOADED);
     expect(shell.all("ui-grid")).toEqual([]);
-    expect(shell.all("ui-item-list")).toEqual([]);
+    expect(shell.all("ui-table")).toEqual([]);
     expect(shell.one("ui-page-header").props.meta).toBe("December 2026");
     expect(shell.text()).not.toContain("no backend");
     expect(shell.reds()).toEqual([]);
@@ -228,10 +229,9 @@ describe("the Upcoming events panel when the events cannot be read", () => {
   it("tells it in a toast with Retry, once for the same failure, and says Events not loaded in their place", async () => {
     await start("panel", (b) => void (b.failing.list = "no backend"));
     expect(shell.toasts()).toEqual([expect.objectContaining({ id: "calendar-panel-events", tone: "danger", text: WHY, action: { label: "Retry" } })]);
-    expect(shell.text()).toBe("Events not loaded Retry Open Calendar");
-    expect(shell.one("ui-text").props).toMatchObject({ emphasis: "low" });
+    expect(shell.text()).toBe("Retry");
+    expect(shell.one("ui-empty").props).toEqual(NOT_LOADED);
     expect(shell.all("ui-item-list")).toEqual([]);
-    expect(shell.one("ui-link").props.href).toBe("papote:calendar");
     expect(shell.reds()).toEqual([]);
     // Shown again or told of a change, it reads again by itself: the same failure is not told twice.
     shell.visibility(false);

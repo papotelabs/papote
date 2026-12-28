@@ -1,6 +1,7 @@
-// `ui-markdown`'s `wikiLinks` (state/wikiLinks.ts through documentMarkdown): which `[[…]]` become
-// links, what stays text (code, a Markdown link's words, schemes no plugin owns), and the link
-// the shell resolves for each. The chips are checked in the browser.
+// `ui-markdown`'s `wikiLinks` (state/wikiLinks.ts through documentMarkdown): which `[[…]]` and
+// which Markdown links to a plugin's scheme (`[words](file:x)`) become links, what stays text
+// (code, a Markdown link's words, schemes no plugin owns), and the link the shell resolves for
+// each. The chips are checked in the browser.
 
 import { describe, expect, it } from "vitest";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
@@ -76,6 +77,43 @@ describe("[[…]] links in a document", () => {
 
   it("makes no link inside a Markdown link's words", () => {
     expect(wikiOf("[see [[Page]]](https://example.com)")).toEqual([]);
+  });
+
+  it("makes a link of a Markdown link to a plugin's scheme, its words the label", () => {
+    expect(wikiOf("[the entry](file:src/main.rs#16-17), [the plan](wiki:Plan#Scope) and [a mockup](mockup:home)")).toEqual([
+      "file:src/main.rs#16-17|the entry",
+      "wiki:Plan#Scope|the plan",
+      "mockup:home|a mockup",
+    ]);
+    // A reference, an address in angle brackets, emphasised words, and a link in a table or a list.
+    expect(wikiOf("[the entry][e] and <file:b.rs>\n\n[e]: file:a.rs")).toEqual(["file:a.rs|the entry", "file:b.rs|file:b.rs"]);
+    expect(wikiOf("[**bold** `code`](file:a.rs)")).toEqual(["file:a.rs|bold code"]);
+    expect(wikiOf("| A |\n|---|\n| [cell](file:c.rs) |\n\n- [item](file:d.rs)")).toEqual(["file:c.rs|cell", "file:d.rs|item"]);
+    expect(shown("See [the entry](file:a.rs) now.")).toBe("See <file:a.rs> now.");
+  });
+
+  it("keeps a Markdown link to a plugin's scheme as its words without wikiLinks", () => {
+    expect(shown("See [the entry](file:a.rs) and [the plan](wiki:Plan).", false)).toBe("See the entry and the plan.");
+  });
+
+  it("keeps the web's and the document's own links links, and a scheme no plugin may own its words", () => {
+    const first = documentMarkdown("[web](https://example.com) [here](docs/a.md) [js](javascript:alert(1)) [d](data:text/html,x) [m](mailto:a@b.c) [p](papote:files)", 0, true)[0];
+    const kinds = first?.t === "p" ? first.children.map((n) => (n.t === "link" ? n.kind : n.t === "text" ? n.value.trim() : n.t)) : [];
+    expect(kinds.filter((k) => k !== "")).toEqual(["external", "local", "js d m p"]);
+  });
+
+  it("makes no chip among the words of a link a document's HTML holds", () => {
+    expect(wikiOf('<a href="https://example.com">see [the entry](file:a.rs)</a> and [after](file:b.rs)')).toEqual(["file:b.rs|after"]);
+  });
+
+  it("counts both forms in the document's MAX_WIKI_LINKS, the rest staying words", () => {
+    const md = Array.from({ length: MAX_WIKI_LINKS + 5 }, (_, i) => (i % 2 === 0 ? `[[P${String(i)}]]` : `[w${String(i)}](file:f${String(i)})`)).join(" ");
+    expect(wikiOf(md)).toHaveLength(MAX_WIKI_LINKS);
+    // The ones past the allowance are drawn as they were written.
+    expect(shown(md).endsWith(`[[P${String(MAX_WIKI_LINKS + 4)}]]`)).toBe(true);
+    const mostlyWords = Array.from({ length: MAX_WIKI_LINKS + 2 }, (_, i) => `[w${String(i)}](file:f${String(i)})`).join(" ");
+    expect(wikiOf(mostlyWords)).toHaveLength(MAX_WIKI_LINKS);
+    expect(shown(mostlyWords).endsWith(` w${String(MAX_WIKI_LINKS)} w${String(MAX_WIKI_LINKS + 1)}`)).toBe(true);
   });
 
   it("leaves what is not a link as text", () => {

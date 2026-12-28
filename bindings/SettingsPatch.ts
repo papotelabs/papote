@@ -85,7 +85,7 @@ claudeStartSeconds?: number,
  */
 claudeIdleMinutes?: number, 
 /**
- * New [`WorkspaceSettings::claude_max_processes`] (1 to 16).
+ * New [`WorkspaceSettings::claude_max_processes`] (0, no limit, or 1 to 16).
  */
 claudeMaxProcesses?: number, 
 /**

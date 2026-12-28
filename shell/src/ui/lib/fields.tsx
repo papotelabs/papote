@@ -142,6 +142,8 @@ export interface TextAreaProps extends Omit<AreaNative, "rows"> {
   disabled?: boolean;
   rows?: number;
   onInput?: (value: string, e: InputEvent & { currentTarget: HTMLTextAreaElement }) => void;
+  /** The browser's `change`: the value was committed (focus left after an edit). */
+  onChange?: JSX.EventHandler<HTMLTextAreaElement, Event>;
   /** Mod+Enter (Ctrl, ⌘ on macOS); Enter alone is a new line. */
   onSubmit?: (value: string) => void;
   /** Grows with its text from its rows up to this share of the window's height, then scrolls (autoGrow.ts); none: fixed rows. Shell only. */

@@ -43,15 +43,27 @@ describe("a code block's copy button", () => {
   it("is in the block's box, after its code, named for what it does", () => {
     draw(messageMarkdown("Run:\n\n```sh\npnpm install\n```"));
     const box = host.querySelector("[data-md-code]");
-    expect(box?.firstElementChild?.tagName).toBe("PRE");
+    expect([...(box?.children ?? [])].map((el) => el.tagName)).toEqual(["SPAN", "PRE", "SPAN"]);
     expect(box?.querySelector("pre")?.dataset.lang).toBe("sh");
     expect(box?.querySelector("pre")?.textContent).toBe("pnpm install");
     expect(buttons()).toHaveLength(1);
-    expect(box?.contains(buttons()[0] ?? null)).toBe(true);
+    expect(box?.lastElementChild?.contains(buttons()[0] ?? null)).toBe(true);
     expect(buttons()[0]?.getAttribute("aria-label")).toBe("Copy code");
     expect(buttons()[0]?.type).toBe("button");
-    // The button adds no text to the block: a selection or the message's Copy text reads the code alone.
-    expect(box?.textContent).toBe("pnpm install");
+    // The button and the language add no text to the block: a selection or the message's Copy text reads the code alone.
+    expect([...(box?.children ?? [])].filter((el) => !el.hasAttribute("data-not-text")).map((el) => el.textContent)).toEqual(["pnpm install"]);
+  });
+
+  it("shows the block's language before its code, and none where no language is written", () => {
+    draw(messageMarkdown("```TypeScript\nlet a = 1;\n```\n\n```\nplain\n```\n\n    indented\n"));
+    const [named, plain, indented] = [...host.querySelectorAll("[data-md-code]")];
+    const lang = named?.querySelector<HTMLElement>("[data-md-lang]");
+    // As written, before the code for a screen reader, never copied with it; it fades out while the button shows.
+    expect(lang?.textContent).toBe("TypeScript");
+    expect(lang?.hasAttribute("data-not-text")).toBe(true);
+    expect(lang?.nextElementSibling?.tagName).toBe("PRE");
+    expect(lang?.className).toContain("group-hover/code:opacity-0");
+    for (const box of [plain, indented]) expect(box?.querySelector("[data-md-lang]")).toBeNull();
   });
 
   it("copies the source as written: its indentation and blank lines, no newline added", async () => {
@@ -119,7 +131,10 @@ describe("a code block's copy button", () => {
     expect(host.querySelectorAll("[data-md-code] > pre")).toHaveLength(3);
     expect(host.querySelector("[data-md-code] > pre")?.textContent).toBe("let a = 1;");
     expect(buttons()).toHaveLength(0);
-    expect(host.querySelector("[data-not-text]")).toBeNull();
+    // Nothing but the first block's language, which has no button to fade for.
+    const apart = [...host.querySelectorAll("[data-not-text]")];
+    expect(apart.map((el) => el.textContent)).toEqual(["ts"]);
+    expect(apart[0]?.className).not.toContain("opacity-0");
     expect(writeText).not.toHaveBeenCalled();
   });
 

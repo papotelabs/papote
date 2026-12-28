@@ -6,6 +6,22 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Added
+
+- **Decline** on the card an agent leaves to allow a script, next to **Allow**. The card then says "Declined. {name} will not run." and keeps only its link to the Runner tab. Agents are told you declined and not to ask again: `ask_allow`, `start` and `restart` show no new card for that line (`reason: "declined"`), `allow_script` is refused, and `list_scripts` gives `declined: true`. Allow in the Runner tab, or saving the script there, clears it; a changed line is a new question. The note is kept beside the approvals; an approvals file written before still loads.
+- The form says which fields are required, and an empty **Name** or **Command** says what to enter when you press Save, until you type in it.
+
+### Changed
+
+- **The form** scrolls its fields and keeps **Cancel** and **Save** in view, with the error above them. At a narrow width, or with no script yet, it takes the page, under **All scripts** when there is a list; what you typed stays when the layout changes.
+- **A run's view** says how the run ended once, in the script's head: its state and time, "exit code 3", how long it took and who started it. The run's id and the process id are gone from the tab, History and the logs' names: a run is named by when it started. The log ends with "End of the run". The red panel of a failed run shows only its last error lines, and no longer shows when there are none.
+- **History** has no run id column; an opened log is headed "Run of {when}".
+- **The list** shows each script's state alone; the head and Quick start keep the time. Times follow Papote's format for your language.
+- "in the workspace folder" and "in {folder}" replace "Folder the workspace". The tab no longer says the scripts file is shared through git: "Kept in {path}."; the advice never to put a secret in it stays.
+- **The allow card and Needs your OK** name no tool: "An agent wrote this script in the conversation {title}. It cannot run until you allow it." What Allow does not cover is always said, except for a bare program asked only `--version` or `--help`.
+- **The tab's failed read** is a toast with the reason and **Retry**, told once, and the tab says "Scripts not loaded" only when it has nothing to show; what was read before stays.
+- **Quick start**'s picker has **Cancel** then **Save** at the end.
+
 ## [0.2.1] - 2026-12-20
 
 ### Changed

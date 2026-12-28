@@ -12,7 +12,7 @@ import { createStableGroups } from "../../state/stableGroups";
 import { clt, foldText, listFootText, resultText } from "../../state/conversationListStrings";
 import { CONVERSATION_SORTS, chooseConversationSort, conversationOrders, conversationSort, moveConversations, shownGroups } from "../../state/conversationOrder";
 import { agentsOf, choices, loadWorkspaceAgents } from "../../state/choices";
-import { STATE_LABEL, formatCost, formatWhen } from "../../state/format";
+import { PLACE_LABEL, STATE_LABEL, formatCost, formatWhen, waitsForPlace } from "../../state/format";
 import { compacting } from "../../state/conversationCompact";
 import { MAX_INDENT, ancestorsOf, foldedConversations, nestConversations, pruneConversationFolds, setConversationFold, toggleConversationFold, treePlaces, unfoldConversations, type TreePlace } from "../../state/conversationTree";
 import type { ReorderTarget } from "../lib/listOrder";
@@ -92,26 +92,35 @@ const UNSENT_MARK = "✎";
  * A conversation's state: its mark and its words (`st-l`; a narrow place may keep the mark alone,
  * the words then read to a screen reader and shown in the tooltip; Ended keeps its words always).
  * `compacting`: a compaction of it runs (state/conversationCompact.ts), so the chip says
- * "Compacting…" in Working's look, its mark turning. `unsent`: its task waits to be sent
- * (suggestion.ts's `taskUnsent`), so it says "Not sent" in Your turn's look. `data-state` keeps
- * the conversation's state either way.
+ * "Compacting…" in Working's look, its mark turning. `waiting`: a working conversation waits for a
+ * free process place (state/format.ts's `waitsForPlace`), so it says "Waiting for a place" in
+ * Working's look, its mark standing still. `unsent`: its task waits to be sent (suggestion.ts's
+ * `taskUnsent`), so it says "Not sent" in Your turn's look. `data-state` keeps the conversation's
+ * state either way.
  */
-export function StateChip(props: { state: Conversation["state"]; compacting?: boolean; unsent?: boolean }) {
+export function StateChip(props: { state: Conversation["state"]; compacting?: boolean; unsent?: boolean; waiting?: boolean }) {
   const look = (): Conversation["state"] => (props.compacting ? "working" : props.state);
-  const unsent = () => props.unsent === true && props.compacting !== true;
+  const waits = () => props.waiting === true && props.state === "working" && !props.compacting;
+  const unsent = () => props.unsent === true && props.compacting !== true && !waits();
   const text = () => {
     if (props.compacting) return cvt("compact.chip");
+    if (waits()) return PLACE_LABEL.text;
     return unsent() ? cvt("state.unsent") : STATE_LABEL[props.state].text;
+  };
+  const mark = () => {
+    if (waits()) return PLACE_LABEL.mark;
+    return unsent() ? UNSENT_MARK : STATE_LABEL[look()].mark;
   };
   return (
     <span
       class={L.ST[look()]}
       data-state={props.state}
       data-compacting={props.compacting ? "" : undefined}
+      data-waiting={waits() ? "place" : undefined}
       data-unsent={unsent() ? "" : undefined}
       title={unsent() ? cvt("state.unsentHint") : text()}
     >
-      <span class={L.ST_MARK[look()]} aria-hidden="true">{unsent() ? UNSENT_MARK : STATE_LABEL[look()].mark}</span>
+      <span class={waits() ? "" : L.ST_MARK[look()]} aria-hidden="true">{mark()}</span>
       <span class={look() === "ended" ? undefined : "st-l"}> {text()}</span>
     </span>
   );
@@ -425,7 +434,7 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
         <TagList conversation={c()} class={L.CROW_TAGS} onPick={props.onPickTag} />
       </span>
       <span class={L.CROW_SIDE}>
-        <StateChip state={c().state} compacting={compacting(c().id)} unsent={taskUnsent(c())} />
+        <StateChip state={c().state} compacting={compacting(c().id)} unsent={taskUnsent(c())} waiting={waitsForPlace(c())} />
         <span class={L.COST}>{formatCost(c().costMicros)}<CostEstimate conversation={c()} /></span>
       </span>
     </span>

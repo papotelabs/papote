@@ -91,11 +91,11 @@ describe("a conversation link in a text the shell draws", () => {
     expect(shown(nodes)).toBe("<conversation:c_1> <conversation:c_1#m_2|there> <conversation:c_3|the run> [[conversation:nope]] x");
   });
 
-  it("is a chip in a ui-markdown with wikiLinks, in the bracket form only", () => {
-    const nodes = inlinesOf(documentMarkdown("[[conversation:c_1|the run]] [[conversation:nope]] [words](conversation:c_3)", 0, true));
-    expect(shown(nodes)).toBe("<conversation:c_1|the run> [[conversation:nope]] words");
-    // Without `wikiLinks` the brackets stay text.
-    expect(shown(inlinesOf(documentMarkdown("[[conversation:c_1]]", 0, false)))).toBe("[[conversation:c_1]]");
+  it("is a chip in a ui-markdown with wikiLinks, in the bracket and the Markdown forms", () => {
+    const nodes = inlinesOf(documentMarkdown("[[conversation:c_1|the run]] [[conversation:nope]] [words](conversation:c_3) [x](conversation:nope)", 0, true));
+    expect(shown(nodes)).toBe("<conversation:c_1|the run> [[conversation:nope]] <conversation:c_3|words> x");
+    // Without `wikiLinks` the brackets stay text, and the Markdown form its words.
+    expect(shown(inlinesOf(documentMarkdown("[[conversation:c_1]] [words](conversation:c_3)", 0, false)))).toBe("[[conversation:c_1]] words");
   });
 });
 

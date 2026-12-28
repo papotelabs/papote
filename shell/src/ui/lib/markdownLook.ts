@@ -19,14 +19,29 @@ export const DOC_BODY = "flex flex-col gap-3 pe-2 pbe-4 text-md leading-[1.6] [o
 /** Said under a document cut at its size cap. */
 export const DOC_CUT = "m-0 border-bs border-border pbs-2 text-sm text-muted italic";
 
-/** Shared with a store page's Markdown: a table scrolls sideways in its own box. */
+/**
+ * Shared with a store page's Markdown: a table scrolls sideways in its own box (MD_TABLE_WRAP).
+ * The box around it (MD_TABLE_BOX) says which ends hide more of it (`data-more-start`,
+ * `data-more-end`: ui/lib/scrollEdges.ts) and shades them (MD_TABLE_SHADE), over the cells.
+ */
+export const MD_TABLE_BOX = "group/table relative min-inline-0 max-inline-full";
 export const MD_TABLE_WRAP = "max-inline-full overflow-x-auto";
+export const MD_TABLE_SHADE = {
+  start:
+    "pointer-events-none absolute inset-y-0 start-0 inline-4 bg-linear-to-r from-border-strong/70 to-transparent opacity-0 transition-opacity duration-150 group-data-[more-start]/table:opacity-100 motion-reduce:transition-none rtl:-scale-x-100",
+  end:
+    "pointer-events-none absolute inset-y-0 end-0 inline-4 bg-linear-to-l from-border-strong/70 to-transparent opacity-0 transition-opacity duration-150 group-data-[more-end]/table:opacity-100 motion-reduce:transition-none rtl:-scale-x-100",
+} as const;
 export const MD_TABLE = "border-collapse text-sm leading-[1.5]";
-/** Cells wrap at words only: a narrow window scrolls the table sideways rather than split a word. */
+/** Cells wrap at words only: a narrow window scrolls the table sideways rather than split a word (state/markdownTable.ts: how narrow a column gets). */
 export const MD_TH = "border border-border bg-surface-2 px-2 py-1 align-bottom font-semibold [overflow-wrap:normal]";
 export const MD_TD = "border border-border px-2 py-1 align-top [overflow-wrap:normal]";
-/** A task item: no bullet, its box on the first line. */
-export const MD_TASK = "-ms-5 flex list-none items-baseline gap-[0.4rem] [&>div]:min-inline-0 [&>div]:flex-1 [&>span]:text-muted";
+/**
+ * A task item: no bullet. Its box stands in the list's gutter where a sibling's bullet is (about
+ * half an em and 8px before the text), on the text's first line: the text, which follows the box,
+ * takes none of the list's space between an item's blocks (`li&` outweighs that rule); its own blocks do.
+ */
+export const MD_TASK = "relative list-none [&>span]:absolute [&>span]:start-[calc(-1em_-_0.5rem)] [&>span]:text-muted [li&>div]:mbs-0 [&>div>*+*]:mbs-1";
 export const MD_PICTURE =
   "inline-flex items-center gap-1 rounded-sm border border-dashed border-border-strong px-[0.35rem] py-0 text-[0.85em] text-muted";
 /** An image shown (MarkdownImages.tsx): never wider than its line, its proportions kept. */
