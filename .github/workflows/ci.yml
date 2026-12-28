@@ -17,7 +17,8 @@
 #
 # On a pull request, `changes` reads the files it changed and each job does its work only when
 # one of them is in its area; a push to dev or main runs everything. A file of no known area (a root
-# config, the lockfile, this workflow) runs everything; docs and .papote/ run nothing. The
+# config, the lockfile, this workflow) runs everything; docs and .papote/ run nothing, but
+# docs/use-cases/, which is compiled into papote-core and runs the Rust job. The
 # required jobs (rust, shell, plugins) always start and skip their steps instead: a matrix job
 # skipped as a whole reports under its unexpanded name ("Rust (${{ matrix.os }})"), and the
 # required check would then wait forever. When `changes` fails, its outputs are empty and every
@@ -63,7 +64,8 @@ jobs:
     steps:
       # The areas each job reads, from what their tests include: the crates' tests read every
       # plugin's manifest and agents (include_str!, plugins/ walked by papote-guards and the
-      # server's tests); the shell's tests read places.json, power_ui.rs, tauri.conf.json, the
+      # server's tests), and papote-core is compiled from docs/use-cases/ (the pages of its
+      # `workspaces` guide), which is therefore Rust's, not docs; the shell's tests read places.json, power_ui.rs, tauri.conf.json, the
       # plugins' manifests and tools/. A renamed file counts under both its names.
       - id: areas
         env:
@@ -85,7 +87,7 @@ jobs:
               [ -z "$f" ] && continue
               known=false
               case "$f" in
-                crates/*|bindings/*|plugins/*|packages/plugin/*|tools/rtk/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|.cargo/*|.config/nextest.toml|release-repositories.json)
+                crates/*|docs/use-cases/*|bindings/*|plugins/*|packages/plugin/*|tools/rtk/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|.cargo/*|.config/nextest.toml|release-repositories.json)
                   rust=true; known=true ;;
               esac
               case "$f" in
