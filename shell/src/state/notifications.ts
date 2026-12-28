@@ -15,6 +15,8 @@ import { connection, messageOf, workspaces } from "./client";
 import { checkDesktopPermission, onDesktopClick, requestAttention, showDesktop, withdrawDesktop } from "./desktopNotify";
 import { dndEnd, followPrefsAcrossWindows, notificationPrefs } from "./notificationPrefs";
 import { reactionTo, seenToMark, toastAfterDesktop } from "./notificationRules";
+import { onPushClick, pushCovers, withdrawPushed } from "./pushBridge";
+import type { PushClick } from "../push/message";
 import { conversationParam, framedWorkspace, navigate } from "./router";
 import { keepTab } from "./routes";
 import { followShow } from "./showFollow";
@@ -98,11 +100,37 @@ function workspaceName(slug: string | undefined): string | null {
  * is rung.
  */
 export function openEntry(n: NotificationParams, href: string | null = entryHref(n)): void {
+  openPlace(href);
+  void bell.markRead([n.id]);
+  toasts.dismissEntry(n.id);
+}
+
+/** Goes where an entry leads: its `show:` link, whose anchor is rung, or its route, kept in the workspace's panel. */
+function openPlace(href: string | null): void {
   const show = href === null ? null : parseShow(href);
   if (show !== null) followShow(show);
   else if (href !== null) navigate(keepTab(href, window.location, framedWorkspace()));
-  void bell.markRead([n.id]);
-  toasts.dismissEntry(n.id);
+}
+
+/** Entries opened from a pushed notification before the connection was ready: marked read once it is. */
+let readWhenReady: string[] = [];
+
+/**
+ * A click on a pushed notification, told by the service worker (pushBridge.ts): as a desktop
+ * notification's click, the conversation open is held while the window comes in front, then the
+ * entry opens as from the bell (its place, marked read, its toast gone). A page still connecting
+ * marks it read once ready. A test's click (no entry) only goes to its place.
+ */
+function openPushed(click: PushClick): void {
+  notificationClicked();
+  openPlace(click.href);
+  // It opened the conversation held (open when clicked): the person came for it, so it is seen.
+  const held = untrack(activation)?.held ?? null;
+  if (held !== null && new URLSearchParams(click.href.split("?")[1] ?? "").get("c") === held) setActivation(null);
+  if (click.id === null) return;
+  toasts.dismissEntry(click.id);
+  if (connection.isReady()) void bell.markRead([click.id]);
+  else readWhenReady.push(click.id);
 }
 
 /** What one new entry does beyond the bell; `front`: Papote is in front, as asked when it came. */
@@ -116,7 +144,9 @@ function raise(n: NotificationParams, front: boolean): void {
   if (!front && (r.toast || r.sound !== null || r.desktop)) requestAttention();
   if (r.sound) sounds.play(r.sound, prefs.volume);
   // The desktop notification first: one the system took stands for the toast (toastAfterDesktop).
-  const desktopShown = r.desktop && showEntryOnDesktop(n);
+  // With push on for this device, the push shows it (the server applies the same rules): the page
+  // shows none of its own, and the entry counts as shown.
+  const desktopShown = r.desktop && (pushCovers() || showEntryOnDesktop(n));
   if (toastAfterDesktop(r, desktopShown)) toasts.pushBell(n, r.toastMs);
 }
 
@@ -153,11 +183,17 @@ export function startNotifications(): void {
   started = true;
   followAppFront();
   onDesktopClick(notificationClicked);
+  onPushClick(openPushed);
   onPersonInput(() => { setActivation(null); });
   followPrefsAcrossWindows();
   keepSoundsReady();
   void checkDesktopPermission();
-  connection.onReady(() => { void bell.load(); });
+  connection.onReady(() => {
+    void bell.load();
+    const ids = readWhenReady;
+    readWhenReady = [];
+    if (ids.length > 0) void bell.markRead(ids);
+  });
   connection.onNotification((n) => {
     // Asked now, not as last heard: with the focus in a frame the window hears no blur
     // (appFront.ts). Before the bell takes the entry, so one that comes while the person is away
@@ -171,6 +207,7 @@ export function startNotifications(): void {
   connection.onNotificationsRead((read) => {
     bell.applyRead(read);
     withdrawDesktop(read.ids);
+    withdrawPushed(read.ids);
   });
   connection.onNotificationsSettled(settle);
   setInterval(() => setClock(Date.now()), 30_000);

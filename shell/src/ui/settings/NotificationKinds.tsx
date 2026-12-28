@@ -1,11 +1,13 @@
 // Settings › Notifications › What reaches you: per kind of bell entry, a toast, a sound (which
-// one, and ▶ to hear it) and a desktop notification; then whether desktop notifications can be
-// shown here, with the permission asked on a press (never on load).
+// one, and ▶ to hear it) and a system notification (the column also decides what is pushed to a
+// phone, state/pushPrefs.ts); then whether system notifications can be shown here, with the
+// permission asked on a press (never on load), unless the part on this device says it.
 
 import type { NotificationKind } from "@bindings/NotificationKind";
 import { For, Match, Show, Switch } from "solid-js";
 import { NOTIFICATION_KINDS } from "../../api/notificationWire";
 import { desktopPermission, requestDesktopPermission } from "../../state/desktopNotify";
+import { isTauri } from "../../state/external";
 import { SOUND_NAMES, notificationPrefs, type KindPrefs, type SoundName } from "../../state/notificationPrefs";
 import { KIND_ROWS, SOUND_LABELS, ns } from "../../state/notificationStrings";
 import { sounds } from "../../state/sounds";
@@ -14,6 +16,7 @@ import { TOAST_FACE } from "../frame/bellLook";
 import { Button, Glyph, IconButton, Select, SwitchControl, type Choice } from "../lib";
 import { NMAIN, NMETA } from "../look";
 import { CARD } from "./look";
+import { devicePartShown } from "./NotificationDevice";
 import { NK, NK_CELL, NK_FOOT, NK_HEAD, NK_KIND, NK_LABEL, NK_LABEL_SOUND, NK_ROW, NK_SOUND_SELECT, PERMISSION, SUB } from "./notificationsLook";
 
 const SOUND_OPTIONS: Choice[] = SOUND_NAMES.map((s) => ({ value: s, label: SOUND_LABELS[s] }));
@@ -83,7 +86,9 @@ export function NotificationKinds(props: { change: (fn: (p: typeof notificationP
           }}
         </For>
       </fieldset>
-      <Show when={anyDesktop()}>
+      {/* In a browser tab of a remote Papote, "Notifications on this device" says what reaches this
+          device (NotificationDevice.tsx): the page's own permission line would say it twice. */}
+      <Show when={anyDesktop() && !devicePartShown()}>
         <DesktopPermission />
       </Show>
       <div class={NK_FOOT}>
@@ -103,7 +108,8 @@ function DesktopPermission() {
           <span>{ns("desk.default")}</span>
           <Button tone="primary" data-action="allow-desktop" onPress={() => void requestDesktopPermission()}>{ns("desk.allow")}</Button>
         </Match>
-        <Match when={desktopPermission() === "granted"}><span>{ns("desk.granted")}</span></Match>
+        {/* In a browser, the page's own notifications show only while its tab stays open. */}
+        <Match when={desktopPermission() === "granted"}><span>{isTauri() ? ns("desk.granted") : ns("desk.grantedTab")}</span></Match>
         <Match when={desktopPermission() === "denied"}><span>{ns("desk.denied")}</span></Match>
         <Match when={desktopPermission() === "unsupported"}><span>{ns("desk.unsupported")}</span></Match>
         <Match when={desktopPermission() === "app-missing"}><span>{ns("desk.appMissing")}</span></Match>

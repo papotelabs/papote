@@ -81,6 +81,7 @@ pub mod provider;
 pub mod provider_list;
 pub mod provider_pick;
 pub mod providers;
+pub mod push;
 pub mod release_repositories;
 pub mod request_restart;
 pub mod request_tool;

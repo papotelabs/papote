@@ -430,6 +430,9 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // 36: the exact texts of the instructions model calls were given, kept once under their
     // fingerprint, and the conversations naming each (the Instructions details of a reply).
     crate::prompt_texts::MIGRATION,
+    // 37: the Web Push subscriptions of a remote backend's browsers, and the access key's
+    // fingerprint they were saved under.
+    crate::push::MIGRATION,
 ];
 
 /// What a step does that its script cannot: run right after it, in its transaction.

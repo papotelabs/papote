@@ -447,7 +447,7 @@
     {
       "id": "4fdacdbb-bf2a-4939-ab9f-b124e003a5f0",
       "name": "Backend › Topics and notifications",
-      "description": "The eleven topics a view can subscribe to (including the instance-wide `background` topic and its `background.*` methods), the server notifications that are events rather than state, and the bell (saved notification entries, their kinds, retention and read state).",
+      "description": "The eleven topics a view can subscribe to (including the instance-wide `background` topic and its `background.*` methods), the server notifications that are events rather than state, the bell (saved notification entries, their kinds, retention and read state), and Web Push: the `push.*` methods, the payload, the front-device lease, the rules and the background sender.",
       "dir": "backend/design",
       "sources": [
         {
@@ -493,6 +493,46 @@
         {
           "kind": "file",
           "path": "crates/papote-server/src/background_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/push/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/tap.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/wire.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/payload.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/devices.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/rules.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/sender.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushFront.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/notificationRules.ts"
         }
       ],
       "page": "wiki/backend/design/backend-topics-and-notifications.md"
@@ -2056,7 +2096,7 @@
     {
       "id": "99c85070-50df-4382-8c61-be6d07c745b1",
       "name": "Notifications and the bell",
-      "description": "Bell entries, toasts, sounds and desktop notices and what reaches the person; and the top bar's Agents button, which lists the conversations that need the person or are working.",
+      "description": "Bell entries, toasts, sounds and system notifications and what reaches the person; Notifications on this device (Web Push to a phone or browser of a remote Papote); and the top bar's Agents button, which lists the conversations that need the person or are working.",
       "dir": "features",
       "sources": [
         {
@@ -2098,6 +2138,42 @@
         {
           "kind": "file",
           "path": "shell/src/ui/frame/Topbar.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/NotificationDevice.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/push.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushSupport.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushWords.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushLive.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/notifications.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/notificationStrings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/push/note.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/push/click.ts"
         }
       ],
       "page": "wiki/features/notifications-and-the-bell.md"
@@ -2617,7 +2693,7 @@
     {
       "id": "3f6c1d0a-8b52-4e7a-9c41-5d2e7a90b6f3",
       "name": "Remote backend",
-      "description": "Running papote-server on another machine or in a container, and reaching it from the desktop app or a browser: flags, Docker, sign-in, the security model, tests and limits. 1 backend = 1 person. Checked against the code on 2026-12-25.",
+      "description": "Running papote-server on another machine or in a container, and reaching it from the desktop app or a browser: flags, Docker, sign-in, the security model, Web Push to its browsers, tests and limits. 1 backend = 1 person. Checked against the code on 2026-12-25; the Web Push part on 2026-12-28.",
       "dir": "backend",
       "sources": [
         {
@@ -2799,6 +2875,66 @@
         {
           "kind": "file",
           "path": "deploy/remote/compose.caddy.yaml"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/key.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/endpoint.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/transport.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/devices.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/push/store.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/secret_store/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/push.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/schema.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/push/sw.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushLive.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushRecord.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/public/manifest.webmanifest"
+        },
+        {
+          "kind": "file",
+          "path": "shell/public/view-prelude.js"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/workerPrelude.ts"
         }
       ],
       "page": "wiki/backend/remote-backend.md"

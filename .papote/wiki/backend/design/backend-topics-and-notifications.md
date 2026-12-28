@@ -54,3 +54,36 @@ An entry is saved before it is sent, unread, then reaches every connection that 
 | `notice` | Every `notice`; the entry carries what is needed to unlock |
 
 The newest 500 within 30 days are kept (`KEEP_MAX`, `KEEP_DAYS`). A change of read state reaches every connection as `notifications.read`, so the bell is the same in every window. A `needs-you` entry takes a `settled` mark when its card is answered, declined or expired; read state is untouched.
+
+## Web Push
+
+A remote backend also pushes new bell entries to the browsers that asked, so a phone with Papote closed or locked hears of them. When push is on, the VAPID key, the SSRF rules and how long a subscription lives are in [[Remote backend#Web Push]]. Every entry passes the bell's sink, `PushTap` ([tap.rs](file:crates/papote-server/src/push/tap.rs)), whichever kind raised it: the hub hears of it first, then it is offered to the push sender and never waited on. A `notifications.read` or `notifications.settled` tells the sender not to push those entries if it has not yet. Checked against the code on 2026-12-28.
+
+**Methods** ([methods.rs](file:crates/papote-server/src/push/methods.rs); types in [wire.rs](file:crates/papote-server/src/push/wire.rs), generated into `bindings/`). Each waits up to 10 s for push to finish starting.
+
+| Method | Params | Answer |
+|---|---|---|
+| `push.status` | `{}` | `{ available, reason?, publicKey? }`: the VAPID public key (base64url) when available |
+| `push.subscribe` | `endpoint`, `p256dh` (65 bytes, a P-256 point), `auth` (16 bytes), both base64url; `prefs`; `previous?` (the id this browser had) | `{ id }`, a new `ps_` id each time; the same endpoint replaces its row, `previous` is removed |
+| `push.updatePrefs` | `id`, `prefs` | `{ known }`: `false`, the shell subscribes again |
+| `push.unsubscribe` | `id` | `{ removed }` |
+| `push.test` | `id` | `{ outcome }`: `delivered`, `gone`, `refused`, `unreachable` or `too-soon` (one test per subscription per 10 s) |
+| `push.front` | `id`, `front` | `{}` |
+
+`prefs` (`PushPrefs`, [push/mod.rs](file:crates/papote-core/src/push/mod.rs)) is `{ kinds, showText, workspaces, dndUntil, nightly, timeZone }`: the kinds whose System switch is on, Show the text, each workspace's level (`needs-me` or `bell-only`, at most 256), Do not disturb until a time, the nightly hours and the browser's IANA time zone. A kind listed twice, a `dndUntil` before 1970 or a zone the server does not know is `-32602`. Errors: `-32002` with `data.reason` when push is unavailable (every method but `push.status`, which says it in its answer: `not-remote`, `no-https-origin`, `secret-store-locked`, `secret-store-unavailable`, `store-unavailable`), or `session-ended` when the session signed out during a subscribe; `-32602` with `data.reason` `unknown-push-service` (and `data.host`), `bad-endpoint` or `bad-keys`.
+
+**The payload** (`PushPayload`, version `v: 1`, [payload.rs](file:crates/papote-server/src/push/payload.rs)) is JSON, encrypted for the browser alone and padded to 512, 1024, 2048 or 3072 bytes, so its length says little: `id`, `kind`, `workspace`, `workspaceName` (64 characters), `conversation`, and with Show the text on `title` and `body` (each cut to 140 characters on one line) and `link` (a `notify`'s button link, only for a `notify` of a workspace about no conversation, at most 512 bytes). **With Show the text off, `title`, `body` and `link` are not in the bytes at all**; the workspace, its name, the kind and the ids still are. What does not fit the largest size is left out, link first, then body, title and workspace name. A test push is `{"v":1,"test":true}`. The service worker makes the words and the place from it with the shell's own `desktopText` and `entryHref`, never the server.
+
+**The front device.** A device with Papote in front shows the entry itself, so it is not pushed to. The shell sends `push.front` `true` when Papote comes in front and again every 30 s while it stays ([pushFront.ts](file:shell/src/state/pushFront.ts)); the server holds it as a lease per connection that lapses after 75 s (`FRONT_LEASE`, a phone can freeze with its socket half open), and ends it on `front: false` or when the connection closes ([devices.rs](file:crates/papote-server/src/push/devices.rs)). Only that subscription is held back.
+
+**The rules** ([rules.rs](file:crates/papote-server/src/push/rules.rs)) mirror the System outcome (`desktop`) of `reactionTo` in [notificationRules.ts](file:shell/src/state/notificationRules.ts) for a device not in front: nothing for an entry already read; a `bell-only` workspace stops everything, `needs-me` lets only `needs-you` through; the kind must be in `kinds`; Do not disturb stops it, `needs-you` included (as for a system notification, "Let needs you through" lets only the toast and the sound through), until `dndUntil` or from 22:00 to 08:00 in the browser's time zone when `nightly`.
+
+**The sender** ([sender.rs](file:crates/papote-server/src/push/sender.rs)) runs in the background:
+
+- A bounded queue of 256 entries; when it is full an alert is dropped with one throttled log line, and the bell entry is untouched.
+- At most 8 pushes on their way at once. Each try is a `POST` with `TTL` 6 h, `Urgency: high` for `needs-you` (else `normal`), a VAPID JWT valid just under 12 h; 10 s to connect, 20 s for a whole try, the signing key's read included.
+- Before every try, retries included, it checks again that the subscription is still kept, the entry neither read nor settled, the device not in front, and its preferences still letting it through; and the endpoint passes the rules again.
+- 2xx is delivered (its `last_used` noted). 404 or 410: gone, and the row is removed only while it still has the endpoint that was sent to, so a resubscribe meanwhile survives. 429 waits its `Retry-After` in seconds, at most 60 s. 5xx or no answer waits 2 s, then 4 s. Three tries in all, then given up (the row is kept). Any other answer, a redirect included, is a refusal.
+- A store that cannot be read sends nothing and removes nothing. Log lines name the push service's host and the subscription's id, never the endpoint.
+
+The server stops the sender and the pushes on their way at shutdown.

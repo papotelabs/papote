@@ -1,7 +1,8 @@
 // Settings › Notifications (`/settings/notifications`; row 190, D4; mockup
 // generic/notifications.html at its approved defaults): Do not disturb, what reaches the person
-// per kind (NotificationKinds.tsx), the sounds' volume and when they play, each workspace's level,
-// and Advanced (NotificationAdvanced.tsx). Kept on this computer in the webview's storage, shared
+// per kind (NotificationKinds.tsx), in a browser tab of a remote Papote the notifications on this
+// device (NotificationDevice.tsx, Web Push), the sounds' volume and when they play, each
+// workspace's level, and Advanced (NotificationAdvanced.tsx). Kept on this computer in the webview's storage, shared
 // by every window of this Papote (state/notificationPrefs.ts); a choice holds at once, no Save.
 
 import { For, Show, createSignal } from "solid-js";
@@ -28,6 +29,7 @@ import { CARD, NOTE_LINE, SETROW, SETTINGS_MAIN } from "./look";
 import { SettingsHead } from "./SettingsHead";
 import { pageLabel } from "./settingsViewStrings";
 import { NotificationAdvanced } from "./NotificationAdvanced";
+import { NotificationDevice } from "./NotificationDevice";
 import { NotificationKinds } from "./NotificationKinds";
 import { DND_OFF, DND_ON, DND_UNTIL, LINE, SUB, VOLUME, VOLUME_OUT, WS_ITEM, WS_LIST } from "./notificationsLook";
 
@@ -50,6 +52,7 @@ export function Notifications() {
       </Show>
       <DoNotDisturb change={change} />
       <NotificationKinds change={change} />
+      <NotificationDevice />
       <Sounds change={change} />
       <WorkspaceLevels change={change} />
       <NotificationAdvanced change={change} />
