@@ -1,5 +1,6 @@
 // A code block's text as it was written. markdown.ts tames a text before the parser reads it
-// (`tame`: a long run of `*` or `_`, a deep indentation, a line's markers past the cap, stray `]`),
+// (`tame`: a long run of `*` or `_`, a deep indentation, a line's markers past the cap, stray `]`,
+// an HTML opener inside another),
 // so a code block's parsed `value` can differ from its source. Taming keeps every line on its
 // line, so the lines a block spans are read again from the text as written. Pure.
 

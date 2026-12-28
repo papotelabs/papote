@@ -3,11 +3,12 @@
 // nesting without end, Object.prototype names. Each is read in linear time into the same safe
 // nodes; none becomes an element, an attribute or a link the document's own checks refuse.
 
-import { describe, expect, it, vi } from "vitest";
-import { MAX_COLUMNS, MAX_DEPTH, MAX_IMAGES, documentMarkdown, type MdBlock } from "../src/state/markdown";
+import { describe, expect, it } from "vitest";
+import { MAX_COLUMNS, MAX_DEPTH, MAX_IMAGES, documentMarkdown, renderableMarkdown, type MdBlock } from "../src/state/markdown";
 import { MAX_OPEN } from "../src/state/markdownHtml";
 import { MAX_ATTRIBUTE, htmlTokens } from "../src/state/markdownHtmlTokens";
 import { blockDepth, imagesOf, inlinesOf, linksOf, shownText } from "./markdownWalk";
+import { callsOf, linearSteps, parserSteps } from "./steps";
 
 /** The kinds of node a tree may hold: every one MarkdownTree.tsx draws as a fixed element. */
 const KINDS = new Set([
@@ -85,7 +86,9 @@ describe("links and images behind disguises", () => {
 
 describe("tags never closed, and nesting without end", () => {
   it("keeps the rest of the document readable after thousands of unclosed and stray tags", () => {
-    const md = `${"<div>".repeat(5000)}\n\n${"</b></p></div></table>".repeat(2000)}\n\n# Still a heading\n\n${"<b><i><a href=x>".repeat(3000)}\n\nlast words`;
+    // About 2,000 tags of each flood, forty times MAX_OPEN: the parser takes some 25 µs a tag among
+    // words, so the 8,000 and 9,000 this used to read took 0.4 s alone and past 4 s under load.
+    const md = `${"<div>".repeat(5000)}\n\n${"</b></p></div></table>".repeat(500)}\n\n# Still a heading\n\n${"<b><i><a href=x>".repeat(700)}\n\nlast words`;
     const tree = documentMarkdown(md);
     expect(JSON.stringify(tree)).toContain('"slug":"still-a-heading"');
     expect(shownText(tree)).toContain("last words");
@@ -93,7 +96,11 @@ describe("tags never closed, and nesting without end", () => {
   });
 
   it("nests elements to MAX_DEPTH, the ones opened deeper dropped with their content kept", () => {
-    const deep = documentMarkdown(`${"<blockquote>".repeat(5000)}deep${"</blockquote>".repeat(5000)}\n\nafter`);
+    // About 2,000 tags of each nest, forty times MAX_OPEN and far past MAX_DEPTH. The time is the
+    // parser's and grows in step with the tags (64, 93, 220 and 428 ms for 5,000 to 40,000
+    // blockquote openers), so the 6,000 to 10,000 tags of each nest this used to read took past 5 s
+    // under load with coverage.
+    const deep = documentMarkdown(`${"<blockquote>".repeat(1000)}deep${"</blockquote>".repeat(1000)}\n\nafter`);
     expect(blockDepth(deep)).toBe(MAX_DEPTH + 1);
     expect(shownText(deep)).toBe("deepafter");
     expect(deep.at(-1)).toEqual({ t: "p", children: [{ t: "text", value: "after" }] });
@@ -112,9 +119,9 @@ describe("tags never closed, and nesting without end", () => {
     const real = documentMarkdown('<div align="center"><details><ul><li><table><tbody><tr><td><a href="x.md"><sub><b>name</b></sub></a></td></tr></tbody></table></li></ul></details></div>');
     expect(JSON.stringify(real)).toContain('"t":"sub","children":[{"t":"strong"');
     expect(linksOf(real)).toEqual([{ kind: "local", href: "x.md" }]);
-    expect(() => documentMarkdown(`${"<details><summary>".repeat(3000)}x`)).not.toThrow();
-    expect(() => documentMarkdown(`${"<table><tr><td>".repeat(3000)}x`)).not.toThrow();
-    expect(() => documentMarkdown(`${"<ul><li>".repeat(3000)}x`)).not.toThrow();
+    expect(() => documentMarkdown(`${"<details><summary>".repeat(1000)}x`)).not.toThrow();
+    expect(() => documentMarkdown(`${"<table><tr><td>".repeat(700)}x`)).not.toThrow();
+    expect(() => documentMarkdown(`${"<ul><li>".repeat(1000)}x`)).not.toThrow();
   });
 
   it("keeps a table to its column cap and a tag with an over-long attribute as text", () => {
@@ -139,22 +146,34 @@ describe("tags never closed, and nesting without end", () => {
   it("scans floods of tags, quotes, comments and references in steps that grow with their length", () => {
     // Steps, not time, so a machine under load changes nothing: each is one match tried by the
     // scanner. Eight times the text takes eight times the steps; a rescan would take about 64 times.
-    const steps = (html: string) => {
-      const exec = vi.spyOn(RegExp.prototype, "exec");
-      try {
-        htmlTokens(html);
-        return exec.mock.calls.length;
-      } finally {
-        exec.mockRestore();
-      }
-    };
+    // Counted by a plain wrapper (steps.ts): a spy's records took most of this test's time.
+    const steps = (html: string) => callsOf(RegExp.prototype, "exec", () => { htmlTokens(html); });
     for (const unit of FLOODS) {
       const small = steps(unit.repeat(1000));
       expect(steps(unit.repeat(8000)), JSON.stringify(unit)).toBeLessThanOrEqual(small * 8 + 16);
     }
   });
 
-  // A test for each flood: the forty documents in one took 3.5 to 7 s in the coverage run.
+  it("parses HTML openers never ended among a paragraph's words in linear time", () => {
+    // The parser reads each `<!--`, `<?`, `<!x` or `<![CDATA[` to the paragraph's end before it
+    // gives up: untamed (markdownGuard.ts's limitOpenHtml out of tame), quadratic. Steps, not time
+    // (steps.ts): eight times the text takes about eight times the parser's steps, not sixty-four.
+    const k = 8;
+    for (const unit of ["<!--", "<?", "<!a", "<![CDATA["]) {
+      const of = (n: number) => `x ${unit.repeat(Math.ceil(n / unit.length))}`;
+      for (const [name, read] of [["document", (text: string) => documentMarkdown(text, 0, true)], ["store", renderableMarkdown]] as const) {
+        const small = parserSteps(() => read(of(1000)));
+        const large = parserSteps(() => read(of(1000 * k)), { compare: false });
+        expect(small, `${name} ${unit}`).toBeGreaterThan(0);
+        expect(large, `${name} ${unit}`).toBeLessThanOrEqual(small * linearSteps(k));
+      }
+    }
+    // A ceiling, not a wait: the steps are the claim, and the counted reads take 0.5 s here.
+  }, 30_000);
+
+  // A test for each flood: the forty documents in one took 3.5 to 7 s in the coverage run. Among a
+  // paragraph's words, the parser read each `<!--` to the paragraph's end until tame's guard
+  // (markdownGuard.ts, tested in markdownGuard.test.ts): 0.3 s for this one alone, past 5 s under load.
   it.each(FLOODS)("draws a flood of %j as known nodes only, as a block and among a paragraph's words", (unit) => {
     for (const lead of ["<div>", "x "]) {
       const tree = documentMarkdown(lead + unit.repeat(1000));

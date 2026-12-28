@@ -2,12 +2,12 @@
 // huge files, binary content, answers that lie about lines and versions, sizes that are NaN or
 // negative, and diffs of documents that do not match.
 
-import { growthRatio, linearLimit } from "./timing";
+import { searchedChars } from "./steps";
 import { ChangeSet, Text } from "@codemirror/state";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { EditorDocument, type Call } from "../src/editor/document";
 import { checkSides, DIFF_MAX_CHARS, overLimit, readSide, sideOf, textFrom, type SideSpec } from "../src/editor/diffSides";
-import { changeSetOf, changedLinesAfter, diffChanges, planRebase, spansMeet, touchedLines } from "../src/editor/merge";
+import { changeSetOf, changedLinesAfter, diffChanges, planRebase, spansMeet, touchedLines, type LineSpan } from "../src/editor/merge";
 import { lineColArg, num } from "../src/editor/reveal";
 import { hasLongLine, LONG_LINE, loadDocument, pageStart, readOpen, readPart, splitText, WINDOW_LINES } from "../src/editor/session";
 import { lineAtFraction, nextPageCentre, pageHolds, thumbOf } from "../src/editor/window";
@@ -77,15 +77,34 @@ describe("answers of a backend that lies", () => {
     expect(splitText("", Number.NaN)).toEqual([]);
   });
 
-  it("splits ten million characters into pieces in linear time", () => {
-    expect(growthRatio((n) => { const text = "é".repeat(n); return () => { splitText(text, 262_144); }; }, 2_500_000)).toBeLessThan(linearLimit());
+  it("splits ten million characters into pieces in linear time: one read and one slice a piece", () => {
+    // Steps, not time: a split that cut the rest again for each piece, or read each character,
+    // would slice the text many times over or call once a character.
     const text = "é".repeat(10_000_000);
-    expect(splitText(text, 262_144)).toHaveLength(Math.ceil(10_000_000 / 262_144));
+    const split = () => {
+      const slice = vi.spyOn(String.prototype, "slice");
+      const codePointAt = vi.spyOn(String.prototype, "codePointAt");
+      try {
+        const out = splitText(text, 262_144);
+        return { pieces: out, calls: slice.mock.calls.length + codePointAt.mock.calls.length, sliced: slice.mock.results.reduce((sum, r) => sum + String(r.value).length, 0) };
+      } finally {
+        slice.mockRestore();
+        codePointAt.mockRestore();
+      }
+    };
+    const { pieces, calls, sliced } = split();
+    expect(pieces).toHaveLength(Math.ceil(10_000_000 / 262_144));
+    expect(calls).toBeLessThanOrEqual(2 * pieces.length);
+    expect(sliced).toBe(text.length);
   });
 
   it("finds a long line in a file of fifty million characters in linear time", () => {
-    const make = (n: number) => { const lines = `${"short line\n".repeat(n)}${"x".repeat(LONG_LINE + 1)}`; return () => { expect(hasLongLine(lines)).toBe(true); }; };
-    expect(growthRatio(make, 1_000_000)).toBeLessThan(linearLimit());
+    // Characters searched, not time: each line's end is searched for from the line's start.
+    const lines = `${"short line\n".repeat(100_000)}${"x".repeat(LONG_LINE + 1)}`;
+    let long = false;
+    expect(searchedChars(() => { long = hasLongLine(lines); })).toBeLessThanOrEqual(lines.length);
+    expect(long).toBe(true);
+    expect(hasLongLine(`${"short line\n".repeat(4_500_000)}${"x".repeat(LONG_LINE + 1)}`)).toBe(true);
     expect(hasLongLine(`${"x".repeat(LONG_LINE)}\n${"y".repeat(LONG_LINE)}`)).toBe(false);
     expect(hasLongLine("\n".repeat(1_000_000))).toBe(false);
     expect(hasLongLine("")).toBe(false);
@@ -284,12 +303,20 @@ describe("diffs of documents that do not match", () => {
     expect(spansMeet([], [[1, 2]])).toBe(false);
     expect(spansMeet([[1, 2]], [[2, 3]])).toBe(true);
     expect(spansMeet([[1, 1]], [[2, 2]])).toBe(false);
-    const make = (n: number) => {
-      const many = Array.from({ length: n }, (_, i) => [i * 4 + 1, i * 4 + 2] as const);
-      const others = Array.from({ length: n }, (_, i) => [i * 4 + 3, i * 4 + 4] as const);
-      return () => { expect(spansMeet(many, others)).toBe(false); };
-    };
-    expect(growthRatio(make, 25_000)).toBeLessThan(linearLimit());
+    // Steps, not time: each step reads one span of each list and moves past one of them, so two
+    // lists of 25,000 take at most 100,000 reads, where comparing every pair would take 625 million.
+    let reads = 0;
+    const counted = (spans: LineSpan[]): LineSpan[] =>
+      new Proxy(spans, {
+        get(target, key, receiver) {
+          if (typeof key === "string" && Number.isInteger(Number(key))) reads += 1;
+          return Reflect.get(target, key, receiver) as unknown;
+        },
+      });
+    const many = counted(Array.from({ length: 25_000 }, (_, i) => [i * 4 + 1, i * 4 + 2] as const));
+    const others = counted(Array.from({ length: 25_000 }, (_, i) => [i * 4 + 3, i * 4 + 4] as const));
+    expect(spansMeet(many, others)).toBe(false);
+    expect(reads).toBeLessThanOrEqual(2 * (25_000 + 25_000));
   });
 
   it("counts the changed lines of a set that touches every line of a big text", () => {

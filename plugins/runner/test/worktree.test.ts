@@ -3,7 +3,7 @@
 // the form's checkbox, the mark in the head and in Allow, the live worktree runs under the head
 // with their log and Stop, their rows in History, and the panel's mark.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeRun, type FakeScript } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
 import { panelRows } from "../views/panel/runsModel.ts";
@@ -47,7 +47,14 @@ function withWorktreeRun(): FakeBackend {
   return b;
 }
 
+// Noon, so a run started an hour ago is of the same day: just after midnight its time reads
+// `Mon 11:54 PM`, not `11:54 PM`.
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 6, 12, 0), toFake: ["Date"] });
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   shell.post({ t: "dispose" });
 });
 

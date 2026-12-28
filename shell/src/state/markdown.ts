@@ -40,6 +40,7 @@ import { chipLink } from "./linkText";
 import { alertOf, htmlBlocks, htmlInlines, inlineText, type HtmlEnv } from "./markdownHtml";
 import { headingSlug, imagePath, localHref } from "./markdownLinks";
 import { MAX_COLUMNS, MAX_DEPTH, MAX_IMAGES, type MdAlign, type MdBlock, type MdHeadingLevel, type MdInline } from "./markdownNodes";
+import { unmaskedText, unmaskHtml } from "./markdownGuard";
 import { codeSource, sourceLines, type SourceLines } from "./markdownSource";
 import { parseTree, type MarkdownStream } from "./markdownTail";
 import { MAX_MARKDOWN, tame } from "./markdownTame";
@@ -372,7 +373,10 @@ function render(text: string, policy: Policy, wikiLinks = false, stream?: Markdo
     return text.trim() === "" ? [] : [{ t: "p", children: [{ t: "text", value: text.slice(0, policy.max) }] }];
   }
   const wiki = wikiLinks ? { left: MAX_WIKI_LINKS } : null;
-  const source = sourceLines(text.slice(0, policy.max), tamed);
+  const written = text.slice(0, policy.max);
+  // An HTML opener tame masked reads `<` again, in code and in links as among words (markdownGuard.ts).
+  unmaskHtml(root, written, tamed);
+  const source = sourceLines(written, unmaskedText(written, tamed));
   const ctx: Context = { policy, definitions: collectDefinitions(root), slugs: new Map(), wiki, inLink: false, source, html: null };
   if (policy.html === true) ctx.html = htmlEnv(ctx);
   return blocks(root.children, ctx, 0);

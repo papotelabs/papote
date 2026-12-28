@@ -1,6 +1,6 @@
 // What only a hostile author writes, cut down before the Markdown parser sees the text (`tame`).
 
-import { limitStrayClosers } from "./markdownGuard";
+import { limitOpenHtml, limitStrayClosers } from "./markdownGuard";
 
 /** Longest store-page text read; the rest is cut (the manifest's own limit is 20,000). */
 export const MAX_MARKDOWN = 20_000;
@@ -25,11 +25,12 @@ const MARKER = new RegExp(
  * parser is quadratic or worse on a line of thousands of nested markers (`> - > - …`), on very
  * deep indentation and on runs of thousands of `*`, and the page would freeze for seconds to
  * minutes. Nothing a real description uses is touched. `max`: the length kept. A `]` with no `[`
- * before it, which the parser pays for in the whole paragraph, is escaped past the first few
- * (markdownGuard.ts).
+ * before it, and an HTML comment, instruction, declaration or CDATA opener inside an earlier one,
+ * which the parser pays for in the whole paragraph, are escaped or masked past the first few
+ * (markdownGuard.ts; markdown.ts writes a mask back as `<` in the parsed tree).
  */
 export function tame(text: string, max: number = MAX_MARKDOWN): string {
-  return limitStrayClosers(text.slice(0, max))
+  return limitOpenHtml(limitStrayClosers(text.slice(0, max)))
     .split("\n")
     .map((line) => {
       let rest = line;
