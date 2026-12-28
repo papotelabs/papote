@@ -1,86 +1,131 @@
-//! A backend file a grant pins by hash (wiki: Plugin sandbox › Grants and recorded paths): the
-//! digest of a wasm component or of a native backend's own program file, recorded when the
-//! plugin was added ([`PluginGrant::component_sha256`]). A start whose file is another does not
-//! run under the grant the person confirmed for the old one.
+//! The backend files a grant pins by digest ([`PluginGrant::component_sha256`]): a wasm
+//! component, or the files of the plugin a native backend runs. The digest is recorded when the
+//! plugin is added, and again by Papote's own changes of the files (an installed update or
+//! **Undo**, a **Reload**, a local folder read again: the gateway's `record_new_files`).
+//!
+//! At each start the files about to run are hashed again ([`check_pin`]):
+//!
+//! - a plugin read from a **local folder** (the dev loop's `plugins/`, a workspace's
+//!   `.papote/plugin`, a saved local folder) is rebuilt in place all the time: a changed file
+//!   is logged and it starts;
+//! - an **installed** plugin whose files changed any other way does not start under the grant
+//!   the person confirmed for the files before: the error says how to accept the change
+//!   (Reload it, or update it). So does one whose grant recorded a digest but whose manifest
+//!   now names no file of its own to run (`./bin/tool` turned into `sh -c …`).
+//!
+//! A native backend's digest ([`native_digest`]) covers, in one, every file of the plugin it
+//! runs: its program when that is a path in the plugin's folder (`./bin/tool`), and each
+//! argument that names a file of the folder (`node backend.mjs` pins `backend.mjs`): the files a
+//! dev copy takes as the backend's ([`crate::named_files::backend_files`]). A program found on
+//! the `PATH` by its bare name is not the plugin's, and not pinned.
 
 use crate::files::sha256_file;
 use crate::host::Slot;
+use crate::named_files::backend_files;
 use papote_core::plugin::added::PluginGrant;
+use papote_core::plugin::manifest::{BackendKind, Manifest};
+use sha2::{Digest, Sha256};
 use std::path::Path;
 
-/// The error of a start refused because the backend file `what` is not the one the person
-/// confirmed when the plugin was added: it runs nothing under the old grant until they confirm
-/// the change.
-pub(crate) fn changed_since_added(what: &str, recorded: &str, now: &str) -> String {
+/// The digest of `m`'s backend files in `dir`: the SHA-256 of a wasm component; for a native
+/// backend, [`native_digest`]. `Ok(None)` without a backend, or for a native one that runs no
+/// file of its own. A file that cannot be read is an error. Blocking.
+pub(crate) fn backend_digest(dir: &Path, m: &Manifest) -> Result<Option<String>, String> {
+    let Some(backend) = &m.backend else {
+        return Ok(None);
+    };
+    match backend.kind() {
+        BackendKind::Wasm => {
+            let Some(component) = crate::compile::component_of(dir, m) else {
+                return Ok(None);
+            };
+            let digest = sha256_file(&component).map_err(|e| unreadable(&component, &e))?;
+            Ok(Some(digest))
+        }
+        BackendKind::Native => native_digest(dir, m),
+    }
+}
+
+/// A native backend's digest: the SHA-256 of the list of its files in `dir`, in the order its
+/// `run` names them, one `<path>\n<sha256 of the file>\n` each. `Ok(None)` when it runs no file
+/// of the plugin's. Blocking.
+pub(crate) fn native_digest(dir: &Path, m: &Manifest) -> Result<Option<String>, String> {
+    let files = backend_files(dir, m);
+    if files.is_empty() {
+        return Ok(None);
+    }
+    let mut list = Sha256::new();
+    for (file, _) in files {
+        let path = dir.join(file);
+        let digest = sha256_file(&path).map_err(|e| unreadable(&path, &e))?;
+        list.update(format!("{file}\n{digest}\n").as_bytes());
+    }
+    Ok(Some(
+        list.finalize().iter().map(|b| format!("{b:02x}")).collect(),
+    ))
+}
+
+fn unreadable(path: &Path, e: &std::io::Error) -> String {
+    format!("cannot read its backend file {}: {e}", path.display())
+}
+
+/// The error of a start refused because its backend files (`what`) are not those whose
+/// digest the grant recorded; `now` is `None` when the manifest names no file to hash.
+pub(crate) fn changed_since_recorded(what: &str, recorded: &str, now: Option<&str>) -> String {
+    let now = match now {
+        Some(now) => format!("sha256 {now} now"),
+        None => "none now: its plugin.json names no file of its own to run".to_owned(),
+    };
     format!(
-        "its {what} changed since it was added (sha256 {recorded} then, {now} now), so it does \
-         not start under the grant the person confirmed for the old one: the person must \
-         confirm the change, by updating it or removing it from this workspace and adding it \
-         again"
+        "its {what} changed since its grant recorded them (sha256 {recorded} then, {now}), and \
+         not through an update or a Reload, so it does not start under the grant the person \
+         confirmed for the files before. To accept the change, Reload it in Settings › Plugins, \
+         or update it"
     )
 }
 
-/// Refuses a native backend whose own program file (in `dir`, the copy that will run) is not the
-/// one hashed when the plugin was added. A grant that recorded none (a plugin added before
-/// native files were pinned, or one that runs a program found on the `PATH`) pins nothing.
-pub(crate) fn check_native_file(
+/// Whether `slot` may start with the backend files whose digest is `now` under a grant that
+/// recorded `recorded`: yes when the grant recorded none (a native grant made before native
+/// files were pinned) or the same; otherwise only when `slot` is read from a local folder,
+/// with a log line, and refused for an installed plugin ([`changed_since_recorded`]).
+pub(crate) fn check_pin(
     slot: &Slot,
-    dir: &Path,
-    grant: &PluginGrant,
+    what: &str,
+    recorded: Option<&str>,
+    now: Option<&str>,
 ) -> Result<(), String> {
-    let Some(file) = crate::compile::backend_file(dir, &slot.manifest) else {
-        return Ok(());
-    };
-    check_file(grant.component_sha256.as_deref(), &file).inspect_err(|_| {
-        eprintln!(
-            "papote-server: plugin {} in {}: its backend file changed since it was added; not \
-             started",
-            slot.manifest.id, slot.ws
-        );
-    })
-}
-
-/// `Ok` when `recorded` is `None` or the SHA-256 of `file` is `recorded`; otherwise the error
-/// of [`changed_since_added`], or why `file` cannot be read.
-pub(crate) fn check_file(recorded: Option<&str>, file: &Path) -> Result<(), String> {
     let Some(recorded) = recorded else {
         return Ok(());
     };
-    let now = sha256_file(file)
-        .map_err(|e| format!("cannot read its backend file {}: {e}", file.display()))?;
-    if recorded == now {
+    if now == Some(recorded) {
         return Ok(());
     }
-    Err(changed_since_added("backend file", recorded, &now))
+    let (id, ws) = (&slot.manifest.id, &slot.ws);
+    let shown = now.unwrap_or("none");
+    if slot.local {
+        eprintln!(
+            "papote-server: plugin {id} in {ws}: its {what} changed since its grant recorded them \
+             (sha256 {recorded} then, {shown} now); started: it is read from a local folder"
+        );
+        return Ok(());
+    }
+    eprintln!(
+        "papote-server: plugin {id} in {ws}: its {what} changed since its grant recorded them \
+         (sha256 {recorded} then, {shown} now); not started"
+    );
+    Err(changed_since_recorded(what, recorded, now))
+}
+
+/// [`check_pin`] for a native backend about to run from `dir` (its dev copy, or its folder).
+/// Blocking: the files are hashed.
+pub(crate) fn check_native(slot: &Slot, dir: &Path, grant: &PluginGrant) -> Result<(), String> {
+    let Some(recorded) = grant.component_sha256.as_deref() else {
+        return Ok(());
+    };
+    let now = native_digest(dir, &slot.manifest)?;
+    check_pin(slot, "backend files", Some(recorded), now.as_deref())
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_file_other_than_the_recorded_one_does_not_start() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("backend");
-        std::fs::write(&file, b"one").unwrap();
-        let recorded = sha256_file(&file).unwrap();
-        assert!(check_file(Some(&recorded), &file).is_ok());
-
-        std::fs::write(&file, b"two").unwrap();
-        let err = check_file(Some(&recorded), &file).unwrap_err();
-        assert!(
-            err.contains("changed since it was added") && err.contains("confirm"),
-            "{err}"
-        );
-        assert!(err.contains(&recorded), "{err}");
-    }
-
-    #[test]
-    fn a_grant_that_recorded_nothing_pins_nothing_and_a_missing_file_is_an_error() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("absent");
-        assert!(check_file(None, &file).is_ok());
-        let err = check_file(Some("00"), &file).unwrap_err();
-        assert!(err.contains("cannot read its backend file"), "{err}");
-    }
-}
+#[path = "start_pin_tests.rs"]
+mod tests;

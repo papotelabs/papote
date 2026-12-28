@@ -19,6 +19,7 @@
 //! of a copy, and [`UNDO_TOTAL_BYTES`], what the copies of one runner may hold together.
 
 mod calls;
+mod place;
 mod system;
 #[cfg(test)]
 mod tests;
@@ -35,9 +36,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sha2::{Digest, Sha256};
 
 pub use calls::{restore_token, trash_guest};
-use tree::{
-    check_chain, copy_tree, hold_parent, io_failure, measure, move_tree_verified, remove_dir,
-};
+use place::Folder;
+use tree::{check_chain, copy_tree, hold_parent, io_failure, measure, remove_dir};
 
 /// How long an undo copy is kept (10 minutes).
 pub const UNDO_LIFE: Duration = Duration::from_secs(10 * 60);
@@ -284,14 +284,15 @@ impl Undo {
             )));
         };
         std::fs::create_dir_all(parent).map_err(|e| io_failure(&kept.guest, &e))?;
-        // The folder it goes into is held open and resolved, and the move goes to the resolved
-        // path: a link swapped in after the check above cannot redirect it, and one swapped in
-        // after the move keeps the undo copy ([`tree::move_tree_verified`]).
+        // The folder it goes into is held open, checked to lie inside the pre-open, and every
+        // name is made through it ([`place::move_into`]): a link swapped in after the check
+        // above, or while the item is placed, cannot redirect it. One swapped in after the move
+        // keeps the undo copy.
         let (held, real) = hold_parent(&kept.guest, &kept.preopen, parent)?;
-        let target = real.join(name);
+        let into = held.file().map_err(|e| io_failure(&kept.guest, &e))?;
         let verify =
             || std::fs::canonicalize(parent).is_ok_and(|now| now == real) && held.still_at(&real);
-        move_tree_verified(&kept.copy, &target, &verify).map_err(|e| {
+        place::move_into(&kept.copy, Folder::root(into, &real), name, &verify).map_err(|e| {
             // Something came to the original place meanwhile: it is kept, and so is the token.
             if e.kind() == io::ErrorKind::AlreadyExists {
                 Failure::Exists(kept.guest.clone())

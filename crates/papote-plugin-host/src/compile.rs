@@ -23,7 +23,7 @@
 use crate::host::{Host, Inner, lock};
 use crate::lifecycle::spoken;
 use papote_core::plugin::added::PluginGrant;
-use papote_core::plugin::manifest::{BackendKind, Manifest, is_bare_program};
+use papote_core::plugin::manifest::{BackendKind, Manifest};
 use papote_process::{Limits, Spec};
 // The start (`start.rs`) takes the component's digest from here.
 pub(crate) use crate::files::sha256_file;
@@ -130,22 +130,6 @@ pub(crate) fn component_of(dir: &Path, m: &Manifest) -> Option<PathBuf> {
         return None;
     }
     Some(dir.join(backend.component.as_deref()?))
-}
-
-/// The file of a plugin's backend a grant pins by hash, as a path in `dir`: a wasm manifest's
-/// component, or the program of a native manifest's `run` for this OS when it is a file of the
-/// plugin's folder. `None` for a native program found on the `PATH` by its bare name (nothing
-/// of the plugin's to pin) or a manifest without a backend.
-pub(crate) fn backend_file(dir: &Path, m: &Manifest) -> Option<PathBuf> {
-    if let Some(component) = component_of(dir, m) {
-        return Some(component);
-    }
-    let backend = m.backend.as_ref()?;
-    if backend.kind() != BackendKind::Native {
-        return None;
-    }
-    let program = backend.argv(std::env::consts::OS).first()?;
-    (!is_bare_program(program)).then(|| dir.join(program))
 }
 
 /// The SHA-256 the runner's compile-only mode printed (its last line on stdout): that of the

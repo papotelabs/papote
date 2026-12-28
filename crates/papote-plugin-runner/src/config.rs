@@ -235,7 +235,6 @@ mod tests {
             limits: RunnerLimits::default(),
             proxy: None,
             homes: vec![],
-            protected: vec![],
         }
     }
 

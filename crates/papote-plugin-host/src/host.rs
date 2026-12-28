@@ -66,6 +66,9 @@ pub(crate) struct Slot {
     pub ws: WorkspaceSlug,
     pub dir: PathBuf,
     pub manifest: Manifest,
+    /// Read from a local folder, not installed: a backend file changed since its grant
+    /// recorded it is logged, not refused ([`crate::start_pin::check_pin`]).
+    pub local: bool,
     /// Held while starting, so concurrent callers wait for one start.
     pub start: tokio::sync::Mutex<()>,
     pub state: Mutex<SlotState>,
@@ -425,6 +428,10 @@ fn new_slot(ws: &WorkspaceSlug, entry: &Entry, manifest: &Manifest) -> Slot {
         ws: ws.clone(),
         dir: entry.dir.clone(),
         manifest: manifest.clone(),
+        local: matches!(
+            entry.origin,
+            papote_core::plugin::install::PluginOrigin::Local { .. }
+        ),
         start: tokio::sync::Mutex::new(()),
         state: Mutex::new(SlotState {
             phase,

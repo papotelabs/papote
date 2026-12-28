@@ -1,14 +1,15 @@
 //! A saved **local folder** source put in the catalogue, or taken out, without a restart (wiki:
 //! Updates and distribution › Local folders): [`Host::sync_folder_entries`].
 //!
-//! The rules are the catalogue's at start ([`crate::catalog::Catalog::load_with`]): a folder
-//! holds one plugin (its own `plugin.json`) or several (`<folder>/<plugin>/plugin.json`); the
-//! first valid entry of an id keeps it; a local plugin whose id an installed plugin (or another
-//! local one) already has is refused, naming the id: it would inherit that plugin's grants.
-//! Taking the folder out drops its entries; an installed plugin one of them shadowed (by an
-//! install over a local one) is put back by the caller ([`FolderSync::unshadow`]).
+//! The rules are the catalogue's at start for saved sources
+//! ([`crate::catalog::Catalog::load_sources`]): a folder holds one plugin (its own
+//! `plugin.json`) or several (`<folder>/<plugin>/plugin.json`); the first valid entry of an id
+//! keeps it; a local plugin whose id an installed plugin (or another local one) already has is
+//! refused, naming the id: it would inherit that plugin's grants. Taking the folder out drops
+//! its entries; an installed plugin one of them shadowed (by an install over a local one) is
+//! put back by the caller ([`FolderSync::unshadow`]).
 
-use crate::catalog::{Entry, list_folders, read_entry, same_path};
+use crate::catalog::{Entry, id_taken, list_folders, read_entry, same_path};
 use crate::host::Host;
 use papote_core::plugin::PluginError;
 use papote_core::plugin::install::PluginOrigin;
@@ -94,8 +95,7 @@ fn read_folder(folder: &Path) -> (Vec<Entry>, FolderSync) {
 
 /// Adds `entry` (listed by the saved folder `source`) unless its folder is already there,
 /// when the key of the local entry that is returned (to read again), `source` now among those
-/// that keep it; a valid id another local entry has is refused, one an installed entry has is
-/// hidden by it.
+/// that keep it; a valid id another entry has, local or installed, is refused ([`id_taken`]).
 fn add_entry(
     entries: &mut Vec<Arc<Entry>>,
     mut entry: Entry,
@@ -121,17 +121,8 @@ fn add_entry(
             .iter()
             .find(|e| matches!(&e.manifest, Ok(o) if o.id == m.id))
     {
-        let what = match &first.origin {
-            PluginOrigin::Local { .. } => "by",
-            PluginOrigin::Installed { .. } => "by the installed plugin in",
-        };
-        let why = format!(
-            "plugin id {:?} is already used {what} {}: a local source cannot take the id of an \
-             installed plugin; change its id, or remove the other plugin first",
-            m.id.as_str(),
-            first.dir.display()
-        );
-        entry.manifest = Err(why);
+        let installed = matches!(first.origin, PluginOrigin::Installed { .. });
+        entry.manifest = Err(id_taken(m.id.as_str(), installed, &first.dir));
     }
     match &entry.manifest {
         Ok(m) => sync.changed.push(m.id.clone()),

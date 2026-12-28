@@ -20,7 +20,8 @@ export type PluginGrant = {
  */
 plugin: PluginId, 
 /**
- * Its version when it was added.
+ * Its version when it was added, or when Papote last recorded its files
+ * (`component_sha256`).
  */
 version: string, 
 /**
@@ -64,17 +65,35 @@ programChecks: Array<ProgramCheck>,
  */
 backend: BackendKind, 
 /**
- * The SHA-256 of the wasm component when it was added, lowercase hex. Set exactly when
- * the plugin was added with a wasm backend: adding one whose component cannot be read is
- * refused, and a wasm start under a grant without it is refused
- * ([`BackendChanged::NoComponent`]). `None` for a native plugin and one added without a
- * backend. A native plugin records the hash of its backend's own program file (none when
- * it runs a program found on the `PATH`, and in a grant recorded before native files were
- * pinned: those pin nothing). A file changed since does not start under this grant: the
- * host refuses with an error that says the person must confirm the change, by updating the
- * plugin or adding it again.
+ * The digest of the backend files the person accepted, lowercase hex. A wasm plugin's is
+ * the SHA-256 of its component, set exactly when it was added with a wasm backend: adding
+ * one whose component cannot be read is refused, and a wasm start under a grant without it
+ * is refused ([`BackendChanged::NoComponent`]). A native plugin's is one digest over the
+ * files of the plugin its backend runs: its program when that is a file of the plugin, and
+ * each argument naming a file of the plugin. `None` for a plugin added without a backend,
+ * a native one that runs only a program found on the `PATH`, and a native grant recorded
+ * before native files were pinned (those pin nothing until the next update or Reload).
+ *
+ * Papote's own changes of the files record it again, with `version`: an installed update
+ * or Undo, a Reload, a local folder read again; and, once at load, a grant saved before
+ * updates were pinned (`pins_updates` false) whose version is not its plugin's (updated by
+ * an older Papote, which did not record it). At each start the files are hashed again: a
+ * plugin read from a local folder starts whatever they are (the change is logged); an
+ * installed one whose files changed any other way (a bumped version in `plugin.json`
+ * included), or whose manifest names no file to hash any more, does not start, and the
+ * error says to Reload or update it.
  */
 componentSha256: string | null, 
+/**
+ * Whether this grant was saved by a Papote that records `component_sha256` at each update,
+ * Reload and folder read: true on every grant written since (added, new permissions
+ * granted, files recorded, and the one acceptance at load). `false` (absent) only in a
+ * grant saved before: the load accepts its plugin's files once if its version moved
+ * ([`PluginGateway::load`](super::gateway::PluginGateway::load)), then sets it, so a
+ * version bumped in `plugin.json` never gets new files accepted without an update or a
+ * Reload. Always sent; optional in TypeScript only so fixtures built before it still type.
+ */
+pinsUpdates?: boolean, 
 /**
  * When it was added.
  */

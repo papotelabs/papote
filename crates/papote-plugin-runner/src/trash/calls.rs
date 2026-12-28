@@ -108,10 +108,6 @@ pub async fn restore_token(broker: &Arc<Broker>, token: String) -> Result<(), Fa
 /// `guest`, when it is writable.
 fn locate(broker: &Broker, guest: &str) -> Option<(PathBuf, String, PathBuf)> {
     let (preopen, item) = broker.locate(guest, Access::ReadWrite)?;
-    // Trashing a folder takes what it holds: never one that holds Papote's own files.
-    if broker.write_blocked(&item, true) {
-        return None;
-    }
     Some((preopen.host.clone(), preopen.guest.clone(), item))
 }
 

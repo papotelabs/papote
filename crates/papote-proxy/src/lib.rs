@@ -34,6 +34,7 @@ use papote_core::plugin::sandbox::{NetworkEntry, ProxyAccess};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::net::TcpListener;
+use tokio::sync::watch;
 
 /// Where the proxy's activity goes: the server logs it and hands it to the core.
 pub type Report = Arc<dyn Fn(Activity) + Send + Sync>;
@@ -61,6 +62,49 @@ struct Grant {
     /// Where the hosts refused under a run's credential are written, as the network entry
     /// that names each ([`Credentials::issue_for_run`]); `None` for a plugin start's.
     watch: Option<RefusedHosts>,
+    /// The credential's `network` as it changes ([`Credentials::set_network`]); closed once the
+    /// credential is withdrawn, revoked or replaced. An open connection watches it and ends
+    /// when its target is no longer granted ([`io::revoked`]).
+    hosts: watch::Receiver<Vec<NetworkEntry>>,
+}
+
+/// One credential in force: its text, what it grants, and where its hosts' changes are sent.
+/// Dropping it (a withdraw, a revoke, a new start's credential) closes the channel, which ends
+/// the connections opened under it.
+#[derive(Debug)]
+struct Issued {
+    credential: String,
+    grant: Grant,
+    hosts: watch::Sender<Vec<NetworkEntry>>,
+}
+
+impl Issued {
+    fn new(
+        credential: String,
+        workspace: &WorkspaceSlug,
+        plugin: GrantOwner,
+        network: Vec<NetworkEntry>,
+        run: Option<(Arc<dyn HostJudge>, RefusedHosts)>,
+    ) -> Self {
+        let (hosts, watching) = watch::channel(network.clone());
+        let (judge, watch) = run.unzip();
+        Self {
+            credential,
+            grant: Grant {
+                workspace: workspace.clone(),
+                plugin,
+                network,
+                judge,
+                watch,
+                hosts: watching,
+            },
+            hosts,
+        }
+    }
+
+    fn is_of(&self, workspace: &WorkspaceSlug, plugin: &PluginId) -> bool {
+        self.grant.workspace == *workspace && self.grant.plugin == *plugin
+    }
 }
 
 /// The hosts the proxy refused one command's credential because its judge did not let them
@@ -90,7 +134,7 @@ impl RefusedHosts {
 /// The credentials in force, one per plugin per workspace: the one of the runner running now.
 #[derive(Default)]
 pub struct Credentials {
-    issued: Mutex<Vec<(String, Grant)>>,
+    issued: Mutex<Vec<Issued>>,
 }
 
 impl std::fmt::Debug for Credentials {
@@ -116,17 +160,9 @@ impl Credentials {
     ) -> Result<String, getrandom::Error> {
         let credential = random_credential()?;
         let mut issued = lock(&self.issued);
-        issued.retain(|(_, g)| !(g.workspace == *workspace && g.plugin == *plugin));
-        issued.push((
-            credential.clone(),
-            Grant {
-                workspace: workspace.clone(),
-                plugin: plugin.into(),
-                network,
-                judge: None,
-                watch: None,
-            },
-        ));
+        issued.retain(|i| !i.is_of(workspace, plugin));
+        let new = Issued::new(credential.clone(), workspace, plugin.into(), network, None);
+        issued.push(new);
         Ok(credential)
     }
 
@@ -143,35 +179,29 @@ impl Credentials {
     ) -> Result<(String, RefusedHosts), getrandom::Error> {
         let credential = random_credential()?;
         let watch = RefusedHosts::default();
-        lock(&self.issued).push((
-            credential.clone(),
-            Grant {
-                workspace: workspace.clone(),
-                plugin: owner,
-                network: Vec::new(),
-                judge: Some(judge),
-                watch: Some(watch.clone()),
-            },
-        ));
+        let run = Some((judge, watch.clone()));
+        let new = Issued::new(credential.clone(), workspace, owner, Vec::new(), run);
+        lock(&self.issued).push(new);
         Ok((credential, watch))
     }
 
-    /// Withdraws one credential, as issued.
+    /// Withdraws one credential, as issued; the connections opened under it end.
     pub fn withdraw(&self, credential: &str) {
-        lock(&self.issued).retain(|(c, _)| c != credential);
+        lock(&self.issued).retain(|i| i.credential != credential);
     }
 
-    /// Withdraws the credential of `plugin` in `workspace` (removed, or stopped for good).
+    /// Withdraws the credential of `plugin` in `workspace` (removed, or stopped for good); the
+    /// connections opened under it end.
     pub fn revoke(&self, workspace: &WorkspaceSlug, plugin: &PluginId) {
-        lock(&self.issued).retain(|(_, g)| !(g.workspace == *workspace && g.plugin == *plugin));
+        lock(&self.issued).retain(|i| !i.is_of(workspace, plugin));
     }
 
     /// Replaces the hosts the credential of `plugin` in `workspace` reaches by `network`, the
     /// plugin's grant as it stands now: a host revoked or blocked, or an **Allow once** that
-    /// ended with its turn, stops working at once for the programs holding the credential, and
-    /// a host allowed since works without a restart. Returns whether the plugin has one in
-    /// force; a credential issued for one run of a command ([`Credentials::issue_for_run`])
-    /// is not touched.
+    /// ended with its turn, stops working at once for the programs holding the credential (a
+    /// connection open to it ends), and a host allowed since works without a restart. Returns
+    /// whether the plugin has one in force; a credential issued for one run of a command
+    /// ([`Credentials::issue_for_run`]) is not touched.
     pub fn set_network(
         &self,
         workspace: &WorkspaceSlug,
@@ -180,9 +210,10 @@ impl Credentials {
     ) -> bool {
         let mut issued = lock(&self.issued);
         let mut found = false;
-        for (_, grant) in issued.iter_mut() {
-            if grant.judge.is_none() && grant.workspace == *workspace && grant.plugin == *plugin {
-                grant.network.clone_from(&network);
+        for i in issued.iter_mut() {
+            if i.grant.judge.is_none() && i.is_of(workspace, plugin) {
+                i.grant.network.clone_from(&network);
+                i.hosts.send_replace(network.clone());
                 found = true;
             }
         }
@@ -193,9 +224,9 @@ impl Credentials {
     /// time taken says nothing about how close a guess was.
     fn grant(&self, credential: &str) -> Option<Grant> {
         let mut found = None;
-        for (issued, grant) in lock(&self.issued).iter() {
-            if same(issued.as_bytes(), credential.as_bytes()) {
-                found = Some(grant.clone());
+        for issued in lock(&self.issued).iter() {
+            if same(issued.credential.as_bytes(), credential.as_bytes()) {
+                found = Some(issued.grant.clone());
             }
         }
         found

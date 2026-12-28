@@ -114,17 +114,23 @@ pub(super) fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {
 /// person's editor saving) makes the move fail with [`io::ErrorKind::AlreadyExists`] and stays
 /// untouched. A plain rename would not do: it replaces a file on Windows, a file or an empty
 /// folder on Unix. So the tree is placed anew under `to` (each file linked, or copied across
-/// volumes, each created only where nothing is), then `from` is removed.
+/// volumes, each created only where nothing is: [`super::place::move_into`]), then `from` is
+/// removed.
 #[cfg(test)]
 pub(super) fn move_tree(from: &Path, to: &Path) -> io::Result<()> {
-    move_tree_verified(from, to, &|| true)
+    let (Some(parent), Some(name)) = (to.parent(), to.file_name()) else {
+        return Err(io::Error::other("no folder to move into"));
+    };
+    let into = Held::open(parent)?.file()?;
+    let into = super::place::Folder::root(into, parent);
+    super::place::move_into(from, into, name, &|| true)
 }
 
 /// Holds open the folder `parent` an item is about to be put back into, and resolves it: its
 /// real path, which must lie inside the real path of `preopen` and lead to the folder held. The
-/// move then goes to that real path, so a link or junction swapped in on the way after
-/// [`check_chain`] makes this refuse (and, on Windows, cannot be swapped in while the folder is
-/// held). Blocking.
+/// item is then placed through the folder held ([`super::place`]), so a link or junction
+/// swapped in on the way after [`check_chain`] makes this refuse, and one swapped in after it
+/// redirects nothing. Blocking.
 pub(super) fn hold_parent(
     guest: &str,
     preopen: &Path,
@@ -142,28 +148,6 @@ pub(super) fn hold_parent(
         return Err(through_a_link());
     }
     Ok((held, real))
-}
-
-/// Moves `from` (an undo copy) to `to` as [`move_tree`] does, but removes `from` only once
-/// `verify` says, after the item is placed, that the folder it went into is still the one held
-/// ([`hold_parent`]): a failed check keeps the undo copy, and leaves what was placed alone (a
-/// path that was redirected is not ours to clean).
-pub(super) fn move_tree_verified(
-    from: &Path,
-    to: &Path,
-    verify: &dyn Fn() -> bool,
-) -> io::Result<()> {
-    place_tree(from, to, link_or_copy)?;
-    if !verify() {
-        return Err(io::Error::other(
-            "a folder on the way changed while the item was put back",
-        ));
-    }
-    if std::fs::symlink_metadata(from)?.is_dir() {
-        std::fs::remove_dir_all(from)
-    } else {
-        std::fs::remove_file(from)
-    }
 }
 
 /// Places the plain files and folders of `src` at `dst`, each file through `file`, which must
@@ -224,15 +208,4 @@ fn copy_file_new(from: &Path, to: &Path) -> io::Result<()> {
         let _ = std::fs::remove_file(to);
     }
     copied
-}
-
-/// Gives the file `from` the second name `to` (a hard link, which fails when `to` is taken),
-/// or, where that cannot be done (another volume, a file system without links), copies it
-/// anew.
-fn link_or_copy(from: &Path, to: &Path) -> io::Result<()> {
-    match std::fs::hard_link(from, to) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
-        Err(_) => copy_file_new(from, to),
-    }
 }

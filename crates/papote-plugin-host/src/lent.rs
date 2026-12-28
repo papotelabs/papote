@@ -57,7 +57,7 @@ impl Inner {
     /// or lent only for a turn that has ended stops working at once, not at the next start. A
     /// grant that is gone or whose network cannot be read withdraws the credential: refused
     /// rather than left as it was.
-    fn refresh_proxy_hosts(&self, ws: &WorkspaceSlug, plugin: &str) {
+    pub(crate) fn refresh_proxy_hosts(&self, ws: &WorkspaceSlug, plugin: &str) {
         let Some(proxy) = self.sandbox.as_ref().and_then(|s| s.proxy.as_ref()) else {
             return;
         };

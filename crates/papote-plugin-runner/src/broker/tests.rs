@@ -14,15 +14,6 @@ pub fn broker_in(
     preopens: Vec<Preopen>,
     app_data: PathBuf,
 ) -> (Arc<Broker>, crate::state::Captured) {
-    broker_protecting(preopens, app_data, vec![])
-}
-
-/// As [`broker_in`], with `protected` the paths no write reaches.
-pub fn broker_protecting(
-    preopens: Vec<Preopen>,
-    app_data: PathBuf,
-    protected: Vec<PathBuf>,
-) -> (Arc<Broker>, crate::state::Captured) {
     let (lines, captured) = Lines::captured();
     let config = StartConfig {
         plugin: PluginId::parse("demo").unwrap_or_else(|_| unreachable!()),
@@ -40,7 +31,6 @@ pub fn broker_protecting(
         limits: RunnerLimits::default(),
         proxy: None,
         homes: vec![],
-        protected,
     };
     let broker = Broker::new(&config, Core::new(lines));
     // As the runner's start does: the folders there now are the ones opened.
@@ -157,45 +147,6 @@ fn a_folder_named_in_the_component_maps_to_its_pre_open() {
     ] {
         assert_eq!(host_path(&b, bad, Access::Read), None, "{bad}");
     }
-}
-
-#[test]
-fn a_write_inside_papotes_own_files_has_no_place_but_a_read_and_the_rest_do() {
-    let (b, _) = broker_protecting(
-        vec![preopen("/ws", "/workspace", Access::ReadWrite)],
-        PathBuf::from("/app"),
-        vec![
-            PathBuf::from("/ws/.papote/plugin"),
-            PathBuf::from("/ws/.papote/instructions.md"),
-            PathBuf::from("/ws/.papote/agents"),
-        ],
-    );
-    for protected in [
-        "/workspace/.papote/plugin",
-        "/workspace/.papote/plugin/plugin.json",
-        "/workspace/.papote/instructions.md",
-        "/workspace/.papote/agents/writer.md",
-    ] {
-        assert_eq!(
-            host_path(&b, protected, Access::ReadWrite),
-            None,
-            "{protected}"
-        );
-        assert!(
-            host_path(&b, protected, Access::Read).is_some(),
-            "{protected}"
-        );
-    }
-    for free in [
-        "/workspace",
-        "/workspace/src/main.rs",
-        "/workspace/.papote/work/x",
-    ] {
-        assert!(host_path(&b, free, Access::ReadWrite).is_some(), "{free}");
-    }
-    // Removing or moving a folder that holds them takes them along.
-    assert!(b.write_blocked(Path::new("/ws/.papote"), true));
-    assert!(!b.write_blocked(Path::new("/ws/.papote"), false));
 }
 
 #[tokio::test]

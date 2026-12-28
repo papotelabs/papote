@@ -11,6 +11,7 @@
 mod demo;
 
 mod backend_kind;
+mod backend_pin;
 mod dev_copies;
 mod example_plugins;
 mod guide;

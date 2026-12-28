@@ -48,9 +48,6 @@ pub struct Broker {
     serving: Mutex<Option<u64>>,
     /// Its pre-opens, to map a folder named in the component to the host.
     pub preopens: Vec<Preopen>,
-    /// Papote's own files in the workspace's folder no write reaches, whatever the pre-opens
-    /// grant ([`papote_core::plugin::protected`]).
-    pub protected: Vec<PathBuf>,
     /// `${data}`: the default folder of a run, and where its home and temporary folders go.
     pub own_data: PathBuf,
     /// `${cache}`.
@@ -99,7 +96,6 @@ impl Broker {
             in_tool_call: AtomicBool::new(false),
             serving: Mutex::default(),
             preopens: config.preopens.clone(),
-            protected: config.protected.clone(),
             own_data: config.own_data.clone(),
             own_cache: config.own_cache.clone(),
             proxy: config.proxy.clone(),

@@ -81,10 +81,6 @@ pub struct StartConfig {
     /// resolved: set as variables of that program's runs only ([`program_homes`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub homes: Vec<ProgramHome>,
-    /// Papote's own files in the workspace's folder that no write reaches, whatever its
-    /// pre-opens grant ([`super::protected`]): the runner refuses them.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub protected: Vec<PathBuf>,
 }
 
 /// One tool folder a program's runs get, as a variable.
@@ -358,7 +354,6 @@ pub fn start_config(grant: &PluginGrant, inputs: &StartInputs) -> Result<StartCo
         limits: RunnerLimits::default(),
         proxy: None,
         homes: program_homes(grant, inputs, &|_: &str| None)?,
-        protected: super::protected::protected_paths(paths.workspace.as_deref()),
     })
 }
 

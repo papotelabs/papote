@@ -121,6 +121,7 @@ mod slot_lists;
 pub mod sources;
 mod start;
 mod start_pin;
+mod start_spec;
 mod status;
 mod stderr;
 mod terminal_counts;

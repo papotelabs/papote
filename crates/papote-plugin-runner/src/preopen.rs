@@ -78,7 +78,7 @@ impl Pin {
 /// Windows, held open as [`open_dir`] opens it, neither it nor a folder above it can be renamed
 /// or replaced by a junction meanwhile; on Unix the identity is read again ([`Held::still_at`]).
 pub struct Held {
-    _file: File,
+    file: File,
     identity: (u64, u64),
 }
 
@@ -93,10 +93,13 @@ impl Held {
                 "its file system gives no identity to tell a folder from another",
             ));
         }
-        Ok(Held {
-            _file: file,
-            identity,
-        })
+        Ok(Held { file, identity })
+    }
+
+    /// The folder held, opened once more (the same open folder: on Windows, with the same
+    /// sharing, so it too keeps the folder from being renamed). Blocking.
+    pub fn file(&self) -> std::io::Result<File> {
+        self.file.try_clone()
     }
 
     /// Whether `path`, links followed, is the folder held. Blocking.
@@ -314,7 +317,6 @@ mod tests {
             limits: RunnerLimits::default(),
             proxy: None,
             homes: vec![],
-            protected: vec![],
         }
     }
 
