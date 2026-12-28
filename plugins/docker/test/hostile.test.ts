@@ -25,6 +25,7 @@ function backend(overrides: Record<string, Handler> = {}): Record<string, Handle
     containers: () => ({ state: "available", containers: [container()] }),
     upRuns: () => [],
     actions: () => [],
+    scanState: () => [],
     logs: () => ({ lines: [] }),
     connections: () => ({ state: "available", projects: ["shop"], project: "shop", services: [], links: [], notes: [], scan: null }),
     ...overrides,
@@ -49,6 +50,8 @@ async function press(n: Node, name = "press", payload: unknown = null): Promise<
 
 /** Opens a tab of the head. */
 const goTab = (key: string) => press(shell.one("ui-tabs"), "select", { key });
+/** The toasts the tab sent, in order. */
+const toasts = () => shell.sent("toast") as { id?: string; text: string; tone?: string; cause?: string }[];
 /** Chooses how the connections are shown. */
 const showAs = (value: string) => press(shell.one("ui-segmented", { label: "Show as" }), "change", { value });
 
@@ -190,22 +193,17 @@ describe("a container named by its author", () => {
 });
 
 describe("a docker that fails", () => {
-  it("shows an error, with the details behind a button, when a call throws", async () => {
+  it("tells a call that throws in a toast, its words made harmless, never in the layout", async () => {
     await start(backend({ containers: () => { throw new Error(`boom${ESC}[2J${RLO}`); } }));
-    expect(shell.text()).toContain("Docker did not answer");
+    expect(toasts().map((t) => [t.id, t.text, t.tone])).toEqual([["docker-read-containers", "Could not read the containers: boom [2J ", "danger"]]);
     expect(shell.text()).not.toContain("boom");
-    expect(shell.one("ui-callout").props).toMatchObject({ tone: "danger", detailsOpen: false });
-    await press(shell.one("ui-callout"), "toggle", { open: true });
-    expect(shell.one("ui-callout").props).toMatchObject({ details: "boom [2J ", detailsOpen: true });
-    expect(String(shell.one("ui-callout").props.details)).not.toContain(RLO);
-    await press(shell.one("ui-callout"), "toggle", { open: false });
-    await press(shell.one("ui-callout"), "dismiss");
     expect(shell.all("ui-callout")).toEqual([]);
+    expect(shell.one("ui-empty").props.title).toBe("Containers not loaded");
   });
 
-  it.each([null, "garbage", 7, [], { state: "weird" }, { containers: 3 }])("treats the answer %j of another shape as an error, not a throw", async (answer) => {
+  it.each([null, "garbage", 7, [], { state: "weird" }, { containers: 3 }])("treats the answer %j of another shape as a failure, not a throw", async (answer) => {
     await start(backend({ containers: () => answer }));
-    expect(shell.text()).toContain("Docker did not answer");
+    expect(toasts().map((t) => t.text)).toEqual(["Could not read the containers: The backend's answer to containers was not what the tab expects."]);
   });
 
   it("treats a list of containers that is not an array as an empty one", async () => {
@@ -218,16 +216,22 @@ describe("a docker that fails", () => {
     expect(shell.text()).toContain("shop-web-1");
   });
 
-  it("reports a failing start with its title", async () => {
+  it("tells a refused start by the container it was for, and Docker's words", async () => {
     await start(backend({ containers: () => ({ state: "available", containers: [container({ state: "exited" })] }), start: () => { throw new Error("denied"); } }));
     await press(shell.byText("ui-button", "Start"));
-    expect(shell.text()).toContain("Starting the container failed");
+    expect(toasts().map((t) => [t.id, t.text, t.cause])).toEqual([["docker-action-start", "Starting shop-web-1 failed: denied", "denied"]]);
   });
 
-  it("reports a failing log read", async () => {
-    await start(backend({ logs: () => { throw new Error("gone"); } }));
+  it("tells a failing log read, and the pane says the log is not loaded, with Retry", async () => {
+    let fails = true;
+    await start(backend({ logs: () => { if (fails) throw new Error("gone"); return { lines: [{ stream: "stdout", text: "back" }] }; } }));
     await press(shell.byText("ui-button", "Logs"));
-    expect(shell.text()).toContain("Reading the log of shop-web-1 failed");
+    expect(toasts().map((t) => t.text)).toEqual(["Reading the log of shop-web-1 failed: gone"]);
+    expect(shell.text()).toContain("Log not loaded");
+    fails = false;
+    await press(shell.byText("ui-button", "Retry"));
+    expect(shell.text()).toContain("back");
+    expect(shell.text()).not.toContain("Log not loaded");
   });
 });
 
@@ -277,6 +281,9 @@ describe("the engine and compose up", () => {
     expect(shell.calls.find((c) => c.handler === "up")?.args).toEqual({ file: "-f" });
     expect(shell.text()).toContain("compose up -f");
     expect(shell.all("ui-status").some((b) => b.props.state === "failed")).toBe(true);
+    // Failed at once: told once by the read after it; its cause stays out of the layout.
+    expect(toasts().map((t) => t.text)).toEqual(["Bringing up -f failed: no"]);
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
   });
 
   it("says there are no Docker files", async () => {

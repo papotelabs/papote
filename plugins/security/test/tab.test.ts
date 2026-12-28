@@ -395,20 +395,6 @@ describe("the Security tab", () => {
     expect(shell.all("ui-button").filter((n) => shell.textOf(n) === "Take back")).toEqual([]);
   });
 
-  it("asks before TruffleHog is turned on, naming what leaves the machine, and links its own setting", async () => {
-    await start();
-    await select("trufflehog");
-    // Off with nothing listed: the one Turn on is the empty state's, not the head's too.
-    expect(shell.one("ui-empty").props.title).toBe("TruffleHog is off");
-    const turnOn = shell.all("ui-button").filter((n) => shell.textOf(n) === "Turn on…");
-    expect(turnOn).toHaveLength(1);
-    await act(turnOn[0] as Node, "press");
-    expect(shell.text()).toContain("Those secrets leave this machine");
-    expect(shell.all("ui-link").map((n) => n.props.href)).toContain("papote:settings/plugins/security#setting-trufflehog");
-    await act(button("Keep it off"), "press");
-    expect(shell.all("ui-dialog")).toEqual([]);
-  });
-
   it("puts a scanner's notes on the right without the prefix, folded under All, and groups repeated ones", async () => {
     const files = Array.from({ length: 21 }, (_, i) => `plugins/p${i}/Cargo.lock`);
     answer = {

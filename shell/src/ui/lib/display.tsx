@@ -22,7 +22,7 @@ import { classes, cx, toneAttr, type Native } from "./native";
 import { createRowDrag } from "./rowDrag";
 import { RowStopContext, hideClass, type RowStop } from "./tableRow";
 
-export { TableCell, TableGrip, TableLead, TableRow, TableSpanCell, hideClass } from "./tableRow";
+export { TableCell, TableGrip, TableLead, TableLine, TableRow, TableSpanCell, hideClass } from "./tableRow";
 
 /**
  * `columns` equal columns, `gap` apart (2 by default); one column under the `regular` width of its

@@ -47,10 +47,20 @@ const EN = {
   hostTitle: "Not checked: this host is not allowed",
   hostText: "A check reaches localhost, 127.0.0.1 and [::1], and the hosts listed in the Browser plugin's setting “Other hosts agents may open”. Add this host there to check it.",
   hostLink: "Open the Browser plugin's settings",
-  timeout: "Did not answer in time",
-  failed: "The check failed",
+  // Why it is down, under "Down" and the address (checkFailure.ts): never the address again; the core's words are behind Details.
+  downRefused: "The connection was refused. Check that the server is running.",
+  downNoSite: "No site answers at this name. Check the address for a typing mistake.",
+  downTimeout: "It took too long to answer. It may be busy or down: it is checked again at the next interval.",
+  downOffline: "This computer is not connected to the internet.",
+  downCertificate: "The site could not prove it is the real one, so the page was not opened.",
+  downPort: "It uses a port that browsers do not open, because other services use it. Serve the page on another port.",
+  downLeads: "The page leads to {host}, a host the check may not reach. Add it to the Browser plugin's setting “Other hosts agents may open” to follow it.",
+  downBlocked: "The page leads to a host the check may not reach.",
+  downUnreachable: "The page could not be reached.",
+  downOther: "The check could not finish.",
   badAnswer: "The check's answer could not be read.",
   details: "Details",
+  hideDetails: "Hide details",
 } as const;
 
 export type Key = keyof typeof EN;

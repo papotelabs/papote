@@ -85,9 +85,14 @@ function asLink(o: Obj): Link | null {
 function asScan(v: unknown): Scan | null {
   if (!isObj(v)) return null;
   return {
-    project: str(v.project), state: str(v.state), method: str(v.method), passes: num(v.passes), until: num(v.until),
+    project: str(v.project), state: str(v.state), method: str(v.method), passes: num(v.passes), startedAt: num(v.startedAt), until: num(v.until),
     seen: [], notes: strs(v.notes), message: strOrNull(v.message),
   };
+}
+
+/** `scanState`'s answer, with no project named: every scan. */
+export function asScans(v: unknown): Scan[] | null {
+  return Array.isArray(v) ? v.map(asScan).filter((s): s is Scan => s !== null) : null;
 }
 
 function asSvc(o: Obj): Svc | null {

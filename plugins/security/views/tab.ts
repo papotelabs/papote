@@ -13,10 +13,10 @@
 // the states alone, and reads the findings again only when a result changed. A failed read or
 // action is a toast (failures.ts), never a callout in the layout.
 
-import { ROOT_ID, ReadTeller, Region, call, el, environment, errorMessage, insert, onDispose, onEnvironmentChange, onInit, onVisibilityChange, poller, remove, send, type Child, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import { ROOT_ID, ReadTeller, Region, call, el, environment, errorMessage, insert, navigate, onDispose, onEnvironmentChange, onInit, onVisibilityChange, poller, remove, send, type Child, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import { TOAST, tabTellers } from "./failures.ts";
 import { ALL, BUILTIN, asAnswer, asStates, busy, folderOf, inScope, offAndEmpty, openCounts, resultKey, sectionOf, type Answer, type Finding, type Section, type States } from "./model.ts";
-import { consentDialog, findingRow, headRow, markDialog, sectionBar, type MarkActions, type Ui } from "./parts.ts";
+import { consentDialog, findingRow, headRow, markDialog, sectionBar, settingOf, type MarkActions, type Ui } from "./parts.ts";
 import { scannerActions, scannerList, scannerSelect } from "./scanners.ts";
 import { scopeStatus } from "./status.ts";
 import { strings, type SecurityWords } from "./strings.ts";
@@ -299,10 +299,17 @@ function dialogRecords(): MutationRecord[] {
     return dialog.showDrawn(["mark", w.locale, finding.id], () => markDialog(w, finding, markActions), state);
   }
   if (consent) {
+    const close = (): void => {
+      consent = false;
+      render();
+    };
     return dialog.show(["consent", w.locale], () =>
-      consentDialog(w, () => {
-        consent = false;
-        render();
+      consentDialog(w, {
+        open: () => {
+          navigate(settingOf("trufflehog"));
+          close();
+        },
+        close,
       }),
     );
   }

@@ -70,6 +70,8 @@ const EN = {
   errOffline: "This computer is not connected to the internet. Check the connection, then retry.",
   errCertificate: "{host} could not prove it is the real site, so the page was not opened. Check the address.",
   errPort: "{host} uses a port that browsers do not open, because other services use it. Serve the page on another port.",
+  errBlocked: "Papote blocked {host}: an agent's page opens only local addresses and the hosts listed in the Browser plugin's setting “Other hosts agents may open”. Add the host there to allow it.",
+  errBlockedLink: "Open the Browser plugin's settings",
   errOther: "{host} could not be reached. Check the address, then retry.",
   errThisSite: "This site",
   errCode: "Error code: {code}",

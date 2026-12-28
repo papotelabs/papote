@@ -235,6 +235,10 @@ describe("By conversation", () => {
     expect(shell.all("ui-meter")).toHaveLength(0);
     const table = shell.one("ui-table", { label: "Conversations holding memory now, each opening the conversation" });
     expect((table.props.columns as { label: string }[]).map((c) => c.label)).toEqual(["Conversation", "Processes", "Memory now", "Peak, 10 min"]);
+    // One line a row: a long title is cut, a figure never wraps.
+    const texts = [...shell.walk(table.id)].filter((n) => n.tag === "ui-text");
+    expect(texts.length).toBeGreaterThan(0);
+    expect(texts.every((t) => t.props.truncate === true)).toBe(true);
   });
 
   it("is left out of the Memory page while Agents is not counted", async () => {
