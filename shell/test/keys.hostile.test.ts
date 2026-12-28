@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { canonical, pressBinding, sameKeys } from "../src/keys/chord";
 import { matchCommands } from "../src/keys/commandMatch";
 import type { KeyCommandDef } from "../src/keys/keymap";
-import { groupAnswers, readAnswer, readResult, type ProviderAnswer, type SearchResult } from "../src/keys/searchResults";
+import { MAX_SECONDARY, answerTotal, readAnswer, readResult } from "../src/keys/searchResults";
 
 const RLO = String.fromCharCode(0x202e);
 const ZWSP = String.fromCharCode(0x200b);
@@ -183,37 +183,14 @@ describe("palette: what a search provider answers", () => {
     const results = Array.from({ length: 10_000 }, (_, i) => ({ id: "r" + String(i), title: "T" + String(i), target: "t" }));
     expect(readAnswer({ seq: 1, results }, 1, 8, provider)?.results).toHaveLength(8);
   });
-});
 
-describe("palette: groupAnswers", () => {
-  const result = (id: string, group: string, score: number, provider = "p.s"): SearchResult => ({
-    key: provider + "\n" + id, id, provider, plugin: "p", group, title: id, detail: null, icon: null, target: "t", action: null, score, secondary: false, shortcut: null,
-  });
-  const answer = (provider: string, results: SearchResult[]): ProviderAnswer => ({ provider, results, more: 0 });
-
-  it("groups by provider and title, higher scores first, ties as answered", () => {
-    const out = groupAnswers([answer("p.s", [result("a", "G", 1), result("b", "G", 3), result("c", "G", 3), result("d", "H", 0)])], 50);
-    expect(out.map((g) => [g.title, g.results.map((r) => r.id)])).toEqual([["G", ["b", "c", "a"]], ["H", ["d"]]]);
-  });
-
-  it("holds the total across providers, and shows no group left empty", () => {
-    const out = groupAnswers([answer("p.s", [result("a", "G", 0), result("b", "G", 0)]), answer("q.s", [result("c", "G", 0, "q.s")])], 2);
-    expect(out.map((g) => g.results.length)).toEqual([2]);
-    expect(groupAnswers([answer("p.s", [result("a", "G", 0)])], 0)).toEqual([]);
-    expect(groupAnswers([], 50)).toEqual([]);
-  });
-
-  it("shows nothing, not all but the last, for a total that is negative or not a number", () => {
-    const answers = [answer("p.s", [result("a", "G", 0), result("b", "G", 0), result("c", "G", 0)])];
-    expect(groupAnswers(answers, -1)).toEqual([]);
-    expect(groupAnswers(answers, -100)).toEqual([]);
-    expect(groupAnswers(answers, Number.NaN)).toEqual([]);
-  });
-
-  it("keeps duplicate result keys, 10 000 of them, each in its group", () => {
-    const many = Array.from({ length: 10_000 }, (_, i) => result("same", "G" + String(i % 3), i % 7));
-    const out = groupAnswers([answer("p.s", many)], 10_000);
-    expect(out.reduce((n, g) => n + g.results.length, 0)).toBe(10_000);
-    expect(out).toHaveLength(3);
+  it("takes the secondary rows on top of the limit, and a bounded number of them", () => {
+    const provider = { key: "p.s", plugin: "p", title: "G" };
+    const files = Array.from({ length: 5 }, (_, i) => ({ id: "f" + String(i), title: "F", target: "t" }));
+    const synthetic = Array.from({ length: 20 }, (_, i) => ({ id: "s" + String(i), title: "S", action: { route: "/x" }, secondary: true }));
+    const out = readAnswer({ seq: 1, results: [...files, ...synthetic], more: 4 }, 1, 3, provider);
+    expect(out?.results.filter((r) => !r.secondary)).toHaveLength(3);
+    expect(out?.results.filter((r) => r.secondary)).toHaveLength(MAX_SECONDARY);
+    expect(out ? answerTotal(out) : -1).toBe(7);
   });
 });

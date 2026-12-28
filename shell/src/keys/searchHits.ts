@@ -1,0 +1,99 @@
+// The header search's rows, of every kind alike (a command, a conversation, a provider's result, a
+// Settings page), and its kinds: Commands, Conversations and Settings are Papote's own; every
+// `shell.search` provider present is one more (Files, Wiki, Mockups, Dashboard…), so a plugin that
+// is not added has no kind and a new one gets its own. Pure.
+
+import type { ConversationState } from "@bindings/ConversationState";
+import type { Mark } from "./searchRank";
+import type { SearchResult } from "./searchResults";
+
+export const COMMANDS = "commands";
+export const CONVERSATIONS = "conversations";
+export const SETTINGS = "settings";
+
+/** A kind of result: one chip of the search. */
+export interface Kind {
+  /** `commands`, `conversations`, `settings`, or a provider's key (`<plugin>.<id>`). */
+  id: string;
+  label: string;
+  icon: string | null;
+}
+
+/** What a row opens or runs. */
+export type HitRef =
+  | { type: "command"; command: string }
+  | { type: "result"; result: SearchResult }
+  | { type: "conversation"; id: string }
+  | { type: "settings"; page: string | null; plugin: string | null; anchor: string | null }
+  | { type: "ask"; text: string };
+
+/** The part of a message that matched, with the match marked. */
+export interface Snippet {
+  text: string;
+  start: number;
+  end: number;
+}
+
+export interface Hit {
+  /** `<kind>\n<id>`: unique across the search. */
+  key: string;
+  kind: string;
+  title: string;
+  mark: Mark | null;
+  /** How well the title matches (searchRank.ts); `RANK_ELSEWHERE` for a row found otherwise. */
+  rank: number;
+  /** Where it is or who it is: a folder, a plugin, a Settings category, an agent. */
+  detail: string | null;
+  snippet: Snippet | null;
+  icon: string | null;
+  /** A conversation's state, as its list shows it. */
+  state: ConversationState | null;
+  /** A time to show (a conversation's last activity, when a recent row was opened), in ms. */
+  when: number | null;
+  /** The canonical key that runs it (a command's first key, a result's shortcut). */
+  keys: string | null;
+  /** Never the default row (a provider's synthetic row, "Ask in a new conversation"). */
+  secondary: boolean;
+  ref: HitRef;
+}
+
+/** What one kind found for the query on screen. */
+export type KindStatus = "ready" | "waiting" | "timeout" | "failed" | "offline" | "idle";
+
+export interface KindResults {
+  kind: string;
+  status: KindStatus;
+  /** Its rows, in its own order (best first). */
+  hits: Hit[];
+  /** How many match in all (its secondary rows not counted), whatever was listed. */
+  total: number;
+}
+
+/** A snippet the server gave, kept only when its offsets hold in its text. */
+export function snippetOf(raw: { text: string; start: number; end: number } | null): Snippet | null {
+  if (raw === null) return null;
+  const { text, start, end } = raw;
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end > text.length) return { text, start: 0, end: 0 };
+  return { text, start, end };
+}
+
+/** The kinds in chip order: Commands, Conversations (with a workspace), the providers, Settings. */
+export function kindList(
+  providers: readonly { key: string; title: string; icon: string | null }[],
+  hasWorkspace: boolean,
+  label: (id: typeof COMMANDS | typeof CONVERSATIONS | typeof SETTINGS) => string,
+): Kind[] {
+  return [
+    { id: COMMANDS, label: label(COMMANDS), icon: "square-terminal" },
+    ...(hasWorkspace ? [{ id: CONVERSATIONS, label: label(CONVERSATIONS), icon: "message-square" }] : []),
+    ...providers.map((p) => ({ id: p.key, label: p.title, icon: p.icon })),
+    { id: SETTINGS, label: label(SETTINGS), icon: "settings" },
+  ];
+}
+
+/** The kind after (`by` 1) or before (-1) `current` among `ids`, wrapping; null is All, before the first. */
+export function nextKind(ids: readonly string[], current: string | null, by: 1 | -1): string | null {
+  const ring: (string | null)[] = [null, ...ids];
+  const at = Math.max(0, ring.indexOf(current));
+  return ring[(at + by + ring.length) % ring.length] ?? null;
+}

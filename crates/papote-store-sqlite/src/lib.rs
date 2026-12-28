@@ -26,11 +26,13 @@ mod presets_migration;
 mod prompt_texts;
 mod provider_default;
 mod schema;
+mod search;
 mod setting_approvals;
 mod snapshot;
 mod upgrade;
 mod workspaces;
 
+pub use search::SearchIndexing;
 pub use upgrade::OpenError;
 
 use async_trait::async_trait;
@@ -55,6 +57,8 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone)]
 pub struct SqliteStore {
     conn: Arc<Mutex<Connection>>,
+    /// A read-only connection for searches ([`search`]); `None` in memory.
+    reader: Option<Arc<Mutex<Connection>>>,
 }
 
 fn backend(e: impl std::fmt::Display) -> StoreError {
@@ -67,7 +71,11 @@ impl SqliteStore {
     /// fails; one newer than this build is refused ([`OpenError::NewerData`]).
     pub fn open(path: &Path) -> Result<Self, OpenError> {
         let conn = upgrade::open_file(path, schema::MIGRATIONS, jiff::Timestamp::now())?;
-        Ok(Self::wrap(conn))
+        let reader = search::reader(path);
+        Ok(Self {
+            reader,
+            ..Self::wrap(conn)
+        })
     }
 
     /// A database in memory, for tests.
@@ -83,6 +91,7 @@ impl SqliteStore {
     fn wrap(conn: Connection) -> Self {
         Self {
             conn: Arc::new(Mutex::new(conn)),
+            reader: None,
         }
     }
 
@@ -235,6 +244,15 @@ impl Store for SqliteStore {
                    (NOT json_valid(body) OR json_extract(body, '$.automation') IS NULL) \
                    ORDER BY id";
         self.all(sql).await
+    }
+
+    async fn search_conversations(
+        &self,
+        slug: &WorkspaceSlug,
+        query: &papote_core::conversation_search::SearchQuery,
+        limit: u32,
+    ) -> Result<papote_core::conversation_search::ConversationSearchAnswer, StoreError> {
+        self.search_rows(slug, query, limit).await
     }
 
     async fn messages(&self, id: &ConversationId) -> Result<Vec<Message>, StoreError> {

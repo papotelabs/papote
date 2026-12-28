@@ -1,80 +1,157 @@
-// The Ctrl K palette (wiki: Plugin manifest, "Keys and focus scopes"; Core slot handlers,
-// "shell.search"): open or not, its query, the providers' answers, and running what is picked.
-// Drawn by ui/keys/Palette.tsx; the commands and providers come from keyPlace (state/keymap.ts).
+// The header search, the Ctrl K palette (wiki: Plugin manifest, "Keys and focus scopes"; Core slot
+// handlers, "shell.search"; mockups search/redo 1 to 5): open or not, the text, the kind narrowed
+// to, what each kind found (state/paletteResults.ts), and the list on screen. Drawn by
+// ui/keys/Palette.tsx; run by state/paletteRun.ts.
+//
+// The list on screen does not move under the person. A new text keeps the list shown until every
+// kind asked has answered, or `SETTLE_MS` has passed (Enter settles it at once); from then on, what
+// arrives late goes below what is shown (keys/searchLayout.ts's mergeStable), and the row chosen
+// stays chosen.
 
-import { createSignal, untrack } from "solid-js";
-import { PaletteSearch, SEARCH_DEFAULTS, searchParams, type ProviderRef } from "../keys/paletteSearch";
-import type { ProviderAnswer, SearchResult } from "../keys/searchResults";
-import { connection, messageOf } from "./client";
+import { batch, createEffect, createMemo, createRoot, createSignal, on, untrack } from "solid-js";
+import { nextKind, type Hit } from "../keys/searchHits";
+import { EMPTY_LAYOUT, buildLayout, defaultRow, mergeStable, rowsOf, sameQuestion, type Layout } from "../keys/searchLayout";
+import { connection } from "./client";
 import { keyPlace } from "./keymap";
-import { ps } from "./paletteStrings";
-import { currentLocale } from "./locale";
-import { currentSearch, navigate } from "./router";
-import { runCommand } from "./shellMenu";
-import { statusLinkRoute } from "./statusLink";
-import { toasts } from "./toasts";
+import { createPaletteResults, deadRecent } from "./paletteResults";
+import { askSources, retrySource, setSearchRoute, stopSources } from "./paletteSources";
+import { currentSearch } from "./router";
+import { dropRecent } from "./searchRecent";
+
+/** The most a new text keeps the list before showing what has answered. */
+export const SETTLE_MS = 500;
 
 const [open, setOpen] = createSignal(false);
 const [query, setQueryText] = createSignal("");
-const [answers, setAnswers] = createSignal<ProviderAnswer[]>([]);
-const [pending, setPending] = createSignal(0);
+const [narrowed, setNarrowed] = createSignal<string | null>(null);
+const [chosen, setChosen] = createSignal<string | null>(null);
+const [shown, setShown] = createSignal<Layout>(EMPTY_LAYOUT);
 export const paletteOpen = open;
 export const paletteQuery = query;
-export const paletteAnswers = answers;
-export const palettePending = pending;
+/** The kind narrowed to; null for All. */
+export const paletteNarrowed = narrowed;
+/** The list on screen. */
+export const paletteLayout = shown;
 
 /** The address the palette opened over: `context.route` of every call it makes. */
 let openedOver = "";
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
 
 function here(): string {
   return `${window.location.pathname}${currentSearch()}`;
 }
 
-const search = new PaletteSearch({
-  call: (provider, params) => {
-    const workspace = keyPlace().workspace;
-    if (workspace === null) return Promise.reject(new Error("no workspace"));
-    const entry = keyPlace().providers.find((p) => p.key === provider.key)?.provider;
-    if (entry === undefined) return Promise.reject(new Error("the provider went away"));
-    const ask = searchParams(workspace, { plugin: provider.plugin, id: entry.id }, params, openedOver, currentLocale());
-    return connection.request("plugin.search", ask).then((answer) => answer.value);
-  },
-  setTimer: (fn, ms) => setTimeout(fn, ms),
-  clearTimer: (timer) => { clearTimeout(timer as ReturnType<typeof setTimeout>); },
-  pauseMs: SEARCH_DEFAULTS.pauseMs,
-  timeoutMs: SEARCH_DEFAULTS.timeoutMs,
-  limit: SEARCH_DEFAULTS.limit,
-  onChange: (list, waiting) => {
-    setAnswers(list);
-    setPending(waiting);
-  },
-  // Skipped, and said in the console without the error's data: the palette goes on without it.
-  onFailure: (provider) => { console.warn(`Ctrl K: the search provider ${provider.key} failed or answered nonsense; skipped.`); },
+const live = createRoot(() => {
+  const found = createPaletteResults(query);
+  const next = createMemo(() => buildLayout({
+    query: query(),
+    narrowed: narrowed(),
+    kinds: found.kinds(),
+    results: found.results(),
+    recent: found.recent(),
+    ask: found.ask(),
+  }));
+  createEffect(on(next, (n) => {
+    if (!untrack(open)) return;
+    const s = untrack(shown);
+    if (sameQuestion(s, n)) {
+      setShown(mergeStable(s, n));
+    } else if (n.settled) {
+      showNew(n);
+    } else {
+      settleTimer ??= setTimeout(() => { settleTimer = null; settleNow(); }, SETTLE_MS);
+    }
+  }));
+  const rows = createMemo(() => rowsOf(shown()));
+  const selected = createMemo<Hit | null>(() => {
+    const c = chosen();
+    return (c === null ? undefined : rows().find((h) => h.key === c)) ?? defaultRow(shown());
+  });
+  // Another workspace: nothing of the last one's search stays.
+  createEffect(on(() => keyPlace().workspace, () => { if (untrack(open)) restart(); }, { defer: true }));
+  // The connection back: what waited for it is asked.
+  createEffect(on(() => connection.status().kind === "ready", (ready) => {
+    if (ready && untrack(open)) askSources(untrack(query), untrack(narrowed), true);
+  }, { defer: true }));
+  return { next, rows, selected, kinds: found.kinds, results: found.results };
 });
 
-// A provider's late detail (`search.update`), through its plugin's events.
-connection.onPluginEvent((event) => {
-  if (event.name === "search.update" && untrack(() => open() && event.workspace === keyPlace().workspace)) search.update(event.plugin, event.data);
-});
+/** The kinds, in chip order. */
+export const paletteKinds = live.kinds;
+/** What each kind found for the text, live (the chips' counts); the list shows `paletteLayout`. */
+export const paletteFound = live.results;
 
-function providerRefs(): ProviderRef[] {
-  return keyPlace().providers.map((p) => ({ key: p.key, plugin: p.plugin.id, title: p.provider.title }));
+function clearSettle(): void {
+  if (settleTimer !== null) clearTimeout(settleTimer);
+  settleTimer = null;
+}
+
+function showNew(layout: Layout): void {
+  clearSettle();
+  setShown(layout);
+  setChosen(null);
+}
+
+/** Shows what the current text found so far, without waiting longer: the settle time, or Enter. */
+export function settleNow(): void {
+  const n = untrack(live.next);
+  if (!sameQuestion(untrack(shown), n)) showNew(n);
+  else clearSettle();
+}
+
+/** The rows on screen, in order. */
+export const paletteRows = live.rows;
+/** The row Enter runs: the one chosen, else the first that may be run by default. */
+export const paletteSelected = live.selected;
+
+export function choosePaletteRow(key: string | null): void {
+  setChosen(key);
+}
+
+/** Moves the selection `by` rows, wrapping at both ends. */
+export function movePaletteSelection(by: number): void {
+  const list = live.rows();
+  if (list.length === 0) return;
+  const at = list.findIndex((h) => h.key === live.selected()?.key);
+  const to = at >= 0 ? (at + by + list.length) % list.length : by > 0 ? 0 : list.length - 1;
+  setChosen(list[to]?.key ?? null);
+}
+
+function restart(): void {
+  batch(() => {
+    stopSources();
+    setNarrowed(null);
+    askSources(untrack(query), null, true);
+  });
+  showNew(untrack(live.next));
+}
+
+/** "Try again" for a kind that did not answer in time or failed. */
+export function retryPaletteKind(kind: string): void {
+  retrySource(kind);
 }
 
 export function openPalette(): void {
   if (open()) return;
   openedOver = here();
+  setSearchRoute(openedOver);
   setQueryText("");
-  search.query("", []);
+  setNarrowed(null);
+  const ws = keyPlace().workspace;
+  dropRecent(ws, deadRecent(ws));
   setOpen(true);
+  showNew(untrack(live.next));
 }
 
 export function closePalette(): void {
   if (!open()) return;
   setOpen(false);
-  search.stop();
-  setAnswers([]);
-  setPending(0);
+  stopSources();
+  clearSettle();
+  setQueryText("");
+  setNarrowed(null);
+  setChosen(null);
+  setShown(EMPTY_LAYOUT);
 }
 
 export function togglePalette(): void {
@@ -82,55 +159,29 @@ export function togglePalette(): void {
   else openPalette();
 }
 
+// The text or the kind and its asks change together: the list never sees a text no source waits on yet.
 export function setPaletteQuery(text: string): void {
-  setQueryText(text);
-  search.query(text, keyPlace().workspace === null ? [] : providerRefs());
+  batch(() => {
+    setQueryText(text);
+    askSources(text, untrack(narrowed), false);
+  });
+}
+
+/** Narrows to `kind` (null: All), asking only what that needs. */
+export function narrowPalette(kind: string | null): void {
+  if (untrack(narrowed) === kind) return;
+  batch(() => {
+    setNarrowed(kind);
+    askSources(untrack(query), kind, true);
+  });
+}
+
+/** Tab and Shift+Tab: the next kind, or the one before; All comes before the first. */
+export function narrowPaletteBy(by: 1 | -1): void {
+  narrowPalette(nextKind(paletteKinds().map((k) => k.id), narrowed(), by));
 }
 
 /** The palette's own commands run with this context: where it opened. */
 export function paletteContext(): Record<string, unknown> {
   return { route: openedOver || here() };
 }
-
-const owner = {};
-function failed(sign: string, error: unknown): void {
-  toasts.pushView(owner, null, sign, { text: messageOf(error), tone: "danger" }, null);
-}
-
-/** Opens a result's link through its scheme's owner (`link.resolve`), then goes to its route. */
-async function openTarget(workspace: string, result: SearchResult, sign: string): Promise<void> {
-  const answer = await connection.request("link.resolve", { workspace, links: [result.target ?? ""] });
-  const first = answer.results[0];
-  if (first === undefined) throw new Error(ps("run.cannotOpen", { title: result.title }));
-  if ("error" in first) throw new Error(first.message ?? ps("run.cannotOpen", { title: result.title }));
-  const to = statusLinkRoute(first.route);
-  if (to === null) throw new Error(ps("run.badLink", { plugin: sign }));
-  navigate(to);
-}
-
-/** Runs a provider's result: its action (a route, or a command of its own plugin) or its target. */
-export async function runResult(result: SearchResult): Promise<void> {
-  const place = keyPlace();
-  const provider = place.providers.find((p) => p.key === result.provider);
-  const sign = provider?.plugin.name ?? result.plugin;
-  const workspace = place.workspace;
-  closePalette();
-  if (workspace === null || !provider) return;
-  try {
-    if (result.action && "route" in result.action) {
-      const to = statusLinkRoute(result.action.route);
-      if (to === null) throw new Error(ps("run.badRoute", { plugin: sign }));
-      navigate(to);
-    } else if (result.action) {
-      const id = result.action.command;
-      const command = provider.plugin.commands.find((c) => c.id === id);
-      if (!command) throw new Error(ps("run.noCommand", { plugin: sign, command: id }));
-      await runCommand(workspace, provider.plugin, command, { ...paletteContext(), args: result.action.args });
-    } else {
-      await openTarget(workspace, result, sign);
-    }
-  } catch (error) {
-    failed(sign, error);
-  }
-}
-

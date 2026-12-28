@@ -1,26 +1,28 @@
-// The palette's `shell.search` calls: one per provider after a pause, stale answers dropped, a
-// slow provider shown below once late, malformed results left out, groups in order.
+// The header search's remote asks (keys/paletteSearch.ts): one per source after a pause, an older
+// ask's answer dropped, a slow source given up on then taken late, a failed one skipped and asked
+// again, a source not asked keeping what it had; and a provider's answer read as data.
 
 import { describe, expect, it } from "vitest";
-import { PaletteSearch, type ProviderRef } from "../src/keys/paletteSearch";
-import { groupAnswers, readAnswer, type ProviderAnswer } from "../src/keys/searchResults";
+import { PaletteSearch, type ProviderRef, type SourceState } from "../src/keys/paletteSearch";
+import { readAnswer, withDetail, type ProviderAnswer } from "../src/keys/searchResults";
 
-const FILES: ProviderRef = { key: "files.search", plugin: "files", title: "Files" };
+const FILES: ProviderRef = { key: "files.files", plugin: "files", title: "Files" };
 const WIKI: ProviderRef = { key: "wiki.pages", plugin: "wiki", title: "Wiki" };
+const ask = (provider: ProviderRef, limit = 8) => ({ provider, limit });
 
 function harness() {
   const timers: { fn: () => void; ms: number; live: boolean }[] = [];
-  const calls: { provider: ProviderRef; seq: number; resolve: (v: unknown) => void; reject: (e: unknown) => void }[] = [];
-  const shown: { answers: ProviderAnswer[]; pending: number }[] = [];
+  const calls: { provider: ProviderRef; seq: number; limit: number; resolve: (v: unknown) => void; reject: (e: unknown) => void }[] = [];
+  const shown: SourceState<ProviderAnswer>[][] = [];
   const failures: string[] = [];
-  const search = new PaletteSearch({
-    call: (provider, params) => new Promise((resolve, reject) => { calls.push({ provider, seq: params.seq, resolve, reject }); }),
+  const search = new PaletteSearch<ProviderAnswer>({
+    call: (provider, params) => new Promise((resolve, reject) => { calls.push({ provider, seq: params.seq, limit: params.limit, resolve, reject }); }),
+    read: readAnswer,
     setTimer: (fn, ms) => { const t = { fn, ms, live: true }; timers.push(t); return t; },
     clearTimer: (t) => { (t as { live: boolean }).live = false; },
     pauseMs: 120,
     timeoutMs: 1500,
-    limit: 8,
-    onChange: (answers, pending) => { shown.push({ answers, pending }); },
+    onChange: (states) => { shown.push(states); },
     onFailure: (p) => { failures.push(p.key); },
   });
   const fire = (ms: number) => {
@@ -29,80 +31,96 @@ function harness() {
       t.fn();
     }
   };
-  const last = () => shown[shown.length - 1];
-  return { search, calls, fire, last, failures };
+  const state = (key: string) => shown.at(-1)?.find((s) => s.provider.key === key);
+  return { search, calls, fire, state, failures };
 }
 
 const answer = (seq: number, ...ids: string[]) => ({ seq, results: ids.map((id) => ({ id, title: id, target: `file:${id}` })) });
-const tick = () => new Promise((r) => setTimeout(r, 0));
+const settled = () => new Promise<void>((r) => { queueMicrotask(r); });
 
 describe("PaletteSearch", () => {
-  it("asks every provider once the typing pauses, with a rising seq", async () => {
+  it("asks every source once the typing pauses, with a rising seq and its own limit", async () => {
     const h = harness();
-    h.search.query("re", [FILES, WIKI]);
-    h.search.query("rest", [FILES, WIKI]);
+    h.search.query("re", [ask(FILES), ask(WIKI)]);
+    h.search.query("rest", [ask(FILES), ask(WIKI, 100)]);
     expect(h.calls).toHaveLength(0);
+    expect(h.state("files.files")).toMatchObject({ status: "waiting", seq: 0, text: "rest" });
     h.fire(120);
-    expect(h.calls.map((c) => [c.provider.key, c.seq])).toEqual([["files.search", 1], ["wiki.pages", 1]]);
+    expect(h.calls.map((c) => [c.provider.key, c.seq, c.limit])).toEqual([["files.files", 1, 8], ["wiki.pages", 1, 100]]);
     h.calls[1]?.resolve(answer(1, "w"));
-    h.calls[0]?.resolve(answer(1, "f"));
-    await tick();
-    // Plugin order, not answer order.
-    expect(h.last()?.answers.map((a) => a.provider)).toEqual(["files.search", "wiki.pages"]);
-    expect(h.last()?.pending).toBe(0);
+    await settled();
+    expect(h.state("wiki.pages")).toMatchObject({ status: "answered", late: false });
+    expect(h.state("files.files")?.status).toBe("waiting");
   });
 
-  it("drops an answer for an older query", async () => {
+  it("drops an answer for an older ask", async () => {
     const h = harness();
-    h.search.query("a", [FILES]);
+    h.search.query("a", [ask(FILES)]);
     h.fire(120);
-    h.search.query("ab", [FILES]);
+    h.search.query("ab", [ask(FILES)]);
     h.fire(120);
     h.calls[0]?.resolve(answer(1, "old"));
-    await tick();
-    expect(h.last()?.answers).toEqual([]);
+    await settled();
+    expect(h.state("files.files")).toMatchObject({ status: "waiting", text: "ab" });
     h.calls[1]?.resolve(answer(2, "new"));
-    await tick();
-    expect(h.last()?.answers[0]?.results.map((r) => r.id)).toEqual(["new"]);
+    await settled();
+    expect(h.state("files.files")?.answer?.results.map((r) => r.id)).toEqual(["new"]);
   });
 
-  it("stops waiting for a slow provider and puts its late answer below", async () => {
+  it("gives up on a slow source, takes its late answer marked late, and asks it again on retry", async () => {
     const h = harness();
-    h.search.query("x", [FILES, WIKI]);
+    h.search.query("x", [ask(FILES), ask(WIKI)]);
     h.fire(120);
-    h.calls[1]?.resolve(answer(1, "w"));
-    await tick();
-    expect(h.last()?.pending).toBe(1);
     h.fire(1500);
-    expect(h.last()?.pending).toBe(0);
+    expect(h.state("files.files")?.status).toBe("timeout");
     h.calls[0]?.resolve(answer(1, "f"));
-    await tick();
-    expect(h.last()?.answers.map((a) => a.provider)).toEqual(["wiki.pages", "files.search"]);
+    await settled();
+    expect(h.state("files.files")).toMatchObject({ status: "answered", late: true });
+    h.search.retry("wiki.pages");
+    expect(h.calls.at(-1)).toMatchObject({ provider: WIKI, seq: 2 });
+    h.search.retry("files.files");
+    expect(h.calls).toHaveLength(3);
   });
 
-  it("skips a provider that fails or answers nonsense", async () => {
+  it("skips a source that fails or answers nonsense, and can ask it again", async () => {
     const h = harness();
-    h.search.query("x", [FILES, WIKI]);
+    h.search.query("x", [ask(FILES), ask(WIKI)]);
     h.fire(120);
     h.calls[0]?.reject(new Error("boom"));
     h.calls[1]?.resolve({ nope: true });
-    await tick();
-    expect(h.failures).toEqual(["files.search", "wiki.pages"]);
-    expect(h.last()?.answers).toEqual([]);
+    await settled();
+    expect(h.failures).toEqual(["files.files", "wiki.pages"]);
+    expect(h.state("files.files")?.status).toBe("failed");
+    h.search.retry("files.files");
+    expect(h.state("files.files")?.status).toBe("waiting");
   });
 
-  it("clears on an empty query and takes a late detail", async () => {
+  it("keeps a source not asked, forgets one a cut pause never asked, and clears on an empty text", async () => {
     const h = harness();
-    h.search.query("x", [FILES]);
+    h.search.query("x", [ask(FILES), ask(WIKI)]);
+    h.fire(120);
+    h.calls[0]?.resolve(answer(1, "f"));
+    await settled();
+    h.search.query("y", [ask(FILES), ask(WIKI)]);
+    h.search.query("y", [ask(FILES, 100)], true);
+    expect(h.state("wiki.pages")).toBeUndefined();
+    expect(h.calls.at(-1)).toMatchObject({ provider: FILES, limit: 100, seq: 2 });
+    h.search.query("  ", []);
+    expect(h.state("files.files")).toBeUndefined();
+  });
+
+  it("takes a late detail for its own ask only", async () => {
+    const h = harness();
+    h.search.query("x", [ask(FILES)]);
     h.fire(120);
     h.calls[0]?.resolve(answer(1, "find"));
-    await tick();
-    h.search.update("files", { seq: 1, id: "find", detail: "3 matches" });
-    expect(h.last()?.answers[0]?.results[0]?.detail).toBe("3 matches");
-    h.search.update("files", { seq: 0, id: "find", detail: "stale" });
-    expect(h.last()?.answers[0]?.results[0]?.detail).toBe("3 matches");
-    h.search.query("  ", [FILES]);
-    expect(h.last()?.answers).toEqual([]);
+    await settled();
+    h.search.update("files", { seq: 1, id: "find", detail: "3 matches" }, withDetail);
+    expect(h.state("files.files")?.answer?.results[0]?.detail).toBe("3 matches");
+    h.search.update("files", { seq: 0, id: "find", detail: "stale" }, withDetail);
+    h.search.update("files", { seq: 1, id: "nope", detail: "other" }, withDetail);
+    h.search.update("files", "garbage", withDetail);
+    expect(h.state("files.files")?.answer?.results[0]?.detail).toBe("3 matches");
   });
 });
 
@@ -127,20 +145,7 @@ describe("search results", () => {
     expect(a?.results[0]?.group).toBe("Files");
     expect(a?.more).toBe(2);
     expect(readAnswer(raw, 4, 8, FILES)).toBeNull();
-    expect(readAnswer(raw, 3, 1, FILES)?.results.length).toBe(1);
-  });
-
-  it("groups by provider, then by first result, best score first, within the total", () => {
-    const files = readAnswer({ seq: 1, results: [
-      { id: "1", title: "low", target: "file:1", score: 0.1 },
-      { id: "s", title: "Search", group: "Search", action: { route: "/w/dev/files?search=x" } },
-      { id: "2", title: "high", target: "file:2", score: 0.9 },
-    ] }, 1, 8, FILES);
-    const wiki = readAnswer({ seq: 1, results: [{ id: "p", title: "page", target: "wiki:p" }] }, 1, 8, WIKI);
-    if (!files || !wiki) throw new Error("unreadable");
-    const groups = groupAnswers([files, wiki], 50);
-    expect(groups.map((g) => g.title)).toEqual(["Files", "Search", "Wiki"]);
-    expect(groups[0]?.results.map((r) => r.title)).toEqual(["high", "low"]);
-    expect(groupAnswers([files, wiki], 2).flatMap((g) => g.results.map((r) => r.id))).toEqual(["2", "1"]);
+    // The limit holds the rows that are not secondary: Files' "find" row comes on top of it.
+    expect(readAnswer(raw, 3, 1, FILES)?.results.map((r) => r.id)).toEqual(["a", "find"]);
   });
 });

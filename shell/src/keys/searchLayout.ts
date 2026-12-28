@@ -1,0 +1,204 @@
+// The header search's list, as sections of rows (mockups search/redo 1 to 4). Empty field: Recent,
+// then a few commands. Typed: "Best match" across kinds, by how well the title matches, then up to
+// three rows of each kind with "Show all N". Narrowed to a kind: all its rows (conversations by
+// title, then by message). Nothing found: what can still be done ("Look further").
+//
+// What the person sees must not move under them: `mergeStable` keeps the rows already shown where
+// they are, and puts what a late answer brings below them. Pure.
+
+import { COMMANDS, CONVERSATIONS, type Hit, type Kind, type KindResults } from "./searchHits";
+import { RANK_ELSEWHERE, RANK_INSIDE } from "./searchRank";
+
+export type SectionType = "recent" | "commands" | "best" | "kind" | "title" | "messages" | "further";
+
+export interface Section {
+  /** Stable across updates of one query: `best`, `kind:<id>`, `group:<kind>:<group>`… */
+  id: string;
+  type: SectionType;
+  /** The kind its rows are of; null for Recent, Best match and Look further. */
+  kind: string | null;
+  /** A provider's own group title (Files' "Search"), shown as it is; null: the kind's label. */
+  group: string | null;
+  /** A count beside the heading (narrowed: "In the title 4"). */
+  count: number | null;
+  /** "Show all N": the kind's total, when more match than the section shows. */
+  showAll: number | null;
+  hits: Hit[];
+}
+
+export interface Layout {
+  query: string;
+  narrowed: string | null;
+  sections: Section[];
+  /** Every kind it asked has answered, failed or been given up on. */
+  settled: boolean;
+}
+
+export interface LayoutInput {
+  query: string;
+  /** The kind narrowed to; null for All. */
+  narrowed: string | null;
+  kinds: readonly Kind[];
+  results: ReadonlyMap<string, KindResults>;
+  /** The Recent rows, newest first, those gone already left out. */
+  recent: readonly Hit[];
+  /** "Ask in a new conversation", when that can be done. */
+  ask: Hit | null;
+}
+
+export const LAYOUT_LIMITS = { best: 3, perKind: 3, recent: 5, firstCommands: 4 } as const;
+
+export const EMPTY_LAYOUT: Layout = { query: "", narrowed: null, sections: [], settled: true };
+
+const section = (over: Partial<Section> & Pick<Section, "id" | "type" | "hits">): Section => ({ kind: null, group: null, count: null, showAll: null, ...over });
+
+/** The kinds a query waits on: all of them, or the one narrowed to. */
+function asked(input: LayoutInput): KindResults[] {
+  const ids = input.narrowed === null ? input.kinds.map((k) => k.id) : [input.narrowed];
+  return ids.map((id) => input.results.get(id)).filter((r): r is KindResults => r !== undefined);
+}
+
+/** The best rows across the kinds that answered: by title rank, then kind order, then their own order. */
+export function bestOf(kinds: readonly Kind[], results: ReadonlyMap<string, KindResults>, n: number): Hit[] {
+  const pool: { hit: Hit; kind: number; at: number }[] = [];
+  kinds.forEach((k, kind) => {
+    const r = results.get(k.id);
+    if (r?.status !== "ready") return;
+    r.hits.forEach((hit, at) => { if (!hit.secondary && hit.rank <= RANK_INSIDE) pool.push({ hit, kind, at }); });
+  });
+  pool.sort((a, b) => a.hit.rank - b.hit.rank || a.kind - b.kind || a.at - b.at);
+  return pool.slice(0, n).map((p) => p.hit);
+}
+
+function emptyField(input: LayoutInput): Section[] {
+  const commands = input.results.get(COMMANDS);
+  if (input.narrowed === COMMANDS) return commands ? [section({ id: `kind:${COMMANDS}`, type: "kind", kind: COMMANDS, hits: commands.hits })] : [];
+  const recent = input.recent.filter((h) => input.narrowed === null || h.kind === input.narrowed).slice(0, LAYOUT_LIMITS.recent);
+  const out = recent.length > 0 ? [section({ id: "recent", type: "recent", hits: recent })] : [];
+  if (input.narrowed === null && commands && commands.hits.length > 0) {
+    const first = commands.hits.slice(0, LAYOUT_LIMITS.firstCommands);
+    out.push(section({ id: "commands", type: "commands", kind: COMMANDS, hits: first, showAll: commands.total > first.length ? commands.total : null }));
+  }
+  return out;
+}
+
+function further(results: readonly KindResults[], ask: Hit | null): Section[] {
+  const hits = results.filter((r) => r.status === "ready").flatMap((r) => r.hits.filter((h) => h.secondary));
+  if (ask) hits.push(ask);
+  return hits.length > 0 ? [section({ id: "further", type: "further", hits })] : [];
+}
+
+function all(input: LayoutInput, settled: boolean): Section[] {
+  const best = bestOf(input.kinds, input.results, LAYOUT_LIMITS.best);
+  const inBest = new Set(best.map((h) => h.key));
+  const out = best.length > 0 ? [section({ id: "best", type: "best", hits: best })] : [];
+  for (const k of input.kinds) {
+    const r = input.results.get(k.id);
+    if (r?.status !== "ready") continue;
+    const rows = r.hits.filter((h) => !h.secondary && !inBest.has(h.key)).slice(0, LAYOUT_LIMITS.perKind);
+    const shown = rows.length + best.filter((h) => h.kind === k.id).length;
+    // A kind whose rows all went to Best match keeps its heading while it has more to show.
+    if (rows.length === 0 && r.total <= shown) continue;
+    out.push(section({ id: `kind:${k.id}`, type: "kind", kind: k.id, hits: rows, showAll: r.total > shown ? r.total : null }));
+  }
+  return out.length === 0 && settled ? further(asked(input), input.ask) : out;
+}
+
+function narrowedTo(input: LayoutInput, kind: string, settled: boolean): Section[] {
+  const r = input.results.get(kind);
+  if (r?.status !== "ready") return [];
+  const main = r.hits.filter((h) => !h.secondary);
+  if (main.length === 0) return settled ? further([r], input.ask) : [];
+  if (kind === CONVERSATIONS) {
+    const title = main.filter((h) => h.rank < RANK_ELSEWHERE);
+    const messages = main.filter((h) => h.rank >= RANK_ELSEWHERE);
+    return [
+      ...(title.length > 0 ? [section({ id: "title", type: "title", kind, hits: title, count: title.length })] : []),
+      ...(messages.length > 0 ? [section({ id: "messages", type: "messages", kind, hits: messages, count: messages.length })] : []),
+    ];
+  }
+  // A provider's groups, in the order of their first row; its own titles when it names one.
+  const groups = new Map<string, Hit[]>();
+  for (const h of r.hits) {
+    const g = h.ref.type === "result" ? h.ref.result.group : "";
+    groups.set(g, [...(groups.get(g) ?? []), h]);
+  }
+  const label = input.kinds.find((k) => k.id === kind)?.label ?? "";
+  return [...groups].map(([g, hits]) => section({ id: `group:${kind}:${g}`, type: "kind", kind, group: g === "" || g === label ? null : g, hits }));
+}
+
+export function buildLayout(input: LayoutInput): Layout {
+  const query = input.query.trim();
+  const settled = asked(input).every((r) => r.status !== "waiting");
+  let sections: Section[];
+  if (query === "") sections = emptyField(input);
+  else if (input.narrowed === null) sections = all(input, settled);
+  else sections = narrowedTo(input, input.narrowed, settled);
+  return { query, narrowed: input.narrowed, sections, settled };
+}
+
+/** Whether `a` and `b` show the same question (the same text, the same kind). */
+export function sameQuestion(a: Layout, b: Layout): boolean {
+  return a.query === b.query && a.narrowed === b.narrowed;
+}
+
+/**
+ * `next` drawn without moving what `prev` shows: its sections and rows stay in place (their data
+ * refreshed: a detail that came late), rows `next` adds to a section go at its end (never into
+ * Best match, which is chosen once), and sections it adds go below. A row `next` no longer has goes.
+ */
+export function mergeStable(prev: Layout, next: Layout): Layout {
+  if (!sameQuestion(prev, next)) return next;
+  const now = new Map<string, Hit>();
+  for (const s of next.sections) for (const h of s.hits) if (!now.has(h.key)) now.set(h.key, h);
+  const before = new Set(rowsOf(prev).map((h) => h.key));
+  const seen = new Set<string>();
+  const take = (hits: readonly Hit[]): Hit[] => hits.flatMap((h) => {
+    const fresh = now.get(h.key);
+    if (fresh === undefined || seen.has(h.key)) return [];
+    seen.add(h.key);
+    return [fresh];
+  });
+  const added = (hits: readonly Hit[]) => take(hits.filter((h) => !before.has(h.key)));
+  const nextById = new Map(next.sections.map((s) => [s.id, s]));
+  const out: Section[] = [];
+  for (const s of prev.sections) {
+    const n = nextById.get(s.id);
+    const hits = take(s.hits);
+    if (s.type !== "best" && n) hits.push(...added(n.hits));
+    if (hits.length > 0) out.push({ ...(n ?? s), hits });
+  }
+  const prevIds = new Set(prev.sections.map((s) => s.id));
+  for (const n of next.sections) {
+    // Best match is chosen once: what would have joined it late goes under its kind.
+    if (prevIds.has(n.id) || n.type === "best") continue;
+    const hits = added(n.hits);
+    if (hits.length > 0) out.push({ ...n, hits });
+  }
+  const left = new Map<string, Hit[]>();
+  for (const h of now.values()) if (!seen.has(h.key)) left.set(h.kind, [...(left.get(h.kind) ?? []), h]);
+  for (const [kind, hits] of left) {
+    const id = `kind:${kind}`;
+    const own = out.find((s) => s.id === id);
+    if (own) own.hits = [...own.hits, ...take(hits)];
+    else out.push({ ...(nextById.get(id) ?? { id, type: "kind", kind, group: null, count: null, showAll: null }), hits: take(hits) });
+  }
+  return { ...next, sections: out };
+}
+
+/** The rows in drawing order. */
+export function rowsOf(layout: Layout): Hit[] {
+  return layout.sections.flatMap((s) => s.hits);
+}
+
+/**
+ * The row Enter runs when none was chosen: the first that is not secondary; when nothing was
+ * found, the first way to look further, never "Ask in a new conversation" (it starts one).
+ */
+export function defaultRow(layout: Layout): Hit | null {
+  const rows = rowsOf(layout);
+  const main = rows.find((h) => !h.secondary);
+  if (main) return main;
+  const further = layout.sections.find((s) => s.type === "further");
+  return further?.hits.find((h) => h.ref.type !== "ask") ?? null;
+}

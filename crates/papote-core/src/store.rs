@@ -7,6 +7,7 @@ use crate::agent_default::AgentDefault;
 use crate::attachment::{AttachmentStore, AttachmentTie};
 use crate::card::Card;
 use crate::conversation::{Conversation, Turn, TurnStatus, Workspace};
+use crate::conversation_search::{ConversationSearchAnswer, SearchQuery};
 use crate::feedback::Feedback;
 use crate::ids::{CardId, ConversationId, MessageId, RunId, WorkspaceSlug};
 use crate::message::Message;
@@ -123,6 +124,24 @@ pub trait Store: AttachmentStore + PromptTextStore + Send + Sync {
     /// `conversations` topic), without those pending deletion and without the hidden runs of
     /// automations.
     async fn all_conversations(&self) -> Result<Vec<Conversation>, StoreError>;
+    /// The conversations [`Store::conversations`] lists for `slug` that match `query`, by title
+    /// or by the text of one message, ranked and cut to `limit` (read as 1 to 100), with how
+    /// many match in all ([`crate::conversation_search`]). Reads only. The default reads every
+    /// message of the workspace ([`crate::conversation_search::find`]), which suits a store in
+    /// memory; a store on disk answers the same from an index.
+    async fn search_conversations(
+        &self,
+        slug: &WorkspaceSlug,
+        query: &SearchQuery,
+        limit: u32,
+    ) -> Result<ConversationSearchAnswer, StoreError> {
+        let mut listed = Vec::new();
+        for conversation in self.conversations(slug).await? {
+            let messages = self.messages(&conversation.id).await?;
+            listed.push((conversation, messages));
+        }
+        Ok(crate::conversation_search::find(&listed, query, limit))
+    }
     /// Hides a conversation, pending deletion since `at`: the readers above no longer see it,
     /// nor does [`Store::turns_with_status`] see its turns; everything else is kept, so
     /// [`Store::unmark_deleted`] brings it back whole. A later [`Store::commit`] of its header

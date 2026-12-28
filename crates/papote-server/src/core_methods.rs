@@ -52,6 +52,7 @@ impl App {
             "conversation.output" => self.conversation_output(params).await,
             "conversation.promptText" => self.prompt_text(params).await,
             "conversation.export" => self.export(params).await,
+            "conversation.search" => self.search(params).await,
             "card.answer" => self.answer(params).await,
             "conversation.rate" | "conversation.unrate" => {
                 return self.call_feedback_method(method, params).await;
@@ -264,6 +265,16 @@ impl App {
             document,
             suggested_file_name,
         })
+    }
+
+    /// The conversations of a workspace found by title or by message text. Reads only: it
+    /// holds no conversation and waits on no turn.
+    async fn search(&self, params: Value) -> Result<Value, RpcError> {
+        let p: crate::rpc::ConversationSearchParams = parse_params(params)?;
+        let found = self
+            .engine
+            .search_conversations(&p.workspace, &p.query, p.limit);
+        to_json(found.await?)
     }
 
     /// The exact text a reply's instructions name by `fingerprint`, or `null`: not stored.

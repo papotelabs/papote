@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 pub use papote_plugin_support::percent::percent_decoded;
 
 use crate::doc::{DocId, same_name};
-use crate::search::{Field, search};
+use crate::search::{Field, Hit, search};
 use crate::store::{DocError, Store, StoredDoc};
 
 /// The tab's id, the first segment of every route the plugin answers.
@@ -129,7 +129,11 @@ fn is_connector(c: char) -> bool {
 }
 
 /// `search.palette { workspace, query, seq, limit }`: the pages matching the query, for Ctrl K,
-/// group *Wiki*, each opened through its `wiki:` link.
+/// group *Wiki*, each opened through its `wiki:` link. At most `limit` of them (1 to 100, 8 when
+/// not given) and never more than `max` (the `searchMaxResults` setting), the best first; `more`
+/// counts the matching pages left out, so `results` and `more` add up to every page that matches.
+/// A result's `detail` is the page's folder, then a line of what matched (the description's start
+/// when the name matched), joined by ` · `.
 pub fn palette(store: &mut Store, params: &Value, max: usize) -> Result<Value, DocError> {
     let seq = params["seq"].clone();
     let query = params["query"].as_str().unwrap_or_default();
@@ -141,26 +145,42 @@ pub fn palette(store: &mut Store, params: &Value, max: usize) -> Result<Value, D
     let Some(docs) = store.peek_texts()? else {
         return Ok(json!({ "seq": seq, "results": [] }));
     };
-    let found = search(&docs, query, limit);
-    let results: Vec<Value> = found
-        .hits
+    // Every hit, then the best `limit`: a name starting with the query must not be cut for one
+    // that only holds it. `search` builds every hit before it cuts, so this reads no more.
+    let found = search(&docs, query, usize::MAX);
+    let start = query.trim().to_lowercase();
+    let mut scored: Vec<(f64, &Hit)> = found.hits.iter().map(|hit| (score_of(hit, &start), hit)).collect();
+    // Stable: pages of one score stay in the listing's order.
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    scored.truncate(limit);
+    let results: Vec<Value> = scored
         .iter()
-        .map(|hit| {
-            let score = match hit.field {
-                Field::Name if hit.name.to_lowercase().starts_with(&query.trim().to_lowercase()) => 0.9,
-                Field::Name => 0.8,
-                Field::Description => 0.6,
-                Field::Text => 0.5,
-                Field::Source => 0.4,
-            };
+        .map(|(score, hit)| {
             let mut result = json!({ "id": hit.id, "group": "Wiki", "title": hit.name, "icon": ICON, "target": format!("wiki:{}", hit.id), "score": score });
-            if !hit.dir.is_empty() {
-                result["detail"] = json!(hit.dir);
+            let detail = [hit.dir.as_str(), hit.excerpt.as_str()]
+                .into_iter()
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            if !detail.is_empty() {
+                result["detail"] = json!(detail);
             }
             result
         })
         .collect();
-    Ok(json!({ "seq": seq, "results": results, "more": found.total.saturating_sub(found.hits.len()) }))
+    Ok(json!({ "seq": seq, "results": results, "more": found.total.saturating_sub(results.len()) }))
+}
+
+/// A hit's rank among the Wiki's own results: where the query was found, a name that starts with
+/// it (`start`, lowercased) first. Not a measure other providers share.
+fn score_of(hit: &Hit, start: &str) -> f64 {
+    match hit.field {
+        Field::Name if hit.name.to_lowercase().starts_with(start) => 0.9,
+        Field::Name => 0.8,
+        Field::Description => 0.6,
+        Field::Text => 0.5,
+        Field::Source => 0.4,
+    }
 }
 
 /// `text` percent-encoded for one segment of a route: all but letters, digits and `-._~`.

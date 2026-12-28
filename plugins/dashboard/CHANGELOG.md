@@ -11,9 +11,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - What fails is told in a toast, never drawn in the page: a file, a list of lent panels, conversations, an automated note's state or output that could not be read says "… not loaded" in its place, with **Retry** (on the toast too); a change that was not saved says why in a toast, and the editor, the form or the dialog stays open. A read that keeps failing behind the conversation panels also raises a bell entry, once.
 - **Run now** says the run started, then, in the same toast, that the note was updated, that it was stopped, or why it failed. A save that takes over a second says "Saving the dashboard…", then how it ended.
 - A missing grant, a plugin that did not load and a run that failed stay drawn in their panel: they are its state.
+- In Ctrl K, the line under a dashboard's name says how many panels it holds.
 
 ### Fixed
 
+- In Ctrl K, when more dashboards match than are listed, the search says how many it left out (it said nothing), and the dashboards whose name starts with what was typed are the ones listed.
 - A panel lent by another plugin has its headings, and the titles of its empty and failed states, one level under the panel's title for assistive software (`h4` under the title's `h3`), no longer its siblings or above it.
 
 ## [0.2.0] - 2026-12-18

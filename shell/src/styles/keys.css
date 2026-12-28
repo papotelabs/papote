@@ -7,37 +7,8 @@
 .kbd { font: 600 0.625rem/1 var(--font-mono); padding: 0.15rem 0.3rem; border-radius: 4px; border: 1px solid var(--border-strong);
   background: var(--surface); color: var(--muted); white-space: nowrap; }
 
-/* The palette: a modal dialog dropping from the top */
-.pal-dialog { padding: 0; border: 0; background: transparent; max-inline-size: 100vw; max-block-size: 100vh;
-  inline-size: min(38rem, calc(100vw - 2 * var(--space-4))); margin-block: 12vh auto; margin-inline: auto; overflow: visible; }
-.pal-dialog::backdrop { background: var(--backdrop, rgb(31 29 26 / 0.35)); }
-.pal-dialog .palette { inline-size: 100%; background: var(--surface); color: var(--text); border-radius: var(--radius-lg); box-shadow: var(--pop-shadow, var(--shadow));
-  overflow: hidden; display: flex; flex-direction: column; max-block-size: 70vh; animation: pal-in var(--dur-med, 160ms) var(--ease-out, ease-out) backwards; }
-@keyframes pal-in { from { transform: translateY(-0.75rem); } }
-@media (prefers-reduced-motion: reduce) { .pal-dialog .palette { animation: none; } }
-.palette-in { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-block-end: 1px solid var(--border); }
-.palette-in > .sico { inline-size: 1rem; block-size: 1rem; color: var(--muted); flex: none; }
-.palette-in input { flex: 1; border: 0; outline: none; font: inherit; font-size: var(--fs-md); background: transparent; color: inherit; min-inline-size: 0; }
-.palette-list { overflow: auto; padding: var(--space-2); display: flex; flex-direction: column; gap: 1px; overscroll-behavior: contain; }
-.pal-group { padding: var(--space-2) 0.6rem var(--space-1); font-size: var(--fs-xs); font-weight: 700; color: var(--muted); }
-.pal-group .pal-from { font-weight: 400; text-transform: none; letter-spacing: 0; }
-.pal-row { display: flex; align-items: center; gap: var(--space-3); padding: 0.45rem 0.6rem; border-radius: var(--radius-sm); font-size: var(--fs-sm); cursor: pointer; }
-.pal-row.sel { background: var(--accent-soft); }
-.pal-row .t { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pal-row mark { background: transparent; color: var(--accent-text); font-weight: 700; }
-.pal-ico { inline-size: 1rem; flex: none; display: inline-grid; place-items: center; color: var(--muted); }
-.pal-ico .sico { inline-size: 1rem; block-size: 1rem; }
-.pal-from { color: var(--muted); font-size: var(--fs-xs); }
-.pal-enter { font: 600 0.7rem/1 var(--font-mono); color: var(--muted); }
+/* The palette is drawn with utilities (ui/keys/paletteLook.ts); its note's look stays for the shortcuts page. */
 .pal-note { padding: var(--space-3) 0.6rem; color: var(--muted); font-size: var(--fs-sm); }
-.palette-foot { display: flex; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-block-start: 1px solid var(--border); background: var(--bg);
-  font-size: var(--fs-xs); color: var(--muted); flex-wrap: wrap; }
-@media (width < bp(regular)) {
-  .pal-dialog { inline-size: 100vw; margin-block-start: 0; }
-  .pal-dialog .palette { border-radius: 0 0 var(--radius-lg) var(--radius-lg); max-block-size: 85vh; }
-  .palette-in input { font-size: 16px; }
-  .pal-row { min-block-size: 44px; }
-}
 
 /* Settings › Keyboard shortcuts */
 .ks-page { container: ks / inline-size; }

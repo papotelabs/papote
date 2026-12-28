@@ -11,6 +11,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - What fails is told in a toast, never drawn in the tab or the Mockups pane: mockups or a mockup that could not be read say "… not loaded" in their place, with **Retry** (on the toast too), and what was read before stays shown. A read the tab or the pane makes again by itself tells the same failure once.
 - A mockup not made, not renamed or moved, or not deleted says why in a toast; the New mockup and Rename or move dialogs stay open with what was typed, with no red line of their own.
 - A change that takes over a second says so ("Saving …", "Deleting …"), then how it ended, in the same toast.
+- In Ctrl K, the line under a mockup's name is its folder, then its kind (Papote UI, Wireframe or HTML); it was the folder alone, and nothing for a mockup in no folder.
+
+### Fixed
+
+- In Ctrl K, when more mockups match than are listed, the mockups whose name starts with the first word typed are the ones listed. Any other match could take their place.
 
 ## [0.1.15] - 2026-12-18
 
