@@ -117,7 +117,7 @@ pub const TOOLS: &[Tool] = &[
         description: concat!(
             "The terminal sessions of this workspace this conversation may read, oldest first: { sessions: [ { session, name, profile, state, exitCode?, cwd, owner, share, held, access, busy, cols, rows, lastOutputAgoS } ] }. Never any output. ",
             "access is owner (this conversation opened it), readWrite, read or none; all: true lists the ones you may not read too. ",
-            "The person's own sessions are not shared until they share one from the Terminal tab; held means the person has taken the session over. busy names the programs running in front of the shell, empty at its prompt."
+            "The person's own sessions are not shared until they share one from the Terminal tab; held means the person has taken the session over. busy is true while a program runs in front of the shell, false at its prompt."
         ),
         properties: || json!({ "all": { "type": "boolean", "description": "Also list the sessions this conversation may not read (access none)." } }),
         required: &[],

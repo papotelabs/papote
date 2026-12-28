@@ -1,13 +1,14 @@
 // How an inline proposal is drawn in the editor (wiki: Code editor widget, "Inline proposals";
 // mockups files/agent-files.html's `.proposal` and dev/dev-editor.html's `.iprop`, `.pdel`,
 // `.padd`): a head line above its first changed line with its label, **Accept** and **Reject**
-// (**Dismiss** and "Out of date" once stale); the lines it changes struck through, and the lines
+// (**Dismiss** and "Out of date" once stale), kept in sight however long the lines are (pinHeads);
+// the lines it changes struck through, and the lines
 // they become shown under them, highlighted, not in the buffer. Mod+Enter accepts the proposal the
 // cursor is on, Mod+Shift+Enter rejects (or dismisses) it. Drawn from the document's own field
 // (proposals.ts): `@codemirror/merge`'s unified view would need the buffer to hold the new text.
 
 import type { EditorState, Extension, Range } from "@codemirror/state";
-import { Decoration, EditorView, WidgetType, type DecorationSet, type KeyBinding } from "@codemirror/view";
+import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type KeyBinding, type ViewUpdate } from "@codemirror/view";
 import { buttonClass } from "../ui/lib/Button";
 import { proposalAt, proposalField, proposalsOf, type Proposal } from "./proposals";
 import { t } from "./strings";
@@ -154,14 +155,69 @@ function decorate(state: EditorState, settle: Settle): DecorationSet {
   return Decoration.set(out, true);
 }
 
+/** Where the text shows in the scroller: after the gutters (`start`), `size` wide; both in CSS pixels. */
+export interface Band {
+  start: number;
+  size: number;
+}
+
+/** The band of a scroller `scrollerWidth` wide (its client width) whose gutters, all at the inline start, are `gutterWidths` wide. */
+export function visibleBand(scrollerWidth: number, gutterWidths: readonly number[]): Band {
+  const start = gutterWidths.reduce((sum, w) => sum + w, 0);
+  return { start, size: Math.max(0, scrollerWidth - start) };
+}
+
+/**
+ * The band as the head's CSS reads it; a scroller not laid out yet (no size) leaves the head as
+ * wide as the text. False when it is the band already written.
+ */
+function writeBand(scroller: HTMLElement, band: Band): boolean {
+  const start = `${String(band.start)}px`;
+  const size = band.size > 0 ? `${String(band.size)}px` : "";
+  if (scroller.style.getPropertyValue("--cm-proposal-start") === start && scroller.style.getPropertyValue("--cm-proposal-inline") === size) return false;
+  scroller.style.setProperty("--cm-proposal-start", start);
+  if (size) scroller.style.setProperty("--cm-proposal-inline", size);
+  else scroller.style.removeProperty("--cm-proposal-inline");
+  return true;
+}
+
+/**
+ * Keeps the heads in sight. A head is a block widget, so as wide as the longest line: without
+ * line wrapping its Accept and Reject were out of the window. It sticks to the scroller's inline
+ * start instead, after the gutters, as wide as the text's visible part (`look` reads the two
+ * custom properties), measured again when the editor, its gutters or the proposals change.
+ */
+const pinHeads = ViewPlugin.fromClass(class {
+  private readonly request = {
+    key: "proposal-band",
+    read: (view: EditorView): Band => visibleBand(view.scrollDOM.clientWidth, Array.from(view.scrollDOM.querySelectorAll<HTMLElement>(".cm-gutters"), (g) => g.offsetWidth)),
+    write: (band: Band, view: EditorView): void => {
+      // A head whose width changed may wrap its buttons: one more pass, so the editor reads its new height.
+      if (writeBand(view.scrollDOM, band)) view.requestMeasure({ key: "proposal-heights", read: () => null });
+    },
+  };
+
+  constructor(view: EditorView) {
+    if (proposalsOf(view.state).length > 0) view.requestMeasure(this.request);
+  }
+
+  update(u: ViewUpdate): void {
+    const list = proposalsOf(u.state);
+    if (list.length > 0 && (u.geometryChanged || list !== proposalsOf(u.startState))) u.view.requestMeasure(this.request);
+  }
+});
+
 const look = EditorView.theme({
   ".cm-proposal-head": {
     display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-1) var(--space-2)",
     margin: "var(--space-1) 0 0", padding: "0.25rem var(--space-2)", fontFamily: "var(--font-sans)", fontSize: "0.75rem",
     color: "var(--accent-text)", backgroundColor: "var(--accent-soft)", borderInlineStart: "3px solid var(--accent)",
     borderRadius: "var(--radius-sm) var(--radius-sm) 0 0",
+    // Pinned to the text's visible part (pinHeads); its buttons wrap under the label when that is narrow.
+    position: "sticky", insetInlineStart: "var(--cm-proposal-start, 0px)", boxSizing: "border-box",
+    inlineSize: "var(--cm-proposal-inline, 100%)", maxInlineSize: "100%",
   },
-  ".cm-proposal-label": { fontWeight: "600", marginInlineEnd: "auto" },
+  ".cm-proposal-label": { fontWeight: "600", marginInlineEnd: "auto", minInlineSize: "0", overflowWrap: "anywhere", whiteSpace: "normal" },
   ".cm-proposal-stale": { color: "var(--muted)", backgroundColor: "var(--surface-2)", borderInlineStartColor: "var(--border-strong)" },
   ".cm-proposal-stale .cm-proposal-label": { textDecoration: "line-through" },
   ".cm-proposal-note": { fontWeight: "600", color: "var(--pending-text)" },
@@ -175,7 +231,7 @@ const look = EditorView.theme({
 
 /** The proposals of a buffer, drawn, with their keys; `settle` acts on the person's choice. */
 export function proposalView(settle: Settle): Extension {
-  return [EditorView.decorations.compute([proposalField], (state) => decorate(state, settle)), look];
+  return [EditorView.decorations.compute([proposalField], (state) => decorate(state, settle)), pinHeads, look];
 }
 
 /** Mod+Enter accepts, Mod+Shift+Enter rejects (or dismisses) the proposal the cursor is on. */

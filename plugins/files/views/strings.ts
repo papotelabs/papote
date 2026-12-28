@@ -107,7 +107,7 @@ const EN = {
   showIgnored: "Show ignored files",
   showHidden: "Show hidden (dot) files",
   revealFile: "Reveal open file in the file list",
-  explorerTitle: "Workspace files",
+  explorerTitle: "Files",
   explorerActions: "File list actions",
   fileActions: "File actions",
   moreActions: "More actions",

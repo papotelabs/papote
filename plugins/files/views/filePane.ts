@@ -42,7 +42,7 @@ import { EditorExtensions } from "./editorExtensions.ts";
 import { previewOf } from "./imagePreview.ts";
 import { PanePreview } from "./panePreview.ts";
 import { pdfOf } from "./pdfPreview.ts";
-import { DEFAULT_MODE, isMarkdown, modeFor, SVG_DEFAULT_MODE } from "./markdown.ts";
+import { fallbackMode, isMarkdown, modeFor } from "./markdown.ts";
 import type { Mode } from "./mode.ts";
 import { EDGE } from "./inset.ts";
 import { editorNode } from "./paneEditor.ts";
@@ -161,11 +161,11 @@ export class FilePane {
     return this.marks.readOnly.has(path);
   }
 
-  /** The mode of a Markdown file or an SVG just opened: the hints, else the session's, else the default. */
-  private chooseMode(path: string, hints: Hints): void {
+  /** The mode of a Markdown file or an SVG just opened: the hints, else the session's, else the default (Text for an `empty` file). */
+  private chooseMode(path: string, hints: Hints, empty: boolean): void {
     if (!isMarkdown(path) && !this.previews.image) return;
     // An SVG opens as its code, and a text a reply was sent (sent.ts) as its exact text.
-    this.mode = modeFor(hints, this.marks.modes.get(path), this.previews.image || isSent(path) ? SVG_DEFAULT_MODE : DEFAULT_MODE);
+    this.mode = modeFor(hints, this.marks.modes.get(path), fallbackMode(this.previews.image !== null || isSent(path), empty));
     this.marks.modes.set(path, this.mode);
   }
 
@@ -216,8 +216,8 @@ export class FilePane {
       }
       if (info.binary || info.pdf === true) return this.draw({ kind: "binary", info });
       this.previews.image = image;
-      // A Markdown file opens Rendered, an SVG as its code, unless the address or the session says otherwise.
-      this.chooseMode(path, hints);
+      // A Markdown file opens Rendered (Text while empty), an SVG as its code, unless the address or the session says otherwise.
+      this.chooseMode(path, hints, info.size === 0);
       this.draw(this.modeBody());
       if (this.shown.kind === "rendered") void this.render(path);
       this.apply(hints);

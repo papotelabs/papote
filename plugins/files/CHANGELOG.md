@@ -8,10 +8,15 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
-- **Find references** (Shift F12) now lists its results in the Search tab, under a “References to …” header with **Back to search**; a row opens the file at that line. The References and Outline tabs of the side are gone, and so are the two “+” buttons of the file list’s header: **New file** and **New folder** stay in a row’s right-click menu. The header now sits right under the Explorer | Search tabs.
+- **Find references** (Shift F12) now lists its results in the Search tab, under a “References to …” header with **Back to search**; a row opens the file at that line. The References and Outline tabs of the side are gone. The header now sits right under the Explorer | Search tabs.
+- **One click opens a file** in the file list. Ctrl+click and Shift+click only select, the arrow keys move the selection and Enter opens it; a folder still opens and closes as before.
+- The file list’s header is titled **Files** and has **New file** and **New folder** buttons again: they create in the selected folder, else in the selected file’s folder, else at the top, through the same dialogs as a row’s right-click menu. In a narrow side the buttons move under the title rather than cut it.
+- An empty Markdown file opens as **Text**, ready to type in, unless you chose Rendered for that file.
+- **Go to file** (Ctrl P) no longer counts the files it does not list before you type.
 
 ### Added
 
+- **Open tabs come back after a reload:** the files open in tabs, their order and the one shown are kept per workspace and per folder shown (the workspace’s, or a conversation’s worktree). A file named in the address is the one shown; a file that no longer exists is left out without a message. Only paths are kept, never a file’s text nor unsaved edits. No new permission.
 - **File list settings and Reveal open file:** the file list’s header has a cog menu to hide ignored files and hidden (dot) files (both shown by default; the choice is kept across sessions) and a target button that selects the open file in the tree, opening its folders. No new permission.
 - **Wrap lines:** a button in the header of the open file (a text file in the editor) turns soft line wrapping on and off. It changes only how the text is shown, never the file. Off by default; the choice is kept for every file and across sessions. No new permission.
 
@@ -30,6 +35,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Fixed
 
+- **Go to file** puts the cursor in its field each time it opens, not on the dialog’s close button.
 - A large Markdown document shown **Rendered** no longer loses its end without saying so: its text is read a part after another, to its last line or until there is more than the rendering draws (512 KiB), which the rendering then says. A rename’s or a code action’s edits to a file over 1 MiB are worked out from its whole text, and refused for a file with a line over 1 MiB rather than put at the wrong place.
 - A proposal’s text in a compare, or an instruction text a reply was sent, whose first line is over 1 MiB is read as a file is: that line cut at 1 MiB, at a whole character, and named (`cut` in the answer of `proposal.read` and `sent.read`), rather than answered whole.
 - An instruction text a reply was sent keeps a document of its own in the editor, whatever the workspace’s files are named: opening it can no longer show, nor leaving it drop, the unsaved edits of a file named `sent:<fingerprint>`. Opened again from another reply or under another file’s name, its header and its tab say the new name and day, the editor and its cursor staying.

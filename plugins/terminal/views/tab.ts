@@ -5,8 +5,8 @@
 // where a program runs asks first. `?new=<token>` (the command New terminal) starts a session of the
 // default profile and puts its id in the address instead, so a reload does not start another.
 // A strip tab's menu (`terminal.tab`, step 18) holds Rename, Reset name (a session with a name of
-// its own), Duplicate, Move left, Move right and Close; the rename is a field in the tab itself, by
-// double-click, F2 or the menu. The strip's order is the backend's layout (`layout`, `order`):
+// its own), Duplicate, Move left, Move right and Close; the rename is a field in the tab itself
+// (`renaming.ts`), by double-click, F2 or the menu. The strip's order is the backend's layout (`layout`, `order`):
 // a drag, Ctrl+Shift+← → or a Move item changes it, a Duplicate goes right after its original,
 // any other new session of the person's after the placed tabs. A tab the layout keeps whose session
 // the core lost (a server restart) starts again by itself, once, in its place; refused, it is shown
@@ -14,7 +14,6 @@
 // last screen, with Restart and Close above it (`closeOnExit`: or closes). The empty state is
 // `empty.ts`. An agent's session (step 20b) has a `bot` icon and a header above the
 // screen (`agentbar.ts`); it stays at the end until the person moves it (decision 23, `order.ts`).
-// The inline rename is `renaming.ts`.
 //
 // The tab acts for the person (`actsForPerson` in the manifest): its calls go to the backend,
 // which asks the core's `terminal.*`. The bytes never pass through here: the widget reads them
@@ -64,7 +63,7 @@ let shown: string | null = null;
 let asked: string | null = null;
 let look: Record<string, number | string | boolean> = {};
 let closeRule: CloseOnExit = "never";
-let listed = false;
+let listed = false, lists = 0; // `lists`: the listings that answered, so a close can tell its own failed
 /** The screen drawn was drawn after the first listing (not the "Reading…" state). */
 let screenListed = false;
 /** The tree is drawn (after `init`): before it, a context or a visibility change waits for `init`. */
@@ -218,6 +217,7 @@ async function listOnce(again: () => void): Promise<void> {
   }
   setSessions(list);
   listed = true;
+  lists += 1;
   draw(true);
   // `closeOnExit`: an ended session of the person's closes as Close does, whenever it is found.
   // Listed again by the loop of `refresh`, not from inside this listing.
@@ -347,13 +347,13 @@ function choose(id: string): void {
   draw();
 }
 
-/** The ✕ of a tab: closes at once at an idle prompt, asks first while a program runs. */
+/** The ✕ of a tab: closes at once at an idle prompt; asks first while a program runs, or when busy could not be asked now (the list may be seconds old). */
 async function askClose(id: string): Promise<void> {
-  // Busy is asked now: the list may be seconds old.
+  const before = lists;
   await refresh();
   const session = sessions.find((s) => s.id === id);
   if (!session) return;
-  const question = closeQuestion(session, profiles, words);
+  const question = closeQuestion(session, profiles, words, lists === before);
   if (!question) return close(id);
   dialog.ask(id, question, words.t("close.agent"));
 }

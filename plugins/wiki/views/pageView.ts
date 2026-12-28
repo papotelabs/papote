@@ -5,7 +5,7 @@
 // sources (the index, in Files). `ui-markdown` draws `[[links]]` as chips, and `mermaid` and
 // `salt` blocks when the Diagrams plugin is added (wiki: Diagrams plugin).
 
-import { el, fileLink, navigate, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
+import { el, navigate, segmentsOf, workspaceLink, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
 import type { DocRecord, Source } from "../shared/types.ts";
 import { breadcrumb, deleteAsk, type ListingActions } from "./listing.ts";
 import { sourceHref, sourceName } from "./model.ts";
@@ -78,7 +78,7 @@ export function pageHeader(w: Words, doc: DocRecord, actions: PageActions): Elem
     { key: "delete", label: w.t("deleteOf", { name: doc.name }), icon: "trash-2", tone: "danger", iconOnly: true },
   ];
   const act: Record<string, () => void> = {
-    edit: () => navigate(fileLink(doc.page)),
+    edit: () => navigate(workspaceLink(["files", ...segmentsOf(doc.page)], { view: "text" })),
     settings: () => actions.openSettings(doc.id),
     delete: () => actions.askDelete(doc.id),
   };

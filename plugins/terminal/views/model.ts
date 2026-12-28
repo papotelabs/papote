@@ -176,14 +176,20 @@ export function afterClose(before: readonly Session[], closed: string): string |
   return (rest[Math.min(Math.max(at, 0), rest.length - 1)] as Session).id;
 }
 
-/** What closing `session` must ask first: `null` when it closes at once (an idle prompt, an ended session). */
-export function closeQuestion(session: Session, profiles: readonly Profile[], words: Strings): { title: string; text: string; agent: boolean } | null {
-  if (session.state !== "running" || !session.busy) return null;
+/**
+ * What closing `session` must ask first: `null` when it closes at once (an idle prompt, an ended
+ * session). `unchecked`: the sessions could not be listed for this close, so `busy` is what an older
+ * listing said: a running session that looked idle is asked about too, saying so.
+ */
+export function closeQuestion(session: Session, profiles: readonly Profile[], words: Strings, unchecked = false): { title: string; text: string; agent: boolean } | null {
+  if (session.state !== "running" || !(session.busy || unchecked)) return null;
   const name = nameOf(session, profiles);
-  const text = session.programs.length > 0
-    ? words.t("close.busy", { name, program: session.programs.join(", ") })
-    : words.t("close.busyUnnamed", { name });
-  return { title: words.t("close.title", { name }), text, agent: session.agent };
+  return { title: words.t("close.title", { name }), text: closeText(session, name, words), agent: session.agent };
+}
+
+function closeText(session: Session, name: string, words: Strings): string {
+  if (!session.busy) return words.t("close.unchecked", { name });
+  return session.programs.length > 0 ? words.t("close.busy", { name, program: session.programs.join(", ") }) : words.t("close.busyUnnamed", { name });
 }
 
 /** The keys of `ui-terminal` the plugin's settings give, with their JSON types. */

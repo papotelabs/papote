@@ -104,7 +104,7 @@ fn write_and_read_send_their_core_method_with_v1_and_the_arguments_given() {
 fn the_core_answer_is_passed_on_whole() {
     let mut rig = Rig::new();
     let row = json!({ "session": "t_3", "name": null, "profile": "cmd", "cwd": "C:\\work", "owner": "person", "cols": 120, "rows": 30,
-        "share": "none", "held": false, "access": "none", "busy": [], "lastOutputAgoS": 4, "state": "running" });
+        "share": "none", "held": false, "access": "none", "busy": false, "lastOutputAgoS": 4, "state": "running" });
     rig.core.0.borrow_mut().sessions.push(row.clone());
     let (listed, error) = rig.tool("list_sessions", json!({ "all": true }));
     assert!(!error);

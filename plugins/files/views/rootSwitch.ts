@@ -75,6 +75,8 @@ export class RootSwitch {
     p.banner(next);
     void p.searchSide.rerun();
     await p.explorer.showRoot(from, to);
+    // The tabs the store kept for this root lose the files gone since, before one of them is shown.
+    await p.open.settled();
     // Gone, or another root asked for meanwhile; a file the address opened meanwhile stays.
     const overtaken = () => worktree() !== next || (next !== null && this.giving === next) || p.pane.current() !== null;
     if (overtaken()) return;

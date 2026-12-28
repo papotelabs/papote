@@ -5,11 +5,14 @@
 // where the person types. Also the change map along the scroll bar (ChangeStrip.tsx), from the
 // change marks. Mounts `CodeEditor` (with `extensionView`) and `DiffView`.
 
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { markStyle } from "../src/editor/ChangeStrip";
 import { CodeEditor } from "../src/editor/CodeEditor";
 import { DiffView } from "../src/editor/DiffView";
-import { languageActionsOf } from "../src/editor/extensionView";
+import type { PlaceClient } from "../src/editor/extensionClient";
+import { extensionView, languageActionsOf } from "../src/editor/extensionView";
 import { MAX_LINE_MARKS } from "../src/editor/gutterMarks";
 import { cleanMounts, flush, keepTrack, mountPart, stubLayout, viewIn, viewsIn, type Answer } from "./editorMount";
 
@@ -44,6 +47,60 @@ describe("the extension gutter", () => {
     const labels = drawn.map((el) => el.getAttribute("aria-label"));
     expect(labels[0]).toBe("a: mark a");
     expect(labels[2]).toBe("c: mark c; also d: mark d; e: mark e");
+  });
+
+  it("keeps the room of one mark from the start where marks may come, and none in an editor that gets none", async () => {
+    // The gutter's first element is its spacer: hidden, it gives the column its width before any mark is drawn.
+    const spacer = (host: HTMLElement) => host.querySelector(".cm-ext-gutter > .cm-gutterElement");
+    const blamed = editor({}, ["files.editor.gutter"]);
+    const linted = editor({}, ["files.editor.diagnostics"]);
+    const plain = editor({}, ["files.editor.hover"]);
+    await flush();
+    for (const m of [blamed, linted]) {
+      expect(spacer(m.host)?.querySelectorAll(".cm-ext-room")).toHaveLength(1);
+      // Room only: nothing a person or a screen reader could take for a mark.
+      expect(m.host.querySelectorAll(".cm-ext-gutter .cm-ext-mark")).toHaveLength(0);
+    }
+    expect(spacer(plain.host)).not.toBeNull();
+    expect(plain.host.querySelector(".cm-ext-room")).toBeNull();
+  });
+
+  it("gives the room when the node comes to ask a slot that marks, takes it back when it stops, and keeps the spacer meanwhile", () => {
+    const slots = new Set<string>();
+    const client = { path: "a.rs", slotId: (n: string) => (slots.has(n) ? `files.editor.${n}` : null) } as unknown as PlaceClient;
+    const view = new EditorView({ state: EditorState.create({ doc: TEXT, extensions: [extensionView(client, () => undefined)] }), parent: document.body });
+    const drawn = () => view.dom.querySelector(".cm-ext-gutter > .cm-gutterElement")?.firstElementChild;
+    // The slots are read again on each update of the editor: here, the cursor moving.
+    const move = (to: number) => { view.dispatch({ selection: { anchor: to } }); };
+    expect(drawn()?.querySelector(".cm-ext-room")).toBeNull();
+    slots.add("diagnostics");
+    move(1);
+    const reserved = drawn();
+    expect(reserved?.querySelectorAll(".cm-ext-room")).toHaveLength(1);
+    move(2);
+    expect(drawn()).toBe(reserved);
+    slots.clear();
+    move(3);
+    expect(drawn()).not.toBe(reserved);
+    expect(drawn()?.querySelector(".cm-ext-room")).toBeNull();
+    view.destroy();
+  });
+
+  it("says what each mark is, as its tooltip and its accessible name: who marked the line, and the mark's own words", async () => {
+    const card = { title: "da9ff48 · Refactor", text: "Ada · 2026-12-26 23:33 · lines 1 to 2" };
+    const blame = [{
+      slot: "files.editor.gutter", plugin: "git", priority: 1, items: [
+        { line: 1, icon: "circle", title: "da9ff48 · Refactor · Ada · lines 1 to 2", action: { card } },
+        { line: 3, icon: "pencil", tone: "warning", title: "Not committed yet · line 3" },
+      ],
+    }];
+    const m = editor({ "files.editor.gutter": blame }, ["files.editor.gutter"]);
+    await flush();
+    const [commit, pending] = Array.from(m.host.querySelectorAll(".cm-ext-gutter .cm-ext-mark[title]"));
+    expect(commit?.tagName).toBe("BUTTON");
+    expect([commit?.getAttribute("title"), commit?.getAttribute("aria-label")]).toEqual(["git: da9ff48 · Refactor · Ada · lines 1 to 2", "git: da9ff48 · Refactor · Ada · lines 1 to 2"]);
+    expect(pending?.getAttribute("role")).toBe("img");
+    expect([pending?.getAttribute("title"), pending?.getAttribute("aria-label")]).toEqual(["git: Not committed yet · line 3", "git: Not committed yet · line 3"]);
   });
 
   it("opens the list of several definitions, first item focused", async () => {

@@ -162,6 +162,42 @@ describe("close", () => {
     expect(shell.query).toEqual({});
   });
 
+  it("asks before closing a running session when the listing made for the close failed", async () => {
+    await start({}, (b) => {
+      b.add("cmd", { name: "server" });
+      b.add("pwsh", { state: "ended", exitCode: 0 });
+    });
+    // The program started after the last listing, and the core cannot be asked now.
+    (backend.sessions[0] as Row).busy = true;
+    const answers = backend.handlers();
+    let down = true;
+    shell.handlers.list_sessions = () => {
+      if (down) throw new Error("terminal.list_sessions: timed out");
+      return answers.list_sessions();
+    };
+    shell.event(shell.find("ui-tabs"), "close", { key: "t_1" });
+    await shell.settle();
+    expect(handlerCalls("close")).toEqual([]);
+    const dialog = shell.one("ui-confirm");
+    expect(dialog.props).toMatchObject({ open: true, title: "Close server?" });
+    expect(shell.textOf(dialog)).toContain("Could not check whether a process is still running in server. Close it anyway?");
+    shell.event(dialog, "close", { reason: "button" });
+    await shell.settle();
+
+    // An ended session has nothing to stop: it closes without a question, checked or not.
+    shell.event(shell.find("ui-tabs"), "close", { key: "t_2" });
+    await shell.settle();
+    expect(shell.one("ui-confirm").props.open).toBe(false);
+    expect(handlerCalls("close")).toEqual([{ handler: "close", args: { session: "t_2" } }]);
+
+    // Once the core answers again, an idle prompt closes at once.
+    down = false;
+    (backend.sessions[0] as Row).busy = false;
+    shell.event(shell.find("ui-tabs"), "close", { key: "t_1" });
+    await shell.settle();
+    expect(handlerCalls("close").map((c) => c.args)).toEqual([{ session: "t_2" }, { session: "t_1" }]);
+  });
+
   it("names the program when the core gives it, and says an agent opened the session", async () => {
     await start({}, (b) => {
       b.add("cmd", { busy: true, programs: ["PING.EXE"], owner: { kind: "agent", conversation: "c_1" } });

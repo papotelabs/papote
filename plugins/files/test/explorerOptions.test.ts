@@ -70,13 +70,37 @@ async function open(path: string[]): Promise<void> {
 }
 
 describe("the Explorer's header", () => {
-  it("has Reveal, the settings cog and Refresh, with accessible labels and no New buttons", () => {
+  it("has New file, New folder, Reveal, the settings cog and Refresh, with accessible labels, and folds rather than cut its title", () => {
     expect(items().map((n) => [n?.tag, n?.props.icon, n?.props.label, n?.props.disabled])).toEqual([
+      ["ui-icon-button", "file-plus", s.t("newFileTitle"), undefined],
+      ["ui-icon-button", "folder-plus", s.t("newFolderTitle"), undefined],
       ["ui-icon-button", "locate", s.t("revealFile"), true],
       ["ui-icon-button", "settings", s.t("treeSettings"), undefined],
       ["ui-icon-button", "refresh-cw", s.t("refreshTree"), undefined],
     ]);
     expect(menu().props.label).toBe(s.t("treeSettings"));
+    // A short title, the tree keeping its full name; no `nowrap`: narrow, the buttons take a row of their own.
+    expect(shell.find("ui-page-header", (n) => n.props.icon === "folder").props.title).toBe("Files");
+    expect([tree().props.label, toolbar().props.nowrap]).toEqual(["Workspace files", undefined]);
+  });
+
+  it("New file and New folder ask a path in the selected folder, else the selected file's folder, else the workspace folder", async () => {
+    const dialog = () => shell.find("ui-form-dialog");
+    const asked = async (label: string): Promise<unknown[]> => {
+      shell.event(shell.one("ui-icon-button", { label }), "press", {});
+      await shell.settle();
+      const field = shell.find("ui-text-field", (n) => dialog().children.includes(n.id));
+      return [dialog().props.open, dialog().props.title, field.props.value];
+    };
+    expect(await asked(s.t("newFileTitle"))).toEqual([true, s.t("newFileTitle"), ""]);
+    shell.select(tree(), "src", "key");
+    expect(await asked(s.t("newFolderTitle"))).toEqual([true, s.t("newFolderTitle"), "src/"]);
+    shell.event(tree(), "toggle", { key: "src", index: 0, expanded: true });
+    await shell.settle();
+    shell.select(tree(), "src/main.rs", "key");
+    expect(await asked(s.t("newFileTitle"))).toEqual([true, s.t("newFileTitle"), "src/"]);
+    shell.select(tree(), "a.md", "key");
+    expect(await asked(s.t("newFileTitle"))).toEqual([true, s.t("newFileTitle"), ""]);
   });
 
   it("anchors the settings menu to the cog button, a mounted node, not the toolbar", () => {
