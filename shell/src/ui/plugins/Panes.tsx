@@ -191,7 +191,10 @@ function PaneHead(props: { workspace: string; snapshot: PluginsSnapshot | undefi
     <>
       <h2>{props.entry.pane.title}</h2>
       <span class="flex-1" />
-      <span class="text-xs font-semibold text-plug">{props.entry.plugin.name}</span>
+      {/* Who lends it, unless the pane is named after its plugin ("Mockups" twice). */}
+      <Show when={props.entry.plugin.name !== props.entry.pane.title}>
+        <span class="text-xs font-semibold text-plug" data-pane-lender>{props.entry.plugin.name}</span>
+      </Show>
       <WandButton workspace={props.workspace} place={`pane:${props.entry.key}/title`} context={{ pane: props.entry.key }} owner={props.entry.plugin.id} />
       <Show when={hasMenu()}>
         <IconButton

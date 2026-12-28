@@ -3,7 +3,7 @@
 
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { COMPONENTS, type ComponentEvents, type ComponentProps } from "../src/components";
-import { MAX_GRID_COLUMNS, MAX_GRID_ROWS, MAX_TABLE_COLUMNS } from "../src/display";
+import { MAX_GRID_COLUMNS, MAX_GRID_ROWS, MAX_SCROLL_CONTENT_WIDTH, MAX_TABLE_COLUMNS } from "../src/display";
 import { createView, type Port } from "../src/view/view";
 
 const port: Port = { postMessage: () => undefined, addEventListener: () => undefined };
@@ -33,6 +33,10 @@ describe("the display components", () => {
     const empty = v.el("ui-empty", { title: "No rolls yet", text: "Roll to start.", icon: "dices" }, [v.el("ui-button", {}, ["Roll"])]);
     const face = v.el("ui-avatar", { name: "Ada", size: "small" });
     const box = v.el("ui-scroll", { label: "History" }, [table]);
+    expect(COMPONENTS["ui-scroll"].props).toEqual(["label", "contentWidth"]);
+    expectTypeOf<ComponentProps["ui-scroll"]["contentWidth"]>().toEqualTypeOf<number | undefined>();
+    expect(MAX_SCROLL_CONTENT_WIDTH).toBe(4000);
+    expect(v.el("ui-scroll", { label: "Mockup", contentWidth: 1440 }).tag).toBe("ui-scroll");
     expect([grid, box, bar, empty, face].map((n) => n.tag)).toEqual(["ui-grid", "ui-scroll", "ui-progress", "ui-empty", "ui-avatar"]);
   });
 });

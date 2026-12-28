@@ -134,7 +134,7 @@ export const COMPONENTS = {
   "ui-grid-cell": { props: ["column", "row", "columns", "rows", "key", "label"], events: [], children: true, within: ["ui-grid"] },
   "ui-grid-handle": { props: [], events: [], children: true },
   "ui-panel": { props: ["label", "lent", "missing", "tone"], events: [], children: true },
-  "ui-scroll": { props: ["label"], events: [], children: true },
+  "ui-scroll": { props: ["label", "contentWidth"], events: [], children: true },
   "ui-table": {
     props: ["label", "columns", "sort", "selectable", "selected", "virtual", "reorderable", "menu"],
     events: ["sort", "select", "activate", "toggle", "rowclick", "rowcontextmenu", "reorder"],
@@ -180,7 +180,7 @@ export const COMPONENTS = {
   "ui-legend": { props: ["label", "items", "vertical"], events: [], children: false },
   "ui-breadcrumb": { props: ["label", "items", "current", "moreLabel"], events: ["select"], children: false },
   "ui-toolbar": { props: ["label", "items", "overflowLabel"], events: ["press"], children: false },
-  "ui-page-header": { props: ["title", "icon", "badge", "meta", "truncate", "menu", "menuContext"], events: [], children: true, most: { "ui-page-meta": 1 } },
+  "ui-page-header": { props: ["title", "icon", "badge", "meta", "truncate", "menu", "menuContext", "wandSlot"], events: [], children: true, most: { "ui-page-meta": 1 } },
   "ui-page-meta": { props: [], events: [], children: true, within: ["ui-page-header"] },
   "ui-page-toolbar": { props: ["label", "items", "overflowLabel", "nowrap"], events: ["press"], children: true },
   "ui-split-button": { props: ["text", "icon", "tone", "disabled", "options", "menuLabel", "label"], events: ["press", "select"], children: false },

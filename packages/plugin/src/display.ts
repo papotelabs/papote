@@ -107,10 +107,19 @@ export interface PanelProps {
  * a list does: straight under the view's root, or under a stack of the root (a header, the scroll
  * box, a footer `ui-row` that stays in sight); so does one in a `ui-splitter`'s region, alone or in
  * such a column. Elsewhere it is at most 24rem tall.
+ *
+ * `contentWidth` (px, a positive number, at most 4000; anything else is ignored): the content is
+ * laid out at least that wide, and the box scrolls sideways while it is narrower (a mockup 1440 px
+ * wide in a narrow pane, at its own size). A wider box gives the content its whole width. The box
+ * never widens what it sits in, and is then as tall as its content: what is around it scrolls down.
  */
 export interface ScrollProps {
   label: string;
+  contentWidth?: number;
 }
+
+/** A `ui-scroll`'s widest `contentWidth`, in px: a larger one is taken as this. */
+export const MAX_SCROLL_CONTENT_WIDTH = 4000;
 
 /** A column of a `ui-table`: its heading, and `end` to align its cells at the end (numbers). */
 export interface TableColumn {

@@ -76,13 +76,20 @@ export function Stack(props: Box) {
   );
 }
 
+/**
+ * A row's own row or stack that holds something cut with an ellipsis (a `truncate` text or link,
+ * a chip's label) may shrink below that text's width, so the text is what gives way: else the
+ * box keeps its content's width and pushes what follows (a Remove button) out of the row.
+ */
+export const ROW_SHRINK = "[&>.ui-row:has(.truncate)]:min-inline-0 [&>.ui-stack:has(.truncate)]:min-inline-0";
+
 export function Row(props: Box & { justify?: Justify; wrap?: boolean }) {
   const [own, rest] = splitProps(props, ["gap", "align", "justify", "wrap", "pad", "padInline", "padBlock", "children", "class"]);
   return (
     <div
       {...rest}
       class={classes(
-        cx("ui-row flex flex-row", GAP[gapStepOf(own.gap)], ALIGN[own.align ?? "center"], own.justify && JUSTIFY[own.justify], own.wrap === true && "flex-wrap", inset(own)),
+        cx("ui-row flex flex-row", ROW_SHRINK, GAP[gapStepOf(own.gap)], ALIGN[own.align ?? "center"], own.justify && JUSTIFY[own.justify], own.wrap === true && "flex-wrap", inset(own)),
         own.class,
       )}
       data-align={own.align}
