@@ -16,10 +16,10 @@ import { secretRefOf, secretsErrorText, secretsRefusalOf } from "../../state/sec
 import { revealSecret, useSecrets } from "../../state/secrets";
 import { secx } from "../../state/secretStrings";
 import { askUnlock } from "../../state/unlockPrompt";
-import { KSECRET, LINE_MUTED, XCARD, XCARD_BODY, XCARD_FOOT, XCARD_HEAD } from "./look";
-import { EXPLAIN_IN_ROW, ExplainHere } from "../ExplainButton";
+import { KSECRET, LINE_MUTED, XCARD, XCARD_BODY, XCARD_FOOT } from "./look";
+import { CardHead, CardIcon } from "./parts";
+import { cardBadge } from "./cardWords";
 import { Button, Glyph } from "../lib";
-import { BADGE_CORE, PLUG_ICO } from "../look";
 import { InvestigateError } from "../InvestigateButton";
 import { SX_CARD_LOCKED, SX_COPIED, SX_LEFT, SX_LEFT_ON, SX_SHOWN } from "../secrets/look";
 import { createRevealWindow } from "../secrets/revealWindow";
@@ -99,14 +99,10 @@ export function SecretCard(props: { card: SecretRecord }) {
       data-secret={data().secret}
       data-secret-shown={shown() ? "" : undefined}
     >
-      <div class={XCARD_HEAD}>
-        <span class={PLUG_ICO} aria-hidden="true"><Glyph name="key" /></span>
-        <b>{data().label}</b>
-        <span class="font-mono text-xs text-muted [overflow-wrap:anywhere]">{data().secret}</span>
-        <span class="flex-1" />
-        <span class={BADGE_CORE}>{secx("card.badge")}</span>
-        <ExplainHere class={EXPLAIN_IN_ROW} />
-      </div>
+      <CardHead bar icon={<CardIcon><Glyph name="key" /></CardIcon>} badge={cardBadge("secret")}>
+        <b>{data().label}</b>{" "}
+        <span class="font-mono text-xs text-muted">{data().secret}</span>
+      </CardHead>
       <div class={XCARD_BODY}>
         <Show when={locked() && !shown()}>
           <div class={SX_CARD_LOCKED} data-secret-locked="">

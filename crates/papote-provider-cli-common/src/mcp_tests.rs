@@ -174,6 +174,39 @@ async fn a_request_is_refused_unless_it_is_a_loopback_post_with_the_credential()
 }
 
 #[tokio::test]
+async fn a_dialect_that_lists_nothing_of_its_own_lists_the_tools_as_before() {
+    let (endpoint, _route, _rx) = served().await;
+    let list = rpc("tools/list", Value::Null);
+    let sent = send(
+        endpoint.port(),
+        Req::post("/mcp/r_1", Some("secret"), &list),
+    )
+    .await;
+    // The reply as it was written before a dialect could add to an entry, byte for byte.
+    let was = json!({"jsonrpc": "2.0", "id": 7, "result": {"tools": [{
+        "name": "files__read", "description": "Reads a file.", "inputSchema": {"type": "object"},
+    }]}});
+    assert_eq!(sent.body, was.to_string());
+}
+
+#[tokio::test]
+async fn a_route_registered_with_its_extra_holds_it() {
+    let endpoint = Endpoint::serve(Echo).await.unwrap();
+    let (tx, _rx) = mpsc::channel(4);
+    let extra = Extra { marker: 9 };
+    let route = endpoint.register_with("r_1", "secret".into(), vec![tool()], tx, extra);
+    assert_eq!(route.marker, 9);
+    let call = rpc("tools/call", json!({"name": "files__read"}));
+    let sent = send(
+        endpoint.port(),
+        Req::post("/mcp/r_1", Some("secret"), &call),
+    )
+    .await;
+    let answer: Value = serde_json::from_str(&sent.body).unwrap();
+    assert_eq!(answer["result"]["marker"], 9);
+}
+
+#[tokio::test]
 async fn an_oversized_body_is_refused() {
     let (endpoint, _route, _rx) = served().await;
     let mut req = Req::post("/mcp/r_1", Some("secret"), &Value::Null);

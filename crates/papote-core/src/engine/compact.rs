@@ -184,14 +184,20 @@ impl Engine {
             .outside_session
             .as_ref()
             .filter(|s| s.provider == conv.provider)?;
+        let (wait, slot_wait) = super::place_wait::PlaceWait::new();
         let request = CompactRequest {
             conversation: conv.id.clone(),
             session: session.session_id.clone(),
             model: conv.model.clone(),
             working_folder: self.outside_folder_of(conv).await.ok().flatten(),
             limits: self.segment_limits(conv).await.unwrap_or_default(),
+            slot_wait,
         };
-        match agent.compact_session(request).await {
+        // A compaction waiting for a process slot shows the conversation waiting for a place,
+        // as a turn's start does. Nothing stops it: the flag is never raised.
+        let unstopped = super::signal::Flag::default();
+        let compacting = self.watch_place(conv, &wait, &unstopped, agent.compact_session(request));
+        match compacting.await? {
             Ok(Some(done)) => Some(Compaction {
                 up_to: up_to.clone(),
                 by: CompactedBy::Provider,

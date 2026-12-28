@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 import { alertOf, asAddresses, asAlerts, asDisk, asHistory, asProcesses, culpritTarget, CPU, PEAK_CPU, type Point } from "../views/shared/answers.ts";
 import { meterProps, niceMax } from "../views/shared/chart.ts";
 import { DISK_COLOR, KIND_COLOR } from "../views/shared/palette.ts";
-import { byteUnit, formats } from "../views/shared/format.ts";
+import { ROW_TEXT_MAX, byteUnit, clip, formats } from "../views/shared/format.ts";
 import { catalogue } from "../views/shared/i18n.ts";
+import { sharedWords } from "../views/shared/strings.ts";
 import { gapped, stats } from "../views/shared/series.ts";
 import { ADDRESSES, ALERTS, DISK, historyAnswer, processesAnswer } from "./fixtures.ts";
 
@@ -15,16 +16,18 @@ const GB = 1024 ** 3;
 describe("formats", () => {
   const f = formats("en-US");
 
-  it("counts sizes in binary steps with three significant digits", () => {
+  it("counts sizes in binary steps with three significant digits, a no-break space before the unit", () => {
     expect(byteUnit(1536)).toEqual({ unit: "kilobyte", value: 1.5 });
-    expect(f.bytes(32 * GB)).toBe("32 GB");
-    expect(f.bytes(1.24 * GB)).toBe("1.24 GB");
-    expect(f.bytes(596 * 1024 ** 2)).toBe("596 MB");
-    expect(f.bytes(0)).toBe("0 B");
-    expect(f.bytes(512)).toBe("512 B");
-    expect(f.bytesChange(-5)).toBe("-5 B");
-    expect(f.bytesChange(0.4 * GB)).toBe("+410 MB");
-    expect(f.bytesChange(-2 * GB)).toBe("-2 GB");
+    // Never a plain space: a line would end between "85.1" and "MB".
+    const sizes = [f.bytes(32 * GB), f.bytes(1.24 * GB), f.bytes(596 * 1024 ** 2), f.bytes(0), f.bytes(512), f.bytesChange(-5), f.bytesChange(0.4 * GB), f.bytesChange(-2 * GB)];
+    expect(sizes).toEqual(["32\u00A0GB", "1.24\u00A0GB", "596\u00A0MB", "0\u00A0B", "512\u00A0B", "-5\u00A0B", "+410\u00A0MB", "-2\u00A0GB"]);
+  });
+
+  it("cuts a row's secondary text to one line's worth, with an ellipsis", () => {
+    expect(clip("Terminal · pwsh in shell")).toBe("Terminal · pwsh in shell");
+    const cut = clip("Fix the runner's restart race on Windows");
+    expect(cut).toBe("Fix the runner's restart ra…");
+    expect(Array.from(cut)).toHaveLength(ROW_TEXT_MAX);
   });
 
   it("gives percents a decimal only under 10", () => {
@@ -43,6 +46,13 @@ describe("formats", () => {
 
   it("falls back to English for a locale Intl does not know", () => {
     expect(formats("not a locale").locale).toBe("en");
+  });
+});
+
+describe("the tab's words", () => {
+  it("keeps the header's badge within the 12 characters the shell draws of it", () => {
+    const w = sharedWords("en");
+    for (const key of ["up", "notSampled"] as const) expect(Array.from(w.t(key)).length).toBeLessThanOrEqual(12);
   });
 });
 

@@ -192,6 +192,48 @@ async fn a_trapped_component_loses_its_programs() {
     r.stop().await;
 }
 
+/// `process.program-state-of` through the component: each state, asked during a tool call (when
+/// the core can be asked for a grant) without one `grant.ask` or one report; a run of the same
+/// program not granted still asks and is still reported as refused.
+#[tokio::test]
+async fn a_programs_state_is_read_without_asking_or_reporting() {
+    let lab = Lab::new();
+    let mut config = lab.config();
+    config.programs = vec![
+        shell(),
+        GrantedProgram::new("gone", None),
+        GrantedProgram::new("moved", Some(lab.path("no-such-program"))).optional(),
+    ];
+    let mut r = Runner::start(&config).await;
+    let activities = |r: &Runner| -> Vec<Value> {
+        let all = r.notifications.iter();
+        all.filter(|n| n["method"] == "activity").cloned().collect()
+    };
+
+    let cases = [
+        ("sh", "Ready"),
+        ("gone", "Missing"),
+        ("moved", "Missing"),
+        ("gemini", "NotGranted"),
+    ];
+    for (program, state) in cases {
+        let said = r.tool("program_state", json!({ "program": program })).await;
+        let expected = format!("ProgramState::{state}");
+        assert_eq!(text(&said), expected, "{program}; log: {}", r.log());
+    }
+    assert!(r.grant_asks.is_empty(), "{:?}", r.grant_asks);
+    assert!(activities(&r).is_empty(), "{:?}", activities(&r));
+    assert_eq!(runs_left(&lab), 0);
+
+    let refused = r.tool("run", json!({ "program": "gemini" })).await;
+    assert!(text(&refused).contains("NotGranted"), "{refused}");
+    assert_eq!(r.grant_asks, ["program:gemini"]);
+    let reported = activities(&r);
+    assert_eq!(reported.len(), 1, "{reported:?}");
+    assert_eq!(reported[0]["params"]["notGranted"], true, "{reported:?}");
+    r.stop().await;
+}
+
 /// The id of a shell that ran and ended: no process has it now, as a crashed runner's.
 async fn dead_pid() -> u32 {
     let path = shell().path.unwrap();

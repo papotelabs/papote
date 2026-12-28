@@ -156,6 +156,16 @@ describe("the shell's own index", () => {
     expect(real("zzzz")).toEqual([]);
   });
 
+  it("finds a setting by the label its page draws, on the card that holds it", () => {
+    const at = (query: string) => (searchSettings(query, settingsSearchEntries({ mcpServers: false, connectedAccounts: false }, [])) ?? []).map((h) => [h.entry.page, h.card?.title ?? null]);
+    expect(at("working folder")).toContainEqual(["workspace/folder", "New conversations"]);
+    expect(at("automation")).toContainEqual(["papote/general", "Automations"]);
+    expect(at("dark")).toContainEqual(["papote/appearance", "Theme"]);
+    expect(at("model")).toEqual(expect.arrayContaining([["papote/general", "Auto title"], ["agents/model-tiers", null]]));
+    expect(at("silence timeout")).toEqual([["workspace/limits", "Claude Code"]]);
+    expect(at("folder path")).toEqual([["workspace/folder", "Folder"]]);
+  });
+
   it("never finds MCP servers while its flag is off", () => {
     for (const query of ["mcp", "mcp servers", "outside", "servers"]) {
       expect(found(searchSettings(query, settingsSearchEntries({ mcpServers: false, connectedAccounts: false }, [])))).not.toContain(MCP_PAGE);

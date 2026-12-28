@@ -113,6 +113,28 @@ describe("Risk sizes", () => {
     expect(row.querySelector('[data-part="lowered"]')?.textContent).toBe("Papote rates this large.");
   });
 
+  it("draws the Add forms, then a filter, above the rows, all in plain words, and filters by an item or its words", async () => {
+    const host = await mount();
+    const parts = [...host.querySelectorAll('[data-part^="add-"], [data-field="sizes-filter"], [data-size-group]')];
+    expect(parts.map((el) => el.getAttribute("data-part") ?? el.getAttribute("data-field") ?? el.getAttribute("data-size-group"))).toEqual(["add-size", "add-tool-size", "sizes-filter", "program", "network"]);
+    expect(q(host, '[data-size-group="program"] h3').textContent).toBe("Programs");
+    const row = q(host, '[data-size-row="program:bash"]');
+    expect(row.textContent).toContain("Runs bashprogram:bash");
+    expect([...row.querySelectorAll("[data-value]")].map((b) => b.textContent)).toEqual(["Small", "Medium", "Large"]);
+    expect([...host.querySelectorAll<HTMLOptionElement>('[data-part="add-size"] option')].slice(0, 2).map((o) => [o.value, o.textContent])).toEqual([["program", "Run a program"], ["files.read", "Read files"]]);
+    type(host, '[data-field="sizes-filter"]', "connects");
+    expect([...host.querySelectorAll("[data-size-group]")].map((g) => g.getAttribute("data-size-group"))).toEqual(["network"]);
+    type(host, '[data-field="sizes-filter"]', "nothing such");
+    expect(q(host, '[data-part="sizes-none"]').textContent).toBe("No size matches “nothing such”.");
+    q(host, '[data-field="sizes-filter"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(host.querySelectorAll("[data-size-group]")).toHaveLength(2);
+    // An item that has a row already is sent to the list, which is under the form, not above it.
+    type(host, '[data-part="add-size"] [data-field="row-target"]', "bash");
+    (q(host, '[data-part="add-size"]') as HTMLFormElement).requestSubmit();
+    await settle();
+    expect(q(host, '[data-part="add-size"] [role="alert"]').textContent).toBe("program:bash has a row already: change its size in the list.");
+  });
+
   it("keeps the typed row when the server refuses it", async () => {
     const host = await mount();
     handlers.set("settings.saveRiskSizes", () => { throw new Error("too many rows"); });
@@ -194,7 +216,12 @@ describe("Approval levels, a workspace's or the template's", () => {
     const host = await mount(false);
     expect(q(host, "[data-settings-scope]").getAttribute("data-settings-scope")).toBe("workspace");
     expect(sections(host)).toEqual(["locked-rows", "always-deny", "approval-levels"]);
-    expect([...host.querySelectorAll('[data-row="locked"]')].map((r) => r.querySelector("span span")?.textContent)).toEqual(["plugin.grant:*", "workspace.delete:*"]);
+    expect([...host.querySelectorAll('[data-row="locked"]')].map((r) => [r.querySelector("span span")?.textContent, r.querySelector(".font-mono")?.textContent]))
+      .toEqual([["Adds any permission to any plugin", "plugin.grant:*"], ["Deletes a workspace", "workspace.delete:*"]]);
+    // A rule and the kind selects read in plain words too; the form's own "Deny" is gone, and Try it's field is one line.
+    expect(q(host, '[data-rule-item="network:*"]').textContent).toContain("Connects anywherenetwork:*");
+    expect([q(host, '[data-part="add-rule"] option').textContent, q(host, '[data-part="add-always-deny"]').textContent]).toEqual(["Run a program", expect.not.stringContaining("Deny")]);
+    expect(q(host, '[data-part="try-it"]').className).toContain("[&>.ui-field]:flex-[1_1_14rem]");
     // The locked rows are drawn once, above, not again in the level's table.
     expect(q(host, '[data-part="level-rules"]').querySelector('[data-row="locked"]')).toBeNull();
     expect(q(host, "#always-deny").querySelector('[data-deny-item="program:docker"]')).not.toBeNull();

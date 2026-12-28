@@ -4,8 +4,9 @@
 import { describe, expect, it } from "vitest";
 import type { ApprovalLevel, LevelRule } from "../src/api/levelWire";
 import {
-  changeRule, covers, insertionIndex, itemWords, matchedName, moveRule, neverUsedNote, ruleItem, ruleLine, withRule, withoutRule,
+  RULE_KINDS, changeRule, covers, insertionIndex, itemWords, kindWords, matchedName, moveRule, neverUsedNote, ruleItem, ruleLine, withRule, withoutRule,
 } from "../src/state/levelRules";
+import { SIZED_KINDS, sizeRowShown } from "../src/state/riskSizes";
 
 const rule = (item: string, state: LevelRule["state"] = "ask", extra: Partial<LevelRule> = {}): LevelRule => ({ item, state, ...extra });
 const level = (rules: LevelRule[], everythingElse: ApprovalLevel["everythingElse"] = "allow"): ApprovalLevel => ({
@@ -19,6 +20,14 @@ describe("rule items", () => {
     expect(ruleItem("nope", "x").ok).toBe(false);
     expect(ruleItem("program", "a b").ok).toBe(false);
     expect(ruleItem("files.write", "${workspace}/my folder/**")).toEqual({ ok: true, item: "files.write:${workspace}/my folder/**" });
+  });
+
+  it("names every kind a select lists in plain words, and its group in Risk sizes", () => {
+    for (const kind of [...RULE_KINDS.map((k) => k.kind), ...SIZED_KINDS]) expect(kindWords(kind), kind).not.toBe(kind);
+    expect([kindWords("program"), kindWords("tool"), kindWords("files.write", true), kindWords("capability", true)]).toEqual(["Run a program", "Call a tool", "Writing files", "Capabilities"]);
+    expect(kindWords("odd.kind", true)).toBe("odd.kind");
+    // Risk sizes' filter: the item, its plain words or its group's heading hold the text typed.
+    expect(["bash", "RUNS", "programs", " ", "docker"].map((typed) => sizeRowShown(typed, "program:bash"))).toEqual([true, true, true, true, false]);
   });
 
   it("says what an item lets happen", () => {

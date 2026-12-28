@@ -3,14 +3,17 @@
 // edited or deleted alone (the backend skips that day; an edit makes it an event of its own) or
 // with all its repeats. Each dialog is inserted into the tab's dialog host when it opens and
 // removed when it closes, so the page under it is never drawn again for it. The form checks the
-// draft as the backend will (model.ts); what is wrong, and the backend's own refusal of a save or
-// a delete, are told in a toast (failures.ts), never drawn in the dialog: the form stays open with
-// what was typed. A saved change comes back to the tab as `changed`.
+// draft as the backend will (model.ts): what is wrong is told under each wrong field, all at once,
+// and a field's error goes when it is edited (fieldErrors.ts); a title or a note too long says so
+// as it is typed. A save the backend refuses is the dialog's own `error`, with the caught error as
+// its `cause`; the form stays open with what was typed. A delete that fails is told in a toast
+// (failures.ts). A saved change comes back to the tab as `changed`.
 
 import { call, el, insert, reason, remove, send, setProp, tellWrite, type ElementNode } from "@papote/plugin/view";
 import type { Day } from "./dates.ts";
-import { TOAST, tell } from "./failures.ts";
-import { checkDraft, draftOf, emptyDraft, type CalendarEvent, type Draft } from "./model.ts";
+import { FieldErrors } from "./fieldErrors.ts";
+import { TOAST } from "./failures.ts";
+import { checkDraft, draftOf, emptyDraft, MAX_NOTE, MAX_TITLE, tooLong, type CalendarEvent, type Draft, type Field, type Problem } from "./model.ts";
 import { repeatFields, slot } from "./repeatForm.ts";
 import type { Strings } from "./strings.ts";
 
@@ -46,6 +49,9 @@ function dialogIs(node: Dialog): boolean {
 
 type Scope = "one" | "all";
 
+/** The most characters of an event's title in the delete dialog's head. */
+const SHORT_TITLE = 60;
+
 /** Opens the form: `event` to edit, or a new event on `day`. A day of a repeating event is changed alone or with all its repeats. */
 export function openForm(s: Strings, host: DialogHost, day: Day, event?: CalendarEvent): void {
   const draft: Draft = event ? draftOf(event) : emptyDraft(day);
@@ -55,15 +61,32 @@ export function openForm(s: Strings, host: DialogHost, day: Day, event?: Calenda
   const dates: Record<Scope, string> = { one: event?.date ?? day, all: draft.date };
   draft.date = dates[scope];
   let busy = false;
+  const errors = new FieldErrors();
+  /** A field was edited: its error goes. */
+  const edited = (field: Field) => errors.set(field, undefined);
   // The times show only when the event is not all day: built again from the draft each time, so
   // what was picked comes back. Their hint is one line under both, so the two fields stay in line.
-  const times = slot(() => draft.allDay ? null : el("ui-stack", { gap: 1 }, [
-    el("ui-row", { gap: 2, wrap: true, align: "start" }, [
-      el("ui-time-field", { label: s.t("fieldStart"), value: draft.start }, [], { change: ({ value }) => void (draft.start = value) }),
-      el("ui-time-field", { label: s.t("fieldEnd"), value: draft.end }, [], { change: ({ value }) => void (draft.end = value) }),
-    ]),
-    el("ui-text", { size: "small", emphasis: "low" }, [s.t("fieldTimeHint")]),
-  ]), 1);
+  const times = slot(() => {
+    if (draft.allDay) {
+      errors.gone("start", "end");
+      return null;
+    }
+    const time = (field: "start" | "end", label: string) => errors.shown(field, el("ui-time-field", { label, value: draft[field], ...errors.props(field) }, [], {
+      change: ({ value }) => {
+        draft[field] = value;
+        edited(field);
+      },
+    }));
+    return el("ui-stack", { gap: 1 }, [
+      el("ui-row", { gap: 2, wrap: true, align: "start" }, [time("start", s.t("fieldStart")), time("end", s.t("fieldEnd"))]),
+      el("ui-text", { size: "small", emphasis: "low" }, [s.t("fieldTimeHint")]),
+    ]);
+  }, 1);
+  /** A title or a note says it is too long as it is typed, and stops saying so once it fits. */
+  const typed = (field: "title" | "note", max: number, problem: Problem) => ({ value }: { value: string }) => {
+    draft[field] = value;
+    errors.set(field, tooLong(value, max) ? s.problem(problem) : undefined);
+  };
   const allDay = el("ui-checkbox", { label: s.t("fieldAllDay"), checked: draft.allDay }, [], {
     change: ({ checked }) => {
       if (checked === draft.allDay) return;
@@ -73,14 +96,17 @@ export function openForm(s: Strings, host: DialogHost, day: Day, event?: Calenda
   });
   // The day, and how it repeats unless only one day of a repeating event is changed.
   const when = slot(() => {
-    const repeat = scope === "all" ? repeatFields(s, draft) : null;
+    const repeat = scope === "all" ? repeatFields(s, draft, errors) : null;
+    if (!repeat) errors.gone("interval", "until", "count");
+    const label = s.t(repeating && scope === "all" ? "fieldFirstDate" : "fieldDate");
     return el("ui-stack", { gap: 3 }, [
-      el("ui-date-field", { label: s.t(repeating && scope === "all" ? "fieldFirstDate" : "fieldDate"), value: draft.date }, [], {
+      errors.shown("date", el("ui-date-field", { label, value: draft.date, ...errors.props("date") }, [], {
         change: ({ value }) => {
           draft.date = value;
+          edited("date");
           repeat?.firstDayChanged();
         },
-      }),
+      })),
       ...(repeat ? [repeat.node] : []),
     ]);
   });
@@ -98,31 +124,30 @@ export function openForm(s: Strings, host: DialogHost, day: Day, event?: Calenda
   });
   const dialog: ElementNode<"ui-form-dialog"> = el(
     "ui-form-dialog",
-    { open: true, title: s.t(event ? "formEdit" : "formAdd"), submitLabel: s.t("formSave"), cancelLabel: s.t("formCancel") },
+    { open: true, title: s.t(event ? "formEdit" : "formAdd"), submitLabel: s.t(event ? "formSave" : "add"), cancelLabel: s.t("formCancel") },
     [
       el("ui-stack", { gap: 3 }, [
         ...(repeating ? [scopeSwitch()] : []),
-        el("ui-text-field", { label: s.t("fieldTitle"), value: draft.title, autoFocus: true, maxLength: 200 }, [], {
-          input: ({ value }) => void (draft.title = value),
-        }),
+        errors.shown("title", el("ui-text-field", { label: s.t("fieldTitle"), value: draft.title, autoFocus: true }, [], {
+          input: typed("title", MAX_TITLE, { key: "titleLong", max: MAX_TITLE }),
+        })),
         when.node,
         allDay,
         times.node,
-        el("ui-text-area", { label: s.t("fieldNote"), value: draft.note, rows: 3 }, [], {
-          input: ({ value }) => void (draft.note = value),
-        }),
+        errors.shown("note", el("ui-text-area", { label: s.t("fieldNote"), value: draft.note, rows: 3 }, [], {
+          input: typed("note", MAX_NOTE, { key: "noteLong", max: MAX_NOTE }),
+        })),
       ]),
     ],
     {
       submit: async () => {
         if (busy) return;
         const checked = checkDraft(draft, scope === "all");
-        if ("problem" in checked) {
-          tell(s, TOAST.save, s.problem(checked.problem));
-          return;
-        }
+        const problems = "problems" in checked ? checked.problems : {};
+        errors.setAll(Object.fromEntries(Object.entries(problems).map(([f, p]) => [f, s.problem(p)])));
+        if (!("fields" in checked)) return;
         busy = true;
-        send(setProp(dialog, "busy", true));
+        send(setProp(dialog, "busy", true), setProp(dialog, "error", null), setProp(dialog, "cause", null));
         const which = event && scope === "one" ? { id: event.id, occurrence: event.date } : event ? { id: event.id } : {};
         const title = draft.title.trim();
         const telling = tellWrite(TOAST.save, s.t("saving", { title }));
@@ -131,8 +156,10 @@ export function openForm(s: Strings, host: DialogHost, day: Day, event?: Calenda
           telling.done(s.t("saved", { title }));
           if (dialogIs(dialog)) closeDialog();
         } catch (error) {
-          telling.failed(s.t("saveFailed", { title, reason: reason(error) }));
-          if (dialogIs(dialog)) send(setProp(dialog, "busy", null));
+          // Told in the dialog; a "Saving…" toast already shown says it was not saved.
+          telling.done(s.t("notSaved", { title }));
+          const why = reason(error);
+          if (dialogIs(dialog)) send(setProp(dialog, "busy", null), setProp(dialog, "error", s.t("saveFailed", { reason: why })), setProp(dialog, "cause", why));
         } finally {
           busy = false;
         }
@@ -158,8 +185,9 @@ export function confirmRemove(s: Strings, host: DialogHost, event: CalendarEvent
     "ui-confirm",
     {
       open: true,
-      title: s.t("confirmTitle"),
-      text: s.t("confirmText", { title: event.title, date: s.longDay(event.date) }),
+      // A title of 200 characters would fill the dialog's head: it is whole in the text under it.
+      title: s.t("confirmTitle", { title: [...event.title].length > SHORT_TITLE ? `${[...event.title].slice(0, SHORT_TITLE - 1).join("")}…` : event.title }),
+      text: s.t(event.repeat ? "confirmTextRepeat" : "confirmText", { title: event.title, date: s.longDay(event.date) }),
       confirmLabel: s.t("confirmDelete"),
       cancelLabel: s.t("formCancel"),
       tone: "danger",

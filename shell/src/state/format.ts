@@ -1,10 +1,12 @@
 // Small pure helpers the views share: ordering, costs, times, state labels.
 
 import type { Block } from "@bindings/Block";
+import type { Conversation } from "@bindings/Conversation";
 import type { ConversationState } from "@bindings/ConversationState";
 import { formats, type Formats } from "@papote/plugin";
 import { compareText } from "./compare";
 import { currentLocale } from "./locale";
+import { tt } from "./turnStrings";
 
 /** The time-sortable part of a prefixed id (`m_01J…` → `01J…`). Ids of any kind compare by it. */
 export function ulidOf(id: string): string {
@@ -62,6 +64,11 @@ export function formatTime(ms: number, locale?: string): string {
   return formatsOf(locale).time(ms);
 }
 
+/** A whole hour of the day as `formatTime` writes a time: `10:00 PM`, `22:00`. */
+export function formatHour(hour: number, locale?: string): string {
+  return formatTime(new Date(2000, 0, 1, hour).getTime(), locale);
+}
+
 /** A time of day with seconds, the locale's medium form (the Activity pane): `9:46:08 PM`, `21:46:08`. */
 export function formatTimeSeconds(ms: number, locale?: string): string {
   return new Date(ms).toLocaleTimeString(locale ?? currentLocale(), { timeStyle: "medium" });
@@ -90,6 +97,17 @@ export const STATE_LABEL: Record<ConversationState, { mark: string; text: string
   ended: { mark: "–", text: "Ended" },
 };
 
+/**
+ * A working conversation that waits for a free process place (the workspace's limit on processes
+ * at once is reached): its own mark, which stands still, and its words in place of Working's.
+ */
+export const PLACE_LABEL = { mark: "◌", text: "Waiting for a place" } as const;
+
+/** Whether a conversation waits for a free process place: working, with nothing running for it. */
+export function waitsForPlace(c: Pick<Conversation, "state" | "waitingForPlaceSince">): boolean {
+  return c.state === "working" && c.waitingForPlaceSince !== undefined;
+}
+
 /** The text blocks of a message, joined: for a list's last-line preview. */
 export function plainText(blocks: readonly Block[]): string {
   return blocks
@@ -101,4 +119,18 @@ export function plainText(blocks: readonly Block[]): string {
 /** A dotted tool name as the person reads it (`papote__ask` on the wire → `papote.ask`). */
 export function toolName(name: string): string {
   return name.replace("__", ".");
+}
+
+/**
+ * A tool as the person reads it: its plugin, first letter up, and the tool in words
+ * (`files.read` → "Files · read", `demo.roll_dice` → "Demo · roll dice"). A name with no plugin
+ * part stays as it is; the raw id goes in a tooltip beside it.
+ */
+export function toolWords(name: string): string {
+  const dotted = toolName(name);
+  const dot = dotted.indexOf(".");
+  if (dot <= 0 || dot === dotted.length - 1) return dotted;
+  const plugin = dotted.slice(0, dot).replaceAll(/[-_]+/g, " ");
+  const tool = dotted.slice(dot + 1).replaceAll(/[-_.]+/g, " ").trim();
+  return tt("tool.words", { plugin: `${plugin.charAt(0).toUpperCase()}${plugin.slice(1)}`, tool });
 }

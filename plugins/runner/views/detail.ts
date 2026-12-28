@@ -10,7 +10,7 @@
 
 import { el, type Child, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
 import { findQuery, type TailLine } from "./logModel.ts";
-import { changes, isLive, shownOf, visible, worktreeLabel, type Approved, type Change, type Entry, type EnvVar, type Run, type SavedBy, type ValidScript } from "./model.ts";
+import { changes, isLive, shownOf, visible, warnsOfProject, worktreeLabel, type Approved, type Change, type Entry, type EnvVar, type Run, type SavedBy, type ValidScript } from "./model.ts";
 import { stateBadge } from "./rows.ts";
 import type { Strings } from "./strings.ts";
 
@@ -118,26 +118,23 @@ function approvalText(s: DetailState, e: ValidScript, w: Strings, now: number): 
   return e.allowed ? w.t("meta.changed", { path: s.path }) : w.t("meta.notWritten");
 }
 
-/** The facts of the live or last run, one line each. */
+/**
+ * The facts of the live or last run beside the badge, which alone says its state (and how long a
+ * live run has run): an ended run's exit code and how long it took, then who started it.
+ */
 function runFacts(run: Run, w: Strings, now: number): Child[] {
-  const small = (...children: Child[]) => el("ui-text", { size: "small" }, children);
-  const facts: Child[] = [small(w.t("meta.run", { id: run.id }))];
-  if (run.pid !== null) facts.push(small(w.t("meta.pid", { pid: String(run.pid) })));
-  facts.push(small(...durationText(run, w, now)));
-  if (run.exitCode !== null) facts.push(small(w.t("meta.exit", { code: String(run.exitCode) })));
+  const small = (text: string) => el("ui-text", { size: "small" }, [text]);
+  const facts: Child[] = run.exitCode !== null ? [small(w.t("meta.exit", { code: String(run.exitCode) }))] : [];
+  if (!isLive(run)) facts.push(small(w.t("meta.took", { duration: w.duration((run.endedAt ?? now) - run.startedAt) })));
   facts.push(el("ui-text", { size: "small", emphasis: "low" }, [startedByText(run, w, now)]));
   return facts;
 }
 
-function durationText(run: Run, w: Strings, now: number): Child[] {
-  if (isLive(run)) return [w.t("meta.runningFor"), " ", el("ui-time", { at: run.startedAt, mode: "duration", precision: "minute" })];
-  return [w.t("meta.took", { duration: w.duration((run.endedAt ?? now) - run.startedAt) })];
-}
-
+/** Who started the run, and when while it is live: the badge has an ended run's time. */
 function startedByText(run: Run, w: Strings, now: number): string {
-  const when = w.when(run.startedAt, now);
-  if (run.owner !== "agent") return w.t("meta.byYou", { when });
-  return run.title ? w.t("meta.byAgentTitled", { when, title: run.title }) : w.t("meta.byAgent", { when });
+  const agent = run.title ? w.t("meta.byAgentTitled", { title: run.title }) : w.t("meta.byAgent");
+  const who = run.owner !== "agent" ? w.t("meta.byYou") : agent;
+  return isLive(run) ? w.t("meta.savedWhen", { who, when: w.when(run.startedAt, now) }) : who;
 }
 
 /** "saved by an agent: <conversation>, <when>", each part when known. */
@@ -201,16 +198,32 @@ export function changedLines(before: Approved, e: ValidScript, w: Strings): Elem
   return el("ui-table", { label: w.t("ok.diff"), columns: [{ label: w.t("ok.change") }, { label: w.t("ok.field") }, { label: w.t("ok.value") }] }, rows);
 }
 
+/**
+ * Why the script waits for an OK, in plain words: who wrote it, or that it changed. `brief`: the
+ * card's, which leaves out that an agent may allow it too.
+ */
+export function waitText(e: ValidScript, path: string, w: Strings, brief = false): string {
+  const title = e.savedBy?.title;
+  if (title) return w.t(brief ? "card.agentTextTitled" : "ok.agentTextTitled", { title });
+  if (e.savedBy) return w.t(brief ? "card.agentText" : "ok.agentText");
+  return e.allowed ? w.t("ok.changedText", { path }) : w.t(brief ? "card.newText" : "ok.newText");
+}
+
+/** What Allow does not cover, unless it surely does not apply (model.ts `warnsOfProject`). */
+export function notCovered(e: ValidScript, w: Strings): ElementNode[] {
+  if (!warnsOfProject(e)) return [];
+  return [el("ui-panel", { tone: "warning" }, [el("ui-text", { size: "small" }, [w.t("ok.notCovered", { command: visible(e.line) })])])];
+}
+
 /** **Needs your OK**: what would run, what Allow does not cover, **Allow** and **Edit first**. */
 function needsOk(e: ValidScript, s: DetailState, a: DetailActions, w: Strings): ElementNode {
   const title = e.allowed ? w.t("ok.changedTitle", { name: e.name }) : w.t("ok.newTitle", { name: e.name });
-  const byAgent = e.savedBy && (e.savedBy.title ? w.t("ok.agentTextTitled", { title: e.savedBy.title }) : w.t("ok.agentText"));
-  const text = byAgent || (e.allowed ? w.t("ok.changedText", { path: s.path }) : w.t("ok.newText"));
   return el("ui-stack", { gap: 3 }, [
     el("ui-heading", { level: 3 }, [title]),
-    el("ui-text", { size: "small" }, [text]),
+    el("ui-text", { size: "small" }, [waitText(e, s.path, w)]),
+    ...(e.declined ? [el("ui-text", { size: "small", emphasis: "low" }, [w.t("ok.declined")])] : []),
     e.allowed ? changedLines(e.allowed, e, w) : exactLines(e, w),
-    el("ui-panel", { tone: "warning" }, [el("ui-text", { size: "small" }, [w.t("ok.notCovered", { command: visible(e.line) })])]),
+    ...notCovered(e, w),
     el("ui-row", { gap: 2, wrap: true }, [
       el("ui-button", { tone: "primary", icon: "lock", disabled: s.busy }, [w.t("allow")], { press: () => a.allow(e) }),
       el("ui-button", { emphasis: "low", disabled: s.busy }, [w.t("editFirst")], { press: () => a.edit(e) }),
@@ -262,21 +275,20 @@ export function body(s: DetailState, a: DetailActions, w: Strings): ElementNode 
   return el("ui-empty", { title: w.t("run.neverTitle"), text: w.t("run.neverText", { line: visible(e.line), folder: e.cwd === null ? w.t("meta.workspace") : visible(e.cwd) }), icon: "play" });
 }
 
-/** A failed run in words, above its log, with its last error lines: each finds its line in the log. */
-function failure(s: DetailState, run: Run, a: DetailActions, w: Strings): ElementNode {
-  const name = s.entry.name ?? "";
-  const title = run.exitCode !== null ? w.t("failure.title", { name, code: String(run.exitCode) }) : w.t("failure.titleNoCode", { name });
-  const ended = run.endedAt ?? run.startedAt;
+/**
+ * A failed run's last error lines above its log, each finding its line there, or why they could
+ * not be read. Null when there is neither: the head already says it failed, with its code and time.
+ */
+function failure(s: DetailState, a: DetailActions, w: Strings): ElementNode | null {
   const lines = (s.tail ?? []).map((l) =>
     el("ui-row", { gap: 2, align: "center" }, [
       el("ui-icon-button", { icon: "search", label: w.t("failure.find"), size: "small" }, [], { press: () => a.find(findQuery(l.text)) }),
       el("ui-text", { size: "small" }, [l.text]),
     ]),
   );
+  if (lines.length === 0 && !s.tailProblem) return null;
   return el("ui-panel", { tone: "danger" }, [
-    el("ui-text", { emphasis: "high" }, [title]),
-    el("ui-text", { size: "small" }, [w.t("failure.when", { time: w.clock(ended), duration: w.duration(ended - run.startedAt) })]),
-    ...(lines.length > 0 ? [el("ui-stack", { gap: 1 }, [el("ui-text", { size: "small", emphasis: "low" }, [w.t("failure.lines")]), ...lines])] : []),
+    ...(lines.length > 0 ? [el("ui-stack", { gap: 1 }, [el("ui-text", { size: "small", emphasis: "high" }, [w.t("failure.lines")]), ...lines])] : []),
     ...(s.tailProblem ? [el("ui-text", { size: "small", emphasis: "low" }, [w.t("failure.linesProblem", { reason: s.tailProblem })])] : []),
   ]);
 }
@@ -300,6 +312,13 @@ function worktreeRunsView(e: Entry, s: DetailState, a: DetailActions, w: Strings
     ]);
   };
   return el("ui-stack", { gap: 2 }, [el("ui-text", { size: "small", emphasis: "high" }, [w.t("worktree.title")]), ...e.worktreeRuns.map(one)]);
+}
+
+/** A message with a button that closes it, a line of `text` a line of its own. */
+export function callout(text: string, tone: "danger" | "warning", close: () => void, w: Strings): ElementNode {
+  const lines = text.split("\n");
+  const said = lines.length === 1 ? [text] : [el("ui-stack", { gap: 1 }, lines.map((line) => el("ui-text", {}, [line])))];
+  return el("ui-callout", { tone, dismissible: true, dismissLabel: w.t("dismiss") }, said, { dismiss: close });
 }
 
 /** The note of Delete's confirmation for one script, `running` being 1 when it runs. */
@@ -344,12 +363,13 @@ export function detail(s: DetailState, a: DetailActions, w: Strings, now: number
   const run = loggedRun(s);
   const warn = (text: string) => el("ui-text", { size: "small", tone: "warning" }, [text]);
   const elsewhere = worktreeRunsView(s.entry, s, a, w);
+  const failed = run?.state === "failed" ? failure(s, a, w) : null;
   const body: Child[] = [
     ...noteView(s, a, w),
     ...(elsewhere ? [elsewhere] : []),
     ...(s.runsProblem ? [warn(w.t("runsProblem", { reason: s.runsProblem }))] : []),
     ...(shown === "invalid" ? [] : [viewTabs(s, a, w)]),
-    ...(run?.state === "failed" ? [failure(s, run, a, w)] : []),
+    ...(failed ? [failed] : []),
     ...(run && s.logProblem ? [warn(s.logProblem)] : []),
   ];
   return el("ui-stack", { gap: 0 }, [head(s, a, w, now), ...notes, ...(body.length > 0 ? [el("ui-stack", { gap: 3, pad: 4 }, body)] : [])]);

@@ -84,7 +84,7 @@ export function NewWorkspaces() {
           <div class={WS_ACTIONS}>
             <p class="text-xs text-bad-text" role="alert">{nwt("loadFailed", { message: message() })}</p>
             <InvestigateError surface="settings" area="New workspaces" message={nwt("loadFailed", { message: message() })} />
-            <Button size="large" data-action="retry-new-workspaces" onPress={() => void loadGeneral()}>{nwt("retry")}</Button>
+            <Button data-action="retry-new-workspaces" onPress={() => void loadGeneral()}>{nwt("retry")}</Button>
           </div>
         )}
       </Show>
@@ -116,11 +116,10 @@ export function NewWorkspaces() {
             </div>
             <p class={NMETA} id="nw-hint">{nwt("hint")}</p>
             <div class={WS_ACTIONS}>
-              <Button type="submit" tone="primary" size="large" disabled={saving()} data-action="save-new-workspaces">
+              <Button type="submit" tone="primary" disabled={saving()} data-action="save-new-workspaces">
                 {saving() ? nwt("saving") : nwt("save")}
               </Button>
               <Button
-                size="large"
                 disabled={saving() || !canUseDefault(view().newWorkspacesFolder)}
                 data-action="default-new-workspaces"
                 onPress={() => void send(true)}

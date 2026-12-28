@@ -12,11 +12,13 @@ import { unwrap } from "solid-js/store";
 import { cardViewOf, usePlugins } from "../../state/plugins";
 import { RemoteView } from "../plugins/RemoteView";
 import { goToRoute } from "../plugins/viewHelpers";
-import { REQ, REQ_TITLE } from "./look";
-import { EXPLAIN_IN_ROW, ExplainHere } from "../ExplainButton";
+import { REQ } from "./look";
 import { LinkedText } from "../links/LinkedText";
-import { BADGE_CORE, BADGE_PLUG, PLUG_ICO } from "../look";
+import { BADGE_PLUG } from "../look";
 import { Glyph } from "../lib";
+import { PluginLogo } from "../settings/PluginLogo";
+import { CardHead, CardIcon } from "./parts";
+import { cardBadge, cw } from "./cardWords";
 import { contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
 import { fallbackCardEntries } from "./cardMenus";
@@ -32,17 +34,23 @@ export function PluginCardView(props: { card: Card; workspace: string }) {
     const p = plugin();
     return p && p.state !== "failed" ? cardViewOf(plugins().data, props.card.owner, props.card.kind) : null;
   };
+  // Its display name; the id only while the workspace's plugins load (or once it is gone).
   const name = () => plugin()?.name ?? props.card.owner;
   const fallback = () => <p class="plugin-card-fallback m-0 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]" data-fallback="true"><LinkedText text={props.card.fallback || "A card this plugin no longer draws."} /></p>;
 
+  // The head every card has (parts.tsx CardHead): the plugin's own tile and name, then the badge
+  // and Explain's "?" in the row, so the frame draws no "?" beside the card and it keeps its width.
   return (
     <fieldset
-      class="overflow-hidden rounded-md border border-border bg-surface text-sm shadow-[0_1px_2px_rgb(40_30_10/0.04)] m-0 min-inline-0 p-0" aria-label={`${props.card.kind} card from ${name()}`}>
-      <div class="flex flex-wrap items-center gap-2 border-be border-border bg-bg px-3 py-2">
-        <span class={PLUG_ICO} aria-hidden="true"><Glyph name="puzzle" /></span>
-        <span class="flex-1" />
-        <span class={BADGE_PLUG}>{props.card.kind} card · {name()}</span>
-      </div>
+      class="overflow-hidden rounded-md border border-border bg-surface text-sm shadow-[0_1px_2px_rgb(40_30_10/0.04)] m-0 min-inline-0 p-0" aria-label={cw("plugin.label", { plugin: name() })}>
+      <CardHead
+        bar
+        icon={<PluginLogo plugin={props.card.owner} name={name()} logo={plugin()?.logo} icon={plugin()?.icon} mark={plugin()?.mark} size="sm" />}
+        badge={cw("badge.plugin")}
+        badgeClass={BADGE_PLUG}
+      >
+        <b>{name()}</b>
+      </CardHead>
       <div class="flex flex-col gap-2 px-3 py-2">
         <Switch fallback={fallback()}>
           <Match when={view()}>
@@ -61,7 +69,7 @@ export function PluginCardView(props: { card: Card; workspace: string }) {
                   data: structuredClone(unwrap(props.card.data) ?? null),
                 }}
                 onNavigate={goToRoute}
-                label={props.card.fallback || `${props.card.kind} card`}
+                label={props.card.fallback || cw("plugin.label", { plugin: name() })}
                 pending={fallback()}
                 failed={fallback()}
               />
@@ -78,21 +86,20 @@ export function PluginCardView(props: { card: Card; workspace: string }) {
 
 /** A core kind this version does not draw: its fallback text and where it came from. */
 export function FallbackCard(props: { card: Card }) {
+  const core = () => props.card.owner === "papote";
+  // What it is in words, never its kind's id: a plugin's, outside any workspace, cannot be named.
+  const badge = () => (core() ? cardBadge(props.card.kind) : cw("badge.plugin"));
   return (
     <fieldset
       ref={(el) => { contextMenu(el, () => fallbackCardEntries(props.card, (t) => { void copyText(t); })); }}
       class={cx(REQ, "min-inline-0")}
-      aria-label={`Card: ${props.card.kind}`}
+      aria-label={badge()}
       data-fallback="true"
     >
-      <div class={REQ_TITLE}>
-        <span class={PLUG_ICO} aria-hidden="true"><Glyph name="puzzle" /></span>
+      <CardHead icon={<CardIcon><Glyph name="puzzle" /></CardIcon>} badge={badge()} badgeClass={core() ? undefined : BADGE_PLUG}>
         {/* As a plugin card's fallback: `[[…]]` in the text becomes a chip in both. */}
-        <span><LinkedText text={props.card.fallback || "A card this version of Papote cannot draw."} /></span>
-        <span class="flex-1" />
-        <span class={BADGE_CORE}>{props.card.kind} · {props.card.owner}</span>
-        <ExplainHere class={EXPLAIN_IN_ROW} />
-      </div>
+        <LinkedText text={props.card.fallback || "A card this version of Papote cannot draw."} />
+      </CardHead>
     </fieldset>
   );
 }

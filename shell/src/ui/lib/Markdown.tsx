@@ -8,8 +8,8 @@
 // of the workspace (a relative path, read from `path`'s folder) is loaded at once, through the
 // Files plugin; an `https:` one on a click of its placeholder; any other never (state/markdown.ts).
 // While it scrolls itself, `onPlace` hears where (markdownScroll.ts) and `scrollTo` goes back there.
-// With `wikiLinks`, `[[target]]` links are drawn as link chips, all of the document resolved in one
-// batch (state/wikiLinks.ts). A fenced block of a language a plugin draws (`shell.fence`, the Diagrams plugin's `mermaid` and
+// With `wikiLinks`, `[[target]]` links and Markdown links to a plugin's scheme (`[words](file:x)`)
+// are drawn as link chips, all of the document resolved in one batch (state/wikiLinks.ts). A fenced block of a language a plugin draws (`shell.fence`, the Diagrams plugin's `mermaid` and
 // `salt`) is drawn by that plugin's render frame (diagrams/); any other stays code.
 
 import type { MarkdownScroll, MarkdownScrollTo } from "@papote/plugin";

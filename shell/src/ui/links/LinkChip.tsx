@@ -1,55 +1,57 @@
 // A link a plugin's scheme owns (`file:src/main.rs#16-17`), as a chip (the mockup's `.plink`):
-// its owner's `title` and `icon` once resolved; greyed with the missing plugin in its tooltip
-// when no added plugin opens it; marked when the owner says it is gone or refused. The cache
-// is filled by useLinkResolution: by whoever draws the text in a batch (LinkedText, a message,
+// its owner's `title` and `icon` once resolved; dashed with the missing plugin in its tooltip
+// when no added plugin opens it; dashed and marked when the owner says it is gone or refused. The
+// cache is filled by useLinkResolution: by whoever draws the text in a batch (LinkedText, a message,
 // Markdown), and by the chip itself for the one it draws, so no chip stays pending unasked.
 // A `show:` link is the shell's own: drawn at once, never asked (ShowChip, wiki: Show links); so
 // is a `conversation:` link (ConversationChip).
+//
+// What a chip reads: the writer's label first, else its owner's title; until that comes, and when
+// the target is missing, what the link names without its scheme (`Plan` for `wiki:Plan`); the link
+// as written only when no plugin opens its scheme. Every state is an icon and the words, so nothing
+// moves when a link resolves; the whole link is in the tooltip. The looks are chipLook.ts's.
 
 import type { LinkFailure } from "@bindings/LinkFailure";
 import type { ResolvedLink } from "@bindings/ResolvedLink";
 import type { Emphasis } from "@papote/plugin";
-import { Match, Show, Switch, type JSX } from "solid-js";
+import { Match, Switch, type JSX } from "solid-js";
 import { followConversation } from "../../state/conversationFollow";
 import { conversationAddress, parseConversationLink, type ConversationLink } from "../../state/conversationLink";
 import { cvt } from "../../state/conversationStrings";
 import { failedHref, linkCache, noOwnerText, openFailed, openResolved } from "../../state/links";
-import { linkScheme } from "../../state/linkText";
+import { linkRest } from "../../state/linkText";
 import { statusLinkRoute } from "../../state/statusLink";
 import { currentSearch } from "../../state/router";
 import { followShow, showHref } from "../../state/showFollow";
 import { parseShow, showLabel, type ShowLink } from "../../state/showLink";
 import { sl } from "../../state/showLinkStrings";
 import { useLinkResolution, useLinkScope } from "./linkContext";
-import { Icon } from "../lib/Icon";
+import { LucideIcon } from "../lib/Icon";
 import { cx } from "../lib/native";
+import { CHIP_BOX, CHIP_DEAD, CHIP_DEAD_LINK, CHIP_ICON, CHIP_LINK_TEXT, CHIP_LIVE, CHIP_QUIET, CHIP_TEXT, CHIP_TITLE, CHIP_WAITING } from "./chipLook";
+import { chipWords, failureReason } from "./chipStrings";
 
 export { LinkScopeContext, useLinkScope, useLinkResolution, type LinkScope } from "./linkContext";
 
-const CHIP =
-  "link-chip inline-flex max-inline-full items-center gap-1 rounded-[4px] border px-[0.4rem] align-baseline no-underline text-[0.92em] font-medium leading-normal whitespace-nowrap " +
-  "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";
-const LIVE = "cursor-pointer border-accent-line bg-accent-soft text-accent-text hover:border-accent";
-const DEAD = "cursor-pointer border-dashed border-border-strong bg-surface-2 text-muted hover:border-accent";
-const KIND = "font-mono text-xs leading-none font-semibold uppercase text-muted";
-const CHIP_ICON = "inline-[0.95em] block-[0.95em]";
-const TITLE = "min-inline-0 truncate";
+/** The shell's own chips (`show:`, `conversation:`): always live, always among words. */
+const OWN_CHIP = cx(CHIP_BOX, CHIP_TEXT, CHIP_LIVE);
 
 /** A click the chip handles itself; a modified one (new window, menu) is the browser's. */
 const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
-/** What the person reads while resolving, and for a link that did not: its own label, else the link. */
-const shown = (link: string, label: string | null) => label ?? link;
-
-/** A quiet resolved chip (a `ui-link`'s `emphasis: "low"`): muted, no fill or border until hovered. */
-const QUIET_LIVE = "cursor-pointer border-transparent bg-transparent text-muted hover:text-text hover:border-accent-line focus-visible:text-text";
-
 /**
  * What a view's `ui-link` asks of its chip, all opt-in: `low` emphasis, a chip that may shrink to
  * its box (`truncate`), and the whole text (`title`) put before the link in the resolved tooltip.
- * Without them a chip looks as it always did.
+ * `link`: the chip is a view's link, not a link among words: it reads as a small link, at the
+ * size a link has there (`standalone`: a view's own; `inherit`: its text's) and at a link's weight.
+ * Without them a chip looks as it does in a message.
  */
-export interface ChipLook { emphasis?: Emphasis | undefined; truncate?: boolean | undefined; title?: string | undefined }
+export interface ChipLook { emphasis?: Emphasis | undefined; truncate?: boolean | undefined; title?: string | undefined; link?: "inherit" | "standalone" | undefined }
+
+/** A chip's box and text by what asked for it, then its state's classes. */
+function chipClass(look: ChipLook | undefined, ...state: (string | false)[]): string {
+  return cx(CHIP_BOX, look?.link === undefined ? CHIP_TEXT : CHIP_LINK_TEXT[look.link], ...state);
+}
 
 type ChipProps = { link: string; label: string | null; children?: JSX.Element; onFollow?: () => void; look?: ChipLook };
 
@@ -80,7 +82,7 @@ export function LinkChip(props: ChipProps) {
 function ConversationChip(props: { link: string; to: ConversationLink; label: string | null; children?: JSX.Element; onFollow?: () => void }) {
   return (
     <a
-      class={cx(CHIP, LIVE)}
+      class={OWN_CHIP}
       href={conversationAddress(props.to)}
       data-link={props.link}
       data-link-state="conversation"
@@ -92,8 +94,8 @@ function ConversationChip(props: { link: string; to: ConversationLink; label: st
         props.onFollow?.();
       }}
     >
-      <Icon name="message-square" class={CHIP_ICON} />
-      <span class={TITLE}>{props.children ?? props.label ?? cvt("link.chip")}</span>
+      <LucideIcon name="message-square" class={CHIP_ICON} />
+      <span class={CHIP_TITLE}>{props.children ?? props.label ?? cvt("link.chip")}</span>
     </a>
   );
 }
@@ -106,7 +108,7 @@ function ConversationChip(props: { link: string; to: ConversationLink; label: st
 function ShowChip(props: { link: string; show: ShowLink; label: string | null; children?: JSX.Element; onFollow?: () => void }) {
   return (
     <a
-      class={cx(CHIP, LIVE)}
+      class={OWN_CHIP}
       href={showHref(props.show, currentSearch())}
       data-link={props.link}
       data-link-state="show"
@@ -118,8 +120,8 @@ function ShowChip(props: { link: string; show: ShowLink; label: string | null; c
         props.onFollow?.();
       }}
     >
-      <Icon name="map-pin" class={CHIP_ICON} />
-      <span class={TITLE}>{props.children ?? props.label ?? showLabel(props.show)}</span>
+      <LucideIcon name="map-pin" class={CHIP_ICON} />
+      <span class={CHIP_TITLE}>{props.children ?? props.label ?? showLabel(props.show)}</span>
     </a>
   );
 }
@@ -134,7 +136,6 @@ function OwnedChip(props: ChipProps) {
   };
   const resolved = () => { const s = state(); return s?.kind === "resolved" ? s.link : null; };
   const failed = () => { const s = state(); return s?.kind === "failed" ? s.failure : null; };
-  const scheme = () => linkScheme(props.link) ?? "link";
 
   const hrefOf = (f: LinkFailure) => {
     const ws = scope.workspace();
@@ -150,10 +151,15 @@ function OwnedChip(props: ChipProps) {
   return (
     <Switch
       fallback={
-        // Not asked yet, asking, or outside any workspace: the label, waiting.
-        <span class={cx(CHIP, DEAD, "cursor-default")} data-link={props.link} data-link-state={scope.workspace() === null ? "no-workspace" : "pending"} title={scope.workspace() === null ? `Opens in a workspace. ${props.link}` : props.link}>
-          <span class={KIND} aria-hidden="true">{scheme()}</span>
-          <span class={TITLE}>{props.children ?? shown(props.link, props.label)}</span>
+        // Not asked yet, asking, or outside any workspace: what the link names, with the icon a link has until its owner gives its own.
+        <span
+          class={chipClass(props.look, CHIP_DEAD, CHIP_WAITING)}
+          data-link={props.link}
+          data-link-state={scope.workspace() === null ? "no-workspace" : "pending"}
+          title={scope.workspace() === null ? chipWords.t("noWorkspace.title", { link: props.link }) : props.link}
+        >
+          <LucideIcon name="link" class={CHIP_ICON} />
+          <span class={CHIP_TITLE}>{props.children ?? props.label ?? linkRest(props.link)}</span>
         </span>
       }
     >
@@ -161,23 +167,32 @@ function OwnedChip(props: ChipProps) {
         {(r) => <Resolved link={props.link} label={props.label} resolved={r()} onFollow={props.onFollow} look={props.look}>{props.children}</Resolved>}
       </Match>
       <Match when={failed()}>
-        {(f) => (
-          <a
-            href={hrefOf(f()) ?? "#"}
-            class={cx(CHIP, DEAD)}
-            data-link={props.link}
-            data-link-state={f().error}
-            title={f().error === "no-owner" ? noOwnerText(props.link, f()) : `${f().message ?? "This link cannot be opened."} ${props.link}`}
-            onClick={(e) => { openFailure(e, f()); }}
-          >
-            <span class={KIND} aria-hidden="true">{scheme()}</span>
-            <span class={TITLE}>{props.children ?? shown(props.link, props.label)}</span>
-            <Show when={f().error === "no-owner"}><span class="sr-only"> (no plugin here opens it)</span></Show>
-            <Show when={f().error !== "no-owner"}><span class="sr-only"> (cannot be opened: {f().message ?? f().error})</span></Show>
-          </a>
-        )}
+        {(f) => <Failed link={props.link} label={props.label} failure={f()} href={hrefOf(f())} onOpen={(e) => { openFailure(e, f()); }} look={props.look}>{props.children}</Failed>}
       </Match>
     </Switch>
+  );
+}
+
+/**
+ * A chip whose link did not resolve: dashed, with a mark, and what failed said after its words for
+ * a screen reader (the words first, so the accessible name starts with what is seen). `no-owner`
+ * has the plugin's mark and leads to the plugin's store page; any other, an alert mark and the owner's tab.
+ */
+function Failed(props: { link: string; label: string | null; failure: LinkFailure; href: string | undefined; onOpen: (e: MouseEvent) => void; children?: JSX.Element; look?: ChipLook }) {
+  const noOwner = () => props.failure.error === "no-owner";
+  return (
+    <a
+      href={props.href ?? "#"}
+      class={chipClass(props.look, CHIP_DEAD, CHIP_DEAD_LINK)}
+      data-link={props.link}
+      data-link-state={props.failure.error}
+      title={noOwner() ? noOwnerText(props.link, props.failure) : chipWords.t("failed.title", { message: props.failure.message ?? chipWords.t("failed.message"), link: props.link })}
+      onClick={(e) => { props.onOpen(e); }}
+    >
+      <LucideIcon name={noOwner() ? "puzzle" : "circle-alert"} class={CHIP_ICON} />
+      <span class={CHIP_TITLE}>{props.children ?? props.label ?? (noOwner() ? props.link : linkRest(props.link))}</span>
+      <span class="sr-only">{noOwner() ? chipWords.t("noOwner.said") : chipWords.t("failed.said", { reason: failureReason(props.failure.error, props.failure.message) })}</span>
+    </a>
   );
 }
 
@@ -190,7 +205,7 @@ function Resolved(props: { link: string; label: string | null; resolved: Resolve
   };
   return (
     <a
-      class={cx(CHIP, props.look?.emphasis === "low" ? QUIET_LIVE : LIVE, props.look?.truncate === true && "min-inline-0")}
+      class={chipClass(props.look, props.look?.emphasis === "low" ? CHIP_QUIET : CHIP_LIVE, props.look?.truncate === true && "min-inline-0")}
       href={statusLinkRoute(props.resolved.route) ?? undefined}
       data-link={props.link}
       data-link-state="resolved"
@@ -202,8 +217,8 @@ function Resolved(props: { link: string; label: string | null; resolved: Resolve
         props.onFollow?.();
       }}
     >
-      <Icon name={props.resolved.icon ?? "link"} class={CHIP_ICON} />
-      <span class={TITLE}>{props.children ?? props.label ?? props.resolved.title}</span>
+      <LucideIcon name={props.resolved.icon ?? "link"} class={CHIP_ICON} />
+      <span class={CHIP_TITLE}>{props.children ?? props.label ?? props.resolved.title}</span>
     </a>
   );
 }

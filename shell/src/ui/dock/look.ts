@@ -10,6 +10,7 @@ import { DISCLOSURE, TOUCH } from "../lib/look";
 import type { MdLook } from "../lib/MarkdownTree";
 import { DOC_LOOK } from "../lib/markdownLook";
 import { cx } from "../lib/native";
+import { CHIPS_ON_ACCENT } from "../links/chipLook";
 
 /** The panel: a column the width of its pane, and the container its narrow rules read. */
 export const DOCK = "relative flex-col min-block-0 min-inline-0 bg-surface @container/dock";
@@ -229,6 +230,7 @@ const MSG_SKIPPED = "[content-visibility:auto] [contain-intrinsic-block-size:aut
 export const MSG_USER = cx(
   MSG_SKIPPED,
   "max-inline-[94%] self-end rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm bg-accent px-3 py-2 text-sm text-on-accent [&_a]:text-on-accent",
+  CHIPS_ON_ACCENT, // its link chips, in the colours that read on the accent
   "@max-[26rem]/dock:max-inline-[88%]",
 );
 /** A message another conversation's agent sent (IncomingMessage.tsx): the person's bubble's place and shape, in the warning tint. */
@@ -291,8 +293,8 @@ export const STEP = "flex inline-fit max-inline-full items-center gap-2 rounded-
 /** A tool that runs: the live turn's mark at its start, its time at its end. */
 export const STEP_LIVE = cx(STEP, "text-text");
 export const STEP_ELAPSED = "ms-1 text-muted tabular-nums";
-/** A finished tool's ✓ or ✕, an unanswered call's dot, and a group's ⚠ when only some of its calls failed. */
-export const STEP_MARK = { done: "text-ok-text", failed: "text-bad-text", waiting: "text-muted", partial: "text-pending-text" } as const;
+/** A finished tool's ✓ or ✕, an unanswered or declined call's mark, and a group's ⚠ when only some of its calls failed. */
+export const STEP_MARK = { done: "text-ok-text", failed: "text-bad-text", waiting: "text-muted", declined: "text-muted", partial: "text-pending-text" } as const;
 /** Tool calls in a row, folded (ToolGroup.tsx): grows open and shrinks closed. */
 export const TOOL_GROUP = cx(DISCLOSURE, "group/tools");
 /** Its summary: a step's chip with a chevron that turns when open. */

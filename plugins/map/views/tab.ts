@@ -4,22 +4,24 @@
 // pointer, a click near a pin selects it and a click elsewhere adds a place there; the header's
 // actions do the same from the keyboard (a place is then added where the cross in the middle
 // stands). The address `/w/<ws>/map?place=<id>` (the Dashboard panel's link) centres the map on a
-// place. What fails (the places or the map not read, a place not saved or deleted) is told in a
-// toast, never drawn here (failures.ts). Bundled into dist/views/tab.js by `pnpm build`.
+// place. What fails (the places or the map not read, a place not deleted) is told in a toast, never
+// drawn here (failures.ts); a place not saved is told in its form. The credit to OpenStreetMap is
+// drawn in the image by the backend; under the map, a link to its licence. Bundled into
+// dist/views/tab.js by `pnpm build`.
 
 import {
-  ROOT_ID, ReadTeller, call, el, insert, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, setText, tellWrite, text, toast,
-  reason, type ElementNode, type MutationRecord, type Tone, type ToolbarItem, type WireElement,
+  ROOT_ID, ReadTeller, call, el, insert, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp, tellWrite, toast,
+  reason, type ElementNode, type MutationRecord, type ToolbarItem, type WireElement,
 } from "@papote/plugin/view";
 import { CHANGED, PLACE_QUERY, type Place } from "../shared/types.ts";
 import { TOAST, again, notLoadedPage } from "./failures.ts";
 import { frame, pan, panStep, pinAt, pointAt, zoomAround, type Camera } from "./geo.ts";
-import { coordinateText, imageArgs, mapSize, placesRev, readPlaces, zoomBy } from "./model.ts";
+import { imageArgs, mapSize, placesRev, readPlaces, shortCoordinate, zoomBy } from "./model.ts";
 import { placeForm } from "./placeForm.ts";
 import { strings, type Strings } from "./strings.ts";
 
 const WORLD: Camera = { lat: 30, lon: 0, zoom: 2 };
-const ATTRIBUTION_URL = "https://www.openstreetmap.org/copyright";
+const LICENCE_URL = "https://www.openstreetmap.org/copyright";
 /** How near a pin, in the map's pixels, a click selects it rather than adds a place: a pin's radius and some. */
 const PIN_REACH = 14;
 
@@ -98,8 +100,6 @@ function build() {
     press: ({ key }) => toolbarPress(key),
   });
   const header = el("ui-page-header", { title: s.t("title"), icon: "map", meta: centreText(camera) }, [toolbar]);
-  const status = text("");
-  const statusLine = el("ui-text", { size: "small" }, [status]);
   const list = el("ui-stack", { gap: 2 }, []);
   const form = placeForm(s, savePlace);
   const confirm: ElementNode<"ui-confirm"> = el("ui-confirm", { open: false, title: "", tone: "danger", confirmLabel: s.t("deleteConfirm"), cancelLabel: s.t("cancel") }, [], {
@@ -110,14 +110,14 @@ function build() {
     image,
     el("ui-row", { gap: 3, wrap: true, justify: "between" }, [
       el("ui-text", { size: "small", emphasis: "low" }, [s.t("hint")]),
-      el("ui-text", { size: "small" }, [el("ui-link", { href: ATTRIBUTION_URL }, [s.t("attribution")])]),
+      el("ui-text", { size: "small" }, [el("ui-link", { href: LICENCE_URL }, [s.t("mapLicence")])]),
     ]),
-    statusLine,
     el("ui-heading", { level: 3 }, [s.t("places")]),
     list,
   ]);
+  // The header first: the shell keeps a tab's first `ui-page-header` in view as the page scrolls.
   const root = el("ui-stack", { gap: 0 }, [header, body, form.node, confirm]);
-  return { root, header, image, status, statusLine, list, form, confirm, listed: 0 };
+  return { root, header, image, list, form, confirm, listed: 0 };
 }
 
 function drawPage(): MutationRecord[] {
@@ -145,13 +145,13 @@ function retryMap(): void {
   drawMap();
 }
 
-const centreText = (at: Camera): string => s.t("centre", { lat: coordinateText(at.lat), lon: coordinateText(at.lon), zoom: at.zoom });
+const centreText = (at: Camera): string => s.t("centre", { lat: shortCoordinate(at.lat), lon: shortCoordinate(at.lon), zoom: at.zoom });
 
 function drawMap(): void {
   if (!page) return;
   const { args, rev } = mapArgs();
   const label = s.t("mapLabel", {
-    lat: coordinateText(camera.lat), lon: coordinateText(camera.lon), zoom: camera.zoom, places: s.plural("placesCount", places.length),
+    lat: shortCoordinate(camera.lat), lon: shortCoordinate(camera.lon), zoom: camera.zoom, places: s.plural("placesCount", places.length),
   });
   send(
     setProp(page.image, "args", args),
@@ -166,27 +166,27 @@ function placeRow(p: Place): WireElement {
     el("ui-icon-button", { icon: "pencil", label: s.t("edit", { name: p.name }) }, [], { press: () => page?.form.openEdit(p) }),
     el("ui-icon-button", { icon: "trash-2", label: s.t("delete", { name: p.name }), tone: "danger" }, [], { press: () => askDelete(p) }),
   ]);
-  return el("ui-table-row", { key: p.id }, [p.name, p.note, `${coordinateText(p.lat)}, ${coordinateText(p.lon)}`, actions]);
+  // Three columns at every width: the note, when there is one, is a quiet line under the name.
+  const name = p.note === ""
+    ? p.name
+    : el("ui-stack", { gap: 0 }, [el("ui-text", {}, [p.name]), el("ui-text", { size: "small", emphasis: "low" }, [p.note])]);
+  return el("ui-table-row", { key: p.id }, [name, s.t("where", { lat: shortCoordinate(p.lat), lon: shortCoordinate(p.lon) }), actions]);
 }
 
-/** What stands under "Places": a table or an empty state, with the file they are saved in; "Places not loaded" when they could not be read; nothing while the first read runs. */
+/** What stands under "Places": a table with the file they are saved in, or an empty state; "Places not loaded" when they could not be read; "Reading the places…" while the first read runs. */
 function listParts(): WireElement[] {
-  if (!loaded) return unread ? [notLoadedPage(s, "placesNotLoaded", () => void refresh(true))] : [];
-  const note = el("ui-text", { size: "small", emphasis: "low" }, [s.t("savedIn", { file })]);
-  const body = places.length === 0
-    ? el("ui-empty", { title: s.t("emptyTitle"), text: s.t("emptyText"), icon: "map-pin" })
-    : el("ui-table", {
-      label: s.t("places"),
-      selectable: true,
-      ...(selected ? { selected } : {}),
-      columns: [
-        { label: s.t("colName") },
-        { label: s.t("colNote"), hideBelow: "regular" },
-        { label: s.t("colWhere"), hideBelow: "regular" },
-        { label: s.t("colActions"), align: "end" },
-      ],
-    }, places.map(placeRow), { select: ({ key }) => focus(key) });
-  return [body, note];
+  if (!loaded) {
+    if (unread) return [notLoadedPage(s, "placesNotLoaded", () => void refresh(true))];
+    return [el("ui-empty", { title: s.t("reading") }, [el("ui-spinner", { label: s.t("reading") })])];
+  }
+  if (places.length === 0) return [el("ui-empty", { title: s.t("emptyTitle"), text: s.t("emptyText", { file }), icon: "map-pin" })];
+  const table = el("ui-table", {
+    label: s.t("places"),
+    selectable: true,
+    ...(selected ? { selected } : {}),
+    columns: [{ label: s.t("colName") }, { label: s.t("colWhere") }, { label: s.t("colActions"), align: "end" }],
+  }, places.map(placeRow), { select: ({ key }) => focus(key) });
+  return [table, el("ui-text", { size: "small", emphasis: "low" }, [s.t("savedIn", { file })])];
 }
 
 /** Draws the list of places again. */
@@ -201,10 +201,6 @@ function drawList(): void {
   if (out.length > 0) send(...out);
 }
 
-function say(line: string, tone: Tone | null = null): void {
-  if (page) send(setText(page.status, line), setProp(page.statusLine, "tone", tone));
-}
-
 function move(next: Camera): void {
   camera = next;
   drawMap();
@@ -214,7 +210,7 @@ function move(next: Camera): void {
 function focus(id: string): void {
   const place = places.find((p) => p.id === id);
   if (!place) {
-    say(s.t("missingPlace"), "warning");
+    toast(s.t("missingPlace"), { id: TOAST.missing, tone: "warning" });
     return;
   }
   selected = id;
@@ -268,22 +264,21 @@ async function refresh(asked = false): Promise<void> {
   }
 }
 
-/** Adds or changes a place; answers whether it was saved. Not saved, the toast says why and the form stays. */
-async function savePlace(fields: { name: string; note: string; lat: number; lon: number }, id: string | null): Promise<boolean> {
+/** Adds or changes a place, saying so once in a toast. Not saved, answers the form's error and its cause; the form stays. */
+async function savePlace(fields: { name: string; note: string; lat: number; lon: number }, id: string | null): Promise<{ error: string; cause: string } | null> {
   const telling = tellWrite(TOAST.save, s.t("saving", { name: fields.name }));
   try {
     const answer = await call<Place>(id === null ? "add" : "update", id === null ? fields : { id, ...fields });
     selected = answer.id;
     const done = s.t(id === null ? "added" : "saved", { name: fields.name });
-    telling.done(done);
-    say(done, "success");
+    if (!telling.done(done)) toast(done, { id: TOAST.save });
     // The backend's `places` event redraws the list and the map.
-    return true;
+    return null;
   } catch (error) {
-    // What an earlier change came to is no longer said.
-    say("");
-    telling.failed(s.t("saveFailed", { name: fields.name, reason: reason(error) }));
-    return false;
+    // Told in the form; a "Saving…" toast already shown says it was not saved.
+    telling.done(s.t("notSaved", { name: fields.name }));
+    const why = reason(error);
+    return { error: s.t("saveFailed", { name: fields.name, reason: why }), cause: why };
   }
 }
 
@@ -292,7 +287,7 @@ function askDelete(place: Place): void {
   if (!page) return;
   send(
     setProp(page.confirm, "title", s.t("deleteTitle", { name: place.name })),
-    setProp(page.confirm, "text", s.t("deleteText", { file })),
+    setProp(page.confirm, "text", s.t("deleteText", { name: place.name, file })),
     setProp(page.confirm, "open", true),
   );
 }
@@ -309,7 +304,6 @@ async function deletePlace(): Promise<void> {
     // Said in a toast either way: in the place of its start's when that was told.
     if (!telling.done(done)) toast(done, { id: TOAST.remove });
   } catch (error) {
-    say("");
     telling.failed(s.t("deleteFailed", { name: place.name, reason: reason(error) }));
   } finally {
     send(setProp(confirm, "busy", null), setProp(confirm, "open", false));
@@ -345,5 +339,6 @@ onInit(async (context, init) => {
   size = init.size;
   useContext(context);
   send(...drawPage());
+  drawList();
   await refresh();
 });

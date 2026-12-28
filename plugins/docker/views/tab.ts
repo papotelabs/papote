@@ -3,15 +3,18 @@
 // every one on the machine; Start and Stop, Up for a compose file with its run, logs) and
 // Connections (which compose services call which, as a graph or a table; a scan adds the links
 // seen in the sockets). Engine and container actions run in the backend's background and the tab
-// follows them (`actions`); Up asks first, once per file. Prompts are in `prompts.ts`.
+// follows them (`actions`); Up asks first, once per file. Prompts are in `prompts.ts`; the
+// Connections page's graph, table and Mermaid dialog in `connections.ts`.
 
 import { ROOT_ID, ask as askBackend, call, el, errorMessage, insert, onDispose, onInit, poller, remove, send, visible, type Child, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
 import { asAction, asActions, asConnections, asContainers, asFiles, asLogLines, asSettings, asUps, plain } from "./answers.ts";
-import { confirmStopDialog, confirmUpDialog, missingLinks } from "./prompts.ts";
-import { actionRow, containersTable, linksTable, scanBadge, servicesTable, upRunRow } from "./rows.ts";
+import { confirmStopDialog, confirmUpDialog } from "./prompts.ts";
+import { graphView, mermaidDialog, tableView, type GraphOptions } from "./connections.ts";
+import { actionRow, composeRows, containersTable, dockerfileRow, scanBadge, upRunRow } from "./rows.ts";
+import { engineDown, pending, type EngineDown } from "./states.ts";
 import {
-  LOG_MENU, graphOf, logFacts, mermaid, sharedServices,
-  type Action, type Connections, type Container, type Containers, type DockerFiles, type Link, type LogLine, type Scan, type Service, type Settings, type Svc, type UpRun,
+  LOG_MENU, logFacts, mermaid, sharedServices,
+  type Action, type Connections, type Container, type Containers, type DockerFiles, type LogLine, type Scan, type Settings, type UpRun,
 } from "./model.ts";
 
 const TABS = ["files", "containers", "connections"] as const;
@@ -48,6 +51,11 @@ let confirmStop = false;
 /** Until when the tab follows the engine every two seconds, and which state it waits for. */
 let engineUntil = 0;
 let engineOn = true;
+/** Read again was pressed: the read under way asks the engine whatever the backend keeps of its last answer. */
+let fresh = false;
+
+/** What a read of the engine adds to its call: `fresh` on Read again and while an engine start or stop is followed. */
+const asking = (): { fresh?: true } => (fresh || engineUntil > Date.now() ? { fresh: true } : {});
 
 const message = errorMessage;
 
@@ -79,13 +87,13 @@ async function readFiles(): Promise<void> {
 }
 
 async function readContainers(): Promise<void> {
-  [containers, ups, actions] = await Promise.all([ask("containers", { all }, asContainers), ask("upRuns", {}, asUps), ask("actions", {}, asActions)]);
+  [containers, ups, actions] = await Promise.all([ask("containers", { all, ...asking() }, asContainers), ask("upRuns", {}, asUps), ask("actions", {}, asActions)]);
   // An engine start or stop that failed: no use waiting for the engine any more.
   if (actions.some((a) => a.kind.startsWith("engine") && a.state === "failed")) engineUntil = 0;
 }
 
 async function readConnections(): Promise<void> {
-  const read = await ask("connections", project ? { project } : {}, asConnections);
+  const read = await ask("connections", { ...(project ? { project } : {}), ...asking() }, asConnections);
   connections = read;
   if (read.state === "available") project = read.project;
 }
@@ -113,41 +121,20 @@ const poll = poller<void>({
   readOnStart: false,
 });
 
-/** Reads the open view again, and waits for it; the poller times the next read. */
-async function refresh(): Promise<void> {
-  if (tab === "files") await guard(readFiles);
-  else await poll.now();
-}
-
-/** What a compose service is made of: its image, or the build it comes from. */
-function serviceWhat(s: Service): string {
-  if (s.image) return plain(s.image);
-  if (!s.build) return "";
-  const dockerfile = s.dockerfile ? ` (${plain(s.dockerfile)})` : "";
-  return `built from ${plain(s.build)}${dockerfile}`;
-}
-
-function composeRows(compose: DockerFiles["composeFiles"][number]): Child[] {
-  const run = ups.find((u) => u.file === compose.path);
-  const running = run?.state === "running";
-  const out: Child[] = [el("ui-row", { gap: 2, align: "center", wrap: true }, [
-    el("ui-link", { href: `file:${compose.path}` }, [plain(compose.path)]),
-    el("ui-button", { size: "small", disabled: busy || running }, [running ? "Bringing up…" : "Up"], { press: () => askUp(compose.path) }),
-  ])];
-  for (const s of compose.services) {
-    out.push(el("ui-row", { gap: 2, align: "center" }, [el("ui-text", {}, [plain(s.name)]), el("ui-text", { size: "small" }, [serviceWhat(s)])]));
+/** Reads the open view again, and waits for it; the poller times the next read. `again`: the
+ * person pressed Read again, so the engine is asked even if it just said it could not list. */
+async function refresh(again = false): Promise<void> {
+  fresh = again;
+  try {
+    if (tab === "files") await guard(readFiles);
+    else await poll.now();
+  } finally {
+    fresh = false;
   }
-  return out;
-}
-
-function dockerfileRow(file: DockerFiles["dockerfiles"][number]): ElementNode {
-  const stages = file.stages.map((s) => plain(s.name ? `${s.name}: ${s.image}` : s.image)).join(" → ");
-  const ports = file.exposes.length > 0 ? ` · exposes ${file.exposes.map((x) => plain(x)).join(", ")}` : "";
-  return el("ui-stack", { gap: 1 }, [el("ui-link", { href: `file:${file.path}` }, [plain(file.path)]), el("ui-text", { size: "small" }, [`${stages}${ports}`])]);
 }
 
 function filesView(): Child[] {
-  if (!files) return [el("ui-spinner", { label: "Reading the Docker files" })];
+  if (!files) return [pending("Reading the Docker files…")];
   const out: Child[] = [];
   for (const problem of files.problems) out.push(el("ui-text", { size: "small", tone: "warning" }, [plain(problem)]));
   if (files.dockerfiles.length === 0 && files.composeFiles.length === 0) {
@@ -155,7 +142,9 @@ function filesView(): Child[] {
     return out;
   }
   out.push(el("ui-heading", { level: 3 }, ["Compose files"]));
-  for (const compose of files.composeFiles) out.push(...composeRows(compose));
+  for (const compose of files.composeFiles) {
+    out.push(...composeRows(compose, ups.some((u) => u.file === compose.path && u.state === "running"), busy, () => askUp(compose.path)));
+  }
   out.push(el("ui-divider", {}), el("ui-heading", { level: 3 }, ["Dockerfiles"]));
   for (const file of files.dockerfiles) out.push(dockerfileRow(file));
   return out;
@@ -231,13 +220,9 @@ async function openLogs(container: Container): Promise<void> {
   }, `Reading the log of ${plain(container.name)} failed`);
 }
 
-/** What replaces the list when the engine cannot list containers. */
-function engineDownView(c: Exclude<Containers, { state: "available" }>): Child[] {
-  if (engineUntil > Date.now() && engineOn) return [el("ui-spinner", { label: "The engine is starting" })];
-  if (c.state === "missing") return [el("ui-empty", { title: "Docker cannot be run", text: plain(c.message), icon: "container" }, missingLinks(c.message))];
-  return [el("ui-empty", { title: "Docker is not running", text: plain(c.message), icon: "container" }, [
-    el("ui-text", { size: "small" }, ["The Files view still works without the engine."]),
-  ])];
+/** What replaces the list, on Containers and on Connections, when the engine cannot list containers. */
+function engineDownView(down: EngineDown): Child[] {
+  return [engineUntil > Date.now() && engineOn ? pending("Starting the engine…") : engineDown(down)];
 }
 
 /**
@@ -258,7 +243,7 @@ function containersBar(): ElementNode {
 
 function containersView(): Child[] {
   const out: Child[] = ups.map(upRunRow);
-  if (!containers) return [...out, el("ui-spinner", { label: "Asking Docker" })];
+  if (!containers) return [...out, pending("Reading the containers…")];
   if (containers.state !== "available") return [...out, ...engineDownView(containers)];
   if (containers.containers.length === 0) {
     return [...out, el("ui-empty", { title: "No container", text: "None of this workspace's compose files has containers yet: open Files and bring one up." })];
@@ -313,28 +298,6 @@ async function stopScan(): Promise<void> {
   await refresh();
 }
 
-/** The services as the `ui-graph` widget (the logic is graphOf, in model.ts); pressing a node focuses it. */
-function graphView(services: Svc[], links: Link[], shared: Set<string>): ElementNode {
-  const { nodes, edges } = graphOf(services, links, shared, focus);
-  return el("ui-graph", {
-    label: `Services of ${plain(project ?? "the project")} and who calls whom`,
-    nodes,
-    edges,
-    groups: shared.size > 0 ? [{ id: "shared", label: "Shared" }] : [],
-    selected: focus,
-    focus: "neighbours",
-    edgeLabels: "selected",
-    legend: [
-      { label: "Seen by a scan", kind: "edge" },
-      { label: "Configured", kind: "edge", dashed: true },
-    ],
-    empty: "No service.",
-  }, [], {
-    select: (e) => { focus = focus === e.id ? null : e.id; render(); },
-    contextmenu: (e) => { if (e.key !== undefined) void openNodeMenu(e.key, { x: e.x, y: e.y }); },
-  });
-}
-
 /** The containers of the open project that run a compose service. */
 function containersOf(service: string): Container[] {
   if (containers?.state !== "available") return [];
@@ -366,14 +329,6 @@ function nodeMenuNode(menu: { service: string; at: { x: number; y: number } }): 
   if (running.length > 0) items.push(el("ui-menu-item", { label: "Stop", icon: "square", disabled: busy }, [], { select: pick(() => void stop(running)) }));
   if (!first) items.push(el("ui-menu-item", { label: "No container for it", disabled: true }, [], { select: close }));
   return el("ui-menu", { open: true, at: menu.at, label: `Actions of ${plain(menu.service)}` }, items, { close });
-}
-
-function mermaidDialog(text: string): ElementNode {
-  return el("ui-dialog", { open: true, title: "Connections as Mermaid" }, [
-    el("ui-text", { size: "small" }, ["Copy it with the button: a dashed arrow is configured, a solid one was seen by a scan."]),
-    el("ui-code-block", { label: "Mermaid", text, language: "mermaid", copyLabel: "Copy Mermaid", copiedLabel: "Copied" }),
-    el("ui-button", { emphasis: "low" }, ["Close"], { press: () => { mermaidOpen = false; render(); } }),
-  ], { close: () => { mermaidOpen = false; render(); } });
 }
 
 /** The project switch, when the workspace has several compose projects. */
@@ -420,24 +375,9 @@ function connectionsBar(projects: string[], open: boolean, s: Scan | null | unde
   return el("ui-page-toolbar", { label: "Connections", overflowLabel: "More connection actions", items }, controls, { press: ({ key }) => { actions[key]?.(); } });
 }
 
-/** The table shape: the services, then who calls whom. */
-function tableView(c: Extract<Connections, { state: "available" }>, shared: Set<string>): Child[] {
-  const callers = new Map<string, Set<string>>();
-  for (const l of c.links) callers.set(l.to, (callers.get(l.to) ?? new Set()).add(l.from));
-  const out: Child[] = [el("ui-heading", { level: 3 }, ["Services"])];
-  out.push(
-    servicesTable(c.services, (name) => (shared.has(name) ? (callers.get(name)?.size ?? 0) : null)),
-    el("ui-heading", { level: 3 }, ["Who calls whom"]),
-  );
-  if (c.links.length === 0) out.push(el("ui-empty", { title: "No link known", text: "Nothing in the compose configuration names another service. Run a scan while the app is in use to see the links it makes." }));
-  else out.push(linksTable(c.links));
-  out.push(el("ui-text", { size: "small" }, ["Only service names, ports and variable names are kept, never a value. A link nobody used during a scan is not seen."]));
-  return out;
-}
-
 function connectionsView(): Child[] {
-  if (!connections) return [el("ui-spinner", { label: "Reading the compose configuration" })];
-  if (connections.state !== "available") return [el("ui-text", { tone: "danger" }, [plain(connections.message)]), ...(connections.state === "missing" ? missingLinks(connections.message) : [])];
+  if (!connections) return [pending("Reading the compose configuration…")];
+  if (connections.state !== "available") return engineDownView(connections);
   const s = connections.scan;
   const out: Child[] = [];
   for (const note of connections.notes) out.push(el("ui-text", { size: "small", tone: "warning" }, [plain(note)]));
@@ -445,18 +385,19 @@ function connectionsView(): Child[] {
   if (s?.message) out.push(el("ui-text", { size: "small", tone: "danger" }, [plain(s.message)]));
   for (const note of s?.notes ?? []) out.push(el("ui-text", { size: "small" }, [plain(note)]));
   const shared = sharedServices(connections.links, settings.sharedCallers);
-  if (mermaidOpen) out.push(mermaidDialog(mermaid(connections.services.map((x) => x.name), connections.links)));
+  if (mermaidOpen) out.push(mermaidDialog(mermaid(connections.services.map((x) => x.name), connections.links), () => { mermaidOpen = false; render(); }));
   if (nodeMenu) out.push(nodeMenuNode(nodeMenu));
-  if (shape === "graph") return [...out, graphView(connections.services, connections.links, shared)];
+  const graph: GraphOptions = { project, focus, select: (id) => { focus = focus === id ? null : id; render(); }, contextmenu: (service, at) => void openNodeMenu(service, at) };
+  if (shape === "graph") return [...out, graphView(connections.services, connections.links, shared, graph)];
   return [...out, ...tableView(connections, shared)];
 }
 
 const VIEWS: Record<Tab, () => Child[]> = { files: filesView, containers: containersView, connections: connectionsView };
 
-/** Each page's own toolbar, under the tabs; Files has none. */
+/** Each page's own toolbar, under the tabs; Files has none, and Containers none without a list to act on. */
 const BARS: Record<Tab, () => ElementNode | null> = {
   files: () => null,
-  containers: containersBar,
+  containers: () => (containers?.state === "available" ? containersBar() : null),
   connections: () => (connections?.state === "available" ? connectionsBar(connections.projects, Boolean(connections.project), connections.scan) : null),
 };
 
@@ -466,7 +407,7 @@ function header(): ElementNode {
   const engine = engineItem();
   if (engine) items.push(engine);
   const press: Record<string, () => void> = {
-    refresh: () => void refresh(),
+    refresh: () => void refresh(true),
     engineStart: () => void power(true),
     engineStop: () => { confirmStop = true; render(); },
   };
