@@ -269,6 +269,22 @@ export function asOwnEdit<T>(field: Element, edit: () => T): T {
 }
 
 /**
+ * Called as the shell opens the system's own picker for the person's gesture (a file chooser, whose
+ * `<input>` is never on the page): answers what to call with the picker's `change`. Choosing in the
+ * system's dialog is the person's act, which no page code can make, and the dialog may stay open
+ * longer than PRESS_WINDOW_MS: when the browser dispatched that `change` (trusted), it counts as a
+ * gesture where the opening one landed, so a request it leads to (a Settings avatar) is not refused.
+ * Without a recent gesture of theirs outside the plugin views at the opening, it counts as nothing.
+ */
+export function pickerOpened(): (answer: Event) => void {
+  const g = last;
+  const opener = g !== null && recentIn(undefined) ? g.target : null;
+  return (answer) => {
+    if (opener !== null && isTrustedEvent(answer)) last = { at: now(), target: opener };
+  };
+}
+
+/**
  * Tests only (a no-op in a build): `trust` decides which dispatched events stand for the person's,
  * `clock` replaces the time; null forgets every gesture and goes back to the browser's word.
  */
