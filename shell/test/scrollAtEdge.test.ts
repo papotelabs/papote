@@ -62,4 +62,21 @@ describe("TAB_PAGE", () => {
   it("keeps a content view's padding, and drops it for a view that fills or opens with its header", () => {
     expect(c).toEqual(expect.arrayContaining(["p-5", "fills:p-0", "headed:p-0"]));
   });
+
+  it("lays the view out from the page when it fills, so a page-level scroll box counts", () => {
+    // `fills:` first: the page is what fills. `[&>.remote-view]:fills:` would ask the view's own box, which a page-level shape never matches.
+    expect(c).toEqual(expect.arrayContaining(["fills:[&>.remote-view]:flex", "fills:[&>.remote-view]:flex-[1_1_0]", "fills:[&>.remote-view>.remote-root]:flex-col", "fills:[&>.remote-view>.remote-root]:min-block-0"]));
+    expect(c.filter((k) => k.startsWith("[&>.remote-view"))).toEqual(c.filter((k) => k.startsWith("[&>.remote-view>.remote-root>.ui-s")));
+  });
+
+  it("gives the page's own scroll box the room left, uncapped, under the root or under a stack of it", () => {
+    for (const box of ["[&>.remote-view>.remote-root>.ui-scroll]", "[&>.remote-view>.remote-root>.ui-stack>.ui-scroll]"]) {
+      expect(c).toEqual(expect.arrayContaining([`${box}:flex-[1_1_auto]`, `${box}:[--scroll-max:none]`]));
+    }
+    // The stack that holds it takes the page's height and may shrink: the header and the footer keep theirs.
+    const stack = "[&>.remote-view>.remote-root>.ui-stack:has(>.ui-scroll)]";
+    expect(c).toEqual(expect.arrayContaining([`${stack}:min-block-0`, `${stack}:flex-[1_1_auto]`]));
+    // No deeper scroll box is uncapped for being in the page.
+    expect(c).not.toContain("[&_.ui-scroll]:[--scroll-max:none]");
+  });
 });

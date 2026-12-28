@@ -49,7 +49,7 @@ export class ScriptList {
     const count = () => hooks.listing()?.scripts.length ?? 0;
     this.rows = virtualRows({ insert, remove }, count, (i) => {
       const e = hooks.listing()?.scripts[i];
-      return e ? scriptRow(e, i, w, Date.now(), e.name !== null && hooks.busy(keyOf(e.name)), hooks.rows) : null;
+      return e ? scriptRow(e, i, w, e.name !== null && hooks.busy(keyOf(e.name)), hooks.rows) : null;
     }, { margin: 10 });
     this.list = el("ui-list", { count: count(), label: w.t("scriptList"), density: "regular", typeahead: true, multiselect: true, keys: [SELECT_ALL, DELETE] }, [], {
       range: ({ from, to }) => send(...this.rows.range(from, to)),
@@ -78,8 +78,8 @@ export class ScriptList {
   update(busy: Iterable<string>, selected: readonly string[]): void {
     const l = this.hooks.listing();
     if (!l) return;
-    // A running time is a `ui-time`, kept by the shell; only today's date is here, for the times of day that name another day.
-    const sig = JSON.stringify([new Date().toDateString(), [...busy], l.scripts]);
+    // A row shows no time: only what the list holds and what is busy change it.
+    const sig = JSON.stringify([[...busy], l.scripts]);
     const records = [];
     if (sig !== this.sig) {
       this.sig = sig;
