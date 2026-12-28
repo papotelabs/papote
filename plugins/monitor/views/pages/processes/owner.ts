@@ -1,5 +1,5 @@
 // What the Processes page says of a process's owner (mockups monitor-plugin#processes and
-// #culprit): the line under its name (a conversation's title as a link that opens it, "Rust
+// #culprit): the cell beside its name (a conversation's title as a link that opens it, "Rust
 // plugin", "Terminal · pwsh in shell", "Browser"; muted for what inherited it), the drawer's
 // "Started by" and, for an agent session, its next step. Monitor only reads: the next step is the
 // conversation's.
@@ -59,12 +59,12 @@ export function ownerKey(c: OwnerCell | null): string {
   return c ? `${c.text}\n${c.href ?? ""}\n${String(c.inherited)}` : "none";
 }
 
-/** The owner under a process's name: the conversation as a link, the others as text; muted when inherited. */
+/** The owner beside a process's name, on one line: the conversation as a link, the others as text; muted when inherited. */
 export function ownerNode(c: OwnerCell | null): ElementNode {
   if (!c) return el("ui-stack", { gap: 0 });
   const look = c.inherited ? { emphasis: "low" as const } : {};
   const content = c.href ? el("ui-link", { href: c.href }, [c.text]) : c.text;
-  return el("ui-text", { size: "small", ...look }, [content]);
+  return el("ui-text", { size: "small", truncate: true, ...look }, [content]);
 }
 
 /** The drawer's "Started by" value: "Conversation <title>", "Rust plugin · for dev", "Terminal · pwsh in C:\…". */
