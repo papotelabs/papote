@@ -12,7 +12,7 @@ import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, t
 import { InvestigateError } from "../InvestigateButton";
 import { NotFound, namesNothing } from "../brand/NotFound";
 import { et, failedLine } from "../../state/emptyStrings";
-import { chooseFor, choices } from "../../state/choices";
+import { agentsOf, chooseFor, choices } from "../../state/choices";
 import { kindOf, liveSession } from "../../state/outside";
 import { knownConversation, useConversation, workspaces } from "../../state/client";
 import { resultsByCall } from "../../state/command";
@@ -36,7 +36,7 @@ import { RunAgent, RunBanner } from "./AutomatedRun";
 import { WorkingFolderChip } from "./WorkingFolderChip";
 import { Composer } from "./Composer";
 import { ReviewPanel } from "./ReviewPanel";
-import { preparedReview } from "./suggestion";
+import { preparedReview, taskUnsent } from "./suggestion";
 import { sharedFolderNote } from "../../state/sharedFolder";
 import { ConversationMenu } from "./ConversationMenu";
 import { StateChip } from "./Dock";
@@ -53,6 +53,7 @@ import { compacting } from "../../state/conversationCompact";
 import { RunLines } from "./ProviderNotes";
 import { QueuedMessages } from "./QueuedMessages";
 import { EDGE, ScrollEnds, createFollowEnd, type FollowEnd } from "./ScrollEnds";
+import { MESSAGES_FRAME } from "./endsLook";
 import { createProgressiveTail } from "./progressiveTail";
 import { presentMessages, queuedOf, recordedIds } from "../../state/queued";
 import { StopButton } from "./StopButton";
@@ -112,8 +113,8 @@ function unitKindOf(b: Message["blocks"][number], runningCall: string | null): U
   return b.type === "thinking" || b.type === "redactedThinking" || empty ? "soft" : "other";
 }
 
-/** The header: ←, the agent's avatar (a blank tile while it loads), the title over the chip and the meta line, then the buttons. */
-function Head(props: { title: string; agent?: string; workspace?: string | null; chip?: JSX.Element; meta?: JSX.Element; children?: JSX.Element; onBack: () => void; ref?: (el: HTMLDivElement) => void }) {
+/** The header: ←, the agent's avatar (a blank tile while it loads), the title over the chip and meta line and the tags' line, then the buttons. */
+function Head(props: { title: string; agent?: string; workspace?: string | null; chip?: JSX.Element; meta?: JSX.Element; tags?: JSX.Element; children?: JSX.Element; onBack: () => void; ref?: (el: HTMLDivElement) => void }) {
   return (
     <div class={L.CONVO_HEAD} ref={(el) => { props.ref?.(el); }} data-conversation-head="">
       <IconButton icon="arrow-left" label="Back to the list" class="back-btn" data-action="back-to-list" onPress={() => { props.onBack(); }} />
@@ -128,6 +129,7 @@ function Head(props: { title: string; agent?: string; workspace?: string | null;
             <Show when={props.meta}><span class={L.CV_META}>{props.meta}</span></Show>
           </div>
         </Show>
+        {props.tags}
       </div>
       {props.children}
     </div>
@@ -219,7 +221,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
     }
     return heads;
   });
-  const label = (agent: string) => agentLabel(agent, choices.options?.agents);
+  const label = (agent: string) => agentLabel(agent, agentsOf(conv().workspace));
   /** A nested run's replies carry its agent's name, not the conversation's. */
   const turnOfRun = (run: NestedRun): TurnView => ({ ...turn, agent: () => label(run.agent) });
   const tools: ToolsView = {
@@ -259,7 +261,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
     });
   }));
 
-  const asker = createMemo(() => agentLabel(conv().agent, choices.options?.agents));
+  const asker = createMemo(() => agentLabel(conv().agent, agentsOf(conv().workspace)));
   /** The review of what an agent prepared, while its task is unsent (ReviewPanel.tsx). */
   const review = () => preparedReview(conv());
 
@@ -288,11 +290,12 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
             </Show>
           </Show>
         }
-        meta={<><CostAndContext conversation={conv()} /><TagList conversation={conv()} /></>}
+        meta={<CostAndContext conversation={conv()} />}
+        tags={<TagList class={L.CROW_TAGS} conversation={conv()} />}
         onBack={props.onBack}
         ref={setHead}
       >
-        <StateChip state={conv().state} compacting={compacting(conv().id)} />
+        <StateChip state={conv().state} compacting={compacting(conv().id)} unsent={taskUnsent(conv())} />
         <Show when={!run()}>
           <StopButton conversation={conv()} onError={setActionError} />
           <ConversationMenu
@@ -317,8 +320,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         tokens={conv().contextTokens}
         messages={
       <Replaceable id="conversation.transcript">
-      <div class={review() ? L.MESSAGES_AWAY : L.MESSAGES_FRAME}>
-      <div class={cx(L.MESSAGES, follow.ends().overflows && L.MESSAGES_CLEAR)} ref={list} role="region" aria-label="Messages" tabindex="0" onScroll={onListScroll} onWheel={onListInput} onTouchStart={onListInput} onPointerDown={onListInput} onKeyDown={onListInput}>
+      <div class={review() ? L.MESSAGES_AWAY : MESSAGES_FRAME}>
+      <div class={L.MESSAGES} ref={list} role="region" aria-label="Messages" tabindex="0" onScroll={onListScroll} onWheel={onListInput} onTouchStart={onListInput} onPointerDown={onListInput} onKeyDown={onListInput}>
         <Show when={items().length === 0 && !run()}>
           <span class={L.SYSLINE}>Nothing yet: write the first message below.</span>
         </Show>
@@ -435,7 +438,7 @@ function createTurnView(snapshot: () => ConversationSnapshot, items: () => reado
   });
   const done = createMemo(() => doneLines(ordered(), snapshot().turns));
   return {
-    agent: () => agentLabel(snapshot().conversation.agent, choices.options?.agents),
+    agent: () => agentLabel(snapshot().conversation.agent, agentsOf(snapshot().conversation.workspace)),
     isHead: (id) => heads().has(id),
     live,
     done: (id) => done().get(id),

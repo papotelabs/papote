@@ -85,7 +85,7 @@ const EN = {
   "add.authBearerDetail": "An API key the service gave you, sent as Authorization: Bearer.",
   "add.authHeader": "Custom header",
   "add.authHeaderDetail": "A header of its own, sent with every request.",
-  "add.authOauth": "Sign in in the browser (OAuth)",
+  "add.authOauth": "Sign in through the browser (OAuth)",
   "add.authOauthDetail": "You sign in on the service's own page; Papote keeps the tokens it gets and refreshes them.",
   "add.token": "Token",
   "add.headerName": "Header name",

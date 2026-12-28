@@ -49,7 +49,11 @@ describe("names", () => {
   it("labels agents from the options, else by name", () => {
     expect(agentLabel("assistant", options.agents)).toBe("Assistant");
     expect(agentLabel("assistant", undefined)).toBe("Assistant");
-    expect(agentLabel("git.engineer", options.agents)).toBe("git.engineer");
+    // With no option: the core's rule (engine/agent_label.rs).
+    expect(agentLabel("git.engineer", options.agents)).toBe("Git engineer");
+    expect(agentLabel("papote.agent-writer", undefined)).toBe("Agent writer");
+    expect(agentLabel("__é..b--", undefined)).toBe("É b");
+    expect(agentLabel("-._", undefined)).toBe("-._");
   });
 });
 
@@ -76,7 +80,7 @@ describe("effort", () => {
     expect(chipEffort(null, { ...base, effort: "medium" })).toBe("medium");
   });
   it("names what an effort picker's \"Not set\" runs at, never \"default\"", () => {
-    expect(effortNotSetLabel("high")).toBe("Not set (high)");
+    expect(effortNotSetLabel("high")).toBe("Not set (High)");
     expect(effortNotSetLabel(null)).toBe("Not set");
   });
   it("shows an effort the chip does not offer as is", () => {
@@ -99,11 +103,11 @@ describe("effort", () => {
     expect(takesEffort(options, { ...base, provider: "gone" })).toBe(false);
   });
   it("says it all in the title, by labels", () => {
-    expect(chipTitle(options, { ...base, effort: "low" })).toBe("Assistant · Anthropic Sonnet 5.5 · low");
-    expect(chipTitle(options, { ...base, provider: "demo", model: "demo" })).toBe("Assistant · Demo Demo · no effort");
+    expect(chipTitle(options, { ...base, effort: "low" })).toBe("Assistant · Anthropic Sonnet 5.5 · Low");
+    expect(chipTitle(options, { ...base, provider: "demo", model: "demo" })).toBe("Assistant · Demo Demo · no effort setting");
   });
   it("titles an effort not set by the model's level, else leaves it out", () => {
-    expect(chipTitle(options, base)).toBe("Assistant · Anthropic Sonnet 5.5 · high");
+    expect(chipTitle(options, base)).toBe("Assistant · Anthropic Sonnet 5.5 · High");
     expect(chipTitle(options, { ...base, model: "shared" })).toBe("Assistant · Anthropic shared");
     expect(chipTitle(options, { ...base, model: "shared" })).not.toMatch(/default/i);
   });

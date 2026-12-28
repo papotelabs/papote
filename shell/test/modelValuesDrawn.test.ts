@@ -84,7 +84,7 @@ describe("a conversation row's meta", () => {
     const meta = host.querySelector<HTMLElement>('[data-part="row-meta"]');
     expect(meta?.textContent).toContain("Assistant");
     expect(meta?.textContent).toContain("Opus 5.5");
-    expect(meta?.textContent).toContain("low");
+    expect(meta?.textContent).toContain("Low");
     expect(meta?.getAttribute("title")).toBe(meta?.textContent ?? "");
     expect(meta?.textContent).not.toMatch(/default/i);
     await Promise.resolve();
@@ -127,9 +127,9 @@ describe("the agent panel's effort", () => {
     onChoose: () => Promise.resolve(), onLeave: () => undefined,
   }));
 
-  it("says the level an unset effort runs at, as Not set (high)", () => {
+  it("says the level an unset effort runs at, as Not set (High)", () => {
     ready();
-    expect(panel(null, "claude-opus-5-5").querySelector('[data-pp="effort-unset"]')?.textContent).toBe("Not set (high)");
+    expect(panel(null, "claude-opus-5-5").querySelector('[data-pp="effort-unset"]')?.textContent).toBe("Not set (High)");
   });
 
   it("says nothing of an unset effort once one is pressed", () => {
@@ -166,7 +166,7 @@ describe("a prepared conversation's setup line", () => {
 
   it("names a model set, with its effort, and a model alone as it is", () => {
     expect(setupParts({ agent: "assistant", provider: "claude-code", model: "claude-opus-5-5", effort: "low" }, options))
-      .toEqual({ agent: "Assistant", run: "Claude Code · Opus 5.5 · low" });
+      .toEqual({ agent: "Assistant", run: "Claude Code · Opus 5.5 · Low" });
     expect(setupParts({ model: "odd" }, options).run).toBe("odd");
   });
 });
@@ -200,7 +200,7 @@ describe("an agent's row in Settings › Agents", () => {
       host.remove();
       return text;
     };
-    expect(first(entry("medium"), "low")).toBe("Not set (medium)");
-    expect(first(entry(), "low")).toBe("Not set (low)");
+    expect(first(entry("medium"), "low")).toBe("Not set (Medium)");
+    expect(first(entry(), "low")).toBe("Not set (Low)");
   });
 });

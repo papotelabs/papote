@@ -201,7 +201,8 @@ pub struct ProviderOption {
 pub struct AgentOption {
     /// Its name, as stored on the conversation (`assistant`).
     pub name: String,
-    /// Its display name (`Assistant`).
+    /// Its display name, for the person only (`Assistant`, `TypeScript debugger` for
+    /// `typescript.debugger`): an agent is addressed by its name. Two agents may share one.
     pub label: String,
 }
 

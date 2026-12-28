@@ -19,16 +19,16 @@ import { at } from "../../state/agentStrings";
 import { choices, setAgentDefault, setGeneralAgentDefault } from "../../state/choices";
 import { messageOf } from "../../state/client";
 import { levelChoices, levelName, loadLevels } from "../../state/levels";
-import { DEFAULT_APPROVAL, EFFORTS, effortNotSetLabel, modelOf, providerOf } from "../../state/pame";
+import { DEFAULT_APPROVAL, EFFORTS, effortLabel, effortNotSetLabel, modelOf, providerOf } from "../../state/pame";
 import { Button, Glyph, Select, type Choice } from "../lib";
 import { AG_DEF, AG_DEF_NOTE, AG_ERR, AG_LBL, AG_RESET } from "./look";
 
 /** Each select's first option: the next step decides. */
 const notSet = (): Choice => ({ value: "", label: at("notSet") });
-/** "Not set" names the level it then runs at: "Not set (high)". */
+/** "Not set" names the level it then runs at: "Not set (High)". */
 const effortChoices = (inherited: Effort | null): Choice[] => [
   { value: "", label: effortNotSetLabel(inherited) },
-  ...EFFORTS.map((x) => ({ value: x, label: x === "max" ? at("max") : x })),
+  ...EFFORTS.map((x) => ({ value: x, label: x === "max" ? at("max", { effort: effortLabel(x) }) : effortLabel(x) })),
 ];
 const unavailable = (value: string): Choice => ({ value, label: at("unavailableValue", { value }) });
 /** "Not set" names the level it then follows: the general default's for an agent, Papote's for the general default. */

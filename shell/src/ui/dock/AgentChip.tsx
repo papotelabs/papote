@@ -11,7 +11,7 @@ import type { PlanUsage } from "@bindings/PlanUsage";
 import { Show, createEffect, createSignal, on } from "solid-js";
 import { agentsOf, choices, loadWorkspaceAgents } from "../../state/choices";
 import { mergeNextTurn, nextTurnOf, turnRunning } from "../../state/nextTurn";
-import { agentLabel, chipApproval, chipEffort, chipTitle, providerDot, providerLabel, shownModel, type Pame } from "../../state/pame";
+import { agentLabel, chipApproval, chipEffort, chipTitle, effortLabel, providerDot, providerLabel, shownModel, type Pame } from "../../state/pame";
 import { AgentAvatar } from "../brand/Avatar";
 import { Chip, Popover } from "../lib";
 import { AgentPanel } from "./AgentPanel";
@@ -74,12 +74,12 @@ export function AgentChip(props: {
     return mode ? ` · ${mode}` : "";
   };
   return (
-    <span class={L.PK} ref={(el) => { agentMenu(el, () => props.value.agent); }}>
+    <span class={L.PK} ref={(el) => { agentMenu(el, () => props.value.agent, () => props.workspace); }}>
       <Chip
         ref={setChip}
         caret
         aria-controls={props.panelId}
-        title={`Agent, provider, model and effort: ${chipTitle(options(), props.value)} (${props.value.model})${approvalSuffix()}`}
+        title={`Agent, provider, model and effort: ${chipTitle(options(), props.value, agentsOf(props.workspace))} (${props.value.model})${approvalSuffix()}`}
         data-action="agent-chip"
         onPress={() => setOpen(!open())}
       >
@@ -99,7 +99,7 @@ export function AgentChip(props: {
           {(e) => (
             <>
               <span class={L.PK_SEP} aria-hidden="true">·</span>
-              <span class={L.PK_EFFORT} data-chip="effort">{e()}</span>
+              <span class={L.PK_EFFORT} data-chip="effort">{effortLabel(e())}</span>
             </>
           )}
         </Show>
@@ -112,7 +112,7 @@ export function AgentChip(props: {
           )}
         </Show>
       </Chip>
-      <Popover open={open()} anchor={chip()} placement="bottom-start" label="Agent, provider, model and effort" id={props.panelId} onClose={() => setOpen(false)}>
+      <Popover open={open()} anchor={chip()} placement="bottom-start" fit label="Agent, provider, model and effort" id={props.panelId} onClose={() => setOpen(false)}>
         <AgentPanel
           id={props.panelId}
           value={props.value}

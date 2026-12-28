@@ -88,7 +88,7 @@ export const CROW_TITLE = "min-inline-0 line-clamp-2 text-sm font-semibold break
 export const CROW_TITLE_ENDED = "min-inline-0 line-clamp-2 text-sm font-medium break-words";
 export const CROW_WHEN = "ms-auto flex-none text-xs whitespace-nowrap text-muted";
 export const CROW_META = "truncate text-xs text-muted";
-/** A row's tags (TagList.tsx): one line of pills under the meta text; those that do not fit wrap out of sight. */
+/** A row's tags, and an open conversation's under its chip (TagList.tsx): one line of pills; those that do not fit wrap out of sight. */
 export const CROW_TAGS = "mbs-[2px] flex max-block-[1.25rem] min-inline-0 flex-wrap gap-1 overflow-hidden";
 /** The row's state chip, words and mark, over its cost; a very narrow panel keeps the mark alone. */
 export const CROW_SIDE = "flex flex-none flex-col items-end gap-[4px] @max-[20rem]/dock:[&_.st-l]:sr-only";
@@ -139,9 +139,9 @@ export const CV_ID = "flex min-inline-0 flex-[1_1_auto] flex-col";
 /** The title, the open conversation's and the start form's: it cuts its words. */
 export const CONVO_TITLE = "m-0 flex min-inline-0 text-sm leading-[1.2] font-semibold";
 export const CONVO_TITLE_TEXT = "min-inline-0 truncate";
-/** The second line: the agent chip, then where and the cost, which give way first. */
-export const CV_SUB = "mbs-[2px] flex min-inline-0 items-center gap-[0.3rem] self-stretch text-xs text-muted [&_.ui-chip]:py-[0.05rem]";
-export const CV_META = "min-inline-0 flex-[0_3_auto] truncate text-xs text-muted";
+/** The second line: the chips, which give way, then the cost and context, kept whole. */
+export const CV_SUB = "mbs-[2px] flex min-inline-0 items-center gap-[0.3rem] self-stretch text-xs text-muted [&_.ui-chip]:py-[0.05rem] [&>*:not(:last-child)]:shrink";
+export const CV_META = "flex-none whitespace-nowrap text-xs text-muted";
 export const STOP_ERROR = "m-0 flex-none border-be border-border px-3 py-1";
 /** The banner of a hidden automated run, opened read only (AutomatedRun.tsx): under the head. */
 export const RUN_BANNER = "m-0 flex-none border-be border-border bg-surface-2 px-3 py-2 text-xs text-muted [overflow-wrap:anywhere]";
@@ -446,26 +446,9 @@ export const PREPARED_NOTE_LINES = "m-0 flex min-inline-0 flex-1 flex-col gap-1 
 /** The messages' region while the review stands in its place: out of the layout, still in the page, so its scroll following stays attached. */
 export const MESSAGES_AWAY = "hidden";
 
-/* ---------- Go to the top, to the latest message (ScrollEnds.tsx) ---------- */
-
-/** The messages and the buttons floating over their bottom right corner, which do not scroll with them. */
-export const MESSAGES_FRAME = "relative flex min-block-0 flex-1 flex-col";
-/** The messages while the buttons show: room at their end, so the last line never sits under them. */
-export const MESSAGES_CLEAR = "pbe-[3.25rem]! max-regular:pbe-[4rem]!";
-/** The two buttons, side by side, in the corner; the room between them lets clicks through to the messages. */
-export const ENDS = "pointer-events-none absolute inset-be-3 end-4 z-2 flex gap-1 @max-[26rem]/dock:end-3";
-/**
- * A button: a round tile over the text, faded out when there is nowhere to go (never focusable then),
- * and out of the row, so the other one keeps the corner rather than a gap where this one was.
- */
-const END_BUTTON = cx(
-  "pointer-events-auto rounded-full! border-border! bg-surface! shadow-pop hover:bg-surface-2!",
-  "transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
-);
-export const END: Record<"shown" | "hidden", string> = {
-  shown: cx(END_BUTTON, "visible opacity-100"),
-  hidden: cx(END_BUTTON, "invisible absolute! opacity-0"),
-};
+/** The agent chip panel's agents (AgentList.tsx): about 8 rows, then they scroll, Provider and Model staying in reach. */
+export const PP_AGENTS = "max-block-[16.5rem] overflow-y-auto";
+export const PP_FILTER = "mx-2 mbe-1";
 /** The panel: the conversation's body under its head, scrolled when the task is long. */
 export const REVIEW = "flex min-block-0 flex-1 flex-col gap-3 overflow-auto p-4 @max-[26rem]/dock:p-3";
 export const REVIEW_TITLE = "m-0 text-md font-semibold";
@@ -480,8 +463,8 @@ export const REVIEW_NOTE = "-mbs-1 m-0 text-xs text-muted [overflow-wrap:anywher
 /** The folder beside Works in: its chip, its path and whose it is. */
 export const REVIEW_PLACE = "flex min-inline-0 flex-wrap items-center gap-2 pbe-[0.3rem] text-sm [overflow-wrap:anywhere]";
 export const REVIEW_FORM = "flex flex-col gap-2";
-/** The task's box: many rows, resized by its corner, never narrower than the panel. */
-export const REVIEW_TASK = "min-block-[8rem] inline-full resize-y";
+/** The task's box: it grows with the task, resized by its corner too, never narrower than the panel. */
+export const REVIEW_TASK = "inline-full resize-y";
 /** The hint, then Reject and Send at the end, also when the row wraps. */
 export const REVIEW_TOOLS = "flex flex-wrap items-center gap-2";
 export const REVIEW_ACTIONS = "ms-auto flex flex-wrap items-center gap-2";

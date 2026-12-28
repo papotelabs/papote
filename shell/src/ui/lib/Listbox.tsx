@@ -98,7 +98,8 @@ export function Listbox(props: ListboxProps) {
   const labelClass = (base: string) => cx(base, own.mono === true && ITEM_LABEL_MONO);
   /** The icon place before the label (`check: "end"`), or the leading column (`start`): the check when chosen, else the icon. */
   const leading = (o: Opt) => {
-    const icon = () => <Show when={own.lead} fallback={<Icon name={o().icon ?? null} />}>{(lead) => lead()(o())}</Show>;
+    // Drawn again when the option at this index changes (a filtered list), as the icon is.
+    const icon = () => <Show when={own.lead} fallback={<Icon name={o().icon ?? null} />}>{(lead) => <>{lead()(o())}</>}</Show>;
     return (
       <Show when={atStart()} fallback={icon()}>
         <span class={LEAD_COLUMN} aria-hidden="true">

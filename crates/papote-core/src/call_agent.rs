@@ -343,10 +343,11 @@ pub fn agent_call_fallback(data: &AgentCallData) -> String {
 const FALLBACK_TASK_MAX: usize = 200;
 
 /// The `notification` card the original conversation shows for a prepared one: a button that
-/// opens it. Title and body are one line each, clipped to the notification limits.
-pub fn prepared_notification(agent: &str, title: &str, link: &str) -> NotificationData {
+/// opens it. Title and body are one line each, clipped to the notification limits. The person
+/// reads it: `label` is the called agent's display label, never its name.
+pub fn prepared_notification(label: &str, title: &str, link: &str) -> NotificationData {
     NotificationData {
-        title: clip_line(&format!("Conversation prepared with {agent}"), TITLE_MAX),
+        title: clip_line(&format!("Conversation prepared with {label}"), TITLE_MAX),
         body: Some(clip_line(title, BODY_MAX)),
         action: Some(NotifyAction::Link {
             label: "Open conversation".into(),

@@ -212,16 +212,19 @@ export interface PopoverProps extends OverlayPlace, Native<HTMLDivElement> {
   width?: number;
   /** `fill`: the window's width less its margins at compact size. */
   compactWidth?: "fill";
+  /** Below its anchor, or above where there is more room, never over it: its height capped to that room, scrolled inside. Shell only. */
+  fit?: boolean;
 }
 
 export function Popover(props: PopoverProps) {
-  const [own, rest] = splitProps(props, ["open", "anchor", "near", "label", "onClose", "children", "placement", "width", "compactWidth", "class"]);
+  const [own, rest] = splitProps(props, ["open", "anchor", "near", "label", "onClose", "children", "placement", "width", "compactWidth", "class", "fit"]);
   const [panel, setPanel] = createSignal<HTMLElement>();
   const open = () => own.open;
   const anchor = () => own.anchor;
   useAnchorState(anchor, open, "dialog");
   useOverlay({ open, panel, anchor, close: (r) => { own.onClose(r); }, focusIn: focusFirst });
-  const pos = usePosition(open, panel, () => boxOf(own.anchor) ?? boxOf(own.near), () => own.placement ?? "bottom-start");
+  const pos = usePosition(open, panel, () => boxOf(own.anchor) ?? boxOf(own.near), () => own.placement ?? "bottom-start", 4, () => own.fit === true);
+  const capped = () => { const h = pos()?.maxHeight; return h === undefined ? {} : { "max-height": `${h}px` }; };
   return (
     <Show when={own.open}>
       <Portal mount={layerFor(own.anchor ?? own.near)}>
@@ -233,7 +236,7 @@ export function Popover(props: PopoverProps) {
           aria-label={own.label}
           tabindex="-1"
           data-overlay="popover"
-          style={{ ...popoverWidthStyle(own.width), left: `${pos()?.left ?? 0}px`, top: `${pos()?.top ?? 0}px`, opacity: pos() ? 1 : 0 }}
+          style={{ ...popoverWidthStyle(own.width), ...capped(), left: `${pos()?.left ?? 0}px`, top: `${pos()?.top ?? 0}px`, opacity: pos() ? 1 : 0 }}
         >
           {own.children}
         </div>

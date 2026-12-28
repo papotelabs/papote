@@ -35,6 +35,7 @@
 | Need | Component | Rules |
 |---|---|---|
 | Rows the person selects, opens or reorders (scripts, scenarios, branches, pages) | `ui-list`; with a few columns of facts `ui-item-list` | Keyboard and multi-select come with it ([[UI guidelines › Component library#SelectList (shell-only)]]). Click selects, Enter or double-click opens, right-click and the Menu key open the row's `contextMenu` ([[UI guidelines › Context menus]]). |
+| Navigation rows, each leading to a place (the conversation list, the Files tree) | `SelectList` with `activateOn: "click"`; `ui-tree` | The exception to the rule above (decided by the person, 2026-12-28): a plain click opens the row and makes it the selected one, as Enter does. Ctrl (Cmd on macOS)+click and Shift+click only select, to act on several rows from the context menu; Space toggles the selection; the arrow keys move focus without opening; right-click and the Menu key open the row's menu without opening the row. In the Files tree a plain click opens a file; on a folder it only selects, and Enter, a double-click or the chevron opens or closes it. A list whose rows are chosen to act on or to show in a detail pane keeps the rule above. |
 | Nested rows (files, folders, changes by folder) | `ui-tree` | Same row anatomy as `ui-list`. |
 | Records with several columns to compare (processes, containers, results) | `ui-table` with `columns`; `align: end` for numbers | Not virtual: long lists use `ui-list` or a paged read. |
 | A choice in a form | `ui-select`, `ui-listbox`, `ui-combobox` | Not a list of the tab. |

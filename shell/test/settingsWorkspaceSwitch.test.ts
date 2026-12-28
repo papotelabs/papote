@@ -154,9 +154,9 @@ describe("Settings › Agents on another workspace", () => {
       return text;
     };
     try {
-      expect(draw(null, null)).toBe("Not set (high)");
-      expect(draw("low", "medium")).toBe("Not set (medium)");
-      expect(draw("low", null)).toBe("Not set (high)");
+      expect(draw(null, null)).toBe("Not set (High)");
+      expect(draw("low", "medium")).toBe("Not set (Medium)");
+      expect(draw("low", null)).toBe("Not set (High)");
     } finally {
       setChoices({ status: "loading", error: null, options: null });
     }

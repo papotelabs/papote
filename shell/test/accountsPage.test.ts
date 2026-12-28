@@ -155,7 +155,7 @@ describe("a provider's Connect and the wait for the browser", () => {
     expect(fake.connect).toHaveBeenCalledWith("google", null);
     expect(fake.open).toHaveBeenCalledWith("https://login.example/auth");
     expect(q("[data-account-wait]")?.dataset.accountWait).toBe("waiting");
-    expect(q("[data-account-wait]")?.textContent).toContain("Finish signing in in your browser");
+    expect(q("[data-account-wait]")?.textContent).toContain("Finish signing in through your browser");
     expect(q<HTMLButtonElement>("[data-action='account-connect']")?.disabled).toBe(true);
 
     await press("[data-action='account-reopen']");

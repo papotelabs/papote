@@ -1,12 +1,13 @@
 // A conversation's messages keep to their end while text streams in, unless the person scrolled up
-// to read (`createFollowEnd`); two buttons float over their bottom right corner (`ScrollEnds`): Go
-// to the top, which stops the following, and Go to the latest message, which starts it again. Each
-// fades out where it has nowhere to go, and both while the messages fit without scrolling.
+// to read (`createFollowEnd`); two buttons at the end of a strip under them (`ScrollEnds`): Go to the
+// top, which stops the following, and Go to the latest message, which starts it again. Each fades
+// out where it has nowhere to go; the strip goes while the messages fit without scrolling. Shown,
+// it makes the messages shorter, so they still scroll: it never comes and goes at one size.
 
 import { createSignal, onCleanup, onMount, type Accessor } from "solid-js";
 import { cvt } from "../../state/conversationStrings";
 import { IconButton } from "../lib";
-import * as L from "./look";
+import * as L from "./endsLook";
 
 /** How near an end counts as at it, in px; near the bottom one, new text keeps the list at its end. */
 export const EDGE = 48;
@@ -137,7 +138,7 @@ export function createFollowEnd(list: () => HTMLElement | undefined): FollowEnd 
   };
 }
 
-/** Go to the top and Go to the latest message, over the bottom right corner of the messages. */
+/** Go to the top and Go to the latest message, in their strip under the messages. */
 export function ScrollEnds(props: { follow: FollowEnd; list: () => HTMLElement | undefined }) {
   // The pressed button fades out once there: the focus goes to the messages, which read on with the keys.
   const press = (to: () => void) => {
@@ -146,7 +147,7 @@ export function ScrollEnds(props: { follow: FollowEnd; list: () => HTMLElement |
   };
   const look = (away: boolean) => L.END[away ? "hidden" : "shown"];
   return (
-    <div class={L.ENDS} data-scroll-ends="">
+    <div class={L.ENDS[props.follow.ends().overflows ? "shown" : "hidden"]} data-scroll-ends="">
       <IconButton
         icon="arrow-up-to-line"
         label={cvt("ends.top")}

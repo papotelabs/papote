@@ -82,10 +82,13 @@ describe("the buttons", () => {
     expect(m.away("to-top")).toBe(true);
     expect(m.away("to-end")).toBe(true);
     expect(m.button("to-end")?.className).toContain("invisible");
+    // No strip under messages that fit.
+    expect(m.button("to-end")?.closest("[data-scroll-ends]")?.className).toBe("hidden");
   });
 
   it("opens at the end: only Go to the top shows", () => {
     const m = mount({ scroll: 1000, client: 300 });
+    expect(m.button("to-end")?.closest("[data-scroll-ends]")?.className).toContain("justify-end");
     expect(m.el.scrollTop).toBe(700);
     expect(m.away("to-top")).toBe(false);
     expect(m.away("to-end")).toBe(true);

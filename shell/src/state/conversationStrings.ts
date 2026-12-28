@@ -84,7 +84,7 @@ const EN = {
   /** A model its provider no longer offers, kept until another is picked. */
   "review.modelGone": "{model} (not offered)",
   "review.effort": "Effort",
-  "review.noEffort": "This model takes no effort.",
+  "review.noEffort": "This model has no effort setting.",
   "review.choicesLoading": "Loading the choices…",
   "review.choicesFailed": "The choices could not be listed: {message}",
   "review.retry": "Try again",
@@ -101,8 +101,8 @@ const EN = {
   "review.tagPlaceholder": "Add a tag…",
   "review.tagRemove": "Remove the tag {tag}",
   "review.task": "Task",
-  "review.hint": "Edit the task as needed. Ctrl+Enter sends it.",
-  "review.send": "Send",
+  "review.hint": "Edit the task as needed. Enter sends it; Shift+Enter starts a new line.",
+  "review.send": "Send ↵",
   "review.sending": "Sending…",
   /** Reject: the conversation is deleted, its task never sent, and the agent that prepared it told. */
   "review.reject": "Reject",
@@ -111,7 +111,6 @@ const EN = {
   "review.rejectConfirm": "Reject and delete",
   "review.rejecting": "Rejecting…",
   "review.rejectCancel": "Cancel",
-  "review.rejected": "Conversation rejected",
   "folderChip.details": "Working folder details",
   "folderChip.folder": "Folder",
   "composer.reply": "Reply to {agent}…",
@@ -136,7 +135,20 @@ const EN = {
   "image.uploading": "Uploading image {n}",
   "image.remove": "Remove image {n}",
   "toast.from": "Papote",
-  "delete.done": "Conversation deleted",
+  /** The state chip of a prepared or proposed conversation whose task is unsent (Dock.tsx's StateChip). */
+  "state.unsent": "Not sent",
+  "state.unsentHint": "Its task waits to be sent",
+  /** The toasts after a delete, a Reject and an End: `{title}` clipped (`namedToast`). */
+  "delete.done": "“{title}” deleted",
+  "delete.doneUntitled": "Untitled conversation deleted",
+  "review.rejectedNamed": "“{title}” rejected",
+  "review.rejectedUntitled": "Untitled conversation rejected",
+  "end.done": "“{title}” ended",
+  "end.doneUntitled": "Untitled conversation ended",
+  "end.undoFailed": "The conversation could not be put back: {message}",
+  "export.saved": "Saved as {file} in your downloads",
+  "export.failed": "The conversation could not be exported: {message}",
+  "export.gone": "This conversation no longer exists.",
   "delete.undo": "Undo",
   "restore.expired": "The conversation can no longer be restored: the time to undo has passed.",
   "restore.failed": "The conversation could not be restored: {message}",
@@ -169,6 +181,22 @@ export const cvtAround = words.around;
 export function titleOrUntitled(title: string): string {
   const t = title.trim();
   return t === "" ? EN.untitled : t;
+}
+
+/** The most characters of a title a toast names; a longer one is cut, with an ellipsis. */
+const TOAST_TITLE_MAX = 48;
+
+/**
+ * A toast naming one conversation (`named`, its `{title}` clipped to {@link TOAST_TITLE_MAX}), or
+ * `untitled` when it has no title: "“Weekly report” deleted", "Untitled conversation deleted".
+ */
+export function namedToast(title: string, named: ConversationStringKey, untitled: ConversationStringKey): string {
+  const t = title.trim().replace(/\s+/g, " ");
+  if (t === "") return words.t(untitled);
+  // Cut between characters as the person sees them, never inside an emoji or an accent.
+  const chars = Array.from(new Intl.Segmenter().segment(t), (s) => s.segment);
+  const clipped = chars.length > TOAST_TITLE_MAX ? `${chars.slice(0, TOAST_TITLE_MAX - 1).join("").trimEnd()}…` : t;
+  return words.t(named, { title: clipped });
 }
 
 /** `agent` (an agent's display name) or, with none, "the Assistant". */

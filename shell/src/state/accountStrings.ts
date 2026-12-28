@@ -24,7 +24,7 @@ const EN = {
   "provider.needsClient": "{provider} needs your own client before it can connect: enter it under Advanced below.",
 
   // The wait for the browser
-  "wait.title": "Finish signing in in your browser",
+  "wait.title": "Finish signing in through your browser",
   "wait.text": "Papote opened the {provider} sign-in page. Come back here when you are done.",
   "wait.elsewhere": "A {provider} sign-in is waiting for the browser.",
   "wait.again": "Open the page again",
