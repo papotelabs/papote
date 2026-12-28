@@ -78,6 +78,7 @@ async fn keeper_in(tmp: &std::path::Path, session: SessionStart) -> Keeper {
         }],
         budget_micros: None,
         limits: Default::default(),
+        slot_wait: Default::default(),
     };
     planned(tmp, request).await.1.keeper
 }

@@ -35,6 +35,7 @@ fn request(session: SessionStart, system: &str, tools: &[&str]) -> SegmentReques
         tools: tools.iter().map(|n| tool(n, "now")).collect(),
         budget_micros: None,
         limits: Default::default(),
+        slot_wait: Default::default(),
     }
 }
 
