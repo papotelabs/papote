@@ -6,6 +6,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Closing a terminal asks when Papote cannot tell whether something still runs in it.** Papote now says a session is busy, at its prompt, or that it cannot tell (its check failed, or the shell does not come back to its prompt, as with PowerShell’s `Start-Sleep` or a program inside WSL). In that last case, and when the sessions could not be listed just before closing, the ✕ asks “Something may still be running in … Close and stop it?” instead of closing at once. A session at its prompt still closes at once. The Dashboard’s **Terminals** panel says neither busy nor at the prompt for such a session.
+- The agent tool `list_sessions` describes `busy` as it is: true, false, or null when Papote cannot tell (it said `busy` named the programs running).
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

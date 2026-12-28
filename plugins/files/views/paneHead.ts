@@ -55,9 +55,11 @@ export class PaneHead {
   constructor(s: Strings, actions: HeadActions) {
     this.actions = actions;
     // Save and the switch are controls, not items: their nodes stay while their file is shown, so the focus on them does.
-    // The last control is the wand's slot: the shell draws there the wand of the place the box around the header names
-    // (headMenu.ts), and nothing while it names none.
-    const controls = [this.copyBox.node, this.saveButton.box.node, this.switchBox.node, el("ui-row", { gap: 0, wandSlot: true })];
+    // The last control holds the switch and the wand's slot, in a row that never wraps: the shell draws there the wand of
+    // the place the box around the header names (headMenu.ts), and nothing while it names none. In a narrow pane the
+    // controls wrap, and the wand then goes with the switch (or, with none, with Save) rather than alone on a row.
+    const last = el("ui-row", { gap: 2, align: "center" }, [this.switchBox.node, el("ui-row", { gap: 0, wandSlot: true })]);
+    const controls = [this.copyBox.node, this.saveButton.box.node, last];
     this.toolbar = el("ui-page-toolbar", { label: s.t("fileActions"), overflowLabel: s.t("moreActions"), items: [] }, controls, {
       press: ({ key }) => {
         if (key === "refresh") actions.refresh();

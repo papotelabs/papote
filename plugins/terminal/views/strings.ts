@@ -21,6 +21,7 @@ const EN = {
   "close.title": "Close {name}?",
   "close.busy": "A process is still running in {name}: {program}. Close and stop it?",
   "close.busyUnnamed": "A process is still running in {name}. Close and stop it?",
+  "close.unsure": "Something may still be running in {name}. Close and stop it?",
   "close.agent": "An agent opened this session.",
   "agent.badge": "Agent",
   "agent.opened": "Opened by an agent.",

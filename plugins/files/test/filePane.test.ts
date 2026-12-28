@@ -95,11 +95,11 @@ describe("the header", () => {
     expect(headRow().props.menuContext ?? null).toBeNull();
   });
 
-  it("holds the wand's slot as the last control of its toolbar, so the wand is drawn there and not under the header", async () => {
+  it("holds the wand's slot in the toolbar's last control, so the wand is drawn there and not under the header", async () => {
     await open("src", "main.rs");
     const toolbar = shell.find("ui-page-toolbar", (n) => header().children.includes(n.id));
     const slot = shell.one("ui-row", { wandSlot: true });
-    expect(toolbar.children.at(-1)).toBe(slot.id);
+    expect(shell.nodes.get(toolbar.children.at(-1) ?? "")?.children.at(-1)).toBe(slot.id);
     // The slot names no place of its own and holds nothing: the box around the header keeps the place and its right-click.
     expect(slot.props.menu).toBeUndefined();
     expect(slot.children).toEqual([]);
@@ -110,6 +110,18 @@ describe("the header", () => {
     expect(shell.one("ui-row", { wandSlot: true }).id).toBe(slot.id);
     expect(headRow().props.menu ?? null).toBeNull();
     expect(shell.refused).toEqual([]);
+  });
+
+  it("keeps the wand in a row that never wraps, after the switch's box, so a narrow pane never leaves it alone on a row", async () => {
+    await open("src", "main.rs");
+    const toolbar = shell.find("ui-page-toolbar", (n) => header().children.includes(n.id));
+    const slot = shell.one("ui-row", { wandSlot: true });
+    const last = shell.nodes.get(toolbar.children.at(-1) ?? "");
+    expect([last?.tag, last?.props.wrap ?? false, last?.children.length]).toEqual(["ui-row", false, 2]);
+    // Before it, the switch's box (empty for this file): the wand goes with the switch, else with Save.
+    expect(shell.nodes.get(last?.children[0] ?? "")?.tag).toBe("ui-stack");
+    expect(last?.children[1]).toBe(slot.id);
+    expect(toolbar.children).toHaveLength(3);
   });
 });
 

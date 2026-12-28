@@ -109,6 +109,44 @@ fn shrinking_then_growing_back_loses_no_text() {
 }
 
 #[test]
+fn before_cursor_is_the_lines_text_up_to_the_cursor() {
+    let before = |bytes: &[u8]| fed(30, 3, bytes).before_cursor();
+    let prompt = before(b"Windows PowerShell\r\nPS C:\\x> ");
+    assert_eq!(prompt.as_deref(), Some("PS C:\\x> "));
+    // What `Start-Sleep` leaves: the cursor on the row under the command.
+    let sleeping = before(b"PS C:\\x> Start-Sleep 30\r\n");
+    assert_eq!(sleeping.as_deref(), Some(""));
+    // A two-line prompt: its last row.
+    let two_lines = before(b"me@host MINGW64 ~/x (main)\r\n$ ");
+    assert_eq!(two_lines.as_deref(), Some("$ "));
+    // Each wide character once, though it takes two cells.
+    let wide = before("漢字@host:~$ ".as_bytes());
+    assert_eq!(wide.as_deref(), Some("漢字@host:~$ "));
+}
+
+#[test]
+fn a_prompt_wrapped_by_a_narrow_terminal_is_read_whole() {
+    let emulator = fed(10, 4, b"PS C:\\work\\papote> ");
+    assert_eq!(emulator.screen().rows[..2], ["PS C:\\work", "\\papote>"]);
+    assert_eq!(
+        emulator.before_cursor().as_deref(),
+        Some("PS C:\\work\\papote> ")
+    );
+    // A prompt that fills its row: the cursor waits on the last cell, which is before it.
+    let full = fed(5, 2, b"C:\\x>");
+    assert_eq!(full.screen().cursor_col, 4);
+    assert_eq!(full.before_cursor().as_deref(), Some("C:\\x>"));
+}
+
+#[test]
+fn before_cursor_is_none_when_something_is_drawn_after_it_or_on_the_alternate_screen() {
+    assert_eq!(fed(30, 2, b"PS C:\\> abc\x1b[3D").before_cursor(), None);
+    // The cursor moved back into a line that wraps on to the next row.
+    assert_eq!(fed(5, 3, b"$ abcdefg\x1b[1;3H").before_cursor(), None);
+    assert_eq!(fed(30, 2, b"\x1b[?1049h$ ").before_cursor(), None);
+}
+
+#[test]
 fn a_zero_size_is_raised_to_one_cell() {
     let emulator = Emulator::new(TermSize::new(0, 0), 10);
     assert_eq!(emulator.size(), TermSize::new(1, 1));

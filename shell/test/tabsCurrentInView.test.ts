@@ -12,15 +12,23 @@ import { Tabs, type TabItem } from "../src/ui/lib/Tabs";
 
 const TAB_PX = 100;
 const STRIP_PX = 250;
+/** What a tab's unsaved dot, lock or mark adds to its width. */
+const MARK_PX = 11;
 
-/** jsdom lays nothing out: a strip STRIP_PX wide whose tabs are TAB_PX each, placed by the strip's scroll. */
+/** A tab's width: TAB_PX, and MARK_PX for each of its dot, lock and mark. */
+const widthOf = (tab: Element): number => TAB_PX + MARK_PX * tab.querySelectorAll(".ui-tab-dot, .ui-tab-lock, .ui-tab-mark").length;
+
+/** jsdom lays nothing out: a strip STRIP_PX wide whose tabs are side by side (widthOf), placed by the strip's scroll. */
 function laidOut(): void {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function box(this: Element) {
     const strip = this.closest('[role="tablist"]');
     if (!strip) return new DOMRect(0, 0, 0, 0);
     if (this === strip) return new DOMRect(0, 0, STRIP_PX, 30);
-    const at = [...strip.querySelectorAll("[data-key]")].indexOf(this);
-    return at < 0 ? new DOMRect(0, 0, 0, 0) : new DOMRect(at * TAB_PX - strip.scrollLeft, 0, TAB_PX, 30);
+    const tabs = [...strip.querySelectorAll("[data-key]")];
+    const at = tabs.indexOf(this);
+    if (at < 0) return new DOMRect(0, 0, 0, 0);
+    const left = tabs.slice(0, at).reduce((sum, t) => sum + widthOf(t), 0);
+    return new DOMRect(left - strip.scrollLeft, 0, widthOf(this), 30);
   });
 }
 
@@ -80,5 +88,44 @@ describe("a strip fuller than its width", () => {
     // A tab before the strip's start: its start comes to the tab's.
     setTabs(tabsOf("b"));
     expect(strip.scrollLeft).toBe(100);
+  });
+
+  it("keeps the current tab whole in view when it grows at the strip's end, just enough", () => {
+    // e ends flush at the strip's end (400 to 500); its unsaved dot widens it past it.
+    const { strip, setTabs } = mount(tabsOf("e"));
+    expect(strip.scrollLeft).toBe(500 - STRIP_PX);
+    setTabs(tabsOf("e", { e: { dot: true } }));
+    expect(strip.scrollLeft).toBe(500 + MARK_PX - STRIP_PX);
+    // A lock and a mark too, drawn anew each time; the dot going shrinks it: nothing moves back.
+    setTabs(tabsOf("e", { e: { dot: true, lock: true } }));
+    expect(strip.scrollLeft).toBe(500 + 2 * MARK_PX - STRIP_PX);
+    setTabs(tabsOf("e", { e: { dot: true, lock: true, mark: { icon: "bot", text: "Claude", label: "Claude's session" } } }));
+    expect(strip.scrollLeft).toBe(500 + 3 * MARK_PX - STRIP_PX);
+    setTabs(tabsOf("e", { e: { lock: true } }));
+    expect(strip.scrollLeft).toBe(500 + 3 * MARK_PX - STRIP_PX);
+    // Flush give or take a fraction of a pixel (the strip's scroll is whole pixels): still kept in view.
+    strip.scrollLeft = 500 + MARK_PX - STRIP_PX - 0.5;
+    setTabs(tabsOf("e", { e: { lock: true, dot: true } }));
+    expect(strip.scrollLeft).toBe(500 + 2 * MARK_PX - STRIP_PX);
+  });
+
+  it("does not move when the current tab grows and still fits, nor when the person had scrolled it away", () => {
+    // b (100 to 200) grows to 211, still whole in view.
+    const first = mount(tabsOf("b"));
+    first.setTabs(tabsOf("b", { b: { dot: true } }));
+    expect(first.strip.scrollLeft).toBe(0);
+    // e scrolled out of view, then cut at the strip's end: its dot pulls it back neither time.
+    const { strip, setTabs } = mount(tabsOf("e"));
+    strip.scrollLeft = 0;
+    setTabs(tabsOf("e", { e: { dot: true } }));
+    expect(strip.scrollLeft).toBe(0);
+    strip.scrollLeft = 200;
+    setTabs(tabsOf("e", { e: { dot: true, lock: true } }));
+    expect(strip.scrollLeft).toBe(200);
+    // Another tab becoming the current one is still brought into view, as before.
+    setTabs(tabsOf("a", { e: { dot: true, lock: true } }));
+    expect(strip.scrollLeft).toBe(0);
+    setTabs(tabsOf("e", { e: { dot: true, lock: true } }));
+    expect(strip.scrollLeft).toBe(500 + 2 * MARK_PX - STRIP_PX);
   });
 });

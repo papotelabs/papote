@@ -9,7 +9,8 @@
 // `label` joins the tab's name and tooltip, the pill itself is not read out.
 // The mark's text is cut at 10rem (the label's stays 16rem), so a tab stays under about 27rem.
 // A strip fuller than its width scrolls sideways: the current tab is brought into view when the
-// strip is first drawn and when another tab becomes the current one, by the strip's own scroll.
+// strip is first drawn and when another tab becomes the current one, by the strip's own scroll; a
+// current tab whole in view that grows (its unsaved dot, say) is kept whole in view.
 
 import type { TabMark } from "@papote/plugin";
 import { createEffect, createMemo, For, on, Show, splitProps } from "solid-js";
@@ -175,14 +176,31 @@ export function Tabs(props: TabsProps) {
     if (active === null || active === document.body || strip?.contains(active) === true) tabButton(key)?.focus();
   });
   // The current tab comes into view when the strip is first drawn and when another tab becomes the
-  // current one: the strip's own scroll, just enough, never the page's. No other update scrolls it,
-  // so the person's own scroll of the strip is kept.
+  // current one: the strip's own scroll, just enough, never the page's. When the current tab grows
+  // (its dot, lock, label or mark) it is kept whole in view, but only if it was whole in view before.
+  // No other update scrolls it, so the person's own scroll of the strip is kept.
   const currentKey = createMemo(() => own.tabs.find((t) => t.current === true)?.key);
-  createEffect(on(currentKey, () => {
+  /** What sets the current tab's width; a string, so an equal one redrawn wakes nothing. */
+  const currentLook = createMemo(() => {
+    const t = own.tabs.find((c) => c.current === true);
+    return t ? JSON.stringify([t.label, t.icon, t.dot, t.lock, t.mark?.icon, t.mark?.text, t.closable, t.menu, t.editing]) : "";
+  });
+  /** The current tab's key and width when last measured: its element may have been drawn anew since. */
+  let measured: { key: string | undefined; width: number } | undefined;
+  createEffect(on([currentKey, currentLook], ([key]) => {
     const tab = strip?.querySelector<HTMLElement>("[data-key][data-current]");
-    if (!strip || !tab) return;
+    if (!strip || !tab) { measured = undefined; return; }
     const s = strip.getBoundingClientRect();
     const t = tab.getBoundingClientRect();
+    const before = measured?.key === key ? measured : undefined;
+    measured = { key, width: t.width };
+    if (before) {
+      // The same tab changed: it grew at its end side; its box before must have been whole in view,
+      // give or take a pixel (the strip's scroll is whole pixels, a tab's box is not).
+      const grew = t.width - before.width;
+      const rtl = getComputedStyle(strip).direction === "rtl";
+      if (grew <= 0 || t.left + (rtl ? grew : 0) < s.left - 1 || t.right - (rtl ? 0 : grew) > s.right + 1) return;
+    }
     if (t.left < s.left) strip.scrollLeft += t.left - s.left;
     else if (t.right > s.right) strip.scrollLeft += t.right - s.right;
   }));

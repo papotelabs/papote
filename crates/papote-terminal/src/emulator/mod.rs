@@ -25,9 +25,9 @@ mod tests;
 mod tests_snapshot;
 
 use alacritty_terminal::event::{Event, EventListener};
-use alacritty_terminal::grid::Dimensions;
-use alacritty_terminal::index::Column;
-use alacritty_terminal::term::cell::Flags;
+use alacritty_terminal::grid::{Dimensions, Row};
+use alacritty_terminal::index::{Column, Line};
+use alacritty_terminal::term::cell::{Cell, Flags};
 use alacritty_terminal::term::{Config, Term, TermMode};
 use alacritty_terminal::vte::ansi::Processor;
 use std::sync::{Arc, Mutex};
@@ -191,17 +191,9 @@ impl Emulator {
         let columns = grid.columns();
         let rows = (0..grid.screen_lines())
             .map(|line| {
-                let row = &grid[alacritty_terminal::index::Line(line as i32)];
+                let row = &grid[Line(line as i32)];
                 let mut text = String::with_capacity(columns);
-                for column in 0..row.len().min(columns) {
-                    let cell = &row[Column(column)];
-                    if !cell
-                        .flags
-                        .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
-                    {
-                        style::write_cell_text(cell, &mut text);
-                    }
-                }
+                write_cells(row, row.len().min(columns), &mut text);
                 text.truncate(text.trim_end().len());
                 text
             })
@@ -216,6 +208,40 @@ impl Emulator {
         }
     }
 
+    /// The text of the cursor's line from its start up to the cursor, the rows soft-wrapped
+    /// into it included (a prompt a narrow terminal wrapped), for the busy check's prompt test
+    /// ([`crate::session::Busy`]). Read from the cells, so wide characters and the pending wrap
+    /// of a full row are counted as drawn. `None` when no prompt can be read: the alternate
+    /// screen is on, or something is drawn at or after the cursor on its line (text typed
+    /// before the cursor was moved back, a line that wraps on).
+    pub fn before_cursor(&self) -> Option<String> {
+        if self.alternate_screen() {
+            return None;
+        }
+        let grid = self.term.grid();
+        let columns = grid.columns();
+        let cursor = &grid.cursor;
+        let line = cursor.point.line;
+        // After a row's last cell is written the cursor stays on it, the wrap pending: that
+        // cell is before the cursor.
+        let end = (cursor.point.column.0 + usize::from(cursor.input_needs_wrap)).min(columns);
+        let wraps = |row: &Row<Cell>| row[Column(columns - 1)].flags.contains(Flags::WRAPLINE);
+        let row = &grid[line];
+        if wraps(row) || (end..columns).any(|c| !style::is_blank(&row[Column(c)])) {
+            return None;
+        }
+        let mut first = line.0;
+        while first > grid.topmost_line().0 && wraps(&grid[Line(first - 1)]) {
+            first -= 1;
+        }
+        let mut text = String::new();
+        for at in first..line.0 {
+            write_cells(&grid[Line(at)], columns, &mut text);
+        }
+        write_cells(row, end, &mut text);
+        Some(text)
+    }
+
     /// Takes the answers the terminal owes the program since the last call (device
     /// attributes, cursor position reports), oldest first. The emulator never writes them
     /// itself: a widget's xterm.js answers the same queries, and only the session knows
@@ -226,5 +252,19 @@ impl Emulator {
             .lock()
             .map(|mut pending| std::mem::take(&mut *pending))
             .unwrap_or_default()
+    }
+}
+
+/// Writes the text of a row's first `end` cells; the spacer cells of wide characters write
+/// nothing, so the text has each character once.
+fn write_cells(row: &Row<Cell>, end: usize, out: &mut String) {
+    for column in 0..end.min(row.len()) {
+        let cell = &row[Column(column)];
+        if !cell
+            .flags
+            .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+        {
+            style::write_cell_text(cell, out);
+        }
     }
 }

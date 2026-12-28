@@ -113,11 +113,12 @@ describe("a Markdown file in the Files tab", () => {
     expect(header.props).toMatchObject({ title: "README.md", truncate: "middle" });
     const toolbar = shell.find("ui-page-toolbar", (n) => header.children.includes(n.id));
     expect(toolbar.props).toMatchObject({ label: s.t("fileActions"), items: [{ key: "refresh", label: s.t("refreshFile"), iconOnly: true }] });
-    expect(toolbar.children).toHaveLength(4);
+    expect(toolbar.children).toHaveLength(3);
     const tagsIn = (id: string | undefined) =>
       [...shell.walk(id ?? "~")].map((n) => n.tag).filter((tag) => tag === "ui-copy-button" || tag === "ui-button" || tag === "ui-segmented" || tag === "ui-icon-button");
-    // The fourth is the wand's slot (filePane.test.ts).
-    const [copyBox, saveBox, switchBox, wandSlot] = toolbar.children;
+    // The third holds the switch and the wand's slot in a row that never wraps (filePane.test.ts).
+    const [copyBox, saveBox, last] = toolbar.children;
+    const [switchBox, wandSlot] = shell.nodes.get(last ?? "")?.children ?? [];
     expect(shell.nodes.get(wandSlot ?? "")?.props.wandSlot).toBe(true);
     expect([tagsIn(copyBox), tagsIn(saveBox), tagsIn(switchBox)]).toEqual([["ui-copy-button"], [], ["ui-segmented"]]);
     await pick("text");
