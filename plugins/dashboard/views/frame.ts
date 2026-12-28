@@ -1,7 +1,7 @@
 // One panel's frame (wiki: Dashboard plugin › Frame, › Panel states, › How a panel is drawn): a
 // `ui-grid-cell` holding a `ui-panel` (banded when another plugin lends it, dashed when that panel
-// is missing) with the head (the title as the cell's `ui-grid-handle`, the lending plugin, a Note's
-// own buttons, the pencil), a divider, and the body: the Note, the Todos, a conversation panel
+// is missing) with the head (one line: the title as the cell's `ui-grid-handle`, the lending plugin,
+// a Note's own buttons, the ⋯ of its menu), a divider, and the body: the Note, the Todos, a conversation panel
 // (views/convBody.ts), the lent view in a
 // `ui-slot`, or the words of its state. A fixed-height panel scrolls its body in a `ui-scroll`.
 //
@@ -33,7 +33,7 @@ export interface PanelHost {
   /** Asks again which plugins lend panels, for the person (Retry). */
   relist(): void;
   readonly dashboardId: () => string;
-  /** Opens the size-and-place menu of `panel`: by the pencil (`anchor`) or at a point. */
+  /** Opens the menu of `panel`: by its ⋯ (`anchor`) or at a point (a right click). */
   openMenu(panel: PanelData, where: { anchor: string } | { at: { x: number; y: number } }): void;
   /**
    * Saves the panel's config (and title); answers why not, or that it is saved, with its automation's
@@ -79,9 +79,12 @@ export class Frame {
   readonly cell: ElementNode<"ui-grid-cell">;
   readonly shape: string;
   private readonly title: WireText;
-  /** The nodes the title names: the pencil, the scroll box (a Note names its own buttons). */
-  private readonly named: { pencil: ElementNode<"ui-icon-button">; scroll: ElementNode<"ui-scroll"> | null };
-  /** The head's buttons: a Note's own (its `head`), then the pencil. */
+  /** The nodes the title names: the ⋯ of the panel's menu, the scroll box (a Note names its own buttons). */
+  private readonly named: { menu: ElementNode<"ui-icon-button">; scroll: ElementNode<"ui-scroll"> | null };
+  /** The head: the title, the lending plugin's chip while shown (`chip`), then the buttons. */
+  private readonly head: ElementNode<"ui-row">;
+  private chip = false;
+  /** The head's buttons: a Note's own (its `head`), then the ⋯. */
   private readonly actions: ElementNode<"ui-row">;
   private body: Body;
   private readonly state: PanelState;
@@ -104,29 +107,48 @@ export class Frame {
     this.state = state;
     this.shape = shapeOf(state);
     this.title = text(placed.title);
-    const pencil: ElementNode<"ui-icon-button"> = el("ui-icon-button", { icon: "pencil", label: w.t("editPanel", { title: placed.title }), size: "small" }, [], {
-      press: () => host.openMenu(this.placed, { anchor: pencil.id }),
+    const menu: ElementNode<"ui-icon-button"> = el("ui-icon-button", { icon: "ellipsis", label: w.t("panelActions", { title: placed.title }), size: "small" }, [], {
+      press: () => host.openMenu(this.placed, { anchor: menu.id }),
     });
-    this.named = { pencil, scroll: null };
+    this.named = { menu, scroll: null };
     this.body = this.bodyFor(placed, open);
-    this.actions = el("ui-row", { gap: 1, align: "center", justify: "end", wrap: true }, [...(this.body instanceof NoteBody ? [this.body.head] : []), pencil]);
-    const { other, lent, missing } = marks(state);
-    // Every row of the head wraps: in a narrow panel (one column) the buttons go under the title
-    // rather than past the frame's edge, which would cut the pencil, the only way to the panel's menu.
-    const head = el(
+    this.actions = el("ui-row", { gap: 1, align: "center", justify: "end" }, [...(this.body instanceof NoteBody ? [this.body.head] : []), menu]);
+    const { lent, missing } = marks(state);
+    // One line at every width, never wrapping: the title is cut, the chip and the buttons keep their width.
+    this.chip = this.wantsChip();
+    this.head = el(
       "ui-row",
-      { gap: 2, justify: "between", align: "center", wrap: true, padInline: 3, padBlock: 1 },
-      [
-        el("ui-row", { gap: 2, align: "center", wrap: true }, [
-          el("ui-heading", { level: 3, size: "small" }, [el("ui-grid-handle", {}, [this.title])]),
-          ...(other ? [el("ui-badge", { icon: "puzzle" }, [w.t("lentBy", { plugin: this.pluginName() })])] : []),
-        ]),
-        this.actions,
-      ],
+      { gap: 2, justify: "between", align: "center", padInline: 3, padBlock: 1 },
+      [el("ui-heading", { level: 3, size: "small" }, [el("ui-grid-handle", {}, [this.title])]), ...(this.chip ? [this.badge()] : []), this.actions],
       { contextmenu: (p) => host.openMenu(this.placed, { at: { x: p.x, y: p.y } }) },
     );
-    this.frame = el("ui-panel", { label: this.frameLabel(placed.title), ...(lent ? { lent } : {}), ...(missing ? { missing } : {}) }, [head, el("ui-divider"), this.content(placed)]);
+    this.frame = el("ui-panel", { label: this.frameLabel(placed.title), ...(lent ? { lent } : {}), ...(missing ? { missing } : {}) }, [this.head, el("ui-divider"), this.content(placed)]);
     this.cell = el("ui-grid-cell", this.cellProps(placed), [this.frame]);
+  }
+
+  /** The lending plugin's name, when the panel is another plugin's; `null` for the Dashboard's own. */
+  get from(): string | null {
+    return marks(this.state).other ? this.pluginName() : null;
+  }
+
+  /** Opens a hand-written Note's form to have an agent write it; `null` when that is not offered. */
+  get automate(): (() => void) | null {
+    const body = this.body;
+    return body instanceof NoteBody && body.canAutomate() ? () => body.automate() : null;
+  }
+
+  /**
+   * Whether the lending plugin's chip stands between the title and the buttons: not in a panel one
+   * column wide, nor when it would repeat the title (the frame's label and the menu's heading
+   * still name the plugin).
+   */
+  private wantsChip(): boolean {
+    const name = this.from;
+    return name !== null && this.placed.width > 1 && name.toLowerCase() !== this.placed.title.trim().toLowerCase();
+  }
+
+  private badge(): ElementNode {
+    return el("ui-badge", { icon: "puzzle" }, [this.host.w.t("lentBy", { plugin: this.pluginName() })]);
   }
 
   /** The body as drawn, padded: in a scroll box, named after the panel, when its height is fixed. */
@@ -164,8 +186,10 @@ export class Frame {
         return new ConvBody(this.host, p, state.panel);
       case "lent":
         return new LentBody(this.host, p);
-      case "loading":
-        return still(el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("loadingPanel", { title: p.title }) })]));
+      case "loading": {
+        const reading = w.t("loadingPanel", { title: p.title });
+        return still(el("ui-empty", { title: reading }, [el("ui-spinner", { label: reading })]));
+      }
       case "list-failed":
         // Why the lent panels could not be asked is the page's toast: here, what is missing.
         return still(notLoaded(w, "missingPanel", () => this.host.relist()));
@@ -185,13 +209,7 @@ export class Frame {
   /** A state written in words and a mark, never by colour alone; `action` the way out, if any. */
   private stateBody(sentence: string, action?: ElementNode): Body {
     const mark = STATE_MARKS[this.state.kind as keyof typeof STATE_MARKS];
-    return still(
-      el("ui-stack", { gap: 2 }, [
-        el("ui-row", {}, [el("ui-badge", { icon: mark.icon, tone: this.state.kind === "failed" ? "warning" : "neutral" }, [this.host.w.t(mark.word)])]),
-        el("ui-text", { emphasis: "low" }, [sentence]),
-        ...(action ? [el("ui-row", {}, [action])] : []),
-      ]),
-    );
+    return still(el("ui-empty", { title: this.host.w.t(mark.word), text: sentence, icon: mark.icon }, action ? [action] : []));
   }
 
   /** The records that show `placed` in this frame. */
@@ -207,8 +225,12 @@ export class Frame {
     if (placed.title !== before.title) {
       const w = this.host.w;
       const title = placed.title;
-      out.push(setText(this.title, title), setProp(this.named.pencil, "label", w.t("editPanel", { title })), setProp(this.frame, "label", this.frameLabel(title)));
+      out.push(setText(this.title, title), setProp(this.named.menu, "label", w.t("panelActions", { title })), setProp(this.frame, "label", this.frameLabel(title)));
       if (this.named.scroll) out.push(setProp(this.named.scroll, "label", w.t("scrollable", { title })));
+    }
+    if (this.wantsChip() !== this.chip) {
+      this.chip = !this.chip;
+      out.push(this.chip ? insert(this.head, 1, this.badge()) : remove(this.head, 1));
     }
     if ((placed.height === "fit") !== (before.height === "fit")) {
       const note = this.body instanceof NoteBody;

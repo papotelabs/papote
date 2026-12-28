@@ -88,7 +88,7 @@ describe("the page when the dashboards cannot be read", () => {
     broken.on = false;
     shell.pressToast("dashboard-read");
     await shell.settle();
-    expect(shell.all("ui-empty")).toEqual([]);
+    expect(shell.one("ui-empty").props.title).toBe("No panels yet");
     expect(shell.one("ui-tab").props.label).toBe("Today");
   });
 
@@ -123,11 +123,13 @@ describe("the lent panels when their list cannot be asked", () => {
     await start(lending([dash("d_1", "Today", [runs()])]), (h) => { broken = breaking(h, "contributions.list", "the core is busy"); });
     expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-list", tone: "danger", text: "Could not ask which plugins lend panels: the core is busy", action: { label: "Retry" } })]);
     expect(shell.textOf(shell.one("ui-grid-cell", { key: "p_r" }))).toContain("Panel not loaded Retry");
-    await press(shell.byText("ui-button", "Add a panel"));
+    shell.viewEvent("add-panel");
+    await shell.settle();
     const chooser = shell.one("ui-popover", { open: true });
     expect(shell.textOf(chooser)).toContain("Panels of other plugins not loaded Retry");
     // The Dashboard's own panels are still offered.
-    expect(shell.one("ui-listbox", { label: "Dashboard" })).toBeTruthy();
+    const groups = () => (shell.one("ui-listbox", { label: "Panels" }).props.groups as { label: string }[]).map((g) => g.label);
+    expect(groups()).toEqual(["Dashboard"]);
     expect(shell.text()).not.toContain("busy");
     expect(shell.all("ui-text", { tone: "warning" })).toEqual([]);
     expect(shell.reds()).toEqual([]);
@@ -139,7 +141,7 @@ describe("the lent panels when their list cannot be asked", () => {
     await press(retries().at(-1) as Node);
     expect(shell.one("ui-slot").props.contribution).toBe("runner.runs");
     expect(shell.textOf(shell.one("ui-popover", { open: true }))).not.toContain("not loaded");
-    expect(shell.one("ui-listbox", { label: "Runner" })).toBeTruthy();
+    expect(groups()).toEqual(["Dashboard", "Runner"]);
     expect(retries()).toEqual([]);
   });
 
@@ -166,8 +168,7 @@ describe("a change that was not saved", () => {
     expect(last()?.action).toBeUndefined();
     expect(shell.sent("navigate")).toEqual([]);
     backend.failNext = "disk full";
-    await press(shell.one("ui-icon-button", { label: "Edit Todos: size, place, removal" }));
-    await press(shell.one("ui-menu-item", { label: "Later" }), "select");
+    await shell.choose("Todos", "Later");
     // No toast says it moved.
     expect(shell.toasts().map((t) => [t.id, t.tone, t.text])).toEqual([["dashboard-save", "danger", LAYOUT], ["dashboard-save", "danger", LAYOUT]]);
     expect(backend.dashboards.map((d) => d.panels.length)).toEqual([1, 0]);
@@ -187,30 +188,31 @@ describe("a change that was not saved", () => {
     expect(shell.toasts()).toHaveLength(3);
   });
 
-  it("tells a name that is empty or not saved, and keeps the dialog open with no line of its own", async () => {
+  it("says an empty name at its field and a name not saved in the dialog, which stays open: no toast behind it", async () => {
     await start(new FakeBackend([dash("d_1", "Today")]));
     shell.viewEvent("rename-dashboard");
     await shell.settle();
-    const dialog = shell.one("ui-form-dialog", { open: true });
-    type(shell.one("ui-text-field", { label: "Name" }), "  ");
+    const dialog = shell.one("ui-form-dialog", { open: true, tone: "primary" });
+    const name = shell.one("ui-text-field", { label: "Name", autoFocus: true });
+    type(name, "  ");
     await press(dialog, "submit");
-    expect(last()).toMatchObject({ id: "dashboard-save", tone: "danger", text: "A dashboard needs a name." });
+    expect(name.props.error).toBe("A dashboard needs a name.");
     expect(shell.calls.some((c) => c.handler === "dashboard.save")).toBe(false);
-    type(shell.one("ui-text-field", { label: "Name" }), "Now", 2);
+    type(name, "Now", 2);
     backend.failNext = "disk full";
     await press(dialog, "submit");
-    expect(last()).toMatchObject({ id: "dashboard-save", tone: "danger", text: "Could not save the name and icon: disk full" });
-    expect(shell.one("ui-form-dialog", { open: true }).props.error).toBeUndefined();
+    expect(name.props.error).toBeNull();
+    expect(dialog.props).toMatchObject({ open: true, busy: false, error: "Could not save the name and icon: disk full" });
     await press(dialog, "submit");
     expect(shell.all("ui-form-dialog")).toEqual([]);
     expect(backend.dashboards[0]?.name).toBe("Now");
-    expect(shell.toasts()).toHaveLength(2);
+    expect(shell.toasts()).toEqual([]);
   });
 
   it("tells a note that was not saved and keeps its editor; a lent panel's refusal goes to that panel alone", async () => {
     const note = panel("p_n", "dashboard", "note", [3, 1, 2, "fit"], { text: "# Hi" });
     await start(lending([dash("d_1", "Today", [runs(), note])]));
-    await press(shell.byText("ui-button", "Edit text"));
+    await press(shell.buttons("Edit text")[0] as Node);
     type(shell.one("ui-text-area"), "New text");
     backend.failNext = "disk full";
     await press(shell.byText("ui-button", "Save"));

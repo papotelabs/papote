@@ -29,6 +29,11 @@
    it pads itself, so the page drops its padding as one that `fills` does (TAB_PAGE). A header
    further down, or in a popover, leaves the page as it was. */
 @custom-variant headed (&:has(> .remote-view > .remote-root > .ui-page-header:first-child, > .remote-view > .remote-root > :first-child > .ui-page-header:first-child, > .remote-view > .remote-root > :first-child > :first-child > .ui-page-header:first-child, > .remote-view > .remote-root > :first-child > :first-child > :first-child > .ui-page-header:first-child));
+/* That header itself, from the page: the view's first node, or the first node of its first
+   `ui-stack`s, up to three deep. Through stacks only, which never scroll: the header sticks to the
+   top of the page that scrolls (TAB_PAGE), never to a splitter's region or a scroll box, and a
+   header further down (a detail pane, a popover, a lent panel) is not one. */
+@custom-variant page-head (& > .remote-view > .remote-root > .ui-page-header:first-child, & > .remote-view > .remote-root > .ui-stack:first-child > .ui-page-header:first-child, & > .remote-view > .remote-root > .ui-stack:first-child > .ui-stack:first-child > .ui-page-header:first-child, & > .remote-view > .remote-root > .ui-stack:first-child > .ui-stack:first-child > .ui-stack:first-child > .ui-page-header:first-child);
 /* The inline padding a box that scrolls in a plugin tab or pane runs through, so its scroll bar is at
    the pane's edge (SCROLL_AT_EDGE in ui/plugins/viewLook.ts): a stack sets it to its own padding or
    passes its parent's on (ui/lib/layout.tsx). Not inherited, so any other box on the way (a row, a

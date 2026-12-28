@@ -219,8 +219,8 @@ function freeRuns(cells: Cells, row: number): { column: number; columns: number 
 
 /**
  * The cells the panels leave empty, merged into runs: those of each row, joined across rows when
- * they line up, and a whole row after the last when the last is full. On a narrow page only that
- * row after them.
+ * they line up, then always a whole row after the last (the grid's last slot: where **Add a panel**
+ * is found, whatever the rows above hold). On a narrow page only that row after them.
  */
 export function emptySlots(panels: readonly Placed<Box>[], narrow: boolean): EmptySlot[] {
   const cells = new Cells();
@@ -235,7 +235,7 @@ export function emptySlots(panels: readonly Placed<Box>[], narrow: boolean): Emp
       else above.rows += 1;
     }
   }
-  if (!slots.some((s) => s.row + s.rows - 1 === cells.rows)) slots.push(after);
+  slots.push(after);
   return slots;
 }
 
