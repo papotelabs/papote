@@ -134,24 +134,13 @@ pub fn confirmation(plan: &DeletionPlan) -> ConfirmationData {
         )),
         (None, _) => details.push_str("\n\nIt has no folder on this computer."),
     }
+    let action = format!(
+        "Delete the workspace \"{}\"",
+        cut(&plan.name, NAME_ON_CARD_MAX)
+    );
     ConfirmationData {
-        source: ConfirmSource::Gate,
-        action: format!(
-            "Delete the workspace \"{}\"",
-            cut(&plan.name, NAME_ON_CARD_MAX)
-        ),
-        details,
-        why: ConfirmWhy::HardToUndo,
         tool: Some(DELETE_WORKSPACE.into()),
-        host: None,
-        first_use: false,
-        plugin: None,
-        target: None,
-        warnings: Vec::new(),
-        type_to_confirm: None,
-        choices: Vec::new(),
-        plans: None,
-        account_card: false,
+        ..ConfirmationData::of(ConfirmSource::Gate, action, details, ConfirmWhy::HardToUndo)
     }
 }
 

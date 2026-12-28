@@ -64,6 +64,14 @@ pub trait Dialect: Sized + Send + Sync + 'static {
     /// The segment's event that carries a call's request to the engine.
     fn request(request: ToolRequest) -> Self::Event;
 
+    /// The `tools/list` entries of a route that holds `extra`, for its `tools`, in their
+    /// order: each tool's name, description and arguments ([`tool_entry`]) unless the CLI
+    /// reads more of an entry (Claude Code, which tools to load later). Listing a tool gives
+    /// no way to call it: every call goes to the engine, whatever the list said.
+    fn listed(_extra: &Self::Extra, tools: &[ToolSpec]) -> Vec<Value> {
+        tools.iter().map(tool_entry).collect()
+    }
+
     /// Answers a `tools/call` of request id `id`, with its `params`; `streams` is whether the
     /// client accepts an event stream as the reply.
     fn tools_call(
@@ -156,11 +164,24 @@ impl<D: Dialect> Endpoint<D> {
         tools: Vec<ToolSpec>,
         events: mpsc::Sender<D::Event>,
     ) -> Arc<Route<D>> {
+        self.register_with(run, credential, tools, events, D::Extra::default())
+    }
+
+    /// [`Endpoint::register`], the route holding `extra`: what the CLI's side of the segment
+    /// already knows when the route opens (which of `tools` Claude Code loads later).
+    pub fn register_with(
+        &self,
+        run: &str,
+        credential: String,
+        tools: Vec<ToolSpec>,
+        events: mpsc::Sender<D::Event>,
+        extra: D::Extra,
+    ) -> Arc<Route<D>> {
         let route: Arc<Route<D>> = Arc::new(Route {
             credential,
             tools,
             events,
-            extra: D::Extra::default(),
+            extra,
             in_flight: AtomicUsize::new(0),
             ended: watch::channel(false).0,
         });
@@ -236,9 +257,7 @@ impl<D: Dialect> Endpoint<D> {
                 "serverInfo": {"name": "papote", "version": env!("CARGO_PKG_VERSION")},
             })),
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({"tools": route.tools.iter().map(|t| json!({
-                "name": t.name, "description": t.description, "inputSchema": t.input_schema,
-            })).collect::<Vec<_>>()})),
+            "tools/list" => Ok(json!({"tools": D::listed(&route.extra, &route.tools)})),
             "tools/call" => return self.dialect.tools_call(route, id, params, streams).await,
             _ => Err(json!({"code": -32601, "message": "method not found"})),
         };
@@ -247,6 +266,13 @@ impl<D: Dialect> Endpoint<D> {
             Err(error) => json!({"jsonrpc": "2.0", "id": id, "error": error}),
         })
     }
+}
+
+/// A tool's entry in `tools/list`: its wire name, its description and its arguments' schema.
+pub fn tool_entry(tool: &ToolSpec) -> Value {
+    json!({
+        "name": tool.name, "description": tool.description, "inputSchema": tool.input_schema,
+    })
 }
 
 /// The version to answer `initialize` with: the requested one if supported, else ours.

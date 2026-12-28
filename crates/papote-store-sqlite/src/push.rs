@@ -1,4 +1,4 @@
-//! [`PushStore`] over SQLite (migration 37): `push_subscriptions`, one row per browser that
+//! [`PushStore`] over SQLite (migration 38): `push_subscriptions`, one row per browser that
 //! asked for Web Push, and `push_meta`, the fingerprint of the access key they were saved under.
 //!
 //! The endpoint and the keys are secrets: they leave this file only in a [`PushSubscription`],
@@ -12,7 +12,7 @@ use papote_core::store::StoreError;
 use papote_core::time::Timestamp;
 use rusqlite::{OptionalExtension, Row, params};
 
-/// Migration 37 (see [`crate::schema`]): one row per subscription, `endpoint` unique (a browser
+/// Migration 38 (see [`crate::schema`]): one row per subscription, `endpoint` unique (a browser
 /// has one), `p256dh` and `auth` its keys as bytes, `prefs` the JSON of its [`PushPrefs`],
 /// `last_used` what the cap drops by; `push_meta` holds `key_fingerprint`.
 pub(crate) const MIGRATION: &str = "CREATE TABLE push_subscriptions (

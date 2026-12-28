@@ -161,7 +161,9 @@ describe("the chip's widest in a conversation's worktree", () => {
   it("is as wide as on the main checkout, and narrow at phone width", async () => {
     await startIn("regular");
     // The branch alone is the label, the part the chip cuts, with the lock of a worktree's branch.
-    expect(chip().props).toMatchObject({ label: branch, maxWidth: 22, icon: "lock", tone: "neutral" });
+    expect(chip().props).toMatchObject({ label: branch, minWidth: 12, maxWidth: 12, icon: "lock", tone: "neutral" });
+    // Cut at that width, the name is whole in its tooltip.
+    expect(tipOf(shell, chip()).startsWith(branch)).toBe(true);
     // Which folder it is, the folder chip says: its slug, cut sooner, the conversation's title in its tooltip.
     expect(folderChip(shell).props).toMatchObject({ label: "increase-width-f-branch-selector-also-ad", maxWidth: 12, tone: "primary" });
     expect(tipOf(shell, folderChip(shell))).toContain("“Increase width of branch selector”");

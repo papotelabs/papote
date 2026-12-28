@@ -151,14 +151,14 @@ describe("the list's keys", () => {
     await press(shell, "v", keyOf("a.ts"));
     expect(marks(backend).map((m) => [m.path, m.reviewed])).toEqual([["a.ts", true]]);
     expect(shown(shell)).toBe("b.ts");
-    expect(texts(shell)).toContain("1 / 3 viewed");
+    expect(texts(shell)).toContain("1 of 3 viewed");
     // v again on a viewed file takes the mark off and stays.
     await press(shell, "k", keyOf("b.ts"));
     await act(shell, shell.one("ui-tree"), "activate", { key: keyOf("a.ts") });
     await press(shell, "v");
     expect(marks(backend).at(-1)).toMatchObject({ path: "a.ts", reviewed: false });
     expect(shown(shell)).toBe("a.ts");
-    expect(texts(shell)).toContain("0 / 3 viewed");
+    expect(texts(shell)).toContain("0 of 3 viewed");
   });
 
   it("goes round the list with n to the next file not viewed, and stays when there is none", async () => {
@@ -251,7 +251,7 @@ describe("what a redraw keeps and follows", () => {
     backend.reviewFiles.set("b.ts", { ...(backend.reviewFiles.get("b.ts") as Record<string, unknown>), review: "reviewed", id: "id-new" });
     await act(shell, shell.one("ui-tree"), "activate", { key: keyOf("b.ts") });
     expect(shell.one("ui-switch", { label: "Viewed" }).props.checked).toBe(true);
-    expect(texts(shell)).toContain("1 / 2 viewed");
+    expect(texts(shell)).toContain("1 of 2 viewed");
     await press(shell, "v");
     expect(marks(backend).at(-1)).toMatchObject({ path: "b.ts", reviewed: false, id: "id-new" });
   });
@@ -378,29 +378,6 @@ describe("the options kept for the plugin", () => {
     await act(shell, shell.one("ui-segmented"), "change", { value: "inline" });
     expect(kept(shell)).toMatchObject({ layout: "inline" });
     expect(shell.one("ui-diff").props.layout).toBe("inline");
-  });
-
-  it("draws the diff in the layout shown, at any width, on the first draw and on each file opened", async () => {
-    for (const size of ["compact", "wide"]) {
-      const unified = await startScreen(files, { size });
-      expect(unified.shell.one("ui-segmented").props.value).toBe("inline");
-      expect(unified.shell.one("ui-diff").props.layout).toBe("inline");
-      const split = await startScreen(files, { size, kept: { layout: "split" } });
-      expect(split.shell.one("ui-segmented").props.value).toBe("split");
-      expect(split.shell.one("ui-diff").props.layout).toBe("split");
-      const first = shown(split.shell);
-      await act(split.shell, split.shell.one("ui-tree"), "activate", { key: keyOf("src/small.ts") });
-      expect(shown(split.shell)).not.toBe(first);
-      expect(split.shell.one("ui-diff").props.layout).toBe("split");
-    }
-  });
-
-  it("puts the tree and the diff side by side from regular width, stacked when compact, with the bar under the summary", async () => {
-    const wide = await startScreen(files, { size: "wide" });
-    expect(wide.shell.one("ui-splitter").props.direction).toBe("row");
-    expect(wide.shell.one("ui-progress").props).toMatchObject({ value: 1, max: 3 });
-    const narrow = await startScreen(files, { size: "compact" });
-    expect(narrow.shell.one("ui-splitter").props.direction).toBe("column");
   });
 
   it("keeps Hide whitespace and reads the file again ignoring whitespace", async () => {

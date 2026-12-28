@@ -50,5 +50,10 @@ export function createFitMeasure(): FitMeasure {
   };
 }
 
-/** The class of a probe: drawn, so it measures, but unseen, unreachable and out of the flow. */
-export const PROBE = "pointer-events-none invisible absolute flex flex-nowrap whitespace-nowrap";
+/**
+ * The class of a probe: drawn, so it measures, but unseen, unreachable and out of the flow. At its
+ * whole natural width (`inline-max`), so a ResizeObserver on it still sees a label change; `fixed`
+ * at the window's corner, so however wide it is it adds no scrollable overflow to the pane or tab
+ * it sits in (an `absolute` one widened the box that scrolls: a long page title scrolled the tab).
+ */
+export const PROBE = "pointer-events-none invisible fixed inset-bs-0 inset-is-0 flex inline-max flex-nowrap whitespace-nowrap";

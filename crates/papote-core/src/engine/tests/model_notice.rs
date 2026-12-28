@@ -49,7 +49,8 @@ fn an_unavailable_exact_model_is_skipped_and_the_notice_names_the_model_that_ran
     let CardBody::Notification(data) = &lines[0].body else {
         unreachable!("filtered")
     };
-    assert_eq!(data.title, "ghost ran on fake-model");
+    // The agent by its label; the fake's model has no name of its own, so its id.
+    assert_eq!(data.title, "Ghost ran on fake-model");
     let body = data.body.as_deref().unwrap();
     assert!(
         body.contains("fake/not-offered") && body.contains("fake"),
@@ -80,9 +81,13 @@ fn a_stand_in_tier_is_named_in_the_notice() {
     let CardBody::Notification(data) = &lines[0].body else {
         unreachable!("filtered")
     };
-    assert_eq!(data.title, "quick ran on fake-small");
+    assert_eq!(data.title, "Quick ran on fake-small");
     let body = data.body.as_deref().unwrap();
     assert!(body.contains("fast") && body.contains("balanced"), "{body}");
+    assert!(
+        body.contains("Settings › Agents & models › Model tiers"),
+        "{body}"
+    );
 }
 
 #[test]
@@ -144,7 +149,15 @@ fn no_tier_mapped_at_all_raises_the_card_and_the_turn_waits_on_it() {
         (data.provider.as_str(), data.model.as_str()),
         ("fake", "fake-model")
     );
-    assert!(data.message.contains("fast") && data.message.contains("Providers & models"));
+    // The ids stay on the card's fields; the message names the agent by its label.
+    assert!(
+        data.message.starts_with("Quick asks for the fast tier")
+            && data
+                .message
+                .contains("Settings › Agents & models › Model tiers"),
+        "{}",
+        data.message
+    );
     assert_eq!(card.tool_call_id, None);
     assert!(
         card.fallback.starts_with("Turn failed: no-tier-mapped."),

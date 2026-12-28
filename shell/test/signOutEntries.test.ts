@@ -70,6 +70,10 @@ describe("the top bar's Sign out", () => {
     const host = mount();
     const button = host.querySelector<HTMLButtonElement>("[data-action=sign-out-topbar]");
     expect(button?.textContent).toBe(sit("signOut"));
+    // Under 44rem an icon: the words stay its name, for assistive software, and its tooltip.
+    expect(button?.title).toBe(sit("signOut"));
+    expect(button?.querySelector("svg")?.closest("[aria-hidden=true]")).not.toBeNull();
+    expect(Array.from(button?.querySelectorAll("span") ?? []).find((s) => s.textContent === sit("signOut"))?.className).toContain("max-[44rem]:sr-only");
     button?.click();
     await until(() => button?.disabled === true);
     button?.click();

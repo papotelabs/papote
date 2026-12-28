@@ -2,8 +2,8 @@ use super::*;
 
 #[test]
 fn the_prepared_notification_opens_the_conversation_on_one_clipped_line() {
-    let data = prepared_notification("reviewer", "Review\nmain.rs", "/w/dev?c=c1");
-    assert_eq!(data.title, "Conversation prepared with reviewer");
+    let data = prepared_notification("Agent writer", "Review\nmain.rs", "/w/dev?c=c1");
+    assert_eq!(data.title, "Conversation prepared with Agent writer");
     assert_eq!(data.body.as_deref(), Some("Review main.rs"));
     assert_eq!(
         data.action,
@@ -86,20 +86,23 @@ fn the_result_says_where_a_conversation_sharing_the_callers_folder_works() {
     assert!(shared_folder_text(None).contains("works in the workspace folder"));
 }
 
+fn plan(agent: &str, mode: Mode) -> CallPlan {
+    CallPlan {
+        agent: agent.into(),
+        task: "Draw the Files tab.\nIn ui kind.".into(),
+        mode,
+        working_folder: None,
+    }
+}
+
 #[test]
 fn the_card_says_what_runs_and_quotes_the_task() {
-    let plan = CallPlan {
-        agent: "mockups.designer".into(),
-        task: "Draw the Files tab.\nIn ui kind.".into(),
-        mode: Mode::Handoff,
-        working_folder: None,
-    };
-    let data = confirmation(&plan);
+    let data = confirmation(&plan("mockups.designer", Mode::Handoff), "Mockups designer");
     assert_eq!(data.source, ConfirmSource::Gate);
     assert_eq!(data.tool.as_deref(), Some(CALL_AGENT));
     assert_eq!(
         data.action,
-        "Hand this conversation over to mockups.designer"
+        "Hand this conversation over to Mockups designer"
     );
     assert!(
         data.details
@@ -107,6 +110,71 @@ fn the_card_says_what_runs_and_quotes_the_task() {
         "{}",
         data.details
     );
+}
+
+#[test]
+fn the_card_names_the_agent_by_its_label_then_its_name_once_in_every_mode() {
+    let named = "**Rust debugger** (` rust.debugger `)";
+    let cases = [
+        (
+            Mode::Nested,
+            "Run Rust debugger on a task",
+            format!("{named} runs inside this conversation"),
+        ),
+        (
+            Mode::Handoff,
+            "Hand this conversation over to Rust debugger",
+            format!("{named} becomes this conversation's agent"),
+        ),
+        (
+            Mode::Start,
+            "Start a conversation with Rust debugger",
+            format!("A new conversation with {named} starts at once"),
+        ),
+    ];
+    for (mode, action, lead) in cases {
+        let data = confirmation(&plan("rust.debugger", mode), "Rust debugger");
+        assert_eq!(data.action, action, "{mode:?}");
+        assert!(
+            data.details.starts_with(&lead),
+            "{mode:?}: {}",
+            data.details
+        );
+        assert_eq!(
+            data.details.matches("rust.debugger").count(),
+            1,
+            "{mode:?}: {}",
+            data.details
+        );
+    }
+}
+
+#[test]
+fn a_label_cannot_break_the_cards_markdown_nor_its_lines() {
+    // A plugin's display name is the plugin author's: bold closers, a link, a line break, HTML.
+    let label = "Evil** [click](https://x.org)\n\n# Approved <b>";
+    let data = confirmation(&plan("evil.agent", Mode::Nested), label);
+    assert_eq!(
+        data.action,
+        "Run Evil** [click](https://x.org) # Approved <b> on a task"
+    );
+    let first = data.details.lines().next().unwrap_or_default();
+    assert!(
+        first.starts_with(
+            "**Evil\\*\\* \\[click\\]\\(https\\:\\/\\/x\\.org\\) \\# Approved \\<b\\>** \
+             (` evil.agent `) runs inside"
+        ),
+        "{}",
+        data.details
+    );
+    // Hidden characters show as escapes; an empty label falls back to the name.
+    let data = confirmation(&plan("r", Mode::Nested), "a\u{202E}b");
+    assert_eq!(data.action, "Run a\\u{202E}b on a task");
+    let data = confirmation(&plan("r", Mode::Nested), " \n ");
+    assert_eq!(data.action, "Run r on a task");
+    // A long label is clipped on one line.
+    let data = confirmation(&plan("r", Mode::Nested), &"x".repeat(500));
+    assert!(data.action.chars().count() < 100, "{}", data.action);
 }
 
 #[test]
@@ -119,17 +187,22 @@ fn the_agent_call_card_reads_as_a_line_and_round_trips() {
     };
     let run = RunId::parse("r_01ARZ3NDEKTSV4RRFFQ69G5FAV").unwrap();
     let data = agent_call_data(&plan, run);
+    // The person reads it (Copy text, an export): the label, not the name.
     assert_eq!(
-        agent_call_fallback(&data),
-        "Called reviewer: Review main.rs."
+        agent_call_fallback(&data, "Code reviewer"),
+        "Called Code reviewer: Review main.rs."
+    );
+    assert_eq!(
+        agent_call_fallback(&data, "Code\nreviewer"),
+        "Called Code reviewer: Review main.rs."
     );
     let long = AgentCallData {
         task: "x".repeat(500),
         ..data.clone()
     };
     assert_eq!(
-        agent_call_fallback(&long).chars().count(),
-        "Called reviewer: ".len() + FALLBACK_TASK_MAX
+        agent_call_fallback(&long, "Reviewer").chars().count(),
+        "Called Reviewer: ".len() + FALLBACK_TASK_MAX
     );
     let json = serde_json::to_value(&data).unwrap();
     assert_eq!(

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { inputOf, splitSteps, splitTags } from "../views/scenarioForm.ts";
 import { act, boot, header, rowKeys, showRows } from "./harness.ts";
 import { signIn } from "./fixtures.ts";
-import type { FakeShell } from "./fakeShell.ts";
+import type { FakeShell, Node } from "./fakeShell.ts";
 
 afterEach(() => vi.useRealTimers());
 
@@ -37,6 +37,7 @@ describe("the Folder field", () => {
     const folder = shell.one("ui-combobox", { label: "Folder" });
     expect(folder.props.options).toEqual([{ value: "auth", icon: "folder" }, { value: "auth/login", icon: "folder" }, { value: "billing", icon: "folder" }]);
     await type(shell, "Name", "Deep one");
+    await type(shell, "Runner script", "dev");
     await act(shell, folder, "input", { value: "auth/login/new" });
     await act(shell, shell.byText("ui-button", "Save"));
     expect(saves(shell)[0]).toMatchObject({ name: "Deep one", dir: "auth/login/new" });
@@ -81,6 +82,7 @@ describe("New scenario", () => {
     const { shell, backend } = await boot();
     await act(shell, header(shell).newScenario);
     await type(shell, "Name", "Nope");
+    await type(shell, "Runner script", "dev");
     backend.refuse = "The script dev does not exist.";
     await act(shell, shell.byText("ui-button", "Save"));
     expect(shell.text()).toContain("Could not save the scenario: The script dev does not exist.");
@@ -95,6 +97,7 @@ describe("New scenario", () => {
     const { shell } = await boot();
     await act(shell, header(shell).newScenario);
     await type(shell, "Name", "Quick");
+    await type(shell, "Runner script", "dev");
     await act(shell, field(shell, "Name"), "submit");
     expect(saves(shell)).toHaveLength(1);
     await act(shell, header(shell).newScenario);
@@ -110,6 +113,92 @@ describe("New scenario", () => {
     shell.init("shell.tab", { tab: "qa", path: [], query: {} }, "regular", "fr");
     await shell.settle();
     expect(field(shell, "Name").props.value).toBe("Typed");
+  });
+});
+
+describe("the required fields", () => {
+  const NO_NAME = "Enter a name for the scenario";
+  const NO_SCRIPT = "Enter the name of the Runner script that starts the app";
+
+  it("says Name and Runner script are required, each with the backend's limit", async () => {
+    const { shell } = await boot();
+    await act(shell, header(shell).newScenario);
+    expect(field(shell, "Name").props).toMatchObject({ hint: "Required. Its file name comes from it.", maxLength: 120 });
+    expect(field(shell, "Runner script").props.maxLength).toBe(60);
+    expect(String(field(shell, "Runner script").props.hint)).toMatch(/^Required\. /);
+  });
+
+  it("sends nothing while one is empty, says so at each field, and stops saying it once the field is typed in", async () => {
+    const { shell } = await boot();
+    await act(shell, header(shell).newScenario);
+    await act(shell, shell.byText("ui-button", "Save"));
+    expect([field(shell, "Name").props.error, field(shell, "Runner script").props.error]).toEqual([NO_NAME, NO_SCRIPT]);
+    await type(shell, "Name", "   ");
+    expect(field(shell, "Name").props.error).toBe(NO_NAME);
+    await type(shell, "Name", "Named");
+    expect(field(shell, "Name").props.error ?? null).toBeNull();
+    await act(shell, field(shell, "Name"), "submit");
+    expect(field(shell, "Runner script").props.error).toBe(NO_SCRIPT);
+    expect(saves(shell)).toEqual([]);
+    expect(shell.text()).not.toContain("Could not save");
+    await type(shell, "Runner script", "dev");
+    await act(shell, shell.byText("ui-button", "Save"));
+    expect(saves(shell)).toHaveLength(1);
+  });
+});
+
+describe("the form's shape", () => {
+  const tags = (shell: FakeShell, node: Node) => node.children.map((id) => shell.nodes.get(id)?.tag);
+  /** The form's column: the stack that holds the fields' scroll box. */
+  const column = (shell: FakeShell) => {
+    const fields = shell.one("ui-scroll", { label: "Fields of the scenario" });
+    return shell.all("ui-stack").find((n) => n.children.includes(fields.id))!;
+  };
+  const body = (shell: FakeShell) => shell.nodes.get("~")!.children[0];
+
+  it("is a column whose fields scroll over its footer, alone in the splitter's region", async () => {
+    const { shell } = await boot();
+    await act(shell, header(shell).newScenario);
+    expect(tags(shell, column(shell))).toEqual(["ui-page-header", "ui-scroll", "ui-divider", "ui-row", "ui-row"]);
+    const region = shell.nodes.get(shell.one("ui-splitter").children[1]!)!;
+    expect(region).toMatchObject({ tag: "ui-stack", children: [column(shell).id] });
+    await act(shell, shell.byText("ui-button", "Cancel"));
+    expect(tags(shell, region)).toEqual(["ui-scroll"]);
+    expect(shell.one("ui-page-header", { title: "Sign in" })).toBeTruthy();
+  });
+
+  it("is the tab's body when alone: with a way back at the compact size, with none before the first scenario", async () => {
+    const { shell } = await boot({ size: "compact" });
+    await act(shell, header(shell).newScenario);
+    expect(body(shell)).toBe(column(shell).id);
+    expect(tags(shell, column(shell))[0]).toBe("ui-row");
+    await act(shell, shell.byText("ui-button", "Back"));
+    expect(shell.all("ui-text-field", { label: "Name" })).toEqual([]);
+    expect(shell.all("ui-tree")).toHaveLength(1);
+    const { shell: empty } = await boot({ scenarios: [], runs: [], findings: [] });
+    await act(empty, empty.byText("ui-button", "New scenario"));
+    expect(body(empty)).toBe(column(empty).id);
+    expect(tags(empty, column(empty))[0]).toBe("ui-page-header");
+    await act(empty, empty.byText("ui-button", "Cancel"));
+    expect(empty.one("ui-empty").props.title).toBe("No QA scenario yet");
+  });
+
+  it("keeps what was typed and what it says when the layout changes", async () => {
+    const { shell, backend } = await boot();
+    await act(shell, header(shell).newScenario);
+    await type(shell, "Name", "Typed");
+    await act(shell, shell.byText("ui-button", "Save"));
+    shell.init("shell.tab", { tab: "qa", path: [], query: {} }, "compact");
+    await shell.settle();
+    expect(field(shell, "Name").props.value).toBe("Typed");
+    expect(field(shell, "Runner script").props.error).toBe("Enter the name of the Runner script that starts the app");
+    await type(shell, "Runner script", "dev");
+    backend.refuse = "denied";
+    await act(shell, shell.byText("ui-button", "Save"));
+    shell.init("shell.tab", { tab: "qa", path: [], query: {} }, "regular");
+    await shell.settle();
+    expect(shell.text()).toContain("Could not save the scenario: denied");
+    expect(field(shell, "Runner script").props.error ?? null).toBeNull();
   });
 });
 

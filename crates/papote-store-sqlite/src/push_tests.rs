@@ -1,5 +1,5 @@
 //! The Web Push subscriptions over SQLite: one per endpoint, the cap, the guarded removal of a
-//! push service's "gone", the access key's fingerprint, and migration 37 on a database at 36.
+//! push service's "gone", the access key's fingerprint, and migration 38 on a database at 37.
 
 use super::super::SqliteStore;
 use super::super::schema::{MIGRATIONS, run_steps};
@@ -213,9 +213,9 @@ async fn a_row_that_no_longer_reads_is_skipped_in_the_listing() {
 }
 
 #[test]
-fn migration_37_adds_the_tables_to_a_database_at_36() {
+fn migration_38_adds_the_tables_to_a_database_at_37() {
     let mut conn = Connection::open_in_memory().unwrap();
-    run_steps(&mut conn, &MIGRATIONS[..36], 0).unwrap();
+    run_steps(&mut conn, &MIGRATIONS[..37], 0).unwrap();
     conn.execute(
         "INSERT INTO notifications (id, workspace, conversation, at, read, body) \
          VALUES ('n_1', NULL, NULL, 1, 0, '{}')",
@@ -223,7 +223,7 @@ fn migration_37_adds_the_tables_to_a_database_at_36() {
     )
     .unwrap();
     let store = SqliteStore::with(conn).unwrap();
-    assert_eq!(store.version(), 37);
+    assert_eq!(store.version(), 38);
     let conn = store.conn.lock().unwrap();
     let kept: i64 = conn
         .query_row("SELECT count(*) FROM notifications", [], |r| r.get(0))

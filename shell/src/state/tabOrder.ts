@@ -2,7 +2,7 @@
 // top bar), per workspace, kept per machine in localStorage under `papote.tabs.<slug>` as
 // `{ order, hidden }`, both of tab segments. A tab the stored order does not hold (a plugin added
 // later) comes at the end, shown, or right after the tabs of the plugin its `after` names when the
-// order holds them; a stored segment whose tab is gone is ignored, and kept, so a
+// order holds them and that plugin is in its group (stable or experimental); a stored segment whose tab is gone is ignored, and kept, so a
 // plugin that comes back finds its place. The work area's addresses keep pluginTabs' order
 // (`tabAt`: `/w/<ws>` is its first tab): this order is the strip's and the "All tabs" list's only.
 // The functions are pure over segments, so they are tested alone (test/tabOrder.test.ts).
@@ -33,17 +33,24 @@ export function parseTabPrefs(value: unknown): TabPrefs {
   return { order: strings(order), hidden: strings(hidden) };
 }
 
-/** A tab as arrangeTabs reads it: its segment, and the plugin it follows (`tab.after`) when pluginTabs gives them. */
+/**
+ * A tab as arrangeTabs reads it: its segment, and the plugin it follows (`tab.after`) and whether
+ * that plugin is experimental, when pluginTabs gives them.
+ */
 export interface ArrangedTab {
   segment: string;
-  plugin?: { id: string };
+  plugin?: { id: string; experimental?: boolean };
   tab?: { after?: string };
 }
 
+/** Whether two tabs' plugins are in the same group of pluginTabs' order: stable, or experimental. */
+const sameGroup = (a: ArrangedTab, b: ArrangedTab): boolean => (a.plugin?.experimental === true) === (b.plugin?.experimental === true);
+
 /**
  * `tabs` in the person's order: those `order` holds in its order, then the others as they come.
- * A tab it does not hold whose `after` plugin has tabs it holds goes right after them instead
- * (after the ones placed there before it, in pluginTabs' order).
+ * A tab it does not hold whose `after` plugin has tabs it holds, in the same group (stable or
+ * experimental, as pluginTabs reads `after`), goes right after them instead (after the ones placed
+ * there before it, in pluginTabs' order).
  */
 export function arrangeTabs<T extends ArrangedTab>(tabs: readonly T[], prefs: TabPrefs): T[] {
   const at = new Map(prefs.order.map((s, i) => [s, i]));
@@ -55,7 +62,7 @@ export function arrangeTabs<T extends ArrangedTab>(tabs: readonly T[], prefs: Ta
     const after = t.tab?.after;
     const lastKept = after === undefined || after === t.plugin?.id
       ? -1
-      : placed.reduce((last, u, i) => (u.plugin?.id === after && at.has(u.segment) ? i : last), -1);
+      : placed.reduce((last, u, i) => (u.plugin?.id === after && at.has(u.segment) && sameGroup(t, u) ? i : last), -1);
     if (after === undefined || lastKept < 0) {
       rest.push(t);
       continue;

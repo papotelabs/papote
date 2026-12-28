@@ -7,7 +7,7 @@ import { Dynamic } from "solid-js/web";
 import type { Align, Emphasis, Gap, Justify, Size, Tone } from "@papote/plugin";
 import { gapStepOf } from "../../plugins/components";
 import { Icon } from "./Icon";
-import { chipCaretLook, chipLabelLook, chipLook, chipMaxWidthStyle, type ChipJoin } from "./chipLook";
+import { chipCaretLook, chipLabelLook, chipLook, chipMaxWidthStyle, chipMinWidthStyle, type ChipJoin } from "./chipLook";
 import { GAP, TONE_FILL, TONE_TEXT, inset, type Inset } from "./look";
 import { lib } from "./libStrings";
 import { classes, cx, toneAttr, type Native } from "./native";
@@ -76,13 +76,20 @@ export function Stack(props: Box) {
   );
 }
 
+/**
+ * A row's own row or stack that holds something cut with an ellipsis (a `truncate` text or link,
+ * a chip's label) may shrink below that text's width, so the text is what gives way: else the
+ * box keeps its content's width and pushes what follows (a Remove button) out of the row.
+ */
+export const ROW_SHRINK = "[&>.ui-row:has(.truncate)]:min-inline-0 [&>.ui-stack:has(.truncate)]:min-inline-0";
+
 export function Row(props: Box & { justify?: Justify; wrap?: boolean }) {
   const [own, rest] = splitProps(props, ["gap", "align", "justify", "wrap", "pad", "padInline", "padBlock", "children", "class"]);
   return (
     <div
       {...rest}
       class={classes(
-        cx("ui-row flex flex-row", GAP[gapStepOf(own.gap)], ALIGN[own.align ?? "center"], own.justify && JUSTIFY[own.justify], own.wrap === true && "flex-wrap", inset(own)),
+        cx("ui-row flex flex-row", ROW_SHRINK, GAP[gapStepOf(own.gap)], ALIGN[own.align ?? "center"], own.justify && JUSTIFY[own.justify], own.wrap === true && "flex-wrap", inset(own)),
         own.class,
       )}
       data-align={own.align}
@@ -191,6 +198,8 @@ export interface ChipProps extends Native<HTMLElement> {
   join?: ChipJoin;
   /** Its widest, in rem (bounded by the caller: plugins/components.ts's chipMaxWidthOf). */
   maxWidth?: number;
+  /** Its narrowest, in rem (chipMinWidthOf bounds it): the content at the start, the caret at the end edge. */
+  minWidth?: number;
   /** Makes it a button. */
   onPress?: (() => void);
   children?: JSX.Element;
@@ -201,7 +210,7 @@ export interface ChipProps extends Native<HTMLElement> {
  * With `caret` it is a picker's trigger: its children may be any nodes (an icon, a name).
  */
 export function Chip(props: ChipProps) {
-  const [own, rest] = splitProps(props, ["icon", "tone", "selected", "disabled", "caret", "size", "label", "mono", "dashed", "join", "maxWidth", "onPress", "children", "class"]);
+  const [own, rest] = splitProps(props, ["icon", "tone", "selected", "disabled", "caret", "size", "label", "mono", "dashed", "join", "maxWidth", "minWidth", "onPress", "children", "class"]);
   const tone = () => toneAttr(own.tone);
   const selected = () => own.selected === true;
   const inner = () => (
@@ -217,7 +226,9 @@ export function Chip(props: ChipProps) {
   const look = (pressable: boolean) => chipLook({ tone: tone(), selected: selected(), size: own.size ?? "small", pressable, dashed: own.dashed === true, join: own.join });
   const style = (): JSX.CSSProperties | undefined => {
     const max = chipMaxWidthStyle(own.maxWidth);
-    return max === undefined ? undefined : { "max-inline-size": max };
+    const min = chipMinWidthStyle(own.minWidth, own.maxWidth);
+    if (max === undefined && min === undefined) return undefined;
+    return { "max-inline-size": max, "min-inline-size": min };
   };
   const data = () => ({ "data-tone": tone(), "data-size": own.size, "data-dashed": own.dashed === true ? "" : undefined, "data-mono": own.mono === true ? "" : undefined, "data-join": own.join });
   return (

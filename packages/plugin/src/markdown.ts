@@ -23,10 +23,13 @@ export interface MarkdownProps {
    * Draws `[[target]]` and `[[target|label]]` outside code as links, the chips a message's links
    * are: `[[file:src/main.rs#16-17]]` resolves through its scheme's owner, and a target with no
    * scheme (`[[Page#Heading]]`) through the scheme of the plugin showing the text (the Wiki's
-   * `wiki:`). Following one opens what its owner answers, and the view hears `link` with `href`
-   * the target as written (no `path`, no `anchor`). `[[conversation:<id>]]` (optionally
+   * `wiki:`). A Markdown link to a plugin's scheme (`[the entry](file:src/main.rs)`,
+   * `[the plan](wiki:Plan)`) is the same chip, its words the label; a scheme no plugin may own
+   * (`javascript:`, `data:`…) stays its words. Following one opens what its owner answers, and
+   * the view hears `link` with `href` the target as written (no `path`, no `anchor`): the shell
+   * has opened it already, so the view opens nothing for it. `[[conversation:<id>]]` (optionally
    * `#m_<id>`, `|label`) is the shell's own chip: it opens that conversation in the panel. Off
-   * by default: the brackets stay text.
+   * by default: the brackets stay text, and a Markdown link to a plugin's scheme its words.
    */
   wikiLinks?: boolean;
   /**

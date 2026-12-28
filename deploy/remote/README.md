@@ -2,10 +2,11 @@
 
 > **Experimental.** The remote backend is off by default in the desktop app (Settings › Experimental › Remote backend); this image opts in by itself. Its behaviour and flags may change.
 
-Two examples. Both serve the shell to browsers and the WebSocket to the desktop app on one address.
+Three examples. Each serves the shell to browsers and the WebSocket to the desktop app on one address.
 
 - `compose.yaml`: the server does its own TLS (you bring a certificate and key).
 - `compose.caddy.yaml` + `Caddyfile`: Caddy gets the HTTPS certificate by itself; the server is not published.
+- `compose.host-caddy.yaml`: for a host whose own Caddy already serves other sites on ports 80 and 443.
 
 Real keys and certificates live in `secrets/` (git-ignored). Never commit them.
 
@@ -50,6 +51,22 @@ PAPOTE_DOMAIN=papote.example.org docker compose -f compose.caddy.yaml up -d
 
 Caddy publishes ports 80 and 443. If another program holds them and something in front maps the public 80 and 443 to other ports of this host (Let's Encrypt must still reach Caddy through them), set `CADDY_HTTP_PORT` and `CADDY_HTTPS_PORT`, as `PAPOTE_HOST_PORT` does for the built-in TLS variant. When people then open another port than 443, also set `PAPOTE_PUBLIC_ORIGIN=https://papote.example.org:<port>`: the server accepts no other `Host`.
 
+With a Caddy that already runs on the host (the domain pointing at this host):
+
+```sh
+PAPOTE_DOMAIN=papote.example.org docker compose -f compose.host-caddy.yaml up -d
+```
+
+Then add the site to `/etc/caddy/Caddyfile`, and run `sudo caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile` and `sudo systemctl reload caddy`:
+
+```
+papote.example.org {
+	reverse_proxy 127.0.0.1:7420
+}
+```
+
+The server listens on the host's loopback only, so the firewall needs no change. If you set `PAPOTE_HOST_PORT`, use that port in the Caddyfile.
+
 Set `PAPOTE_IMAGE=ghcr.io/papotelabs/papote-server@sha256:<digest>` to deploy by digest. Check with `docker compose ps` (the healthcheck is a TCP connect) and `docker compose logs papote` (the key is never logged).
 
 ## 3. Connect
@@ -65,7 +82,7 @@ Terminal, browser and files act on the server's machine, not on yours.
 umask 077
 openssl rand -hex 32 > secrets/papote_token
 sudo chown 10001:10001 secrets/papote_token && sudo chmod 400 secrets/papote_token
-docker compose up -d --force-recreate papote   # add -f compose.caddy.yaml for the Caddy variant
+docker compose up -d --force-recreate papote   # add -f and the file's name for a Caddy variant
 ```
 
 Rotating is a new secret file plus a recreate. A restart signs every browser session out; give the new key to each client.
@@ -77,6 +94,17 @@ docker compose pull && docker compose up -d
 ```
 
 Data lives in the `papote-data` volume and survives updates. Back it up before a major update.
+
+## Building the image yourself
+
+From the repository's root:
+
+```sh
+curl -fsS -o catalogue-root.json https://papotelabs.github.io/releases/metadata/1.root.json
+docker buildx build --load -t papote-server:local .
+```
+
+`catalogue-root.json` is what the server trusts to read the Papote catalogue. Without it the image still builds, but the Marketplace shows no plugin of Papote's ("not configured"). Whoever controls that file chooses which catalogue is trusted: compare it with the release repository's own copy. Then start with `PAPOTE_IMAGE=papote-server:local`.
 
 ## Client addresses and rate limiting
 

@@ -13,15 +13,15 @@ import { CATALOGUE_LOCALE } from "../../state/catalog";
 import { attachmentCache } from "../../state/attach";
 import type { Loaded } from "../../state/attachmentCache";
 import { messageOf } from "../../state/client";
-import { fcs } from "../../state/fileCardStrings";
+import { fcs, fileKind } from "../../state/fileCardStrings";
 import { downloadShownFile } from "../../state/shownFile";
 import { formatBytes } from "../../state/usage";
 import { ImageDialog } from "../dock/ImageDialog";
-import { EXPLAIN_IN_ROW, ExplainHere } from "../ExplainButton";
 import { Button, Glyph } from "../lib";
 import { cx } from "../lib/native";
-import { BADGE_CORE } from "../look";
-import { LINE_MUTED, XCARD, XCARD_BODY, XCARD_HEAD } from "./look";
+import { LINE_MUTED, XCARD, XCARD_BODY } from "./look";
+import { CardHead, CardIcon } from "./parts";
+import { cardBadge } from "./cardWords";
 import * as L from "./fileCardLook";
 
 type FileRecord = Extract<Card, { kind: "file" }>;
@@ -81,7 +81,7 @@ function ShownChip(props: { conversation: string; file: ShownFile }) {
       setBusy(false);
     }
   };
-  const detail = () => fcs("chip.detail", { type: props.file.mime, size: formatBytes(props.file.bytes, CATALOGUE_LOCALE) });
+  const detail = () => fcs("chip.detail", { type: fileKind(props.file.mime), size: formatBytes(props.file.bytes, CATALOGUE_LOCALE) });
   return (
     <li class={L.CHIP_ITEM} data-file={props.file.attachment}>
       <Button
@@ -110,15 +110,11 @@ export function FileCard(props: { card: FileRecord }) {
   const [shown, setShown] = createSignal<{ src: string; title: string } | null>(null);
   return (
     <fieldset class={cx(XCARD, "m-0 min-inline-0 p-0")} aria-label={fileCardLabel(files())} data-file-card="">
-      <div class={XCARD_HEAD}>
-        <Glyph name="file" />
+      <CardHead bar icon={<CardIcon><Glyph name="file" /></CardIcon>} badge={cardBadge("file")}>
         <Show when={props.card.data.caption} fallback={<b>{fileCardLabel(files())}</b>}>
-          {(caption) => <span class="min-inline-0 whitespace-pre-wrap [overflow-wrap:anywhere]" data-file-caption="">{caption()}</span>}
+          {(caption) => <span class="whitespace-pre-wrap" data-file-caption="">{caption()}</span>}
         </Show>
-        <span class="flex-1" />
-        <span class={BADGE_CORE}>{fcs("card.badge")}</span>
-        <ExplainHere class={EXPLAIN_IN_ROW} />
-      </div>
+      </CardHead>
       <div class={XCARD_BODY}>
         <Show when={images().length > 0}>
           <div class={L.IMAGES} data-file-images="">

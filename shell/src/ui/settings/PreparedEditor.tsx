@@ -1,9 +1,10 @@
 // The editor of one preset (wiki: Prepared conversations › Settings › Prepared conversations; mockup
 // generic/prepared-conversations-edit.html): its name, icon, place (the person's own only: a
 // plugin's keeps its manifest's), setup (agent, provider, model, effort, each "Default" when not
-// set, from the workspace's `ChoiceOptions`) and prompt, checked live. Save sends one
-// `prepared.set` edit; Reset to the plugin's default is `prepared.reset` of a plugin's preset the
-// person changed. Saving or Cancel goes back to the list.
+// set, from the workspace's `ChoiceOptions`) and prompt, checked live, each error under its field. Save sends one `prepared.set` edit, or with faults moves to the first one; Reset
+// to the plugin's default is `prepared.reset` of a plugin's preset the person changed. Saving goes
+// back to the list; so do Cancel, Escape and the frame's crumb (useSubPlace), asking first when
+// something was changed.
 
 import type { ChoiceOptions } from "@bindings/ChoiceOptions";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
@@ -11,22 +12,32 @@ import type { Workspace } from "@bindings/Workspace";
 import { For, Show, createMemo, createSignal, createUniqueId, onMount, untrack } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { createStore, unwrap } from "solid-js/store";
-import { EFFORTS, modelOf, providerOf } from "../../state/pame";
+import { EFFORTS, effortLabel, modelOf, providerOf } from "../../state/pame";
 import { OWN, placeOfPreset } from "../../state/preparedMenu";
 import {
   PRESET_ICONS, checkForm, formOf, placeLabel, withProvider, type FormField, type PlaceOption, type PresetForm,
 } from "../../state/preparedSettings";
 import { pst } from "../../state/preparedSettingsStrings";
 import { Button, Glyph, IconButton, RadioGroup, Select, TextField, type Choice } from "../lib";
+import { Confirm } from "../lib/feedback/Feedback";
 import { PreparedPrompt } from "./PreparedPrompt";
 import {
-  PC_CARD, PC_CRUMBS, PC_EDIT, PC_ERR, PC_FIELD, PC_FOOT, PC_FORM, PC_ICONS, PC_ICON_BTN, PC_LBL, PC_NOTE, PC_PLUGNOTE, PC_SETUP, PC_SPACER,
+  PC_CARD, PC_EDIT, PC_ERR, PC_FIELD, PC_FOOT, PC_FORM, PC_ICONS, PC_ICON_BTN, PC_LBL, PC_NOTE, PC_PLUGNOTE, PC_SETUP, PC_SETUP_CELL, PC_SPACER,
 } from "./preparedLook";
 import { PAGE_HEAD, PAGE_TITLE } from "./look";
+import { useSubPlace } from "./SettingsCrumbs";
 import { NOTICE } from "../look";
 
 /** The words of an icon choice: its name, readable. */
 const iconName = (icon: string) => icon.replaceAll("-", " ");
+
+/** The fields in the order they are drawn: Save with faults goes to the first. */
+const FIELD_ORDER: readonly FormField[] = ["title", "place", "agent", "provider", "model", "prompt"];
+
+/** Whether an Escape pressed on `target` is another part's: a select, an open menu, list box or dialog. */
+function escapeTakenBy(target: EventTarget | null): boolean {
+  return target instanceof Element && (target.tagName === "SELECT" || target.closest("dialog, [role=menu], [role=listbox]") !== null);
+}
 
 export function PreparedEditor(props: {
   /** The preset edited; null for a new one of the person's own. */
@@ -48,23 +59,49 @@ export function PreparedEditor(props: {
   const initial = untrack(() => formOf(props.preset));
   const [form, setForm] = createStore<PresetForm>({ ...initial });
   const [tried, setTried] = createSignal(false);
+  const [discarding, setDiscarding] = createSignal(false);
   const uid = createUniqueId();
   const idOf = (field: string) => `pc-${field}-${uid}`;
+  const errorId = (field: FormField) => idOf(`${field}-error`);
   const plugin = () => props.preset?.plugin ?? OWN;
   const ownPreset = () => plugin() === OWN;
   const place = () => props.places.find((p) => p.place === form.place);
   const errors = createMemo(() => checkForm(form, { facts: place()?.facts ?? null, options: props.options, initial }));
-  const valid = () => Object.keys(errors()).length === 0;
   /** Shown once the field was touched or Save was pressed, so a new form does not open in red. */
   const errorOf = (field: FormField) => (tried() || form[field] !== initial[field] ? errors()[field] : undefined);
+  const changed = () => (Object.keys(initial) as (keyof PresetForm)[]).some((k) => form[k] !== initial[k]);
 
+  let root: HTMLDivElement | undefined;
   let nameField: HTMLInputElement | undefined;
   onMount(() => { nameField?.focus(); });
 
+  /** Focuses the first field at fault, scrolled to the middle so its error under it shows too. */
+  const focusFirstFault = () => {
+    const first = FIELD_ORDER.find((f) => errors()[f] !== undefined);
+    const at = first === undefined ? null : (root?.querySelector<HTMLElement>(`[data-field="${first}"]`) ?? null);
+    if (at === null) return;
+    const field = at.matches("input, select, textarea") ? at : (at.querySelector<HTMLElement>("input:checked, input") ?? at);
+    field.scrollIntoView({ block: "center" });
+    field.focus({ preventScroll: true });
+  };
   const save = () => {
     setTried(true);
-    if (!valid() || props.busy) return;
+    if (props.busy) return;
+    if (Object.keys(errors()).length > 0) {
+      focusFirstFault();
+      return;
+    }
     props.onSave({ ...unwrap(form) });
+  };
+  /** Back to the list (Escape, Cancel, the crumb), asking first when something was changed. */
+  const leave = () => {
+    if (changed()) setDiscarding(true);
+    else props.onCancel();
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || discarding() || escapeTakenBy(e.target)) return;
+    e.preventDefault();
+    leave();
   };
 
   const unavailable = (value: string): Choice => ({ value, label: pst("edit.unavailable", { value }) });
@@ -86,22 +123,32 @@ export function PreparedEditor(props: {
     if (form.model !== "" && modelOf(props.options, form.provider, form.model) === undefined) out.push(unavailable(form.model));
     return out;
   };
-  const effortChoices = (): Choice[] => [notSet(), ...EFFORTS.map((e) => ({ value: e, label: e }))];
+  const effortChoices = (): Choice[] => [notSet(), ...EFFORTS.map((e) => ({ value: e, label: effortLabel(e) }))];
+  /** A setup field's error state: set on its select, its line under it. */
+  const faultOf = (field: FormField) => ({
+    "aria-invalid": errorOf(field) !== undefined,
+    "aria-describedby": errorOf(field) !== undefined ? errorId(field) : undefined,
+  });
   const placeChoices = () => props.places.map((p) => ({
     value: p.place,
     label: p.label,
     detail: p.plugin === null ? pst("place.papote") : pst("place.from", { plugin: p.plugin }),
   }));
+  /** A plugin's preset's place, in words, as the list of places names it. */
+  const fixedPlace = (preset: PreparedPreset) => {
+    const at = placeOfPreset(preset);
+    return props.places.find((p) => p.place === at)?.label ?? placeLabel(at);
+  };
   const title = () => (props.preset === null ? pst("edit.new") : props.preset.title);
+  // The frame's crumb ends "Prepared conversations › <title>", its middle step this way back.
+  useSubPlace(() => ({ here: title(), back: leave, action: "preset-back" }));
+  const fieldError = (field: FormField) => (
+    <Show when={errorOf(field)}>{(e) => <p class={PC_ERR} id={errorId(field)} data-field-error={field}>{e()}</p>}</Show>
+  );
 
   return (
-    <div class={PC_EDIT} data-settings-page="prepared-conversations-edit" data-preset-editing={props.preset?.id ?? "new"}>
+    <div ref={root} class={PC_EDIT} data-settings-page="prepared-conversations-edit" data-preset-editing={props.preset?.id ?? "new"} onKeyDown={onKeyDown}>
       <div class={PAGE_HEAD}>
-        <nav class={PC_CRUMBS} aria-label={pst("edit.crumbs")}>
-          <Button emphasis="low" data-action="preset-back" onPress={props.onCancel}>{pst("title")}</Button>
-          <span aria-hidden="true">›</span>
-          <span>{title()}</span>
-        </nav>
         <div class={PAGE_TITLE}>
           <h1>{title()}</h1>
           <span class={PC_NOTE}>{pst("edit.scope", { workspace: props.workspace.name })}</span>
@@ -110,7 +157,15 @@ export function PreparedEditor(props: {
       </div>
 
       <Show when={!ownPreset() && props.pluginName}>
-        {(name) => <div class={PC_PLUGNOTE}><Glyph name="plug" /><span>{pst("edit.plugin", { plugin: name() })}</span></div>}
+        {(name) => (
+          <div class={PC_PLUGNOTE}>
+            <Glyph name="plug" />
+            <span>
+              {pst("edit.plugin", { plugin: name() })}
+              <Show when={props.preset?.edited === true}>{" "}{pst("edit.plugin.reset", { plugin: name() })}</Show>
+            </span>
+          </div>
+        )}
       </Show>
       <Show when={props.optionsError}>
         {(m) => <output class={`block ${NOTICE}`}>{pst("edit.options.error", { message: m() })}</output>}
@@ -127,12 +182,12 @@ export function PreparedEditor(props: {
               value={form.title}
               disabled={props.busy}
               aria-invalid={errorOf("title") !== undefined}
-              aria-describedby={errorOf("title") !== undefined ? idOf("name-error") : undefined}
+              aria-describedby={errorOf("title") !== undefined ? errorId("title") : undefined}
               data-field="title"
               onInput={(v) => { setForm("title", v); }}
               onSubmit={save}
             />
-            <Show when={errorOf("title")}>{(e) => <p class={PC_ERR} id={idOf("name-error")} role="alert">{e()}</p>}</Show>
+            {fieldError("title")}
           </div>
 
           <span class={PC_LBL} id={idOf("icon")}>{pst("edit.icon")}<small>{pst("edit.icon.hint")}</small></span>
@@ -156,48 +211,62 @@ export function PreparedEditor(props: {
           <div class={PC_FIELD}>
             <Show
               when={ownPreset()}
-              fallback={<p class={PC_NOTE}>{pst("edit.place.fixed", { place: props.preset ? placeLabel(placeOfPreset(props.preset)) : "" })}</p>}
+              fallback={<p class={PC_NOTE}>{pst("edit.place.fixed", { place: props.preset ? fixedPlace(props.preset) : "" })}</p>}
             >
               <RadioGroup
                 aria-labelledby={idOf("place")}
+                aria-invalid={errorOf("place") !== undefined}
+                aria-describedby={errorOf("place") !== undefined ? errorId("place") : undefined}
                 value={form.place}
                 options={placeChoices()}
                 disabled={props.busy}
                 data-field="place"
                 onChange={(v) => { setForm("place", v); }}
               />
-              <Show when={errorOf("place")}>{(e) => <p class={PC_ERR} role="alert">{e()}</p>}</Show>
+              {fieldError("place")}
             </Show>
           </div>
 
           <span class={PC_LBL}>{pst("edit.setup")}<small>{pst("edit.setup.hint")}</small></span>
           <div class={PC_FIELD}>
             <div class={PC_SETUP}>
-              <Select
-                label={pst("edit.agent")}
-                value={form.agent}
-                options={agentChoices()}
-                disabled={props.busy}
-                data-field="agent"
-                onChange={(v) => { setForm("agent", v); }}
-              />
-              <Select
-                label={pst("edit.provider")}
-                value={form.provider}
-                options={providerChoices()}
-                disabled={props.busy}
-                data-field="provider"
-                onChange={(v) => { setForm(withProvider(unwrap(form), v, props.options)); }}
-              />
-              <Select
-                label={pst("edit.model")}
-                value={form.model}
-                options={modelChoices()}
-                title={form.provider === "" ? pst("edit.model.noProvider") : undefined}
-                disabled={props.busy || form.provider === ""}
-                data-field="model"
-                onChange={(v) => { setForm("model", v); }}
-              />
+              <div class={PC_SETUP_CELL}>
+                <Select
+                  label={pst("edit.agent")}
+                  value={form.agent}
+                  options={agentChoices()}
+                  disabled={props.busy}
+                  {...faultOf("agent")}
+                  data-field="agent"
+                  onChange={(v) => { setForm("agent", v); }}
+                />
+                {fieldError("agent")}
+              </div>
+              <div class={PC_SETUP_CELL}>
+                <Select
+                  label={pst("edit.provider")}
+                  value={form.provider}
+                  options={providerChoices()}
+                  disabled={props.busy}
+                  {...faultOf("provider")}
+                  data-field="provider"
+                  onChange={(v) => { setForm(withProvider(unwrap(form), v, props.options)); }}
+                />
+                {fieldError("provider")}
+              </div>
+              <div class={PC_SETUP_CELL}>
+                <Select
+                  label={pst("edit.model")}
+                  value={form.model}
+                  options={modelChoices()}
+                  title={form.provider === "" ? pst("edit.model.noProvider") : undefined}
+                  disabled={props.busy || form.provider === ""}
+                  {...faultOf("model")}
+                  data-field="model"
+                  onChange={(v) => { setForm("model", v); }}
+                />
+                {fieldError("model")}
+              </div>
               <Select
                 label={pst("edit.effort")}
                 value={form.effort}
@@ -207,9 +276,6 @@ export function PreparedEditor(props: {
                 onChange={(v) => { setForm("effort", v); }}
               />
             </div>
-            <For each={(["agent", "provider", "model"] as const).map((f) => errorOf(f)).filter((e) => e !== undefined)}>
-              {(e) => <p class={PC_ERR} role="alert">{e}</p>}
-            </For>
           </div>
 
           <label class={PC_LBL} for={idOf("prompt")}>{pst("edit.prompt")}<small>{pst("edit.prompt.hint")}</small></label>
@@ -231,7 +297,7 @@ export function PreparedEditor(props: {
           <Button tone="primary" disabled={props.busy} data-action="preset-save" onPress={save}>
             {props.busy ? pst("edit.saving") : pst("edit.save")}
           </Button>
-          <Button emphasis="low" disabled={props.busy} data-action="preset-cancel" onPress={props.onCancel}>{pst("edit.cancel")}</Button>
+          <Button emphasis="low" disabled={props.busy} data-action="preset-cancel" onPress={leave}>{pst("edit.cancel")}</Button>
           <span class={PC_SPACER} />
           <Show when={!ownPreset() && props.preset?.edited === true}>
             <Button emphasis="low" disabled={props.busy} data-action="preset-reset-default" onPress={props.onReset}>
@@ -241,6 +307,17 @@ export function PreparedEditor(props: {
         </div>
         <Show when={props.error}>{(m) => <><p class={PC_ERR} role="alert" data-save-error="">{pst("busy.error", { message: m() })}</p><InvestigateError surface="settings" area="Prepared conversations: editor" message={pst("busy.error", { message: m() })} /></>}</Show>
       </section>
+      <Confirm
+        open={discarding()}
+        tone="danger"
+        title={pst("discard.title")}
+        text={pst("discard.text", { title: title() })}
+        confirmLabel={pst("discard.do")}
+        cancelLabel={pst("discard.keep")}
+        data-node="preset-discard"
+        onConfirm={() => { setDiscarding(false); props.onCancel(); }}
+        onClose={() => { setDiscarding(false); }}
+      />
     </div>
   );
 }

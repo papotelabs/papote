@@ -80,7 +80,8 @@ fn a_nested_call_raises_a_card_that_ends_completed() {
     assert_eq!(card.turn_id, run, "the caller's turn owns it");
     assert_eq!(card.tool_call_id.as_ref().map(|t| t.0.as_str()), Some("t1"));
     assert_eq!(card.status, None, "it waits for nobody");
-    assert_eq!(card.fallback, "Called reviewer: Review main.rs.");
+    // The person reads it (Copy text, an export): the agent by its label.
+    assert_eq!(card.fallback, "Called Reviewer: Review main.rs.");
     let CardBody::AgentCall(data) = &card.body else {
         unreachable!("filtered")
     };

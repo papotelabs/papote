@@ -49,12 +49,12 @@ export function WorkspaceView(props: { slug: string; page?: FramePage }) {
     <Switch>
       {/* No such workspace: the neutral not-found state. A read that failed stays a danger notice. */}
       <Match when={topic().status === "error" && namesNothing(topic().errorCode)}>
-        <PageColumn>
+        <PageColumn main>
           <NotFound title={et("notFound.workspace", { slug: props.slug })} line={et("notFound.workspaceLine")} action={et("notFound.home")} href="/" name="workspace" />
         </PageColumn>
       </Match>
       <Match when={topic().status === "error"}>
-        <PageColumn>
+        <PageColumn main>
           <div class={VIEW_ERROR} role="alert" data-view-error="workspace">
             {failedLine("failed.workspace", topic().error)}{" "}
             <a href="/" onClick={(e) => { followLink(e, "/"); }}>{et("notFound.home")}</a>
@@ -110,9 +110,8 @@ function Frame(props: { snapshot: WorkspaceSnapshot; page: FramePage | undefined
           {(page) => <PageColumn>{page().render(props.snapshot)}</PageColumn>}
         </Show>
 
-        <Splitter />
-
         <aside class={cx(DOCK, CONVERSATIONS_PANE)} aria-label="Conversations" id="conversations-panel">
+          <Splitter />
           <InjectPlace place="sidebar.top" />
           <Replaceable id="workspace.dock">
             <Dock workspace={props.snapshot.workspace} list={list()} />

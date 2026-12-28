@@ -2,8 +2,7 @@
 // this test's "worker" with a `dashboard.panel` context, against a fake backend, and stops it.
 
 import { expect, vi } from "vitest";
-import { FakeShell } from "@papote/plugin-common/testing";
-import type { Handler } from "./fakeShell.ts";
+import { FakeShell, type Handler } from "./fakeShell.ts";
 import { AT } from "./fixtures.ts";
 
 /** The panels' entry files, imported fresh for each start. */

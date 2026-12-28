@@ -15,6 +15,7 @@ import {
   requirementNote,
   requirementState,
   safeHttpsUrl,
+  slotTitle,
 } from "../src/state/storePage";
 
 function view(id: string, over: Partial<PluginView> = {}): PluginView {
@@ -145,15 +146,32 @@ describe("what it adds", () => {
       settings: 3,
       offers: [{ id: "faces", kind: "many" }],
     });
-    expect(rows.map((r) => r.title)).toEqual(["A tab", "2 cards", "3 for acme.board", "A tool for agents", "An agent", "3 settings", "A slot for other plugins: faces"]);
-    expect(rows[0]).toMatchObject({ names: ["Dice"], from: "shell.tab" });
+    expect(rows.map((r) => r.title)).toEqual(["A tab", "2 cards", "3 entries for another plugin", "A tool for agents", "An agent", "3 settings", "A slot for other plugins: faces"]);
+    expect(rows[0]).toMatchObject({ key: "slot:shell.tab", names: ["Dice"] });
     expect(rows[2]?.icon).toBe("plug");
     expect(rows[6]?.names).toEqual(["many"]);
   });
 
+  it("names a slot in words, never by its id, and another plugin's slot by that plugin", () => {
+    const rows = addRows(
+      {
+        ...NO_ADDS,
+        slots: [
+          { slot: "dashboard.panel", count: 5, names: [] },
+          { slot: "files.editor.hover", count: 1, names: [] },
+          { slot: "shell.menu", count: 2, names: [] },
+          { slot: "demo.face", count: 1, names: [] },
+        ],
+      },
+      (id) => (id === "demo" ? "Demo" : null),
+    );
+    expect(rows.map((r) => r.title)).toEqual(["5 Dashboard panels", "A hover card for the editor", "2 menu items", "An entry for Demo"]);
+    expect(slotTitle("acme.board", 1, () => null)).toBe("An entry for another plugin");
+  });
+
   it("counts a manifest's `constructor` slot as an unknown slot, not as Object's", () => {
     const rows = addRows({ ...NO_ADDS, slots: [{ slot: "constructor", count: 2, names: [] }, { slot: "toString", count: 1, names: [] }] });
-    expect(rows.map((r) => r.title)).toEqual(["2 for constructor", "1 for toString"]);
+    expect(rows.map((r) => r.title)).toEqual(["2 entries for another plugin", "An entry for another plugin"]);
     expect(rows.map((r) => r.icon)).toEqual(["plug", "plug"]);
   });
 

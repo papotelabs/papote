@@ -67,7 +67,7 @@ A damaged `experimental.json` does not stop a start: every flag takes its defaul
 
 ### Docker
 
-The [Dockerfile](file:Dockerfile) builds the server, the plugin runner, `rtk` and the shell (copied to `/opt/papote/shell`) into one image, run as uid 10001 under `tini`; data is the `/data` volume. Its entrypoint reads:
+The [Dockerfile](file:Dockerfile) builds the server, the plugin runner, `rtk` and the shell (copied to `/opt/papote/shell`) into one image, run as uid 10001 under `tini`, with `git` and `openssh-client` for agents and the Git plugin; data is the `/data` volume. When `catalogue-root.json` (the release repository's `1.root.json`) lies at the context's root, the build embeds it and the Marketplace reads the Papote catalogue; without it the catalogue is "not configured". Its entrypoint reads:
 
 | Variable | Meaning |
 |---|---|
@@ -80,7 +80,7 @@ The [Dockerfile](file:Dockerfile) builds the server, the plugin runner, `rtk` an
 
 It always passes `--experimental remote-backend --listen 0.0.0.0:$PAPOTE_PORT --shell-dir /opt/papote/shell`. Without TLS and without `PAPOTE_BEHIND_TLS_PROXY=1`, without the public origin, or with `PAPOTE_BEHIND_TLS_PROXY=1` and no `PAPOTE_TRUSTED_PROXIES`, it exits with code 64 and says why. Secrets are bind-mounted files that keep their host owner: give them to uid 10001 and mode 400, or the entrypoint exits saying the file is not readable. The healthcheck is only a TCP connect from 127.0.0.1 every 30 s. Behind a TLS proxy the server closes it at accept, as any peer that is not the proxy; a closed peer of the machine's own address is logged once for the server's life, not at each probe ([listen.rs](file:crates/papote-server/src/listen.rs) `closed_peer_note`).
 
-Two compose examples (hardening: `cap_drop: ALL`, `no-new-privileges`, read-only root, `/tmp` tmpfs, pid and memory limits): `compose.yaml` (built-in TLS; `PAPOTE_HOST_PORT` sets the published port) and `compose.caddy.yaml` with a `Caddyfile` (Caddy gets the certificate, the server is not published; `CADDY_HTTP_PORT` and `CADDY_HTTPS_PORT` set Caddy's published ports, and `PAPOTE_PUBLIC_ORIGIN` the origin when it is not `https://$PAPOTE_DOMAIN` on port 443). Steps, key rotation, updates and the Docker-proxy rate-limit pitfall are in [deploy/remote/README.md](file:deploy/remote/README.md); they are not repeated here.
+Three compose examples (hardening: `cap_drop: ALL`, `no-new-privileges`, read-only root, `/tmp` tmpfs, pid and memory limits): `compose.yaml` (built-in TLS; `PAPOTE_HOST_PORT` sets the published port), `compose.host-caddy.yaml` (behind a Caddy already running on the host: published on `127.0.0.1` only, the network's fixed gateway as the trusted proxy) and `compose.caddy.yaml` with a `Caddyfile` (Caddy gets the certificate, the server is not published; `CADDY_HTTP_PORT` and `CADDY_HTTPS_PORT` set Caddy's published ports, and `PAPOTE_PUBLIC_ORIGIN` the origin when it is not `https://$PAPOTE_DOMAIN` on port 443). Steps, key rotation, updates and the Docker-proxy rate-limit pitfall are in [deploy/remote/README.md](file:deploy/remote/README.md); they are not repeated here.
 
 ## Connecting
 
@@ -133,7 +133,7 @@ A browser signed in to a remote backend can be alerted with Papote closed or the
 
 **The VAPID key** is a P-256 key made at the first use and kept in the secret store as `secret:papote/push.vapid`, under `papote`, a reserved plugin id no plugin may declare, read or set ([key.rs](file:crates/papote-server/src/push/key.rs), `SERVER_OWNER` and `SecretKey::server` in [secret_store/mod.rs](file:crates/papote-core/src/secret_store/mod.rs)). Only a read that answers "not set" makes one. A locked store (`secret-store-locked`), one that cannot be read or does not answer in 10 s, or a kept value that does not read (`secret-store-unavailable`) leave push unavailable: a new key in their stead would orphan every subscription signed for the old one.
 
-**Subscriptions** are kept in SQLite (migration 37: `push_subscriptions`, one row per endpoint with its keys, preferences and `last_used`; `push_meta` with the access key's fingerprint), so a restart keeps them. At most 16 (`MAX_SUBSCRIPTIONS`): saving one more drops the one longest unused, in the same transaction.
+**Subscriptions** are kept in SQLite (migration 38: `push_subscriptions`, one row per endpoint with its keys, preferences and `last_used`; `push_meta` with the access key's fingerprint), so a restart keeps them. At most 16 (`MAX_SUBSCRIPTIONS`): saving one more drops the one longest unused, in the same transaction.
 
 | Event | What happens to subscriptions |
 |---|---|
@@ -164,7 +164,7 @@ Checked by hand on 2026-12-22 (debug build, Windows; from the notes): loopback r
 
 Web Push, verified on 2026-12-28: the unit and integration tests above, with a local fake push service. The Notifications on this device part was looked at on a loopback remote server at 390×844 and 1280×800 in headless Edge, where the notification permission is refused, so no real subscription was made.
 
-**Not checked by running:** the desktop app's Remote backend setting (keychain, the runtime CSP header, the launch seam) was never run by hand, and the Docker image and the compose files were not built or started (no buildx or compose on that machine): the Dockerfile, entrypoint and compose files are read, not run. The code behind `cfg(unix)` (the TLS key mode warning, the key file's mode check) has been compiled on Windows only so far. Web Push has not been delivered to a real Android phone or iPhone, nor through a real push service (FCM, Mozilla, Apple, Windows).
+**Not checked by running:** the desktop app's Remote backend setting (keychain, the runtime CSP header, the launch seam) was never run by hand, and `compose.yaml` and `compose.caddy.yaml` were not started: they are read, not run. On 2026-12-28 the image was built (linux/amd64) and started on an Ubuntu 24.04 server behind the host's own Caddy, with a compose file that `compose.host-caddy.yaml` was then written from: sign-in from a browser over HTTPS, a wrong key answered 401, and the container back by itself after a reboot of the host. The code behind `cfg(unix)` (the TLS key mode warning, the key file's mode check) has been compiled on Windows only so far. Web Push has not been delivered to a real Android phone or iPhone, nor through a real push service (FCM, Mozilla, Apple, Windows).
 
 ## Limits and open points
 

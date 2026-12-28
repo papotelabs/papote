@@ -6,6 +6,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The Email tab with no mailbox is a state, not a warning: "No mailbox connected", with **Add a mail server** (the plugin's settings) and a quieter link for a Google or Microsoft account (Settings › Experimental while connected accounts are off). One short Gmail help section replaces the two panels of text.
+- A failed read is a toast with Retry, and the mailboxes already shown stay; "Mailboxes not loaded" only when nothing was read. While reading, "Reading the mailboxes…".
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

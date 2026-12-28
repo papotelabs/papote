@@ -11,6 +11,7 @@ import { PageRuntime } from "../../plugins/pageRuntime";
 import type { NavigateMessage } from "../../plugins/protocol";
 import { viewWorkspaceOf } from "../../plugins/viewWorkspace";
 import { workspaces } from "../../state/client";
+import { folderEpoch } from "../../state/folderEpoch";
 import { pageViewMounted } from "../../state/pageViews";
 import { pluginHost } from "../../state/pluginHosts";
 import { forgetViews, pageDeps, reloadsOf, usePlugins } from "../../state/plugins";
@@ -72,10 +73,12 @@ function RunningPageView(props: PageViewProps) {
   // The plugin's host API (`ctx.papote`), while its interface changes are on and it declared hooks:
   // the view starts again when it comes or goes, so it never holds an ended one.
   const papote = createMemo(() => pluginHost(workspaceId(), pluginId()));
-  // One runtime per generation, only built here; the plugin read again starts a new one too.
+  // One runtime per generation, only built here; the plugin read again starts a new one too, as
+  // does the workspace's folder changed to another (the view is told the workspace when it starts).
   const runtime = createMemo(() => {
     generation();
     reloadsOf(pluginId());
+    folderEpoch(workspaceId());
     const host = papote();
     return untrack(() => {
       const emit = props.emit;

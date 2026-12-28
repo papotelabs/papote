@@ -254,6 +254,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
           Message
           <TextArea
             rows={4}
+            grow={0.5}
             placeholder="Ask or change anything…"
             value={text()}
             onInput={(v) => setText(v)}
@@ -285,7 +286,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
           />
           <span class="flex-1" />
           <Button size="large" emphasis="low" onPress={() => { props.onCancel(); }}>Cancel</Button>
-          <Button size="large" tone="primary" type="submit" disabled={!canStart()}>Start</Button>
+          <Button size="large" tone="primary" type="submit" disabled={!canStart()}>Start ↵</Button>
         </div>
       </form>
     </section>

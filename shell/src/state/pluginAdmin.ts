@@ -17,8 +17,8 @@ import { readNotFound, readRefusal, readUnavailable } from "../api/errorData";
 import { RpcFailure, codes } from "../api/rpc";
 import { HOST_LABEL, HOST_WORDS, isHostCapability } from "./hostLines";
 import { pc, plainErrorWords, rpcErrorWords } from "./pluginChangeStrings";
-import { joinNames, pcs, requiredByLine, toolsCount } from "./pluginCountStrings";
-import { slotWords } from "./storePage";
+import { joinNames, pcs, requiredByLine, slotOfText, toolsCount } from "./pluginCountStrings";
+import { slotWords } from "./slotWords";
 
 /** "A", "A and B", "A, B and C". */
 export function listWords(items: readonly string[]): string {
@@ -223,7 +223,7 @@ export function lendChips(lends: Lends): string[] {
   }
   for (const [slot, n] of unnamed) {
     const words = slotWords(slot);
-    chips.push(words ? pcs("slotChip", { count: n, word: n === 1 ? words.one : words.many }) : pcs("slotUnknown", { count: n, slot }));
+    chips.push(words ? pcs("slotChip", { count: n, word: n === 1 ? words.one : words.many }) : slotOfText(n, null));
   }
   chips.push(pc(lends.agents.length > 0 ? "lends.agents" : "lends.noAgents"));
   return chips;

@@ -2,6 +2,7 @@
 //! provider › The endpoint), the one the CLI providers share
 //! ([`papote_provider_cli_common::mcp`]). A call is matched to the stream by
 //! `_meta["claudecode/toolUseId"]` and handed to the engine, which runs it through its gates.
+//! Its `tools/list` also says which definitions Claude Code loads later ([`crate::mcp_list`]).
 //!
 //! Replies are JSON, but for a `tools/call` still running after one beat whose client takes
 //! progress: that one is answered as a stream of progress events, then its response
@@ -9,6 +10,7 @@
 //! comes after the client gave its call up is handed over with the next one
 //! ([`crate::mcp_late`]).
 
+use crate::kept::Offer;
 use crate::mcp_beat::{BEAT, Beating, Running};
 use crate::mcp_late::Late;
 use crate::segment::Item;
@@ -16,6 +18,7 @@ use http_body_util::combinators::UnsyncBoxBody;
 use hyper::Response;
 use hyper::header::{CACHE_CONTROL, CONTENT_TYPE};
 use papote_core::outside::{ToolAnswer, ToolReply, ToolRequest};
+use papote_core::provider::ToolSpec;
 use papote_provider_cli_common::lock;
 use papote_provider_cli_common::mcp::{
     self as cli, Answer, Dialect, SEEN_WAIT, call_result, dispatch, result_reply, tool_error,
@@ -47,6 +50,19 @@ pub(crate) struct Extras {
     pub seen: Arc<Seen>,
     /// The results that came after their call was given up, for the next answered call.
     pub late: Arc<Late>,
+    /// What the segment's plan says of its list and of its session's file ([`crate::kept`]);
+    /// by default nothing deferred and nothing kept.
+    pub offer: Offer,
+}
+
+impl Extras {
+    /// What the route of a segment planned as `offer` holds.
+    pub fn of(offer: Offer) -> Self {
+        Self {
+            offer,
+            ..Self::default()
+        }
+    }
 }
 
 /// Starts the endpoint, with the usual beat or its own.
@@ -74,6 +90,12 @@ impl Dialect for Claude {
 
     fn request(request: ToolRequest) -> Item {
         Item::Request(request)
+    }
+
+    /// The tools, those the segment defers marked so, then the one always deferred
+    /// ([`crate::mcp_list`]).
+    fn listed(extra: &Extras, tools: &[ToolSpec]) -> Vec<Value> {
+        crate::mcp_list::listed(&extra.offer, tools)
     }
 
     /// Answers a `tools/call`: in JSON when its result comes within one beat, or when the

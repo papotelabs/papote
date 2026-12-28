@@ -13,7 +13,8 @@ import { messageOf, workspaces } from "../../../state/client";
 import { statusReason } from "../../../state/mcpLinkRules";
 import { checkLink, enableLink } from "../../../state/mcpLinks";
 import { followLink, fragment, mcpHref, navigate } from "../../../state/router";
-import { Breadcrumb, Button, Glyph, SwitchControl } from "../../lib";
+import { Button, Glyph, SwitchControl } from "../../lib";
+import { SettingsCrumbs } from "../SettingsCrumbs";
 import { NMAIN, NOTICE_BAD } from "../../look";
 import { RichText } from "../WithPart";
 import { CARD, SETTINGS_MAIN } from "../look";
@@ -37,11 +38,7 @@ export function McpDetail(props: { link: string; topic: LinksTopic; snapshot: Wo
   const loaded = () => props.topic.state().data !== undefined;
   return (
     <div class={SETTINGS_MAIN} data-settings-page="mcp-link" data-mcp-link-page={props.link}>
-      <Breadcrumb
-        label={mcx("crumbs.label")}
-        items={[{ key: "list", label: mcx("page.title") }, { key: "link", label: found()?.name ?? props.link }]}
-        onSelect={() => { navigate(listHref()); }}
-      />
+      <SettingsCrumbs label={mcx("crumbs.label")} trail={[{ label: mcx("page.title"), href: listHref() }]} here={found()?.name ?? props.link} />
       <TopicStates topic={props.topic} />
       <Show when={loaded() && found() === undefined}>
         <div class={NOTICE_BAD} role="alert" data-view-error="mcp-link">

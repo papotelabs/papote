@@ -33,7 +33,7 @@ describe("which of Pull and Push can run", () => {
 
   it("offers Publish for a branch with no upstream, and says why Pull is off", () => {
     const [pull, publish] = syncButtons(w, list(noUpstream), true);
-    expect(pull).toMatchObject({ text: "Pull", label: null, why: "Pull is off: main has no upstream branch yet. Publish it first." });
+    expect(pull).toMatchObject({ text: "Pull", label: null, why: "Pull is off: main is not on the remote yet. Publish it first." });
     expect(publish).toEqual({ kind: "publish", icon: "arrow-up", text: "Publish branch", label: "Publish main to origin, tracking it from now on", why: null });
     // No remote to publish to: neither can run, for one reason.
     expect(faces(list({ ...noUpstream, remotes: [] }))).toEqual(["Pull (off)", "Push (off)"]);
@@ -119,7 +119,7 @@ describe("Pull and Push in the dropdown", () => {
     shell = await startSwitcher({ branches: () => list(noUpstream), push: () => ({ ...pushed, upstreamSet: true, list: list() }) });
     await openIt();
     expect(shown()).toEqual(["Fetch", "Pull (off)", "Publish branch"]);
-    expect(shell.text()).toContain("Pull is off: main has no upstream branch yet. Publish it first.");
+    expect(shell.text()).toContain("Pull is off: main is not on the remote yet. Publish it first.");
     await act(button("Publish branch"), "press");
     expect(shell.calls.at(-1)).toEqual({ handler: "push", args: { setUpstream: true } });
     expect(toasts()).toEqual(["Published main to origin"]);

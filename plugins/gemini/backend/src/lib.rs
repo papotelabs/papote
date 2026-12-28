@@ -30,13 +30,17 @@ mod component {
     use crate::folder::Folder;
     use crate::plugin::{CONFIG_DIR, Gemini, Host};
     use papote_cli_provider_plugin::component::Network;
-    use papote_plugin_sdk::programs::{self, Request, RunError, RunOutput};
+    use papote_plugin_sdk::programs::{self, ProgramState, Request, RunError, RunOutput};
 
     struct Imports {
         config: Folder,
     }
 
     impl Host for Imports {
+        fn program_state(&mut self, name: &str) -> ProgramState {
+            programs::state(name)
+        }
+
         fn run(&mut self, request: &Request) -> Result<RunOutput, RunError> {
             programs::run(request, None)
         }

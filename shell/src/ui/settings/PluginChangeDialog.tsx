@@ -24,9 +24,9 @@ import { backendOf, programFlagsOf } from "../../state/sandboxLines";
 import { hostFlagsOf } from "../../state/hostLines";
 import { folderOf, liveUnusable, unusableList } from "../../state/unusable";
 import { GrantList } from "../plugins/GrantList";
-import { Button, Dialog } from "../lib";
+import { Button, Dialog, DialogFooter } from "../lib";
 import { BADGE_NON } from "./look";
-import { PLUG_PLAN } from "./marketLook";
+import { PLUG_BODY, PLUG_DIALOG, PLUG_DIALOG_ADD, PLUG_PLAN } from "./marketLook";
 import { LOADING_LINE } from "../look";
 
 export interface PluginChange {
@@ -130,8 +130,11 @@ export function PluginChangeDialog(props: {
       data-dialog={`plugin-${change.mode}`}
       data-plugin={change.plugin}
       onClose={() => { if (!busy()) close(); }}
+      class={change.mode === "add" ? PLUG_DIALOG_ADD : PLUG_DIALOG}
     >
-
+      {/* Only this scrolls: the title above and the buttons under stay put. A Tab stop, so the
+          keyboard scrolls it even when it holds no control (a removal, a plan with nothing to tick). */}
+      <div class={PLUG_BODY} data-part="plan-body" role="region" aria-label={title()} tabindex="0">
       <Show when={changed()}>{(m) => <p class="text-xs text-bad-text" role="alert" data-plan-changed="true">{m()}</p>}</Show>
 
       <Switch>
@@ -192,11 +195,12 @@ export function PluginChangeDialog(props: {
           )}
         </Match>
       </Switch>
+      </div>
 
+      {/* Out of the scrolled body, so a refusal shows beside the buttons whatever the plan's length. */}
       <Show when={error()}>{(m) => <><p class="text-xs text-bad-text" role="alert" data-change-error="true">{m()}</p><InvestigateError surface="settings" area={`Plugin ${change.mode} dialog`} message={m()} plugin={change.plugin} /></>}</Show>
 
-      <div class="flex items-center gap-2">
-        <span class="flex-1" />
+      <DialogFooter>
         <Button size="large" emphasis="low" autofocus={change.mode === "remove"} disabled={busy()} onPress={close}>
           {mx("change.cancel")}
         </Button>
@@ -209,7 +213,7 @@ export function PluginChangeDialog(props: {
         >
           {change.mode === "add" ? mx("change.add", named) : mx("change.remove")}
         </Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

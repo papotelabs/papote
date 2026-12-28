@@ -24,6 +24,30 @@ export const RULE_KINDS: readonly { kind: string; example: string }[] = [
   { kind: "workspace.delete", example: "*" },
 ];
 
+/** Each kind in plain words: what a rule of it is about, as the kind selects list it, then its group's heading in Risk sizes. */
+const KIND_WORDS: Readonly<Record<string, readonly [choice: string, heading: string]>> = {
+  program: ["Run a program", "Programs"],
+  tool: ["Call a tool", "Tools"],
+  "agent.call": ["Call another agent", "Calling agents"],
+  "settings.change": ["Change a setting", "Changing settings"],
+  "plugin.add": ["Add a plugin", "Adding plugins"],
+  "plugin.grant": ["Add a permission to a plugin", "Plugin permissions"],
+  page: ["Open a page", "Opening pages"],
+  network: ["Connect to a host", "Network"],
+  embed: ["Show an address in a frame", "Frames"],
+  "files.read": ["Read files", "Reading files"],
+  "files.write": ["Write files", "Writing files"],
+  "files.cache": ["Keep cache files", "Cache files"],
+  secret: ["Read a secret", "Secrets"],
+  capability: ["Use a capability", "Capabilities"],
+  "workspace.delete": ["Delete a workspace", "Deleting workspaces"],
+};
+
+/** A kind in plain words, for a select's option or (`heading`) its group in Risk sizes; a kind with no words as it is. The value sent stays the kind. */
+export function kindWords(kind: string, heading = false): string {
+  return (Object.hasOwn(KIND_WORDS, kind) ? KIND_WORDS[kind]?.[heading ? 1 : 0] : undefined) ?? kind;
+}
+
 /** The size conditions, in the order the select lists them. */
 export const SIZE_CONDITIONS: readonly SizeCondition[] = ["any", "medium-or-large", "large"];
 

@@ -5,6 +5,7 @@ use crate::client::{CALL_TIMEOUT, CdpClient, CdpError, Event};
 use crate::dialog::{self, Acting};
 use crate::disclose::{self, AgentCall, AgentWindow};
 use crate::guard::{Guard, SharedAccess, Ward};
+use crate::load_error::LoadError;
 pub(crate) use crate::page_log::PageLog;
 use crate::resolve::Resolver;
 use crate::screencast::Cast;
@@ -73,6 +74,8 @@ pub(crate) struct Page {
     pub(crate) loads: watch::Receiver<VecDeque<String>>,
     /// The main frame's navigations.
     pub(crate) navigations: watch::Receiver<Navigation>,
+    /// Whether the main frame shows the engine's error page ([`crate::load_error`]).
+    pub(crate) load_error: Arc<Mutex<LoadError>>,
     pub(crate) size: Size,
     /// What the page may reach, read by its guard at each request.
     access: SharedAccess,
@@ -195,6 +198,7 @@ impl Page {
         let (navigated, navigations) = watch::channel(Navigation::default());
         let worlds = Arc::new(watch::Sender::new(Worlds::new()));
         let acting = Acting::default();
+        let load_error = Arc::new(Mutex::new(LoadError::default()));
         let watcher = Watcher(tokio::spawn(watch_events(
             events,
             Listeners {
@@ -203,6 +207,7 @@ impl Page {
                 log: ward.log.clone(),
                 loaded,
                 navigated,
+                load_error: load_error.clone(),
                 worlds: worlds.clone(),
                 acting: acting.clone(),
                 main_frame: main_frame.clone(),
@@ -225,6 +230,7 @@ impl Page {
             log: ward.log,
             loads,
             navigations,
+            load_error,
             size,
             access: ward.access,
             top: ward.top,
@@ -339,6 +345,7 @@ struct Listeners {
     log: Arc<Mutex<PageLog>>,
     loaded: watch::Sender<VecDeque<String>>,
     navigated: watch::Sender<Navigation>,
+    load_error: Arc<Mutex<LoadError>>,
     worlds: Arc<watch::Sender<Worlds>>,
     acting: Acting,
     main_frame: String,
@@ -367,6 +374,7 @@ async fn watch_events(
         log,
         loaded,
         navigated,
+        load_error,
         worlds,
         acting,
         main_frame,
@@ -397,6 +405,7 @@ async fn watch_events(
         if next != now {
             navigated.send_replace(next);
         }
+        lock(&load_error).record(&event, &main_frame);
         let load = lock(&log).record(&event, &main_frame);
         if let Some(loader) = load {
             loaded.send_modify(|loads| {

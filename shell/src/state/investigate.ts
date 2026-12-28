@@ -193,14 +193,33 @@ export function toolCallContext(surface: "tool-call" | "command", conversation: 
 }
 
 /**
+ * The starts under way, by workspace and error (its message without the time it showed): a
+ * button drawn anew while its first press is still starting (a popover closed and opened again,
+ * a menu, the same failure drawn twice) has lost its own busy guard, so the guard is here.
+ */
+const starting = new Map<string, Promise<string>>();
+
+/**
  * Starts a conversation in the current workspace (none outside any) whose first message,
  * sent at once, is `ctx`'s investigation, then opens it as the New conversation form does.
  * Rejects when the conversation could not be created (nothing exists then); a failed send
- * leaves the message unsent in its composer (`startConversation`). Answers its id.
+ * leaves the message unsent in its composer (`startConversation`). Answers its id. While one
+ * start for the same error is under way, another answers that one's promise and starts nothing;
+ * once it settles, a press starts again (a failure can be retried). Different errors are apart.
  */
-export async function investigate(ctx: ErrorContext): Promise<string> {
+export function investigate(ctx: ErrorContext): Promise<string> {
   const workspace = framedWorkspace();
-  const id = await startConversation(workspace, buildInvestigateMessage(ctx));
-  navigate(conversationHref(workspace, id, workspace));
-  return id;
+  const key = `${workspace ?? ""}\n${buildInvestigateMessage({ ...ctx, at: 0 })}`;
+  const pending = starting.get(key);
+  if (pending) return pending;
+  // Started a microtask later, so it is in the map before anything of it can settle.
+  const start = Promise.resolve()
+    .then(() => startConversation(workspace, buildInvestigateMessage(ctx)))
+    .then((id) => {
+      navigate(conversationHref(workspace, id, workspace));
+      return id;
+    })
+    .finally(() => { starting.delete(key); });
+  starting.set(key, start);
+  return start;
 }

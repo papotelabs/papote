@@ -7,12 +7,12 @@ import type { Conversation } from "@bindings/Conversation";
 import type { Workspace } from "@bindings/Workspace";
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { OUTSIDE_LABEL, type ConversationGroup } from "../../state/conversationGroups";
-import { addListTag, clearListFilters, filterByStates, filterByTags, listAppliedQuery, listFiltered, listStates, listTags, searchGroups, stateCounts, tagOptions } from "../../state/conversationFilter";
+import { filterByStates, filterByTags, listFilterOf, searchGroups, stateCounts, tagOptions } from "../../state/conversationFilter";
 import { createStableGroups } from "../../state/stableGroups";
 import { clt, foldText, listFootText, resultText } from "../../state/conversationListStrings";
 import { CONVERSATION_SORTS, chooseConversationSort, conversationOrders, conversationSort, moveConversations, shownGroups } from "../../state/conversationOrder";
-import { choices } from "../../state/choices";
-import { STATE_LABEL, formatCost, formatWhen } from "../../state/format";
+import { agentsOf, choices, loadWorkspaceAgents } from "../../state/choices";
+import { PLACE_LABEL, STATE_LABEL, formatCost, formatWhen, waitsForPlace } from "../../state/format";
 import { compacting } from "../../state/conversationCompact";
 import { MAX_INDENT, ancestorsOf, foldedConversations, nestConversations, pruneConversationFolds, setConversationFold, toggleConversationFold, treePlaces, unfoldConversations, type TreePlace } from "../../state/conversationTree";
 import type { ReorderTarget } from "../lib/listOrder";
@@ -32,7 +32,9 @@ import { createRowMenu } from "./RowMenu";
 import { StartForm } from "./StartForm";
 import { ListTools } from "./ListTools";
 import { TagList } from "./TagList";
+import { taskUnsent } from "./suggestion";
 import { Button, ButtonLink, Chip, SelectList } from "../lib";
+import { Icon } from "../lib/Icon";
 import { MIRROR_RTL } from "../lib/look";
 import * as L from "./look";
 import { contextMenu } from "../lib/contextMenu";
@@ -83,18 +85,43 @@ export function Dock(props: { workspace: Workspace | null; list: ListSource }) {
   );
 }
 
+/** The mark of a prepared or proposed conversation whose task waits to be sent. */
+const UNSENT_MARK = "✎";
+
 /**
- * A conversation's state: its mark and its words (`st-l`; a narrow place may keep the mark alone).
+ * A conversation's state: its mark and its words (`st-l`; a narrow place may keep the mark alone,
+ * the words then read to a screen reader and shown in the tooltip; Ended keeps its words always).
  * `compacting`: a compaction of it runs (state/conversationCompact.ts), so the chip says
- * "Compacting…" in Working's look, its mark turning; `data-state` keeps the conversation's state.
+ * "Compacting…" in Working's look, its mark turning. `waiting`: a working conversation waits for a
+ * free process place (state/format.ts's `waitsForPlace`), so it says "Waiting for a place" in
+ * Working's look, its mark standing still. `unsent`: its task waits to be sent (suggestion.ts's
+ * `taskUnsent`), so it says "Not sent" in Your turn's look. `data-state` keeps the conversation's
+ * state either way.
  */
-export function StateChip(props: { state: Conversation["state"]; compacting?: boolean }) {
+export function StateChip(props: { state: Conversation["state"]; compacting?: boolean; unsent?: boolean; waiting?: boolean }) {
   const look = (): Conversation["state"] => (props.compacting ? "working" : props.state);
-  const text = () => (props.compacting ? cvt("compact.chip") : STATE_LABEL[props.state].text);
+  const waits = () => props.waiting === true && props.state === "working" && !props.compacting;
+  const unsent = () => props.unsent === true && props.compacting !== true && !waits();
+  const text = () => {
+    if (props.compacting) return cvt("compact.chip");
+    if (waits()) return PLACE_LABEL.text;
+    return unsent() ? cvt("state.unsent") : STATE_LABEL[props.state].text;
+  };
+  const mark = () => {
+    if (waits()) return PLACE_LABEL.mark;
+    return unsent() ? UNSENT_MARK : STATE_LABEL[look()].mark;
+  };
   return (
-    <span class={L.ST[look()]} data-state={props.state} data-compacting={props.compacting ? "" : undefined} title={text()}>
-      <span class={L.ST_MARK[look()]} aria-hidden="true">{STATE_LABEL[look()].mark}</span>
-      <span class="st-l"> {text()}</span>
+    <span
+      class={L.ST[look()]}
+      data-state={props.state}
+      data-compacting={props.compacting ? "" : undefined}
+      data-waiting={waits() ? "place" : undefined}
+      data-unsent={unsent() ? "" : undefined}
+      title={unsent() ? cvt("state.unsentHint") : text()}
+    >
+      <span class={waits() ? "" : L.ST_MARK[look()]} aria-hidden="true">{mark()}</span>
+      <span class={look() === "ended" ? undefined : "st-l"}> {text()}</span>
     </span>
   );
 }
@@ -109,10 +136,11 @@ export function WorkspaceMark(props: { slug: string | null }) {
 }
 
 /**
- * The list view: the conversations grouped by workspace. `frame` is the panel's workspace (null
- * on Home); `full` is Home's full view, `/conversations`, which has no link to itself. A click
- * selects a row, a double-click or Enter opens it; Ctrl, Cmd or Shift clicks, Space and the arrows
- * select (SelectList), as the Files explorer does. A row's right-click, Menu key or Shift+F10 opens its
+ * The list view: the conversations grouped by workspace on Home, flat in a workspace. `frame` is
+ * the panel's workspace (null on Home); `full` is Home's full view, `/conversations`, which has no
+ * link to itself. Both are searched and filtered (ListTools.tsx), each place with its own filter
+ * (state/conversationFilter.ts). A plain click or Enter opens a row; Ctrl, Cmd or Shift clicks,
+ * Space and the arrows select (SelectList). A row's right-click, Menu key or Shift+F10 opens its
  * menu (RowMenu.tsx), which acts on every selected row when the row is one of two or more.
  */
 export function ConversationList(props: {
@@ -129,20 +157,20 @@ export function ConversationList(props: {
   const ended = createMemo(() => all().filter((c) => c.state === "ended").length);
   /** The selected rows' ids: the row menu's bulk items act on them and clear them. */
   const [selected, setSelected] = createSignal<string[]>([]);
-  /** Home's list (no frame) is searched and filtered (ListTools.tsx); a workspace's panel is not. */
-  const searchable = () => props.frame === null;
-  const filtering = () => searchable() && listFiltered();
+  /** This place's search and filters: Home's, or the workspace's own. */
+  const filter = createMemo(() => listFilterOf(props.frame));
+  const filtering = () => filter().filtered();
   const searched = createMemo(() =>
-    searchable() ? searchGroups(props.list.groups, listAppliedQuery(), (agent) => agentLabel(agent, choices.options?.agents)) : props.list.groups,
+    searchGroups(props.list.groups, filter().appliedQuery(), (agent, workspace) => agentLabel(agent, agentsOf(workspace))),
   );
   const searchedCount = createMemo(() => searched().reduce((n, g) => n + g.rows.length, 0));
   /** What the search and the tags picked keep: the state chips count these, so each says what pressing it shows. */
-  const tagged = createMemo(() => (searchable() ? filterByTags(searched(), listTags()) : props.list.groups));
+  const tagged = createMemo(() => filterByTags(searched(), filter().tags()));
   const counts = createMemo(() => stateCounts(tagged().flatMap((g) => g.rows)));
-  const visible = createMemo(() => (searchable() ? filterByStates(tagged(), listStates()) : props.list.groups));
+  const visible = createMemo(() => filterByStates(tagged(), filter().states()));
   const shownCount = createMemo(() => visible().reduce((n, g) => n + g.rows.length, 0));
   /** The tags to pick among, each with how many of the rows shown carry it. */
-  const tags = createMemo(() => (searchable() ? tagOptions(all(), visible().flatMap((g) => g.rows), listTags()) : []));
+  const tags = createMemo(() => tagOptions(all(), visible().flatMap((g) => g.rows), filter().tags()));
   /** The groups in the order drawn: the person's own when no sort is in force (SelectList sorts otherwise). */
   const groups = createStableGroups(() => shownGroups(visible(), conversationSort(), conversationOrders()));
   /** Each row's depth and children in its group's tree (conversations nest under the one that started or prepared them). */
@@ -154,7 +182,7 @@ export function ConversationList(props: {
   const parents = createMemo(() => new Map(all().map((c) => [c.id, c])));
   const arrange = (rows: readonly Conversation[]) => nestConversations(rows, foldedConversations());
   // A row the search, a chip or a tag hides leaves the selection, so the row menu never acts on it unseen.
-  createEffect(on([listAppliedQuery, listStates, listTags], () => { setSelected([]); }, { defer: true }));
+  createEffect(on([() => filter().appliedQuery(), () => filter().states(), () => filter().tags()], () => { setSelected([]); }, { defer: true }));
   // So does a row a fold hides (or one gone from the list).
   const shownIds = createMemo(() => new Set(groups().flatMap((g) => arrange(g.rows).map((c) => c.id))));
   createEffect(on(shownIds, (ids) => {
@@ -208,10 +236,17 @@ export function ConversationList(props: {
     moveConversations(groups(), keys, { ...to, index });
   };
   let section: HTMLElement | undefined;
-  const focusList = () => { section?.querySelector<HTMLElement>('#cv-rows [role="option"][tabindex="0"]')?.focus(); };
-  // The rows name each conversation's approval level: the person's own levels need their names.
-  // Each in its own workspace: a list on Home mixes them.
-  createEffect(() => { for (const ws of new Set(all().map((c) => c.workspace))) void loadLevelNames(ws); });
+  const focusList = () => { section?.querySelector<HTMLElement>('#cv-rows [data-key][tabindex="0"]')?.focus(); };
+  // The rows name each conversation's approval level and agent: the person's own levels need their
+  // names, a plugin's agent its label. Each in its own workspace (a list on Home mixes them); the
+  // agents once a workspace, as the list is mounted (one call each, deduplicated by choices.ts).
+  const agentsAsked = new Set<string>();
+  createEffect(() => {
+    for (const ws of new Set(all().map((c) => c.workspace))) {
+      void loadLevelNames(ws);
+      if (ws !== null && !agentsAsked.has(ws)) { agentsAsked.add(ws); loadWorkspaceAgents(ws); }
+    }
+  });
   const menu = createRowMenu({ conversations: all, frame: () => props.frame, full: () => props.full === true, selected, setSelected });
   return (
     <section ref={section} class={L.CV} id={props.full ? "conversations-full" : "cv-list"} aria-label="Conversations list">
@@ -222,8 +257,8 @@ export function ConversationList(props: {
           ＋ New
         </Button>
       </div>
-      <Show when={searchable() && all().length > 0}>
-        <ListTools counts={counts()} tags={tags()} shown={shownCount()} total={all().length} onFocusList={focusList} />
+      <Show when={all().length > 0}>
+        <ListTools filter={filter()} counts={counts()} tags={tags()} shown={shownCount()} total={all().length} onFocusList={focusList} />
         <output class="sr-only" data-part="conversation-results">{filtering() ? resultText(shownCount(), all().length) : ""}</output>
       </Show>
       <Switch>
@@ -254,10 +289,10 @@ export function ConversationList(props: {
             figure="fish"
             area="pane"
             title={clt("none.title")}
-            actions={<Button size="large" data-action="clear-conversation-filters" onPress={clearListFilters}>{clt("none.showAll")}</Button>}
+            actions={<Button size="large" data-action="clear-conversation-filters" onPress={() => { filter().clear(); }}>{clt("none.showAll")}</Button>}
             name="conversations-filtered"
           >
-            {searchedCount() > 0 ? clt("none.filter") : clt("none.query", { query: listAppliedQuery().trim() })}
+            {searchedCount() > 0 ? clt("none.filter") : clt("none.query", { query: filter().appliedQuery().trim() })}
           </EmptyState>
         </Match>
         <Match when={true}>
@@ -268,8 +303,8 @@ export function ConversationList(props: {
             label={props.label}
             // A workspace's panel holds that workspace's rows alone: flat, with no group heading
             // (Home groups them by workspace). Its one group stays groups()[0] for reordering.
-            items={searchable() ? undefined : groups().flatMap((g) => g.rows)}
-            groups={searchable() ? groups() : undefined}
+            items={props.frame === null ? undefined : groups().flatMap((g) => g.rows)}
+            groups={props.frame === null ? groups() : undefined}
             groupItems={(group) => group.rows}
             groupLabel={(group) => (
               <>
@@ -281,11 +316,14 @@ export function ConversationList(props: {
             selected={selected()}
             onSelectionChange={setSelected}
             current={(c) => conversationParam() === c.id}
+            activateOn="click"
             onActivate={(c) => { navigate(conversationHref(props.frame, c.id, c.workspace)); }}
             onMenu={(c, at, row) => { menu.show(c.id, at, row); }}
             arrange={arrange}
             movable={(c) => (places().get(c.id)?.depth ?? 0) === 0}
             onExpand={onExpand}
+            // Its rows hold buttons (the fold toggle, the tags): a treegrid's rows, not a listbox's options.
+            treegrid={{ level: (c) => (places().get(c.id)?.depth ?? 0) + 1, expanded: (c) => ((places().get(c.id)?.children ?? 0) > 0 ? !foldedConversations().has(c.id) : undefined) }}
             sortOptions={CONVERSATION_SORTS}
             sort={conversationSort()}
             onSortChange={(next) => { chooseConversationSort(next, props.list.groups); }}
@@ -298,14 +336,14 @@ export function ConversationList(props: {
                 place={places().get(c.id)}
                 parent={parents().get(c.preparedBy?.conversation ?? "")}
                 focused={row.focused()}
-                onPickTag={searchable() ? addListTag : undefined}
+                onPickTag={(tag) => { filter().addTag(tag); }}
               />
             )}
           </SelectList>
           {menu.view}
         </Match>
       </Switch>
-      <Show when={props.frame === null && !props.full}>
+      <Show when={!props.full}>
         <div class={L.CLIST_FOOT}>
           <span class="text-xs text-muted" data-list-count="">
             {listFootText(all().length - done() - ended(), done(), ended())}
@@ -315,10 +353,12 @@ export function ConversationList(props: {
             emphasis="low"
             tone="primary"
             href={conversationsHref()}
+            title={clt(props.frame === null ? "foot.fullViewHint" : "foot.allHint")}
             data-action="full-view"
             onPress={(e) => { followLink(e, conversationsHref()); }}
           >
-            Open full view ⤢
+            <Icon name="maximize-2" />
+            {clt(props.frame === null ? "foot.fullView" : "foot.all")}
           </ButtonLink>
         </div>
       </Show>
@@ -345,13 +385,13 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
   const origin = () => {
     const by = c().preparedBy;
     if (by === undefined || props.parent === undefined) return undefined;
-    const who = agentLabel(by.agent, choices.options?.agents);
+    const who = agentLabel(by.agent, agentsOf(c().workspace));
     return `${by.started === true ? "Started" : "Prepared"} by ${who}`;
   };
   const nested = () => (props.place?.parent === undefined || props.parent === undefined ? undefined : `nested under ${titleOrUntitled(props.parent.title)}`);
   const meta = () => {
     const workspace = c().workspace;
-    return rowMeta(c(), choices.options, (id) => levelNameIn(workspace, id));
+    return rowMeta(c(), choices.options, (id) => levelNameIn(workspace, id), agentsOf(workspace));
   };
   /** A click on the toggle is the toggle's alone: it neither selects nor opens the row. */
   const keep = (e: Event) => { e.stopPropagation(); };
@@ -396,7 +436,7 @@ function RowContent(props: { conversation: Conversation; place?: TreePlace; pare
         <TagList conversation={c()} class={L.CROW_TAGS} onPick={props.onPickTag} />
       </span>
       <span class={L.CROW_SIDE}>
-        <StateChip state={c().state} compacting={compacting(c().id)} />
+        <StateChip state={c().state} compacting={compacting(c().id)} unsent={taskUnsent(c())} waiting={waitsForPlace(c())} />
         <span class={L.COST}>{formatCost(c().costMicros)}<CostEstimate conversation={c()} /></span>
       </span>
     </span>

@@ -7,7 +7,9 @@
 import { catalogue, type Words } from "@papote/plugin/view";
 
 const EN = {
-  reading: "Reading…",
+  reading: "Reading the diagnostics…",
+  notLoaded: "Diagnostics not loaded",
+  retry: "Retry",
   "state.running": "Running",
   "state.busy": "Busy",
   "state.notRunning": "Not running",

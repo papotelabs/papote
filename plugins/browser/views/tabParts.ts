@@ -1,10 +1,10 @@
 // Parts of the Browser tab (tab.ts) that need no more than what they are given: the window's
 // elements, made once the locale is known, and the share dialog's opening.
 
-import { el, send, type ElementNode } from "@papote/plugin/view";
+import { el, insert, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { messageOf } from "./model.ts";
 import { shareDialog } from "./shareDialog.ts";
-import { slot } from "./slot.ts";
+import { slot, slotsOf } from "./slot.ts";
 import type { Words } from "./strings.ts";
 import { candidates, shareParams, type Candidate, type Tab, type Tabs } from "./tabsModel.ts";
 
@@ -36,7 +36,16 @@ export interface Window {
   chipSlot: ReturnType<typeof slot>;
   menuSlot: ReturnType<typeof slot>;
   dialogSlot: ReturnType<typeof slot>;
+  /**
+   * Puts a new address bar in place of the old one, which takes the focus as it is inserted
+   * (`autoFocus` is the only focus a view has, and the shell allows it only when the focus is in
+   * the view or on nothing, or just after the person's own key or click in it).
+   */
+  focusField(words: Words): { field: ElementNode<"ui-text-field">; records: MutationRecord[] };
 }
+
+/** Where the address bar is among the toolbar's children. */
+const FIELD_AT = 4;
 
 /** Makes the window's elements, in the words `w`. `reloadAction` tells whether Reload now stops. */
 export function buildWindow(w: Words, h: WindowHandlers, reloadAction: () => "reload" | "stop"): Window {
@@ -52,29 +61,32 @@ export function buildWindow(w: Words, h: WindowHandlers, reloadAction: () => "re
   const moreBtn = el("ui-icon-button", { icon: "ellipsis-vertical", label: w.t("more"), disabled: true }, [], {
     press: () => { h.menuUnder(moreBtn.id); },
   });
-  const field = el("ui-text-field", { label: w.t("address"), labelHidden: true, grow: true, placeholder: w.t("placeholder"), value: "" }, [], {
+  const addressField = (words: Words, autoFocus: boolean) => el("ui-text-field", { label: words.t("address"), labelHidden: true, grow: true, placeholder: words.t("placeholder"), value: "", autoFocus }, [], {
     input: (e) => { h.typed(e.value); },
     submit: (e) => { h.open(e.value); },
   });
+  const field = addressField(w, false);
   const siteBox = el("ui-row", { gap: 0 });
   const chipBox = el("ui-row", { gap: 0 });
-  const noteBox = el("ui-stack", { gap: 0 });
-  const bannerBox = el("ui-stack", { gap: 0 });
-  const bodyBox = el("ui-stack", { gap: 0 });
-  const menuBox = el("ui-stack", { gap: 0 });
-  const dialogBox = el("ui-stack", { gap: 0 });
   // Back, Forward and Reload at the start, the address taking the room left, then the menu.
   const toolbar = el("ui-row", { gap: 1, align: "center", padInline: 2, padBlock: 1 }, [backBtn, forwardBtn, reloadBtn, siteBox, field, chipBox, moreBtn]);
-  const root = el("ui-stack", { gap: 0 }, [strip, toolbar, noteBox, bannerBox, bodyBox, menuBox, dialogBox]);
+  // The changing parts sit in the root itself, in this order, with no box around them: in a view
+  // that fills, the shell grows every stack, and an empty one would take room from the page.
+  const root = el("ui-stack", { gap: 0 }, [strip, toolbar]);
+  const next = slotsOf(root, 2);
   return {
     strip, backBtn, forwardBtn, reloadBtn, moreBtn, field, root,
     siteSlot: slot(siteBox, 0),
     chipSlot: slot(chipBox, 0),
-    noteSlot: slot(noteBox, 0),
-    bannerSlot: slot(bannerBox, 0),
-    bodySlot: slot(bodyBox, 0),
-    menuSlot: slot(menuBox, 0),
-    dialogSlot: slot(dialogBox, 0),
+    noteSlot: next(),
+    bannerSlot: next(),
+    bodySlot: next(),
+    menuSlot: next(),
+    dialogSlot: next(),
+    focusField: (words) => {
+      const fresh = addressField(words, true);
+      return { field: fresh, records: [remove(toolbar, FIELD_AT), insert(toolbar, FIELD_AT, fresh)] };
+    },
   };
 }
 

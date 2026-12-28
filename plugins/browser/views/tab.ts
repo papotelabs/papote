@@ -15,22 +15,21 @@ import {
   type ElementNode, type MutationRecord,
 } from "@papote/plugin/view";
 import { bannerNode, bannerOf, chipOf } from "./banner.ts";
+import { bodyOf } from "./body.ts";
 import { navButtons, siteMark, stripTabs } from "./chromeModel.ts";
+import { drivable, errorPageOf, loadProblem, openFailed, refusalStale } from "./loadError.ts";
 import { failed, finished, initial, linkAsk, messageOf, moved, offered, started, typed, type History, type TabState } from "./model.ts";
-import { newTabPage } from "./newTabPage.ts";
 import type { slot } from "./slot.ts";
-import { buildWindow, openShareDialog } from "./tabParts.ts";
+import { buildWindow, openShareDialog, type Window } from "./tabParts.ts";
 import { words, type Words } from "./strings.ts";
 import { tabMenu, type TabAction } from "./tabMenu.ts";
 import {
-  agentName, isNewTab, listFailure, pageProp, readCandidates, readTabs, recentSites, sameTabs, securityOf,
+  agentName, isNewTab, listFailure, readCandidates, readTabs, recentSites, remember, sameTabs, securityOf,
   type Candidate, type Tab, type Tabs,
 } from "./tabsModel.ts";
 
 /** How often the tab list and the active page's history are read, while the tab is shown. */
 const FOLLOW_MS = 1000;
-/** The most addresses kept for the new-tab page's recent sites. */
-const SEEN_MAX = 30;
 
 let w: Words = words("en");
 let s: TabState = initial();
@@ -41,6 +40,8 @@ let viewing: string | null = null;
 let known: Candidate[] = [];
 /** The addresses the tabs went to, newest last: the new-tab page's recent sites. */
 let seen: string[] = [];
+/** The hosts the person removed from the recent sites, for this view's life. */
+const removed = new Set<string>();
 /** Whether the note shows the tab list's failure, which the next good read clears. */
 let listFailing = false;
 /** Counts the polls of `follow` (and navigations): an answer applies only while it is the latest. */
@@ -51,7 +52,6 @@ let stripKey = "";
 let stripCount = 0;
 let bannerKey: string | null = null;
 let chipKey: string | null = null;
-let bodyKey = "";
 
 // The window's elements, made in `build` once the locale is known.
 let strip!: ElementNode<"ui-tabs">;
@@ -60,12 +60,12 @@ let forwardBtn!: ElementNode<"ui-icon-button">;
 let reloadBtn!: ElementNode<"ui-icon-button">;
 let moreBtn!: ElementNode<"ui-icon-button">;
 let field!: ElementNode<"ui-text-field">;
-let page: ElementNode<"ui-browser"> | null = null;
+let focusField!: Window["focusField"];
+let body!: ReturnType<typeof bodyOf>;
 let root!: ElementNode<"ui-stack">;
 let siteSlot!: ReturnType<typeof slot>;
 let noteSlot!: ReturnType<typeof slot>;
 let bannerSlot!: ReturnType<typeof slot>;
-let bodySlot!: ReturnType<typeof slot>;
 let chipSlot!: ReturnType<typeof slot>;
 let menuSlot!: ReturnType<typeof slot>;
 let dialogSlot!: ReturnType<typeof slot>;
@@ -85,7 +85,7 @@ const nameOf = (conversation: string): string =>
   agentName(conversation, new Map(known.map((c) => [c.id, c.title])), (id) => w.t("conversationFallback", { id }));
 
 function build(): void {
-  ({ strip, backBtn, forwardBtn, reloadBtn, moreBtn, field, root, siteSlot, noteSlot, bannerSlot, bodySlot, chipSlot, menuSlot, dialogSlot } = buildWindow(
+  const made = buildWindow(
     w,
     {
       select: (key) => { void select(key); },
@@ -98,7 +98,16 @@ function build(): void {
       open: (address) => { void open(address); },
     },
     () => (s.busy || shown()?.loading ? "stop" : "reload"),
-  ));
+  );
+  ({ strip, backBtn, forwardBtn, reloadBtn, moreBtn, field, focusField, root, siteSlot, noteSlot, bannerSlot, chipSlot, menuSlot, dialogSlot } = made);
+  body = bodyOf(made.bodySlot, {
+    open: (address) => { void open(address); },
+    // The engine's error page reloads; an address refused before the page moved is opened again.
+    retry: (problem) => { void (problem.retry === "open" ? open(problem.url) : go("reload")); },
+    forget: (host) => { removed.add(host); draw(); },
+    live: (live) => { s = { ...s, live }; draw(); if (live) void follow(); },
+    failed: (message) => { s = failed(s, message); draw(); },
+  });
 }
 
 /** The words that do not depend on the state, again in a new locale. */
@@ -115,7 +124,7 @@ function relabel(): void {
   stripKey = "";
   bannerKey = null;
   chipKey = null;
-  bodyKey = "";
+  body.again();
   noteKey = "";
   siteKey = "";
   draw();
@@ -171,50 +180,29 @@ function drawWho(out: MutationRecord[]): void {
   out.push(...bannerSlot.set(banner === null ? null : bannerNode(banner, w, { allow: () => { void share(id, "control"); }, stop: () => { void act("page.unshare", { tab: id }); } })));
 }
 
-/** The page of the shown tab, or the new-tab page when it has no address. */
-function drawBody(out: MutationRecord[]): void {
-  const t = shown();
-  if (isNewTab(t)) {
-    const sites = recentSites(tabs?.tabs ?? [], seen);
-    const key = `new:${JSON.stringify(sites)}`;
-    if (key === bodyKey) return;
-    bodyKey = key;
-    page = null;
-    out.push(...bodySlot.set(newTabPage(w, sites, (address) => { void open(address); })));
-    return;
-  }
-  const label = own(t) ? w.t("page") : w.t("agentPage");
-  if (page === null || !bodyKey.startsWith("page:")) {
-    bodyKey = "page:";
-    page = el("ui-browser", { page: pageProp(t), label }, [], {
-      live: (e) => {
-        s = { ...s, live: e.live };
-        draw();
-        if (e.live) void follow();
-      },
-      error: (e) => {
-        s = failed(s, e.message);
-        draw();
-      },
-    });
-    out.push(...bodySlot.set(page));
-  }
-  bodyKey = `page:${t?.id ?? ""}`;
-  out.push(setProp(page, "page", pageProp(t)), setProp(page, "label", label));
-}
-
 /** The window, from the state. */
 function draw(): void {
   const t = shown();
+  const out: MutationRecord[] = [];
   if ((t?.id ?? null) !== shownId) {
     shownId = t?.id ?? null;
     pollSeq += 1; // a poll in flight answers for the tab that was shown
     s = { ...initial(), address: own(t) && !isNewTab(t) ? t.url : "" };
+    // A new tab is shown: its address bar takes the focus. Never on a poll of the same tab.
+    if (own(t) && isNewTab(t)) {
+      const fresh = focusField(w);
+      field = fresh.field;
+      out.push(...fresh.records);
+    }
   }
+  // The engine's error page took over (or a page replaced the one the refusal stood over): the refusal is stale.
+  // The bar keeps the address asked for, which names the error page when it has no address of its own.
+  if (refusalStale(t, s)) s = { ...s, refused: null, address: s.editing || t?.loadError == null ? s.address : (s.refused?.url ?? s.address) };
   const person = t !== undefined && t.agent === null;
   const theirs = t !== undefined && t.agent !== null;
-  const nav = navButtons(w, { canBack: person && s.live && s.history?.canGoBack === true, canForward: person && s.live && s.history?.canGoForward === true, canReload: person && (s.live || s.busy || t.loading), busy: s.busy || t?.loading === true });
-  const out: MutationRecord[] = [];
+  // The plugin's error page has no stream to say `live`: the tab is still driven (Back, Reload, a new address).
+  const live = drivable(t, s);
+  const nav = navButtons(w, { canBack: person && live && s.history?.canGoBack === true, canForward: person && live && s.history?.canGoForward === true, canReload: person && (live || s.busy || t.loading), busy: s.busy || t?.loading === true });
   drawStrip(out);
   out.push(
     setProp(backBtn, "disabled", nav.back.disabled),
@@ -229,7 +217,7 @@ function draw(): void {
   if (theirs) out.push(setProp(field, "value", t.url));
   else if (!s.editing || s.asked !== null) out.push(setProp(field, "value", s.address));
   drawWho(out);
-  drawBody(out);
+  out.push(...body.draw({ w, tab: t, problem: loadProblem(t, s), sites: recentSites(tabs?.tabs ?? [], seen, removed) }));
   send(...out);
 }
 
@@ -245,9 +233,7 @@ function setTabs(next: Tabs): void {
       void act("page.tab_new", {});
     }
   } else emptyHandled = false;
-  for (const t of next.tabs) {
-    if (t.agent === null && securityOf(t.url) !== "none" && seen.at(-1) !== t.url) seen = [...seen.filter((u) => u !== t.url), t.url].slice(-SEEN_MAX);
-  }
+  seen = remember(seen, next.tabs);
   if (changed || shownId !== (shown()?.id ?? null)) draw();
 }
 
@@ -311,15 +297,17 @@ async function select(key: string): Promise<void> {
   await act("page.tab_activate", { tab: key });
 }
 
-async function run(what: () => Promise<History | null>, submitted = false): Promise<void> {
+/** Runs a call of the tab's; `opening`: the address it opens, whose refusal by the engine is a page that did not load. */
+async function run(what: () => Promise<History | null>, opening?: string): Promise<void> {
   pollSeq += 1; // a poll in flight now would answer for the page as it was
-  s = started(s, submitted);
+  const over = errorPageOf(shown()); // the error page a refusal of `opening` stands over
+  s = started(s, opening !== undefined);
   draw();
   try {
     const h = await what();
     s = h === null ? finished(s) : moved(finished(s), h);
   } catch (error) {
-    s = finished(s, messageOf(error));
+    s = opening === undefined ? finished(s, messageOf(error)) : openFailed(s, opening, messageOf(error), over);
   }
   draw();
 }
@@ -330,8 +318,17 @@ function open(address: string): Promise<void> {
   return run(async () => {
     await call("page.open", { url, ...tabArg() });
     await refresh();
-    return own(shown()) ? call<History>("page.history", tabArg()) : null;
-  }, true);
+    return own(shown()) ? openedHistory() : null;
+  }, url);
+}
+
+/** Where the page went after an open that succeeded; a failed read (the engine swapping to its error page) is no notice: the poll catches up. */
+async function openedHistory(): Promise<History | null> {
+  try {
+    return await call<History>("page.history", tabArg());
+  } catch {
+    return null;
+  }
 }
 
 function go(action: "back" | "forward" | "reload" | "stop", args: Record<string, string> = tabArg()): Promise<void> {
@@ -342,7 +339,7 @@ function go(action: "back" | "forward" | "reload" | "stop", args: Record<string,
 /** Reads where the active page is, so the bar follows a link clicked in the page. */
 async function follow(): Promise<void> {
   const t = shown();
-  if (!own(t) || !s.live || s.busy) return;
+  if (!own(t) || !drivable(t, s) || s.busy) return;
   pollSeq += 1;
   const seq = pollSeq;
   try {
@@ -351,7 +348,9 @@ async function follow(): Promise<void> {
     if (seq !== pollSeq || shown()?.id !== t.id || s.busy) return;
     const same = s.history && h.url === s.history.url && h.canGoBack === s.history.canGoBack && h.canGoForward === s.history.canGoForward;
     if (same) return;
-    s = moved(s, h);
+    // A first read of a page that did not move keeps a refusal made meanwhile: only a page that moved makes it stale.
+    const stays = s.refused !== null && h.url === (s.history?.url ?? t.url) ? s.refused : null;
+    s = { ...moved(s, h), refused: stays };
     draw();
   } catch {
     // The page closed meanwhile: `live` false comes from the stream.

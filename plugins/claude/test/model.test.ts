@@ -177,7 +177,7 @@ describe("Claude Code's state and the checks", () => {
     expect(cliState(cli)).toBe("ready");
     expect(cliState({ ...cli, found: false })).toBe("missing");
     expect(cliState({ ...cli, signedIn: false })).toBe("signedOut");
-    expect(cliState({ ...cli, problem: "is older than 2.1.319" })).toBe("problem");
+    expect(cliState({ ...cli, problem: "is older than 2.1.358" })).toBe("problem");
     expect(planName("max")).toBe("Max");
     expect(planName(" ")).toBeNull();
   });

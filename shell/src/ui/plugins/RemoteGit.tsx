@@ -1,7 +1,7 @@
 // The bridge of the Git family: `ui-commit-list`, `ui-blame` and `ui-conflict` read their node's
-// props into the library (ui/lib/git). A commit pressed is sent as `select` (Enter or a
-// double-click: `activate`), a blame column's press as `select`, a conflict's choice as `change`
-// with the text it makes.
+// props into the library (ui/lib/git). A commit pressed or arrowed to is sent as `select` with its
+// `via` (Enter or a double-click: `activate`), a blame column's press as `select`, a conflict's
+// choice as `change` with the text it makes.
 
 import { textOf } from "../../plugins/components";
 import { Blame as LibBlame } from "../lib/git/Blame";
@@ -19,7 +19,7 @@ export const CommitList: Part = (props) => (
     selected={textOf(props.node.props.selected) || undefined}
     empty={textOf(props.node.props.empty) || undefined}
     data-node={props.node.id}
-    onSelect={(hash) => { props.ctx.rt.event(props.node.id, "select", { hash }); }}
+    onSelect={(hash, via) => { props.ctx.rt.event(props.node.id, "select", { hash, via }); }}
     onActivate={(hash) => { props.ctx.rt.event(props.node.id, "activate", { hash }); }}
   />
 );

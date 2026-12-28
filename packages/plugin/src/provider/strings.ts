@@ -43,7 +43,6 @@ export function createStrings<K extends string, F extends string>(
   const separators = options.separators ?? ["_"];
   const number = new Intl.NumberFormat(loc);
   const rules = new Intl.PluralRules(loc);
-  const time = new Intl.DateTimeFormat(loc, { hour: "2-digit", minute: "2-digit" });
   const format = (v: string | number) => (typeof v === "number" ? number.format(v) : v);
   const fill = fillerFor(loc);
   const ages = formats(loc);
@@ -63,7 +62,7 @@ export function createStrings<K extends string, F extends string>(
       const text = form in words ? words[form] : words[`${key}.other`];
       return fill(text ?? key, { count, ...vars });
     },
-    time: (ms) => time.format(ms),
+    time: (ms) => ages.time(ms),
     ago: (ms, now) => ages.ago(ms, now, words.justNow ?? ""),
   };
 }

@@ -142,8 +142,8 @@ fn a_workspace_lists_its_files_and_its_plugins_agents() {
             "Agent writer",
             "Settings",
             "Workspace configurator",
-            "reviewer",
-            "git.engineer"
+            "Reviewer",
+            "Git engineer"
         ]
     );
     // Outside any workspace: the Assistant alone.

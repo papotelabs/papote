@@ -9,22 +9,26 @@ import { cx } from "../lib/native";
 /* ---------- Search and filters ---------- */
 
 export const MK_BROWSE_TOOLS = "flex flex-col gap-2";
-export const MK_TOOLS = cx(
-  "flex flex-wrap items-center gap-2 [&>.ui-select]:inline-auto [&>.ui-select]:flex-none",
-  "@max-[35rem]/page:[&>.ui-select]:flex-[1_1_10rem]",
-);
+/** The first line: the search, then the source and sort selects, which go under it on a narrow page. */
+export const MK_TOOLS = "flex flex-wrap items-center gap-2";
 /** The search box draws the frame; the library field inside it draws none. */
 export const SEARCH = cx(
-  "flex min-inline-0 flex-[1_1_18rem] items-center gap-2 rounded-pill border border-border-strong bg-surface px-[0.9rem] py-[0.5rem]",
+  "flex min-inline-0 flex-[1_1_12rem] items-center gap-2 rounded-pill border border-border-strong bg-surface px-[0.9rem] py-[0.5rem]",
   "focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent focus-within:outline-solid",
   "[&_.sico]:inline-[1rem] [&_.sico]:block-[1rem] [&_.sico]:text-muted",
   "[&_.ui-text-field]:min-block-0 [&_.ui-text-field]:min-inline-0 [&_.ui-text-field]:flex-1 [&_.ui-text-field]:rounded-none [&_.ui-text-field]:border-0",
   "[&_.ui-text-field]:bg-transparent [&_.ui-text-field]:p-0 [&_.ui-text-field]:[font:inherit] [&_.ui-text-field]:outline-none",
 );
-/** "1 source", gone on a narrow page. */
-export const SEARCH_COUNT = "text-xs text-muted @max-[35rem]/page:hidden";
+/** The second line: the category chips, which wrap among themselves, then Install from folder or zip… at the end. */
 export const MK_FILTERS = "flex flex-wrap items-center gap-x-3 gap-y-2";
-export const CHIPS = "flex flex-[1_1_24rem] flex-wrap gap-1";
+/** Each select a fixed width, so a longer source name never moves the line; sharing the line on a narrow page. */
+export const MK_SELECTS = cx(
+  "flex min-inline-0 flex-none items-center gap-2 [&>.ui-select]:inline-[8.125rem] [&>.ui-select]:min-inline-0 [&>.ui-select]:truncate",
+  "@max-[30rem]/page:flex-[1_1_100%] @max-[30rem]/page:[&>.ui-select]:inline-auto @max-[30rem]/page:[&>.ui-select]:flex-1",
+);
+export const CHIPS = "flex min-inline-0 flex-[1_1_14rem] flex-wrap gap-1";
+/** Install from folder or zip…, at the line's end, whole. */
+export const MK_INSTALL = "ms-auto flex flex-none flex-wrap items-center gap-2";
 
 /* ---------- Results ---------- */
 
@@ -38,6 +42,11 @@ export const MK_EMPTY = cx(
   "[&_h2]:text-md [&_h2]:[overflow-wrap:anywhere] [&_p]:m-0 [&_p]:max-inline-[34rem]",
 );
 export const MK_EMPTY_ACTS = "flex flex-wrap items-center justify-center gap-2";
+/** A button drawn as a link inside a sentence: no box, so the words after it follow it closely. */
+export const MK_INLINE_LINK = cx(
+  "min-block-0! border-0! bg-transparent! px-0! py-0! align-baseline text-[length:inherit]! font-semibold",
+  "text-accent-text underline underline-offset-2 hover:bg-transparent!",
+);
 
 /* ---------- A plugin's card: its name is the link; its top and description click through too ---------- */
 
@@ -92,6 +101,18 @@ export const MK_RADIO = "my-3";
 /* ---------- The Add and Remove confirmation ---------- */
 
 export const PLUG_PLAN = "flex flex-col gap-2";
+/** The dialog's box: its title and its footer stay put, the body between them takes the rest and scrolls. */
+export const PLUG_DIALOG = cx(
+  "[&>.ui-dialog-in]:min-block-0 [&>.ui-dialog-in]:flex-1",
+  "[&>.ui-dialog-in>.ui-dialog-body]:min-block-0 [&>.ui-dialog-in>.ui-dialog-body]:flex-1",
+);
+/** Add: one height whether the plan loads, shows or failed, so the confirm button never moves. */
+export const PLUG_DIALOG_ADD = cx(PLUG_DIALOG, "block-[min(44rem,calc(100%-2*var(--space-5)))]");
+/** What scrolls; a hair of padding keeps a focused control's ring inside it, and its own ring inside the dialog. */
+export const PLUG_BODY = cx(
+  "-m-[3px] flex min-block-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-[3px]",
+  "rounded-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent focus-visible:outline-solid",
+);
 
 /* ---------- Advanced › Sources: a saved source's row (mockup: .mk-src, .mk-fp, .dot-run/-stop/-fail) ---------- */
 

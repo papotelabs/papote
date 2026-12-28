@@ -135,25 +135,20 @@ pub fn confirmation(plugin: &PluginId, before: Option<PluginState>) -> Confirmat
         Some(PluginState::Failed) => "It has failed.",
         _ => "It is not running now.",
     };
+    let action = cut(&format!("Restart the plugin {plugin}"), ACTION_MAX);
+    let details = format!(
+        "The process of `{plugin}` in this workspace is stopped and started again, as its \
+         **Reload** button does. {now}\n\nWork under way in the plugin is cut: a call \
+         another conversation is making in it ends with an error."
+    );
     ConfirmationData {
-        source: ConfirmSource::Gate,
-        action: cut(&format!("Restart the plugin {plugin}"), ACTION_MAX),
-        details: format!(
-            "The process of `{plugin}` in this workspace is stopped and started again, as its \
-             **Reload** button does. {now}\n\nWork under way in the plugin is cut: a call \
-             another conversation is making in it ends with an error."
-        ),
-        why: ConfirmWhy::ChangesWorkspace,
         tool: Some(RESTART_PLUGIN.to_owned()),
-        host: None,
-        first_use: false,
-        plugin: None,
-        target: None,
-        warnings: Vec::new(),
-        type_to_confirm: None,
-        choices: Vec::new(),
-        plans: None,
-        account_card: false,
+        ..ConfirmationData::of(
+            ConfirmSource::Gate,
+            action,
+            details,
+            ConfirmWhy::ChangesWorkspace,
+        )
     }
 }
 

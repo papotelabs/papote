@@ -5,7 +5,7 @@
 // the sides with more tabs, a vertical wheel scrolls sideways, and the strip is one Tab stop:
 // ← → Home End move the focus among its tabs (ui/lib/roving.ts), each brought into view.
 
-import { createEffect, createSignal, on, onCleanup, onMount, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, type Accessor } from "solid-js";
 import { moveIndex } from "../lib/roving";
 
 /** The fade's width at an edge with more tabs, in px (the strip's mask, 1.5rem): a tab brought into view stops clear of it. */
@@ -120,8 +120,11 @@ export function createStripView(current: Accessor<string | null>, order: Accesso
     brought = strip?.scrollLeft;
     left = false;
   };
-  // The address moved, or the tabs came or changed order: the open tab comes into view.
-  createEffect(on([current, () => order().join("\n")], bring));
+  // The address moved, or the tabs came or changed order: the open tab comes into view. The
+  // sequence is a memo, so a new list of the same tabs (the plugins' snapshot changing for
+  // anything else) does not run `bring`, nor undo the person's scroll.
+  const sequence = createMemo(() => order().join("\n"));
+  createEffect(on([current, sequence], bring));
   onMount(() => {
     const el = strip;
     if (!el) return;

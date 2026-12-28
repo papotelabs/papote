@@ -21,6 +21,7 @@ pub(crate) fn request() -> SegmentRequest {
     SegmentRequest {
         run: papote_core::ids::RunId::generate(&ids),
         conversation: papote_core::ids::ConversationId::generate(&ids),
+        agent: "assistant".into(),
         model: crate::DEFAULT_MODEL.into(),
         effort: None,
         system: String::new(),
@@ -31,6 +32,7 @@ pub(crate) fn request() -> SegmentRequest {
         tools: Vec::new(),
         budget_micros: None,
         limits: Default::default(),
+        slot_wait: Default::default(),
     }
 }
 

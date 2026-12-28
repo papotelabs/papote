@@ -14,6 +14,8 @@ export type Phase =
   | { kind: "reading" }
   /** Still the line the card shows, still needing the OK: Allow. */
   | { kind: "needs-ok" }
+  /** The person declined the card's line: it will not run, and agents no longer ask; Allow stays in the Runner tab. */
+  | { kind: "declined" }
   /** The card's line is allowed, by the person or by an agent's `allow_script` (`by`). */
   | { kind: "allowed"; by: SavedBy | null }
   /** The file's script is no longer the card's line (or cannot run): nothing to allow here. */
@@ -31,7 +33,8 @@ export function asCard(data: unknown): ValidScript | null {
 export function phaseOf(card: ValidScript, now: Entry | null): Phase {
   if (now === null) return { kind: "gone" };
   if (!now.valid || now.digest !== card.digest) return { kind: "changed" };
-  return now.needsOk ? { kind: "needs-ok" } : { kind: "allowed", by: now.allowedBy };
+  if (!now.needsOk) return { kind: "allowed", by: now.allowedBy };
+  return { kind: now.declined ? "declined" : "needs-ok" };
 }
 
 /**
@@ -52,7 +55,7 @@ export function phaseAfterRefusal(e: unknown): Phase | null {
   return null;
 }
 
-/** Whether Allow is offered in `phase`: only while the card's line may still need the OK. */
+/** Whether Allow and Decline are offered in `phase`: only while the card's line may still need the OK. */
 export function offersAllow(phase: Phase): boolean {
   return phase.kind === "needs-ok" || phase.kind === "reading";
 }

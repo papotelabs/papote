@@ -15,21 +15,19 @@ import type { DeclaredSize, SizeRow } from "../../api/levelWire";
 import { For, Show, createMemo, createSignal, onMount } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
-import { kindOf, itemWords, targetOf } from "../../state/levelRules";
-import { SIZED_KINDS, SIZES, createRiskSizesPage, groupKinds, loweredFrom, resetSize, rowState, toolItem, withSize, type ToolOwner } from "../../state/riskSizes";
-import { Button, Segmented, type Choice } from "../lib";
+import { kindOf, itemWords, kindWords } from "../../state/levelRules";
+import { SIZED_KINDS, SIZES, createRiskSizesPage, groupKinds, loweredFrom, resetSize, rowState, sizeRowShown, toolItem, withSize, type ToolOwner } from "../../state/riskSizes";
+import { Button, Segmented, TextField, type Choice } from "../lib";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
-import { PCHIP } from "../plugins/grantLook";
 import { AddToolSize } from "./AddToolSize";
 import { ItemRowForm } from "./ItemRowForm";
 import { lv } from "./levelStrings";
-import { RS_GROUP, RS_GROUP_HEAD, RS_ROW, TAG, TAG_QUIET } from "./levelsLook";
+import { LV_ITEM_CODE, LV_ITEM_NAME, RS_GROUP, RS_GROUP_HEAD, RS_ROW, TAG, TAG_QUIET } from "./levelsLook";
 import { CARD } from "./look";
 import { createRefocus } from "./refocus";
-import { SizeChip, sizeWord } from "./SizeChip";
+import { SIZE_CHOICES, SizeChip, sizeWord } from "./SizeChip";
 
-const SIZE_CHOICES: Choice[] = SIZES.map((s) => ({ value: s, label: sizeWord(s) }));
-const KIND_CHOICES: Choice[] = SIZED_KINDS.map((k) => ({ value: k, label: k }));
+const KIND_CHOICES: Choice[] = SIZED_KINDS.map((k) => ({ value: k, label: kindWords(k) }));
 const isSize = (v: string): v is Size => (SIZES as readonly string[]).includes(v);
 
 export function RiskSizes(props: {
@@ -53,8 +51,11 @@ export function RiskSizes(props: {
   const declared = () => s.view?.declared ?? [];
   const declaredOf = (item: string) => declared().find((d) => toolItem(d.plugin, d.tool) === item);
   /** The declared sizes no row of the person's overrides, drawn after the `tool:` rows. */
-  const declaredLeft = () => declared().filter((d) => !rows().some((r) => r.item === toolItem(d.plugin, d.tool)));
-  const kinds = createMemo(() => groupKinds([...rows(), ...declared().map((d) => ({ item: toolItem(d.plugin, d.tool), size: d.size }))]), undefined, { equals: (a, b) => a.join("\n") === b.join("\n") });
+  /** The filter typed above the list: a row shows when its item or its plain words hold it, a group when one of its rows does. */
+  const [filter, setFilter] = createSignal("");
+  const shown = (item: string) => sizeRowShown(filter(), item);
+  const declaredLeft = () => declared().filter((d) => shown(toolItem(d.plugin, d.tool)) && !rows().some((r) => r.item === toolItem(d.plugin, d.tool)));
+  const kinds = createMemo(() => groupKinds([...rows(), ...declared().map((d) => ({ item: toolItem(d.plugin, d.tool), size: d.size }))].filter((r) => shown(r.item))), undefined, { equals: (a, b) => a.join("\n") === b.join("\n") });
 
   return (
     <section ref={card} class={CARD} aria-labelledby="sizes-h" aria-busy={s.view === null || s.busy} id="risk-sizes" data-part="risk-sizes">
@@ -69,15 +70,24 @@ export function RiskSizes(props: {
       <Show when={s.view} fallback={<Show when={s.error === null}><output class={LOADING_LINE}>{lv("sizes.loading")}</output></Show>}>
         {(v) => (
           <>
+            <AddSize busy={s.busy} rows={rows()} onAdd={(item, size) => save(withSize(rows(), item, size))} />
+            <AddToolSize
+              owners={props.plugins ?? []}
+              toolsOf={(plugin) => toolsOf(plugin, props.workspace ?? null)}
+              rows={rows()}
+              busy={s.busy}
+              onAdd={(item, size) => save(withSize(rows(), item, size))}
+            />
+            <TextField search label={lv("sizes.filter")} labelHidden placeholder={lv("sizes.filter")} value={filter()} data-field="sizes-filter" onInput={setFilter} onKeyDown={(e) => { if (e.key === "Escape") setFilter(""); }} />
+            <Show when={kinds().length === 0 && filter().trim() !== ""}><p class="m-0 text-sm text-muted" role="status" data-part="sizes-none">{lv("sizes.noMatch", { filter: filter().trim() })}</p></Show>
             <For each={kinds()}>
               {(kind) => (
                 <div class={RS_GROUP} data-size-group={kind}>
-                  <h3 class={RS_GROUP_HEAD}>{kind}</h3>
-                  <For each={rows().filter((r) => kindOf(r.item) === kind)}>
+                  <h3 class={RS_GROUP_HEAD}>{kindWords(kind, true)}</h3>
+                  <For each={rows().filter((r) => kindOf(r.item) === kind && shown(r.item))}>
                     {(row) => (
                       <SizeLine
                         row={row}
-                        kind={kind}
                         shipped={v().shipped}
                         declared={declaredOf(row.item)}
                         busy={s.busy}
@@ -92,14 +102,6 @@ export function RiskSizes(props: {
                 </div>
               )}
             </For>
-            <AddSize busy={s.busy} rows={rows()} onAdd={(item, size) => save(withSize(rows(), item, size))} />
-            <AddToolSize
-              owners={props.plugins ?? []}
-              toolsOf={(plugin) => toolsOf(plugin, props.workspace ?? null)}
-              rows={rows()}
-              busy={s.busy}
-              onAdd={(item, size) => save(withSize(rows(), item, size))}
-            />
           </>
         )}
       </Show>
@@ -119,7 +121,7 @@ function DeclaredLine(props: { declared: DeclaredSize }) {
   return (
     <div class={RS_ROW} data-size-declared={`${props.declared.plugin}.${props.declared.tool}`}>
       <span class="flex flex-wrap items-center gap-2">
-        <span class={PCHIP}>{item()}</span>
+        <span class={LV_ITEM_NAME}>{itemWords(item())}</span>
         <span class="text-xs text-muted">{lv("sizes.declaredBy", { plugin: props.declared.plugin })}</span>
       </span>
       <SizeChip size={props.declared.size} />
@@ -131,7 +133,6 @@ function DeclaredLine(props: { declared: DeclaredSize }) {
 /** One row: its item and words, how it stands against Papote's, its size and its Reset. */
 function SizeLine(props: {
   row: SizeRow;
-  kind: string;
   shipped: readonly SizeRow[];
   /** The size the tool's plugin declares, for a `tool:` row that overrides it. */
   declared?: DeclaredSize;
@@ -147,11 +148,11 @@ function SizeLine(props: {
     <div class={RS_ROW} data-size-row={props.row.item}>
       <span class="flex min-inline-0 flex-col gap-[0.15rem]">
         <span class="flex flex-wrap items-center gap-2">
-          <span class={PCHIP}>{targetOf(props.row.item) === "*" ? `${props.kind}:*` : props.row.item}</span>
+          <span class={LV_ITEM_NAME}>{itemWords(props.row.item)}</span>
           <Show when={state() === "changed"}><span class={TAG}>{lv("sizes.changed")}</span></Show>
           <Show when={state() === "added"}><span class={TAG_QUIET}>{lv("sizes.yours")}</span></Show>
         </span>
-        <span class="text-xs text-muted">{itemWords(props.row.item)}</span>
+        <span class={LV_ITEM_CODE}>{props.row.item}</span>
         <Show when={props.declared}>
           {(d) => <span class="text-xs text-muted" data-part="overrides">{lv("sizes.overrides", { plugin: d().plugin, size: sizeWord(d().size) })}</span>}
         </Show>

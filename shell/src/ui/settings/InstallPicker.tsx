@@ -96,6 +96,7 @@ export function InstallPicker(props: {
           browser={shellBrowser()}
           confirm={ins("pick.choose")}
           accept={installPickRule}
+          notFound={ins("pick.notFound")}
           data-node="install-from-file"
           onChoose={(path, kind) => {
             setBrowsing(false);

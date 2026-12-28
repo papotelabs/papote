@@ -91,9 +91,16 @@ export function HomePrompt() {
         placeholder="Ask or change anything…"
         id="home-prompt-text"
         rows={2}
+        grow={0.4}
         value={text()}
         onInput={(value) => setText(value)}
-        onSubmit={() => void ask()}
+        onKeyDown={(e) => {
+          // Enter asks, as the composer sends (Ctrl+Enter too); Shift+Enter is a new line.
+          if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            void ask();
+          }
+        }}
       />
       <div class="flex flex-wrap items-center gap-2">
         <Chip
@@ -125,7 +132,7 @@ export function HomePrompt() {
           class="@max-regular:flex-[1_1_100%] @max-regular:justify-center"
           disabled={busy() || text().trim() === ""}
         >
-          {busy() ? "Asking…" : "Ask →"}
+          {busy() ? "Asking…" : "Ask ↵"}
         </Button>
       </div>
       <Popover open={menu()} anchor={chip()} placement="bottom-start" label="Where the conversation lives" id="in-pop" onClose={() => setMenu(false)}>

@@ -58,7 +58,8 @@ impl Engine {
             TurnFailedChoice::Retry if reason == TurnFailedReason::NoTierMapped => {
                 Err(EngineError::Invalid(
                     "no tier is mapped on this provider: retrying would find the same; map one \
-                     in Settings › Providers & models and switch model, or stop the turn"
+                     in Settings › Agents & models › Model tiers and switch model, or stop the \
+                     turn"
                         .into(),
                 ))
             }

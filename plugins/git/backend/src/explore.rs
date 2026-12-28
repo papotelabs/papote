@@ -63,7 +63,8 @@ fn refs(git: &mut Git) -> Result<HashMap<String, Vec<Value>>, String> {
 
 /// `history { skip?, limit?, path?, rev? }`: `{ commits, more, skip }`, newest first in topological
 /// order (a parent after its children, as the graph needs), at most `commitsListed` of them.
-/// With a `path` the log follows the file through renames and is not topologically ordered.
+/// With a `path` the log follows the file through renames and is not topologically ordered. A
+/// shallow clone's oldest commit has `shallow: true` and the parents it names, which were not fetched.
 pub fn history(git: &mut Git, repo: &Repo, limits: &Limits, args: &HistoryArgs) -> Result<Value, String> {
     if repo.unborn && args.rev.is_none() {
         return Ok(json!({ "commits": [], "more": false, "skip": args.skip }));
@@ -79,14 +80,18 @@ pub fn history(git: &mut Git, repo: &Repo, limits: &Limits, args: &HistoryArgs) 
     let more = commits.len() > limit;
     commits.truncate(limit);
     let mut refs = refs(git)?;
-    let rows: Vec<Value> = commits
-        .iter()
-        .map(|commit| {
-            let mut row = commit.to_json();
-            row["refs"] = json!(refs.remove(&commit.hash).unwrap_or_default());
-            row
-        })
-        .collect();
+    let mut rows = Vec::with_capacity(commits.len());
+    for commit in &commits {
+        let mut row = commit.to_json();
+        row["refs"] = json!(refs.remove(&commit.hash).unwrap_or_default());
+        // A commit listed with no parent is read again (a first commit, or a few in a shallow
+        // clone): a shallow clone's oldest names parents that were not fetched.
+        if let Some(parents) = history::cut_parents(git, &commit.hash, &commit.parents)? {
+            row["parents"] = json!(parents);
+            row["shallow"] = json!(true);
+        }
+        rows.push(row);
+    }
     Ok(json!({ "commits": rows, "more": more, "skip": args.skip }))
 }
 

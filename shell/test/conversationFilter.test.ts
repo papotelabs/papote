@@ -1,5 +1,5 @@
 // Home's list search and filters (state/conversationFilter.ts): what the search matches, what the
-// state chips and the tags picked keep, the counts, and the shared state's reset. The query's own
+// state chips and the tags picked keep, the counts, and each place's own filter and its reset. The query's own
 // reading (patterns, fields) is in conversationQuery.test.ts.
 
 import type { Conversation } from "@bindings/Conversation";
@@ -7,27 +7,16 @@ import { describe, expect, it } from "vitest";
 import {
   CONVERSATION_STATES,
   MAX_TAG_OPTIONS,
-  addListTag,
-  clearListFilters,
-  clearListStates,
   filterByStates,
   filterByTags,
   foldText,
-  listAppliedQuery,
-  listFiltered,
-  listQuery,
-  listStates,
-  listTags,
+  listFilterOf,
   matchesStates,
   matchesTags,
   queryWords,
   searchGroups,
-  setListQuery,
-  setListTags,
-  applyListQuery,
   stateCounts,
   tagOptions,
-  toggleListState,
   toggledState,
 } from "../src/state/conversationFilter";
 import { OUTSIDE_LABEL, type ConversationGroup } from "../src/state/conversationGroups";
@@ -193,8 +182,13 @@ describe("the tags picked", () => {
   });
 });
 
-describe("the shared state", () => {
+describe("each place's filter", () => {
   it("is filtered by an applied query, a chip or a tag, and Clear resets them all", () => {
+    const {
+      query: listQuery, setQuery: setListQuery, appliedQuery: listAppliedQuery, applyQuery: applyListQuery, states: listStates,
+      tags: listTags, toggleState: toggleListState, clearStates: clearListStates, setTags: setListTags, addTag: addListTag,
+      filtered: listFiltered, clear: clearListFilters,
+    } = listFilterOf("filter-test");
     clearListFilters();
     expect(listFiltered()).toBe(false);
     setListQuery("diet");
@@ -227,5 +221,14 @@ describe("the shared state", () => {
     toggleListState("done");
     clearListFilters();
     expect([listQuery(), listAppliedQuery(), listStates(), listTags(), listFiltered()]).toEqual(["", "", [], [], false]);
+  });
+
+  it("is one a place: a workspace's query never filters another workspace or Home, and a place keeps its own", () => {
+    const one = listFilterOf("one");
+    one.applyQuery("diet");
+    expect(listFilterOf("one")).toBe(one);
+    expect([listFilterOf("two").filtered(), listFilterOf(null).filtered()]).toEqual([false, false]);
+    expect(listFilterOf(null)).toBe(listFilterOf(null));
+    one.clear();
   });
 });

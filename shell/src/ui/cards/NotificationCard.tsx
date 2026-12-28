@@ -25,7 +25,8 @@ import { nt } from "../../state/notificationStrings";
 import { DevRestartNote } from "./DevRestartNote";
 import { McpNoticeAction, McpNoticeFollow } from "./LinkMcpSignIn";
 import { followNotify, useNotifyRun } from "./notifyRun";
-import { KLINE, KLINE_TITLE, LINE_MUTED } from "./look";
+import { CARD_HEAD_END, KLINE, KLINE_TITLE, LINE_MUTED } from "./look";
+import { cardBadge } from "./cardWords";
 import { EXPLAIN_IN_LINE, ExplainHere } from "../ExplainButton";
 import { AnswerError, Settled, createAnswer } from "./parts";
 import { Button, Glyph } from "../lib";
@@ -55,8 +56,11 @@ export function NotificationCard(props: { card: NotificationRecord; workspace: s
         <span class="flex-1" />
         <Show when={!rejected() && target()}>{(t) => <ActionButton card={props.card} target={t()} workspace={props.workspace} />}</Show>
         <Show when={data().mcpLink}>{(link) => <McpNoticeAction link={link()} workspace={props.workspace} workspaceName={props.workspaceName} />}</Show>
-        <span class={BADGE_CORE}>notification · Papote</span>
-        <ExplainHere class={EXPLAIN_IN_LINE} />
+        {/* The badge and the "?" as one unit, as every card's head keeps them (look.ts CARD_HEAD_END). */}
+        <span class={CARD_HEAD_END}>
+          <span class={BADGE_CORE}>{cardBadge("notification")}</span>
+          <ExplainHere class={EXPLAIN_IN_LINE} />
+        </span>
       </fieldset>
       <Show when={data().mcpLink}>{(link) => <McpNoticeFollow link={link()} />}</Show>
       <Show when={rejected()}>

@@ -71,7 +71,6 @@ fn what_does_not_name_a_change_is_refused() {
         (json!({ "base": "--all" }), "base:"),
         (json!({ "rev": "nope" }), "nope is not a commit of this repository: give a branch, a tag or a commit hash"),
         (json!({ "rev": "--all" }), "revision"),
-        (json!({ "show": "commit" }), "is the repository's first commit: it has no parent to compare with"),
         (json!({ "path": "../a.txt" }), "leaves the repository's top"),
         (json!({ "path": "/a.txt" }), "is absolute"),
         (json!({ "path": 3 }), "path"),
@@ -79,6 +78,10 @@ fn what_does_not_name_a_change_is_refused() {
         let refused = refusal(&mut p, arguments.clone());
         assert!(refused.contains(said), "{arguments}: {refused}");
     }
+    // The repository's first commit has no parent: it is shown against the empty tree.
+    let (first, _) = show(&mut p, json!({ "show": "commit" }), None).unwrap();
+    assert_eq!(first["base"], crate::compare::EMPTY_TREES[0], "{first}");
+    assert!(first["compared"].as_str().unwrap().ends_with("(First), the repository's first, against nothing"), "{first}");
 }
 
 #[test]

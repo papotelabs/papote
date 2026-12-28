@@ -488,4 +488,5 @@ fn an_unknown_call_is_no_method() {
 mod activity;
 mod budget;
 mod hostile;
+mod probe;
 mod security;

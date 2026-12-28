@@ -105,6 +105,7 @@ pub mod settings_tool;
 pub mod show_file;
 pub mod show_link;
 pub mod show_secret;
+pub mod slot_wait;
 pub mod slug;
 pub mod start_tools;
 pub mod store;

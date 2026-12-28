@@ -45,6 +45,14 @@ describe("the chip and the rows", () => {
     expect(chipFace(w, { state: "not-repository", message: "m" }, false)).toMatchObject({ name: "No repository", mono: false });
   });
 
+  it("starts every tooltip with the name the chip may cut", () => {
+    expect(chipFace(w, null, false).tooltip).toBe("Branch…");
+    expect(chipFace(w, null, "plugin timed out").tooltip).toBe("Branch not read · plugin timed out");
+    expect(chipFace(w, { state: "linked-worktree", message: "m" }, false).tooltip).toBe("Linked worktree · This folder is a linked worktree: m");
+    const long = "spike/wasm-component-model-async-exports";
+    expect(chipFace(w, list({ branch: long }), false).tooltip.startsWith(long)).toBe(true);
+  });
+
   it("shows the branch being rebased, not the detached hash, in the chip and the panel's title", () => {
     const rebasing = (onto: string | null) => list({ detached: true, branch: null, operation: { kind: "rebase", step: 2, total: 5, branch: "fix/ci-cache", onto } });
     expect(chipFace(w, rebasing("main"), false)).toMatchObject({ name: "fix/ci-cache", op: "rebasing 2/5", counts: null, tone: "warning" });
@@ -63,7 +71,7 @@ describe("the chip and the rows", () => {
     expect(parseValue("remote:origin/x")).toEqual({ kind: "remote", name: "origin/x" });
     expect(parseValue("local:origin/x")).toEqual({ kind: "local", name: "origin/x" });
     expect(parseValue("origin/x")).toBeNull();
-    expect(localOption(w, spike, false).detail).toBe("no upstream");
+    expect(localOption(w, spike, false).detail).toBe("not published");
     expect(localOption(w, locked, false)).toMatchObject({ icon: "lock", disabled: true, detail: "in the worktree of the conversation “fix runner restart race”" });
     expect(localOption(w, spike, true).disabled).toBe(true);
     expect(matches("wasm ASYNC", spike.name)).toBe(true);
@@ -110,7 +118,7 @@ const allOptions = (): Option[] => shell.all("ui-listbox").flatMap(options);
 describe("the branch switcher", () => {
   it("draws the chip with its tooltip, the counts on the quick buttons, and opens the dropdown reading the list again", async () => {
     await start({ branches: () => list() });
-    expect(chip().props).toMatchObject({ label: "main", mono: true, dashed: false, maxWidth: 22, icon: "git-branch" });
+    expect(chip().props).toMatchObject({ label: "main", mono: true, dashed: false, minWidth: 12, maxWidth: 12, icon: "git-branch" });
     // ↑3 ↓1 are on the Pull and Push buttons after the chip, not in it twice.
     expect(shell.textOf(chip())).toBe("");
     expect(shell.one("ui-text-field", { labelHidden: true }).props.placeholder).toBe("Filter branches");
@@ -282,11 +290,11 @@ describe("the branch switcher", () => {
 
   it("hides the counts and narrows the chip at phone width", async () => {
     await start({ branches: () => list() }, "compact");
-    expect(chip().props.maxWidth).toBe(9.5);
+    expect([chip().props.minWidth, chip().props.maxWidth]).toEqual([6, 9.5]);
     expect(shell.textOf(chip())).toBe("");
     shell.post({ t: "init", api: 1, slot: "shell.status", context: { id: "branch" }, theme: { mode: "light", tokens: {} }, locale: "en", size: "regular" });
     await shell.settle();
-    expect(chip().props.maxWidth).toBe(22);
+    expect([chip().props.minWidth, chip().props.maxWidth]).toEqual([12, 12]);
     // The buttons carry the counts from regular width.
     expect(shell.textOf(chip())).toBe("");
     expect(shell.all("ui-button").map((b) => shell.textOf(b))).toEqual(["1", "3"]);

@@ -13,7 +13,6 @@ export const PLUGIN: KeyedProvider = {
   keyVariable: "MAMMOUTH_API_KEY",
   outside: "https://info.mammouth.ai/docs/api-quick-start/",
   account: "https://mammouth.ai/app/account/settings/api",
-  wideModels: true,
   words: {
     outsideHeading: "Documentation",
     outsideText: "Mammouth's API documentation opens in your browser. Papote knows of no public status page for Mammouth, so none is shown.",

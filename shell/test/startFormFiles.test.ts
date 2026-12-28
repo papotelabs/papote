@@ -69,7 +69,7 @@ const dropOn = (host: HTMLElement, files: File[]) => {
   Object.defineProperty(e, "dataTransfer", { value: { types: ["Files"], files } });
   host.querySelector("form")?.dispatchEvent(e);
 };
-const start = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent === "Start");
+const start = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLButtonElement>("button")).find((b) => b.textContent === "Start ↵");
 const chips = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLElement>("[data-draft-file]")).map((c) => c.textContent);
 
 describe("the New conversation form's files", () => {

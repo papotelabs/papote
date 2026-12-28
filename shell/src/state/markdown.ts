@@ -15,9 +15,10 @@
 //   any other (javascript:, data:, vbscript:, file:, http:, mailto:) keeps its text and loses
 //   the link. Reference-style links resolve through their definitions and pass the same check.
 //   A document whose view set `httpLinks` opens `http:` addresses too, under the same checks.
-//   A reply also draws a link of a plugin's scheme (`file:`) or a valid `show:` link as a chip,
-//   as linkText.ts reads them (never `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's
-//   MAX_WIKI_LINKS, `[[…]]` and `[words](scheme:x)` counted together.
+//   A reply, and a document whose view set `wikiLinks`, also draw a link of a plugin's scheme
+//   (`[words](file:x)`) or a valid `show:` or `conversation:` link as a chip, as linkText.ts reads
+//   them (never `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's
+//   MAX_WIKI_LINKS, `[[…]]` and `[words](scheme:x)` counted together; never among a link's words.
 // - Images: a store page shows only a relative path the manifest lists in `aboutImages`, any
 //   other keeps its alt text. A document and a reply show three kinds (`imagePolicy`):
 //   - a file of the workspace (`fileImage`), loaded at once: a relative path (from the document's
@@ -121,8 +122,10 @@ const web = (url: string) => {
   return href === null ? null : { kind: "external" as const, href };
 };
 
-function documentPolicy(headingOffset: number, path: string | undefined, httpLinks: boolean): Policy {
+function documentPolicy(headingOffset: number, path: string | undefined, httpLinks: boolean, wikiLinks: boolean): Policy {
   return {
+    // The view opted in to plugin links: `[words](file:x)` is a chip as `[[file:x|words]]` is.
+    ...(wikiLinks ? { chip: chipLink } : {}),
     max: MAX_DOCUMENT,
     link: (url) => {
       const local = localHref(url);
@@ -202,7 +205,7 @@ function linkNodes(node: Extract<Nodes, { type: "link" | "linkReference" }>, ctx
   const target = node.type === "link"
     ? { url: node.url, title: node.title ?? null }
     : ctx.definitions.get(label(node.identifier));
-  if (target && ctx.policy.chip?.(target.url.trim()) === true) {
+  if (target && !ctx.inLink && ctx.policy.chip?.(target.url.trim()) === true) {
     // Past the document's allowance of links, its words.
     if (ctx.wiki !== null && ctx.wiki.left <= 0) return [{ t: "text", value: textOf(node) }];
     if (ctx.wiki !== null) ctx.wiki.left -= 1;
@@ -404,7 +407,8 @@ export function renderableMarkdown(text: string, aboutImages: readonly string[] 
  * The blocks of a document a view shows (`ui-markdown`): headings at their own level, relative
  * links and anchors kept as `local`. Over {@link MAX_DOCUMENT}, the rest is cut.
  * `headingOffset`: added to each heading's level, at most h6 (a view in a card puts `#` under the card's title).
- * `wikiLinks`: `[[target]]` and `[[target|label]]` outside code become `wiki` links (state/wikiLinks.ts).
+ * `wikiLinks`: `[[target]]` and `[[target|label]]` outside code become `wiki` links (state/wikiLinks.ts),
+ * and so does `[words](scheme:x)` of a plugin's scheme (`file:`, `wiki:`) or a valid `show:` or `conversation:` link.
  * `path`: the document's own path in the workspace (`docs/README.md`), against whose folder an
  * image's relative path resolves; without it, against the workspace's root.
  * Images: a file of the workspace is a `fileImage`, loaded at once; an `https:` one a `webImage`,
@@ -416,9 +420,8 @@ export function renderableMarkdown(text: string, aboutImages: readonly string[] 
  */
 export function documentMarkdown(text: string, headingOffset = 0, wikiLinks = false, path?: string, httpLinks = false): MdBlock[] {
   const offset = Number.isFinite(headingOffset) ? Math.min(5, Math.max(0, Math.trunc(headingOffset))) : 0;
-  return render(text, documentPolicy(offset, typeof path === "string" ? path : undefined, httpLinks), wikiLinks);
+  return render(text, documentPolicy(offset, typeof path === "string" ? path : undefined, httpLinks, wikiLinks), wikiLinks);
 }
-
 
 /**
  * The blocks of an agent's reply in a conversation: `https:` links open outside Papote, links of a
