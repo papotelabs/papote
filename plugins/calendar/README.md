@@ -26,7 +26,7 @@ The events are kept in `.papote/calendar/events.json` in the workspace folder, w
 
 ## The tab
 
-- **Month**: one light frame per day of the month, every week as tall, with its first title or two and a count of the others; today's number in the accent colour, the picked day filled.
+- **Month**: one light frame per day of the month, every week as tall, with its first title or two and a count of the others; today's number in the accent colour, the picked day filled. The days are one Tab stop, the arrow keys move between them.
 - **Week**: the picked day's seven days, from the locale's first day, in tall cells, each with its events (all-day first, then by start time; each time on its own line and its title wrapping under it, as many as fit, then a count); one day a row when narrow.
 - **Agenda**: the month's events in one table, the day said on its first event.
 
