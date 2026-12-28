@@ -2,6 +2,33 @@
 // fixture.
 use super::*;
 
+/// A core whose `slot.call` answers the Runner's names `dev` and `e2e`.
+struct RunnerSlot;
+
+impl crate::runner_scripts::Slots for RunnerSlot {
+    fn call(&self, params: &Value) -> Result<Value, String> {
+        assert_eq!(*params, json!({ "slot": "qa.scripts", "args": {} }));
+        Ok(
+            json!({ "results": [{ "plugin": "runner", "result": { "names": ["dev", "e2e"] } }], "errors": [] }),
+        )
+    }
+}
+
+#[test]
+fn runner_scripts_answers_the_slots_names_and_none_without_a_core() {
+    let mut f = fixture();
+    assert_eq!(f.result("runnerScripts", json!({})), json!({ "names": [] }));
+    let sources = Sources {
+        now: Box::new(|| 0),
+        finding_id: Box::new(String::new),
+        run_suffix: Box::new(String::new),
+    };
+    let mut qa = Qa::new(Store::new(f.qa_dir()), sources).with_slots(Box::new(RunnerSlot));
+    let mut out = Outbox::default();
+    let answer = Plugin::handle(&mut qa, "runnerScripts", &json!({}), &mut out).unwrap();
+    assert_eq!(answer, json!({ "names": ["dev", "e2e"] }));
+}
+
 #[test]
 fn the_overview_counts_the_active_runs_and_the_findings() {
     let mut f = fixture();

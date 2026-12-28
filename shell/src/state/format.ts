@@ -69,9 +69,20 @@ export function formatHour(hour: number, locale?: string): string {
   return formatTime(new Date(2000, 0, 1, hour).getTime(), locale);
 }
 
-/** A time of day with seconds, the locale's medium form (the Activity pane): `9:46:08 PM`, `21:46:08`. */
+const withSeconds = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * A time of day with seconds, the locale's medium form (the Activity pane, the log's time column):
+ * `9:46:08 PM`, `21:46:08`. One formatter per locale, kept: a log writes one per drawn line.
+ */
 export function formatTimeSeconds(ms: number, locale?: string): string {
-  return new Date(ms).toLocaleTimeString(locale ?? currentLocale(), { timeStyle: "medium" });
+  const loc = locale ?? currentLocale();
+  let f = withSeconds.get(loc);
+  if (!f) {
+    f = new Intl.DateTimeFormat(loc, { timeStyle: "medium" });
+    withSeconds.set(loc, f);
+  }
+  return f.format(ms);
 }
 
 /**

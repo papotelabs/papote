@@ -31,6 +31,7 @@ import { createFolder, deleteFolder, moveScenarios, renameFolder } from "./folde
 import { movePrompt, newFolderPrompt, renameFolderPrompt } from "./folderPrompts.ts";
 import { promptDialog, type Prompt } from "./promptDialog.ts";
 import { ScenarioForm, draftOf } from "./scenarioForm.ts";
+import { ScriptNames } from "./runnerScripts.ts";
 import type { ListHooks, ScenarioList } from "./scenarioList.ts";
 import { folderMenu, scenarioMenu, type FolderActions, type MenuActions } from "./scenarioMenu.ts";
 import { strings, type Strings } from "./strings.ts";
@@ -57,6 +58,8 @@ let filters: Filters = NO_FILTERS;
 let selectedFinding: string | null = null;
 let form: { form: ScenarioForm; id: number } | null = null;
 let formCount = 0;
+/** The Runner's scripts the form offers, read again each time it opens. */
+const scriptNames = new ScriptNames();
 /** What the Delete confirmation is about: one scenario, or the selection. */
 let deleting: ScenarioRow[] = [];
 /** Every scenario selected in the list (`selected` is the last of them, which the centre shows). */
@@ -248,13 +251,14 @@ function openFindings(): void {
 function openForm(editing: ScenarioRow | null, dir = ""): void {
   form = { form: makeForm(editing, draftOf(editing, dir)), id: ++formCount };
   render();
+  scriptNames.read((names) => form?.form.setScripts(names));
 }
 
 /** A form holding `start`: a draft, or the form it replaces. Alone at the compact size, it leads back to the list when there is one. */
 function makeForm(editing: ScenarioRow | null, start: ConstructorParameters<typeof ScenarioForm>[3]): ScenarioForm {
   const folders = withParents([...dirs, ...scenarios.map((x) => x.dir)]);
   const back = compact && scenarios.length > 0 ? { back: () => select(null) } : {};
-  return new ScenarioForm(editing, s, { save: (input) => void save(input), cancel: () => { form = null; render(); }, ...back }, start, folders);
+  return new ScenarioForm(editing, s, { save: (input) => void save(input), cancel: () => { form = null; render(); }, ...back }, start, folders, scriptNames.names);
 }
 
 /** Saves through the backend; its refusal stays in the form. A saved scenario is shown, a proposed one accepted. */

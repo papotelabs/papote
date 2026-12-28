@@ -106,10 +106,4 @@ export function seenToMark(entries: readonly NotificationParams[], onScreen: str
   return entries.filter((e) => e.conversation === onScreen && !e.read && !asked.has(e.id)).map((e) => e.id);
 }
 
-/** A text cut to `max` characters on one line, with an ellipsis when cut. */
-export function cutText(text: string, max: number): string {
-  const line = text.replace(/\s+/g, " ").trim();
-  if (line.length <= max) return line;
-  const chars = Array.from(line);
-  return chars.length <= max ? line : `${chars.slice(0, max - 1).join("").trimEnd()}…`;
-}
+export { cutText } from "./textCut";

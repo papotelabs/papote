@@ -335,6 +335,9 @@ impl Front {
         };
         let shaking = tokio_tungstenite::accept_hdr_async(replay, callback);
         if let Ok(Ok(ws)) = timeout_at(deadline, shaking).await {
+            // Its session ties what its browser saves for Web Push (never the session's value).
+            let session = watch.as_ref().map(crate::sessions::SessionWatch::serial);
+            app.push.bind(conn, session);
             connection::serve(app, ws, conn, seat, watch).await;
         }
     }
@@ -391,6 +394,10 @@ fn accepted(mut resp: WsResponse) -> WsResponse {
     resp
 }
 
+/// The shell's files answered with `Cache-Control: no-cache`: its page, its push service worker
+/// (`/push-worker.js`, registered with the root's scope) and its web app manifest.
+pub const NO_CACHE: [&str; 3] = ["index.html", "push-worker.js", "manifest.webmanifest"];
+
 async fn serve_static(shell: &ShellDir, head: &Head) -> Response {
     if !matches!(head.method.as_str(), "GET" | "HEAD") {
         return Response::text(405, "GET only").with("Allow", "GET, HEAD");
@@ -403,7 +410,11 @@ async fn serve_static(shell: &ShellDir, head: &Head) -> Response {
     let Some((file, len)) = static_files::open_file(&path).await else {
         return Response::text(404, "not found");
     };
-    let page = path.file_name().is_some_and(|n| n == "index.html");
+    // The page, the push service worker and the manifest are read again at each load: a new
+    // build's worker must replace the old one, not wait an hour.
+    let page = path
+        .file_name()
+        .is_some_and(|n| NO_CACHE.iter().any(|name| n == *name));
     let cache = if page {
         "no-cache"
     } else {
