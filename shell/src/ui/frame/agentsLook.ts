@@ -44,3 +44,5 @@ export const ROW_MARK = {
 export const ROW_SPIN = "inline-block leading-none animate-[ui-spin_2s_linear_infinite] motion-reduce:animate-none";
 export const ROW_TITLE = "min-inline-0 flex-1 truncate font-semibold";
 export const ROW_WORKSPACE = "max-inline-[40%] flex-none truncate text-xs text-muted";
+/** What a working row waits for ("Waiting for a place"), after its title. */
+export const ROW_NOTE = "flex-none text-xs text-pending-text";

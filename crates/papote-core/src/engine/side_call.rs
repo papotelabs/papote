@@ -128,6 +128,8 @@ impl Engine {
             tools: Vec::new(),
             budget_micros: Some(call.budget_micros),
             limits: self.segment_limits(conv).await?,
+            // A call beside the turn: its wait for a slot is not the conversation's.
+            slot_wait: Default::default(),
         };
         let mut stream = agent.start(request).await?;
         let mut text = String::new();

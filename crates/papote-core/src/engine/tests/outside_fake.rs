@@ -1,6 +1,7 @@
 //! A fake outside agent whose segments are scripted, for the engine's tests.
 
 use crate::choice::{ModelOption, ProviderKind};
+use crate::engine::signal::Flag;
 use crate::ids::{ConversationId, ToolCallId};
 use crate::outside::{
     CompactRequest, NativeCompaction, OutsideAgent, SegmentEvent, SegmentImage, SegmentInbox,
@@ -10,6 +11,7 @@ use crate::provider::{
     EventStream, ModelPrice, ModelRequest, Provider, ProviderError, ProviderErrorKind,
     ProviderEvent, Usage,
 };
+use crate::slot_wait::SlotWait;
 use async_trait::async_trait;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -94,6 +96,9 @@ pub(super) struct FakeAgent {
     pub inbox: Arc<FakeInbox>,
     /// Its segments take no message while they run: they wait for the next segment.
     pub no_inbox: std::sync::atomic::AtomicBool,
+    /// When set, a start and a compaction wait for a process slot until it is raised, saying
+    /// so on their request.
+    pub slot: Mutex<Option<Arc<Flag>>>,
 }
 
 impl FakeAgent {
@@ -108,6 +113,20 @@ impl FakeAgent {
     }
     pub fn reply_images(&self) -> Vec<(String, Vec<SegmentImage>)> {
         self.reply_images.lock().unwrap().clone()
+    }
+    /// Makes every start and compaction wait for a slot until the flag returned is raised.
+    pub fn no_free_slot(&self) -> Arc<Flag> {
+        let freed = Arc::new(Flag::default());
+        *self.slot.lock().unwrap() = Some(freed.clone());
+        freed
+    }
+    /// Waits for a slot when none is free, as an adapter with slots does.
+    async fn take_slot(&self, wait: &SlotWait) {
+        let freed = self.slot.lock().unwrap().clone();
+        if let Some(freed) = freed {
+            let _waiting = wait.begin();
+            freed.wait().await;
+        }
     }
 }
 
@@ -256,7 +275,9 @@ impl OutsideAgent for FakeAgent {
         &self,
         request: SegmentRequest,
     ) -> Result<Box<dyn SegmentStream>, ProviderError> {
+        let wait = request.slot_wait.clone();
         self.requests.lock().unwrap().push(request);
+        self.take_slot(&wait).await;
         if let Some(e) = self.start_fails.lock().unwrap().pop_front() {
             return Err(e);
         }
@@ -283,7 +304,9 @@ impl OutsideAgent for FakeAgent {
         &self,
         request: CompactRequest,
     ) -> Result<Option<NativeCompaction>, ProviderError> {
+        let wait = request.slot_wait.clone();
         self.compacts.lock().unwrap().push(request);
+        self.take_slot(&wait).await;
         self.native.lock().unwrap().pop_front().unwrap_or(Ok(None))
     }
 }

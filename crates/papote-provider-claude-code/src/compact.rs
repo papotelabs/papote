@@ -135,7 +135,11 @@ pub(crate) async fn compact(
     };
     let _slot = shared
         .slots
-        .acquire(&request.conversation, request.limits.max_processes)
+        .acquire(
+            &request.conversation,
+            request.limits.max_processes,
+            &request.slot_wait,
+        )
         .await;
     let root = shared.config.data_dir.join("claude-code");
     // The folder its segments ran in: Claude Code finds a session from it.
@@ -214,6 +218,7 @@ mod tests {
             model: "opus".into(),
             working_folder: None,
             limits: Default::default(),
+            slot_wait: Default::default(),
         };
         let spec = compact_spec(
             Path::new("claude"),

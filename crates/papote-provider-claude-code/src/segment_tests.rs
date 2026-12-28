@@ -69,7 +69,7 @@ async fn bare(cap: u64, child: Option<Supervised>) -> Bare {
     };
     let route = endpoint.register("r_test", "cred".into(), vec![ask], tx.clone());
     let slot = Arc::new(crate::slots::Slots::default())
-        .acquire(&conversation(), 1)
+        .acquire(&conversation(), None, &Default::default())
         .await;
     let owners = ProcessOwners::new(Arc::new(papote_core::fakes::FakeClock::default()));
     let running = Arc::new(Running::new(owners.clone()));
