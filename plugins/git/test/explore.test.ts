@@ -4,6 +4,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import type { HistoryCommit } from "../shared/types.ts";
+import { EMPTY_TREES, commitTarget } from "../views/reviewModel.ts";
 import { FakeBackend, fileDiff, ok } from "./fakeBackend.ts";
 import { FakeShell, preload, type Node } from "./fakeShell.ts";
 
@@ -61,12 +62,39 @@ describe("the history on the overview", () => {
     expect(shell.text()).toContain("History");
   });
 
-  it("says the commit selected, a merge as such", async () => {
+  it("opens a commit whole in the Review screen on one click, once for a double-click, never on a move", async () => {
     await startTab(backend());
-    await act(shell.one("ui-commit-list"), "select", { hash: hash(5) });
-    expect(shell.one("ui-commit-list").props.selected).toBe(hash(5));
-    expect(shell.text()).toContain("Commit 5 · Ada");
-    expect(shell.text()).toContain("a merge of 2 parents");
+    const route = (): string => String(shell.sent("navigate").at(-1)?.route);
+    await act(shell.one("ui-commit-list"), "select", { hash: hash(4), via: "key" });
+    expect(shell.sent("navigate")).toEqual([]);
+    // No line says how to open a commit: a click does, as anywhere.
+    expect(shell.all("ui-text").map((n) => shell.textOf(n)).join(" ")).not.toMatch(/click/i);
+    await act(shell.one("ui-commit-list"), "select", { hash: hash(3), via: "click" });
+    expect(route()).toContain(`base=${hash(2)}&head=${hash(3)}&from=history`);
+    // The double-click's activate comes after its click: the commit is not opened again.
+    await act(shell.one("ui-commit-list"), "activate", { hash: hash(3) });
+    expect(shell.sent("navigate")).toHaveLength(1);
+    // Enter on the commit the arrow keys reached opens it.
+    await act(shell.one("ui-commit-list"), "select", { hash: hash(4), via: "key" });
+    await act(shell.one("ui-commit-list"), "activate", { hash: hash(4) });
+    expect(route()).toMatch(new RegExp(`^papote:git\\?view=review&kind=branches&base=${hash(2)}&head=${hash(4)}&from=history&pane=git%3Areview$`));
+    // A merge opens against its first parent; the first commit, with none, against the empty tree.
+    await act(shell.one("ui-commit-list"), "activate", { hash: hash(5) });
+    expect(route()).toContain(`base=${hash(4)}&head=${hash(5)}`);
+    await act(shell.one("ui-commit-list"), "activate", { hash: hash(1) });
+    expect(route()).toContain(`base=${EMPTY_TREES[0]}&head=${hash(1)}`);
+    // Back on the overview, the commit opened last is still the one selected.
+    shell.context([], {});
+    await shell.settle();
+    expect(shell.one("ui-commit-list").props.selected).toBe(hash(1));
+    // Back there, a click opens that commit again.
+    const opened = shell.sent("navigate").length;
+    await act(shell.one("ui-commit-list"), "select", { hash: hash(1), via: "click" });
+    expect(shell.sent("navigate")).toHaveLength(opened + 1);
+  });
+
+  it("opens a SHA-256 first commit against that format's empty tree", () => {
+    expect(commitTarget("ab".repeat(32), []).source).toEqual({ kind: "branches", base: EMPTY_TREES[1], head: "ab".repeat(32) });
   });
 
   it("reads further pages on Load older commits, and none when it all fits", async () => {

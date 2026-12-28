@@ -114,8 +114,10 @@ export function WorkspaceFolder(props: { workspace: Workspace }) {
         <div class={NMAIN}>
           <b>{tw("folder.current")}</b>
           <span class={WS_FOLDER_NOW} data-folder-current="">
+            {/* `{current()}`, not `{(path) => path()}`: a child function's plain return is
+                drawn once, so the old path stayed after a save until the page was reloaded. */}
             <Show when={current()} fallback={<span class="text-muted">{tw("folder.none")}</span>}>
-              {(path) => path()}
+              {current()}
             </Show>
           </span>
         </div>

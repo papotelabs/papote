@@ -189,7 +189,10 @@ export interface AvatarProps {
  * cut with an ellipsis when the chip is too narrow, so put the full name in a `ui-tooltip`.
  * `mono`: the label in the monospace font (a branch, a hash). `dashed`: a dashed border (a
  * state apart: a detached HEAD). `maxWidth`: the chip's widest, in rem (4 to 40; any other value
- * is none), e.g. 16 in a top bar and 9.5 at compact size.
+ * is none), e.g. 16 in a top bar and 9.5 at compact size. `minWidth`: the chip's narrowest, in rem
+ * (the same bounds; never wider than `maxWidth`), its content at the
+ * start and its caret at the end edge: a picker whose text changes ("Branch…", then the branch's
+ * name) keeps one width and moves nothing beside it.
  */
 export interface ChipProps {
   icon?: string;
@@ -204,4 +207,5 @@ export interface ChipProps {
   /** `start` or `end`: one half of two chips drawn as one block, a divider between them. */
   join?: "start" | "end";
   maxWidth?: number;
+  minWidth?: number;
 }

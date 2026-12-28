@@ -68,6 +68,9 @@ pub fn http_timeout(asked_ms: u32, left: Option<Duration>) -> Option<u32> {
 pub enum Kind {
     NotRepository,
     Outside,
+    /// The folder is a linked worktree (`git worktree add`) of a repository whose own folder is
+    /// outside the workspace: its git directory differs from the common one, which Git cannot reach.
+    LinkedWorktree,
     /// No working folder: a bare repository, or a folder inside a git directory (both drawn as
     /// the bare repository's edge state, `bare`).
     Bare,
@@ -84,6 +87,7 @@ impl Kind {
         match self {
             Self::NotRepository => "not-repository",
             Self::Outside => "outside",
+            Self::LinkedWorktree => "linked-worktree",
             Self::Bare => "bare",
             Self::GitMissing => "git-missing",
             Self::Timeout => "timeout",
@@ -377,6 +381,12 @@ pub fn working_folder(workspace: &str, meta: Option<&str>) -> Result<(String, St
     }
 }
 
+/// The folder of the repository whose common git directory is `common`: its parent when it is a
+/// `.git` folder, else the directory itself (a bare repository).
+pub fn repository_folder(common: &str) -> &str {
+    common.strip_suffix("/.git").unwrap_or(common)
+}
+
 fn refuse(kind: Kind, message: String) -> Refusal {
     Refusal { kind, message }
 }
@@ -418,6 +428,13 @@ pub fn open_repo(git: &mut Git, workspace: &str, top: &str) -> Result<Repo, Refu
         ));
     }
     let (git_dir, common_dir) = (line(3), line(4));
+    // A submodule or a separate git directory has the two equal: that stays `outside` below.
+    if git_dir != common_dir && relative_to(common_dir, workspace).is_none() {
+        return Err(refuse(
+            Kind::LinkedWorktree,
+            format!("{top} is a linked worktree of the repository in {}, which Git cannot reach from this workspace", repository_folder(common_dir)),
+        ));
+    }
     let Some(dir_in_workspace) = relative_to(git_dir, workspace) else {
         return Err(refuse(
             Kind::Outside,

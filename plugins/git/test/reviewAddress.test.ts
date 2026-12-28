@@ -96,7 +96,17 @@ describe("the Review pane opened by an address", () => {
     expect(sources(b)).toEqual([BRANCHES]);
     expect([picker("Base").props.value, picker("Compare").props.value]).toEqual(["br:main", "br:feature/x"]);
     expect(shell.state.get("review.source")).toEqual({ source: BRANCHES, folder: null });
-    expect(texts()).toContain("1 of 3 reviewed");
+    expect(texts()).toContain("1 of 3 viewed");
+  });
+
+  it("shows a commit the History opened without keeping it as the person's pick", async () => {
+    const b = backend();
+    await startPane(b, { source: PR_12, folder: null }, { ...BRANCHES_QUERY, from: "history" });
+    expect(sources(b)).toEqual([BRANCHES]);
+    expect(shell.state.get("review.source")).toEqual({ source: PR_12, folder: null });
+    await moved([], { ...COMMIT_QUERY, from: "history" });
+    expect(sources(b).at(-1)).toEqual(COMMIT);
+    expect(shell.state.get("review.source")).toEqual({ source: PR_12, folder: null });
   });
 
   it("takes a pair an address names later, and reads nothing for the same address again", async () => {

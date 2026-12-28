@@ -24,7 +24,7 @@ const EN = {
   detached: "detached at {head}",
   unborn: "{branch} · no commits yet",
   noBranch: "no branch",
-  noUpstream: "no upstream",
+  noUpstream: "not published",
   upToDate: "up to date with {upstream}",
   aheadBehind: "{counts} {upstream}",
   ahead: "↑{count}",

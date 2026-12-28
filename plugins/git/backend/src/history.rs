@@ -87,6 +87,37 @@ pub fn conversations(git: &mut Git, hashes: &[String]) -> Result<Vec<(String, Op
     Ok(parse(&raw).into_iter().map(|c| (c.hash, c.conversation)).collect())
 }
 
+/// The most characters of a commit's message after its subject that [`one_commit`] answers.
+const MAX_BODY: usize = 4000;
+
+/// The commit a review of `base` against `head` shows, when it shows one: `head` a full hash, and
+/// `base` its first parent, or the empty tree when it has none. `{ hash, short, parents, author,
+/// date, subject, body }`, the body cut at [`MAX_BODY`] characters; None for any other pair.
+pub fn one_commit(git: &mut Git, base: &str, head: &str) -> Result<Option<Value>, String> {
+    if crate::compare::commit_id(head).is_err() {
+        return Ok(None);
+    }
+    let out = git.ok(&["show", "-s", "--format=%H%x1f%P%x1f%an%x1f%aI%x1f%B", "--end-of-options", head, "--"])?;
+    let text = String::from_utf8_lossy(&out);
+    let fields: Vec<&str> = text.splitn(5, FIELD).collect();
+    let [hash, parents, author, date, message] = fields.as_slice() else { return Ok(None) };
+    let parents: Vec<&str> = parents.split_whitespace().collect();
+    let shown = match parents.first() {
+        Some(first) => *first == base,
+        None => crate::compare::is_empty_tree(base),
+    };
+    if !shown {
+        return Ok(None);
+    }
+    let message = message.trim();
+    let (subject, body) = message.split_once('\n').map_or((message, ""), |(subject, body)| (subject.trim(), body.trim()));
+    let hash = hash.trim();
+    Ok(Some(json!({
+        "hash": hash, "short": crate::git::short(hash), "parents": parents, "author": author, "date": date,
+        "subject": subject, "body": body.chars().take(MAX_BODY).collect::<String>(),
+    })))
+}
+
 pub struct LogArgs {
     pub path: Option<String>,
     pub rev: Option<String>,
