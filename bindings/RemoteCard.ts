@@ -39,4 +39,9 @@ mark?: PluginMark,
  * Its manifest says experimental: hidden from search and proposals while
  * `experimental_plugins` is off, unless it is added.
  */
-experimental?: boolean, };
+experimental?: boolean, 
+/**
+ * Papote's team reviewed it ("Reviewed by Papote"). Set by the reader only for a plugin
+ * listed from the Papote catalogue; `false` from any other source.
+ */
+reviewed?: boolean, };

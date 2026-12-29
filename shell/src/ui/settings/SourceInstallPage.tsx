@@ -116,6 +116,7 @@ export function SourceInstallPage(props: { from: SourcePlugin; snapshot: Workspa
               published: listed()?.published ?? null,
               description: listed()?.r.description ?? null,
               logo: logoSrc(),
+              reviewed: listed()?.r.source === from().source && listed()?.r.reviewed === true,
             }}
             source={from().source}
             checked={false}

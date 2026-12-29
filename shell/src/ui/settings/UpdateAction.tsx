@@ -10,6 +10,7 @@ import type { PluginSourcePlanResult } from "@bindings/PluginSourcePlanResult";
 import type { UpdateOffer } from "@bindings/UpdateOffer";
 import { Show, createSignal } from "solid-js";
 import { needsReview, offerFor } from "../../state/pluginUpdates";
+import { reviewedOf } from "../../state/remotePlugins";
 import { navigate, sourceInstallHref } from "../../state/router";
 import { toasts } from "../../state/toasts";
 import { failureText, planUpdate, updateBatch } from "../../state/updateRun";
@@ -87,6 +88,8 @@ export function UpdateAction(props: { plugin: string; name: string; workspace: {
               plan: p().plan,
               from: { kind: "source", source: p().source, replacesOrigin: p().replacesOrigin },
               permissions: p().details.permissions,
+              publisher: p().details.publisher?.name ?? null,
+              reviewed: reviewedOf(p().plan.plugin, p().source.id),
               workspace: props.workspace,
             }}
             onExpired={() => setPlan(null)}

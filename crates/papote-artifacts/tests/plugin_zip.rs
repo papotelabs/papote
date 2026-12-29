@@ -85,6 +85,7 @@ fn checks(id: &str, version: &str, papote: Option<&str>) -> PluginChecks {
         id: Some(id.into()),
         version: Some(version.into()),
         papote: papote.map(str::to_string),
+        ..PluginChecks::default()
     }
 }
 
@@ -222,6 +223,73 @@ async fn checks_that_disagree_with_plugin_json_refuse_it() {
     s.add(&package, &checks("wiki", "1.0.0", Some(">=0.3.0")))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn publisher_and_reviewed_are_signed_in_the_record() {
+    let s = Setup::new().await;
+    // The manifest names a publisher: `--publisher` overrides it.
+    let own = json!({
+        "id": "wiki", "name": "Wiki", "version": "1.0.0", "api": 1,
+        "publisher": { "name": "Papote" }
+    })
+    .to_string();
+    let package = zip(&s.build(), "wiki.zip", &[("plugin.json", own.as_bytes())]);
+    let asked = PluginChecks {
+        publisher: Some("Acme Labs".into()),
+        reviewed: true,
+        ..PluginChecks::default()
+    };
+    let added = s.add(&package, &asked).await.unwrap();
+    let custom = s.custom(&added[0]);
+    assert_eq!(custom["publisher"], "Acme Labs");
+    assert_eq!(custom["reviewed"], true);
+    // The signed targets read back as the record, through the repository's own reader.
+    let mut map = std::collections::HashMap::new();
+    for (k, v) in custom.as_object().unwrap() {
+        map.insert(k.clone(), v.clone());
+    }
+    let record = papote_artifacts::record::Record::read(&map)
+        .unwrap()
+        .unwrap();
+    assert_eq!(record.card.publisher.as_deref(), Some("Acme Labs"));
+    assert!(record.card.reviewed);
+
+    // Without the options: the manifest's publisher, and no `reviewed` field.
+    let other = json!({
+        "id": "notes", "name": "Notes", "version": "1.0.0", "api": 1,
+        "publisher": { "name": "Papote" }
+    })
+    .to_string();
+    let package = zip(
+        &s.build(),
+        "notes.zip",
+        &[("plugin.json", other.as_bytes())],
+    );
+    let added = s.add(&package, &PluginChecks::default()).await.unwrap();
+    let custom = s.custom(&added[0]);
+    assert_eq!(custom["publisher"], "Papote");
+    assert!(custom.get("reviewed").is_none());
+}
+
+#[tokio::test]
+async fn a_publisher_that_is_not_one_short_line_is_refused() {
+    let s = Setup::new().await;
+    let package = plugin_zip(&s.build(), "wiki", "1.0.0", None);
+    let before = s.snapshot();
+    for bad in [
+        "p".repeat(papote_core::plugin::store_page::MAX_PUBLISHER_NAME + 1),
+        "  ".into(),
+        "Acme\nLabs".into(),
+    ] {
+        let checks = PluginChecks {
+            publisher: Some(bad.clone()),
+            ..PluginChecks::default()
+        };
+        let err = s.add(&package, &checks).await.unwrap_err();
+        assert!(err.contains("--publisher"), "{bad:?}: {err}");
+    }
+    assert_eq!(s.snapshot(), before, "a refused add changed the repository");
 }
 
 #[tokio::test]

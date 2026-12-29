@@ -128,6 +128,7 @@ export function MarketplaceCard(props: {
         logo={props.item.logo}
         icon={props.item.icon}
         mark={props.item.mark}
+        reviewed={props.item.remote?.reviewed}
       >
         <OriginBadge origin={props.item.origin} />
       </CardHead>
