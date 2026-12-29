@@ -19,7 +19,13 @@ Set-StrictMode -Version Latest
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'This uninstalls Papote and moves programs away: it only runs on a GitHub-hosted runner.'
 }
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+Add-Type -Namespace Papote -Name Win32 -MemberDefinition @'
+[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr window);
+[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr window, int how);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
+'@
 
 $Repo = 'https://github.com/papotelabs/papote/releases'
 $InstallDir = Join-Path $env:LOCALAPPDATA 'Papote'
@@ -27,7 +33,6 @@ $AppExe = Join-Path $InstallDir 'papote-app.exe'
 $Roaming = Join-Path $env:APPDATA 'app.papote'
 $Local = Join-Path $env:LOCALAPPDATA 'app.papote'
 $Log = Join-Path $Local 'logs\papote.log'
-$DebugPort = 9333
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
 
@@ -124,82 +129,90 @@ function Get-LogLines {
 
 function Get-ReadyCount { @(Get-LogLines | Where-Object { $_ -match 'papote-server is ready' }).Count }
 
-# --- The page, through WebView2's DevTools port (the second start only) ---------------------------
+# --- The window, through UI Automation, as a screen reader reads and presses it --------------------
 
-$script:Socket = $null
-$script:NextId = 0
-$script:PageProblems = [Collections.Generic.List[string]]::new()
-
-function Connect-Page {
-    $page = Wait-For 30 {
-        try {
-            Invoke-RestMethod "http://127.0.0.1:$DebugPort/json/list" -TimeoutSec 3 |
-                Where-Object { $_.type -eq 'page' -and $_.url -like '*tauri.localhost*' } | Select-Object -First 1
-        } catch { $null }
-    }
-    if (-not $page) { return $false }
-    $script:Socket = [Net.WebSockets.ClientWebSocket]::new()
-    $script:Socket.ConnectAsync($page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).Wait(10000) | Out-Null
-    foreach ($domain in 'Runtime', 'Log', 'Page') { Send-Page "$domain.enable" | Out-Null }
-    return $true
+function Get-Window($App) {
+    $App.Refresh()
+    if ($App.HasExited -or $App.MainWindowHandle -eq 0) { return $null }
+    return [Windows.Automation.AutomationElement]::FromHandle($App.MainWindowHandle)
 }
 
-function Send-Page([string] $Method, [hashtable] $Params = @{}) {
-    $script:NextId++
-    $id = $script:NextId
-    $limit = [Threading.CancellationTokenSource]::new(30000)
-    $bytes = [Text.Encoding]::UTF8.GetBytes((@{ id = $id; method = $Method; params = $Params } | ConvertTo-Json -Compress -Depth 10))
-    $script:Socket.SendAsync([ArraySegment[byte]]::new($bytes), 'Text', $true, $limit.Token).GetAwaiter().GetResult() | Out-Null
-    $buffer = [byte[]]::new(65536)
-    while ($true) {
-        $message = [IO.MemoryStream]::new()
-        do {
-            $part = $script:Socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), $limit.Token).GetAwaiter().GetResult()
-            $message.Write($buffer, 0, $part.Count)
-        } until ($part.EndOfMessage)
-        $answer = [Text.Encoding]::UTF8.GetString($message.ToArray()) | ConvertFrom-Json -Depth 50 -AsHashtable
-        if ($answer['id'] -eq $id) { return $answer['result'] }
-        switch ($answer['method']) {
-            'Runtime.exceptionThrown' { $script:PageProblems.Add("exception: $($answer.params.exceptionDetails | ConvertTo-Json -Compress -Depth 4)") }
-            'Log.entryAdded' { if ($answer.params.entry.level -in 'error', 'warning') { $script:PageProblems.Add("$($answer.params.entry.level): $($answer.params.entry.text) $($answer.params.entry['url'])") } }
-            'Runtime.consoleAPICalled' { if ($answer.params.type -in 'error', 'warning') { $script:PageProblems.Add("console.$($answer.params.type): $($answer.params.args | ConvertTo-Json -Compress -Depth 4)") } }
+function Get-Elements($App) {
+    $window = Get-Window $App
+    if (-not $window) { return @() }
+    @($window.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition))
+}
+
+# The window's elements, one a line: "Button | Continue with the demo".
+function Get-PageText($App) {
+    $lines = foreach ($element in Get-Elements $App) {
+        try {
+            $now = $element.Current
+            if ($now.Name -and -not $now.IsOffscreen) { "$($now.ControlType.ProgrammaticName -replace '^ControlType\.') | $($now.Name)" }
+        } catch [Windows.Automation.ElementNotAvailableException] { continue }
+    }
+    return ($lines -join "`n")
+}
+
+function Save-Page($App, [string] $Name) {
+    Save-Screen $Name
+    Get-PageText $App | Set-Content (Join-Path $OutDir "$Name.txt")
+}
+
+# The first element on screen whose name matches $Pattern and that has one of $Types.
+function Find-Element($App, [string] $Pattern, [string[]] $Types, [int] $Seconds = 15) {
+    Wait-For $Seconds {
+        foreach ($element in Get-Elements $App) {
+            try {
+                $now = $element.Current
+                if ($now.Name -match $Pattern -and $now.IsEnabled -and -not $now.IsOffscreen -and
+                    ($now.ControlType.ProgrammaticName -replace '^ControlType\.') -in $Types) { return $element }
+            } catch [Windows.Automation.ElementNotAvailableException] { continue }
         }
     }
 }
 
-function Invoke-Page([string] $Expression) {
-    $answer = Send-Page 'Runtime.evaluate' @{ expression = $Expression; returnByValue = $true; awaitPromise = $true }
-    if ($answer['exceptionDetails']) { throw "the page refused: $Expression" }
-    return $answer.result['value']
+function Push-Element($App, [string] $Pattern, [int] $Seconds = 15) {
+    $element = Find-Element $App $Pattern @('Button', 'Hyperlink', 'TabItem', 'MenuItem', 'ListItem') $Seconds
+    if (-not $element) { return $false }
+    foreach ($kind in [Windows.Automation.InvokePattern]::Pattern, [Windows.Automation.SelectionItemPattern]::Pattern) {
+        $how = $null
+        if ($element.TryGetCurrentPattern($kind, [ref] $how)) {
+            if ($how -is [Windows.Automation.InvokePattern]) { $how.Invoke() } else { $how.Select() }
+            return $true
+        }
+    }
+    return $false
 }
 
-function Save-Page([string] $Name) {
-    $shot = Send-Page 'Page.captureScreenshot' @{ format = 'png' }
-    [IO.File]::WriteAllBytes((Join-Path $OutDir "$Name.png"), [Convert]::FromBase64String($shot.data))
-    Invoke-Page 'document.body.innerText' | Set-Content (Join-Path $OutDir "$Name.txt")
-}
-
-# Clicks the first visible button, link or tab whose text or label is $Text.
-function Push-Button([string] $Text, [int] $Seconds = 10) {
-    $wanted = $Text | ConvertTo-Json
-    $script = "(() => { const e = [...document.querySelectorAll('button,a,[role=button],[role=tab],[role=menuitem]')]" +
-    ".find((b) => b.checkVisibility() && [b.innerText?.trim(), b.getAttribute('aria-label')].includes($wanted)); if (!e) return false; e.click(); return true; })()"
-    return [bool] (Wait-For $Seconds { Invoke-Page $script })
-}
-
-function Send-Text([string] $Selector, [string] $Text) {
-    $wanted = $Selector | ConvertTo-Json
-    if (-not (Wait-For 10 { Invoke-Page "(() => { const e = document.querySelector($wanted); e?.focus(); return !!e; })()" })) { return $false }
-    Send-Page 'Input.insertText' @{ text = $Text } | Out-Null
+function Send-Text($App, [string] $Field, [string] $Text) {
+    $element = Find-Element $App $Field @('Edit', 'Document', 'ComboBox')
+    if (-not $element) { return $false }
+    [Papote.Win32]::SetForegroundWindow($App.MainWindowHandle) | Out-Null
+    $element.SetFocus()
+    Start-Sleep -Milliseconds 300
+    [Windows.Forms.SendKeys]::SendWait($Text)
     return $true
 }
 
-function Send-Enter {
-    foreach ($type in 'keyDown', 'keyUp') {
-        $key = @{ type = $type; key = 'Enter'; code = 'Enter'; windowsVirtualKeyCode = 13 }
-        if ($type -eq 'keyDown') { $key.text = "`r" }
-        Send-Page 'Input.dispatchKeyEvent' $key | Out-Null
-    }
+function Get-FrontProcess {
+    $id = [uint32] 0
+    [Papote.Win32]::GetWindowThreadProcessId([Papote.Win32]::GetForegroundWindow(), [ref] $id) | Out-Null
+    return (Get-Process -Id $id -ErrorAction SilentlyContinue)?.ProcessName
+}
+
+# The runner's own console would cover Papote on the screenshots.
+function Clear-Desktop { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -Seconds 1 }
+
+# Whether the middle of the screen, where Papote's window is, shows more than one flat colour.
+function Test-Drawn {
+    $image = [Drawing.Bitmap]::new(600, 400)
+    $canvas = [Drawing.Graphics]::FromImage($image)
+    $canvas.CopyFromScreen(212, 150, 0, 0, $image.Size)
+    $colours = [Collections.Generic.HashSet[int]]::new()
+    for ($x = 0; $x -lt 600; $x += 5) { for ($y = 0; $y -lt 400; $y += 5) { [void] $colours.Add($image.GetPixel($x, $y).ToArgb()) } }
+    $canvas.Dispose(); $image.Dispose()
+    return $colours.Count -gt 3
 }
 
 # --- What is on the disk and in the registry ------------------------------------------------------
@@ -312,13 +325,13 @@ function Install-Papote([string] $Installer) {
     if (Get-PapoteProcesses) { Add-Check 'After the install' 'note' 'Papote was started by the silent installer' }
 }
 
-function Start-Papote([string] $Name, [hashtable] $More = @{}) {
+function Start-Papote([string] $Name) {
     $before = Get-ReadyCount
-    $clock = [Diagnostics.Stopwatch]::StartNew()
-    $app = Start-Plain $AppExe @() $More
+    $script:Clock = [Diagnostics.Stopwatch]::StartNew()
+    $app = Start-Plain $AppExe
     $ready = Wait-For 120 { ($app.HasExited) -or ((Get-ReadyCount) -gt $before) }
     $isReady = [bool] $ready -and -not $app.HasExited
-    Test-That "$Name reaches ready" $isReady $(if ($isReady) { "in $([math]::Round($clock.Elapsed.TotalSeconds, 1)) s" } elseif ($app.HasExited) { "the app exited: $($app.ExitCode)" } else { 'not ready after 120 s' })
+    Test-That "$Name reaches ready" $isReady $(if ($isReady) { "in $([math]::Round($script:Clock.Elapsed.TotalSeconds, 1)) s" } elseif ($app.HasExited) { "the app exited: $($app.ExitCode)" } else { 'not ready after 120 s' })
     return $app
 }
 
@@ -333,9 +346,14 @@ function Stop-Papote($App, [string] $Name) {
 }
 
 function Test-FirstStart {
+    Clear-Desktop
     $app = Start-Papote 'First start'
+    [Papote.Win32]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
+    Save-Screen '1-first-start-ready'
+    $drawn = Wait-For 60 { Test-Drawn }
+    Test-That 'The window draws something' ([bool] $drawn) "$([math]::Round($script:Clock.Elapsed.TotalSeconds, 1)) s after the start (blank until then)"
     Start-Sleep -Seconds 5
-    Save-Screen '1-first-start'
+    Save-Page $app '2-first-start'
     # Past the first update check, 20 s after start.
     Start-Sleep -Seconds 40
     $names = @(Get-PapoteProcesses | ForEach-Object Name)
@@ -346,36 +364,47 @@ function Test-FirstStart {
             papote  = [int] ((Get-Process papote-* | Measure-Object WorkingSet64 -Sum).Sum / 1MB)
             webview = [int] ((Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB)
         })
-    Save-Screen '2-first-start-later'
     $second = Start-Plain $AppExe
     Test-That 'A second launch gives way to the first' ($second.WaitForExit(15000)) "$(@(Get-PapoteProcesses | Where-Object Name -EQ 'papote-app.exe').Count) app running"
     Stop-Papote $app 'First start'
 }
 
-# The first run as the page shows it. Walked through the DevTools port, so the app itself is the
-# released one, untouched.
-function Test-FirstRunPages {
-    $app = Start-Papote 'Second start' @{ WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$DebugPort" }
-    try {
-        if (-not (Connect-Page)) { Add-Check 'Pages' 'note' 'the DevTools port did not answer: pages not walked'; return }
-        Start-Sleep -Seconds 4
-        Save-Page '3-opening'
-        Test-That 'Says there is no provider' ((Invoke-Page 'document.body.innerText') -match 'No AI provider found') 'the dialog of a first run'
-        Test-That 'Continue with the demo' (Push-Button 'Continue with the demo') 'pressed'
-        Start-Sleep -Seconds 1
-        Save-Page '4-home'
-        Invoke-Page "JSON.stringify([...document.querySelectorAll('button,a,[role=tab],textarea,input')].filter((e) => e.checkVisibility()).map((e) => [e.tagName, e.innerText?.trim().slice(0, 60), e.getAttribute('aria-label')]))" |
-            Set-Content (Join-Path $OutDir '4-home-controls.json')
-        if (Send-Text '[aria-label="Message"]' 'Hello from a clean computer') {
-            Send-Enter
-            Start-Sleep -Seconds 6
-            Save-Page '5-demo-answer'
-        } else { Add-Check 'Demo conversation' 'fail' 'no message box found' }
-    } finally {
-        $script:PageProblems | Set-Content (Join-Path $OutDir 'page-console.txt')
-        if ($script:Socket) { $script:Socket.Dispose() }
-        Stop-Papote $app 'Second start'
-    }
+# Papote opens without taking the focus: over a maximised window, does a newcomer see it?
+function Test-OpensInSight {
+    $other = Start-Process notepad -PassThru
+    Wait-For 15 { $other.Refresh(); $other.MainWindowHandle -ne 0 } | Out-Null
+    [Papote.Win32]::ShowWindow($other.MainWindowHandle, 3) | Out-Null
+    [Papote.Win32]::SetForegroundWindow($other.MainWindowHandle) | Out-Null
+    Start-Sleep -Seconds 1
+    $before = Get-FrontProcess
+    $app = Start-Papote 'Second start, over a maximised window'
+    Start-Sleep -Seconds 8
+    Save-Screen '3-over-a-maximised-window'
+    Add-Check 'In front once started' 'note' "$(Get-FrontProcess) (before the start: $before)"
+    Stop-Process -Id $other.Id -Force -ErrorAction SilentlyContinue
+    return $app
+}
+
+# The first run, pressed and typed through UI Automation: the released app, untouched.
+function Test-FirstRunPages($App) {
+    [Papote.Win32]::ShowWindow($App.MainWindowHandle, 3) | Out-Null
+    [Papote.Win32]::SetForegroundWindow($App.MainWindowHandle) | Out-Null
+    $said = Find-Element $App '^No AI provider found' @('Text', 'Window', 'Pane', 'Group', 'Header') 20
+    Save-Page $App '4-no-provider'
+    Test-That 'Says there is no provider' ([bool] $said) 'the dialog "No AI provider found"'
+    Test-That 'Continue with the demo' (Push-Element $App '^Continue with the demo$') 'pressed'
+    Start-Sleep -Seconds 2
+    Save-Page $App '5-home'
+    $asked = Push-Element $App '^Create your first workspace$'
+    $named = $asked -and (Send-Text $App '^Name' 'Garden{ENTER}')
+    Start-Sleep -Seconds 6
+    Save-Page $App '6-first-workspace'
+    Test-That 'Creates a workspace' ($named -and (Get-PageText $App) -match 'Garden') "button found: $asked; name typed: $named"
+    $sent = Send-Text $App '^Message$' 'Hello from a clean computer{ENTER}'
+    Start-Sleep -Seconds 8
+    Save-Page $App '7-demo-answer'
+    $times = [regex]::Matches((Get-PageText $App), 'Hello from a clean computer').Count
+    Test-That 'The demo answers' ($sent -and $times -ge 2) "message sent: $sent; its text is on the page $times time(s)"
 }
 
 function Uninstall-Papote {
@@ -383,10 +412,12 @@ function Uninstall-Papote {
     $run = Start-Plain $uninstaller @('/S')
     $run.WaitForExit(120000) | Out-Null
     # It goes on from a copy of itself in the temporary folder.
-    $gone = Wait-For 60 { -not (Test-Path $InstallDir) }
+    $gone = Wait-For 60 { -not (Get-ChildItem $InstallDir -Force -ErrorAction SilentlyContinue) }
+    Start-Sleep -Seconds 3
     $entry = Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Papote'
     $left = @(Get-ChildItem $InstallDir -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object FullName)
     Test-That 'Silent uninstall' ([bool] $gone -and -not $entry) "exit $($run.ExitCode); in the install folder: $(if ($left) { $left -join ', ' } else { 'nothing' }); Installed apps entry: $entry"
+    Add-Check 'Install folder after uninstall' 'note' $(if (Test-Path $InstallDir) { "$InstallDir is left, empty" } else { 'removed' })
     $shortcuts = @(Get-Shortcuts)
     Test-That 'Shortcuts removed' ($shortcuts.Count -eq 0) "$($shortcuts.Count) left"
     $data = @($Roaming, $Local | Where-Object { Test-Path $_ } | ForEach-Object { Get-FolderSize $_ })
@@ -394,6 +425,14 @@ function Uninstall-Papote {
     Set-Fact 'left: registry' (Get-RegistryTraces)
     $vault = @(cmdkey /list | Select-String papote | ForEach-Object { $_.Line.Trim() })
     Set-Fact 'left: Credential Manager' $vault
+}
+
+function Add-LogNotes([string] $Number) {
+    $lines = Get-LogLines
+    $channel = $lines | Where-Object { $_ -match 'checking for an update on the (\w+) channel' } | Select-Object -First 1
+    if ($channel) { Add-Check 'Update channel' 'note' "Papote $Number follows: $($channel -replace '^.*on the ' -replace ' channel.*')" }
+    $provider = $lines | Where-Object { $_ -match '  provider ' } | Select-Object -First 1
+    Test-That 'Falls back to the demo' ($provider -match 'provider demo') ($provider -replace '^.*?  provider ', 'provider ')
 }
 
 function Save-Report([string] $Number) {
@@ -421,8 +460,9 @@ try {
     Hide-Git
     Install-Papote $installer
     Test-FirstStart
-    Test-FirstRunPages
-    if (Test-Path $Log) { Copy-Item $Log (Join-Path $OutDir 'papote.log') }
+    $app = Test-OpensInSight
+    try { Test-FirstRunPages $app } finally { Stop-Papote $app 'Second start' }
+    Add-LogNotes $number
     Uninstall-Papote
 } catch {
     Add-Check 'The test itself' 'fail' "$($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)"
