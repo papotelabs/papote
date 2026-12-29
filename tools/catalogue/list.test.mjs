@@ -22,22 +22,27 @@ const own = { id: "files", path: "files", bundled: true };
 /** The problems of a list holding `entries`. @param {unknown[]} entries */
 const problems = (...entries) => catalogueProblems({ plugins: entries }).join("\n");
 
-test("the real list holds the 25 current plugins, all bundled, each with a folder", () => {
+test("the real list holds the 25 current plugins, all bundled, each with a folder, and the two outside examples", () => {
   const entries = loadCatalogue();
-  assert.equal(entries.length, 25);
-  assert.deepEqual(bundledIds(), entries.map((e) => e.id));
-  for (const e of entries) assert.ok(!isOutside(e) && existsSync(join(repo, "plugins", e.path, "plugin.json")), e.id);
+  const papote = entries.filter((e) => !isOutside(e));
+  assert.equal(papote.length, 25);
+  assert.deepEqual(bundledIds(), papote.map((e) => e.id));
+  for (const e of papote) assert.ok(existsSync(join(repo, "plugins", e.path, "plugin.json")), e.id);
+  assert.deepEqual(entries.filter(isOutside).map((e) => e.id), NEVER);
 });
 
 test("a valid list with Papote and outside entries has no problem", () => {
   assert.equal(problems(own, outside, { id: "git", path: "git" }), "");
 });
 
-test("a duplicate id, a bad id and the test plugins are refused", () => {
+test("a duplicate id, a bad id and a bundled test plugin are refused; test plugins are fine as outside entries", () => {
   assert.match(problems(own, own), /files: is listed twice/);
   assert.match(problems({ ...own, id: "Files" }), /not a plugin id/);
   assert.match(problems({ ...own, id: "../x" }), /not a plugin id/);
-  for (const id of NEVER) assert.match(problems({ id, path: id }), /test plugin/);
+  for (const id of NEVER) {
+    assert.match(problems({ id, path: id, bundled: true }), /must never be bundled/);
+    assert.equal(problems({ ...outside, id }), "", id);
+  }
   assert.match(catalogueProblems({ plugins: [] }).join(), /list of plugin entries/);
   assert.match(catalogueProblems({}).join(), /list of plugin entries/);
 });

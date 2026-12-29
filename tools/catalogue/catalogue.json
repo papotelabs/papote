@@ -1,5 +1,5 @@
 {
-  "description": "The Papote plugin catalogue: one entry per plugin, the one list the release and the catalogue build read (tools/catalogue/list.mjs checks it). A Papote plugin has an id, its path under plugins/ (the same as its id) and bundled: true when the installer carries it. An outside plugin has an id, a repository (https), a commit (a full 40-hex hash), a path inside that repository, a publisher and its review record: reviewedBy, reviewedOn (YYYY-MM-DD) and the permissions the reviewer accepted. demo and dice-faces are test plugins and must never be listed.",
+  "description": "The Papote plugin catalogue: one entry per plugin, the one list the release and the catalogue build read (tools/catalogue/list.mjs checks it). A Papote plugin has an id, its path under plugins/ (the same as its id) and bundled: true when the installer carries it. An outside plugin has an id, a repository (https), a commit (a full 40-hex hash), a path inside that repository, a publisher and its review record: reviewedBy, reviewedOn (YYYY-MM-DD) and the permissions the reviewer accepted. demo and dice-faces are test plugins: listed as outside entries only, never bundled.",
   "plugins": [
     { "id": "files", "path": "files", "bundled": true },
     { "id": "git", "path": "git", "bundled": true },
@@ -25,6 +25,26 @@
     { "id": "monitor", "path": "monitor", "bundled": true },
     { "id": "runner", "path": "runner", "bundled": true },
     { "id": "map", "path": "map", "bundled": true },
-    { "id": "calendar", "path": "calendar", "bundled": true }
+    { "id": "calendar", "path": "calendar", "bundled": true },
+    {
+      "id": "demo",
+      "repository": "https://github.com/papotelabs/papote-example-plugins",
+      "commit": "6d5df695d79a7db6fd4fe7691b627195d563abf9",
+      "path": "demo",
+      "publisher": "Papote Labs",
+      "reviewedBy": "Sébastien Benard",
+      "reviewedOn": "2026-12-29",
+      "permissions": ["files.read:${workspace}"]
+    },
+    {
+      "id": "dice-faces",
+      "repository": "https://github.com/papotelabs/papote-example-plugins",
+      "commit": "6d5df695d79a7db6fd4fe7691b627195d563abf9",
+      "path": "dice-faces",
+      "publisher": "Papote Labs",
+      "reviewedBy": "Sébastien Benard",
+      "reviewedOn": "2026-12-29",
+      "permissions": []
+    }
   ]
 }

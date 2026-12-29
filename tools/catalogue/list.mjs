@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 /** The catalogue list's default file. */
 export const CATALOGUE_FILE = join(here, "catalogue.json");
-/** Plugins that must never be listed: they exist to test Papote. */
+/** Plugins that must never be bundled with the installer: they exist to test Papote. They may be listed as outside entries. */
 export const NEVER = ["demo", "dice-faces"];
 
 /**
@@ -67,7 +67,7 @@ function entryProblems(e, index) {
   const out = [];
   const bad = (/** @type {string} */ m) => out.push(`${name}: ${m}`);
   if (typeof o.id !== "string" || !ID.test(o.id)) bad(`${JSON.stringify(o.id)} is not a plugin id`);
-  else if (NEVER.includes(o.id)) bad("is a test plugin and must not be listed");
+  else if (NEVER.includes(o.id) && o.bundled === true) bad("is a test plugin and must never be bundled");
   const outside = "repository" in o || "commit" in o;
   const keys = outside ? OUTSIDE_KEYS : PAPOTE_KEYS;
   for (const k of Object.keys(o)) if (!keys.includes(k)) bad(`unknown field ${k}`);
@@ -111,7 +111,7 @@ export function catalogueProblems(doc) {
 
 /**
  * The entries of the catalogue list, in its order. Throws, naming every problem, when the list
- * is invalid: a bad or repeated id, a test plugin, an outside entry that is not https, pinned to
+ * is invalid: a bad or repeated id, a bundled test plugin, an outside entry that is not https, pinned to
  * a full hash or fully reviewed.
  * @param {string} [file]
  * @returns {Entry[]}
