@@ -279,6 +279,8 @@ const EN = {
   agentAssistant: "Assistant",
   spendToday: "Today",
   spendWeek: "Last 7 days",
+  spendTodayPartial: "Today (partial)",
+  spendWeekPartial: "Last 7 days (partial)",
   spendByField: "Top 5 by",
   spendByConversation: "Conversation",
   spendByAgent: "Agent",

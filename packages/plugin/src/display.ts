@@ -112,8 +112,10 @@ export interface PanelProps {
  * laid out at least that wide, and the box scrolls sideways while it is narrower (a mockup 1440 px
  * wide in a narrow pane, at its own size). A wider box gives the content its whole width. The box
  * never widens what it sits in, and is then as tall as its content: what is around it scrolls down.
- * In a tab's page, a box taller than the room left is cut to that room (at least 17rem, the page
- * scrolling below that) and scrolls both ways, so its sideways bar stays in view.
+ * In a tab's page, a box taller than the room left is cut to that room and scrolls both ways, so its
+ * sideways bar stays in view. When a `ui-panel` holds the box directly, and the engine supports
+ * `calc-size`, that panel keeps at least 17rem, the page scrolling below that; otherwise the box may
+ * shrink to the room left.
  */
 export interface ScrollProps {
   label: string;

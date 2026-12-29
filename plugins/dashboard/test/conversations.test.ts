@@ -244,6 +244,16 @@ describe("Spend", () => {
     expect(whole()).toEqual([0, 0, 0]);
     expect(shell.text()).toContain("Today $1.52 Last 7 days $4.52");
   });
+
+  it("one row tall, qualifies the two totals in their labels when it counts only the latest", async () => {
+    await start([{ ...panel("p_s", "spend", 1, 1), width: 1, height: 1 }], spent);
+    expect(shell.text()).not.toContain("(partial)");
+    beyond = 30;
+    shell.viewEvent("conversations.changed");
+    await shell.settle();
+    expect(shell.text()).toContain("Today (partial) $1.52 Last 7 days (partial) $4.52");
+    expect(shell.all("ui-stat")).toHaveLength(0);
+  });
 });
 
 describe("By tag", () => {

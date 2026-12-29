@@ -5,7 +5,7 @@
 // and `file://`, however written (entities, case, whitespace, control characters).
 
 import { describe, expect, it } from "vitest";
-import { documentMarkdown, type MdBlock } from "../src/state/markdown";
+import { MAX_IMAGES, documentMarkdown, type MdBlock } from "../src/state/markdown";
 import { MAX_WIKI_LINKS } from "../src/state/wikiLinks";
 
 type Found = { t: string; href?: string; label?: string | null; value?: string };
@@ -47,6 +47,33 @@ describe("an HTML link to a plugin's address", () => {
     expect(chips('<a href="https://example.com/"><a href="file:x.md">in</a></a>')).toEqual([]);
     expect(chips('[<a href="file:x.md">in</a>](https://example.com/)')).toEqual([]);
     expect(chips('<a href="https://example.com/">[in](file:x.md)</a>')).toEqual([]);
+  });
+
+  it("reads an image's alt text and a break as a space in its label, as a Markdown link does", () => {
+    const guide = [{ t: "wiki", href: "file:x", label: "Read guide" }];
+    expect(chips('<a href="file:x"><img src="badge.svg" alt="Read guide"></a>')).toEqual(guide);
+    expect(chips('See <a href="file:x"><img src="https://example.com/b.svg" alt="Read guide"></a>.')).toEqual(guide);
+    expect(chips("[![Read guide](badge.svg)](file:x)")).toEqual(guide);
+    expect(chips('<a href="file:x">![Read guide](badge.svg)</a>')).toEqual(guide);
+    expect(chips('<a href="file:x">Read<br>guide</a>')).toEqual(guide);
+    expect(chips('<a href="file:x">Read<br/>\n<b>guide</b></a>')).toEqual(guide);
+  });
+
+  it("spends none of the allowance on the links among its words, which are refused", () => {
+    const many = Array.from({ length: MAX_WIKI_LINKS - 1 }, (_, i) => `[[file:f${i}.md]]`).join(" ");
+    const inner = '<a href="file:outer.md">[[file:in.md]] [in](file:md.md) <a href="file:inner.md">in</a></a>';
+    const made = nodes(documentMarkdown(`${many}\n\n${inner}`, 0, true), "wiki");
+    expect(made).toHaveLength(MAX_WIKI_LINKS);
+    expect(made.filter((n) => /^file:(in|md|inner)\.md$/.test(n.href ?? ""))).toEqual([]);
+    expect(made.some((n) => n.href === "file:outer.md" && n.label === "[[file:in.md]] in in")).toBe(true);
+  });
+
+  it("drops the images it holds harmlessly: the next one still loads, and past MAX_IMAGES all are placeholders", () => {
+    const one = documentMarkdown('<a href="file:x"><img src="a.png" alt="A"></a>\n\n![b](b.png)', 0, true);
+    expect(nodes(one, "fileImage", "picture").map((n) => n.t)).toEqual(["fileImage"]);
+    const full = Array.from({ length: MAX_IMAGES }, () => '<a href="file:x"><img src="a.png" alt="A"></a>').join(" ");
+    const after = documentMarkdown(`${full}\n\n![b](b.png)`, 0, true);
+    expect(nodes(after, "fileImage", "webImage", "picture").map((n) => n.t)).toEqual(["picture"]);
   });
 
   it("is counted with the document's other links, past which it is its words", () => {

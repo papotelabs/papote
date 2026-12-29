@@ -8,7 +8,7 @@ import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Tabs, type TabItem } from "../src/ui/lib/Tabs";
-import { moreAt, STRIP_FADE, watchStrip, type MoreSide } from "../src/ui/lib/stripScroll";
+import { FADE_PX, moreAt, reveal, STRIP_FADE, watchStrip, type MoreSide } from "../src/ui/lib/stripScroll";
 import headerTabsSource from "../src/ui/frame/HeaderTabs.tsx?raw";
 
 /** A strip `client` wide showing `scroll` of content, scrolled to `left`. */
@@ -67,10 +67,105 @@ describe("the sides a strip fades", () => {
     expect(told).toHaveLength(3);
   });
 
+  it("follow a tab that widens when selected, never the strip's own data-more", async () => {
+    const el = sized(document.createElement("div"), 200, 200);
+    const tab = document.createElement("div");
+    el.append(tab);
+    document.body.append(el);
+    const told: MoreSide[] = [];
+    const stop = watchStrip(el, (more) => { told.push(more); el.dataset.more = more ?? ""; });
+    expect(told).toEqual([null]);
+    // Selected, the tab turns bold: wider, with no scroll, resize of the strip nor new tab.
+    sized(el, 200, 230);
+    tab.setAttribute("data-current", "");
+    await vi.waitFor(() => { expect(told).toEqual([null, "end"]); });
+    sized(el, 200, 200);
+    tab.setAttribute("aria-selected", "false");
+    await vi.waitFor(() => { expect(told).toEqual([null, "end", null]); });
+    // The strip's own attribute is not followed: no read, though the content changed meanwhile.
+    sized(el, 200, 260);
+    el.dataset.more = "x";
+    await new Promise<void>((done) => { queueMicrotask(done); });
+    expect(told).toEqual([null, "end", null]);
+    stop();
+    tab.removeAttribute("data-current");
+    await new Promise<void>((done) => { queueMicrotask(done); });
+    expect(told).toHaveLength(3);
+  });
+
+  it("follow each tab's size, the tabs added later too, and let them all go on stop", async () => {
+    const watched = new Set<Element>();
+    let fire: (() => void) | undefined;
+    let disconnected = 0;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(cb: () => void) { fire = cb; }
+      observe(target: Element) { watched.add(target); }
+      unobserve(target: Element) { watched.delete(target); }
+      disconnect() { watched.clear(); disconnected += 1; }
+    });
+    try {
+      const el = sized(document.createElement("div"), 200, 200);
+      const first = document.createElement("div");
+      el.append(first);
+      document.body.append(el);
+      const told: MoreSide[] = [];
+      const stop = watchStrip(el, (more) => { told.push(more); });
+      expect([...watched]).toEqual([el, first]);
+      const second = document.createElement("div");
+      el.append(second);
+      await vi.waitFor(() => { expect([...watched]).toEqual([el, first, second]); });
+      first.remove();
+      await vi.waitFor(() => { expect([...watched]).toEqual([el, second]); });
+      // A tab grows (bold): its observer reads the strip again.
+      sized(el, 200, 240);
+      fire?.();
+      expect(told.at(-1)).toBe("end");
+      const before = disconnected;
+      stop();
+      expect(disconnected).toBe(before + 1);
+      expect(watched.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("is one fade, the top bar's strip's too", () => {
     expect(STRIP_FADE).toContain("data-[more=both]:[mask-image:");
     expect(headerTabsSource).toContain("STRIP_FADE");
     expect(headerTabsSource).not.toContain("mask-image");
+  });
+});
+
+describe("a tab brought into view", () => {
+  /** A strip `width` wide and a tab `tabWidth` wide at `at` in its content, the strip scrolled to `left`. */
+  function strip(width: number, tabWidth: number, at: number, left: number, rtl = false) {
+    const el = document.createElement("div");
+    const tab = document.createElement("div");
+    if (rtl) el.style.direction = "rtl";
+    el.append(tab);
+    document.body.append(el);
+    el.scrollLeft = left;
+    el.getBoundingClientRect = () => new DOMRect(0, 0, width, 30);
+    tab.getBoundingClientRect = () => new DOMRect(at - el.scrollLeft, 0, tabWidth, 30);
+    reveal(el, tab);
+    return el.scrollLeft;
+  }
+
+  it("stops clear of the fade when there is room for it", () => {
+    expect(strip(250, 100, 100, 100)).toBe(100 - FADE_PX);
+    expect(strip(250, 100, 300, 0)).toBe(400 - 250 + FADE_PX);
+  });
+
+  it("is whole when it fits the strip but not between two fades", () => {
+    // 10px on each side is all the room the 230px tab leaves in 250px.
+    expect(strip(250, 230, 100, 100)).toBe(90);
+    expect(strip(250, 230, 400, 0)).toBe(630 - 250 + 10);
+    expect(strip(250, 250, 100, 0)).toBe(100);
+  });
+
+  it("shows its start when wider than the strip, at the right in right to left", () => {
+    expect(strip(100, 300, 50, 0)).toBe(50);
+    expect(strip(100, 300, 50, 0, true)).toBe(250);
   });
 });
 

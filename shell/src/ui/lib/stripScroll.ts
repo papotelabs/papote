@@ -35,12 +35,20 @@ export function moreAt(strip: HTMLElement): MoreSide {
   return end ? "end" : null;
 }
 
-/** Scrolls the strip, and nothing else (not the page), at once, so `tab` is whole in its view and clear of the fades. */
+/**
+ * Scrolls the strip, and nothing else (not the page), at once, so `tab` is whole in its view and
+ * clear of the fades, as far as the room around it allows: a tab that fits is always whole. A tab
+ * wider than the strip shows its start (its right in right to left).
+ */
 export function reveal(strip: HTMLElement, tab: HTMLElement): void {
   const s = strip.getBoundingClientRect();
   const t = tab.getBoundingClientRect();
-  if (t.left < s.left + FADE_PX) strip.scrollLeft += t.left - (s.left + FADE_PX);
-  else if (t.right > s.right - FADE_PX) strip.scrollLeft += t.right - (s.right - FADE_PX);
+  const clear = Math.min(FADE_PX, Math.max(0, (s.width - t.width) / 2));
+  const toStart = t.left - (s.left + clear);
+  const toEnd = t.right - (s.right - clear);
+  if (t.width > s.width) strip.scrollLeft += rtlOf(strip) ? toEnd : toStart;
+  else if (toStart < 0) strip.scrollLeft += toStart;
+  else if (toEnd > 0) strip.scrollLeft += toEnd;
 }
 
 /**
@@ -57,9 +65,11 @@ export function wheelSideways(strip: HTMLElement, e: WheelEvent): void {
 }
 
 /**
- * Follows `strip`: tells `tell` its sides to fade now, at each scroll, when it changes size and
- * when its tabs change (added, removed, renamed); a vertical wheel scrolls it sideways. Answers
- * what stops it. Where the webview has no ResizeObserver, the rest is still followed.
+ * Follows `strip`: tells `tell` its sides to fade now, at each scroll, when it or one of its tabs
+ * changes size (a tab selected turns bold), when its tabs change (added, removed, renamed) and when
+ * a tab's `data-current` or `aria-selected` does; a vertical wheel scrolls it sideways. Answers
+ * what stops it. Where the webview has no ResizeObserver, the rest is still followed. The strip's
+ * own attributes (its `data-more`) are not watched, so telling never loops.
  */
 export function watchStrip(strip: HTMLElement, tell: (more: MoreSide) => void): () => void {
   let last: MoreSide | undefined;
@@ -73,9 +83,20 @@ export function watchStrip(strip: HTMLElement, tell: (more: MoreSide) => void): 
   // Not passive: it keeps the page from taking the wheel it used.
   strip.addEventListener("wheel", wheel, { passive: false });
   const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
-  sizes?.observe(strip);
-  const tabs = new MutationObserver(read);
-  tabs.observe(strip, { childList: true, subtree: true, characterData: true });
+  /** The strip and each tab it holds now; a tab gone is let go with the rest. */
+  const observeSizes = () => {
+    if (!sizes) return;
+    sizes.disconnect();
+    sizes.observe(strip);
+    for (const tab of strip.children) sizes.observe(tab);
+  };
+  observeSizes();
+  const tabs = new MutationObserver((records) => {
+    if (records.some((r) => r.type === "childList" && r.target === strip)) observeSizes();
+    read();
+  });
+  // `attributeFilter` leaves out the strip's `data-more`, which `tell` sets.
+  tabs.observe(strip, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["data-current", "aria-selected"] });
   read();
   return () => {
     strip.removeEventListener("scroll", read);

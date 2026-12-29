@@ -103,7 +103,9 @@ function spendLine(w: Words, line: SpendLine): ElementNode {
 function spendCompact(w: Words, list: ConvList, now: number): ElementNode {
   const s = spendOf(list, "conversation", now);
   const line = (label: string, micros: number) => el("ui-row", { gap: 2, justify: "between", align: "center" }, [small(label), el("ui-text", { size: "small" }, [w.usd(micros)])]);
-  return el("ui-stack", { gap: 0 }, [line(w.t("spendToday"), s.todayMicros), line(w.t("spendWeek"), s.weekMicros)]);
+  // Past the read's limit the sums are of the latest conversations only: each label says so, as the full form's sentence does.
+  const [today, week] = s.partial ? (["spendTodayPartial", "spendWeekPartial"] as const) : (["spendToday", "spendWeek"] as const);
+  return el("ui-stack", { gap: 0 }, [line(w.t(today), s.todayMicros), line(w.t(week), s.weekMicros)]);
 }
 
 function spend(w: Words, list: ConvList, by: SpendBy, now: number): ElementNode {

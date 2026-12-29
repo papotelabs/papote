@@ -262,10 +262,12 @@ function converter(env: HtmlEnv, flowMd: boolean) {
 
   function link(el: El, depth: number, inLink: boolean): MdInline[] {
     const href = el.attrs.get("href");
-    // A plugin's link, never inside another link: a chip labelled with the element's words.
-    const chip = inLink || href === undefined ? null : env.chip(href, itemsText(el.children, env));
-    if (chip !== null) return [chip];
+    // Converted once, as a link's words: no chip, link or `[[…]]` inside, so none counts in MAX_WIKI_LINKS.
     const children = phrasing(el.children, depth + 1, true);
+    // A plugin's link, never inside another link: a chip labelled with the words read (an image's alt
+    // text, a break as a space). An image dropped with it was counted: a later one past MAX_IMAGES is a placeholder.
+    const chip = inLink || href === undefined ? null : env.chip(href, inlineText(children).replace(/\s+/g, " "));
+    if (chip !== null) return [chip];
     // No link inside a link, none without an address, none the policy refuses: its words stay.
     const kept = inLink || href === undefined ? null : env.link(href);
     if (kept === null || children.length === 0) return children;
