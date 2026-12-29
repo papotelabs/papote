@@ -9,6 +9,8 @@
 use crate::common;
 
 use common::{Lab, Runner, is_error, text};
+use papote_core::permission_items::Item;
+use papote_core::plugin::live_grant::{GRANT_UPDATE, LiveGrant};
 use papote_core::plugin::sandbox::GrantedProgram;
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -192,9 +194,25 @@ async fn a_trapped_component_loses_its_programs() {
     r.stop().await;
 }
 
-/// `process.program-state-of` through the component: each state, asked during a tool call (when
-/// the core can be asked for a grant) without one `grant.ask` or one report; a run of the same
-/// program not granted still asks and is still reported as refused.
+/// Asks the component `tool` (`program_status` or the older `program_state`) about each program
+/// of `cases`, and checks the answer's case.
+async fn states(r: &mut Runner, tool: &str, cases: &[(&str, &str)]) {
+    let kind = if tool == "program_status" {
+        "ProgramStatus"
+    } else {
+        "ProgramState"
+    };
+    for (program, state) in cases {
+        let said = r.tool(tool, json!({ "program": program })).await;
+        let expected = format!("{kind}::{state}");
+        assert_eq!(text(&said), expected, "{tool} {program}; log: {}", r.log());
+    }
+}
+
+/// `process.program-status-of` through the component: each of the four states at start and
+/// after a `grant.update`, asked during a tool call (when the core can be asked for a grant)
+/// without one `grant.ask` or one report; the older `program-state-of` reads a blocked program as
+/// not granted. A run of a program not granted still asks and is still reported as refused.
 #[tokio::test]
 async fn a_programs_state_is_read_without_asking_or_reporting() {
     let lab = Lab::new();
@@ -203,24 +221,40 @@ async fn a_programs_state_is_read_without_asking_or_reporting() {
         shell(),
         GrantedProgram::new("gone", None),
         GrantedProgram::new("moved", Some(lab.path("no-such-program"))).optional(),
+        GrantedProgram::new("semgrep", None).optional(),
     ];
+    config.blocked_programs = vec![Item::parse("program:trivy").unwrap()];
     let mut r = Runner::start(&config).await;
     let activities = |r: &Runner| -> Vec<Value> {
         let all = r.notifications.iter();
         all.filter(|n| n["method"] == "activity").cloned().collect()
     };
 
-    let cases = [
-        ("sh", "Ready"),
-        ("gone", "Missing"),
-        ("moved", "Missing"),
-        ("gemini", "NotGranted"),
+    let (ready, missing, blocked, not_granted) = ("Ready", "Missing", "Blocked", "NotGranted");
+    let mut cases = vec![("sh", ready), ("gone", missing), ("moved", missing)];
+    cases.extend([
+        ("semgrep", missing),
+        ("trivy", blocked),
+        ("gemini", not_granted),
+    ]);
+    states(&mut r, "program_status", &cases).await;
+    let older = [("sh", ready), ("semgrep", missing), ("trivy", not_granted)];
+    states(&mut r, "program_state", &older).await;
+
+    // The person unblocks and grants `trivy` (not found), blocks `sem*` and removes `sh`.
+    let live = LiveGrant {
+        programs: vec![GrantedProgram::new("trivy", None).optional()],
+        blocked_programs: vec![Item::parse("program:sem*").unwrap()],
+        ..LiveGrant::default()
+    };
+    let update = json!({ "jsonrpc": "2.0", "method": GRANT_UPDATE, "params": live });
+    r.send_raw(&update.to_string()).await;
+    let after = [
+        ("trivy", missing),
+        ("semgrep", blocked),
+        ("sh", not_granted),
     ];
-    for (program, state) in cases {
-        let said = r.tool("program_state", json!({ "program": program })).await;
-        let expected = format!("ProgramState::{state}");
-        assert_eq!(text(&said), expected, "{program}; log: {}", r.log());
-    }
+    states(&mut r, "program_status", &after).await;
     assert!(r.grant_asks.is_empty(), "{:?}", r.grant_asks);
     assert!(activities(&r).is_empty(), "{:?}", activities(&r));
     assert_eq!(runs_left(&lab), 0);

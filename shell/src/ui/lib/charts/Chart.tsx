@@ -258,7 +258,7 @@ export function Chart(props: { model: ChartModel }) {
           )}
         </Show>
         <span class="sr-only" aria-live="polite">
-          <Show when={hover()?.keys === true && tip()}>{(t) => tipSpeech(t().title, t().rows, locale())}</Show>
+          <Show when={hover()?.keys === true && tip()}>{(t) => <>{tipSpeech(t().title, t().rows, locale())}</>}</Show>
         </span>
       </div>
       <Show when={legend().length > 0}>

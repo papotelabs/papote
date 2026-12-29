@@ -36,6 +36,7 @@ const EN = {
   settings: "the plugin's settings",
   secretsPage: "Settings › Security › Secrets",
   apiFailed: "Could not reach the Anthropic API: {reason}",
+  apiNotLoaded: "Provider state not loaded",
   needApi: "Shown once the Anthropic API can be reached.",
 
   limitsHeading: "Rate limits",
@@ -60,6 +61,7 @@ const EN = {
   svcHeading: "API status",
   svcLink: "status.claude.com",
   svcFailed: "Could not read the API's status: {reason}",
+  statusNotLoaded: "API status not loaded",
   allOk: "All systems operational",
   noApiService: "The status page lists no API service.",
   incidentMeta: "{status} · {impact} impact · updated {time}",

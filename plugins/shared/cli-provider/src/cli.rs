@@ -54,11 +54,13 @@ impl Cli {
             ProgramState::Ready => self.inspect(run(&self.version_request()), now),
             ProgramState::Missing => absent("missing", now),
             ProgramState::NotGranted => absent("notGranted", now),
+            ProgramState::Blocked => absent("blocked", now),
         }
     }
 
     /// `{ found, state, version, problem, detectedAt }` from the run of `<program> --version`;
-    /// `state` is `ready`, `missing` (granted, nothing at its path) or `notGranted`.
+    /// `state` is `ready`, `missing` (granted, nothing usable at its path) or `notGranted`;
+    /// [`Cli::detect`] also answers `blocked`, which a run cannot tell from `notGranted`.
     pub fn inspect(&self, run: Result<RunOutput, RunError>, now: u64) -> Value {
         let (found, version, problem) = match run {
             Err(RunError::ProgramMissing(_)) => return absent("missing", now),
@@ -105,6 +107,43 @@ impl Cli {
                 Some(format!("{program} --version printed no version")),
             ),
         }
+    }
+}
+
+/// The answer of `cli.inspect`, kept with the program's state it was made with: given again
+/// while `programs::state` answers that same state, made anew when the state changed (the person
+/// installed, granted, unblocked or blocked the program) or on `refresh`. So `<program> --version`
+/// runs at most once per state, and a run that ended as missing or not granted although the
+/// state said ready is kept with `ready`, never run again until the state moves.
+pub struct KeptCli {
+    cli: &'static Cli,
+    kept: Option<(ProgramState, Value)>,
+}
+
+impl KeptCli {
+    /// Nothing detected yet for `cli`.
+    pub const fn new(cli: &'static Cli) -> Self {
+        KeptCli { cli, kept: None }
+    }
+
+    /// The tool's state for `state`, as [`Cli::detect`] makes it, or the kept one when it was
+    /// made with the same `state` and `refresh` is false.
+    pub fn answer(
+        &mut self,
+        state: ProgramState,
+        refresh: bool,
+        run: impl FnOnce(&Request) -> Result<RunOutput, RunError>,
+        now: u64,
+    ) -> Value {
+        if let Some((made_with, found)) = &self.kept
+            && *made_with == state
+            && !refresh
+        {
+            return found.clone();
+        }
+        let found = self.cli.detect(state, run, now);
+        self.kept = Some((state, found.clone()));
+        found
     }
 }
 

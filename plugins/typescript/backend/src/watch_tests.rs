@@ -12,7 +12,7 @@ use papote_language_server_plugin::testing::{Asked, FakeHost, Wire, fake, output
 use papote_language_server_plugin::watch::Watch;
 use papote_plugin_common::host::Host;
 use papote_plugin_common::lsp::encode;
-use papote_plugin_sdk::programs::Request;
+use papote_plugin_sdk::programs::{Request, RunError};
 use papote_plugin_sdk::{Outbox, Plugin, ToolCall};
 use serde_json::{Value, json};
 
@@ -149,7 +149,7 @@ fn a_server_or_typescript_not_found_reads_as_not_installed() {
     // The panel's title says the server is not installed: its reason starts with the remedy.
     assert_eq!(
         answer["reason"],
-        "Install it with TypeScript, globally: `npm install -g typescript-language-server typescript`. Then run Detect again for the TypeScript plugin (Settings › Marketplace › TypeScript), then press Try again."
+        "Install it with TypeScript, globally: `npm install -g typescript-language-server typescript`. Then press Detect again under What it may touch in Settings › Plugins › TypeScript, then press Retry."
     );
     assert_eq!(told(&out).last(), Some(&json!("missing")));
     // A tool's answer stands alone: it says first what was not found.
@@ -164,6 +164,13 @@ fn a_server_or_typescript_not_found_reads_as_not_installed() {
     // node itself is not there: FakeHost's programs answer program-missing.
     let mut plugin = TypeScriptPlugin::new(Box::new(FakeHost::new(&[])));
     assert_eq!(call(&mut plugin, START, &mut out)["state"], "missing");
+
+    // node is not granted: nothing is missing, the start failed, and its reason says what to press.
+    let refused = FakeHost::new(&[]).programs(|request| Err(RunError::NotGranted(request.program.clone())));
+    let mut plugin = TypeScriptPlugin::new(Box::new(refused));
+    let answer = call(&mut plugin, START, &mut out);
+    assert_eq!(answer["state"], "failed");
+    assert!(answer["reason"].as_str().unwrap_or_default().starts_with("node is not granted to TypeScript: press Grant again"), "{answer}");
 }
 
 #[test]

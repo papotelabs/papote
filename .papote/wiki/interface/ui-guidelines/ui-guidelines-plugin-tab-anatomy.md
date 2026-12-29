@@ -72,7 +72,7 @@ One state, one word everywhere: a provider plugin and the Runner call a run that
 
 ## Wording
 
-Sentence case. A button names the act ("New script", "Create page", "Delete scenario"), never "OK" or "Yes". "Cancel" closes. "Retry" tries again (not "Try again"). A reading state is "Reading the scripts…" with the ellipsis and the thing read; "Loading" is for what comes from the network, and also takes an ellipsis. An empty state says what is empty and what fills it. Strings come from the view's `strings.ts` catalogue ([[UI guidelines › Text and i18n]]); more in [[UX guidelines › Wording]].
+Sentence case. A button names the act ("New script", "Create page", "Delete scenario"), never "OK" or "Yes". "Cancel" closes. "Retry" runs a failed thing again (busy: "Retrying…"), never "Try again". A reading state is "Reading the scripts…" with the ellipsis and the thing read; "Loading" is for what comes from the network, and also takes an ellipsis. An empty state says what is empty and what fills it. Strings come from the view's `strings.ts` catalogue ([[UI guidelines › Text and i18n]]); more in [[UX guidelines › Wording]].
 
 ## Checklist
 

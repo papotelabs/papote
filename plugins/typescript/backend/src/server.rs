@@ -16,11 +16,11 @@
 use std::time::Duration;
 
 use papote_language_server_plugin::budget;
-use papote_language_server_plugin::launch::{DATA, launch};
+use papote_language_server_plugin::launch::{DATA, launch, not_found, program_state};
 use papote_plugin_common::host::Host;
 use papote_plugin_common::server::Server;
 use papote_plugin_common::session::{Failure, Session};
-use papote_plugin_sdk::programs::Request;
+use papote_plugin_sdk::programs::{ProgramState, Request};
 use serde_json::{Value, json};
 
 use crate::paths;
@@ -118,10 +118,10 @@ console.log(JSON.stringify(out))";
 /// The probe found no server. A tool answers it whole; the Diagnostics panel, whose title says the
 /// server is not installed, shows it from "Install it" on (the shared `Watching` leaves out the
 /// first sentence). The server is looked for in the folders of the programs Detect recorded: hence
-/// Detect again, then the panel's Try again.
+/// Detect again, then the panel's Retry. A server not granted or blocked says so instead ([`start`]).
 pub const NO_SERVER: &str = "typescript-language-server was not found. Install it with TypeScript, globally: \
-     `npm install -g typescript-language-server typescript`. Then run Detect again for the TypeScript plugin \
-     (Settings › Marketplace › TypeScript), then press Try again.";
+     `npm install -g typescript-language-server typescript`. Then press Detect again under What it may touch \
+     in Settings › Plugins › TypeScript, then press Retry.";
 /// The probe found no TypeScript beside the server: not installed, too.
 pub const NO_TYPESCRIPT: &str = "No TypeScript was found beside typescript-language-server. Install both globally: \
      `npm install -g typescript-language-server typescript`. Or, for a project you trust, turn on \
@@ -148,6 +148,12 @@ pub fn probe(host: &mut dyn Host) -> Result<Found, String> {
         return Err(format!("node could not look for typescript-language-server: {}", String::from_utf8_lossy(&output.stderr).trim()));
     };
     found(&printed)
+}
+
+/// A probe's failure, said again when it found no server because the server's program is not
+/// granted or blocked (`state`, asked quietly): the probe sees only the granted programs' folders.
+pub fn unfound(reason: String, state: ProgramState) -> String {
+    if reason == NO_SERVER { not_found(SERVER, "TypeScript", state, NO_SERVER) } else { reason }
 }
 
 /// The probe's answer read: the server and TypeScript are taken only from outside the workspace.
@@ -191,7 +197,7 @@ pub fn config_of(settings: &Value) -> Value {
 /// Finds the server and starts it on the workspace, initialised: `node <server .js> --stdio`,
 /// in the plugin's folder, with the global TypeScript unless the person allows the project's.
 pub fn start(host: &mut dyn Host, settings: &Value) -> Result<Session<TypeScriptServer>, String> {
-    let found = probe(host)?;
+    let found = probe(host).map_err(|reason| unfound(reason, program_state(SERVER)))?;
     let tsserver = if uses_project_typescript(settings) { None } else { Some(found.tsserver.ok_or(NO_TYPESCRIPT)?) };
     let request = Request::new("node", [found.server.as_str(), "--stdio"]);
     launch(host, request, "TypeScript", found.root, initialization_options(settings, tsserver.as_deref()))

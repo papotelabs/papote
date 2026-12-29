@@ -37,8 +37,8 @@ pub struct ProviderPluginStatus {
     pub state: ProviderState,
     /// The row's line: where the key was found (never the key) and what its model list said.
     pub detail: String,
-    /// Why it is not usable (`no-key`, or `bad-key` when its API refused the key); `null` when
-    /// available.
+    /// Why it is not usable (`no-key`; `locked` when its variable is not set and the secret store
+    /// is locked; `bad-key` when its API refused the key); `null` when available.
     pub problem: Option<ProviderProblem>,
     /// It runs new conversations.
     pub is_default: bool,

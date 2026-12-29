@@ -45,7 +45,7 @@ use crate::run_folder::Folder;
 
 #[path = "program_state.rs"]
 mod state;
-pub use state::state_of;
+pub use state::{state_of, status_of};
 
 /// A run's time limit when the plugin names none.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -150,10 +150,10 @@ async fn check(broker: &Arc<Broker>, request: &Request) -> Result<Checked, RunEr
     }
     let Some(granted) = programs.iter().find(|p| p.name == name) else {
         if granted_when_asked {
-            // Granted, yet still not listed: an optional (`detect`) program the last detection
-            // did not find, so with no recorded path (papote-core's `sandbox::programs`). It is
-            // missing, not refused: a refusal would raise a card no grant can cure, at every run.
-            // Always optional (an `always` program is always listed), so no Detect-again notice.
+            // Granted, yet still not listed: granted by an item the live grant cannot list (a
+            // glob, `program:py*`), so with no recorded path (papote-core's `sandbox::programs`
+            // lists every named one, found or not). It is missing, not refused: a refusal would
+            // raise a card no grant can cure, at every run. No Detect-again notice either.
             return Err(missing(
                 broker,
                 &name,

@@ -91,6 +91,7 @@ impl Broker {
             live: RwLock::new(LiveGrant {
                 network: config.network.clone(),
                 programs: config.programs.clone(),
+                blocked_programs: config.blocked_programs.clone(),
                 secrets: config.secrets.clone(),
             }),
             in_tool_call: AtomicBool::new(false),
@@ -156,7 +157,7 @@ impl Broker {
         }
     }
 
-    fn live(&self) -> std::sync::RwLockReadGuard<'_, LiveGrant> {
+    pub(crate) fn live(&self) -> std::sync::RwLockReadGuard<'_, LiveGrant> {
         self.live.read().unwrap_or_else(|p| p.into_inner())
     }
 

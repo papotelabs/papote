@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // A row of Settings › Providers, drawn: the problem in a sentence of ours (the server's detail its
 // tooltip), badges in sentence case, and one action that fixes it: a link to where the API key is
-// set (the plugin's settings when it is added to the workspace, else its Marketplace page), or
-// Detect again.
+// set (the plugin's settings when it is added to the workspace, else its Marketplace page), Unlock
+// for a key the locked secret store hides, or Detect again.
 
 import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
@@ -14,6 +14,7 @@ vi.mock("../src/state/router", async (importOriginal) => ({ ...(await importOrig
 
 import type { AddedPlugins, ProvidersBusy } from "../src/state/providers";
 import { pluginSettingsHref, storeHref } from "../src/state/router";
+import { closeUnlock, unlockRequest } from "../src/state/unlockPrompt";
 import { ProviderRow } from "../src/ui/settings/ProviderRow";
 
 const base: ProviderStatus = {
@@ -53,9 +54,23 @@ describe("a provider that is not configured", () => {
     dispose?.();
     expect(text(draw({ ...base, problem: "bad-key", detail: "OpenAI refused the key: 401" }).part("detail"))).toBe("OpenAI refused the key: 401");
     dispose?.();
-    // A locked secret store: no claim that there is no key, and why is in sight, not only in the tooltip.
-    const locked = draw({ ...base, detail: "OPENAI_API_KEY is not set and the secret store is locked" });
-    expect([text(locked.part("problem")), text(locked.part("detail"))]).toEqual(["Papote could not read an API key for OpenAI.", "OPENAI_API_KEY is not set and the secret store is locked"]);
+    // A detail that reads like a locked store changes nothing: only the server's `locked` problem says so.
+    const guessed = draw({ ...base, detail: "OPENAI_API_KEY is not set and the secret store is locked" });
+    expect([text(guessed.part("problem")), guessed.part("detail")]).toEqual(["Papote found no API key for OpenAI.", null]);
+  });
+
+  it("says the secret store is locked and offers Unlock alone, through the unlock prompt", () => {
+    const { host, part, actions } = draw({ ...base, problem: "locked", detail: "OPENAI_API_KEY is not set and the secret store is locked" }, { added: new Set(["openai"]) });
+    expect(text(part("problem"))).toBe("The secret store is locked, so Papote cannot read the API key for OpenAI.");
+    expect([part("detail"), part("advice")]).toEqual([null, null]);
+    const button = host.querySelector<HTMLButtonElement>('[data-unlock="openai"]');
+    expect(actions()).toEqual([button]);
+    expect(button?.textContent).toBe("Unlock…");
+    expect(button?.getAttribute("aria-label")).toBe("Unlock the secret store, where the API key for OpenAI may be saved");
+    expect(unlockRequest()).toBeNull();
+    button?.click();
+    expect(unlockRequest()).toEqual({ plugin: "OpenAI", secret: "secret:openai/apiKey" });
+    closeUnlock();
   });
 
   // Where the API key is set: the plugin's settings when it is added to the workspace, else its Marketplace page.

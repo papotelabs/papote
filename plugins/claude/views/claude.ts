@@ -9,7 +9,7 @@ import { drawSource, drawStatusSource, fact, foundCli, refreshItems, section, st
 import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { ClaudeCli, PlanUsage, StatusRead } from "../shared/types.ts";
 import {
-  Region, cliAbsent, meter, naming, overall, reader, sentence, service, signInHelp, small, STATUS_PAGE, type Source,
+  Region, cliAbsent, cliPlace, meter, naming, overall, quotaPlace, reader, sentence, service, signInHelp, small, STATUS_PAGE, type Source,
 } from "./draw.ts";
 import { cliState, meters, planName } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
@@ -96,9 +96,9 @@ const drawStatus = (read: StatusRead) =>
 
 /** Claude Code's card and the sign-in's, which the same answer draws. */
 const drawCliRegion = (): MutationRecord[] => (page
-  ? [...drawSource(page.cliBody, cli, s, drawCli, (r) => sentence(s.t("cliFailed", { reason: r }))), ...page.authBody.fill(drawSignIn())]
+  ? [...drawSource(page.cliBody, cli, s, drawCli, (r) => sentence(s.t("cliFailed", { reason: r })), cliPlace(s)), ...page.authBody.fill(drawSignIn())]
   : []);
-const drawQuotaRegion = () => (page ? drawSource(page.quotaBody, quota, naming(s, "readingQuota"), drawQuota, (r) => sentence(s.t("quotaFailed", { reason: r }))) : []);
+const drawQuotaRegion = () => (page ? drawSource(page.quotaBody, quota, naming(s, "readingQuota"), drawQuota, (r) => sentence(s.t("quotaFailed", { reason: r })), quotaPlace(s)) : []);
 const drawStatusRegion = () => (page ? drawStatusSource(page, status, naming(s, "readingStatus"), drawStatus, STATUS_PAGE) : []);
 
 function drawPage(): MutationRecord[] {

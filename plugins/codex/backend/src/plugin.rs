@@ -2,17 +2,19 @@
 //! (the protocol, MCP's handshake and the settings are `papote-plugin-sdk`'s). The plugin lends no
 //! tool.
 //! - `cli.inspect { refresh? }`: `codex --version`, answering `{ cli }`. It is run only when the
-//!   program is ready for the plugin (else `cli.state` says `missing` or `notGranted`, and nothing
-//!   runs), once, and its answer kept; `refresh: true` (Refresh) detects again.
+//!   program is ready for the plugin (else `cli.state` says `missing`, `notGranted` or `blocked`,
+//!   and nothing runs). The answer is kept while `programs::state` (asked at each call, it runs
+//!   nothing) stays the same, and made anew when it changes or on `refresh: true`.
 //! - `status.read { fresh? }`: the status page, answering `{ status, readAt }`; an answer read
 //!   less than a minute ago is shared, unless `fresh`.
 //! - `settings.read`: `{ refreshMinutes }`, also sent as the event `settings` when it changes.
 //!
-//! The status page, its answer's sharing and the setting are `papote-cli-provider-plugin`'s.
+//! The status page, its answer's sharing, the setting and the kept detection are
+//! `papote-cli-provider-plugin`'s.
 
 use crate::cli::{CLI, PROGRAM};
 use crate::service_status::PAGE;
-use papote_cli_provider_plugin::{RefreshSetting, StatusCache, Web};
+use papote_cli_provider_plugin::{KeptCli, RefreshSetting, StatusCache, Web};
 use papote_plugin_sdk::programs::{ProgramState, Request, RunError, RunOutput};
 use papote_plugin_sdk::{Args, Outbox, RpcError};
 use serde_json::{Value, json};
@@ -29,8 +31,8 @@ pub struct Codex {
     host: Box<dyn Host>,
     web: Box<dyn Web>,
     refresh: RefreshSetting,
-    /// The last detection, kept until a Refresh.
-    cli: Option<Value>,
+    /// The last detection, kept while the program's state stays the one it was made with.
+    cli: KeptCli,
     status: StatusCache,
 }
 
@@ -40,7 +42,7 @@ impl Codex {
             host,
             web,
             refresh: RefreshSetting::default(),
-            cli: None,
+            cli: KeptCli::new(&CLI),
             status: StatusCache::default(),
         }
     }
@@ -49,20 +51,13 @@ impl Codex {
         let args = Args::new(params);
         args.only(&["refresh"]).map_err(RpcError::invalid_params)?;
         let refresh = args.flag("refresh").map_err(RpcError::invalid_params)?;
-        let cli = match (&self.cli, refresh) {
-            (Some(kept), false) => kept.clone(),
-            _ => {
-                let host = &mut self.host;
-                let state = host.program_state(PROGRAM);
-                let run = |request: &Request| {
-                    host.run(request)
-                        .inspect_err(|e| eprintln!("codex: codex --version did not run: {e}"))
-                };
-                let found = CLI.detect(state, run, self.web.now_ms());
-                self.cli = Some(found.clone());
-                found
-            }
+        let host = &mut self.host;
+        let state = host.program_state(PROGRAM);
+        let run = |request: &Request| {
+            host.run(request)
+                .inspect_err(|e| eprintln!("codex: codex --version did not run: {e}"))
         };
+        let cli = self.cli.answer(state, refresh, run, self.web.now_ms());
         Ok(json!({ "cli": cli }))
     }
 }

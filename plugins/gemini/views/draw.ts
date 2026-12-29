@@ -5,17 +5,16 @@
 
 import type { StatusState } from "@papote/plugin";
 import {
-  createReader, field, notSetUp, notSetUpBadge, overallRow, readSource, readStatusAs, serviceRow, small, type ProviderReader, type Source,
+  cliEmpty, createReader, field, grantsLink, providerLink, readSource, readStatusAs, serviceRow, small, statusLine,
+  type CliAbsence, type FailedPlace, type ProviderReader, type Source,
 } from "@papote/plugin/provider";
-import { el, workspaceLink, type ElementNode } from "@papote/plugin/view";
+import { el, type ElementNode } from "@papote/plugin/view";
 import { isAuth, isCli, isStatusRead, type GeminiAuth, type GeminiCli, type Service, type StatusRead } from "../shared/types.ts";
 import { overallLook, serviceLook, type SignIn } from "./model.ts";
 import type { Key, Strings } from "./strings.ts";
 
-export { Region, failure, loading, providersLink, readRefreshMinutes, sentence, small, type Source } from "@papote/plugin/provider";
+export { Region, loading, providersLink, readRefreshMinutes, sentence, small, type Source } from "@papote/plugin/provider";
 
-/** This plugin's page in the settings: its permissions with the recorded `gemini`, Grant again and Detect again, Show the tab. */
-export const PLUGIN_SETTINGS = workspaceLink(["settings", "plugins", "gemini"]);
 /** Where Google says how to install the Gemini CLI. */
 export const INSTALL_GUIDE = "https://github.com/google-gemini/gemini-cli";
 /** The status page's address, until a read says its own. */
@@ -54,8 +53,8 @@ export function reader(sinks: Sinks): Reader {
   return { all: reads.all, cli: reads.cli, auth: reads.extra };
 }
 
-/** The overall line: a mark and words. */
-export const overall = (status: StatusRead["status"], s: Strings) => overallRow(overallLook(status.indicator), s.word("overall", status.indicator));
+/** The overall line: the status pill every provider draws, in this feed's marks and words. */
+export const overall = (status: StatusRead["status"], s: Strings) => statusLine(overallLook(status.indicator), s.word("overall", status.indicator));
 
 /** One service and its state, in a mark and words. */
 export const service = (x: Service, s: Strings) => serviceRow(x, s, serviceLook);
@@ -84,20 +83,21 @@ export function signInAdvice(sign: SignIn, problem: string | null, s: Strings): 
   }
 }
 
-/** The link to this plugin's page in the settings. */
-export const pluginSettingsLink = (s: Strings) => el("ui-link", { href: PLUGIN_SETTINGS }, [s.t("pluginSettings")]);
+/** The link to this plugin's page in the settings, at What it may touch, where the recorded `gemini` is. */
+export const pluginSettingsLink = (s: Strings) => providerLink(grantsLink("gemini"), s.t("pluginSettings"));
+
+/** Where a failed read is told, in the tab and the panel alike: one toast for both. */
+export const cliPlace = (s: Strings): FailedPlace => ({ id: "read:cli", what: s.t("cliNotLoaded"), locale: s.locale });
+export const authPlace = (s: Strings): FailedPlace => ({ id: "read:auth", what: s.t("authNotLoaded"), locale: s.locale });
 
 /**
- * No `gemini` is ready for the plugin: not set up, never a failure, with the one remedy of its
- * state (`missing`: Detect again finds it; `notGranted`: Grant again beside `program:gemini`, or
- * Detect again when it is granted with no path). `short` is the panel's: the badge and one line.
+ * No `gemini` is ready for the plugin (`missing`, `notGranted` or `blocked`): not set up, never a
+ * failure, with the one remedy of its state in the shared words (`cliEmpty`). `short` is the
+ * panel's: the badge and one line.
  */
-export function cliAbsent(state: "missing" | "notGranted", s: Strings, short = false): ElementNode[] {
-  const parts = {
-    command: () => el("ui-code", {}, [s.t("installCommand")]),
-    guide: () => el("ui-link", { href: INSTALL_GUIDE }, [s.t("installGuide")]),
-    settings: pluginSettingsLink(s),
-  };
-  if (short) return [notSetUpBadge(s.locale), el("ui-text", { size: "small" }, s.rich(`${state}Short`, parts))];
-  return [notSetUp({ title: s.t("noCli"), icon: "brain" }, s.rich(`${state}Text`, parts))];
+export function cliAbsent(state: CliAbsence, s: Strings, short = false): ElementNode[] {
+  return cliEmpty({
+    locale: s.locale, state, plugin: "gemini", program: "gemini", name: s.t("cliName"), title: s.t("noCli"), icon: "brain",
+    install: { command: s.t("installCommand"), guide: { href: INSTALL_GUIDE, label: s.t("installGuide") } }, settingsLabel: s.t("pluginSettings"),
+  }, short);
 }

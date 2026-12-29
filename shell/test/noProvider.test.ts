@@ -262,9 +262,12 @@ describe("howKey: the line follows the problem", () => {
     expect(pt(howKey("gemini-cli", remote, "not-signed-in"), gparts))
       .toBe("Run gemini there, on the server (build-box), once to sign in with a Google account, then press Detect again; or set GEMINI_API_KEY in the server's environment and restart the server.");
   });
-  it("keeps the Anthropic line whatever the problem", () => {
+  it("keeps the Anthropic line for any problem but a locked secret store, which says to unlock it", () => {
     expect(howKey("anthropic", LOCAL_SERVER, "no-key")).toBe("np.how.anthropic");
     expect(howKey("anthropic", remote, "no-key")).toBe("np.how.anthropic.remote");
+    expect(pt(howKey("anthropic", LOCAL_SERVER, "locked"), { key: "ANTHROPIC_API_KEY" }))
+      .toBe("The secret store is locked, so Papote cannot read a key saved there. Unlock it in Settings › Security › Secrets, then press Detect again; or set ANTHROPIC_API_KEY and start Papote again.");
+    expect(howKey("anthropic", remote, "locked")).toBe("np.how.anthropic.locked.remote");
   });
 });
 

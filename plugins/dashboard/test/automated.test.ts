@@ -153,7 +153,7 @@ describe("the automation form", () => {
     expect(shell.all("ui-number-field")).toHaveLength(0);
     type(shell.one("ui-text-field", { label: TIME }), "07:30", 3);
     await press(button("Save"));
-    expect(shell.toasts().at(-1)?.text).toMatch(/Not saved: the settings are .*, and a panel keeps 1\skB at most\./);
+    expect(shell.toasts().at(-1)?.text).toMatch(/Not saved: the settings are .*, and a panel keeps 1\sKB at most\./);
     expect(shell.toasts().map((t) => `${t.id}:${t.tone}`)).toEqual(["dashboard-save:danger"]);
     expect(cell()).not.toContain("Not saved");
     expect(shell.reds()).toEqual([]);

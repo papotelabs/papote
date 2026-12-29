@@ -162,7 +162,7 @@ export const COMPONENTS = {
   "ui-status-dot": { props: ["label", "state", "tone"], events: [], children: false },
   "ui-status": { props: ["state", "detail", "icon"], events: [], children: true },
   "ui-time": { props: ["at", "mode", "until", "done", "precision"], events: [], children: false },
-  "ui-empty": { props: ["title", "text", "icon"], events: [], children: true },
+  "ui-empty": { props: ["title", "text", "icon", "compact"], events: [], children: true },
   "ui-avatar": { props: ["name", "label", "shape", "size"], events: [], children: false },
   "ui-callout": { props: ["tone", "title", "icon", "dismissible", "details", "detailsOpen", "dismissLabel", "detailsLabel", "hideDetailsLabel"], events: ["dismiss", "toggle"], children: true },
   "ui-error-state": { props: ["title", "text", "icon", "retryLabel"], events: ["retry"], children: true },

@@ -104,13 +104,13 @@ pub struct Session<S: Server> {
 
 impl<S: Server> Session<S> {
     /// Starts program [`Server::NAME`] with `args` in the workspace, and initialises it on
-    /// `root` (the project's folder on the host, `/`-separated) with `config`. `plugin` is the
-    /// plugin's id, for the sentence that says a program is not granted. On failure the server
-    /// is stopped and the `Err` says why, for the agent.
+    /// `root` (the project's folder on the host, `/`-separated) with `config`. A server that
+    /// cannot start says so with the SDK's sentence, naming the page that cures it by
+    /// [`Server::PLUGIN`] (Settings › Plugins › `Rust`), never by the plugin's id. On failure
+    /// the server is stopped and the `Err` says why, for the agent.
     pub fn launch(
         host: &mut dyn Host,
         args: &[&str],
-        plugin: &str,
         root: String,
         config: Value,
     ) -> Result<Session<S>, String> {
@@ -119,7 +119,7 @@ impl<S: Server> Session<S> {
             .timeout_ms(SERVER_TIMEOUT_MS);
         let pipe = host
             .spawn(&spawn)
-            .map_err(|error| error.sentence(S::NAME, plugin, WORKSPACE))?;
+            .map_err(|error| error.sentence(S::NAME, S::PLUGIN, WORKSPACE))?;
         let mut session = Session::new(pipe, root, config);
         match session.initialize(INITIALIZE_TIMEOUT) {
             Ok(()) => Ok(session),

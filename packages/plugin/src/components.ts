@@ -418,7 +418,7 @@ export interface ComponentProps {
   "ui-empty": EmptyProps;
   /** A banner with an optional dismiss button and Details toggle; children are the message, then actions; see {@link CalloutProps}. */
   "ui-callout": CalloutProps;
-  /** An error state with Try again; children are further actions; see {@link ErrorStateProps}. */
+  /** An error state with Retry; children are further actions; see {@link ErrorStateProps}. */
   "ui-error-state": ErrorStateProps;
   /** A modal question with a confirm button and Cancel; see {@link ConfirmProps}. */
   "ui-confirm": ConfirmProps;
