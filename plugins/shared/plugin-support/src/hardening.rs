@@ -6,8 +6,13 @@
 //! - every run carries [`OPTIONS`]: hooks from an empty folder of the plugin's own, no transport
 //!   but https and local folders, no submodule recursion, no fsmonitor, no credential helper and
 //!   no askpass program;
-//! - `log`, `show` and `diff` get `--no-textconv --no-ext-diff`, `blame` `--no-textconv`
-//!   ([`command_options`]); [`global_options`] and [`with_command_options`] put both in place;
+//! - `log`, `show` and `diff` get `--no-textconv --no-ext-diff`, `blame` `--no-textconv`; and
+//!   since these commands also start git in each submodule's folder, a repository with a config of
+//!   its own, `status` and `diff` leave out a submodule's edits not committed
+//!   (`--ignore-submodules=dirty`) and `diff`, `log` and `show` show a submodule's change as its
+//!   commits (`--submodule=short`), so they run no filter or diff driver a submodule's config
+//!   names ([`command_options`]); [`global_options`] and [`with_command_options`] put them in
+//!   place;
 //! - before the first command of a call that could run a program ([`needs_check`]), the
 //!   repository's own config is read with [`CONFIG_LIST`] (reading config runs nothing), and the
 //!   call is refused when it sets a key [`refused_key`] names;
@@ -60,11 +65,20 @@ pub fn command<'a>(args: &[&'a str]) -> Option<(usize, &'a str)> {
     args.get(index).map(|command| (index, *command))
 }
 
-/// The options added right after `command`: a diff driver's `textconv` or `command`, picked by
-/// `.gitattributes`, is a program git would run.
+/// The options added right after `command`, `--no-textconv` first: a diff driver's `textconv` or
+/// `command`, picked by `.gitattributes`, is a program git would run. A submodule's folder holds a
+/// repository with a config of its own, and git starts a second git there: to tell whether its
+/// files hold edits not committed (`status`, `diff`), which runs its filters, and to show its
+/// changes as a diff (`diff.submodule`), which runs its diff drivers and is not told
+/// `--no-textconv`. So `status` and `diff` ignore those edits
+/// (`--ignore-submodules=dirty`, which `.gitmodules` cannot override as it does a `-c`), and
+/// `diff`, `log` and `show` show a submodule as the commits it moved between (`--submodule=short`).
+/// A submodule at another commit than the one recorded is still listed as changed.
 pub fn command_options(command: &str) -> &'static [&'static str] {
     match command {
-        "log" | "show" | "diff" => &["--no-textconv", "--no-ext-diff"],
+        "status" => &["--ignore-submodules=dirty"],
+        "diff" => &["--no-textconv", "--no-ext-diff", "--ignore-submodules=dirty", "--submodule=short"],
+        "log" | "show" => &["--no-textconv", "--no-ext-diff", "--submodule=short"],
         "blame" => &["--no-textconv"],
         _ => &[],
     }

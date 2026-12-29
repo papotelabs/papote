@@ -21,6 +21,12 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 - With Claude Code, Codex or Gemini, the tools an agent gains during a turn reach it at its next step, as the call's result says, instead of with the person's next message: a plugin added with no card (approval level Never ask), a plugin read again from its folder or restarted whose tools changed, and what an agent it called added. The call's result waits until that plugin has started, the compile of its component included, and Stop ends the wait. A call that changes no tool starts no new model call.
 - A plugin's long call that reports its progress is no longer ended as silent when a report came in time but Papote, on a busy computer, read it just after the time limit.
+- A conversation with the Gemini CLI whose session the CLI no longer has starts a new one from the saved messages, instead of waiting for ever.
+
+### Security
+
+- The Gemini CLI now runs in a folder of Papote's own, not in the workspace's folder, so a repository's files no longer configure it. An older Gemini conversation starts a new session of the CLI at its next message, from the saved messages.
+- Git's status, diffs and history no longer look inside a repository nested in the workspace's with that repository's own configuration. A nested repository's edits that are not committed no longer mark it as changed; one at another commit still shows.
 
 ## [0.1.17] - 2026-12-18
 
