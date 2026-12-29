@@ -96,9 +96,12 @@ impl Renewal {
         let kept = save_tokens(secrets, link, &renewed).await;
         // Saved but not sure to survive a power cut: the store holds the new tokens (a rotated
         // refresh token included), so they are used; the request never fails for it, the doubt
-        // goes to the log.
-        if let Some(e) = saved(kept).map_err(Fault::Credential)? {
-            eprintln!("papote-mcp-client: link {link}: its token was renewed; {e}");
+        // goes to the log, in constant words: neither the link's id nor the error.
+        if saved(kept).map_err(Fault::Credential)?.is_some() {
+            eprintln!(
+                "papote-mcp-client: a link's token was renewed and saved, but it may not survive \
+                 a power cut: the secret store's folder could not be flushed to disk"
+            );
         }
         Ok(renewed)
     }

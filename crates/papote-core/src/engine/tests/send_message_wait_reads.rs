@@ -280,11 +280,12 @@ fn a_reading_dropped_keeps_its_message_from_a_second_reading_and_a_taking_back()
     // Its save may still land: the message stays taken on the desk.
     assert!(matches!(
         block_on(w.engine.send_queued(&w.conv)),
-        Err(EngineError::Conflict(_))
+        Err(EngineError::Conflict(words)) if words == "no message is queued"
     ));
     assert!(matches!(
         block_on(w.engine.unqueue(&w.conv, &m)),
-        Err(EngineError::Conflict(_))
+        Err(EngineError::Conflict(words))
+            if words.ends_with("was already read by the agent: it can no longer be taken back")
     ));
     block_on(gate.land());
     let copies = carrying(&w, "One more");

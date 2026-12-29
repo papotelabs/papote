@@ -82,7 +82,7 @@ fn an_unsure_value_or_removal_is_published_and_told_then_reported() {
             .await;
         assert!(
             matches!(&set, Err(SecretsError::Store(e)) if unsure(e)),
-            "{set:?}"
+            "the value is saved but not sure to survive a power cut"
         );
         assert!(
             w.published_names().contains("token"),
@@ -105,14 +105,14 @@ fn a_removal_that_changes_nothing_is_sure_as_in_the_real_store() {
         let w = world();
         w.store.set_unsure(true);
         let none_yet = w.service.remove_value("github", "token").await;
-        assert!(none_yet.is_ok(), "no store made yet: {none_yet:?}");
+        assert!(none_yet.is_ok(), "no store made yet");
         let value = SecretText::new("v-1");
         let set = w.service.set("github", "token", &value).await;
         assert!(set.is_err(), "a change is unsure");
         let removed = w.service.remove_value("github", "token").await;
         assert!(removed.is_err(), "a change is unsure");
         let again = w.service.remove_value("github", "token").await;
-        assert!(again.is_ok(), "nothing left to remove: {again:?}");
+        assert!(again.is_ok(), "nothing left to remove");
     });
 }
 
@@ -123,13 +123,19 @@ fn an_unsure_password_or_vault_change_is_published_then_reported() {
         w.store.set_unsure(true);
         let pw = SecretText::new("a long master password");
         let set = w.service.set_password(None, &pw).await;
-        assert!(matches!(&set, Err(e) if unsure(e)), "{set:?}");
+        assert!(
+            matches!(&set, Err(e) if unsure(e)),
+            "the password is set, unsure"
+        );
         let ops = w.sink.ops().len();
         assert!(ops > 0, "the new mode is published");
         assert_eq!(w.service.status().await.mode, KeyMode::Password);
 
         let moved = w.service.use_vault(Some(&pw)).await;
-        assert!(matches!(&moved, Err(e) if unsure(e)), "{moved:?}");
+        assert!(
+            matches!(&moved, Err(e) if unsure(e)),
+            "the vault is used, unsure"
+        );
         assert!(w.sink.ops().len() > ops, "published again");
     });
 }
@@ -142,10 +148,8 @@ fn an_unsure_link_or_account_secret_is_published_then_reported() {
         let acme = LinkId::parse("acme").unwrap();
         let token = SecretText::new("tok-123456");
         let put = LinkSecrets::put(&w.service, &acme, LinkSecret::Token, Some(&token)).await;
-        let Err(LinkError::NotDurable(words)) = put else {
-            panic!("{put:?}");
-        };
-        assert!(words.contains("power cut"), "{words}");
+        let unsure_words = matches!(&put, Err(LinkError::NotDurable(w)) if w.contains("power cut"));
+        assert!(unsure_words, "the link's secret is saved, unsure");
         assert!(w.published_names().contains("acme.token"));
 
         let id = AccountId::parse("ac_01JD3X9A2K0000000000000000").unwrap();

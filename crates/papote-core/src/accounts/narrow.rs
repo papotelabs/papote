@@ -159,7 +159,10 @@ impl AccountService {
             };
             // Saved but not sure to survive a power cut: the store holds it, so it is used.
             let unsure = saved(self.save_tokens(id, &kept).await)?;
-            log_unsure(id, "its rotated refresh token was saved", unsure);
+            log_unsure(
+                "its access was narrowed, its rotated refresh token kept",
+                unsure,
+            );
         }
         let wider = wider_than_asked(entry, &wanted, &narrowed.scopes);
         if !wider.is_empty() {

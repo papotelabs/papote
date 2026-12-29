@@ -97,9 +97,12 @@ impl HttpMcpClient {
         let kept = save_tokens(self.secrets.as_ref(), &link.id, &tokens).await;
         // Saved but not sure to survive a power cut: the link is signed in all the same (its
         // tokens are the ones the store holds), so the sign-in ends as a success; the doubt goes
-        // to the log.
-        if let Some(e) = saved(kept)? {
-            eprintln!("papote-mcp-client: link {}: signed in; {e}", link.id);
+        // to the log, in constant words: neither the link's id nor the error.
+        if saved(kept)?.is_some() {
+            eprintln!(
+                "papote-mcp-client: a link was signed in and its tokens saved, but they may not \
+                 survive a power cut: the secret store's folder could not be flushed to disk"
+            );
         }
         Ok(())
     }

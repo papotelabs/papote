@@ -62,12 +62,25 @@ async fn reopened(dir: &tempfile::TempDir, vault: &Arc<MemoryVault>) -> FileSecr
     FileSecretStore::open(dir.path().join(FILE_NAME), vault.clone(), fast()).await
 }
 
+// The asserts below compare and never print what a change or a read answered: an error or a
+// value of the store's is not formatted into a test's output (CodeQL `cleartext-logging`).
+
 #[track_caller]
 fn assert_unsure(result: Result<(), SecretStoreError>) {
     assert!(
         matches!(&result, Err(e @ SecretStoreError::NotDurable(_)) if e.was_saved()),
-        "{result:?}"
+        "the change is saved but not sure to survive a power cut"
     );
+}
+
+/// Whether `result` refused a wrong password.
+fn wrong_password(result: &Result<(), SecretStoreError>) -> bool {
+    matches!(result, Err(SecretStoreError::WrongPassword))
+}
+
+/// Whether `s` holds `value` under `id`.
+async fn holds(s: &FileSecretStore, id: &str, value: &str) -> bool {
+    s.get(&key(id)).await == Ok(Some(text(value)))
 }
 
 #[tokio::test]
@@ -89,7 +102,7 @@ async fn password_to_vault_with_an_unsure_flush_keeps_the_new_key() {
         (status.mode, status.locked, status.problem),
         (KeyMode::Vault, false, None)
     );
-    assert_eq!(again.get(&key("token")).await, Ok(Some(text(VALUE))));
+    assert!(holds(&again, "token", VALUE).await, "the value is kept");
 }
 
 #[tokio::test]
@@ -102,7 +115,7 @@ async fn a_password_changed_with_an_unsure_flush_stays_changed() {
     let (wrong, new) = (text("wrong one"), text(NEW_PASSWORD));
     for _ in 0..5 {
         let refused = s.set_password(Some(&wrong), &new).await;
-        assert_eq!(refused, Err(SecretStoreError::WrongPassword));
+        assert!(wrong_password(&refused), "a wrong password is refused");
     }
 
     failing.store(true, Ordering::SeqCst);
@@ -111,20 +124,18 @@ async fn a_password_changed_with_an_unsure_flush_stays_changed() {
     // so the next two wrong ones are not yet held back.
     for _ in 0..2 {
         let refused = s.set_password(Some(&wrong), &text(PASSWORD)).await;
-        assert_eq!(refused, Err(SecretStoreError::WrongPassword));
+        assert!(wrong_password(&refused), "a wrong password is refused");
     }
     failing.store(false, Ordering::SeqCst);
     // Sealed with the new key and the new password, not the old ones memory held before.
     s.put(&key("other"), Some(&text("x"))).await.unwrap();
 
     let again = reopened(&dir, &vault).await;
-    assert_eq!(
-        again.unlock(&text(PASSWORD)).await,
-        Err(SecretStoreError::WrongPassword)
-    );
+    let old = again.unlock(&text(PASSWORD)).await;
+    assert!(wrong_password(&old), "the old password is refused");
     again.unlock(&text(NEW_PASSWORD)).await.unwrap();
-    assert_eq!(again.get(&key("token")).await, Ok(Some(text(VALUE))));
-    assert_eq!(again.get(&key("other")).await, Ok(Some(text("x"))));
+    assert!(holds(&again, "token", VALUE).await, "the value is kept");
+    assert!(holds(&again, "other", "x").await, "the new value is kept");
 }
 
 #[tokio::test]
@@ -136,11 +147,11 @@ async fn a_secret_saved_with_an_unsure_flush_is_kept_and_told() {
 
     failing.store(true, Ordering::SeqCst);
     assert_unsure(s.put(&key("other"), Some(&text("x"))).await);
-    assert_eq!(s.get(&key("other")).await, Ok(Some(text("x"))));
+    assert!(holds(&s, "other", "x").await, "memory follows the file");
 
     let again = reopened(&dir, &vault).await;
-    assert_eq!(again.get(&key("token")).await, Ok(Some(text(VALUE))));
-    assert_eq!(again.get(&key("other")).await, Ok(Some(text("x"))));
+    assert!(holds(&again, "token", VALUE).await, "the value is kept");
+    assert!(holds(&again, "other", "x").await, "the new value is kept");
 }
 
 #[tokio::test]
@@ -153,10 +164,10 @@ async fn a_removal_with_an_unsure_flush_is_kept_and_told() {
 
     failing.store(true, Ordering::SeqCst);
     assert_unsure(s.put(&key("other"), None).await);
-    assert_eq!(s.keys().await, Ok(vec![key("token")]));
+    assert!(s.keys().await == Ok(vec![key("token")]), "memory follows");
 
     let again = reopened(&dir, &vault).await;
-    assert_eq!(again.keys().await, Ok(vec![key("token")]));
+    assert!(again.keys().await == Ok(vec![key("token")]), "the file too");
 }
 
 #[tokio::test]
@@ -171,18 +182,21 @@ async fn vault_to_password_with_an_unsure_flush_keeps_the_old_vault_key() {
     assert_unsure(s.set_password(None, &text(PASSWORD)).await);
     let status = s.status().await;
     assert_eq!((status.mode, status.locked), (KeyMode::Password, false));
-    assert_eq!(s.get(&key("token")).await, Ok(Some(text(VALUE))));
+    assert!(holds(&s, "token", VALUE).await, "the value is kept");
     assert_eq!(vault.len(), 1, "the old file may come back: its key stays");
 
     let again = reopened(&dir, &vault).await;
     again.unlock(&text(PASSWORD)).await.unwrap();
-    assert_eq!(again.get(&key("token")).await, Ok(Some(text(VALUE))));
+    assert!(holds(&again, "token", VALUE).await, "the value is kept");
 
     // A power cut brings the old file back: it still opens by itself.
     std::fs::write(dir.path().join(FILE_NAME), before).unwrap();
     let rolled_back = reopened(&dir, &vault).await;
     assert_eq!(rolled_back.status().await.problem, None);
-    assert_eq!(rolled_back.get(&key("token")).await, Ok(Some(text(VALUE))));
+    assert!(
+        holds(&rolled_back, "token", VALUE).await,
+        "the old file opens"
+    );
 }
 
 #[tokio::test]
@@ -193,10 +207,10 @@ async fn a_new_store_made_with_an_unsure_flush_is_kept() {
     let (s, failing) = store(&dir, &vault).await;
     failing.store(true, Ordering::SeqCst);
     assert_unsure(s.put(&key("token"), Some(&text(VALUE))).await);
-    assert_eq!(s.get(&key("token")).await, Ok(Some(text(VALUE))));
+    assert!(holds(&s, "token", VALUE).await, "memory follows the file");
     assert_eq!(vault.len(), 1);
     let again = reopened(&dir, &vault).await;
-    assert_eq!(again.get(&key("token")).await, Ok(Some(text(VALUE))));
+    assert!(holds(&again, "token", VALUE).await, "the value is kept");
 
     // The vault chosen before anything is saved.
     let dir = tempfile::tempdir().unwrap();
@@ -234,7 +248,8 @@ async fn a_write_that_fails_before_the_rename_changes_nothing() {
     std::fs::write(path.join("in the way"), b"x").unwrap();
 
     let moved = s.use_vault(Some(&text(PASSWORD))).await;
-    assert!(matches!(moved, Err(SecretStoreError::Io(_))), "{moved:?}");
+    let refused = matches!(moved, Err(SecretStoreError::Io(_)));
+    assert!(refused, "the move fails on the file's write");
     assert!(
         vault.is_empty(),
         "the key of a file never written is removed"
@@ -242,8 +257,9 @@ async fn a_write_that_fails_before_the_rename_changes_nothing() {
     let status = s.status().await;
     assert_eq!((status.mode, status.locked), (KeyMode::Password, false));
     let put = s.put(&key("other"), Some(&text("x"))).await;
-    assert!(matches!(put, Err(SecretStoreError::Io(_))), "{put:?}");
-    assert_eq!(s.keys().await, Ok(vec![key("token")]));
+    let refused = matches!(put, Err(SecretStoreError::Io(_)));
+    assert!(refused, "a write still fails on the file's write");
+    assert!(s.keys().await == Ok(vec![key("token")]), "nothing changed");
     let leftovers = std::fs::read_dir(dir.path()).unwrap().count();
     assert_eq!(leftovers, 1, "no temporary file is left");
 }

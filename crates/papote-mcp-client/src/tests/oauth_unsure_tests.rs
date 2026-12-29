@@ -39,9 +39,11 @@ async fn a_sign_in_saved_but_unsure_keeps_its_tokens_and_ends_signed_in() {
     let base = format!("http://127.0.0.1:{}", server.port);
     let query = format!("code=c-1&state={}&iss={base}", request.state);
     let finished = client.finish_sign_in(&link, &request, &query).await;
-    assert!(finished.is_ok(), "{finished:?}");
+    // Compared, never printed: a token or the flow's error is not formatted into the output.
+    assert!(finished.is_ok(), "the sign-in ends signed in");
     let kept = read_tokens(secrets.as_ref(), &link.id).await.unwrap();
-    assert_eq!(kept.unwrap().access_token.expose(), "at-1");
+    let kept = kept.is_some_and(|t| t.access_token.expose() == "at-1");
+    assert!(kept, "its tokens are kept");
 }
 
 #[tokio::test]
@@ -60,9 +62,12 @@ async fn a_renewal_saved_but_unsure_is_used() {
     save_tokens(secrets.as_ref(), &link.id, &old).await.unwrap();
     store.set_unsure(true);
     let listed = list(&client, &link).await;
-    assert!(listed.is_ok(), "{listed:?}");
+    // Compared, never printed: a token or the flow's error is not formatted into the output.
+    assert!(listed.is_ok(), "the renewed token is used");
     let last = server.seen().pop().unwrap();
-    assert_eq!(last.header("authorization"), Some("Bearer at-2"));
+    let sent = last.header("authorization") == Some("Bearer at-2");
+    assert!(sent, "the call carries the renewed token");
     let kept = read_tokens(secrets.as_ref(), &link.id).await.unwrap();
-    assert_eq!(kept.unwrap().refresh_token.unwrap().expose(), "rt-2");
+    let kept = kept.is_some_and(|t| t.refresh_token.is_some_and(|r| r.expose() == "rt-2"));
+    assert!(kept, "the rotated refresh token is kept");
 }

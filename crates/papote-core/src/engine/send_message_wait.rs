@@ -7,9 +7,11 @@
 //!   messages marks them being read before it runs and names its turn once it succeeded
 //!   ([`Waits::reading`], [`reads`]): a wait that looks meanwhile keeps waiting, and a save that
 //!   failed leaves the message to the turn that reads it later. A reading dropped before its
-//!   save answered leaves them perhaps read: still queued, they wait as any queued message;
-//!   gone, the wait follows that turn when the store holds the read copy, else it was taken
-//!   back.
+//!   save answered leaves them perhaps read: gone from the store, the wait follows that turn
+//!   when the store holds the read copy, else it was taken back. Still queued because that save
+//!   never lands, a message stays taken on the queue desk until a restart (only a save that
+//!   answers an error gives it back), so no turn reads it and a wait on it runs to its limit:
+//!   given back, a save landing late would have it read twice.
 //! - **When it is looked at.** Each time any conversation is let go ([`Waits::moved`], bumped
 //!   by every hold's release and by each change of a read mark): a turn's end, its pause on a
 //!   card, a close or a deletion all let their conversation go. The wait ends on the timer's

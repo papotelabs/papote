@@ -11,7 +11,10 @@
 //! - **Perhaps read.** A reading dropped before its save answered (the request's connection
 //!   closed) does not know: the store may finish the save on its own (SQLite commits on a
 //!   thread of its own). Its marks name the turn and the read copy that save would have stored;
-//!   the wait then asks the store ([`Perhaps`]).
+//!   the wait then asks the store ([`Perhaps`]). When that save never lands, the message stays
+//!   queued in the store but taken on the queue desk until a restart (only a save that answers
+//!   an error gives it back), so a wait on it runs to its limit: given back, a save landing late
+//!   would have it read twice.
 //!
 //! A mark is only ever changed by the reading that made it, or replaced by a later reading
 //! unless confirmed. Each change of a mark bumps [`Waits::moved`], so a wait that saw a

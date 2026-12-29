@@ -28,12 +28,16 @@ use crate::secret_store::{SecretText, saved};
 use crate::time::Timestamp;
 use std::time::Duration;
 
-/// Logs that the change `what` made to `id`'s tokens may not survive a power cut (`unsure`),
-/// where the flow went on as saved and no answer can tell the person: a renewal (for a plugin
-/// or an agent), a sign-out (whose page loses the account's row with it).
-pub(super) fn log_unsure(id: &AccountId, what: &str, unsure: Option<AccountError>) {
-    if let Some(e) = unsure {
-        eprintln!("papote-core: account {id}: {what}; {e}");
+/// Logs that the change `what` made to an account's tokens may not survive a power cut
+/// (`unsure`), where the flow went on as saved and no answer can tell the person: a renewal (for
+/// a plugin or an agent), a sign-out (whose page loses the account's row with it). Constant
+/// words: neither the account's id nor the error (which may carry it) is written to the log.
+pub(super) fn log_unsure(what: &'static str, unsure: Option<AccountError>) {
+    if unsure.is_some() {
+        eprintln!(
+            "papote-core: account: {what}; saved, but it may not survive a power cut: the secret \
+             store's folder could not be flushed to disk"
+        );
     }
 }
 
@@ -264,7 +268,7 @@ impl AccountService {
         row.refreshed_at = Some(now);
         row.scopes.clone_from(&renewed.scopes);
         self.ports.store.put_account(&row).await?;
-        log_unsure(&account.id, "its token was renewed", unsure);
+        log_unsure("a token was renewed", unsure);
         self.remember(&account.id, &renewed, mark)
     }
 

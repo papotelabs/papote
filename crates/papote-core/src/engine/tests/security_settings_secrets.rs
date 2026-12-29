@@ -161,16 +161,21 @@ fn a_removal_saved_but_not_flushed_is_reported_changed_with_the_doubt() {
     store.inner.set_unsure(true);
     remove_confirmed(&w);
 
+    // Compared, never printed: the answer of a secrets change is not formatted into the output.
     let key = SecretKey::plugin(&parse_id("github"), "token").unwrap();
-    assert_eq!(block_on(store.inner.get(&key)).unwrap(), None);
+    assert!(
+        block_on(store.inner.get(&key)).unwrap().is_none(),
+        "removed"
+    );
     let (text, is_error) = result_of(&w, "t1");
-    assert!(!is_error, "{text}");
+    assert!(!is_error, "the removal is no error");
     assert!(
         text.starts_with("Security settings changed, confirmed by the person. Secret"),
-        "{text}"
+        "the removal is reported changed"
     );
-    assert!(text.contains("may not survive a power cut"), "{text}");
-    assert!(!text.contains("not changed"), "{text}");
+    let doubt = text.contains("may not survive a power cut");
+    assert!(doubt, "the doubt is told");
+    assert!(!text.contains("not changed"), "never said unchanged");
     // Told as Settings tells it: the set before, then the removal.
     let told: Vec<bool> = w.plugins.secrets_changed().iter().map(|t| t.2).collect();
     assert_eq!(told, [true, false]);

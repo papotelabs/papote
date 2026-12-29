@@ -127,9 +127,13 @@ pub async fn create_link(ports: &LinkPorts, new: NewLink<'_>) -> Result<Link, Li
         return Err(e);
     }
     // The link is made: an error now would have the person (or the card) make it again, and
-    // find its id taken. The doubt goes to the log.
-    if let Some(e) = unsure {
-        eprintln!("papote-core: link {}: made; its secret: {e}", link.id);
+    // find its id taken. The doubt goes to the log, in constant words: neither the link's id nor
+    // the error (which may carry it).
+    if unsure.is_some() {
+        eprintln!(
+            "papote-core: a link was made and its secret saved, but it may not survive a power \
+             cut: the secret store's folder could not be flushed to disk"
+        );
     }
     if let Some(workspace) = new.workspace {
         ports.store.set_enabled(workspace, &link.id, true).await?;

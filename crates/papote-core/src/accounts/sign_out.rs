@@ -80,7 +80,7 @@ impl AccountService {
         self.ports.store.remove_account(id).await?;
         lock(&self.stale).remove(id);
         self.changed(&account, None);
-        super::access::log_unsure(id, "signed out", unsure);
+        super::access::log_unsure("signed out", unsure);
         Ok(SignOutOutcome {
             revoked,
             words,

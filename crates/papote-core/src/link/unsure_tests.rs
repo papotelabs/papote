@@ -41,8 +41,10 @@ fn a_link_made_with_an_unsure_secret_is_saved_whole() {
     assert_eq!(view.on, std::slice::from_ref(&w.ws), "turned on as asked");
     assert!(block_on(w.store.link(&id("acme"))).unwrap().is_some());
     let token = stored(&store, LinkSecret::Token);
-    assert_eq!(token.as_deref(), Some("tok-123456"));
+    assert!(token.as_deref() == Some("tok-123456"), "the token is kept");
 }
+
+// The asserts compare and never print a secret or a flow's error (CodeQL `cleartext-logging`).
 
 #[test]
 fn a_link_changed_with_an_unsure_secret_is_saved_whole_and_says_so() {
@@ -55,8 +57,15 @@ fn a_link_changed_with_an_unsure_secret_is_saved_whole_and_says_so() {
     let link = block_on(w.store.link(&id("acme"))).unwrap().unwrap();
     assert_eq!(link.name, "Acme two", "the record follows");
     let token = stored(&store, LinkSecret::Token);
-    assert_eq!(token.as_deref(), Some("tok-654321"));
-    assert!(matches!(&changed, Err(e) if e.was_saved()), "{changed:?}");
+    assert!(
+        token.as_deref() == Some("tok-654321"),
+        "the new token is kept"
+    );
+    let unsure = matches!(&changed, Err(e) if e.was_saved());
+    assert!(
+        unsure,
+        "the change is saved but not sure to survive a power cut"
+    );
 }
 
 #[test]
@@ -65,8 +74,15 @@ fn a_link_removed_with_an_unsure_store_is_gone_whole_and_says_so() {
     added(&w);
     store.set_unsure(true);
     let removed = block_on(w.admin.remove(&id("acme")));
-    assert_eq!(stored(&store, LinkSecret::Token), None);
+    assert!(
+        stored(&store, LinkSecret::Token).is_none(),
+        "the token is gone"
+    );
     assert!(block_on(w.store.link(&id("acme"))).unwrap().is_none());
     assert_eq!(w.client.ended(), [id("acme")], "its session ended");
-    assert!(matches!(&removed, Err(e) if e.was_saved()), "{removed:?}");
+    let unsure = matches!(&removed, Err(e) if e.was_saved());
+    assert!(
+        unsure,
+        "the removal is saved but not sure to survive a power cut"
+    );
 }

@@ -251,8 +251,13 @@ impl AccountService {
         self.forget(&account.id);
         lock(&self.stale).remove(&account.id);
         self.changed(&account, Some(account.status));
+        // Constant words in the log: neither the account's id nor the error (which may carry
+        // it); the person reads the error in the answer.
         let unsure = unsure.map(|e| {
-            eprintln!("papote-core: account {}: connected; {e}", account.id);
+            eprintln!(
+                "papote-core: an account was connected and its tokens saved, but they may not \
+                 survive a power cut: the secret store's folder could not be flushed to disk"
+            );
             e.to_string()
         });
         Ok(ConnectOutcome {

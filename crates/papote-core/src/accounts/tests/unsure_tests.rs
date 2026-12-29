@@ -51,13 +51,18 @@ fn a_first_connect_saved_but_unsure_writes_its_row_and_says_so() {
         tokens: tokens(&w, "at-new-123", Some("rt-new-123"), HOUR),
         identity: identity("sub-1", "me@gmail.com"),
     };
+    // The asserts compare and never print a token, an outcome or a flow's error (CodeQL
+    // `cleartext-logging`).
     let outcome = block_on(w.service.save_connected(&pending, connected)).unwrap();
     let id = outcome.account.id.clone();
     assert!(block_on(w.store.account(&id)).unwrap().is_some(), "the row");
     let kept = stored_tokens(&store, &id).unwrap();
-    assert_eq!(kept.access_token.expose(), "at-new-123");
-    let doubt = outcome.unsure.unwrap_or_default();
-    assert!(doubt.contains("power cut"), "the doubt is kept: {doubt}");
+    assert!(
+        kept.access_token.expose() == "at-new-123",
+        "the tokens are kept"
+    );
+    let doubt = outcome.unsure.is_some_and(|d| d.contains("power cut"));
+    assert!(doubt, "the doubt is kept");
 }
 
 #[test]
@@ -67,7 +72,10 @@ fn a_sign_out_saved_but_unsure_removes_the_row_and_serves_no_token() {
     block_on(w.service.access_token(&id)).unwrap();
     store.set_unsure(true);
     let out = block_on(w.service.sign_out(&id, false)).unwrap();
-    assert!(!out.revoked && out.words.is_none(), "{out:?}");
+    assert!(
+        !out.revoked && out.words.is_none(),
+        "signed out, no refusal"
+    );
     assert!(stored_tokens(&store, &id).is_none(), "the tokens are gone");
     assert!(block_on(w.store.account(&id)).unwrap().is_none(), "the row");
     let served = block_on(w.service.access_token(&id));
@@ -85,10 +93,16 @@ fn a_renewal_saved_but_unsure_serves_the_new_token_and_updates_the_row() {
         .push_refresh(Ok(tokens(&w, "at-new-456", Some("rt-new-456"), HOUR)));
     store.set_unsure(true);
     let token = block_on(w.service.access_token(&id)).unwrap();
-    assert_eq!(token.value.expose(), "at-new-456");
+    assert!(
+        token.value.expose() == "at-new-456",
+        "the new token is served"
+    );
     let row = block_on(w.store.account(&id)).unwrap().unwrap();
     let kept = stored_tokens(&store, &id).unwrap();
-    assert_eq!(kept.refresh_token.unwrap().expose(), "rt-new-456");
+    let rotated = kept
+        .refresh_token
+        .is_some_and(|r| r.expose() == "rt-new-456");
+    assert!(rotated, "the rotated refresh token is kept");
     assert_eq!(row.expires_at, kept.expires_at, "the row follows");
     assert!(row.expires_at > Some(Timestamp(row.connected_at.0 + HOUR / 2)));
     assert!(
@@ -113,9 +127,17 @@ fn an_own_client_saved_but_unsure_is_written_and_said() {
             .any(|c| c.client_id == "client-1" && c.has_secret),
         "the row is written"
     );
-    assert!(matches!(&set, Err(e) if e.was_saved()), "{set:?}");
+    let unsure = matches!(&set, Err(e) if e.was_saved());
+    assert!(
+        unsure,
+        "the client is saved but not sure to survive a power cut"
+    );
 
     let cleared = block_on(w.service.clear_own_client(&provider("google")));
     assert!(block_on(w.store.own_clients()).unwrap().is_empty());
-    assert!(matches!(&cleared, Err(e) if e.was_saved()), "{cleared:?}");
+    let unsure = matches!(&cleared, Err(e) if e.was_saved());
+    assert!(
+        unsure,
+        "the client is cleared but not sure to survive a power cut"
+    );
 }
