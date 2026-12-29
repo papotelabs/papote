@@ -60,7 +60,7 @@ Papote checks for updates of itself and its plugins. You can turn that off in Se
 
 ### If something goes wrong
 
-[Open a bug report](https://github.com/papotelabs/papote/issues/new?template=bug_report.yml) with your Papote version (Settings › Papote › Updates, or Settings › General before 0.2) and what you did.
+[Open a bug report](https://github.com/papotelabs/papote/issues/new?template=bug_report.yml) with your Papote version (Settings › Papote › Updates) and what you did.
 
 The log helps most. Paste `%LOCALAPPDATA%\app.papote\logs` in the File Explorer address bar and take `papote.log`, or `papote.old.log` for older entries. If Papote doesn't start, **Open logs** on its start screen opens it. Issues are public and the log can hold folder names from your computer, so read it before you attach it.
 
