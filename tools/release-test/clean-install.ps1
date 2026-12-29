@@ -19,16 +19,7 @@ Set-StrictMode -Version Latest
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'This uninstalls Papote and moves programs away: it only runs on a GitHub-hosted runner.'
 }
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
-Add-Type -Namespace Papote -Name Win32 -MemberDefinition @'
-[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
-[DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr window);
-[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr window, int how);
-[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
-[DllImport("user32.dll")] public static extern System.IntPtr GetAncestor(System.IntPtr window, uint which);
-[DllImport("user32.dll")] static extern System.IntPtr WindowFromPoint(long point);
-public static System.IntPtr At(int x, int y) { return GetAncestor(WindowFromPoint(((long)y << 32) | (uint)x), 2); }
-'@
+. (Join-Path $PSScriptRoot 'clean-install-window.ps1')
 
 $Repo = 'https://github.com/papotelabs/papote/releases'
 $InstallDir = Join-Path $env:LOCALAPPDATA 'Papote'
@@ -131,96 +122,6 @@ function Get-LogLines {
 }
 
 function Get-ReadyCount { @(Get-LogLines | Where-Object { $_ -match 'papote-server is ready' }).Count }
-
-# --- The window, through UI Automation, as a screen reader reads and presses it --------------------
-
-function Get-Window($App) {
-    $App.Refresh()
-    if ($App.HasExited -or $App.MainWindowHandle -eq 0) { return $null }
-    return [Windows.Automation.AutomationElement]::FromHandle($App.MainWindowHandle)
-}
-
-function Get-Elements($App) {
-    $window = Get-Window $App
-    if (-not $window) { return @() }
-    @($window.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition))
-}
-
-# The window's elements, one a line: "Button | Continue with the demo".
-function Get-PageText($App) {
-    $lines = foreach ($element in Get-Elements $App) {
-        try {
-            $now = $element.Current
-            if ($now.Name -and -not $now.IsOffscreen) { "$($now.ControlType.ProgrammaticName -replace '^ControlType\.') | $($now.Name)" }
-        } catch [Windows.Automation.ElementNotAvailableException] { continue }
-    }
-    return ($lines -join "`n")
-}
-
-function Save-Page($App, [string] $Name) {
-    Save-Screen $Name
-    Get-PageText $App | Set-Content (Join-Path $OutDir "$Name.txt")
-}
-
-# The first element on screen whose name matches $Pattern and that has one of $Types.
-function Find-Element($App, [string] $Pattern, [string[]] $Types, [int] $Seconds = 15) {
-    Wait-For $Seconds {
-        foreach ($element in Get-Elements $App) {
-            try {
-                $now = $element.Current
-                if ($now.Name -match $Pattern -and $now.IsEnabled -and -not $now.IsOffscreen -and
-                    ($now.ControlType.ProgrammaticName -replace '^ControlType\.') -in $Types) { return $element }
-            } catch [Windows.Automation.ElementNotAvailableException] { continue }
-        }
-    }
-}
-
-function Push-Element($App, [string] $Pattern, [int] $Seconds = 15) {
-    $element = Find-Element $App $Pattern @('Button', 'Hyperlink', 'TabItem', 'MenuItem', 'ListItem') $Seconds
-    if (-not $element) { return $false }
-    foreach ($kind in [Windows.Automation.InvokePattern]::Pattern, [Windows.Automation.SelectionItemPattern]::Pattern) {
-        $how = $null
-        if ($element.TryGetCurrentPattern($kind, [ref] $how)) {
-            if ($how -is [Windows.Automation.InvokePattern]) { $how.Invoke() } else { $how.Select() }
-            return $true
-        }
-    }
-    # A button that opens a dialog has neither: pressed with the keyboard.
-    [Papote.Win32]::SetForegroundWindow($App.MainWindowHandle) | Out-Null
-    $element.SetFocus()
-    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-    return $true
-}
-
-function Send-Text($App, [string] $Field, [string] $Text) {
-    $element = Find-Element $App $Field @('Edit', 'Document', 'ComboBox')
-    if (-not $element) { return $false }
-    [Papote.Win32]::SetForegroundWindow($App.MainWindowHandle) | Out-Null
-    $element.SetFocus()
-    Start-Sleep -Milliseconds 300
-    [Windows.Forms.SendKeys]::SendWait($Text)
-    return $true
-}
-
-function Get-WindowProcess([IntPtr] $Window) {
-    $id = [uint32] 0
-    [Papote.Win32]::GetWindowThreadProcessId($Window, [ref] $id) | Out-Null
-    return (Get-Process -Id $id -ErrorAction SilentlyContinue)?.ProcessName
-}
-
-# The runner's own console would cover Papote on the screenshots.
-function Clear-Desktop { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -Seconds 1 }
-
-# Whether the middle of the screen, where Papote's window is, shows more than one flat colour.
-function Test-Drawn {
-    $image = [Drawing.Bitmap]::new(600, 400)
-    $canvas = [Drawing.Graphics]::FromImage($image)
-    $canvas.CopyFromScreen(212, 150, 0, 0, $image.Size)
-    $colours = [Collections.Generic.HashSet[int]]::new()
-    for ($x = 0; $x -lt 600; $x += 5) { for ($y = 0; $y -lt 400; $y += 5) { [void] $colours.Add($image.GetPixel($x, $y).ToArgb()) } }
-    $canvas.Dispose(); $image.Dispose()
-    return $colours.Count -gt 3
-}
 
 # --- What is on the disk and in the registry ------------------------------------------------------
 
@@ -422,13 +323,18 @@ function Test-FirstRunPages($App) {
     $found = Push-Element $App '^Add Git to Garden'
     Start-Sleep -Seconds 3
     Save-Page $App '9-git-permissions'
-    $added = Push-Element $App '^Add( Git)?( to Garden)?$'
-    Start-Sleep -Seconds 10
-    Save-Page $App '10-git-added'
+    # Install, then the dialogs that follow it, whatever their number.
+    $pressed = foreach ($step in 1..4) {
+        $on = (Push-Element $App '^Install and add to Garden\W*$' 3) -or (Push-Element $App '^(Install|Add Git|Add Git to Garden)\W*$' 3)
+        if (-not $on) { break }
+        Start-Sleep -Seconds 5
+        Save-Page $App "10-git-step-$step"
+        $step
+    }
     Push-Element $App '^Git$' | Out-Null
     Start-Sleep -Seconds 5
     Save-Page $App '11-git-tab'
-    Add-Check 'Git plugin without Git' 'note' "offered: $found; added: $added; see 11-git-tab"
+    Add-Check 'Git plugin without Git' 'note' "offered: $found; buttons pressed to add it: $(@($pressed).Count); see 11-git-tab"
 }
 
 function Uninstall-Papote {
