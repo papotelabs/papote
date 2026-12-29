@@ -127,14 +127,26 @@ impl ToolFilter {
     }
 
     /// Only the [`ALWAYS_PRESENT`] tools: what a conversation gets whose agent is no longer
-    /// loaded, so a missing file never widens what it may do.
+    /// loaded, so a missing file never widens what it may do. It denies
+    /// `papote.request_tool`, which [`crate::tools::offered_to`] otherwise offers to any list:
+    /// only the person adds a tool to such a conversation.
     pub fn always_present_only() -> Self {
-        Self::new(Some(Vec::new()), Vec::new())
+        Self::new(
+            Some(Vec::new()),
+            vec![crate::request_tool::REQUEST_TOOL.to_owned()],
+        )
+    }
+
+    /// Whether this is an unattended run's filter and `name` is withheld from it: refused
+    /// whatever else says, even by the rules that offer a tool its lists do not allow
+    /// ([`crate::tools::offered_to`]).
+    pub fn withholds(&self, name: &str) -> bool {
+        self.unattended && crate::automation::unattended::withheld(name)
     }
 
     /// Whether the tool of dotted name `name` (`git.push`, `papote.ask`) is allowed.
     pub fn allows(&self, name: &str) -> bool {
-        if self.unattended && crate::automation::unattended::withheld(name) {
+        if self.withholds(name) {
             return false;
         }
         if ALWAYS_PRESENT.contains(&name) {

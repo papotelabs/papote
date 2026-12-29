@@ -132,7 +132,7 @@ fn an_agent_allowed_to_propose_may_search_and_one_that_may_not_cannot() {
     let (result, is_error) = search(&w, json!({}));
     assert!(!is_error, "{result}");
 
-    // The reviewer's file names neither tool.
+    // The reviewer's file names neither tool; it may ask for one (`papote.request_tool`).
     start_with(&mut w, "reviewer");
     w.provider.push_text("Ok.");
     w.send("Hi");
@@ -142,8 +142,8 @@ fn an_agent_allowed_to_propose_may_search_and_one_that_may_not_cannot() {
         (result, is_error),
         (
             Value::String(
-                "papote.search_plugins exists but is not available to this conversation. Only \
-                 the person can add it, in this conversation's tools."
+                "papote.search_plugins exists but is not available to this conversation. \
+                 papote__request_tool asks the person on a card."
                     .into()
             ),
             true

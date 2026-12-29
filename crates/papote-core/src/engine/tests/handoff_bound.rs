@@ -85,6 +85,8 @@ fn a_handoff_to_a_wider_agent_cannot_use_the_tool_its_caller_lacks() {
             "papote.confirm",
             "papote.list_conversations",
             "papote.notify",
+            // Offered to narrow too, though its list does not name it.
+            "papote.request_tool",
             "papote.stop_conversation",
             "papote.wait_conversation"
         ]),
@@ -116,7 +118,8 @@ fn a_handoff_to_a_narrower_agent_keeps_its_own_tools() {
             "papote.ask",
             "papote.confirm",
             "papote.guide",
-            "papote.notify"
+            "papote.notify",
+            "papote.request_tool"
         ])
     );
 }
@@ -143,6 +146,7 @@ fn a_second_handoff_is_bounded_by_every_agent_the_turn_left() {
         "papote.confirm",
         "papote.list_conversations",
         "papote.notify",
+        "papote.request_tool",
         "papote.stop_conversation",
         "papote.wait_conversation",
     ]);
@@ -170,14 +174,16 @@ fn a_nested_run_after_a_handoff_is_bounded_by_the_agent_handed_from() {
 
     let requests = w.provider.requests();
     assert_eq!(requests.len(), 4);
-    // The reviewer's own `papote.guide` is cut: narrow lacks it.
+    // The reviewer's own `papote.guide` is cut: narrow lacks it. `papote.request_tool` is
+    // offered to every agent of the chain, none denying it.
     assert_eq!(
         offered(&requests[2]),
         names(&[
             "files.read",
             "papote.ask",
             "papote.confirm",
-            "papote.notify"
+            "papote.notify",
+            "papote.request_tool"
         ])
     );
 }
