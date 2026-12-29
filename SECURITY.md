@@ -18,7 +18,7 @@ Papote is maintained by a small team. We aim to acknowledge a report within a we
 
 ## Supported versions
 
-Only the latest release receives security fixes. Papote is at version 0.1.0 and has not had a release yet; until the first one, fixes go to the `main` branch.
+Only the latest release receives security fixes. Papote is before 1.0: a fix ships in a new release, not as a patch to an older one.
 
 ## Scope
 
