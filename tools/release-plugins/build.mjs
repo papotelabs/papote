@@ -247,7 +247,8 @@ async function main() {
   mkdirSync(repository, { recursive: true });
   run(publish, ["--repo", repository, "init", "--root-key", keys.root, "--targets-key", keys.targets, "--snapshot-key", keys.snapshot, "--timestamp-key", keys.timestamp]);
   const signing = [...new Set([keys.targets, keys.snapshot, keys.timestamp])].flatMap((k) => ["--key", k]);
-  for (const file of packages) run(publish, ["--repo", repository, "add-plugin", file, "--channel", "stable", ...signing]);
+  // Every bundled plugin is Papote's own: the same signed publisher as `release.mjs publish` gives.
+  for (const file of packages) run(publish, ["--repo", repository, "add-plugin", file, "--channel", "stable", "--publisher", "Papote", ...signing]);
   rmSync(out, { recursive: true, force: true });
   run(publish, ["--repo", repository, "export", out, "--channel", "stable", "--plugins-only"]);
   writeFileSync(join(out, MARKER), "made by tools/release-plugins/build.mjs: this folder is emptied on each run\n");

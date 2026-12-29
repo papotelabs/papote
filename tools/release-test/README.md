@@ -148,6 +148,23 @@ stable --notes … --key <targets/snapshot/timestamp keys>`, then `papote-publis
 https://localhost:8443`, which writes `updater\stable\latest.json` pointing at
 `https://localhost:8443/targets/papote/0.1.1/Papote_0.1.1_x64-setup.exe`.
 
+## 7b. Publish a plugin alone
+
+The production command `release.mjs plugins` (`tools/release/`) tried on this repository, with the
+test keys: no installer, no app version, no Pages.
+
+```powershell
+node tools/catalogue/build.mjs wiki            # a Papote plugin of tools/catalogue/catalogue.json; zip in ..\papote-target\catalogue-packages
+node tools/release-test/release.mjs plugins wiki [--channel beta]    # or the zip's path
+```
+
+It runs the production checks (the zip's id must have an entry in the list; an outside entry's
+permissions must be the reviewed ones), then `papote-publish add-plugin <zip> --channel … --id … --version … --publisher …`
+(`Papote`, or the entry's publisher with `--reviewed`) and `refresh` with the targets, snapshot and
+timestamp keys. Run it again: a package already published is skipped. With `serve.mjs` running, the
+test Papote (`remoteMarketplace` on) finds the plugin in the Marketplace, with its publisher. To try
+an outside plugin, give the zip the Actions job built; its entry must be in the list.
+
 ## 8. Watch the update (in the installed Papote 0.1.0)
 
 1. The first check runs 20 s after start; or open **Settings › General** and press **Check
@@ -188,7 +205,7 @@ means the pubkey did not reach the build.
 | `paths.mjs` | The test's folders and the port, shared by the others |
 | `serve.mjs` | The HTTPS static server (no dependencies) |
 | `cert.mjs` | The local CA and `localhost` certificate; trusts and removes the CA |
-| `release.mjs` | `versions`, `init`, `build [--version V\|next]`, `publish --version V\|next [--channel stable]` |
+| `release.mjs` | `versions`, `init`, `build [--version V\|next]`, `publish --version V\|next [--channel stable]`, `plugins <zip\|id>... [--channel C]` |
 | `bundle.mjs` | `check [folder...]`: the bundle holds exactly the bundled plugins `tools/catalogue/catalogue.json` lists (`bundle.test.mjs`: `node --test`) |
 
 `release.mjs` shares its key checks, papote-publish runner and Tauri build with the production

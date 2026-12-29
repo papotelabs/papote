@@ -1,0 +1,93 @@
+# Builds one outside plugin of the catalogue (tools/catalogue/catalogue.json) at its pinned commit,
+# started by hand with the plugin's id, and uploads the zip and its record as a workflow artifact.
+# It holds no key and no secret, and publishes nothing: the person downloads the artifact, checks
+# it and publishes it with the release tools. See tools/catalogue/README.md.
+#
+# An outside plugin's own build scripts (npm scripts, build.rs) run here: untrusted code, on a
+# runner with a read-only token and no secret.
+name: Catalogue build
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: "Plugin id, an outside entry of tools/catalogue/catalogue.json"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build an outside plugin
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PLUGIN_ID: ${{ inputs.id }}
+    steps:
+      # The id reaches a shell only through PLUGIN_ID, after this check.
+      - name: Check the plugin id
+        run: |
+          if ! [[ "$PLUGIN_ID" =~ ^[a-z][a-z0-9-]*$ ]] || [ "${#PLUGIN_ID}" -gt 64 ]; then
+            echo "::error::The plugin id must be lower case letters, digits and - (starting with a letter), at most 64 characters."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Rust toolchain
+        run: |
+          rustup set profile minimal
+          rustup toolchain install
+          rustup target add wasm32-wasip2
+          rustup show active-toolchain
+          cargo --version
+
+      # clang and llvm-ar: crates such as ring compile C for wasm32-wasip2 (see ci.yml).
+      - name: Find clang and llvm-ar
+        run: |
+          command -v clang >/dev/null 2>&1 || { echo "::error::clang not found on the runner image"; exit 1; }
+          if ! command -v llvm-ar >/dev/null 2>&1; then
+            llvm="$(dirname "$(readlink -f "$(command -v clang)")")"
+            [ -x "$llvm/llvm-ar" ] || { echo "::error::llvm-ar not found beside $(command -v clang)"; exit 1; }
+            echo "$llvm" >> "$GITHUB_PATH"
+          fi
+
+      # The version tools/notices/notices.mjs pins (CARGO_ABOUT_VERSION); another is refused.
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df # v2.91.4
+        with:
+          tool: cargo-about@0.9.3
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22 # engines.node: >=22.6
+
+      # --outside-only: a Papote plugin (an entry with no repository) is refused.
+      - name: Build the plugin
+        run: node tools/catalogue/build.mjs "$PLUGIN_ID" --outside-only --out "$RUNNER_TEMP/catalogue"
+
+      - name: Show the record
+        run: |
+          ls -l "$RUNNER_TEMP/catalogue"
+          cat "$RUNNER_TEMP/catalogue/$PLUGIN_ID"-*.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: catalogue-${{ inputs.id }}
+          path: |
+            ${{ runner.temp }}/catalogue/*.zip
+            ${{ runner.temp }}/catalogue/*.json
+          if-no-files-found: error
+          retention-days: 14

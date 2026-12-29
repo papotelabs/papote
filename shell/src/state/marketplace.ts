@@ -140,7 +140,7 @@ export function withRemote(found: readonly MarketItem[], listed: readonly Remote
 }
 
 /** A plugin only a source lists: not installed here, so not added anywhere. */
-function listedItem(r: RemotePlugin): MarketItem {
+export function listedItem(r: RemotePlugin): MarketItem {
   return {
     id: r.id,
     name: r.name?.trim() || r.id,

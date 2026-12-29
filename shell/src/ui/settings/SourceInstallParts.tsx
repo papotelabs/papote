@@ -23,6 +23,7 @@ import { IF_ERR, IF_ERR_ICON, IF_FROM, IS_DL, IS_FP } from "./installLook";
 import { InstallFromLink } from "./InstallFromLink";
 import { BADGE_ACCENT, BADGE_CUSTOM } from "./marketLook";
 import { PluginLogo } from "./PluginLogo";
+import { ReviewedMark } from "./ReviewedMark";
 import { SourceBadge } from "./SourceBadge";
 import { mp } from "./storeStrings";
 import { RichText } from "./WithPart";
@@ -46,6 +47,8 @@ export interface HeroFacts {
   icon?: string;
   /** The manifest's `mark` once the package is read; none from a listing. */
   mark?: PluginMark;
+  /** The listing says Papote's team reviewed it: the "Reviewed by Papote" mark. */
+  reviewed?: boolean;
 }
 
 export function SourceHero(props: {
@@ -69,6 +72,7 @@ export function SourceHero(props: {
         <h1 id="mp-name" class={MP_NAME}>{props.facts.name}</h1>
         <span class={MP_BY}>
           <Show when={props.facts.publisher}>{(p) => <>{mp("by", { publisher: p() })} </>}</Show>
+          <Show when={props.facts.reviewed === true}><ReviewedMark /> </Show>
           <SourceBadge source={props.source} />
         </span>
         <div class={MP_FACTS}>

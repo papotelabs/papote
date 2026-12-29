@@ -1,6 +1,9 @@
 // Builds the packages of catalogue plugins, with no key: the zips Papote's publishing takes.
 //
-//   node tools/catalogue/build.mjs <id>... [--out <dir>]
+//   node tools/catalogue/build.mjs <id>... [--out <dir>] [--outside-only]
+//
+// --outside-only refuses a Papote plugin (the GitHub Actions job builds outside plugins only).
+// An outside plugin's zip comes with <id>-<version>.json: id, version, repository, commit, SHA-256.
 //
 // <id> is an entry of tools/catalogue/catalogue.json. The zips (<id>-<version>.zip) go into --out
 // (papote-target/catalogue-packages by default), each the shape tools/release-plugins/build.mjs
@@ -29,8 +32,9 @@ import { zip } from "../release-plugins/zip.mjs";
 import { acceptManifest, idProblems } from "./checks.mjs";
 import { fetchPinned, lockfileProblems } from "./fetch.mjs";
 import { isOutside, loadCatalogue } from "./list.mjs";
+import { writeRecord } from "./record.mjs";
 
-const USAGE = "usage: node tools/catalogue/build.mjs <id>... [--out <dir>]";
+const USAGE = "usage: node tools/catalogue/build.mjs <id>... [--out <dir>] [--outside-only]";
 
 /** The environment of a build: no credential, and cargo held to the lockfile. */
 function buildEnv() {
@@ -87,16 +91,20 @@ function buildOutside(entry, out) {
   /** @type {import("../notices/notices.mjs").Run} */
   const inClone = (command, args, cwd) => runProgram(command, args, cwd === checkout ? clone : cwd, env);
   writePluginNotices(plugin, notices, { env, run: inClone });
-  return pack(plugin, manifest, readFileSync(notices), out);
+  const zipPath = pack(plugin, manifest, readFileSync(notices), out);
+  console.log(`catalogue: record: ${writeRecord(entry, manifest, zipPath)}`);
+  return zipPath;
 }
 
 async function main() {
   const args = process.argv.slice(2);
   const out = resolve(option(args, "out") ?? join(targetDir, "catalogue-packages"));
+  const outsideOnly = args.includes("--outside-only");
   const ids = [];
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? "";
     if (a === "--out") i++;
+    else if (a === "--outside-only") continue;
     else if (a.startsWith("--")) fail(`unknown argument ${a}. ${USAGE}`);
     else ids.push(a);
   }
@@ -106,6 +114,8 @@ async function main() {
   for (const id of ids) {
     const problems = idProblems(entries, id);
     if (problems.length > 0) fail(problems.join("; "));
+    const listed = entries.find((e) => e.id === id);
+    if (outsideOnly && listed && !isOutside(listed)) fail(`${id} is a Papote plugin: --outside-only builds outside plugins only`);
   }
   programPath("pnpm"); // fails now, not after a clone, when pnpm is missing
   mkdirSync(out, { recursive: true });
