@@ -47,7 +47,7 @@ const REVIEW_PANE = "git:review";
 export function reviewQuery(target: ReviewTarget): Record<string, string> {
   const { source } = target;
   const query: Record<string, string> = { view: "review", kind: source.kind };
-  if (source.kind === "pr") query.number = String(source.number);
+  if (source.kind === "pr") Object.assign(query, { number: String(source.number) }, source.base === undefined ? {} : { base: source.base });
   else if (source.kind === "branches") Object.assign(query, { base: source.base, head: source.head });
   else Object.assign(query, { base: source.base });
   if (source.kind === "branches" && source.uncommitted === true) query.uncommitted = "1";

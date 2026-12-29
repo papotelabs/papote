@@ -238,9 +238,9 @@ describe("the pull requests in the compare picker", () => {
     // The pull request has its own base, shown and not chosen.
     expect(picker("Base").props.value).toBe("br:main");
     expect(JSON.stringify(shell.sent("navigate"))).toContain("number=12");
-    // Choosing a base by hand leaves the pull request for its head branch.
+    // Choosing a base by hand reviews the same pull request against it, never a branch of its head's name.
     await act(picker("Base"), "change", { value: "br:origin/dev" });
-    expect(lastSource(b)).toEqual({ kind: "branches", base: "origin/dev", head: "fix" });
+    expect(lastSource(b)).toEqual({ kind: "pr", number: 12, base: "origin/dev" });
   });
 
   it("reads the pull requests of a kept pull request source once, and again on Refresh", async () => {

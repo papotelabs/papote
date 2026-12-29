@@ -47,6 +47,9 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The Git tab draws the page it moves to at once, its header over a spinner line, while it is read: a review picked in the Review pane (such as Uncommitted changes), a commit of the History, another file, a comparison. Before, the page left stayed for the seconds a review takes to read, as if nothing had happened. Refresh on the same page keeps what it shows until the answer comes.
 - A commit's diff in the Review screen names its left side "Parent 26d5e03" ("Nothing" for the first commit's files), not "Merge base".
 - The Review pane says "Pick what to review." once, in the Compare picker; the Base picker says "Pick a base".
+- Retry after a failed Mark as resolved never stages the file of another worktree: once you moved to another page or folder, it does nothing.
+- Retry on a diff that could not be read no longer leaves the page loading for ever after a change of worktree.
+- Changing Base on a pull request keeps reviewing that pull request (its header reads "dev ← Pull request #12 (fix)"), also when its branch comes from a fork or shares its name with a local branch.
 
 ### Changed
 
