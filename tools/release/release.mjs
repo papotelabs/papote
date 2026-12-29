@@ -32,7 +32,7 @@ import { build } from "./build.mjs";
 import { github } from "./github.mjs";
 import { checkTimestampKey } from "./metadata.mjs";
 import { pages, pushPages, syncPages, waitForPages } from "./pages.mjs";
-import { PAPOTE_PUBLISHER, addPlugins, parsePluginsArgs, planPlugins, pluginAction, publishState } from "./plugins.mjs";
+import { PAPOTE_PUBLISHER, addPlugins, packageAction, parsePluginsArgs, planPlugins, publishState } from "./plugins.mjs";
 import { INSTALLER_BASE, PAGES_URL, hasRepository, releaseRepositories, requireRepository, settings, tufKeys } from "./paths.mjs";
 import { printStatus } from "./status.mjs";
 import { verify } from "./verify.mjs";
@@ -54,7 +54,7 @@ function init(s, env) {
   console.log(`Made ${s.repoDir}. Next: node tools/release/release.mjs build`);
 }
 
-export { pluginAction, publishState };
+export { packageAction, publishState };
 
 /** The plugin id and version of a package `<id>-<version>.zip` of a listed id. @param {string} zip @param {string[]} ids */
 export function packageOf(zip, ids) {
@@ -87,7 +87,7 @@ async function publish(s, args, env) {
   const plugins = zips.map((zip) => {
     const { id, version: v } = packageOf(zip, ids);
     const file = path.join(pluginsDir, zip);
-    return { id, v, file, action: pluginAction(publishState(s.repoDir, `plugins/${id}/${v}/${zip}`, file), id, v) };
+    return { id, v, file, action: packageAction(s.repoDir, id, v, file) };
   });
 
   const release = `papote/${version}/${installerName(version)}`;

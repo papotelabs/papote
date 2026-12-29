@@ -4,12 +4,12 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { inflateRawSync } from "node:zlib";
-import { fail, isFile } from "../release-common/common.mjs";
+import { ReleaseError, fail, isFile } from "../release-common/common.mjs";
 import { isOutside, loadCatalogue } from "../catalogue/list.mjs";
 import { manifestProblems } from "../catalogue/checks.mjs";
 import { targetDir } from "../release-plugins/list.mjs";
-import { sha256 } from "./metadata.mjs";
+import { readSigned, sha256 } from "./metadata.mjs";
+import { entryData, manifestEntry, readEntries } from "./plugins-zip.mjs";
 
 /** The folder `tools/catalogue/build.mjs` writes its packages in. */
 export const PACKAGES_DIR = path.join(targetDir, "catalogue-packages");
@@ -64,48 +64,24 @@ export function resolvePackage(target, dir = PACKAGES_DIR) {
 }
 
 /**
- * Reads `plugin.json` from a zip (at its root, or in its one top folder), parsed whole. Refuses a
- * zip that cannot be read, has no manifest, or holds an oversized one or one without id and version.
+ * Reads, parsed whole, the `plugin.json` of a zip that Papote's installer would install: picked
+ * by the installer's rules (plugins-zip.mjs: Finder litter skipped, the root's, else the one top
+ * folder's). Refuses (a ReleaseError) a zip that cannot be read, has no single such manifest
+ * (two entries of one path, names that differ only by case, two top items), holds what the
+ * installer could read otherwise, or whose manifest is oversized or without id and version.
  * @param {string} file
  * @returns {{ id: string, version: string, [key: string]: unknown }}
  */
 export function readPackageManifest(file) {
   const bytes = fs.readFileSync(file);
-  let end = -1;
-  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 0xffff); i--) {
-    if (bytes.readUInt32LE(i) === 0x06054b50) {
-      end = i;
-      break;
-    }
-  }
-  if (end < 0) fail(`${file} is not a zip`);
-  const count = bytes.readUInt16LE(end + 10);
-  let at = bytes.readUInt32LE(end + 16);
-  /** @type {{ name: string, method: number, size: number, packed: number, local: number }[]} */
-  const entries = [];
-  for (let n = 0; n < count; n++) {
-    if (at + 46 > bytes.length || bytes.readUInt32LE(at) !== 0x02014b50) fail(`${file} has a damaged directory`);
-    const nameLength = bytes.readUInt16LE(at + 28);
-    entries.push({
-      name: bytes.toString("utf8", at + 46, at + 46 + nameLength),
-      method: bytes.readUInt16LE(at + 10),
-      packed: bytes.readUInt32LE(at + 20),
-      size: bytes.readUInt32LE(at + 24),
-      local: bytes.readUInt32LE(at + 42),
-    });
-    at += 46 + nameLength + bytes.readUInt16LE(at + 30) + bytes.readUInt16LE(at + 32);
-  }
-  const found = entries.find((e) => e.name === "plugin.json") ?? entries.find((e) => /^[^/]+\/plugin\.json$/.test(e.name));
-  if (!found) fail(`${file} has no plugin.json at its root or in its top folder`);
+  const found = manifestEntry(readEntries(bytes, file), file);
   if (found.size > MAX_MANIFEST) fail(`${file}: plugin.json is over ${MAX_MANIFEST} bytes`);
-  const data = bytes.subarray(found.local + 30 + bytes.readUInt16LE(found.local + 26) + bytes.readUInt16LE(found.local + 28));
   /** @type {unknown} */
   let manifest;
-  if (found.method !== 8 && found.method !== 0) fail(`${file}: plugin.json uses compression method ${found.method}`);
   try {
-    const raw = found.method === 8 ? inflateRawSync(data, { maxOutputLength: MAX_MANIFEST }) : data.subarray(0, found.size);
-    manifest = JSON.parse(raw.toString("utf8"));
+    manifest = JSON.parse(entryData(bytes, found, MAX_MANIFEST, file).toString("utf8"));
   } catch (e) {
+    if (e instanceof ReleaseError) throw e;
     fail(`${file}: plugin.json cannot be read: ${e instanceof Error ? e.message : String(e)}`);
   }
   const m = /** @type {{ id?: unknown, version?: unknown }} */ (manifest);
@@ -153,7 +129,9 @@ export function planPlugins(targets, { packagesDir = PACKAGES_DIR, catalogue } =
 
 /**
  * Whether `file` is still to be added at `target`, or is published there already with the
- * same or other bytes: a published version is immutable, so publish skips it.
+ * same or other bytes: a published version is immutable, so publish skips it. By exact target:
+ * for the installer, whose file name follows from its version; a plugin package is looked up by
+ * its id and version instead (packageAction).
  * @param {string} repoDir @param {string} target `plugins/<id>/<v>/<file>` or `papote/<v>/<file>` @param {string} file
  * @returns {"add" | "same" | "differs"}
  */
@@ -164,26 +142,59 @@ export function publishState(repoDir, target, file) {
 }
 
 /**
- * What publish does with a plugin package in `state` (publishState): add it, or skip what is
- * published with the same bytes. Throws when the version is published with other bytes: the
- * installer would carry a changed plugin under the same version.
- * @param {"add" | "same" | "differs"} state @param {string} id @param {string} version
- * @returns {"add" | "skip"}
+ * The packages published for plugin `id` at `version`, whatever their file names: the `.zip`
+ * targets (in any case, as the index counts them) that the signed targets.json lists under
+ * `plugins/<id>/<version>/`, and the `.zip` files of that folder, each name once with every
+ * SHA-256 known of it (the file's, the metadata's; "" when the metadata gives none). A logo is no package.
+ * @param {string} repoDir @param {string} id @param {string} version
+ * @returns {{ name: string, hashes: string[] }[]} Sorted by name.
  */
-export function pluginAction(state, id, version) {
-  if (state === "differs") fail(`${id} ${version} is already published with other bytes: the installer carries a changed plugin under the same version. Raise its version to publish it.`);
-  return state === "add" ? "add" : "skip";
+export function publishedPackages(repoDir, id, version) {
+  const prefix = `plugins/${id}/${version}/`;
+  const isPackage = (/** @type {string} */ rest) => !rest.includes("/") && rest.toLowerCase().endsWith(".zip");
+  /** @type {Map<string, string[]>} */
+  const found = new Map();
+  const add = (/** @type {string} */ name, /** @type {string} */ hash) => found.set(name, [...(found.get(name) ?? []), hash]);
+  /** @type {Record<string, { hashes?: { sha256?: unknown } }>} */
+  const targets = readSigned(repoDir, "targets.json")?.targets ?? {};
+  for (const [name, target] of Object.entries(targets)) {
+    if (name.startsWith(prefix) && isPackage(name.slice(prefix.length))) add(name, typeof target?.hashes?.sha256 === "string" ? target.hashes.sha256 : "");
+  }
+  const folder = path.join(repoDir, "targets", "plugins", id, version);
+  if (fs.existsSync(folder)) {
+    for (const f of fs.readdirSync(folder)) if (isPackage(f) && isFile(path.join(folder, f))) add(prefix + f, sha256(fs.readFileSync(path.join(folder, f))));
+  }
+  return [...found].map(([name, hashes]) => ({ name, hashes })).sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
 /**
- * Adds the planned packages through `run` (papote-publish on the repository): a package already
- * published with the same bytes is skipped, one published with other bytes refuses the whole call
- * before any is added; then the metadata is re-signed when something was added. Returns what was added.
+ * What publish does with the package `file` of plugin `id` at `version`, looked up by id and
+ * version, not by file name (publishedPackages): add it when that version has no package, skip
+ * it when its one package has the same bytes. Throws a ReleaseError when it has other bytes
+ * (naming the published file: a version is immutable) or when the version holds several
+ * packages already (the index offers none of them).
+ * @param {string} repoDir @param {string} id @param {string} version @param {string} file
+ * @returns {"add" | "skip"}
+ */
+export function packageAction(repoDir, id, version, file) {
+  const published = publishedPackages(repoDir, id, version);
+  if (published.length > 1) fail(`${id} ${version} has several packages published: ${published.map((p) => p.name).join(", ")}. The index offers none of them: yank the version and publish a new one.`);
+  const [one] = published;
+  if (!one) return "add";
+  const mine = sha256(fs.readFileSync(file));
+  if (one.hashes.every((h) => h === mine)) return "skip";
+  return fail(`${id} ${version} is already published as ${one.name} with other bytes: the installer would carry a changed plugin under the same version. Raise its version to publish it.`);
+}
+
+/**
+ * Adds the planned packages through `run` (papote-publish on the repository): a plugin version
+ * already published (by id and version, whatever its file name: packageAction) with the same
+ * bytes is skipped, with other bytes refuses the whole call before any is added; then the metadata is re-signed when something was added. Returns what was added.
  * @param {ReturnType<typeof planPlugins>} planned
  * @param {{ channel: "stable" | "beta", repoDir: string, keys: string[], run: (args: string[]) => void, log?: (line: string) => void }} o
  */
 export function addPlugins(planned, { channel, repoDir, keys, run, log = console.log }) {
-  const todo = planned.filter((p) => pluginAction(publishState(repoDir, `plugins/${p.id}/${p.version}/${path.basename(p.file)}`, p.file), p.id, p.version) === "add");
+  const todo = planned.filter((p) => packageAction(repoDir, p.id, p.version, p.file) === "add");
   for (const p of planned) if (!todo.includes(p)) log(`${p.id} ${p.version} is already published: skipped.`);
   for (const p of todo) run([...addPluginArgs(p, channel), ...keys]);
   if (todo.length > 0) run(["refresh", ...keys]);

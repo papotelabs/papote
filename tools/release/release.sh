@@ -175,7 +175,8 @@ if runs github; then
   read -rsp 'GitHub token: ' PAPOTE_GITHUB_TOKEN; echo
   [ -n "$PAPOTE_GITHUB_TOKEN" ] || die "no token given"
   export PAPOTE_GITHUB_TOKEN
-  r github --channel "$channel" --draft
+  # --version: without it github takes the newest published release, a beta above a stable patch.
+  r github --version "$version" --channel "$channel" --draft
   echo
   echo "Check the draft on $REPO_PAGE: its title, notes and three assets (installer, .sig, SHA256SUMS)."
   if [ "$channel" = beta ]; then publish_what="a pre-release, not the latest"; else publish_what="made the latest release"; fi
@@ -184,7 +185,7 @@ if runs github; then
     unset PAPOTE_GITHUB_TOKEN
     die "the draft stays a draft. To publish it later: tools/release/release.sh --from github"
   fi
-  r github --channel "$channel"
+  r github --version "$version" --channel "$channel"
   unset PAPOTE_GITHUB_TOKEN
 fi
 
