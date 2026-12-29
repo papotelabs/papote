@@ -71,8 +71,12 @@ impl Inner {
             Some(Ok(network)) => {
                 proxy.credentials().set_network(ws, &id, network);
             }
-            Some(Err(e)) => {
-                eprintln!("papote-server: plugin {plugin} in {ws}: proxy hosts not updated: {e}");
+            Some(Err(_)) => {
+                // The grant's text is not logged: it is read from the person's stored grant.
+                eprintln!(
+                    "papote-server: plugin {plugin} in {ws}: its grant's network cannot be read; \
+                     its proxy credential is withdrawn"
+                );
                 proxy.credentials().revoke(ws, &id);
             }
             None => proxy.credentials().revoke(ws, &id),
