@@ -1,4 +1,4 @@
-// Checks that the plugins a Papote release carries are exactly the ones plugins.json lists
+// Checks that the plugins a Papote release carries are exactly the bundled ones tools/catalogue/catalogue.json lists
 // (tools/release-plugins): the export the build makes, the copy Tauri bundles beside the
 // executables, and the folder an installed Papote has.
 //
@@ -18,7 +18,7 @@ import { NEVER, bundleDir, exportedPlugins, loadList, targetDir } from "./list.m
 /**
  * What is wrong with the export in `dir`; empty when it holds exactly the listed plugins.
  * @param {string} dir
- * @param {string[]} [listed] The ids expected; plugins.json's by default.
+ * @param {string[]} [listed] The ids expected; the catalogue list's bundled ones by default.
  * @returns {string[]}
  */
 export function bundleProblems(dir, listed = loadList()) {
@@ -33,7 +33,7 @@ export function bundleProblems(dir, listed = loadList()) {
   for (const id of listed) if (!found.includes(id)) problems.push(`${id} is missing`);
   for (const id of found) {
     if (listed.includes(id)) continue;
-    problems.push(NEVER.includes(id) ? `${id} is a test plugin and must not ship` : `${id} is not in plugins.json`);
+    problems.push(NEVER.includes(id) ? `${id} is a test plugin and must not ship` : `${id} is not in the catalogue list's bundled plugins`);
   }
   for (const id of found.filter((f) => listed.includes(f))) {
     const versions = readdirSync(join(dir, "targets", "plugins", id), { withFileTypes: true }).filter((e) => e.isDirectory());

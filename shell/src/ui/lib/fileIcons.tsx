@@ -10,7 +10,7 @@ export const FILE_ICONS: Record<string, () => JSX.Element> = {
       <path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" />
     </>
   ),
-  // Git's Publish and its finish card's End and push.
+  // Git's Publish and its End and push.
   upload: () => (
     <>
       <path d="M12 3v12" /><path d="m17 8-5-5-5 5" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -27,6 +27,13 @@ export const FILE_ICONS: Record<string, () => JSX.Element> = {
     <>
       <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /><path d="M14 2v4a2 2 0 0 0 2 2h4" />
       <path d="M9 15h6" /><path d="M12 18v-6" />
+    </>
+  ),
+  // Git's See diff, in a conversation's menu.
+  "file-diff": () => (
+    <>
+      <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+      <path d="M9 10h6" /><path d="M12 13V7" /><path d="M9 17h6" />
     </>
   ),
   "folder-open": () => (

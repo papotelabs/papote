@@ -40,6 +40,11 @@ impl PluginGateway {
     /// [`PluginGateway::grant_new`], as after a Reload. `None` when it was removed, when a
     /// local plugin of its id keeps shadowing it, or when its manifest is refused.
     ///
+    /// The digest of the new version's backend files is recorded in each workspace's grant
+    /// before it is put in force ([`PluginGateway::record_new_files`]): Papote's own update
+    /// starts under the grant, with no permission change. Not for a removal, which an uninstall
+    /// makes holding every workspace.
+    ///
     /// A store error reading the grants is answered only once the swap is put in force: what
     /// is on disk runs either way.
     pub async fn installed_changed(
@@ -52,20 +57,17 @@ impl PluginGateway {
             return Ok(None);
         }
         let found = self.host.found();
-        let answer = match found.get(plugin.as_str()) {
-            Some(manifest) if !removed => Some(
-                self.ungranted_everywhere(plugin, manifest)
-                    .await
-                    .map(|ungranted| PluginReload {
-                        plugin: plugin.clone(),
-                        version: manifest.version.clone(),
-                        ungranted,
-                    }),
-            ),
-            _ => None,
+        let (recorded, answer) = match found.get(plugin.as_str()) {
+            Some(manifest) if !removed => {
+                let recorded = self.record_new_files(plugin, manifest).await;
+                let answer = self.reload_answer(plugin, manifest).await;
+                (recorded, Some(answer))
+            }
+            _ => (Ok(()), None),
         };
         // Swapped already: put in force before a store error is answered.
         self.host.reloaded(plugin);
+        recorded?;
         answer.transpose()
     }
 }

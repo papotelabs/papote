@@ -1,17 +1,23 @@
 //! A saved **local folder** source put in the catalogue, or taken out, without a restart (wiki:
 //! Updates and distribution › Local folders): [`Host::sync_folder_entries`].
 //!
-//! The rules are the catalogue's at start ([`crate::catalog::Catalog::load_with`]): a folder
-//! holds one plugin (its own `plugin.json`) or several (`<folder>/<plugin>/plugin.json`); the
-//! first valid entry of an id keeps it; a valid local plugin **shadows** the installed one of its
-//! id, which is then not in the catalogue. Taking the folder out drops its entries; an installed
-//! plugin one of them shadowed is put back by the caller ([`FolderSync::unshadow`]).
+//! The rules are the catalogue's at start for saved sources
+//! ([`crate::catalog::Catalog::load_sources`]): a folder holds one plugin (its own
+//! `plugin.json`) or several (`<folder>/<plugin>/plugin.json`); the first valid entry of an id
+//! keeps it; a local plugin whose id an installed plugin (or another local one) already has is
+//! refused, naming the id: one id names one plugin. A copy that takes an id once the other is
+//! gone never runs under the grants given to the other: they record the copy they were given to
+//! ([`papote_core::plugin::grant_place`]) and hold it back. Taking the folder out drops its
+//! entries; an installed plugin one of them shadowed (by an install over a local one) is put
+//! back by the caller ([`FolderSync::unshadow`]), held back where its grants were given to the
+//! folder's copy.
 
-use crate::catalog::{Entry, list_folders, read_entry, same_path};
+use crate::catalog::{Entry, id_taken, list_folders, read_entry, same_path};
 use crate::host::Host;
 use papote_core::plugin::PluginError;
-use papote_core::plugin::install::{PluginOrigin, ShadowedInstall};
+use papote_core::plugin::install::PluginOrigin;
 use papote_core::plugin::local_folder::FolderSync;
+use papote_core::plugin::names::PluginId;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -93,8 +99,7 @@ fn read_folder(folder: &Path) -> (Vec<Entry>, FolderSync) {
 
 /// Adds `entry` (listed by the saved folder `source`) unless its folder is already there,
 /// when the key of the local entry that is returned (to read again), `source` now among those
-/// that keep it; a valid id another local entry has is refused, one an installed entry has is
-/// hidden by it.
+/// that keep it; an id another entry holds ([`holds_id`]) is refused ([`id_taken`]).
 fn add_entry(
     entries: &mut Vec<Arc<Entry>>,
     mut entry: Entry,
@@ -113,26 +118,17 @@ fn add_entry(
         }
         return Some(there.key());
     }
-    let mut shadowed = None;
-    if let Ok(m) = &entry.manifest {
-        let local = |e: &Arc<Entry>| matches!(e.origin, PluginOrigin::Local { .. });
-        let same = |e: &Arc<Entry>| matches!(&e.manifest, Ok(o) if o.id == m.id);
-        if let Some(first) = entries.iter().find(|e| local(e) && same(e)) {
-            let why = format!(
-                "id {:?} is already used by {}",
-                m.id.as_str(),
-                first.dir.display()
-            );
-            entry.manifest = Err(why);
-        } else if let Some(at) = entries.iter().position(|e| !local(e) && same(e)) {
-            let installed = entries.remove(at);
-            if let PluginOrigin::Installed { origin, .. } = &installed.origin {
-                shadowed = Some(ShadowedInstall {
-                    version: m_version(&installed),
-                    origin: origin.clone(),
-                });
-            }
-        }
+    // A local source never takes the id of a plugin that is already there, local or installed:
+    // one id names one plugin, and the grants given to that one never run another copy. An
+    // installed copy holds its id even while refused (its `papote` range, say), as at start, so
+    // a fixed version can still be installed over it.
+    if let Ok(m) = &entry.manifest
+        && let Some(first) = entries.iter().find(|e| holds_id(e, &m.id))
+    {
+        let installed = matches!(first.origin, PluginOrigin::Installed { .. });
+        entry.manifest = Err(id_taken(m.id.as_str(), installed, &first.dir));
+        // Refused for the id another copy holds: it never answers for that id.
+        entry.claimed = None;
     }
     match &entry.manifest {
         Ok(m) => sync.changed.push(m.id.clone()),
@@ -141,17 +137,20 @@ fn add_entry(
             keys.push(entry.key());
         }
     }
-    entry.origin = PluginOrigin::Local { shadows: shadowed };
+    entry.origin = PluginOrigin::Local { shadows: None };
     entries.push(Arc::new(entry));
     None
 }
 
-/// The version of the installed entry `e`, as its manifest says.
-fn m_version(e: &Entry) -> String {
-    e.manifest
-        .as_ref()
-        .map(|m| m.version.clone())
-        .unwrap_or_default()
+/// Whether `e` keeps a saved folder's copy from taking `id`: a valid entry of it, or an
+/// installed one that claims it, refused or not ([`Entry::id`]). A refused local copy holds
+/// nothing.
+pub(crate) fn holds_id(e: &Entry, id: &PluginId) -> bool {
+    match (&e.manifest, &e.origin) {
+        (Ok(m), _) => m.id == *id,
+        (Err(_), PluginOrigin::Installed { .. }) => e.id() == Some(id),
+        (Err(_), PluginOrigin::Local { .. }) => false,
+    }
 }
 
 /// Drops the local entries read from `folder` (its own manifest, or its plugin folders) that

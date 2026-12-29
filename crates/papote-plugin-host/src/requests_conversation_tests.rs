@@ -177,3 +177,27 @@ async fn bad_params_a_refusal_and_find_from_any_message() {
     let other = native(s.access.clone(), "conversation.delete".into(), json!({})).await;
     assert!(matches!(other, Err((NO_METHOD, _))), "{other:?}");
 }
+
+#[tokio::test]
+async fn a_backend_cannot_start_conversations_only_a_view_can_after_the_persons_go_ahead() {
+    use papote_core::plugin::plugin_start::{START, START_CANCEL, START_PREPARE};
+    let s = setup();
+    let list = json!({ "conversations": [{ "agent": "merger", "task": "t" }], "token": "x" });
+    for method in [START_PREPARE, START, START_CANCEL] {
+        let native = native(s.access.clone(), method.into(), list.clone()).await;
+        assert!(
+            matches!(native, Err((NO_METHOD, _))),
+            "{method}: {native:?}"
+        );
+        let relayed = json!({ "serving": null, "params": list });
+        let relayed = relayed_of(&s, method, relayed).await;
+        assert!(
+            matches!(relayed, Err((NO_METHOD, _))),
+            "{method}: {relayed:?}"
+        );
+    }
+}
+
+async fn relayed_of(s: &Setup, method: &str, params: Value) -> Answer {
+    relayed(s.access.clone(), method.into(), params).await
+}

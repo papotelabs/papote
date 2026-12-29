@@ -4,7 +4,7 @@
 # workspace, not part of Papote's. `cargo test` runs its logic natively.
 [package]
 name = "papote-plugin-files"
-version = "0.15.4"
+version = "0.15.8"
 edition = "2024"
 rust-version = "1.90"
 license = "BUSL-1.1"
@@ -20,6 +20,10 @@ serde_json = "1.0"
 papote-plugin-sdk = { path = "../../../crates/papote-plugin-sdk", features = ["version"] }
 # Files' own search when `rg` is missing, and `regex: true`; the dialect rg uses too.
 regex = { version = "1.13.1", default-features = false, features = ["std", "unicode", "perf"] }
+
+# Host paths compared as the Git and Security plugins do, and the line diff the Git plugin shares
+# (plugins/shared/plugin-support).
+papote-plugin-support = { path = "../../shared/plugin-support" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wit-bindgen = { version = "0.46", default-features = false, features = ["macros", "realloc"] }

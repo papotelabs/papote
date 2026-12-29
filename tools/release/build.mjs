@@ -32,8 +32,9 @@ import { checkout, fail, workspaceVersion } from "../release-common/common.mjs";
 import { minisignPublicKey, samePublicKey, verifyMinisign } from "../release-common/keys.mjs";
 import { NO_BUILD_HOOK, appDir, checkBuildTools, releaseDir, takeInstaller, tauriCli } from "../release-common/tauri-build.mjs";
 import { launch } from "../release-common/launch.mjs";
-import { pathOnlyEnv, tool } from "../release-common/which.mjs";
+import { pathOnlyEnv, tool, withoutSecrets } from "../release-common/which.mjs";
 import { updateKeyPassword } from "./password.mjs";
+import { refuseIfPublished } from "./integrity.mjs";
 import { latestRootPath } from "./metadata.mjs";
 import { requireRepository, tufKeys, updateKey } from "./paths.mjs";
 
@@ -58,7 +59,7 @@ const KEY_VARIABLE = /^(TAURI_SIGNING_|PAPOTE_TUF_)|^(PAPOTE_RELEASE_KEYS|PAPOTE
 export function cleanEnv(env) {
   /** @type {NodeJS.ProcessEnv} */
   const out = {};
-  for (const [k, v] of Object.entries(env)) if (!KEY_VARIABLE.test(k.toUpperCase())) out[k] = v;
+  for (const [k, v] of Object.entries(withoutSecrets(env))) if (!KEY_VARIABLE.test(k.toUpperCase())) out[k] = v;
   return out;
 }
 
@@ -249,6 +250,7 @@ export async function build(s, env) {
   requireRepository(s);
   if (env.PAPOTE_RELEASE_URL) fail("unset PAPOTE_RELEASE_URL: it replaces crates/release-repositories.json's list in the build");
   const version = workspaceVersion();
+  refuseIfPublished(s.repoDir, version);
   const tuf = tufKeys(s, env);
   const { key, pub } = updateKey(s, env);
   const pubkey = minisignPublicKey(pub);

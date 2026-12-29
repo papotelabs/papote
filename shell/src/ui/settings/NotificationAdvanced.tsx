@@ -1,8 +1,12 @@
 // Settings › Notifications › Advanced (mockup generic/notifications.html): how long a toast
 // stays, Do not disturb by itself (every night 22:00–8:00; let "needs you" through), and whether
-// a desktop notification shows the text.
+// a desktop notification shows the text. The on/off choices are switches, as above Advanced.
 
+import { Show, createUniqueId } from "solid-js";
+import { formatHour } from "../../state/format";
 import {
+  NIGHT_FROM,
+  NIGHT_TO,
   notificationPrefs,
   TOAST_DURATIONS,
   TOAST_SECONDS_MAX,
@@ -11,9 +15,10 @@ import {
   type ToastDuration,
 } from "../../state/notificationPrefs";
 import { DURATION_LABELS, ns } from "../../state/notificationStrings";
-import { Checkbox, Glyph, RadioGroup, Slider, type FullChoice } from "../lib";
+import { Glyph, RadioGroup, Slider, SwitchControl, type FullChoice } from "../lib";
+import { NMAIN, NMETA } from "../look";
 import { Advanced, AdvancedSection } from "./Advanced";
-import { NOTE_LINE } from "./look";
+import { BADGE_NON, NOTE_LINE, SETROW } from "./look";
 import { SUB } from "./notificationsLook";
 
 const DURATION_OPTIONS: FullChoice[] = TOAST_DURATIONS.map((d) => ({
@@ -25,6 +30,27 @@ const DURATION_OPTIONS: FullChoice[] = TOAST_DURATIONS.map((d) => ({
 
 function isDuration(value: string): value is ToastDuration {
   return (TOAST_DURATIONS as readonly string[]).includes(value);
+}
+
+/** An on/off choice as the page's others are drawn: its words, then its switch at the row's end. */
+function SwitchRow(props: { label: string; detail?: string; badge: string; setting: string; checked: boolean; onChange: (on: boolean) => void }) {
+  const hint = createUniqueId();
+  return (
+    <div class={SETROW}>
+      <div class={NMAIN}>
+        <span><b>{props.label}</b> <span class={BADGE_NON}>{props.badge}</span></span>
+        <Show when={props.detail}>{(d) => <span class={NMETA} id={hint}>{d()}</span>}</Show>
+      </div>
+      <SwitchControl
+        labelHidden
+        label={props.label}
+        aria-describedby={props.detail === undefined ? undefined : hint}
+        data-setting={props.setting}
+        checked={props.checked}
+        onChange={props.onChange}
+      />
+    </div>
+  );
 }
 
 export function NotificationAdvanced(props: { change: (fn: (p: NotificationPrefs) => void) => void }) {
@@ -55,30 +81,28 @@ export function NotificationAdvanced(props: { change: (fn: (p: NotificationPrefs
         <p class={SUB}>{ns("adv.durationNote")}</p>
       </AdvancedSection>
       <AdvancedSection id="nt-schedule" title={ns("adv.schedule")}>
-        <div class="flex flex-col gap-2">
-          <Checkbox
-            label={ns("adv.nightly")}
-            badge={ns("defaultOff")}
-            data-setting="nightly"
-            checked={p.nightly}
-            onChange={(on) => { props.change((x) => { x.nightly = on; }); }}
-          />
-          <Checkbox
-            label={ns("adv.through")}
-            detail={ns("adv.throughDetail")}
-            badge={ns("defaultOff")}
-            data-setting="needsYouThrough"
-            checked={p.needsYouThrough}
-            onChange={(on) => { props.change((x) => { x.needsYouThrough = on; }); }}
-          />
-        </div>
+        <SwitchRow
+          label={ns("adv.nightly", { start: formatHour(NIGHT_FROM), end: formatHour(NIGHT_TO) })}
+          badge={ns("defaultOff")}
+          setting="nightly"
+          checked={p.nightly}
+          onChange={(on) => { props.change((x) => { x.nightly = on; }); }}
+        />
+        <SwitchRow
+          label={ns("adv.through")}
+          detail={ns("adv.throughDetail")}
+          badge={ns("defaultOff")}
+          setting="needsYouThrough"
+          checked={p.needsYouThrough}
+          onChange={(on) => { props.change((x) => { x.needsYouThrough = on; }); }}
+        />
       </AdvancedSection>
       <AdvancedSection id="nt-desktop" title={ns("adv.desktop")}>
-        <Checkbox
+        <SwitchRow
           label={ns("adv.showText")}
           detail={ns("adv.showTextDetail")}
           badge={ns("default")}
-          data-setting="showText"
+          setting="showText"
           checked={p.showText}
           onChange={(on) => { props.change((x) => { x.showText = on; }); }}
         />

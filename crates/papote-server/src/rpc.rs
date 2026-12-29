@@ -148,7 +148,7 @@ pub struct HelloResult {
 #[ts(export)]
 pub struct TopicParams {
     /// `workspaces`, `conversations`, `workspace/<slug>`, `workspace/<slug>/plugins`,
-    /// `workspace/<slug>/activity`, `conversation/<id>` or `secrets`.
+    /// `workspace/<slug>/activity`, `conversation/<id>`, `secrets` or `background`.
     pub topic: String,
 }
 
@@ -173,6 +173,8 @@ pub enum Snapshot {
     Activity(ActivitySnapshot),
     /// For `secrets`.
     Secrets(SecretsSnapshot),
+    /// For `background`.
+    Background(papote_core::background::BackgroundSnapshot),
 }
 
 /// `sub` result: the snapshot at `seq`; the next patch of the topic has `seq + 1`.

@@ -51,12 +51,14 @@ pub enum ConversationState {
     /// A turn waits on a card the person must answer.
     NeedsYou,
     /// The person marked it done (`conversation.setState`): nothing is left for them. Only
-    /// the person sets it for now, never the engine. A message sent to it resumes it like one
+    /// the person sets it, or an agent given `papote.set_conversation_state` for another
+    /// conversation; never the engine by itself. A message sent to it resumes it like one
     /// sent on `your-turn`.
     Done,
-    /// Closed: by `papote.close` when the turn that called it completed, or by the person
-    /// (`conversation.setState`). Nothing is sent to it until the person reopens it (back to
-    /// `your-turn`).
+    /// Closed: by `papote.close` when the turn that called it completed, by the person
+    /// (`conversation.setState`), or by an agent for another conversation
+    /// (`papote.close_conversation`, `papote.set_conversation_state`). Nothing is sent to it
+    /// until it is reopened (back to `your-turn`).
     Ended,
 }
 
@@ -173,9 +175,11 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(as = "Option<WorkingFolder>", optional)]
     pub working_folder: Option<Box<WorkingFolder>>,
-    /// The plugin that proposed it (`conversation.propose`, from its backend or a view), with
-    /// the task unsent in its composer: the shell says so. Absent for any other conversation;
-    /// rows written before it existed load none.
+    /// The plugin that made it: it proposed it (`conversation.propose`, from its backend or a
+    /// view), with the task unsent in its composer, which the shell says; or a view had it
+    /// started after the person's go-ahead (`conversation.start`), the task sent at once, so
+    /// nothing is left unsent to say. Absent for any other conversation; rows written before it
+    /// existed load none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub proposed_by: Option<crate::plugin::names::PluginId>,
@@ -185,6 +189,16 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub prepared_by: Option<PreparedBy>,
+    /// The agents whose tools bound this conversation's, for good and across all its turns,
+    /// first first: the agent that made it (`papote.call_agent` in mode `new` or `start`) and
+    /// each agent a handoff left, each with the tools it had then (its own and those of every
+    /// agent bounding it: a nested run's callers, the conversation's own agent), recorded when
+    /// the bound was set. Whatever agent runs a turn here is offered only the tools each of
+    /// them allows too (`Engine::turn_agent`), so a conversation never gets a tool its caller
+    /// lacked, and an agent file edited later never widens it. Absent: unbound.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<crate::tool_bound::BoundAgent>>", optional)]
+    pub tool_bound: Vec<crate::tool_bound::BoundAgent>,
     /// The automation it is a run of (wiki: Automated notes › A run): a **hidden**
     /// conversation, holding one unattended turn. It is in no list (the `conversations` and
     /// `workspace/<slug>` topics, the stores' listings, the bell) and is read through
@@ -192,6 +206,14 @@ pub struct Conversation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub automation: Option<crate::automation::AutomationTag>,
+    /// When its start began to wait for a process slot (`claudeMaxProcesses`), while it waits:
+    /// its `state` stays `working`, and the shell says it waits for a place rather than
+    /// thinks. Absent when it does not wait. Set by the engine on the copies it publishes and
+    /// its snapshots only ([`crate::engine::Engine`] keeps it in memory): never saved, so
+    /// none is left after a restart, and `updated_at` does not change with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_for_place_since: Option<Timestamp>,
     /// When it was created.
     pub created_at: Timestamp,
     /// When it last changed.

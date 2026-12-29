@@ -243,10 +243,13 @@ impl Legacy {
     /// What is done with a message the server sends on a reply that is not the answer.
     fn heard(&self, headers: HeaderMap) -> impl FnMut(Value) + Send + use<> {
         let conn = self.conn.clone();
+        let mut budget = AnswerBudget::new(MAX_ANSWERS_PER_REPLY);
         move |message| match incoming(&message) {
             Incoming::Notification { method } if method == "notifications/tools/list_changed" => {
                 conn.list_changed();
             }
+            // A server cannot make Papote post without end: past the budget, it is not answered.
+            Incoming::Request { .. } if !budget.take() => {}
             Incoming::Request { id, method } => {
                 let outcome = if method == "ping" {
                     Ok(json!({}))
@@ -262,6 +265,29 @@ impl Legacy {
                 );
             }
             _ => {}
+        }
+    }
+}
+
+/// Most requests of the server's that one reply's stream gets answered.
+const MAX_ANSWERS_PER_REPLY: usize = 16;
+
+/// How many more of a server's requests are answered on one reply's stream.
+struct AnswerBudget(usize);
+
+impl AnswerBudget {
+    fn new(max: usize) -> Self {
+        Self(max)
+    }
+
+    /// Spends one answer: whether there was one left.
+    fn take(&mut self) -> bool {
+        match self.0.checked_sub(1) {
+            Some(left) => {
+                self.0 = left;
+                true
+            }
+            None => false,
         }
     }
 }
@@ -322,5 +348,20 @@ impl Drop for CancelOnDrop {
         let message = notification("notifications/cancelled", params);
         let headers = std::mem::take(&mut self.headers);
         send_aside(&self.transport, message, headers, self.limit);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reply_gets_a_bounded_number_of_answers() {
+        let mut budget = AnswerBudget::new(MAX_ANSWERS_PER_REPLY);
+        let granted = (0..MAX_ANSWERS_PER_REPLY * 4)
+            .filter(|_| budget.take())
+            .count();
+        assert_eq!(granted, MAX_ANSWERS_PER_REPLY);
+        assert!(!budget.take());
     }
 }

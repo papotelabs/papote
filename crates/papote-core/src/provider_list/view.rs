@@ -1,10 +1,10 @@
-//! The page's rows: the default first, then Anthropic, Claude Code, Codex, Gemini CLI, Mistral,
-//! Mammouth, the unsupported ones Detect found (OpenAI, Ollama), the demo last, and only when it is
-//! offered.
+//! The page's rows: the default first, then Anthropic, Claude Code, Codex, Gemini CLI, OpenAI,
+//! Mistral, Mammouth, Ollama (always listed; not configured when nothing answered), the demo
+//! last, and only when it is offered.
 
-use super::decide::key_names;
+use super::decide::{key_names, ollama_line};
 use super::{
-    ApiKeyFound, Decision, Detection, Force, KeyFound, ProviderProblem, ProviderState,
+    ApiKeyCheck, ApiKeyFound, Decision, Detection, Force, KeyFound, ProviderProblem, ProviderState,
     ProviderStatus, ProvidersView, can_be_default,
 };
 use crate::choice::{ProviderKind, ProviderOption};
@@ -66,27 +66,15 @@ pub fn view(listing: &Listing<'_>) -> ProvidersView {
             d.gemini.line(),
         ),
     ];
-    for keyed in [Picked::Mistral, Picked::Mammouth] {
+    for keyed in [Picked::OpenAi, Picked::Mistral, Picked::Mammouth] {
         rows.push(row(listing, keyed, state_of(keyed), keyed_detail(keyed, d)));
     }
-    if d.openai_key {
-        rows.push(unsupported(
-            "openai",
-            "OpenAI",
-            ProviderKind::Api,
-            "OPENAI_API_KEY is set (not checked)".to_owned(),
-        ));
-    }
-    if let Some(models) = &d.ollama {
-        let mut ollama = unsupported(
-            "ollama",
-            "Ollama",
-            ProviderKind::Api,
-            "127.0.0.1:11434 answered".to_owned(),
-        );
-        ollama.detected_models = models.clone();
-        rows.push(ollama);
-    }
+    rows.push(row(
+        listing,
+        Picked::Ollama,
+        state_of(Picked::Ollama),
+        ollama_line(d),
+    ));
     if offered(Picked::Demo) {
         let detail = "the local stand-in: it echoes, with no key and no cost".to_owned();
         rows.push(row(listing, Picked::Demo, ProviderState::Available, detail));
@@ -104,13 +92,23 @@ pub fn view(listing: &Listing<'_>) -> ProvidersView {
 }
 
 fn anthropic(d: &Detection) -> String {
-    match d.anthropic_key {
-        ApiKeyFound::Stored => "an API key is saved in Papote's secret store (not checked)",
-        ApiKeyFound::Env => "ANTHROPIC_API_KEY is set (not checked)",
-        ApiKeyFound::Locked => "the secret store is locked and ANTHROPIC_API_KEY is not set",
-        ApiKeyFound::Missing => "no API key saved in Papote and ANTHROPIC_API_KEY is not set",
+    let found = match d.anthropic_key {
+        ApiKeyFound::Stored => "an API key is saved in Papote's secret store",
+        ApiKeyFound::Env => "ANTHROPIC_API_KEY is set",
+        ApiKeyFound::Locked => {
+            return "the secret store is locked and ANTHROPIC_API_KEY is not set".to_owned();
+        }
+        ApiKeyFound::Missing => {
+            return "no API key saved in Papote and ANTHROPIC_API_KEY is not set".to_owned();
+        }
+    };
+    match &d.anthropic_check {
+        ApiKeyCheck::NotChecked => format!("{found} (not checked)"),
+        ApiKeyCheck::Accepted => format!("{found}; the Anthropic API accepted it"),
+        ApiKeyCheck::Refused(why) => {
+            format!("{found}, but the Anthropic API refused the key: {why}")
+        }
     }
-    .to_owned()
 }
 
 /// The row line of a key-based provider on an OpenAI-compatible API, in the Anthropic row's
@@ -145,19 +143,26 @@ fn problem(p: Picked, state: ProviderState, d: &Detection) -> Option<ProviderPro
         return None;
     }
     match p {
-        Picked::Anthropic => (!d.anthropic_key.is_set()).then_some(ProviderProblem::NoKey),
+        Picked::Anthropic => Some(match d.anthropic_key {
+            ApiKeyFound::Locked => ProviderProblem::Locked,
+            ApiKeyFound::Missing => ProviderProblem::NoKey,
+            ApiKeyFound::Stored | ApiKeyFound::Env => ProviderProblem::BadKey,
+        }),
         Picked::ClaudeCode => d.claude.problem_kind(),
         Picked::Codex => d.codex.problem_kind(),
         Picked::GeminiCli => d.gemini.problem_kind(),
-        Picked::Mistral | Picked::Mammouth => d.keyed(p).and_then(|c| {
-            if !c.key.is_set() {
-                Some(ProviderProblem::NoKey)
-            } else if c.key_refused {
-                Some(ProviderProblem::BadKey)
-            } else {
-                None
-            }
-        }),
+        Picked::OpenAi | Picked::Mistral | Picked::Mammouth => {
+            d.keyed(p).and_then(|c| match c.key {
+                KeyFound::Locked => Some(ProviderProblem::Locked),
+                KeyFound::None => Some(ProviderProblem::NoKey),
+                KeyFound::Env | KeyFound::Secret => {
+                    c.key_refused.then_some(ProviderProblem::BadKey)
+                }
+            })
+        }
+        // Nothing answered at 127.0.0.1:11434 (not found), or it holds no model: not errors.
+        Picked::Ollama if d.ollama.is_some() => Some(ProviderProblem::NoModel),
+        Picked::Ollama => Some(ProviderProblem::NotFound),
         Picked::Demo => None,
     }
 }
@@ -168,8 +173,10 @@ fn row(listing: &Listing<'_>, p: Picked, state: ProviderState, detail: String) -
         Picked::ClaudeCode => ("Claude Code", ProviderKind::OutsideAgent),
         Picked::Codex => ("Codex CLI", ProviderKind::OutsideAgent),
         Picked::GeminiCli => ("Gemini CLI", ProviderKind::OutsideAgent),
+        Picked::OpenAi => ("OpenAI", ProviderKind::Api),
         Picked::Mistral => ("Mistral", ProviderKind::Api),
         Picked::Mammouth => ("Mammouth", ProviderKind::Api),
+        Picked::Ollama => ("Ollama", ProviderKind::Api),
         Picked::Demo => ("Demo", ProviderKind::Demo),
     };
     let is_default = listing.decision.default == p;
@@ -189,20 +196,5 @@ fn row(listing: &Listing<'_>, p: Picked, state: ProviderState, detail: String) -
         is_default,
         default_reason: is_default.then(|| listing.decision.reason.clone()),
         problem: problem(p, state, listing.detection),
-    }
-}
-
-fn unsupported(id: &str, label: &str, kind: ProviderKind, detail: String) -> ProviderStatus {
-    ProviderStatus {
-        id: id.to_owned(),
-        label: label.to_owned(),
-        kind,
-        state: ProviderState::NotSupportedYet,
-        detail,
-        models: Vec::new(),
-        detected_models: Vec::new(),
-        is_default: false,
-        default_reason: None,
-        problem: None,
     }
 }

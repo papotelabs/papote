@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::actions::Kind;
+use crate::activity::Shown;
 use crate::configured::{self, Link, Source};
 use crate::containers::{self, Container, Listing};
 use crate::engine;
@@ -16,6 +17,7 @@ use crate::host::Host;
 use crate::image;
 use crate::jobs::{self, Jobs};
 use crate::logs;
+use crate::probe::Probe;
 use crate::security::{self, Security};
 use crate::sockets::Target;
 
@@ -34,8 +36,12 @@ pub struct DockerPlugin {
     security: Security,
     /// The containers' last `state` (`available`, `missing`, `unavailable`), to tell a change once.
     engine_state: Option<String>,
+    /// The engine's answer while it cannot list the containers, kept a short while (`probe.rs`).
+    probe: Probe,
     /// The workspace's Docker files, kept between polls.
     pub files: FilesCache,
+    /// The running jobs in the status bar's tray (`activity.rs`).
+    shown: Shown,
 }
 
 #[derive(Deserialize)]
@@ -43,6 +49,9 @@ pub struct DockerPlugin {
 struct All {
     #[serde(default)]
     all: bool,
+    /// Read again: ask the engine whatever is kept of its last answer.
+    #[serde(default)]
+    fresh: bool,
 }
 
 #[derive(Deserialize)]
@@ -72,6 +81,9 @@ struct LogsArgs {
 #[serde(deny_unknown_fields)]
 struct Project {
     project: Option<String>,
+    /// Read again (`connections` only), as [`All`]'s.
+    #[serde(default)]
+    fresh: bool,
 }
 
 #[derive(Deserialize)]
@@ -93,7 +105,16 @@ fn to_value(value: impl serde::Serialize) -> Result<Value, String> {
 
 impl DockerPlugin {
     pub fn new(host: Box<dyn Host>) -> Self {
-        Self { host, settings: json!({}), jobs: Jobs::default(), security: Security::default(), engine_state: None, files: FilesCache::default() }
+        Self {
+            host,
+            settings: json!({}),
+            jobs: Jobs::default(),
+            security: Security::default(),
+            engine_state: None,
+            probe: Probe::default(),
+            files: FilesCache::default(),
+            shown: Shown::default(),
+        }
     }
 
     fn program(&self) -> String {
@@ -125,6 +146,11 @@ impl DockerPlugin {
         self.host.set_deadline(Some(deadline));
         let answer = self.answer(method, params);
         self.host.set_deadline(None);
+        if method == "containers" && answer.as_ref().is_ok_and(|listed| listed["state"] == "available") {
+            self.shown.engine_answers(self.host.as_mut());
+        }
+        let program = self.program();
+        self.shown.sync(&self.jobs, self.host.as_mut(), &program);
         answer
     }
 
@@ -143,10 +169,10 @@ impl DockerPlugin {
                 "logLines": logs::lines_setting(&self.settings),
             })),
             "containers" => {
-                let All { all } = args(params)?;
+                let All { all, fresh } = args(params)?;
                 let images = self.images();
                 let listing = if all { Listing::Machine } else { Listing::Project };
-                to_value(containers::list(self.host.as_mut(), &program, &images, listing).containers)
+                to_value(self.probe.list(self.host.as_mut(), &program, &images, listing, fresh).containers)
             }
             // Background actions (`actions.rs`): answered at once, followed by the `jobs` timer.
             "start" | "stop" => {
@@ -159,6 +185,8 @@ impl DockerPlugin {
             "engineStart" | "engineStop" => {
                 args::<Nothing>(params)?;
                 let kind = if method == "engineStart" { Kind::EngineStart } else { Kind::EngineStop };
+                // The engine is about to change: what it last said is asked again at once.
+                self.probe.forget();
                 to_value(self.jobs.actions.begin(self.host.as_mut(), &program, kind, Vec::new())?)
             }
             "actions" => {
@@ -183,19 +211,19 @@ impl DockerPlugin {
                 to_value(logs::read(self.host.as_mut(), &program, &ids, &id, lines)?)
             }
             "connections" => {
-                let Project { project } = args(params)?;
-                Ok(self.connections(&program, project))
+                let Project { project, fresh } = args(params)?;
+                Ok(self.connections(&program, project, fresh))
             }
             "scan" => self.start_scan(&program, params),
             "scanState" => {
-                let Project { project } = args(params)?;
+                let Project { project, .. } = args(params)?;
                 Ok(match project {
                     Some(project) => self.jobs.scans.get(&project).map_or(json!({ "state": "idle" }), |scan| json!(scan)),
                     None => to_value(self.jobs.scans.values().collect::<Vec<_>>())?,
                 })
             }
             "scanStop" => {
-                let Project { project } = args(params)?;
+                let Project { project, .. } = args(params)?;
                 to_value(self.jobs.stop_scan(self.host.as_mut(), project.as_deref())?)
             }
             "security_container" => {
@@ -246,10 +274,11 @@ impl DockerPlugin {
     }
 
     /// Which services of a compose project talk to which: the configuration's links, and those
-    /// the last scan saw.
-    fn connections(&mut self, program: &str, project: Option<String>) -> Value {
+    /// the last scan saw. An engine that cannot list the containers answers as it does `containers`
+    /// (the same kept answer, unless `fresh`).
+    fn connections(&mut self, program: &str, project: Option<String>, fresh: bool) -> Value {
         let images = self.images();
-        let listed = containers::list(self.host.as_mut(), program, &images, Listing::Project);
+        let listed = self.probe.list(self.host.as_mut(), program, &images, Listing::Project, fresh);
         let containers = match listed.containers {
             containers::Containers::Available { containers } => containers,
             other => return json!(other),
@@ -329,6 +358,8 @@ impl DockerPlugin {
 
     /// Tells the person, in the bell, what they would otherwise only see in the tab: an action
     /// that failed, and the engine going from answering to not (once per change, not per poll).
+    /// Docker not set up (`missing`), or an engine found stopped at the first look, is a state the
+    /// tab draws, not a failure: no notice.
     fn tell(&mut self, method: &str, answer: &Result<Value, String>, out: &mut Outbox) {
         let action = match method {
             "up" => Some("Bringing services up failed"),
@@ -346,21 +377,28 @@ impl DockerPlugin {
         };
         if let Some(state) = state {
             let was = self.engine_state.replace(state.clone());
-            if state != "available" && was.as_deref() != Some(state.as_str()) {
+            if state == "unavailable" && was.as_deref() == Some("available") {
                 let message = answer.as_ref().ok().and_then(|v| v.get("message")).and_then(Value::as_str);
-                let title = if state == "missing" { "Docker cannot be run" } else { "The Docker engine is not answering" };
-                out.notice(title, message);
+                out.notice("The Docker engine is not answering", message);
             }
         }
     }
 
     /// Follows the jobs once: what the timer does.
     pub fn tick(&mut self) {
-        let _ = self.jobs.tick(self.host.as_mut());
+        let _ = self.ticked();
+    }
+
+    /// Follows the jobs once and brings the tray in line; answers the actions that failed now.
+    fn ticked(&mut self) -> Vec<crate::actions::Action> {
+        let failed = self.jobs.tick(self.host.as_mut());
+        let program = self.program();
+        self.shown.sync(&self.jobs, self.host.as_mut(), &program);
+        failed
     }
 
     fn timer_for_jobs(&self, out: &mut Outbox) {
-        if self.jobs.is_running() {
+        if self.jobs.is_running() || self.shown.booting() {
             out.every(jobs::TIMER, jobs::TICK_MS);
         } else {
             out.stop_timer(jobs::TIMER);
@@ -388,7 +426,7 @@ impl Plugin for DockerPlugin {
     fn timer(&mut self, id: &str, out: &mut Outbox) {
         if id == jobs::TIMER {
             let running: Vec<String> = self.jobs.ups.values().filter(|u| u.state == jobs::State::Running).map(|u| u.file.clone()).collect();
-            for action in self.jobs.tick(self.host.as_mut()) {
+            for action in self.ticked() {
                 out.notice(action.kind.failed_title(), action.message.as_deref());
             }
             for up in self.jobs.ups.values().filter(|u| u.state == jobs::State::Failed && running.contains(&u.file)) {

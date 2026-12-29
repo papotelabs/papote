@@ -170,7 +170,7 @@ fn a_notice_reaches_the_watchers_of_the_workspace_and_is_no_patch() {
     seen.try_recv().unwrap();
     hub.notice(Notice {
         workspace: papote_core::ids::WorkspaceSlug::parse("dev").unwrap(),
-        title: "git was refused network https://h.org.".into(),
+        title: "Git could not connect to https://h.org".into(),
         body: None,
         refused: None,
         secret_store_locked: false,
@@ -180,7 +180,7 @@ fn a_notice_reaches_the_watchers_of_the_workspace_and_is_no_patch() {
     assert_eq!(
         note,
         json!({ "jsonrpc": "2.0", "method": "notice", "params": {
-            "workspace": "dev", "title": "git was refused network https://h.org." } })
+            "workspace": "dev", "title": "Git could not connect to https://h.org" } })
     );
     // Another workspace's notice does not reach it.
     hub.notice(Notice {

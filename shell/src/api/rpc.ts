@@ -1,6 +1,9 @@
 // The JSON-RPC 2.0 messages of the WebSocket, typed from the Rust types (bindings/, by ts-rs): the
 // methods, the error codes and the request; what arrives is read in incomingWire.ts.
 
+// From the leaf bootNative.ts, not guard.ts: the push worker (src/push/sw.ts) bundles this module
+// and must not pull in the app's launch seam nor the press recorder that guard.ts evaluates.
+import { nativeStringify } from "./bootNative";
 import type { ActivityListParams } from "@bindings/ActivityListParams";
 import type { ActivityListResult } from "@bindings/ActivityListResult";
 import type { ActivityUsageParams } from "@bindings/ActivityUsageParams";
@@ -11,6 +14,8 @@ import type { AttachmentAddFilePartParams } from "@bindings/AttachmentAddFilePar
 import type { AttachmentAddFileResult } from "@bindings/AttachmentAddFileResult";
 import type { AttachmentAddParams } from "@bindings/AttachmentAddParams";
 import type { AttachmentAddResult } from "@bindings/AttachmentAddResult";
+import type { AttachmentGetFileParams } from "@bindings/AttachmentGetFileParams";
+import type { AttachmentGetFileResult } from "@bindings/AttachmentGetFileResult";
 import type { AttachmentGetParams } from "@bindings/AttachmentGetParams";
 import type { AttachmentGetResult } from "@bindings/AttachmentGetResult";
 import type { AttachmentRemoveParams } from "@bindings/AttachmentRemoveParams";
@@ -28,9 +33,13 @@ import type { ConversationIdParams } from "@bindings/ConversationIdParams";
 import type { ConversationMoveParams } from "@bindings/ConversationMoveParams";
 import type { ConversationMoveResult } from "@bindings/ConversationMoveResult";
 import type { ConversationOutputParams } from "@bindings/ConversationOutputParams";
+import type { ConversationPromptTextParams } from "@bindings/ConversationPromptTextParams";
+import type { ConversationPromptTextResult } from "@bindings/ConversationPromptTextResult";
 import type { ConversationRenameParams } from "@bindings/ConversationRenameParams";
 import type { ConversationRenameResult } from "@bindings/ConversationRenameResult";
 import type { ConversationRestoreResult } from "@bindings/ConversationRestoreResult";
+import type { ConversationSearchAnswer } from "@bindings/ConversationSearchAnswer";
+import type { ConversationSearchParams } from "@bindings/ConversationSearchParams";
 import type { ConversationEndParams } from "@bindings/ConversationEndParams";
 import type { ConversationEndPlanParams } from "@bindings/ConversationEndPlanParams";
 import type { ConversationEndPlanResult } from "@bindings/ConversationEndPlanResult";
@@ -163,6 +172,8 @@ import type { AccountsMethods } from "./accountsWire";
 import type { WindowConsoleMethods } from "./windowConsoleWire";
 import type { PluginAsksMethods } from "./pluginAsksWire";
 import type { ReviewMethods } from "./reviewWire";
+import type { BackgroundMethods } from "./backgroundWire";
+import type { PushMethods } from "./pushWire";
 /** The API version this shell speaks, sent in `hello`. */
 export const API_VERSION = 1;
 
@@ -189,10 +200,15 @@ export const codes = {
   disconnected: -1,
   /** Not the server's: no answer came in the time the caller gave (`request`'s `timeoutMs`, `hello`). */
   timeout: -2,
+  /**
+   * Not the server's: a request that answers for the person or widens approval, not sent because
+   * no press of theirs came first while plugin code runs in the window (approvalSends.ts).
+   */
+  noPress: -3,
 } as const;
 
 /** Every method: its params and its result (the plugin sources' in sourcesWire.ts). */
-export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, AutomationMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, AccountsMethods, WindowConsoleMethods, PluginAsksMethods, ReviewMethods {
+export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMethods, AutomationMethods, PreparedMethods, ScreencastMethods, PtyMethods, LearnMethods, LevelMethods, McpMethods, AccountsMethods, WindowConsoleMethods, PluginAsksMethods, ReviewMethods, BackgroundMethods, PushMethods {
   hello: { params: HelloParams; result: HelloResult };
   sub: { params: TopicParams; result: SubResult };
   unsub: { params: TopicParams; result: unknown };
@@ -221,6 +237,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "attachment.remove": { params: AttachmentRemoveParams; result: unknown };
   /** An image's bytes, base64, shown as a `data:` URL (the page's policy allows no `blob:`). */
   "attachment.get": { params: AttachmentGetParams; result: AttachmentGetResult };
+  /** A slice (at most 4 MiB, base64) of a file a `file` card shows that is no image; ask again from the next offset until `complete`. */
+  "attachment.getFile": { params: AttachmentGetFileParams; result: AttachmentGetFileResult };
   /** Into a workspace, from outside any: one way only, on the person's turn. */
   "conversation.move": { params: ConversationMoveParams; result: ConversationMoveResult };
   /** Mark done, End or Reopen: `-32002` while `working` or `needs-you`, and from `ended` to `done`. */
@@ -232,6 +250,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   /** A new title (trimmed, 1 to 60 characters, one line): `-32602` for a refused one, `-32002` while `working` or `needs-you`. */
   "conversation.rename": { params: ConversationRenameParams; result: ConversationRenameResult };
   "conversation.compact": { params: ConversationCompactParams; result: ConversationCompactResult };
+  /** The exact text behind a fingerprint of a reply's instructions (`Message.promptSources`); `text` null when it is not stored (an older reply). `-32602` for a malformed fingerprint. */
+  "conversation.promptText": { params: ConversationPromptTextParams; result: ConversationPromptTextResult };
   /** A card in plain words, by a hidden model call (`card` is its Markdown, at most 16000 characters); `-32602` for bad params. No generated binding yet. */
   "card.explain": { params: { conversation: string; card: string }; result: { text: string } };
   /** The tools a conversation has and those of its workspace it lacks (wiki: Conversations and agents › Tools of a conversation). */
@@ -242,6 +262,8 @@ export interface Methods extends SourceMethods, ExperimentalMethods, GeneralMeth
   "conversation.delete": { params: ConversationIdParams; result: ConversationDeleteResult };
   "conversation.restore": { params: ConversationIdParams; result: ConversationRestoreResult };
   "conversation.export": { params: ConversationIdParams; result: ConversationExportResult };
+  /** The header search's conversations, by title and by message text, best first; `total` counts them all. */
+  "conversation.search": { params: ConversationSearchParams; result: ConversationSearchAnswer };
   /** What the agent chip offers: the agents (a workspace's loaded ones, given it; else the Assistant), the configured providers (the default first) and their models. */
   "conversation.choices": { params: ConversationChoicesParams; result: ChoiceOptions };
   /**
@@ -399,5 +421,5 @@ export class RpcFailure extends Error {
 }
 
 export function encodeRequest(id: number, method: string, params: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, method, params });
+  return nativeStringify({ jsonrpc: "2.0", id, method, params });
 }

@@ -281,30 +281,45 @@ impl Dashboard {
         Self::answer(r)
     }
 
-    /// `search`, the `shell.search` provider: the dashboards whose name holds the query.
+    /// `search`, the `shell.search` provider: the dashboards whose name holds the query. At most
+    /// `limit` of them (1 to 100, 8 when not given), those whose name starts with the query first;
+    /// `more` counts the matching dashboards left out, so `results` and `more` add up to every
+    /// dashboard that matches. A result's `detail` says how many panels the dashboard holds.
     fn search(&mut self, args: Args) -> Result<Value, String> {
         args.only(&["workspace", "query", "seq", "limit", "context", "locale"])?;
         let ws = args.string("workspace")?;
         let query = args.string("query")?.trim().to_lowercase();
         let seq = args.get("seq").cloned().unwrap_or(Value::Null);
-        let group = crate::words::words(args.opt_string("locale")?).dashboards_group;
+        let w = crate::words::words(args.opt_string("locale")?);
         let limit = args.opt_int("limit", 1..=100)?.unwrap_or(8) as usize;
+        if query.is_empty() {
+            return Ok(json!({ "seq": seq, "results": [] }));
+        }
         let book = match self.store.load() {
             Ok(Loaded::Read { book, .. }) => book,
             Ok(Loaded::Missing) => Book::first(),
             _ => return Ok(json!({ "seq": seq, "results": [] })),
         };
-        let results: Vec<Value> = book
+        // The score ranks the Dashboard's own results; it is not a measure other providers share.
+        let mut found: Vec<_> = book
             .dashboards
             .iter()
-            .filter(|d| !query.is_empty() && d.name.to_lowercase().contains(&query))
-            .take(limit)
-            .map(|d| {
-                let score = if d.name.to_lowercase().starts_with(&query) { 0.9 } else { 0.6 };
-                json!({ "id": d.id, "group": group, "title": d.name, "icon": d.icon, "action": { "route": format!("/w/{ws}/dashboard/{}", d.id) }, "score": score })
+            .filter_map(|d| {
+                let name = d.name.to_lowercase();
+                name.contains(&query).then(|| (if name.starts_with(&query) { 0.9_f64 } else { 0.6 }, d))
             })
             .collect();
-        Ok(json!({ "seq": seq, "results": results }))
+        // Stable: dashboards of one score stay in their own order. The best are the ones kept.
+        found.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let results: Vec<Value> = found
+            .iter()
+            .take(limit)
+            .map(|(score, d)| {
+                let route = format!("/w/{ws}/dashboard/{}", d.id);
+                json!({ "id": d.id, "group": w.dashboards_group, "title": d.name, "detail": w.panels(d.panels.len()), "icon": d.icon, "action": { "route": route }, "score": score })
+            })
+            .collect();
+        Ok(json!({ "seq": seq, "results": results, "more": found.len() - results.len() }))
     }
 
     /// One tool: a failure is a result with `isError` (the SDK's), whatever the text.

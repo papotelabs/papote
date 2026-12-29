@@ -163,6 +163,24 @@ fn a_source_reading_the_folder_through_a_link_is_a_duplicate() {
 }
 
 #[test]
+fn a_folder_whose_plugin_id_an_installed_plugin_has_is_refused_naming_the_id() {
+    use crate::add_plugin_source::id_taken;
+    use crate::plugin::added::Found;
+    let fake = Arc::new(FakeFolderSources::new());
+    let w = site_world(&fake);
+    fake.folder(own_plugin(), Some(&valid()));
+    let installed = crate::plugin::manifest::parse(&manifest("site-tools", "Site", "1.0.0", false));
+    w.plugins.set_found(Found {
+        valid: vec![installed.unwrap()],
+        refused: Default::default(),
+    });
+    let text = refused_add(&w, &fake, "toolu_1", json!({}));
+    assert_eq!(text, id_taken("site-tools"));
+    assert!(text.contains("site-tools"));
+    assert!(fake.listed().is_empty(), "nothing was added");
+}
+
+#[test]
 fn a_workspace_without_a_folder_is_refused() {
     let fake = Arc::new(FakeFolderSources::new());
     let w = world();

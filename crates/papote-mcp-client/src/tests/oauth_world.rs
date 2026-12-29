@@ -149,8 +149,20 @@ pub async fn signed_in(
     refresh: Option<&str>,
     expires_in_ms: Option<i64>,
 ) {
+    let tokens = tokens_of(link, server, access, refresh, expires_in_ms);
+    save_tokens(secrets, &link.id, &tokens).await.unwrap();
+}
+
+/// Tokens of `link` at `server`, as [`signed_in`] saves them.
+pub fn tokens_of(
+    link: &Link,
+    server: &FakeServer,
+    access: &str,
+    refresh: Option<&str>,
+    expires_in_ms: Option<i64>,
+) -> OAuthTokens {
     let base = format!("http://127.0.0.1:{}", server.port);
-    let tokens = OAuthTokens {
+    OAuthTokens {
         access_token: SecretText::new(access),
         refresh_token: refresh.map(SecretText::new),
         expires_at: expires_in_ms.map(|ms| Timestamp(crate::oauth::now().0 + ms)),
@@ -163,8 +175,7 @@ pub async fn signed_in(
         subject: None,
         client: None,
         client_auth: Default::default(),
-    };
-    save_tokens(secrets, &link.id, &tokens).await.unwrap();
+    }
 }
 
 /// `link`'s saved tokens.

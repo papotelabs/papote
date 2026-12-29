@@ -7,7 +7,7 @@ import type { BranchesOk } from "../shared/branches.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
 import { quickButtons } from "../views/branchQuick.ts";
 import { FakeShell, preload, type Handler, type Node } from "./fakeShell.ts";
-import { actOn, list, startSwitcher, w } from "./branchFixtures.ts";
+import { actOn, branchChip, branchPopover, chipsRow, folderChip, folderChips, holderRow, list, startSwitcher, tipOf, w } from "./branchFixtures.ts";
 
 await preload(() => import("../views/branch.ts"));
 
@@ -54,17 +54,21 @@ let shell: FakeShell;
 afterEach(() => { vi.useRealTimers(); });
 
 const act = (n: Node, name: string, payload: unknown = null): Promise<void> => actOn(shell, n, name, payload);
-const chip = (): Node => shell.one("ui-chip");
+const chip = (): Node => branchChip(shell);
 const pullButton = (): Node => shell.one("ui-button", { icon: "arrow-down" });
 const pushButton = (): Node => shell.one("ui-button", { icon: "arrow-up" });
-const toasts = (): string[] => shell.messages.filter((m) => (m as { t?: string }).t === "toast").map((m) => (m as unknown as { text: string }).text);
+/** What the writes came to: the toasts but the starts (neutral), whose place they take. */
+const toasts = (): string[] => shell.toasts().filter((t) => t.tone !== "neutral").map((t) => t.text);
 const pushed = { ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: false, upstream: "origin/main", upstreamSet: false };
 
 describe("the quick buttons in the chip's row", () => {
-  it("draw after the chip, each with its tooltip, in the chip's row", async () => {
+  it("draw after the joined block of the branch and folder chips, each with its tooltip", async () => {
     shell = await startSwitcher({ branches: () => list() });
-    const holder = shell.all("ui-row")[0] as Node;
-    expect(holder.children[0]).toBe(chip().id);
+    const holder = holderRow(shell);
+    expect(chipsRow(shell).children[0]).toBe(chip().id);
+    // The two chips are one joined block; the buttons stand after it.
+    expect(chipsRow(shell).children.slice(1)).toEqual([folderChip(shell).id, shell.one("ui-tooltip", { for: folderChip(shell).id }).id]);
+    expect(shell.find("ui-row", (n) => n.id === holder.children[1]).children).toContain(pullButton().id);
     expect(shell.textOf(pullButton())).toBe("1");
     expect(pullButton().props).toMatchObject({ size: "small", emphasis: "low", disabled: false, label: "Pull 1 commit from origin/main (fast-forward only)" });
     expect(shell.one("ui-tooltip", { for: pullButton().id }).props.text).toBe("Pull 1 commit from origin/main (fast-forward only)");
@@ -75,18 +79,18 @@ describe("the quick buttons in the chip's row", () => {
     shell = await startSwitcher({ branches: () => list(), pull: () => ({ ok: true, branch: "main", upstream: "origin/main", pulled: 1, made: "fast-forward", list: list({ behind: 0 }) }) });
     await act(pullButton(), "press");
     expect(shell.calls.at(-1)).toEqual({ handler: "pull", args: { mode: "ff-only" } });
-    expect(toasts()).toEqual(["Pulled 1 commit from origin/main (fast-forward)"]);
+    expect(shell.toasts().map((t) => [t.id, t.text])).toEqual([["git-branch-pull", "Pull into main started"], ["git-branch-pull", "Pulled 1 commit from origin/main (fast-forward)"]]);
     // Level with the upstream now: Pull goes, Push stays.
     expect(shell.all("ui-button", { icon: "arrow-down" })).toHaveLength(0);
     expect(shell.textOf(pushButton())).toBe("3");
   });
 
-  it("opens the dropdown on a refused pull, as the menu does", async () => {
+  it("says a refused pull in a toast, as the menu does, the dropdown left closed", async () => {
     shell = await startSwitcher({ branches: () => list(), pull: () => ({ ok: false, reason: "diverged", message: "main and origin/main both have commits of their own" }) });
     await act(pullButton(), "press");
-    expect(shell.one("ui-popover").props.open).toBe(true);
-    expect(shell.one("ui-callout").props.title).toBe("Can't pull into main");
-    expect(toasts()).toEqual([]);
+    expect(branchPopover(shell).props.open).toBe(false);
+    expect(shell.all("ui-callout")).toEqual([]);
+    expect(shell.told("danger")).toEqual(["Can't pull into main. main and origin/main both have commits of their own"]);
   });
 
   it("pushes, and publishes a branch with no upstream", async () => {
@@ -156,13 +160,19 @@ describe("the chip's widest in a conversation's worktree", () => {
 
   it("is as wide as on the main checkout, and narrow at phone width", async () => {
     await startIn("regular");
-    // The branch alone is the label, the part the chip cuts; the conversation's title is in the tooltip.
-    expect(chip().props).toMatchObject({ label: branch, maxWidth: 22, tone: "primary" });
-    expect(shell.one("ui-tooltip", { for: chip().id }).props.text).toContain("“Increase width of branch selector”");
+    // The branch alone is the label, the part the chip cuts, with the lock of a worktree's branch.
+    expect(chip().props).toMatchObject({ label: branch, minWidth: 12, maxWidth: 12, icon: "lock", tone: "neutral" });
+    // Cut at that width, the name is whole in its tooltip.
+    expect(tipOf(shell, chip()).startsWith(branch)).toBe(true);
+    // Which folder it is, the folder chip says: its slug, cut sooner, the conversation's title in its tooltip.
+    expect(folderChip(shell).props).toMatchObject({ label: "increase-width-f-branch-selector-also-ad", maxWidth: 12, tone: "primary" });
+    expect(tipOf(shell, folderChip(shell))).toContain("“Increase width of branch selector”");
     // Its commits ahead of its base stay in the chip; no Publish beside it.
     expect(shell.textOf(chip())).toBe("↑2");
     expect(shell.all("ui-button")).toHaveLength(0);
+    // At phone width the bar has room for one chip: the branch's, narrow, in the accent of a worktree.
     await startIn("compact");
-    expect(chip().props.maxWidth).toBe(9.5);
+    expect(chip().props).toMatchObject({ label: branch, maxWidth: 9.5, icon: "lock", tone: "primary" });
+    expect(folderChips(shell)).toEqual([]);
   });
 });

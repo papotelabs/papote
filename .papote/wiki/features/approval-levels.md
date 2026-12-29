@@ -36,14 +36,16 @@ flowchart TD
 | Only most important | The default; Everything else Allow, `network:*` → Ask (a host of `papote.run_trimmed`); the locked rows and the cards every level shows still ask |
 | Never ask | No Ask row at all: Allow, and no card; only a Deny refuses |
 
-Migration 34 of the store replaced the stored copies of the two last presets that still matched their 0.1.17 rows exactly; a copy the person edited is kept ([presets_migration.rs](file:crates/papote-store-sqlite/src/presets_migration.rs)).
+Migrations 34 and 35 of the store replaced the stored copies of the two last presets that still held their 0.1.17 rows, with or without **Always allow**'s rows on top; a copy the person edited is kept ([presets_migration.rs](file:crates/papote-store-sqlite/src/presets_migration.rs)).
+
+Up to 0.1.17 the locked rows asked on every level. Migration 40 therefore gives every stored level with no Ask row, except today's Never ask, the three locked rows as rows of its own, first in its list, so it keeps asking before those acts and shows Papote's own cards ([locked_rows_migration.rs](file:crates/papote-store-sqlite/src/locked_rows_migration.rs)). It covers every workspace and the template. A level made on a beta to ask nothing cannot be told apart and gets them too; removing the three rows makes it ask nothing again.
 
 ## Never ask never asks
 
 A level with no Ask row ([`never_asks`](file:crates/papote-core/src/permission_items/level.rs): Everything else is not Ask and no rule asks, so a copy or edit of Never ask keeps this until an Ask row is added) shows no card:
 
 - The locked rows (`plugin.grant:*` · large, `workspace.delete:*`, `tool.add:*` · large) do not apply.
-- A host of `papote.run_trimmed`, a security settings change, `add_plugin_source`, `propose_plugin` (added as if Add were pressed), `send_message` and a move to a looser level all go ahead. Each tool result says it was not asked ([unasked.rs](file:crates/papote-core/src/engine/unasked.rs)).
+- A host of `papote.run_trimmed`, a security settings change, `add_plugin_source`, `propose_plugin` (added as if Add were pressed; its tools are offered from the agent's next step, on an outside agent too), `send_message` and a move to a looser level all go ahead. Each tool result says it was not asked ([unasked.rs](file:crates/papote-core/src/engine/unasked.rs)).
 - Only a Deny refuses: a row of the level, the Always deny list, or a plugin's Blocked list. `papote.ask` still shows.
 - Still a card: `link_mcp` (the person fills it in), proposing a plugin that is not installed (the shell's Marketplace installs it), and a plugin's own `confirm.ask`.
 

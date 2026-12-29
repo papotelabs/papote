@@ -1,15 +1,41 @@
 # Command palette and shortcuts
 
-The palette is one box, opened with Ctrl+K (Cmd+K on a Mac) or the search icon in the top bar, that finds and runs commands of Papote and of the workspace's plugins. Shortcuts are the keys those commands run on, which the person can change. Part of [[Features]].
+The palette is the header search, one box opened with Ctrl+K (Cmd+K on a Mac) or the top bar's **Search** button (its tooltip names the key), that finds and runs commands of Papote and of the workspace's plugins, and opens workspaces, conversations, plugins' results and Settings pages. Shortcuts are the keys those commands run on, which the person can change. Part of [[Features]].
 
-## What the person can do
+## Kinds and keys
 
-- The top bar's **Search or run a command** button opens the palette; its tooltip names the key. Type, pick a result, and Papote runs the command or goes to the result.
-- Plugins can add results of their own to a search, shown by provider. Typing is matched without regard to accents or case. A slow plugin shows nothing rather than holding up the list, and each gives at most 8 results.
+- A row of chips under the field: **All**, **Commands**, **Workspaces**, **Conversations**, one per `shell.search` provider of the workspace (Files, Wiki, Mockups, Dashboard…), **Settings** ([searchHits.ts](file:shell/src/keys/searchHits.ts)). Each says how many it found, `3…` while it is still searched, and is dimmed with no count when it found nothing or could not search; narrowed to a kind, All shows no count ([kindResults.ts](file:shell/src/keys/kindResults.ts), [PaletteKinds.tsx](file:shell/src/ui/keys/PaletteKinds.tsx)).
+- ↑↓ choose (wrapping), Enter runs, **Tab** and **Shift+Tab** narrow to the next and previous kind (All comes before the first), **Backspace** in an empty field goes back to All, Esc closes. The kind narrowed to shows as a token in the field. A result's own `shortcut` runs it from anywhere in the list ([Palette.tsx](file:shell/src/ui/keys/Palette.tsx)).
+- Typing is matched without regard to accents or case. A plugin's command names its plugin after its title ("· Git"), and typing the plugin's name finds its commands; Papote's own carry no owner ([commandMatch.ts](file:shell/src/keys/commandMatch.ts)). A Settings page that a command found alongside opens is left out of All.
+
+## The list
+
+- **Empty field:** **Recent**, the last 5 things opened from the search, with **Clear**, then the first 4 commands. Recent is kept per workspace on this computer (local storage), at most 12 entries, newest first; an entry whose conversation, workspace, command or plugin is gone is dropped, and a conversation moved since opens in the workspace it is in now ([searchRecent.ts](file:shell/src/state/searchRecent.ts)).
+- **Typed, All:** **Best match**, the 3 rows across kinds whose title matches best (the whole title, its start, a word's start, inside it), never by the scores plugins give ([searchRank.ts](file:shell/src/keys/searchRank.ts)); then up to 3 rows of each kind with **Show all N ›**, which narrows to it ([searchLayout.ts](file:shell/src/keys/searchLayout.ts)).
+- **Narrowed:** all the kind's rows; Conversations splits them into **In the title** and **In the messages**, a provider's rows keep its own groups. When fewer are listed than match: "Showing the first N of M. Type more to narrow the list."
+- **Look further**, when nothing matched: the providers' secondary rows (Files' search in all files) and "Ask in a new conversation", which opens a new conversation holding the text as an unsent draft. Enter runs the first way to look further by default, never Ask; to ask, choose its row with the arrows or the pointer ([paletteRun.ts](file:shell/src/state/paletteRun.ts)).
+- **Conversations** are found by title in every workspace (those this window holds), and, in the open workspace, by title and message text through `conversation.search` ([[Backend › Transport#conversation.search]]); a message match shows "In a message: “…”" with the words marked. A row names its workspace when it is another one, else who it is with ([paletteNameHits.ts](file:shell/src/state/paletteNameHits.ts)).
+- Plugins and `conversation.search` are asked 120 ms after typing pauses: 8 rows each in All, 50 for the one kind narrowed to; Tab back to All asks nothing again ([paletteSearch.ts](file:shell/src/keys/paletteSearch.ts), [paletteSources.ts](file:shell/src/state/paletteSources.ts)).
+
+## What it says
+
+| State | What the person sees |
+|---|---|
+| Still searching | The chip's `…`, "Still searching Files…" with a spinner, "Searching…" in the footer |
+| No answer in 1.5 s | "Files did not answer in time, so its results are missing." and **Retry**, an option after the rows that the arrows reach, never chosen by default; an answer that comes later is still shown. A failure says "could not search" |
+| Nothing found | "Nothing matches “…”." and "Searched Commands, … in <workspace>."; narrowed, "Nothing in <kind> matches “…”." |
+| Not connected | Papote's own commands, workspaces, the conversation titles this window holds and Settings are searched; messages and plugins come back with the connection, which asks again |
+| No workspace open | "Conversations are searched by title. Open a workspace to search their messages and its plugins too." |
+
+The footer counts the results, naming the kinds that are missing ("12 results, without Files"). A Conversations count shown as "252+" is a lower bound: the search of short words stopped at its reading limit ([PaletteNotes.tsx](file:shell/src/ui/keys/PaletteNotes.tsx), [paletteStrings.ts](file:shell/src/state/paletteStrings.ts)).
+
+## Rows keep their place
+
+A new text keeps the list on screen until every kind asked has answered, or 500 ms (`SETTLE_MS`); the empty field's list is never kept under a text, and until the list settles each answer rebuilds it, so a plugin's exact match can still enter Best match. From the settle (the time, Enter, an arrow, the pointer choosing a row), rows stay where they are while the results hold them, and the chosen row stays chosen. Late rows go to the end of the list; those of a section above others under a heading of their own, "Conversations, continued". Enter while results settle settles the list at once and runs the row the person saw selected, chosen or by default; if the new list does not hold that row, nothing runs. Once plugin code ran in the window, a row runs only on the person's own press ([trustedPress.ts](file:shell/src/ui/lib/trustedPress.ts)). Opening another workspace starts the search again in All ([palette.ts](file:shell/src/state/palette.ts)).
+
+## Shortcuts
+
 - **Settings › Papote › Keyboard shortcuts** lists every command with its keys, grouped by owner, searchable by command or keys. The person rebinds by pressing the key cell, sees conflicts, can **Replace** the other command's key, and **Reset** one command, one owner's, or all.
-
-## What to expect
-
 - Shortcuts belong to the person: kept on this computer, the same in every workspace, never in a workspace's files, and only what differs from the defaults is kept.
 - A few core keys are reserved and shown locked. An override for a command that is gone (its plugin removed) is kept and shown dimmed.
 - A plugin command marked global can have a system-wide key in the desktop app.

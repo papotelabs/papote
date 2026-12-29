@@ -1,7 +1,7 @@
-// The worktree selector's logic, without the view (wiki: Git plugin › Worktrees › The worktree
-// selector; mockups git-worktrees pages 2 and 3): the rows of the dropdown's Worktrees section and
-// the chip's face while a conversation's worktree is looked at. Titles, slugs and branches are
-// data, shown as they are.
+// The worktrees' rows and the branch chip's face in one, without the view (wiki: Git plugin ›
+// Worktrees › The worktree selector; mockups git-worktrees pages 2 and 3): the rows of the folder
+// selector's list (folderModel.ts builds it) and the branch chip while a conversation's worktree
+// is looked at, locked. Titles, slugs and branches are data, shown as they are.
 //
 // Not drawn: the mockup's "● working" beside a conversation that is running. No handler gives a
 // plugin a conversation's state, so the row cannot know it.
@@ -11,16 +11,20 @@ import type { WorktreeRow, WorktreesOk } from "../shared/worktrees.ts";
 import { countsOf, matches, type ChipFace } from "./branchModel.ts";
 import type { Words } from "./strings.ts";
 
-/** The icon of a worktree: its rows and the chip while one is looked at, as the mockup draws them. */
+/** The icon of a worktree: its rows and the folder chip while one is looked at, as the mockup draws them. */
 export const WORKTREE_ICON = "folder-git-2";
-/** The listbox group of the Worktrees section. */
+/** The icon of the main checkout, in the folder chip and its row. */
+export const MAIN_ICON = "folder";
+/** The icon of a branch that cannot be switched from here: the chip in a worktree, a branch another worktree holds. */
+export const LOCK_ICON = "lock";
+/** The listbox group of the worktrees no star pins. */
 export const WORKTREE_GROUP = "worktrees";
 /** The value of the main checkout's row. */
 export const MAIN_VALUE = "main";
 
 export const worktreeValue = (slug: string): string => `wt:${slug}`;
 
-/** What a value of the Worktrees listbox stands for: a slug, `null` for the main checkout, or undefined for none of its values. */
+/** What a value of the folder listbox stands for: a slug, `null` for the main checkout, or undefined for none of its values. */
 export function parseWorktreeValue(value: string): string | null | undefined {
   if (value === MAIN_VALUE) return null;
   return value.startsWith("wt:") && value.length > 3 ? value.slice(3) : undefined;
@@ -37,10 +41,12 @@ export function rowOf(list: WorktreesOk | null, slug: string | null): WorktreeRo
   return list.worktrees.find((r) => r.slug === slug) ?? null;
 }
 
-function mainOption(w: Words, list: WorktreesOk): ChoiceOption {
+/** The main checkout's row: its branch and counts once the list says them (`list` null: before it is read). */
+export function mainOption(w: Words, list: WorktreesOk | null): ChoiceOption {
+  const option: ChoiceOption = { value: MAIN_VALUE, label: w.t("wt.main"), icon: MAIN_ICON, detail: w.t("wt.mainPlain") };
+  if (list === null) return option;
   const main = list.main;
-  const branch = main.detached ? (main.head ?? "HEAD") : (main.branch ?? "HEAD");
-  const option: ChoiceOption = { value: MAIN_VALUE, label: w.t("wt.main"), group: WORKTREE_GROUP, icon: "git-branch", detail: w.t("wt.mainDetail", { branch }) };
+  option.detail = w.t("wt.mainDetail", { branch: main.detached ? (main.head ?? "HEAD") : (main.branch ?? "HEAD") });
   const counts = countsOf(w, main.ahead, main.behind);
   if (counts) option.trailing = counts;
   return option;
@@ -68,40 +74,27 @@ export function worktreeOption(w: Words, row: WorktreeRow): ChoiceOption {
   return option;
 }
 
-/** The Worktrees section's rows: the main checkout, then each worktree whose words match the filter. */
-export function worktreeOptions(w: Words, list: WorktreesOk, filter: string): ChoiceOption[] {
-  return [mainOption(w, list), ...matchingWorktrees(list, filter).map((r) => worktreeOption(w, r))];
-}
-
 /** The worktrees whose title, branch or folder match the filter. */
 export function matchingWorktrees(list: WorktreesOk, filter: string): WorktreeRow[] {
   return list.worktrees.filter((r) => matches(filter, [worktreeName(r), r.branch ?? "", r.path].join(" ")));
 }
 
-/** The section's heading: its note, or how many of how many are listed. */
-export function worktreeTrailing(w: Words, list: WorktreesOk): string {
-  return list.worktrees.length < list.total ? w.t("wt.shown", { shown: list.worktrees.length, total: list.total }) : w.t("wt.sectionNote");
-}
-
 /**
- * The chip while the worktree `slug` is looked at: accent, the worktree icon, its branch, and the
- * commits ahead of its base; its conversation's title and folder in the tooltip. The title is not
- * in the label: `papote/<slug>` and the title are mostly the same words, so the two together
- * doubled the label and the chip cut the branch at a third and squeezed the counts. Before the
- * list has it, the branch the folder has checked out (`face`) and the slug.
+ * The branch chip while a conversation's worktree is looked at: a lock for its icon (the branch
+ * is the conversation's, and cannot be switched here), the worktree's branch, and the commits
+ * ahead of its base; its tooltip, which is also its description for assistive software, says why
+ * it is locked. Which folder this is, the folder chip beside it says. Before the list has the
+ * worktree's row, the branch the folder has checked out (`face`).
  */
-export function worktreeFace(w: Words, face: ChipFace, slug: string, row: WorktreeRow | null): ChipFace {
+export function lockedFace(w: Words, face: ChipFace, row: WorktreeRow | null): ChipFace {
   const branch = row?.branch ?? face.name;
-  const title = row ? worktreeName(row) : slug;
-  const folder = row?.path ?? `.papote/work/${slug}`;
   const ahead = row?.ahead ? w.t("br.ahead", { count: row.ahead }) : null;
   return {
     ...face,
-    icon: face.op ? face.icon : WORKTREE_ICON,
-    tone: face.op ? face.tone : "primary",
+    icon: face.op ? face.icon : LOCK_ICON,
     name: branch,
     counts: face.op ? null : ahead,
     dashed: false,
-    tooltip: [w.t("wt.tip", { folder, title, branch }), ...(face.op ? [face.op] : [])].join(" · "),
+    tooltip: [branch, w.t("br.locked.tip"), ...(face.op ? [face.op] : [])].join(" · "),
   };
 }

@@ -44,23 +44,48 @@ fn write_new(tmp: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.sync_all()
 }
 
-/// The value saved in `path`, read with `parse`: the default when the file is missing; the
-/// default too, with the warning to log, when it cannot be read or parsed. Blocking.
+/// The value saved in `path`, read with `parse`: the default when the file is missing. A file
+/// that cannot be parsed is moved aside (`<name>.bad-<timestamp>`) so the defaults written next
+/// do not overwrite it: the default then comes with the warning to log. A file that cannot be
+/// read at all (any error but "not found"), or moved aside, is an `Err`: the caller must not
+/// write defaults over it. Blocking.
 pub(crate) fn read_or_default<T: Default>(
     path: &Path,
     parse: impl FnOnce(&str) -> Result<T, String>,
-) -> (T, Option<String>) {
+) -> Result<(T, Option<String>), String> {
     match std::fs::read_to_string(path) {
         Ok(text) => match parse(&text) {
-            Ok(value) => (value, None),
-            Err(why) => (T::default(), Some(why)),
+            Ok(value) => Ok((value, None)),
+            Err(why) => {
+                let aside = move_aside(path)
+                    .map_err(|e| format!("{} could not be moved aside: {e}", path.display()))?;
+                let name = aside.file_name().unwrap_or_default().to_string_lossy();
+                Ok((T::default(), Some(format!("{why} (kept as {name})"))))
+            }
         },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (T::default(), None),
-        Err(e) => (
-            T::default(),
-            Some(format!("{} could not be read: {e}", path.display())),
-        ),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((T::default(), None)),
+        Err(e) => Err(format!("{} could not be read: {e}", path.display())),
     }
+}
+
+/// Renames `path` to `<name>.bad-<seconds since the epoch>` (a counter after it when that name
+/// exists) and returns the new path.
+fn move_aside(path: &Path) -> std::io::Result<PathBuf> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a file path"))?
+        .to_string_lossy();
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let mut target = path.with_file_name(format!("{name}.bad-{stamp}"));
+    let mut n = 1;
+    while target.exists() {
+        target = path.with_file_name(format!("{name}.bad-{stamp}-{n}"));
+        n += 1;
+    }
+    std::fs::rename(path, &target)?;
+    Ok(target)
 }
 
 #[cfg(test)]
@@ -97,19 +122,37 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_or_damaged_file_reads_as_the_default() {
+    fn a_missing_or_damaged_file_reads_as_the_default_and_the_damaged_one_is_kept() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("n.json");
         let parse = |t: &str| t.trim().parse::<u32>().map_err(|e| e.to_string());
-        assert_eq!(read_or_default(&file, parse), (0, None));
+        assert_eq!(read_or_default(&file, parse), Ok((0, None)));
         std::fs::write(&file, "7").unwrap();
-        assert_eq!(read_or_default(&file, parse), (7, None));
+        assert_eq!(read_or_default(&file, parse), Ok((7, None)));
         std::fs::write(&file, "x").unwrap();
-        let (value, warning) = read_or_default(&file, parse);
+        let (value, warning) = read_or_default(&file, parse).unwrap();
         assert_eq!(value, 0);
-        assert!(warning.is_some());
-        let (value, warning) = read_or_default(dir.path(), parse);
-        assert_eq!(value, 0);
-        assert!(warning.unwrap().contains("could not be read"));
+        assert!(warning.unwrap().contains("n.json.bad-"));
+        assert!(!file.exists(), "the damaged file was moved aside");
+        let kept: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with("n.json.bad-"))
+            .collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read_to_string(kept[0].path()).unwrap(), "x");
+        // A second damaged file the same second does not replace the first.
+        std::fs::write(&file, "y").unwrap();
+        assert!(read_or_default(&file, parse).unwrap().1.is_some());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_an_error_not_the_default() {
+        let dir = tempfile::tempdir().unwrap();
+        // A folder where the file should be: reading it fails with something but "not found".
+        let err = read_or_default(dir.path(), |_| Ok(1u32)).unwrap_err();
+        assert!(err.contains("could not be read"));
+        assert!(dir.path().exists());
     }
 }

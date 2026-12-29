@@ -82,6 +82,16 @@ impl PluginConversations for LateConversations {
         }
     }
 
+    async fn conversation_workspace(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<Option<Option<WorkspaceSlug>>, TagRefusal> {
+        match self.engine() {
+            Some(engine) => engine.conversation_workspace(conversation).await,
+            None => NoConversations.conversation_workspace(conversation).await,
+        }
+    }
+
     /// The engine's, once the folder named is seen to exist ([`check_folder`]).
     async fn propose(
         &self,

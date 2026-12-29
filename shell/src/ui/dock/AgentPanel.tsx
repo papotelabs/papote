@@ -23,6 +23,7 @@ import {
   DEFAULT_APPROVAL,
   EFFORTS,
   agentsHere,
+  effortLabel,
   effortNotSetLabel,
   modelDefaultEffort,
   modelOffered,
@@ -37,14 +38,17 @@ import { Button, Listbox, Segmented, type Choice, type FullChoice } from "../lib
 import { cx } from "../lib/native";
 import * as L from "./look";
 import { FORM_ERROR } from "../look";
-import { PlanLine } from "./ProviderNotes";
+import { PlanLine, UnusableNotes } from "./ProviderNotes";
+import { providerRows, unusableRows, whyUnusable } from "../../state/providerRows";
+import { pt } from "../../state/providerStrings";
 import { agentMenu } from "./dockMenuDecls";
+import { AgentList } from "./AgentList";
 import { ToolsSection } from "./ToolsSection";
 import { InvestigateError } from "../InvestigateButton";
 
 /** The hint under the Effort section's buttons. */
-const MAX_HINT = "max: the most work per answer, and the costliest.";
-const EFFORT_CHOICES: Choice[] = EFFORTS.map((e) => ({ value: e, label: e, detail: e === "max" ? MAX_HINT : undefined }));
+const MAX_HINT = "Max: the most work per answer, and the costliest.";
+const EFFORT_CHOICES: Choice[] = EFFORTS.map((e) => ({ value: e, label: effortLabel(e), detail: e === "max" ? MAX_HINT : undefined }));
 
 export function AgentPanel(props: {
   id: string;
@@ -79,7 +83,7 @@ export function AgentPanel(props: {
   };
   // The chip's Popover is the dialog (its name, id, focus and way out); this is its body.
   return (
-    <div aria-busy={busy()} ref={(el) => { agentMenu(el, () => props.value.agent); }}>
+    <div aria-busy={busy()} data-press-zone="" ref={(el) => { agentMenu(el, () => props.value.agent, () => props.workspace); }}>
       <Show when={choices.status !== "loading" || options() !== null} fallback={<output class={cx(L.PP_WHY, "block")}>Loading the choices…</output>}>
         <Show when={options()} fallback={
           <div class={L.PP_SEC}>
@@ -92,9 +96,8 @@ export function AgentPanel(props: {
             <>
               <div class={L.PP_SEC} data-pp="agent" data-off={outside() ? "" : undefined}>
                 <span class={outside() ? L.PP_LABEL_OFF : L.POP_LABEL} id={`${props.id}-agent`}>Agent</span>
-                <Listbox
-                  aria-labelledby={`${props.id}-agent`}
-                  data-pp-choices="agent"
+                <AgentList
+                  labelledBy={`${props.id}-agent`}
                   value={props.value.agent}
                   options={agentsHere(agentsOf(props.workspace) ?? opts().agents, outside()).map((a) => ({ value: a.name, label: a.label }))}
                   disabled={outside() || busy()}
@@ -112,11 +115,21 @@ export function AgentPanel(props: {
                   class={L.PP_SEGMENTED}
                   data-pp-choices="provider"
                   value={props.value.provider}
-                  options={opts().providers.map((p) => ({ value: p.id, label: p.label, detail: p.id }))}
+                  options={[
+                    ...opts().providers.map((p) => ({ value: p.id, label: p.label, detail: p.id })),
+                    // Listed but not set up: shown greyed, never chosen; the notes below say why.
+                    ...unusableRows(opts(), providerRows.view).map((r) => ({
+                      value: r.id,
+                      label: r.label,
+                      detail: pt("unusable.option", { provider: r.label, why: whyUnusable(r) }),
+                      disabled: true,
+                    })),
+                  ]}
                   disabled={busy()}
                   lead={(o) => <span class={L.provDot(providerDot(o.value))} aria-hidden="true" />}
                   onChange={(provider) => void choose({ provider })}
                 />
+                <UnusableNotes rows={unusableRows(opts(), providerRows.view)} onLeave={props.onLeave} />
                 <Show when={props.plan !== undefined}>
                   <PlanLine plan={props.plan ?? null} />
                 </Show>
@@ -174,7 +187,7 @@ function ModelSection(props: { id: string; options: ChoiceOptions; value: Pame; 
   /** The provider's models; first, greyed, the current one when the provider no longer offers it. */
   const models = (): FullChoice[] => [
     ...(gone() ? [{ value: props.value.model, label: props.value.model, detail: "not offered", disabled: true }] : []),
-    ...(provider()?.models ?? []).map((m) => ({ value: m.id, label: m.label, detail: m.takesEffort ? undefined : "no effort" })),
+    ...(provider()?.models ?? []).map((m) => ({ value: m.id, label: m.label, detail: m.takesEffort ? undefined : pm("chip.noEffort") })),
   ];
   return (
     <div class={L.PP_SEC_NEXT} data-pp="model">
@@ -217,7 +230,7 @@ function EffortSection(props: { id: string; options: ChoiceOptions; value: Pame;
         when={noEffort()}
         fallback={
           <>
-            {/* None pressed: the level it then runs at, "Not set (high)", never "default". */}
+            {/* None pressed: the level it then runs at, "Not set (High)", never "default". */}
             <Show when={props.value.effort === null ? modelDefaultEffort(props.options, props.value.provider, props.value.model) : null}>
               {(level) => <p class={L.PP_WHY} data-pp="effort-unset">{effortNotSetLabel(level())}</p>}
             </Show>
@@ -226,7 +239,7 @@ function EffortSection(props: { id: string; options: ChoiceOptions; value: Pame;
         }
       >
         <p class={L.PP_WHY}>
-          {modelOffered(props.options, props.value) ? "This model takes no effort." : "Not known for a model the provider no longer offers."}
+          {modelOffered(props.options, props.value) ? pm("effort.noneModel") : "Not known for a model the provider no longer offers."}
         </p>
       </Show>
     </div>

@@ -1,6 +1,10 @@
-// The toasts at the bottom right, above the status bar (mockup generic/notifications.html, "A
-// stack of toasts"; on a phone full width above the bottom bar, the older ones folded to their
-// title), newest last, at most three. Two kinds: a bell entry's (a conversation that needs you,
+// The toasts (mockup generic/notifications.html, "A stack of toasts"), at most three. At regular
+// width and up at the top right, under the head of the right pane shown and inside its end edge
+// (toastAnchor.ts), newest first: nearest its anchor, and first for the keyboard and a screen
+// reader too, as the nodes are moved rather than drawn in another order (the top bar's way,
+// barLayout.ts). On a phone full width above the bottom bar, newest last (nearest the composer),
+// the older ones folded to their title. A toast that just moved takes no pointer's press for a
+// moment (toastSettle.ts). Two kinds: a bell entry's (a conversation that needs you,
 // an agent's message, a finished turn, a plugin's notice), its kind's colour on the start edge,
 // staying until closed, answered or opened, or for its time with a draining bar; and a plugin
 // view's own toast, with at most one action (Undo), which goes after its time; and the shell's own
@@ -8,9 +12,11 @@
 // open the stack steps aside: it would cover the dropdown, which lists the same entries. A press
 // on a bell entry's toast, outside its buttons, opens what its row in the bell opens (its
 // conversation, a notice's Activity, a plugin's link). A toast's right-click menu: Dismiss | Copy text.
-// An error toast (a notice, a view's or the shell's danger toast) offers Investigate.
+// A failure that carries its cause (a view's or the shell's danger toast with `cause`, a notice
+// that is no refusal) offers Investigate; a plain message does not. A refusal notice raises no
+// toast at all (notificationRules.ts, quietNotice): the bell and Activity keep it.
 
-import { For, Match, Show, Switch } from "solid-js";
+import { For, Match, Show, Switch, onCleanup } from "solid-js";
 import { externalTitle } from "../../state/external";
 import { cutText } from "../../state/notificationRules";
 import { hostOf } from "../../state/storePage";
@@ -28,6 +34,9 @@ import { NMAIN } from "../look";
 import { EntryMeta, KindSign } from "./BellEntry";
 import { EntryActions } from "./EntryActions";
 import { rowOpenOf, toastEntries } from "./frameMenus";
+import { createBarLayout } from "./barLayout";
+import { placeToasts } from "./toastAnchor";
+import { createSettleGuard } from "./toastSettle";
 import { APP_TOAST, APP_TOAST_DETAIL, APP_TOAST_MARK, STACK, TOAST_ACTS, TOAST_DRAIN, TOAST_EDGE, TOAST_FACE, TOAST_OPENS, TOAST_TEXT, TOAST_TIMER, VIEW_TOAST } from "./bellLook";
 
 /** A finished turn's text in a toast is cut to this (mockup: "the reply's first line, cut at 140 characters"). */
@@ -123,21 +132,27 @@ function ViewToastItem(props: { id: number; view: ViewToast }) {
       <div class={NMAIN}>
         <span class="text-sm">{props.view.text}</span>
         <span class="sr-only">, from {props.view.from}</span>
-      </div>
-      <Show when={props.view.action}>
-        {(label) => (
-          // An action that opens an address shows its host, and the whole address on hover (as a link: externalTitle).
-          <Button data-action="toast-action" title={props.view.href ? externalTitle(props.view.href, label()) : undefined} onPress={() => { toasts.act(props.id); }}>
-            {label()}
-            <Show when={props.view.href}>
-              {(href) => <span class="ms-1 text-xs text-muted" data-host="">{hostOf(href())}<span aria-hidden="true"> ↗</span></span>}
+        {/* The buttons go under the words, never beside them: a column of their own squeezed a long message. */}
+        <Show when={props.view.action !== null || props.view.cause !== undefined}>
+          <span class={TOAST_ACTS} data-fold="">
+            <Show when={props.view.action}>
+              {(label) => (
+                // An action that opens an address shows its host, and the whole address on hover (as a link: externalTitle).
+                <Button data-action="toast-action" title={props.view.href ? externalTitle(props.view.href, label()) : undefined} onPress={() => { toasts.act(props.id); }}>
+                  {label()}
+                  <Show when={props.view.href}>
+                    {(href) => <span class="ms-1 text-xs text-muted" data-host="">{hostOf(href())}<span aria-hidden="true"> ↗</span></span>}
+                  </Show>
+                </Button>
+              )}
             </Show>
-          </Button>
-        )}
-      </Show>
-      <Show when={props.view.tone === "danger"}>
-        <InvestigateButton context={() => ({ surface: "toast", message: props.view.text, details: { From: props.view.from }, at: shownAt })} />
-      </Show>
+            {/* Only a failure that carries its cause: a plain message leaves nothing to look into. */}
+            <Show when={props.view.cause}>
+              {(cause) => <InvestigateButton context={() => ({ surface: "toast", message: props.view.text, details: { From: props.view.from, Cause: cause() }, at: shownAt })} />}
+            </Show>
+          </span>
+        </Show>
+      </div>
       <CloseButton id={props.id} />
     </output>
   );
@@ -182,10 +197,27 @@ function AppToastItem(props: { id: number; app: AppToast }) {
 }
 
 export function Toasts() {
+  const layout = createBarLayout();
+  /** Top first: the newest at regular width, under its anchor; the oldest on a phone, the newest by the composer. */
+  const shown = () => (layout() === "regular" ? [...toasts.list].reverse() : toasts.list);
+  const justMoved = createSettleGuard(() => shown().map((t) => t.id));
+  const stack = (el: HTMLElement) => {
+    placeToasts(el);
+    const settle = (e: MouseEvent) => {
+      const toast = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-toast]") : null;
+      if (toast !== null && justMoved(Number(toast.dataset.toast), e)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    // Before the toast's own handlers, which the press must not reach.
+    el.addEventListener("click", settle, true);
+    onCleanup(() => { el.removeEventListener("click", settle, true); });
+  };
   return (
     // Each toast is its own live region (a status, or the shell's alert), so none is read twice.
-    <section class={STACK} aria-label={nt("toast.region")} data-toasts="" hidden={bellOpen()}>
-      <For each={toasts.list}>
+    <section ref={stack} class={STACK} aria-label={nt("toast.region")} data-toasts="" hidden={bellOpen()}>
+      <For each={shown()}>
         {(t) => (
           <Switch>
             <Match when={t.kind === "bell" ? t : null}>{(b) => <BellToastItem id={b().id} toast={b().bell} />}</Match>

@@ -8,12 +8,15 @@ mod accessors;
 mod add_plugin_source;
 mod agent_defaults;
 mod agent_defaults_tool;
+mod agent_label;
 mod agents;
+mod agents_bound;
 mod answer;
 mod answer_images;
 mod attachments;
 mod auto_title;
 mod bell;
+mod bell_sentence;
 mod beside;
 mod call_agent;
 mod call_answer;
@@ -25,13 +28,17 @@ mod choose;
 mod command;
 mod command_grant;
 mod command_run;
+mod command_scope;
 mod command_words;
 mod compact;
 mod compact_title;
 mod conversation_level_tool;
+mod conversation_search;
 mod conversation_tools;
+mod core_gate;
 mod core_tools;
 mod create_workspace;
+mod delete_conversation;
 mod delete_workspace;
 mod drive;
 mod edit_conversation;
@@ -49,7 +56,10 @@ mod grant_hold_account;
 mod hold;
 mod home;
 mod images;
+mod in_force;
+mod instruction_watch;
 mod instructions;
+mod last_reply;
 mod learn;
 mod learn_answer;
 mod learn_read;
@@ -78,13 +88,16 @@ mod outside_queue;
 mod pause;
 mod permission_accounts;
 mod permission_tools;
+mod place_wait;
 mod plugin_asks;
 mod plugin_call;
 mod plugin_confirm;
 mod plugin_list;
+mod plugin_start;
 mod plugin_tags;
 mod prepared_review;
 mod presets;
+mod prompt_texts;
 mod propose;
 mod queue;
 mod recover;
@@ -100,10 +113,13 @@ mod security_hold;
 mod security_settings_tool;
 mod send;
 mod send_message;
+mod send_message_wait;
+mod set_conversation_state;
 mod settings;
 mod settings_claude;
 mod settings_command;
 mod settings_reconfirm;
+mod show_file;
 mod shutdown;
 mod side_call;
 mod signal;
@@ -120,6 +136,7 @@ mod tool_list;
 mod tool_requests;
 mod tool_step;
 mod tools;
+mod tools_changed;
 mod turn_failed;
 pub mod turn_watch;
 mod unasked;
@@ -138,10 +155,13 @@ pub use error::EngineError;
 pub use file_attachments::FileUpload;
 pub use learn::LearnEstimate;
 pub use levels::{LevelEntry, LevelUses, LevelView, MAX_RULES};
+pub use lifecycle::PurgeTimer;
 pub use links::{LINK_FIRST_USE_NOTE, LINK_GATE_NOTE, LinkRefreshHook};
+pub use plugin_start::StartRun;
 pub use queue::Sent;
 pub use risk_sizes::MAX_SIZE_ROWS;
 pub use secret_reveal::{RevealError, Revealed};
+pub use show_file::FilePart;
 pub use unattended::OpenFailed;
 
 use crate::attachment::ImageLimits;
@@ -239,6 +259,9 @@ pub struct Engine {
     /// The conversations whose own working folder was made or found again in this run of the
     /// server: `resolve` is asked once a session ([`working_folder`]). In memory.
     folders_known: Mutex<std::collections::HashSet<ConversationId>>,
+    /// The instruction files of each workspace folder as last read, to tell the person of a
+    /// change they did not make ([`instruction_watch`]). In memory.
+    instruction_seen: Mutex<instruction_watch::SeenFiles>,
     /// The ports of the command tools (`papote.run_trimmed` and its two companions); `None`:
     /// they are neither offered nor served ([`Engine::with_commands`]).
     commands: Option<Arc<crate::command::CommandPorts>>,
@@ -252,11 +275,16 @@ pub struct Engine {
     folders: Arc<dyn crate::create_workspace::WorkspaceFolders>,
     /// How long a deletion may be undone, in milliseconds ([`Engine::with_undo_window`]).
     undo_window_ms: i64,
+    /// Told of every deletion, to purge it when its window ends ([`Engine::with_purge_timer`]).
+    purge_timer: Option<Arc<dyn lifecycle::PurgeTimer>>,
     /// What an attached image is held to ([`Engine::with_image_limits`]).
     image_limits: ImageLimits,
     /// Where attached files wait until placed ([`Engine::with_file_staging`]); none by default,
     /// so every file is refused.
     file_staging: Arc<dyn crate::attachment::file::FileStaging>,
+    /// Where `papote.show_file` reads the working folder's files ([`Engine::with_folder_files`]);
+    /// none by default, so the tool answers that it is not available.
+    folder_files: Arc<dyn crate::show_file::FolderFiles>,
     /// The names being given to files whose record is not saved yet ([`file_attachments`]).
     file_names: file_attachments::NamesInFlight,
     /// The answers still streaming, as published so far ([`Engine::with_streaming`]).
@@ -312,9 +340,19 @@ pub struct Engine {
     /// What drives the turn a `papote.send_message` starts in an idle conversation; `None`:
     /// the tool is neither offered nor served ([`Engine::with_turn_starter`]).
     turn_starter: Option<Arc<dyn crate::send_message::TurnStarter>>,
+    /// What bounds a `papote.send_message` wait; `None`: `wait` is refused
+    /// ([`Engine::with_timer`]).
+    timer: Option<Arc<dyn crate::time::Timer>>,
+    /// The `papote.send_message` waits in progress ([`send_message_wait`]). In memory.
+    waits: send_message_wait::Waits,
     /// Which conversations started another ([`start`]). In memory.
     started: start::StartedCache,
     accounts: Option<Arc<dyn crate::accounts::AccountStore>>, // [`Engine::with_accounts`]
+    /// Where the engine's own long work shows, a compaction or an automation's run
+    /// ([`Engine::with_background`]); records nothing by default.
+    background: Arc<crate::background::BackgroundRegistry>,
+    /// The conversations whose start waits for a process slot ([`place_wait`]). In memory.
+    place_waits: place_wait::PlaceWaits,
 }
 
 impl Engine {
@@ -347,13 +385,16 @@ impl Engine {
             secrets: Arc::new(NoSecretStore),
             notified: Mutex::default(),
             folders_known: Mutex::default(),
+            instruction_seen: Mutex::default(),
             commands: None,
             notifications: None,
             agent_files: Arc::new(crate::agent_file::NoAgentFiles),
             folders: Arc::new(crate::create_workspace::NoWorkspaceFolders),
             undo_window_ms: lifecycle::DEFAULT_UNDO_WINDOW_MS,
+            purge_timer: None,
             image_limits: ImageLimits::default(),
             file_staging: Arc::new(crate::attachment::file::NoFileStaging),
+            folder_files: Arc::new(crate::show_file::NoFolderFiles),
             file_names: Default::default(),
             streaming: Default::default(),
             closing: signal::Flag::default(),
@@ -375,8 +416,12 @@ impl Engine {
             secret_names: None,
             shown_plans: Default::default(),
             turn_starter: None,
+            timer: None,
+            waits: Default::default(),
             started: Default::default(),
             accounts: None,
+            background: crate::background::BackgroundRegistry::detached(),
+            place_waits: Default::default(),
         }
     }
 

@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { checkout, fail } from "./common.mjs";
-import { pathOnlyEnv, tool } from "./which.mjs";
+import { pathOnlyEnv, tool, withoutSecrets } from "./which.mjs";
 
 /**
  * Runs `papote-publish --repo <repoDir> <args>`: the binary PAPOTE_PUBLISH names, else the one
@@ -25,7 +25,7 @@ export function papotePublish(repoDir, args, { profile = "debug" } = {}) {
           "--repo", repoDir, ...args,
         ],
       ];
-  const r = spawnSync(command, all, { cwd: checkout, stdio: "inherit", windowsHide: true, env: pathOnlyEnv(process.env) });
+  const r = spawnSync(command, all, { cwd: checkout, stdio: "inherit", windowsHide: true, env: pathOnlyEnv(withoutSecrets(process.env)) });
   if (r.error) fail(`could not start ${command}: ${r.error.message}`);
   if (r.status !== 0) fail(`papote-publish ${args[0]} failed (exit ${r.status})`);
 }

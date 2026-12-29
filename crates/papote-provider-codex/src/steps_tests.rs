@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::parse::tests::parsed;
-use papote_core::provider::ProviderErrorKind;
+use papote_core::ids::ToolCallId;
+use papote_core::provider::{ProviderError, ProviderErrorKind};
 
 /// One output, in a few words.
 fn said(out: &Out) -> String {
@@ -142,6 +143,33 @@ fn a_failed_turn_fails_after_noting_the_stream_error() {
         steps.last_error.as_deref(),
         Some("stream disconnected before completion; retrying 1/5")
     );
+}
+
+#[test]
+fn a_failed_turn_records_the_usage_it_reported_in_a_step_of_its_own() {
+    let mut steps = Steps::new("default", None);
+    let usage = Usage {
+        input_tokens: 100,
+        output_tokens: 7,
+        cache_read_tokens: 20,
+        cache_write_tokens: 0,
+    };
+    let failure = ProviderError::new(ProviderErrorKind::Other, "boom");
+    let outs: Vec<String> = steps
+        .on_parsed(Parsed::Failed(failure, usage))
+        .iter()
+        .map(said)
+        .collect();
+    assert_eq!(
+        outs,
+        [
+            "step".to_owned(),
+            "usage 100 7 20".into(),
+            "end".into(),
+            format!("fail {:?}", ProviderErrorKind::Other),
+        ]
+    );
+    assert!(steps.over);
 }
 
 #[test]

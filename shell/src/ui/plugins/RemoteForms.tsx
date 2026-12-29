@@ -1,6 +1,6 @@
 // The bridge of the forms family: `ui-slider`, `ui-range-slider`, `ui-number-field`, `ui-combobox`,
-// `ui-multi-picker`, `ui-tag-input`, `ui-kv-editor` and `ui-icon-picker` read their node's props
-// into the library (ui/lib). What the person does is shown at once (the shell writes the prop in
+// `ui-multi-picker`, `ui-tag-input`, `ui-kv-editor`, `ui-date-field`, `ui-time-field` and
+// `ui-icon-picker` read their node's props into the library (ui/lib). What the person does is shown at once (the shell writes the prop in
 // the tree) and then sent: `change` for a committed value, `input` for a slider's moving thumb (at
 // most every 100 ms, and only when the view listens) and for a combobox's typing (with a seq, as a
 // text field's). A view that sets the prop back wins.
@@ -9,6 +9,7 @@ import { onCleanup } from "solid-js";
 import { FORM_MAX_ITEMS } from "@papote/plugin";
 import { choiceOptionsOf, maxLengthOf, textOf } from "../../plugins/components";
 import { Combobox as LibCombobox } from "../lib/Combobox";
+import { DateTimeField as LibDateTimeField, type DateTimeKind } from "../lib/DateTimeField";
 import { IconPicker as LibIconPicker } from "../lib/IconPicker";
 import { KvEditor as LibKvEditor } from "../lib/KvEditor";
 import { MultiPicker as LibMultiPicker } from "../lib/MultiPicker";
@@ -239,6 +240,27 @@ export const KvEditor: Part = (props) => (
     onChange={(entries) => { commit(props, "change", "entries", entries, { entries }); }}
   />
 );
+
+/** `ui-date-field` and `ui-time-field`: the value is shown at once, then `change` with it (`""` when emptied). */
+const dateTimePart = (kind: DateTimeKind): Part => (props) => (
+  <LibDateTimeField
+    ref={(el) => { bind(el, props.node.id, props.ctx); }}
+    kind={kind}
+    label={label(props, kind === "date" ? "Date" : "Time")}
+    labelHidden={flag(props.node.props.labelHidden)}
+    value={textOf(props.node.props.value)}
+    min={textOf(props.node.props.min) || undefined}
+    max={textOf(props.node.props.max) || undefined}
+    disabled={flag(props.node.props.disabled)}
+    hint={notes(props).hint}
+    error={notes(props).error}
+    data-node={props.node.id}
+    onChange={(value) => { commit(props, "change", "value", value, { value }); }}
+  />
+);
+
+export const DateField: Part = dateTimePart("date");
+export const TimeField: Part = dateTimePart("time");
 
 export const IconPicker: Part = (props) => {
   const value = () => textOf(props.node.props.value);

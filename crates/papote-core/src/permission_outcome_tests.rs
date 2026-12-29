@@ -42,7 +42,7 @@ fn at(level: &ApprovalLevel, text: &str, granted: &[&str], blocked: &[&str]) -> 
 }
 
 const SMALL: &str = "embed:http://localhost:8766";
-const MEDIUM: &str = "program:cargo";
+const MEDIUM: &str = "secret:git/token";
 const LARGE: &str = "program:bash";
 
 /// What the permissions text tells every agent of the shipped levels: Ask every and Ask for
@@ -255,4 +255,51 @@ fn a_refusal_after_the_call_says_what_the_level_would_do() {
         "{refused}"
     );
     assert!(!refused.contains("papote__request_permission"), "{refused}");
+}
+
+/// Judged for a request, as `outcome_declared` does, at `level`.
+fn declared_at(level: &ApprovalLevel, text: &str, declared: bool) -> Outcome {
+    outcome_declared(
+        "demo",
+        &item(text),
+        declared,
+        &[],
+        &[],
+        (level, &[]),
+        &RiskSizes::shipped(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn any_program_is_large_for_a_request_even_one_off_the_list() {
+    let level = ApprovalLevel::preset(Preset::OnlyMostImportant);
+    for declared in [true, false] {
+        assert_eq!(
+            declared_at(&level, "program:ffmpeg", declared),
+            Outcome::Card
+        );
+        assert_eq!(declared_at(&level, "program:rg", declared), Outcome::Card);
+    }
+    let sizes = RiskSizes::shipped();
+    assert_eq!(
+        sizes.size_of_grant_request(&item("program:ffmpeg"), true),
+        Size::Large
+    );
+}
+
+#[test]
+fn a_host_or_secret_the_manifest_never_declared_is_large() {
+    let level = ApprovalLevel::preset(Preset::OnlyMostImportant);
+    for text in ["network:https://quay.io", "secret:git/token"] {
+        assert_eq!(declared_at(&level, text, true), Outcome::AtOnce, "{text}");
+        assert_eq!(declared_at(&level, text, false), Outcome::Card, "{text}");
+    }
+    // Only network, secret and program are widened: a small page stays small.
+    let page = "page:https://example.org";
+    assert_eq!(declared_at(&level, page, false), Outcome::AtOnce);
+    let sizes = RiskSizes::shipped();
+    let net = item("network:https://quay.io");
+    assert_eq!(sizes.size_of_grant_request(&net, true), Size::Small);
+    assert_eq!(sizes.size_of_grant_request(&net, false), Size::Large);
 }

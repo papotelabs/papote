@@ -33,7 +33,8 @@ detail: string,
  */
 models: Array<ModelOption>, 
 /**
- * The names an unsupported provider reported (Ollama's models), as plain text.
+ * The names a provider that is found but not supported yet reported, as plain text. Empty
+ * now: Ollama's models are in `models`.
  */
 detectedModels: Array<string>, 
 /**

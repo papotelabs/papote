@@ -5,7 +5,11 @@
 //! `plugin.rs`. The logic is tested natively against a fake engine; only the entry below is
 //! compiled for the component. Never print to stdout: `eprintln!` is the log.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod actions;
+pub mod activity;
 pub mod configured;
 pub mod containers;
 pub mod engine;
@@ -16,8 +20,10 @@ pub mod image;
 pub mod jobs;
 pub mod logs;
 pub mod plugin;
+pub mod probe;
 pub mod runner;
 pub mod security;
+pub mod security_sweep;
 pub mod sockets;
 
 #[cfg(test)]

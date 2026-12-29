@@ -14,14 +14,14 @@ import { SEPARATOR, type MenuEntry } from "../lib/contextMenu";
 /** Puts text on the clipboard (textMenu.ts's `copyText`, which says a refusal in a toast). */
 export type Copy = (text: string) => void;
 
-/** A row of the All tabs list: Show or Hide it in the strip | Reset order. */
-export function allTabsEntries(tab: { title: string; hidden: boolean }, act: { toggle: () => void; reset: () => void }): MenuEntry[] {
+/** A row of the All tabs list: Show or Hide it in the strip | Reset order, greyed while the order is the plugins' own (`defaultOrder`). */
+export function allTabsEntries(tab: { title: string; hidden: boolean; defaultOrder?: boolean }, act: { toggle: () => void; reset: () => void }): MenuEntry[] {
   return [
     tab.hidden
       ? { id: "show-tab", label: tabt("all.show", { title: tab.title }), icon: "eye", keys: "Space", run: act.toggle }
       : { id: "hide-tab", label: tabt("all.hide", { title: tab.title }), icon: "eye-off", keys: "Space", run: act.toggle },
     SEPARATOR,
-    { id: "reset-tab-order", label: tabt("all.reset"), icon: "rotate-ccw", run: act.reset },
+    { id: "reset-tab-order", label: tabt("all.reset"), icon: "rotate-ccw", disabled: tab.defaultOrder === true, run: act.reset },
   ];
 }
 

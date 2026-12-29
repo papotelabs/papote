@@ -11,12 +11,18 @@ mod common;
 
 mod capture;
 mod check;
+mod disguise;
 mod engine;
 mod input;
+mod layout;
 mod origin;
 mod page_idle;
 mod pages;
+mod record;
 mod screencast;
 mod screencast_cost;
+mod shared_logs;
+mod tabs;
 mod temp_profile;
+mod webrtc;
 mod worker_origin;

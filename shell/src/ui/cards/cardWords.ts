@@ -11,15 +11,16 @@ const EN = {
   "wf.titleGone": "This conversation's working folder is gone",
   "wf.from": "From {plugin}",
   "wf.notStarted": "The turn hasn't started. Nothing was written to the workspace folder.",
-  "wf.gone": "Retry makes a new folder. Nothing was written to the workspace folder.",
-  "wf.retry": "Retry",
+  "wf.gone": "Try again makes a new folder. Nothing was written to the workspace folder.",
+  "wf.retry": "Try again",
   "wf.retryTitle": "Asks {plugin} to make the folder again",
   "wf.workspace": "Work in the workspace folder",
   "wf.workspaceTitle": "This conversation only: it works in the workspace's own folder",
-  "wf.settled.retried": "✓ You retried making the working folder",
+  "wf.settled.retried": "✓ You tried again to make the working folder",
   "wf.settled.workspace": "✓ You chose the workspace folder",
   "wf.settled.expired": "■ The turn was stopped before the working folder was made",
-  "question.preview": "Preview of {label}",
+  "question.recommended": "Recommended",
+  "question.other": "Other",
   "question.notes": "Additional notes or question",
   "question.notesOn": "Additional notes or question on: {header}",
   "budget.continued": "✓ You continued once: another {round} for this turn",
@@ -28,11 +29,40 @@ const EN = {
   "add.reaches": "its tools reach {agent} from its next step",
   "refused.failed": "The call has already failed; {agent} goes on and is told your answer at its next step.",
   "turnFailed.interrupted": "Papote restarted while this turn was running, so its last step was cut off. A tool that was running may have partly run; {agent} is told so if you resume.",
+  // What each card is, in its head's badge (by the core's kind); a kind this shell does not know says "Card".
+  "badge.question": "Question",
+  "badge.confirmation": "Permission",
+  "badge.notification": "Notification",
+  "badge.secret": "Secret",
+  "badge.file": "File",
+  "badge.turn-failed": "Turn stopped",
+  "badge.working-folder-failed": "Working folder",
+  "badge.budget-paused": "Budget",
+  "badge.add-plugin": "New plugin",
+  "badge.link-mcp": "MCP server",
+  "badge.permission-refused": "Permission",
+  "badge.lessons": "Lessons",
+  "badge.agent-call": "Agent",
+  "badge.other": "Card",
+  /** A plugin's card whose plugin this window cannot name (outside any workspace). */
+  "badge.plugin": "Plugin",
+  /** A plugin's card: its accessible name. */
+  "plugin.label": "Card from {plugin}",
 } as const;
 
 export type CardWordKey = keyof typeof EN;
 
 export const cw = catalogue(EN).t;
+
+function isBadgeKey(key: string): key is CardWordKey {
+  return key.startsWith("badge.") && Object.hasOwn(EN, key);
+}
+
+/** What a core card of `kind` is, in words, for its badge: never the kind's id. */
+export function cardBadge(kind: string): string {
+  const key = `badge.${kind}`;
+  return isBadgeKey(key) ? cw(key) : cw("badge.other");
+}
 
 type WorkingFolderRecord = Extract<Card, { kind: "working-folder-failed" }>;
 

@@ -81,6 +81,13 @@ describe("middleSplit", () => {
     expect(middleSplit("ab😀😀😀😀")).toEqual({ head: "ab😀😀", tail: "😀😀" });
     expect(middleSplit("")).toEqual({ head: "", tail: "" });
   });
+  it("keeps the spaces where the parts meet, as no-break spaces, so neither box drops them", () => {
+    // "Whole instructions sent Dec 20, 2026": 36 characters, the last 12 kept, the space before them.
+    expect(middleSplit("Whole instructions sent Dec 20, 2026")).toEqual({ head: "Whole instructions sent ", tail: "Dec 20, 2026" });
+    expect(middleSplit("abcdef  ghi")).toEqual({ head: "abcdef ", tail: " ghi" });
+    expect(middleSplit("abcde   fg")).toEqual({ head: "abcde ", tail: "  fg" });
+    expect(middleSplit("My Docs /a b.md")).toEqual({ head: "My Docs ", tail: "/a b.md" });
+  });
 });
 
 describe("headerFolds", () => {
@@ -188,6 +195,14 @@ describe("a page header drawn", () => {
     need(actions.querySelector<HTMLButtonElement>("[data-live] [data-key=editor]"), "editor action").click();
     await flush();
     expect(events()).toContainEqual({ name: "press", payload: { key: "editor" } });
+  });
+
+  it("lets a nowrap toolbar's title give way: it takes what the controls leave, and the header never folds", async () => {
+    const plain = need((await mount(el("h", "ui-page-header", { title: "T" }, [el("tb", "ui-page-toolbar", { label: "A", items: [] }, [el("b", "ui-icon-button", { icon: "refresh-cw", label: "R" })])]))).querySelector(".ui-page-header-title"), "title");
+    expect(plain.className).toContain("flex-[1_1_auto]");
+    dispose?.(); dispose = undefined; document.body.innerHTML = "";
+    const pinned = need((await mount(el("h", "ui-page-header", { title: "T" }, [el("tb", "ui-page-toolbar", { label: "A", items: [], nowrap: true }, [el("b", "ui-icon-button", { icon: "refresh-cw", label: "R" })])]))).querySelector(".ui-page-header-title"), "title");
+    expect(pinned.className).toContain("flex-[1_1_0%]");
   });
 
   it("cuts a plain title at its end, has no meta line without meta, and leaves a select outside a toolbar stacked", async () => {

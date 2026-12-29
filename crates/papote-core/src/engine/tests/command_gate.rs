@@ -45,22 +45,24 @@ fn gate_pick(c: &Cmd, choice: ConfirmChoice, pick: Option<&str>, reason: Option<
     block_on(c.w.engine.drive(&run)).unwrap();
 }
 
-fn gate_answer(c: &Cmd, choice: ConfirmChoice, reason: Option<&str>) {
+pub(super) fn gate_answer(c: &Cmd, choice: ConfirmChoice, reason: Option<&str>) {
     gate_pick(c, choice, None, reason);
 }
 
 #[test]
-fn ask_large_asks_once_a_turn_for_a_shell_and_never_for_cargo() {
+fn ask_large_asks_once_a_turn_for_a_shell_and_never_for_a_medium_program() {
     let c = cmd_world();
-    c.on_path(&["cargo", "bash"]);
+    c.on_path(&["ffmpeg", "bash"]);
     c.mode(ApprovalMode::AskLarge);
-    c.call("t1", json!({ "argv": ["cargo", "build"] }));
+    c.call("t1", json!({ "argv": ["ffmpeg", "-version"] }));
     c.call("t2", json!({ "argv": ["bash", "-c", "ls"] }));
-    c.call("t3", json!({ "argv": ["bash", "-c", "pwd"] }));
+    // The same line again: a shell's card covers only that exact line
+    // (`command_gate_once` checks that another line asks again).
+    c.call("t3", json!({ "argv": ["bash", "-c", "ls"] }));
     c.w.provider.push_text("Done.");
     let run = c.w.send("Go.");
     assert_eq!(c.w.turn(&run).status, TurnStatus::Waiting);
-    assert_eq!(c.fake.requests().len(), 1, "cargo ran without asking");
+    assert_eq!(c.fake.requests().len(), 1, "ffmpeg ran without asking");
     let card = c.w.pending_card();
     let wire = serde_json::to_value(&card).unwrap();
     assert_eq!(wire["data"]["why"], "grants-reach");

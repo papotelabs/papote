@@ -6,6 +6,9 @@
 // A failed unwrap here is a failing test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 use papote_core::fakes::{CountingIds, RecordingSink};
 use papote_core::ids::{ConversationId, WorkspaceSlug};
 use papote_core::plugin::PluginHost;

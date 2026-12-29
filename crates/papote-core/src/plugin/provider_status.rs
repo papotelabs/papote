@@ -1,5 +1,5 @@
-//! `provider.status`: what the core knows of one key-based provider (Mistral, Mammouth), for
-//! the wasm plugin of the same id, so its tab and Dashboard panel can show the provider's row.
+//! `provider.status`: what the core knows of one key-based provider (OpenAI, Mistral, Mammouth),
+//! for the wasm plugin of the same id, so its tab and Dashboard panel can show the provider's row.
 //! Ungated, as `claude.status` is, but narrow: a plugin reads only the provider whose id is its
 //! own plugin id ([`own_provider`]), never another's. The answer says where the key was found
 //! and never holds the key, nor any part of it: a [`crate::provider_list::KeyedCheck`] never
@@ -37,8 +37,8 @@ pub struct ProviderPluginStatus {
     pub state: ProviderState,
     /// The row's line: where the key was found (never the key) and what its model list said.
     pub detail: String,
-    /// Why it is not usable (`no-key`, or `bad-key` when its API refused the key); `null` when
-    /// available.
+    /// Why it is not usable (`no-key`; `locked` when its variable is not set and the secret store
+    /// is locked; `bad-key` when its API refused the key); `null` when available.
     pub problem: Option<ProviderProblem>,
     /// It runs new conversations.
     pub is_default: bool,

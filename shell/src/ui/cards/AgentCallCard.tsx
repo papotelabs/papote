@@ -9,13 +9,17 @@ import type { Card } from "@bindings/Card";
 import type { Turn } from "@bindings/Turn";
 import { cx } from "../lib/native";
 import { Show, createMemo } from "solid-js";
-import { choices } from "../../state/choices";
+import { agentsOf } from "../../state/choices";
+import { knownConversation } from "../../state/client";
+import { conversationParam } from "../../state/router";
 import { acs, agentCallFigures, agentCallState, firstLine, isFolded, isLive, toggleFold } from "../../state/agentCall";
 import { agentLabel } from "../../state/pame";
 import { KLINE, KLINE_TITLE, LINE_MUTED } from "./look";
+import { EXPLAIN_IN_LINE, ExplainHere } from "../ExplainButton";
 import { Button, Glyph } from "../lib";
 import { BADGE_CORE } from "../look";
 import { createTicker } from "./ticker";
+import { cardBadge } from "./cardWords";
 
 type AgentCallRecord = Extract<Card, { kind: "agent-call" }>;
 
@@ -29,7 +33,7 @@ export function AgentCallCard(props: { card: AgentCallRecord; turns: Record<stri
   const figures = () => agentCallFigures(turn(), now());
 
   const folded = () => isFolded(data().run);
-  const agent = () => agentLabel(data().agent, choices.options?.agents);
+  const agent = () => agentLabel(data().agent, agentsOf(knownConversation(conversationParam() ?? "")?.workspace ?? null));
   const task = () => firstLine(data().task);
 
   return (
@@ -53,7 +57,8 @@ export function AgentCallCard(props: { card: AgentCallRecord; turns: Record<stri
           <Glyph name={folded() ? "chevron-right" : "chevron-down"} />
           {folded() ? acs("show") : acs("hide")}
         </Button>
-        <span class={BADGE_CORE}>agent-call · Papote</span>
+        <span class={BADGE_CORE}>{cardBadge("agent-call")}</span>
+        <ExplainHere class={EXPLAIN_IN_LINE} />
       </fieldset>
       <Show when={folded()}><p class={LINE_MUTED}>{acs("folded")}</p></Show>
     </div>

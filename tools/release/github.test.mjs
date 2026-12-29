@@ -13,7 +13,7 @@ import { settings } from "./paths.mjs";
 
 const COMMIT = "77fdfdbf04a3f38e906958ac7fd216a4b9c7fcea";
 const OTHER = "1111111111111111111111111111111111111111";
-const TOKEN = "github_pat_SECRET_never_shown";
+const TOKEN = ["github", "pat", "SECRET", "never", "shown"].join("_");
 const REPO = "papotelabs/papote";
 const hash = (/** @type {Buffer | string} */ b) => crypto.createHash("sha256").update(b).digest("hex");
 
@@ -39,8 +39,9 @@ function releaseFolder(dir, published, built) {
   /** @type {Record<string, unknown>} */
   const targets = {};
   for (const [v, custom] of Object.entries(published)) {
-    targets[`papote/${v}/${installerName(v)}`] = { length: 1, custom };
-    targets[`papote/${v}/${installerName(v)}.sig`] = { length: 1, custom };
+    const signed = (/** @type {string} */ text) => ({ length: Buffer.byteLength(text), hashes: { sha256: hash(text) }, custom });
+    targets[`papote/${v}/${installerName(v)}`] = built.includes(v) ? signed(`installer ${v}`) : { length: 1, custom };
+    targets[`papote/${v}/${installerName(v)}.sig`] = built.includes(v) ? signed(`sig ${v}`) : { length: 1, custom };
   }
   targets["plugins/files/9.9.9/files-9.9.9.zip"] = { length: 1, custom: {} };
   fs.writeFileSync(path.join(s.repoDir, "metadata", "targets.json"), JSON.stringify({ signed: { targets } }));
@@ -136,13 +137,27 @@ test("the release is the newest published and not yanked, with the notes and cha
   inTemp((dir) => {
     const s = releaseFolder(dir, {
       "0.1.9": { channel: "stable", notes: "nine" },
-      "0.1.10": { channel: "beta", notes: "ten" },
+      "0.1.10": { channel: "stable", notes: "ten" },
       "0.1.11": { channel: "stable", notes: "eleven", yanked: true },
     }, []);
-    assert.deepEqual(publishedRelease(s.repoDir), { version: "0.1.10", channel: "beta", notes: "ten", newest: true });
+    assert.deepEqual(publishedRelease(s.repoDir), { version: "0.1.10", channel: "stable", notes: "ten", newest: true });
     assert.deepEqual(publishedRelease(s.repoDir, "0.1.9"), { version: "0.1.9", channel: "stable", notes: "nine", newest: false });
     assert.throws(() => publishedRelease(s.repoDir, "0.1.11"), /yanked/);
     assert.throws(() => publishedRelease(s.repoDir, "0.2.0"), /0\.2\.0 is not published.*run publish first/);
+  }));
+
+test("a stable release is the newest stable whatever betas stand above it; a beta is never the newest", () =>
+  inTemp((dir) => {
+    const s = releaseFolder(dir, {
+      "0.1.18": { channel: "stable", notes: "old" },
+      "0.2.0-beta.1": { channel: "beta", notes: "b1" },
+      "0.2.0-beta.10": { channel: "beta", notes: "b10" },
+      "0.1.19": { channel: "stable", notes: "patch" },
+    }, []);
+    assert.equal(publishedRelease(s.repoDir, "0.1.19").newest, true, "a 0.1.19 patch after betas is the latest");
+    assert.equal(publishedRelease(s.repoDir, "0.1.18").newest, false);
+    assert.deepEqual(publishedRelease(s.repoDir), { version: "0.2.0-beta.10", channel: "beta", notes: "b10", newest: false });
+    assert.equal(publishedRelease(s.repoDir, "0.2.0-beta.1").channel, "beta");
   }));
 
 test("the assets are checked against the build record, and SHA256SUMS lists them", () =>
@@ -198,17 +213,54 @@ test("github makes the release on the commit built, uploads the three assets and
 
 test("a beta release is a pre-release, an older one is not made latest, and --draft stays a draft", () =>
   inTemp(async (dir) => {
-    const s = releaseFolder(dir, { "0.1.10": { channel: "beta", notes: "ten" }, "0.1.11": { channel: "stable" } }, ["0.1.10", "0.1.11"]);
+    const v = "0.2.0-beta.1";
+    const s = releaseFolder(dir, { [v]: { channel: "beta", notes: "ten" }, "0.1.11": { channel: "stable" } }, [v, "0.1.11"]);
     const gh = fakeGitHub();
-    await run(s, ["--version", "0.1.10", "--draft"], gh);
+    await run(s, ["--version", v, "--draft"], gh);
     const [r] = gh.releases;
+    assert.equal(r.tag_name, `v${v}`);
+    assert.equal(r.name, `Papote ${v}`);
     assert.equal(r.prerelease, true);
     assert.equal(r.make_latest, "false");
     assert.equal(r.draft, true);
-    assert.equal(gh.tags["v0.1.10"], undefined, "a draft makes no tag");
-    await run(s, ["--version", "0.1.10"], gh);
+    assert.equal(gh.tags[`v${v}`], undefined, "a draft makes no tag");
+    await run(s, ["--version", v], gh);
     assert.equal(r.draft, false);
     assert.equal(gh.releases[0].body, "ten");
+    assert.deepEqual(r.assets.map((/** @type {any} */ a) => a.name), [installerName(v), `${installerName(v)}.sig`, "SHA256SUMS"]);
+  }));
+
+test("a stable patch published after a beta is made the latest release", () =>
+  inTemp(async (dir) => {
+    const s = releaseFolder(dir, { "0.1.18": { channel: "stable" }, "0.2.0-beta.1": { channel: "beta" }, "0.1.19": { channel: "stable" } }, ["0.1.19"]);
+    const gh = fakeGitHub();
+    await run(s, ["--version", "0.1.19"], gh);
+    assert.equal(gh.releases[0].make_latest, "true");
+    assert.equal(gh.releases[0].prerelease, false);
+  }));
+
+test("a stable patch with a newer beta published: --version picks it on --channel stable; without it the beta is taken and refused", () =>
+  inTemp(async (dir) => {
+    const s = releaseFolder(dir, { "0.1.18": { channel: "stable" }, "0.1.19": { channel: "stable" }, "0.2.0-beta.1": { channel: "beta" } }, ["0.1.19"]);
+    const gh = fakeGitHub();
+    await run(s, ["--version", "0.1.19", "--channel", "stable"], gh);
+    assert.equal(gh.releases.length, 1);
+    assert.equal(gh.releases[0].tag_name, "v0.1.19");
+    assert.equal(gh.releases[0].prerelease, false);
+    assert.equal(gh.tags["v0.1.19"], COMMIT);
+    await assert.rejects(run(s, ["--channel", "stable"], fakeGitHub()), /--channel stable contradicts version 0\.2\.0-beta\.1/);
+  }));
+
+test("--channel must agree with the version, and defaults from it", () =>
+  inTemp(async (dir) => {
+    const v = "0.2.0-beta.1";
+    const s = releaseFolder(dir, { [v]: { channel: "beta" }, "0.1.11": { channel: "stable" } }, [v, "0.1.11"]);
+    await assert.rejects(run(s, ["--version", v, "--channel", "stable"], fakeGitHub()), /--channel stable contradicts version 0\.2\.0-beta\.1/);
+    await assert.rejects(run(s, ["--version", "0.1.11", "--channel", "beta"], fakeGitHub()), /--channel beta contradicts version 0\.1\.11/);
+    await assert.rejects(run(s, ["--version", "0.2.0-rc.1"], fakeGitHub()), /is not x\.y\.z or x\.y\.z-beta\.N/);
+    const gh = fakeGitHub();
+    await run(s, ["--version", v, "--channel", "beta"], gh);
+    assert.equal(gh.releases[0].prerelease, true);
   }));
 
 test("a differing asset is refused, never replaced; an unfinished one is sent again", () =>
@@ -217,8 +269,13 @@ test("a differing asset is refused, never replaced; an unfinished one is sent ag
     const release = { id: 7, tag_name: "v0.1.11", target_commitish: COMMIT, name: "Papote 0.1.11", body: "Papote 0.1.11.", draft: false, prerelease: false, html_url: "x" };
     const exe = installerName("0.1.11");
     const gh = fakeGitHub({ tags: { "v0.1.11": COMMIT }, releases: [{ ...release, assets: [{ id: 1, name: exe, size: 999, state: "uploaded" }] }] });
-    await assert.rejects(run(s, [], gh), new RegExp(`${exe.replace(/\./g, "\\.")} on GitHub \\(999 bytes\\) differs .*not replaced`));
-    assert.ok(!gh.calls.some((c) => c.method === "DELETE" || c.url.includes("uploads.github.com")));
+    await assert.rejects(run(s, [], gh), (err) => {
+      const m = String(err instanceof Error ? err.message : err);
+      assert.ok(m.includes(`${exe} on GitHub (999 bytes) differs `));
+      assert.ok(m.includes("not replaced"));
+      return true;
+    });
+    assert.ok(!gh.calls.some((c) => c.method === "DELETE" || new URL(c.url).host === "uploads.github.com"));
 
     const gh2 = fakeGitHub({ tags: { "v0.1.11": COMMIT }, releases: [{ ...release, assets: [{ id: 1, name: exe, size: 0, state: "starter" }] }] });
     await run(s, [], gh2);

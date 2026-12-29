@@ -11,6 +11,7 @@ use papote_core::fakes::RecordingSink;
 use papote_core::ids::WorkspaceSlug;
 use papote_core::plugin::PluginHost;
 use papote_core::plugin::added::PluginGrant;
+use papote_core::plugin::live_grant::Allowances;
 use papote_core::time::Timestamp;
 use papote_plugin_host::{Catalog, Host, Sandbox, Timeouts};
 use papote_proxy::Proxy;
@@ -101,17 +102,13 @@ fn write_plugin(dir: &Path, port: u16) {
     std::fs::write(folder.join("plugin.json"), m.to_string()).unwrap();
 }
 
-#[tokio::test]
-async fn a_native_plugin_gets_the_proxy_with_a_credential_of_its_own() {
-    let dir = tempfile::tempdir().unwrap();
-    let port = server().await;
-    write_plugin(dir.path(), port);
-    let proxy = Proxy::start(Arc::new(|_| {})).await.unwrap();
-    let (catalog, warnings) = Catalog::load(&[dir.path().join("plugins")]);
+/// A host over the plugins under `dir`, whose plugins reach the network through `proxy`.
+fn host_with(dir: &Path, proxy: &Proxy) -> Host {
+    let (catalog, warnings) = Catalog::load(&[dir.join("plugins")]);
     assert!(warnings.is_empty(), "{warnings:?}");
     let sandbox = Sandbox {
-        runner: dir.path().join("no-runner"),
-        app_data: dir.path().join("app"),
+        runner: dir.join("no-runner"),
+        app_data: dir.join("app"),
         home: None,
         proxy: Some(proxy.handle()),
         secrets: Default::default(),
@@ -121,13 +118,22 @@ async fn a_native_plugin_gets_the_proxy_with_a_credential_of_its_own() {
         terminal: Default::default(),
         run: Default::default(),
     };
-    let host = Host::with_sandbox(
+    Host::with_sandbox(
         catalog,
         Arc::new(RecordingSink::default()),
         "0.0.0-test",
         Timeouts::default(),
         Some(sandbox),
-    );
+    )
+}
+
+#[tokio::test]
+async fn a_native_plugin_gets_the_proxy_with_a_credential_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let port = server().await;
+    write_plugin(dir.path(), port);
+    let proxy = Proxy::start(Arc::new(|_| {})).await.unwrap();
+    let host = host_with(dir.path(), &proxy);
     let grant = PluginGrant::of(&host.found().valid[0], Timestamp(0));
     host.set_added(&ws(), vec![grant]);
 
@@ -163,4 +169,87 @@ async fn a_native_plugin_gets_the_proxy_with_a_credential_of_its_own() {
     assert_eq!(connect(&address, &third, &granted).await, "200");
     host.set_added(&ws(), vec![]);
     assert_eq!(connect(&address, &third, &granted).await, "407");
+}
+
+/// A loopback server that keeps each connection open until the other side closes it.
+async fn holding_server() -> u16 {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let mut buf = [0u8; 64];
+                while matches!(s.read(&mut buf).await, Ok(n) if n > 0) {}
+            });
+        }
+    });
+    port
+}
+
+/// A `CONNECT` tunnel to `target`, open (the proxy answered 200).
+async fn tunnel(address: &str, credential: &str, target: &str) -> TcpStream {
+    let auth = base64::engine::general_purpose::STANDARD.encode(format!("papote:{credential}"));
+    let mut s = TcpStream::connect(address).await.unwrap();
+    let head = format!("CONNECT {target} HTTP/1.1\r\nProxy-Authorization: Basic {auth}\r\n\r\n");
+    s.write_all(head.as_bytes()).await.unwrap();
+    let mut answer = Vec::new();
+    let mut byte = [0u8; 1];
+    while !answer.ends_with(b"\r\n\r\n") {
+        assert_eq!(s.read(&mut byte).await.unwrap(), 1, "the proxy answers");
+        answer.push(byte[0]);
+    }
+    assert!(answer.starts_with(b"HTTP/1.1 200"), "{answer:?}");
+    s
+}
+
+/// Whether the proxy closes `s` within a few seconds.
+async fn closed(s: &mut TcpStream) -> bool {
+    let mut buf = [0u8; 16];
+    let read = tokio::time::timeout(Duration::from_secs(5), s.read(&mut buf)).await;
+    matches!(read, Ok(Ok(0) | Err(_)))
+}
+
+#[tokio::test]
+async fn the_credential_follows_an_allow_once_ending_and_a_revoke_and_ends_open_tunnels() {
+    let dir = tempfile::tempdir().unwrap();
+    let (granted_port, lent_port) = (holding_server().await, holding_server().await);
+    write_plugin(dir.path(), granted_port);
+    let proxy = Proxy::start(Arc::new(|_| {})).await.unwrap();
+    let host = host_with(dir.path(), &proxy);
+    let manifest = host.found().valid[0].clone();
+    let grant = PluginGrant::of(&manifest, Timestamp(0));
+    host.set_added(&ws(), vec![grant.clone()]);
+    let (credential, address) = variables(&host).await;
+    let (granted, lent) = (
+        format!("localhost:{granted_port}"),
+        format!("localhost:{lent_port}"),
+    );
+    assert_eq!(connect(&address, &credential, &lent).await, "403");
+
+    // Allow once lends the host for the turn: reached, then gone when the turn ends.
+    let once = Allowances {
+        network: vec![format!("http://{lent}")],
+        ..Allowances::default()
+    };
+    host.set_allowed_once(&ws(), &manifest.id, once);
+    let mut open = tunnel(&address, &credential, &lent).await;
+    let mut kept = tunnel(&address, &credential, &granted).await;
+    host.set_allowed_once(&ws(), &manifest.id, Allowances::default());
+    assert!(closed(&mut open).await, "a tunnel outlived its Allow once");
+    assert_eq!(connect(&address, &credential, &lent).await, "403");
+    // The granted host's tunnel is not touched by that.
+    kept.write_all(b"still").await.unwrap();
+    let mut buf = [0u8; 1];
+    let read = tokio::time::timeout(Duration::from_millis(300), kept.read(&mut buf)).await;
+    assert!(read.is_err(), "the granted tunnel stays open: {read:?}");
+
+    // The granted host revoked: its open tunnel ends and the credential no longer reaches it.
+    let mut revoked = grant;
+    revoked.permissions.network.clear();
+    host.set_added(&ws(), vec![revoked]);
+    assert!(
+        closed(&mut kept).await,
+        "a tunnel outlived its host's revoke"
+    );
+    assert_eq!(connect(&address, &credential, &granted).await, "403");
 }

@@ -22,16 +22,16 @@ import { hostFlagsOf } from "../../state/hostLines";
 import { folderOf, liveUnusable, unusableList } from "../../state/unusable";
 import { GrantList } from "../plugins/GrantList";
 import { PluginLogo } from "../settings/PluginLogo";
-import { ACTIONS, LINE, LINE_MUTED, REQ, REQ_TITLE } from "./look";
-import { AnswerError, Settled, createAnswer } from "./parts";
+import { ACTIONS, LINE, LINE_MUTED, REQ } from "./look";
+import { AnswerError, CardHead, Settled, createAnswer } from "./parts";
 import { useAskerName } from "./askerContext";
-import { cw } from "./cardWords";
+import { cardBadge, cw } from "./cardWords";
 import { cvt } from "../../state/conversationStrings";
 import { InstallLines, ListedLogo, createCardInstall } from "./AddPluginInstall";
 import { installAnswerErrorText } from "../../state/addPluginInstall";
 import { Button, Chip, TextField } from "../lib";
 import { cx } from "../lib/native";
-import { BADGE, BADGE_CORE } from "../look";
+import { BADGE } from "../look";
 
 /** The failures of Add the card words itself (changeErrorText); the rest are messageOf's. */
 const OWN_WORDS: ReadonlySet<number> = new Set([codes.conflict, codes.busy, codes.pluginUnavailable, codes.notFound]);
@@ -160,20 +160,22 @@ function Pending(props: {
 
   return (
     <fieldset class={cx(REQ, "min-inline-0 [&_.pgrant+.pgrant]:mbs-[2px]")} aria-labelledby={titleId} data-plugin={data().id}>
-      <div class={REQ_TITLE}>
-        <Show
-          when={data().install !== null && entry() === undefined ? data().install : null}
-          fallback={<PluginLogo plugin={data().id} name={data().name} logo={logo()} icon={icon()} mark={mark()} size="sm" />}
-        >
-          {(from) => <ListedLogo plugin={data().id} name={data().name} source={from().source} />}
-        </Show>
+      <CardHead
+        icon={
+          <Show
+            when={data().install !== null && entry() === undefined ? data().install : null}
+            fallback={<PluginLogo plugin={data().id} name={data().name} logo={logo()} icon={icon()} mark={mark()} size="sm" />}
+          >
+            {(from) => <ListedLogo plugin={data().id} name={data().name} source={from().source} />}
+          </Show>
+        }
+        badge={cardBadge("add-plugin")}
+      >
         <span id={titleId}>
           Add the <b>{data().name}</b> plugin to {props.workspaceName}?
-        </span>
+        </span>{" "}
         <span class={BADGE}>{data().version}</span>
-        <span class="flex-1" />
-        <span class={BADGE_CORE}>add-plugin · Papote</span>
-      </div>
+      </CardHead>
       <Show when={data().description.trim()}>{(d) => <p class={LINE}>{d()}</p>}</Show>
       <p class={LINE}>
         <span class="text-muted">{cw("add.reason", { agent: asker() })}</span> “{data().reason}”

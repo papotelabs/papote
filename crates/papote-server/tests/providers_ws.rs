@@ -36,8 +36,10 @@ async fn the_list_detect_and_refused_defaults() {
             "claude-code",
             "codex",
             "gemini-cli",
+            "openai",
             "mistral",
-            "mammouth"
+            "mammouth",
+            "ollama"
         ],
         "{listed}"
     );
@@ -45,10 +47,19 @@ async fn the_list_detect_and_refused_defaults() {
     assert_eq!(view["providers"][2]["detail"], "not found");
     assert_eq!(view["providers"][3]["state"], "not-configured");
     assert_eq!(view["providers"][3]["problem"], "not-found");
-    for keyed in [5, 6] {
+    for keyed in [5, 6, 7] {
         assert_eq!(view["providers"][keyed]["state"], "not-configured");
         assert_eq!(view["providers"][keyed]["problem"], "no-key");
     }
+    // Ollama did not answer: listed as unavailable, in plain words, not as an error.
+    assert_eq!(view["providers"][8]["state"], "not-configured");
+    assert_eq!(view["providers"][8]["problem"], "not-found");
+    assert!(
+        view["providers"][8]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("not running")
+    );
     assert!(view["detectedAt"].is_number());
     assert_eq!(view["forcedBy"], Value::Null);
     assert_eq!(view["savedDefault"], Value::Null);
@@ -57,7 +68,9 @@ async fn the_list_detect_and_refused_defaults() {
     assert_eq!(ids(&detected["result"]), ids(view), "{detected}");
 
     for (provider, says) in [
-        (json!("openai"), "unknown provider"),
+        (json!("llama"), "unknown provider"),
+        (json!("ollama"), "not available"),
+        (json!("openai"), "not available"),
         (json!("anthropic"), "not available"),
         (json!("mistral"), "not available"),
     ] {

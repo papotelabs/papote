@@ -2,6 +2,14 @@
 # ts-rs writes the TypeScript twins of the API types here when `cargo test` runs
 # (the `export_bindings_*` tests). The shell imports them from this folder.
 TS_RS_EXPORT_DIR = { value = "bindings", relative = true }
+# The checkout that builds (this file's folder's parent), read by every workspace crate's root with
+# `option_env!` so cargo tracks it. Worktrees (.papote/work/<name>) share one target folder, where
+# cargo names a workspace crate alike in every checkout and judges it fresh by file times: without
+# this, a checkout reused what another had compiled from other sources. With it, a crate is rebuilt
+# when the checkout that built it last is another (papote-guards checks every root reads it).
+# The plugins' crates (plugins/*/backend, plugins/*/e2e, plugins/shared/*) read it too: cargo run
+# from their folders reads this file after plugins/.cargo/config.toml, so the value is the same.
+PAPOTE_CHECKOUT = { value = "", relative = true }
 
 # rust-lld, shipped with the toolchain, links far faster than MSVC's link.exe: a one-line change
 # then `cargo test -p papote-server --no-run` took 4m40s with link.exe, 1m06s with rust-lld.

@@ -41,10 +41,12 @@ pub(super) fn grant(permissions: Permissions) -> PluginGrant {
         program_checks: Vec::new(),
         backend: super::manifest::BackendKind::Wasm,
         component_sha256: None,
+        pins_updates: true,
         added_at: Timestamp(1),
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     }
 }
 
@@ -300,9 +302,33 @@ fn program_paths_come_from_the_grant() {
         c.programs,
         [GrantedProgram {
             name: "git".into(),
-            path: None
+            path: None,
+            optional: false,
         }]
     );
+}
+
+#[test]
+fn a_detect_entry_is_optional_and_an_always_entry_is_not() {
+    let p = Permissions {
+        programs: ProgramPermissions {
+            always: vec!["node".into()],
+            detect: vec!["cargo".into(), "git".into(), "node".into()],
+            homes: None,
+        },
+        ..Default::default()
+    };
+    let mut g = grant(p);
+    g.program_paths.insert("cargo".into(), abs("bin/cargo.exe"));
+    g.program_paths.insert("node".into(), abs("bin/node.exe"));
+    let c = start_config(&g, &inputs()).unwrap();
+    let got: Vec<(&str, bool)> = c
+        .programs
+        .iter()
+        .map(|p| (p.name.as_str(), p.optional))
+        .collect();
+    // `node` is in both lists: `always` wins. `git` is detected only: optional.
+    assert_eq!(got, [("node", false), ("cargo", true), ("git", true)]);
 }
 
 #[test]
@@ -426,12 +452,15 @@ fn programs_secrets_and_limits() {
         [
             GrantedProgram {
                 name: "git".into(),
-                path: Some(abs("bin/git.exe"))
+                path: Some(abs("bin/git.exe")),
+                optional: false,
             },
             GrantedProgram {
                 name: "node".into(),
-                path: None
+                path: None,
+                optional: false,
             },
+            GrantedProgram::new("cargo", None).optional(), // granted, never found: missing
         ]
     );
     assert_eq!(c.secrets, ["token"]);

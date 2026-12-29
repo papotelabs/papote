@@ -9,6 +9,9 @@
 //! The logic is in plain modules, tested natively (`cargo test`); only the entry below is
 //! compiled for the component. Never print to stdout: `eprintln!` is the log.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod plugin;
 
 #[cfg(test)]
@@ -16,16 +19,8 @@ mod tests;
 
 #[cfg(target_arch = "wasm32")]
 mod component {
-    use crate::plugin::{Host, Mammouth};
-    use papote_plugin_sdk::component::provider;
-
-    struct Imports;
-
-    impl Host for Imports {
-        fn provider_status(&mut self, params: &str) -> Result<String, String> {
-            provider::status(params)
-        }
-    }
+    use crate::plugin::Mammouth;
+    use papote_keyed_provider_plugin::component::Imports;
 
     papote_plugin_sdk::export_plugin!(Mammouth => Mammouth::new(Box::new(Imports)));
 }

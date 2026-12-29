@@ -4,11 +4,14 @@
 // replaces.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { Match, Switch, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { Match, Switch, createEffect, createSignal, lazy, on, onCleanup } from "solid-js";
 import { useWorkspace, workspaceOf, workspaces } from "../state/client";
 import { dockWidth } from "../state/layout";
 import { entryTarget, followLink, fragment, navigate, route, workspaceParam } from "../state/router";
 import { redirectTarget } from "../state/routes";
+import { et, failedLine } from "../state/emptyStrings";
+import { TopicFailure } from "../state/workspaceOf";
+import { NotFound, namesNothing } from "./brand/NotFound";
 import { ConnectionBanner } from "./frame/ConnectionBanner";
 import { SafeModeBanner } from "./frame/SafeModeBanner";
 import { APP_FRAME, PageColumn } from "./frame/Layout";
@@ -19,6 +22,7 @@ import { LearnDialog } from "./dock/LearnDialog";
 import { EndDialog, EndKey } from "./dock/EndDialog";
 import { NoProviderDialog } from "./frame/NoProviderDialog";
 import { UnlockPrompt } from "./secrets/UnlockPrompt";
+import { StartConversationsDialog } from "./cards/StartConversationsDialog";
 import { ShellMenuHost } from "./plugins/ShellMenu";
 import { InjectPlace } from "./plugins/InjectPlace";
 import { PluginStyles } from "./plugins/PluginStyles";
@@ -26,12 +30,16 @@ import { Replaceable } from "./plugins/Replaceable";
 import { UiModules } from "./plugins/UiModules";
 import { ConsentLayer } from "./consent/ConsentLayer";
 import { ContextMenuHost } from "./lib/ContextMenuHost";
+import { guardZonePresses } from "./lib/trustedPress";
 import { Topbar } from "./frame/Topbar";
 import { WorkspaceView } from "./frame/WorkspaceView";
 import { Home } from "./Home";
 import { KeymapHost } from "./keys/KeymapHost";
-import { SettingsView } from "./settings/SettingsView";
 import { LOADING_LINE, VIEW_ERROR } from "./look";
+
+// Settings is a large area: loaded when first opened, not with the first screen. Its anchor
+// ring (SettingsView's own effect) runs once it mounts, so a link to an anchor still works.
+const SettingsView = lazy(() => import("./settings/SettingsView").then((m) => ({ default: m.SettingsView })));
 
 export function App() {
   const slug = () => {
@@ -62,6 +70,11 @@ export function App() {
     const where = settings() ? "Settings · " : "";
     document.title = w ? `${where}${w.name} · Papote` : `${where}Papote`;
   });
+
+  // Levels, grants, Always deny, risk sizes, secrets and card answers change only by the person's own press.
+  const pressGuard = new AbortController();
+  guardZonePresses(pressGuard.signal);
+  onCleanup(() => { pressGuard.abort(); });
 
   return (
     <div
@@ -99,11 +112,8 @@ export function App() {
         {/* Replaced at once by the effect above: nothing to draw meanwhile. */}
         <Match when={route().name === "redirect"}>{null}</Match>
         <Match when={true}>
-          <PageColumn>
-            <div class={VIEW_ERROR} role="alert">
-              Nothing lives at this address.{" "}
-              <a href="/" onClick={(e) => { followLink(e, "/"); }}>Go to Home</a>
-            </div>
+          <PageColumn main>
+            <NotFound title={et("notFound.address")} line={et("notFound.addressLine")} action={et("notFound.home")} href="/" name="address" />
           </PageColumn>
         </Match>
       </Switch>
@@ -115,6 +125,7 @@ export function App() {
       <EndKey />
       <NoProviderDialog />
       <UnlockPrompt />
+      <StartConversationsDialog />
       <ShellMenuHost />
       <ContextMenuHost />
       <KeymapHost workspace={slug()} />
@@ -130,30 +141,37 @@ export function App() {
 
 /**
  * `/c/<id>`: finds the conversation's workspace, then replaces itself with its address; one
- * outside any workspace opens in Home's panel, `/?c=<id>`.
+ * outside any workspace opens in Home's panel, `/?c=<id>`. No such conversation (told by the
+ * topic's code, `namesNothing`) is the neutral not-found state; any other failure a danger notice
+ * with why.
  */
-function Entry(props: { conversation: string }) {
-  const [error, setError] = createSignal<string | null>(null);
+export function Entry(props: { conversation: string }) {
+  const [failure, setFailure] = createSignal<{ notFound: boolean; message: string | null } | null>(null);
   createEffect(on(() => props.conversation, (id) => {
     // Leaving the address (or a new id) gives the subscription up at once.
     const abandon = new AbortController();
     onCleanup(() => { abandon.abort(); });
-    setError(null);
+    setFailure(null);
     workspaceOf(id, abandon.signal).then(
       (slug) => { if (!abandon.signal.aborted) navigate(entryTarget(id, slug, fragment()), { replace: true }); },
       (err: unknown) => {
-        if (!abandon.signal.aborted) setError(err instanceof Error ? err.message : "No such conversation.");
+        if (abandon.signal.aborted) return;
+        setFailure({ notFound: err instanceof TopicFailure && namesNothing(err.code), message: err instanceof Error ? err.message : null });
       },
     );
   }));
+  // The page's `main`: what it shows is all the page holds, whether it opens, is not found or failed.
   return (
-    <PageColumn>
+    <PageColumn main>
       <Switch fallback={<p class={LOADING_LINE} role="status">Opening the conversation…</p>}>
-        <Match when={error()}>
-          {(m) => (
-            <div class={VIEW_ERROR} role="alert">
-              This conversation could not be opened: {m()}{" "}
-              <a href="/" onClick={(e) => { followLink(e, "/"); }}>Go to Home</a>
+        <Match when={failure()?.notFound}>
+          <NotFound title={et("notFound.conversation")} line={et("notFound.conversationLine")} action={et("notFound.home")} href="/" name="conversation" />
+        </Match>
+        <Match when={failure()}>
+          {(f) => (
+            <div class={VIEW_ERROR} role="alert" data-view-error="conversation">
+              {failedLine("failed.conversation", f().message)}{" "}
+              <a href="/" onClick={(e) => { followLink(e, "/"); }}>{et("notFound.home")}</a>
             </div>
           )}
         </Match>

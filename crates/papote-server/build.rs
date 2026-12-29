@@ -11,7 +11,12 @@
 
 use std::path::PathBuf;
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Another checkout's run of this script, in a shared target folder, is not this one's.
+    println!("cargo:rerun-if-env-changed=PAPOTE_CHECKOUT");
     println!("cargo:rerun-if-env-changed=PAPOTE_RELEASE_URL");
     println!("cargo:rerun-if-env-changed=PAPOTE_CATALOGUE_ROOT");
     let out = PathBuf::from(std::env::var_os("OUT_DIR").ok_or("cargo sets OUT_DIR")?);

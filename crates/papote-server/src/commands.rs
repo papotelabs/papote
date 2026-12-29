@@ -7,7 +7,9 @@
 //!   program and of those the conversation already ran, a temporary folder made for the run
 //!   under the app data and removed after, `SystemRoot` on Windows), the person's **real home
 //!   folders** (`HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA` from the server's own
-//!   environment, when set: [`host_homes`]), and the **core proxy's variables** with a
+//!   environment, when set: [`host_homes`]), on Windows `PATHEXT` and `ComSpec` so a command
+//!   can start a `.cmd` shim or `cmd.exe` ([`host_windows_shell`]; `PATH` itself is never
+//!   widened), and the **core proxy's variables** with a
 //!   credential of its own, owner `papote`, whose hosts the conversation's approval level
 //!   judges ([`LevelHosts`]), withdrawn when the run ends. The hosts the proxy refused that
 //!   credential come back with the result. Dropping a run (Stop) kills its tree.
@@ -19,7 +21,7 @@
 use async_trait::async_trait;
 use papote_core::command::reach::NetworkJudge;
 use papote_core::command::runner::{
-    CommandError, CommandFinished, CommandRequest, CommandRunner, host_homes,
+    CommandError, CommandFinished, CommandRequest, CommandRunner, host_homes, host_windows_shell,
 };
 use papote_core::plugin::activity::Activity;
 use papote_core::plugin::activity_log::ActivityLog;
@@ -181,14 +183,18 @@ impl CommandRunner for ProcessCommands {
             guard.proxy = Some((proxy.clone(), credential));
             refused = Some(watch);
         }
+        let os = HostOs::current();
+        let host = |name: &str| std::env::var(name).ok();
+        let mut extra = host_homes(host);
+        extra.extend(host_windows_shell(os, host));
         let env = clean_environment(&ProgramEnv {
-            os: HostOs::current(),
+            os,
             program_dirs: request.program_dirs.clone(),
             home: None,
             temp,
             proxy: access,
             system_root: std::env::var_os("SystemRoot").map(PathBuf::from),
-            extra: host_homes(|name| std::env::var(name).ok()),
+            extra,
         });
         let mut spec = Spec::new(&request.path)
             .args(&request.args)

@@ -1,4 +1,4 @@
-//! [`KeyedProvider`]: Mistral or Mammouth as the engine runs them. Its key is read at each
+//! [`KeyedProvider`]: OpenAI, Mistral or Mammouth as the engine runs them. Its key is read at each
 //! call (the environment, else the plugin's secret), so a key set or changed in the plugin's
 //! settings applies at the next turn, and a locked secret store says so on the turn's card.
 

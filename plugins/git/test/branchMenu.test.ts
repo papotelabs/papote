@@ -7,7 +7,7 @@ import type { Pushed } from "../shared/types.ts";
 import { refusalBox } from "../views/branchModel.ts";
 import { pulledWords, pushedWords } from "../views/branchPanels.ts";
 import type { FakeShell, Handler, Node } from "./fakeShell.ts";
-import { actOn, list, startSwitcher, w } from "./branchFixtures.ts";
+import { actOn, branchChip, branchPopover, folderChip, folderPopover, list, startSwitcher, w } from "./branchFixtures.ts";
 
 let shell: FakeShell;
 
@@ -19,7 +19,8 @@ const act = (n: Node, name: string, payload: unknown = null): Promise<void> => a
 
 afterEach(() => { vi.useRealTimers(); });
 
-const chip = (): Node => shell.one("ui-chip");
+const chip = (): Node => branchChip(shell);
+const popover = (): Node => branchPopover(shell);
 const openIt = (): Promise<void> => act(chip(), "press");
 
 describe("the chip's right-click menu", () => {
@@ -32,10 +33,27 @@ describe("the chip's right-click menu", () => {
     await start({ branches: () => list() });
     await rightClick();
     expect(shell.one("ui-menu").props).toMatchObject({ open: true, at: { x: 10, y: 20 } });
-    expect(entries()).toEqual(["Fetch", "Pull ↓1", "Fast-forward only", "Merge", "Rebase", "Push ↑3", "New branch…", "Refresh"]);
+    expect(entries()).toEqual(["Fetch", "Pull ↓1", "Fast-forward only", "Merge", "Rebase", "Push ↑3", "Review (off)", "New branch…", "Refresh"]);
   });
 
-  it("pulls the way chosen, closes, and opens the dropdown on a refusal", async () => {
+  it("opens the Review of another branch against the default branch, the pair filled in", async () => {
+    await start({ branches: () => list({ branch: "release/0.4", upstream: null, ahead: null, behind: null }) });
+    await rightClick();
+    expect(entries()).toContain("Review release/0.4…");
+    await act(item("Review release/0.4…"), "select");
+    expect(shell.all("ui-menu")).toHaveLength(0);
+    await vi.waitFor(() => expect(shell.sent("navigate")).toHaveLength(1));
+    const route = String(shell.sent("navigate")[0]?.route);
+    expect(Object.fromEntries(new URLSearchParams(route.slice(route.indexOf("?"))))).toEqual({ view: "review", kind: "branches", base: "main", head: "release/0.4", pane: "git:review" });
+  });
+
+  it("offers no Review on a detached HEAD", async () => {
+    await start({ branches: () => list({ branch: null, detached: true }) });
+    await rightClick();
+    expect(item("Review").props.disabled).toBe(true);
+  });
+
+  it("pulls the way chosen, closes, and says a refusal in a toast, the dropdown left closed", async () => {
     let refuse = false;
     await start({
       branches: () => list(),
@@ -45,26 +63,31 @@ describe("the chip's right-click menu", () => {
     await act(item("Merge"), "select");
     expect(shell.calls.at(-1)).toEqual({ handler: "pull", args: { mode: "merge" } });
     expect(shell.all("ui-menu")).toHaveLength(0);
-    expect(shell.one("ui-popover").props.open).toBe(false);
+    expect(popover().props.open).toBe(false);
     refuse = true;
     await rightClick();
     await act(item("Rebase"), "select");
     expect(shell.calls.at(-1)).toEqual({ handler: "pull", args: { mode: "rebase" } });
-    expect(shell.one("ui-popover").props.open).toBe(true);
-    expect(shell.one("ui-callout").props.title).toBe("Can't pull into main");
-    expect(shell.text()).toContain("both have commits of their own");
+    expect(popover().props.open).toBe(false);
+    expect(shell.all("ui-callout")).toEqual([]);
+    // The refusal took the place of the pull's start.
+    expect(shell.toasts().slice(-2).map((t) => [t.id, t.tone, t.text])).toEqual([
+      ["git-branch-pull", "neutral", "Pull into main started"],
+      ["git-branch-pull", "danger", "Can't pull into main. main and origin/main both have commits of their own"],
+    ]);
   });
 
   it("publishes a branch with no upstream, and greys Pull", async () => {
     await start({ branches: () => list({ upstream: null, ahead: null, behind: null }), push: () => ({ ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: true, upstream: "origin/main", upstreamSet: true }) });
     await rightClick();
-    expect(entries()).toEqual(["Fetch", "Pull (off)", "Publish branch", "New branch…", "Refresh"]);
+    expect(entries()).toEqual(["Fetch", "Pull (off)", "Publish branch", "Review (off)", "New branch…", "Refresh"]);
     await act(item("Publish branch"), "select");
     expect(shell.calls.at(-1)).toEqual({ handler: "push", args: { setUpstream: true } });
     expect(toasts()).toEqual(["Published main to origin"]);
   });
 
-  const toasts = (): string[] => shell.messages.filter((m) => (m as { t?: string }).t === "toast").map((m) => (m as unknown as { text: string }).text);
+  /** What the writes came to: the toasts but the starts (neutral), whose place they take. */
+  const toasts = (): string[] => shell.toasts().filter((t) => t.tone !== "neutral").map((t) => t.text);
   const pushed = (more: Record<string, unknown> = {}) => ({ ok: true, remote: "origin", branch: "main", ref: "refs/heads/main", upToDate: false, newBranch: false, upstream: "origin/main", upstreamSet: false, list: list({ ahead: 0 }), ...more });
 
   it("says in a toast what a pull and a push came to", async () => {
@@ -94,7 +117,7 @@ describe("the chip's right-click menu", () => {
     expect(toasts().slice(3)).toEqual(["Pushed main to origin", "main is already on origin"]);
   });
 
-  it("fetches from the menu with a toast, and opens the dropdown on a refusal", async () => {
+  it("fetches from the menu with a toast, and says a refusal in one", async () => {
     let refuse = false;
     await start({
       branches: () => list(),
@@ -104,38 +127,45 @@ describe("the chip's right-click menu", () => {
     });
     await rightClick();
     await act(item("Fetch"), "select");
-    expect(toasts()).toHaveLength(1);
-    expect(shell.one("ui-popover").props.open).toBe(false);
+    expect(shell.told()).toEqual(["Fetch of origin started", "✓ Fetched origin just now: nothing new"]);
+    expect(popover().props.open).toBe(false);
     refuse = true;
     await rightClick();
     await act(item("Fetch"), "select");
-    expect(shell.one("ui-popover").props.open).toBe(true);
-    expect(shell.one("ui-callout", { tone: "danger" }).props.title).toBe("Can't fetch origin");
+    expect(popover().props.open).toBe(false);
+    expect(shell.told("danger")).toEqual(["Can't fetch origin. This remote's host is not in Git's network permission: only github.com, local folders and the hosts you grant are reached."]);
+    expect(new Set(shell.toasts().map((t) => t.id))).toEqual(new Set(["git-branch-fetch"]));
   });
 
-  it("opens the dropdown on a push refused, with the backend's sentence", async () => {
+  it("says a push refused in a toast, with the backend's sentence", async () => {
     await start({ branches: () => list(), push: () => ({ ok: false, reason: "no-remote", message: "no remote to push to" }) });
     await rightClick();
     await act(item("Push ↑3"), "select");
-    expect(shell.one("ui-popover").props.open).toBe(true);
-    expect(shell.one("ui-callout").props.title).toBe("Can't push main");
-    expect(shell.text()).toContain("no remote to push to");
-    expect(toasts()).toEqual([]);
+    expect(popover().props.open).toBe(false);
+    expect(shell.all("ui-callout")).toEqual([]);
+    expect(shell.toasts().map((t) => [t.id, t.tone, t.text])).toEqual([
+      ["git-branch-push", "neutral", "Push of main started"],
+      ["git-branch-push", "danger", "Can't push main. no remote to push to"],
+    ]);
   });
 
-  it("opens the dropdown on a pull stopped by conflicts, saying where to resolve them", async () => {
+  it("says a pull stopped by conflicts in a toast, with the way to Changes to resolve them", async () => {
     await start({ branches: () => list(), pull: () => ({ ok: false, reason: "conflicts", message: "CONFLICT" }) });
     await rightClick();
     await act(item("Merge"), "select");
-    expect(shell.text()).toContain("The pull stopped on conflicts");
+    expect(shell.toasts().at(-1)).toMatchObject({
+      tone: "danger",
+      text: "Can't pull into main. The pull stopped on conflicts: resolve them in Changes, or abort it in a terminal. CONFLICT",
+      action: { label: "Open Git › Changes" },
+    });
   });
 
-  it("opens the dropdown on a pull or push whose answer is not one", async () => {
+  it("says a pull or push whose answer is not one in a toast", async () => {
     await start({ branches: () => list(), pull: () => ({ ok: "maybe" }), push: () => "nope" });
     await rightClick();
     await act(item("Merge"), "select");
-    expect(shell.one("ui-popover").props.open).toBe(true);
-    expect(toasts()).toEqual([]);
+    expect(popover().props.open).toBe(false);
+    expect(toasts()).toEqual(["Can't pull into main. git refused: Git's backend answered something this view cannot read"]);
   });
 
   it("opens New branch… in the dropdown on its name field, and Refresh reads the list again", async () => {
@@ -143,7 +173,7 @@ describe("the chip's right-click menu", () => {
     await rightClick();
     await act(item("New branch…"), "select");
     expect(shell.all("ui-menu")).toHaveLength(0);
-    expect(shell.one("ui-popover").props.open).toBe(true);
+    expect(popover().props.open).toBe(true);
     expect(shell.text()).toContain("New branch, from main at 4e1c2a9");
     const reads = (): number => shell.calls.filter((c) => c.handler === "branches").length;
     const before = reads();
@@ -152,23 +182,28 @@ describe("the chip's right-click menu", () => {
     expect(reads()).toBe(before + 1);
   });
 
-  it("takes the menu away when it closes, and shows one at a time, closing the dropdown", async () => {
-    await start({ branches: () => list() });
+  it("takes the menu away when it closes, and shows one at a time, closing the dropdowns", async () => {
+    await start({ branches: () => list(), worktrees: () => null });
     await rightClick();
     await act(shell.one("ui-menu"), "close");
     expect(shell.all("ui-menu")).toHaveLength(0);
     await openIt();
-    expect(shell.one("ui-popover").props.open).toBe(true);
+    expect(popover().props.open).toBe(true);
     await rightClick();
-    expect(shell.one("ui-popover").props.open).toBe(false);
+    expect(popover().props.open).toBe(false);
     await rightClick();
     expect(shell.all("ui-menu")).toHaveLength(1);
+    // The folder's dropdown takes the menu's place, and the menu the folder dropdown's.
+    await act(folderChip(shell), "press");
+    expect([shell.all("ui-menu").length, folderPopover(shell).props.open]).toEqual([0, true]);
+    await rightClick();
+    expect([shell.all("ui-menu").length, folderPopover(shell).props.open]).toEqual([1, false]);
   });
 
   it("greys what cannot run: during a rebase and with no remote, New branch too", async () => {
     await start({ branches: () => list({ operation: { kind: "rebase", step: 2, total: 5, branch: null, onto: null } }) });
     await rightClick();
-    expect(entries()).toEqual(["Fetch", "Pull (off)", "Push ↑3 (off)", "New branch… (off)", "Refresh"]);
+    expect(entries()).toEqual(["Fetch", "Pull (off)", "Push ↑3 (off)", "Review (off)", "New branch… (off)", "Refresh"]);
     await act(item("Pull"), "select");
     expect(shell.calls.some((c) => c.handler === "pull")).toBe(false);
   });
@@ -176,7 +211,7 @@ describe("the chip's right-click menu", () => {
   it("greys Fetch with no remote, and Push on a branch with no upstream and no remote to publish to", async () => {
     await start({ branches: () => list({ upstream: null, ahead: null, behind: null, remotes: [] }) });
     await rightClick();
-    expect(entries()).toEqual(["Fetch (off)", "Pull (off)", "Publish branch (off)", "New branch…", "Refresh"]);
+    expect(entries()).toEqual(["Fetch (off)", "Pull (off)", "Publish branch (off)", "Review (off)", "New branch…", "Refresh"]);
   });
 
   it("names Pull and Push plainly when the branch is level with its upstream", async () => {

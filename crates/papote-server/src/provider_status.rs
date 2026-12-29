@@ -1,5 +1,5 @@
-//! `provider.status` as the sidecar answers it: the provider admin's last detection of Mistral
-//! or Mammouth, worded for the plugin of the same id (the host has checked that the id is the
+//! `provider.status` as the sidecar answers it: the provider admin's last detection of OpenAI,
+//! Mistral or Mammouth, worded for the plugin of the same id (the host has checked that the id is the
 //! caller's own). The models and tiers are made from the detection as the provider factory makes
 //! the engine's provider ([`KeyedApi::offered`]), so the answer is the same whether or not the
 //! engine offers the provider now. No key is read here: the detection holds where it was found,
@@ -39,11 +39,12 @@ pub struct ServerProviderStatus {
 }
 
 impl ServerProviderStatus {
-    /// Over `providers`' detection, for Mistral and Mammouth.
+    /// Over `providers`' detection, for OpenAI, Mistral and Mammouth.
     pub fn new(providers: Arc<ProviderAdmin>) -> Self {
         Self {
             providers,
             apis: vec![
+                KeyedApi::openai(papote_provider_openai::DEFAULT_BASE_URL),
                 KeyedApi::mistral(papote_provider_mistral::DEFAULT_BASE_URL),
                 KeyedApi::mammouth(papote_provider_mammouth::DEFAULT_BASE_URL),
             ],
@@ -80,7 +81,7 @@ impl ProviderStatusSource for ServerProviderStatus {
             .find(|a| a.picked.id() == provider)
             .ok_or_else(|| {
                 ProviderStatusUnavailable(format!(
-                    "{provider:?} is no key-based provider: provider.status answers the Mistral and Mammouth plugins"
+                    "{provider:?} is no key-based provider: provider.status answers the OpenAI, Mistral and Mammouth plugins"
                 ))
             })?;
         if refresh {

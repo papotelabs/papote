@@ -8,9 +8,10 @@
 
 import type { Conversation } from "@bindings/Conversation";
 import type { Workspace } from "@bindings/Workspace";
+import type { WorkspaceCreateField } from "@bindings/WorkspaceCreateField";
 import type { WorkspaceDeleteParams } from "@bindings/WorkspaceDeleteParams";
 import { createSignal } from "solid-js";
-import { readWorkspaceDeleteRefusal } from "../api/errorData";
+import { readWorkspaceDeleteRefusal, workspaceCreateField } from "../api/errorData";
 import { RpcFailure, codes } from "../api/rpc";
 import { titleOrUntitled } from "./conversationStrings";
 import type { HostOs } from "./unusable";
@@ -65,6 +66,18 @@ export function workspaceLink(origin: string, href: string): string {
   return new URL(href, origin).href;
 }
 
+/**
+ * A folder's path cut before its last name, for a line that cuts its middle when long:
+ * `["C:\\projects", "\\papote"]`. The whole path first when it has one name.
+ */
+export function pathEnds(path: string): [string, string] {
+  let end = path.length;
+  while (end > 1 && (path[end - 1] === "/" || path[end - 1] === "\\")) end -= 1;
+  const whole = path.slice(0, end);
+  const at = Math.max(whole.lastIndexOf("/"), whole.lastIndexOf("\\"));
+  return at <= 0 ? [path, ""] : [whole.slice(0, at), whole.slice(at)];
+}
+
 /** A name as the server takes it, trimmed; `null` when nothing is left. */
 export function cleanName(text: string): string | null {
   const name = text.trim();
@@ -92,20 +105,24 @@ export async function submitRename(
   }
 }
 
+/** New workspace's outcome: a refusal about one field (`refused`) is the person's input, said under it. */
+export type CreateOutcome = FormOutcome<Workspace> | { kind: "refused"; field: WorkspaceCreateField; error: string };
+
 /** Creates a workspace named `name`, in the trimmed `folder` when one is typed. */
 export async function submitCreate(
   nameText: string,
   folderText: string,
   create: (name: string, folder: string | null) => Promise<Workspace>,
   explain: Explain,
-): Promise<FormOutcome<Workspace>> {
+): Promise<CreateOutcome> {
   const name = cleanName(nameText);
   if (name === null) return { kind: "invalid", error: wt("name.empty") };
   const folder = folderText.trim();
   try {
     return { kind: "done", value: await create(name, folder === "" ? null : folder) };
   } catch (error) {
-    return { kind: "failed", error: explain(error) };
+    const at = workspaceCreateField(error);
+    return at === null ? { kind: "failed", error: explain(error) } : { kind: "refused", field: at.field, error: explain(error) };
   }
 }
 
@@ -131,6 +148,29 @@ export function deleteParams(slug: string, trashFolder: boolean): WorkspaceDelet
   return trashFolder ? { workspace: slug, deleteFolder: true } : { workspace: slug };
 }
 
+/** Thrown when the folder to trash is no longer the one the dialog showed: nothing was deleted. */
+export class FolderChanged extends Error {
+  constructor() {
+    super(wt("delete.folderChanged"));
+    this.name = "FolderChanged";
+  }
+}
+
+/**
+ * Deletes the workspace shown. The server trashes the folder the workspace has when it runs, and
+ * takes no expected folder: when the folder is to go, the workspace is read again just before and
+ * the call is refused (`FolderChanged`) if its folder is no longer the one shown.
+ */
+export async function deleteChecked(
+  shown: Workspace,
+  trashFolder: boolean,
+  read: (slug: string) => Promise<Workspace | null>,
+  remove: (params: WorkspaceDeleteParams) => Promise<void>,
+): Promise<void> {
+  if (trashFolder && (await read(shown.slug))?.folder !== shown.folder) throw new FolderChanged();
+  await remove(deleteParams(shown.slug, trashFolder));
+}
+
 /**
  * Why `workspace.delete` failed, in words: the running conversations named or the trash's refusal
  * (`-32002`), a plugin change under way (`-32003`), else the server's own message (`explain`).
@@ -148,6 +188,7 @@ export function deleteFailure(error: unknown, nameOf: (id: string) => string, ex
       return wtCount("delete.running", refusal.conversations.length, { names });
     }
   }
+  if (error instanceof FolderChanged) return error.message;
   if (error instanceof RpcFailure && error.code === codes.busy) return wt("delete.busy");
   return explain(error);
 }

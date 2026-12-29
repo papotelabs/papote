@@ -11,12 +11,13 @@ import type { PlanUsage } from "@bindings/PlanUsage";
 import { Show, createEffect, createSignal, on } from "solid-js";
 import { agentsOf, choices, loadWorkspaceAgents } from "../../state/choices";
 import { mergeNextTurn, nextTurnOf, turnRunning } from "../../state/nextTurn";
-import { agentLabel, chipApproval, chipEffort, chipTitle, providerDot, providerLabel, shownModel, type Pame } from "../../state/pame";
+import { agentLabel, chipApproval, chipEffort, chipTitle, effortLabel, providerDot, providerLabel, shownModel, type Pame } from "../../state/pame";
 import { AgentAvatar } from "../brand/Avatar";
 import { Chip, Popover } from "../lib";
 import { AgentPanel } from "./AgentPanel";
 import { demoNotice } from "../../state/outside";
 import { pt } from "../../state/providerStrings";
+import { loadProviderRows } from "../../state/providerRows";
 import * as L from "./look";
 import { agentMenu } from "./dockMenuDecls";
 
@@ -60,6 +61,9 @@ export function AgentChip(props: {
     if (workspace === null) return;
     if (before === undefined || before[0] !== workspace || isOpen) loadWorkspaceAgents(workspace);
   }));
+  // The providers that are not set up are listed in the panel too: read on show and on each open.
+  createEffect(on(open, () => { loadProviderRows(); }));
+  const agentName = () => agentLabel(props.value.agent, agentsOf(props.workspace));
   const effort = () => chipEffort(options(), props.value);
   const demo = () => demoNotice(options(), props.value.provider) !== null;
   const provider = () => providerLabel(options(), props.value.provider);
@@ -71,17 +75,17 @@ export function AgentChip(props: {
     return mode ? ` · ${mode}` : "";
   };
   return (
-    <span class={L.PK} ref={(el) => { agentMenu(el, () => props.value.agent); }}>
+    <span class={L.PK} ref={(el) => { agentMenu(el, () => props.value.agent, () => props.workspace); }}>
       <Chip
         ref={setChip}
         caret
         aria-controls={props.panelId}
-        title={`Agent, provider, model and effort: ${chipTitle(options(), props.value)} (${props.value.model})${approvalSuffix()}`}
+        title={`Agent, provider, model and effort: ${chipTitle(options(), props.value, agentsOf(props.workspace))} (${props.value.model})${approvalSuffix()}`}
         data-action="agent-chip"
         onPress={() => setOpen(!open())}
       >
         <Show when={!props.noAvatar}><AgentAvatar name={props.value.agent} workspace={props.workspace} size={16} /></Show>
-        <span class={L.PK_AGENT} data-chip="agent">{agentLabel(props.value.agent, agentsOf(props.workspace))}</span>
+        <span class={L.PK_AGENT} data-chip="agent">{agentName()}</span>
         <span class={L.PK_SEP} aria-hidden="true">·</span>
         <span class={L.provDot(providerDot(props.value.provider))} aria-hidden="true" />
         {/* The demo's name is written beside its dot; another provider's is for screen readers. */}
@@ -96,20 +100,20 @@ export function AgentChip(props: {
           {(e) => (
             <>
               <span class={L.PK_SEP} aria-hidden="true">·</span>
-              <span class={L.PK_EFFORT} data-chip="effort">{e()}</span>
+              <span class={L.PK_EFFORT} data-chip="effort">{effortLabel(e())}</span>
             </>
           )}
         </Show>
         <Show when={approval()}>
           {(a) => (
-            <>
+            <span class={L.PK_APPROVAL}>
               <span class={L.PK_SEP} aria-hidden="true">·</span>
-              <span class={L.PK_APPROVAL} data-chip="approval">{a()}</span>
-            </>
+              <span class={L.PK_APPROVAL_TEXT} data-chip="approval">{a()}</span>
+            </span>
           )}
         </Show>
       </Chip>
-      <Popover open={open()} anchor={chip()} placement="bottom-start" label="Agent, provider, model and effort" id={props.panelId} onClose={() => setOpen(false)}>
+      <Popover open={open()} anchor={chip()} placement="bottom-start" fit label="Agent, provider, model and effort" id={props.panelId} onClose={() => setOpen(false)}>
         <AgentPanel
           id={props.panelId}
           value={props.value}

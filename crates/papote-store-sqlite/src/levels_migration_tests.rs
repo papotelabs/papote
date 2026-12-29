@@ -5,7 +5,9 @@
 #![allow(clippy::unwrap_used)] // a broken test setup panics: that is a failing test
 
 use crate::schema::{MIGRATIONS, run_steps};
-use papote_core::permission_items::{ApprovalLevel, Item, Preset, Rule, SizeCondition, State};
+use papote_core::permission_items::{
+    ApprovalLevel, Item, Preset, Rule, SizeCondition, State, locked_rules,
+};
 use rusqlite::{Connection, params};
 use serde_json::json;
 
@@ -42,8 +44,10 @@ fn add_override(conn: &Connection, ws: &str, level: &str, body: serde_json::Valu
     .unwrap();
 }
 
+/// `conn` after steps 30 and 31 only: a later step (40 gives a level with no Ask row the
+/// locked rows) is not what these tests are about.
 fn migrated(mut conn: Connection) -> Connection {
-    run_steps(&mut conn, MIGRATIONS, 29).unwrap();
+    run_steps(&mut conn, &MIGRATIONS[..31], 29).unwrap();
     conn
 }
 
@@ -316,6 +320,29 @@ fn an_override_that_opens_a_level_gives_that_workspace_the_ask_row() {
     );
     assert_eq!(site.everything_else, State::Allow);
     assert_eq!(template_of(&conn), [mine()]);
+}
+
+#[test]
+fn an_override_leaving_no_ask_row_gets_the_locked_rows_at_step_40() {
+    let strict = custom(
+        "strict",
+        vec![rule("program:cargo", State::Ask)],
+        State::Deny,
+    );
+    let mut conn = at_29(&["dev", "other"], std::slice::from_ref(&strict));
+    add_override(
+        &conn,
+        "dev",
+        "strict",
+        json!({ "states": [ { "item": "program:cargo", "state": "allow" } ] }),
+    );
+    run_steps(&mut conn, MIGRATIONS, 29).unwrap();
+
+    let mut quiet = custom("strict", locked_rules(), State::Deny);
+    quiet.rules.push(rule("program:cargo", State::Allow));
+    assert_eq!(levels_of(&conn, "dev")[4], quiet);
+    assert_eq!(levels_of(&conn, "other")[4], strict, "it asks: kept");
+    assert_eq!(template_of(&conn), [strict]);
 }
 
 #[test]

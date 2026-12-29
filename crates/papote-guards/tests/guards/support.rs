@@ -253,6 +253,77 @@ pub fn undeclared_test_files(krate: &Path, manifest: &toml::Table) -> Vec<String
     undeclared
 }
 
+/// The line that makes the checkout an input of a crate's build (`PAPOTE_CHECKOUT` of
+/// .cargo/config.toml, which says why).
+pub const CHECKOUT_LINE: &str = "const _: Option<&str> = option_env!(\"PAPOTE_CHECKOUT\");";
+
+/// Whether `text` holds [`CHECKOUT_LINE`] at the top level: a line of its own, not indented
+/// (so neither in a comment nor in a module a `cfg` may leave out).
+pub fn reads_checkout(text: &str) -> bool {
+    text.lines().any(|line| line.trim_end() == CHECKOUT_LINE)
+}
+
+/// The folders of the crates a checkout builds into the target folders its worktrees share:
+/// `crates/*` (the workspace) and, two levels under `plugins/`, each folder with a `Cargo.toml`
+/// (`<plugin>/backend`, `<plugin>/e2e`, `shared/<crate>`), whatever workspace it belongs to.
+pub fn local_crates(root: &Path) -> Vec<PathBuf> {
+    let folders = |dir: PathBuf| -> Vec<PathBuf> {
+        let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+        let paths = entries.map(|e| e.path());
+        paths
+            .filter(|p| p.is_dir() && !p.ends_with("node_modules"))
+            .collect()
+    };
+    let mut crates = folders(root.join("crates"));
+    crates.extend(folders(root.join("plugins")).into_iter().flat_map(&folders));
+    crates.retain(|c| c.join("Cargo.toml").is_file());
+    crates.sort();
+    crates
+}
+
+/// The files of the crate in `krate` that must read the checkout: its library's root when it
+/// has one (its programs and tests depend on the library, so they are rebuilt with it), else
+/// each program's root, else (a crate of tests alone, as the plugins' `e2e`) each `tests/*.rs`;
+/// and its build script, which cargo compiles and runs apart.
+pub fn crate_roots(krate: &Path, manifest: &toml::Table) -> Vec<PathBuf> {
+    let path_of = |target: &toml::Value| Some(krate.join(target.get("path")?.as_str()?));
+    let lib = manifest
+        .get("lib")
+        .and_then(path_of)
+        .unwrap_or_else(|| krate.join("src/lib.rs"));
+    let mut roots = if lib.is_file() {
+        vec![lib]
+    } else {
+        let bins = manifest.get("bin").and_then(|b| b.as_array());
+        let bins: Vec<PathBuf> = bins.into_iter().flatten().filter_map(path_of).collect();
+        let main = krate.join("src/main.rs");
+        if !bins.is_empty() {
+            bins
+        } else if main.is_file() {
+            vec![main]
+        } else {
+            let tests = std::fs::read_dir(krate.join("tests"));
+            let mut tests: Vec<PathBuf> = tests
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "rs"))
+                .collect();
+            tests.sort();
+            // No root at all: the missing main.rs is answered, so the crate is reported.
+            if tests.is_empty() { vec![main] } else { tests }
+        }
+    };
+    let package = manifest.get("package");
+    let build = package.and_then(|p| p.get("build")?.as_str());
+    let build = krate.join(build.unwrap_or("build.rs"));
+    if build.is_file() {
+        roots.push(build);
+    }
+    roots
+}
+
 /// What of `std` does IO: files, processes, sockets and name lookups. `std::net`'s address
 /// types are plain data and stay allowed.
 const STD_IO: &[&str] = &[

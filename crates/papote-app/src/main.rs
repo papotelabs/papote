@@ -12,6 +12,8 @@
 //! `boot_status`, `boot_retry` and `boot_open_logs` commands ([`boot_status`]); the server's
 //! log and the start-up lines are kept in `papote.log` ([`log_file`]).
 //!
+//! The window opens as it was left, maximised or not, at its size and place ([`window_keeper`]).
+//!
 //! The Screenshot plugin's screen capture and system-wide keys are [`screenshot_commands`].
 //!
 //! Started by its dev script, a debug build runs in the dev loop ([`dev_loop`]): the shell can
@@ -20,8 +22,13 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod app_events;
 mod app_logger;
+mod atomic_write;
+mod attention;
 mod boot_commands;
 mod boot_read;
 mod boot_status;
@@ -43,11 +50,23 @@ mod main_window;
 #[cfg(test)]
 mod mock_ipc;
 mod notify_click;
+mod notify_remove;
 mod options;
 mod policy;
 #[cfg(windows)]
 mod quiet_open;
 mod release_mirrors;
+mod remote;
+mod remote_address;
+mod remote_commands;
+mod remote_csp;
+#[cfg(test)]
+mod remote_http_testing;
+mod remote_key_file;
+mod remote_keys;
+mod remote_session;
+#[cfg(test)]
+mod remote_testing;
 mod safe_mode;
 mod screen_capture;
 mod screenshot_commands;
@@ -64,6 +83,10 @@ mod update_state;
 mod updater;
 #[cfg(windows)]
 mod window_icon;
+mod window_keeper;
+mod window_memory;
+#[cfg(windows)]
+mod window_placement;
 
 use anyhow::Context;
 use boot_status::{BootFailure, Tracker};
@@ -99,7 +122,13 @@ fn main() -> anyhow::Result<()> {
     papote_process::quiet_error_boxes();
     let mut context = tauri::generate_context!();
     flavour::prepare(context.config_mut());
-    let app = match builder().build(context).context("building the Tauri app") {
+    // The window's connection policy allows only the backend in use: fixed before the app builds.
+    // The remote backend setting is read here, once (its address only), and handed to the setup.
+    let startup = remote_csp::apply(context.config_mut());
+    let app = match builder(startup)
+        .build(context)
+        .context("building the Tauri app")
+    {
         Ok(app) => app,
         Err(e) => {
             // No console in a release build: say it where the person looks.
@@ -113,7 +142,7 @@ fn main() -> anyhow::Result<()> {
 }
 
 /// The app: its plugins, its state and its commands.
-fn builder() -> tauri::Builder<tauri::Wry> {
+fn builder(startup: remote_csp::Startup) -> tauri::Builder<tauri::Wry> {
     tauri::Builder::default()
         // Must come first: a second launch is turned away before any other plugin or window
         // exists. It exits at once and this instance's window comes forward; the server holds
@@ -179,12 +208,18 @@ fn builder() -> tauri::Builder<tauri::Wry> {
             flavour::app_flavour,
             notify_click::notify_clickable,
             notify_click::notification_click_ack,
+            notify_remove::notification_remove,
+            remote_commands::remote_backend_get,
+            remote_commands::remote_backend_set,
+            remote_commands::remote_backend_clear,
+            remote_commands::remote_backend_restart,
+            attention::request_attention,
         ]))
-        .setup(|app| {
+        .setup(move |app| {
             // The log first, so that a failed setup is in it.
             let logs = open_log(app);
             let log = logs.as_ref().ok().cloned();
-            if let Err(e) = setup(app, logs) {
+            if let Err(e) = setup(app, logs, &startup) {
                 if let Some(log) = log {
                     log.write(now_ms(), "app", &start_failure::message(&e));
                     log.flush(LOG_FLUSH);
@@ -204,7 +239,11 @@ fn say<R: tauri::Runtime>(app: &tauri::AppHandle<R>, text: &str) {
 }
 
 /// Everything the app needs before its window opens; `logs` is `papote.log`, already open.
-fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> {
+fn setup(
+    app: &mut tauri::App,
+    logs: boot_commands::Logs,
+    startup: &remote_csp::Startup,
+) -> anyhow::Result<()> {
     // Read first, while the key the person holds to ask for it is still down.
     let safe_mode = safe_mode::requested(
         std::env::args_os(),
@@ -235,12 +274,23 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
     // The dev server's origin, allowed only in a debug build that loads the dev server.
     let dev_origin = main_window::dev_origin(app.config());
 
+    // The remote backend setting, read once (before the app was built, for the window's policy):
+    // the window is connected to it until the app restarts. No key is read here.
+    let (remote, remote_notes) = remote_commands::RemoteState::start(&data_dir, startup);
+    let remote = Arc::new(remote);
+    let remote_in_use = remote.running != remote::Resolved::Local;
+
     let exe = std::env::current_exe().context("finding the app's executable")?;
-    let program = sidecar::server_beside(&exe).context("finding papote-server")?;
+    let program = match sidecar::server_beside(&exe) {
+        Some(program) => program,
+        // Never started with a remote backend: its absence is no failure.
+        None if remote_in_use => std::path::PathBuf::new(),
+        None => return Err(anyhow::anyhow!("finding papote-server")),
+    };
     let starter = sidecar::SidecarStarter {
         program,
         data_dir: data_dir.clone(),
-        dev_origin,
+        dev_origin: dev_origin.clone(),
         // The sidecar detects and chooses the providers; only a force is passed on.
         forced,
         dev_loop: dev_loop.active(),
@@ -270,7 +320,14 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
         tracker.clone(),
         move |failure| gave_up(&handle, &shown_by, failure, log_path.as_deref()),
     );
+    if remote_in_use {
+        // No sidecar: the boot screen has nothing to wait for, and `launch` answers (or says why
+        // the setting is unusable) from the page.
+        sidecar.hold_back();
+        tracker.ready();
+    }
     tauri::async_runtime::spawn(task);
+    app.manage(remote.clone());
 
     let pubkey = app
         .config()
@@ -300,16 +357,32 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
     app.manage(sidecar);
     app.manage(tracker);
     app.manage::<boot_commands::Logs>(logs);
+    // In the app's log, which a release build has (stderr it has not).
+    for note in &remote_notes {
+        say(app.handle(), note);
+    }
+    match &remote.running {
+        remote::Resolved::Local => {}
+        remote::Resolved::Remote { address, source } => say(
+            app.handle(),
+            &format!("using the remote backend {address} ({source:?} setting); no sidecar"),
+        ),
+        remote::Resolved::Broken(why) => say(
+            app.handle(),
+            &format!("the remote backend setting is unusable: {why}"),
+        ),
+    }
 
+    // As the window was left: maximised or not, its size and place (`window_memory`).
+    let opening = window_keeper::start(app, &data_dir);
     #[cfg(windows)]
     let in_front = quiet_open::foreground();
     let mut builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
         .title(flavour::Flavour::current().title())
-        .inner_size(1280.0, 800.0)
-        .min_inner_size(720.0, 480.0)
-        .maximized(true)
+        .min_inner_size(window_memory::MIN_SIZE.0, window_memory::MIN_SIZE.1)
         // Opens behind the app the person is using; see `quiet_open` for Windows.
         .focused(false);
+    builder = window_keeper::place(builder, &opening);
     #[cfg(windows)]
     {
         builder = builder.additional_browser_args(BROWSER_ARGS);
@@ -317,6 +390,15 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
     // All main frame only (`initialization_script`, not `…_for_all_frames`); the freeze first.
     for script in &scripts {
         builder = builder.initialization_script(script);
+    }
+    // The window never shows another origin than the app's own (and the dev server's). On
+    // Windows only: WebView2 asks this for the top frame alone. WebKitGTK and WKWebView ask it
+    // for every frame's navigation without saying which frame it is (wry 0.57), so there the
+    // guard would cancel each plugin frame, whose origin is never the app's own.
+    #[cfg(windows)]
+    {
+        builder = builder
+            .on_navigation(move |url| main_window::allows_navigation(url, dev_origin.as_deref()));
     }
     let window = builder
         // A reload or navigation: the new page registers its system-wide keys again.
@@ -327,6 +409,7 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
         })
         .build()
         .context("opening the window")?;
+    window_keeper::settle(&window, &opening);
     #[cfg(windows)]
     if let Ok(hwnd) = window.hwnd() {
         quiet_open::give_back(in_front, windows::Win32::Foundation::HWND(hwnd.0));
@@ -340,8 +423,6 @@ fn setup(app: &mut tauri::App, logs: boot_commands::Logs) -> anyhow::Result<()> 
     if let Err(e) = close_source::install(&window) {
         eprintln!("papote-app: the close hook could not be put in place: {e:#}");
     }
-    #[cfg(not(windows))]
-    let _ = window;
     Ok(())
 }
 

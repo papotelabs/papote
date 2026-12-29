@@ -2,7 +2,7 @@
 // holds their items): a command the agent ran, on its step (CommandStep.tsx) and in its output
 // viewer (OutputViewer.tsx); the agent, on its chip (AgentChip.tsx) and in its panel (AgentPanel.tsx).
 
-import { choices } from "../../state/choices";
+import { agentsOf } from "../../state/choices";
 import { commandLine } from "../../state/command";
 import { agentLabel } from "../../state/pame";
 import { contextMenu } from "../lib/contextMenu";
@@ -31,7 +31,7 @@ export function commandMenu(el: HTMLElement, facts: () => CommandFacts, toggle: 
   });
 }
 
-/** Declares `el`'s menu: Copy name, the agent's name as the chip shows it. */
-export function agentMenu(el: HTMLElement, agent: () => string): void {
-  contextMenu(el, () => nameEntries(agentLabel(agent(), choices.options?.agents), (t) => { void copyText(t); }));
+/** Declares `el`'s menu: Copy name, the agent's name as the chip shows it, among `workspace`'s agents. */
+export function agentMenu(el: HTMLElement, agent: () => string, workspace: () => string | null = () => null): void {
+  contextMenu(el, () => nameEntries(agentLabel(agent(), agentsOf(workspace())), (t) => { void copyText(t); }));
 }

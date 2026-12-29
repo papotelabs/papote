@@ -1,23 +1,26 @@
 // One setting of a plugin's settings page, drawn from its schema (wiki: Plugin manifest, "The
-// form"): its title, description and default, the control its type and format call for, what the
-// file holds that does not apply (and Approve for a `sensitive` value), the core's refusal of the
-// last save, and Reset to default when the file overrides it. The row carries
-// `data-setting="<key>"`, so a link can point at it.
+// form"): its title and description (its inline Markdown drawn), the control its type and format
+// call for, what the file holds that does not apply (and Approve for a `sensitive` value), the
+// core's refusal of the last save, and Reset to default when the file overrides it, whose tooltip
+// says the default. The row carries `data-setting="<key>"`, so a link can point at it.
 
 import type { SettingIssue } from "@bindings/SettingIssue";
 import type { SettingSchema } from "@bindings/SettingSchema";
-import { Match, Show, Switch } from "solid-js";
+import { Match, Show, Switch, createSignal } from "solid-js";
 import { escapeHidden } from "../../state/escapeHidden";
 import { isMachineFolder } from "../../state/folderSetting";
 import { fieldKindOf, optionsOf, type Draft } from "../../state/pluginSettings";
 import { settingAnchor } from "../../state/settingsAnchor";
-import { Button, Select, SwitchControl, TextField } from "../lib";
+import { Button, Select, SwitchControl, TextField, Tooltip } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
 import { settingEntries } from "./settingsMenus";
 import { NMAIN, NMETA } from "../look";
 import { PS_BLOCK, PS_CONTROL, PS_ISSUE, SETROW_STACK, WS_FIELD_ERROR, WS_UNIT } from "./look";
 import { st } from "./pluginSettingsStrings";
 import { PathList, SettingFolder, SettingPath, StringList, type ListBrowse } from "./SettingLists";
+import { InlineMarkdown } from "./InlineMarkdown";
+import { SettingChoices } from "./SettingChoices";
+import { defaultWords } from "./settingDefault";
 
 export interface SettingRowProps {
   setting: string;
@@ -57,16 +60,11 @@ export function SettingRow(props: SettingRowProps) {
   const machine = () => isMachineFolder(props.schema);
   const id = () => `ps-${props.setting}`;
   const title = () => props.schema.title ?? props.setting;
-  /** The default as the hint words it: a select's option title, anything else the value as text. */
-  const defaultText = () => {
-    const value = props.schema.default;
-    if (kind() === "select") {
-      const option = optionsOf(props.schema).find((o) => o.value === JSON.stringify(value));
-      if (option) return option.label;
-    }
-    return shown(value);
-  };
-  const wide = () => ["glob-list", "path-list", "text-list", "path"].includes(kind());
+  /** Reset to default's tooltip: the default in words, none when it has none. */
+  const resetTip = () => { const words = defaultWords(props.schema); return words === null ? null : st("field.default", { value: words }); };
+  const [resetButton, setResetButton] = createSignal<HTMLButtonElement>();
+  // A control too wide to stand beside the words takes a line of its own, as does the note of a kind not drawn yet.
+  const wide = () => ["glob-list", "path-list", "text-list", "choice-list", "path", "unsupported"].includes(kind());
   const describedBy = () => [`${id()}-hint`, props.error ? `${id()}-error` : undefined].filter(Boolean).join(" ");
   const invalid = () => (props.error ? "true" : undefined);
   /** Reset to default when overridden | Copy key; a field inside keeps its edit menu. */
@@ -79,8 +77,7 @@ export function SettingRow(props: SettingRowProps) {
     <div class={NMAIN}>
       <b id={`${id()}-label`}>{title()}</b>
       <span class={NMETA} id={`${id()}-hint`}>
-        <Show when={props.schema.description}>{(d) => <>{d()} </>}</Show>
-        {props.schema.default === undefined ? st("field.noDefault") : st("field.default", { value: defaultText() })}
+        <Show when={props.schema.description}>{(d) => <InlineMarkdown text={d()} />}</Show>
         <Show when={machine()}> {st("field.machine", { file: props.file })}</Show>
       </span>
       <Show when={props.issue}>
@@ -99,9 +96,17 @@ export function SettingRow(props: SettingRowProps) {
       </Show>
       <Show when={props.overridden}>
         <span>
-          <Button emphasis="low" disabled={props.disabled} data-action="reset-setting" onPress={() => { props.onReset(); }}>
+          <Button
+            ref={setResetButton}
+            emphasis="low"
+            disabled={props.disabled}
+            aria-label={st("field.resetLabel", { title: title() })}
+            data-action="reset-setting"
+            onPress={() => { props.onReset(); }}
+          >
             {st("field.reset")}
           </Button>
+          <Show when={resetTip()}>{(tip) => <Tooltip target={resetButton()} text={tip()} />}</Show>
         </span>
       </Show>
     </div>
@@ -189,6 +194,17 @@ export function SettingRow(props: SettingRowProps) {
           glob={kind() === "glob-list"}
           disabled={props.disabled}
           browse={kind() === "glob-list" ? props.browse : undefined}
+          onChange={(items) => { props.onDraft(items); }}
+        />
+      </Match>
+      <Match when={kind() === "choice-list"}>
+        <SettingChoices
+          setting={props.setting}
+          schema={props.schema}
+          items={asList(props.draft)}
+          disabled={props.disabled}
+          labelledBy={`${id()}-label`}
+          describedBy={describedBy()}
           onChange={(items) => { props.onDraft(items); }}
         />
       </Match>

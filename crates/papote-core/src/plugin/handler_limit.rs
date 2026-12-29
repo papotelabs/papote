@@ -9,6 +9,13 @@
 //! the key out before the component sees the message ([`take_limit`]) and serves the call under
 //! it. A call without the key keeps the runner's default.
 //!
+//! The limit is also how long the host waits for the answer, counted from its send: the time a
+//! call waits its turn in the runner (a component serves one call at a time) is part of it. So
+//! a runner does not run a call that waited that long behind others; it answers it at once
+//! (`-32005`, `timeout`) and serves the next. It counts the wait on its own clock, from its read
+//! of the message, and the key is a length of time, never a date: the two processes' clocks are
+//! not compared. Whoever writes the key must therefore wait no longer than it says.
+//!
 //! The key is the host's alone: the host drops every `papote/…` key of a view's `args` before
 //! it writes its own, and a component never reads it.
 

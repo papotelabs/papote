@@ -25,7 +25,9 @@ import { nt } from "../../state/notificationStrings";
 import { DevRestartNote } from "./DevRestartNote";
 import { McpNoticeAction, McpNoticeFollow } from "./LinkMcpSignIn";
 import { followNotify, useNotifyRun } from "./notifyRun";
-import { KLINE, KLINE_TITLE, LINE_MUTED } from "./look";
+import { CARD_HEAD_END, KLINE, KLINE_TITLE, LINE_MUTED } from "./look";
+import { cardBadge } from "./cardWords";
+import { EXPLAIN_IN_LINE, ExplainHere } from "../ExplainButton";
 import { AnswerError, Settled, createAnswer } from "./parts";
 import { Button, Glyph } from "../lib";
 import { BADGE_CORE } from "../look";
@@ -54,7 +56,11 @@ export function NotificationCard(props: { card: NotificationRecord; workspace: s
         <span class="flex-1" />
         <Show when={!rejected() && target()}>{(t) => <ActionButton card={props.card} target={t()} workspace={props.workspace} />}</Show>
         <Show when={data().mcpLink}>{(link) => <McpNoticeAction link={link()} workspace={props.workspace} workspaceName={props.workspaceName} />}</Show>
-        <span class={BADGE_CORE}>notification · Papote</span>
+        {/* The badge and the "?" as one unit, as every card's head keeps them (look.ts CARD_HEAD_END). */}
+        <span class={CARD_HEAD_END}>
+          <span class={BADGE_CORE}>{cardBadge("notification")}</span>
+          <ExplainHere class={EXPLAIN_IN_LINE} />
+        </span>
       </fieldset>
       <Show when={data().mcpLink}>{(link) => <McpNoticeFollow link={link()} />}</Show>
       <Show when={rejected()}>
@@ -111,6 +117,10 @@ function ActionButton(props: { card: NotificationRecord; target: NotifyTarget; w
         onPress={() => void press()}
       >
         {props.target.label}
+        {/* What it runs is on the button itself, never only in its tooltip: a plugin chooses the label. */}
+        <Show when={props.target.kind === "command" ? props.target.command : null}>
+          {(command) => <span class="font-mono opacity-80" data-notify-runs="">{nt("act.runsShort", { command: command() })}</span>}
+        </Show>
       </Button>
       <Show when={why()}>{(w) => <span class={LINE_MUTED} id={whyId} data-notify-why="">{w()}</span>}</Show>
       <Show when={props.target.kind === "app"}><DevRestartNote origin={props.card.id} error={true} /></Show>

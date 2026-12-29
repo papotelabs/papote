@@ -21,6 +21,8 @@ export interface SortMenuProps<T> {
   onChange: (sort: SortState | null) => void;
   /** The list it sorts (`aria-controls`). */
   controls: string;
+  /** The order with no sort is the person's own, "manual order" (they move the rows); else the caller's, "default order". */
+  manualOrder?: boolean;
 }
 
 export function SortMenu<T>(props: SortMenuProps<T>) {
@@ -31,9 +33,11 @@ export function SortMenu<T>(props: SortMenuProps<T>) {
     return s === null ? undefined : props.options.find((o) => o.id === s.id);
   };
   const direction = (): SortDirection => props.sort?.direction ?? "ascending";
+  /** The order with no sort in force: the person's own, or the caller's. */
+  const unsorted = () => (props.manualOrder === true ? "sort.manual" : "sort.default");
   const label = () => {
     const o = active();
-    return o ? lt("sort.button", { name: o.label, direction: lt(`sort.${direction()}`) }) : lt("sort.buttonNone");
+    return o ? lt("sort.button", { name: o.label, direction: lt(`sort.${direction()}`) }) : lt(`${unsorted()}.button`);
   };
   const choose = (id: string) => { props.onChange({ id, direction: direction() }); };
   const turn = (to: SortDirection) => {
@@ -54,7 +58,7 @@ export function SortMenu<T>(props: SortMenuProps<T>) {
         {active()?.label ?? lt("sort.menu")}
       </Button>
       <Menu open={open()} anchor={anchor()} label={lt("sort.menu")} onClose={() => setOpen(false)}>
-        <MenuItem label={lt("sort.none")} checked={props.sort === null} onSelect={() => { props.onChange(null); }} />
+        <MenuItem label={lt(unsorted())} data-sort-none="" checked={props.sort === null} onSelect={() => { props.onChange(null); }} />
         <For each={props.options}>
           {(o) => <MenuItem label={o.label} checked={props.sort?.id === o.id} onSelect={() => { choose(o.id); }} />}
         </For>

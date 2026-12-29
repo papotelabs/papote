@@ -28,6 +28,11 @@ pub struct SignInRedirect {
     pub callback: BoxedFuture<Result<SignInCallback, SignInEnd>>,
     /// Closes the listener: `callback` then resolves with [`SignInEnd::Cancelled`].
     pub cancel: std::sync::Arc<dyn Fn() + Send + Sync>,
+    /// Gives the listener the `state` of the sign-in once it is drawn (the address is built
+    /// after the listener opens): from then on a callback with another `state` is answered
+    /// with an error and the wait goes on, so a page of the computer cannot end the sign-in
+    /// with a callback of its own. Not called: any callback carrying a `state` is taken.
+    pub expect_state: std::sync::Arc<dyn Fn(String) + Send + Sync>,
 }
 
 /// The browser's callback, its connection held open until [`SignInCallback::answer`] tells it

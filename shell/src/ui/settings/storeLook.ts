@@ -11,14 +11,9 @@ import { CARD } from "./look";
 /* ---------- The page: back link and breadcrumb ---------- */
 
 export const MP_NAV = "flex flex-wrap items-center gap-x-3 gap-y-1 text-sm [&>.tool-link]:font-semibold [&>.tool-link]:no-underline";
-export const MP_CRUMBS = "m-0 flex list-none flex-wrap items-center gap-[0.3rem] p-0 text-xs text-muted";
 /** The back link's arrow: it points the other way right to left. */
 export const MP_BACK_ICON = "me-[0.15rem] align-[-0.15em] rtl:-scale-x-100";
-/** A crumb after the first: a › before it (a ‹ right to left). */
-export const MP_CRUMB_NEXT = "before:me-[0.3rem] before:content-['›'] rtl:before:content-['‹']";
-export const MP_CRUMB_LINK = "text-inherit";
-export const MP_CRUMB_HERE = "font-semibold text-text [overflow-wrap:anywhere]";
-/** "Everything on this page comes from its plugin.json." */
+/** "What it says about itself, needs, adds and asks for comes from its plugin.json." */
 export const MP_LEGEND = "m-0 flex items-center gap-[0.35rem] text-xs text-muted";
 export const MP_LEGEND_FILE = "font-mono text-xs text-text";
 
@@ -41,6 +36,9 @@ export const MP_ACT = cx(
   "@max-regular/page:[&>.ui-button]:justify-center @max-regular/page:[&>.ui-button]:min-block-[44px]",
 );
 export const MP_BLOCKED = "max-inline-[22rem] text-end @max-regular/page:max-inline-none @max-regular/page:text-start";
+/** Why the plugin failed here, whole: its own line across the header, under the name and the action,
+ * start-aligned and wrapped anywhere, so a long reason (two paths) never narrows the name's column. */
+export const MP_FAILED = "col-[1/-1] m-0 min-inline-0 text-start text-xs text-bad-text [overflow-wrap:anywhere]";
 export const MP_STATELINE = cx(
   "inline-flex flex-wrap items-center justify-end gap-[0.35rem] text-end text-xs text-muted",
   "@max-regular/page:justify-start @max-regular/page:text-start",
@@ -130,7 +128,6 @@ export const MP_ADD_WIDE = cx(ADD, "col-[1/-1]");
 /** Its title, a little lighter than bold. */
 export const MP_ADD_NAME = "font-semibold";
 export const MP_ADD_K = "inline-grid inline-[1.8rem] block-[1.8rem] place-items-center rounded-[0.45rem] bg-alt-bg text-[0.95rem] text-alt-text";
-export const MP_SLOT = "font-mono text-xs text-muted";
 /** Its tools' names, or a permission's values: small code pills. */
 export const MP_VALS = "mbs-[0.2rem] flex flex-wrap gap-[0.3rem]";
 const VAL = "rounded-[4px] border bg-surface-2 px-[0.35rem] font-mono text-xs [overflow-wrap:anywhere]";

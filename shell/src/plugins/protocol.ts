@@ -3,7 +3,7 @@
 // What stays here is the shell's own guard: a worker is untrusted, so everything it posts is
 // read through these parsers before the runtime or the tree acts on it.
 
-import { ANNOUNCE_TEXT_MAX, TONES, httpsHref, type AnnounceMessage, type MutationRecord, type Tone, type ToastMessage, type WireNode, type WorkerMessage } from "@papote/plugin";
+import { ANNOUNCE_TEXT_MAX, TOAST_CAUSE_MAX, TONES, httpsHref, type AnnounceMessage, type MutationRecord, type Tone, type ToastMessage, type WireNode, type WorkerMessage } from "@papote/plugin";
 import { isRecord } from "../api/patch";
 import { parseNavigate, type NavigateRefusal } from "./navigate";
 import { parseSuggest, type ReadSuggest } from "./suggestions";
@@ -28,7 +28,7 @@ export {
 
 /** A worker's message once sorted: a batch's records are still unread (`parseRecord` reads each). */
 export type ReceivedMessage =
-  | Exclude<WorkerMessage, { t: "mutations" | "suggest" | "copy-text" | "propose" | "notify" | "watch-turns" | "state-get" | "state-set" | "automation" }>
+  | Exclude<WorkerMessage, { t: "mutations" | "suggest" | "copy-text" | "propose" | "notify" | "start" | "watch-turns" | "state-get" | "state-set" | "automation" }>
   | { t: "mutations"; records: unknown[] }
   | { t: "copy-text"; id: number; text: string | null }
   | ReadSuggest
@@ -76,6 +76,7 @@ export function parseWorkerMessage(data: unknown): ReceivedMessage | null {
       return isId(data.id) ? { t: "copy-text", id: data.id, text: typeof data.text === "string" ? data.text : null } : null;
     case "propose":
     case "notify":
+    case "start":
     case "watch-turns":
       // A malformed ask with an id is read as refused (answered `invalid`), not dropped unanswered.
       return parseAsk(data);
@@ -146,6 +147,7 @@ export function parseToast(data: Record<string, unknown>): ToastMessage | null {
   if (typeof data.id === "string" && data.id !== "" && data.id.length <= TOAST_ID_MAX) toast.id = data.id;
   if (typeof data.tone === "string" && (TONES as readonly string[]).includes(data.tone)) toast.tone = data.tone as Tone;
   if (typeof data.timeoutMs === "number" && Number.isFinite(data.timeoutMs)) toast.timeoutMs = data.timeoutMs;
+  if (typeof data.cause === "string" && data.cause.trim() !== "") toast.cause = data.cause.trim().slice(0, TOAST_CAUSE_MAX);
   const action = data.action;
   if (!isRecord(action) || typeof action.label !== "string" || action.label.trim() === "") return toast;
   const label = action.label.trim().slice(0, TOAST_LABEL_MAX);

@@ -95,7 +95,10 @@ describe("the wire", () => {
     expect(featureDisabledOf(new Error("x"))).toBeNull();
     expect(featureDisabledOf(disabled("mcpServers"))).toBe("mcpServers");
     expect(featureDisabledOf(disabled("connectedAccounts"))).toBe("connectedAccounts");
-    expect(EXPERIMENTAL_FLAGS).toEqual(["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts"]);
+    expect(EXPERIMENTAL_FLAGS).toEqual(["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts", "remoteBackend"]);
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true, remoteBackend: true })?.remoteBackend).toBe(true);
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true, remoteBackend: "yes" })).toBeNull();
+    expect(experimentalFlagsOf({ remoteMarketplace: false, updates: true })).toEqual({ remoteMarketplace: false, updates: true });
   });
 
   it("reads connectedAccounts when the server sends it, and leaves it out when it does not", () => {
@@ -279,7 +282,8 @@ describe("the page's place and words", () => {
 describe("Advanced's summary with plugin updates off", () => {
   it("names the sources alone", async () => {
     const { advancedHint } = await import("../src/state/sourceRows");
-    expect(advancedHint([], null, 1, false)).toBe("sources (1 saved)");
+    // The shell's own folder row: listed, and not saved.
+    expect(advancedHint([], null, 1, false)).toBe("sources (1 for this run only)");
     expect(advancedHint(null, null, 1, false)).toBe("sources, update policy, checks");
   });
 });

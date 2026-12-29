@@ -48,9 +48,14 @@ export function inFolder<T extends Record<string, unknown>>(args: T, folder: str
   return folder === null ? args : { ...args, folder };
 }
 
-/** A review call's folder: a Folder source names its worktree, the others read the folder the view looks at. */
+/**
+ * A review call's folder: a source that names its worktree carries it (`source.folder`, the call adds
+ * none); a Folder source without one reads `folder`; the others read the folder the view looks at.
+ */
 export function reviewFolder<T extends Record<string, unknown>>(args: T & { source: ReviewSource }, folder: string | null): T & { folder?: string } {
-  return args.source.kind === "folder" ? inFolder(args, folder) : withFolder(args);
+  const { source } = args;
+  if (source.kind !== "pr" && source.folder !== undefined) return args;
+  return source.kind === "folder" ? inFolder(args, folder) : withFolder(args);
 }
 
 export class Backend {
@@ -132,9 +137,13 @@ export class Backend {
     return ask("review.pulls", {}, asPulls, this.unreadable);
   }
 
-  /** `review.open`: the source's files with their review states; `folder` is the worktree a Folder source reads (null: the main checkout). */
-  reviewOpen(source: ReviewSource, folder: string | null): Promise<Outcome<Review>> {
-    return askBackend("review.open", reviewFolder({ source }, folder), asReview, this.unreadable);
+  /**
+   * `review.open`: the source's files with their review states; `folder` is the worktree a Folder source reads
+   * (null: the main checkout). `path`: the file the screen opens on, which the list then holds even past its limit.
+   */
+  reviewOpen(source: ReviewSource, folder: string | null, path: string | null = null): Promise<Outcome<Review>> {
+    const args: Record<string, unknown> & { source: ReviewSource } = path === null ? { source } : { source, path };
+    return askBackend("review.open", reviewFolder(args, folder), asReview, this.unreadable);
   }
 
   /** `review.file`: one file's sides, with its review state. */

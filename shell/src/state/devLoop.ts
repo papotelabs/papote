@@ -37,6 +37,15 @@ export function restartNoteOf(state: Pick<DevLoopState, "phase" | "error" | "ori
   return { phase, error: state.error };
 }
 
+/** Why Rebuild and restart cannot be pressed now: not in the dev loop (a browser), or already exiting. */
+export type RestartBlock = "inactive" | "restarting";
+
+/** What stops a Rebuild and restart press, wherever its button is (a card, the bell, the DEV pill's menu); null when nothing does. */
+export function restartBlock(state: Pick<DevLoopState, "active" | "phase">): RestartBlock | null {
+  if (!state.active) return "inactive";
+  return state.phase === "restarting" ? "restarting" : null;
+}
+
 /** `dev_loop_status`'s answer, read defensively: anything malformed counts as not in the loop. */
 export function devLoopStatusOf(value: unknown): DevLoopStatus {
   if (typeof value !== "object" || value === null) return { active: false };

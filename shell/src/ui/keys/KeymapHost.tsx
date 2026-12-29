@@ -11,7 +11,7 @@ import { onMac } from "../../plugins/keys";
 import { hostCommands } from "../../state/hostCommands";
 import { keyPlace, overrides, pluginRunnable, setKeyPlace } from "../../state/keymap";
 import { closePalette, paletteContext, togglePalette } from "../../state/palette";
-import { commandList, searchProviders, usePlugins, useWorkFacts } from "../../state/plugins";
+import { commandList, pluginList, searchProviders, usePlugins, useWorkFacts } from "../../state/plugins";
 import { currentSearch } from "../../state/router";
 import { SETTINGS_COMMAND, shellCommands } from "../../state/shellCommands";
 import { isTauri } from "../../state/external";
@@ -51,7 +51,8 @@ export function KeymapHost(props: { workspace: string | null }) {
     return [...own, ...commandList(plugins().data, facts()).map((c) => pluginRunnable(ws, c)), ...added];
   });
   const providers = createMemo(() => (props.workspace === null ? [] : searchProviders(plugins().data, facts())));
-  createEffect(() => { setKeyPlace({ workspace: props.workspace, commands: commands(), providers: providers() }); });
+  const added = createMemo(() => pluginList(plugins().data).filter((p) => p.added !== null).map((p) => ({ id: p.id, name: p.name })));
+  createEffect(() => { setKeyPlace({ workspace: props.workspace, commands: commands(), providers: providers(), plugins: added() }); });
 
   onMount(() => {
     const mac = onMac();

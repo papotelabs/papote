@@ -71,6 +71,8 @@ describe("the panel's model", () => {
       { session: "b", profile: "", state: "ended", exitCode: 3 },
       { session: "c", profile: "x", state: "ended" },
       { session: "d", profile: "x", state: "running", busy: true, lastOutputAgoS: -1 },
+      { session: "e", profile: "x", state: "running", busy: null },
+      { session: "f", profile: "x", state: "running", busy: false },
     ]);
     const { rows, more } = panelList(list, [], w, 100_500);
     expect(rows.map((r) => [r.state, r.stateText, r.busy, r.printedAt])).toEqual([
@@ -78,6 +80,8 @@ describe("the panel's model", () => {
       ["failed", "Exited 3", null, null],
       ["stopped", "Ended", null, null],
       ["running", "Running", true, null],
+      ["running", "Running", null, null],
+      ["running", "Running", false, null],
     ]);
     expect(rows[1]?.detail).toBe("Terminal · opened by you");
     expect(rows[1]?.name).toBe("b");
@@ -116,6 +120,18 @@ describe("the Terminals panel", () => {
     expect(shell.text()).not.toContain("more");
   });
 
+  it("says neither busy nor at the prompt of a running session the core cannot tell about (busy null)", async () => {
+    await start((b) => {
+      b.add("pwsh", { busy: null });
+      b.add("cmd", { busy: false });
+    });
+    expect(rowText("t_1")).toContain("Running");
+    expect(rowText("t_1")).not.toContain("busy");
+    expect(rowText("t_1")).not.toContain("at the prompt");
+    expect(rowText("t_2")).toContain("at the prompt");
+    expect(shell.all("ui-badge")).toEqual([]);
+  });
+
   it("shows the tabs a Papote restart ended, in the strip's order", async () => {
     await start((b) => {
       const id = b.add("cmd");
@@ -148,6 +164,19 @@ describe("the Terminals panel", () => {
     expect(shell.one("ui-empty").props.title).toBe("No terminal open");
     await post({ t: "event", node: shell.byText("ui-button", "Open Terminal").id, name: "press", payload: null });
     expect(shell.sent("navigate")).toEqual([{ t: "navigate", route: "papote:terminal" }]);
+  });
+
+  it("opens a session's row on Enter or a double-click, as its name's link does, and nothing for a row it does not show", async () => {
+    await start((b) => { b.add("pwsh"); b.add("cmd"); });
+    const list = shell.one("ui-item-list");
+    expect(list.events).toContain("activate");
+    await post({ t: "event", node: list.id, name: "activate", payload: { key: "t_2" } });
+    expect(shell.sent("navigate")).toEqual([{ t: "navigate", route: "papote:terminal?session=t_2" }]);
+    expect(shell.byText("ui-link", "Command Prompt").props.href).toBe("papote:terminal?session=t_2");
+    await post({ t: "event", node: list.id, name: "activate", payload: { key: "t_9" } });
+    expect(shell.sent("navigate")).toHaveLength(1);
+    // It opens the tab and asks the backend nothing more: no session is started, typed into or closed.
+    expect(shell.calls.map((c) => c.handler).sort()).toEqual(["layout", "list_profiles", "list_sessions"]);
   });
 
   it("reads again on the plugin's sessions event and when shown again, and draws only what changed", async () => {

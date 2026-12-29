@@ -8,10 +8,16 @@ import { fillerFor, formats, supported } from "@papote/plugin/view";
 const EN = {
   treeLabel: "Workspace files",
   splitLabel: "Resize the file tree",
-  sideLabel: "Explorer, search, references and outline",
+  sideLabel: "Explorer and search",
   explorer: "Explorer",
   search: "Search",
   readOnly: "Read-only",
+  sentFile: "{name} · sent",
+  sentFileDated: "{name} · sent {date}",
+  sentWhole: "Whole instructions sent",
+  sentWholeDated: "Whole instructions sent {date}",
+  sentNotStored: "Papote has no text to show here: this reply was made before Papote kept the instructions it sends.",
+  sentUnknown: "The Files tab no longer has this text. Open it again from the reply’s Instructions, in its conversation.",
   unsaved: "Unsaved",
   containsChanges: "Contains changes",
   copyPath: "Copy path",
@@ -57,6 +63,7 @@ const EN = {
   binaryNoType: "{size}. A binary file: its contents are not shown.",
   tooLarge: "{size}: larger than the {limit} the Files tab opens (setting “Largest file the editor opens”). Not shown.",
   notUtf8: "Opened read-only: the file is not UTF-8 ({encoding}), and Files saves only UTF-8 text.",
+  longLine: "Opened read-only: a line of this file is over 1 MB, too long to edit here.",
   listFailed: "Could not list {path}: {reason}",
   openFailed: "Could not open {path}: {reason}",
   saveFailed: "Could not save {name}: {reason}",
@@ -97,9 +104,11 @@ const EN = {
   closeSave: "Save",
   closeDiscard: "Don’t save",
   workspace: "the workspace folder",
-  newFile: "New file…",
-  newFolder: "New folder…",
-  explorerTitle: "Workspace files",
+  treeSettings: "File list settings",
+  showIgnored: "Show ignored files",
+  showHidden: "Show hidden (dot) files",
+  revealFile: "Reveal open file in the file list",
+  explorerTitle: "Files",
   explorerActions: "File list actions",
   fileActions: "File actions",
   moreActions: "More actions",
@@ -107,6 +116,7 @@ const EN = {
   refreshTree: "Refresh the file list",
   treeRefreshed: "File list refreshed.",
   refreshFile: "Read the file from disk again",
+  wrapLines: "Wrap lines",
   fileUpToDate: "{name} is the same as on disk.",
   fileReloaded: "Reloaded {name} from disk.",
   newFileTitle: "New file",
@@ -142,13 +152,29 @@ const EN = {
   quickLine: "{name}:{line}",
   quickNone: "No file matches.",
   searchLabel: "Search in all files",
+  clearSearch: "Clear the search",
+  searchOptions: "Search options",
   matchCase: "Match case",
   regex: "Regular expression",
+  collapseAll: "Collapse all",
+  searchAgain: "Search again",
   searching: "Searching…",
-  searchNone: "No match. Excluded, .gitignored and binary files are not searched.",
+  searchStartTitle: "Search every file",
+  searchStartText: "Results appear as you type. Excluded, .gitignored and binary files are skipped.",
+  searchRecent: "Recent searches",
+  searchNoMatch: "No match",
+  searchNoneTitle: "No match for “{query}”",
+  searchNoneText: "Excluded, .gitignored and binary files are not searched.",
+  searchNoneCase: "Match case is on. Excluded, .gitignored and binary files are not searched.",
+  matchCaseOff: "Turn off Match case",
+  regexInvalid: "Not a valid regular expression: {reason}",
+  searchPlain: "Search as plain text",
+  searchFailedTitle: "The search failed",
+  searchRetry: "Try again",
+  searchCut: "Only the first {files} are listed; {more}. Narrow the search to see them.",
+  searchPartial: "The search stopped before the end; narrow it to see every match.",
   searchResults: "Search results",
   searchLine: "{line}: {text}",
-  searchMore: "{summary} {more}",
   searchFailed: "Search failed: {reason}",
   "more.one": "{count} more entry not listed",
   "more.other": "{count} more entries not listed",
@@ -158,19 +184,14 @@ const EN = {
   "files.other": "{count} files",
   "moreFiles.one": "{count} more file not listed",
   "moreFiles.other": "{count} more files not listed",
-  references: "References",
+  "moreFilesMatch.one": "{count} more file matches",
+  "moreFilesMatch.other": "{count} more files match",
   referencesTo: "References to `{word}`",
   referencesNone: "No references found",
-  referencesHint: "Press Shift F12 on a symbol in the editor, or choose Find references in its menu.",
+  referencesClear: "Back to search",
   referencesResults: "References",
   "referencesCount.one": "{count} reference in {files}",
   "referencesCount.other": "{count} references in {files}",
-  outline: "Outline",
-  outlineHint: "The symbols of the open file show here when a plugin knows its language.",
-  outlineNone: "No symbols in this file",
-  outlineResults: "Symbols of the open file",
-  "outlineCount.one": "{count} symbol",
-  "outlineCount.other": "{count} symbols",
   symbolsTitle: "Go to symbol in workspace",
   symbolsLabel: "Symbol name",
   symbolsHint: "Type letters of a symbol's name.",
@@ -204,12 +225,16 @@ export interface Strings {
   megabytes(mb: number): string;
   /** A count in the locale's digits. */
   count(n: number): string;
+  /** A day, from milliseconds since 1970, as the locale writes it: `Dec 20, 2026`. */
+  date(ms: number): string;
   /** The locale's order of names. */
   compare(a: string, b: string): number;
   /** Items joined as the locale does: `3, 8 and 41`. */
   list(items: string[]): string;
 }
 
+// Used only as a type (`typeof UNITS[number]`), the values are the unit names Intl accepts.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
 
 export function strings(locale: string): Strings {
@@ -219,6 +244,7 @@ export function strings(locale: string): Strings {
   const rules = new Intl.PluralRules(loc);
   const collator = new Intl.Collator(loc, { numeric: true, sensitivity: "base" });
   const lists = new Intl.ListFormat(loc, { type: "conjunction" });
+  const days = new Intl.DateTimeFormat(loc, { dateStyle: "medium" });
   const fill = fillerFor(loc);
   const format = formats(loc);
   const unit = (value: number, u: (typeof UNITS)[number]) =>
@@ -233,6 +259,7 @@ export function strings(locale: string): Strings {
     size: (bytes) => format.bytes(bytes),
     megabytes: (mb) => unit(mb, "megabyte"),
     count: (n) => number.format(n),
+    date: (ms) => days.format(ms),
     compare: (a, b) => collator.compare(a, b),
     list: (items) => lists.format(items),
   };

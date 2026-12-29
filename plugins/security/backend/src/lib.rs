@@ -10,11 +10,16 @@
 //! (`cargo test`, git on PATH); only the entry below is compiled for the component. Never print to
 //! stdout: `eprintln!` is the log.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
+pub mod activity;
 pub mod allowlist;
 pub mod checks;
 pub mod container;
 pub mod git;
-pub mod hardening;
+/// The hardening against a repository's own config, shared with the Git plugin.
+pub use papote_plugin_support::hardening;
 pub mod history;
 pub mod host;
 pub mod jobs;
@@ -140,17 +145,7 @@ mod component {
         }
 
         fn git(&mut self, run: &Run) -> Result<RunOutput, RunError> {
-            // The empty folder `core.hooksPath` names; git finds no hook there even when it is
-            // missing, so a failure here is not one of the run's.
-            let _ = std::fs::create_dir_all(crate::hardening::HOOKS_DIR);
-            let request = Request {
-                program: "git".to_owned(),
-                args: run.args.to_vec(),
-                cwd: Some(run.cwd.to_owned()),
-                env: run.env.to_vec(),
-                timeout_ms: Some(run.timeout_ms),
-            };
-            programs::run(&request, run.stdin)
+            crate::hardening::run_git(run.args, run.cwd, run.env, run.stdin, run.timeout_ms)
         }
 
         fn root(&self) -> PathBuf {

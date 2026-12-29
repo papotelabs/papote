@@ -8,15 +8,15 @@
 //   node scripts/worktree-smoke.mjs
 //
 // The runner is the one in Cargo's target folder and the component the one `pnpm build` writes,
-// never paths from the command line, and git is run by the path found on PATH, so what runs is known.
+// never paths from the command line, and git is run by the path found in PATH's absolute folders
+// (PATHEXT on Windows), so what runs is known. The lab, the checks and the runner session are
+// those of @papote/plugin-common/runner-smoke.
 
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { closeSync, existsSync, mkdirSync, openSync, rmSync, rmdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { cargoTargetDir } from "../../../tools/cargo-target-dir.mjs";
+import { compile, createChecker, createLab, defaultRunnerPath, findProgram, startConfig, startSession } from "@papote/plugin-common/runner-smoke";
 
 if (process.argv.length > 2) {
   console.error(`worktree-smoke takes no arguments (got: ${process.argv.slice(2).join(" ")}): the runner and component are always the built ones, so nothing else would be tested.`);
@@ -25,23 +25,18 @@ if (process.argv.length > 2) {
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 const windows = process.platform === "win32";
-const runner = join(cargoTargetDir(join(here, "..", "..")), "debug", `papote-plugin-runner${windows ? ".exe" : ""}`);
+const runner = defaultRunnerPath();
 const component = join(here, "dist", "backend", "git.wasm");
 // Windows' own programs by their full path: a PATH without System32 still finds them.
 const system = (name) => (windows ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", name) : name);
-const gitPath = (process.env.PATH ?? "")
-  .split(windows ? ";" : ":")
-  .filter(Boolean)
-  .map((dir) => join(dir, windows ? "git.exe" : "git"))
-  .find((file) => existsSync(file));
+const gitPath = findProgram("git");
 if (!gitPath) {
   console.error("git: no git on PATH to grant");
   process.exit(1);
 }
 
-const lab = mkdtempSync(join(tmpdir(), "papote-git-wt-smoke-"));
-const p = (...s) => join(lab, ...s);
-for (const d of ["ws", "app/data", "app/cache", "app/compiled"]) mkdirSync(p(d), { recursive: true });
+const lab = createLab("papote-git-wt-smoke-");
+const p = lab.p;
 const git = (cwd, ...args) => {
   const r = spawnSync(gitPath, ["-c", "init.defaultBranch=main", ...args], { cwd, encoding: "utf8" });
   if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
@@ -83,60 +78,15 @@ function pnpmLike(folder) {
   linkDir(join(folder, "node_modules", "elsewhere"), p("outside"));
 }
 
-let failed = 0;
-const check = (name, ok, detail) => {
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `: ${detail}`}`);
-  if (!ok) failed++;
-};
-
-const compiled = spawnSync(runner, ["--compile", component, p("app/compiled/git")], { encoding: "utf8" });
-check("compile", compiled.status === 0, compiled.stderr || compiled.error?.message);
-if (compiled.status !== 0) process.exit(1);
-
-const config = {
-  plugin: "git",
-  workspace: "smoke",
-  component,
-  compiledRoot: p("app/compiled"),
-  compiledCache: p("app/compiled/git"),
-  appData: p("app"),
-  ownData: p("app/data"),
-  ownCache: p("app/cache"),
-  preopens: [
-    { host: p("ws"), guest: "/workspace", access: "readWrite" },
-    { host: p("app/data"), guest: "/data", access: "readWrite" },
-  ],
-  network: [],
-  programs: [{ name: "git", path: gitPath }],
-  secrets: [],
-  limits: { memoryBytes: 256 * 1024 * 1024, toolCallMs: 120000, handlerCallMs: 120000 },
-};
-
-const child = spawn(runner, [], { stdio: ["pipe", "pipe", "pipe"] });
-let stderr = "";
-child.stderr.on("data", (d) => (stderr += d));
-const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-child.stdin.write(`${JSON.stringify(config)}\n`);
+const checker = createChecker();
+const { check } = checker;
+if (!compile({ runner, component, lab, plugin: "git", check })) process.exit(1);
 
 const settings = { branchesListed: 200, commitsListed: 50, whitespace: "all", maxDiffKB: 512, maxAgentDiffKB: 64, maxStatusFiles: 5000, maxBlameKB: 1024, diffContext: 3, timeoutReadS: 15 };
-let id = 0;
-async function request(method, params) {
-  const mine = ++id;
-  child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: mine, method, params })}\n`);
-  for (;;) {
-    const next = await Promise.race([lines.next(), new Promise((r) => setTimeout(() => r(null), 120000))]);
-    if (!next || next.done) throw new Error(`no answer to ${method}; stderr:\n${stderr}`);
-    const msg = JSON.parse(next.value);
-    if (msg.method === "settings.get" && msg.id !== undefined) {
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: settings })}\n`);
-      continue;
-    }
-    if (msg.id === undefined) continue;
-    return msg;
-  }
-}
+const config = startConfig(lab, "git", component, { programs: [{ name: "git", path: gitPath }], handlerCallMs: 120000 });
+const session = startSession({ runner, config, settings, timeoutMs: 120000 });
 const handler = async (method, params) => {
-  const answer = await request(method, params);
+  const answer = await session.request(method, params);
   if (answer.error) throw new Error(`${method}: ${JSON.stringify(answer.error)}`);
   return answer.result;
 };
@@ -150,7 +100,7 @@ const end = (conversation, path, action, options) => handler("worktree.end", { c
 const listed = (path) => git(p("ws"), "worktree", "list", "--porcelain").includes(path);
 
 try {
-  await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "smoke", version: "0" }, _meta: { "papote/settings": settings } });
+  await session.initialize();
 
   // Merge (no --force): the bug's case.
   const merged = await create("c_merge", "Merge me");
@@ -211,12 +161,11 @@ try {
   check("run", false, error.message);
 }
 
-child.stdin.end();
-await new Promise((r) => child.on("exit", r));
-console.log(`\nrunner stderr (the plugin's log):\n${stderr.split(/\r?\n/).filter((l) => l.startsWith("git:")).join("\n")}`);
-rmSync(lab, { recursive: true, force: true });
-if (failed) {
-  console.error(`\n${failed} failed; runner stderr:\n${stderr}`);
+await session.stop();
+console.log(`\nrunner stderr (the plugin's log):\n${session.stderr.split(/\r?\n/).filter((l) => l.startsWith("git:")).join("\n")}`);
+lab.remove();
+if (checker.failed) {
+  console.error(`\n${checker.failed} failed; runner stderr:\n${session.stderr}`);
   process.exit(1);
 }
 console.log("all ok");

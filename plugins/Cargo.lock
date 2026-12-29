@@ -635,6 +635,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "papote-cli-provider-plugin"
+version = "0.0.1"
+dependencies = [
+ "papote-plugin-sdk",
+ "papote-plugin-support",
+ "serde_json",
+]
+
+[[package]]
+name = "papote-keyed-provider-plugin"
+version = "0.0.1"
+dependencies = [
+ "papote-plugin-sdk",
+ "papote-plugin-support",
+ "serde_json",
+]
+
+[[package]]
 name = "papote-language-server-plugin"
 version = "0.0.1"
 dependencies = [
@@ -645,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-anthropic"
-version = "0.1.1"
+version = "0.1.6"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -653,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-browser"
-version = "0.2.0"
+version = "0.3.3"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -661,31 +679,34 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-calendar"
-version = "0.1.0"
+version = "0.1.4"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
 ]
 
 [[package]]
 name = "papote-plugin-claude"
-version = "0.1.15"
+version = "0.1.20"
 dependencies = [
+ "papote-cli-provider-plugin",
  "papote-plugin-sdk",
  "serde_json",
 ]
 
 [[package]]
 name = "papote-plugin-codex"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
+ "papote-cli-provider-plugin",
  "papote-plugin-sdk",
  "serde_json",
 ]
 
 [[package]]
 name = "papote-plugin-common"
-version = "0.1.17"
+version = "0.2.0"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -693,32 +714,17 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-dashboard"
-version = "0.2.0"
+version = "0.2.4"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
  "sha2 0.10.9",
 ]
 
 [[package]]
-name = "papote-plugin-demo"
-version = "0.7.0"
-dependencies = [
- "papote-plugin-sdk",
- "serde_json",
-]
-
-[[package]]
-name = "papote-plugin-dice-faces"
-version = "1.3.0"
-dependencies = [
- "papote-plugin-sdk",
- "serde_json",
-]
-
-[[package]]
 name = "papote-plugin-docker"
-version = "0.0.16"
+version = "0.0.21"
 dependencies = [
  "papote-plugin-sdk",
  "serde",
@@ -730,6 +736,7 @@ name = "papote-plugin-email"
 version = "0.2.0"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "rustls",
  "rustls-rustcrypto",
  "serde_json",
@@ -738,9 +745,10 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-files"
-version = "0.15.4"
+version = "0.15.8"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "regex",
  "serde_json",
  "wit-bindgen 0.46.0",
@@ -748,31 +756,34 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-gemini"
-version = "0.1.1"
+version = "0.1.6"
 dependencies = [
+ "papote-cli-provider-plugin",
  "papote-plugin-sdk",
  "serde_json",
 ]
 
 [[package]]
 name = "papote-plugin-git"
-version = "0.6.0"
+version = "0.6.4"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
 ]
 
 [[package]]
 name = "papote-plugin-mammouth"
-version = "0.1.1"
+version = "0.1.5"
 dependencies = [
+ "papote-keyed-provider-plugin",
  "papote-plugin-sdk",
  "serde_json",
 ]
 
 [[package]]
 name = "papote-plugin-map"
-version = "0.1.0"
+version = "0.1.4"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -781,33 +792,55 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-mistral"
-version = "0.1.1"
+version = "0.1.5"
 dependencies = [
+ "papote-keyed-provider-plugin",
  "papote-plugin-sdk",
  "serde_json",
 ]
 
 [[package]]
 name = "papote-plugin-mockups"
-version = "0.1.15"
+version = "0.1.19"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
 ]
 
 [[package]]
 name = "papote-plugin-ollama"
-version = "0.1.2"
+version = "0.1.7"
 dependencies = [
+ "papote-plugin-sdk",
+ "papote-plugin-support",
+ "serde_json",
+]
+
+[[package]]
+name = "papote-plugin-openai"
+version = "0.1.3"
+dependencies = [
+ "papote-keyed-provider-plugin",
  "papote-plugin-sdk",
  "serde_json",
 ]
 
 [[package]]
-name = "papote-plugin-runner-scripts"
+name = "papote-plugin-qa"
 version = "0.2.0"
 dependencies = [
  "papote-plugin-sdk",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "papote-plugin-runner-scripts"
+version = "0.2.4"
+dependencies = [
+ "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde_json",
  "sha2 0.10.9",
  "wasip2",
@@ -815,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-rust"
-version = "0.1.0"
+version = "0.1.5"
 dependencies = [
  "papote-language-server-plugin",
  "papote-plugin-common",
@@ -826,7 +859,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-sdk"
-version = "0.1.17"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -836,9 +869,10 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-security"
-version = "0.1.0"
+version = "0.1.5"
 dependencies = [
  "papote-plugin-sdk",
+ "papote-plugin-support",
  "regex",
  "serde",
  "serde_json",
@@ -846,16 +880,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "papote-plugin-terminal"
-version = "0.2.0"
+name = "papote-plugin-support"
+version = "0.0.1"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
 ]
 
 [[package]]
+name = "papote-plugin-terminal"
+version = "0.2.4"
+dependencies = [
+ "papote-plugin-sdk",
+ "papote-plugin-support",
+ "serde_json",
+]
+
+[[package]]
 name = "papote-plugin-typescript"
-version = "0.1.0"
+version = "0.1.5"
 dependencies = [
  "papote-language-server-plugin",
  "papote-plugin-common",
@@ -864,10 +907,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "papote-plugin-wiki"
-version = "0.3.15"
+name = "papote-plugin-web-search"
+version = "0.1.3"
 dependencies = [
  "papote-plugin-sdk",
+ "serde_json",
+]
+
+[[package]]
+name = "papote-plugin-wiki"
+version = "0.3.19"
+dependencies = [
+ "papote-plugin-sdk",
+ "papote-plugin-support",
  "serde",
  "serde_json",
 ]

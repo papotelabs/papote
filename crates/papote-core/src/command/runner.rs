@@ -6,6 +6,7 @@
 use super::reach::NetworkJudge;
 use crate::ids::WorkspaceSlug;
 use crate::plugin::activity::Activity;
+use crate::plugin::permissions::HostOs;
 use async_trait::async_trait;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -123,7 +124,9 @@ pub trait Compactor: Send + Sync {
 /// The variables by which the person's real home folders reach a command, passed from the
 /// server's own environment (decided 2026-11-18, wiki: Core tools and cards ›
 /// `papote.run_trimmed`): rustup's `cargo`, git's config and npm/pnpm look there. Everything
-/// else stays clean: `PATH` of the programs run, a temporary folder per run, the proxy.
+/// else stays clean: `PATH` of the programs run (never the server's own, decided 2026-12-21),
+/// a temporary folder per run, the proxy, and on Windows what a program needs to start
+/// another through the shell ([`host_windows_shell`]).
 pub const HOME_VARIABLES: [&str; 4] = ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"];
 
 /// [`HOME_VARIABLES`] as `lookup` (the server's environment) gives them, in that order; one
@@ -136,6 +139,41 @@ pub fn host_homes(lookup: impl Fn(&str) -> Option<String>) -> Vec<(String, Strin
             Some(((*name).to_owned(), value))
         })
         .collect()
+}
+
+/// Windows' own `PATHEXT` when the variable is not set: what `cmd.exe` and `CreateProcess`
+/// callers (Node's `child_process`, PowerShell) try after a name without extension.
+pub const WINDOWS_DEFAULT_PATHEXT: &str = ".COM;.EXE;.BAT;.CMD";
+
+/// What a command needs on Windows to start another program by name or through the shell,
+/// as `lookup` (the server's environment) gives it; nothing on Unix:
+///
+/// - `PATHEXT`: the server's own, or [`WINDOWS_DEFAULT_PATHEXT`] when unset or empty. Without
+///   it a child finds no `.cmd` shim (`pnpm.cmd`), and PowerShell makes it `.CPL` alone.
+/// - `ComSpec`: the server's own, else `<SystemRoot>\System32\cmd.exe` when `SystemRoot` is
+///   set; left out when neither is. Node's `child_process` and every `.cmd` start go through it.
+///
+/// Neither widens what the command reaches: `PATH` stays the folders of the programs run, and
+/// `cmd.exe` is found by its full path, not by a search.
+pub fn host_windows_shell(
+    os: HostOs,
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    if os != HostOs::Windows {
+        return Vec::new();
+    }
+    let set = |name: &str| lookup(name).filter(|v| !v.is_empty());
+    let pathext = set("PATHEXT").unwrap_or_else(|| WINDOWS_DEFAULT_PATHEXT.to_owned());
+    let comspec = set("ComSpec").or_else(|| {
+        let root = set("SystemRoot")?;
+        Some(format!(
+            r"{}\System32\cmd.exe",
+            root.trim_end_matches(['\\', '/'])
+        ))
+    });
+    let mut out = vec![("PATHEXT".to_owned(), pathext)];
+    out.extend(comspec.map(|value| ("ComSpec".to_owned(), value)));
+    out
 }
 
 #[cfg(test)]
@@ -160,5 +198,78 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    /// A lookup over `vars`, as the server's environment.
+    fn among<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |name| {
+            vars.iter()
+                .find(|(k, _)| *k == name)
+                .map(|(_, v)| (*v).to_owned())
+        }
+    }
+
+    #[test]
+    fn windows_shell_passes_the_servers_own_values() {
+        let vars = [
+            ("PATHEXT", ".COM;.EXE;.BAT;.CMD;.PY"),
+            ("ComSpec", r"D:\Tools\cmd.exe"),
+            ("SystemRoot", r"C:\Windows"),
+            ("PATH", r"C:\leaked"),
+        ];
+        assert_eq!(
+            host_windows_shell(HostOs::Windows, among(&vars)),
+            pairs(&[
+                ("PATHEXT", ".COM;.EXE;.BAT;.CMD;.PY"),
+                ("ComSpec", r"D:\Tools\cmd.exe"),
+            ])
+        );
+    }
+
+    #[test]
+    fn windows_shell_defaults_pathext_and_finds_cmd_under_system_root() {
+        // Unset, and set but empty: both read as absent.
+        for vars in [
+            vec![("SystemRoot", r"C:\Windows")],
+            vec![
+                ("PATHEXT", ""),
+                ("ComSpec", ""),
+                ("SystemRoot", r"C:\Windows\"),
+            ],
+        ] {
+            assert_eq!(
+                host_windows_shell(HostOs::Windows, among(&vars)),
+                pairs(&[
+                    ("PATHEXT", WINDOWS_DEFAULT_PATHEXT),
+                    ("ComSpec", r"C:\Windows\System32\cmd.exe"),
+                ])
+            );
+        }
+    }
+
+    #[test]
+    fn windows_shell_leaves_comspec_out_when_nothing_tells_where_cmd_is() {
+        for vars in [vec![], vec![("ComSpec", ""), ("SystemRoot", "")]] {
+            assert_eq!(
+                host_windows_shell(HostOs::Windows, among(&vars)),
+                pairs(&[("PATHEXT", WINDOWS_DEFAULT_PATHEXT)])
+            );
+        }
+    }
+
+    #[test]
+    fn windows_shell_is_nothing_on_unix() {
+        let vars = [
+            ("PATHEXT", ".EXE"),
+            ("ComSpec", "cmd"),
+            ("SystemRoot", "/windows"),
+        ];
+        assert_eq!(host_windows_shell(HostOs::Unix, among(&vars)), []);
     }
 }

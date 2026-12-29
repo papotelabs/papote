@@ -6,9 +6,10 @@ import type { PluginPermissions } from "@bindings/PluginPermissions";
 import type { PluginReloadResult } from "@bindings/PluginReloadResult";
 import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { SettingsPage } from "@bindings/SettingsPage";
+import { isFreshToastId } from "@papote/plugin";
 import { createMemo, type Accessor } from "solid-js";
 import type { TopicState } from "../api/topics";
-import { closePluginDocuments } from "../editor/session";
+import { pluginRemoved } from "./pluginRemoval";
 import { openFile } from "../plugins/contributions";
 import { stopFrames } from "./frames";
 import { HostCalls } from "../plugins/hostCalls";
@@ -20,7 +21,12 @@ import { reasonOf } from "../plugins/runtimeErrors";
 import { isRecord } from "../api/patch";
 import { nativeAttachShadow } from "../api/guard";
 import { preludeUrl, withPrelude } from "../plugins/workerPrelude";
+import { backgroundTracker } from "./backgroundTrack";
 import { connection, useTopic } from "./client";
+import { bmt } from "./browserModeStrings";
+import { pageCodeAllowed } from "./pageCode";
+import { notePluginCodeRan } from "./pageViews";
+import { serverIsRemote } from "./remoteServer";
 import { forgetAssets } from "./pluginDetails";
 import { createPromiseCache } from "./promiseCache";
 import { bumpReload } from "./reloadCount";
@@ -51,11 +57,12 @@ export {
 /**
  * What `when` is evaluated against where the address stands: the open file is the sub-path of
  * the shown tab when Files (the owner of `file:` links) lends it (plugins/contributions.ts).
- * Reads the route: call it in a tracking scope.
+ * Reads the route: call it in a tracking scope. With `workspace` (the workspace `snapshot` is
+ * of, when it may not be the one on screen): no facts while the address stands in another.
  */
-export function workFacts(snapshot: PluginsSnapshot | undefined): ShellFacts {
+export function workFacts(snapshot: PluginsSnapshot | undefined, workspace?: string): ShellFacts {
   const r = route();
-  if (r.name !== "workspace" || r.tab === null) return NO_FACTS;
+  if (r.name !== "workspace" || r.tab === null || (workspace !== undefined && r.slug !== workspace)) return NO_FACTS;
   return { file: openFile(snapshot, r.tab.toLowerCase(), r.path) };
 }
 
@@ -157,7 +164,7 @@ export async function addPlugin(workspace: string, plugin: string, plan: AddPlan
 export async function removePlugin(workspace: string, plugin: string): Promise<void> {
   await connection.request("plugin.remove", { workspace, plugin });
   forgetViews(workspace, plugin);
-  closePluginDocuments(workspace, plugin);
+  pluginRemoved(workspace, plugin);
   viewEvents.dropFeeds(workspace, plugin);
 }
 
@@ -182,6 +189,8 @@ function loadView(workspace: string, plugin: string, path: string): Promise<stri
  * views' source cache: Reload and a reconnection fetch it again, as they do a view.
  */
 export function loadUiFile(workspace: string, plugin: string, path: string): Promise<string> {
+  // A style sheet is plugin-supplied CSS in the shell's document: not fetched where page code is off.
+  if (!pageCodeAllowed()) return Promise.reject(new Error(bmt("code.refused")));
   return loadView(workspace, plugin, path);
 }
 
@@ -232,15 +241,19 @@ function spawnWorker(source: string, name: string): WorkerLike {
 export function viewDeps(workspace: string, plugin: string, path: string, view: string, pluginName: string = plugin): RuntimeDeps {
   /** The view's toasts are told apart from other views' by this. */
   const owner = {};
-  /** The calls to Papote itself (`papote:watch`, `papote:reveal`), apart from the plugin's handlers. */
+  /** What a toast's id is shared in: the plugin's views in this workspace (as JSON, so no two pairs make the same text). */
+  const toastScope = JSON.stringify([workspace, plugin]);
+  /** The calls to Papote itself (`papote:watch`, `papote:reveal`, `papote:background.*`), apart from the plugin's handlers. */
   const host = new HostCalls(
     {
       watch: (params) => connection.request("fs.watch", params),
       unwatch: (params) => connection.request("fs.unwatch", params),
       reveal: (params) => connection.request("plugin.reveal", params),
+      remote: serverIsRemote,
     },
     workspace,
     plugin,
+    backgroundTracker,
   );
   return {
     load: () => loadView(workspace, plugin, path),
@@ -251,10 +264,15 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
       const params = { workspace, plugin, view, handler, args };
       return (await (onProgress ? connection.request("plugin.call", { ...params, progress: true }, { onProgress }) : connection.request("plugin.call", params))).value;
     },
-    toast: (toast, act) => { toasts.pushView(owner, toast.id ?? null, pluginName, toast, act); },
+    // An id the author gave replaces the toast any view of the plugin shows under it (a tab and its pane failing on
+    // one read: one toast); one the toolkit made (`toast-1`, counted in each view) stays this view's.
+    toast: (toast, act) => {
+      const key = toast.id ?? null;
+      toasts.pushView(owner, key, pluginName, toast, act, key === null || isFreshToastId(key) ? {} : { scope: toastScope });
+    },
     endToasts: () => { toasts.endOwner(owner); host.end(); },
     workspace,
-    asks: viewAskDeps(workspace, plugin),
+    asks: viewAskDeps(workspace, plugin, pluginName),
     viewState: viewStateDeps(workspace, plugin),
     automation: viewAutomationDeps(workspace, plugin),
   };
@@ -265,7 +283,19 @@ export function viewDeps(workspace: string, plugin: string, path: string, view: 
  * Vite must leave the import as it is: the URL exists only at run time.
  */
 function importPageModule(url: string): Promise<unknown> {
+  // The one place plugin code is imported into the window: refused where page code is off (a remote
+  // server, a browser tab), whoever asks.
+  if (!pageCodeAllowed()) return Promise.reject(new Error(bmt("code.refused")));
+  // Marked before the module's first line runs: from here on, the consent layer and the
+  // trusted-press rule hold (state/pageViews.ts), for a page view and a `ui` module alike.
+  notePluginCodeRan();
   return import(/* @vite-ignore */ url) as Promise<unknown>;
+}
+
+/** A Blob URL for a page module's source; none where page code is off. Throws then. */
+function pageModuleUrl(source: string): string {
+  if (!pageCodeAllowed()) throw new Error(bmt("code.refused"));
+  return URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
 }
 
 /** The window's errors and unhandled rejections, as the page runtime reads them; answers what stops listening. */
@@ -302,7 +332,7 @@ export function pageDeps(workspace: string, plugin: string, path: string, view: 
     ...(worker.asks ? { asks: worker.asks } : {}),
     workspace,
     plugin,
-    moduleUrl: (source) => URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
+    moduleUrl: pageModuleUrl,
     revokeUrl: (url) => { URL.revokeObjectURL(url); },
     importModule: importPageModule,
     listenErrors: listenWindowErrors,

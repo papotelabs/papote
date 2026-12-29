@@ -8,7 +8,8 @@
 //   only when a session names a profile it does not know). It starts, types into or closes nothing.
 // - **Never any output.** The listing gives the name, the shell, the state, busy or idle, the owner
 //   and how long ago it printed (sessionsModel.ts); each name opens the Terminal tab selected on it
-//   (`terminal?session=<id>`). With none, Open Terminal opens the tab.
+//   (`terminal?session=<id>`), and so does Enter or a double-click on its row. With none, Open
+//   Terminal opens the tab.
 // - **Cheap.** Read again on the plugin's view event `sessions` (the core's
 //   `terminal.sessions_changed`: a session started, ended or closed), when shown again, and once a
 //   minute while shown, for busy and the titles; "printed … ago" is a `ui-time` the shell keeps counting.
@@ -88,8 +89,13 @@ function body(): ElementNode {
   const foot: ElementNode[] = [];
   if (more > 0) foot.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("panel.more", { count: more })]));
   foot.push(el("ui-link", { href: workspaceLink(["terminal"]) }, [w.t("panel.open")]));
+  // Enter or a double-click on a row opens what its name's link opens: one of `rows`' sessions.
+  const open = ({ key }: { key: string }): void => {
+    const r = rows.find((x) => x.id === key);
+    if (r) navigate(r.href);
+  };
   return el("ui-stack", { gap: 2 }, [
-    el("ui-item-list", { label: w.t("panel.label") }, rows.map((r) => row(r, brief))),
+    el("ui-item-list", { label: w.t("panel.label") }, rows.map((r) => row(r, brief)), { activate: open }),
     el("ui-row", { gap: 2, justify: more > 0 ? "between" : "end", wrap: true }, foot),
   ]);
 }

@@ -150,6 +150,72 @@ fn progress_makes_it_busy_and_its_health_is_said() {
     assert_eq!(answer["health"], "warning: failed to load workspace");
 }
 
+fn progress(wire: &Rc<RefCell<Wire>>, token: &str, value: Value) {
+    server_says(wire, json!({ "jsonrpc": "2.0", "method": "$/progress", "params": { "token": token, "value": value } }));
+}
+
+/// The `background.*` notifications sent on this thread since the last read, as `(method, params)`.
+fn tray() -> Vec<(String, Value)> {
+    let read = |line: &String| {
+        let message: Value = serde_json::from_str(line).expect("JSON");
+        (message["method"].as_str().unwrap_or_default().to_owned(), message["params"].clone())
+    };
+    papote_plugin_sdk::background::take_sent().iter().map(read).collect()
+}
+
+#[test]
+fn rust_analyzer_is_in_the_tray_while_it_is_busy_with_what_it_works_on() {
+    let (mut plugin, wire, _) = plugin();
+    let mut out = Outbox::default();
+    tray();
+    call(&mut plugin, START, &mut out);
+    let started = tray();
+    assert_eq!(started.len(), 1, "{started:?}");
+    assert_eq!(started[0].0, "background.begin");
+    assert_eq!(started[0].1, json!({ "id": started[0].1["id"], "label": "rust-analyzer: indexing or checking" }));
+
+    progress(&wire, "index", json!({ "kind": "begin", "title": "Indexing", "percentage": 0 }));
+    progress(&wire, "index", json!({ "kind": "report", "message": "12/48 (core)", "percentage": 25 }));
+    plugin.timer("lsp", &mut out);
+    let indexing = tray();
+    let id = &started[0].1["id"];
+    assert_eq!(
+        indexing.iter().map(|(_, params)| params.clone()).collect::<Vec<_>>(),
+        [json!({ "id": id, "detail": "Indexing: 12/48 (core)" }), json!({ "id": id, "progress": 0.25 })]
+    );
+    plugin.timer("lsp", &mut out);
+    assert!(tray().is_empty(), "nothing new, nothing told");
+
+    // Work that says no percentage after work that did: the same activity, its old figure cleared.
+    progress(&wire, "index", json!({ "kind": "end" }));
+    progress(&wire, "check", json!({ "kind": "begin", "title": "cargo check" }));
+    plugin.timer("lsp", &mut out);
+    let checking = tray();
+    assert!(checking.iter().all(|(method, _)| method == "background.update"), "{checking:?}");
+    assert_eq!(
+        checking.iter().map(|(_, params)| params.clone()).collect::<Vec<_>>(),
+        [json!({ "id": id, "detail": "cargo check" }), json!({ "id": id, "progress": null })]
+    );
+
+    progress(&wire, "check", json!({ "kind": "end" }));
+    quiescent(&wire, true);
+    plugin.timer("lsp", &mut out);
+    let idle = tray();
+    assert_eq!(idle.len(), 1, "{idle:?}");
+    assert_eq!((idle[0].0.as_str(), &idle[0].1["id"]), ("background.end", id));
+}
+
+#[test]
+fn a_server_that_stops_while_busy_leaves_the_tray() {
+    let (mut plugin, wire, _) = plugin();
+    let mut out = Outbox::default();
+    tray();
+    call(&mut plugin, START, &mut out);
+    wire.borrow_mut().ended = true;
+    plugin.timer("lsp", &mut out);
+    assert_eq!(tray().iter().map(|(method, _)| method.as_str()).collect::<Vec<_>>(), ["background.begin", "background.end"]);
+}
+
 #[test]
 fn a_start_that_fails_says_why_and_a_missing_program_reads_as_not_installed() {
     let mut plugin = RustPlugin::new(Box::new(FakeHost::new(&[])));
@@ -169,10 +235,22 @@ fn a_start_that_fails_says_why_and_a_missing_program_reads_as_not_installed() {
     let host = FakeHost::new(&[("Cargo.toml", "")]).programs(|_| output(Some(0), "C:/work/app/Cargo.toml\n"));
     let mut plugin = RustPlugin::new(Box::new(host));
     let status = ToolCall { name: "status", arguments: &json!({}), meta: &Value::Null };
-    assert!(plugin.call_tool(status, &mut out).is_err());
+    // A tool's answer stands alone: it says first what was not found, then what to do.
+    assert_eq!(plugin.call_tool(status, &mut out).map(|_| ()).expect_err("no rust-analyzer"), crate::server::NO_SERVER);
     let answer = call(&mut plugin, PANEL, &mut out);
     assert_eq!(answer["state"], "missing");
-    assert!(answer["reason"].as_str().unwrap_or_default().contains("rust-analyzer was not found"), "{answer}");
+    // The panel's title says rust-analyzer is not installed: its reason starts with the remedy.
+    assert_eq!(
+        answer["reason"],
+        "Install it with rustup: `rustup component add rust-analyzer`. Then press Detect again under What it may touch in Settings › Plugins › Rust, then press Retry."
+    );
+
+    // cargo is not granted (or blocked): nothing is missing, the start failed, and its reason says what to press.
+    let refused = FakeHost::new(&[("Cargo.toml", "")]).programs(|request| Err(RunError::NotGranted(request.program.clone())));
+    let mut plugin = RustPlugin::new(Box::new(refused));
+    let answer = call(&mut plugin, START, &mut out);
+    assert_eq!(answer["state"], "failed");
+    assert!(answer["reason"].as_str().unwrap_or_default().starts_with("cargo is not granted to Rust: press Grant again"), "{answer}");
 }
 
 #[test]

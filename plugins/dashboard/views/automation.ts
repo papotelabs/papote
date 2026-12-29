@@ -78,14 +78,24 @@ export function characters(s: string): number {
   return Array.from(s).length;
 }
 
-/** Why the draft cannot be saved, as a catalogue key and its values; `null` when it can. */
-export function draftProblem(d: Draft): { key: Key; vars?: Record<string, string | number> } | null {
+/** What is wrong with one field, as a catalogue key and its values. */
+export interface Problem {
+  key: Key;
+  vars?: Record<string, string | number>;
+}
+
+/** The fields of the form a draft can be wrong in: the prompt, and the hours or the time of its trigger. */
+export type DraftField = "prompt" | "hours" | "time";
+
+/** What keeps the draft from being saved, field by field, in the form's order; empty when it can be. */
+export function draftProblems(d: Draft): Partial<Record<DraftField, Problem>> {
+  const out: Partial<Record<DraftField, Problem>> = {};
   const count = characters(d.prompt);
-  if (d.prompt.trim() === "") return { key: "promptEmpty" };
-  if (count > MAX_PROMPT) return { key: "promptTooLong", vars: { count, max: MAX_PROMPT } };
-  if (d.kind === "every" && !isHours(d.hours)) return { key: "hoursBad" };
-  if (d.kind === "daily" && !isTime(d.at.trim())) return { key: "timeBad" };
-  return null;
+  if (d.prompt.trim() === "") out.prompt = { key: "promptEmpty" };
+  else if (count > MAX_PROMPT) out.prompt = { key: "promptTooLong", vars: { count, max: MAX_PROMPT } };
+  if (d.kind === "every" && !isHours(d.hours)) out.hours = { key: "hoursBad" };
+  if (d.kind === "daily" && !isTime(d.at.trim())) out.time = { key: "timeBad" };
+  return out;
 }
 
 /** The automation a checked draft saves: only the fields the chip set. */
@@ -129,11 +139,13 @@ export interface Known {
   refused: { reason: string; message: string } | undefined;
   /** Why the core takes no automation of the plugin at all (the grant is missing). */
   unavailable: string | null;
+  /** Asking the states failed (told in a toast): a note without a state is not loaded, with Retry. */
+  unread?: boolean;
   /** This page saw it approved, or it ran here: unapproved now, it changed rather than never ran here. */
   wasApproved: boolean;
 }
 
-export type StatusKind = "checking" | "never" | "running" | "done" | "failed" | "skipped" | "not-here" | "changed" | "cannot";
+export type StatusKind = "checking" | "unread" | "never" | "running" | "done" | "failed" | "skipped" | "not-here" | "changed" | "cannot";
 
 /** One panel's status line (wiki: › Panel states): its mark, its sentence and what can be done. */
 export interface Status {
@@ -157,6 +169,7 @@ export interface Status {
 
 const MARKS: Record<StatusKind, { state: StatusState; word: Key }> = {
   checking: { state: "pending", word: "wordChecking" },
+  unread: { state: "idle", word: "wordNotLoaded" },
   never: { state: "idle", word: "wordNever" },
   running: { state: "running", word: "wordRunning" },
   done: { state: "succeeded", word: "wordDone" },
@@ -201,6 +214,7 @@ export function statusOf(w: Words, a: Automation, known: Known, now: number): St
   const s = known.state;
   if (!s) {
     if (!known.ready) return make("checking", w.t("stChecking"));
+    if (known.unread) return make("unread", w.t("stNotLoaded"));
     if (known.unavailable !== null) return make("cannot", w.t("blUnavailable", { reason: sentence(known.unavailable) }), { link: { href: settings("plugins", "dashboard"), label: w.t("linkGrant") } });
     if (known.refused) {
       const link = known.refused.reason === "unknown-agent" ? { link: { href: settings("agents"), label: w.t("linkAgents") } } : {};

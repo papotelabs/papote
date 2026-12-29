@@ -5,6 +5,7 @@
 
 import { createEffect, createMemo, createRoot, type Accessor } from "solid-js";
 import { NO_TAKEOVER, anyTakeover, computeTakeover, conflictLine, sameTakeover, type Takeover } from "../plugins/takeover";
+import { pageCodeAllowed } from "./pageCode";
 import { usePlugins } from "./plugins";
 import { framedWorkspace } from "./router";
 import { safeMode } from "./safeMode";
@@ -14,9 +15,12 @@ let live: Accessor<Takeover> | null = null;
 function follow(): Accessor<Takeover> {
   if (live) return live;
   live = createRoot(() => {
-    const workspace = createMemo(() => (safeMode() ? null : framedWorkspace()));
+    // Off as in safe mode where page code is off (a remote server, a browser tab): no style sheet,
+    // module, replacement or placed view is made, whatever a snapshot says is `power`.
+    const off = () => safeMode() || !pageCodeAllowed();
+    const workspace = createMemo(() => (off() ? null : framedWorkspace()));
     const plugins = usePlugins(workspace);
-    const takeover = createMemo(() => computeTakeover(workspace(), plugins().data, safeMode()), NO_TAKEOVER, { equals: sameTakeover });
+    const takeover = createMemo(() => computeTakeover(workspace(), plugins().data, off()), NO_TAKEOVER, { equals: sameTakeover });
     // Each new set of conflicts is said once, with the plugins' ids.
     let said = "";
     createEffect(() => {

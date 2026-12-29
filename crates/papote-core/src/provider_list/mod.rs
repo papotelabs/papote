@@ -76,7 +76,7 @@ impl ClaudeCheck {
     }
 
     /// The one line the log and the page say: `claude 2.1.319 at <path>, signed in
-    /// (claude.ai)`, `claude 2.1.200 at <path>: is older than 2.1.319`, or `not found`.
+    /// (claude.ai)`, `claude 2.1.200 at <path>: is older than 2.1.358`, or `not found`.
     pub fn line(&self) -> String {
         let Some(path) = &self.path else {
             return "not found".to_owned();
@@ -119,6 +119,21 @@ impl ApiKeyFound {
     pub fn is_set(self) -> bool {
         matches!(self, Self::Stored | Self::Env)
     }
+}
+
+/// What a Detect learned of the Anthropic API key from the API itself (a models list, the
+/// same call the Anthropic plugin's tab reads "Key refused" from).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum ApiKeyCheck {
+    /// Not asked: no key, or the call did not settle it (no network, a timeout, a `5xx`). The
+    /// key counts as usable.
+    #[default]
+    NotChecked,
+    /// The API answered the models list: the key works.
+    Accepted,
+    /// The API refused the key (`401`/`403`, or an error typed authentication or permission),
+    /// in its words, which hold no key. The provider is then not usable.
+    Refused(String),
 }
 
 /// What the check of `gemini` found: where it is and how it is signed in. Nothing is run:
@@ -168,10 +183,13 @@ pub struct Detection {
     pub claude: ClaudeCheck,
     /// The check of `gemini`.
     pub gemini: GeminiCheck,
-    /// Where the Anthropic API key is (not checked with the provider).
+    /// Where the Anthropic API key is (the place only: [`Self::anthropic_check`] says whether the
+    /// API accepts it).
     pub anthropic_key: ApiKeyFound,
-    /// `OPENAI_API_KEY` is set and not blank; no adapter yet.
-    pub openai_key: bool,
+    /// What the API said of that key at this Detect.
+    pub anthropic_check: ApiKeyCheck,
+    /// OpenAI's key and model list.
+    pub openai: KeyedCheck,
     /// The model names Ollama reported at `127.0.0.1:11434`; `None` when nothing answered.
     pub ollama: Option<Vec<String>>,
     /// The check of `codex`.
@@ -186,14 +204,29 @@ impl Detection {
     /// The check of a key-based provider on an OpenAI-compatible API; `None` for the others.
     pub fn keyed(&self, provider: Picked) -> Option<&KeyedCheck> {
         match provider {
+            Picked::OpenAi => Some(&self.openai),
             Picked::Mistral => Some(&self.mistral),
             Picked::Mammouth => Some(&self.mammouth),
             Picked::Anthropic
             | Picked::ClaudeCode
             | Picked::Codex
             | Picked::GeminiCli
+            | Picked::Ollama
             | Picked::Demo => None,
         }
+    }
+
+    /// Papote can run a turn on the Anthropic API: a key was found and the API did not refuse it
+    /// (a key not checked, or whose check failed otherwise, counts as usable).
+    pub fn anthropic_usable(&self) -> bool {
+        self.anthropic_key.is_set() && !matches!(self.anthropic_check, ApiKeyCheck::Refused(_))
+    }
+
+    /// Papote can run a turn on Ollama: it answered with at least one model.
+    pub fn ollama_usable(&self) -> bool {
+        self.ollama
+            .as_ref()
+            .is_some_and(|models| !models.is_empty())
     }
 }
 
@@ -223,7 +256,7 @@ impl KeyFound {
     }
 }
 
-/// What a Detect found of one key-based provider (Mistral, Mammouth).
+/// What a Detect found of one key-based provider (OpenAI, Mistral, Mammouth).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct KeyedCheck {
     /// Where its key was found.
@@ -303,7 +336,8 @@ pub struct ProviderStatus {
     pub detail: String,
     /// The chip's models, when the engine offers it; else empty.
     pub models: Vec<ModelOption>,
-    /// The names an unsupported provider reported (Ollama's models), as plain text.
+    /// The names a provider that is found but not supported yet reported, as plain text. Empty
+    /// now: Ollama's models are in `models`.
     pub detected_models: Vec<String>,
     /// It runs new conversations.
     pub is_default: bool,
@@ -360,3 +394,6 @@ mod tests;
 
 #[cfg(test)]
 mod keyed_tests;
+
+#[cfg(test)]
+mod ollama_tests;

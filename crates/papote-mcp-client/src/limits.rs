@@ -14,6 +14,9 @@ pub struct Limits {
     pub exchange: Duration,
     /// A JSON reply's body, or one SSE event, in bytes: more fails the request.
     pub max_body: usize,
+    /// One streamed (SSE) reply, from its first byte to the answer, however often the server
+    /// sends something on the way: a stream that is still talking is not an idle one.
+    pub stream: Duration,
     /// `tools/call`s to one link at a time; more wait their turn.
     pub calls_per_link: usize,
 }
@@ -27,6 +30,7 @@ impl Default for Limits {
             connect: Duration::from_secs(10),
             exchange: Duration::from_secs(10),
             max_body: MAX_LINE,
+            stream: Duration::from_secs(600),
             calls_per_link: 4,
         }
     }

@@ -12,21 +12,32 @@
 //!   a key left behind (an old vault entry that could not be removed) opens nothing.
 //! - Writes are atomic ([`file::write`]). Slow or blocking work (Argon2id, the disk, the
 //!   vault) runs off the async threads.
+//! - A write whose new file is in place but whose folder could not be flushed is a change
+//!   made: memory follows the file, its vault key stays, and the caller hears
+//!   [`SecretStoreError::NotDurable`]. Only a write that fails before the rename changes nothing.
 //! - A change (a value, the password, the mode) runs in a task of its own ([`change`]), so a
 //!   caller that stops waiting (a request cancelled by a closed connection) never leaves the
 //!   file and memory apart.
 //! - Nothing here logs; errors carry no value, key or password.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod change;
 pub mod envelope;
 mod file;
 mod state;
+pub mod throttle;
 pub mod vault;
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_cancel;
+#[cfg(test)]
+mod tests_security;
+#[cfg(test)]
+mod tests_unsure;
 
 use async_trait::async_trait;
 use change::detached;
@@ -37,6 +48,7 @@ use papote_core::secret_store::{
 use state::{State, blocking, load};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use throttle::{Clock, SystemClock, Throttle};
 use vault::KeyVault;
 use zeroize::Zeroizing;
 
@@ -54,6 +66,9 @@ pub(crate) struct Inner {
     pub(crate) path: PathBuf,
     pub(crate) vault: Arc<dyn KeyVault>,
     pub(crate) params: KdfParams,
+    pub(crate) clock: Arc<dyn Clock>,
+    /// Flushes the file's folder after a write: the OS's, or in tests one that fails.
+    pub(crate) sync: file::FolderSync,
     pub(crate) state: tokio::sync::Mutex<State>,
 }
 
@@ -63,6 +78,27 @@ impl FileSecretStore {
     /// `vault` mode, opens it; never fails: a file it cannot open is reported in
     /// [`SecretStoreStatus::problem`].
     pub async fn open(path: PathBuf, vault: Arc<dyn KeyVault>, params: KdfParams) -> Self {
+        Self::open_with_clock(path, vault, params, Arc::new(SystemClock)).await
+    }
+
+    /// [`FileSecretStore::open`] with `clock` timing the delay after wrong passwords.
+    pub async fn open_with_clock(
+        path: PathBuf,
+        vault: Arc<dyn KeyVault>,
+        params: KdfParams,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self::open_with_sync(path, vault, params, clock, file::os_folder_sync()).await
+    }
+
+    /// [`FileSecretStore::open_with_clock`] with `sync` flushing the folder after each write.
+    pub(crate) async fn open_with_sync(
+        path: PathBuf,
+        vault: Arc<dyn KeyVault>,
+        params: KdfParams,
+        clock: Arc<dyn Clock>,
+        sync: file::FolderSync,
+    ) -> Self {
         let (p, v) = (path.clone(), vault.clone());
         let state = blocking(move || load(&p, &*v))
             .await
@@ -72,12 +108,15 @@ impl FileSecretStore {
                 open: None,
                 problem: Some((StoreProblem::Unreadable, e.to_string())),
                 vault_available: false,
+                throttle: Throttle::default(),
             });
         Self {
             inner: Arc::new(Inner {
                 path,
                 vault,
                 params,
+                clock,
+                sync,
                 state: tokio::sync::Mutex::new(state),
             }),
         }

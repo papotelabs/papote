@@ -23,9 +23,9 @@ import type { PluginSourcePlanResult } from "@bindings/PluginSourcePlanResult";
 import type { UpdateOffer } from "@bindings/UpdateOffer";
 import { createStore } from "solid-js/store";
 import { installRefusalOf } from "../api/installErrorData";
-import { connection, messageOf } from "./client";
+import { connection, messageOf, workspaces } from "./client";
 import { askFor, rememberName } from "./installFlow";
-import { problemText, refusalText } from "./installStrings";
+import { heldBackOfMany, problemText, refusalText, withSentence } from "./installStrings";
 import { installPlan, undoInstall } from "./pluginInstall";
 import type { PapoteOutcome, PapoteUpdate } from "./papoteUpdateItem";
 import { openGeneral, runPapoteUpdate } from "./papoteUpdateStep";
@@ -271,8 +271,15 @@ export function batchText(done: number, failed: readonly Failure[]): string {
   return ux("toast.updatedSomeMany", { done, count: failed.length, failures });
 }
 
-function announceBatch(done: readonly { plugin: string; name: string }[], failed: readonly Failure[]): void {
-  const text = batchText(done.length, failed);
+/** A workspace's name for the held-back sentence; its slug while the list does not hold it. */
+const workspaceName = (slug: string): string => workspaces.list.find((w) => w.slug === slug)?.name ?? slug;
+
+/** Where the plugins installed or put back do not run now (`heldBack`), by name. */
+const heldBackOf = (done: readonly { name: string; result: { heldBack?: unknown } }[]): string =>
+  heldBackOfMany(done.map((d) => ({ name: d.name, heldBack: d.result.heldBack })), workspaceName);
+
+function announceBatch(done: readonly { plugin: string; name: string; result: PluginInstallResult }[], failed: readonly Failure[]): void {
+  const text = withSentence(batchText(done.length, failed), heldBackOf(done));
   const undo = done.length > 0 ? () => { void undoAll(done); } : null;
   toasts.pushView(
     OWNER,
@@ -285,16 +292,16 @@ function announceBatch(done: readonly { plugin: string; name: string }[], failed
 
 /** Undo of Update all: each version replaced back, the last updated first. */
 export async function undoAll(done: readonly { plugin: string; name: string }[]): Promise<void> {
-  let undone = 0;
+  const undone: { name: string; result: PluginInstallResult }[] = [];
   for (const d of [...done].reverse()) {
     try {
       const result = await undoInstall(d.plugin);
       askFor(result);
-      undone += 1;
+      undone.push({ name: d.name, result });
     } catch (error: unknown) {
-      toasts.pushView(OWNER, "update-all", ux("strip.label"), { text: ux("toast.undoFailed", { name: d.name, message: failureText(error, d.name) }), tone: "danger" }, null);
+      toasts.pushView(OWNER, "update-all", ux("strip.label"), { text: ux("toast.undoFailed", { name: d.name, message: failureText(error, d.name) }), tone: "danger", cause: failureText(error, d.name) }, null);
       return;
     }
   }
-  toasts.pushView(OWNER, "update-all", ux("strip.label"), { text: uxCount("toast.undone", undone), tone: "success" }, null);
+  toasts.pushView(OWNER, "update-all", ux("strip.label"), { text: withSentence(uxCount("toast.undone", undone.length), heldBackOf(undone)), tone: "success" }, null);
 }

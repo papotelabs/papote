@@ -28,13 +28,14 @@ import type { UnusableRoot } from "@bindings/UnusableRoot";
 import { For, Show, createMemo, type JSX } from "solid-js";
 import { grantRows } from "../../state/pluginAdmin";
 import { HOST_LARGE, hostIsLarge } from "../../state/hostLines";
-import { HOME_WORDS, LARGE_WORDS, RUNS_AS_YOU, SANDBOX_LINE, flagFor, homesFor } from "../../state/sandboxLines";
+import { HOME_WORDS, SANDBOX_LINE, flagFor, homesFor } from "../../state/sandboxLines";
 import { rootNote, unmatched } from "../../state/unusable";
 import { CantStartLine, RootWarning } from "./UnusableNote";
 import { NoSandboxNote } from "./NoSandboxNote";
 import { UiClaimsNote } from "./UiClaimsNote";
 import { RequestList } from "./RequestList";
-import { PCHIP, PCHIP_UNUSABLE, PHOST, PERMS, PERMS_NONE, PGRANT, PGRANT_HEAD, PITEM, PITEM_FLAGGED, PLABEL, PLABEL_BIG, PLABELS, SANDBOX_NOTE } from "./grantLook";
+import { PCHIP, PCHIP_UNUSABLE, PHOST, PERMS, PERMS_NONE, PGRANT, PGRANT_HEAD, PITEM, PITEM_FLAGGED, PLABEL_BIG, PLABELS, SANDBOX_NOTE } from "./grantLook";
+import { ProgramLabels } from "./ProgramLabels";
 import { Glyph } from "../lib";
 
 export function GrantList(props: {
@@ -63,6 +64,8 @@ export function GrantList(props: {
   onToggle?: (item: string, ticked: boolean) => void;
 }) {
   const rows = createMemo(() => grantRows(props.permissions));
+  /** Each secret's label by id, so a requested secret reads by it. */
+  const secretTitles = createMemo(() => Object.fromEntries(props.permissions.secrets.filter((s) => s.label.trim() !== "").map((s) => [s.id, s.label])));
   const unusable = () => props.unusable ?? [];
   // A list of requests says what the rows say, with sizes and boxes: it stands in for them.
   const asked = () => (props.requests?.length ?? 0) > 0;
@@ -85,7 +88,7 @@ export function GrantList(props: {
       <NoSandboxNote backend={props.backend} />
       <UiClaimsNote ui={props.ui} />
       <Show when={asked()}>
-        <RequestList plugin={props.plugin} requests={props.requests ?? []} tools={props.tools} declined={props.declined} onToggle={props.onToggle} />
+        <RequestList plugin={props.plugin} requests={props.requests ?? []} tools={props.tools} declined={props.declined} onToggle={props.onToggle} secretTitles={secretTitles()} />
       </Show>
       <Show when={!asked()}>
       <dl class={PERMS}>
@@ -123,16 +126,7 @@ export function GrantList(props: {
                             {chip.text}
                             <Show when={chip.note}>{(n) => <i>{n()}</i>}</Show>
                           </span>
-                          <Show when={flag()}>
-                            {(f) => (
-                              <span class={PLABELS} data-program={f().name}>
-                                <span class={PLABEL}>{RUNS_AS_YOU}</span>
-                                <Show when={f().large}>
-                                  {(large) => <span class={PLABEL_BIG} data-large={large()}>{LARGE_WORDS[large()]}</span>}
-                                </Show>
-                              </span>
-                            )}
-                          </Show>
+                          <ProgramLabels flag={flag()} />
                           {/* The person's own tool folders the program is given: large. */}
                           <Show when={homes().length > 0}>
                             <span class={PLABELS} data-homes={chip.text}>

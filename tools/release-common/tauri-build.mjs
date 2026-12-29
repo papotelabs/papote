@@ -72,7 +72,7 @@ export function tauriBuild({ version, env, installersDir, config, describe }) {
  * @returns {string} The copied installer.
  */
 export function takeInstaller(version, started, installersDir) {
-  // The plugins the installer carries: exactly the ones tools/release-plugins/plugins.json lists.
+  // The plugins the installer carries: exactly the bundled ones tools/catalogue/catalogue.json lists.
   const bundled = path.join(releaseDir, "builtin-plugins");
   const wrong = bundleProblems(bundled);
   if (wrong.length > 0) fail(`the bundle in ${bundled} is not the listed plugins:\n  ${wrong.join("\n  ")}`);

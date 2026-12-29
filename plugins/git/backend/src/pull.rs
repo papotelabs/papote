@@ -103,7 +103,7 @@ pub fn pull(git: &mut Git, repo: &Repo, limits: &Limits, mode: Mode) -> Result<V
     let Some(branch) = current_branch(git)? else {
         return Ok(refusal("detached", "HEAD is detached: switch to a branch to pull"));
     };
-    let Some((remote, _)) = upstream_of(git, &branch)? else {
+    let Some((remote, tracked)) = upstream_of(git, &branch)? else {
         let mut answer = refusal("no-upstream", format!("{branch} tracks no remote branch: push it first, or switch to a branch that tracks one"));
         answer["branch"] = json!(branch);
         return Ok(answer);
@@ -113,6 +113,8 @@ pub fn pull(git: &mut Git, repo: &Repo, limits: &Limits, mode: Mode) -> Result<V
         return Ok(refusal("no-remote", format!("{branch} tracks {remote}, which is not a remote of this repository")));
     }
     let urls = network::urls(git, &remote, false).map_err(|m| not_run(git, m))?;
+    let theirs = tracked.strip_prefix("refs/heads/").unwrap_or(&tracked);
+    let work = crate::activity::begin(&format!("pull:{remote}"), format!("Pulling {remote}/{theirs}"));
     let output = match network::run(git, &urls, false, &["fetch", "--recurse-submodules=no", "--end-of-options", &remote]) {
         Ok(output) => output,
         Err(message) => return Ok(not_run(git, message)),
@@ -130,6 +132,7 @@ pub fn pull(git: &mut Git, repo: &Repo, limits: &Limits, mode: Mode) -> Result<V
     let ahead = count(git, &format!("{upstream}..HEAD"))?;
     let done = |pulled: u64, made: Option<&str>| json!({ "ok": true, "branch": branch, "remote": remote, "upstream": short, "mode": mode.name(), "pulled": pulled, "upToDate": pulled == 0, "made": made });
     if behind == 0 {
+        work.done();
         return Ok(done(0, None));
     }
     let mut args: Vec<String> = Vec::new();
@@ -159,5 +162,6 @@ pub fn pull(git: &mut Git, repo: &Repo, limits: &Limits, mode: Mode) -> Result<V
         (Mode::Rebase, _) => "rebase",
         _ => "merge",
     };
+    work.done();
     Ok(done(behind, Some(made)))
 }

@@ -1,24 +1,29 @@
 // The Calendar tab. The shell runs it in a Web Worker: it builds a tree of Papote's `ui-*`
-// components and hears back the person's presses. A page header (the month shown, and Previous,
-// Today, Next and Add event), then either the month grid with the picked day's events under it,
-// or the agenda: the month's events in one list. Each event has Edit and Delete; the form and the
-// confirmation are dialogs (eventForm.ts). The events come from the backend (`list`), which reads
+// components and hears back the person's presses. A page header (the month or week shown, and
+// Previous, Today, Next and Add event), then the month grid or the picked day's week, each with
+// the picked day's events under it, or the agenda: the month's events in one list. Each event has
+// Edit and Delete; the form and the confirmation are dialogs (eventForm.ts). The events come from
+// the backend (`list`, a repeating event once per day it falls on), which reads
 // `.papote/calendar/events.json`; after any change, the tab's or the Assistant's, the backend
-// sends `changed` and the tab reads again. The picked day and the view are in the tab's address
-// (`?day=2026-12-19&view=agenda`), so the Dashboard panel opens the tab on a day.
-// Bundled into dist/views/tab.js by `pnpm build`.
+// sends `changed` and the tab reads again. A read that fails is told in a toast (failures.ts): the
+// tab keeps the events it read of those weeks, or says they are not loaded. The picked day and the
+// view are in the tab's address (`?day=2026-12-19&view=week`), so the Dashboard panel opens the
+// tab on a day. Bundled into dist/views/tab.js by `pnpm build`.
 
 import {
-  ROOT_ID, call, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, reason, remove, send, setProp,
+  ROOT_ID, ReadTeller, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, remove, send, setProp,
   type ElementNode, type MutationRecord, type ToolbarItem,
 } from "@papote/plugin/view";
-import { addMonths, isDay, monthGrid as gridDays, monthOf, sameDayIn, today, weekStart, type Day } from "./dates.ts";
+import { addDays, addMonths, isDay, monthGrid as gridDays, monthOf, sameDayIn, today, weekOf, weekStart, type Day } from "./dates.ts";
 import { confirmRemove, forgetDialog, openForm, type DialogHost } from "./eventForm.ts";
-import { byDay, CHANGED, readListed, type CalendarEvent } from "./model.ts";
-import { eventList, monthGrid } from "./month.ts";
+import { TOAST, again, notLoadedPage, readEvents } from "./failures.ts";
+import { byDay, CHANGED, type CalendarEvent } from "./model.ts";
+import { eventList, monthGrid, weekGrid } from "./month.ts";
 import { strings, type Strings } from "./strings.ts";
 
-type Mode = "month" | "agenda";
+const MODES = ["month", "week", "agenda"] as const;
+type Mode = (typeof MODES)[number];
+const isMode = (v: unknown): v is Mode => typeof v === "string" && (MODES as readonly string[]).includes(v);
 
 let s: Strings = strings("en");
 let firstDay = 1;
@@ -26,19 +31,34 @@ let compact = false;
 let selected: Day = today();
 let mode: Mode = "month";
 let events: CalendarEvent[] = [];
-/** Why the file cannot be read, or why the last call failed. */
-let problem: string | null = null;
+/** How many later events of the weeks read the backend left out of `events`. */
+let more = 0;
+/** The weeks `events` are the events of (`from|to`); null when none were read. */
+let held: string | null = null;
+/** The weeks last asked for: a read of other weeks is another read, its failure told as a new one. */
+let wanted: string | null = null;
+/** The last read failed with no events of its weeks read before: the page says they are not loaded. */
+let unread = false;
 /** Each read's number: an answer that is not the latest one is dropped. */
 let reads = 0;
 let page: ReturnType<typeof build> | null = null;
+const eventsRead = new ReadTeller(TOAST.events);
 
 const month = () => monthOf(selected);
+const week = () => weekOf(selected, firstDay);
+
+/** What the header says is shown: the month, or the week's days. */
+function meta(): string {
+  const days = week();
+  return mode === "week" ? s.dayRange(days[0] as Day, days[6] as Day) : s.month(month());
+}
 
 function toolbarItems(): ToolbarItem[] {
+  const byWeek = mode === "week";
   return [
-    { key: "previous", label: s.t("previous"), icon: "chevron-left", iconOnly: true },
+    { key: "previous", label: s.t(byWeek ? "previousWeek" : "previous"), icon: "chevron-left", iconOnly: true },
     { key: "today", label: s.t("today") },
-    { key: "next", label: s.t("next"), icon: "chevron-right", iconOnly: true },
+    { key: "next", label: s.t(byWeek ? "nextWeek" : "next"), icon: "chevron-right", iconOnly: true },
     { key: "add", label: s.t("add"), icon: "plus", tone: "primary" },
   ];
 }
@@ -47,11 +67,13 @@ function build() {
   const toolbar = el("ui-page-toolbar", { label: s.t("actions"), overflowLabel: s.t("moreActions"), items: toolbarItems() }, [], {
     press: ({ key }) => toolbarPress(key),
   });
-  const header = el("ui-page-header", { title: s.t("title"), icon: "calendar", meta: s.month(month()) }, [toolbar]);
-  const body = el("ui-stack", { gap: 3, pad: 3 });
+  const header = el("ui-page-header", { title: s.t("title"), icon: "calendar", meta: meta() }, [toolbar]);
+  // Until the first read ends: the reading state, in the place the events take.
+  const reading = s.t("reading");
+  const body = el("ui-stack", { gap: 3, pad: 3 }, [el("ui-empty", { title: reading }, [el("ui-spinner", { label: reading })])]);
   const dialogs: DialogHost = el("ui-stack", { gap: 0 });
   const root = el("ui-stack", { gap: 0 }, [header, body, dialogs]);
-  return { root, header, body, dialogs, shown: false };
+  return { root, header, toolbar, body, dialogs };
 }
 
 /** Builds the page in the current words, in place of the one shown. */
@@ -67,16 +89,18 @@ function drawPage(): MutationRecord[] {
 function modeSwitch(): ElementNode<"ui-segmented"> {
   const options = [
     { value: "month", label: s.t("modeMonth") },
+    { value: "week", label: s.t("modeWeek") },
     { value: "agenda", label: s.t("modeAgenda") },
   ];
   return el("ui-segmented", { value: mode, label: s.t("mode"), options }, [], {
     change: ({ value }) => {
-      if (value === "month" || value === "agenda") go(selected, value);
+      if (isMode(value)) go(selected, value);
     },
   });
 }
 
-function list(items: CalendarEvent[], label: string, empty: string, withDay: boolean): ElementNode<"ui-item-list"> {
+/** A list of events and, when it does not show them all, how many it leaves out. */
+function list(items: CalendarEvent[], label: string, empty: string, withDay: boolean): ElementNode[] {
   const dialogs = page?.dialogs;
   return eventList({
     s,
@@ -84,29 +108,36 @@ function list(items: CalendarEvent[], label: string, empty: string, withDay: boo
     empty,
     events: items,
     withDay,
+    compact,
     edit: (e) => dialogs && openForm(s, dialogs, e.date, e),
-    remove: (e) => dialogs && confirmRemove(s, dialogs, e, (text) => say(text)),
+    remove: (e) => dialogs && confirmRemove(s, dialogs, e),
     select: withDay ? (e) => go(e.date, mode) : undefined,
   });
 }
 
 /** What the body shows now. */
 function content(): ElementNode<"ui-stack"> {
+  if (unread) return el("ui-stack", { gap: 3 }, [notLoadedPage(s, "eventsNotLoaded", () => void load(true))]);
   const now = today();
   const days = gridDays(month(), firstDay);
   const inGrid = byDay(events);
   const parts: ElementNode[] = [];
-  if (problem) parts.push(el("ui-text", { tone: "danger" }, [problem]));
+  if (more > 0) parts.push(el("ui-text", { tone: "warning" }, [s.plural("readMore", more)]));
   parts.push(modeSwitch());
-  if (mode === "month") {
-    parts.push(monthGrid({ s, month: month(), days, firstDay, today: now, selected, events: inGrid, compact, pick: (d) => go(d, mode) }));
+  if (mode !== "agenda") {
+    const pick = (d: Day) => go(d, mode);
+    parts.push(
+      mode === "month"
+        ? monthGrid({ s, month: month(), days, firstDay, today: now, selected, events: inGrid, compact, pick })
+        : weekGrid({ s, days: week(), today: now, selected, events: inGrid, compact, pick }),
+    );
     const date = s.longDay(selected);
     parts.push(el("ui-heading", { level: 3 }, [date]));
-    parts.push(list(inGrid.get(selected) ?? [], s.t("dayListLabel", { date }), s.t("dayEmpty"), false));
+    parts.push(...list(inGrid.get(selected) ?? [], s.t("dayListLabel", { date }), s.t("dayEmpty"), false));
   } else {
     const name = s.month(month());
     const inMonth = events.filter((e) => monthOf(e.date) === month());
-    parts.push(list(inMonth, s.t("agendaLabel", { month: name }), s.t("agendaEmpty", { month: name }), true));
+    parts.push(...list(inMonth, s.t("agendaLabel", { month: name }), s.t("agendaEmpty", { month: name }), true));
   }
   return el("ui-stack", { gap: 3 }, parts);
 }
@@ -115,32 +146,34 @@ function content(): ElementNode<"ui-stack"> {
 function draw(): void {
   const p = page;
   if (!p) return;
-  const out: MutationRecord[] = p.shown ? [remove(p.body, 0)] : [];
-  out.push(insert(p.body, 0, content()), setProp(p.header, "meta", s.month(month())));
-  p.shown = true;
-  send(...out);
+  // The body always holds one node: the reading state at first, then the content.
+  send(remove(p.body, 0), insert(p.body, 0, content()), setProp(p.header, "meta", meta()), setProp(p.toolbar, "items", toolbarItems()));
 }
 
-function say(text: string): void {
-  problem = text;
-  draw();
-}
-
-/** Reads the events of the grid's weeks, then draws. */
-async function load(): Promise<void> {
+/** Reads the events of the grid's weeks, then draws. `asked`: by the person (Retry), so a failure is told again. */
+async function load(asked = false): Promise<void> {
   const seq = ++reads;
   const days = gridDays(month(), firstDay);
-  try {
-    const answer = readListed(await call<unknown>("list", { from: days[0], to: days[days.length - 1] }));
-    if (seq !== reads) return;
-    if (!answer) throw new Error(s.t("backendOther"));
-    events = answer.events;
-    problem = answer.problem === null ? null : s.t("unreadable", { file: ".papote/calendar/events.json", reason: answer.problem });
-  } catch (error) {
-    if (seq !== reads) return;
-    events = [];
-    problem = s.t("readFailed", { reason: reason(error) });
+  const weeks = `${days[0]}|${days[days.length - 1]}`;
+  if (weeks !== wanted) {
+    wanted = weeks;
+    eventsRead.forget();
   }
+  const read = await readEvents(s, days[0], days[days.length - 1]);
+  if (seq !== reads) return;
+  const failure = typeof read === "string" ? read : null;
+  eventsRead.end(failure, asked, again(s, () => void load(true)));
+  if (typeof read !== "string") {
+    events = read.events;
+    more = read.more;
+    held = weeks;
+  } else if (held !== weeks) {
+    // The events held are other weeks': these are not loaded. Those of these weeks stay.
+    events = [];
+    more = 0;
+    held = null;
+  }
+  unread = failure !== null && held === null;
   draw();
 }
 
@@ -150,14 +183,16 @@ function go(day: Day, view: Mode): void {
   const changed = day !== selected || view !== mode;
   selected = day;
   mode = view;
-  if (changed) navigate({ query: view === "agenda" ? { day, view } : { day }, replace: true });
+  if (changed) navigate({ query: view === "month" ? { day } : { day, view }, replace: true });
   if (month() === before) draw();
   else void load();
 }
 
 function toolbarPress(key: string): void {
-  if (key === "previous" || key === "next") go(sameDayIn(selected, addMonths(month(), key === "next" ? 1 : -1)), mode);
-  else if (key === "today") go(today(), mode);
+  if (key === "previous" || key === "next") {
+    const step = key === "next" ? 1 : -1;
+    go(mode === "week" ? addDays(selected, 7 * step) : sameDayIn(selected, addMonths(month(), step)), mode);
+  } else if (key === "today") go(today(), mode);
   else if (key === "add" && page) openForm(s, page.dialogs, selected);
 }
 
@@ -165,7 +200,7 @@ function toolbarPress(key: string): void {
 function readAddress(context: Record<string, unknown>): { day: Day; view: Mode } {
   const query = (typeof context.query === "object" && context.query !== null ? context.query : {}) as Record<string, unknown>;
   const day = typeof query.day === "string" && isDay(query.day) ? query.day : null;
-  return { day: day ?? (selected || today()), view: query.view === "agenda" ? "agenda" : "month" };
+  return { day: day ?? (selected || today()), view: isMode(query.view) ? query.view : "month" };
 }
 
 // A change here, in another view or by the Assistant: read again.

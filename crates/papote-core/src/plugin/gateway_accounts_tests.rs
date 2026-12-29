@@ -12,7 +12,12 @@ use crate::fakes::block_on;
 use crate::permission_items::{Item, Size};
 use crate::plugin::grant_items::GrantOrigin;
 use crate::store::ChangeSet;
+use crate::time::{Sleep, Timer};
 use serde_json::json;
+use std::future::Future;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll, Wake, Waker};
+use std::time::Duration;
 
 fn mail() -> serde_json::Value {
     json!({ "id": "mail", "name": "Mail", "version": "1.0.0", "api": 1,
@@ -178,8 +183,34 @@ fn signing_out_removes_the_accounts_grants_in_every_workspace() {
     assert_eq!(block_on(ports.remove_all(&google, &key)), Ok(0));
 }
 
+/// Counts the times a task is woken.
+#[derive(Default)]
+struct Wakes(AtomicUsize);
+
+impl Wake for Wakes {
+    fn wake(self: Arc<Self>) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// A timer whose time is already up.
+struct Elapsed;
+
+impl Timer for Elapsed {
+    fn sleep(&self, _: Duration) -> Sleep {
+        Box::pin(std::future::ready(()))
+    }
+}
+
+fn google_me() -> (ProviderId, AccountKey) {
+    (
+        ProviderId::parse("google").unwrap(),
+        AccountKey::parse("me@gmail.com").unwrap(),
+    )
+}
+
 #[test]
-fn a_sign_out_waits_for_another_change_then_says_so() {
+fn a_sign_out_is_woken_by_the_release_of_a_busy_workspace_and_never_spins() {
     let s = added_mail();
     block_on(
         s.gateway
@@ -187,13 +218,45 @@ fn a_sign_out_waits_for_another_change_then_says_so() {
     )
     .unwrap();
     let held = s.gateway.hold(&dev()).unwrap();
-    let google = ProviderId::parse("google").unwrap();
-    let key = AccountKey::parse("me@gmail.com").unwrap();
-    let busy = block_on(AccountGrants::remove_all(&s.gateway, &google, &key));
+    let (google, key) = google_me();
+    let wakes = Arc::new(Wakes::default());
+    let waker = Waker::from(wakes.clone());
+    let mut cx = Context::from_waker(&waker);
+    let mut sign_out = Box::pin(AccountGrants::remove_all(&s.gateway, &google, &key));
+
+    assert!(sign_out.as_mut().poll(&mut cx).is_pending());
+    assert_eq!(
+        wakes.0.load(Ordering::SeqCst),
+        0,
+        "it parks, it does not spin"
+    );
+    drop(held);
+    assert_eq!(wakes.0.load(Ordering::SeqCst), 1, "the release wakes it");
+    assert_eq!(sign_out.as_mut().poll(&mut cx), Poll::Ready(Ok(1)));
+}
+
+#[test]
+fn a_sign_out_that_waits_too_long_holds_nothing_and_removes_nothing() {
+    let s = added_mail();
+    let gateway = s.gateway.clone().with_timer(Arc::new(Elapsed));
+    for ws in [dev(), ops()] {
+        block_on(gateway.allow_account(&ws, "mail", &me(), &scopes(), GrantOrigin::Person))
+            .unwrap();
+    }
+    let held = gateway.hold(&ops()).unwrap();
+    let (google, key) = google_me();
+
+    let busy = block_on(AccountGrants::reserve(&gateway));
+    assert!(matches!(busy, Err(AccountError::Failed(_))));
+    assert!(gateway.hold(&dev()).is_ok(), "dev's hold was let go again");
+    let busy = block_on(AccountGrants::remove_all(&gateway, &google, &key));
     assert!(matches!(busy, Err(AccountError::Failed(_))), "{busy:?}");
+    for ws in [dev(), ops()] {
+        assert_eq!(grant_in(&s, &ws).account_scopes(&me()), scopes(), "{ws}");
+    }
     drop(held);
     assert_eq!(
-        block_on(AccountGrants::remove_all(&s.gateway, &google, &key)),
-        Ok(1)
+        block_on(AccountGrants::remove_all(&gateway, &google, &key)),
+        Ok(2)
     );
 }

@@ -13,38 +13,29 @@
 //! that moves its conversation into a workspace (`papote.create_workspace`) takes its agent
 //! again there ([`Engine::publish_header`]), so its next step is the workspace's Assistant.
 
+use super::agent_label::{label_in, option_of, source_hint, unique_labels};
 use super::{Engine, EngineError};
 use crate::agent_file::{
-    Agent, AgentEntry, AgentFiles, AgentOrigin, AgentsSnapshot, FileChoice, ToolFilter,
-    assemble_with, assistant_agent, override_path, teacher_agent,
+    Agent, AgentFiles, AgentOrigin, AgentsSnapshot, FileChoice, ToolFilter, assemble_with,
+    assistant_agent, override_path, teacher_agent,
 };
-use crate::agents::{AGENT_WRITER, SETTINGS_AGENT};
-use crate::choice::{ASSISTANT, AgentOption, ChoiceOptions};
+use crate::choice::{ASSISTANT, ChoiceOptions};
 use crate::conversation_tools::LiveTools;
 use crate::ids::WorkspaceSlug;
 use crate::learn::{TEACHER, teacher_filter, teacher_instructions, teacher_override_body};
-use crate::prompt_sources::{PromptSource, PromptSourceKind};
+use crate::prompt_sources::PromptSourceKind;
+use crate::prompt_texts::SourceText;
 use std::collections::BTreeMap;
 use std::sync::Arc;
-
-/// The Assistant's display name.
-const ASSISTANT_LABEL: &str = "Assistant";
-
-/// The agent writer's display name; its name ([`AGENT_WRITER`]) stays what a conversation
-/// stores and `papote.call_agent` takes.
-const AGENT_WRITER_LABEL: &str = "Agent writer";
-
-/// The Settings agent's display name; its name ([`SETTINGS_AGENT`]) is what is stored.
-const SETTINGS_LABEL: &str = "Settings";
 
 /// What a turn takes from its agent.
 #[derive(Debug, Clone)]
 pub(super) struct RunAgent {
     /// Layer 4.
     pub instructions: Option<String>,
-    /// The file [`RunAgent::instructions`] were read from, for the call's record
+    /// The file [`RunAgent::instructions`] were read from and its text, for the call's record
     /// ([`crate::prompt_sources`]); `None` when they come from no file (an agent not found).
-    pub source: Option<PromptSource>,
+    pub source: Option<SourceText>,
     /// The tools its own file gives. What a step may use is [`RunAgent::effective`], with the
     /// conversation's live changes and the bounds below.
     pub own: ToolFilter,
@@ -114,7 +105,8 @@ impl Engine {
             None => (Vec::new(), Vec::new()),
         };
         let mut plugins = BTreeMap::new();
-        for grant in self.ports.store.added_plugins(slug).await? {
+        // A plugin held back (given to another copy) lends no agent.
+        for grant in self.added_in_force(slug).await? {
             let id = grant.plugin.as_str();
             let files = self.ports.plugins.agent_files(id).await;
             if !files.is_empty() {
@@ -188,6 +180,7 @@ impl Engine {
             .write_text(&folder, &path, &seed)
             .await
             .map_err(|e| EngineError::Invalid(format!("{path} could not be written: {e}")))?;
+        self.expect_written(&folder, &path, &seed);
         Ok(path)
     }
 
@@ -222,12 +215,37 @@ impl Engine {
             return Ok((Vec::new(), options));
         };
         let agents = self.agents(slug).await?;
-        options.agents = agents
-            .iter()
-            .filter(|a| a.entry.loaded())
-            .map(|a| option_of(&a.entry))
-            .collect();
+        // The plugins' display names, read from the host's catalogue only when a plugin lends
+        // an agent here.
+        let lent = |a: &Agent| matches!(a.entry.origin, AgentOrigin::Plugin { .. });
+        let found = agents.iter().any(lent).then(|| self.ports.plugins.found());
+        let plugin_name = |a: &Agent| match (&a.entry.origin, &found) {
+            (AgentOrigin::Plugin { plugin }, Some(found)) => {
+                found.get(plugin).map(|m| m.name.as_str())
+            }
+            _ => None,
+        };
+        options.agents = unique_labels(
+            agents
+                .iter()
+                .filter(|a| a.entry.loaded())
+                .map(|a| {
+                    let name = plugin_name(a);
+                    (option_of(&a.entry, name), source_hint(&a.entry, name))
+                })
+                .collect(),
+        );
         Ok((agents, options))
+    }
+
+    /// The label the person reads for agent `name` in `slug` ([`label_in`]): what the chip
+    /// lists, so a card names the agent as the agent list does.
+    pub(super) async fn agent_label(
+        &self,
+        slug: Option<&WorkspaceSlug>,
+        name: &str,
+    ) -> Result<String, EngineError> {
+        Ok(label_in(&self.choice_options_in(slug).await?, name))
     }
 
     /// The agent file step of a new conversation of `agent` in `slug`: its model (exact or a
@@ -250,25 +268,6 @@ impl Engine {
         }
     }
 
-    /// What `turn` runs with when its agent is `agent`: [`Engine::run_agent`], its tools
-    /// bounded by those of each agent the turn was handed over from
-    /// ([`crate::conversation::Turn::handed_from`]), so a handoff never widens the caller's
-    /// tools (wiki: Agent protocol › Calling another agent). The bound is read from the files
-    /// as they are now: an agent no longer loaded leaves only the always-present tools.
-    pub(super) async fn turn_agent(
-        &self,
-        slug: Option<&WorkspaceSlug>,
-        turn: &crate::conversation::Turn,
-        agent: &str,
-    ) -> Result<RunAgent, EngineError> {
-        let mut own = self.run_agent(slug, agent).await?;
-        for from in &turn.handed_from {
-            let caller = self.run_agent(slug, from).await?;
-            own.handed.push(caller.own);
-        }
-        Ok(own)
-    }
-
     /// What a turn of `agent` in `slug` (`None`: outside any workspace) runs with. The teacher
     /// is Papote's own, like the Assistant, but listed nowhere: only `conversation.learn`
     /// starts it. The agent writer, Papote's own too, is listed and runs as any listed agent
@@ -289,7 +288,7 @@ impl Engine {
                 use crate::agents::{HOME_FILE, HOME_SOURCE};
                 return Ok(RunAgent {
                     instructions: Some(crate::agents::home().body.clone()),
-                    source: Some(PromptSource::papote(
+                    source: Some(SourceText::papote(
                         PromptSourceKind::Agent,
                         HOME_SOURCE,
                         HOME_FILE,
@@ -361,16 +360,16 @@ impl Engine {
 
     /// [`Engine::teacher_instructions`] and the file they were read from: the override, or
     /// the Teacher's shipped file.
-    async fn teacher_with_source(&self, slug: Option<&WorkspaceSlug>) -> (String, PromptSource) {
+    async fn teacher_with_source(&self, slug: Option<&WorkspaceSlug>) -> (String, SourceText) {
         let path = override_path(TEACHER);
         if let Some(text) = self.teacher_override_text(slug).await
             && let Some(body) = teacher_override_body(&text)
         {
-            let source = PromptSource::workspace(PromptSourceKind::Agent, &path, &text);
+            let source = SourceText::workspace(PromptSourceKind::Agent, &path, &text);
             return (body, source);
         }
         use crate::agents::{TEACHER_FILE, TEACHER_SOURCE};
-        let shipped = PromptSource::papote(PromptSourceKind::Agent, TEACHER_SOURCE, TEACHER_FILE);
+        let shipped = SourceText::papote(PromptSourceKind::Agent, TEACHER_SOURCE, TEACHER_FILE);
         (teacher_instructions().to_owned(), shipped)
     }
 
@@ -425,19 +424,5 @@ pub(super) fn file_choice_in(agents: &[Agent], agent: &str) -> FileChoice {
         Some(_) => FileChoice::default(),
         None if agent == ASSISTANT => assistant_agent().entry.file_choice(),
         None => FileChoice::default(),
-    }
-}
-
-/// The chip's entry: the display name of one of Papote's own agents, a file agent's name.
-fn option_of(entry: &AgentEntry) -> AgentOption {
-    let label = match entry.origin {
-        AgentOrigin::Papote if entry.name == ASSISTANT => ASSISTANT_LABEL.to_owned(),
-        AgentOrigin::Papote if entry.name == AGENT_WRITER => AGENT_WRITER_LABEL.to_owned(),
-        AgentOrigin::Papote if entry.name == SETTINGS_AGENT => SETTINGS_LABEL.to_owned(),
-        _ => entry.name.clone(),
-    };
-    AgentOption {
-        name: entry.name.clone(),
-        label,
     }
 }

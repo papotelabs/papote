@@ -375,6 +375,31 @@ fn hidden_characters_in_the_arguments_are_shown_as_escapes() {
 }
 
 #[test]
+fn an_allow_does_not_run_a_tool_denied_while_its_card_waited() {
+    use crate::approval_levels::{LevelScope, MemoryLevels};
+    use crate::permission_items::Item;
+    use std::sync::Arc;
+    let mut w = world();
+    dash_added(&w, &[]);
+    w.engine = w.restarted().with_levels(Arc::new(MemoryLevels::default()));
+    set_mode(&w, ApprovalMode::AskEvery);
+    w.provider
+        .push_tool_call("toolu_1", "dash__remove_todo", json!({ "todo": "t_1" }));
+    w.provider.push_text("Refused.");
+    let run = w.send("Remove it.");
+    assert_eq!(w.turn(&run).status, TurnStatus::Waiting);
+
+    let scope = LevelScope::Workspace(w.slug.clone());
+    let deny = vec![Item::parse("tool:dash.remove_todo").unwrap()];
+    block_on(w.engine.save_always_deny(&scope, deny)).unwrap();
+    answer(&w, ConfirmChoice::Confirm, None);
+
+    assert!(w.plugins.calls().is_empty(), "the denied tool never ran");
+    let (text, is_error) = result_of(&w, "toolu_1");
+    assert!(is_error && text.contains("not allowed here"), "{text}");
+}
+
+#[test]
 fn the_persons_risk_sizes_row_overrides_a_tool_size_the_manifest_understates() {
     use crate::approval_levels::MemoryLevels;
     use crate::permission_items::{Item, Size, SizeRow};

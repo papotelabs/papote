@@ -43,6 +43,15 @@ impl Started {
 /// (`papote.request_tool`); a conversation of `agent` on the level `mode`, over an engine that
 /// hands the turns it starts elsewhere to the returned starter.
 pub(super) fn world_of(agent: &str, mode: &str) -> (World, Arc<Started>) {
+    world_timed(agent, mode, None)
+}
+
+/// [`world_of`] over an engine whose waits are bounded by `timer`, when given.
+pub(super) fn world_timed(
+    agent: &str,
+    mode: &str,
+    timer: Option<Arc<dyn crate::time::Timer>>,
+) -> (World, Arc<Started>) {
     let (mut w, files) = with_agents();
     let agent_file = |name: &str, tools: &str| {
         file(
@@ -63,6 +72,9 @@ pub(super) fn world_of(agent: &str, mode: &str) -> (World, Arc<Started>) {
         .with_agent_files(files)
         .with_levels(Arc::new(MemoryLevels::default()))
         .with_turn_starter(started.clone());
+    if let Some(timer) = timer {
+        w.engine = w.engine.with_timer(timer);
+    }
     start_with(&mut w, agent);
     let patch = ChoicePatch {
         approval_mode: Some(ApprovalMode::new(mode).unwrap()),
@@ -163,7 +175,8 @@ fn a_confirmed_message_starts_a_turn_in_an_idle_conversation() {
         (
             format!(
                 "Sent to the conversation \"Build the docs\" ({target}): it was idle, so the \
-                 message started a turn there. Its answer does not come back here."
+                 message started a turn there. Its answer does not come back here (send with \
+                 wait: true to wait for it)."
             ),
             false
         )

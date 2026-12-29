@@ -54,8 +54,13 @@
 //! Never print to stdout in a backend: the runner sends it to stderr anyway, and `eprintln!` is
 //! the plugin's log.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod accounts;
 pub mod args;
+pub mod background;
+pub mod folders;
 #[cfg(feature = "http")]
 pub mod http;
 pub mod ids;
@@ -72,6 +77,7 @@ pub mod version;
 pub mod component;
 
 pub use args::Args;
+pub use background::{BackgroundActivity, BackgroundBegin};
 pub use outbox::{Outbox, TimerChange};
 pub use progress::ProgressToken;
 pub use rpc::RpcError;

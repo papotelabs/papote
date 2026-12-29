@@ -1,6 +1,6 @@
 // The `working-folder-failed` card, as core-cards.html's #k-working-folder-failed draws it: the
 // plugin that fills the conversation's working folder could not make it (or found it gone after a
-// restart), so the turn waits before it starts. Retry asks again; Work in the workspace folder
+// restart), so the turn waits before it starts. Try again asks once more; Work in the workspace folder
 // goes on without one, for this conversation only (wiki: Core tools and cards).
 
 import type { Card } from "@bindings/Card";

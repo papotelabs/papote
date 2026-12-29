@@ -6,6 +6,29 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.3.19] - 2026-12-29
+
+### Changed
+
+- What fails is told in a toast, never drawn in the tab or the Pages pane: a wiki, a page or search results that could not be read say "… not loaded" in their place, with **Retry** (on the toast too), and what was read before stays shown. A read the Wiki makes again by itself tells the same failure once.
+- In Ctrl K, the line under a page's name is its folder, then a line of what matched (the start of the description when the name matched); it was the folder alone.
+- New page is a dialog, as Page settings and Add source are. A field that will not do says what to type under it, and the error goes as soon as it is edited; a write the backend then refuses says why at the top of the dialog, which stays open with what was typed. A dialog or a delete is busy while its write runs, and a second submit does nothing. Its button names the act: **Create page**, **Save**, **Add source**, **Delete page**.
+- Every change that ends well says so in one short toast ("Page created", "Saved", "Source added", "… deleted"); the green line in the tab is gone. A new page opens once made.
+- A delete asks "Delete {name}?", and says which file goes and what stays.
+- **Edit** is **Edit in Files**, named for its page; the page's actions fold into its menu as the tab narrows (Page settings, Delete page), Edit in Files last, and the wand sits in the header.
+- A page not written yet says so, with **Write it in Files**, which opens its file as Text, making it first when it is missing. Cards say only "Not written yet".
+- Sources: one icon a row (a file's link has its own), long paths stay in the pane, a long list scrolls in its box, and **Add source** and **Edit list in Files** are two alike buttons.
+- The Pages pane's search reads "Search the wiki"; a result is its page's name as a link, then its folder and an excerpt with no Markdown marks.
+- A slow adoption or source removal says so ("Saving …"), then how it ended, in the same toast.
+- Rebuilt for Papote 0.2.0.
+
+### Fixed
+
+- **Edit** on an open page, and **Edit** in a page's right-click menu, now open the page's file in Files as Text. They opened it Rendered, where nothing can be typed and `[[links]]` show as written; the Edit links of a page's card and of a page with no text yet already opened it as Text.
+- In Ctrl K, when more pages match than are listed, the pages whose name starts with what was typed are the ones listed. Pages whose name only held it could take their place.
+- In a conversation that works in a Git worktree of its own (`.papote/work/<name>`), `wiki.list`, `wiki.create`, `wiki.update` and `wiki.delete` now read and write the index and the pages in that worktree, as the Files plugin's tools do. They wrote in the workspace folder, so a page an agent wrote for its branch was left uncommitted in the main checkout. A working folder outside the workspace folder, or a worktree that is gone, is refused with nothing written. The Wiki tab still shows the workspace folder's wiki.
+- In a workspace with no folder, the Wiki tab's "This workspace has no folder" and the Pages pane's line now offer **Choose a folder…**, a link to the workspace's folder in Settings › This workspace. They said why there was no wiki and gave no way forward.
+
 ## [0.3.15] - 2026-12-18
 
 ### Changed

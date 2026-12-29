@@ -1,50 +1,47 @@
 // The Review panel (wiki: Git plugin › The tab and the panes), a pane in the Git tab's rail: pick
-// what to review (an open pull request, two branches, or a folder against a base branch), then go
-// through its changed files, ticking each one Reviewed. A file's row opens its diff in the tab
-// (`?view=review`, reviewDiff.ts). The marks live in the backend (`review.mark`): a file changed
-// after it was ticked shows Modified. The review is read again on Refresh, when a notice says the
-// repository moved, when the work area comes back from elsewhere to the review, and when the pane is in front again (`onFocus`, debounced). The last
-// source picked is kept in the view's store (`viewState`), as the branch picks are.
+// what to compare with ONE compare picker, `base ← compare` (reviewPicker.ts): a conversation fills
+// both sides, or each side is a worktree's branch, a branch, the uncommitted changes of a folder or
+// an open pull request. The pick opens the review in the tab (`?view=review`, reviewDiff.ts), which
+// draws the files, their diffs and the marks; the pane keeps the pair and says how far the viewing
+// is. The review is read again on Refresh, when a notice says the repository moved, when the work
+// area comes back from elsewhere to the review, and when the pane is in front again (`onFocus`,
+// debounced). The last source picked is kept in the view's store (`viewState`), as the branch picks are.
 
-import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onFocus, onInit, remove, send, viewState, virtualRows, type ElementNode, type MutationRecord, type SelectPayload } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, navigate, onContext, onEnvironmentChange, onFocus, onInit, remove, send, viewState, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
-import type { PullsOk, Review, ReviewOk, ReviewRefused, ReviewRow } from "../shared/review.ts";
+import type { PullsOk, Review, ReviewOk, ReviewRefused } from "../shared/review.ts";
 import type { WorktreesOk } from "../shared/worktrees.ts";
-import { fileKey, type TreeRow } from "./changeTree.ts";
 import { Backend, type Outcome } from "./data.ts";
+import { failureOf, notLoaded, tell } from "./failures.ts";
 import { setViewedFolder, worktreeOf } from "./folder.ts";
-import { letterTone } from "./model.ts";
-import { letterBadge, readOnNotices } from "./parts.ts";
-import { SOURCE_KEY, branchOptions, defaultBase, folderChoices, progress, readKept, readTarget, recount, reviewHref, reviewRows, sameTarget, type ReviewMode, type ReviewTarget } from "./reviewModel.ts";
+import { readOnNotices } from "./parts.ts";
+import { listNotes } from "./reviewHeader.ts";
+import { FROM_HISTORY, SOURCE_KEY, defaultBase, progress, readKept, readTarget, reviewHref, sameTarget, type ReviewTarget } from "./reviewModel.ts";
+import { applyPick, pairOf, sourceOf, withUncommitted, type Lists, type Pair, type Side } from "./reviewPair.ts";
+import { comparePicker } from "./reviewPicker.ts";
 import { words, type Words } from "./strings.ts";
 
 /** Focus events closer than this refresh the review once. */
 const FOCUS_DEBOUNCE_MS = 300;
 
-const MODES: readonly ReviewMode[] = ["pr", "branches", "folder"];
-
-/** What each mode has picked: kept apart, so switching modes loses none. */
-interface Picks {
-  number: number | null;
-  base: string;
-  head: string;
-  folderBase: string;
-  folder: string | null;
-}
-
 class ReviewPane {
   private w: Words;
   private backend: Backend;
-  private mode: ReviewMode = "pr";
-  private picks: Picks = { number: null, base: "", head: "", folderBase: "", folder: null };
-  private pulls: Outcome<PullsOk | ReviewRefused> | "loading" | null = null;
+  private pair: Pair = { base: "", compare: null };
+  /** The conversation's base was not recorded: the base shown is a guess, and the pane says so. */
+  private guessed = false;
+  private pulls: Outcome<PullsOk | ReviewRefused> | "loading" | null = null;
   private branches: BranchesOk | null = null;
   private trees: WorktreesOk | null = null;
   private review: Outcome<Review> | "loading" | null = null;
-  private markError: string | null = null;
   private opened: ReviewTarget | null = null;
   private current: { target: ReviewTarget | null; path: string } = { target: null, path: "" };
-  private readonly collapsed = new Set<string>();
+  /** The pair came from the address (`adopt`): the kept choice does not replace it. */
+  private adopted = false;
+  /** The pair is a commit the History opened (`adopt` without keeping it): Open review keeps `from=history`. */
+  private fromHistory = false;
+  /** `start` reached its read of the review: from then on a pair taken from the address is read at once. */
+  private started = false;
   private root: ElementNode<"ui-stack"> | null = null;
   private asked = 0;
   private focusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -65,30 +62,39 @@ class ReviewPane {
     return null;
   }
 
-  /** The kept source, the branches and the worktrees; then the review of the source, when there is one. */
+  /** The kept source and what the pickers list; then the review of the source, when there is one. */
   async start(): Promise<void> {
     this.mount();
     await this.restore();
-    await Promise.all([this.readLists(), this.mode === "pr" ? this.loadPulls() : Promise.resolve()]);
+    await this.readSources();
     this.defaults();
+    this.started = true;
     await this.load();
+    await this.readPullsLast();
+  }
+
+  /**
+   * What the pickers list. The backend answers one call at a time and a call has 15 s from when it
+   * is sent, so the order is the pane's: the pull requests first when the pair is one (the list it
+   * shows), then the branches, then the worktrees, the slowest.
+   */
+  private async readSources(): Promise<void> {
+    await Promise.all([this.pair.compare?.kind === "pr" ? this.loadPulls() : Promise.resolve(), this.readLists()]);
+  }
+
+  /** The pull requests of the compare picker's group, when the pair is not one (then they were read first): behind the lists and the review, so they delay neither. */
+  private async readPullsLast(): Promise<void> {
+    if (this.pair.compare?.kind !== "pr") await this.loadPulls();
   }
 
   private async restore(): Promise<void> {
     try {
       const kept = readKept(await viewState.get(SOURCE_KEY));
-      if (kept !== null) this.take(kept);
+      if (kept !== null && !this.adopted) this.pair = pairOf(kept.source);
     } catch (e) {
       // Without a store (no workspace) the choice lives as long as the view.
       console.warn("git: review source not read", e);
     }
-  }
-
-  private take({ source, folder }: ReviewTarget): void {
-    this.mode = source.kind;
-    if (source.kind === "pr") this.picks.number = source.number;
-    else if (source.kind === "branches") this.picks = { ...this.picks, base: source.base, head: source.head };
-    else this.picks = { ...this.picks, folderBase: source.base, folder };
   }
 
   private async readLists(): Promise<void> {
@@ -97,12 +103,9 @@ class ReviewPane {
     this.trees = trees.ok && trees.value.state === "ok" ? trees.value : this.trees;
   }
 
-  /** The bases a mode starts from, once the branches are known. */
+  /** The base a pair starts from, once the branches are known. */
   private defaults(): void {
-    if (this.branches === null) return;
-    const base = defaultBase(this.branches);
-    if (this.picks.base === "") this.picks.base = base;
-    if (this.picks.folderBase === "") this.picks.folderBase = base;
+    if (this.branches !== null && this.pair.base === "" && this.pair.compare?.kind !== "pr") this.pair = { ...this.pair, base: defaultBase(this.branches) };
   }
 
   private async loadPulls(): Promise<void> {
@@ -110,22 +113,37 @@ class ReviewPane {
     this.render();
     const read = await this.backend.reviewPulls();
     this.pulls = read;
+    const why = failureOf(this.w, read);
+    if (why !== null) tell(this.w, "git-review-pulls", this.w.t("rv.pulls.failed", { reason: why }), () => void this.loadPulls());
     this.render();
   }
 
-  /** What the mode and the picks name, or null while one is missing. */
+  private lists(): Lists {
+    const pulls = this.pulls !== null && this.pulls !== "loading" && this.pulls.ok && this.pulls.value.state === "ok" ? this.pulls.value.pulls : [];
+    const note = this.pullsNote();
+    return { trees: this.trees, branches: this.branches, pulls, ...(note === null ? {} : { pullsNote: note }) };
+  }
+
+  /** Why the compare picker's Pull requests group has no pull request, in a word or two; null while they load or are listed. */
+  private pullsNote(): string | null {
+    const w = this.w;
+    if (this.pulls === null || this.pulls === "loading") return null;
+    if (!this.pulls.ok || failureOf(w, this.pulls) !== null) return w.t("rv.pulls.note.failed");
+    const answer = this.pulls.value;
+    if (answer.state === "ok") return null;
+    return answer.reason === "not-github" ? w.t("rv.pulls.note.not-github") : answer.message;
+  }
+
+  /** What the pair names, or null while a side is missing. */
   private target(): ReviewTarget | null {
-    const p = this.picks;
-    if (this.mode === "pr") return p.number === null ? null : { source: { kind: "pr", number: p.number }, folder: null };
-    if (this.mode === "branches") return p.base === "" || p.head === "" ? null : { source: { kind: "branches", base: p.base, head: p.head }, folder: null };
-    return p.folderBase === "" ? null : { source: { kind: "folder", base: p.folderBase }, folder: p.folder };
+    const source = sourceOf(this.pair);
+    return source === null ? null : { source, folder: null };
   }
 
   /** Opens the review of the target (`null`: none), asking the backend. */
   async load(): Promise<void> {
     const target = this.target();
     const seq = ++this.asked;
-    this.markError = null;
     if (target === null) {
       this.opened = null;
       this.review = null;
@@ -140,6 +158,8 @@ class ReviewPane {
     const read = await this.backend.reviewOpen(target.source, target.folder).finally(() => (this.reading -= 1));
     if (seq !== this.asked) return;
     this.review = read;
+    const why = failureOf(this.w, read);
+    if (why !== null) tell(this.w, "git-review", this.w.t("rv.failed", { reason: why }), () => void this.load());
     this.render();
   }
 
@@ -152,14 +172,37 @@ class ReviewPane {
     }, FOCUS_DEBOUNCE_MS);
   }
 
+  private keep(target: ReviewTarget): void {
+    viewState.set(SOURCE_KEY, target).catch((e: unknown) => { console.warn("git: review source not kept", e); });
+  }
+
   /** The person picked something: keeps the source, then reads its review. */
   private picked(): void {
     const target = this.target();
-    if (target !== null) viewState.set(SOURCE_KEY, target).catch((e: unknown) => { console.warn("git: review source not kept", e); });
+    this.fromHistory = false;
+    if (target !== null) {
+      this.keep(target);
+      // The tab shows the review: it is not "coming back" to it, so this does not read it twice.
+      this.current = { target, path: "" };
+      navigate(reviewHref(target));
+    }
     void this.load();
   }
 
-  /** The work area moved: which file it shows, and whether it came back to the review from elsewhere. */
+  private pick(side: Side, value: string): void {
+    const picked = applyPick(this.pair, side, value, this.lists());
+    if (picked === null) return;
+    this.pair = picked.pair;
+    this.guessed = picked.guessed;
+    this.picked();
+  }
+
+  /**
+   * The work area moved: which file it shows, and whether it came back to the review from elsewhere.
+   * An address that names another pair than the pickers hold (a link: a card's See diff, See diff in
+   * a conversation's menu) is taken; the pane's own pick already holds what its address names, so
+   * its review is not read a second time.
+   */
   setRoute(context: Record<string, unknown>): void {
     const route = typeof context.route === "object" && context.route !== null ? (context.route as Record<string, unknown>) : {};
     const query = typeof route.query === "object" && route.query !== null ? (route.query as Record<string, unknown>) : {};
@@ -168,7 +211,32 @@ class ReviewPane {
     const path = target !== null && Array.isArray(route.path) ? route.path.filter((s): s is string => typeof s === "string").join("/") : "";
     const returned = target !== null && this.current.target === null;
     this.current = { target, path };
+    const fromHistory = query.from === FROM_HISTORY;
+    if (target !== null && !sameTarget(target, this.target())) {
+      this.adopt(target, !fromHistory);
+      return;
+    }
+    // The same pair, its mark changed: a link without it makes the commit the person's pick.
+    if (target !== null && fromHistory !== this.fromHistory) {
+      this.fromHistory = fromHistory;
+      if (!fromHistory) this.keep(target);
+    }
     if (returned && this.opened !== null) void this.load();
+    else this.render();
+  }
+
+  /**
+   * Takes the pair the address names: the pickers show it, its review is read (by `start` when the
+   * pane has not started), and it is kept as the last choice unless `keep` is false (a commit the
+   * History opened: the person's own pick stays the one kept).
+   */
+  private adopt(target: ReviewTarget, keep: boolean): void {
+    this.pair = pairOf(target.source);
+    this.guessed = false;
+    this.adopted = true;
+    this.fromHistory = !keep;
+    if (keep) this.keep(target);
+    if (this.started) void this.load();
     else this.render();
   }
 
@@ -188,200 +256,69 @@ class ReviewPane {
   }
 
   private draw(): ElementNode[] {
-    return [this.sourceBox(), ...this.result()];
+    return [this.sourceBox(), ...this.pullStatus(), ...this.result()];
   }
 
   private sourceBox(): ElementNode {
     const w = this.w;
-    const modes = el("ui-segmented", { label: w.t("rv.sourceLabel"), value: this.mode, options: MODES.map((m) => ({ value: m, label: w.t(`rv.mode.${m}`) })) }, [], {
-      change: ({ value }) => {
-        const mode = MODES.find((m) => m === value);
-        if (mode === undefined || mode === this.mode) return;
-        this.mode = mode;
-        if (mode === "pr" && this.pulls === null) void this.loadPulls();
-        this.picked();
-      },
-    });
     const refresh = el("ui-icon-button", { icon: "refresh-cw", label: w.t("rv.refresh"), size: "small" }, [], { press: () => void this.refresh() });
-    return el("ui-stack", { gap: 1 }, [el("ui-row", { gap: 1, align: "center", justify: "between" }, [modes, refresh]), this.picker()]);
+    const picker = this.branches === null ? el("ui-spinner", { label: w.t("rv.branches.loading") }) : comparePicker(w, { pair: this.pair, lists: this.lists(), guessed: this.guessed }, {
+      pick: (side, value) => this.pick(side, value),
+      setUncommitted: (on) => {
+        this.pair = withUncommitted(this.pair, on);
+        this.picked();
+      },
+    });
+    return el("ui-stack", { gap: 1 }, [el("ui-row", { gap: 1, align: "center", justify: "between" }, [el("ui-text", { emphasis: "high", size: "small" }, [w.t("rv.cmp.label")]), refresh]), picker]);
   }
 
-  /** Refresh: the pull requests too, in that mode, and the branches. */
+  /** Refresh: what the pickers list (the pull requests, the branches, the worktrees), then the review. */
   private async refresh(): Promise<void> {
-    await Promise.all([this.readLists(), this.mode === "pr" ? this.loadPulls() : Promise.resolve()]);
+    await this.readSources();
     await this.load();
+    await this.readPullsLast();
   }
 
-  private picker(): ElementNode {
-    if (this.mode === "pr") return this.pullPicker();
-    if (this.branches === null) return el("ui-spinner", { label: this.w.t("rv.branches.loading") });
-    if (this.mode === "branches") return el("ui-stack", { gap: 1 }, [this.branchSelect("rv.base", this.picks.base, (v) => (this.picks.base = v)), this.branchSelect("rv.head", this.picks.head, (v) => (this.picks.head = v))]);
-    return el("ui-stack", { gap: 1 }, [this.folderSelect(), this.branchSelect("rv.against", this.picks.folderBase, (v) => (this.picks.folderBase = v))]);
-  }
-
-  private branchSelect(label: "rv.base" | "rv.head" | "rv.against", value: string, set: (v: string) => void): ElementNode {
-    const options = this.branches === null ? [] : branchOptions(this.branches);
-    return el("ui-select", { label: this.w.t(label), value, options, placeholder: this.w.t("rv.pick") }, [], {
-      change: ({ value: picked }) => {
-        set(picked);
-        this.picked();
-      },
-    });
-  }
-
-  private folderSelect(): ElementNode {
+  /** Under the pickers, when the current source is a pull request that cannot be read: why (the failure itself was told in a toast), with Retry; when the list is cut, that. Nothing while they load or are all listed. */
+  private pullStatus(): ElementNode[] {
     const w = this.w;
-    const choices = folderChoices(this.trees, w.t("rv.folder.main"));
-    const options = choices.map((c) => ({ value: c.slug ?? "", label: c.label }));
-    return el("ui-select", { label: w.t("rv.folder"), value: this.picks.folder ?? "", options }, [], {
-      change: ({ value }) => {
-        this.picks.folder = value === "" ? null : value;
-        this.picked();
-      },
-    });
-  }
-
-  private pullPicker(): ElementNode {
-    const w = this.w;
-    const refresh = el("ui-icon-button", { icon: "refresh-cw", label: w.t("rv.pulls.refresh"), size: "small" }, [], { press: () => void this.loadPulls() });
-    const head = el("ui-row", { gap: 1, align: "center", justify: "between" }, [el("ui-text", { emphasis: "high", size: "small" }, [w.t("rv.pulls.label")]), refresh]);
-    return el("ui-stack", { gap: 1 }, [head, ...this.pullList()]);
-  }
-
-  private pullList(): ElementNode[] {
-    const w = this.w;
-    if (this.pulls === null || this.pulls === "loading") return [el("ui-spinner", { label: w.t("rv.pulls.loading") })];
-    if (!this.pulls.ok) return [el("ui-text", { tone: "danger", size: "small" }, [w.t("rv.pulls.failed", { reason: this.pulls.reason })])];
+    if (this.pulls === null || this.pulls === "loading") return [];
+    // The group in the picker says why it is empty; the pane says it only when the current source is a pull request.
+    const current = this.pair.compare?.kind === "pr";
+    if (!this.pulls.ok || failureOf(w, this.pulls) !== null) return current ? [notLoaded(w, "missing.pulls", () => void this.loadPulls())] : [];
     const answer = this.pulls.value;
-    if (answer.state !== "ok") return [el("ui-text", { tone: "warning", size: "small" }, [w.maybe(`rv.refused.${answer.reason ?? ""}`, answer.message)])];
-    if (answer.pulls.length === 0) return [el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.pulls.none")])];
-    const options = answer.pulls.map((p) => ({
-      value: String(p.number),
-      label: w.t("rv.pulls.row", { number: p.number, title: p.title }),
-      detail: w.t("rv.pulls.author", { author: p.author, head: p.head, base: p.base }),
-      ...(p.draft ? { badge: w.t("rv.pulls.draft") } : {}),
-    }));
-    const list = el("ui-listbox", { label: w.t("rv.pulls.label"), value: this.picks.number === null ? undefined : String(this.picks.number), options }, [], {
-      change: ({ value }) => {
-        this.picks.number = Number(value);
-        this.picked();
-      },
-    });
-    return [list, ...(answer.more ? [el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.pulls.more")])] : [])];
+    if (answer.state !== "ok") return !current ? [] : [el("ui-text", { tone: "warning", size: "small" }, [w.maybe(`rv.refused.${answer.reason ?? ""}`, answer.message)])];
+    return answer.more ? [el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.pulls.more")])] : [];
   }
 
   /** Under the source: the counts and the tree, or why there is none. */
   private result(): ElementNode[] {
     const w = this.w;
     const review = this.review;
-    if (review === null) return [el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.pick")])];
+    // Nothing picked yet: the compare picker's own placeholder says what to do.
+    if (review === null) return [];
     if (review === "loading") return [el("ui-spinner", { label: w.t("rv.loading") })];
-    if (!review.ok) return [el("ui-text", { tone: "danger", size: "small" }, [w.t("rv.failed", { reason: review.reason })])];
+    if (!review.ok || failureOf(w, review) !== null) return [notLoaded(w, "missing.review", () => void this.load())];
     const answer = review.value;
     if (answer.state !== "ok") return [el("ui-text", { tone: "warning", size: "small" }, [w.maybe(`rv.state.${answer.state}`, answer.message)]), el("ui-text", { emphasis: "low", size: "small" }, [answer.message])];
     return this.files(answer);
   }
 
+  /** The counts, and the button that opens the review in the tab, where the files and their diffs are. */
   private files(r: ReviewOk): ElementNode[] {
     const w = this.w;
     const p = progress(r.counts);
-    const facts: ElementNode[] = [el("ui-text", { emphasis: "high", size: "small" }, [w.t("rv.progress", { reviewed: p.reviewed, total: p.total })])];
+    const facts: ElementNode[] = [el("ui-text", { emphasis: "high", size: "small" }, [w.t("rv.viewedOf", { viewed: p.reviewed, total: p.total })])];
     if (p.modified > 0) facts.push(el("ui-text", { tone: "warning", size: "small" }, [w.t("rv.modified", { count: p.modified })]));
     const out: ElementNode[] = [el("ui-row", { gap: 2, align: "center", wrap: true }, facts)];
-    if (this.markError !== null) out.push(el("ui-text", { tone: "danger", size: "small" }, [this.markError]));
     if (r.files.length === 0) return [...out, el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.none")])];
-    if (r.truncated) out.push(el("ui-text", { tone: "warning", size: "small" }, [w.t("rv.truncated", { listed: r.files.length, total: r.total })]));
-    out.push(this.tree(r));
+    out.push(...listNotes(w, r), el("ui-row", {}, [el("ui-button", { size: "small", icon: "file-check" }, [w.t("rv.openReview")], { press: () => this.openTab() })]));
     return out;
   }
 
-  private tree(r: ReviewOk): ElementNode {
-    const w = this.w;
-    const byPath = new Map(r.files.map((f) => [f.path, f]));
-    const rows = reviewRows(r.files, this.collapsed, w.locale, true);
-    const shown = this.current.target !== null && this.current.path !== "" ? [fileKey("unstaged", this.current.path)] : [];
-    const virtual = virtualRows({ insert, remove }, () => rows.length, (i) => this.rowNode(rows[i], i, byPath), { margin: 20 });
-    const node = el("ui-tree", { count: rows.length, label: w.t("rv.title"), density: "compact", typeahead: true, selected: shown }, [], {
-      range: ({ from, to }) => send(...virtual.range(from, to)),
-      toggle: ({ key, expanded }) => this.toggle(key, expanded),
-      select: (p) => this.selected(p, rows),
-      activate: ({ key }) => this.activate(key, rows),
-    });
-    virtual.attach(node);
-    return node;
-  }
-
-  private rowNode(row: TreeRow | undefined, index: number, byPath: Map<string, ReviewRow>): ElementNode<"ui-list-item"> | null {
-    if (!row) return null;
-    const file = row.kind === "file" ? byPath.get(row.paths[0] ?? "") : undefined;
-    const props = { index, key: row.key, depth: row.depth, label: row.label, icon: row.kind === "file" ? "file" : row.expanded ? "folder-open" : "folder", ...(row.kind === "folder" ? { expandable: true, expanded: row.expanded } : {}) };
-    return el("ui-list-item", props, file === undefined ? [] : this.fileParts(file));
-  }
-
-  /** A file's trailing parts: its letter, its state's badge, and the Reviewed toggle. A row takes
-   *  no checkbox (componentSpecs: `ui-list-item` children), so the toggle is an icon button. */
-  private fileParts(f: ReviewRow): ElementNode[] {
-    const w = this.w;
-    const reviewed = f.review === "reviewed";
-    const parts: ElementNode[] = [letterBadge(f.letter, letterTone(f.letter, "staged"))];
-    if (reviewed) parts.push(el("ui-badge", { tone: "success", icon: "check" }, []));
-    if (f.review === "modified") parts.push(el("ui-badge", { tone: "warning" }, [w.t("rv.badge.modified")]));
-    parts.push(
-      el("ui-icon-button", { icon: reviewed ? "circle-check" : "circle", label: w.t("rv.reviewed"), size: "small", tone: reviewed ? "success" : undefined }, [], {
-        press: () => void this.mark(f.path, !reviewed),
-      }),
-    );
-    return parts;
-  }
-
-  // Gestures -----------------------------------------------------------------------------------
-
-  private toggle(key: string, open: boolean): void {
-    if (open) this.collapsed.delete(key);
-    else this.collapsed.add(key);
-    this.render();
-  }
-
-  private selected(p: SelectPayload, rows: readonly TreeRow[]): void {
-    if (p.via !== "click") return;
-    const row = rows.find((r) => r.key === p.key);
-    if (row?.kind === "file") this.open(row.paths[0] ?? "");
-    else if (row) this.toggle(row.key, !row.expanded);
-  }
-
-  private activate(key: string, rows: readonly TreeRow[]): void {
-    const row = rows.find((r) => r.key === key);
-    if (row?.kind === "file") this.open(row.paths[0] ?? "");
-    else if (row) this.toggle(row.key, !row.expanded);
-  }
-
-  private open(path: string): void {
-    if (this.opened !== null && path !== "") navigate(reviewHref(this.opened, path));
-  }
-
-  /** Ticks or unticks a file: the backend keeps the mark, then the counts and the row follow its answer. */
-  private async mark(path: string, reviewed: boolean): Promise<void> {
-    const target = this.opened;
-    const review = this.review;
-    if (target === null || review === null || review === "loading" || !review.ok || review.value.state !== "ok") return;
-    const seq = this.asked;
-    const shown = review.value.files.find((f) => f.path === path)?.id ?? "";
-    const done = await this.backend.reviewMark(target.source, target.folder, path, reviewed, shown);
-    // Another source opened meanwhile: the answer is about the old one.
-    if (seq !== this.asked || this.review !== review) return;
-    const state = review.value;
-    if (!done.ok) this.markError = this.w.t("rv.markFailed", { path, reason: done.reason });
-    else if (done.value.state !== "ok") this.markError = this.w.t("rv.markFailed", { path, reason: done.value.message });
-    else {
-      const next = done.value.review;
-      this.markError = null;
-      const row = state.files.find((f) => f.path === path);
-      if (row !== undefined) {
-        state.counts = recount(state.counts, row.review, next);
-        row.review = next;
-      }
-    }
-    this.render();
+  /** Shows the review in the tab: the screen with its files and their diffs. */
+  private openTab(): void {
+    if (this.opened !== null) navigate(reviewHref(this.opened, "", this.fromHistory && sameTarget(this.opened, this.target())));
   }
 }
 

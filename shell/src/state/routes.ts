@@ -133,8 +133,10 @@ function settingsRoute(parts: readonly string[]): Route | null {
     const under = ["settings", ...(MOVED_PAGES[second] ?? "").split("/"), ...parts.slice(2)];
     return settingsRoute(under)?.name === "settings" ? { name: "redirect", to: pathOf(under), keep: true } : null;
   }
-  if (!isCategory(second) || third === undefined) return null;
+  if (third === undefined) return null;
   const rest = parts.slice(3);
+  // An unknown category is Settings' to say, as an unknown page is: not found, the side list kept.
+  if (!isCategory(second)) return rest.length === 0 && SLUG.test(second) && SLUG.test(third) ? { name: "settings", category: second, page: third, plugin: null } : null;
   // A sub-page that moved to another category: its old address leads to the new one.
   const moved = rest.length === 0 ? movedSubpage(second, third) : null;
   if (moved !== null) return { name: "redirect", to: `/settings/${moved}`, keep: true };
@@ -218,8 +220,7 @@ export function workspaceHref(slug: string, conversation: string | null = null, 
 /**
  * The shell's parameters a link to a bare workspace address sets: `keepTab` takes these from the
  * link. `end` is one: a card's button opens the end dialog with `/w/<ws>?c=<id>&end=<action>`
- * (Git's finish card), and without it the link would lead to the address as it stands, a move to
- * nowhere.
+ * and without it the link would lead to the address as it stands, a move to nowhere.
  */
 const LINK_PARAMS = ["c", "rpane", "plugin", "end"] as const;
 
@@ -272,9 +273,19 @@ function framedBy(pathname: string, search: string): string | null {
  * for the main checkout).
  */
 export function keepConversationAcross(to: string, here: { pathname: string; search: string }, carryWorktree = true): string {
+  return new URL(to, "https://papote.invalid").pathname === here.pathname ? to : keepConversationWithin(to, here, carryWorktree);
+}
+
+/**
+ * `keepConversationAcross` for a route that is not the address rebuilt, so one to the path already
+ * shown keeps `c` and `wt` too: a plugin view's `navigate { route }` names a place of its own and
+ * knows neither parameter, and it may name the place shown (the same file opened twice by a
+ * double-click, the file's other side). Still `to` unchanged for another workspace, Home, or a
+ * parameter `to` sets itself.
+ */
+export function keepConversationWithin(to: string, here: { pathname: string; search: string }, carryWorktree = true): string {
   const kept = new URLSearchParams(here.search);
   const target = new URL(to, "https://papote.invalid");
-  if (target.pathname === here.pathname) return to;
   const frame = framedBy(here.pathname, here.search);
   if (frame === null || frame !== framedBy(target.pathname, target.search)) return to;
   let changed = false;

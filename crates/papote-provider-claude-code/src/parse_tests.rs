@@ -53,8 +53,8 @@ fn a_text_answer_is_one_step_with_its_usage_then_done() {
         })
     );
     let n = out.len();
-    assert_eq!(out[n - 4], Parsed::StepEnded);
-    match &out[n - 3] {
+    assert_eq!(out[n - 5], Parsed::StepEnded);
+    match &out[n - 4] {
         Parsed::Plan(plan) => {
             assert_eq!(plan.status, "allowed");
             assert_eq!(plan.limit_type.as_deref(), Some("five_hour"));
@@ -64,8 +64,40 @@ fn a_text_answer_is_one_step_with_its_usage_then_done() {
         }
         other => panic!("{other:?}"),
     }
-    assert_eq!(out[n - 2], Parsed::ContextWindow(1_000_000));
-    assert!(matches!(out[n - 1], Parsed::Done { total_cost_usd: Some(c) } if c > 0.0));
+    assert_eq!(out[n - 3], Parsed::ContextWindow(1_000_000));
+    // Its own cost of the run, $0.0001329, before the end.
+    assert_eq!(out[n - 2], Parsed::Cost { micros: 133 });
+    assert_eq!(out[n - 1], Parsed::Done);
+}
+
+/// A streamed call's cost as the engine prices it: Claude Code's price, 1.25 × input for the
+/// API's 5-minute writes raised to the CLI's 2 × for 1 hour.
+fn streamed_cost(usage: serde_json::Value) -> u64 {
+    let price = crate::cache_price::one_hour_price(papote_core::provider::ModelPrice {
+        input: 1.0,
+        output: 5.0,
+        cache_read: 0.1,
+        cache_write: 1.25,
+    });
+    price.cost_micros(&super::usage(&usage))
+}
+
+#[test]
+fn cache_writes_of_a_call_with_a_breakdown_cost_one_hour() {
+    let breakdown = json!({
+        "cache_creation_input_tokens": 1000,
+        "cache_creation": { "ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 1000 },
+    });
+    assert_eq!(super::usage(&breakdown).cache_write_tokens, 1000);
+    assert_eq!(streamed_cost(breakdown), 2000);
+}
+
+#[test]
+fn cache_writes_of_a_call_without_a_breakdown_cost_one_hour() {
+    assert_eq!(
+        streamed_cost(json!({ "cache_creation_input_tokens": 1000 })),
+        2000
+    );
 }
 
 #[test]
@@ -195,7 +227,7 @@ fn tool_calls_are_announced_once_with_their_wire_name() {
     ids.dedup();
     assert_eq!(ids.len(), calls.len(), "each call once");
     assert!(matches!(out[0], Parsed::Init { .. }), "{:?}", out[0]);
-    assert!(matches!(out.last(), Some(Parsed::Done { .. })));
+    assert_eq!(out.last(), Some(&Parsed::Done));
 }
 
 #[test]
@@ -260,7 +292,7 @@ fn a_good_result_with_an_unknown_terminal_reason_fails_other() {
     assert_eq!(e.kind, ProviderErrorKind::Other);
     assert!(e.message.contains("a_new_reason"), "{}", e.message);
     let known = Parser::default().feed(&good("completed"), 0);
-    assert!(matches!(known[0], Parsed::Done { .. }), "{known:?}");
+    assert_eq!(known, [Parsed::Done]);
 }
 
 #[test]

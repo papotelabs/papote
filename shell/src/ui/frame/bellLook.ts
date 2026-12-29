@@ -40,15 +40,10 @@ export const POP = cx(
   "max-regular:shadow-[0_12px_24px_rgb(40_30_10/0.16),0_0_0_100vmax_rgb(31_29_26/0.35)]",
 );
 export const POP_HEAD = "flex min-block-[3.25rem] flex-none items-center gap-2 border-be border-border py-2 ps-4 pe-2 max-regular:ps-3 [&_h3]:text-md [&_h3]:font-bold";
-export const POP_NEW = "inline-block rounded-pill bg-accent-soft px-[0.45rem] py-[0.05rem] text-xs font-semibold whitespace-nowrap text-accent-text";
 export const POP_BODY = "flex min-block-0 flex-1 flex-col overflow-y-auto overscroll-contain";
 export const POP_CHIPS = "flex flex-none flex-wrap items-center gap-[0.4rem] border-be border-border px-4 py-3 max-regular:px-3";
-/**
- * The workspace filter: small, at the chips' end (the `<select>` itself takes the class). On a
- * phone its text is 16px (smaller makes iOS zoom on focus), so it drops the width cap that would
- * clip "All workspaces" and wraps under the chips when it does not fit beside them.
- */
-export const POP_WS = "ms-auto max-inline-[7.5rem] px-[0.4rem]! py-[0.15rem]! text-xs! max-regular:max-inline-full max-regular:text-[16px]!";
+/** The workspace filter, a picker chip like the others, at their end; it wraps under them when it does not fit. */
+export const POP_WS = "ms-auto";
 export const POP_DAY = "sticky inset-bs-0 z-1 flex-none bg-surface px-4 pbs-3 pbe-1 text-xs font-bold text-muted max-regular:px-3";
 export const POP_FOOT = "flex flex-none items-center gap-2 border-bs border-border px-3 py-2";
 export const POP_EMPTY = "flex flex-col items-center gap-2 px-5 py-6 text-center text-sm text-muted [&_b]:text-md [&_b]:text-text";
@@ -98,10 +93,21 @@ export const TOAST_FACE: Record<NotificationKind, string> = {
 
 /* ---------- Toasts ---------- */
 
-/** The stack: bottom right above the status bar; at compact width full width above the bottom bar. */
+/**
+ * The stack. At regular width and up, top right: under the head of the right pane shown and inside
+ * its end edge, as wide as the pane leaves room for, or under the top bar with no pane shown
+ * (`--toast-top`, `--toast-end`, `--toast-room`, toastAnchor.ts; the defaults hold until measured).
+ * It ends above the composer or the status bar (`--toast-floor`, toastFloor.ts) and scrolls past
+ * that in a short window; its 1rem padding, taken back from its place, keeps the toasts' shadows
+ * and entrance out of the scroll's clip. At compact width full width above the bottom bar, never
+ * over a composer (`--toast-floor`).
+ */
 export const STACK = cx(
-  "pointer-events-none fixed inset-be-[calc(1.7rem+var(--space-4))] end-5 z-45 flex inline-[min(23rem,calc(100vw_-_2rem))] flex-col gap-2",
-  "max-regular:inset-x-3 max-regular:inset-be-[calc(56px+1.7rem+var(--space-2))] max-regular:inline-auto",
+  "pointer-events-none fixed z-45 flex flex-col gap-2",
+  "regular:inset-bs-[calc(var(--toast-top,4rem)_-_1rem)] regular:end-[calc(var(--toast-end,1.25rem)_-_1rem)] regular:inline-[calc(min(23rem,var(--toast-room,calc(100vw_-_2rem)))_+_2rem)] regular:p-4",
+  "regular:max-block-[max(9rem,calc(100dvh_-_var(--toast-top,4rem)_-_max(calc(1.7rem+var(--space-4)),var(--toast-floor,0px))_+_2rem))]",
+  "regular:overflow-y-auto regular:overscroll-contain regular:[scrollbar-width:thin]",
+  "max-regular:inset-x-3 max-regular:inset-be-[max(calc(56px+1.7rem+var(--space-2)),var(--toast-floor,0px))]",
 );
 /** A toast: a card with its kind's colour on the start edge. Older ones fold to their title on a phone. */
 const TOAST_BASE = cx(

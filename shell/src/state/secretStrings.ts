@@ -80,7 +80,8 @@ const EN = {
   "toVault.submit": "Switch to the vault",
   "check.empty": "Type a password.",
   "check.short": "Use at least {min} characters.",
-  "check.mismatch": "The two passwords differ.",
+  "check.mismatch": "The two passwords differ. Type it again.",
+  "check.wrongCurrent": "This is not the current password. Nothing was changed.",
   // The unlock prompt
   "unlock.title": "Unlock the secret store",
   "unlock.needs": "needs",
@@ -133,7 +134,6 @@ const EN = {
   "setting.showFailed": "The value could not be read: {message}",
   // The `secret` card
   "card.label": "Secret: {label}",
-  "card.badge": "secret · Papote",
   "card.show": "Show",
   "card.hide": "Hide",
   "card.copy": "Copy",
@@ -142,6 +142,7 @@ const EN = {
   "card.copied": "✓ Copied",
   "card.clearsIn": "the clipboard is cleared in {seconds} s, if it still holds it",
   "card.cleared": "The clipboard was cleared.",
+  "card.clearFailed": "Papote could not clear the clipboard: clear it yourself.",
   "card.kept": "The clipboard changed since, so it was left as it is.",
   "card.copyFailed": "The value could not be put on the clipboard: {message}",
   "card.locked": "The secret store is locked",

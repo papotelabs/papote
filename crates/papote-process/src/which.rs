@@ -23,8 +23,12 @@ pub const LAUNCHABLE_EXTS: [&str; 4] = [".com", ".exe", ".bat", ".cmd"];
 /// The `PATHEXT` used when it is not set.
 const DEFAULT_PATHEXT: &str = ".COM;.EXE;.BAT;.CMD";
 
+/// Script extensions `PATHEXT` lists that Windows runs through a host (Windows Script Host),
+/// not as programs: never resolved as one.
+const SCRIPT_EXTS: [&str; 6] = [".js", ".jse", ".vbs", ".vbe", ".wsf", ".wsh"];
+
 /// The extensions of `pathext` (a `PATHEXT` value, or `None` for Windows' default), lowercase
-/// and in order; empty outside Windows, where programs have none.
+/// and in order, without the [`SCRIPT_EXTS`]; empty outside Windows, where programs have none.
 pub fn path_exts(pathext: Option<&OsStr>) -> Vec<String> {
     if !cfg!(windows) {
         return Vec::new();
@@ -34,6 +38,7 @@ pub fn path_exts(pathext: Option<&OsStr>) -> Vec<String> {
         .map(str::trim)
         .filter(|e| e.starts_with('.') && e.len() > 1)
         .map(str::to_ascii_lowercase)
+        .filter(|e| !SCRIPT_EXTS.contains(&e.as_str()))
         .collect()
 }
 
@@ -120,6 +125,17 @@ mod tests {
                 [".com", ".exe", ".bat", ".cmd"],
                 "Windows' default"
             );
+        } else {
+            assert!(exts.is_empty());
+        }
+    }
+
+    #[test]
+    fn path_exts_drops_host_run_scripts() {
+        let raw = OsStr::new(".COM;.EXE;.JS;.JSE;.VBS;.VBE;.WSF;.WSH;.MSC;.CMD");
+        let exts = path_exts(Some(raw));
+        if cfg!(windows) {
+            assert_eq!(exts, [".com", ".exe", ".msc", ".cmd"]);
         } else {
             assert!(exts.is_empty());
         }

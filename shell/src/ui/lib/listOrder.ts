@@ -14,6 +14,16 @@ export interface SortOption<T> {
   label: string;
   /** Text compares with the locale (`Intl.Collator`), never by code point. */
   compare: (a: T, b: T) => number;
+  /**
+   * For a sort that reads the items sorted together (a tree's rows ordered by their subtree): the
+   * compare over `items`, one group's, used instead of `compare`. Made once per group and sort.
+   */
+  compareIn?: (items: readonly T[]) => (a: T, b: T) => number;
+}
+
+/** How `option` compares two of `items`: its `compareIn` over them when it has one, else its `compare`; none without an option. */
+export function compareOf<T>(option: SortOption<T> | undefined, items: readonly T[]): ((a: T, b: T) => number) | undefined {
+  return option?.compareIn?.(items) ?? option?.compare;
 }
 
 /** The sort in force; null keeps the caller's order. */

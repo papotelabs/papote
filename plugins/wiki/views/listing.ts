@@ -1,13 +1,14 @@
 // The listing of a folder (wiki: Wiki plugin › The tab): the folder's name
 // (Wiki at the top), a breadcrumb, a card per subfolder, a card per page with its description, its
-// sources and whether it is written, and Edit, Settings and Delete; the delete is asked in the card.
+// sources and whether it is not written yet, and Edit in Files, Settings and Delete; the delete is asked in the card.
 // At the top level, the unlisted pages follow. A right-click on a folder's card or an unlisted page's
 // row asks the tab to open a menu there (drawn by the helpers here). Pure drawing: the tab holds the
 // state and acts.
 
-import { countFolderItems, crumbs, el, folderPath, navigate, workspaceLink, type ElementNode } from "@papote/plugin/view";
+import { countFolderItems, crumbs, el, folderPath, navigate, workspaceLink, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
 import type { DocSummary, Orphan } from "../shared/types.ts";
 import type { Folder } from "./model.ts";
+import { shortName } from "./names.ts";
 import type { Words } from "./strings.ts";
 
 export interface ListingActions {
@@ -21,6 +22,8 @@ export interface ListingActions {
   folderMenu(path: string, at: MenuAt): void;
   /** A right-click on an unlisted page's row: its menu opens at the point. */
   orphanMenu(orphan: Orphan, at: MenuAt): void;
+  /** Opens the page's file in Files as Text, made first when it is missing. */
+  editInFiles(doc: DocSummary): Promise<void>;
 }
 
 /** Where a view-drawn menu opens: the point of the `contextmenu` event. */
@@ -37,6 +40,8 @@ export interface ListingState {
   orphans: readonly Orphan[];
   confirming: string | null;
   confirmingOrphan: string | null;
+  /** Whether the delete asked runs: its dialog is `busy`. */
+  busy: boolean;
 }
 
 /** The menu place the Wiki offers on a page. */
@@ -51,6 +56,9 @@ export function pageHref(id: string, heading?: string): string {
   return workspaceLink(heading ? ["wiki", id, heading] : ["wiki", id]);
 }
 
+/** Settings › This workspace, at its folder (the shell rings the row a fragment names): the way out of "no folder". */
+export const FOLDER_SETTING = `${workspaceLink(["settings", "this-workspace"])}#workspace-folder`;
+
 /** The breadcrumb from All pages down to `folder`, each a link but the last when `current`. */
 export function breadcrumb(w: Words, folder: string, current: boolean): ElementNode {
   const items = [{ key: "", label: w.t("allPages") }, ...crumbs(folder).map((part) => ({ key: part.path, label: part.name }))];
@@ -63,6 +71,24 @@ export function breadcrumb(w: Words, folder: string, current: boolean): ElementN
 export function folderCounts(w: Words, folder: Folder): string {
   const pages = w.plural("pages", countFolderItems(folder));
   return folder.folders.length === 0 ? pages : w.t("both", { first: pages, second: w.plural("folders", folder.folders.length) });
+}
+
+/** The tab's header while nothing is listed (loading, not loaded, no folder): Wiki, no actions. */
+export function plainHeader(w: Words): ElementNode {
+  return el("ui-page-header", { title: w.t("wiki"), icon: "book-open" });
+}
+
+/** A listing's header: the folder's name (Wiki at the top), its counts, Refresh and New page. */
+export function listingHeader(w: Words, path: string, folder: Folder | null, act: { refresh(): void; newPage(): void }): ElementNode {
+  const title = path === "" ? w.t("wiki") : (path.split("/").pop() ?? path);
+  const items: ToolbarItem[] = [
+    { key: "refresh", label: w.t("refreshLabel"), icon: "refresh-cw", iconOnly: true, show: "auto" },
+    { key: "new", label: w.t("newPage"), icon: "plus", tone: "primary" },
+  ];
+  const toolbar = el("ui-page-toolbar", { label: w.t("wikiActions"), overflowLabel: w.t("moreActions"), items }, [], {
+    press: ({ key }) => (key === "new" ? act.newPage() : act.refresh()),
+  });
+  return el("ui-page-header", { title, icon: path === "" ? "book-open" : "folder", ...(folder ? { meta: folderCounts(w, folder) } : {}) }, [toolbar]);
 }
 
 function folderCard(w: Words, folder: Folder, actions: ListingActions): ElementNode {
@@ -98,33 +124,34 @@ export function pageMenu(doc: DocSummary): { menu: string; menuContext: Record<s
   return { menu: PAGE_MENU, menuContext: { id: doc.id, name: doc.name, dir: doc.dir, path: doc.page } };
 }
 
-/** Edit, Settings and Delete of a page: Edit opens its file in Files through a `file:` link. The row is
+/** Edit in Files, Settings and Delete of a page: Edit in Files opens its file as Text. The row is
  * the wand's slot: the shell draws the wand of the enclosing `wiki.page` node as its last child, beside Delete. */
 export function pageTools(w: Words, doc: DocSummary, actions: ListingActions): ElementNode {
   return el("ui-row", { gap: 1, align: "center", wrap: true, wandSlot: true }, [
-    el("ui-link", { href: `file:${doc.page}` }, [w.t("edit")]),
+    el("ui-button", { icon: "file-pen", size: "small", emphasis: "low", label: w.t("editOf", { name: doc.name }) }, [w.t("edit")], { press: () => void actions.editInFiles(doc) }),
     el("ui-icon-button", { icon: "settings", label: w.t("settingsOf", { name: doc.name }) }, [], { press: () => actions.openSettings(doc.id) }),
     el("ui-icon-button", { icon: "trash-2", label: w.t("deleteOf", { name: doc.name }), tone: "danger" }, [], { press: () => actions.askDelete(doc.id) }),
   ]);
 }
 
-/** Delete X? Its file is deleted too: Delete page / Keep, in a confirm dialog. */
-export function deleteAsk(w: Words, doc: DocSummary, actions: ListingActions): ElementNode {
+/** Delete X?, what goes and what stays: Cancel / Delete page, `busy` while the delete runs. */
+export function deleteAsk(w: Words, doc: DocSummary, busy: boolean, actions: ListingActions): ElementNode {
   return el(
     "ui-confirm",
-    { open: true, title: w.t("deletePage"), confirmLabel: w.t("deletePage"), cancelLabel: w.t("keep"), tone: "danger" },
-    [el("ui-text", {}, [w.t("deleteAsk", { name: doc.name, file: doc.page })])],
+    { open: true, title: w.t("deleteTitle", { name: shortName(doc.name) }), text: w.t("deleteAsk", { file: doc.page }), confirmLabel: w.t("deletePage"), cancelLabel: w.t("cancel"), tone: "danger", busy },
+    [],
     { confirm: () => void actions.confirmDelete(doc.id), close: () => actions.askDelete(null) },
   );
 }
 
 function pageCard(w: Words, doc: DocSummary, state: ListingState, actions: ListingActions): ElementNode {
-  const meta = w.t("both", { first: w.plural("sources", doc.sources.length), second: doc.written ? w.t("written") : w.t("notWritten") });
+  const sources = w.plural("sources", doc.sources.length);
+  const meta = doc.written ? sources : w.t("both", { first: sources, second: w.t("notWritten") });
   return el("ui-panel", { label: doc.name }, [
     el("ui-stack", { gap: 1, pad: 2, ...pageMenu(doc) }, [
       el("ui-row", { gap: 2, justify: "between", align: "center", wrap: true }, [el("ui-link", { href: pageHref(doc.id) }, [doc.name]), pageTools(w, doc, actions)]),
       doc.description === "" ? el("ui-text", { emphasis: "low" }, [w.t("noDescription")]) : el("ui-text", {}, [doc.description]),
-      ...(state.confirming === doc.id ? [deleteAsk(w, doc, actions)] : []),
+      ...(state.confirming === doc.id ? [deleteAsk(w, doc, state.busy, actions)] : []),
       el("ui-text", { emphasis: "low", size: "small" }, [meta]),
     ]),
   ]);
@@ -144,8 +171,8 @@ function orphanRow(w: Words, orphan: Orphan, state: ListingState, actions: Listi
       ? [
           el(
             "ui-confirm",
-            { open: true, title: w.t("delete"), confirmLabel: w.t("delete"), cancelLabel: w.t("keep"), tone: "danger" },
-            [el("ui-text", {}, [w.t("deleteOrphanAsk", { path: orphan.path })])],
+            { open: true, title: w.t("deleteTitle", { name: shortName(orphan.path) }), text: w.t("deleteOrphanAsk", { file: orphan.page }), confirmLabel: w.t("deleteFile"), cancelLabel: w.t("cancel"), tone: "danger", busy: state.busy },
+            [],
             { confirm: () => void actions.confirmDeleteOrphan(orphan.path), close: () => actions.askDeleteOrphan(null) },
           ),
         ]

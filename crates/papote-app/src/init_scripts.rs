@@ -3,13 +3,15 @@
 //! frame only" scripts into sub-frames, and a plugin's frame (a render frame, a `ui-frame`) must
 //! get none of them.
 //!
-//! - [`FREEZE_SCRIPT`] freezes `Object.prototype`.
+//! - [`FREEZE_SCRIPT`] freezes `Object.prototype` and `JSON`, and pins `Date`'s and `Array`'s `toJSON`.
 //! - [`SAFE_MODE_SCRIPT`], in safe mode only ([`crate::safe_mode`]), tells the shell to leave
 //!   every plugin's interface changes off.
 //! - The launch seam ([`LaunchKey::init_script`]): `window.__PAPOTE_LAUNCH__`, which the shell's
 //!   `launch.ts` takes and deletes before any plugin code runs. It calls `launch` with this
 //!   start's key, kept in its closure only; the command refuses a call without it
-//!   ([`LaunchKey::check`]), so page code that finds no seam cannot ask for the token.
+//!   ([`LaunchKey::check`]), so page code that finds no seam cannot ask for the token. The same
+//!   object carries the commands that change where the app connects (`remoteBackendSet`,
+//!   `remoteBackendClear`, `remoteBackendRestart`), which ask for the key too.
 
 use crate::token::{LaunchToken, RandomFailed};
 
@@ -17,7 +19,22 @@ use crate::token::{LaunchToken, RandomFailed};
 /// Tauri's `freezePrototype` did, but for the main frame only. Tauri's own setting (off in
 /// `tauri.conf.json`) reaches every frame, and a plugin's render frame (`frame_protocol`) must
 /// not be frozen: Mermaid assigns properties an object inherits from it (wiki: Diagrams plugin).
-pub const FREEZE_SCRIPT: &str = "if (window.top === window) Object.freeze(Object.prototype);";
+///
+/// It also freezes `JSON` and pins `window.JSON`, so a plugin's page view or `ui` module running
+/// in the main frame cannot swap the functions the shell's wire path encodes and decodes with;
+/// and it pins the `toJSON` that `JSON.stringify` would call on the wire's values, even the one
+/// taken at boot: `Date.prototype.toJSON` stays the browser's own, `Array.prototype.toJSON` is
+/// defined as nothing (as it was), both non-writable and non-configurable. A plain object's comes
+/// from the frozen `Object.prototype`; a string, number or boolean of the wire is a primitive,
+/// whose `toJSON` is never asked. The other built-in prototypes stay unfrozen: a library
+/// assigning a property it inherits from one (as xterm did with `Object.prototype`) would then throw.
+pub const FREEZE_SCRIPT: &str = "if (window.top === window) { Object.freeze(Object.prototype); \
+Object.freeze(JSON); Object.defineProperty(window, \"JSON\", \
+{ value: JSON, writable: false, configurable: false }); \
+Object.defineProperty(Date.prototype, \"toJSON\", \
+{ value: Date.prototype.toJSON, writable: false, configurable: false }); \
+Object.defineProperty(Array.prototype, \"toJSON\", \
+{ value: undefined, writable: false, configurable: false }); }";
 
 /// Defines `window.__PAPOTE_SAFE_MODE__ = true`, non-writable and non-configurable, so no page
 /// code can turn safe mode off once the app started in it.
@@ -41,6 +58,12 @@ impl LaunchKey {
     /// A fresh key: 64 lowercase hex characters, as a token is.
     pub fn generate() -> Result<Self, RandomFailed> {
         LaunchToken::generate().map(Self)
+    }
+
+    /// The key's text, for a test that calls the commands as the seam does.
+    #[cfg(test)]
+    pub fn expose(&self) -> &str {
+        self.0.expose()
     }
 
     /// `Ok` when `given` is this key, compared in constant time so the time taken says nothing
@@ -71,10 +94,17 @@ impl LaunchKey {
   const key = "{key}";
   const internals = window.__TAURI_INTERNALS__;
   const invoke = internals && internals.invoke;
+  const call = (cmd, args) => invoke
+    ? invoke.call(internals, cmd, args)
+    : window.__TAURI_INTERNALS__.invoke(cmd, args);
+  const seam = (retry) => call("launch", {{ key, retry: retry === true }});
+  seam.remoteBackendSet = (address, accessKey) =>
+    call("remote_backend_set", {{ launchKey: key, address, key: accessKey == null ? null : accessKey }});
+  seam.remoteBackendClear = () => call("remote_backend_clear", {{ launchKey: key }});
+  seam.remoteBackendRestart = () => call("remote_backend_restart", {{ launchKey: key }});
+  Object.freeze(seam);
   Object.defineProperty(window, "__PAPOTE_LAUNCH__", {{
-    value: () => invoke
-      ? invoke.call(internals, "launch", {{ key }})
-      : window.__TAURI_INTERNALS__.invoke("launch", {{ key }}),
+    value: seam,
     writable: false,
     configurable: true,
     enumerable: false,

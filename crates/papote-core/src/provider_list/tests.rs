@@ -17,7 +17,8 @@ fn nothing() -> Detection {
         claude: ClaudeCheck::not_found(),
         gemini: GeminiCheck::default(),
         anthropic_key: ApiKeyFound::Missing,
-        openai_key: false,
+        anthropic_check: ApiKeyCheck::NotChecked,
+        openai: KeyedCheck::default(),
         ollama: None,
         codex: CodexCheck::default(),
         mistral: KeyedCheck::default(),
@@ -190,8 +191,13 @@ fn a_stored_key_counts_as_the_variable_does_and_a_locked_store_does_not() {
         Some((
             ProviderState::NotConfigured,
             "the secret store is locked and ANTHROPIC_API_KEY is not set".into(),
-            Some(ProviderProblem::NoKey)
+            Some(ProviderProblem::Locked)
         ))
+    );
+    // Unlocked with no key saved: no key, not locked.
+    assert_eq!(
+        row(ApiKeyFound::Missing).and_then(|(_, _, problem)| problem),
+        Some(ProviderProblem::NoKey)
     );
     assert!(!ApiKeyFound::Locked.is_set() && !ApiKeyFound::Missing.is_set());
 }
@@ -229,9 +235,12 @@ fn view_of(d: &Detection, decision: &Decision, force: Option<&Force>) -> Provide
 }
 
 #[test]
-fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
+fn the_rows_put_the_default_first_and_say_what_each_found() {
     let found = Detection {
-        openai_key: true,
+        openai: KeyedCheck {
+            key: KeyFound::Env,
+            ..KeyedCheck::default()
+        },
         ollama: Some(vec!["llama3.3:70b".into()]),
         codex: CodexCheck {
             sign_in: None,
@@ -256,9 +265,9 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             "anthropic",
             "codex",
             "gemini-cli",
+            "openai",
             "mistral",
             "mammouth",
-            "openai",
             "ollama"
         ]
     );
@@ -270,10 +279,10 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             ProviderState::NotConfigured,
             ProviderState::NotConfigured,
             ProviderState::NotConfigured,
+            ProviderState::Available,
             ProviderState::NotConfigured,
             ProviderState::NotConfigured,
-            ProviderState::NotSupportedYet,
-            ProviderState::NotSupportedYet,
+            ProviderState::Available,
         ]
     );
     let cc = &listed.providers[0];
@@ -307,16 +316,20 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
     assert_eq!(gemini.kind, ProviderKind::OutsideAgent);
     assert_eq!(gemini.label, "Gemini CLI");
     assert_eq!(gemini.problem, Some(ProviderProblem::NotFound));
+    let openai = &listed.providers[4];
+    assert_eq!(openai.detail, "OPENAI_API_KEY is set (not checked)");
     assert_eq!(
-        listed.providers[4].detail,
+        (openai.label.as_str(), openai.kind, openai.problem),
+        ("OpenAI", ProviderKind::Api, None)
+    );
+    assert_eq!(
+        listed.providers[5].detail,
         "MISTRAL_API_KEY is not set, nor the Mistral plugin's API key"
     );
     assert_eq!(
-        listed.providers[6].detail,
-        "OPENAI_API_KEY is set (not checked)"
+        listed.providers[7].detail,
+        "127.0.0.1:11434 answered; 1 models pulled"
     );
-    assert_eq!(listed.providers[7].detected_models, ["llama3.3:70b"]);
-    assert_eq!(listed.providers[7].detail, "127.0.0.1:11434 answered");
     assert_eq!(listed.detected_at, Some(Timestamp(7)));
     assert_eq!(listed.saved_default.as_deref(), Some("anthropic"));
     assert_eq!(listed.forced_by, None);
@@ -337,8 +350,10 @@ fn the_rows_put_the_default_first_and_unsupported_ones_only_when_detected() {
             "claude-code",
             "codex",
             "gemini-cli",
+            "openai",
             "mistral",
-            "mammouth"
+            "mammouth",
+            "ollama"
         ],
         "the demo is listed when offered"
     );
@@ -423,11 +438,7 @@ fn a_forced_row_that_cannot_run_still_says_why() {
 
 #[test]
 fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
-    let d = Detection {
-        openai_key: true,
-        ollama: Some(Vec::new()),
-        ..nothing()
-    };
+    let d = nothing();
     let listed = view_of(&d, &decide(None, None, &d, false), None);
     for row in &listed.providers {
         if row.state == ProviderState::NotSupportedYet {
@@ -440,6 +451,9 @@ fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
     assert_eq!(wire(ProviderProblem::NotSignedIn), "not-signed-in");
     assert_eq!(wire(ProviderProblem::CheckFailed), "check-failed");
     assert_eq!(wire(ProviderProblem::NoKey), "no-key");
+    assert_eq!(wire(ProviderProblem::NoModel), "no-model");
+    assert_eq!(wire(ProviderProblem::Locked), "locked");
+    assert_eq!(wire(ProviderProblem::BadKey), "bad-key");
     let json = serde_json::to_value(&listed).unwrap_or_default();
     assert_eq!(json["providers"][0]["id"], "demo");
     assert_eq!(json["providers"][0]["problem"], serde_json::Value::Null);
@@ -452,6 +466,7 @@ fn gemini_ok() -> GeminiCheck {
     }
 }
 
+mod anthropic;
 mod claude;
 mod codex;
 mod gemini;

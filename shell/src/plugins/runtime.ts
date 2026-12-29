@@ -9,7 +9,7 @@ import { ViewLimits } from "./limits";
 import { resolveNavigate } from "./navigate";
 import { callError, reasonOf } from "./runtimeErrors";
 import { VIEW_API, parseWorkerMessage, type CallProgress, type RefusalCode, type ShellMessage } from "./protocol";
-import { ConfigRefusal, NOT_HOSTED, plainCopy, sameTheme } from "./runtimeShared";
+import { ConfigRefusal, NOT_HOSTED, changedEnvironment, initialEnvironment, plainCopy, sameTheme } from "./runtimeShared";
 import type { RuntimeDeps, ViewEnvironment, ViewSetup, ViewState, WorkerLike } from "./runtimeTypes";
 import { SuggestionStore } from "./suggestions";
 import { ViewTree } from "./tree";
@@ -96,12 +96,7 @@ export class ViewRuntime {
     const [state, setState] = createSignal<ViewState>({ kind: "loading" });
     this.state = state;
     this.setState = setState;
-    this.env = {
-      size: setup.size ?? "regular",
-      theme: setup.theme ?? { mode: "light", tokens: {} },
-      locale: setup.locale ?? "en",
-      worktree: setup.worktree ?? null,
-    };
+    this.env = initialEnvironment(setup);
     this.contextJson = JSON.stringify(setup.context);
     this.context = plainCopy(setup.context);
   }
@@ -152,13 +147,9 @@ export class ViewRuntime {
    * values are only kept for its first `init`.
    */
   setEnvironment(next: Partial<ViewEnvironment>): void {
-    const env = this.env;
-    const size = next.size ?? env.size;
-    const theme = next.theme && !sameTheme(next.theme, env.theme) ? next.theme : env.theme;
-    const locale = next.locale ?? env.locale;
-    const worktree = next.worktree === undefined ? env.worktree : next.worktree;
-    if (size === env.size && theme === env.theme && locale === env.locale && worktree === env.worktree) return;
-    this.env = { size, theme, locale, worktree };
+    const changed = changedEnvironment(this.env, next);
+    if (!changed) return;
+    this.env = changed;
     if (this.state().kind === "running") this.post(this.initMessage());
   }
 
@@ -338,6 +329,7 @@ export class ViewRuntime {
         return;
       case "propose":
       case "notify":
+      case "start":
         void this.answer(message.id, () => this.asks.answer(message));
         return;
       case "watch-turns":

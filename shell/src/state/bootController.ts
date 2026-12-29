@@ -1,6 +1,6 @@
 // The boot screen's state: the newest status from the transport, when its step began, a clock
 // that ticks while the start is under way (for "taking longer than usual" and the waiting line's
-// live seconds), and Retry and Open logs. It calls `onReady` once, when the start is over or
+// live seconds), and Try again and Open logs. It calls `onReady` once, when the start is over or
 // when nothing reports one; the caller then hands over to the shell. Call it inside a root: its
 // timers and the transport's watch stop on cleanup.
 

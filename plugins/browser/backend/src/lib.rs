@@ -1,4 +1,4 @@
-//! The Browser plugin's backend (wiki: Browser plugin, piece 8): the agent's twelve browser tools,
+//! The Browser plugin's backend (wiki: Browser plugin, piece 8): the agent's eighteen browser tools,
 //! each one request of the core's `browser.*` family sent through the SDK's `browser` import; the
 //! Browser tab's calls (`page.*`); the URL check panel's (`url.*`, check.rs); and the `browser:`
 //! links' resolver (links.rs). The engine, the
@@ -11,9 +11,14 @@
 //! The logic is in plain modules, tested natively (`cargo test`); only the entry below is
 //! compiled for the component. Never print to stdout: `eprintln!` is the log.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod check;
+pub mod conversations;
 pub mod links;
 pub mod plugin;
+pub mod tabs;
 pub mod tools;
 
 #[cfg(test)]

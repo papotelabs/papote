@@ -1,5 +1,7 @@
 //! The person's changes to a conversation's life: marking it done, ending it, reopening it,
-//! and deleting it with Undo.
+//! and deleting it with Undo. An agent given `papote.set_conversation_state` or
+//! `papote.delete_conversation` makes the same changes to another conversation of its
+//! workspace, through the same functions and so by the same rules.
 //!
 //! **States.** The person sets `done`, `ended` or `your-turn` (reopen) with
 //! [`Engine::set_state`]; never while a turn runs (`working`) or waits on a card
@@ -11,8 +13,10 @@
 //! `mark_deleted`: gone from every list and lookup, so every action on it is `not found`) and
 //! publishes `null` at its key on `conversations` and its workspace's topic. For the undo
 //! window ([`DEFAULT_UNDO_WINDOW_MS`]) [`Engine::restore`] brings it back whole. After it,
-//! [`Engine::purge_due`] removes it for good; the engine never waits on time itself, so the
-//! server calls it when the window ends. At the next start [`Engine::finish_deletions`]
+//! [`Engine::purge_due`] removes it for good; the engine never waits on time itself, so it
+//! tells the server's [`PurgeTimer`] of each deletion, whoever made it (the person, a
+//! rejection, an agent's `papote.delete_conversation`), and the server calls
+//! [`Engine::purge_due`] when the window ends. At the next start [`Engine::finish_deletions`]
 //! purges every deletion still pending, whatever its window: an Undo belongs to the run of
 //! Papote it was offered in.
 //!
@@ -42,7 +46,26 @@ use std::sync::Arc;
 /// ([`Engine::with_undo_window`]).
 pub const DEFAULT_UNDO_WINDOW_MS: i64 = 10_000;
 
+/// Told of every deletion the engine makes, so the purge that ends its undo window is never
+/// left to whoever asked for the deletion: the server's waits the window, then calls
+/// [`Engine::purge_due`] (the core has no timer of its own, and never spawns).
+///
+/// `deleted` must return at once: it is called while the deleted conversation is held.
+pub trait PurgeTimer: Send + Sync {
+    /// A conversation was just hidden; it may be undone for `undo_ms` milliseconds, after
+    /// which it is to be purged.
+    fn deleted(&self, undo_ms: i64);
+}
+
 impl Engine {
+    /// Tells `timer` of every deletion ([`PurgeTimer`]). Without one, a deletion stays hidden
+    /// until the caller runs [`Engine::purge_due`] itself, or the next start purges it
+    /// ([`Engine::finish_deletions`]).
+    pub fn with_purge_timer(mut self, timer: Arc<dyn PurgeTimer>) -> Self {
+        self.purge_timer = Some(timer);
+        self
+    }
+
     /// Uses `browser` to close a conversation's page when the conversation ends or is purged
     /// (the plugin host answers `browser.*` on the same one). Without it nothing is closed: the
     /// browser's idle stop does.
@@ -89,16 +112,27 @@ impl Engine {
         .await?;
         self.publish_conversation(&conv);
         if target == ConversationState::Ended {
-            self.close_page(id).await;
+            self.end_page(id).await;
         }
         Ok(conv)
     }
 
-    /// Closes the page conversation `id`'s agent drove, if any: the conversation ended or was
-    /// purged. A browser that does not run has nothing to close.
+    /// Closes the page conversation `id`'s agent drove, if any: the conversation was purged, or
+    /// its turn was stopped. What it held of the person's tabs is revoked. A browser that does
+    /// not run has nothing to close.
     pub(super) async fn close_page(&self, id: &ConversationId) {
+        self.origins.tabs.end_conversation(id);
         self.browser
             .close(&PageOwner::Conversation(id.clone()))
+            .await;
+    }
+
+    /// The conversation `id` ended: its access to the person's tabs is revoked, and the page its
+    /// agent drove, if any, stays open as one of the person's tabs.
+    pub(super) async fn end_page(&self, id: &ConversationId) {
+        self.origins.tabs.end_conversation(id);
+        self.browser
+            .adopt(&PageOwner::Conversation(id.clone()))
             .await;
     }
 
@@ -178,7 +212,8 @@ impl Engine {
     }
 
     /// Deletes conversation `id`, undoable for [`Engine::undo_window_ms`]: hidden from now on,
-    /// purged by [`Engine::purge_due`] once the window has passed. `Conflict` while a turn
+    /// purged by [`Engine::purge_due`] once the window has passed, which the [`PurgeTimer`] is
+    /// told of. `Conflict` while a turn
     /// runs; a conversation waiting on a card may be deleted (its turn goes with it).
     pub async fn delete(&self, id: &ConversationId) -> Result<(), EngineError> {
         let _hold = self.hold(id)?;
@@ -198,6 +233,9 @@ impl Engine {
             .mark_deleted(&conv.id, self.ports.clock.now())
             .await?;
         self.publish_removed(conv);
+        if let Some(timer) = &self.purge_timer {
+            timer.deleted(self.undo_window_ms);
+        }
         Ok(())
     }
 
@@ -301,6 +339,7 @@ impl Engine {
             .unwrap_or_else(|p| p.into_inner())
             .remove(id);
         self.forget_title_jobs(id);
+        self.started.forget(id);
         self.origins.forget(id);
         self.folders_known
             .lock()

@@ -11,19 +11,20 @@
 //! as `wasi:http` asks about a host. Binding (listening) and UDP are never granted. Each
 //! decision is reported (`activity`).
 //!
-//! What this cannot see: the name the component resolved. A grant's name that resolves to the
-//! same address as another name is indistinguishable here, and the component's name lookups
-//! themselves (DNS queries) are not checked; both are noted in the report of this build.
+//! The name lookups are checked too ([`name_granted`]): only a name a `tcp://` entry names is
+//! resolved, and an entry's name is reached only after the plugin looked it up, so a connection
+//! goes to an address resolved for a granted name. A port of `0` in an entry is any port.
 
+use std::collections::HashSet;
 use std::future::Future;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use papote_core::plugin::activity::{ActivityInterface, ActivityOutcome};
 use papote_core::plugin::grant_desk::GrantAskAnswer;
 use papote_core::plugin::network::address_allowed;
-use papote_core::plugin::sandbox::NetworkScheme;
+use papote_core::plugin::sandbox::{ANY_PORT, NetworkScheme};
 use wasmtime_wasi::sockets::SocketAddrUse;
 
 use crate::broker::Broker;
@@ -70,10 +71,58 @@ enum Covered {
     No,
 }
 
+/// The names the plugin resolved through a lookup the grant allowed ([`name_granted`]): a
+/// connection reaches the addresses of a granted *name* only after that name was looked up, so
+/// an address is never reached for a name no grant covers, however many names share it.
+#[derive(Default)]
+pub struct LookedUp(Mutex<HashSet<String>>);
+
+fn normal(name: &str) -> String {
+    name.trim_end_matches('.').to_ascii_lowercase()
+}
+
+impl LookedUp {
+    fn record(&self, name: &str) {
+        let mut names = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        names.insert(normal(name));
+    }
+
+    pub(crate) fn has(&self, name: &str) -> bool {
+        let names = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        names.contains(&normal(name))
+    }
+}
+
+/// Whether a host of a grant is an address, which needs no lookup.
+fn is_literal(host: &str) -> bool {
+    host.trim_matches(['[', ']']).parse::<IpAddr>().is_ok()
+}
+
+/// Whether the plugin may resolve `name` now: an IP literal (no query is made), or a host some
+/// `tcp://` entry names. When it may, the name is recorded as looked up. Other names are not
+/// resolved: a DNS query is itself a way out.
+pub fn name_granted(broker: &Broker, name: &str) -> bool {
+    let granted = is_literal(name)
+        || broker
+            .network()
+            .iter()
+            .any(|e| e.scheme == NetworkScheme::Tcp && normal(&e.host) == normal(name));
+    if granted {
+        broker.looked_up.record(name);
+    }
+    granted
+}
+
 async fn covered(broker: &Broker, address: SocketAddr) -> Covered {
     let mut inside = false;
     for entry in &broker.network() {
-        if entry.scheme != NetworkScheme::Tcp || entry.port != address.port() {
+        let port_matches = entry.port == ANY_PORT || entry.port == address.port();
+        if entry.scheme != NetworkScheme::Tcp || !port_matches {
+            continue;
+        }
+        // A name is reached only after it was looked up: an address another name shares with
+        // it does not count.
+        if !is_literal(&entry.host) && !broker.looked_up.has(&entry.host) {
             continue;
         }
         let resolved: Vec<SocketAddr> =

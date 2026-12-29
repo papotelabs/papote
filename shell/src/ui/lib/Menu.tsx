@@ -1,26 +1,30 @@
 // `ui-menu` (of `MenuItem`s and `MenuDivider`s) and `ui-popover`: drawn in a layer above the page
 // (a portal on the page, or in the open modal dialog the anchor is in), opaque, placed by their
-// anchor or at a point. The caller owns `open`; Escape, a press outside, Tab out of a menu and a
-// chosen item call `onClose` with the reason. Their way out is overlay.ts's.
+// anchor or at a point. The caller owns `open`; Escape, a press outside, Tab out of a menu, a
+// chosen item and a popover's own Close (on a phone, or when it leaves no room outside it: popoverLook.ts)
+// call `onClose` with the reason. Their way out is overlay.ts's.
 
 import { Show, createComputed, createContext, createEffect, createSignal, onCleanup, splitProps, useContext, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import type { ClosePayload, Placement } from "@papote/plugin";
 import type { Box } from "../../plugins/placement";
 import { keyLabel, onMac } from "../../plugins/keys";
+import { refTo } from "./Button";
 import { Icon } from "./Icon";
 import { mt } from "./menuStrings";
+import { pressCounts } from "./trustedPress";
 import { selectedText } from "./menuResolve";
 import { copyText } from "./textMenu";
 import { DISABLED, FOCUS_INSET, OVERLAY, PANEL, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
 import { MENU_ITEMS, boxOf, focusFirst, layerFor, menuKeys, useOverlay, usePosition } from "./overlay";
-import { popoverWidthLook, popoverWidthStyle } from "./popoverLook";
+import { lib } from "./libStrings";
+import { POPOVER_CLOSE, POPOVER_CLOSE_BAR, leavesNoRoom, popoverCloseBarShow, popoverWidthLook, popoverWidthStyle } from "./popoverLook";
 
 /** A menu panel's look; the shell's `shell.menu` (ui/plugins/ShellMenu.tsx) draws its panel with it too. */
 export const MENU = cx(
   OVERLAY,
-  "ui-menu flex flex-col gap-px inline-max min-inline-[12rem] max-inline-[min(22rem,calc(100vw-16px))] max-block-[calc(100vh-16px)] overflow-y-auto p-1 border-border-strong",
+  "ui-menu flex flex-col gap-px inline-max min-inline-[12rem] max-inline-[min(22rem,calc(100vw-16px))] max-block-[calc(100dvh-16px)] overflow-y-auto overscroll-contain p-1 border-border-strong",
   PANEL,
 );
 const MENU_ITEM = cx(
@@ -30,14 +34,28 @@ const MENU_ITEM = cx(
   DISABLED,
   TOUCH,
 );
+/** The check mark's column, at the start of a check item. */
+const MENU_CHECK = "ui-menu-check inline-[0.9rem] flex-none text-center text-accent-text";
+/**
+ * A plain item's same column, empty: kept only in a panel that holds a check item, so every label
+ * of that menu starts at the same place. A submenu is a panel of its own, beside its parent's.
+ */
+const MENU_CHECK_KEPT = cx(MENU_CHECK, "hidden [.ui-menu:has([role=menuitemcheckbox])_&]:block");
+/**
+ * An item's label: one line when it fits the panel's cap; a longer one (a shell's name) wraps onto
+ * a second line, long words breaking, and is cut after it. The row centres its icon, check mark
+ * and keys beside it.
+ */
+const MENU_LABEL = "ui-menu-label line-clamp-2 [overflow-wrap:anywhere]";
 /** What an item adds to its label (why it is disabled, how many it fits): a quieter second line. */
 const MENU_DETAIL = "ui-menu-detail block truncate text-xs text-muted";
 /** Keys and the submenu mark, at the end of the row. */
-const MENU_KEYS = "ms-auto font-mono text-xs font-semibold text-muted";
+const MENU_KEYS = "ms-auto flex-none font-mono text-xs font-semibold text-muted";
 const POPOVER = cx(
   OVERLAY,
   // Its width is popoverLook.ts's.
-  "ui-popover max-block-[calc(100vh-16px)] overflow-auto p-3 border-border",
+  // dvh: a phone's window less its browser bars, so the end is never under them.
+  "ui-popover max-block-[calc(100dvh-16px)] overflow-auto overscroll-contain p-3 border-border",
   PANEL,
 );
 
@@ -151,12 +169,15 @@ export interface MenuItemProps extends Native<HTMLButtonElement> {
 }
 
 export function MenuItem(props: MenuItemProps) {
-  const [own, rest] = splitProps(props, ["label", "icon", "keys", "danger", "disabled", "checked", "detail", "submenu", "onSelect", "class", "onKeyDown"]);
+  const [own, rest] = splitProps(props, ["label", "icon", "keys", "danger", "disabled", "checked", "detail", "submenu", "onSelect", "class", "onKeyDown", "ref"]);
   const chosen = useContext(MenuChosen);
   const check = () => typeof own.checked === "boolean";
+  // The item itself: a press counts only when it is the person's, aimed at it (trustedPress.ts).
+  let itemEl: HTMLButtonElement | undefined;
   return (
     <button
       {...rest}
+      ref={(el) => { itemEl = el; refTo(own.ref, el); }}
       type="button"
       class={classes(cx(MENU_ITEM, own.danger === true && "text-bad-text"), own.class)}
       data-danger={own.danger === true ? "" : undefined}
@@ -167,22 +188,21 @@ export function MenuItem(props: MenuItemProps) {
       aria-expanded={own.submenu ? own.submenu.open : undefined}
       disabled={own.disabled ?? false}
       onClick={(e) => {
-        own.onSelect?.(e.currentTarget);
+        if (itemEl === undefined || !pressCounts(e, itemEl)) return;
+        own.onSelect?.(itemEl);
         if (!own.submenu) chosen();
       }}
       onKeyDown={(e) => {
         if (typeof own.onKeyDown === "function") own.onKeyDown(e);
         if (e.defaultPrevented || !own.submenu || e.key !== "ArrowRight") return;
         e.preventDefault();
-        own.onSelect?.(e.currentTarget);
+        if (itemEl !== undefined && pressCounts(e, itemEl)) own.onSelect?.(itemEl);
       }}
     >
-      <Show when={check()}>
-        <span class="ui-menu-check inline-[0.9rem] flex-none text-center text-accent-text" aria-hidden="true">{own.checked === true ? "✓" : ""}</span>
-      </Show>
+      <span class={check() ? MENU_CHECK : MENU_CHECK_KEPT} aria-hidden="true">{own.checked === true ? "✓" : ""}</span>
       <Icon name={own.icon ?? null} />
       <span class="flex-1 min-inline-0">
-        <span class="block truncate">{own.label}</span>
+        <span class={MENU_LABEL}>{own.label}</span>
         <Show when={own.detail}>{(d) => <span class={MENU_DETAIL}>{d()}</span>}</Show>
       </span>
       <Show when={own.keys}>{(k) => <span class={MENU_KEYS}>{k()}</span>}</Show>
@@ -201,16 +221,27 @@ export interface PopoverProps extends OverlayPlace, Native<HTMLDivElement> {
   width?: number;
   /** `fill`: the window's width less its margins at compact size. */
   compactWidth?: "fill";
+  /** Below its anchor, or above where there is more room, never over it: its height capped to that room, scrolled inside. Shell only. */
+  fit?: boolean;
 }
 
 export function Popover(props: PopoverProps) {
-  const [own, rest] = splitProps(props, ["open", "anchor", "near", "label", "onClose", "children", "placement", "width", "compactWidth", "class"]);
+  const [own, rest] = splitProps(props, ["open", "anchor", "near", "label", "onClose", "children", "placement", "width", "compactWidth", "class", "fit"]);
   const [panel, setPanel] = createSignal<HTMLElement>();
   const open = () => own.open;
   const anchor = () => own.anchor;
   useAnchorState(anchor, open, "dialog");
   useOverlay({ open, panel, anchor, close: (r) => { own.onClose(r); }, focusIn: focusFirst });
-  const pos = usePosition(open, panel, () => boxOf(own.anchor) ?? boxOf(own.near), () => own.placement ?? "bottom-start");
+  const pos = usePosition(open, panel, () => boxOf(own.anchor) ?? boxOf(own.near), () => own.placement ?? "bottom-start", 4, () => own.fit === true);
+  const capped = () => { const h = pos()?.maxHeight; return h === undefined ? {} : { "max-height": `${h}px` }; };
+  // Placed (on open, on a resize of it or the window): whether a press outside it is still possible.
+  const [cramped, setCramped] = createSignal(false);
+  createEffect(() => {
+    const at = pos();
+    const el = panel();
+    const box = at && el ? { left: at.left, top: at.top, width: el.offsetWidth, height: el.offsetHeight } : null;
+    setCramped(box !== null && leavesNoRoom(box, { width: window.innerWidth, height: window.innerHeight }));
+  });
   return (
     <Show when={own.open}>
       <Portal mount={layerFor(own.anchor ?? own.near)}>
@@ -222,8 +253,22 @@ export function Popover(props: PopoverProps) {
           aria-label={own.label}
           tabindex="-1"
           data-overlay="popover"
-          style={{ ...popoverWidthStyle(own.width), left: `${pos()?.left ?? 0}px`, top: `${pos()?.top ?? 0}px`, opacity: pos() ? 1 : 0 }}
+          style={{ ...popoverWidthStyle(own.width), ...capped(), left: `${pos()?.left ?? 0}px`, top: `${pos()?.top ?? 0}px`, opacity: pos() ? 1 : 0 }}
         >
+          {/* A way out by touch where a press outside is out of reach; not where focus starts (overlay.ts's focusFirst). */}
+          <div class={cx(POPOVER_CLOSE_BAR, popoverCloseBarShow(cramped()))} data-cramped={cramped() ? "" : undefined}>
+            <button
+              type="button"
+              class={cx(POPOVER_CLOSE, FOCUS_INSET)}
+              aria-label={lib("dialog.close")}
+              title={lib("dialog.close")}
+              data-overlay-close=""
+              data-action="close-popover"
+              onClick={() => { own.onClose("button"); }}
+            >
+              <Icon name="x" />
+            </button>
+          </div>
           {own.children}
         </div>
       </Portal>

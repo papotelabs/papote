@@ -7,11 +7,13 @@ use crate::agent_default::AgentDefault;
 use crate::attachment::{AttachmentStore, AttachmentTie};
 use crate::card::Card;
 use crate::conversation::{Conversation, Turn, TurnStatus, Workspace};
+use crate::conversation_search::{ConversationSearchAnswer, SearchQuery};
 use crate::feedback::Feedback;
 use crate::ids::{CardId, ConversationId, MessageId, RunId, WorkspaceSlug};
 use crate::message::Message;
 use crate::plugin::added::PluginGrant;
 use crate::presets::{PresetChange, PresetId, PresetRows};
+use crate::prompt_texts::{PromptText, PromptTextStore};
 use crate::time::Timestamp;
 use async_trait::async_trait;
 use std::collections::BTreeMap;
@@ -56,6 +58,11 @@ pub struct ChangeSet {
     /// Ratings to delete, by conversation and target (`None`: the whole conversation); one
     /// that does not exist is ignored. Applied before `feedback`.
     pub feedback_removed: Vec<(ConversationId, Option<MessageId>)>,
+    /// The exact texts of the instructions the calls of `messages` were given, each kept under
+    /// its fingerprint ([`crate::prompt_texts`]). Written after `messages`; one already kept is
+    /// left as it is, and one no message names is not written. A store drops a text itself,
+    /// once no message names it any more.
+    pub prompt_texts: Vec<PromptText>,
 }
 
 impl ChangeSet {
@@ -70,6 +77,7 @@ impl ChangeSet {
             && self.attachments.is_empty()
             && self.feedback.is_empty()
             && self.feedback_removed.is_empty()
+            && self.prompt_texts.is_empty()
     }
 }
 
@@ -84,7 +92,7 @@ pub struct DeletedConversation {
 
 /// Persistent storage. Implemented over SQLite in `papote-store-sqlite`; in memory in the fakes.
 #[async_trait]
-pub trait Store: AttachmentStore + Send + Sync {
+pub trait Store: AttachmentStore + PromptTextStore + Send + Sync {
     /// A workspace by slug.
     async fn workspace(&self, slug: &WorkspaceSlug) -> Result<Option<Workspace>, StoreError>;
     /// All workspaces, by slug.
@@ -116,6 +124,24 @@ pub trait Store: AttachmentStore + Send + Sync {
     /// `conversations` topic), without those pending deletion and without the hidden runs of
     /// automations.
     async fn all_conversations(&self) -> Result<Vec<Conversation>, StoreError>;
+    /// The conversations [`Store::conversations`] lists for `slug` that match `query`, by title
+    /// or by the text of one message, ranked and cut to `limit` (read as 1 to 100), with how
+    /// many match in all ([`crate::conversation_search`]). Reads only. The default reads every
+    /// message of the workspace ([`crate::conversation_search::find`]), which suits a store in
+    /// memory; a store on disk answers the same from an index.
+    async fn search_conversations(
+        &self,
+        slug: &WorkspaceSlug,
+        query: &SearchQuery,
+        limit: u32,
+    ) -> Result<ConversationSearchAnswer, StoreError> {
+        let mut listed = Vec::new();
+        for conversation in self.conversations(slug).await? {
+            let messages = self.messages(&conversation.id).await?;
+            listed.push((conversation, messages));
+        }
+        Ok(crate::conversation_search::find(&listed, query, limit))
+    }
     /// Hides a conversation, pending deletion since `at`: the readers above no longer see it,
     /// nor does [`Store::turns_with_status`] see its turns; everything else is kept, so
     /// [`Store::unmark_deleted`] brings it back whole. A later [`Store::commit`] of its header
@@ -129,7 +155,8 @@ pub trait Store: AttachmentStore + Send + Sync {
     async fn deleted_conversations(&self) -> Result<Vec<DeletedConversation>, StoreError>;
     /// Removes a conversation for good, in one transaction: its header, messages, turns, cards
     /// and anything else the store keeps for it (saved command outputs, attachments, the bell's
-    /// notifications about it). Nothing happens for an unknown id.
+    /// notifications about it), and the instruction texts only its messages named
+    /// ([`crate::prompt_texts`]). Nothing happens for an unknown id.
     async fn purge_conversation(&self, id: &ConversationId) -> Result<(), StoreError>;
     /// A conversation's messages, oldest first.
     async fn messages(&self, id: &ConversationId) -> Result<Vec<Message>, StoreError>;

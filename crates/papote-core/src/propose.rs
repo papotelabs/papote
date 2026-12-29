@@ -321,6 +321,8 @@ impl AddPluginData {
             declined: Vec::new(),
             power: self.power,
             ui: self.ui.clone(),
+            component_sha256: None,
+            place: None,
         });
         AddPlan { plugins }
     }

@@ -3,15 +3,19 @@
 // without its own falls back to `en`; numbers, plurals and sorting follow the view's locale. Names,
 // descriptions, paths and the backend's messages are data, shown as they are.
 
-import { fillerFor, supported } from "@papote/plugin/view";
+import { catalogue, type PluralBase, type Words as CatalogueWords } from "@papote/plugin/view";
 
 const EN = {
   loading: "Reading the wiki…",
   loadFailed: "Could not read the wiki: {reason}",
   answerUnreadable: "the Wiki's backend answered something this view cannot read",
-  tryAgain: "Try again",
+  retry: "Retry",
+  wikiNotLoaded: "Wiki not loaded",
+  pageNotLoaded: "Page not loaded",
+  resultsNotLoaded: "Results not loaded",
   noFolderTitle: "This workspace has no folder",
   noFolderText: "The wiki is kept in the workspace's folder. Choose a folder for the workspace to keep one.",
+  noFolderChoose: "Choose a folder…",
   emptyTitle: "No pages yet",
   emptyText: "Add one, or have the agent write them from the code.",
   wiki: "Wiki",
@@ -34,59 +38,64 @@ const EN = {
   both: "{first} · {second}",
   folderOpen: "Open the folder {name}",
   noDescription: "No description.",
-  written: "written",
-  notWritten: "not written",
-  edit: "Edit",
+  notWritten: "Not written yet",
+  unwrittenTitle: "This page is not written yet",
+  unwrittenText: "Write its text in Files, or ask the agent to write it from the code.",
+  writeInFiles: "Write it in Files",
+  edit: "Edit in Files",
+  editOf: "Edit in Files: {name}",
   settingsOf: "Settings of {name}",
-  delete: "Delete",
+  pageSettings: "Page settings",
   deleteOf: "Delete {name}",
-  deleteAsk: "Delete {name}? Its file, {file}, is deleted too.",
+  deleteTitle: "Delete {name}?",
+  deleteAsk: "The page and its file, {file}, are deleted. Links to it in other pages stay, and lead nowhere.",
   deletePage: "Delete page",
-  keep: "Keep",
-  deleted: "{name} deleted.",
+  deleteFile: "Delete file",
+  deleted: "{name} deleted",
   noSuchFolder: "No folder is named “{name}”.",
   noSuchPage: "No page is named “{ref}” in this workspace's wiki.",
   noHeading: "{page} has no heading “{heading}”.",
   backToAll: "All pages",
-  pageFailed: "Could not open the page: {reason}",
+  pageFailed: "Could not open {name}: {reason}",
   name: "Name",
   folder: "Folder",
-  folderHint: "Top level; or a folder like backend/api",
+  folderHint: "Leave empty for the top level, or type a path such as backend/api.",
   description: "Description",
-  addPage: "Add page",
+  createPage: "Create page",
   cancel: "Cancel",
-  newPageHint: "Esc cancels · the page's text is written in Files, with Edit.",
-  nameRequired: "A page needs a name.",
-  nameTaken: "A page named “{name}” already exists.",
-  created: "{name} added. Its file is {file}.",
-  title: "Title",
-  excerpt: "Excerpt",
+  nameRequired: "Enter a name.",
+  nameTooLong: "Enter a name of at most {max} characters.",
+  nameTaken: "A page named “{name}” already exists: enter another name.",
+  created: "Page created",
   save: "Save",
   renameHint: "Links to it are rewritten: [[{from}]] becomes [[{to}]] in every page.",
-  saved: "Saved. Its file is {file}.",
+  saved: "Saved",
   sourcesHeading: "Sources ({count})",
   noSources: "No sources yet: what the page is written from.",
+  sourcesList: "Sources of {name}",
   addSource: "Add source",
-  editSources: "Edit sources",
+  editSources: "Edit list in Files",
   removeSource: "Remove the source {name}",
   kindFile: "File",
-  kindUrl: "URL",
-  kindText: "Text",
-  sourceKind: "Kind of source",
-  sourcePath: "Path, relative to the workspace folder",
+  kindUrl: "Web page",
+  kindText: "Note",
+  sourceKind: "Source type",
+  sourcePath: "File path",
+  sourcePathHint: "Relative to the workspace folder, such as src/main.rs.",
   sourceUrl: "Address",
   sourceTitle: "Title (optional)",
   sourceText: "Note, quote or requirement",
-  add: "Add",
+  pathRequired: "Enter a file path.",
+  urlRequired: "Enter an address.",
+  textRequired: "Enter a note.",
   unlistedHeading: "Unlisted pages",
   unlistedText: "Pages in {folder}/ that no entry lists in {file}, so they show nowhere else. Add one to the wiki as it is, or delete it.",
   addToWiki: "Add to the wiki",
   addToWikiOf: "Add {path} to the wiki",
   deleteOrphanOf: "Delete {path}",
-  deleteOrphanAsk: "Delete {path}? The file is deleted.",
-  adopted: "{name} is now in the wiki, filed in {folder}; its file stays at {file}.",
-  topLevel: "the top level",
-  orphanDeleted: "{path} deleted.",
+  deleteOrphanAsk: "The file {file} is deleted. No page of the wiki lists it, so nothing else changes.",
+  adopted: "{name} added to the wiki",
+  orphanDeleted: "{path} deleted",
   searchLabel: "Search the wiki",
   searchPlaceholder: "Search the wiki",
   noMatch: "No page holds “{query}”.",
@@ -99,33 +108,29 @@ const EN = {
   menuNewHere: "New page here",
   menuOpenFile: "Open file",
   menuDelete: "Delete…",
+  // The toasts (views/failures.ts): a write's start once it runs on, and why a change was not made.
+  creating: "Creating {name}…",
+  createFailed: "Could not create {name}: {reason}",
+  saving: "Saving {name}…",
+  saveFailed: "Could not save {name}: {reason}",
+  deleting: "Deleting {name}…",
+  deleteFailed: "Could not delete {name}: {reason}",
+  adopting: "Adding {path} to the wiki…",
+  adoptFailed: "Could not add {path} to the wiki: {reason}",
+  savingSources: "Saving the sources of {name}…",
+  sourceAdded: "Source added",
+  sourceRemoved: "Source removed",
+  writeFailed: "Could not make the file of {name}: {reason}",
+  sourceAddFailed: "Could not add the source: {reason}",
+  sourceRemoveFailed: "Could not remove the source {name}: {reason}",
 } as const;
 
 export type Key = keyof typeof EN;
-type Plural<K> = K extends `${infer B}.other` ? B : never;
-export type PluralKey = Plural<Key>;
+export type PluralKey = PluralBase<Key>;
 
-const CATALOGUES: Record<string, Record<Key, string>> = { en: EN };
+/** The Wiki's words in one locale. */
+export type Words = CatalogueWords<Key>;
 
-export interface Words {
-  locale: string;
-  t(key: Key, vars?: Record<string, string | number>): string;
-  plural(key: PluralKey, count: number, vars?: Record<string, string | number>): string;
-}
-
-export function words(locale: string): Words {
-  const loc = supported(locale);
-  const text = CATALOGUES[loc.split("-")[0] ?? "en"] ?? EN;
-  const rules = new Intl.PluralRules(loc);
-  const fill = fillerFor(loc);
-  return {
-    locale: loc,
-    t: (key, vars) => fill(text[key], vars),
-    plural: (key, count, vars) => {
-      const form = `${key}.${rules.select(count)}`;
-      const s = form in text ? text[form as Key] : text[`${key}.other` as Key];
-      return fill(s, { count, ...vars });
-    },
-  };
-}
+/** The Wiki's words in a locale. */
+export const words = catalogue(EN);
 

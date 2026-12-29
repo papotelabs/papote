@@ -83,28 +83,30 @@ pub(crate) enum Opened {
 /// list, or for a run judged by a level ([`crate::HostJudge`]), the host itself when the judge
 /// lets its entry through. A name the judge allows is still refused an internal address it
 /// resolves to, unless the name is that address or `localhost`, as for a granted entry.
-fn granted_host(grant: &Grant, reach: Reach, host: &str, port: u16) -> Option<String> {
+fn granted_host(grant: &Grant, reach: Reach, plain: bool, host: &str, port: u16) -> Option<String> {
     if let Some(entry) = granting(&grant.network, reach, host, port) {
         return Some(entry.host.clone());
     }
     let judge = grant.judge.as_ref()?;
     judge
-        .allows(&entry_for(reach, host, port))
+        .allows(&entry_for(reach, plain, host, port))
         .then(|| host.trim_end_matches('.').to_ascii_lowercase())
 }
 
 /// Checks `host:port` reached by `reach` against `grant`, then connects to the address
 /// checked. A refusal and a failure are reported here; a connection is reported by
-/// [`finish`] when it ends, with its bytes.
+/// [`finish`] when it ends, with its bytes. `plain` is a plain HTTP request (not a `CONNECT`
+/// nor SOCKS5), whose refused entry is written `http://` ([`entry_for`]).
 pub(crate) async fn open(
     grant: &Grant,
     reach: Reach,
+    plain: bool,
     host: &str,
     port: u16,
     report: &Report,
 ) -> Opened {
     let target = format!("{host}:{port}");
-    let Some(granted) = granted_host(grant, reach, host, port) else {
+    let Some(granted) = granted_host(grant, reach, plain, host, port) else {
         let why = if grant.judge.is_some() {
             format!(
                 "{target} is not allowed for {} by the conversation's approval level",
@@ -114,7 +116,7 @@ pub(crate) async fn open(
             format!("{target} is not in the network grant of {}", grant.plugin)
         };
         if let Some(watch) = &grant.watch {
-            watch.add(entry_for(reach, host, port));
+            watch.add(entry_for(reach, plain, host, port));
         }
         report(activity(
             grant,
@@ -147,38 +149,83 @@ pub(crate) async fn open(
 }
 
 /// The grant entry that would allow `host:port` reached by `reach`: `tcp://host:port` over
-/// SOCKS5; over HTTP `http://host` for port 80 and `https://host[:port]` otherwise (the
-/// proxy cannot tell a `CONNECT` to a plain-HTTP port apart; HTTPS is by far the common case).
-pub(crate) fn entry_for(reach: Reach, host: &str, port: u16) -> String {
+/// SOCKS5. Over HTTP, a `plain` request (`GET http://host:port/`, whose scheme the proxy sees)
+/// is `http://host[:port]`, the port written unless it is 80. A `CONNECT` tunnel (not `plain`)
+/// is `http://host` for port 80 and `https://host[:port]` otherwise: the proxy cannot see its
+/// content, so it cannot tell a tunnel to a plain-HTTP port apart; HTTPS is by far the common
+/// case.
+pub(crate) fn entry_for(reach: Reach, plain: bool, host: &str, port: u16) -> String {
     let host = host.trim_end_matches('.').to_ascii_lowercase();
     let host = if host.contains(':') && !host.starts_with('[') {
         format!("[{host}]")
     } else {
         host
     };
-    match (reach, port) {
-        (Reach::Socket, _) => format!("tcp://{host}:{port}"),
-        (_, 80) => format!("http://{host}"),
-        (_, 443) => format!("https://{host}"),
-        (_, _) => format!("https://{host}:{port}"),
+    match (reach, plain, port) {
+        (Reach::Socket, _, _) => format!("tcp://{host}:{port}"),
+        (_, _, 80) => format!("http://{host}"),
+        (_, true, _) => format!("http://{host}:{port}"),
+        (_, false, 443) => format!("https://{host}"),
+        (_, false, _) => format!("https://{host}:{port}"),
     }
 }
 
-/// Copies both ways until both sides close, one fails or nothing moves for
-/// [`IDLE`](crate::tunnel::IDLE), then reports the connection with the bytes moved (those of a
-/// connection that failed too).
+/// Where one connection goes, as [`open`] checked it: what [`revoked`] checks again.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Target<'a> {
+    pub(crate) reach: Reach,
+    /// A plain HTTP request, not a `CONNECT` nor SOCKS5 ([`entry_for`]).
+    pub(crate) plain: bool,
+    pub(crate) host: &'a str,
+    pub(crate) port: u16,
+}
+
+/// Resolves once `target` is no longer granted under `grant`'s credential: its hosts changed
+/// ([`Credentials::set_network`]) to a list that no longer names it, or the credential was
+/// withdrawn, revoked or replaced by a new start's. Never resolves while it stays granted, so
+/// a connection racing it ends with the revoke, not with the next one.
+pub(crate) async fn revoked(grant: &Grant, target: Target<'_>) -> String {
+    let mut hosts = grant.hosts.clone();
+    loop {
+        if hosts.changed().await.is_err() {
+            return format!("ended: the credential of {} was withdrawn", grant.plugin);
+        }
+        let now = Grant {
+            network: hosts.borrow_and_update().clone(),
+            ..grant.clone()
+        };
+        let Target {
+            reach,
+            plain,
+            host,
+            port,
+        } = target;
+        if granted_host(&now, reach, plain, host, port).is_none() {
+            return format!(
+                "ended: {host}:{port} is no longer in the network grant of {}",
+                grant.plugin
+            );
+        }
+    }
+}
+
+/// Copies both ways until both sides close, one fails, nothing moves for
+/// [`IDLE`](crate::tunnel::IDLE) or the target is no longer granted ([`revoked`]), then
+/// reports the connection with the bytes moved (those of a connection that failed too).
 pub(crate) async fn tunnel<A, B>(
     a: &mut A,
     b: &mut B,
     grant: &Grant,
-    target: String,
+    target: Target<'_>,
     report: &Report,
 ) where
     A: AsyncRead + AsyncWrite + Unpin,
     B: AsyncRead + AsyncWrite + Unpin,
 {
-    let (bytes, reason) = crate::tunnel::copy_both(a, b, crate::tunnel::IDLE).await;
-    finish(grant, target, bytes, reason, report);
+    let ended = revoked(grant, target);
+    let (bytes, reason) = crate::tunnel::copy_both(a, b, crate::tunnel::IDLE, ended).await;
+    let named = format!("{}:{}", target.host, target.port);
+    finish(grant, named, bytes, reason, report);
 }
 
 /// Reports a connection that went through.
@@ -248,16 +295,25 @@ mod tests {
 
     #[test]
     fn a_refused_target_is_written_as_the_entry_that_allows_it() {
-        assert_eq!(
-            entry_for(Reach::HttpProxy, "Crates.IO.", 443),
-            "https://crates.io"
-        );
-        assert_eq!(entry_for(Reach::HttpProxy, "x.org", 80), "http://x.org");
-        assert_eq!(
-            entry_for(Reach::HttpProxy, "x.org", 8443),
-            "https://x.org:8443"
-        );
-        assert_eq!(entry_for(Reach::Socket, "db", 5432), "tcp://db:5432");
-        assert_eq!(entry_for(Reach::Socket, "::1", 22), "tcp://[::1]:22");
+        let tunnel = |host, port| entry_for(Reach::HttpProxy, false, host, port);
+        assert_eq!(tunnel("Crates.IO.", 443), "https://crates.io");
+        assert_eq!(tunnel("x.org", 80), "http://x.org");
+        assert_eq!(tunnel("x.org", 8443), "https://x.org:8443");
+        assert_eq!(entry_for(Reach::Socket, false, "db", 5432), "tcp://db:5432");
+        assert_eq!(entry_for(Reach::Socket, false, "::1", 22), "tcp://[::1]:22");
+    }
+
+    #[test]
+    fn a_plain_request_is_written_with_the_http_scheme_and_a_tunnel_with_https() {
+        let plain = |host, port| entry_for(Reach::HttpProxy, true, host, port);
+        let tunnel = |host, port| entry_for(Reach::HttpProxy, false, host, port);
+        assert_eq!(plain("127.0.0.1", 5123), "http://127.0.0.1:5123");
+        assert_eq!(plain("::1", 5123), "http://[::1]:5123");
+        assert_eq!(plain("Localhost.", 8080), "http://localhost:8080");
+        assert_eq!(plain("x.org", 80), "http://x.org");
+        assert_eq!(plain("x.org", 443), "http://x.org:443");
+        assert_eq!(tunnel("127.0.0.1", 5123), "https://127.0.0.1:5123");
+        assert_eq!(tunnel("x.org", 443), "https://x.org");
+        assert_eq!(tunnel("x.org", 80), "http://x.org");
     }
 }

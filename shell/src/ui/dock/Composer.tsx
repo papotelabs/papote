@@ -21,6 +21,7 @@ import { sortAttachments } from "../../state/attachSort";
 import type { Source } from "../../state/draftImages";
 import { fwt } from "../../state/fileStrings";
 import { compacting } from "../../state/conversationCompact";
+import { setStateWithUndo } from "../../state/conversationStateUndo";
 import { cvt } from "../../state/conversationStrings";
 import { draftAfterSend, draftOf, setDraft } from "../../state/drafts";
 import { sendMode } from "../../state/queued";
@@ -32,17 +33,21 @@ import { useAskerName } from "../cards/askerContext";
 import { composerHeight, setComposerHeight } from "../../state/layout";
 import { Button, Chip, Splitter, TextArea, pickFiles } from "../lib";
 import { cx } from "../lib/native";
+import { clearOfToasts } from "../frame/toastFloor";
 import { DraftFileStrip } from "./DraftFileStrip";
 import { DraftImageStrip } from "./DraftImageStrip";
 import { createImageDrop } from "./imageDrop";
 import * as I from "./imageLook";
 import * as L from "./look";
-import { DemoStrip } from "./ProviderNotes";
+import { DemoStrip, UnusableStrip } from "./ProviderNotes";
 import { FORM_ERROR } from "../look";
 import { InvestigateError } from "../InvestigateButton";
 
 /** Why an ended conversation takes no message: its foot says so. */
 const ENDED = "This conversation has ended. Reopen it to go on.";
+
+/** The box grows with its text up to this share of the window's height, unless its splitter was dragged. */
+const GROW = 0.4;
 
 /** The tooltips of the state buttons beside Send. */
 const STATE_TITLE: Record<StateAction, string> = {
@@ -77,7 +82,7 @@ function EndedFoot(props: { conversation: Conversation }) {
     }
   };
   return (
-    <div class={L.COMPOSER} data-composer="ended">
+    <div ref={clearOfToasts} class={L.COMPOSER} data-composer="ended">
       <div class={L.ENDED_FOOT}>
         <output class={cx(L.HINT, "block")}>{ENDED}</output>
         <span class="flex-1" />
@@ -190,7 +195,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
     setStateBusy(true);
     setError(null);
     try {
-      await setConversationState(id(), to);
+      await setStateWithUndo(props.conversation, to);
     } catch (err) {
       setError(messageOf(err));
       setStateBusy(false);
@@ -212,7 +217,8 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
     });
   };
 
-  // The form's top line resizes the text box: dragged up it grows, kept per machine (state/layout.ts).
+  // The form's top line resizes the text box: dragged up it grows, kept per machine (state/layout.ts);
+  // a double-click hands it back to its text.
   const box = () => form?.querySelector("textarea") ?? null;
   const lineHeight = () => {
     const b = box();
@@ -240,7 +246,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
 
   return (
     <form
-      ref={form}
+      ref={(el) => { form = el; clearOfToasts(el); }}
       class={L.COMPOSER_FORM}
       data-dropping={drop.dragging() ? "" : undefined}
       onSubmit={(e) => { e.preventDefault(); void send(); }}
@@ -264,6 +270,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
         onDblClick={() => { setComposerHeight(null); }}
       />
       <DemoStrip provider={props.conversation.provider} class={L.DEMO_IN_COMPOSER} />
+      <UnusableStrip provider={props.conversation.provider} class={L.DEMO_IN_COMPOSER} />
       <PreparedNote conversation={props.conversation} />
       <ProposedNote conversation={props.conversation} draft={text()} onTake={take} />
       <NextMessage conversation={props.conversation} draft={text()} onTake={take} />
@@ -280,6 +287,7 @@ function MessageForm(props: { conversation: Conversation; onBack?: (() => void) 
         <TextArea
           onPaste={drop.onPaste}
           rows={2}
+          grow={composerHeight() === null ? GROW : undefined}
           aria-label="Message"
           id="composer-input"
           placeholder={open() ? cvt("composer.reply", { agent: asker() }) : "Write your next message…"}

@@ -51,11 +51,15 @@
 //!   **Detect again** ([`papote_core::plugin::PluginHost::locate_programs`]), their
 //!   `--version` read ([`versions`]); the grant records the paths and the checks.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod account_changed;
 mod added;
 mod api;
 mod assets;
 mod automation_backend;
+mod background;
 mod callers;
 mod calls;
 pub mod catalog;
@@ -66,6 +70,7 @@ mod compile;
 mod devcopy;
 mod files;
 mod folder;
+mod held_back;
 mod host;
 pub mod installed;
 mod installed_swap;
@@ -84,7 +89,12 @@ mod requests_account;
 mod requests_account_ensure;
 mod requests_automation;
 mod requests_browser;
+mod requests_browser_access;
 mod requests_browser_check;
+mod requests_browser_home;
+mod requests_browser_record;
+mod requests_browser_save;
+mod requests_browser_tabs;
 mod requests_confirm;
 mod requests_conversation;
 mod requests_grant;
@@ -106,11 +116,14 @@ mod secret_changed;
 mod settings;
 mod settings_file;
 mod settings_watch;
+mod settle;
 mod shutdown;
 mod slot_calls;
 mod slot_lists;
 pub mod sources;
 mod start;
+mod start_pin;
+mod start_spec;
 mod status;
 mod stderr;
 mod terminal_counts;
@@ -124,6 +137,7 @@ mod versioned_params;
 mod versions;
 mod workspace_facts;
 mod workspace_meta;
+mod workspace_target;
 
 pub use api::MAX_VIEW;
 pub use assets::{MAX_IMAGE, MAX_SVG};

@@ -27,8 +27,9 @@ const saved: WorkspaceSettings = {
   commandOutputsMaxMib: 200,
   claudeStartSeconds: 60,
   claudeIdleMinutes: 10,
-  claudeMaxProcesses: 4,
+  claudeMaxProcesses: 0,
   claudeMaxMemoryMb: 4096,
+  messageWaitMinutes: 10,
 };
 
 function recorder() {
@@ -52,7 +53,7 @@ describe("the Claude Code fields", () => {
     expect(CLAUDE_FIELDS.map((f) => [f.key, f.min, f.max])).toEqual([
       ["claudeStartSeconds", 5, 600],
       ["claudeIdleMinutes", 1, 240],
-      ["claudeMaxProcesses", 1, 16],
+      ["claudeMaxProcesses", 0, 16],
       ["claudeMaxMemoryMb", 512, 32768],
     ]);
   });
@@ -62,7 +63,18 @@ describe("the Claude Code fields", () => {
       expect(cls(`${f.key}.hint`)).not.toBe("");
     }
   });
-  it("find a field by key", () => { expect(claudeField("claudeMaxProcesses").default).toBe(4); });
+  it("find a field by key", () => { expect(claudeField("claudeMaxProcesses").default).toBe(0); });
+  it("word 0 processes as no limit, the default, and no other field's 0", () => {
+    expect(CLAUDE_FIELDS.filter((f) => f.zero !== undefined).map((f) => [f.key, f.zero])).toEqual([["claudeMaxProcesses", "no limit"]]);
+    expect(isClaudeDefault(claudeField("claudeMaxProcesses"), "0")).toBe(true);
+    expect(isClaudeDefault(claudeField("claudeMaxProcesses"), "4")).toBe(false);
+  });
+  it("say what a limit on processes does, and where each one's memory is set", () => {
+    const hint = cls("claudeMaxProcesses.hint", { memory: cls("claudeMaxMemoryMb.label") });
+    expect(hint).toContain("Without a limit, every conversation starts at once");
+    expect(hint).toContain("further conversations wait until one stops");
+    expect(hint).toContain("memory up to Memory per process tree");
+  });
 });
 
 describe("isClaudeDefault", () => {
@@ -89,13 +101,25 @@ describe("checkClaude", () => {
     });
   });
   it("refuses a value outside its bounds, with the unit", () => {
-    const r = checkClaude({ claudeStartSeconds: "4", claudeIdleMinutes: "241", claudeMaxProcesses: "0", claudeMaxMemoryMb: "511" }, saved);
+    const r = checkClaude({ claudeStartSeconds: "4", claudeIdleMinutes: "241", claudeMaxProcesses: "17", claudeMaxMemoryMb: "511" }, saved);
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.errors.claudeStartSeconds).toContain("5 seconds");
     expect(r.errors.claudeIdleMinutes).toContain("240 minutes");
-    expect(r.errors.claudeMaxProcesses).toContain("1 process");
+    expect(r.errors.claudeMaxProcesses).toBe("Enter 0 for no limit, or a whole number of processes from 1 to 16.");
     expect(r.errors.claudeMaxMemoryMb).toContain("512 MB");
+  });
+  it("takes 0 processes, no limit, and 1 to 16 as a limit", () => {
+    const limited = { ...saved, claudeMaxProcesses: 4 };
+    expect(checkClaude({ claudeMaxProcesses: "0" }, limited)).toEqual({ ok: true, patch: { claudeMaxProcesses: 0 } });
+    expect(checkClaude({ claudeMaxProcesses: "0" }, saved)).toEqual({ ok: true, patch: {} });
+    expect(checkClaude({ claudeMaxProcesses: "1" }, saved)).toEqual({ ok: true, patch: { claudeMaxProcesses: 1 } });
+  });
+  it("refuses 17 processes and a negative count, never asking for \"0 processes\"", () => {
+    for (const text of ["17", "-1", "-3", "99"]) {
+      const r = checkClaude({ claudeMaxProcesses: text }, saved);
+      expect(r).toEqual({ ok: false, errors: { claudeMaxProcesses: "Enter 0 for no limit, or a whole number of processes from 1 to 16." } });
+    }
   });
   it("refuses what is not a whole number, and an empty field", () => {
     for (const text of ["", "1.5", "1e2", "-3", "abc"]) {

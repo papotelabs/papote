@@ -70,21 +70,34 @@ impl SqliteStore {
             if gone == 0 {
                 return Ok(None);
             }
-            let rows: Vec<(String, bool)> = {
+            let rows: Vec<(String, String, bool)> = {
                 let mut stmt = tx
                     .prepare(
-                        "SELECT body, deleted_at IS NOT NULL FROM conversations \
+                        "SELECT id, body, deleted_at IS NOT NULL FROM conversations \
                          WHERE workspace = ?1 ORDER BY id",
                     )
                     .map_err(backend)?;
                 let found = stmt
-                    .query_map([&slug], |row| Ok((row.get(0)?, row.get(1)?)))
+                    .query_map([&slug], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
                     .map_err(backend)?;
                 found.collect::<Result<_, _>>().map_err(backend)?
             };
             let mut moved = Vec::new();
-            for (body, hidden) in rows {
-                let mut conv: Conversation = decode(&body)?;
+            for (id, body, hidden) in rows {
+                let mut conv: Conversation = match decode(&body) {
+                    Ok(conv) => conv,
+                    Err(e) => {
+                        // One unreadable row must not keep the workspace from being deleted:
+                        // it is moved out by its key, its body left as it is.
+                        eprintln!("workspace delete: conversation {id} moved out unread: {e}");
+                        tx.execute(
+                            "UPDATE conversations SET workspace = NULL WHERE id = ?1",
+                            [&id],
+                        )
+                        .map_err(backend)?;
+                        continue;
+                    }
+                };
                 conv.workspace = None;
                 conv.updated_at = at;
                 tx.execute(
@@ -338,6 +351,50 @@ mod tests {
             "the other workspace keeps its default"
         );
         assert_eq!(store.workspace(&kept.slug).await.unwrap(), Some(kept));
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_conversation_does_not_block_the_delete() {
+        let store = SqliteStore::open_in_memory().unwrap();
+        let set = records();
+        let (ws, conv) = (set.workspaces[0].clone(), set.conversations[0].clone());
+        store
+            .commit(ChangeSet {
+                workspaces: vec![ws.clone()],
+                conversations: vec![conv.clone()],
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        store
+            .conn
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE conversations SET body = 'not json' WHERE id = ?1",
+                [conv.id.as_str()],
+            )
+            .unwrap();
+
+        let moved = store
+            .delete_workspace(&ws.slug, Timestamp(9))
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert!(moved.is_empty(), "the unreadable one is not returned");
+        assert_eq!(store.workspace(&ws.slug).await.unwrap(), None);
+        let left: i64 = store
+            .conn
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT count(*) FROM conversations WHERE id = ?1 AND workspace IS NULL",
+                [conv.id.as_str()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 1, "it is kept, outside any workspace");
     }
 
     #[tokio::test]

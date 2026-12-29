@@ -3,7 +3,7 @@
 // first line, as a tooltip), and Full output, which opens the saved output (OutputViewer). A
 // non-zero exit is not a failure of the call; a call that did not run (not granted, a timeout) is.
 // A right-click on it offers Copy command, Copy output | Show output (dockMenuDecls.ts). A call
-// that did not run offers Investigate.
+// that did not run offers Investigate. Explain's "?" ends the line.
 
 import type { CommandMeta } from "@bindings/CommandMeta";
 import { Show, createSignal } from "solid-js";
@@ -13,9 +13,19 @@ import { OutputViewer } from "./OutputViewer";
 import { Button } from "../lib";
 import { commandMenu } from "./dockMenuDecls";
 import { InvestigateButton } from "../InvestigateButton";
+import { EXPLAIN_IN_LINE, ExplainButton, type ExplainControl } from "../ExplainButton";
 import { toolCallContext } from "../../state/investigate";
 
-export function CommandStep(props: { conversation: string; name: string; tool: string; input: unknown; result: ToolResult; command: CommandMeta }) {
+export function CommandStep(props: {
+  conversation: string;
+  name: string;
+  tool: string;
+  input: unknown;
+  result: ToolResult;
+  command: CommandMeta;
+  /** Its Explain, whose "?" ends the line (the caller draws the block under it). */
+  explain?: ExplainControl;
+}) {
   const [open, setOpen] = createSignal(false);
   const line = () => commandLine(props.command.argv);
   const exit = () => exitOf(props.command.exitCode);
@@ -49,6 +59,7 @@ export function CommandStep(props: { conversation: string; name: string; tool: s
       <Show when={props.result.isError}>
         <InvestigateButton context={() => toolCallContext("command", props.conversation, props.tool, props.input, props.result)} />
       </Show>
+      <Show when={props.explain}>{(e) => <ExplainButton control={e()} class={EXPLAIN_IN_LINE} />}</Show>
       <Show when={open()}>
         <OutputViewer
           conversation={props.conversation}

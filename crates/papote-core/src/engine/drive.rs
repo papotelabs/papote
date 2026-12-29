@@ -95,12 +95,12 @@ impl Engine {
             let choice = conv.choice();
             // After a handoff, bounded by the agents it left ([`Engine::turn_agent`]).
             let agent = self
-                .turn_agent(conv.workspace.as_ref(), &turn, &choice.agent)
+                .turn_agent(conv.workspace.as_ref(), &conv, &turn, &choice.agent)
                 .await?;
             let here = self
                 .level_for(conv.workspace.as_ref(), &choice.approval_mode)
                 .await;
-            let sizes = self.risk_sizes().await;
+            let sizes = self.risk_sizes_checked().await?;
             let mut run = Run {
                 turn,
                 agent,
@@ -151,22 +151,8 @@ impl Engine {
             return self.drive_outside(run, provider, stop).await;
         }
         loop {
-            if stop.is_raised() {
-                self.end_stopped_run(run).await?;
-                return Ok(Driven::Ended);
-            }
-            match self.run_pending_tools(run, stop).await? {
-                Flow::Continue => {}
-                Flow::Suspend => return Ok(Driven::Ended),
-                Flow::Stopped => {
-                    self.end_stopped_run(run).await?;
-                    return Ok(Driven::Ended);
-                }
-                Flow::HandedOff => return Ok(Driven::HandedOff),
-            }
-            if let Some(cap) = self.cap_of(run).await? {
-                self.pause(run, cap).await?;
-                return Ok(Driven::Ended);
+            if let Some(driven) = self.before_model_call(run, stop).await? {
+                return Ok(driven);
             }
             // The person's messages queued meanwhile: read now, after the last tool results.
             self.read_queued(run).await?;
@@ -187,6 +173,33 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// What a turn does before each model call or segment: ends when stopped, runs the pending
+    /// tool calls, pauses on a reached cap. `Some` when the turn does not go on to the model.
+    pub(super) async fn before_model_call(
+        &self,
+        run: &mut Run,
+        stop: &Flag,
+    ) -> Result<Option<Driven>, EngineError> {
+        if stop.is_raised() {
+            self.end_stopped_run(run).await?;
+            return Ok(Some(Driven::Ended));
+        }
+        match self.run_pending_tools(run, stop).await? {
+            Flow::Continue => {}
+            Flow::Suspend => return Ok(Some(Driven::Ended)),
+            Flow::Stopped => {
+                self.end_stopped_run(run).await?;
+                return Ok(Some(Driven::Ended));
+            }
+            Flow::HandedOff => return Ok(Some(Driven::HandedOff)),
+        }
+        if let Some(cap) = self.cap_of(run).await? {
+            self.pause(run, cap).await?;
+            return Ok(Some(Driven::Ended));
+        }
+        Ok(None)
     }
 
     /// One model call. On a stop the request is dropped (cancelling it at the provider) and
@@ -219,9 +232,10 @@ impl Engine {
             super::tool_images::name_tool_images(&mut messages);
             Default::default()
         };
-        // What the call is given, recorded on the answer it makes.
-        let (system, sources) = self.system_prompt_for(run).await?;
-        let prompt_sources = Some(crate::prompt_sources::PromptSources::new(&system, sources));
+        // What the call is given, recorded on the answer it makes and kept with it.
+        let (system, files) = self.system_prompt_for(run).await?;
+        let (record, prompt_texts) = files.record(&system);
+        let prompt_sources = Some(record);
         let request = ModelRequest {
             model: run.choice.model.clone(),
             system,
@@ -255,6 +269,7 @@ impl Engine {
         self.commit(ChangeSet {
             messages: vec![msg.clone()],
             turns: vec![run.turn.clone()],
+            prompt_texts,
             ..Default::default()
         })
         .await?;
@@ -365,8 +380,9 @@ impl Engine {
         self.end_mark_saved(&run.conv.id, cleared);
         self.publish_conversation(&run.conv);
         self.turn_ended(&run.conv, &run.turn);
+        self.end_turn_lends(run);
         if run.conv.state == ConversationState::Ended {
-            self.close_page(&run.conv.id).await;
+            self.end_page(&run.conv.id).await;
         }
         if run.conv.state == ConversationState::YourTurn {
             self.tell_turn_finished(&run.conv, &run.history, &run.turn.id)
@@ -375,12 +391,22 @@ impl Engine {
         Ok(())
     }
 
+    /// Takes back what **Allow once** lent a page, and the tabs shared, for the turn of `run`:
+    /// it lasts until the turn ends, however it ends (completed, failed, stopped, paused at its
+    /// cap, its card stopped; a nested run's end is not its turn's).
+    pub(super) fn end_turn_lends(&self, run: &Run) {
+        if !run.turn.is_nested() {
+            self.origins.end_turn(&run.conv.id);
+        }
+    }
+
     /// Raises a `turn-failed` card for a provider failure.
     pub(super) async fn fail(
         &self,
         run: &mut Run,
         error: ProviderError,
     ) -> Result<(), EngineError> {
+        self.end_turn_lends(run);
         let reason = match error.kind {
             ProviderErrorKind::Unavailable => TurnFailedReason::ProviderUnavailable,
             ProviderErrorKind::RateLimit => TurnFailedReason::RateLimit,

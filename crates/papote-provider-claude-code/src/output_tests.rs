@@ -1,52 +1,10 @@
 use super::*;
-use crate::mcp::{Endpoint, Start};
-
-const CREDENTIAL: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-
-async fn kept(input: Vec<u8>) -> String {
-    let tail = Mutex::new(Vec::new());
-    keep_lines(std::io::Cursor::new(input), &tail, CREDENTIAL).await;
-    String::from_utf8(tail.into_inner().unwrap_or_else(|p| p.into_inner())).unwrap()
-}
-
-#[tokio::test]
-async fn a_credential_across_two_pieces_is_still_removed() {
-    // The piece is cut ten bytes into the credential.
-    let mut input = vec![b'a'; MAX_STDERR_LINE as usize - 10];
-    input.extend_from_slice(CREDENTIAL.as_bytes());
-    input.extend_from_slice(b" end\n");
-    let out = kept(input).await;
-    assert!(
-        out.ends_with("<credential> end\n"),
-        "{}",
-        &out[out.len() - 40..]
-    );
-    assert!(!out.contains(&CREDENTIAL[..10]));
-    assert!(!out.contains(&CREDENTIAL[10..]));
-}
-
-#[tokio::test]
-async fn a_start_of_the_credential_left_at_the_end_is_not_logged() {
-    let mut input = vec![b'a'; MAX_STDERR_LINE as usize - 10];
-    input.extend_from_slice(&CREDENTIAL.as_bytes()[..20]);
-    let out = kept(input).await;
-    assert!(!out.contains(&CREDENTIAL[..10]));
-    assert!(out.ends_with("aaa\n"));
-}
-
-#[test]
-fn only_a_possible_start_of_the_credential_is_held_back() {
-    let c = b"secret";
-    assert_eq!(held_back(b"xx sec", c), 3);
-    assert_eq!(
-        held_back(b"xx secret", c),
-        0,
-        "a whole one is replaced, not held"
-    );
-    assert_eq!(held_back(b"xx secrets", c), 1, "an `s` may start the next");
-    assert_eq!(held_back(b"xx", c), 0);
-    assert_eq!(held_back(b"s", b""), 0);
-}
+use crate::kept::{Keeper, Offer, planned};
+use crate::mcp::{Endpoint, Extras, Start};
+use papote_core::ids::{ConversationId, RunId};
+use papote_core::outside::{SegmentRequest, SessionStart};
+use papote_core::provider::ToolSpec;
+use papote_provider_cli_common::output::MAX_LINE;
 
 #[tokio::test]
 async fn a_line_over_4_mib_fails_the_segment_with_other() {
@@ -68,4 +26,79 @@ async fn a_line_over_4_mib_fails_the_segment_with_other() {
     let failure = failure.expect("a failure");
     assert_eq!(failure.kind, ProviderErrorKind::Other);
     assert_eq!(failure.message, LINE_TOO_LONG);
+}
+
+const SESSION: &str = "0b9f4c7e-3d5a-4c1e-9a52-6a8f1d2e7b30";
+const INIT: &str = r#"{"type":"system","subtype":"init","session_id":"s","model":"m","tools":["ToolSearch","mcp__papote__files__read"],"mcp_servers":[{"name":"papote","status":"connected"}]}"#;
+const STEP: &str = r#"{"type":"stream_event","event":{"type":"message_start"}}"#;
+const COMPACT: &str =
+    r#"{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"auto"}}"#;
+
+/// Reads the `lines` of a segment of the session whose route holds `keeper`: whether its file
+/// exists after.
+async fn file_after(lines: &[&str], file_of: &std::path::Path, keeper: Keeper) -> bool {
+    let endpoint = Endpoint::start().await.unwrap();
+    let (tx, mut rx) = mpsc::channel(crate::segment::CHANNEL);
+    let offer = Offer {
+        search: true,
+        deferred: Default::default(),
+        keeper,
+    };
+    let extras = Extras::of(offer);
+    let route = endpoint.register_with("r_test", "cred".into(), Vec::new(), tx.clone(), extras);
+    let text = lines.join("\n") + "\n";
+    read_stdout(std::io::Cursor::new(text), tx, route).await;
+    // Every line came through, in order, whatever was done with the file.
+    let mut seen = Vec::new();
+    while let Ok(item) = rx.try_recv() {
+        seen.push(item);
+    }
+    assert!(matches!(seen.last(), Some(Item::Eof)));
+    file_of.exists()
+}
+
+/// What the route of a segment with a tool, of the session, in `tmp`, would hold to keep it.
+async fn keeper_in(tmp: &std::path::Path, session: SessionStart) -> Keeper {
+    let ids = papote_core::fakes::CountingIds::default();
+    let request = SegmentRequest {
+        run: RunId::generate(&ids),
+        conversation: ConversationId::generate(&ids),
+        agent: "assistant".into(),
+        model: "default".into(),
+        effort: None,
+        system: "Be brief.".into(),
+        prompt: "hi".into(),
+        images: Vec::new(),
+        session,
+        working_folder: None,
+        tools: vec![ToolSpec {
+            name: "files__read".into(),
+            description: "Reads.".into(),
+            input_schema: serde_json::json!({"type": "object"}),
+        }],
+        budget_micros: None,
+        limits: Default::default(),
+        slot_wait: Default::default(),
+    };
+    planned(tmp, request).await.1.keeper
+}
+
+#[tokio::test]
+async fn the_sessions_file_is_written_at_the_first_step_and_forgotten_at_a_compaction() {
+    let tmp = tempfile::tempdir().expect("a folder");
+    let path = crate::kept::file(tmp.path(), SESSION).expect("a plain id");
+    let new = || SessionStart::New(SESSION.into());
+
+    // A segment that never reached the model (no step) writes nothing.
+    let keeper = keeper_in(tmp.path(), new()).await;
+    assert!(!file_after(&[INIT], &path, keeper).await);
+
+    // One that did, writes it.
+    let keeper = keeper_in(tmp.path(), new()).await;
+    assert!(file_after(&[INIT, STEP], &path, keeper).await);
+
+    // `claude` compacted the session itself during a segment: forgotten, and what this segment
+    // would have written after is not written.
+    let keeper = keeper_in(tmp.path(), SessionStart::Resume(SESSION.into())).await;
+    assert!(!file_after(&[INIT, COMPACT, STEP], &path, keeper).await);
 }

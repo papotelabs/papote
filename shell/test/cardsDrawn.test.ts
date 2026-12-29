@@ -106,6 +106,16 @@ describe("the per-card timers", () => {
 });
 
 describe("the turn-failed card", () => {
+  it("offers Try again, as the rest of the shell says it, and sends the retry", () => {
+    answerCard.mockClear();
+    const host = mount(card("turn-failed", { reason: "other", provider: "p", model: "m", message: "boom" }));
+    const again = host.querySelector<HTMLButtonElement>('[data-action="retry"]');
+    expect(again?.textContent).toBe("Try again");
+    expect(host.textContent).not.toContain("Retry");
+    again?.click();
+    expect(answerCard).toHaveBeenCalledWith("k1", { kind: "turn-failed", choice: "retry" });
+  });
+
   it("links to the provider's settings on an authentication failure", () => {
     const host = mount(card("turn-failed", { reason: "authentication", provider: "p", model: "m", message: "401" }));
     const link = host.querySelector<HTMLAnchorElement>("[data-authentication] a[data-link=providers]");
@@ -139,21 +149,78 @@ describe("the agent's name on the other cards", () => {
 });
 
 describe("a question option's preview", () => {
-  it("shows beside the chosen option, as Markdown", () => {
+  const data = (multiSelect: boolean) => ({
+    questions: [{
+      header: "Grace", question: "How long?", multiSelect,
+      options: [{ label: "5 seconds", description: "", preview: "# five\n**as typed**" }, { label: "15 seconds", description: "" }],
+    }],
+  });
+  const radio = (host: HTMLElement, value: string) => host.querySelector<HTMLInputElement>(`input[type=radio][value="${value}"]`);
+  const shown = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-question-preview]:not([hidden])");
+
+  it("is drawn as written, never as Markdown, under its own option, and shows for the chosen one", () => {
+    const host = mount(card("question", data(false)));
+    const preview = host.querySelector<HTMLElement>("[data-question-preview]");
+    expect(preview?.tagName).toBe("PRE");
+    expect(preview?.hidden).toBe(true);
+    expect(preview?.textContent).toBe("# five\n**as typed**");
+    expect(preview?.querySelector("h1, strong")).toBeNull();
+    expect(preview?.closest("[data-value]")?.getAttribute("data-value")).toBe("5 seconds");
+    radio(host, "5 seconds")?.click();
+    expect(shown(host)).toBe(preview);
+    radio(host, "15 seconds")?.click();
+    expect(shown(host)).toBeNull();
+  });
+
+  it("describes its option's radio, and shows for the option focused or hovered over the chosen one", () => {
+    const host = mount(card("question", data(false)));
+    const preview = host.querySelector<HTMLElement>("[data-question-preview]");
+    expect(radio(host, "5 seconds")?.getAttribute("aria-describedby")).toBe(preview?.id);
+    expect(radio(host, "15 seconds")?.hasAttribute("aria-describedby")).toBe(false);
+    radio(host, "5 seconds")?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    expect(shown(host)).toBe(preview);
+    radio(host, "5 seconds")?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    expect(shown(host)).toBeNull();
+    // A pointer that moves onto the option shows it; one that leaves the options hides it again.
+    radio(host, "5 seconds")?.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, movementX: 1 }));
+    expect(shown(host)).toBe(preview);
+    radio(host, "5 seconds")?.closest("[role=radiogroup]")?.dispatchEvent(new MouseEvent("pointerleave"));
+    expect(shown(host)).toBeNull();
+  });
+
+  it("of several, shows under the box last ticked, which it describes", () => {
+    const host = mount(card("question", data(true)));
+    const box = host.querySelector<HTMLInputElement>('[data-value="5 seconds"] input[type=checkbox]');
+    const preview = host.querySelector<HTMLElement>("[data-question-preview]");
+    expect(box?.getAttribute("aria-describedby")).toBe(preview?.id);
+    box?.click();
+    expect(shown(host)).toBe(preview);
+    box?.click();
+    expect(shown(host)).toBeNull();
+  });
+});
+
+describe("a question's options", () => {
+  it("drop a \"(recommended)\" the badge says, keep it as the value, and frame Other as the others", () => {
     const data = {
       questions: [{
-        header: "Grace", question: "How long?", multiSelect: false,
-        options: [{ label: "5 seconds", description: "", preview: "**five**" }, { label: "15 seconds", description: "" }],
+        header: "Tests", question: "Which?", multiSelect: true,
+        options: [{ label: "Unit (Recommended)", description: "Fast" }, { label: "Lint", description: "" }],
       }],
     };
+    answerCard.mockClear();
     const host = mount(card("question", data));
-    expect(host.querySelector("[data-question-preview]")).toBeNull();
-    host.querySelector<HTMLInputElement>('input[type=radio][value="5 seconds"]')?.click();
-    const preview = host.querySelector("[data-question-preview]");
-    expect(preview?.getAttribute("aria-label")).toBe("Preview of 5 seconds");
-    expect(preview?.querySelector("strong")?.textContent).toBe("five");
-    host.querySelector<HTMLInputElement>('input[type=radio][value="15 seconds"]')?.click();
-    expect(host.querySelector("[data-question-preview]")).toBeNull();
+    const frames = Array.from(host.querySelectorAll("[data-value]"));
+    const labelOf = (frame: Element | undefined) => frame?.querySelector(".ui-choice-label")?.textContent ?? "";
+    expect(labelOf(frames[0])).toBe("Unit Recommended");
+    expect(labelOf(frames[2])).toBe("Other");
+    // Every box, Other's too, framed as a choice: they line up and share one weight.
+    expect(frames.map((f) => f.querySelector(":scope > label")?.className.includes("grid"))).toEqual([true, true, true]);
+    host.querySelector<HTMLInputElement>("input[type=checkbox]")?.click();
+    host.querySelector<HTMLButtonElement>('[data-action="submit-answer"]')?.click();
+    expect(answerCard).toHaveBeenCalledWith("k1", expect.objectContaining({
+      answers: [expect.objectContaining({ selected: ["Unit (Recommended)"] })],
+    }));
   });
 });
 

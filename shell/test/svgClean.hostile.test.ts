@@ -126,6 +126,15 @@ describe("a drawing's attributes", () => {
   });
 });
 
+describe("a drawing's legacy background attribute", () => {
+  it("is taken out, whatever its case, and a plain attribute stays", () => {
+    const svg = svgOf('<svg><rect id="a" background="https://example.com/x.png"/><rect id="b" BACKGROUND="#x"/><rect id="c" fill="red"/></svg>');
+    expect(svg.querySelector("#a")?.hasAttribute("background")).toBe(false);
+    expect(svg.querySelector("#b")?.hasAttribute("background")).toBe(false);
+    expect(svg.querySelector("#c")?.getAttribute("fill")).toBe("red");
+  });
+});
+
 describe("a drawing's animations", () => {
   it("removes an animation of a link or a handler, keeps the others", () => {
     const svg = svgOf(

@@ -100,7 +100,7 @@ async fn server(data: &Path, folder: &Path, root: &[u8]) -> common::Server {
         papote_server::Stores::sqlite(Arc::new(SqliteStore::open_in_memory().unwrap()));
     stores.installed = Some(InstalledPlugins {
         store,
-        local: catalog.local_ids(),
+        local: Default::default(),
         incoming: Arc::new(Incoming::new(data)),
     });
     stores.experimental = common::experimental_on();

@@ -258,6 +258,8 @@ pub struct Inputs {
     pub target: Option<String>,
     /// The pull request's fields, for pull-request.
     pub pull: Option<PullInputs>,
+    /// The worktree's fingerprint the dialog showed (`finish_state.rs`), for discard.
+    pub state: Option<String>,
 }
 
 fn text(options: &Map<String, Value>, id: &str) -> Option<String> {
@@ -277,6 +279,7 @@ pub fn inputs(git: &mut Git, limits: &Limits, facts: &Facts, call: &Call) -> Res
         understand: call.options.get("understand") == Some(&json!(true)),
         target: text(&call.options, TARGET),
         pull: None,
+        state: text(&call.options, crate::finish_state::STATE),
     };
     let trailer = crate::gutter::conversation_id(&call.conversation);
     if call.action == Action::Merge && how != MergeHow::Rebase {

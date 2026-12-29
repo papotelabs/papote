@@ -5,7 +5,7 @@ import { cx } from "../lib/native";
 
 /**
  * Every card's wrapper (CardView): its parts in a column, and a button that cannot be pressed yet
- * (turn-failed's Retry during its countdown) greyed, the primary one keeping its fill.
+ * (turn-failed's Try again during its countdown) greyed, the primary one keeping its fill.
  */
 export const CARD_FRAME = cx(
   "flex flex-col gap-2 [scroll-margin-block-start:var(--space-4)]",
@@ -21,8 +21,19 @@ export const REQ = "m-0 flex flex-col gap-2 rounded-md border border-pending-bor
 /** A card that failed or was refused: the bad tone. */
 export const REQ_BAD = "m-0 flex flex-col gap-2 rounded-md border border-bad-border bg-bad-bg p-3 text-sm";
 
-/** The title row: icon, words, then the kind and owner. */
-export const REQ_TITLE = "flex flex-wrap items-center gap-2 font-semibold";
+/**
+ * Every card's head (parts.tsx CardHead): its icon, its title, then its badge with Explain's "?" as
+ * one unit at the row's end. The title takes the room left and wraps inside it; only when the row
+ * cannot hold a title of 10rem beside them does the unit drop under the title, whole.
+ */
+export const CARD_HEAD = "flex flex-wrap items-center gap-x-2 gap-y-1";
+/** The head as a bar over the card's body (the file, secret and plugin cards). */
+export const CARD_HEAD_BAR = "border-be border-border bg-bg px-3 py-2";
+/** The title: semibold on a plain head, its `<b>` alone on a bar (a caption stays plain). */
+export const CARD_HEAD_TITLE = "min-inline-0 flex-[1_1_10rem] [overflow-wrap:anywhere]";
+export const CARD_HEAD_TITLE_WEIGHT = { plain: "font-semibold", bar: "[&_b]:font-semibold" } as const;
+/** The badge and the "?": never apart, never shrunk. */
+export const CARD_HEAD_END = "ms-auto inline-flex flex-none items-center gap-2";
 
 /** The card's buttons. */
 export const ACTIONS = "flex flex-wrap gap-2";
@@ -72,7 +83,7 @@ export const CONFIRM_NOTE_TONE = {
   notable: cx(CONFIRM_NOTE, "text-text"),
   careful: cx(CONFIRM_NOTE, "rounded-sm bg-pending-bg px-[0.5rem] py-[0.35rem] text-pending-text"),
 } as const;
-/** "Why am I asked? · details", folded at the card's foot. */
+/** "Why Papote asks you · details", folded at the card's foot. */
 export const CONFIRM_MORE = "group/more";
 export const CONFIRM_MORE_SUMMARY = cx(
   "inline-flex cursor-pointer list-none items-center gap-[0.3rem] text-xs text-muted select-none hover:text-text",
@@ -100,22 +111,38 @@ export const CONFIRM_WARNINGS = cx(
   "m-0 flex list-none flex-col gap-[0.25rem] rounded-sm bg-pending-bg px-[0.5rem] py-[0.35rem] text-xs leading-[1.45] text-pending-text",
   "[&_li]:flex [&_li]:items-start [&_li]:gap-[0.4rem] [&_li>span]:[overflow-wrap:anywhere] [&_li>span]:[unicode-bidi:isolate] [&_.ui-glyph]:mbs-[0.15rem] [&_.ui-glyph]:flex-none",
 );
+/**
+ * A permission card's facts (GrantFacts.tsx): the item in words with the raw item in mono and its
+ * size's badge on one line, then the asker's reason, quoted, under a rule at its start.
+ */
+export const GRANT_FACTS = "m-0 flex flex-col gap-[0.35rem]";
+export const GRANT_ITEM = cx(
+  "m-0 flex flex-wrap items-center gap-x-2 gap-y-[0.15rem] rounded-sm border border-border-strong bg-surface-2 px-[0.5rem] py-[0.35rem]",
+  "[&>code]:font-mono [&>code]:text-xs [&>code]:text-muted [&>code]:[overflow-wrap:anywhere] [&>code]:[unicode-bidi:isolate]",
+);
+export const GRANT_SAYS = "font-semibold text-text [overflow-wrap:anywhere] [unicode-bidi:isolate] [&_code]:font-mono [&_code]:text-[0.9em]";
+export const GRANT_REASON = cx(
+  "m-0 border-s-2 border-border-strong ps-[0.6rem] text-xs leading-[1.45] [overflow-wrap:anywhere]",
+  "[&>span+span]:text-text [&>span+span]:[unicode-bidi:isolate]",
+);
 /** Type-to-confirm: its label (the text to type in mono) over the field. */
 export const TYPE_CONFIRM = cx(
   "flex flex-col gap-[0.25rem] text-xs [&_b]:font-mono [&_b]:text-text [&_b]:[unicode-bidi:isolate] [&_b]:[overflow-wrap:anywhere]",
   "[&_.ui-text-field]:px-[0.5rem] [&_.ui-text-field]:py-[0.3rem] [&_.ui-text-field]:font-mono [&_.ui-text-field]:text-xs",
 );
 
-/** The notification card: one small line. */
+/**
+ * The notification card: one small line. Its parts may shrink and wrap, a long word anywhere, so a
+ * long body stays inside the card.
+ */
 export const KLINE = cx(
   "flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface px-[0.6rem] py-[0.35rem] text-xs",
-  "[&>.ui-glyph]:text-accent-text",
+  "[&>*]:min-inline-0 [&>*]:[overflow-wrap:anywhere] [&>.ui-glyph]:text-accent-text",
 );
 export const KLINE_TITLE = "text-sm font-semibold";
 
 /** The secret card: a head, a body, a foot. */
 export const XCARD = "flex flex-col overflow-hidden rounded-md border border-border bg-surface text-sm";
-export const XCARD_HEAD = "flex flex-wrap items-center gap-2 border-be border-border bg-bg px-3 py-2 [&_b]:font-semibold";
 export const XCARD_BODY = "flex flex-col gap-2 px-3 py-2";
 export const XCARD_FOOT = "flex flex-wrap items-center gap-2 border-bs border-border px-3 py-2";
 /** The value's place: dots stand for it; the value is never drawn. */

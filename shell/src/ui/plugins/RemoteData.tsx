@@ -166,22 +166,37 @@ export const ItemList: Part = (props) => {
   );
 };
 
+/**
+ * A row's content. With a `label`: the label's line (after the icon), the detail, then the row's
+ * children. Without one the children are the row's name (a `ui-link`, a badge): they take the
+ * first line, after the icon, and the detail comes under them.
+ */
 function ItemContent(props: { row: ElementNode; ctx: Ctx }) {
   const label = () => textOf(props.row.props.label);
   const detail = () => textOf(props.row.props.detail);
   const icon = () => textOf(props.row.props.icon);
+  const extras = () => (
+    <Show when={props.row.children.length > 0}>
+      <div class={ITEM_LIST.extras}><RemoteChildren ids={props.row.children} ctx={props.ctx} /></div>
+    </Show>
+  );
   return (
     <div class={cx(ITEM_LIST.row, flag(props.row.props.dim) && ITEM_LIST.dim)}>
-      <Show when={label() !== "" || icon() !== ""}>
+      <Show
+        when={label() !== ""}
+        fallback={
+          <Show when={icon()} fallback={extras()}>
+            {(name) => <div class={ITEM_LIST.lead}><Icon name={name()} />{extras()}</div>}
+          </Show>
+        }
+      >
         <div class={ITEM_LIST.line}>
           <Show when={icon()}>{(name) => <Icon name={name()} />}</Show>
           <span class={ITEM_LIST.label}>{label()}</span>
         </div>
       </Show>
       <Show when={detail()}>{(d) => <span class={ITEM_LIST.detail}>{d()}</span>}</Show>
-      <Show when={props.row.children.length > 0}>
-        <div class={ITEM_LIST.extras}><RemoteChildren ids={props.row.children} ctx={props.ctx} /></div>
-      </Show>
+      <Show when={label() !== ""}>{extras()}</Show>
     </div>
   );
 }

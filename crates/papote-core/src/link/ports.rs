@@ -61,15 +61,33 @@ pub enum LinkError {
     /// The store failed.
     #[error("store: {0}")]
     Store(String),
+    /// The secret store **saved** the change, but it may not survive a power cut
+    /// ([`crate::secret_store::SecretStoreError::NotDurable`]), in the store's own words. Unlike
+    /// every other variant, it never means "nothing changed": a flow goes on to its end as after
+    /// a success, then tells it ([`LinkError::was_saved`]).
+    #[error("{0}")]
+    NotDurable(String),
 }
 
 impl LinkError {
+    /// Whether the change this error answers was saved all the same
+    /// ([`LinkError::NotDurable`]).
+    pub fn was_saved(&self) -> bool {
+        matches!(self, Self::NotDurable(_))
+    }
+
     /// A refused value of `field`, in `words`.
     pub fn field(field: LinkField, words: impl Into<String>) -> Self {
         Self::InvalidField {
             field,
             words: words.into(),
         }
+    }
+}
+
+impl crate::secret_store::MaybeSaved for LinkError {
+    fn was_saved(&self) -> bool {
+        LinkError::was_saved(self)
     }
 }
 
@@ -237,6 +255,13 @@ pub enum SignInBegun {
 pub trait SignInSession: Send + Sync {
     /// The address the person's browser opens.
     fn address(&self) -> &str;
+
+    /// The `state` this sign-in sent, which the callback must bring back: the desk gives it to
+    /// the loopback listener ([`SignInRedirect::expect_state`]). `None`: not known, the
+    /// listener then takes any callback that carries one.
+    fn state(&self) -> Option<&str> {
+        None
+    }
 
     /// Checks the callback's `query` (as it came, without the `?`) against this sign-in,
     /// exchanges its code and keeps the tokens in the link's secret. Words for the person,

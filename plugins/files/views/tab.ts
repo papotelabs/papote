@@ -1,16 +1,16 @@
-// The Files tab (wiki: Files plugin › The tab): on the left the Explorer (explorer.ts), the
-// Search side (searchSide.ts), the References side (referencesSide.ts) or the Outline (outlineSide.ts),
-// on the right the open files' tabs (openFiles.ts) over the current
+// The Files tab (wiki: Files plugin › The tab): on the left the Explorer (explorer.ts) or the
+// Search side (searchSide.ts), on the right the open files' tabs (openFiles.ts) over the current
 // file in the editor (filePane.ts); Ctrl P's picker (quickOpen.ts) and the dialogs (dialogs.ts)
 // over them.
 //
 // The current file is the tab's address: `/w/<ws>/files/src/main.rs` (decision 25), so a link,
 // Back, a `file:` link or a Ctrl K result opens it, in a tab of its own (or the one it has).
-// Picking a tab navigates as opening a file does. The other tabs live as long as the view: a
-// reload keeps only the file in the address. One-off hints in the query (address.ts): `line`
+// Picking a tab navigates as opening a file does. A reload keeps the file in the address, and
+// the other tabs come back from the view's store (openFiles.ts). One-off hints in the query (address.ts): `line`
 // rings lines, `find` opens the editor's find bar, `search` runs the Search side, `view` shows a
 // Markdown file as Text or Rendered (markdown.ts; its links come back as `followLink`); each is
-// dropped with a `replace` once used. The row menu's items, and the commands (Ctrl P, Ctrl ⇧ F,
+// dropped with a `replace` once used. `sent` in the query, with no file, is a text a reply was sent
+// (sent.ts): a read-only tab of its own, whose address keeps it. The row menu's items, and the commands (Ctrl P, Ctrl ⇧ F,
 // New file, New folder) run while the tab is shown, reach the view as the backend's `action`
 // notice; a command run from another tab comes as the hint `do`. In a `compact` slot the
 // sides stack. With `wt` in the address the tab shows that worktree (root.ts): a banner says so,
@@ -18,7 +18,7 @@
 
 import { ROOT_ID, command, el, insert, navigate, onContext, onEnvironmentChange, onInit, onViewEvent, send, setProp, toast, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import { isAction, isFileInfo, isFolderInfo, type Action } from "../shared/types.ts";
-import { hasHint, moved, readAddress, segmentsOf, within, type Address } from "./address.ts";
+import { hasHint, moved, placeOf, readAddress, segmentsOf, within, type Address } from "./address.ts";
 import { PathDialog, SaveDialog } from "./dialogs.ts";
 import { EditsRun } from "./editsApply.ts";
 import { readEdits } from "./editsModel.ts";
@@ -27,13 +27,12 @@ import { FilePane, type Hints } from "./filePane.ts";
 import { isMarkdown } from "./markdown.ts";
 import type { Mode } from "./mode.ts";
 import { OpenFiles } from "./openFiles.ts";
-import { OutlineSide } from "./outlineSide.ts";
 import { PlaceHistory } from "./placeHistory.ts";
 import { QuickOpen, SYMBOL_PREFIX, type Pick } from "./quickOpen.ts";
-import { ReferencesSide } from "./referencesSide.ts";
-import { call, noticePath, onGone, rootKey, setWorktree, worktree } from "./root.ts";
+import { call, noticePath, onGone, setWorktree, worktree } from "./root.ts";
 import { savedText } from "./savedText.ts";
 import { SearchSide } from "./searchSide.ts";
+import { isSent, noteSent } from "./sent.ts";
 import { SideTabs, type Side } from "./sideTabs.ts";
 import { strings, type Strings } from "./strings.ts";
 import { Trash } from "./trash.ts";
@@ -73,13 +72,9 @@ const pane = new FilePane({
   link: (path, anchor) => void followLink(path, anchor),
   navigate: (path, line) => visit(path, line),
   references: (found) => {
-    if (referencesSide.show(found)) showSide("references");
+    if (searchSide.showReferences(found)) showSide("search");
   },
-  symbols: (found) => { outlineSide.show(found); },
-  cursor: (path, line, col) => {
-    history.cursor(path, line, col);
-    outlineSide.follow(line, col);
-  },
+  cursor: (path, line, col) => history.cursor(path, line, col),
   history: (direction) => { void step(direction); },
   edits: (found) => {
     const event = readEdits(found);
@@ -102,27 +97,33 @@ const open = new OpenFiles({ strings: words, pane, dialog: saveDialog, views, sh
 
 /** Shows `path` (null: none) as the current tab, the address following (`replace`: no new entry). */
 async function showTab(path: string | null, replace: boolean): Promise<void> {
-  navigate({ path: path === null ? [] : segmentsOf(path), query: {}, replace });
+  navigate({ ...placeOf(path), replace });
   await display(path);
 }
 
 /** Shows `path` (null: none) in the pane and as the current tab; the tree reveals a file newly shown. */
 async function display(path: string | null, hints: Hints = {}): Promise<void> {
+  // A root being left goes first (rootSwitch.ts): what is asked meanwhile is shown at the new root.
+  for (let swap = roots.swapped(); swap; swap = roots.swapped()) await swap;
   open.shown(path);
   if (path === null) {
     if (pane.current() !== null) await pane.show(null);
-    outlineSide.clear();
+    explorer.shownChanged();
     return;
   }
   const known = pane.current() === path;
-  if (!known) {
-    // The symbols shown are the last file's: the new editor sends its own.
-    outlineSide.clear();
-    history.visit(path);
-  }
+  if (!known) history.visit(path);
   await pane.show(path, hints);
+  explorer.shownChanged();
   if (pane.current() !== path) return;
-  if (!known) await explorer.reveal(path);
+  // A text a reply was sent (sent.ts) is no file of the tree.
+  if (!known && !isSent(path)) await explorer.reveal(path);
+}
+
+/** The file shown, for what acts on a file of the root: none while a text sent is shown. */
+function fileShown(): string | null {
+  const path = pane.current();
+  return path !== null && isSent(path) ? null : path;
 }
 
 /** Opens `path` (at `line`, or in `view`): into the address, a push, which the tab then follows (`follow`). */
@@ -152,14 +153,6 @@ async function step(direction: "back" | "forward"): Promise<void> {
   pane.revealAt(place.line, place.col);
 }
 
-/** The Outline's click: the cursor of the file shown goes to the symbol's name, a place of its own. */
-function jumpHere(line: number, col: number): void {
-  const path = pane.current();
-  if (path === null) return;
-  history.jump({ path, line, col });
-  pane.revealAt(line, col);
-}
-
 /**
  * A link followed in a rendered document: a file opens (another Markdown file with an anchor
  * Rendered; the anchor is not scrolled to yet: the address carries no anchor hint), a folder is revealed
@@ -186,6 +179,7 @@ const explorer = new Explorer({
   strings: words,
   dialog: pathDialog,
   dirty: () => pane.dirty,
+  shown: fileShown,
   open: (path) => openFile(path),
   renamed: (from, to) => {
     pane.marks.renamed(from, to);
@@ -208,18 +202,16 @@ const trashEntry = (path: string): Promise<void> => trash.trashEntry(path);
 onViewEvent("trashed", (data) => trash.notice(data));
 
 const searchSide = new SearchSide(words, (path, line) => visit(path, line));
-const referencesSide = new ReferencesSide(words, (path, line) => visit(path, line));
-const outlineSide = new OutlineSide(words, (line, col) => jumpHere(line, col));
 const quickOpen = new QuickOpen(words, (pick: Pick) => visit(pick.path, pick.line, pick.col));
 /** The left side: the tabs and the side shown. */
-const sides = new SideTabs(words, { explorer, search: searchSide, references: referencesSide, outline: outlineSide });
+const sides = new SideTabs(words, { explorer, search: searchSide });
 const showSide = (side: Side): void => sides.show(side);
 
 // --- The root: the workspace folder, or the worktree the address names (`wt`, root.ts) ------------
 
 const banner = new WorktreeBanner();
 const roots = new RootSwitch({
-  strings: words, pane, views, open, explorer, searchSide, referencesSide, outlineSide, history, quickOpen, pathDialog,
+  strings: words, pane, views, open, explorer, searchSide, history, quickOpen, pathDialog,
   banner: (slug) => send(...banner.records(slug, s)),
   showTab,
 });
@@ -233,16 +225,19 @@ async function follow(context: Record<string, unknown>): Promise<void> {
   const a: Address = readAddress(context);
   // A hint on the tab's root (a command run from another tab, a search with no file named) keeps
   // the file the tab has open: the hint's address is replaced by that file's.
-  const keep = a.path === "" && hasHint(a) ? pane.current() : null;
-  if (hasHint(a)) navigate({ ...(keep !== null ? { path: segmentsOf(keep) } : {}), query: {}, replace: true });
+  // A text a reply was sent (sent.ts) is the document shown, and its part of the query stays.
+  const sent = a.sent ? noteSent(a.sent) : null;
+  const shown = sent ?? (a.path === "" ? null : a.path);
+  const keep = shown === null && hasHint(a) ? pane.current() : null;
+  if (hasHint(a)) navigate({ ...(keep !== null || sent !== null ? placeOf(keep ?? sent) : { query: {} }), replace: true });
   if (a.search !== undefined) {
-    showSide("search");
+    sides.show("search", true);
     void searchSide.search(a.search);
   }
   if (a.command !== undefined) act({ action: a.command });
   if (keep !== null) return;
   const hints = { ...(a.line ? { line: a.line } : {}), ...(a.find !== undefined ? { find: a.find } : {}), ...(a.view ? { view: a.view } : {}) };
-  await display(a.path === "" ? null : a.path, hints);
+  await display(shown, hints);
 }
 
 /** A menu item or command, relayed by the backend. */
@@ -254,7 +249,7 @@ function act(a: Action): void {
     case "new-file":
     case "new-folder":
       showSide("explorer");
-      explorer.create(a.action === "new-folder", a.path ?? pane.current());
+      explorer.create(a.action === "new-folder", a.path ?? fileShown());
       return;
     case "copy":
       if (a.path) explorer.copy(a.path);
@@ -272,7 +267,7 @@ function act(a: Action): void {
       quickOpen.open();
       return;
     case "search-files":
-      showSide("search");
+      sides.show("search", true);
       return;
     case "go-to-symbol":
       quickOpen.open(SYMBOL_PREFIX);
@@ -357,12 +352,17 @@ onViewEvent("proposal", (data) => {
   if (path !== null) pane.sync.proposalNotice(path);
 });
 
-/** Asks the backend for the editor's options once; the defaults hold until they come. */
+/**
+ * Asks the backend for the editor's options once, before any file is shown. Until they come the
+ * widget's defaults hold and nothing is saved by itself (autoSave.ts): a person who turned auto
+ * save off never gets a save made on the default. After a failure they come with the next
+ * `options` notice, or when the tab is opened again.
+ */
 async function loadOptions(): Promise<void> {
   try {
     pane.setOptions(await call<unknown>("editor.options", {}));
   } catch (error) {
-    console.warn("files: no editor options from the backend; the defaults apply", error);
+    console.warn("files: no editor options from the backend; the defaults apply, without auto save", error);
   }
 }
 
@@ -375,7 +375,7 @@ onViewEvent("contributors", () => pane.extensions.refresh());
 // --- The page ---------------------------------------------------------------------------------------
 
 // The tabs run flush to the side's top, left and right edges; each side pads its own top block.
-const left = el("ui-stack", {}, [banner.node, sides.tabs, sides.box]);
+const left = el("ui-stack", { gap: 0 }, [banner.node, sides.tabs, sides.box]);
 // The tabs run across the file side only, over the file's head row.
 const right = el("ui-stack", { keys: FILE_KEYS }, [open.strip.node, pane.node], { key: ({ name }) => fileKey(name) });
 const split = el("ui-splitter", { label: s.t("splitLabel"), value: 30, min: 15, max: 70 }, [left, right]);
@@ -395,8 +395,6 @@ function relabel(): void {
   pathDialog.relabel(s.t("cancel"));
   explorer.relabel();
   searchSide.relabel();
-  referencesSide.relabel();
-  outlineSide.relabel();
   quickOpen.relabel();
   pane.relabel();
   open.strip.relabel();
@@ -424,8 +422,12 @@ onInit(async (context, init) => {
   await loadOptions();
   await pane.show(null);
   const first = worktree();
+  await explorer.options.restore();
   await explorer.load();
   // A gone worktree falls back (giveUp), without its address.
   if (worktree() !== first || roots.giving !== null) return;
+  // The tabs of before the reload come back (openFiles.ts); the address still says which file is shown.
+  const last = await open.restore();
   await follow(context);
+  if (last !== null && pane.current() === null && open.tabs.has(last)) await showTab(last, true);
 });

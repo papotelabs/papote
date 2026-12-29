@@ -7,6 +7,7 @@
   "icon": "mail",
   "version": "0.2.0",
   "api": 1,
+  "experimental": true,
   "publisher": {
     "name": "Papote",
     "url": "https://papote.dev"
@@ -61,19 +62,19 @@
   "settings": {
     "imap1Provider": { "type": "string", "default": "custom", "oneOf": [{ "const": "custom", "title": "Another mail server" }, { "const": "gmail", "title": "Gmail, with an app password" }], "title": "IMAP server 1: provider", "description": "With Gmail, the host and port are ignored: type the Gmail address as the user name and paste an app password as the password." },
     "imap1Name": { "type": "string", "default": "", "title": "IMAP server 1: name", "description": "What you call this mailbox (\"Work\"). Leave the user name empty to use no IMAP server." },
-    "imap1Host": { "type": "string", "default": "", "pattern": "^[A-Za-z0-9.:-]*$", "title": "IMAP server 1: host", "description": "The server's name, such as imap.example.org; ignored with Gmail. Papote asks you on a card before the plugin first reaches it." },
+    "imap1Host": { "type": "string", "default": "", "pattern": "^[A-Za-z0-9.:-]*$", "sensitive": true, "title": "IMAP server 1: host", "description": "The server's name, such as imap.example.org; ignored with Gmail. Papote asks you on a card before the plugin first reaches it. A value from the workspace's settings file applies only once you approve it." },
     "imap1Port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 993, "title": "IMAP server 1: port", "description": "Implicit TLS, usually 993; ignored with Gmail. Plain IMAP and STARTTLS are not supported." },
     "imap1User": { "type": "string", "default": "", "title": "IMAP server 1: user name, or Gmail address", "description": "With Gmail, the whole address (name@gmail.com)." },
     "imap1Password": { "type": "secret", "title": "IMAP server 1: password", "description": "Kept in Papote's secret store, never in the settings file. With Gmail, an app password made at myaccount.google.com/apppasswords (2-Step Verification on), not your Google password." },
     "imap2Provider": { "type": "string", "default": "custom", "advanced": true, "oneOf": [{ "const": "custom", "title": "Another mail server" }, { "const": "gmail", "title": "Gmail, with an app password" }], "title": "IMAP server 2: provider", "description": "With Gmail, the host and port are ignored." },
     "imap2Name": { "type": "string", "default": "", "advanced": true, "title": "IMAP server 2: name" },
-    "imap2Host": { "type": "string", "default": "", "advanced": true, "pattern": "^[A-Za-z0-9.:-]*$", "title": "IMAP server 2: host" },
+    "imap2Host": { "type": "string", "default": "", "advanced": true, "pattern": "^[A-Za-z0-9.:-]*$", "sensitive": true, "title": "IMAP server 2: host", "description": "The server's name; ignored with Gmail. A value from the workspace's settings file applies only once you approve it." },
     "imap2Port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 993, "advanced": true, "title": "IMAP server 2: port" },
     "imap2User": { "type": "string", "default": "", "advanced": true, "title": "IMAP server 2: user name, or Gmail address" },
     "imap2Password": { "type": "secret", "advanced": true, "title": "IMAP server 2: password", "description": "With Gmail, an app password." },
     "imap3Provider": { "type": "string", "default": "custom", "advanced": true, "oneOf": [{ "const": "custom", "title": "Another mail server" }, { "const": "gmail", "title": "Gmail, with an app password" }], "title": "IMAP server 3: provider", "description": "With Gmail, the host and port are ignored." },
     "imap3Name": { "type": "string", "default": "", "advanced": true, "title": "IMAP server 3: name" },
-    "imap3Host": { "type": "string", "default": "", "advanced": true, "pattern": "^[A-Za-z0-9.:-]*$", "title": "IMAP server 3: host" },
+    "imap3Host": { "type": "string", "default": "", "advanced": true, "pattern": "^[A-Za-z0-9.:-]*$", "sensitive": true, "title": "IMAP server 3: host", "description": "The server's name; ignored with Gmail. A value from the workspace's settings file applies only once you approve it." },
     "imap3Port": { "type": "integer", "minimum": 1, "maximum": 65535, "default": 993, "advanced": true, "title": "IMAP server 3: port" },
     "imap3User": { "type": "string", "default": "", "advanced": true, "title": "IMAP server 3: user name, or Gmail address" },
     "imap3Password": { "type": "secret", "advanced": true, "title": "IMAP server 3: password", "description": "With Gmail, an app password." }

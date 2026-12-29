@@ -36,9 +36,11 @@ const EN = {
   "pick.zipFilter": "Plugin zip",
   "pick.dialogTitle": "Install from a folder or a zip",
   "pick.choose": "Choose",
+  "pick.notFound": "There is no folder or .zip file at this path. A plugin folder has a plugin.json file at its root.",
   "pick.failed": "The file dialog could not open: {message}",
   // The install view (InstallView.tsx)
   "view.by": "by {publisher}",
+  "view.claimsBy": "says it is by {publisher} · not verified",
   "view.fromFile": "From a file",
   "view.fromFileTitle": "Installed from a file, unsigned: no source or publisher vouches for it",
   "view.version": "v{version}",
@@ -94,7 +96,7 @@ const EN = {
   "confirm.copyFolder": "Papote copies the folder into its plugins folder, as it is now, with the {badge} badge. No source updates it: install a newer file to update it.",
   "confirm.kept": "{version} is kept: Undo puts it back, until the next update.",
   "confirm.older": "{version} is older than {replaces}: what {replaces} added may not work with it.",
-  "confirm.restarts": "Where it is added, it restarts with this version; anything it asks for beyond the grant there is asked next.",
+  "confirm.restarts": "Where it is added, it restarts with this version; anything it asks for beyond the grant there is asked next. If it comes from another folder, file or source than the copy you added, it stops there until you remove it and add it again.",
   "confirm.shadowed": "A local folder's plugin with this id keeps running instead, until it is gone.",
   "view.fromFolder": "A copy of the folder {path} · later edits to the folder change nothing until you install again",
   // Uninstall… on a store page (UninstallButton.tsx)

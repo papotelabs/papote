@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  ancestorsOf, buildConversationTree, foldedConversations, nestConversations, pruneConversationFolds, setConversationFold,
+  ancestorsOf, buildConversationTree, foldedConversations, nestConversations, newestInSubtrees, pruneConversationFolds, setConversationFold,
   toggleConversationFold, treePlaces, unfoldConversations, type Treed,
 } from "../src/state/conversationTree";
 
@@ -50,6 +50,15 @@ describe("conversation tree", () => {
     expect(ancestorsOf(places, "g")).toEqual(["c", "a"]);
     expect(ancestorsOf(places, "a")).toEqual([]);
     expect(ancestorsOf(places, "unknown")).toEqual([]);
+  });
+
+  it("finds each row's newest activity in its subtree, a row with no listed parent heading its own", () => {
+    const at = (id: string, updatedAt: number, parent?: string) => ({ ...row(id, parent), updatedAt });
+    const newest = newestInSubtrees([at("a", 1), at("c", 5, "a"), at("g", 9, "c"), at("d", 7, "a"), at("b", 4), at("x", 3, "gone")]);
+    expect([...newest].sort(([p], [q]) => p.localeCompare(q))).toEqual([["a", 9], ["b", 4], ["c", 9], ["d", 7], ["g", 9], ["x", 3]]);
+    // A cycle is cut as the tree cuts it: every row still gets a time.
+    expect(newestInSubtrees([at("m", 2, "n"), at("n", 6, "m")])).toEqual(new Map([["m", 6], ["n", 6]]));
+    expect(newestInSubtrees([]).size).toBe(0);
   });
 
   it("is a flat list when nobody is nested", () => {

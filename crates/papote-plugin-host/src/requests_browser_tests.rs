@@ -78,6 +78,15 @@ const B: &str = "c_01HZX3K9Q4M7T2B8C5D6E7F8GB";
 /// A conversation of another workspace: this runner never serves it.
 const C: &str = "c_01HZX3K9Q4M7T2B8C5D6E7F8GC";
 
+/// A workspace whose stored conversations are `ids`: what its runner's view may name.
+pub(super) fn homes(ids: &[&str]) -> crate::requests_browser_home::Home {
+    let ids: Vec<String> = ids.iter().map(|s| (*s).to_owned()).collect();
+    Arc::new(move |conversation| {
+        let mine = ids.contains(&conversation.to_string());
+        Box::pin(async move { Ok(mine) })
+    })
+}
+
 /// A link to `recorder` with a desk of its own.
 pub(super) fn link(recorder: &Arc<Recorder>) -> BrowserLink {
     BrowserLink::new(recorder.clone())
@@ -144,6 +153,10 @@ pub(super) fn runner_full(
             callers: callers.clone(),
             rules,
             program: Arc::new(move || program.clone()),
+            // The setting's default.
+            tell_sites: Arc::new(|| true),
+            // A and B are this workspace's conversations; C is another's.
+            home: homes(&[A, B]),
             ..Default::default()
         },
         terminal: crate::requests_terminal::TerminalAccess::refusing(
@@ -173,13 +186,9 @@ pub(super) fn relayed(serving: Option<u64>, params: Value) -> Value {
 }
 
 #[tokio::test]
-async fn each_request_offers_its_workspaces_browser_setting() -> Result<(), String> {
-    let recorder = Arc::new(Recorder::default());
-    let offers: Arc<Mutex<Vec<Option<PathBuf>>>> = Arc::default();
-    let seen = offers.clone();
-    let link = link(&recorder).with_program(Arc::new(move |program| {
-        seen.lock().unwrap_or_else(|p| p.into_inner()).push(program);
-    }));
+async fn each_request_carries_its_workspaces_browser_setting() -> Result<(), String> {
+    let engine = Arc::new(super::workspace_tests::Engine::default());
+    let link = BrowserLink::new(engine.clone());
     let callers = Callers::default();
     let chosen = runner_choosing(link.clone(), true, &callers, &[], Some("/opt/chrome"))?;
     let unset = runner_choosing(link, true, &callers, &[], None)?;
@@ -190,8 +199,8 @@ async fn each_request_offers_its_workspaces_browser_setting() -> Result<(), Stri
     unset("browser.status".into(), relayed(Some(1), json!({})))
         .await
         .ok();
-    let offered = offers.lock().unwrap_or_else(|p| p.into_inner()).clone();
-    assert_eq!(offered, [Some(PathBuf::from("/opt/chrome")), None]);
+    let carried: Vec<Option<PathBuf>> = engine.carried().into_iter().map(|(_, p)| p).collect();
+    assert_eq!(carried, [Some(PathBuf::from("/opt/chrome")), None]);
     Ok(())
 }
 
@@ -224,13 +233,14 @@ async fn the_agents_pages_are_the_persons_to_list_and_this_workspaces_only() -> 
     let _tool_b = callers.enter(2, Caller::Tool(conversation(B)?, None));
     let _view = callers.enter(3, Caller::Person);
 
-    // An agent may not list the others' pages; its call still marks its conversation served.
+    // An agent may not list the others' pages.
     let refused = requests("browser.pages".into(), relayed(Some(1), json!({}))).await;
     assert!(
         matches!(&refused, Err((REFUSED, m)) if m.contains("person's view only")),
         "{refused:?}"
     );
-    // The person's view, before B was served: A's page only, never C's (another workspace's).
+    // The person's view: the pages of this workspace's conversations as stored, A's and B's,
+    // whether their agents called this runner or not; never C's (another workspace's).
     let listed = requests("browser.pages".into(), relayed(Some(3), json!({})))
         .await
         .map_err(|e| e.1)?;
@@ -241,13 +251,6 @@ async fn the_agents_pages_are_the_persons_to_list_and_this_workspaces_only() -> 
                 .collect::<Vec<_>>()
         })
     };
-    assert_eq!(ids(&listed), Some(vec![json!(A)]));
-    requests("browser.status".into(), relayed(Some(2), json!({})))
-        .await
-        .ok();
-    let listed = requests("browser.pages".into(), relayed(Some(3), json!({})))
-        .await
-        .map_err(|e| e.1)?;
     assert_eq!(ids(&listed), Some(vec![json!(A), json!(B)]));
     Ok(())
 }

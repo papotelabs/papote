@@ -18,14 +18,15 @@ export function conversationLink(session: Session): string | null {
 }
 
 /**
- * The pill after the tab's label for a live agent's `session`: `bot` and the conversation's title
- * (no text without one). `undefined` for the person's session and for a restored tab, which has
+ * The pill after the tab's label for a live agent's `session`: `bot` alone, so the strip keeps room
+ * for the tabs. The conversation's title is in the tab's tooltip and accessible name (the mark's
+ * `label`) and in the header. `undefined` for the person's session and for a restored tab, which has
  * no live owner and keeps what it showed before the title existed.
  */
 export function agentMark(session: Session, words: Strings): TabMark | undefined {
   if (!session.agent || session.restored) return undefined;
   if (session.title === null) return { icon: "bot", label: words.t("agent.mark") };
-  return { icon: "bot", text: session.title, label: words.t("agent.markTitle", { title: session.title }) };
+  return { icon: "bot", label: words.t("agent.markTitle", { title: session.title }) };
 }
 
 /** The header's row for an agent's `session`. */

@@ -310,7 +310,10 @@ fn read_history(cx: &mut Cx, repo: &Repo, report: &mut Report, deadline: Instant
     }
     let path = history::state_path(cx.root, repo);
     let state = cx.checks.history.state(&path);
-    match history::read(&mut cx.git, repo, &path, state, &report.current, deadline, history::BATCH) {
+    let read = history::read(&mut cx.git, repo, &path, state, &report.current, deadline, history::BATCH);
+    // A scan reads on only while it runs: whatever is left waits for the next one, shown then.
+    crate::activity::history(None);
+    match read {
         Ok(outcome) => {
             report.findings.extend(outcome.findings);
             report.truncated |= outcome.truncated;

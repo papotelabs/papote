@@ -15,13 +15,11 @@ export interface PaneHooks {
   link(path: string, anchor?: string): void;
   /** Go to definition in the editor: open `path` at `line`. */
   navigate(path: string, line?: number): void;
-  /** Find references in the editor answered (even with none): the References side shows `found`. */
+  /** Find references in the editor answered (even with none): the Search side shows `found`. */
   references(found: unknown): void;
   /** A rename or code action has edits to other files (the editor's `edits` event): editsApply.ts. */
   edits(found: unknown): void;
-  /** The file's symbols changed (the editor's `symbols` event): the Outline side shows them. */
-  symbols(found: unknown): void;
-  /** The cursor of the file shown is at `line` (1-based) and `col` (0-based): the Outline follows it, Back and Forward keep it. */
+  /** The cursor of the file shown is at `line` (1-based) and `col` (0-based): Back and Forward keep it. */
   cursor(path: string, line: number, col: number): void;
   /** Alt Left or Alt Right in the editor, or the mouse's back or forward button over it. */
   history(direction: "back" | "forward"): void;

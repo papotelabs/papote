@@ -45,6 +45,22 @@ pub struct Git<'a> {
 
 /// Below this much time left, a run is not started: it could not finish.
 const LEAST_MS: u128 = 200;
+/// What a request over `wasi:http` leaves of the call's time: its answer is still to be read
+/// and sent back.
+const HTTP_MARGIN_MS: u128 = 500;
+/// Below this much time for it, a request is not sent: GitHub could not answer.
+const HTTP_LEAST_MS: u128 = 1_000;
+/// How the Err of a request that was not sent for lack of time starts (`github::unanswered`).
+pub const HTTP_NOT_SENT: &str = "the request was not sent: the call ran out of time";
+
+/// The time a request that asks for `asked_ms` gets when `left` of the call's time is left
+/// (None: the call has no deadline): what is left less [`HTTP_MARGIN_MS`] when that is the
+/// shorter. None when that is under [`HTTP_LEAST_MS`]: the request is not sent.
+pub fn http_timeout(asked_ms: u32, left: Option<Duration>) -> Option<u32> {
+    let Some(left) = left else { return Some(asked_ms) };
+    let ours = left.as_millis().saturating_sub(HTTP_MARGIN_MS);
+    (ours >= HTTP_LEAST_MS).then(|| asked_ms.min(u32::try_from(ours).unwrap_or(u32::MAX)))
+}
 
 /// What kind of refusal a call ended in: the views draw each edge state from it (wiki: Git
 /// plugin › Edge states); the agent's tools only take the sentence.
@@ -52,6 +68,13 @@ const LEAST_MS: u128 = 200;
 pub enum Kind {
     NotRepository,
     Outside,
+    /// The folder is a linked worktree (`git worktree add`) of a repository whose own folder is
+    /// outside the workspace: its git directory differs from the common one, which Git cannot reach.
+    LinkedWorktree,
+    /// The repository keeps its data in a folder outside the workspace that is no working folder:
+    /// a linked worktree of a bare repository or of one made with `--separate-git-dir`, or the
+    /// main checkout of the latter. There is no repository folder to point the workspace at.
+    GitDirElsewhere,
     /// No working folder: a bare repository, or a folder inside a git directory (both drawn as
     /// the bare repository's edge state, `bare`).
     Bare,
@@ -68,6 +91,8 @@ impl Kind {
         match self {
             Self::NotRepository => "not-repository",
             Self::Outside => "outside",
+            Self::LinkedWorktree => "linked-worktree",
+            Self::GitDirElsewhere => "git-dir-elsewhere",
             Self::Bare => "bare",
             Self::GitMissing => "git-missing",
             Self::Timeout => "timeout",
@@ -119,9 +144,19 @@ impl<'a> Git<'a> {
         }
     }
 
-    /// One request over `wasi:http`, through the host (`github.rs` builds it).
+    /// One request over `wasi:http`, through the host (`github.rs` builds it). In a call with a
+    /// deadline it gets at most what is left of the call's time ([`http_timeout`]), so its answer,
+    /// a failure included, comes within the call's time and not after the core gave up on the
+    /// call; with too little left it is not sent, and Err starts with [`HTTP_NOT_SENT`].
     pub fn http(&mut self, request: &HttpRequest) -> Result<HttpResponse, String> {
-        self.host.http(request)
+        match http_timeout(request.timeout_ms, self.time_left()) {
+            None => {
+                self.refused = Some(Kind::Timeout);
+                Err(format!("{HTTP_NOT_SENT} (a view's call has 15 s in all, and its git commands took most of them); try again"))
+            }
+            Some(timeout_ms) if timeout_ms == request.timeout_ms => self.host.http(request),
+            Some(timeout_ms) => self.host.http(&HttpRequest { timeout_ms, ..request.clone() }),
+        }
     }
 
     /// Sets how long one run may take, for a command that waits on the network.
@@ -156,9 +191,26 @@ impl<'a> Git<'a> {
         self.deadline = deadline;
     }
 
+    /// The end of the call's time; None when it has none.
+    pub fn deadline(&self) -> Option<Instant> {
+        self.deadline
+    }
+
+    /// The end of a part of the call that has `ms` of its own, from now: never later than the
+    /// call's own end. The caller sets it ([`Git::set_deadline`]) and puts the call's back after.
+    pub fn sooner(&self, ms: u64) -> Instant {
+        let end = self.host.now() + Duration::from_millis(ms);
+        self.deadline.map_or(end, |deadline| deadline.min(end))
+    }
+
     /// What is left of the call's time; None when it has no deadline.
     pub fn time_left(&self) -> Option<Duration> {
-        self.deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()))
+        self.deadline.map(|deadline| deadline.saturating_duration_since(self.host.now()))
+    }
+
+    /// Whether too little of the call's time is left to start a run.
+    pub fn spent(&self) -> bool {
+        self.time_left().is_some_and(|left| left.as_millis() < LEAST_MS)
     }
 
     /// Adds `key=value` to the environment of every later run; only a key of
@@ -181,29 +233,12 @@ impl<'a> Git<'a> {
     }
 
     fn full_args(&self, args: &[&str]) -> Vec<String> {
-        let mut full = Vec::with_capacity(args.len() + 30);
-        for folder in &self.safe {
-            full.push("-c".to_owned());
-            full.push(format!("safe.directory={folder}"));
-        }
-        for option in hardening::OPTIONS.iter().chain(&["core.quotePath=false", "color.ui=never"]) {
-            full.push("-c".to_owned());
-            full.push((*option).to_owned());
-        }
-        full.push("--no-pager".to_owned());
-        let command = hardening::command(args);
+        let mut full = hardening::global_options(self.safe.iter().map(String::as_str));
         // `check-ignore` refuses the flag: it takes path names, never pathspec magic or globs.
-        if !matches!(command, Some((_, "check-ignore"))) {
+        if !matches!(hardening::command(args), Some((_, "check-ignore"))) {
             full.push("--literal-pathspecs".to_owned());
         }
-        match command {
-            Some((at, command)) => {
-                full.extend(args[..=at].iter().map(|a| (*a).to_owned()));
-                full.extend(hardening::command_options(command).iter().map(|a| (*a).to_owned()));
-                full.extend(args[at + 1..].iter().map(|a| (*a).to_owned()));
-            }
-            None => full.extend(args.iter().map(|a| (*a).to_owned())),
-        }
+        full.extend(hardening::with_command_options(args));
         full
     }
 
@@ -251,8 +286,8 @@ impl<'a> Git<'a> {
         env.extend(self.extra_env.iter().cloned());
         let command = args.first().copied().unwrap_or("git");
         let mut timeout_ms = self.timeout_ms;
-        if let Some(deadline) = self.deadline {
-            let left = deadline.saturating_duration_since(Instant::now()).as_millis();
+        if let Some(left) = self.time_left() {
+            let left = left.as_millis();
             if left < LEAST_MS {
                 self.refused = Some(Kind::Timeout);
                 return Err(format!(
@@ -330,18 +365,44 @@ pub fn deadline_in(ms: u64) -> Instant {
 }
 
 /// The working folder of a call: the conversation's (`_meta["papote/workingFolder"]`) when it
-/// lies inside the workspace folder, which the grant covers; else the workspace folder. Answers
-/// its name in the component and its host path.
-pub fn working_folder(workspace: &str, meta: Option<&str>) -> (String, String) {
-    if let Some(given) = meta
-        && let Some(rest) = relative_to(given, workspace)
-    {
-        if rest.is_empty() {
-            return (WORKSPACE.to_owned(), workspace.to_owned());
-        }
-        return (format!("{WORKSPACE}/{rest}"), normalize(given));
+/// lies inside the workspace folder, which the grant covers; the workspace folder when none is
+/// given. Answers its name in the component and its host path. A folder that cannot be placed
+/// inside the workspace is refused (`Kind::Outside`), never mapped to the workspace folder: a
+/// stage, commit or push meant for a worktree must not land in the main checkout.
+pub fn working_folder(workspace: &str, meta: Option<&str>) -> Result<(String, String), Refusal> {
+    let Some(given) = meta else {
+        return Ok((WORKSPACE.to_owned(), workspace.to_owned()));
+    };
+    match relative_to(given, workspace) {
+        Some(rest) if rest.is_empty() => Ok((WORKSPACE.to_owned(), workspace.to_owned())),
+        Some(rest) => Ok((format!("{WORKSPACE}/{rest}"), normalize(given))),
+        None => Err(refuse(
+            Kind::Outside,
+            format!(
+                "the conversation's working folder {} cannot be placed inside the workspace folder {workspace}: Git refuses rather than act on the main checkout",
+                crate::paths::clip(given)
+            ),
+        )),
     }
-    (WORKSPACE.to_owned(), workspace.to_owned())
+}
+
+/// The working folder of the repository whose common git directory is `common`: its parent when
+/// it is a `.git` folder; None for any other (a bare repository, a `--separate-git-dir` one), which
+/// has no folder the workspace could be pointed at.
+pub fn repository_folder(common: &str) -> Option<&str> {
+    common.strip_suffix("/.git")
+}
+
+/// The refusal of a folder whose repository keeps its data in `dir`, outside the workspace and in
+/// no working folder; `linked`: the folder is one of its linked worktrees.
+fn elsewhere(top: &str, dir: &str, linked: bool) -> Refusal {
+    let what = if linked { format!("{top} is a linked worktree of a repository that") } else { format!("the repository of {top}") };
+    refuse(
+        Kind::GitDirElsewhere,
+        format!(
+            "{what} keeps its data in {dir}, outside this workspace's folder and with no working folder of its own, so Git cannot reach it from this workspace"
+        ),
+    )
 }
 
 fn refuse(kind: Kind, message: String) -> Refusal {
@@ -385,7 +446,20 @@ pub fn open_repo(git: &mut Git, workspace: &str, top: &str) -> Result<Repo, Refu
         ));
     }
     let (git_dir, common_dir) = (line(3), line(4));
+    // A submodule or a main checkout's separate git directory has the two equal: said below.
+    if git_dir != common_dir && relative_to(common_dir, workspace).is_none() {
+        let Some(folder) = repository_folder(common_dir) else { return Err(elsewhere(top, common_dir, true)) };
+        return Err(refuse(
+            Kind::LinkedWorktree,
+            format!("{top} is a linked worktree of the repository in {folder}, which Git cannot reach from this workspace"),
+        ));
+    }
     let Some(dir_in_workspace) = relative_to(git_dir, workspace) else {
+        // The workspace is the top: its git directory made with `--separate-git-dir`, neither a
+        // submodule's nor another folder's `.git`.
+        if git_dir == common_dir && !git_dir.contains("/.git/modules/") && repository_folder(git_dir).is_none() {
+            return Err(elsewhere(top, git_dir, false));
+        }
         return Err(refuse(
             Kind::Outside,
             format!("the repository's git directory {git_dir} is outside this workspace's folder, so outside what Git was granted"),

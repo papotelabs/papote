@@ -118,26 +118,27 @@ test("a link is never packed: not a named file, not one under dist/, not a folde
   }
 });
 
-test("the list is the twenty-one, without the test plugins", () => {
+test("the list is the twenty-five, without the test plugins", () => {
   const ids = loadList();
-  assert.equal(ids.length, 21);
+  assert.equal(ids.length, 25);
+  assert.ok(ids.includes("openai"));
   for (const never of NEVER) assert.ok(!ids.includes(never), never);
   assert.deepEqual(NEVER, ["demo", "dice-faces"]);
 });
 
-test("a list with a test plugin, a repeat or a bad id is refused", () => {
+test("the release reads the bundled entries of the catalogue list, and refuses an invalid list", () => {
   const dir = mkdtempSync(join(tmpdir(), "papote-list-"));
   try {
-    const refuse = (/** @type {unknown[]} */ plugins, /** @type {RegExp} */ why) => {
-      const file = join(dir, "plugins.json");
+    const write = (/** @type {unknown[]} */ plugins) => {
+      const file = join(dir, "catalogue.json");
       writeFileSync(file, JSON.stringify({ plugins }));
-      assert.throws(() => loadList(file), why);
+      return file;
     };
-    refuse(["files", "demo"], /test plugin/);
-    refuse(["dice-faces"], /test plugin/);
-    refuse(["files", "files"], /twice/);
-    refuse(["../files"], /not a plugin id/);
-    refuse([], /list of plugin ids/);
+    const outside = { id: "ext", repository: "https://example.com/a/b.git", commit: "a".repeat(40), path: ".", publisher: "P", reviewedBy: "R", reviewedOn: "2026-12-28", permissions: [] };
+    assert.deepEqual(loadList(write([{ id: "files", path: "files", bundled: true }, { id: "git", path: "git" }, outside])), ["files"]);
+    assert.throws(() => loadList(write([{ id: "git", path: "git" }])), /no entry is bundled/);
+    assert.throws(() => loadList(write([{ id: "demo", path: "demo", bundled: true }])), /test plugin/);
+    assert.throws(() => loadList(write([])), /list of plugin entries/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -20,6 +20,10 @@ export type SourceDiff =
 /** One call's instructions, and what changed from the previous call of its lane. */
 export interface PromptView {
   sources: PromptSources;
+  /** When the reply was made (ms): the date a text it was sent is shown under (state/promptText.ts). */
+  at: number;
+  /** When the previous call of its lane was made, the one a `removed` file was last sent with; null on the first. */
+  beforeAt: number | null;
   /**
    * null: the first call of its lane, or the same text as the one before. Else the files that
    * differ, empty when no file does: the parts Papote writes from data changed.
@@ -32,6 +36,8 @@ export interface PromptEntry {
   id: string;
   /** Which calls it is compared with: "" for the conversation's own, the called agent's name for a nested run. */
   lane: string;
+  /** When it was made (ms). */
+  at: number;
   sources: PromptSources | undefined;
 }
 
@@ -66,13 +72,13 @@ export function diffSources(before: readonly PromptSource[], after: readonly Pro
 /** Each message that carries instructions, by id, with what changed from the previous one of its lane. */
 export function promptViews(entries: readonly PromptEntry[]): Map<string, PromptView> {
   const out = new Map<string, PromptView>();
-  const last = new Map<string, PromptSources>();
+  const last = new Map<string, { sources: PromptSources; at: number }>();
   for (const e of entries) {
     if (e.sources === undefined) continue;
     const prev = last.get(e.lane);
-    const changes = prev === undefined || prev.fingerprint === e.sources.fingerprint ? null : diffSources(prev.sources, e.sources.sources);
-    out.set(e.id, { sources: e.sources, changes });
-    last.set(e.lane, e.sources);
+    const changes = prev === undefined || prev.sources.fingerprint === e.sources.fingerprint ? null : diffSources(prev.sources.sources, e.sources.sources);
+    out.set(e.id, { sources: e.sources, at: e.at, beforeAt: prev?.at ?? null, changes });
+    last.set(e.lane, { sources: e.sources, at: e.at });
   }
   return out;
 }
@@ -104,7 +110,7 @@ export function foldedChanges(
 
 /**
  * The views of a conversation's messages, `items` its timeline (`m:<id>` keys for messages). Reads
- * each message's role, turn and instructions only, so text streaming in does not recompute it.
+ * each message's role, turn, time and instructions only, so text streaming in does not recompute it.
  */
 export function createPromptViews(
   messages: () => Record<string, Message | null | undefined>,
@@ -116,7 +122,7 @@ export function createPromptViews(
     for (const key of items()) {
       const m = key.startsWith("m:") ? messages()[key.slice(2)] : undefined;
       if (m?.role !== "assistant" || m.promptSources === undefined) continue;
-      entries.push({ id: m.id, lane: turns()[m.turnId]?.parent?.agent ?? "", sources: m.promptSources });
+      entries.push({ id: m.id, lane: turns()[m.turnId]?.parent?.agent ?? "", at: m.createdAt, sources: m.promptSources });
     }
     return promptViews(entries);
   });

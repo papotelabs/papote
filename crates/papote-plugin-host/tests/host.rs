@@ -1,12 +1,12 @@
-//! The host against real plugin processes: the repository's demo plugin end to end, its wasm
-//! component in the real runner (see `demo/mod.rs` for what must be built first), and, with
+//! The host against real plugin processes: the fixture plugin `roller` end to end, its wasm
+//! component in the real runner (see `lab/mod.rs`), and, with
 //! Node on the PATH, a plugin that crashes, a refused manifest, plugins slow to start, and a
 //! plugin that tells its views things and has a tool that never answers.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-mod demo;
+mod lab;
 
 use papote_core::fakes::RecordingSink;
 use papote_core::history::STOPPED;
@@ -20,6 +20,7 @@ use papote_core::time::Timestamp;
 use papote_core::view::PatchOp;
 use papote_plugin_host::{Catalog, Host};
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -66,42 +67,42 @@ async fn until(host: &Host, ok: impl Fn(&PluginsSnapshot) -> bool) -> PluginsSna
 }
 
 fn rolls_text(snap: &PluginsSnapshot) -> Option<String> {
-    snap.get("demo").unwrap().status[0]
+    snap.get("roller").unwrap().status[0]
         .value
         .as_ref()
         .map(|v| v.text.clone())
 }
 
 #[tokio::test]
-async fn the_demo_plugin_end_to_end() {
-    let lab = demo::Demo::new();
+async fn the_roller_plugin_end_to_end() {
+    let lab = lab::Lab::new();
     let (host, sink) = lab.host();
     host.set_workspace_folder(&ws(), Some(lab.work()));
-    // Only the demo and what it requires: adding every plugin found would offer the tools of
-    // any other plugin the grant lets start (a native power plugin needs no component hash).
-    host.set_added(&ws(), demo::grants(&host, &["dice-faces", "demo"], 0));
+    // Only the roller and what it requires: adding every plugin found would offer the tools of
+    // any other plugin the grant lets start.
+    host.set_added(&ws(), lab::grants(&host, &["facer", "roller"], 0));
     let snap = host.snapshot(&ws());
-    let demo = snap.get("demo").unwrap();
-    assert_eq!(demo.state, PluginState::Idle);
-    assert!(demo.unusable_here.is_empty(), "{demo:?}");
-    assert_eq!(demo.tabs[0].view, "dist/views/tab.js");
-    assert_eq!(demo.status[0].id, "rolls");
-    assert_eq!(demo.cards[0].kind, "dice");
+    let roller = snap.get("roller").unwrap();
+    assert_eq!(roller.state, PluginState::Idle);
+    assert!(roller.unusable_here.is_empty(), "{roller:?}");
+    assert_eq!(roller.tabs[0].view, "views/tab.js");
+    assert_eq!(roller.status[0].id, "rolls");
+    assert_eq!(roller.cards[0].kind, "dice");
 
     // Offering the tools starts the runner; the status item gets its first value.
     let tools = host.tools(&ws()).await;
     let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
-    assert_eq!(names, ["demo__roll_dice", "demo__probe_sandbox"]);
+    assert_eq!(names, ["roller__roll_dice", "roller__probe_sandbox"]);
     let snap = until(&host, |s| rolls_text(s).is_some()).await;
-    assert_eq!(snap.get("demo").unwrap().state, PluginState::Running);
+    assert_eq!(snap.get("roller").unwrap().state, PluginState::Running);
     assert_eq!(rolls_text(&snap).as_deref(), Some("0 rolls"));
 
     // A tool call: text for the model and a card.
-    let demo_id = PluginId::parse("demo").unwrap();
+    let roller_id = PluginId::parse("roller").unwrap();
     let out = host
         .call_tool(
             &ws(),
-            &demo_id,
+            &roller_id,
             "roll_dice",
             &json!({ "count": 2, "sides": 6 }),
         )
@@ -124,12 +125,12 @@ async fn the_demo_plugin_end_to_end() {
 
     // A tool's own failure is an error result, not a failed plugin.
     let bad = host
-        .call_tool(&ws(), &demo_id, "roll_dice", &json!({ "count": 99 }))
+        .call_tool(&ws(), &roller_id, "roll_dice", &json!({ "count": 99 }))
         .await
         .unwrap();
     assert!(bad.is_error);
     assert!(
-        host.call_tool(&ws(), &demo_id, "nope", &json!({}))
+        host.call_tool(&ws(), &roller_id, "nope", &json!({}))
             .await
             .is_err()
     );
@@ -137,7 +138,7 @@ async fn the_demo_plugin_end_to_end() {
     // The sandbox: the workspace folder is readable, not writable.
     let probe = |what: &str| json!({ "what": what });
     let read = host
-        .call_tool(&ws(), &demo_id, "probe_sandbox", &probe("read-workspace"))
+        .call_tool(&ws(), &roller_id, "probe_sandbox", &probe("read-workspace"))
         .await
         .unwrap();
     assert!(
@@ -147,7 +148,12 @@ async fn the_demo_plugin_end_to_end() {
     );
     assert!(read.content.contains("2 entries"), "{}", read.content);
     let write = host
-        .call_tool(&ws(), &demo_id, "probe_sandbox", &probe("write-workspace"))
+        .call_tool(
+            &ws(),
+            &roller_id,
+            "probe_sandbox",
+            &probe("write-workspace"),
+        )
         .await
         .unwrap();
     assert!(
@@ -164,48 +170,44 @@ async fn the_demo_plugin_end_to_end() {
 
     // A view's handler call, and a status refresh.
     let rolled = host
-        .call_handler(&ws(), "demo", "roll", json!({ "count": 3 }))
+        .call_handler(&ws(), "roller", "roll", json!({ "count": 3 }))
         .await
         .unwrap();
     assert_eq!(rolled["rolls"].as_array().unwrap().len(), 3);
-    let value = host.refresh_status(&ws(), "demo", "rolls").await.unwrap();
+    let value = host.refresh_status(&ws(), "roller", "rolls").await.unwrap();
     assert_eq!(value.text, "2 rolls");
     let refused = host
-        .call_handler(&ws(), "demo", "roll", json!({ "sides": 1 }))
+        .call_handler(&ws(), "roller", "roll", json!({ "sides": 1 }))
         .await;
     assert!(
         matches!(refused, Err(PluginError::Remote { code: -32602, .. })),
         "{refused:?}"
     );
     let protocol = host
-        .call_handler(&ws(), "demo", "tools/call", json!({}))
+        .call_handler(&ws(), "roller", "tools/call", json!({}))
         .await;
     assert!(matches!(protocol, Err(PluginError::Invalid(_))));
 
     // The rolls are kept in the plugin's data folder: a restart counts them still.
-    host.restart(&ws(), "demo").await.unwrap();
-    let value = host.refresh_status(&ws(), "demo", "rolls").await.unwrap();
+    host.restart(&ws(), "roller").await.unwrap();
+    let value = host.refresh_status(&ws(), "roller", "rolls").await.unwrap();
     assert_eq!(value.text, "2 rolls");
 
     // Views: only those the manifest declares.
     let source = host
-        .view_source(&ws(), "demo", "dist/views/tab.js")
+        .view_source(&ws(), "roller", "views/tab.js")
         .await
         .unwrap();
     assert!(source.contains("ui-button"));
     // A module in the plugin's folder that no slot names.
-    let hidden = host
-        .view_source(&ws(), "demo", "scripts/build-backend.mjs")
-        .await;
+    let hidden = host.view_source(&ws(), "roller", "views/hidden.js").await;
     assert!(
         matches!(hidden, Err(PluginError::NotFound { .. })),
         "{hidden:?}"
     );
-    let component = host
-        .view_source(&ws(), "demo", "dist/backend/demo.wasm")
-        .await;
+    let component = host.view_source(&ws(), "roller", "backend.wasm").await;
     assert!(component.is_err(), "{component:?}");
-    assert!(host.view_source(&ws(), "demo", "../x.js").await.is_err());
+    assert!(host.view_source(&ws(), "roller", "../x.js").await.is_err());
 }
 
 #[tokio::test]
@@ -288,6 +290,48 @@ async fn a_plugin_still_starting_is_left_out_of_the_step() {
         names(&host.tools(&ws()).await),
         ["slow-a__nap", "slow-b__nap"]
     );
+}
+
+#[tokio::test]
+async fn the_starts_under_way_can_be_waited_for_before_a_list_is_read() {
+    let (host, _sink) = host("tests/fixtures/slow");
+    assert_eq!(host.tools(&ws()).await.len(), 2, "both run");
+    // Read again from its folder while it runs: its new slot has no list, and starts in a task.
+    let id = host.reread("slow-a").await.unwrap();
+    host.reloaded(&id);
+    until(&host, |s| {
+        s.get("slow-a").unwrap().state == PluginState::Starting
+    })
+    .await;
+    assert_eq!(names(&host.tools(&ws()).await), ["slow-b__nap"]);
+    assert_eq!(host.unsettled(&ws()), only("slow-a"));
+    // What the engine does after a call that may have changed an outside agent's tools.
+    let none = BTreeSet::new();
+    host.settle_starts(&ws(), &none).await;
+    assert_eq!(
+        names(&host.tools(&ws()).await),
+        ["slow-a__nap", "slow-b__nap"]
+    );
+    // Nothing under way: it returns at once.
+    assert!(host.unsettled(&ws()).is_empty());
+    host.settle_starts(&ws(), &none).await;
+}
+
+fn only(plugin: &str) -> BTreeSet<String> {
+    BTreeSet::from([plugin.to_owned()])
+}
+
+#[tokio::test]
+async fn a_plugin_just_added_is_started_and_waited_for_unless_it_is_left_out() {
+    let (host, _sink) = host("tests/fixtures/slow");
+    // Neither has started: both starts are due at the next list.
+    assert_eq!(host.unsettled(&ws()).len(), 2);
+    // `slow-b` was starting before the call: the wait is for `slow-a` alone.
+    host.settle_starts(&ws(), &only("slow-b")).await;
+    let snap = host.snapshot(&ws());
+    assert_eq!(snap.get("slow-a").unwrap().state, PluginState::Running);
+    assert_eq!(snap.get("slow-b").unwrap().state, PluginState::Idle);
+    assert_eq!(host.unsettled(&ws()), only("slow-b"));
 }
 
 /// Waits until the sink holds an event named `name` (at most 10 s).

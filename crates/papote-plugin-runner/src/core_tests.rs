@@ -68,6 +68,36 @@ async fn answers_to_the_runner_are_taken_and_the_rest_passed_on() -> Result<(), 
     Ok(())
 }
 
+/// The wait of a message behind others is counted from its stamp ([`Incoming::waited`]): it is
+/// the router's read of the line, not the moment the loop takes it. The answer written after
+/// the call settles the runner's request, so once that request ends the call has been read.
+#[tokio::test]
+async fn a_line_is_stamped_when_it_is_read_not_when_it_is_taken() -> Result<(), String> {
+    let (core, mut to_runner, mut rx, _got) = routed();
+    let asking = core.clone();
+    let secret = tokio::spawn(async move { asking.secret("token").await });
+    until_waiting(&core, 1).await;
+    let before = Instant::now();
+    let input = concat!(
+        r#"{"jsonrpc":"2.0","id":1,"method":"status","params":{}}"#,
+        "\n",
+        r#"{"jsonrpc":"2.0","id":"runner-1","result":{"value":"s3cret"}}"#,
+        "\n",
+    );
+    to_runner
+        .write_all(input.as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
+    secret.await.map_err(|e| e.to_string())??;
+    let read_by = Instant::now();
+    let call = rx.recv().await.ok_or("the call was not passed on")?;
+    assert_eq!(call.method(), "status");
+    assert!(before <= call.arrived, "stamped before it was written");
+    assert!(call.arrived <= read_by, "stamped when taken, not when read");
+    assert_eq!(call.waited(call.arrived + ANSWER_LIMIT), ANSWER_LIMIT);
+    Ok(())
+}
+
 /// A component's start function runs before stdin is routed: its requests would wait for an
 /// answer nobody reads, and hang the start until its deadline.
 #[tokio::test]

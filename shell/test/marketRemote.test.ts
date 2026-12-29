@@ -58,34 +58,34 @@ describe("withRemote", () => {
 
 describe("foundFacts", () => {
   it("installed from a source that lists it: its card, the others as Also in, its update", () => {
-    const r = remote("git", { source: "papote", offers: [{ source: "acme", version: "2.4.0", compatible: true }], installed: { version: "2.4.1", origin: { kind: "source", id: "papote", keyFingerprint: "4f9a" }, update: "2.5.0" } });
-    const f = foundFacts(fromSource("papote"), r);
+    const r = remote("git", { source: "papote", offers: [{ source: "acme", version: "2.4.0", compatible: true }], installed: { version: "2.4.1", origin: { kind: "source", id: "papote", keyFingerprint: "4f9a" }, update: "2.5.0", publisher: null } });
+    const f = foundFacts(fromSource("papote"), r, "2.4.1");
     expect(f.also.map((o) => o.source)).toEqual(["acme"]);
     expect(f.update).toBe("2.5.0");
     expect(f.availableFrom).toBeNull();
   });
 
   it("installed from a source that no longer lists it: the winner is only Also in, never an update", () => {
-    const r = remote("git", { source: "papote", installed: { version: "1.0.0", origin: { kind: "source", id: "acme", keyFingerprint: "x" }, update: "9.9.9" } });
-    const f = foundFacts(fromSource("acme"), r);
+    const r = remote("git", { source: "papote", installed: { version: "1.0.0", origin: { kind: "source", id: "acme", keyFingerprint: "x" }, update: "9.9.9", publisher: null } });
+    const f = foundFacts(fromSource("acme"), r, "1.0.0");
     expect(f.also.map((o) => o.source)).toEqual(["papote"]);
     expect(f.update).toBeNull();
   });
 
   it("installed from a file: Also available from the winner, no Also in, no update (row 202 D4)", () => {
-    const f = foundFacts(fromFile, remote("focus", { version: "1.1.0", offers: [{ source: "acme", version: "1.0.0", compatible: true }] }));
+    const f = foundFacts(fromFile, remote("focus", { version: "1.1.0", offers: [{ source: "acme", version: "1.0.0", compatible: true }] }), "1.0.0");
     expect(f.availableFrom).toEqual({ source: "papote", version: "1.1.0", compatible: true });
     expect(f.also).toEqual([]);
     expect(f.update).toBeNull();
   });
 
   it("a local copy: every offer is Also in", () => {
-    const f = foundFacts(local, remote("git", { localCopy: true, offers: [{ source: "acme", version: "1.0.0", compatible: false }] }));
+    const f = foundFacts(local, remote("git", { localCopy: true, offers: [{ source: "acme", version: "1.0.0", compatible: false }] }), "1.0.0");
     expect(f.also.map((o) => o.source)).toEqual(["papote", "acme"]);
   });
 
   it("a stale source's own listing is stale, and offers nothing new", () => {
-    const f = foundFacts(fromSource("opr"), remote("chef", { source: "opr", stale: true, installed: { version: "0.5.0", origin: { kind: "source", id: "opr", keyFingerprint: "x" }, update: null } }));
+    const f = foundFacts(fromSource("opr"), remote("chef", { source: "opr", stale: true, installed: { version: "0.5.0", origin: { kind: "source", id: "opr", keyFingerprint: "x" }, update: null, publisher: null } }), "0.5.0");
     expect(f.stale).toBe(true);
     expect(f.also).toEqual([]);
   });
@@ -95,7 +95,7 @@ describe("filtering and sorting", () => {
   const cards = withRemote(
     [found("git", fromSource("papote")), found("focus", fromFile), found("weather", local)],
     [
-      remote("git", { published: 100, offers: [{ source: "acme", version: "2.0.0", compatible: true }], installed: { version: "1.0.0", origin: { kind: "source", id: "papote", keyFingerprint: "x" }, update: null } }),
+      remote("git", { published: 100, offers: [{ source: "acme", version: "2.0.0", compatible: true }], installed: { version: "1.0.0", origin: { kind: "source", id: "papote", keyFingerprint: "x" }, update: null, publisher: null } }),
       remote("focus", { published: null }),
       remote("jira", { source: "acme", published: 300 }),
       remote("github", { published: 200 }),

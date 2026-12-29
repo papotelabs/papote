@@ -167,7 +167,9 @@ fn a_new_workspace_reads_one_dashboard_and_writes_the_file_on_the_first_change()
     let version = saved["version"].as_str().unwrap().to_owned();
     assert_eq!(version.len(), 12);
     let text = std::fs::read_to_string(dir.join(FILE)).unwrap();
-    assert!(text.starts_with("{\n  \"dashboards\": [") && text.ends_with("}\n"), "sorted, pretty: {text}");
+    // Pretty-printed (the keys' order may follow serde_json's `preserve_order`, so it is not asserted).
+    assert!(text.starts_with("{\n  \"") && text.ends_with("}\n"), "pretty: {text}");
+    assert!(serde_json::from_str::<Value>(&text).unwrap()["dashboards"].is_array());
     let event: Value = serde_json::from_str(p.outbox().messages().last().unwrap()).unwrap();
     assert_eq!(event["params"], json!({ "name": "changed", "data": { "version": version } }));
 
@@ -393,6 +395,43 @@ fn search_finds_the_first_dashboard_before_the_file_exists() {
     let found = call(&mut p, "search", json!({ "workspace": "dev", "query": "dash" }))["result"].clone();
     assert_eq!(found["results"][0]["title"], "Dashboard");
     assert!(!dir.join(FILE).exists());
+}
+
+#[test]
+fn search_keeps_the_best_within_the_limit_counts_the_rest_and_says_the_panels() {
+    let dir = folder();
+    let mut p = plugin(&dir);
+    for name in ["Old release", "Release 0.9", "Releases"] {
+        tool(&mut p, "create_dashboard", json!({ "name": name }));
+    }
+    let (added, err) = tool(&mut p, "add_panel", json!({ "dashboard": "d_first", "plugin": "dashboard", "panel": "todos" }));
+    assert!(!err, "{added}");
+    let mut ask = |query: &str, limit: Value| call(&mut p, "search", json!({ "workspace": "dev", "query": query, "seq": 1, "limit": limit }));
+    let rows = |r: &Value| -> Vec<(String, f64)> {
+        let list = r["result"]["results"].as_array().unwrap().iter();
+        list.map(|x| (x["title"].as_str().unwrap().to_owned(), x["score"].as_f64().unwrap())).collect()
+    };
+
+    let two = ask("RELEASE", json!(2));
+    assert_eq!(
+        rows(&two),
+        [("Release 0.9".to_owned(), 0.9), ("Releases".to_owned(), 0.9)],
+        "a name that starts with the query is kept first"
+    );
+    assert_eq!(two["result"]["more"], 1);
+    let all = ask("release", json!(100));
+    assert_eq!((rows(&all).len(), all["result"]["more"].clone()), (3, json!(0)));
+    assert_eq!(rows(&all)[2], ("Old release".to_owned(), 0.6));
+    assert_eq!(all["result"]["results"][2]["detail"], "No panels");
+    let first = ask("dash", json!(1));
+    assert_eq!(
+        (first["result"]["results"][0]["detail"].clone(), first["result"]["more"].clone()),
+        (json!("1 panel"), json!(0))
+    );
+    assert_eq!(ask("  ", json!(8))["result"], json!({ "seq": 1, "results": [] }));
+    for outside in [0, 101] {
+        assert!(ask("release", json!(outside))["error"].is_object(), "a limit of {outside} is refused");
+    }
 }
 
 #[test]

@@ -1,19 +1,19 @@
 //! The real Detect: the sidecar's own environment (the app's at launch), the Anthropic key
 //! saved in the secret store (its name only, never decrypted), `claude` and `codex` checked,
 //! Ollama asked on loopback, `gemini` located (with its sign-in read from the environment and
-//! the presence of its cached sign-in), Mistral's and Mammouth's keys looked for (their
-//! variable, else their plugin's secret). In parallel, each bounded. Only a Mistral or Mammouth
-//! key found goes to the Internet, to that provider alone, to list its models; no program but
-//! `claude` and `codex` runs (their version and sign-in checks). Any other key's value is read
-//! only to see that it is set: none is kept, logged or returned.
+//! the presence of its cached sign-in), OpenAI's, Mistral's and Mammouth's keys looked for
+//! (their variable, else their plugin's secret). In parallel, each bounded. Only an OpenAI,
+//! Mistral or Mammouth key found goes to the Internet, to that provider alone, to list its
+//! models; no program but `claude` and `codex` runs (their version and sign-in checks). No key
+//! is kept, logged or returned.
 
 use crate::provider_admin::Detector;
 use crate::provider_keyed::{self, KeyedApi};
-use papote_core::provider_list::{ApiKeyFound, Detection};
+use papote_core::provider::ProviderErrorKind;
+use papote_core::provider_list::{ApiKeyCheck, ApiKeyFound, Detection};
 use papote_core::secret_store::{NoStore, SecretStore};
-use papote_provider_anthropic::{KeySource, key};
+use papote_provider_anthropic::{AnthropicNetwork, KeySource, NetworkConfig, key};
 use papote_provider_claude_code::detect;
-use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,26 +31,71 @@ const OLLAMA_MAX_BODY: usize = 1024 * 1024;
 pub struct EnvDetector {
     /// The `claude` to check instead of looking for one (`--claude-path`).
     pub claude_path: Option<PathBuf>,
-    /// Where an Anthropic, Mistral or Mammouth key may be saved (`secret:<plugin>/apiKey`); only
-    /// the Anthropic key's names are read, the others' values only to use them. `None`: the
-    /// environment's keys only.
+    /// Where an Anthropic, OpenAI, Mistral or Mammouth key may be saved
+    /// (`secret:<plugin>/apiKey`); only the Anthropic key's names are read, the others' values
+    /// only to use them. `None`: the environment's keys only.
     pub secrets: Option<Arc<dyn SecretStore>>,
+    /// OpenAI, at its address.
+    pub openai: KeyedApi,
     /// Mistral, at its address.
     pub mistral: KeyedApi,
     /// Mammouth, at its address.
     pub mammouth: KeyedApi,
+    /// The Anthropic API's address, where a key found is checked with a models list.
+    pub anthropic_base_url: String,
 }
 
 impl EnvDetector {
-    /// Detect with `claude_path` and `secrets`, Mistral and Mammouth at their own addresses.
+    /// The same, the Anthropic key checked at `base_url` (`--anthropic-base-url`).
+    pub fn with_anthropic_base_url(mut self, base_url: String) -> Self {
+        self.anthropic_base_url = base_url;
+        self
+    }
+
+    /// Detect with `claude_path` and `secrets`, OpenAI, Mistral and Mammouth at their own
+    /// addresses.
     pub fn new(claude_path: Option<PathBuf>, secrets: Option<Arc<dyn SecretStore>>) -> Self {
         Self {
             claude_path,
             secrets,
+            openai: KeyedApi::openai(papote_provider_openai::DEFAULT_BASE_URL),
             mistral: KeyedApi::mistral(papote_provider_mistral::DEFAULT_BASE_URL),
             mammouth: KeyedApi::mammouth(papote_provider_mammouth::DEFAULT_BASE_URL),
+            anthropic_base_url: papote_provider_anthropic::DEFAULT_BASE_URL.to_owned(),
         }
     }
+}
+
+/// Where the Anthropic key is, and, when one is, what the API says of it: a models list, the
+/// call the Anthropic plugin's tab reads "Key refused" from. One try, at most
+/// [`provider_keyed::LIST_TIMEOUT`]; only an authentication error counts as a refusal, so no
+/// network, a timeout or a `5xx` leave the key usable, as for the other keyed providers.
+pub async fn anthropic_found_and_checked(
+    keys: KeySource,
+    base_url: &str,
+) -> (ApiKeyFound, ApiKeyCheck) {
+    let found = keys.found().await;
+    if !found.is_set() {
+        return (found, ApiKeyCheck::NotChecked);
+    }
+    let network = AnthropicNetwork::new(NetworkConfig {
+        base_url: base_url.to_owned(),
+        key: keys,
+        max_retries: 0,
+        first_backoff: Duration::ZERO,
+    });
+    let Ok(network) = network else {
+        return (found, ApiKeyCheck::NotChecked);
+    };
+    let asked = tokio::time::timeout(provider_keyed::LIST_TIMEOUT, network.list_models()).await;
+    let check = match asked {
+        Ok(Ok(_)) => ApiKeyCheck::Accepted,
+        Ok(Err(e)) if e.kind == ProviderErrorKind::Authentication => {
+            ApiKeyCheck::Refused(e.to_string())
+        }
+        Ok(Err(_)) | Err(_) => ApiKeyCheck::NotChecked,
+    };
+    (found, check)
 }
 
 #[async_trait::async_trait]
@@ -63,17 +108,29 @@ impl Detector for EnvDetector {
             papote_provider_gemini_cli::detect::detect(|k| std::env::var_os(k))
         });
         let anthropic = KeySource::new(self.secrets.clone(), key::env_key());
+        let anthropic = anthropic_found_and_checked(anthropic, &self.anthropic_base_url);
         let env = provider_keyed::process_env;
         let no_store = NoStore;
         let store: &dyn SecretStore = self.secrets.as_deref().unwrap_or(&no_store);
+        let openai = provider_keyed::check(&self.openai, &env, store);
         let mistral = provider_keyed::check(&self.mistral, &env, store);
         let mammouth = provider_keyed::check(&self.mammouth, &env, store);
-        let (claude, ollama, codex, gemini, anthropic_key, mistral, mammouth) = tokio::join!(
+        let (
+            claude,
+            ollama,
+            codex,
+            gemini,
+            (anthropic_key, anthropic_check),
+            openai,
+            mistral,
+            mammouth,
+        ) = tokio::join!(
             claude,
             ollama_models(OLLAMA_TAGS),
             codex,
             gemini,
-            anthropic.found(),
+            anthropic,
+            openai,
             mistral,
             mammouth
         );
@@ -81,7 +138,8 @@ impl Detector for EnvDetector {
             claude,
             gemini: gemini.unwrap_or_default(),
             anthropic_key,
-            openai_key: is_set(std::env::var_os("OPENAI_API_KEY")),
+            anthropic_check,
+            openai,
             ollama,
             codex,
             mistral,
@@ -97,11 +155,6 @@ impl Detector for EnvDetector {
                 .await,
         )
     }
-}
-
-/// Set and not blank; the value itself is dropped here.
-fn is_set(value: Option<OsString>) -> bool {
-    value.is_some_and(|v| !v.to_string_lossy().trim().is_empty())
 }
 
 /// The model names Ollama lists at `url`, or `None` when nothing answered in time with a
@@ -145,7 +198,7 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     #[test]
-    fn only_the_names_are_read_and_a_blank_key_is_unset() {
+    fn only_the_names_are_read() {
         let body =
             br#"{"models":[{"name":"llama3.3:70b","size":1},{"name":"qwen3-coder:30b"},{"x":1}]}"#;
         assert_eq!(
@@ -157,9 +210,6 @@ mod tests {
         );
         assert_eq!(model_names(b"not json"), None);
         assert_eq!(model_names(br#"{"error":"x"}"#), None);
-        assert!(!is_set(None));
-        assert!(!is_set(Some(" ".into())));
-        assert!(is_set(Some("x".into())));
     }
 
     /// Serves one HTTP answer on 127.0.0.1 and returns its URL.
@@ -198,6 +248,44 @@ mod tests {
         drop(closed);
         let none = format!("http://127.0.0.1:{port}/api/tags");
         assert_eq!(ollama_models(&none).await, None);
+    }
+
+    async fn checked_against(
+        answer: &'static str,
+        key: Option<&str>,
+    ) -> (ApiKeyFound, ApiKeyCheck) {
+        let url = serve_once(answer).await;
+        let base = url.trim_end_matches("/api/tags");
+        let keys = KeySource::env_only(key.map(str::to_owned));
+        anthropic_found_and_checked(keys, base).await
+    }
+
+    #[tokio::test]
+    async fn a_key_the_api_refuses_is_said_refused_and_one_it_lists_for_is_accepted() {
+        let refused = "HTTP/1.1 401 Unauthorized\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"invalid x-api-key\"}}";
+        let (found, check) = checked_against(refused, Some("a-made-up-key")).await;
+        assert_eq!(found, ApiKeyFound::Env);
+        assert_eq!(
+            check,
+            ApiKeyCheck::Refused("authentication failed: invalid x-api-key".to_owned())
+        );
+
+        let ok = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{\"data\":[],\"has_more\":false}";
+        let (_, check) = checked_against(ok, Some("a-key")).await;
+        assert_eq!(check, ApiKeyCheck::Accepted);
+    }
+
+    #[tokio::test]
+    async fn an_api_that_is_down_or_a_missing_key_leaves_the_key_unchecked() {
+        let down = "HTTP/1.1 503 Down\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+        let (found, check) = checked_against(down, Some("a-key")).await;
+        assert_eq!((found, check), (ApiKeyFound::Env, ApiKeyCheck::NotChecked));
+        // No key: nothing is sent, the server is never asked.
+        let (found, check) = checked_against(down, None).await;
+        assert_eq!(
+            (found, check),
+            (ApiKeyFound::Missing, ApiKeyCheck::NotChecked)
+        );
     }
 
     /// What Detect finds on this machine, printed (`--ignored --nocapture`). Runs only

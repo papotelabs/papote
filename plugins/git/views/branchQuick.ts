@@ -3,6 +3,7 @@
 // for a branch with no upstream and a remote to publish to. They run what the chip's right-click
 // menu runs (branchMenu.ts), so a refusal and a toast are the same. Hidden at phone width, during
 // an operation, on a detached HEAD or a branch with no commit; greyed while a write is under way.
+// The dropdown has the same two beside Fetch (`syncButtons`), always drawn: off, each says why.
 
 import { el, type ElementNode } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
@@ -42,6 +43,69 @@ export function quickButtons(w: Words, { b, compact, worktree }: QuickState): Qu
   const remote = fetchRemote(b);
   if (!worktree && remote) out.push({ kind: "publish", icon: "arrow-up", text: w.t("br.quick.publish"), label: w.t("br.quick.publishTip", { branch: b.branch, remote: remote.name }) });
   return out;
+}
+
+/**
+ * A Pull or Push button of the dropdown (branchSync.ts draws them beside Fetch): always there,
+ * off with its reason when it cannot run, so the person reads why rather than miss the button.
+ */
+export interface Sync {
+  kind: "pull" | "push" | "publish";
+  icon: string;
+  /** Its words: `Pull ↓2`, `Push ↑3`, `Publish branch`, or plain `Pull` and `Push`. */
+  text: string;
+  /** The sentence of its name and tooltip when it can run (the quick button's); null when off. */
+  label: string | null;
+  /** Why it is off, in a sentence; null when it can run. */
+  why: string | null;
+}
+
+/** Why neither can run, whatever the upstream: a write under way, an operation, no branch, no commit. */
+function neitherWhy(w: Words, b: BranchesOk, idle: boolean): string | null {
+  if (!idle) return w.t("br.sync.busy");
+  if (b.operation !== null) return w.t("br.sync.operation", { operation: b.operation.kind });
+  if (b.detached || b.branch === null) return w.t("br.sync.detached");
+  return b.unborn ? w.t("br.sync.unborn") : null;
+}
+
+/**
+ * The dropdown's Pull then Push, by the quick buttons' rules: Pull (fast-forward only) while the
+ * branch is behind its upstream, Push while it is ahead, Publish for a branch with no upstream and
+ * a remote to publish to. The same in a conversation's worktree, Publish included: they move the
+ * worktree's own branch and switch nothing (the chip's menu offers them there too).
+ */
+export function syncButtons(w: Words, b: BranchesOk, idle: boolean): [Sync, Sync] {
+  const pull: Sync = { kind: "pull", icon: "arrow-down", text: w.t("br.pull"), label: null, why: null };
+  const push: Sync = { kind: "push", icon: "arrow-up", text: w.t("br.push"), label: null, why: null };
+  const neither = neitherWhy(w, b, idle);
+  const branch = b.branch ?? "HEAD";
+  const upstream = b.upstream;
+  if (neither !== null) {
+    pull.why = neither;
+    push.why = neither;
+  } else if (upstream === null) {
+    const remote = fetchRemote(b);
+    pull.why = remote ? w.t("br.sync.noUpstream", { branch }) : w.t("br.sync.noRemote");
+    if (remote) return [pull, { kind: "publish", icon: "arrow-up", text: w.t("br.publish"), label: w.t("br.quick.publishTip", { branch, remote: remote.name }), why: null }];
+    push.why = pull.why;
+  } else if (b.local.some((l) => l.current && l.upstreamGone)) {
+    pull.why = w.t("br.sync.gone", { upstream });
+    push.label = w.t("br.sync.pushGone", { branch, upstream });
+  } else {
+    if (b.behind) {
+      pull.text = w.t("br.pullBehind", { count: b.behind });
+      pull.label = w.plural("br.quick.pull", b.behind, { upstream });
+    } else {
+      pull.why = w.t("br.sync.nothingToPull", { upstream });
+    }
+    if (b.ahead) {
+      push.text = w.t("br.pushAhead", { count: b.ahead });
+      push.label = w.plural("br.quick.push", b.ahead, { upstream });
+    } else {
+      push.why = w.t("br.sync.nothingToPush", { upstream });
+    }
+  }
+  return [pull, push];
 }
 
 /** What a button does: the menu's Pull (fast-forward only) and Push or Publish. */

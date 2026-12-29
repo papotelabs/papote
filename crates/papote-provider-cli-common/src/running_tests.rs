@@ -72,6 +72,37 @@ async fn ending_a_conversation_kills_its_segments_only() {
 }
 
 #[tokio::test]
+async fn a_process_given_after_the_purge_is_killed_at_once() {
+    let running = Arc::new(Running::default());
+    let tree = running.add(conv(A));
+    // The purge finds the segment before it has a process.
+    assert_eq!(running.end_conversation(&conv(A)), 1);
+    tree.hold(sleeper());
+    assert!(!tree.holds(), "killed, not held");
+    assert!(tree.take().is_none());
+}
+
+#[tokio::test]
+async fn the_files_of_a_registered_run_are_owned_until_its_tree_drops() {
+    let running = Arc::new(Running::default());
+    let tree = running.add_run(conv(A), "r_one");
+    let _anonymous = running.add(conv(B));
+    assert!(running.owns_file("r_one.json"));
+    assert!(running.owns_file("r_one.instructions.md"));
+    assert!(
+        !running.owns_file("r_one"),
+        "a run's files have an extension"
+    );
+    assert!(!running.owns_file("r_onex.json"));
+    assert!(
+        !running.owns_file(".json"),
+        "a segment with no run owns none"
+    );
+    drop(tree);
+    assert!(!running.owns_file("r_one.json"));
+}
+
+#[tokio::test]
 async fn dropping_a_tree_kills_its_process_and_leaves_the_registry() {
     let running = Arc::new(Running::default());
     let tree = running.add(conv(A));

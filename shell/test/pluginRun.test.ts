@@ -5,12 +5,14 @@ import type { CommandEntry } from "@bindings/CommandEntry";
 import type { MenuEntry } from "@bindings/MenuEntry";
 import type { PluginView } from "@bindings/PluginView";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RpcFailure, codes } from "../src/api/rpc";
 import { searchParams } from "../src/keys/paletteSearch";
 import { keepShellParams } from "../src/state/pluginAddress";
 
 const fakes = vi.hoisted(() => ({
   request: vi.fn<(method: string, params: unknown) => Promise<unknown>>(),
   navigate: vi.fn<(to: string) => void>(),
+  pathname: "/w/dev/files",
   search: "",
   toasts: [] as string[],
 }));
@@ -22,7 +24,7 @@ vi.mock("../src/state/client", () => ({
 }));
 vi.mock("../src/state/router", () => ({
   navigate: fakes.navigate,
-  currentSearch: () => fakes.search,
+  currentPlace: () => ({ pathname: fakes.pathname, search: fakes.search }),
   route: () => ({ name: "home" }),
 }));
 vi.mock("../src/state/toasts", () => ({
@@ -43,17 +45,38 @@ beforeEach(() => {
 });
 
 describe("keepShellParams", () => {
+  const at = (search: string, pathname = "/w/dev/files") => ({ pathname, search });
+
   it("adds the shell's own parameters the route does not set, and no others", () => {
-    expect(keepShellParams("/w/dev/files/a%2Fb?line=4", "?c=c_1&pane=git&line=9&x=y")).toBe("/w/dev/files/a%2Fb?line=4&c=c_1&pane=git");
+    expect(keepShellParams("/w/dev/files/a%2Fb?line=4", at("?c=c_1&pane=git&line=9&x=y"))).toBe("/w/dev/files/a%2Fb?line=4&c=c_1&pane=git");
   });
 
   it("leaves a shell parameter the route sets, and a route with none", () => {
-    expect(keepShellParams("/w/dev/files?c=c_2", "?c=c_1")).toBe("/w/dev/files?c=c_2");
-    expect(keepShellParams("/w/dev/files", "")).toBe("/w/dev/files");
+    expect(keepShellParams("/w/dev/files?c=c_2", at("?c=c_1"))).toBe("/w/dev/files?c=c_2");
+    expect(keepShellParams("/w/dev/files", at(""))).toBe("/w/dev/files");
   });
 
   it("keeps spaces as %20", () => {
-    expect(keepShellParams("/w/dev/files?q=a%20b", "?c=c_1")).toBe("/w/dev/files?q=a%20b&c=c_1");
+    expect(keepShellParams("/w/dev/files?q=a%20b", at("?c=c_1"))).toBe("/w/dev/files?q=a%20b&c=c_1");
+  });
+
+  // The route a conversation's "See diff" answers: its pane first, as the core writes it.
+  const review = "/w/dev/git/src/a.ts?pane=git%3Areview&view=review&kind=branches&base=dev&head=papote%2Fx&uncommitted=1&folder=x";
+
+  it("lets the route's pane win over the one shown, and keeps the open conversation", () => {
+    expect(keepShellParams(review, at("?c=c_1&pane=files%3Atree&rpane=activity"))).toBe(`${review}&c=c_1&rpane=activity`);
+  });
+
+  it("keeps the worktree inside its workspace, from a tab or a Settings page framed on it", () => {
+    expect(keepShellParams(review, at("?c=c_1&wt=fix-x"))).toBe(`${review}&c=c_1&wt=fix-x`);
+    expect(keepShellParams(review, at("?ws=dev&wt=fix-x", "/settings/workspace/prepared-conversations"))).toBe(`${review}&ws=dev&wt=fix-x`);
+    expect(keepShellParams(`${review}&wt=other`, at("?wt=fix-x"))).toBe(`${review}&wt=other`);
+  });
+
+  it("never carries a worktree into another workspace, nor from Home", () => {
+    expect(keepShellParams(review, at("?c=c_9&wt=fix-y&pane=files%3Atree", "/w/ops/files"))).toBe(`${review}&c=c_9`);
+    expect(keepShellParams(review, at("?c=c_9&wt=fix-y", "/"))).toBe(`${review}&c=c_9`);
+    expect(keepShellParams(review, at("?c=c_9&wt=fix-y", "/conversations"))).toBe(`${review}&c=c_9`);
   });
 });
 
@@ -105,6 +128,18 @@ describe("runMenuItem", () => {
     await runMenuItem(request, { plugin, entry, title: "Reveal", icon: null, keys: [], command: null });
     expect(fakes.request).toHaveBeenCalledWith("plugin.runMenuItem", { workspace: "dev", plugin: "files", item: "reveal", place: "files.tree-row", context: { path: "a.rs" } });
     expect(fakes.navigate).toHaveBeenCalledWith("/w/dev/files/a.rs?rpane=activity");
+  });
+
+  it("says a handler's refusal in the plugin's own words, else the failure as it came", async () => {
+    const entry = { id: "reveal", handler: "menu_reveal" } as unknown as MenuEntry;
+    const item = { plugin, entry, title: "Reveal", icon: null, keys: [], command: null };
+    const message = "plugin error -32000: The worktree was removed.";
+    for (const data of [{ code: -32000, message: "The worktree was removed." }, { code: -32000, message: " " }, undefined]) {
+      fakes.request.mockRejectedValueOnce(new RpcFailure({ code: codes.pluginError, message, data }));
+      await runMenuItem(request, item);
+    }
+    expect(fakes.toasts).toEqual(["The worktree was removed.", message, message]);
+    expect(fakes.navigate).not.toHaveBeenCalled();
   });
 
   it("runs a command item through plugin.runCommand with the menu's facts", async () => {

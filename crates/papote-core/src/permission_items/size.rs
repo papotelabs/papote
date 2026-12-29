@@ -3,6 +3,7 @@
 //! property of the item, never a target.
 
 use super::item::{Item, Kind};
+use crate::plugin::large::{classify_program, large_names};
 use crate::plugin::permissions::HostOs;
 use serde::{Deserialize, Serialize};
 
@@ -75,35 +76,9 @@ pub struct RiskSizes {
     rows: Vec<SizeRow>,
 }
 
-/// Programs Papote rates large: shells, interpreters, container and cluster clients, remote
-/// access and elevation.
-const LARGE_PROGRAMS: [&str; 24] = [
-    "bash",
-    "sh",
-    "zsh",
-    "cmd",
-    "powershell",
-    "pwsh",
-    "node",
-    "deno",
-    "bun",
-    "python",
-    "python3",
-    "ruby",
-    "perl",
-    "docker",
-    "kubectl",
-    "ssh",
-    "sudo",
-    // The older class list also flagged these: kept large so nothing flagged before gets weaker.
-    "podman",
-    "nerdctl",
-    "helm",
-    "php",
-    "scp",
-    "doas",
-    "runas",
-];
+// The programs Papote rates large (shells, interpreters, build tools, container and cluster
+// clients, remote access and elevation) are the large list of `plugin::large`, one list for
+// the add card and for this table.
 
 /// The core tools Papote sizes (wiki: Permissions and approval levels › 11): a core tool has no
 /// declared size and is small unless a row says otherwise. Listing the workspace's
@@ -111,18 +86,26 @@ const LARGE_PROGRAMS: [&str; 24] = [
 /// never a message. Reading other conversations is medium; the tools that change settings,
 /// plugins, links or workspaces, and the one that sends a message into another conversation,
 /// are large, so adding one to a conversation asks on every level that asks at all (the locked
-/// row `tool.add:*` · large). `papote.tag` and `papote.rename` have no row: small, since they
+/// row `tool.add:*` · large). Creating or opening a workspace is medium: it changes no other
+/// workspace (deleting one is large). Reading a plugin source again is small: under the sandbox it
+/// reaches nothing its grant does not hold, and a source whose plugin has a native backend is
+/// large whatever the table says (`engine::core_gate`). `papote.tag` and `papote.rename` have no row: small, since they
 /// change the calling conversation and the ones it started, and a tag or a title is a label the
 /// person sees on the list and changes again in one click. Changing the title or the tags of any
-/// other conversation is a permission of its own, `papote.edit_conversation`, medium.
+/// other conversation is a permission of its own, `papote.edit_conversation`, medium. So is
+/// changing its state (`papote.set_conversation_state`, medium: the person reopens it in one
+/// click), and so is deleting it (`papote.delete_conversation`, large: its messages go with it
+/// once the undo window has passed).
 ///
 /// These sizes also stand when no row of the person's table covers the tool
 /// ([`core_tool_size`]): a table saved before a tool shipped has no row for it, and must not
 /// leave a tool that changes settings small.
-const CORE_TOOL_SIZES: [(&str, Size); 19] = [
+const CORE_TOOL_SIZES: [(&str, Size); 21] = [
     ("list_conversations", Size::Small),
     ("read_conversation", Size::Medium),
     ("edit_conversation", Size::Medium),
+    ("set_conversation_state", Size::Medium),
+    ("delete_conversation", Size::Large),
     // Control of a conversation the caller started: waiting reads, stopping and closing change
     // it. Judged by no act of their own; the size is what adding one to a conversation asks at.
     ("wait_conversation", Size::Small),
@@ -136,10 +119,14 @@ const CORE_TOOL_SIZES: [(&str, Size); 19] = [
     ("set_security_settings", Size::Large),
     ("propose_plugin", Size::Large),
     ("add_plugin_source", Size::Large),
-    ("reload_plugin_source", Size::Large),
+    // Reading a source again under the sandbox changes nothing its grant does not hold; a
+    // source whose plugin has a native backend is large whatever this row says (the core gate).
+    ("reload_plugin_source", Size::Small),
     ("request_permission", Size::Large),
     ("link_mcp", Size::Large),
-    ("create_workspace", Size::Large),
+    // Creating or opening a workspace changes no file of another one: Home's first move, which
+    // runs with no card where medium acts go through.
+    ("create_workspace", Size::Medium),
     ("delete_workspace", Size::Large),
 ];
 
@@ -160,8 +147,7 @@ impl RiskSizes {
 
     /// The table Papote ships (wiki §2), normalised for `os`.
     pub fn shipped_for(os: HostOs) -> Self {
-        let rows = LARGE_PROGRAMS
-            .iter()
+        let rows = large_names()
             .map(|p| (format!("program:{p}"), Size::Large))
             .chain(
                 ["${workspace}/**", "${data}/**", "${cache}/**"]
@@ -245,7 +231,9 @@ impl RiskSizes {
             return self.size_of(&tool);
         }
         if !item.is_glob() {
-            return core_tool_size(item).unwrap_or(kind_size);
+            return core_tool_size(item)
+                .or_else(|| large_program(item))
+                .unwrap_or(kind_size);
         }
         let core = core_tools_in(item).map(|tool| self.size_of(&tool));
         self.rows
@@ -262,6 +250,22 @@ impl RiskSizes {
     /// stands when no row does (wiki: Permissions and approval levels › 3, Manifest).
     pub fn size_of_declared(&self, item: &Item, declared: Size) -> Size {
         self.row_size(item).unwrap_or(declared)
+    }
+
+    /// The size of `item` as a request to add it to a plugin's Granted list, once the plugin
+    /// runs or an agent asks for it (a plugin's own runtime request, `papote.request_permission`):
+    /// [`RiskSizes::size_of`], but never below large for a program (any program runs as the
+    /// person, and the large list cannot name every one that runs code) and for a `network` or
+    /// `secret` item the plugin's manifest never declared (`declared` false), so a level that
+    /// adds small and medium items at once cannot widen a plugin beyond what the person was shown
+    /// when adding it.
+    pub fn size_of_grant_request(&self, item: &Item, declared: bool) -> Size {
+        let size = self.size_of(item);
+        let undeclared = !declared && matches!(item.kind(), Kind::Network | Kind::Secret);
+        if item.kind() == Kind::Program || undeclared {
+            return size.max(Size::Large);
+        }
+        size
     }
 
     /// The size of the `account` item `item` granted with `scopes` (design: Connected
@@ -290,6 +294,13 @@ impl RiskSizes {
             .max_by_key(|r| (r.item.precision(), r.size))
             .map(|r| r.size)
     }
+}
+
+/// Large for a program no row covers whose name is on the large list without its version
+/// (`python3.12`, `node22`); `None` for any other item.
+fn large_program(item: &Item) -> Option<Size> {
+    (item.kind() == Kind::Program && classify_program(item.target()).is_some())
+        .then_some(Size::Large)
 }
 
 /// Papote's size for `item` when it is a core tool of [`CORE_TOOL_SIZES`]

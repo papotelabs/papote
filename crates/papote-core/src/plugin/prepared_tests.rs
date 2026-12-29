@@ -233,6 +233,32 @@ fn the_facts_of_known_places_are_accepted() {
 }
 
 #[test]
+fn a_conversations_own_menu_gives_its_facts_and_takes_no_preset() {
+    use super::prepared::{CONVERSATION_ITEM_PLACE, check_preset_place, core_place_facts};
+    let facts = core_place_facts(CONVERSATION_ITEM_PLACE).unwrap();
+    assert_eq!(
+        facts.into_iter().collect::<Vec<_>>(),
+        [
+            "conversation",
+            "folder",
+            "plugin",
+            "title",
+            "workPlace",
+            "workspace"
+        ]
+    );
+    // Neither a person's preset (nor its place row) nor a plugin's may sit there.
+    let own = check_preset_place(CONVERSATION_ITEM_PLACE).unwrap_err();
+    assert!(own.contains("takes no preset"), "{own}");
+    check_preset_place("conversation/message").unwrap();
+    let shipped = refused(|v| {
+        *menu0(v) = json!({ "id": "q", "place": "conversation/item", "title": "Q",
+                            "prepared": { "prompt": "Review {title}" } });
+    });
+    assert!(shipped.contains("takes only `handler`"), "{shipped}");
+}
+
+#[test]
 fn a_place_whose_facts_are_unknown_here_is_not_checked() {
     for place in ["pane:explorer/item", "git.changes", "files.undeclared"] {
         with(|v| {
@@ -248,8 +274,6 @@ fn the_shipped_plugins_still_load() {
     let manifests = [
         include_str!("../../../../plugins/claude/plugin.json"),
         include_str!("../../../../plugins/dashboard/plugin.json"),
-        include_str!("../../../../plugins/demo/plugin.json"),
-        include_str!("../../../../plugins/dice-faces/plugin.json"),
         include_str!("../../../../plugins/docker/plugin.json"),
         include_str!("../../../../plugins/files/plugin.json"),
         include_str!("../../../../plugins/git/plugin.json"),
@@ -278,6 +302,7 @@ fn the_shipped_plugins_still_load() {
             "files:explain-file@files.editor",
             "files:explain-lines@files.editor-selection",
             "files:write-tests@files.editor-selection",
+            "security:fix-scan@security.scan-failure",
             "security:investigate-all@security.findings",
             "wiki:summarise-page@wiki.page",
             "wiki:update-page@wiki.page",

@@ -127,7 +127,7 @@ describe("ui-text-field's search look", () => {
 
   it("gives the box the field's border and ring, the input none, the hint the key look", () => {
     expect(classes(FIELD_BOX)).toEqual(expect.arrayContaining(["border-border-strong", "focus-within:border-accent", "has-[input:focus-visible]:outline-accent"]));
-    expect(classes(FIELD_BARE)).toEqual(expect.arrayContaining(["border-0", "bg-transparent", "focus-visible:outline-none", "max-regular:text-[16px]"]));
+    expect(classes(FIELD_BARE)).toEqual(expect.arrayContaining(["border-0", "bg-transparent", "focus-visible:outline-none", "max-regular:text-[16px]", "text-ellipsis", "placeholder:text-ellipsis"]));
     expect(classes(FIELD_KEY_HINT)).toContain("font-mono");
   });
 

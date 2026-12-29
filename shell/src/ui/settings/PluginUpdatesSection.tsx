@@ -1,13 +1,15 @@
 // Settings › Marketplace › Advanced › Plugin updates and Check for updates (mockup
 // settings-marketplace's `#pol-h` and `#chk-h`): the one instance-wide policy and when the sources
 // are checked, saved with `plugin.updateSettings`, and Check now (`plugin.sourceCheck`), with when
-// a source was last checked and how many updates there are (`plugin.updates`). The server applies
+// a source was last checked, as the source rows say it (a folder's read counts), and how many
+// updates there are (`plugin.updates`). The server applies
 // updates itself as the policy says (step 11); each choice's hint says what it does.
 
 import type { PluginUpdatePolicy } from "@bindings/PluginUpdatePolicy";
 import { Show, createSignal } from "solid-js";
 import { checkSourcesNow, saveUpdateSettings, sourcesState } from "../../state/pluginSources";
 import { pluginUpdates } from "../../state/pluginUpdates";
+import { lastCheckedOf } from "../../state/sourceRows";
 import { sx } from "../../state/sourceStrings";
 import { relativeTime } from "../../state/updates";
 import { checkedLine } from "../../state/updateStrip";
@@ -83,7 +85,7 @@ export function PluginUpdatesSection(props: { now: number }) {
         <div class={SETROW}>
           <div class={NMAIN}>
             <b>{sx("chk.now")}</b>
-            <span class={NMETA} data-part="checked-line">{checkedLine(pluginUpdates.checkedAt, pluginUpdates.offers.length, (ms) => relativeTime(ms, props.now))}</span>
+            <span class={NMETA} data-part="checked-line">{checkedLine(lastCheckedOf(sourcesState.sources), pluginUpdates.checkedAt, pluginUpdates.offers.length, (ms) => relativeTime(ms, props.now))}</span>
             {/* Until a check ends after the press: then the line above has moved on. */}
             <Show when={sourcesState.checkStarted && (pluginUpdates.checkedAt ?? 0) < pressedAt()}>
               <output class={NMETA}>{sx("chk.started")}</output>

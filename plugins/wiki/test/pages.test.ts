@@ -51,6 +51,15 @@ describe("the Pages pane", () => {
     expect(shell.byText("ui-link", "New page").props.href).toBe("papote:wiki?new=1");
   });
 
+  it("says a workspace without a folder has none, with a link to where one is chosen", async () => {
+    const b = new FakeBackend();
+    b.noFolder = true;
+    await start(b);
+    expect(shell.text()).toContain("This workspace has no folder");
+    expect(shell.all("ui-tree")).toEqual([]);
+    expect(shell.byText("ui-link", "Choose a folder…").props.href).toBe("papote:settings/this-workspace#workspace-folder");
+  });
+
   it("opens the folders of the page shown and marks it; a folder opens and closes", async () => {
     await start(sample(), ["d4"]);
     expect(await labels()).toEqual(["All pages", "plugins", "specs", "Wiki plugin", "runner", "Design principles"]);
@@ -94,10 +103,15 @@ describe("the Pages pane", () => {
 
   it("searches the wiki as you type, and says when nothing matches", async () => {
     await start(sample());
-    await act(shell.one("ui-text-field", { label: "Search the wiki" }), "input", { value: "server" });
-    expect(shell.one("ui-list-item", { label: "Restarts" }).props.key).toBe("d3");
-    expect(shell.one("ui-link", { href: "papote:wiki/d3" })).toBeTruthy();
-    expect(String(shell.one("ui-list-item", { label: "Restarts" }).props.detail)).toContain("runner");
+    const field = shell.one("ui-text-field", { label: "Search the wiki" });
+    expect(field.props).toMatchObject({ search: true, labelHidden: true, placeholder: "Search the wiki" });
+    await act(field, "input", { value: "server" });
+    // The title is the link, with no label of the row's own and no separate Open.
+    const row = shell.one("ui-list-item", { key: "d3" });
+    expect(row.props.label).toBeUndefined();
+    expect(shell.textOf(shell.one("ui-link", { href: "papote:wiki/d3" }))).toBe("Restarts");
+    expect(shell.all("ui-link").map((n) => shell.textOf(n))).not.toContain("Open");
+    expect(row.props.detail).toBe("runner");
     await act(shell.one("ui-text-field", { label: "Search the wiki" }), "input", { value: "zzz" });
     expect(shell.text()).toContain("No page holds “zzz”.");
     await act(shell.one("ui-text-field", { label: "Search the wiki" }), "input", { value: "" });
@@ -111,7 +125,7 @@ describe("the Pages pane", () => {
     for (const value of ["s", "se", "ser", "serv", "server"]) shell.event(field, "input", { value });
     await shell.settle();
     expect(b.searched).toEqual(["s", "server"]);
-    expect(shell.one("ui-list-item", { label: "Restarts" }).props.key).toBe("d3");
+    expect(shell.one("ui-list-item", { key: "d3" })).toBeTruthy();
   });
 
   it("draws once when the wiki is read again with a search shown", async () => {
@@ -121,6 +135,6 @@ describe("the Pages pane", () => {
     shell.viewEvent("changed", {});
     await shell.settle();
     expect(shell.records.filter((r) => r.op === "remove").length - before).toBe(1);
-    expect(shell.one("ui-list-item", { label: "Restarts" })).toBeTruthy();
+    expect(shell.one("ui-list-item", { key: "d3" })).toBeTruthy();
   });
 });

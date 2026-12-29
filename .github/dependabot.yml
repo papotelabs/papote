@@ -13,7 +13,9 @@ updates:
   # Remove an entry when its port starts.
   # directories: the three Cargo workspaces, each with its Cargo.lock: the root, plugins/ (every
   # backend and plugins/shared/language-server), and Monitor's native backend, kept apart.
+  # target-branch: dev, where every pull request goes; main only takes dev once a beta is ready.
   - package-ecosystem: cargo
+    target-branch: dev
     directories:
       - "/"
       - "/plugins"
@@ -63,6 +65,7 @@ updates:
       - dependency-name: "dirs"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
+    target-branch: dev
     directory: "/"
     schedule:
       interval: weekly
@@ -84,6 +87,7 @@ updates:
         update-types: ["version-update:semver-major"]
   # The workflows pin actions to commit SHAs; Dependabot updates the SHA and its version comment.
   - package-ecosystem: github-actions
+    target-branch: dev
     directory: "/"
     schedule:
       interval: monthly

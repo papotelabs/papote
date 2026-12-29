@@ -4,31 +4,24 @@
 // the same line as a worker view's. RemoteView draws one only for a plugin whose grant records
 // `power`, and never in safe mode.
 
-import { Match, Show, Switch, createEffect, createMemo, createSignal, onCleanup, onMount, untrack } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import type { PageFrameOptions } from "@papote/plugin/page";
-import { cx } from "../lib/native";
 import { frameGrantOf, planFrame } from "../../plugins/frameOrigin";
 import { PageRuntime } from "../../plugins/pageRuntime";
 import type { NavigateMessage } from "../../plugins/protocol";
-import type { ViewEnvironment } from "../../plugins/runtime";
 import { viewWorkspaceOf } from "../../plugins/viewWorkspace";
 import { workspaces } from "../../state/client";
-import { currentLocale } from "../../state/locale";
-import { viewWorktree } from "../../state/router";
+import { folderEpoch } from "../../state/folderEpoch";
 import { pageViewMounted } from "../../state/pageViews";
 import { pluginHost } from "../../state/pluginHosts";
-import { forgetViews, listenToViewEvents, pageDeps, reloadsOf, usePlugins } from "../../state/plugins";
-import { themeMode } from "../../state/theme";
-import { viewOpened } from "../../state/viewsOpen";
-import type { SizeClass } from "../../styles/breakpoints";
-import { LOADING_LINE } from "../look";
+import { forgetViews, pageDeps, reloadsOf, usePlugins } from "../../state/plugins";
+import { framesAvailable } from "../../state/frames";
+import { pageCodeAllowed } from "../../state/pageCode";
+import { BrowserUnavailable } from "./BrowserUnavailable";
 import { frameElement } from "./frameElement";
 import { watchFrame } from "./frameWatch";
 import type { RemoteViewProps } from "./RemoteView";
-import { themeTokens } from "./themeTokens";
-import { ViewFailed } from "./ViewFailed";
-import { observeShown } from "./viewShown";
-import { observeSizeClass, sizeTargetOf } from "./viewSize";
+import { ViewProgress, isDrawn, useRuntimeSession, useViewSurroundings } from "./viewChrome";
 
 /** The host fills its slot: a box, never `display: contents`. */
 const HOST = "flex min-block-0 min-inline-0 flex-[1_1_auto] flex-col";
@@ -44,36 +37,20 @@ export interface PageViewProps extends Omit<RemoteViewProps, "onConfig" | "close
   onFailed?: (reason: string) => void;
 }
 
-/** The core slots whose views count as open for the idle stop, and a plugin's own view slots, as RemoteView. */
-const keepsPluginUp = (slot: string) =>
-  ["shell.tab", "shell.pane", "shell.viewer", "shell.widget"].includes(slot) || !(slot.startsWith("shell.") || slot.startsWith("conversation."));
-
+/** The view, or in a browser tab (no app, a server policy with no frame) a short "not available" line and nothing mounted. */
 export function PageView(props: PageViewProps) {
+  return (
+    <Show when={framesAvailable() && pageCodeAllowed()} fallback={<BrowserUnavailable what="view" pluginName={props.pluginName} onUnavailable={(reason) => props.onFailed?.(reason)} />}>
+      <RunningPageView {...props} />
+    </Show>
+  );
+}
+
+function RunningPageView(props: PageViewProps) {
   const [generation, setGeneration] = createSignal(0);
   const pluginId = createMemo(() => props.plugin);
   const workspaceId = createMemo(() => props.workspace);
-  const [measured, setMeasured] = createSignal<SizeClass>("regular");
-  const size = (): SizeClass => (props.compact && !props.sizeFrom ? "compact" : measured());
-  let frame: HTMLDivElement | undefined;
-  onMount(() => {
-    if (!frame) return;
-    const target = sizeTargetOf(frame, props.compact === true, props.sizeFrom);
-    if (target) onCleanup(observeSizeClass(target, setMeasured));
-  });
-  const [shown, setShown] = createSignal(true);
-  onMount(() => {
-    if (frame) onCleanup(observeShown(frame, setShown));
-  });
-  const environment = (): ViewEnvironment => ({
-    size: size(),
-    theme: { mode: themeMode(), tokens: themeTokens(themeMode()) },
-    locale: currentLocale(),
-    worktree: viewWorktree(props.workspace),
-  });
-  createEffect(() => {
-    if (!keepsPluginUp(props.slot)) return;
-    onCleanup(viewOpened(workspaceId(), pluginId()));
-  });
+  const { setFrame, size, shown, environment } = useViewSurroundings(props);
   // The plugin's grant, read when the view makes a frame (`ctx.frame`).
   const plugins = usePlugins(workspaceId);
   // The watches of the frames still loading (frameWatch.ts), ended with the runtime that made them.
@@ -96,10 +73,12 @@ export function PageView(props: PageViewProps) {
   // The plugin's host API (`ctx.papote`), while its interface changes are on and it declared hooks:
   // the view starts again when it comes or goes, so it never holds an ended one.
   const papote = createMemo(() => pluginHost(workspaceId(), pluginId()));
-  // One runtime per generation, only built here; the plugin read again starts a new one too.
+  // One runtime per generation, only built here; the plugin read again starts a new one too, as
+  // does the workspace's folder changed to another (the view is told the workspace when it starts).
   const runtime = createMemo(() => {
     generation();
     reloadsOf(pluginId());
+    folderEpoch(workspaceId());
     const host = papote();
     return untrack(() => {
       const emit = props.emit;
@@ -116,27 +95,14 @@ export function PageView(props: PageViewProps) {
     });
   });
   // The module is imported and mounted here, and disposed when a reload replaces the runtime or the slot goes.
-  createEffect(() => {
-    const rt = runtime();
-    const unlisten = untrack(() => {
-      const stop = listenToViewEvents(props.workspace, props.plugin, rt);
-      void rt.start();
-      return stop;
-    });
-    onCleanup(() => {
-      unlisten();
-      rt.dispose();
-      for (const stop of frameWatches) stop();
-      frameWatches.clear();
-    });
+  useRuntimeSession(props, runtime, { shown, environment }, () => {
+    for (const stop of frameWatches) stop();
+    frameWatches.clear();
   });
   // Counted as mounted while it runs (state/pageViews.ts).
   createEffect(() => {
     if (runtime().state().kind === "running") onCleanup(pageViewMounted());
   });
-  createEffect(() => { runtime().setEnvironment(environment()); });
-  createEffect(() => { runtime().setVisible(shown()); });
-  createEffect(() => { runtime().setContext(props.context); });
   createEffect(() => {
     const s = runtime().state();
     if (s.kind === "failed") untrack(() => props.onFailed?.(s.reason));
@@ -146,14 +112,11 @@ export function PageView(props: PageViewProps) {
     setGeneration(generation() + 1);
   };
   const state = () => runtime().state();
-  const drawn = () => {
-    const s = state();
-    return s.kind === "running" && s.drawn;
-  };
+  const drawn = () => isDrawn(state());
 
   return (
     <section
-      ref={frame}
+      ref={setFrame}
       class="remote-view page-view flex min-block-0 flex-col"
       classList={{ compact: props.compact === true }}
       data-plugin={props.plugin}
@@ -163,16 +126,8 @@ export function PageView(props: PageViewProps) {
       data-size={size()}
       aria-label={props.label}
     >
-      <Switch>
-        <Match when={(() => { const s = state(); return s.kind === "failed" ? s : null; })()}>
-          {(s) => <ViewFailed pluginName={props.pluginName} plugin={props.plugin} view={`${props.slot}:${props.viewId}`} reason={s().reason} compact={props.compact} onReload={reload} failed={props.failed} />}
-        </Match>
-        <Match when={!drawn()}>
-          <Show when={props.pending} fallback={<output class={cx(LOADING_LINE, "block")}>Loading {props.pluginName}'s view…</output>}>
-            {props.pending}
-          </Show>
-        </Match>
-      </Switch>
+      {/* Always mounted, a reload included: it counts the top bar's automatic retry (viewChrome.tsx). */}
+      <ViewProgress {...props} state={state()} onReload={reload} />
       {/* There while it mounts, so the module draws into a host in the page; gone once it failed. */}
       <Show when={state().kind !== "failed"}>{runtime().host}</Show>
     </section>

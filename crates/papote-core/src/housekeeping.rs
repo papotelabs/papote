@@ -1,7 +1,9 @@
 //! The housekeeping tools on the conversation itself, with no card: `papote.tag` and
 //! `papote.rename` (which may also name a conversation the caller started; any other is
-//! `papote.edit_conversation`'s, [`crate::edit_conversation`]), `papote.close`; and
-//! `papote.guide`, a plugin's full guide. Schemas, checks and result texts; the engine applies
+//! `papote.edit_conversation`'s, [`crate::edit_conversation`]), `papote.close` (the calling
+//! conversation alone: another one's state is `papote.set_conversation_state`'s,
+//! [`crate::set_conversation_state`], and its deletion `papote.delete_conversation`'s,
+//! [`crate::delete_conversation`]); and `papote.guide`, a plugin's full guide. Schemas, checks and result texts; the engine applies
 //! them.
 
 use crate::ids::ConversationId;
@@ -41,7 +43,9 @@ so your last message still arrives.";
 pub const GUIDE_DESCRIPTION: &str = "Read the full guide of a plugin added to this workspace: \
 how its files and tools are used and what it must not do. Read it before using a plugin whose \
 guide you do not have. With plugin `papote`: Papote's guide to writing plugins (the manifest, \
-slots, views, the workspace's power plugin); read it before writing or changing a plugin.";
+slots, views, the workspace's power plugin); read it before writing or changing a plugin. With plugin `workspaces`: the use cases that pair what \
+people asked for with the workspace that served them; read it before setting up or reworking a \
+workspace.";
 
 /// The id `papote.guide` answers with [`PLUGIN_AUTHORING`] rather than a plugin's guide. It is
 /// reserved ([`crate::plugin::names::RESERVED_IDS`]), so no plugin can take it.
@@ -50,6 +54,32 @@ pub const PAPOTE_GUIDE_ID: &str = "papote";
 /// Papote's own guide to writing a plugin (the workspace's power plugin first), shipped with
 /// the core: `papote.guide { plugin: "papote" }` answers it without asking the plugin host.
 pub const PLUGIN_AUTHORING: &str = include_str!("plugin_authoring.md");
+
+/// The id `papote.guide` answers with [`WORKSPACE_RECIPES`]. Reserved like [`PAPOTE_GUIDE_ID`]
+/// ([`crate::plugin::names::RESERVED_IDS`]), so no plugin can take it.
+pub const WORKSPACES_GUIDE_ID: &str = "workspaces";
+
+/// A catalogue of use cases, each pairing what people asked for with the workspace that served
+/// it: `papote.guide { plugin: "workspaces" }` answers it without asking the plugin host.
+///
+/// `workspace_recipes.md` (the introduction, which says how to read both shapes, and the short
+/// cases), then the pages people read in the repository, whole and unchanged, so that each of
+/// those cases has one text. All of it is compiled in: nothing is read at run time.
+///
+/// `docs/use-cases/` is thereby a source of this crate, outside its folder. What decides from
+/// paths that Rust is rebuilt, tested or shipped names it: CI's areas (`ci.yml`),
+/// `tools/ci/affected-crates.mjs`, `scripts/prepush/plan.mjs`, `RUST_INPUTS`
+/// (`tools/dev/worktree-preview-lib.mjs`), the `Dockerfile` with `.dockerignore`, and
+/// `.gitattributes` for its line ends. A page embedded from another folder is added to each.
+pub const WORKSPACE_RECIPES: &str = concat!(
+    include_str!("workspace_recipes.md"),
+    "\n",
+    include_str!("../../../docs/use-cases/software-project.md"),
+    "\n",
+    include_str!("../../../docs/use-cases/personal-budget.md"),
+    "\n",
+    include_str!("../../../docs/use-cases/trip-planning.md"),
+);
 
 /// Most characters of a tag.
 pub const TAG_MAX: usize = 32;
@@ -107,7 +137,8 @@ pub fn guide_schema() -> Value {
         "properties": {
             "plugin": { "type": "string", "minLength": 1,
                 "description": "The id of a plugin added to this workspace, or `papote` for \
-    the guide to writing plugins (manifest, slots, views, the workspace's power plugin)." }
+    the guide to writing plugins (manifest, slots, views, the workspace's power plugin), or `workspaces` for the use cases of \
+    workspaces." }
         }
     })
 }
@@ -312,10 +343,18 @@ pub fn parse_guide(input: &Value) -> Result<String, String> {
 }
 
 /// The guide Papote itself answers for `plugin`, with no plugin behind it: [`PLUGIN_AUTHORING`]
-/// for [`PAPOTE_GUIDE_ID`]; `None` for any other id, whose guide is its manifest's.
+/// for [`PAPOTE_GUIDE_ID`], [`WORKSPACE_RECIPES`] for [`WORKSPACES_GUIDE_ID`]; `None` for any other id, whose guide is its manifest's.
 pub fn builtin_guide(plugin: &str) -> Option<&'static str> {
-    (plugin == PAPOTE_GUIDE_ID).then_some(PLUGIN_AUTHORING)
+    match plugin {
+        PAPOTE_GUIDE_ID => Some(PLUGIN_AUTHORING),
+        WORKSPACES_GUIDE_ID => Some(WORKSPACE_RECIPES),
+        _ => None,
+    }
 }
+
+#[cfg(test)]
+#[path = "housekeeping_workspaces_tests.rs"]
+mod workspaces_tests;
 
 #[cfg(test)]
 mod tests {
@@ -430,6 +469,9 @@ mod tests {
         assert_eq!(builtin_guide("papote"), Some(PLUGIN_AUTHORING));
         assert!(PLUGIN_AUTHORING.contains("plugin.json"));
         assert_eq!(builtin_guide("git"), None);
+        assert!(GUIDE_DESCRIPTION.contains("`workspaces`"));
+        let said = guide_schema()["properties"]["plugin"]["description"].to_string();
+        assert!(said.contains("`workspaces`"), "{said}");
         assert!(GUIDE_DESCRIPTION.contains("`papote`"));
         let said = guide_schema()["properties"]["plugin"]["description"].to_string();
         assert!(said.contains("`papote`"), "{said}");

@@ -11,6 +11,9 @@
 //! Read-only: it never stops or signals a process and never deletes a file. Stdout carries
 //! the protocol only; the log is stderr.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 mod alerting;
 mod alerts;
 mod asked;
@@ -33,6 +36,7 @@ mod sampler;
 mod series;
 mod tree;
 mod walk;
+mod walking;
 mod words;
 
 use plugin::{Monitor, Shared};
@@ -43,6 +47,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 fn main() {
+    // The background activities (the disk walk's, `walking.rs`) are lines of stdout, written
+    // under its lock as `send` writes its own.
+    papote_plugin_sdk::background::send_on_stdout();
     let shared = Arc::new(Shared::default());
     shared.lock().workspace = std::env::var("PAPOTE_WORKSPACE").ok();
     let sampling = Arc::clone(&shared);

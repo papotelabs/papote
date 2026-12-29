@@ -187,6 +187,21 @@ describe("the panel", () => {
     expect(shell.calls.map((c) => c.handler)).toEqual(["runs"]);
   });
 
+  it("opens a row's run on Enter or a double-click, as its link does, and nothing for a row it does not show", async () => {
+    await open(backend().handlers());
+    const list = shell.one("ui-item-list");
+    expect(list.events).toContain("activate");
+    // The second row's key, as the shell sends it back.
+    const key = rows()[1]?.props.key;
+    await send(list, "activate", { key });
+    expect(shell.sent("navigate")).toEqual([{ t: "navigate", route: "papote:runner?script=build&run=x_1" }]);
+    expect(shown(rows()[1] as Node).href).toBe("papote:runner?script=build&run=x_1");
+    // A key of no row drawn goes nowhere: the address is a row's own, never the event's.
+    await send(list, "activate", { key: "papote:settings" });
+    expect(shell.sent("navigate")).toHaveLength(1);
+    expect(shell.calls.map((c) => c.handler)).toEqual(["runs"]);
+  });
+
   it("never reads the core's runs through scripts, which the host refuses a lent view", async () => {
     // As the real backend answers a lent view: `scripts` carries the host's refusal, `runs`
     // what the plugin's timer last read.
@@ -233,22 +248,47 @@ describe("the panel", () => {
     expect(shell.textOf(rows()[1] as Node)).not.toContain("exit code");
   });
 
-  it("says there are no runs yet", async () => {
+  it("says there are no runs yet, with one button that opens the Runner tab", async () => {
     await open(new FakeBackend([dev]).handlers());
-    expect(shell.one("ui-empty").props.title).toBe("No runs yet");
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "No runs yet", icon: "play" });
+    // One action, the primary button: no second link above it.
+    expect(shell.all("ui-link")).toEqual([]);
+    const button = shell.byText("ui-button", "Open Runner");
+    expect(button.props.tone).toBe("primary");
+    await send(button, "press", null);
+    expect(shell.sent("navigate")).toEqual([{ t: "navigate", route: "papote:runner" }]);
   });
 
-  it("says why the runs could not be read, and reads them again on Try again", async () => {
-    let fail = true;
+  it("tells a failed read in a toast with Retry, once, and says the runs are not loaded", async () => {
+    let fail: string | null = "the plugin stopped";
     const b = backend();
     const runs = b.handlers().runs as Handler;
     await open({ runs: (args) => {
-      if (fail) throw new Error("this workspace has no folder");
+      if (fail) throw new Error(fail);
       return runs(args);
     } });
-    expect(shell.one("ui-error-state").props.title).toBe("The runs could not be read: this workspace has no folder");
-    fail = false;
-    await send(shell.one("ui-error-state"), "retry", null);
+    const toasts = () => shell.sent("toast").filter((m) => m.tone === "danger");
+    expect(shell.all("ui-error-state")).toEqual([]);
+    expect(shell.text()).toContain("Runs not loaded");
+    expect(toasts()).toHaveLength(1);
+    expect(toasts()[0]).toMatchObject({ text: "The runs could not be read: the plugin stopped", action: { label: "Retry" } });
+    // The panel's own reads fail the same way: the toast is not raised again.
+    shell.viewEvent("history.changed", { script: "dev" });
+    await shell.settle();
+    expect(toasts()).toHaveLength(1);
+    // Retry in the panel is the person asking: the same failure is told again.
+    await send(shell.byText("ui-button", "Retry"), "press", null);
+    expect(toasts()).toHaveLength(2);
+    fail = null;
+    shell.post({ t: "toast-action", id: String(toasts()[0]?.id) });
+    await shell.settle();
+    expect(rows().map((r) => shown(r).state)).toEqual(["running", "failed"]);
+    expect(shell.text()).not.toContain("Runs not loaded");
+    // A later failure keeps the runs read before, under a toast.
+    fail = "the plugin is busy";
+    shell.viewEvent("history.changed", { script: "dev" });
+    await shell.settle();
+    expect(toasts().at(-1)).toMatchObject({ text: "The runs could not be read: the plugin is busy" });
     expect(rows().map((r) => shown(r).state)).toEqual(["running", "failed"]);
   });
 });

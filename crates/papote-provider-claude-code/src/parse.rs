@@ -85,11 +85,18 @@ pub(crate) enum Parsed {
     SessionLost,
     /// `claude` stopped at `--max-budget-usd` (`subtype: error_max_budget_usd`, seen).
     BudgetReached,
-    /// The segment ended well; `claude`'s own cost figure (the whole session's), for the log.
-    Done {
-        /// `result.total_cost_usd`.
-        total_cost_usd: Option<f64>,
+    /// `claude` compacted the session by itself (`system/compact_boundary`): what its context
+    /// held of the conversation is now a summary.
+    Compacted,
+    /// What `claude` says the calls since its last result cost, in micro-dollars
+    /// ([`crate::own_cost::reported`]): before what a result that names a usable cost gives.
+    Cost {
+        /// `result.model_usage_since_last_result`'s `costUSD`s, summed.
+        micros: u64,
     },
+    /// The segment ended well. `result.total_cost_usd` is not read: after `--resume` it is
+    /// the whole session's.
+    Done,
     /// The segment failed.
     Failed(ProviderError),
 }
@@ -109,9 +116,30 @@ pub(crate) struct Parser {
     model: Option<String>,
     /// The user lines of stdin echoed so far (`--replay-user-messages`), the prompt's first.
     echoes: usize,
+    /// The segment asked for Claude Code's tool search: `init` may list it.
+    search: bool,
+    /// The request sent tools as deferred ([`crate::kept`]): `init` must then list the tool
+    /// search, which loads them.
+    deferred: bool,
 }
 
 impl Parser {
+    /// The same parser for a request that sent some of its tools deferred: a `claude` whose
+    /// `init` then lacks the tool search cannot load them, and the segment fails.
+    pub fn with_deferred(mut self, deferred: bool) -> Self {
+        self.deferred = deferred;
+        self
+    }
+
+    /// A parser for a segment that asked for Claude Code's tool search (`search`) or for no
+    /// built-in tool at all, as [`Parser::default`] is.
+    pub fn new(search: bool) -> Self {
+        Self {
+            search,
+            ..Self::default()
+        }
+    }
+
     /// What `line` says, `now` being the Unix time in seconds (for a wait to report).
     pub fn feed(&mut self, line: &str, now: u64) -> Vec<Parsed> {
         let Ok(v) = serde_json::from_str::<Value>(line) else {
@@ -130,35 +158,19 @@ impl Parser {
             "result" => {
                 let window = context_window(&v["modelUsage"], self.model.as_deref());
                 let mut out: Vec<Parsed> = window.map(Parsed::ContextWindow).into_iter().collect();
-                out.push(self.result(&v, now));
+                let end = self.result(&v, now);
+                // A lost session ran nothing: the engine starts another.
+                let cost = crate::own_cost::reported(&v["model_usage_since_last_result"]);
+                if let Some(micros) = cost.filter(|_| end != Parsed::SessionLost) {
+                    out.push(Parsed::Cost { micros });
+                }
+                out.push(end);
                 out
             }
             "prompt_suggestion" => match str_at(&v, "suggestion").trim() {
                 "" => Vec::new(),
                 text => vec![Parsed::Suggestion(text.to_owned())],
             },
-            _ => Vec::new(),
-        }
-    }
-
-    fn system(&mut self, v: &Value) -> Vec<Parsed> {
-        match str_at(v, "subtype") {
-            "init" => {
-                let parsed = init(v);
-                if let Parsed::Init { model, .. } = &parsed {
-                    self.model = Some(model.clone());
-                }
-                vec![parsed]
-            }
-            "api_retry" => {
-                let error = str_at(v, "error").to_owned();
-                let attempt = v["attempt"].as_u64().unwrap_or(0);
-                let most = v["max_retries"].as_u64().unwrap_or(0);
-                let said =
-                    format!("Claude Code is retrying: {error} (attempt {attempt} of {most})");
-                self.retry_error = Some(error);
-                vec![Parsed::Notice(said)]
-            }
             _ => Vec::new(),
         }
     }
@@ -262,9 +274,7 @@ impl Parser {
             return Parsed::Failed(ProviderError::new(ProviderErrorKind::Other, said));
         }
         if str_at(v, "subtype") == "success" && v["is_error"] != Value::Bool(true) {
-            return Parsed::Done {
-                total_cost_usd: v["total_cost_usd"].as_f64(),
-            };
+            return Parsed::Done;
         }
         let text = match str_at(v, "result") {
             "" if errors.is_empty() => format!("Claude Code failed ({})", str_at(v, "subtype")),
@@ -345,43 +355,6 @@ fn image_refused(m: &Value) -> Option<Parsed> {
         ProviderErrorKind::Other,
         message,
     )))
-}
-
-/// `system/init`, failing closed: any tool that is not Papote's, a missing or malformed
-/// `tools` list (a `claude` release that renamed it would otherwise pass unchecked), or
-/// Papote's server not connected, fails the segment.
-fn init(v: &Value) -> Parsed {
-    let Some(tools) = v["tools"].as_array() else {
-        let said = "Claude Code's init message has no list of tools, so Papote cannot check that \
-                    it offers none of its own";
-        return Parsed::Failed(ProviderError::new(ProviderErrorKind::Other, said));
-    };
-    let foreign: Vec<&str> = tools
-        .iter()
-        .filter_map(Value::as_str)
-        .filter(|t| !t.starts_with(TOOL_PREFIX))
-        .collect();
-    if !foreign.is_empty() {
-        let said = format!(
-            "Claude Code offered its own tools ({}), which Papote does not allow",
-            foreign.join(", ")
-        );
-        return Parsed::Failed(ProviderError::new(ProviderErrorKind::Other, said));
-    }
-    let papote = v["mcp_servers"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|s| str_at(s, "name") == "papote");
-    let status = papote.map_or("missing", |s| str_at(s, "status"));
-    if status != "connected" {
-        let said = format!("Claude Code could not reach Papote's tools (server {status})");
-        return Parsed::Failed(ProviderError::new(ProviderErrorKind::Unavailable, said));
-    }
-    Parsed::Init {
-        session_id: str_at(v, "session_id").to_owned(),
-        model: str_at(v, "model").to_owned(),
-    }
 }
 
 fn plan_usage(info: &Value) -> PlanUsage {
@@ -465,9 +438,16 @@ fn str_at<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().unwrap_or_default()
 }
 
+#[path = "parse_system.rs"]
+mod system;
+
 #[path = "parse_user.rs"]
 mod user;
 
 #[cfg(test)]
 #[path = "parse_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "parse_cost_tests.rs"]
+mod cost_tests;

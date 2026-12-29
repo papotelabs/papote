@@ -47,7 +47,7 @@ export function option(args, name) {
  */
 export function refuseUnknown(args, { options = [], flags = [] }) {
   for (let i = 0; i < args.length; i++) {
-    const a = args[i];
+    const a = args[i] ?? "";
     if (options.includes(a.replace(/^--/, "")) && a.startsWith("--")) {
       i++;
       continue;
@@ -72,9 +72,36 @@ export function isFile(p) {
   }
 }
 
-/** Whether `v` is a plain x.y.z version. @param {string} v */
+/** What a refusal says a version must look like. */
+export const VERSION_FORMS = "x.y.z or x.y.z-beta.N";
+
+/** Whether `v` is `x.y.z` (stable) or `x.y.z-beta.N` (beta, N ≥ 1): nothing else. @param {string} v */
 export function isVersion(v) {
-  return /^\d+\.\d+\.\d+$/.test(v);
+  return /^\d+\.\d+\.\d+$/.test(v) || /^\d+\.\d+\.\d+-beta\.[1-9]\d*$/.test(v);
+}
+
+/** Whether `v` is a beta version (`x.y.z-beta.N`). @param {string} v */
+export function isBeta(v) {
+  return /^\d+\.\d+\.\d+-beta\.[1-9]\d*$/.test(v);
+}
+
+/** The channel a version belongs to: beta for `x.y.z-beta.N`, else stable. @param {string} v @returns {"stable" | "beta"} */
+export function channelOf(v) {
+  return isBeta(v) ? "beta" : "stable";
+}
+
+/**
+ * The channel of `version`, from `--channel` when given: it must agree with the version (a beta
+ * version is on beta, a plain one on stable).
+ * @param {string} version @param {string | undefined} given @returns {"stable" | "beta"}
+ */
+export function channelFor(version, given) {
+  if (given !== undefined && given !== "stable" && given !== "beta") fail(`--channel ${given}: stable or beta`);
+  const channel = channelOf(version);
+  if (given !== undefined && given !== channel) {
+    fail(`--channel ${given} contradicts version ${version}, which is on ${channel} (${isBeta(version) ? "x.y.z-beta.N is beta" : "a plain x.y.z is stable"})`);
+  }
+  return channel;
 }
 
 /**
@@ -85,9 +112,10 @@ export function isVersion(v) {
 export function workspaceVersion(cargoToml = path.join(checkout, "Cargo.toml")) {
   const text = fs.readFileSync(cargoToml, "utf8");
   const section = text.split(/^\[workspace\.package\]\s*$/m)[1];
-  const m = section && section.split(/^\[/m)[0].match(/^version\s*=\s*"([^"]+)"/m);
-  if (!m) fail(`no version under [workspace.package] in ${cargoToml}`);
-  return m[1];
+  const m = section && section.split(/^\[/m)[0]?.match(/^version\s*=\s*"([^"]+)"/m);
+  const version = m?.[1];
+  if (version === undefined) fail(`no version under [workspace.package] in ${cargoToml}`);
+  return version;
 }
 
 /** The installer a Tauri NSIS build names after `version`. @param {string} version */

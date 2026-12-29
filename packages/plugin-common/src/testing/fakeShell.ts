@@ -231,6 +231,14 @@ export class FakeShell<M = unknown> {
       if (!this.onMessage(message)) this.post({ t: "result", id: message.id, ok: true, value });
       return;
     }
+    // `startConversations`: the person pressed Start (ids `c_fakestart<request>_<index>`, titles as given or the task's
+    // first 40 characters), unless a subclass answers it itself (a Cancel: `declined`); read with `sent("start")`.
+    if (message.t === "start") {
+      const asked = message.conversations as { title?: string; task: string }[];
+      const started = asked.map((c, i) => ({ id: `c_fakestart${message.id}_${i}`, title: c.title ?? c.task.slice(0, 40) }));
+      if (!this.onMessage(message)) this.post({ t: "result", id: message.id, ok: true, value: { started } });
+      return;
+    }
     // `approveAutomation`, `runAutomation` and `revokeAutomation`: done, as within the person's press
     // (the state approved with the hash asked, a run started), unless a subclass answers them itself
     // (a stale hash: `changed-since-shown`); a test reads them with `sent("automation")`.

@@ -165,7 +165,10 @@ async fn an_error_chunk_mid_stream_keeps_its_kind_and_hides_the_key() {
 
 #[tokio::test]
 async fn http_failures_map_to_kinds_with_their_wait() {
-    let cases: Vec<(Vec<u8>, ProviderErrorKind, Option<u32>)> = vec![
+    // The answer, the kind and wait it ends in, and how many requests that took: a rate limit
+    // with no readable wait is tried again (the config allows one retry), one whose wait is over
+    // the cap is not waited for but reported with it.
+    let cases: Vec<(Vec<u8>, ProviderErrorKind, Option<u32>, usize)> = vec![
         (
             http(
                 "400 Bad Request",
@@ -174,11 +177,13 @@ async fn http_failures_map_to_kinds_with_their_wait() {
             ),
             ProviderErrorKind::ContextFull,
             None,
+            1,
         ),
         (
             http("403 Forbidden", "", "<html>no</html>"),
             ProviderErrorKind::Authentication,
             None,
+            1,
         ),
         (
             http(
@@ -188,29 +193,35 @@ async fn http_failures_map_to_kinds_with_their_wait() {
             ),
             ProviderErrorKind::RateLimit,
             None,
+            2,
         ),
         (
             http(
                 "429 Too Many Requests",
-                "retry-after:   12  \r\n",
+                "retry-after:   120  \r\n",
                 "not json",
             ),
             ProviderErrorKind::RateLimit,
-            Some(12),
+            Some(120),
+            1,
         ),
         (
             http("404 Not Found", "", ""),
             ProviderErrorKind::Other,
             None,
+            1,
         ),
     ];
-    for (response, kind, wait) in cases {
-        let (url, seen) = serve(vec![response], 1).await;
+    for (response, kind, wait, requests) in cases {
+        let (url, seen) = serve(vec![response.clone(), response], 1).await;
         let (events, err) = drain(&provider_at(url)).await;
-        assert!(events.is_empty());
+        assert!(
+            events.iter().all(|e| matches!(e, ProviderEvent::Usage(_))),
+            "{events:?}"
+        );
         let err = err.expect("an error");
         assert_eq!((err.kind, err.retry_after_seconds), (kind, wait), "{err:?}");
-        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(seen.lock().unwrap().len(), requests, "{err:?}");
         assert!(!err.message.contains(KEY));
     }
     // An error body without end is not read whole.
@@ -238,7 +249,10 @@ async fn a_success_whose_body_is_not_a_stream_is_unavailable() {
         )
         .await;
         let (events, err) = drain(&provider_at(url)).await;
-        assert!(events.is_empty(), "{body:?}");
+        assert!(
+            events.iter().all(|e| matches!(e, ProviderEvent::Usage(_))),
+            "{body:?}: {events:?}"
+        );
         let err = err.expect("an error");
         assert_eq!(
             err.kind,

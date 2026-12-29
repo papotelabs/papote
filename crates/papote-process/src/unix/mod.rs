@@ -5,7 +5,7 @@ pub(crate) mod memory;
 pub(crate) mod pty;
 pub(crate) mod pty_front;
 
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, TryLockError};
 
 static SPAWN: Mutex<()> = Mutex::new(());
 
@@ -14,4 +14,13 @@ static SPAWN: Mutex<()> = Mutex::new(());
 /// terminal open, and its output would never reach the end of file.
 pub(crate) fn spawn_lock() -> MutexGuard<'static, ()> {
     SPAWN.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// [`spawn_lock`] when no spawn holds it now, for [`crate::exit`].
+pub(crate) fn try_spawn_lock() -> Option<MutexGuard<'static, ()>> {
+    match SPAWN.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(TryLockError::Poisoned(p)) => Some(p.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
+    }
 }

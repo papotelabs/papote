@@ -2,11 +2,12 @@
 //! state's lock from its first read to its last write and runs in a task of its own
 //! ([`detached`]), so the file and memory move together even when the caller stops waiting.
 
+use crate::Inner;
 use crate::envelope::{Values, seal_values};
+use crate::file::{self, Written};
 use crate::state::{
-    blocking, create_password, create_vault, crypto, io, open_from_vault, open_with_password,
+    Made, blocking, create_password, create_vault, crypto, io, open_from_vault, open_with_password,
 };
-use crate::{Inner, file};
 use papote_core::secret_store::{KeyMode, SecretStoreError};
 use std::sync::Arc;
 use zeroize::Zeroizing;
@@ -42,10 +43,9 @@ impl Inner {
                 return Err(SecretStoreError::NoPassword);
             }
             let values = Values::from([(name, value)]);
-            let (path, vault) = (self.path.clone(), self.vault.clone());
-            let (env, open) = blocking(move || create_vault(&path, &*vault, values)).await??;
-            st.opened_as(env, open);
-            return Ok(());
+            let (path, vault, sync) = (self.path.clone(), self.vault.clone(), self.sync.clone());
+            let made = blocking(move || create_vault(&path, &*vault, &*sync, values)).await??;
+            return st.took(made);
         }
         let mut open = st.opened()?.clone();
         let changed = match value {
@@ -59,15 +59,14 @@ impl Inner {
             return Ok(());
         }
         let mut env = st.envelope()?.clone();
-        let path = self.path.clone();
-        let (env, open) = blocking(move || {
+        let (path, sync) = (self.path.clone(), self.sync.clone());
+        let made = blocking(move || {
             env.data = seal_values(&open.key, &open.values).map_err(crypto)?;
-            file::write(&path, &env).map_err(io)?;
-            Ok::<_, SecretStoreError>((env, open))
+            let written = file::write(&path, &env, &*sync).map_err(io)?;
+            Ok::<_, SecretStoreError>(Made { env, open, written })
         })
         .await??;
-        st.opened_as(env, open);
-        Ok(())
+        st.took(made)
     }
 
     /// Opens the store: with the vault's key in `vault` mode (`password` unused), with
@@ -90,9 +89,11 @@ impl Inner {
             }
             return Ok(());
         }
+        st.throttle.check(self.clock.now())?;
         let e = env.clone();
-        let open = blocking(move || open_with_password(&e, &password)).await??;
-        st.opened_as(env, open);
+        let tried = blocking(move || open_with_password(&e, &password)).await?;
+        st.throttle.record(self.clock.now(), &tried);
+        st.opened_as(env, tried?);
         Ok(())
     }
 
@@ -103,42 +104,46 @@ impl Inner {
         new: Zeroizing<String>,
     ) -> Result<(), SecretStoreError> {
         let mut st = self.state.lock().await;
-        let (path, params) = (self.path.clone(), self.params);
+        let (path, params, sync) = (self.path.clone(), self.params, self.sync.clone());
         if !st.exists {
-            let (env, open) =
-                blocking(move || create_password(&path, &new, params, Values::new())).await??;
-            st.opened_as(env, open);
-            return Ok(());
+            let made =
+                blocking(move || create_password(&path, &new, params, &*sync, Values::new()))
+                    .await??;
+            return st.took(made);
         }
         let env = st.envelope()?.clone();
         let opened = st.open.clone();
         if env.mode == KeyMode::Vault {
             let values = st.opened()?.values.clone();
             let old = env.vault_account.clone();
-            let (env, open) =
-                blocking(move || create_password(&path, &new, params, values)).await??;
-            st.opened_as(env, open);
-            // Only now that memory holds the new file: best effort, the key left behind no
-            // longer opens anything.
-            if let Some(old) = old {
+            let made =
+                blocking(move || create_password(&path, &new, params, &*sync, values)).await??;
+            let sure = made.written == Written::Sure;
+            let told = st.took(made);
+            // Only now that memory holds the new file, and only once it is sure to stay: a
+            // power cut after an unsure write may bring back the old file, which only the old
+            // key opens. Best effort: the key left behind no longer opens anything.
+            if let (true, Some(old)) = (sure, old) {
                 let vault = self.vault.clone();
                 let _ = blocking(move || vault.delete(&old)).await;
             }
-            return Ok(());
+            return told;
         }
         let current = current.ok_or(SecretStoreError::WrongPassword)?;
-        let (env, open) = blocking(move || {
+        st.throttle.check(self.clock.now())?;
+        // A write that is unsure still answers `Ok` here: the password was right.
+        let done = blocking(move || {
             let checked = open_with_password(&env, &current)?;
             let values = opened.map_or(checked.values, |o| o.values);
-            create_password(&path, &new, params, values)
+            create_password(&path, &new, params, &*sync, values)
         })
-        .await??;
-        st.opened_as(env, open);
-        Ok(())
+        .await?;
+        st.throttle.record(self.clock.now(), &done);
+        st.took(done?)
     }
 
-    /// Moves the file key into the OS vault, under a new file key. A locked `password` store
-    /// needs its `password`.
+    /// Moves the file key into the OS vault, under a new file key. A `password` store, locked
+    /// or not, needs its `password`: the vault takes the place of the master password.
     pub(crate) async fn use_vault(
         self: Arc<Self>,
         password: Option<Zeroizing<String>>,
@@ -152,12 +157,11 @@ impl Inner {
                 "there is no OS vault on this computer".into(),
             ));
         }
-        let path = self.path.clone();
+        let (path, sync) = (self.path.clone(), self.sync.clone());
         if !st.exists {
-            let (env, open) =
-                blocking(move || create_vault(&path, &*vault, Values::new())).await??;
-            st.opened_as(env, open);
-            return Ok(());
+            let made =
+                blocking(move || create_vault(&path, &*vault, &*sync, Values::new())).await??;
+            return st.took(made);
         }
         let env = st.envelope()?.clone();
         if env.mode == KeyMode::Vault {
@@ -167,17 +171,24 @@ impl Inner {
             drop(st);
             return self.unlock(Zeroizing::new(String::new())).await;
         }
-        let values = match (&st.open, password) {
-            (Some(open), _) => open.values.clone(),
-            (None, Some(password)) => {
-                blocking(move || open_with_password(&env, &password))
-                    .await??
-                    .values
-            }
-            (None, None) => return Err(SecretStoreError::Locked),
+        // Leaving `password` mode drops the master password, so it is checked every time,
+        // the store unlocked or not.
+        let Some(password) = password else {
+            return Err(if st.open.is_some() {
+                SecretStoreError::WrongPassword
+            } else {
+                SecretStoreError::Locked
+            });
         };
-        let (env, open) = blocking(move || create_vault(&path, &*vault, values)).await??;
-        st.opened_as(env, open);
-        Ok(())
+        st.throttle.check(self.clock.now())?;
+        let tried = blocking(move || open_with_password(&env, &password)).await?;
+        st.throttle.record(self.clock.now(), &tried);
+        let checked = tried?;
+        let values = st
+            .open
+            .as_ref()
+            .map_or(checked.values, |open| open.values.clone());
+        let made = blocking(move || create_vault(&path, &*vault, &*sync, values)).await??;
+        st.took(made)
     }
 }

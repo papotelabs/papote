@@ -13,15 +13,17 @@ import { launch } from "../tools/release-common/launch.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "coverage");
 const tsDirs = [
-  "shell", "packages/plugin", "plugins/anthropic", "plugins/browser", "plugins/claude", "plugins/codex", "plugins/ollama", "plugins/dashboard", "plugins/demo",
+  "shell", "packages/plugin", "plugins/anthropic", "plugins/browser", "plugins/claude", "plugins/codex", "plugins/ollama", "plugins/dashboard",
   "plugins/diagrams", "plugins/files", "plugins/gemini", "plugins/git", "plugins/mockups", "plugins/screenshot",
   "plugins/security", "plugins/wiki", "plugins/docker", "plugins/monitor", "plugins/runner", "plugins/terminal",
   "plugins/mistral",
   "plugins/mammouth",
+  "plugins/openai",
   "plugins/email",
   "plugins/rust",
   "plugins/typescript",
   "plugins/map",
+  "plugins/qa",
   "plugins/calendar",
 ];
 const wanted = process.argv.slice(2);

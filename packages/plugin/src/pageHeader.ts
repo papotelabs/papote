@@ -29,6 +29,10 @@ export interface PageHeaderBadge {
  * opens the `shell.menu` place `menu` with the facts `menuContext` (an object), drawn by the
  * shell, and the shell draws the place's wand at the end of the title row, after the actions. A
  * `wandSlot` inside the header takes that wand instead.
+ *
+ * `wandSlot`: the header is itself the slot of the nearest enclosing `menu` (a `ui-stack`'s around
+ * it): that wand is drawn at the end of the title row, after the actions, and stays there when the
+ * header folds, rather than at the end of the stack.
  */
 export interface PageHeaderProps {
   title: string;
@@ -38,6 +42,7 @@ export interface PageHeaderProps {
   truncate?: "end" | "middle";
   menu?: string;
   menuContext?: Record<string, unknown>;
+  wandSlot?: boolean;
 }
 
 /**
@@ -51,6 +56,8 @@ export interface PageToolbarProps {
   label: string;
   items?: ToolbarItem[];
   overflowLabel?: string;
+  /** The controls stay on the title's row, at its end, whatever the width: the title is cut instead of the header folding. */
+  nowrap?: boolean;
 }
 
 /** `press`: an action was pressed, in the bar or in the ⋯ menu. */

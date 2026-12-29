@@ -126,9 +126,13 @@ describe("an image of any other address", () => {
     expect(inDocument("![x][r]\n\n[r]: <>")).toEqual([picture("x")]);
   });
 
-  it("keeps raw HTML's <img> as text", () => {
-    expect(imagesOf(documentMarkdown('<img src="https://evil.example/p.png">'))).toEqual([]);
+  it("puts a document's HTML <img> under the same check, and keeps a reply's and a store page's as text", () => {
+    // Not loaded: a web image waits for a click, and any other address is a plain placeholder.
+    expect(imagesOf(documentMarkdown('<img src="https://evil.example/p.png">'))).toEqual([{ t: "webImage", src: "https://evil.example/p.png", host: "evil.example", alt: "" }]);
+    expect(imagesOf(documentMarkdown('<img src="data:image/png;base64,AAAA" alt="x"> <img src="http://evil.example/p.png" alt="y">'))).toEqual([picture("x"), picture("y")]);
     expect(JSON.stringify(messageMarkdown('<img src="a.png" onerror="alert(1)">'))).toContain("<img src=");
+    expect(imagesOf(messageMarkdown('<img src="https://evil.example/p.png">'))).toEqual([]);
+    expect(imagesOf(renderableMarkdown('<img src="shots/a.png">', ["shots/a.png"]))).toEqual([]);
   });
 });
 

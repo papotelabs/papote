@@ -9,6 +9,7 @@ import { el, type ElementNode, type PageHeaderBadge } from "@papote/plugin/view"
 import { edged } from "./box.ts";
 import { isImageTooLarge, isPdfTooLarge, type FileInfo } from "../shared/types.ts";
 import type { Mode } from "./mode.ts";
+import { isSent, sentTitle } from "./sent.ts";
 import type { Strings } from "./strings.ts";
 
 export type Body =
@@ -22,6 +23,8 @@ export type Body =
   | { kind: "image" }
   /** A PDF shown (pdfPreview.ts). */
   | { kind: "pdf" }
+  /** A text a reply was sent (sent.ts) that cannot be shown: Papote kept none, or Files no longer has it. */
+  | { kind: "absent"; why: "not-stored" | "unknown" }
   | { kind: "failed"; reason: string };
 
 /** The body that is a line of text or a spinner: every state but the editor and the rendered document. */
@@ -40,8 +43,10 @@ export function messageNode(s: Strings, path: string | null, b: Body): ElementNo
     }
     case "too-large":
       return edged(el("ui-text", {}, [s.t("tooLarge", { size: s.size(b.info.size), limit: s.megabytes(b.info.maxOpenMB) })]));
+    case "absent":
+      return edged(el("ui-text", {}, [s.t(b.why === "not-stored" ? "sentNotStored" : "sentUnknown")]));
     case "failed":
-      return edged(el("ui-text", { tone: "danger" }, [s.t("openFailed", { path, reason: b.reason })]));
+      return edged(el("ui-text", { tone: "danger" }, [s.t("openFailed", { path: isSent(path) ? sentTitle(path, s) : path, reason: b.reason })]));
     case "rendered":
       return b.text === null ? edged(el("ui-spinner", { label: s.t("loading") })) : null;
     case "editor":
@@ -49,6 +54,12 @@ export function messageNode(s: Strings, path: string | null, b: Body): ElementNo
     case "pdf":
       return null;
   }
+}
+
+/** The body of a file in `mode`: a Markdown file Rendered, an SVG as its Preview (`image`), else the editor. */
+export function bodyOf(mode: Mode | null, image: boolean): Body {
+  if (mode !== "rendered") return { kind: "editor" };
+  return image ? { kind: "image" } : { kind: "rendered", text: null };
 }
 
 /** A body the switch moves between: the editor, a rendered document, an SVG's preview. */

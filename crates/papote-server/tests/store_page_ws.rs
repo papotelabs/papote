@@ -1,6 +1,6 @@
-//! `plugin.details` and `plugin.asset` over the WebSocket, with the repository's plugins
-//! (`plugins/demo` requires `plugins/dice-faces`): the store page's data, instance-wide (no
-//! workspace), and images served only when the manifest declares them.
+//! `plugin.details` and `plugin.asset` over the WebSocket, with the host crate's fixture plugins
+//! (`roller` requires `facer`): the store page's data, instance-wide (no workspace), and images
+//! served only when the manifest declares them.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -15,11 +15,11 @@ use serde_json::json;
 use std::path::PathBuf;
 
 fn plugins_dir() -> PathBuf {
-    repo_plugins()
+    lab_plugins()
 }
 
 #[tokio::test]
-async fn the_store_page_of_the_demo_plugin() {
+async fn the_store_page_of_the_roller_plugin() {
     let (catalog, warnings) = Catalog::load(&[plugins_dir()]);
     assert!(warnings.is_empty(), "{warnings:?}");
     let (port, _) = start_with(catalog).await;
@@ -30,25 +30,27 @@ async fn the_store_page_of_the_demo_plugin() {
     let sub = c
         .call("sub", json!({ "topic": "workspace/default/plugins" }))
         .await;
-    let demo = &sub["result"]["snapshot"]["plugins"]["demo"];
-    assert_eq!(demo["category"], "Examples");
-    assert_eq!(demo["logo"], "logo.svg");
-    assert_eq!(demo["publisher"]["name"], "Papote");
-    assert_eq!(demo["warnings"], json!([]), "{demo}");
-    assert!(demo["keywords"].as_array().unwrap().len() > 1);
+    let roller = &sub["result"]["snapshot"]["plugins"]["roller"];
+    assert_eq!(roller["category"], "Examples");
+    assert_eq!(roller["logo"], "logo.svg");
+    assert_eq!(roller["publisher"]["name"], "Papote");
+    assert_eq!(roller["warnings"], json!([]), "{roller}");
+    assert!(roller["keywords"].as_array().unwrap().len() > 1);
 
-    let d = c.call("plugin.details", json!({ "plugin": "demo" })).await;
+    let d = c
+        .call("plugin.details", json!({ "plugin": "roller" }))
+        .await;
     let d = &d["result"]["details"];
-    assert_eq!(d["id"], "demo");
+    assert_eq!(d["id"], "roller");
     assert_eq!(d["api"], 1);
     assert_eq!(d["license"], "MIT");
     assert!(d["about"].as_str().unwrap().contains("![The Dice tab]"));
     assert_eq!(d["aboutImages"], json!(["screenshots/tab.png"]));
     assert_eq!(d["screenshots"].as_array().unwrap().len(), 2);
-    // The version installed is the one dice-faces' own manifest says, read here so a release
-    // of it does not break the test; the range is the demo's and must still be satisfied.
+    // The version installed is the one facer's own manifest says, read here so a change of it
+    // does not break the test; the range is the roller's and must still be satisfied.
     let manifest: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(plugins_dir().join("dice-faces").join("plugin.json")).unwrap(),
+        &std::fs::read(plugins_dir().join("facer").join("plugin.json")).unwrap(),
     )
     .unwrap();
     let installed = manifest["version"].as_str().unwrap();
@@ -58,8 +60,8 @@ async fn the_store_page_of_the_demo_plugin() {
     );
     assert_eq!(
         d["requires"][0],
-        json!({ "plugin": "dice-faces", "range": ">=1.3.0 <2.0.0", "installed": true,
-                "name": "Dice faces", "version": installed, "satisfied": true })
+        json!({ "plugin": "facer", "range": ">=1.0.0 <2.0.0", "installed": true,
+                "name": "Facer", "version": installed, "satisfied": true })
     );
     // A wasm component: it reads the workspace folder and runs no program.
     let permissions = &d["permissions"];
@@ -70,18 +72,16 @@ async fn the_store_page_of_the_demo_plugin() {
     assert_eq!(d["adds"]["tools"], json!(["roll_dice", "probe_sandbox"]));
     assert_eq!(d["adds"]["slots"][0]["slot"], "conversation.card");
     assert_eq!(d["warnings"], json!([]));
-    let faces = c
-        .call("plugin.details", json!({ "plugin": "dice-faces" }))
-        .await;
+    let facer = c.call("plugin.details", json!({ "plugin": "facer" })).await;
     assert_eq!(
-        faces["result"]["details"]["requiredBy"],
-        json!([{ "plugin": "demo", "name": "Demo", "range": ">=1.3.0 <2.0.0" }])
+        facer["result"]["details"]["requiredBy"],
+        json!([{ "plugin": "roller", "name": "Roller", "range": ">=1.0.0 <2.0.0" }])
     );
 
     let logo = c
         .call(
             "plugin.asset",
-            json!({ "plugin": "demo", "path": "logo.svg" }),
+            json!({ "plugin": "roller", "path": "logo.svg" }),
         )
         .await;
     assert_eq!(logo["result"]["mime"], "image/svg+xml");
@@ -90,25 +90,24 @@ async fn the_store_page_of_the_demo_plugin() {
         .unwrap();
     assert_eq!(
         bytes,
-        std::fs::read(plugins_dir().join("demo/logo.svg")).unwrap()
+        std::fs::read(plugins_dir().join("roller/logo.svg")).unwrap()
     );
     let shot = c
         .call(
             "plugin.asset",
-            json!({ "plugin": "demo", "path": "screenshots/card.png" }),
+            json!({ "plugin": "roller", "path": "screenshots/card.png" }),
         )
         .await;
     assert_eq!(shot["result"]["mime"], "image/png");
 
     for path in [
         "plugin.json",
-        "backend/src/lib.rs",
-        "dist/backend/demo.wasm",
-        "../demo/logo.svg",
-        "dist/views/tab.js",
+        "backend.wasm",
+        "../facer/plugin.json",
+        "views/tab.js",
     ] {
         let r = c
-            .call("plugin.asset", json!({ "plugin": "demo", "path": path }))
+            .call("plugin.asset", json!({ "plugin": "roller", "path": path }))
             .await;
         assert_eq!(r["error"]["code"], -32001, "{path}: {r}");
     }
@@ -117,12 +116,12 @@ async fn the_store_page_of_the_demo_plugin() {
     let r = c
         .call(
             "plugin.details",
-            json!({ "plugin": "demo", "workspace": "default" }),
+            json!({ "plugin": "roller", "workspace": "default" }),
         )
         .await;
-    // A workspace only adds how its programs stood there: none, as demo is not added there.
-    assert_eq!(r["result"]["details"]["id"], "demo", "{r}");
+    // A workspace only adds how its programs stood there: none, as roller is not added there.
+    assert_eq!(r["result"]["details"]["id"], "roller", "{r}");
     assert_eq!(r["result"]["details"]["programChecks"], json!([]));
-    let r = c.call("plugin.asset", json!({ "plugin": "demo" })).await;
+    let r = c.call("plugin.asset", json!({ "plugin": "roller" })).await;
     assert_eq!(r["error"]["code"], -32602);
 }

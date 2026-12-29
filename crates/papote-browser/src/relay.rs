@@ -10,6 +10,7 @@
 use crate::client::{CALL_TIMEOUT, CdpClient};
 use crate::keys::{browser_chord, key_code, modifier_bits};
 use crate::page::lock;
+use crate::typing::PersonTyping;
 use papote_core::plugin::browser::screencast::relay::{
     KeyKind, MouseKind, ScreencastKeyParams, ScreencastMouseParams,
 };
@@ -49,6 +50,8 @@ struct Shared {
 pub(crate) struct Relay {
     shared: Arc<Shared>,
     worker: JoinHandle<()>,
+    /// When the person last typed through it.
+    typing: PersonTyping,
 }
 
 impl Drop for Relay {
@@ -62,7 +65,16 @@ impl Relay {
     pub(crate) fn new() -> Self {
         let shared = Arc::new(Shared::default());
         let worker = tokio::spawn(send_all(shared.clone()));
-        Self { shared, worker }
+        Self {
+            shared,
+            worker,
+            typing: PersonTyping::default(),
+        }
+    }
+
+    /// When the person last typed through this relay.
+    pub(crate) fn typing(&self) -> PersonTyping {
+        self.typing.clone()
     }
 
     /// The owner's page is now `session` of `client`: input goes there.
@@ -98,10 +110,23 @@ impl Relay {
                     "the page is closed: input waits for it to open".into(),
                 ));
             }
+            if types(&input) {
+                self.typing.mark();
+            }
             state.queue.push(input)?;
         }
         self.shared.wake.notify_one();
         Ok(())
+    }
+}
+
+/// Whether `input` is the person typing: a key going down, a char or inserted text (not a key
+/// going up, nor the mouse).
+fn types(input: &RelayInput) -> bool {
+    match input {
+        RelayInput::Key(key) => key.kind != KeyKind::Up,
+        RelayInput::Text(_) => true,
+        RelayInput::Mouse(_) => false,
     }
 }
 

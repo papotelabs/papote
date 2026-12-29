@@ -6,6 +6,19 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-29
+
+### Changed
+
+- When rust-analyzer is not installed, the Diagnostics panel says what to do under its title, and no longer that it was not found a second time: "Install it with rustup: `rustup component add rust-analyzer`. Then press Detect again under What it may touch in Settings › Plugins › Rust, then press Retry." A tool's answer, which stands alone, says first that it was not found.
+- A program the plugin may not run is no longer said "not installed": with `cargo` or `rust-analyzer` not granted or blocked on the plugin's page, the Diagnostics panel says rust-analyzer did not start and to press **Grant again** beside it (**Unblock** first if it is blocked), under What it may touch.
+- The setting **Run cargo check on save** names the setting it depends on, *Run this project's build scripts and proc macros*, instead of "the setting above".
+- Rebuilt for Papote 0.2.0.
+
+### Fixed
+
+- The Rust diagnostics panel says in how many files its problems are at every width, not only at the Dashboard's Full width.
+
 ## [0.1.0] - 2026-12-18
 
 ### Added

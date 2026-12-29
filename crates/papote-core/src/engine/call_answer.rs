@@ -89,17 +89,27 @@ impl Engine {
                 self.apply_restart_plugin_call(run, input).await
             }
             crate::send_message::SEND_MESSAGE => self.apply_send_message_call(run, input).await,
+            _ if crate::tool_gate::is_judged_core_tool(name) => {
+                self.run_confirmed_core_tool(run, id, name, input).await
+            }
             crate::call_agent::CALL_AGENT => match crate::call_agent::parse_call(input) {
                 Ok(plan) => ToolStep::Agent(Box::new(plan)),
                 Err(e) => ToolStep::error(e),
             },
-            _ => match self.allowed_link_step(run, name).await {
-                Some(step) => step,
-                None => match plugin_tool(name) {
-                    Some((plugin, tool)) => ToolStep::Plugin { plugin, tool },
-                    None => unknown(name),
-                },
-            },
+            _ => {
+                if let Some((plugin, tool)) = plugin_tool(name)
+                    && let Err(refused) = self.recheck_plugin_tool(run, &plugin, &tool).await
+                {
+                    return ToolStep::error(refused);
+                }
+                match self.allowed_link_step(run, name).await {
+                    Some(step) => step,
+                    None => match plugin_tool(name) {
+                        Some((plugin, tool)) => ToolStep::Plugin { plugin, tool },
+                        None => unknown(name),
+                    },
+                }
+            }
         }
     }
 }

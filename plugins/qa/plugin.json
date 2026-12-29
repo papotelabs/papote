@@ -1,0 +1,96 @@
+{
+  "$schema": "https://papote.dev/schema/plugin/1.json",
+  "id": "qa",
+  "name": "QA",
+  "description": "QA scenarios, each a Markdown file, run by a QA agent that drives the app as a person would: each run's result, findings, screenshots and videos, kept in .papote/qa/.",
+  "category": "Development",
+  "icon": "bug",
+  "version": "0.2.0",
+  "api": 1,
+  "experimental": true,
+  "publisher": {
+    "name": "Papote",
+    "url": "https://papote.dev"
+  },
+  "license": "BUSL-1.1",
+  "keywords": ["qa", "testing", "scenarios", "bugs", "findings"],
+  "about": "A **QA** tab of scenarios. Each scenario is a Markdown file in `.papote/qa/scenarios/`: its name, the Runner script that serves the app, tags, then its goal, steps and expected result. You write them in the tab, and the QA agent may propose new ones.\n\nSelect one scenario or several (Ctrl or Shift and click, or Ctrl+A), then **Run**, from the scenario or its right-click menu; **Run all** runs every scenario the filter shows. After a go-ahead card, they run in one conversation with the plugin's agent **qa.tester**, in one Git worktree, with the app started once for all of them; a large batch may be shared out to child conversations on that same app. The agent starts the Runner scripts there, drives the app with the browser tools as a person would, saves screenshots and videos under `.papote/qa/runs/<run>/` and records each problem as a finding. The tab shows each scenario's results, newest first: status, duration, cost, the agent's summary, the findings with their screenshots and videos, and a link to the run's conversation.\n\nYou ignore the findings you do not care about (the agent will not report them again) and send the others to be fixed with **Fix** or **Fix all**. Only the newest runs are kept, as many as the **Runs kept** setting says.\n\nIts backend runs in Papote's sandbox and reaches only `.papote/qa/`.",
+  "backend": {
+    "kind": "wasm",
+    "component": "dist/backend/qa.wasm"
+  },
+  "permissions": [
+    { "item": "files.write:${workspace}/.papote/qa", "why": "Saves the scenarios, the runs, their findings, screenshots and videos in .papote/qa/" },
+    { "item": "capability:clipboard.write", "why": "Copy steps puts a finding's steps to reproduce on the clipboard" },
+    { "item": "capability:conversations.read", "why": "Reads the workspace's conversation metadata (states and turns, never what is said), so a run whose agent stopped without ending it is shown stopped, not running for ever" }
+  ],
+  "tools": {
+    "list_scenarios": {},
+    "read_scenario": {},
+    "save_scenario": {},
+    "move_scenario": {},
+    "begin_run": {},
+    "add_finding": {},
+    "end_run": {},
+    "last_run": {},
+    "list_findings": {},
+    "mark_fixed": {},
+    "read_batch": {}
+  },
+  "agents": ["agents/*.md"],
+  "settings": {
+    "video": {
+      "type": "string",
+      "oneOf": [
+        { "const": "off", "title": "Never" },
+        { "const": "failures", "title": "Only when something fails" },
+        { "const": "always", "title": "Always" }
+      ],
+      "default": "failures",
+      "title": "Record videos",
+      "description": "Videos take room in .papote/qa/."
+    },
+    "costCapUsd": {
+      "type": "number",
+      "minimum": 0,
+      "default": 2,
+      "unit": "USD",
+      "title": "Most a run may cost",
+      "description": "The agent stops when a run has cost this much."
+    },
+    "timeCapMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 20,
+      "unit": "minutes",
+      "title": "Longest a run may take",
+      "description": "The agent stops when a run has lasted this long."
+    },
+    "keepRuns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 20,
+      "title": "Runs kept",
+      "description": "Older runs are deleted, with their screenshots, videos and findings. A run going on is never deleted, nor one that first found a problem a kept run met again."
+    }
+  },
+  "offer": {
+    "scripts": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {}
+    }
+  },
+  "contribute": {
+    "shell.tab": [
+      {
+        "id": "qa",
+        "title": "QA",
+        "icon": "bug",
+        "view": "dist/views/tab.js",
+        "after": "runner"
+      }
+    ]
+  }
+}

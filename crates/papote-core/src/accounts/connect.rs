@@ -100,6 +100,9 @@ impl ConnectDesk {
                 return Err(e);
             }
         };
+        if let Some(state) = session.state() {
+            (redirect.expect_state)(state.to_owned());
+        }
         let address = session.address().to_owned();
         let generation = self.next.fetch_add(1, Ordering::Relaxed);
         let replaced = lock(&self.running).insert(

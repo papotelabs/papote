@@ -1,8 +1,8 @@
-//! The plugin host over the WebSocket, with the repository's demo plugin, its wasm component run
-//! by the real `papote-plugin-runner` in a workspace with a folder: the
+//! The plugin host over the WebSocket, with the host crate's fixture plugin `roller`, its wasm
+//! component run by the real `papote-plugin-runner` in a workspace with a folder: the
 //! `workspace/<slug>/plugins` topic, a turn calling the plugin's tool and showing its card, and
-//! the `plugin.*` methods. The demo is built first (`pnpm install` then `pnpm build:plugins` at
-//! the repository root), the runner by cargo (`common::sandbox`). With the host's `teller`
+//! the `plugin.*` methods. The fixtures are committed built, the runner is built by cargo
+//! (`common::sandbox`). With the host's `teller`
 //! fixture (Node on the PATH): requests on a connection run concurrently, and a backend's
 //! `view.event` reaches the plugins topic's watchers.
 
@@ -17,23 +17,23 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-fn demo_catalog() -> Catalog {
-    let (catalog, warnings) = Catalog::load(&[repo_plugins()]);
+fn lab_catalog() -> Catalog {
+    let (catalog, warnings) = Catalog::load(&[lab_plugins()]);
     assert!(warnings.is_empty(), "{warnings:?}");
     catalog
 }
 
 #[tokio::test]
-async fn the_demo_plugin_over_the_socket() {
-    // A fresh app data folder: the demo keeps its roll count there.
+async fn the_roller_plugin_over_the_socket() {
+    // A fresh app data folder: the roller keeps its roll count there.
     let tmp = tempfile::tempdir().unwrap();
     let work = tmp.path().join("work");
     std::fs::create_dir_all(&work).unwrap();
     let sandbox = sandbox(&tmp.path().join("app"));
-    let (port, provider) = start_sandboxed(demo_catalog(), sandbox).await;
+    let (port, provider) = start_sandboxed(lab_catalog(), sandbox).await;
     let mut c = Client::connect(port).await;
     c.call("hello", json!({ "api": 1 })).await;
-    // The demo reads `${workspace}`: without a folder it could not start.
+    // The roller reads `${workspace}`: without a folder it could not start.
     let folder = json!({ "workspace": "default", "settings": { "folder": work } });
     let set = c.call("settings.set", folder).await;
     assert!(set.get("error").is_none(), "{set}");
@@ -42,19 +42,19 @@ async fn the_demo_plugin_over_the_socket() {
     let topic = "workspace/default/plugins";
     let sub = c.call("sub", json!({ "topic": topic })).await;
     let mut seq = sub["result"]["seq"].as_u64().unwrap();
-    let demo = &sub["result"]["snapshot"]["plugins"]["demo"];
-    assert_eq!(demo["name"], "Demo");
-    assert_eq!(demo["unusableHere"], json!([]), "{demo}");
+    let roller = &sub["result"]["snapshot"]["plugins"]["roller"];
+    assert_eq!(roller["name"], "Roller");
+    assert_eq!(roller["unusableHere"], json!([]), "{roller}");
     assert_eq!(
-        demo["tabs"][0],
-        json!({ "id": "dice", "title": "Dice", "icon": "dices", "view": "dist/views/tab.js" })
+        roller["tabs"][0],
+        json!({ "id": "dice", "title": "Dice", "icon": "dices", "view": "views/tab.js" })
     );
-    assert_eq!(demo["status"][0]["id"], "rolls");
-    assert_eq!(demo["status"][0]["side"], "right");
-    assert_eq!(demo["status"][0]["value"], Value::Null);
+    assert_eq!(roller["status"][0]["id"], "rolls");
+    assert_eq!(roller["status"][0]["side"], "right");
+    assert_eq!(roller["status"][0]["value"], Value::Null);
     assert_eq!(
-        demo["cards"][0],
-        json!({ "kind": "dice", "view": "dist/cards/dice.js" })
+        roller["cards"][0],
+        json!({ "kind": "dice", "view": "cards/dice.js" })
     );
     assert!(
         c.call("sub", json!({ "topic": "workspace/nope/plugins" }))
@@ -62,13 +62,17 @@ async fn the_demo_plugin_over_the_socket() {
             == -32001
     );
 
-    // Watching the topic starts the plugin; its status item gets a value.
-    let first_value = |op: &Value| op["path"] == json!(["plugins", "demo", "status", 0, "value"]);
+    // Watching the topic starts the plugin; its status item gets a value. Its first start
+    // compiles the component with the debug runner, beside two other plugins: 5 to 7 s with
+    // nothing sent meanwhile, more than `recv`'s 5 s.
+    let first_value = |op: &Value| op["path"] == json!(["plugins", "roller", "status", 0, "value"]);
+    c.wait = Duration::from_secs(30);
     let seen = c.patches_until(topic, &mut seq, first_value).await;
+    c.wait = Duration::from_secs(5);
     let mut states: Vec<&Value> = seen
         .iter()
         .flat_map(|p| p["ops"].as_array().unwrap())
-        .filter(|op| op["path"] == json!(["plugins", "demo", "state"]))
+        .filter(|op| op["path"] == json!(["plugins", "roller", "state"]))
         .map(|op| &op["value"])
         .collect();
     // A wasm plugin shows `starting` while its component compiles, and again as it launches.
@@ -82,7 +86,7 @@ async fn the_demo_plugin_over_the_socket() {
     let view = c
         .call(
             "plugin.view",
-            json!({ "workspace": "default", "plugin": "demo", "path": "dist/views/tab.js" }),
+            json!({ "workspace": "default", "plugin": "roller", "path": "views/tab.js" }),
         )
         .await;
     assert!(
@@ -94,13 +98,13 @@ async fn the_demo_plugin_over_the_socket() {
     let hidden = c
         .call(
             "plugin.view",
-            json!({ "workspace": "default", "plugin": "demo", "path": "scripts/build-backend.mjs" }),
+            json!({ "workspace": "default", "plugin": "roller", "path": "views/hidden.js" }),
         )
         .await;
     assert_eq!(hidden["error"]["code"], -32001);
 
     // A turn calls the tool; its card arrives on the conversation.
-    provider.push_tool_call("toolu_1", "demo__roll_dice", json!({ "count": 2 }));
+    provider.push_tool_call("toolu_1", "roller__roll_dice", json!({ "count": 2 }));
     provider.push_text("You rolled.");
     let created = c
         .call("conversation.create", json!({ "workspace": "default" }))
@@ -133,7 +137,7 @@ async fn the_demo_plugin_over_the_socket() {
     assert_eq!(gate["kind"], "confirmation", "{gate}");
     assert_eq!(gate["data"]["why"], "first-use");
     assert_eq!(gate["data"]["firstUse"], true);
-    assert_eq!(gate["data"]["tool"], "demo.roll_dice");
+    assert_eq!(gate["data"]["tool"], "roller.roll_dice");
     let always = json!({ "card": gate["id"], "answer": { "kind": "confirmation",
         "choice": "always-allow" } });
     let answered = c.call("card.answer", always).await;
@@ -146,7 +150,7 @@ async fn the_demo_plugin_over_the_socket() {
         .find(|op| is_dice(op))
         .unwrap()["value"]
         .clone();
-    assert_eq!(card["owner"], "demo");
+    assert_eq!(card["owner"], "roller");
     assert_eq!(card["kind"], "dice");
     assert_eq!(card["status"], Value::Null);
     assert_eq!(card["toolCallId"], "toolu_1");
@@ -157,7 +161,7 @@ async fn the_demo_plugin_over_the_socket() {
         .iter()
         .map(|t| t.name.clone())
         .collect();
-    for tool in ["demo__roll_dice", "demo__probe_sandbox"] {
+    for tool in ["roller__roll_dice", "roller__probe_sandbox"] {
         assert!(tools.contains(&tool.to_owned()), "{tools:?}");
     }
     // The roll told the plugin's views, through the plugins topic this client watches.
@@ -171,13 +175,13 @@ async fn the_demo_plugin_over_the_socket() {
     assert!(event.get("id").is_none());
     let told = &event["params"];
     assert_eq!(told["name"], "rolled");
-    assert_eq!(told["plugin"], "demo");
+    assert_eq!(told["plugin"], "roller");
     assert_eq!(told["workspace"], "default");
     assert_eq!(told["data"]["count"], 1);
     assert_eq!(told["data"]["recent"].as_array().unwrap().len(), 1);
 
     // The plugin's handlers.
-    let call = |handler: &str, args: Value| json!({ "workspace": "default", "plugin": "demo", "handler": handler, "args": args });
+    let call = |handler: &str, args: Value| json!({ "workspace": "default", "plugin": "roller", "handler": handler, "args": args });
     let rolled = c
         .call("plugin.call", call("roll", json!({ "count": 3 })))
         .await;
@@ -188,7 +192,7 @@ async fn the_demo_plugin_over_the_socket() {
     let refreshed = c
         .call(
             "plugin.refreshStatus",
-            json!({ "workspace": "default", "plugin": "demo", "id": "rolls" }),
+            json!({ "workspace": "default", "plugin": "roller", "id": "rolls" }),
         )
         .await;
     assert_eq!(refreshed["result"]["value"]["text"], "2 rolls");
@@ -222,7 +226,7 @@ async fn the_demo_plugin_over_the_socket() {
     let restarted = c
         .call(
             "plugin.restart",
-            json!({ "workspace": "default", "plugin": "demo" }),
+            json!({ "workspace": "default", "plugin": "roller" }),
         )
         .await;
     assert_eq!(restarted["result"], json!({}));

@@ -9,6 +9,7 @@ use super::*;
 use papote_core::agents::{
     AGENT_WRITER_FILE, AGENT_WRITER_SOURCE, ASSISTANT_FILE, ASSISTANT_SOURCE, HOME_FILE,
     HOME_SOURCE, RULES, RULES_SOURCE, SETTINGS_FILE, SETTINGS_SOURCE, TEACHER_FILE, TEACHER_SOURCE,
+    WORKSPACE_CONFIGURATOR_FILE, WORKSPACE_CONFIGURATOR_SOURCE,
 };
 use papote_core::plugin::added::Found;
 use papote_core::plugin::fake::FakePlugins;
@@ -252,6 +253,11 @@ async fn papotes_own_files_are_replaced_where_they_are_and_never_created() {
     put(dir.path(), HOME_SOURCE, HOME_FILE);
     put(dir.path(), AGENT_WRITER_SOURCE, AGENT_WRITER_FILE);
     put(dir.path(), SETTINGS_SOURCE, SETTINGS_FILE);
+    put(
+        dir.path(),
+        WORKSPACE_CONFIGURATOR_SOURCE,
+        WORKSPACE_CONFIGURATOR_FILE,
+    );
     put(dir.path(), TEACHER_SOURCE, TEACHER_FILE);
     put(
         dir.path(),

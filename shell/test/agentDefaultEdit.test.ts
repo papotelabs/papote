@@ -102,10 +102,10 @@ describe("names", () => {
     expect(providerOffered(null, "gone")).toBe(true);
   });
   it("says what a default resolves to, by labels, without an effort where none applies", () => {
-    expect(resolvedText(options, { provider: "anthropic", model: "claude-opus-5-5", effort: "max" })).toBe("Anthropic · Opus 5.5 · max");
+    expect(resolvedText(options, { provider: "anthropic", model: "claude-opus-5-5", effort: "max" })).toBe("Anthropic · Opus 5.5 · Max");
     // An effort not set is the level the model then runs at, shown as if set; never "default".
     expect(resolvedText(options, { provider: "anthropic", model: "claude-opus-5-5", effort: null }))
-      .toBe("Anthropic · Opus 5.5 · high");
+      .toBe("Anthropic · Opus 5.5 · High");
     // No level known either: left out.
     expect(resolvedText(options, { provider: "anthropic", model: "shared", effort: null })).toBe("Anthropic · Shared");
     expect(resolvedText(options, { provider: "demo", model: "demo", effort: "high" })).toBe("Demo · Demo");

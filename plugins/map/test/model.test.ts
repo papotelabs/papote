@@ -1,7 +1,7 @@
 // The Map views' logic (views/model.ts): the answers they check, the form they read, the image's arguments.
 
 import { describe, expect, it } from "vitest";
-import { coordinateText, imageArgs, mapSize, parseCoordinate, placesRev, readForm, readPlaces, zoomBy } from "../views/model.ts";
+import { coordinateText, imageArgs, mapSize, nameTooLong, parseCoordinate, placesRev, readForm, readPlaces, shortCoordinate, zoomBy } from "../views/model.ts";
 
 const place = { id: "p_1", name: "Office", note: "", lat: 48.85, lon: 2.35 };
 
@@ -36,22 +36,35 @@ describe("readForm", () => {
     expect(readForm(ok)).toEqual({ ok: true, fields: { name: "Office", note: "3rd floor", lat: 48.85, lon: 2.35 } });
   });
 
-  it("says which field is wrong", () => {
-    expect(readForm({ ...ok, name: "  " })).toEqual({ ok: false, problem: "formNoName" });
-    expect(readForm({ ...ok, name: "x".repeat(81) })).toEqual({ ok: false, problem: "formNameLong" });
-    expect(readForm({ ...ok, note: "x".repeat(501) })).toEqual({ ok: false, problem: "formNoteLong" });
-    expect(readForm({ ...ok, lat: "95" })).toEqual({ ok: false, problem: "formBadLat" });
-    expect(readForm({ ...ok, lat: "x" })).toEqual({ ok: false, problem: "formBadLat" });
-    expect(readForm({ ...ok, lon: "-200" })).toEqual({ ok: false, problem: "formBadLon" });
+  it("says what is wrong with each wrong field, all at once", () => {
+    expect(readForm({ ...ok, name: "  " })).toEqual({ ok: false, problems: { name: "formNoName" } });
+    expect(readForm({ ...ok, name: "x".repeat(81) })).toEqual({ ok: false, problems: { name: "formNameLong" } });
+    expect(readForm({ ...ok, lat: "x" })).toEqual({ ok: false, problems: { lat: "formBadLat" } });
+    expect(readForm({ name: "", note: "x".repeat(501), lat: "95", lon: "-200" })).toEqual({
+      ok: false, problems: { name: "formNoName", note: "formNoteLong", lat: "formBadLat", lon: "formBadLon" },
+    });
+  });
+
+  it("counts characters as the backend does: trimmed, an emoji is one", () => {
+    expect(nameTooLong(` ${"x".repeat(80)} `)).toBe(false);
+    // Two UTF-16 units, one character.
+    expect(nameTooLong("\u{1F5FA}".repeat(80))).toBe(false);
+    expect(nameTooLong("\u{1F5FA}".repeat(81))).toBe(true);
+    expect(readForm({ ...ok, note: "é".repeat(500) }).ok).toBe(true);
   });
 });
 
 describe("the map's size and arguments", () => {
   it("sizes the map by the size class", () => {
-    expect(mapSize("compact")).toEqual({ width: 384, height: 384 });
-    expect(mapSize("regular")).toEqual({ width: 768, height: 512 });
-    expect(mapSize("wide")).toEqual({ width: 1024, height: 640 });
-    expect(mapSize(undefined)).toEqual({ width: 768, height: 512 });
+    expect(mapSize("compact")).toEqual({ width: 640, height: 640 });
+    expect(mapSize("regular")).toEqual({ width: 1024, height: 640 });
+    expect(mapSize("wide")).toEqual({ width: 1536, height: 864 });
+    expect(mapSize(undefined)).toEqual({ width: 1024, height: 640 });
+    // Within the backend's largest map (plugin.rs MAX_WIDTH, MAX_HEIGHT).
+    for (const size of ["compact", "regular", "wide"]) {
+      expect(mapSize(size).width).toBeLessThanOrEqual(1600);
+      expect(mapSize(size).height).toBeLessThanOrEqual(1024);
+    }
     expect(mapSize("compact", true)).toEqual({ width: 320, height: 192 });
     expect(mapSize("wide", true)).toEqual({ width: 512, height: 256 });
   });
@@ -72,5 +85,7 @@ describe("the map's size and arguments", () => {
     expect(zoomBy({ lat: 0, lon: 0, zoom: 0 }, -1).zoom).toBe(0);
     expect(zoomBy({ lat: 0, lon: 0, zoom: 4 }, 1).zoom).toBe(5);
     expect(coordinateText(48.856613456)).toBe("48.856613");
+    expect(shortCoordinate(48.856613456)).toBe("48.8566");
+    expect(shortCoordinate(-2)).toBe("-2");
   });
 });

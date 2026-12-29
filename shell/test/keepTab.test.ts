@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keepConversationAcross, keepTab, keepWorktree } from "../src/state/routes";
+import { keepConversationAcross, keepConversationWithin, keepTab, keepWorktree } from "../src/state/routes";
 
 const here = (pathname: string, search = "") => ({ pathname, search });
 
@@ -101,5 +101,35 @@ describe("the viewed worktree follows across the workspace's pages", () => {
 
   it("keepTab keeps wt of the tab shown when a bare workspace link names a conversation", () => {
     expect(keepTab("/w/dev?c=c_2", here("/w/dev/git", "?wt=fix-x"))).toBe("/w/dev/git?wt=fix-x&c=c_2");
+  });
+});
+
+describe("a view's route keeps the conversation and the worktree on the path shown too", () => {
+  const from = here("/w/dev/git/changes/a.rs", "?side=unstaged&c=c_1&wt=fix-x");
+
+  it("keeps c and wt on the same path, where keepConversationAcross leaves the link alone", () => {
+    expect(keepConversationAcross("/w/dev/git/changes/a.rs?side=staged", from)).toBe("/w/dev/git/changes/a.rs?side=staged");
+    expect(keepConversationWithin("/w/dev/git/changes/a.rs?side=staged", from)).toBe("/w/dev/git/changes/a.rs?side=staged&c=c_1&wt=fix-x");
+    expect(keepConversationWithin("/w/dev/git/changes/a.rs#L3", from)).toBe("/w/dev/git/changes/a.rs?c=c_1&wt=fix-x#L3");
+    expect(keepConversationWithin("/settings/plugins/git?ws=dev", here("/settings/plugins/git", "?ws=dev&c=c_1&wt=fix-x"))).toBe("/settings/plugins/git?ws=dev&c=c_1&wt=fix-x");
+  });
+
+  it("answers as keepConversationAcross does on another path", () => {
+    expect(keepConversationWithin("/w/dev/files", from)).toBe(keepConversationAcross("/w/dev/files", from));
+    expect(keepConversationWithin("/settings/general?ws=dev", from)).toBe("/settings/general?ws=dev&c=c_1&wt=fix-x");
+  });
+
+  it("lets the route set either, and leaves wt out when told", () => {
+    expect(keepConversationWithin("/w/dev/git/changes/a.rs?wt=other&c=c_2", from)).toBe("/w/dev/git/changes/a.rs?wt=other&c=c_2");
+    expect(keepConversationWithin("/w/dev/git/changes/a.rs?wt=other", from)).toBe("/w/dev/git/changes/a.rs?wt=other&c=c_1");
+    expect(keepConversationWithin("/w/dev/git/changes/a.rs", from, false)).toBe("/w/dev/git/changes/a.rs?c=c_1");
+    expect(keepConversationWithin("/w/dev/git", here("/w/dev/git"))).toBe("/w/dev/git");
+  });
+
+  it("carries neither to another workspace, Home or another workspace's Settings", () => {
+    expect(keepConversationWithin("/w/other/git/changes/a.rs", from)).toBe("/w/other/git/changes/a.rs");
+    expect(keepConversationWithin("/", from)).toBe("/");
+    expect(keepConversationWithin("/settings/general?ws=other", from)).toBe("/settings/general?ws=other");
+    expect(keepConversationWithin("/settings/general", from)).toBe("/settings/general");
   });
 });

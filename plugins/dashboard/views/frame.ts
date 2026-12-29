@@ -1,7 +1,7 @@
 // One panel's frame (wiki: Dashboard plugin › Frame, › Panel states, › How a panel is drawn): a
 // `ui-grid-cell` holding a `ui-panel` (banded when another plugin lends it, dashed when that panel
-// is missing) with the head (the title as the cell's `ui-grid-handle`, the lending plugin, a Note's
-// own buttons, the pencil), a divider, and the body: the Note, the Todos, a conversation panel
+// is missing) with the head (one line: the title as the cell's `ui-grid-handle`, the lending plugin,
+// a Note's own buttons, the ⋯ of its menu), a divider, and the body: the Note, the Todos, a conversation panel
 // (views/convBody.ts), the lent view in a
 // `ui-slot`, or the words of its state. A fixed-height panel scrolls its body in a `ui-scroll`.
 //
@@ -13,10 +13,11 @@
 import { OWNED_SLOT_CONTEXT_MAX_BYTES, command, el, insert, remove, setProp, setText, text, workspaceLink, type ElementNode, type MutationRecord, type WireText } from "@papote/plugin/view";
 import { ConvBody } from "./convBody.ts";
 import type { Data } from "./data.ts";
+import { notLoaded } from "./failures.ts";
 import type { Local } from "./local.ts";
 import { pluginName, removeOnly, type PanelState } from "./model.ts";
 import { NoteBody } from "./note.ts";
-import type { Words } from "./strings.ts";
+import type { Key, Words } from "./strings.ts";
 import { TodosBody } from "./todos.ts";
 import type { PanelData } from "../shared/types.ts";
 import type { Placed } from "../shared/layout.ts";
@@ -29,13 +30,19 @@ export interface PanelHost {
   readonly local: Local;
   /** Reads the file again and draws it (an automation changed since it was shown). */
   reload(): void;
+  /** Asks again which plugins lend panels, for the person (Retry). */
+  relist(): void;
   readonly dashboardId: () => string;
-  /** Opens the size-and-place menu of `panel`: by the pencil (`anchor`) or at a point. */
+  /** Opens the menu of `panel`: by its ⋯ (`anchor`) or at a point (a right click). */
   openMenu(panel: PanelData, where: { anchor: string } | { at: { x: number; y: number } }): void;
-  /** Saves the panel's config (and title); answers why not, or that it is saved, with its automation's hash if it has one. */
-  savePanel(id: string, change: { config: Record<string, unknown>; title?: string }): Promise<Saved>;
-  /** One todo operation; answers why not, or `null`. */
-  todo(op: "add" | "set" | "remove" | "clear-done", args: Record<string, unknown>): Promise<string | null>;
+  /**
+   * Saves the panel's config (and title); answers why not, or that it is saved, with its automation's
+   * hash if it has one. A refusal is told by the page in a toast, the backend's words after those of
+   * `what` (the layout's when left out); `null`: not told, the caller answers who asked (a lent panel).
+   */
+  savePanel(id: string, change: { config: Record<string, unknown>; title?: string }, what?: Key | null): Promise<Saved>;
+  /** One todo operation; answers whether it was done (why not is told by the page in a toast). */
+  todo(op: "add" | "set" | "remove" | "clear-done", args: Record<string, unknown>): Promise<boolean>;
 }
 
 /** How a panel's save ended: why not, or saved, with the approval hash of the automation it saved (the one to approve). */
@@ -72,9 +79,12 @@ export class Frame {
   readonly cell: ElementNode<"ui-grid-cell">;
   readonly shape: string;
   private readonly title: WireText;
-  /** The nodes the title names: the pencil, the scroll box (a Note names its own buttons). */
-  private readonly named: { pencil: ElementNode<"ui-icon-button">; scroll: ElementNode<"ui-scroll"> | null };
-  /** The head's buttons: a Note's own (its `head`), then the pencil. */
+  /** The nodes the title names: the ⋯ of the panel's menu, the scroll box (a Note names its own buttons). */
+  private readonly named: { menu: ElementNode<"ui-icon-button">; scroll: ElementNode<"ui-scroll"> | null };
+  /** The head: the title, the lending plugin's chip while shown (`chip`), then the buttons. */
+  private readonly head: ElementNode<"ui-row">;
+  private chip = false;
+  /** The head's buttons: a Note's own (its `head`), then the ⋯. */
   private readonly actions: ElementNode<"ui-row">;
   private body: Body;
   private readonly state: PanelState;
@@ -97,27 +107,48 @@ export class Frame {
     this.state = state;
     this.shape = shapeOf(state);
     this.title = text(placed.title);
-    const pencil: ElementNode<"ui-icon-button"> = el("ui-icon-button", { icon: "pencil", label: w.t("editPanel", { title: placed.title }), size: "small" }, [], {
-      press: () => host.openMenu(this.placed, { anchor: pencil.id }),
+    const menu: ElementNode<"ui-icon-button"> = el("ui-icon-button", { icon: "ellipsis", label: w.t("panelActions", { title: placed.title }), size: "small" }, [], {
+      press: () => host.openMenu(this.placed, { anchor: menu.id }),
     });
-    this.named = { pencil, scroll: null };
+    this.named = { menu, scroll: null };
     this.body = this.bodyFor(placed, open);
-    this.actions = el("ui-row", { gap: 1, align: "center" }, [...(this.body instanceof NoteBody ? [this.body.head] : []), pencil]);
-    const { other, lent, missing } = marks(state);
-    const head = el(
+    this.actions = el("ui-row", { gap: 1, align: "center", justify: "end" }, [...(this.body instanceof NoteBody ? [this.body.head] : []), menu]);
+    const { lent, missing } = marks(state);
+    // One line at every width, never wrapping: the title is cut, the chip and the buttons keep their width.
+    this.chip = this.wantsChip();
+    this.head = el(
       "ui-row",
       { gap: 2, justify: "between", align: "center", padInline: 3, padBlock: 1 },
-      [
-        el("ui-row", { gap: 2, align: "center" }, [
-          el("ui-heading", { level: 3, size: "small" }, [el("ui-grid-handle", {}, [this.title])]),
-          ...(other ? [el("ui-badge", { icon: "puzzle" }, [w.t("lentBy", { plugin: this.pluginName() })])] : []),
-        ]),
-        this.actions,
-      ],
+      [el("ui-heading", { level: 3, size: "small" }, [el("ui-grid-handle", {}, [this.title])]), ...(this.chip ? [this.badge()] : []), this.actions],
       { contextmenu: (p) => host.openMenu(this.placed, { at: { x: p.x, y: p.y } }) },
     );
-    this.frame = el("ui-panel", { label: this.frameLabel(placed.title), ...(lent ? { lent } : {}), ...(missing ? { missing } : {}) }, [head, el("ui-divider"), this.content(placed)]);
+    this.frame = el("ui-panel", { label: this.frameLabel(placed.title), ...(lent ? { lent } : {}), ...(missing ? { missing } : {}) }, [this.head, el("ui-divider"), this.content(placed)]);
     this.cell = el("ui-grid-cell", this.cellProps(placed), [this.frame]);
+  }
+
+  /** The lending plugin's name, when the panel is another plugin's; `null` for the Dashboard's own. */
+  get from(): string | null {
+    return marks(this.state).other ? this.pluginName() : null;
+  }
+
+  /** Opens a hand-written Note's form to have an agent write it; `null` when that is not offered. */
+  get automate(): (() => void) | null {
+    const body = this.body;
+    return body instanceof NoteBody && body.canAutomate() ? () => body.automate() : null;
+  }
+
+  /**
+   * Whether the lending plugin's chip stands between the title and the buttons: not in a panel one
+   * column wide, nor when it would repeat the title (the frame's label and the menu's heading
+   * still name the plugin).
+   */
+  private wantsChip(): boolean {
+    const name = this.from;
+    return name !== null && this.placed.width > 1 && name.toLowerCase() !== this.placed.title.trim().toLowerCase();
+  }
+
+  private badge(): ElementNode {
+    return el("ui-badge", { icon: "puzzle" }, [this.host.w.t("lentBy", { plugin: this.pluginName() })]);
   }
 
   /** The body as drawn, padded: in a scroll box, named after the panel, when its height is fixed. */
@@ -155,10 +186,13 @@ export class Frame {
         return new ConvBody(this.host, p, state.panel);
       case "lent":
         return new LentBody(this.host, p);
-      case "loading":
-        return still(el("ui-row", { gap: 2, align: "center" }, [el("ui-spinner", { label: w.t("loadingPanel", { title: p.title }) })]));
+      case "loading": {
+        const reading = w.t("loadingPanel", { title: p.title });
+        return still(el("ui-empty", { title: reading }, [el("ui-spinner", { label: reading })]));
+      }
       case "list-failed":
-        return still(el("ui-text", { tone: "warning" }, [w.t("listFailed", { reason: state.reason })]));
+        // Why the lent panels could not be asked is the page's toast: here, what is missing.
+        return still(notLoaded(w, "missingPanel", () => this.host.relist()));
       case "failed":
         return this.stateBody(w.t("pluginFailed", { plugin: state.name, message: state.message }));
       case "not-added":
@@ -175,13 +209,7 @@ export class Frame {
   /** A state written in words and a mark, never by colour alone; `action` the way out, if any. */
   private stateBody(sentence: string, action?: ElementNode): Body {
     const mark = STATE_MARKS[this.state.kind as keyof typeof STATE_MARKS];
-    return still(
-      el("ui-stack", { gap: 2 }, [
-        el("ui-row", {}, [el("ui-badge", { icon: mark.icon, tone: this.state.kind === "failed" ? "warning" : "neutral" }, [this.host.w.t(mark.word)])]),
-        el("ui-text", { emphasis: "low" }, [sentence]),
-        ...(action ? [el("ui-row", {}, [action])] : []),
-      ]),
-    );
+    return still(el("ui-empty", { title: this.host.w.t(mark.word), text: sentence, icon: mark.icon }, action ? [action] : []));
   }
 
   /** The records that show `placed` in this frame. */
@@ -197,8 +225,12 @@ export class Frame {
     if (placed.title !== before.title) {
       const w = this.host.w;
       const title = placed.title;
-      out.push(setText(this.title, title), setProp(this.named.pencil, "label", w.t("editPanel", { title })), setProp(this.frame, "label", this.frameLabel(title)));
+      out.push(setText(this.title, title), setProp(this.named.menu, "label", w.t("panelActions", { title })), setProp(this.frame, "label", this.frameLabel(title)));
       if (this.named.scroll) out.push(setProp(this.named.scroll, "label", w.t("scrollable", { title })));
+    }
+    if (this.wantsChip() !== this.chip) {
+      this.chip = !this.chip;
+      out.push(this.chip ? insert(this.head, 1, this.badge()) : remove(this.head, 1));
     }
     if ((placed.height === "fit") !== (before.height === "fit")) {
       const note = this.body instanceof NoteBody;
@@ -244,7 +276,9 @@ class LentBody implements Body {
     this.host = host;
     this.panel = panel;
     this.context = JSON.stringify(this.contextOf(panel));
-    this.node = el("ui-slot", { slot: "dashboard.panel", contribution: `${panel.plugin}.${panel.panel}`, context: this.contextOf(panel), fallback: host.w.t("slotFallback") }, [], {
+    // The panel's title is an h3: 2 more puts the lent view's level 2 (its headings, the titles of
+    // its `ui-empty` and `ui-error-state`) at h4, under it.
+    this.node = el("ui-slot", { slot: "dashboard.panel", contribution: `${panel.plugin}.${panel.panel}`, context: this.contextOf(panel), fallback: host.w.t("slotFallback"), headingOffset: 2 }, [], {
       config: (p) => void this.save(p.request, p.config),
     });
   }
@@ -265,6 +299,7 @@ class LentBody implements Body {
   /**
    * The panel asked to save its settings: checked against the plugin's limit and against what the
    * shell lets a lent panel's `context` weigh (the config with the other fields), saved, answered.
+   * A refusal goes to the panel that asked, which tells it: the Dashboard adds no toast of its own.
    */
   private async save(request: string, config: unknown): Promise<void> {
     if (typeof config !== "object" || config === null || Array.isArray(config)) {
@@ -276,7 +311,7 @@ class LentBody implements Body {
     const saved: Saved =
       bytes > OWNED_SLOT_CONTEXT_MAX_BYTES
         ? { ok: false, why: this.host.w.t("contextTooLarge", { size: this.host.w.bytes(bytes), max: this.host.w.bytes(OWNED_SLOT_CONTEXT_MAX_BYTES) }) }
-        : await this.host.savePanel(this.panel.id, { config: next });
+        : await this.host.savePanel(this.panel.id, { config: next }, null);
     const why = saved.ok ? null : saved.why;
     if (this.gone) return;
     command(this.node, "config-result", why === null ? { request } : { request, error: why });

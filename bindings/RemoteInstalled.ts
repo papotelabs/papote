@@ -18,4 +18,15 @@ origin: InstallOrigin,
  * The version its own source offers above it, when that source is healthy and the
  * version fits; `null` otherwise.
  */
-update: string | null, };
+update: string | null, 
+/**
+ * The active version's publisher, as its own source's signed record names it; `null` when it
+ * came from no source, its source no longer lists that version, or that source's key now is
+ * not the one the copy came with.
+ */
+publisher: string | null, 
+/**
+ * Papote's team reviewed the active version, and it came from the source whose review it is
+ * (the Papote catalogue).
+ */
+reviewed?: boolean, };

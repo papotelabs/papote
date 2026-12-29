@@ -13,8 +13,11 @@
 //! The runner reports it as an `activity` of `interface: "process"`, `target` the name,
 //! `outcome: "failed"` and `reason` [`PROGRAM_MISSING`] followed by `text`. From that report the
 //! core raises one `notice` per workspace, plugin, program and reason for the server's life,
-//! carrying a [`MissingProgram`], so the shell offers **Detect again**
-//! (`plugin.detectPrograms`). Papote installs nothing: the person does, then detects again.
+//! titled with the plugin's name and carrying a [`MissingProgram`], so the shell offers
+//! **Detect again** (`plugin.detectPrograms`). Papote installs nothing: the person does, then
+//! detects again.
+//! A `detect` (optional) program not found raises none: the runner answers the plugin the same
+//! way but reports no [`PROGRAM_MISSING`] reason, since the plugin may do without it.
 
 use super::activity::{Activity, ActivityInterface, ActivityOutcome};
 use super::names::PluginId;
@@ -58,12 +61,10 @@ impl MissingProgram {
         })
     }
 
-    /// The notice's title: `<plugin> could not run <program>: it is missing.`
-    pub fn title(&self) -> String {
-        format!(
-            "{} could not run {}: it is missing.",
-            self.plugin, self.program
-        )
+    /// The notice's title, `name` being the plugin's as its manifest says it (its id when
+    /// unknown): `Files could not run rg: it is missing`, with no final full stop.
+    pub fn title(&self, name: &str) -> String {
+        format!("{name} could not run {}: it is missing", self.program)
     }
 
     /// The notice's body: why, and what to do.
@@ -102,7 +103,7 @@ mod tests {
         let m = MissingProgram::of(&a).unwrap();
         assert_eq!(m.plugin.as_str(), "files");
         assert_eq!(m.program, "git");
-        assert_eq!(m.title(), "files could not run git: it is missing.");
+        assert_eq!(m.title("Files"), "Files could not run git: it is missing");
         assert_eq!(
             m.body(),
             "git is no longer at /usr/bin/git: detect the programs again. Install it if it is \

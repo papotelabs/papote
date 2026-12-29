@@ -15,6 +15,17 @@ pub trait Clock: Send + Sync {
     fn now(&self) -> Timestamp;
 }
 
+/// A future a [`Timer`] answers: ready once its duration has passed.
+pub type Sleep = std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>;
+
+/// Waiting for a duration to pass. The core has no runtime, so a wait with a time limit (a
+/// `papote.send_message` call waiting for its answer) asks the adapter for its timer; tests
+/// give one they fire themselves.
+pub trait Timer: Send + Sync {
+    /// A future ready once `duration` has passed. Dropping it cancels the wait.
+    fn sleep(&self, duration: std::time::Duration) -> Sleep;
+}
+
 /// `ms` since the Unix epoch as an RFC 3339 UTC time with milliseconds.
 pub fn format_rfc3339(ms: i64) -> String {
     let days = ms.div_euclid(86_400_000);

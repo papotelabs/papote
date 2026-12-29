@@ -3,6 +3,7 @@ import type { AddPluginData } from "./AddPluginData";
 import type { AgentCallData } from "./AgentCallData";
 import type { BudgetPausedData } from "./BudgetPausedData";
 import type { ConfirmationData } from "./ConfirmationData";
+import type { FileCardData } from "./FileCardData";
 import type { LessonsData } from "./LessonsData";
 import type { LinkMcpData } from "./LinkMcpData";
 import type { NotificationData } from "./NotificationData";
@@ -16,4 +17,4 @@ import type { WorkingFolderFailedData } from "./WorkingFolderFailedData";
 /**
  * A card's kind and the data shown, serialized as `"kind"` and `"data"` fields.
  */
-export type CardBody = { "kind": "question", "data": QuestionData } | { "kind": "confirmation", "data": ConfirmationData } | { "kind": "notification", "data": NotificationData } | { "kind": "secret", "data": SecretCardData } | { "kind": "add-plugin", "data": AddPluginData } | { "kind": "link-mcp", "data": LinkMcpData } | { "kind": "agent-call", "data": AgentCallData } | { "kind": "budget-paused", "data": BudgetPausedData } | { "kind": "turn-failed", "data": TurnFailedData } | { "kind": "working-folder-failed", "data": WorkingFolderFailedData } | { "kind": "permission-refused", "data": PermissionRefusedData } | { "kind": "lessons", "data": LessonsData } | PluginCard;
+export type CardBody = { "kind": "question", "data": QuestionData } | { "kind": "confirmation", "data": ConfirmationData } | { "kind": "notification", "data": NotificationData } | { "kind": "secret", "data": SecretCardData } | { "kind": "file", "data": FileCardData } | { "kind": "add-plugin", "data": AddPluginData } | { "kind": "link-mcp", "data": LinkMcpData } | { "kind": "agent-call", "data": AgentCallData } | { "kind": "budget-paused", "data": BudgetPausedData } | { "kind": "turn-failed", "data": TurnFailedData } | { "kind": "working-folder-failed", "data": WorkingFolderFailedData } | { "kind": "permission-refused", "data": PermissionRefusedData } | { "kind": "lessons", "data": LessonsData } | PluginCard;

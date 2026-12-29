@@ -1,14 +1,19 @@
 //! Running a checked command and making its result (wiki: Core tools and cards ›
 //! `papote.run_trimmed` › Result; Token savings › 1–3). The raw output is **saved first** under
-//! its output id, whatever happens next; then `rtk` gets it unless `raw` is set; the first line
-//! says what the model reads, with the real exit code and the core's own line counts; anything
-//! over the cap is cut to head and tail. A non-zero exit is not an error; what stopped the
-//! program running (it could not start, its path is gone, the timeout) is.
+//! its output id, whatever happens next; then, unless `raw` is set, a Vitest run is summed up by
+//! the core itself and any other output goes to `rtk`; the first line says what the model
+//! reads, with the real exit code and the core's own line counts; anything over the cap is cut
+//! to head and tail, and colour codes are removed from whatever is shown. A non-zero exit is
+//! not an error; what stopped the program running (it could not start, its path is gone, the
+//! timeout) is.
 //!
 //! Hosts the proxy refused the command: one the conversation's level would ask about raises
 //! `permission-refused` (network, plugin `papote`) after the run, whose **Always allow** and
 //! **Never** write the level and the Always deny list ([`super::level_answer`]); one the level
-//! or Always deny refuses gets a line saying so, with no card.
+//! or Always deny refuses gets a line saying so, with no card. Refusals to the local machine
+//! (`127.0.0.1`, `[::1]`, `localhost`) fold per scheme and host into one card whose item is the
+//! port glob `network:<scheme>://<host>:*` ([`crate::plugin::loopback`]): a test server's port
+//! changes at every run.
 //!
 //! This awaits the program while the turn stays `working`: the loop races it against Stop,
 //! and dropping it kills the process tree.
@@ -17,17 +22,20 @@ use super::command::{CommandPlan, refused_text};
 use super::drive::Run;
 use super::{Engine, EngineError};
 use crate::card::Card;
+use crate::command::ansi::strip;
 use crate::command::compact::{
-    Numbering, Shown, cut, first_line, judge, line_count, rtk_filter, thousands,
+    Numbering, Shown, cut, first_line, guard, judge, line_count, rtk_filter, thousands,
 };
 use crate::command::input::RUN_TRIMMED;
 use crate::command::output::NewOutput;
 use crate::command::reach::HostVerdict;
 use crate::command::runner::CommandFinished;
+use crate::command::vitest;
 use crate::command::{CommandLimits, CommandPorts};
 use crate::ids::ToolCallId;
 use crate::message::CommandMeta;
 use crate::plugin::activity::{Activity, ActivityInterface, ActivityOutcome};
+use crate::plugin::loopback;
 use crate::plugin::names::GrantOwner;
 use crate::plugin::refused::{Refusal, RefusedResource};
 
@@ -100,19 +108,25 @@ impl Engine {
             })
             .await?;
         self.prune_outputs_logged(&workspace).await;
+        // What the model reads never holds colour codes; the saved text keeps them.
+        let plain = strip(&text);
         let mut content = if finished.timed_out {
             format!(
                 "[timed out after {} s: the process tree was killed · {} lines · output \
                  {output}]\n{}",
                 timeout.as_secs(),
                 thousands(line_count(&text)),
-                cut(&text, output.as_str(), &limits, Numbering::Saved)
+                cut(&plain, output.as_str(), &limits, Numbering::Saved)
             )
         } else {
-            let shown = self.shown(&ports, &argv, raw, &text).await;
+            let exit_code = finished.exit_code;
+            let shown = match own_digest(raw, &plain, exit_code, output.as_str(), &limits) {
+                Some(shown) => shown,
+                None => self.shown(&ports, &argv, raw, &text, exit_code).await,
+            };
             let (body, numbering) = match &shown {
                 Shown::Compacted(c) => (c.as_str(), Numbering::Compacted),
-                Shown::Raw(_) => (text.as_str(), Numbering::Saved),
+                Shown::Raw(_) => (plain.as_ref(), Numbering::Saved),
             };
             let first = first_line(&shown, &text, finished.exit_code, output.as_str());
             let body = body.trim_end_matches(['\n', '\r']);
@@ -124,20 +138,33 @@ impl Engine {
             }
         };
         // A host the level refuses gets a line; one it would ask about, a card after the run.
+        // Hosts of the local machine fold per scheme and host into one `:*` item, so a test
+        // server on a random port raises one card, not one per port.
         let mut refusals: Vec<Refusal> = Vec::new();
+        let mut denied: Vec<String> = Vec::new();
+        let mut asked: Vec<&String> = Vec::new();
         for host in &finished.refused_hosts {
-            let item = format!("network:{host}");
-            if hosts.verdict(host) == HostVerdict::Deny {
-                let verdict = self.judge(run, &item);
-                content.push('\n');
-                let level = run.level_here();
-                content.push_str(&refused_text(&level.level.name, &verdict, &item));
+            if hosts.verdict(host) != HostVerdict::Deny {
+                asked.push(host);
                 continue;
             }
+            let folded = loopback::fold([host]);
+            if folded.iter().any(|f| denied.contains(f)) {
+                continue;
+            }
+            // The line names the folded item (`:*`), not the one port that was met first.
+            let shown_item = format!("network:{}", folded.first().unwrap_or(host));
+            denied.extend(folded);
+            let verdict = self.judge(run, &format!("network:{host}"));
+            content.push('\n');
+            let level = run.level_here();
+            content.push_str(&refused_text(&level.level.name, &verdict, &shown_item));
+        }
+        for target in loopback::fold(asked) {
             let refusal = Refusal {
                 plugin: GrantOwner::core(),
                 resource: RefusedResource::Network,
-                target: host.clone(),
+                target,
                 access: None,
             };
             if refusal.addition().is_ok() {
@@ -162,8 +189,16 @@ impl Engine {
         })
     }
     /// What the model reads of `text`: `rtk`'s compaction when it has a filter and the core
-    /// judges the result a real one; the raw text, and why, otherwise.
-    async fn shown(&self, ports: &CommandPorts, argv: &[String], raw: bool, text: &str) -> Shown {
+    /// judges the result a real one, and no pass when the program failed; the raw text, and
+    /// why, otherwise.
+    async fn shown(
+        &self,
+        ports: &CommandPorts,
+        argv: &[String],
+        raw: bool,
+        text: &str,
+        exit_code: Option<i32>,
+    ) -> Shown {
         if raw {
             return Shown::Raw("raw output asked".into());
         }
@@ -175,9 +210,37 @@ impl Engine {
             return Shown::Raw(format!("no rtk filter for \"{program}\""));
         };
         match ports.compactor.compact(filter, text).await {
-            Ok(compacted) => judge(program, text, &compacted),
+            Ok(compacted) => {
+                let judged = judge(program, text, &strip(&compacted));
+                guard(judged, filter, program, exit_code)
+            }
             Err(e) => Shown::Raw(e.to_string()),
         }
+    }
+}
+
+/// What Papote's own reading of `plain` gives, before `rtk` is asked: the digest of a Vitest
+/// run, or the raw output and why when the run cannot be summed up safely. `None` for any
+/// other output, and when the raw output was asked.
+fn own_digest(
+    raw: bool,
+    plain: &str,
+    exit_code: Option<i32>,
+    output: &str,
+    limits: &CommandLimits,
+) -> Option<Shown> {
+    if raw {
+        return None;
+    }
+    let budget = vitest::Budget {
+        chars: limits.digest_chars(),
+        lines: limits.result_lines,
+    };
+    let reader = format!("papote.read_output {output}");
+    match vitest::read(plain, exit_code, &reader, budget) {
+        vitest::Read::NotVitest => None,
+        vitest::Read::Doubt(why) => Some(Shown::Raw(why)),
+        vitest::Read::Digest(digest) => Some(Shown::Compacted(digest)),
     }
 }
 

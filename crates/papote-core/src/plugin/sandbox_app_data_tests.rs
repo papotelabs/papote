@@ -50,10 +50,12 @@ fn config(read: &[&str], write: &[&str], cache: &[&str]) -> Result<StartConfig, 
         program_checks: Vec::new(),
         backend: super::manifest::BackendKind::Wasm,
         component_sha256: None,
+        pins_updates: true,
         added_at: Timestamp(1),
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     };
     start_config(&grant, &inputs())
 }
@@ -180,10 +182,12 @@ fn a_relative_app_data_folder_is_unresolved() {
         program_checks: Vec::new(),
         backend: super::manifest::BackendKind::Wasm,
         component_sha256: None,
+        pins_updates: true,
         added_at: Timestamp(1),
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     };
     assert_eq!(
         start_config(&grant, &i),

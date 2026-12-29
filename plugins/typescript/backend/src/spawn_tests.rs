@@ -147,10 +147,10 @@ impl Host for Runner {
     }
 }
 
-/// The real `node.exe` on this machine's PATH.
-fn node_exe() -> PathBuf {
-    let path = std::env::var_os("PATH").expect("a PATH");
-    std::env::split_paths(&path).map(|dir| dir.join("node.exe")).find(|file| file.is_file()).expect("this test needs node.exe on the PATH")
+/// The real `node.exe` on this machine's PATH, or `None` when there is none.
+fn node_exe() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).map(|dir| dir.join("node.exe")).find(|file| file.is_file())
 }
 
 /// A temp folder of its own, emptied first.
@@ -163,6 +163,10 @@ fn scratch(name: &str) -> PathBuf {
 
 #[test]
 fn opening_a_file_never_runs_a_node_cmd_the_repository_plants() {
+    let Some(node) = node_exe() else {
+        eprintln!("skipped: this test needs node.exe on the PATH, and none was found");
+        return;
+    };
     let root = scratch("node-cmd");
     let global = root.join("npm");
     write(&global.join("typescript-language-server.cmd"), NPM_SHIM);
@@ -177,7 +181,7 @@ fn opening_a_file_never_runs_a_node_cmd_the_repository_plants() {
     let data = root.join("data");
     std::fs::create_dir_all(&data).expect("data");
 
-    let programs = HashMap::from([("node", node_exe()), ("typescript-language-server", global.join("typescript-language-server.cmd"))]);
+    let programs = HashMap::from([("node", node), ("typescript-language-server", global.join("typescript-language-server.cmd"))]);
     let mut runner = Runner { programs, workspace: workspace.clone(), data };
     let started = server::start(&mut runner, &json!({}));
 

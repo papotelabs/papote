@@ -19,10 +19,10 @@ use std::sync::{Arc, Mutex};
 
 /// The server's folder work, scripted: what it was asked, and what it answers.
 #[derive(Default)]
-struct FakeFolders {
+pub(super) struct FakeFolders {
     root: Option<String>,
     /// Answered by `make`; `None` makes the plan's own path, made fresh.
-    answer: Mutex<Option<Result<MadeFolder, FolderError>>>,
+    pub(super) answer: Mutex<Option<Result<MadeFolder, FolderError>>>,
     made: Mutex<Vec<FolderPlan>>,
     discarded: Mutex<Vec<MadeFolder>>,
 }
@@ -58,7 +58,7 @@ impl WorkspaceFolders for FakeFolders {
     }
 }
 
-fn root() -> String {
+pub(super) fn root() -> String {
     if cfg!(windows) {
         r"C:\Users\me\Papote".into()
     } else {
@@ -76,7 +76,7 @@ fn home_world(folders: &Arc<FakeFolders>) -> World {
     World { engine, conv, ..w }
 }
 
-fn folders() -> Arc<FakeFolders> {
+pub(super) fn folders() -> Arc<FakeFolders> {
     Arc::new(FakeFolders {
         root: Some(root()),
         ..Default::default()
@@ -148,8 +148,9 @@ fn a_new_workspace_is_made_in_the_root_and_the_conversation_moves_into_it_mid_tu
         .map(|t| t.name)
         // Offered only by an engine with link ports, which this one has not.
         .filter(|n| n != "papote__link_mcp")
-        // Offered by name only: the Assistant's file does not name it.
-        .filter(|n| n != "papote__edit_conversation")
+        // Offered by name only (edit_conversation, set_conversation_state,
+        // delete_conversation): the Assistant's file names none.
+        .filter(|n| !crate::tools::BY_NAME_ONLY.contains(&crate::tools::dotted_name(n).as_str()))
         .collect();
     assert_eq!(tools(0), outside);
     assert_eq!(tools(1), inside);
@@ -219,7 +220,9 @@ fn after_the_move_the_same_turn_goes_on_as_the_workspaces_assistant_with_its_ove
             "papote__ask",
             "papote__confirm",
             "papote__notify",
-            "papote__guide"
+            "papote__guide",
+            // In a workspace every agent is offered it, unless its file denies it.
+            "papote__request_tool"
         ]
     );
     assert_eq!(w.conversation().agent, "assistant");

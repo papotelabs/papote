@@ -1,5 +1,5 @@
-// Delete… of the conversation menus, and Reject of a prepared conversation's review: no dialog. The conversation leaves the lists at once (its
-// header patched to `null`), the open one closes, and a toast "Conversation deleted" offers Undo
+// Delete conversation of the conversation menus, and Reject of a prepared conversation's review: no dialog. The conversation leaves the lists at once (its
+// header patched to `null`), the open one closes, and a toast naming it ("“Weekly report” deleted") offers Undo
 // for the backend's `undoMs` (wiki: App shell and workspace, The panel; Conversations and agents,
 // Deleting). Undo calls `conversation.restore`; its failure is said in a toast. Several selected
 // rows (the bulk row menu) are deleted after a dialog, with one toast whose Undo restores them all.
@@ -13,7 +13,7 @@ import { dropDraft } from "./drafts";
 import { conversationParam, navigate, withConversation } from "./router";
 import { toasts } from "./toasts";
 import { bt, btCount } from "./bulkStrings";
-import { cvt } from "./conversationStrings";
+import { cvt, namedToast } from "./conversationStrings";
 import { runEach, type BulkResult } from "./conversationBulk";
 
 /** What signs the shell's own toasts, said to a screen reader and on hover. */
@@ -57,9 +57,9 @@ function keepDrafts(ids: readonly string[]): void {
   }
 }
 
-/** Deletes it; throws the backend's refusal (a running turn) for the menu to show. */
-export async function deleteWithUndo(id: string): Promise<void> {
-  await removeWithUndo(id, deleteConversation, cvt("delete.done"));
+/** Deletes it; throws the backend's refusal (a running turn) for the menu to show. Its toast names it by `title`. */
+export async function deleteWithUndo(id: string, title = ""): Promise<void> {
+  await removeWithUndo(id, deleteConversation, namedToast(title, "delete.done", "delete.doneUntitled"));
 }
 
 /**
@@ -67,8 +67,8 @@ export async function deleteWithUndo(id: string): Promise<void> {
  * with the same Undo; its preparer was told, and an Undo does not take that back. Throws the
  * backend's refusal (the task was sent meanwhile) for the review to show.
  */
-export async function rejectWithUndo(id: string, reason: string): Promise<void> {
-  await removeWithUndo(id, (c) => rejectConversation(c, reason), cvt("review.rejected"));
+export async function rejectWithUndo(id: string, reason: string, title = ""): Promise<void> {
+  await removeWithUndo(id, (c) => rejectConversation(c, reason), namedToast(title, "review.rejectedNamed", "review.rejectedUntitled"));
 }
 
 /** `remove` deletes it and answers its undo window: the conversation closes, and a toast offers Undo. */
@@ -85,7 +85,7 @@ async function removeWithUndo(id: string, remove: (id: string) => Promise<number
       keepDrafts([id]);
       restoreConversation(id).catch((error: unknown) => {
         forgetDraft(id);
-        toasts.pushView(owner, `restore:${id}`, FROM, { text: restoreFailed(error), tone: "danger" }, null);
+        toasts.pushView(owner, `restore:${id}`, FROM, { text: restoreFailed(error), tone: "danger", cause: messageOf(error) }, null);
       });
     },
     { fixed: true },
@@ -117,7 +117,7 @@ export async function deleteManyWithUndo(ids: readonly string[]): Promise<BulkRe
         const first = restored.failed[0];
         if (first === undefined) return;
         const text = bt("toast.restoreFailed", { failed: restored.failed.length, count: gone.length, message: messageOf(first.error) });
-        toasts.pushView(owner, `restore:${gone.join(",")}`, FROM, { text, tone: "danger" }, null);
+        toasts.pushView(owner, `restore:${gone.join(",")}`, FROM, { text, tone: "danger", cause: messageOf(first.error) }, null);
       });
     },
     { fixed: true },

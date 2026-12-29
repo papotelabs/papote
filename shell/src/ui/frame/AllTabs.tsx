@@ -1,30 +1,53 @@
 // The "All tabs" button at the end of the header's tab strip and its list (the library's
 // popover, as the workspace switcher's): every tab, hidden ones dimmed, in the person's order.
 // A click selects a row, a double-click or Enter opens its tab; its eye (Space, from the keyboard) shows or hides it in the strip; rows move by a drag or Alt+↑/↓
-// (SelectList's own moves); Reset order goes back to the plugins' order. A row's right-click menu
-// has the eye's Show or Hide and Reset order (frameMenus.ts). While a hidden tab is
-// the open one, the button is current (the accent underline) and shows that tab's icon.
+// (SelectList's own moves); Reset order goes back to the plugins' order, greyed while the order is
+// that one. A row's right-click menu has the eye's Show or Hide and Reset order (frameMenus.ts).
+// The list opens under the button and never over the bar: its height is what the window leaves
+// below (28rem at most) and its rows scroll inside. While the open tab is hidden, or scrolled out
+// of the strip's view, the button is current (the accent underline), shows that tab's icon, and
+// its name says which of the two.
 
-import { Match, Show, Switch, createSignal, createUniqueId } from "solid-js";
+import { Match, Show, Switch, createEffect, createSignal, createUniqueId, onCleanup } from "solid-js";
 import type { TopicState } from "../../api/topics";
 import type { PluginTab } from "../../state/plugins";
 import { conversationParam, navigate, viewWorktree } from "../../state/router";
 import { tabPlaceHref } from "../../state/tabPlaces";
 import { tabt } from "../../state/tabStrings";
-import { Button, IconButton, Popover, SelectList } from "../lib";
+import { Button, Popover, SelectList } from "../lib";
+import { iconButtonLook } from "../lib/Button";
 import { contextMenu } from "../lib/contextMenu";
 import { Icon, LucideIcon } from "../lib/Icon";
 import type { ReorderTarget } from "../lib/listOrder";
+import { FOCUS_INSET } from "../lib/look";
 import { cx } from "../lib/native";
 import { POP_ITEM_TEXT, POP_LABEL, POP_SEP } from "../dock/look";
 import { InvestigateError } from "../InvestigateButton";
 import { allTabsEntries } from "./frameMenus";
-import { TAB_ICON, TOUCH } from "./topbarLook";
+import { TAB_ICON, TAB_XP, TOUCH } from "./topbarLook";
 
-/** The button's place: the bar's full height, its underline while a hidden tab is open. */
-const ALL_WRAP = "flex flex-none items-center border-be-2 border-be-transparent has-[[aria-current=page]]:border-be-accent";
-const ALL_BUTTON = cx("gap-1 text-muted hover:text-text aria-expanded:text-text aria-[current=page]:text-text [&_.ui-icon]:inline-[0.9rem] [&_.ui-icon]:block-[0.9rem]", TOUCH);
-const LIST_POP = "flex inline-[min(18rem,calc(100vw_-_1rem))] flex-col gap-1 border-border";
+/** The button's place: the bar's full height, its underline while it stands for the open tab. */
+const ALL_WRAP = "flex flex-none items-stretch border-be-2 border-be-transparent has-[[aria-current=page]]:border-be-accent";
+/**
+ * The button fills that place, as a tab does (square, its focus ring inside): its bottom edge is
+ * then the bar's, less the underline, so the list anchored on it opens under the bar, not over it.
+ */
+const ALL_BUTTON = cx("gap-1 rounded-none text-muted hover:text-text aria-expanded:text-text aria-[current=page]:text-text [&_.ui-icon]:inline-[0.9rem] [&_.ui-icon]:block-[0.9rem]", FOCUS_INSET, TOUCH);
+const LIST_POP = "inline-[min(18rem,calc(100vw_-_1rem))] border-border";
+/** What the popover holds, as high as `listRoom` allows: the title and Reset order stay, the rows scroll. */
+const LIST_BOX = "flex min-block-0 flex-col gap-1";
+
+/** The popover's own frame around its content (padding and border), its gap under the button and the room kept at the window's edge, in px. */
+const AROUND_PX = 26 + 4 + 8;
+
+/**
+ * How high the list's content may be, in px, for a button whose bottom edge is at `anchorBottom`
+ * in a window `viewHeight` high: what is left below it, 28rem at most and 8rem at least, so the
+ * popover fits under the button rather than being moved over it.
+ */
+export function listRoom(anchorBottom: number, viewHeight: number, rem = 16): number {
+  return Math.max(8 * rem, Math.min(28 * rem, viewHeight - anchorBottom - AROUND_PX));
+}
 /** A row: its icon and title, dimmed while hidden; the eye at the end. */
 const ROW = "flex min-inline-0 flex-1 items-center gap-2 text-sm";
 const ROW_TEXT = "flex min-inline-0 flex-1 items-center gap-2 data-off:opacity-55";
@@ -40,6 +63,10 @@ export interface AllTabsProps {
   current: string | null;
   /** The open tab, when it is hidden. */
   hiddenCurrent: PluginTab | null;
+  /** The open tab, when it is shown in the strip but scrolled out of its view. */
+  awayCurrent?: PluginTab | null;
+  /** The order is the plugins' own: Reset order would change nothing. */
+  defaultOrder?: boolean;
   status: TopicState<unknown>["status"];
   error: string | null;
   /** The button, which takes the focus once a tab is hidden. */
@@ -57,10 +84,24 @@ export function AllTabs(props: AllTabsProps) {
     close();
     navigate(tabPlaceHref(props.slug, t.segment, conversationParam(), viewWorktree(props.slug)));
   };
+  /** The open tab the button stands for: hidden, or out of the strip's view. */
+  const stood = () => props.hiddenCurrent ?? props.awayCurrent ?? null;
   const label = () => {
-    const t = props.hiddenCurrent;
-    return t ? tabt("all.buttonHidden", { title: t.tab.title }) : tabt("all.button");
+    const t = stood();
+    if (!t) return tabt("all.button");
+    return tabt(props.hiddenCurrent ? "all.buttonHidden" : "all.buttonAway", { title: t.tab.title });
   };
+  const [room, setRoom] = createSignal(listRoom(0, window.innerHeight));
+  const measure = () => {
+    const b = button();
+    if (b) setRoom(listRoom(b.getBoundingClientRect().bottom, window.innerHeight));
+  };
+  createEffect(() => {
+    if (!open()) return;
+    measure();
+    window.addEventListener("resize", measure);
+    onCleanup(() => { window.removeEventListener("resize", measure); });
+  });
   const keysHintId = createUniqueId();
   /** Space on a row shows or hides its tab, the eye's action (the list keeps Enter, the arrows and Alt+arrows). */
   const toggleByKey = (e: KeyboardEvent) => {
@@ -82,11 +123,11 @@ export function AllTabs(props: AllTabsProps) {
           aria-label={label()}
           title={label()}
           aria-controls="all-tabs-pop"
-          aria-current={props.hiddenCurrent ? "page" : undefined}
+          aria-current={stood() ? "page" : undefined}
           data-action="all-tabs"
           onPress={() => setOpen(!open())}
         >
-          <Show when={props.hiddenCurrent}>
+          <Show when={stood()}>
             {(t) => <span class={TAB_ICON} data-tab={t().segment}><LucideIcon name={t().tab.icon} /></span>}
           </Show>
           <Icon name="chevron-down" />
@@ -94,7 +135,9 @@ export function AllTabs(props: AllTabsProps) {
       </span>
       {/* The popover sets the button's aria-haspopup and aria-expanded. */}
       <Popover open={open()} anchor={button()} placement="bottom-end" label={tabt("all.list")} id="all-tabs-pop" class={LIST_POP} onClose={close}>
-        <h4 class={POP_LABEL}>{tabt("all.list")}</h4>
+       <div class={LIST_BOX} style={{ "max-block-size": `${String(room())}px` }} data-part="all-tabs-box">
+        {/* Its title: the popover is named so already, so not a heading of the page's outline. */}
+        <p class={cx(POP_LABEL, "m-0")} aria-hidden="true">{tabt("all.list")}</p>
         <span class="sr-only" id={keysHintId}>{tabt("all.keys")}</span>
         <Switch>
           <Match when={props.status === "loading" && props.tabs.length === 0}>
@@ -129,7 +172,7 @@ export function AllTabs(props: AllTabsProps) {
                 return (
                   <span
                     ref={(el) => {
-                      contextMenu(el, () => allTabsEntries({ title, hidden: off() }, { toggle: () => { props.onHide(t.segment, !off()); }, reset: props.onReset }));
+                      contextMenu(el, () => allTabsEntries({ title, hidden: off(), defaultOrder: props.defaultOrder === true }, { toggle: () => { props.onHide(t.segment, !off()); }, reset: props.onReset }));
                     }}
                     class={ROW}
                     data-tab={t.segment}
@@ -138,21 +181,28 @@ export function AllTabs(props: AllTabsProps) {
                     <span class={ROW_TEXT} data-off={off() ? "" : undefined}>
                       <span class={TAB_ICON}><LucideIcon name={t.tab.icon} /></span>
                       <span class={ROW_TITLE}>{title}</span>
+                      {/* The flask of its tab in the strip. */}
+                      <Show when={t.plugin.experimental === true}>
+                        <span class={TAB_XP} data-experimental="" title={tabt("experimental")} role="img" aria-label={tabt("experimental")}>
+                          <LucideIcon name="flask-conical" />
+                        </span>
+                      </Show>
                       <Show when={off()}><span class={ROW_NOTE}>{tabt("all.hidden")}</span></Show>
                     </span>
-                    {/* For the pointer: an option holds no control, so the keyboard's way is Space on the row. */}
-                    <IconButton
-                      size="small"
-                      icon={off() ? "eye-off" : "eye"}
-                      label={off() ? tabt("all.show", { title }) : tabt("all.hide", { title })}
-                      tabindex={-1}
+                    {/* For the pointer alone, so no button: an option holds no control, and the keyboard's way is Space on the row. */}
+                    <span
+                      class={iconButtonLook("small")}
+                      title={off() ? tabt("all.show", { title }) : tabt("all.hide", { title })}
                       aria-hidden="true"
+                      data-control=""
                       data-action={off() ? "show-tab" : "hide-tab"}
-                      onPress={(e) => {
+                      onClick={(e) => {
                         e.stopPropagation();
                         props.onHide(t.segment, !off());
                       }}
-                    />
+                    >
+                      <Icon name={off() ? "eye-off" : "eye"} />
+                    </span>
                   </span>
                 );
               }}
@@ -160,9 +210,10 @@ export function AllTabs(props: AllTabsProps) {
           </Match>
         </Switch>
         <span class={POP_SEP} />
-        <Button size="large" emphasis="low" icon="rotate-ccw" class="justify-start text-start" data-action="reset-tab-order" onPress={props.onReset}>
+        <Button size="large" emphasis="low" icon="rotate-ccw" class="flex-none justify-start text-start" disabled={props.defaultOrder === true} data-action="reset-tab-order" onPress={props.onReset}>
           <span class={POP_ITEM_TEXT}>{tabt("all.reset")}</span>
         </Button>
+       </div>
       </Popover>
     </>
   );

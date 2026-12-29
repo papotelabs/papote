@@ -23,7 +23,7 @@ Across all parts: a **plugin (microkernel) architecture**, where the core stays 
 | Agents | A model with Papote's tools, defined by a Markdown agent file. The Assistant is the main agent of a conversation; plugins and workspaces lend others | Tool-calling loop (the model asks for tools, the core runs them and answers); declarative agents (Markdown with YAML front matter); delegation to other agents (nested, handoff, new) | `crates/papote-core/src/agents/` |
 | Workspaces | The plugins a person added, plus their settings, conversations and grants, all sharing one shell | Composition per workspace (each adds its own plugins); policy as data (approval-level rules, first match wins; grants stored per workspace) | [conversation.rs](file:crates/papote-core/src/conversation.rs) |
 
-The built-in plugins are Files, Git, Wiki, Claude, Diagrams, Mockups, Screenshot, Dashboard, Security, Monitor, Rust, TypeScript and Terminal, and the experimental Browser and Docker and provider plugins (Anthropic API, Codex, Gemini, Mammouth, Mistral, Ollama); Runner and the external MCP servers are built too. They are ordinary plugins and can be removed.
+The built-in plugins are Files, Git, Wiki, Claude, Diagrams, Mockups, Screenshot, Dashboard, Security, Monitor, Rust, TypeScript and Terminal, and the experimental Browser and Docker and provider plugins (Anthropic API, Codex, Gemini, Mammouth, Mistral, Ollama, OpenAI); Runner and the external MCP servers are built too. They are ordinary plugins and can be removed.
 
 ```mermaid
 flowchart LR

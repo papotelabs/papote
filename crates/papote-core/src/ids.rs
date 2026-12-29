@@ -1,6 +1,6 @@
 //! Typed, prefixed, ULID-style ids: `c_…` conversation, `m_…` message, `r_…` run, `k_…` card,
 //! `a_…` attachment, `n_…` notification, `t_…` terminal session, `x_…` script run, `i_…` install
-//! plan, `ac_…` connected account.
+//! plan, `ac_…` connected account, `bg_…` background activity, `ps_…` push subscription.
 //!
 //! An id is `<prefix>_<26 Crockford base32 chars>`: sortable by creation time and opaque.
 //! The core never makes the random part itself (that needs the OS); it asks an [`IdGen`].
@@ -18,6 +18,13 @@ pub const ULID_LEN: usize = 26;
 pub trait IdGen: Send + Sync {
     /// A new ULID, greater than every ULID this source returned before.
     fn ulid(&self) -> String;
+
+    /// 128 unpredictable bits, for a secret such as a one-time token (a ULID's random part is
+    /// only 80 bits and, within a millisecond, increments). `None` when the source has no
+    /// randomness to give: the default, so a source that is not meant for secrets fails closed.
+    fn secret_bytes(&self) -> Option<[u8; 16]> {
+        None
+    }
 }
 
 /// The id given is not `<prefix>_<ulid>`.
@@ -157,6 +164,21 @@ prefixed_id!(
     /// it expires. Never stored, never in a URL.
     InstallPlanId,
     "i"
+);
+
+prefixed_id!(
+    /// A background activity (`bg_…`, [`crate::background`]): one piece of work shown in the
+    /// status bar's tray while it runs. Never stored, never in a URL.
+    BackgroundId,
+    "bg"
+);
+
+prefixed_id!(
+    /// A Web Push subscription of a browser (`ps_…`, [`crate::push`]): the opaque handle the
+    /// shell keeps for it. A new one at each `push.subscribe`, so a stale handle never reaches
+    /// the subscription that replaced it. Never in a URL.
+    PushSubscriptionId,
+    "ps"
 );
 
 /// The id of a tool call, as the provider gave it (e.g. Anthropic's `toolu_…`).

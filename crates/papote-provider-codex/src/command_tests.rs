@@ -6,11 +6,16 @@ use papote_core::fakes::CountingIds;
 use papote_core::ids::{ConversationId, RunId};
 use std::path::PathBuf;
 
-fn request(model: &str, effort: Option<Effort>, session: SessionStart) -> SegmentRequest {
+pub(crate) fn request(
+    model: &str,
+    effort: Option<Effort>,
+    session: SessionStart,
+) -> SegmentRequest {
     let ids = CountingIds::default();
     SegmentRequest {
         run: RunId::generate(&ids),
         conversation: ConversationId::generate(&ids),
+        agent: "assistant".into(),
         model: model.into(),
         effort,
         system: "You are Papote's assistant.".into(),
@@ -21,6 +26,7 @@ fn request(model: &str, effort: Option<Effort>, session: SessionStart) -> Segmen
         tools: Vec::new(),
         budget_micros: None,
         limits: Default::default(),
+        slot_wait: Default::default(),
     }
 }
 

@@ -10,7 +10,7 @@ use crate::instructions::{Layers, LinkLine, PluginLine, ProposableLine, Workspac
 use crate::learn::lesson::INSTRUCTIONS_FILE;
 use crate::link_mcp::LINK_MCP;
 use crate::plugin::added::proposable;
-use crate::prompt_sources::{PromptSource, included};
+use crate::prompt_texts::IncludedFiles;
 use crate::propose::PROPOSE_PLUGIN;
 
 impl Engine {
@@ -20,13 +20,13 @@ impl Engine {
     /// agent's own, which for the Assistant is its Home file ([`crate::agents::home`]) and says
     /// what a conversation lacks there.
     ///
-    /// With the text, the files that went into it ([`crate::prompt_sources::included`]): the
-    /// caller makes the call's record from them and the text it sends
-    /// ([`crate::prompt_sources::PromptSources::new`]), which may add to it.
+    /// With the text, the files that went into it and their texts
+    /// ([`crate::prompt_texts::IncludedFiles`]): the caller makes the call's record from them
+    /// and the text it sends ([`IncludedFiles::record`]), which may add to it.
     pub(super) async fn system_prompt_for(
         &self,
         run: &Run,
-    ) -> Result<(String, Vec<PromptSource>), EngineError> {
+    ) -> Result<(String, IncludedFiles), EngineError> {
         let conv = &run.conv;
         let workspace = match &conv.workspace {
             None => None,
@@ -40,7 +40,11 @@ impl Engine {
         };
         // The files are named from the agent's own text, before the block Papote writes: an
         // agent file with an empty body is not a source, even when the block follows it.
-        let sources = included(&layers, run.agent.source.as_ref());
+        let files = IncludedFiles::of(&layers, run.agent.source.as_ref());
+        if let Some(slug) = &conv.workspace {
+            let folder = layers.workspace.as_ref().and_then(|w| w.folder.as_deref());
+            self.watch_instruction_files(slug, folder, &files).await?;
+        }
         // An unattended run's layer 4 ends with what Papote tells it of the run.
         if let Some(block) = self.unattended_block(run) {
             layers.agent = Some(match layers.agent.take() {
@@ -48,7 +52,7 @@ impl Engine {
                 None => block,
             });
         }
-        Ok((layers.render(), sources))
+        Ok((layers.render(), files))
     }
 
     /// Layers 2 and 3 for `run`, in `slug`: the workspace and its plugins, then the MCP links
@@ -92,7 +96,8 @@ impl Engine {
         can_propose: bool,
     ) -> Result<WorkspaceLayer, EngineError> {
         let ws = self.workspace(slug).await?;
-        let added = self.ports.store.added_plugins(slug).await?;
+        // A plugin held back (given to another copy) brings no note or guide.
+        let added = self.added_in_force(slug).await?;
         let found = self.ports.plugins.found();
         let mut plugins: Vec<PluginLine> = added
             .iter()

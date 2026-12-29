@@ -8,26 +8,27 @@ import { withWorktree } from "../../plugins/navigate";
 import type { NavigateMessage } from "../../plugins/protocol";
 import { tabHref, type PluginQuery } from "../../state/pluginAddress";
 import type { PluginTab } from "../../state/plugins";
-import { currentAddress, currentSearch, navigate } from "../../state/router";
+import { currentAddress, currentSearch } from "../../state/router";
 import { Button, Glyph } from "../lib";
 import { InvestigateError } from "../InvestigateButton";
 import { createPluginReload } from "./pluginReload";
 import { RemoteView } from "./RemoteView";
-import { TAB_PAGE, VIEW_FAILED_PAGE } from "./viewLook";
+import { followNavigate } from "./viewHelpers";
+import { TAB_PAGE, VIEW_FAILED_PAGE, VIEW_FAILED_REASON } from "./viewLook";
 
 export function PluginTabPage(props: { workspace: string; entry: PluginTab; path: string[]; query: PluginQuery }) {
   const plugin = () => props.entry.plugin;
   /**
    * `path` and `query` replace the tab's part (the shell's own parameters stay); `route` goes
-   * anywhere in the app; `worktree` sets `wt` on where either leads, or on the tab as it stands.
+   * anywhere in the app, the open conversation and the worktree kept within this workspace
+   * (`followNavigate`); `worktree` sets `wt` on where either leads, or on the tab as it stands.
    */
   const tabAddress = (m: NavigateMessage) =>
     m.path === undefined && m.query === undefined
       ? currentAddress() + location.hash
       : tabHref(props.workspace, props.entry.segment, m.path ?? props.path, m.query ?? props.query, currentSearch());
   const onNavigate = (m: NavigateMessage) => {
-    const to = m.route ?? tabAddress(m);
-    navigate(withWorktree(to, m), { replace: m.replace === true, dropWorktree: m.worktree === null });
+    followNavigate(withWorktree(m.route ?? tabAddress(m), m), m);
   };
   return (
     <main class={TAB_PAGE} id="work-area" data-slot="shell.tab" data-plugin={plugin().id} data-tab={props.entry.tab.id}>
@@ -56,7 +57,7 @@ export function PluginFailed(props: { workspace: string; id: string; name: strin
   return (
     <div class={VIEW_FAILED_PAGE} role="alert" data-plugin-failed={props.id}>
       <p><Glyph name="triangle-alert" /> <b>{props.name} failed.</b></p>
-      <Show when={props.error}>{(e) => <pre class="my-[1em] overflow-auto rounded-sm bg-code-bg px-3 py-2 font-mono text-xs leading-[1.55] whitespace-pre text-code-text">{e()}</pre>}</Show>
+      <Show when={props.error}>{(e) => <pre class={VIEW_FAILED_REASON} data-plugin-failed-reason="">{e()}</pre>}</Show>
       <div class="flex flex-wrap items-center gap-2">
         <Button tone="primary" disabled={busy()} data-action="reload-plugin" onPress={() => void reload()}>
           Reload

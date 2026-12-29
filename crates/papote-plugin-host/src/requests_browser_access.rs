@@ -1,0 +1,152 @@
+//! An agent's `request_access` to a person's tab (wiki: Browser plugin redesign): settled when
+//! held already or remembered for the site, otherwise put to the person on a card of the
+//! `confirm.ask` flow. Split from [`crate::requests_browser_tabs`], which answers the rest of the
+//! tab family.
+
+use crate::requests_browser::BrowserAccess;
+use crate::requests_browser_tabs::{refused, shareable_site};
+use papote_core::ids::ConversationId;
+use papote_core::plugin::browser::{
+    AccessGranted, AccessLevel, AccessRefusal, GrantScope, ShareDuration, TabId,
+};
+use papote_core::plugin::confirm_ask::ConfirmAskDecision;
+use serde_json::{Value, json};
+use std::time::Duration;
+
+/// How long a request for control waits for another conversation to release the tab.
+const CONTROL_WAIT: Duration = Duration::from_secs(30);
+const CONTROL_POLL: Duration = Duration::from_millis(250);
+
+/// The card's button for the site, cut to the 40 characters a button takes.
+fn site_title(site: &str) -> String {
+    const HEAD: &str = "Allow on ";
+    const TAIL: &str = " until restart";
+    let room = 40 - HEAD.len() - TAIL.len();
+    let shown = match site.chars().count() > room {
+        true => format!("{}…", site.chars().take(room - 1).collect::<String>()),
+        false => site.to_owned(),
+    };
+    format!("{HEAD}{shown}{TAIL}")
+}
+
+/// The card of a `request_access`, as the `confirm.ask` params the host puts to the person.
+fn card(site: &str, level: AccessLevel, tab: TabId, reason: &str) -> Value {
+    let what = match level {
+        AccessLevel::Read => "read",
+        AccessLevel::Control => "control",
+    };
+    let site_short: String = site.chars().take(60).collect();
+    let reason = reason.replace('`', "'");
+    json!({
+        "action": format!("Let an agent {what} your tab on {site_short}"),
+        "target": site_short,
+        "details": format!(
+            "An agent asks to **{what}** your browser tab `{tab}` on **{site_short}**.\n\n\
+             > {reason}\n\n\
+             {}\n\n\
+             It covers this site only: if the tab goes to another site, the agent asks again. \
+             You can revoke it at any time from the tab.",
+            match level {
+                AccessLevel::Read => "It sees the page and its text, and cannot click or type.",
+                AccessLevel::Control => {
+                    "It can click, type and scroll in the tab while you keep using it; \
+                     when you act on the same field, you win."
+                }
+            }
+        ),
+        "choices": [
+            { "id": "once", "title": "Allow once" },
+            { "id": "site", "title": site_title(site) },
+            { "id": "deny", "title": "Deny", "danger": true },
+        ],
+    })
+}
+
+/// Waits for `tab` to have no other controller, up to [`CONTROL_WAIT`].
+async fn free_for(
+    access: &BrowserAccess,
+    method: &str,
+    conversation: &ConversationId,
+    tab: TabId,
+) -> Result<(), (i64, String)> {
+    let tabs = &access.link.origins.tabs;
+    let busy = || tabs.controller_of(tab).is_some_and(|c| &c != conversation);
+    let deadline = tokio::time::Instant::now() + CONTROL_WAIT;
+    while busy() {
+        if tokio::time::Instant::now() >= deadline {
+            return Err(refused(method, AccessRefusal::ControllerBusy { tab }));
+        }
+        tokio::time::sleep(CONTROL_POLL).await;
+    }
+    Ok(())
+}
+
+/// Settles an agent's request for `level` on `tab`: held already, remembered for the site, or
+/// put to the person on a card.
+pub(crate) async fn request_access(
+    access: &BrowserAccess,
+    method: &str,
+    serving: Option<u64>,
+    conversation: &ConversationId,
+    tab: TabId,
+    level: AccessLevel,
+    reason: &str,
+) -> Result<AccessGranted, (i64, String)> {
+    let tabs = &access.link.origins.tabs;
+    let site = shareable_site(access, method, tab).await?;
+    let done = |scope| AccessGranted {
+        tab: tab.to_string(),
+        level,
+        site: site.clone(),
+        scope,
+    };
+    if tabs.check(conversation, tab, level, &site).is_ok() {
+        return Ok(done(GrantScope::Already));
+    }
+    if level == AccessLevel::Control {
+        free_for(access, method, conversation, tab).await?;
+    }
+    let (scope, duration) = if tabs
+        .site_level(conversation, &site)
+        .is_some_and(|l| l >= level)
+    {
+        (GrantScope::Remembered, ShareDuration::UntilStopped)
+    } else {
+        let confirm = access
+            .confirm
+            .clone()
+            .ok_or_else(|| refused(method, "the person cannot be asked here"))?;
+        let answer =
+            crate::requests_confirm::ask(confirm, serving, card(&site, level, tab, reason)).await?;
+        let (scope, duration) = match (answer.decision, answer.choice.as_deref()) {
+            (ConfirmAskDecision::Confirmed, Some("once")) => {
+                (GrantScope::Once, ShareDuration::Turn)
+            }
+            (ConfirmAskDecision::Confirmed, Some("site")) => {
+                (GrantScope::Site, ShareDuration::UntilStopped)
+            }
+            _ => {
+                return Err(refused(
+                    method,
+                    format!(
+                        "the person denied access to {tab}; do not ask again unless they ask you to"
+                    ),
+                ));
+            }
+        };
+        // What the person confirmed is this tab on this site: the tab may have moved meanwhile.
+        if shareable_site(access, method, tab).await.ok().as_deref() != Some(site.as_str()) {
+            return Err(refused(
+                method,
+                format!("{tab} left {site} while the person decided: call request_access again"),
+            ));
+        }
+        if scope == GrantScope::Site {
+            tabs.allow_site(conversation, &site, level);
+        }
+        (scope, duration)
+    };
+    tabs.share(tab, conversation, level, &site, duration)
+        .map_err(|why| refused(method, why))?;
+    Ok(done(scope))
+}

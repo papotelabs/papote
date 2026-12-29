@@ -18,7 +18,7 @@ use wasmtime_wasi::p2::{DynPollable, Network, SocketError};
 use papote_core::plugin::activity::{ActivityInterface, ActivityOutcome};
 
 use crate::broker::Broker;
-use crate::sockets::any_granted;
+use crate::sockets::{any_granted, name_granted};
 use crate::state::State;
 
 /// The name-lookup host the component sees: wasmtime-wasi's, gated by the live grant.
@@ -60,6 +60,17 @@ impl ip_name_lookup::Host for Lookup<'_> {
                 ActivityOutcome::Refused,
                 0,
                 Some("name lookups are on only while the plugin has a tcp:// grant".into()),
+            );
+            return Err(ErrorCode::PermanentResolverFailure.into());
+        }
+        if !name_granted(self.broker, &name) {
+            self.view.table.get_mut(&network)?.allow_ip_name_lookup = false;
+            self.broker.report(
+                ActivityInterface::Sockets,
+                name.clone(),
+                ActivityOutcome::Refused,
+                0,
+                Some("only the hosts of the plugin's tcp:// grants are resolved".into()),
             );
             return Err(ErrorCode::PermanentResolverFailure.into());
         }
@@ -152,12 +163,37 @@ mod tests {
         // Allowed while the plugin runs: the network it took before now resolves.
         b.set_network(vec![NetworkEntry {
             scheme: NetworkScheme::Tcp,
-            host: "db.example".into(),
+            host: "localhost".into(),
             port: 5432,
             except: Vec::new(),
         }]);
         assert!(resolve(&b, "localhost"));
         b.set_network(vec![]);
         assert!(!resolve(&b, "localhost"), "taken back at once");
+    }
+
+    /// With a tcp:// grant, only the names it holds are resolved; the others are refused and
+    /// reported, and not recorded as looked up.
+    #[tokio::test]
+    async fn only_the_names_of_a_tcp_grant_are_resolved() {
+        let (b, captured) = broker(vec![]);
+        b.set_network(vec![NetworkEntry {
+            scheme: NetworkScheme::Tcp,
+            host: "localhost".into(),
+            port: 5432,
+            except: Vec::new(),
+        }]);
+        assert!(!resolve(&b, "other.example"), "no grant names it");
+        assert!(
+            captured
+                .lines()
+                .iter()
+                .any(|l| l.contains("only the hosts")),
+            "{:?}",
+            captured.lines()
+        );
+        assert!(!b.looked_up.has("other.example"));
+        assert!(resolve(&b, "LocalHost."), "a granted name, any case");
+        assert!(resolve(&b, "127.0.0.1"), "a literal needs no query");
     }
 }

@@ -103,6 +103,8 @@ fn the_kinds_come_from_the_cores_words() {
     assert_eq!(kind_of("browser.check: another check of this plugin runs now; try again once it ends"), "busy");
     assert_eq!(kind_of("browser.check: 192.168.1.4 is a private network address: an agent's page opens one only when…"), "host");
     assert_eq!(kind_of("browser.check: http://localhost:9/ did not answer within 10000 ms"), "timeout");
+    assert_eq!(kind_of("browser.check: http://localhost:9/ did not finish loading within 10 s; `read` and `logs` show how far it got"), "timeout");
+    assert_eq!(kind_of("browser.check: the page closed while it loaded"), "failed");
     assert_eq!(kind_of("browser.check: net::ERR_CONNECTION_REFUSED"), "failed");
 }
 

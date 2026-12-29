@@ -11,24 +11,32 @@
 // off or under reduced motion), and at once while the splitter is dragged.
 
 import type { JSX } from "solid-js";
+import { Dynamic } from "solid-js/web";
 import { collapsed, dockWidth, phoneConvo, wide } from "../../state/layout";
 import { cx } from "../lib/native";
 
-/** The window: a column the height of the viewport, nothing spilling out of it. */
-export const APP_FRAME = "relative flex flex-col block-dvh overflow-clip";
+/**
+ * The window: a column the height of the viewport, nothing spilling out of it. A phone's window
+ * too short for the bars and a pane together (`short`, a phone sideways) scrolls instead: the
+ * shell keeps the window's height (SHELL), the top bar scrolls away above it and the status and
+ * bottom bars wait below it, so none of them covers the pane's foot (the composer's buttons).
+ */
+export const APP_FRAME = "relative flex flex-col block-dvh overflow-clip max-regular:short:overflow-y-auto";
 
 /**
- * The shell's grid: the page, the splitter (its 1px line; `auto`, so a hidden one takes no room),
- * the panel (`--dock-w`) and the pane bar; one column at compact width. The panel is 26rem (21rem below wide), 36rem (28rem) widened, the
+ * The shell's grid: the page, a column for the splitter (`auto`, empty: the splitter stands on the
+ * start edge of each right pane, inside its landmark, PanelChrome.tsx), the panel (`--dock-w`) and
+ * the pane bar; one column at compact width, at least the window's height in a short one (APP_FRAME
+ * scrolls). The panel is 26rem (21rem below wide), 36rem (28rem) widened, the
  * splitter's width within the page's room, or nothing collapsed.
  */
 const SHELL = cx(
-  "group/shell grid flex-1 min-block-0 isolate grid-rows-[minmax(0,1fr)]",
+  "group/shell grid flex-1 min-block-0 isolate grid-rows-[minmax(0,1fr)] max-regular:short:min-block-[100dvh]",
   "grid-cols-[minmax(0,1fr)_auto_var(--dock-col)_3.25rem] max-wide:grid-cols-[minmax(0,1fr)_auto_var(--dock-col)_3rem] max-regular:grid-cols-[minmax(0,1fr)]",
   "[--dock-w:26rem] max-wide:[--dock-w:21rem] data-[dock=wide]:[--dock-w:36rem] max-wide:data-[dock=wide]:[--dock-w:28rem]",
   "data-[dock=user]:[--dock-w:clamp(16rem,var(--dock-w-user),calc(100vw_-_28rem))]",
   "[--dock-col:var(--dock-w)] data-collapsed:[--dock-col:0px]",
-  "transition-[grid-template-columns] duration-(--panel-dur) ease-out has-[>[data-dragging]]:transition-none",
+  "transition-[grid-template-columns] duration-(--panel-dur) ease-out has-[>*>[data-dragging]]:transition-none",
 );
 
 /** How the panel's open width is chosen: the splitter's drag, then the preset. */
@@ -41,6 +49,7 @@ export function FrameShell(props: { workspace?: string; home?: boolean; children
   return (
     <div
       class={SHELL}
+      data-frame-shell=""
       data-workspace={props.workspace}
       data-home={props.home ? "" : undefined}
       data-dock={dockState()}
@@ -55,18 +64,22 @@ export function FrameShell(props: { workspace?: string; home?: boolean; children
 /**
  * The page's cell. Its narrow layouts follow its own width, which the panel takes a share of
  * (container `page`), not the window's. `fixed`: the page does not scroll as a whole (a
- * workspace's work area scrolls inside). Hidden at compact width while the panel shows.
+ * workspace's work area scrolls inside). `main`: the cell is the page's `main` landmark, for a page
+ * whose content draws none (a not-found screen); the others hold their own `main` (WorkArea,
+ * Settings, Home). Hidden at compact width while the panel shows.
  */
-export function PageColumn(props: { fixed?: boolean; children: JSX.Element }) {
+export function PageColumn(props: { fixed?: boolean; main?: boolean; children: JSX.Element }) {
   return (
-    <div
+    <Dynamic
+      component={props.main === true ? "main" : "div"}
       class={cx(
-        "@container/page relative col-start-1 row-start-1 flex min-block-0 min-inline-0 flex-col max-regular:group-data-[phone=side]/shell:hidden",
+        // `flex-1`: outside the grid (an unknown address, right in the window's column) it fills the window.
+        "@container/page relative col-start-1 row-start-1 flex min-block-0 min-inline-0 flex-1 flex-col max-regular:group-data-[phone=side]/shell:hidden",
         props.fixed ? "overflow-hidden" : "overflow-y-auto",
       )}
     >
       {props.children}
-    </div>
+    </Dynamic>
   );
 }
 

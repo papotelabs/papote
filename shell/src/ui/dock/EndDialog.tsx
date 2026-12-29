@@ -26,13 +26,10 @@ import {
   endRequest,
   endValues,
   endedToast,
-  endSettledOf,
   fetchEndPlan,
-  finishCardOf,
   openEnd,
   pendingEndCard,
   runEnd,
-  settleEnd,
   validEdits,
   type EndRequest,
   type EndValues,
@@ -44,12 +41,11 @@ import { usePlugins } from "../../state/plugins";
 import { sharedFolderNote } from "../../state/sharedFolder";
 import { endsNow } from "../../state/conversationMenu";
 import { conversationParam, currentAddress, endParam, navigate } from "../../state/router";
-import { Button, Checkbox, Dialog, Glyph, Segmented, Select, TextArea, TextField } from "../lib";
+import { Button, Checkbox, Dialog, DialogFooter, Glyph, Segmented, Select, TextArea, TextField } from "../lib";
 import { FORM_ERROR } from "../look";
 import { CONFIRM_WARNINGS } from "../cards/look";
 import { cx } from "../lib/native";
 import { MarkdownView } from "../settings/MarkdownView";
-import { EndSettledView } from "./EndSettled";
 
 /** What keeps the button off: a box like the warnings', in the danger tone. */
 const BLOCKERS = cx(
@@ -60,12 +56,9 @@ const BLOCKERS = cx(
 /** At most this many choices draw as a segmented row; more as a select. */
 const SEGMENTS_MAX = 4;
 
-/** The end dialog, for a request opened from a menu, a pending card or an address: not one shown inline. */
+/** The end dialog, for a request opened from a menu, a pending card or an address. */
 export function EndDialog() {
-  const modal = () => {
-    const r = endRequest();
-    return r !== null && r.inline === undefined ? r : null;
-  };
+  const modal = () => endRequest();
   const [shown, setShown] = createSignal<EndAction | null>(null);
   return (
     <Dialog
@@ -78,34 +71,6 @@ export function EndDialog() {
     >
       <Show when={modal()} keyed>{(r) => <EndForm request={r} onShown={setShown} />}</Show>
     </Dialog>
-  );
-}
-
-/**
- * The end form inside the conversation, under the plugin card whose button opened it (Git's
- * finish card): the same plan, fields and buttons as the dialog, with no modal. Once an end it ran
- * returned a link (a pull request opened), it shows that result in its place (EndSettled.tsx).
- */
-export function InlineEnd(props: { card: string }) {
-  const here = () => {
-    const r = endRequest();
-    return r !== null && r.inline === props.card ? r : null;
-  };
-  const [shown, setShown] = createSignal<EndAction | null>(null);
-  return (
-    <Show when={here()} keyed fallback={<Show when={endSettledOf(props.card)}>{(s) => <EndSettledView settled={s()} />}</Show>}>
-      {(r) => (
-        <section
-          class="flex flex-col gap-2 rounded-md border border-border bg-bg px-3 py-2"
-          aria-label={shown()?.title ?? r.action.title}
-          data-end-inline=""
-          data-action={r.action.id}
-        >
-          <h3 class="m-0 text-sm font-semibold">{shown()?.title ?? r.action.title}</h3>
-          <EndForm request={r} onShown={setShown} />
-        </section>
-      )}
-    </Show>
   );
 }
 
@@ -160,7 +125,7 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
   /** A changed field; a choice or a tick may change the plan, so it is asked again. */
   const edit = (option: EndOption, value: string | boolean) => {
     setEdits((e) => ({ ...e, [option.id]: value }));
-    // A card's plan is static: only a form opened from a menu, the address or a plugin card asks again.
+    // A card's plan is static: only a form opened from a menu or the address asks again.
     if (r.card === null && (option.kind === "choice" || option.kind === "check")) ask(values());
   };
 
@@ -169,7 +134,7 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
     setBusy(true);
     setError(null);
     runEnd(r, values()).then(
-      (result) => { settleEnd(r, result); if (endRequest() === r) closeEnd(); endedToast(result); },
+      (result) => { if (endRequest() === r) closeEnd(); endedToast(result); },
       (err: unknown) => { if (endRequest() !== r) return; setError(endRefusalText(err)); setBusy(false); },
     );
   };
@@ -192,7 +157,7 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
     const p = plan();
     return presentEnd(r.action, p === null ? endLoses(r.conversation, r.action.id, r.card) : p.loses);
   };
-  // The title above the form (dialog or inline heading) follows the shown action.
+  // The dialog's title follows the shown action.
   createEffect(() => { props.onShown?.(action()); });
   return (
     <>
@@ -239,8 +204,8 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
         <p class="m-0 text-xs text-muted" data-end-card="">{et("fromCard")}</p>
       </Show>
       <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-end-error="">{m()}</p><InvestigateError surface="conversation-panel" area="End conversation dialog" message={m()} /></>}</Show>
-      <div class="flex items-center justify-end gap-2">
-        <Button emphasis="low" disabled={busy()} data-action="cancel" onPress={cancel}>{et("cancel")}</Button>
+      <DialogFooter>
+        <Button disabled={busy()} data-action="cancel" onPress={cancel}>{et("cancel")}</Button>
         <Button
           tone={action().danger === true ? "danger" : "primary"}
           icon={action().icon}
@@ -251,7 +216,7 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
         >
           {busy() ? et("working") : action().title}
         </Button>
-      </div>
+      </DialogFooter>
     </>
   );
 }
@@ -316,10 +281,8 @@ export function EndKey() {
     // A turn is running: the person's click waits for it to end, then opens the dialog.
     if (found !== undefined && card === null && c.state === "working") return;
     // Waiting on a card of another kind: nothing here ends it.
-    // Opened from the worktree's finish card: the form shows under that card, not in a dialog.
-    const inline = card === null ? finishCardOf(snapshot.cards, c.workingFolder?.plugin) : null;
     if (found !== undefined && (card !== null || endsNow(c.state))) {
-      openEnd({ conversation: c.id, action: found, card, ...(inline === null ? {} : { inline }) });
+      openEnd({ conversation: c.id, action: found, card });
     }
     dropKey();
   });

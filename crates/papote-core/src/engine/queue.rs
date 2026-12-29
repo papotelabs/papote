@@ -118,6 +118,10 @@ impl Engine {
     }
 
     /// The read copy of the queued message `m`, in `turn`: `complete`, under a new id, now.
+    /// Every reading of a queued message makes one, and saves it between
+    /// [`super::send_message_wait::Waits::reading`] and its marks' `saved`: a
+    /// `papote.send_message` wait learns which turn read its message once that save succeeded,
+    /// and from the store holding this copy when the reading was dropped before it answered.
     pub(super) fn read_copy(&self, m: &Message, turn: &RunId) -> Message {
         Message {
             id: MessageId::generate(self.ports.ids.as_ref()),
@@ -189,7 +193,9 @@ impl Engine {
         let mut changes = read_changes(queued, &read);
         changes.turns = vec![run.turn.clone()];
         changes.conversations = vec![run.conv.clone()];
-        self.commit(changes).await?;
+        // Read by this turn once saved; until then a wait on one of them keeps waiting.
+        let marks = self.waits.reading(queued, &read);
+        marks.saved(self.commit(changes).await)?;
         // The store counted the rows; the loop's own count never saw the queued ones.
         run.conv.message_count = self.conversation(&run.conv.id).await?.message_count;
         self.publish_unqueued(queued);

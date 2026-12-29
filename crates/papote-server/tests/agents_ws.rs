@@ -64,6 +64,7 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
             "assistant",
             "papote.agent-writer",
             "papote.settings",
+            "papote.workspace-configurator",
             "bare",
             "broken",
             "reviewer"
@@ -90,11 +91,18 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
     );
     assert_eq!(listed[2]["effort"], "low", "{snap}");
     assert_eq!(listed[2]["tools"][0], "papote.get_settings", "{snap}");
-    assert_eq!(listed[3]["ignoredModel"], "claude-opus-4-6", "{snap}");
-    assert!(listed[3].get("problem").is_none(), "{snap}");
-    assert_eq!(listed[4]["problem"]["field"], "description", "{snap}");
+    // Papote's own workspace configurator, the same way.
+    assert_eq!(listed[3]["origin"], json!({ "kind": "papote" }), "{snap}");
     assert_eq!(
-        listed[5],
+        listed[3]["model"],
+        json!({ "kind": "tier", "tier": "best" }),
+        "{snap}"
+    );
+    assert_eq!(listed[4]["ignoredModel"], "claude-opus-4-6", "{snap}");
+    assert!(listed[4].get("problem").is_none(), "{snap}");
+    assert_eq!(listed[5]["problem"]["field"], "description", "{snap}");
+    assert_eq!(
+        listed[6],
         json!({
             "name": "reviewer",
             "description": "Reviews code.",
@@ -119,6 +127,7 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
             "assistant",
             "papote.agent-writer",
             "papote.settings",
+            "papote.workspace-configurator",
             "bare",
             "reviewer"
         ]
@@ -142,9 +151,9 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
     let rows = c
         .call("settings.agents", json!({ "workspace": "default" }))
         .await;
-    assert_eq!(rows["result"]["agents"][4]["name"], "reviewer", "{rows}");
+    assert_eq!(rows["result"]["agents"][5]["name"], "reviewer", "{rows}");
     assert_eq!(
-        rows["result"]["agents"][4]["resolved"],
+        rows["result"]["agents"][5]["resolved"],
         json!({ "provider": "fake", "model": "fake-small", "effort": "low" })
     );
     let created = c
@@ -206,6 +215,7 @@ async fn the_workspace_files_are_listed_offered_applied_and_followed() {
             "assistant",
             "papote.agent-writer",
             "papote.settings",
+            "papote.workspace-configurator",
             "bare",
             "broken",
             "reviewer",

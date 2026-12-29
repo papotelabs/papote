@@ -56,7 +56,7 @@ fn console_errors_exceptions_and_failed_requests_are_logged_and_counted() {
         assert_eq!(log.record(e, "F"), None);
     }
     assert_eq!(
-        log.problems(),
+        log.problems_in(None),
         Problems {
             console_errors: 1,
             exceptions: 1,
@@ -80,7 +80,7 @@ fn console_errors_exceptions_and_failed_requests_are_logged_and_counted() {
     );
 
     log.reset();
-    assert_eq!(log.problems(), Problems::default());
+    assert_eq!(log.problems_in(None), Problems::default());
     assert!(log.logs().entries.is_empty());
 }
 
@@ -144,7 +144,7 @@ fn a_blocked_request_is_logged_and_counted_once() {
         ),
         "main",
     );
-    let problems = log.problems();
+    let problems = log.problems_in(None);
     assert_eq!(
         (problems.blocked_requests, problems.failed_requests),
         (1, 0)
@@ -167,8 +167,9 @@ async fn a_page_that_fails_to_be_made_closes_its_window() {
     use crate::test_pipe::{client, sent, write};
     let (client, mut reads, mut writes, _pumps) = client();
     let service = crate::BrowserService::new(crate::EngineConfig::new(&std::env::temp_dir()));
-    let cast =
-        crate::screencast::Casts::new(service).of(&papote_core::plugin::browser::PageOwner::Person);
+    let tabs = std::sync::Arc::new(crate::tabs::Tabs::default());
+    let cast = crate::screencast::Casts::new(service, tabs, Default::default())
+        .of(&papote_core::plugin::browser::PageOwner::Person);
     let resolver = crate::resolve::Resolver::new(crate::resolve::system_lookup());
     let browser = async {
         let create = sent(&mut reads).await;

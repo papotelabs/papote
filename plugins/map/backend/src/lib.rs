@@ -8,6 +8,9 @@
 //! natively (`cargo test`); only the entry below is compiled for the component. Never print to
 //! stdout: `eprintln!` is the log.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod geo;
 pub mod places;
 pub mod plugin;

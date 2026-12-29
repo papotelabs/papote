@@ -10,6 +10,9 @@
 //! held to 64 KiB and a request to 10 s. No word of an error holds a token, a code, the
 //! verifier or a client secret: the endpoints' words are cleaned of them first.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod identity;
 pub mod revoke;
 pub mod session;

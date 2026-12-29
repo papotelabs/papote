@@ -9,8 +9,9 @@
 //! having to tell the app. The server writes the file whole (beside, then renamed over).
 //!
 //! A missing file reads as [`ExperimentalFlags::default`] (`updates` on: a fresh install checks
-//! for updates); a file that cannot be read does too, with a warning logged once per new reason.
-//! A file saying `"updates": false` keeps them off.
+//! for updates); so does a file that cannot be parsed, with a warning logged once per new
+//! reason. A file saying `"updates": false` keeps them off, and so does a file that cannot be
+//! read (it may say so): the opt-out fails closed.
 
 use papote_core::experimental::{self, ExperimentalFlags, FILE_NAME};
 use std::path::{Path, PathBuf};
@@ -62,8 +63,8 @@ impl UpdatesFlag {
         let mut warned = self.warned.lock().unwrap_or_else(PoisonError::into_inner);
         if *warned != warning {
             if let Some(why) = &warning {
-                log::warn!("{why}; using the default flags");
-                eprintln!("papote-app: {why}; using the default flags");
+                log::warn!("{why}");
+                eprintln!("papote-app: {why}");
             }
             *warned = warning;
         }
@@ -71,7 +72,8 @@ impl UpdatesFlag {
 }
 
 /// The flags in `path`: the defaults when it is missing; the defaults and a warning when it
-/// cannot be read or parsed.
+/// cannot be parsed. A file that cannot be read (anything but "not found") fails closed: the
+/// flags come with `updates` off and a warning, as the person may have opted out.
 pub fn load(path: &Path) -> (ExperimentalFlags, Option<String>) {
     match std::fs::read_to_string(path) {
         Ok(text) => match experimental::parse(&text) {
@@ -80,8 +82,14 @@ pub fn load(path: &Path) -> (ExperimentalFlags, Option<String>) {
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (ExperimentalFlags::default(), None),
         Err(e) => (
-            ExperimentalFlags::default(),
-            Some(format!("{} could not be read: {e}", path.display())),
+            ExperimentalFlags {
+                updates: false,
+                ..ExperimentalFlags::default()
+            },
+            Some(format!(
+                "{} could not be read: {e}; updates are off until it can",
+                path.display()
+            )),
         ),
     }
 }
@@ -111,6 +119,18 @@ mod tests {
         let (flags, warning) = load(&d.join(FILE_NAME));
         assert!(flags.updates && warning.is_some());
         assert!(UpdatesFlag::read(&d).refresh());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_turns_updates_off() {
+        let d = dir("unreadable");
+        // A folder where the file should be: not "not found", yet unreadable.
+        std::fs::create_dir(d.join(FILE_NAME)).unwrap();
+        let (flags, warning) = load(&d.join(FILE_NAME));
+        assert!(!flags.updates);
+        assert!(warning.unwrap().contains("could not be read"));
+        assert!(!UpdatesFlag::read(&d).refresh());
         let _ = std::fs::remove_dir_all(&d);
     }
 

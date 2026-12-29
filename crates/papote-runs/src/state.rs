@@ -70,7 +70,7 @@ impl RunState {
         }
     }
 
-    /// The word the log's last line and the history use.
+    /// The state as one word, as the record serialises it (`failed`).
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Running => "running",

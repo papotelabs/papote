@@ -16,6 +16,9 @@ const h = vi.hoisted(() => ({
   navigated: [] as string[],
   shown: [] as { route: string; anchor: string | null }[],
   desktop: [] as { tag: string; onClick: () => void }[],
+  withdrawn: [] as string[],
+  /** How many times the taskbar button was asked to stay lit. */
+  attention: { count: 0 },
   sounds: [] as string[],
   /** What a click on any desktop notification tells first (`onDesktopClick`). */
   clicked: [] as (() => void)[],
@@ -106,6 +109,8 @@ vi.mock("../src/state/desktopNotify", () => ({
   checkDesktopPermission: () => Promise.resolve(),
   showDesktop: (note: { tag: string; onClick: () => void }) => { h.desktop.push(note); },
   onDesktopClick: (fn: () => void) => { h.clicked.push(fn); },
+  withdrawDesktop: (tags: string[]) => { h.withdrawn.push(...tags); },
+  requestAttention: () => { h.attention.count += 1; },
 }));
 vi.mock("../src/state/sounds", () => ({ sounds: { play: (name: string) => { h.sounds.push(name); } }, keepSoundsReady: () => undefined }));
 vi.mock("../src/state/toasts", () => ({
@@ -148,7 +153,36 @@ beforeEach(() => {
   s.setFront(true);
   personPresses();
   stay();
-  for (const list of [h.log, h.dismissed, h.navigated, h.shown, h.desktop, h.sounds]) list.length = 0;
+  for (const list of [h.log, h.dismissed, h.navigated, h.shown, h.desktop, h.sounds, h.withdrawn]) list.length = 0;
+  h.attention.count = 0;
+});
+
+describe("the taskbar button", () => {
+  it("is asked to stay lit when an entry reacts while Papote is behind", () => {
+    const s = signals();
+    s.setFront(false);
+    push(needs("n_away"));
+    expect(h.attention.count).toBe(1);
+  });
+
+  it("is not asked when Papote is in front", () => {
+    push(needs("n_front"));
+    expect(h.attention.count).toBe(0);
+  });
+
+  it("is not asked when the entry was only marked read", () => {
+    signals().setOnScreen("c_5");
+    take();
+    push(needs("n_seen"));
+    expect(take()).toContain("markRead n_seen");
+    expect(h.attention.count).toBe(0);
+  });
+
+  it("is not asked when the entry does not react at all", () => {
+    signals().setFront(false);
+    push({ ...needs("n_read"), read: true });
+    expect(h.attention.count).toBe(0);
+  });
 });
 
 describe("notifications", () => {
@@ -185,6 +219,16 @@ describe("notifications", () => {
     expect(take()).toEqual(["markConversation c_2"]);
     s.setOnScreen(null);
     expect(take()).toEqual([]);
+  });
+});
+
+describe("a read entry leaves the system's notification centre", () => {
+  it("withdraws the tags of the ids the server says are read (by id, or resolved from a conversation-wide mark)", () => {
+    for (const f of h.read) f({ ids: ["n_1", "n_2"], unread: 0, needsYou: 0 });
+    expect(h.withdrawn).toEqual(["n_1", "n_2"]);
+    // A mark by conversation arrives as the ids it resolved, the unloaded ones included.
+    for (const f of h.read) f({ ids: ["n_8", "n_old"], unread: 0, needsYou: 0 });
+    expect(h.withdrawn).toEqual(["n_1", "n_2", "n_8", "n_old"]);
   });
 });
 

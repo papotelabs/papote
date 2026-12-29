@@ -49,6 +49,14 @@ describe("reading answers", () => {
     expect(odd?.map((s) => [s.agent, s.conversation])).toEqual([[true, null], [false, null]]);
     expect(sessionsOf(null)).toBeNull();
   });
+
+  it("reads busy as true, false or cannot tell (null), a running session's missing or malformed value as cannot tell", () => {
+    const busy = (row: Record<string, unknown>) => sessionsOf({ sessions: [{ session: "t_1", ...row }] })?.[0]?.busy;
+    expect([busy({ busy: true }), busy({ busy: false }), busy({ busy: null })]).toEqual([true, false, null]);
+    expect([busy({}), busy({ busy: [] }), busy({ busy: "yes" }), busy({ busy: 1 })]).toEqual([null, null, null, null]);
+    // Nothing runs in an ended session, whatever the row says.
+    expect([busy({ state: "ended", busy: null }), busy({ state: "ended", busy: true })]).toEqual([false, false]);
+  });
 });
 
 describe("names and labels", () => {
@@ -98,6 +106,17 @@ describe("closing", () => {
     expect(closeQuestion(session({ busy: true, programs: ["node.exe", "esbuild.exe"] }), profiles, words)?.text).toBe(
       "A process is still running in PowerShell 7: node.exe, esbuild.exe. Close and stop it?",
     );
+  });
+
+  it("asks when the core cannot tell (busy null), in its own words, and never about an ended session", () => {
+    expect(closeQuestion(session({ busy: null, name: "dev", agent: true }), profiles, words)).toEqual({
+      title: "Close dev?",
+      text: "Something may still be running in dev. Close and stop it?",
+      agent: true,
+    });
+    expect(closeQuestion(session({ busy: null, programs: ["node.exe"] }), profiles, words)?.text).toBe("Something may still be running in PowerShell 7. Close and stop it?");
+    expect(closeQuestion(session({ busy: null, state: "ended" }), profiles, words)).toBeNull();
+    expect(closeQuestion(session({ busy: false }), profiles, words)).toBeNull();
   });
 });
 

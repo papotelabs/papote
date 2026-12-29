@@ -11,25 +11,27 @@
 // on each row: the same on a keyboard and a phone.
 
 import type { LevelEntry, LevelRule, LevelScope, LevelState, Matched, NeverUsed, SizeCondition, Verdict } from "../../api/levelWire";
-import { Index, Show, createSignal } from "solid-js";
+import { Index, Show, createEffect, createMemo, createSignal, on } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { connection, messageOf } from "../../state/client";
 import {
-  RULE_KINDS, SIZE_CONDITIONS, STATES, changeRule, conditionOf, conditionWord, itemWords, matchedName, moveRule, neverUsedNote,
+  RULE_KINDS, SIZE_CONDITIONS, STATES, changeRule, conditionOf, conditionWord, itemWords, kindWords, moveRule,
   ruleItem, stateWord, withRule, withoutRule,
 } from "../../state/levelRules";
 import { createRefocus, type FocusPick } from "./refocus";
+import { matchedName, neverUsedNote, type RowLists } from "./levelRowNames";
 import { lv, lvAround } from "./levelStrings";
 import { Button, Checkbox, IconButton, Segmented, Select, TextField, type Choice } from "../lib";
 import { dropTarget } from "../lib/listOrder";
 import { createRowDrag } from "../lib/rowDrag";
 import {
-  LV_ANSWER, LV_BUTTONS, LV_HANDLE, LV_FORM, LV_HIT, LV_ITEM, LV_ITEM_CODE, LV_NEVER, LV_RULE, LV_RULES, LV_RULE_FIXED, LV_WORDS,
+  LV_ANSWER, LV_BUTTONS, LV_HANDLE, LV_FORM, LV_FORM_END, LV_FORM_TAIL, LV_HIT, LV_ITEM, LV_ITEM_CODE, LV_ITEM_NAME, LV_NEVER, LV_RULE, LV_RULES,
+  LV_RULE_FIXED, LV_STATE, LV_TRY, LV_WORDS,
 } from "./levelsLook";
 
 const STATE_CHOICES: Choice[] = STATES.map((s) => ({ value: s, label: stateWord(s) }));
 const CONDITION_CHOICES: Choice[] = SIZE_CONDITIONS.map((c) => ({ value: c, label: conditionWord(c) }));
-const KIND_CHOICES: Choice[] = RULE_KINDS.map((k) => ({ value: k.kind, label: k.kind }));
+const KIND_CHOICES: Choice[] = RULE_KINDS.map((k) => ({ value: k.kind, label: kindWords(k.kind) }));
 
 const isState = (v: string): v is LevelState => (STATES as readonly string[]).includes(v);
 const isCondition = (v: string): v is SizeCondition => (SIZE_CONDITIONS as readonly string[]).includes(v);
@@ -95,10 +97,10 @@ export function LevelRules(props: {
               <span class={LV_ITEM}>
                 <span class="flex items-baseline gap-2">
                   <span class={LV_HANDLE} data-drag-handle="" aria-hidden="true" title={lv("rule.drag")}>⋮⋮</span>
-                  <span class={LV_ITEM_CODE}>{rule().item}</span>
+                  <span class={LV_ITEM_NAME}>{itemWords(rule().item)}</span>
                 </span>
-                <span class={LV_WORDS}>{itemWords(rule().item)}</span>
-                <Show when={neverUsedNote(props.level, props.neverUsed, i, props.alwaysDeny)}>
+                <span class={LV_ITEM_CODE}>{rule().item}</span>
+                <Show when={neverUsedNote(props.level, props.neverUsed, i, { alwaysDeny: props.alwaysDeny, locked: props.level.locked })}>
                   {(note) => <p class={LV_NEVER} data-part="never-used">{note()}</p>}
                 </Show>
               </span>
@@ -109,7 +111,7 @@ export function LevelRules(props: {
                 disabled={props.busy}
                 onChange={(v) => { if (isCondition(v)) set(changeRule(rules(), i, { size: v })); }}
               />
-              <span class="flex flex-col items-start gap-1">
+              <span class={LV_STATE}>
                 <Segmented
                   label={lv("rule.state", { item: rule().item })}
                   value={rule().state}
@@ -137,7 +139,7 @@ export function LevelRules(props: {
         </Index>
         <li class={isHit({ row: "everything-else" }) ? `${LV_RULE_FIXED} ${LV_HIT}` : LV_RULE_FIXED} data-row="everything-else">
           <span class={LV_ITEM}>
-            <span class={LV_ITEM_CODE}>{lv("else.name")}</span>
+            <span class={LV_ITEM_NAME}>{lv("else.name")}</span>
             <span class={LV_WORDS}>{lv("else.words")}</span>
           </span>
           <span />
@@ -152,7 +154,7 @@ export function LevelRules(props: {
         </li>
       </ul>
       <AddRule busy={props.busy} onAdd={(rule) => { set(withRule(rules(), rule)); }} />
-      <TryIt level={props.level.id} scope={props.scope} alwaysDeny={props.alwaysDeny} onAnswer={setHit} />
+      <TryIt level={props.level.id} scope={props.scope} rows={{ locked: props.level.locked, rules: props.level.rules, alwaysDeny: props.alwaysDeny }} everythingElse={props.level.everythingElse} onAnswer={setHit} />
     </div>
   );
 }
@@ -179,18 +181,22 @@ function AddRule(props: { busy: boolean; onAdd: (rule: LevelRule) => void }) {
   return (
     <form class={LV_FORM} novalidate data-part="add-rule" onSubmit={(e) => { e.preventDefault(); submit(); }}>
       <Select label={lv("add.kind")} value={kind()} options={KIND_CHOICES} disabled={props.busy} onChange={(v) => { setKind(v); setError(null); }} />
-      <TextField
-        id="level-add-target"
-        class="font-mono"
-        aria-label={lv("add.target")}
-        placeholder={example()}
-        spellcheck={false}
-        autocomplete="off"
-        aria-invalid={error() ? "true" : undefined}
-        value={target()}
-        onInput={(v) => { setTarget(v); setError(null); }}
-      />
-      <Button type="submit" icon="plus" disabled={props.busy} data-action="add-rule">{lv("add.button")}</Button>
+      <span class={LV_FORM_TAIL}>
+        <TextField
+          id="level-add-target"
+          class="font-mono"
+          aria-label={lv("add.target")}
+          placeholder={example()}
+          spellcheck={false}
+          autocomplete="off"
+          aria-invalid={error() ? "true" : undefined}
+          value={target()}
+          onInput={(v) => { setTarget(v); setError(null); }}
+        />
+        <span class={LV_FORM_END}>
+          <Button type="submit" icon="plus" disabled={props.busy} data-action="add-rule">{lv("add.button")}</Button>
+        </span>
+      </span>
       <p class="m-0 basis-full text-xs text-muted">
         {help()[0]}<code>*</code>{help()[1]}<code>{kind()}:{example()}</code>{help()[2]}
       </p>
@@ -199,22 +205,35 @@ function AddRule(props: { busy: boolean; onAdd: (rule: LevelRule) => void }) {
   );
 }
 
-/** Try it: an act (`program:bash`) and the row that answers it. */
-function TryIt(props: { level: string; scope: LevelScope; alwaysDeny: readonly string[]; onAnswer: (m: Matched | null) => void }) {
+/**
+ * Try it: an act (`program:bash`) and the row that answers it. The answer names a row by its place in
+ * the lists, so it holds only for the lists it was asked with: when the level's rows or the Always
+ * deny list change, it goes (the typed act stays), and an answer arriving for older lists, or for an
+ * older press, is dropped.
+ */
+function TryIt(props: { level: string; scope: LevelScope; rows: RowLists; everythingElse: LevelState; onAnswer: (m: Matched | null) => void }) {
   const [act, setAct] = createSignal("");
   const [answer, setAnswer] = createSignal<Verdict | null>(null);
   const [error, setError] = createSignal<string | null>(null);
+  // By content, not identity: a saved level is read again as new objects with the same rows.
+  const lists = createMemo(() => JSON.stringify([props.scope, props.level, props.rows.locked ?? [], props.rows.rules ?? [], props.rows.alwaysDeny ?? [], props.everythingElse]));
+  createEffect(on(lists, () => { setAnswer(null); props.onAnswer(null); }, { defer: true }));
+  /** The last press: an older one's answer, landing after it, is dropped. */
+  let ticket = 0;
   const run = () => {
     const text = act().trim();
     if (text === "") { setError(lv("try.empty")); return; }
     setError(null);
+    const mine = ++ticket;
+    const asked = lists();
+    const current = () => mine === ticket && asked === lists();
     connection.request("settings.tryLevel", { scope: props.scope, level: props.level, act: text }).then(
-      (v) => { setAnswer(v); props.onAnswer(v.matched); },
-      (err: unknown) => { setAnswer(null); props.onAnswer(null); setError(messageOf(err)); },
+      (v) => { if (current()) { setAnswer(v); props.onAnswer(v.matched); } },
+      (err: unknown) => { if (current()) { setAnswer(null); props.onAnswer(null); setError(messageOf(err)); } },
     );
   };
   return (
-    <form class={LV_FORM} novalidate data-part="try-it" onSubmit={(e) => { e.preventDefault(); run(); }}>
+    <form class={LV_TRY} novalidate data-part="try-it" onSubmit={(e) => { e.preventDefault(); run(); }}>
       <TextField
         id="level-try-act"
         class="font-mono"
@@ -231,7 +250,7 @@ function TryIt(props: { level: string; scope: LevelScope; alwaysDeny: readonly s
         {(v) => (
           <output class={`${LV_ANSWER} block basis-full`} data-part="try-answer">
             {(() => {
-              const [before, after] = lvAround("try.answer", "state", { once: v().onceATurn ? lv("try.once") : "", row: matchedName(v().matched, props.alwaysDeny) });
+              const [before, after] = lvAround("try.answer", "state", { once: v().onceATurn ? lv("try.once") : "", row: matchedName(v().matched, props.rows) });
               return <>{before}<b>{stateWord(v().state)}</b>{after}</>;
             })()}
           </output>

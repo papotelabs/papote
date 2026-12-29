@@ -38,7 +38,7 @@ pub fn connect(config: Arc<ClientConfig>, host: &str, port: u16) -> Result<TlsSt
         .to_socket_addrs()
         .map_err(|e| lookup_words(host, port, &e.to_string()))?
         .collect();
-    let tcp = TcpStream::connect(&addresses[..]).map_err(|e| {
+    let tcp = connect_any(&addresses, CONNECT_TIMEOUT).map_err(|e| {
         format!(
             "could not reach {host}:{port} ({e}). If Papote refused it, the person allows {} \
              for the Email plugin.",
@@ -49,6 +49,31 @@ pub fn connect(config: Arc<ClientConfig>, host: &str, port: u16) -> Result<TlsSt
     let _ = tcp.set_read_timeout(Some(Duration::from_secs(30)));
     let connection = ClientConnection::new(config, name).map_err(|e| format!("TLS: {e}"))?;
     Ok(StreamOwned::new(connection, tcp))
+}
+
+/// The longest wait for one address to accept the connection.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// The first of `addresses` that accepts a connection within `timeout` each; the last error when
+/// none does. A sandbox whose sockets cannot time a connect out falls back to a plain connect.
+pub(crate) fn connect_any(
+    addresses: &[SocketAddr],
+    timeout: Duration,
+) -> std::io::Result<TcpStream> {
+    let mut last = std::io::Error::new(std::io::ErrorKind::NotFound, "no address");
+    for address in addresses {
+        match TcpStream::connect_timeout(address, timeout) {
+            Ok(tcp) => return Ok(tcp),
+            Err(e) if e.kind() == std::io::ErrorKind::Unsupported => {
+                match TcpStream::connect(address) {
+                    Ok(tcp) => return Ok(tcp),
+                    Err(e) => last = e,
+                }
+            }
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
 }
 
 /// Why a name did not resolve: inside Papote's sandbox, lookups work only once the plugin holds

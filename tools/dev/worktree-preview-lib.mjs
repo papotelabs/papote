@@ -15,10 +15,12 @@ export const COMMON_INPUTS = [
 /**
  * What papote-server and papote-plugin-runner are built from. Workspace crates are hashed by their
  * path relative to the workspace, so every checkout builds them as the same units in the shared
- * target folder, each build replacing another checkout's: a checkout whose Rust sources did not
- * change since its own copy of the server was built skips cargo altogether.
+ * target folder, each build replacing another checkout's (cleaned first, worktree-preview-target.mjs):
+ * a checkout whose Rust sources did not change since its own copy of the server was built skips
+ * cargo altogether. docs/use-cases is compiled into papote-core (`include_str!`, the pages of its
+ * `workspaces` guide): without it here, a checkout that changed a page would keep its old server.
  */
-export const RUST_INPUTS = ["crates", "Cargo.toml", "Cargo.lock", ".cargo", "rust-toolchain.toml", "rust-toolchain"];
+export const RUST_INPUTS = ["crates", "docs/use-cases", "Cargo.toml", "Cargo.lock", ".cargo", "rust-toolchain.toml", "rust-toolchain"];
 
 /**
  * One fingerprint of files given as [path, content hash], in any order.
@@ -174,6 +176,29 @@ export function pluginAction(p) {
   }
   if (p.mainFingerprint === p.fingerprint && p.mainHasDist) return { action: "copy", why: "same sources as the main checkout" };
   return { action: "build", why: p.mainFingerprint === p.fingerprint ? "the main checkout has no dist" : "its sources differ from the main checkout's" };
+}
+
+/**
+ * Whether a folder is confirmed gone: it answers ENOENT and some ancestor of it is reachable.
+ * Any other error (EACCES, EIO, an unreachable drive whose root answers ENOENT or an error)
+ * is "unknown", so false: a preview's data is never deleted on a guess.
+ * @param {string} path
+ * @param {(p: string) => unknown} stat throws like fs.statSync
+ * @returns {boolean}
+ */
+export function confirmedGone(path, stat) {
+  let current = path;
+  for (;;) {
+    try {
+      stat(current);
+      return current !== path;
+    } catch (e) {
+      if (/** @type {{ code?: unknown }} */ (e)?.code !== "ENOENT") return false;
+    }
+    const parent = dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
 }
 
 /**

@@ -70,8 +70,11 @@ export const DOT_FILL: Record<Tone, string> = {
   danger: "bg-bad-text",
 };
 
-/** A badge's quieter second part. */
-export const STATUS_DETAIL = "font-normal opacity-80";
+/**
+ * A badge's quieter second part: set apart by its normal weight alone, in the badge's own text
+ * colour, which meets 4.5:1 on the badge's fill in both themes; an opacity would not (3.9:1 on light).
+ */
+export const STATUS_DETAIL = "font-normal";
 
 /** A time: figures that do not jiggle as they change. */
 export const TIME = "ui-time tabular-nums";

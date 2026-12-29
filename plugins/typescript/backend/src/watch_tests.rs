@@ -12,7 +12,7 @@ use papote_language_server_plugin::testing::{Asked, FakeHost, Wire, fake, output
 use papote_language_server_plugin::watch::Watch;
 use papote_plugin_common::host::Host;
 use papote_plugin_common::lsp::encode;
-use papote_plugin_sdk::programs::Request;
+use papote_plugin_sdk::programs::{Request, RunError};
 use papote_plugin_sdk::{Outbox, Plugin, ToolCall};
 use serde_json::{Value, json};
 
@@ -112,22 +112,65 @@ fn lists_the_open_files_problems_errors_first_and_is_busy_while_loading() {
 }
 
 #[test]
+fn the_project_being_loaded_is_in_the_tray_and_an_idle_server_is_not() {
+    let tray = || -> Vec<Value> { papote_plugin_sdk::background::take_sent().iter().map(|line| serde_json::from_str(line).expect("JSON")).collect() };
+    let (mut plugin, wire, _) = plugin();
+    let mut out = Outbox::default();
+    tray();
+    call(&mut plugin, START, &mut out);
+    assert!(tray().is_empty(), "running, not busy: nothing to show");
+
+    let load = |value: Value| json!({ "jsonrpc": "2.0", "method": "$/progress", "params": { "token": "load", "value": value } });
+    server_says(&wire, load(json!({ "kind": "begin", "title": "Initializing JS/TS language features" })));
+    plugin.timer("lsp", &mut out);
+    let loading = tray();
+    assert_eq!(loading.len(), 1, "{loading:?}");
+    let id = loading[0]["params"]["id"].clone();
+    assert_eq!(loading[0]["method"], "background.begin");
+    assert_eq!(
+        loading[0]["params"],
+        json!({ "id": id, "label": "typescript-language-server: loading the project", "detail": "Initializing JS/TS language features" })
+    );
+
+    server_says(&wire, load(json!({ "kind": "end" })));
+    plugin.timer("lsp", &mut out);
+    let loaded = tray();
+    assert_eq!(loaded.len(), 1, "{loaded:?}");
+    assert_eq!((&loaded[0]["method"], &loaded[0]["params"]["id"]), (&json!("background.end"), &id));
+}
+
+#[test]
 fn a_server_or_typescript_not_found_reads_as_not_installed() {
     let mut out = Outbox::default();
     // The probe finds no server.
     let (mut plugin, _, _) = plugin_probing(json!({ "root": "C:\\work\\app" }).to_string());
     let answer = call(&mut plugin, START, &mut out);
     assert_eq!(answer["state"], "missing");
-    assert!(answer["reason"].as_str().unwrap_or_default().starts_with("typescript-language-server was not found"), "{answer}");
+    // The panel's title says the server is not installed: its reason starts with the remedy.
+    assert_eq!(
+        answer["reason"],
+        "Install it with TypeScript, globally: `npm install -g typescript-language-server typescript`. Then press Detect again under What it may touch in Settings › Plugins › TypeScript, then press Retry."
+    );
     assert_eq!(told(&out).last(), Some(&json!("missing")));
+    // A tool's answer stands alone: it says first what was not found.
+    let status = ToolCall { name: "status", arguments: &json!({}), meta: &Value::Null };
+    assert_eq!(plugin.call_tool(status, &mut out).map(|_| ()).expect_err("no server"), crate::server::NO_SERVER);
 
-    // It finds the server but no TypeScript beside it.
+    // It finds the server but no TypeScript beside it: the reason is whole, the title does not say it.
     let (mut plugin, _, _) = plugin_probing(json!({ "root": "C:\\work\\app", "server": "C:/npm/cli.mjs" }).to_string());
-    assert_eq!(call(&mut plugin, START, &mut out)["state"], "missing");
+    let answer = call(&mut plugin, START, &mut out);
+    assert_eq!((&answer["state"], &answer["reason"]), (&json!("missing"), &json!(crate::server::NO_TYPESCRIPT)));
 
     // node itself is not there: FakeHost's programs answer program-missing.
     let mut plugin = TypeScriptPlugin::new(Box::new(FakeHost::new(&[])));
     assert_eq!(call(&mut plugin, START, &mut out)["state"], "missing");
+
+    // node is not granted: nothing is missing, the start failed, and its reason says what to press.
+    let refused = FakeHost::new(&[]).programs(|request| Err(RunError::NotGranted(request.program.clone())));
+    let mut plugin = TypeScriptPlugin::new(Box::new(refused));
+    let answer = call(&mut plugin, START, &mut out);
+    assert_eq!(answer["state"], "failed");
+    assert!(answer["reason"].as_str().unwrap_or_default().starts_with("node is not granted to TypeScript: press Grant again"), "{answer}");
 }
 
 #[test]

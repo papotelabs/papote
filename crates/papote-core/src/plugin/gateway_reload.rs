@@ -7,13 +7,17 @@ use super::super::added::PluginRef;
 use super::super::manifest::Manifest;
 use super::super::names::PluginId;
 use super::super::refusal::ChangeRefusal;
-use super::super::reload::{PluginReload, UngrantedPermissions, grant_more, is_empty, ungranted};
+use super::super::reload::{
+    HeldBackIn, PluginReload, UngrantedPermissions, grant_more, is_empty, ungranted,
+};
 use super::{GatewayError, PluginGateway};
 use crate::ids::WorkspaceSlug;
 use crate::not_found::NotFoundReason;
 use crate::permission_items::legacy::items_of;
 use crate::permission_items::{Item, RiskSizes};
 use crate::plugin::PluginError;
+use crate::plugin::added::PluginGrant;
+use crate::plugin::in_force::InForce;
 use crate::plugin::permissions::Permissions;
 use crate::plugin::request_view::{RequestView, requests_of};
 
@@ -23,10 +27,14 @@ impl PluginGateway {
     /// processes restarted from a new dev copy. Instance-wide: the plugins found are the
     /// server's, not a workspace's.
     ///
-    /// No grant changes: the answer lists, per workspace, what the manifest asks for now beyond
-    /// the grant there ([`PluginReload::ungranted`]); the plugin runs under its grant as
-    /// recorded until [`PluginGateway::grant_new`]. A manifest that no longer reads, or names
-    /// another id, is refused ([`PluginError::Invalid`]) and the plugin stays as it was.
+    /// No permission changes: the answer lists, per workspace, what the manifest asks for now
+    /// beyond the grant there ([`PluginReload::ungranted`]); the plugin runs under its grant as
+    /// recorded until [`PluginGateway::grant_new`]. The digest of its backend files as they
+    /// are now is recorded ([`PluginGateway::record_new_files`]): a Reload is how the person
+    /// accepts files changed on disk, for the backend the grant was given. The workspaces where
+    /// it does not run as it reads now are answered with why ([`PluginReload::held_back`]). A
+    /// manifest that no longer reads, or names another id, is refused
+    /// ([`PluginError::Invalid`]) and the plugin stays as it was.
     pub async fn reload(&self, plugin: &str) -> Result<PluginReload, GatewayError> {
         let id = self.host.reread(plugin).await?;
         let found = self.host.found();
@@ -34,49 +42,73 @@ impl PluginGateway {
             PluginError::not_found(NotFoundReason::UnknownPlugin, format!("plugin {id}"))
         })?;
         // Reread already: put in force before a store error is answered.
-        let ungranted = self.ungranted_everywhere(&id, manifest).await;
+        let recorded = self.record_new_files(&id, manifest).await;
+        let answer = self.reload_answer(&id, manifest).await;
         self.host.reloaded(&id);
-        Ok(PluginReload {
-            plugin: id.clone(),
-            version: manifest.version.clone(),
-            ungranted: ungranted?,
-        })
+        recorded?;
+        answer
     }
 
-    /// Per workspace `id` is added to, in the order of the workspaces, what `manifest` asks
-    /// for beyond the grant there; the workspaces whose grant covers it are left out.
-    pub(super) async fn ungranted_everywhere(
+    /// What a reload, an update or a folder read of `id`, whose manifest is now `manifest`,
+    /// answers: per workspace it is added to, in the order of the workspaces, what the manifest
+    /// asks for beyond the grant there, or why it is held back there.
+    pub(super) async fn reload_answer(
         &self,
         id: &PluginId,
         manifest: &Manifest,
-    ) -> Result<Vec<UngrantedPermissions>, GatewayError> {
-        let mut out = Vec::new();
+    ) -> Result<PluginReload, GatewayError> {
+        let mut ungranted_in = Vec::new();
+        let mut held_back = Vec::new();
         for workspace in self.store.workspaces().await? {
             let added = self.store.added_plugins(&workspace.slug).await?;
             let Some(grant) = added.iter().find(|g| g.plugin == *id) else {
                 continue;
             };
+            if let Some(reason) = self.not_running_as_read(grant, manifest) {
+                held_back.push(HeldBackIn {
+                    workspace: workspace.slug,
+                    reason,
+                });
+                continue;
+            }
             let new = ungranted(&grant.unblocked(&manifest.permissions), &grant.permissions);
             if !is_empty(&new) {
                 let requests = new_requests(manifest, &new);
-                out.push(UngrantedPermissions {
+                ungranted_in.push(UngrantedPermissions {
                     workspace: workspace.slug,
                     permissions: new,
                     requests,
                 });
             }
         }
-        Ok(out)
+        Ok(PluginReload {
+            plugin: id.clone(),
+            version: manifest.version.clone(),
+            ungranted: ungranted_in,
+            held_back,
+        })
+    }
+
+    /// Why `manifest`'s plugin does not run under `grant` as it reads now: the grant is held
+    /// back (given to another copy), or its backend is not one the grant was given
+    /// ([`PluginGrant::allows`]). `None` when it runs.
+    fn not_running_as_read(&self, grant: &PluginGrant, manifest: &Manifest) -> Option<String> {
+        self.host.held_back(grant).or_else(|| {
+            let kind = manifest.backend.as_ref()?.kind();
+            grant.allows(kind).err().map(|e| e.to_string())
+        })
     }
 
     /// The person confirmed, in `workspace`, what a reload said `plugin`'s manifest asks for
     /// beyond its grant there: `shown`, exactly as [`PluginReload::ungranted`] gave it. Unless
     /// that is still exactly what is new, nothing is granted and the call is refused with
     /// [`ChangeRefusal::Changed`] (reload and ask again), so one confirmation never grants more
-    /// than the person saw. The grant then also records the manifest's version, its component's
-    /// hash now and where its programs are found; a running runner gets the grant at once, and
-    /// a plugin starting or running is restarted so new file roots apply (one not running
-    /// starts with them, and is not started by this).
+    /// than the person saw. Refused too while the grant is held back
+    /// ([`InForce::check_in_force`]). The grant then also records the manifest's version, its
+    /// backend's digest now (for the backend the grant was given only) and where its programs
+    /// are found; a running runner gets the grant at once, and a plugin starting or running is
+    /// restarted so new file roots apply (one not running starts with them, and is not started
+    /// by this).
     ///
     /// `declined` are the new items the person left unticked on the update card: they are not
     /// granted and stay not listed. Each must be one of the new items, else the call is refused
@@ -95,7 +127,7 @@ impl PluginGateway {
         let manifest = found.get(plugin).ok_or_else(|| {
             PluginError::not_found(NotFoundReason::UnknownPlugin, format!("plugin {plugin}"))
         })?;
-        let grant = super::grant::grant_in(&mut added, workspace, plugin)?;
+        let grant = self.grant_to_widen(&mut added, workspace, plugin)?;
         let new = ungranted(&grant.unblocked(&manifest.permissions), &grant.permissions);
         if new != *shown {
             return Err(ChangeRefusal::Changed(PluginRef::of(&found, plugin)).into());
@@ -118,7 +150,7 @@ impl PluginGateway {
         }
         grant.version = manifest.version.clone();
         self.record_programs(grant).await;
-        self.record_component(manifest, grant).await?;
+        self.record_component_again(manifest, grant).await?;
         self.store
             .set_added_plugins(workspace, added.clone())
             .await?;

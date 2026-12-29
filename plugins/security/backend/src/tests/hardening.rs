@@ -1,6 +1,6 @@
 //! What a cloned repository could make Security run, and what a scanner's container reaches: a
 //! repository config that names a program refuses the scan before any git or scanner runs
-//! (`hardening.rs`), cargo-audit runs as itself, Docker gives the network only to the scanners
+//! (`papote-plugin-support`'s `hardening`), cargo-audit runs as itself, Docker gives the network only to the scanners
 //! that need it, and an audit's advisory link is https or nothing.
 
 use serde_json::{Value, json};
@@ -35,22 +35,6 @@ fn a_hooks_path_and_a_credential_helper_do_not_refuse_the_scan() {
 
     // The built-in check still reports the helper that keeps passwords in clear text.
     assert!(answer["findings"].as_array().unwrap().iter().any(|f| f["kind"] == "credentialStore"), "{answer}");
-}
-
-/// The Git plugin's own test of the shared `hardening.rs` (`plugins/git/backend/src/tests/config_tests.rs`).
-#[test]
-fn the_machines_own_filters_are_not_the_repositorys() {
-    use crate::hardening::refused_key;
-    let listing = b"system\0filter.lfs.clean\ngit-lfs clean -- %f\0command\0core.hookspath\n/x\0local\0core.bare\nfalse\0";
-    assert_eq!(refused_key(listing, true), None);
-    let listing = b"local\0core.bare\nfalse\0worktree\0filter.Mixed.Clean\nx\0";
-    assert_eq!(refused_key(listing, false), Some(("worktree".to_owned(), "filter.Mixed.Clean".to_owned())));
-    assert_eq!(refused_key(b"local\0diff.x.textconv\0", false), Some(("local".to_owned(), "diff.x.textconv".to_owned())));
-    // The system's TLS settings (Git for Windows names its backend there) are the machine's.
-    assert_eq!(refused_key(b"system\0http.sslbackend\nschannel\0system\0http.sslcainfo\nca.crt\0", true), None);
-    let proxy = b"local\0http.proxy\nhttp://x\0";
-    assert_eq!(refused_key(proxy, false), None);
-    assert_eq!(refused_key(proxy, true), Some(("local".to_owned(), "http.proxy".to_owned())));
 }
 
 #[test]

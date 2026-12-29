@@ -118,7 +118,9 @@ pub struct NeverUsed {
 }
 
 /// A level: `{ id, name, description, rules }`. The locked rows are not stored: they are
-/// always first, so no rule can make them Allow. `everything_else` is the last row.
+/// always first, so no rule can make them Allow (a level 0.1.17 left with no Ask row holds
+/// copies of them as rules of its own, given by `former::with_locked_rows`). `everything_else`
+/// is the last row.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -155,6 +157,18 @@ static LOCKED: LazyLock<[Rule; 3]> = LazyLock::new(|| {
 /// The locked rows, as a level's editor shows them above its rules.
 pub fn locked_rules() -> Vec<Rule> {
     LOCKED.to_vec()
+}
+
+/// Whether `upper`, a row above `rule`, answers every act `rule` matches: its item covers
+/// `rule`'s and its size condition admits all `rule`'s sizes (for a rule on a value, only
+/// that value's size from `sizes`).
+fn hides(upper: &Rule, rule: &Rule, sizes: &RiskSizes) -> bool {
+    upper.item.covers(&rule.item)
+        && if rule.item.is_glob() {
+            upper.size.contains(rule.size)
+        } else {
+            upper.size.admits(sizes.size_of(&rule.item))
+        }
 }
 
 /// The rows of an Always deny list, as a level answers from them: any size, Deny.
@@ -283,43 +297,58 @@ impl ApprovalLevel {
     /// that admits all its sizes; for a rule on a value, only that value's size (from `sizes`)
     /// counts. It is sound, not complete: a rule hidden by several rows together is not
     /// reported.
+    ///
+    /// An Ask rule a locked row covers is not reported when Everything else does not ask and
+    /// every Ask rule of the level is itself covered by a row above: the locked rows apply only
+    /// because those rules ask ([`ApprovalLevel::never_asks`]), so removing every rule the
+    /// editor reports would make the level ask nothing. A rule covered by anything else is
+    /// still reported.
     pub fn never_used(&self, always_deny: &[Item], sizes: &RiskSizes) -> Vec<NeverUsed> {
         let denied = deny_rows(always_deny);
-        let mut out = Vec::new();
-        for (j, rule) in self.rules.iter().enumerate() {
-            let above = self
-                .locked()
+        let covered: Vec<Option<Matched>> = (0..self.rules.len())
+            .map(|j| self.covered_by(j, &denied, sizes))
+            .collect();
+        let no_ask_used = self.everything_else != State::Ask
+            && self
+                .rules
                 .iter()
-                .enumerate()
-                .map(|(i, r)| (Matched::Locked(i), r))
-                .chain(
-                    denied
-                        .iter()
-                        .enumerate()
-                        .map(|(i, r)| (Matched::AlwaysDeny(i), r)),
-                )
-                .chain(
-                    self.rules[..j]
-                        .iter()
-                        .enumerate()
-                        .map(|(i, r)| (Matched::Rule(i), r)),
-                );
-            let hidden = |upper: &Rule| {
-                upper.item.covers(&rule.item)
-                    && if rule.item.is_glob() {
-                        upper.size.contains(rule.size)
-                    } else {
-                        upper.size.admits(sizes.size_of(&rule.item))
-                    }
-            };
-            if let Some((covered_by, _)) = above.into_iter().find(|(_, r)| hidden(r)) {
-                out.push(NeverUsed {
-                    rule: j,
-                    covered_by,
-                });
-            }
-        }
-        out
+                .zip(&covered)
+                .all(|(r, c)| r.state != State::Ask || c.is_some());
+        covered
+            .into_iter()
+            .enumerate()
+            .filter_map(|(rule, covered_by)| {
+                let covered_by = covered_by?;
+                let keeps_locked = no_ask_used
+                    && self.rules[rule].state == State::Ask
+                    && matches!(covered_by, Matched::Locked(_));
+                (!keeps_locked).then_some(NeverUsed { rule, covered_by })
+            })
+            .collect()
+    }
+
+    /// The first row above rule `j` that covers it: a locked row, an item of `denied`, or a
+    /// rule before it.
+    fn covered_by(&self, j: usize, denied: &[Rule], sizes: &RiskSizes) -> Option<Matched> {
+        let rule = &self.rules[j];
+        self.locked()
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (Matched::Locked(i), r))
+            .chain(
+                denied
+                    .iter()
+                    .enumerate()
+                    .map(|(i, r)| (Matched::AlwaysDeny(i), r)),
+            )
+            .chain(
+                self.rules[..j]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, r)| (Matched::Rule(i), r)),
+            )
+            .find(|(_, r)| hides(r, rule, sizes))
+            .map(|(matched, _)| matched)
     }
 
     /// The built-in level `preset`, as the wiki's table lists it. Every level whose Everything
@@ -344,8 +373,9 @@ impl ApprovalLevel {
                 ],
                 State::Allow,
             ),
-            // A large grant, a large tool and deleting a workspace still ask: the locked rows
-            // answer them before any rule. A host of `papote.run_trimmed` asks too.
+            // A large grant, adding a large tool and deleting a workspace still ask: the locked
+            // rows answer them before any rule. A host of `papote.run_trimmed` asks too, and the
+            // engine's gates ask before a call of a large tool only Everything else allows.
             Preset::OnlyMostImportant => (&[("network:*", Any, false)], State::Allow),
             // No Ask row, so no locked row either: only a Deny refuses.
             Preset::NeverAsk => (&[], State::Allow),

@@ -11,8 +11,10 @@
 import type { ActivityEntry } from "@bindings/ActivityEntry";
 import type { ActivityOutcome } from "@bindings/ActivityOutcome";
 import type { WorkspaceSettings } from "@bindings/WorkspaceSettings";
-import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js";
-import { OUTCOME_LABEL, countOutcome, formatClock, grantText, isGrant, matches, newestFirst, pluginsSeen, rowMeta, type OutcomeFilter } from "../../state/activity";
+import { For, Match, Show, Switch, createEffect, createMemo, createSignal } from "solid-js";
+import { OUTCOME_LABEL, countOutcome, grantText, isGrant, matches, mergeRuns, newestFirst, pluginsSeen, rowMeta, type OutcomeFilter } from "../../state/activity";
+import { formatTimeSeconds } from "../../state/format";
+import { fmt } from "../../state/frameMenuStrings";
 import { createOlderActivity, mergeNewestFirst } from "../../state/activityPaging";
 import { listActivity, messageOf, useActivity } from "../../state/client";
 import { activityPluginParam, followLink, navigate, withActivityPlugin } from "../../state/router";
@@ -24,6 +26,8 @@ import { cx } from "../lib/native";
 import { copyText } from "../lib/textMenu";
 import { activityRowEntries } from "./frameMenus";
 import { RIGHT_PANE } from "./Layout";
+import { Splitter } from "./PanelChrome";
+import { anchorToasts } from "./toastAnchor";
 import { Icon } from "../lib/Icon";
 import { EmptyState } from "../brand/EmptyState";
 import { et } from "../../state/emptyStrings";
@@ -36,7 +40,7 @@ import { InvestigateError } from "../InvestigateButton";
  * (the log holds up to 1000); the size is a one-line row's guess.
  */
 const ROW = cx(
-  "flex items-center gap-2 rounded-sm px-2 py-[0.15rem] [content-visibility:auto] [contain-intrinsic-size:auto_1.6rem] hover:bg-bg",
+  "flex flex-wrap items-center gap-x-2 rounded-sm px-2 py-[0.15rem] [content-visibility:auto] [contain-intrinsic-size:auto_1.6rem] hover:bg-bg",
   "data-[outcome=refused]:bg-bad-bg data-[outcome=refused]:hover:bg-bad-bg data-[outcome=refused]:hover:shadow-[inset_0_0_0_1px_var(--bad-border)]",
 );
 
@@ -77,20 +81,25 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
   /** The live window, then what left it and the older pages, newest first, each entry once. */
   const sorted = createMemo(() => {
     const extra = older.extra();
-    return extra.length === 0 ? newestFirst(entries()) : mergeNewestFirst(entries(), extra);
+    return mergeRuns(extra.length === 0 ? newestFirst(entries()) : mergeNewestFirst(entries(), extra));
   });
   const shown = createMemo(() => {
     const f = filter();
     return sorted().filter((e) => matches(e, f));
   });
-  /** Older entries may be kept only once the live window is full; and not after a short page. */
-  const canLoadOlder = () => {
+  /** The live window is full: only then may the store keep older entries. */
+  const windowFull = () => {
     const capacity = topic().data?.capacity ?? 0;
-    return capacity > 0 && entries().length >= capacity && !older.done();
+    return capacity > 0 && entries().length >= capacity;
   };
+  /** And not after a short page: the log's end, for these filters. */
+  const canLoadOlder = () => windowFull() && !older.done();
   const retentionHref = () => activityRetentionHref(props.slug);
-  const refused = createMemo(() => countOutcome(entries(), "refused"));
-  const failed = createMemo(() => countOutcome(entries(), "failed"));
+  const refused = createMemo(() => countOutcome(sorted(), "refused"));
+  const failed = createMemo(() => countOutcome(sorted(), "failed"));
+  /** Older entries, not loaded, may add to a count of `value`: the pages loaded did not reach the log's end for it. */
+  const moreOf = (value: OutcomeFilter) => windowFull() && !(older.done() && plugin() === null && (outcome() === "all" || outcome() === value));
+  const counted = (n: number, more: boolean) => (more ? fmt("activity.count.more", { count: n }) : String(n));
   /** The count after an outcome's label in the filter: refusals and failures, when any. */
   const countFor = (value: OutcomeFilter) => {
     if (value === "refused") return refused();
@@ -98,16 +107,20 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
   };
   const countText = (value: OutcomeFilter) => {
     const n = countFor(value);
-    return n > 0 ? ` ${n}` : "";
+    return n > 0 ? ` ${counted(n, moreOf(value))}` : "";
   };
-  /** The plugins in the log, and the one filtered on even once its entries are gone. */
+  /** Every plugin added to the workspace, those the log names, and the one filtered on. */
   const pluginChoices = createMemo(() => {
-    const seen = pluginsSeen(entries());
     const chosen = plugin();
-    return chosen !== null && !seen.includes(chosen) ? [...seen, chosen].sort((a, b) => a.localeCompare(b)) : seen;
+    return pluginsSeen(sorted(), [...Object.keys(plugins().data?.plugins ?? {}), ...(chosen === null ? [] : [chosen])]);
   });
   const nameOf = (id: string): string => plugins().data?.plugins[id]?.name ?? id;
   const filtered = () => plugin() !== null || outcome() !== "all";
+  // A filter covers the whole log, not the live window alone: its first older page is asked for
+  // as it is chosen (the server filters). A failure stays told, with Try again: it is not retried here.
+  createEffect(() => {
+    if (filtered() && canLoadOlder() && older.status() === "idle" && older.extra().length === 0) older.load();
+  });
   /** A row's right-click menu: copy its target or reason | Filter ▸, the pane's own filters. */
   const rowMenu = (entry: ActivityEntry) =>
     activityRowEntries(entry, { outcome: outcome(), plugin: plugin(), plugins: pluginChoices().map((id) => ({ id, name: nameOf(id) })) }, {
@@ -122,10 +135,11 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
 
   return (
     <aside class={cx(DOCK, RIGHT_PANE)} id="pane-activity" aria-label="Activity" data-pane="activity">
-      <div class={DOCK_HEAD}>
+      <Splitter />
+      <div class={DOCK_HEAD} ref={anchorToasts}>
         <h2>Activity</h2>
         <Show when={refused() > 0}>
-          <span class={BADGE_BAD} data-activity-count="refused">{refused()} refused</span>
+          <span class={BADGE_BAD} data-activity-count="refused">{counted(refused(), moreOf("refused"))} refused</span>
         </Show>
         <span class="flex-1" />
         <IconButton icon="arrow-right-to-line" label="Collapse to the bar" class="max-regular:hidden" data-action="collapse-activity" onPress={() => { props.onCollapse(); }} />
@@ -180,6 +194,8 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
                 </a>); the newest 1000 show here, and older ones load on demand.
             </EmptyState>
           </Match>
+          {/* Nothing matches yet, and the older page is on its way or failed: said below, never as "none". */}
+          <Match when={shown().length === 0 && older.status() !== "idle"}>{null}</Match>
           <Match when={shown().length === 0}>
             <EmptyState
               figure="fish"
@@ -207,7 +223,7 @@ export function ActivityPane(props: { slug: string; settings: WorkspaceSettings;
       </div>
       <Show when={entries().length > 0}>
         <output class={cx(NMETA, "m-0 block flex-none border-bs border-border bg-bg px-4 py-[0.3rem]")}>
-          {filtered() ? `${shown().length} of ${sorted().length} entries` : `${sorted().length} entries`}
+          {filtered() ? `${counted(shown().length, canLoadOlder())} of ` : ""}{counted(sorted().length, moreOf("all"))} entries
         </output>
       </Show>
     </aside>
@@ -278,14 +294,18 @@ function ActivityRow(props: { entry: ActivityEntry; pluginName: string; menu: (e
       <span class="min-inline-0 flex-[1_1_0] truncate font-mono text-xs text-text" title={text()}>{text()}</span>
       <span class="min-inline-0 max-inline-[55%] flex-[0_1_auto] truncate text-[0.7rem] text-muted" data-activity-meta="" title={[prefix(), meta().detail].filter((p) => p !== "").join(" · ")}>
         {prefix()}
-        <Show when={meta().detail !== ""}>
-          <span class={meta().warn ? "text-bad-text" : undefined} data-activity-detail={meta().warn ? "warn" : "info"}> · {meta().detail}</span>
+        <Show when={meta().detail !== "" && !meta().warn}>
+          <span data-activity-detail="info"> · {meta().detail}</span>
         </Show>
       </span>
       <time class="flex-none text-[0.7rem] whitespace-nowrap text-muted tabular-nums" datetime={at().toISOString()} title={at().toLocaleString()}>
-        {formatClock(props.entry.at)}
+        {formatTimeSeconds(props.entry.at)}
       </time>
       <Show when={!isGrant(props.entry)}><span class="sr-only">{OUTCOME_LABEL[props.entry.outcome]}</span></Show>
+      {/* Why it was refused or failed, whole, on lines of its own: a cut reason hides what to fix. */}
+      <Show when={meta().warn && meta().detail !== ""}>
+        <span class="basis-full ps-6 text-[0.7rem] [overflow-wrap:anywhere] text-bad-text" data-activity-detail="warn">{meta().detail}</span>
+      </Show>
     </li>
   );
 }

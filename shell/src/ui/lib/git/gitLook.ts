@@ -33,20 +33,31 @@ export const REF_LOOK: Record<CommitRefKind, string> = {
   tag: "ui-ref flex-none rounded-full bg-pending-bg px-2 text-xs text-pending-text",
 };
 
+/**
+ * The blame looks as `ui-diff` beside it does (editor/diffLook.ts, editor/theme.ts): its rounded
+ * frame, its code size and line height, a gutter of line numbers ruled off from the text. The line
+ * height is a length, inherited whole by every cell (the column's UI-font texts included), so the
+ * column's words and the code share one line box and one baseline.
+ */
 export const BLAME = {
-  region: "ui-blame min-inline-0 overflow-auto font-mono text-xs",
+  region: `ui-blame min-inline-0 overflow-auto rounded-sm border border-border bg-surface font-mono text-[0.8125rem] leading-[1.3rem] ${FOCUS_INSET}`,
   // A line off screen is not laid out (up to GIT_MAX_BLAME_LINES lines): its height is kept.
-  line: "ui-blame-line flex min-inline-full min-block-[1.4rem] items-stretch [inline-size:max-content] [content-visibility:auto] [contain-intrinsic-block-size:auto_1.4rem]",
-  runStart: "border-bs border-border",
-  gutter: "ui-blame-gutter sticky inset-is-0 flex inline-[14rem] flex-none items-center gap-2 border-ie border-border bg-surface px-2 text-muted",
-  gutterButton: `flex inline-full min-inline-0 items-center gap-2 border-0 bg-transparent p-0 text-start font-mono text-xs text-muted hover:text-text ${FOCUS_INSET}`,
-  hash: "flex-none text-accent-text",
-  author: "min-inline-0 flex-1 truncate",
-  time: "flex-none",
-  number: "inline-[4ch] flex-none px-1 text-end text-muted tabular-nums select-none",
-  code: "min-inline-0 flex-1 px-2 whitespace-pre",
+  line: "ui-blame-line flex min-inline-full items-stretch [inline-size:max-content] [content-visibility:auto] [contain-intrinsic-block-size:auto_1.3rem]",
+  // A run's first line is ruled off from the run above; the first of all has the frame's edge.
+  runStart: "not-first:border-bs not-first:border-border",
+  // The column and the numbers stay in place while the text scrolls sideways, one ruled-off gutter.
+  gutter: "ui-blame-gutter sticky inset-is-0 flex flex-none items-stretch border-ie border-border bg-surface text-muted",
+  info: "ui-blame-info flex inline-[14rem] min-inline-0 flex-none items-baseline gap-2 px-2",
+  gutterButton: `ui-blame-info flex inline-[14rem] min-inline-0 flex-none items-baseline gap-2 border-0 bg-transparent px-2 py-0 text-start text-muted hover:text-text ${FOCUS_INSET}`,
+  // The hash in the code font, the author and the time in the UI font, as `ui-commit-list` has them.
+  hash: "flex-none font-mono text-[0.75rem] text-accent-text",
+  author: "min-inline-0 flex-1 truncate font-sans text-[0.75rem]",
+  time: "flex-none font-sans text-[0.75rem]",
+  // As the editor's line numbers: right-aligned, CodeMirror's own padding, as wide as the most digits.
+  number: "ui-blame-number flex-none ps-[5px] pe-[3px] text-end text-muted tabular-nums select-none",
+  code: "min-inline-0 flex-1 ps-[6px] pe-[2px] whitespace-pre text-text",
   selected: "bg-accent-soft",
-  cut: "m-0 p-2 text-muted",
+  cut: "m-0 border-bs border-border p-2 font-sans text-xs text-muted",
 } as const;
 
 export const CONFLICT = {

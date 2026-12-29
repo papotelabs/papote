@@ -3,7 +3,7 @@
 
 use super::{NoRg, Ws};
 use crate::rg::{Programs, RunOutput};
-use crate::root::{parse_probe, relative_to, working_root};
+use crate::root::{parse_probe, working_root};
 use crate::trash::{RestoreError, Trash};
 use crate::workspace::Workspace;
 use serde_json::{Value, json};
@@ -262,15 +262,6 @@ fn the_probe_names_the_workspace_folder() {
     );
     assert_eq!(parse_probe(&format!("rg: ${{workspace}}/{marker}: not found")), None);
     assert_eq!(parse_probe("rg: something else"), None);
-}
-
-#[test]
-fn host_paths_compare_by_folder() {
-    assert_eq!(relative_to("c:\\Work\\Dev\\.papote\\work\\x\\", "C:/work/dev"), Some(".papote/work/x".into()));
-    assert_eq!(relative_to("C:\\work\\dev", "C:\\work\\dev\\"), Some(String::new()));
-    assert_eq!(relative_to("C:\\work\\devx", "C:\\work\\dev"), None);
-    assert_eq!(relative_to("/home/A/ws/x", "/home/a/ws"), None);
-    assert_eq!(relative_to("/ws/../etc", "/ws"), None);
 }
 
 #[test]

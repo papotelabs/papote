@@ -19,18 +19,23 @@ import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import type { WorkspacesSnapshot } from "@bindings/WorkspacesSnapshot";
 import { createEffect, createMemo, createRoot, untrack, type Accessor } from "solid-js";
 import { Connection } from "../api/connection";
-import { getLaunch } from "../api/launch";
+import { getLaunch, isBrowserMode } from "../api/launch";
+import { sessionLost, setConnectionStop } from "./browserAuth";
 import { RpcFailure, codes } from "../api/rpc";
 import { Topics, type TopicState } from "../api/topics";
 import { pruneDrafts, setDraft } from "./drafts";
 import { pruneNotes } from "./preparedNotes";
+import { reportFirstMessageFailure } from "./startFailure";
 import { stopTurn } from "./stop";
 import { useTopicOf } from "./useTopic";
 import { findWorkspaceOf } from "./workspaceOf";
 import { workspaceListOf, type WorkspaceList } from "./workspaceList";
 
 // The browser's socket, opened with the constructor taken at boot (api/guard.ts, connection.ts's `openWebSocket`).
-export const connection = new Connection({ getLaunch });
+// In a browser tab (no app, no dev server) a refused or ended session goes back to the sign-in screen.
+export const connection = new Connection({ getLaunch, ...(isBrowserMode() ? { onAuthLost: () => { sessionLost(); } } : {}) });
+// Sign out stops this connection first (state/browserAuth.ts).
+setConnectionStop(() => { connection.stop(); });
 export const topics = new Topics(connection);
 
 /**
@@ -169,8 +174,9 @@ export async function startConversation(
     // Sent before opening it: its first patches land in the snapshot the view loads.
     await sendMessage(id, text, attachments);
     attached?.sent(id);
-  } catch {
+  } catch (error) {
     setDraft(id, text);
+    reportFirstMessageFailure(id, messageOf(error));
   }
   return id;
 }
@@ -317,6 +323,12 @@ export async function createWorkspace(name: string, folder: string | null): Prom
 export async function renameWorkspace(workspace: string, name: string): Promise<Workspace> {
   const result = await connection.request("workspace.rename", { workspace, name });
   return result.workspace;
+}
+
+/** A workspace as the server has it now (a fresh `workspace.list`), or null when it is gone. */
+export async function readWorkspace(slug: string): Promise<Workspace | null> {
+  const result = await connection.request("workspace.list", {});
+  return result.workspaces.find((w) => w.slug === slug) ?? null;
 }
 
 /**

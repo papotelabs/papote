@@ -2,7 +2,7 @@
 // the clipboard"): https only, the person's press told to the view within a second, the grant.
 
 import { describe, expect, it, vi } from "vitest";
-import { ACT_GESTURE_MS, COPY_TEXT_MAX_BYTES } from "@papote/plugin";
+import { ACT_GESTURE_MS, COPY_TEXT_MAX_BYTES, TOAST_CAUSE_MAX } from "@papote/plugin";
 import { parseToast, parseWorkerMessage } from "../src/plugins/protocol";
 import { ViewRuntime } from "../src/plugins/runtime";
 import { ViewActs, type ViewActDeps } from "../src/plugins/viewActs";
@@ -152,7 +152,11 @@ describe("copyText from a view", () => {
     await expect(a.copyText("pid 42")).rejects.toMatchObject({ code: "no-gesture" });
     told(press("pointerup"));
     await a.copyText("pid 42");
-    // Copying does not use the press up: a second copy in the same second is fine.
+    // Copying uses the press up, as opening an address does: a second copy for it is refused.
+    await expect(a.copyText("pid 43")).rejects.toMatchObject({ code: "no-gesture" });
+    expect(writeText.mock.calls).toEqual([["pid 42"]]);
+    // A new press frees one more.
+    told(press("keydown"));
     await a.copyText("pid 43");
     expect(writeText.mock.calls).toEqual([["pid 42"], ["pid 43"]]);
     later(ACT_GESTURE_MS + 1);
@@ -170,10 +174,16 @@ describe("copyText from a view", () => {
     expect(writeText).toHaveBeenCalledTimes(1);
   });
 
-  it("says when the clipboard refused", async () => {
-    const { a, told } = acts({ clipboard: () => ({ writeText: () => Promise.reject(new Error("denied")) }) });
+  it("says when the clipboard refused, and a failed write does not use up the press", async () => {
+    let fails = true;
+    const written: string[] = [];
+    const { a, told } = acts({ clipboard: () => ({ writeText: (t: string) => { if (fails) return Promise.reject(new Error("denied")); written.push(t); return Promise.resolve(); } }) });
     told();
     await expect(a.copyText("x")).rejects.toMatchObject({ code: "clipboard-failed" });
+    fails = false;
+    await a.copyText("y");
+    expect(written).toEqual(["y"]);
+    await expect(a.copyText("z")).rejects.toMatchObject({ code: "no-gesture" });
     const none = acts({ clipboard: () => undefined });
     none.told();
     await expect(none.a.copyText("x")).rejects.toMatchObject({ code: "clipboard-failed" });
@@ -189,6 +199,18 @@ describe("a toast action's open", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(parseToast({ t: "toast", text: "Saved", action: { label: "Undo" } })?.action).toBeUndefined();
     warn.mockRestore();
+  });
+
+  it("reads a failure's cause as trimmed, cut text, and drops an empty or odd one", () => {
+    const cause = (value: unknown) => parseToast({ t: "toast", text: "Could not save", tone: "danger", cause: value })?.cause;
+    expect(cause("  exit 128 ")).toBe("exit 128");
+    expect(cause("x".repeat(TOAST_CAUSE_MAX + 9))).toHaveLength(TOAST_CAUSE_MAX);
+    expect([cause("  "), cause(7), cause(undefined)]).toEqual([undefined, undefined, undefined]);
+    // Kept on a failure's toast only: a success tells no error to look into.
+    const list = createToastList(3, { set: () => 1, clear: () => undefined, now: () => 0 });
+    list.pushView({}, "a", "Demo", { text: "Saved", tone: "success", cause: "x" }, null);
+    list.pushView({}, "b", "Demo", { text: "Could not save", tone: "danger", cause: "x" }, null);
+    expect(list.list.map((t) => (t.kind === "view" ? t.view.cause : null))).toEqual([undefined, "x"]);
   });
 
   it("opens the address on the person's press of the shell's button, then tells the view when it has an id", () => {

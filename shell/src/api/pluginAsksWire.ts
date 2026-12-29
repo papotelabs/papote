@@ -9,6 +9,10 @@
 
 import type { ConversationProposeParams } from "@bindings/ConversationProposeParams";
 import type { ConversationProposeResult } from "@bindings/ConversationProposeResult";
+import type { ConversationStartParams } from "@bindings/ConversationStartParams";
+import type { ConversationStartPrepareParams } from "@bindings/ConversationStartPrepareParams";
+import type { ConversationStartPrepareResult } from "@bindings/ConversationStartPrepareResult";
+import type { ConversationStartResult } from "@bindings/ConversationStartResult";
 import type { PluginNotifyParams } from "@bindings/PluginNotifyParams";
 import type { TurnEndedParams } from "@bindings/TurnEndedParams";
 import type { TurnOutcome } from "@bindings/TurnOutcome";
@@ -20,6 +24,12 @@ export interface PluginAsksMethods {
   "conversation.propose": { params: ConversationProposeParams; result: ConversationProposeResult };
   /** Answers `{}`; the entry then comes as a `notification`. */
   "plugin.notify": { params: PluginNotifyParams; result: unknown };
+  /** Checks the list and keeps it under a one-time token; starts nothing. Refused whole when one entry is not valid. */
+  "conversation.startPrepare": { params: ConversationStartPrepareParams; result: ConversationStartPrepareResult };
+  /** Starts exactly the prepared list (the token is good once, for ten minutes). */
+  "conversation.start": { params: ConversationStartParams; result: ConversationStartResult };
+  /** Drops a prepared list; answers `{}`. */
+  "conversation.startCancel": { params: ConversationStartParams; result: unknown };
 }
 
 /** The pushed message, part of `Incoming`. */

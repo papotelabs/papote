@@ -57,10 +57,12 @@ fn asking_on(w: World, act: &str, mode: ApprovalMode) -> (World, Answers) {
         program_checks: Vec::new(),
         backend: BackendKind::Wasm,
         component_sha256: Some("00".into()),
+        pins_updates: true,
         added_at: Timestamp(0),
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     };
     block_on(w.store.set_added_plugins(&w.slug, vec![grant])).unwrap();
     let answers = Answers::default();
@@ -237,6 +239,8 @@ fn only_most_important_adds_a_small_permission_at_once_and_asks_for_a_large_one(
         "network:https://quay.io",
         ApprovalMode::ImportantOnly,
     );
+    // Declared by the manifest, the host is small; one it never declared is large (below).
+    super::permission_tools::declare_network(&w, "demo", &["https://quay.io"]);
     script(&w);
     send_answering(&w, "Pull it.", PermissionChoice::KeepRefused);
     assert!(refusal_cards(&w).is_empty());
@@ -248,6 +252,18 @@ fn only_most_important_adds_a_small_permission_at_once_and_asks_for_a_large_one(
 
     // The locked row: a large item asks the person at every level that asks at all.
     let (w, answers) = asking_on(shipped(), "program:bash", ApprovalMode::ImportantOnly);
+    script(&w);
+    send_answering(&w, "Pull it.", PermissionChoice::KeepRefused);
+    assert_eq!(refusal_cards(&w).len(), 1);
+    assert_eq!(answers.lock().unwrap().len(), 1);
+    assert!(stored(&w).granted_items().is_empty());
+
+    // A host the manifest never declared is large too.
+    let (w, answers) = asking_on(
+        shipped(),
+        "network:https://quay.io",
+        ApprovalMode::ImportantOnly,
+    );
     script(&w);
     send_answering(&w, "Pull it.", PermissionChoice::KeepRefused);
     assert_eq!(refusal_cards(&w).len(), 1);

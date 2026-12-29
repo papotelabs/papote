@@ -25,7 +25,7 @@ import {
   elidedFingerprint,
 } from "../../state/sourceEdit";
 import { sx } from "../../state/sourceStrings";
-import { Button, Dialog, Glyph, TextField } from "../lib";
+import { Button, Dialog, DialogFooter, Glyph, TextField } from "../lib";
 import { BadgeConfirm, BadgeInput, FieldError } from "./SourceBadgeParts";
 import { BADGE_NON } from "./look";
 import { WithPart } from "./WithPart";
@@ -156,8 +156,7 @@ export function SourceEditDialog(props: { view: SourceView; onClose: () => void 
         {(text) => <><p class={`m-0 ${ADD_ERR}`} role="alert" data-error="form">{text()}</p><InvestigateError surface="settings" area="Marketplace sources: edit a source" message={text()} /></>}
       </Show>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="flex-1" />
+      <DialogFooter>
         <Button size="large" emphasis="low" disabled={saving()} data-action="source-edit-cancel" onPress={close}>{sx("edit.cancel")}</Button>
         <Button
           ref={(el: HTMLButtonElement) => { saveButton = el; }}
@@ -171,7 +170,7 @@ export function SourceEditDialog(props: { view: SourceView; onClose: () => void 
         >
           {saving() ? sx("edit.saving") : sx("edit.save")}
         </Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

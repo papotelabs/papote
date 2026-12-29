@@ -4,6 +4,7 @@
 //! start a sign-in in the browser.
 
 use papote_core::provider_list::GeminiCheck;
+use papote_provider_cli_common::detect::locate as locate_in_path;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -28,16 +29,11 @@ fn names() -> &'static [&'static str] {
 /// Where `gemini` is, from `vars` (the environment): `PAPOTE_GEMINI_PATH` when set, else the
 /// first of [`names`] on `PATH`.
 pub fn locate(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    if let Some(given) = var(PATH_VAR).filter(|v| !v.is_empty()) {
-        let given = PathBuf::from(given);
-        return (given.is_file() && runnable(&given)).then_some(given);
-    }
-    let dirs: Vec<PathBuf> = var("PATH")
-        .map(|p| std::env::split_paths(&p).collect())
-        .unwrap_or_default();
-    names()
-        .iter()
-        .find_map(|name| dirs.iter().map(|d| d.join(name)).find(|p| p.is_file()))
+    locate_in_path(&var, PATH_VAR, runnable, |dirs| {
+        names()
+            .iter()
+            .find_map(|name| dirs.iter().map(|d| d.join(name)).find(|p| p.is_file()))
+    })
 }
 
 /// On Windows, only an `.exe` or a `.cmd` is started; elsewhere, any file.

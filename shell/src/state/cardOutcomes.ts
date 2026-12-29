@@ -8,6 +8,7 @@ import type { ConfirmWhy } from "@bindings/ConfirmWhy";
 import type { ConfirmationOutcome } from "@bindings/ConfirmationOutcome";
 import type { AppAction } from "@bindings/AppAction";
 import type { NotifyAction } from "@bindings/NotifyAction";
+import type { Size } from "@bindings/Size";
 import { RpcFailure, codes } from "../api/rpc";
 import { cvt } from "./conversationStrings";
 import { dl } from "./devLoopStrings";
@@ -70,12 +71,13 @@ export function whyOf(value: unknown): { label: string; icon: string } | null {
 export type ConfirmTone = "quiet" | "notable" | "careful";
 
 /**
- * The card's tone from its `why` and whether it is a host card: `hard-to-undo` is careful;
+ * The card's tone from its `why`, whether it is a host card and the size of the permission it
+ * grants (`grant.size`, a permission card's): `hard-to-undo` or a large permission is careful;
  * leaving the workspace (`outside-workspace`, a host) or `grants-reach` is notable; anything
  * else, an unknown `why` included, stays quiet.
  */
-export function confirmTone(why: unknown, host: boolean): ConfirmTone {
-  if (why === "hard-to-undo") return "careful";
+export function confirmTone(why: unknown, host: boolean, size?: Size): ConfirmTone {
+  if (why === "hard-to-undo" || size === "large") return "careful";
   if (host || why === "outside-workspace" || why === "grants-reach") return "notable";
   return "quiet";
 }
@@ -85,12 +87,32 @@ export function confirmTone(why: unknown, host: boolean): ConfirmTone {
  * say what will happen, and a plugin's that grants reach (the account card, whose details list the
  * scopes the plugin gets: what the person decides on).
  */
-export function detailsInView(tone: ConfirmTone, source: unknown, why: unknown): boolean {
+export function detailsInView(tone: ConfirmTone, source: unknown, why: unknown, grant = false): boolean {
+  // A permission card draws its item, size and reason on its face (GrantFacts.tsx): its details,
+  // which say the same, stay folded.
+  if (grant) return false;
   return tone === "careful" || (source === "plugin" && why === "grants-reach");
 }
 
-/** A careful or notable card's note: the risk in one plain sentence, with its icon; null on a quiet card. */
-export function confirmNote(why: unknown, host: boolean, agent: string): { text: string; icon: string } | null {
+/** Who gets a permission card's item (`grant`): the plugin, by name, in which workspace, and how big it is. */
+export interface Grantee {
+  plugin: string;
+  workspace: string;
+  size: Size;
+}
+
+/**
+ * A careful or notable card's note: the risk in one plain sentence, with its icon; null on a quiet
+ * card. A permission card (`grantee`) names the plugin that gets the item, never the agent that
+ * asked: a large one says it is large.
+ */
+export function confirmNote(why: unknown, host: boolean, agent: string, grantee?: Grantee): { text: string; icon: string } | null {
+  if (grantee !== undefined) {
+    const values = { plugin: grantee.plugin, workspace: grantee.workspace };
+    return grantee.size === "large"
+      ? { text: cvt("card.noteGrantLarge", values), icon: "triangle-alert" }
+      : { text: cvt("card.noteGrant", values), icon: "key" };
+  }
   if (why === "hard-to-undo") return { text: cvt("card.noteHardToUndo"), icon: "triangle-alert" };
   if (host) return { text: cvt("card.noteHost", { agent }), icon: "globe" };
   if (why === "outside-workspace") return { text: cvt("card.noteOutside"), icon: "globe" };
@@ -99,7 +121,7 @@ export function confirmNote(why: unknown, host: boolean, agent: string): { text:
 }
 
 /**
- * Who wrote a plugin's card, for "Why am I asked?": the plugin's own words, except on an account
+ * Who wrote a plugin's card, for "Why Papote asks you": the plugin's own words, except on an account
  * card (`accountCard`), whose words are Papote's (the scopes come from the catalogue) but for the
  * quoted reason.
  */

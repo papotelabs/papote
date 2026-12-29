@@ -23,7 +23,7 @@ fn a_change_names_levels_sizes_and_secrets() {
             "alwaysDeny": ["program:docker", "network:https://*.example.com", "program:docker"]
         },
         "riskSizes": { "rows": [ { "item": "program:bash", "size": "small" },
-            { "item": "program:cargo", "size": null } ] },
+            { "item": "program:ffmpeg", "size": null } ] },
         "secrets": { "remove": [ { "plugin": "github", "id": "token" },
             { "plugin": "github", "id": "token" } ] }
     }))
@@ -68,7 +68,7 @@ fn a_change_names_levels_sizes_and_secrets() {
                 size: Some(Size::Small)
             },
             SizeChange {
-                item: item("program:cargo"),
+                item: item("program:ffmpeg"),
                 size: None
             }
         ]
@@ -140,7 +140,7 @@ fn a_call_that_says_nothing_or_too_much_is_refused() {
         rows(json!([ { "item": "program:bash", "size": "small" },
             { "item": "program:bash", "size": "large" } ])),
         // Papote's own permissions are gone: the section is refused, saying why.
-        json!({ "papotePermissions": { "addPrograms": ["cargo"] } }),
+        json!({ "papotePermissions": { "addPrograms": ["ffmpeg"] } }),
         json!({ "secrets": { "remove": [ { "plugin": "github", "id": " " } ] } }),
         // A value is never set through the tool: there is no field for one.
         json!({ "secrets": { "set": [ { "plugin": "github", "id": "token", "value": "x" } ] } }),
@@ -249,7 +249,7 @@ fn the_schemas_name_what_the_parser_reads() {
 fn the_list_shows_each_section_as_its_settings_page_does_and_never_a_value() {
     let mut now = now();
     now.sizes.set(item("program:bash"), Size::Small);
-    now.sizes.set(item("program:cargo"), Size::Large);
+    now.sizes.set(item("program:ffmpeg"), Size::Large);
     now.sizes.remove(&item("program:sh"));
     now.always_deny = vec![item("program:docker")];
     let read: Value = serde_json::from_str(&listed(&now, "mine", &Area::ALL)).unwrap();
@@ -291,8 +291,8 @@ fn the_list_shows_each_section_as_its_settings_page_does_and_never_a_value() {
         Some(json!({ "item": "program:bash", "size": "small", "papotes": "large" }))
     );
     assert_eq!(
-        row("program:cargo"),
-        Some(json!({ "item": "program:cargo", "size": "large", "papotes": "no row" }))
+        row("program:ffmpeg"),
+        Some(json!({ "item": "program:ffmpeg", "size": "large", "papotes": "no row" }))
     );
     assert_eq!(
         row("program:zsh"),

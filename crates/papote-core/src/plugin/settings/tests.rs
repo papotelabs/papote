@@ -113,7 +113,9 @@ fn writing_keeps_only_overrides_sorted_and_the_other_keys() {
 fn writing_refuses_a_bad_value_an_unknown_key_and_an_invalid_file() {
     let s = schemas();
     let bad = set_value(&s, None, "maxReadKB", Some(json!(0)));
-    assert!(matches!(bad, Err(SettingsError::Invalid(m)) if m.contains("minimum")));
+    assert!(
+        matches!(bad, Err(SettingsError::Invalid(m)) if m.contains("at least 1") && !m.contains("invalid"))
+    );
     assert!(matches!(
         set_value(&s, None, "colour", Some(json!(1))),
         Err(SettingsError::Invalid(_))
@@ -155,7 +157,10 @@ fn a_secret_written_into_the_file_is_never_read_nor_echoed() {
     let secret = s.issues.iter().find(|i| i.key == "token").unwrap();
     assert_eq!(secret.kind, SettingIssueKind::Unknown);
     assert_eq!(secret.value, Value::Null);
-    assert!(secret.reason.contains("remove it"), "{}", secret.reason);
+    assert!(
+        secret.reason.contains("remove it"),
+        "the reason lacks the remove hint"
+    );
     let served = serde_json::to_string(&s).unwrap();
     assert!(!served.contains("written-by-hand"), "{served}");
     // An unknown key is still shown as the file holds it.

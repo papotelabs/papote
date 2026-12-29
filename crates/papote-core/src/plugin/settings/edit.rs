@@ -36,8 +36,8 @@ pub fn set_value(
     }
     if let Some(v) = &value {
         schema
-            .check(v)
-            .map_err(|why| SettingsError::Invalid(format!("{key}: {why}")))?;
+            .check_labeled(key, v)
+            .map_err(SettingsError::Invalid)?;
     }
     let mut file = match text {
         None => Map::new(),

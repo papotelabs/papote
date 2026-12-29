@@ -5,8 +5,8 @@ import type { ProviderStatus } from "@bindings/ProviderStatus";
 import type { ProvidersView } from "@bindings/ProvidersView";
 import { describe, expect, it } from "vitest";
 import {
-  actionErrorLine, adviceLine, choiceLine, listErrorLine, createProvidersPage, detectedLine, forcedLine, kindLabel, modelNames, modelsText,
-  offersAutomatic, offersMakeDefault, reasonLine, stateLabel, unavailableDefaultLine, type ProvidersDeps,
+  actionErrorLine, addedPlugins, adviceLine, choiceLine, listErrorLine, createProvidersPage, detailLine, detectAfterUnlock, detectedLine, forcedLine, kindLabel, modelNames, modelsText,
+  offersAutomatic, offersMakeDefault, problemLine, reasonLine, rowFix, stateLabel, unavailableDefaultLine, type ProvidersDeps,
 } from "../src/state/providers";
 import { pt } from "../src/state/providerStrings";
 
@@ -22,8 +22,14 @@ const anthropic: ProviderStatus = {
   models: [], detectedModels: [], isDefault: false, defaultReason: null, problem: "no-key",
 };
 const ollama: ProviderStatus = {
-  id: "ollama", label: "Ollama", kind: "api", state: "not-supported-yet", detail: "127.0.0.1:11434 answered",
-  models: [], detectedModels: ["ministral-3:latest", "qwen3:4b"], isDefault: false, defaultReason: null, problem: null,
+  id: "ollama", label: "Ollama", kind: "api", state: "available", detail: "127.0.0.1:11434 answered; 2 models pulled",
+  models: [model("ministral-3:latest"), model("qwen3:4b")], detectedModels: [], isDefault: false, defaultReason: null, problem: null,
+};
+const ollamaDown: ProviderStatus = {
+  ...ollama, state: "not-configured", detail: "Ollama is not running: nothing answered at 127.0.0.1:11434", models: [], problem: "not-found",
+};
+const unsupported: ProviderStatus = {
+  ...ollama, id: "llamafile", label: "Llamafile", state: "not-supported-yet", models: [], detectedModels: ["tiny"],
 };
 const demo: ProviderStatus = {
   id: "demo", label: "Demo", kind: "demo", state: "available", detail: "offered in a debug build",
@@ -176,17 +182,85 @@ describe("a list overlapping an action", () => {
 
 describe("the readings of a view", () => {
   it("names states and kinds in the person's words", () => {
-    expect(stateLabel("available")).toBe("available");
-    expect(stateLabel("not-configured")).toBe("not configured");
-    expect(stateLabel("not-supported-yet")).toBe("detected, not supported yet");
-    expect(kindLabel("outside-agent")).toBe("outside agent");
+    expect(stateLabel("available")).toBe("Available");
+    expect(stateLabel("not-configured")).toBe("Not configured");
+    expect(stateLabel("not-supported-yet")).toBe("Detected, not supported yet");
+    expect(kindLabel("outside-agent")).toBe("Outside agent");
     expect(kindLabel("api")).toBe("API");
+  });
+
+  it("says why a row is not configured in a sentence of ours, chosen on its problem and kind", () => {
+    const cli = (problem: ProviderStatus["problem"]): ProviderStatus => ({ ...claude, state: "not-configured", detail: "claude was not found on PATH", problem });
+    expect(problemLine(anthropic)).toBe("Papote found no API key for Anthropic API.");
+    expect(problemLine({ ...anthropic, problem: "bad-key" })).toBe("Anthropic API refused the API key Papote has.");
+    expect(problemLine(cli("not-found"))).toBe("Claude Code is not installed, or Papote cannot find it.");
+    // Ollama not answering is not running, the detail saying where it was looked for.
+    expect([problemLine(ollamaDown), detailLine(ollamaDown)]).toEqual(["Ollama is not running on this computer, or Papote cannot reach it.", ollamaDown.detail]);
+    // Answering with no model: `no-model`, or an older core's `not-found` with that detail; the sentence says it all.
+    const noModel: ProviderStatus = { ...ollamaDown, detail: "127.0.0.1:11434 answered, but no model is pulled yet", problem: "no-model" };
+    for (const row of [noModel, { ...noModel, problem: "not-found" as const }]) {
+      expect([problemLine(row), detailLine(row)]).toEqual(["Ollama runs, but has no model yet.", null]);
+      expect(adviceLine(row)).toContain("ollama pull");
+      expect(rowFix(row)).toEqual({ kind: "detect" });
+    }
+    // A locked secret store: whether a key is saved is not known, so "no API key" is not claimed; the sentence says why.
+    const locked = { ...anthropic, problem: "locked" as const, detail: "the secret store is locked and ANTHROPIC_API_KEY is not set" };
+    expect([problemLine(locked), detailLine(locked), adviceLine(locked)]).toEqual(["The secret store is locked, so Papote cannot read the API key for Anthropic API.", null, null]);
+    // `no-key` is read from the problem alone, whatever the detail's words: no guess from the English.
+    for (const detail of ["no API key saved in Papote and ANTHROPIC_API_KEY is not set", "MISTRAL_API_KEY is not set, nor the Mistral plugin's API key", "MISTRAL_API_KEY is not set and the secret store is locked", ""]) {
+      expect([problemLine({ ...anthropic, detail }), detailLine({ ...anthropic, detail })]).toEqual(["Papote found no API key for Anthropic API.", null]);
+    }
+    expect(problemLine(cli("too-old"))).toBe("This version of Claude Code is too old for Papote.");
+    expect(problemLine(cli("not-signed-in"))).toBe("Claude Code is installed, but not signed in.");
+    expect(problemLine(cli("check-failed"))).toBe("Papote could not run Claude Code.");
+    expect(problemLine(claude)).toBeNull();
+    // What to do, short, for a program the person installs, updates or signs in to elsewhere.
+    expect(adviceLine(cli("not-found"))).toBe("Install it, then detect again.");
+    expect(adviceLine(cli("too-old"))).toBe("Update it, then detect again.");
+    expect(adviceLine(cli("not-signed-in"))).toBe("Sign in with it in a terminal, then detect again.");
+    expect(adviceLine(cli("check-failed"))).toBe("Check that it starts in a terminal, then detect again.");
+    expect(adviceLine({ ...cli("check-failed"), kind: "api" })).toBeNull();
+  });
+
+  it("keeps the server's detail as a second line only where it tells more than the sentence", () => {
+    expect(detailLine(claude)).toBe(claude.detail);
+    expect(detailLine(anthropic)).toBeNull();
+    expect(detailLine({ ...claude, problem: "not-found", detail: "claude was not found on PATH" })).toBeNull();
+    expect(detailLine({ ...claude, problem: "not-signed-in" })).toBeNull();
+    expect(detailLine({ ...claude, problem: "too-old", detail: "claude 1.0.0, needs 2.0" })).toBe("claude 1.0.0, needs 2.0");
+    expect(detailLine({ ...anthropic, problem: "bad-key", detail: "refused: 401" })).toBe("refused: 401");
+  });
+
+  it("detects again when the store is unlocked while a row's key was hidden by it, and only then", () => {
+    const shown = (problem: ProviderStatus["problem"]) => view({ providers: [claude, { ...anthropic, problem }] });
+    expect(detectAfterUnlock(true, false, shown("locked"))).toBe(true);
+    expect(detectAfterUnlock(true, false, shown("no-key"))).toBe(false);
+    expect(detectAfterUnlock(undefined, false, shown("locked"))).toBe(false);
+    expect(detectAfterUnlock(false, true, shown("locked"))).toBe(false);
+    expect(detectAfterUnlock(true, false, null)).toBe(false);
+  });
+
+  it("knows the plugins added once listed, waits while they load, and says so when they could not be listed", () => {
+    expect(addedPlugins("loading", undefined)).toBeNull();
+    expect(addedPlugins("error", undefined)).toBe("unknown");
+    expect(addedPlugins("error", ["openai"])).toEqual(new Set(["openai"]));
+  });
+
+  it("offers one fix per problem: where the key is set, Unlock, or Detect again", () => {
+    expect(rowFix(anthropic)).toEqual({ kind: "key", plugin: "anthropic" });
+    expect(rowFix({ ...anthropic, id: "mistral", problem: "locked" })).toEqual({ kind: "unlock", secret: "secret:mistral/apiKey" });
+    expect(rowFix({ ...anthropic, id: "mistral", problem: "bad-key" })).toEqual({ kind: "key", plugin: "mistral" });
+    expect(rowFix(ollamaDown)).toEqual({ kind: "detect" });
+    expect(rowFix({ ...claude, problem: "not-signed-in" })).toEqual({ kind: "detect" });
+    expect(rowFix(claude)).toBeNull();
   });
 
   it("lists the chip's models, or the names an unsupported provider reported", () => {
     expect(modelNames(claude)).toEqual(["Default", "Opus", "Sonnet"]);
     expect(modelNames(ollama)).toEqual(["ministral-3:latest", "qwen3:4b"]);
     expect(modelsText(ollama, "en-US")).toBe("ministral-3:latest, qwen3:4b");
+    expect(modelNames(unsupported)).toEqual(["tiny"]);
+    expect(modelsText(ollamaDown)).toBeNull();
     expect(modelsText(anthropic)).toBeNull();
   });
 
@@ -207,6 +281,9 @@ describe("the readings of a view", () => {
       "Replace the refused key with a working one: in MISTRAL_API_KEY, then start Papote again; or, if MISTRAL_API_KEY is not set, in the Mistral plugin's settings, then press Detect.",
     );
     expect(adviceLine({ ...mistral, id: "mammouth", label: "Mammouth" })).toContain("in MAMMOUTH_API_KEY, then start Papote again");
+    expect(adviceLine({ ...mistral, id: "openai", label: "OpenAI" })).toBe(
+      "Replace the refused key with a working one: in OPENAI_API_KEY, then start Papote again; or, if OPENAI_API_KEY is not set, in the OpenAI plugin's settings, then press Detect.",
+    );
     expect(adviceLine({ ...mistral, id: "someday", label: "Someday" })).toBe(
       "Replace the refused key with a working one: in its environment variable, then start Papote again; or in the Someday plugin's settings, then press Detect.",
     );
@@ -215,11 +292,22 @@ describe("the readings of a view", () => {
     expect(adviceLine(claude)).toBeNull();
   });
 
+  it("tells the person to start Ollama when it is not running, and asks for no key", () => {
+    expect(adviceLine(ollamaDown)).toContain("then detect again.");
+    expect(adviceLine(ollamaDown)).toContain("Start it");
+    expect(adviceLine(ollamaDown)).not.toContain("pull");
+    expect(adviceLine(ollamaDown)).not.toMatch(/API_KEY/);
+    expect(adviceLine({ ...ollamaDown, id: "other", label: "Other" })).toBeNull();
+    expect(adviceLine(ollama)).toBeNull();
+    expect(offersMakeDefault(view(), ollama)).toBe(true);
+    expect(offersMakeDefault(view(), ollamaDown)).toBe(false);
+  });
+
   it("offers Make default on an available row that is not the saved default, and Automatic while one is saved", () => {
     expect(offersMakeDefault(view(), claude)).toBe(true);
     expect(offersMakeDefault(view(), demo)).toBe(true);
     expect(offersMakeDefault(view(), anthropic)).toBe(false);
-    expect(offersMakeDefault(view(), ollama)).toBe(false);
+    expect(offersMakeDefault(view(), unsupported)).toBe(false);
     expect(offersMakeDefault(view({ savedDefault: "claude-code" }), claude)).toBe(false);
     expect(offersAutomatic(view())).toBe(false);
     expect(offersAutomatic(view({ savedDefault: "demo" }))).toBe(true);

@@ -43,7 +43,8 @@ const EN = {
   failed: "Your workspaces could not be listed: {error}",
   noWorkspace: "There is no workspace yet, so no workspace settings.",
   home: "Go to Home",
-  noPage: "There is no settings page “{page}”.",
+  noPage: "This settings page does not exist",
+  noPageLine: "The link may be old or mistyped. Pick a page in the list of settings, or start from the workspace's folder.",
   toDefault: "Go to Workspace › Folder",
   // The side list
   "nav.pages": "{category}: its pages",
@@ -57,8 +58,8 @@ const EN = {
   // The entry that starts a conversation with the Settings agent
   "ask.label": "Ask the Settings agent",
   "ask.title": "Start a conversation with the Settings agent: say what to change in plain words",
-  // Above a page's title: the category it is in
-  crumb: "{category} ›",
+  // Above a page's title: the category it is in, then the page
+  crumbs: "Breadcrumb",
   // The badge beside a page's title
   "scope.workspace": "This workspace",
   "scope.workspaceTitle": "Applies to {workspace} alone; the other workspaces keep their own",
@@ -68,7 +69,7 @@ const EN = {
   "scope.templateTitle": "The template each workspace created from now on starts from; existing workspaces keep their own",
   // The pages made of cards that were on This workspace, General, Providers & models and Agents
   "lead.papote/updates": "Papote's version, and how it updates.",
-  "lead.workspace/folder": "Where {workspace} works, how it looks, and where its new conversations start.",
+  "lead.workspace/folder": "{workspace}'s folder, then its avatar, then where its new conversations start.",
   "lead.workspace/limits": "How far a turn, a command and a plugin may go in {workspace}, and how long its Activity log is kept.",
   "lead.agents/model-tiers": "The model behind each tier, per provider.",
   "lead.agents/approval-levels": "What agents may do in {workspace} without asking, what they ask about and what is refused. {workspace} owns its levels and its Always deny list: changing them here changes no other workspace.",

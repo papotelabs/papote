@@ -255,6 +255,15 @@ pub trait FileStaging: Send + Sync {
         folder: &Path,
         relative: &str,
     ) -> Result<bool, StagingError>;
+    /// Up to `max` bytes of what is staged for `id`, from `offset`; empty at or past the end,
+    /// `None` when nothing is staged. Reads a file kept for a `file` card
+    /// (`papote.show_file`), which is never placed.
+    async fn read(
+        &self,
+        id: &AttachmentId,
+        offset: u64,
+        max: usize,
+    ) -> Result<Option<Vec<u8>>, StagingError>;
     /// The ids of every staged file, for the sweep at start. A file of the folder whose name
     /// is no attachment id is not listed (nor touched).
     async fn staged(&self) -> Result<Vec<AttachmentId>, StagingError>;
@@ -281,6 +290,14 @@ impl FileStaging for NoFileStaging {
     }
     async fn place(&self, _: &AttachmentId, _: &Path, _: &str) -> Result<bool, StagingError> {
         Ok(false)
+    }
+    async fn read(
+        &self,
+        _: &AttachmentId,
+        _: u64,
+        _: usize,
+    ) -> Result<Option<Vec<u8>>, StagingError> {
+        Ok(None)
     }
     async fn staged(&self) -> Result<Vec<AttachmentId>, StagingError> {
         Ok(Vec::new())

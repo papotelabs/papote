@@ -206,8 +206,8 @@ mod tests {
         let sink = NoticeBell::new(hub.clone(), bell);
         sink.notice(Notice {
             workspace: WorkspaceSlug::parse("dev").unwrap(),
-            title: "git was refused network https://h.org.".into(),
-            body: Some("Removing the plugin takes back its grants.".into()),
+            title: "Git could not connect to https://h.org".into(),
+            body: Some("It is not among its permissions.".into()),
             refused: None,
             secret_store_locked: false,
             program_missing: None,

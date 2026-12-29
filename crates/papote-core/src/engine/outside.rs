@@ -5,14 +5,17 @@
 //! answer that have no result (an answered card, a cut-off call) get one, then the per-turn cap
 //! is checked. A segment then runs until the agent finishes, fails, or the engine ends it:
 //! a card that waits, the cap reached at the end of a step (the last result of that step is
-//! held, never sent), a handoff or a tool the agent added (their result held the same way), or
-//! Stop. Ending it is dropping its stream: the adapter kills the process
-//! tree. The next segment resumes the agent's session with a note of what it missed.
+//! held, never sent), a handoff, a call that changed its tools or a move into a workspace
+//! (their result held the same way), or Stop. Ending it is dropping its stream: the adapter
+//! kills the process tree. The next segment resumes the agent's session with a note of what it
+//! missed; after a move into a workspace, whose folder the agent then runs in, it opens a new
+//! session, read from Papote's record.
 
-use super::drive::{Driven, Flow, Run, cap_reached};
+use super::drive::{Driven, Run, cap_reached};
 use super::model_log::model_use;
 use super::outside_prompt::{PromptPlan, new_messages_of, segment_prompt};
-use super::signal::{Flag, race};
+use super::place_wait::PlaceWait;
+use super::signal::Flag;
 use super::{Engine, EngineError};
 use crate::card::TurnCap;
 use crate::ids::MessageId;
@@ -20,6 +23,7 @@ use crate::message::{Message, MessageStatus, Role};
 use crate::outside::{SegmentInbox, SegmentRequest, SegmentStream, ToolRequest};
 use crate::plugin::activity_model::ModelPurpose;
 use crate::prompt_sources::PromptSources;
+use crate::prompt_texts::PromptText;
 use crate::provider::{Provider, ProviderError, ProviderErrorKind, Usage};
 use crate::store::ChangeSet;
 use std::collections::VecDeque;
@@ -41,10 +45,17 @@ pub(super) enum SegmentEnd {
     SessionLost,
     /// A `papote.call_agent` handoff: the agent got its result, the turn goes on with another.
     HandedOff,
-    /// The agent's `papote.request_tool` added a tool at once: its result is held, as a
-    /// handoff's, and the turn goes on in a new segment whose list holds the tool (a segment's
-    /// list is fixed when it starts).
+    /// A call of the agent changed the tools it is offered at once (`papote.request_tool`
+    /// added one, `papote.propose_plugin` added a plugin with no card, a plugin was read or
+    /// started again: [`Engine::tools_changed`]): its result is held, as a handoff's, and the
+    /// turn goes on in a new segment whose list holds them (a segment's list is fixed when it
+    /// starts; an adapter may list the ones added since the session started as tools to load
+    /// on demand, to keep the session's prompt cache).
     ToolsChanged,
+    /// The agent's `papote.create_workspace` moved the conversation into a workspace: its
+    /// result is held the same way, and the turn goes on in a new segment, the workspace's (a
+    /// segment's tools, instructions and folder are fixed when it starts), in a new session.
+    Moved,
 }
 
 /// A result the agent made itself for one of its calls.
@@ -64,6 +75,13 @@ pub(super) struct Segment {
     pub(super) msg: Option<Message>,
     /// That step's usage.
     pub(super) usage: Usage,
+    /// What the steps counted since the agent last gave its own cost
+    /// ([`crate::outside::SegmentEvent::Cost`]), or since the segment started, were estimated
+    /// at: the part of the turn's and the conversation's cost its next figure replaces.
+    pub(super) estimated: u64,
+    /// The agent's own cost came while the step was open, so it holds this step: its usage
+    /// adds nothing when the step is counted.
+    pub(super) priced: bool,
     /// Calls the agent asked for while a step was open: served once it is whole.
     pub(super) queued: VecDeque<ToolRequest>,
     /// Results the agent made itself while a step was open (it refused a call, a name it does
@@ -85,6 +103,8 @@ pub(super) struct Segment {
     /// The instructions the segment was started with, put on its first step's answer and
     /// taken then: the agent is given them once per segment.
     pub(super) prompt_sources: Option<PromptSources>,
+    /// The texts of those instructions, saved with that first answer and taken then.
+    pub(super) prompt_texts: Vec<PromptText>,
 }
 
 impl Engine {
@@ -98,22 +118,8 @@ impl Engine {
     ) -> Result<Driven, EngineError> {
         let mut replaced = None;
         loop {
-            if stop.is_raised() {
-                self.end_stopped_run(run).await?;
-                return Ok(Driven::Ended);
-            }
-            match self.run_pending_tools(run, stop).await? {
-                Flow::Continue => {}
-                Flow::Suspend => return Ok(Driven::Ended),
-                Flow::Stopped => {
-                    self.end_stopped_run(run).await?;
-                    return Ok(Driven::Ended);
-                }
-                Flow::HandedOff => return Ok(Driven::HandedOff),
-            }
-            if let Some(cap) = self.cap_of(run).await? {
-                self.pause(run, cap).await?;
-                return Ok(Driven::Ended);
+            if let Some(driven) = self.before_model_call(run, stop).await? {
+                return Ok(driven);
             }
             let notice = replaced.clone();
             match self.segment(run, provider.as_ref(), stop, notice).await? {
@@ -132,6 +138,9 @@ impl Engine {
                 SegmentEnd::HandedOff => return Ok(Driven::HandedOff),
                 // The next segment resumes the session with the held result and the new list.
                 SegmentEnd::ToolsChanged => {}
+                // The next segment opens a new session, which reads the held result from
+                // Papote's record: the move dropped Home's ([`super::create_workspace`]).
+                SegmentEnd::Moved => {}
                 SegmentEnd::SessionLost if replaced.is_none() => {
                     *run.session_mut() = None;
                     replaced = Some(format!(
@@ -196,12 +205,15 @@ impl Engine {
             images.extend(self.segment_images(&run.choice, &mut history[u]).await?);
         }
         let prompt = segment_prompt(&history, &plan);
-        let (system, sources) = self.system_prompt_for(run).await?;
+        let (system, files) = self.system_prompt_for(run).await?;
         let system = format!("{system}\n\n{TOOL_NAMES_NOTE}");
-        let prompt_sources = Some(PromptSources::new(&system, sources));
+        let (record, prompt_texts) = files.record(&system);
+        let prompt_sources = Some(record);
+        let (wait, slot_wait) = PlaceWait::new();
         let request = SegmentRequest {
             run: run.turn.id.clone(),
             conversation: run.conv.id.clone(),
+            agent: run.choice.agent.clone(),
             model: run.choice.model.clone(),
             effort: self.effort_sent(&run.choice),
             system,
@@ -217,8 +229,12 @@ impl Engine {
                     .saturating_sub(run.turn.cost_micros)
             }),
             limits: self.segment_limits(&run.conv).await?,
+            slot_wait,
         };
-        let stream = match race(stop, agent.start(request)).await {
+        // A start waiting for a process slot shows the conversation waiting for a place.
+        let starting = self.watch_place(&run.conv, &wait, stop, agent.start(request));
+        let started = starting.await;
+        let stream = match started {
             None => return Ok(SegmentEnd::Stopped),
             Some(Err(e)) => {
                 self.fail(run, e).await?;
@@ -239,6 +255,8 @@ impl Engine {
             model,
             msg: None,
             usage: Usage::default(),
+            estimated: 0,
+            priced: false,
             queued: VecDeque::new(),
             agent_results: Vec::new(),
             cap: None,
@@ -248,6 +266,7 @@ impl Engine {
             handed: VecDeque::new(),
             seen,
             prompt_sources,
+            prompt_texts,
         };
         let end = self.read_segment(run, &mut seg, provider, stop).await;
         // Handed but never read: they wait again, for the next segment or turn.
@@ -280,6 +299,7 @@ impl Engine {
         self.commit(ChangeSet {
             messages: vec![msg.clone()],
             turns: vec![run.turn.clone()],
+            prompt_texts: std::mem::take(&mut seg.prompt_texts),
             ..Default::default()
         })
         .await?;
@@ -372,9 +392,11 @@ impl Engine {
     }
 
     /// Adds the open step's usage, at the price of the model that ran, to the turn and the
-    /// conversation; once (the usage is then cleared).
+    /// conversation; once (the usage is then cleared). An estimate, until the agent gives its
+    /// own cost of the same steps ([`Engine::take_agent_cost`]); a step that figure already
+    /// holds adds nothing.
     /// A step that was open or used tokens also has its Activity entry (one for each step of
-    /// the agent): `failure` is the error that cut it off.
+    /// the agent), at the estimate: `failure` is the error that cut it off.
     pub(super) fn count_step(
         &self,
         run: &mut Run,
@@ -383,12 +405,17 @@ impl Engine {
         failure: Option<String>,
     ) {
         let usage = std::mem::take(&mut seg.usage);
-        let cost = provider.price(&seg.model).cost_micros(&usage);
+        let cost = if std::mem::take(&mut seg.priced) {
+            0
+        } else {
+            provider.price(&seg.model).cost_micros(&usage)
+        };
         if seg.msg.is_some() || usage != Usage::default() {
             let purpose = ModelPurpose::Turn;
             let used = model_use(provider, &run.conv, purpose, &seg.model, usage);
             self.log_model(&run.conv, used, failure);
         }
+        seg.estimated = seg.estimated.saturating_add(cost);
         run.turn.cost_micros = run.turn.cost_micros.saturating_add(cost);
         run.conv.cost_micros = run.conv.cost_micros.saturating_add(cost);
         let context = usage.context_tokens();

@@ -14,14 +14,14 @@ use crate::client::Client;
 use crate::compile::{Outcome, component_of, sha256_file};
 use crate::host::{Inner, Slot, SlotState, lock, running};
 use crate::requests::Requests;
+use crate::start_pin::{check_native, check_pin};
+use crate::start_spec::{environment, spec, with_proxy};
 use papote_core::not_found::NotFoundReason;
 use papote_core::plugin::PluginError;
 use papote_core::plugin::added::PluginGrant;
-use papote_core::plugin::manifest::{BackendKind, is_bare_program};
+use papote_core::plugin::manifest::BackendKind;
 use papote_core::plugin::mcp::initialize_params;
-use papote_core::plugin::permissions::HostOs;
-use papote_core::plugin::program_env::proxy_variables;
-use papote_core::plugin::sandbox::{ProxyAccess, network_entries};
+use papote_core::plugin::sandbox::network_entries;
 use papote_core::plugin::view::{PluginState, paths};
 use papote_core::process_owners::ProcessOwner;
 use papote_core::provider::ToolSpec;
@@ -39,7 +39,7 @@ pub(crate) struct Process {
     pub first: Option<String>,
     /// For a wasm plugin, its component, compiled before the spawn.
     pub component: Option<PathBuf>,
-    /// The component hash its grant recorded when it was added.
+    /// The component digest its grant recorded ([`check_pin`]).
     pub recorded_sha256: Option<String>,
     /// What answers the process's requests: its settings, slots and secrets (a native
     /// plugin's own `secret.read` included), and a runner's `claude.status` and `browser.*`.
@@ -51,16 +51,17 @@ pub(crate) struct Process {
 impl Inner {
     /// The process of `slot`, from its grant recorded in this workspace, run from `dir` (its
     /// dev copy, or its own folder without one). Refused when the manifest's backend kind is not
-    /// the one the grant allows.
+    /// the one the grant allows, or the grant is held back (given to another copy).
     pub(crate) fn process(&self, slot: &Slot, dir: &Path) -> Result<Process, String> {
         let backend = slot.manifest.backend.as_ref().ok_or("it has no backend")?;
         let callers = Callers::default();
         // The recorded grant, widened by what an **Allow once** lends while its turn runs.
-        let grant: PluginGrant = self
-            .widened_grant(&slot.ws, slot.manifest.id.as_str())
-            .ok_or("it is not added to this workspace")?;
+        let id = slot.manifest.id.as_str();
+        let grant: PluginGrant = (self.widened_grant(&slot.ws, id))
+            .ok_or_else(|| self.why_not_in_force(&slot.ws, id))?;
         grant.allows(backend.kind()).map_err(|e| e.to_string())?;
         if backend.kind() == BackendKind::Native {
+            check_native(slot, dir, &grant)?;
             let mut spec = spec(slot, dir)?;
             // Advisory, as for a wasm plugin's programs: the process may connect directly. No
             // broker either way (wiki: Plugin sandbox › The native escape hatch).
@@ -71,6 +72,9 @@ impl Inner {
                     .access(&slot.ws, &grant.plugin, network)
                     .map_err(|e| format!("cannot make the proxy credential: {e}"))?;
                 spec = with_proxy(spec, &access);
+                // A grant change between the read above and the credential reached no
+                // credential: the hosts are read again now that it is in force.
+                self.refresh_proxy_hosts(&slot.ws, slot.manifest.id.as_str());
             }
             return Ok(Process {
                 spec,
@@ -87,6 +91,8 @@ impl Inner {
             .ok_or("it is a wasm plugin and this Papote was started without the plugin runner")?;
         let folder = lock(&self.folders).get(&slot.ws).cloned();
         let line = sandbox.start_line(&slot.ws, folder, dir, &slot.manifest, &grant)?;
+        // As for a native plugin: the credential its programs get follows the grant from now.
+        self.refresh_proxy_hosts(&slot.ws, slot.manifest.id.as_str());
         // The secrets the runner may resolve are those of the grant it starts on.
         *lock(&slot.declared) = grant
             .permissions
@@ -106,8 +112,7 @@ impl Inner {
 
     /// What answers a runner's requests for `slot`, started on `grant`: its secrets,
     /// `claude.status`, its own `provider.status`, `browser.*`, `terminal.*`, `run.*`, settings
-    /// and slots, `automation.*`,
-    /// then `grant.ask`. `callers` tells each request who the message being served is for.
+    /// and slots, `automation.*`, then `grant.ask`. `callers` says who each message served is for.
     fn runner_requests(
         &self,
         slot: &Slot,
@@ -117,19 +122,12 @@ impl Inner {
     ) -> Requests {
         use crate::requests_browser as browser;
         let (me, ws, plugin) = (&self.me, &slot.ws, &grant.plugin);
+        let confirm = self.confirm_access(ws, plugin, &slot.manifest.name, callers);
         let base = crate::requests::runner(crate::requests::RunnerSources {
             secrets: sandbox.secrets.clone(),
             claude: sandbox.claude.clone(),
             providers: sandbox.providers.clone(),
-            browser: browser::BrowserAccess {
-                link: sandbox.browser.clone(),
-                granted: browser::granted(me.clone(), ws.clone(), plugin.clone()),
-                person_granted: browser::person_granted(me.clone(), ws.clone(), plugin.clone()),
-                callers: callers.clone(),
-                program: browser::program(me.clone(), ws.clone(), plugin.clone()),
-                rules: browser::rules(me.clone(), ws.clone(), plugin.clone(), &sandbox.browser),
-                ..Default::default()
-            },
+            browser: browser::access(me, ws, plugin, &sandbox.browser, callers, confirm.clone()),
             terminal: self.terminal_access(ws, plugin, callers),
             run: self.run_access(ws, plugin, callers),
             conversation: self.conversation_access(ws, plugin, callers),
@@ -140,7 +138,6 @@ impl Inner {
             settings: self.settings_now(slot),
             slots: self.slot_calls(slot),
         });
-        let confirm = self.confirm_access(ws, plugin, &slot.manifest.name, callers);
         let base = crate::requests_confirm::with_confirms(base, confirm, true);
         let automation = self.automation_access(ws, plugin);
         let base = crate::requests_automation::with_automations(base, automation);
@@ -190,8 +187,10 @@ impl Inner {
     /// Makes sure the component of `process` is compiled. `waited` is the outcome of the compile
     /// the start waited for before it took the start lock: a failure is the start's; otherwise
     /// the compile for the file as it is now is used (the same one, done, unless the file
-    /// changed meanwhile). A component changed since the plugin was added is an update: it
-    /// starts under the same grant, and the digest the runner compiled is logged.
+    /// changed meanwhile). A component that is not the one whose digest the grant recorded
+    /// starts only when read from a local folder ([`check_pin`]): an installed one is not run
+    /// under the grant the person confirmed for the old one, and the error says how to accept
+    /// the change.
     ///
     /// The compile is that of the plugin's own component; a dev copy run instead is the same
     /// bytes (the runner finds their compiled code by content), unless the plugin was rebuilt
@@ -222,16 +221,12 @@ impl Inner {
                 digest = self.compiled(id, component.clone()).await?;
             }
         }
-        if let Some(recorded) = &process.recorded_sha256
-            && *recorded != digest
-        {
-            eprintln!(
-                "papote-server: plugin {id} in {}: its component changed since it was added \
-                 (sha256 {recorded} then, {digest} now); started under its recorded grant",
-                slot.ws
-            );
-        }
-        Ok(())
+        check_pin(
+            slot,
+            "component",
+            process.recorded_sha256.as_deref(),
+            Some(&digest),
+        )
     }
 }
 
@@ -268,6 +263,7 @@ impl Inner {
             st.generation
         };
         self.set_phase(slot, PluginState::Starting, None);
+        let _shown = self.starting(slot); // in the tray until the start ends, either way
         match self.launch(slot, generation, waited).await {
             Ok((client, tools)) => {
                 let current = {
@@ -456,45 +452,6 @@ fn start_failure(client: &Client, why: &str) -> String {
     }
 }
 
-/// The process of a native plugin: the backend's argv for this OS, in `dir` (its copy or its
-/// folder), with an allow-listed environment ([`environment`]).
-fn spec(slot: &Slot, dir: &Path) -> Result<Spec, String> {
-    let backend = slot.manifest.backend.as_ref().ok_or("it has no backend")?;
-    let (program, args) = backend
-        .argv(std::env::consts::OS)
-        .split_first()
-        .ok_or("backend.run is empty")?;
-    let program = if is_bare_program(program) {
-        PathBuf::from(program)
-    } else {
-        dir.join(program)
-    };
-    Ok(environment(Spec::new(program).args(args).cwd(dir), slot))
-}
-
-/// `spec` with the proxy variables pointing at the core proxy with `access`, and `NO_PROXY`
-/// removed (the allow-list already drops it; kept so no host is sent around the proxy by the
-/// person's own setting should the list grow).
-fn with_proxy(spec: Spec, access: &ProxyAccess) -> Spec {
-    let mut spec = spec.env_remove("NO_PROXY").env_remove("no_proxy");
-    for (key, value) in proxy_variables(HostOs::current(), access) {
-        spec = spec.env(key, value);
-    }
-    spec
-}
-
-/// An empty environment plus the allow-list of [`crate::native_env`] and `PAPOTE_WORKSPACE`
-/// and `PAPOTE_PLUGIN`: for a native plugin and for the runner alike (the runner gives its
-/// component an environment of its own).
-fn environment(spec: Spec, slot: &Slot) -> Spec {
-    let mut spec = spec.env_clear();
-    for (name, value) in crate::native_env::inherited(std::env::vars_os()) {
-        spec = spec.env(name, value);
-    }
-    spec.env("PAPOTE_WORKSPACE", slot.ws.as_str())
-        .env("PAPOTE_PLUGIN", slot.manifest.id.as_str())
-}
-
 #[cfg(test)]
 #[path = "restart_tests.rs"]
-mod restart_tests;
+pub(crate) mod restart_tests;

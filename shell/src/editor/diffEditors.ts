@@ -15,6 +15,7 @@ import type { EditorDocument } from "./document";
 import type { DiffWhitespace } from "@papote/plugin";
 import { codeSurface, navigationEntries, type IdeLayer } from "./codeSurface";
 import { chunkEdits, hunkAt, type DiffSideName } from "./diffChunks";
+import { addCollapse } from "./diffCollapse";
 import { diffTheme } from "./diffLook";
 import { diffMarks, hunkLines, type DiffMark } from "./diffMap";
 import { DIFF_CONFIG, whitespaceOverride } from "./diffWhitespace";
@@ -139,7 +140,6 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
       b: { doc: s.b, extensions: editorExtensions(s, "b", bEditable, s.bDoc) },
       gutter: true,
       highlightChanges: true,
-      collapseUnchanged: s.resolve ? undefined : { margin: 3, minSize: 8 },
       diffConfig,
     });
     a = merge.a;
@@ -154,6 +154,8 @@ export function createDiffEditors(s: DiffSetup): DiffEditors {
       ],
     });
   }
+  // Unchanged runs fold, with buttons to reveal them; `resolve` needs the whole file.
+  if (!s.resolve) addCollapse(a, b);
 
   const aText = (): Text => (a ? a.state.doc : getOriginalDoc(b.state));
   const chunks = (): readonly Chunk[] => getChunks(b.state)?.chunks ?? [];

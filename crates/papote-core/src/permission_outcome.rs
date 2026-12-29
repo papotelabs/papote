@@ -48,11 +48,37 @@ pub fn outcome(
     (level, always_deny): (&ApprovalLevel, &[Item]),
     sizes: &RiskSizes,
 ) -> Result<Outcome, ItemError> {
+    outcome_declared(
+        owner,
+        item,
+        true,
+        granted,
+        blocked,
+        (level, always_deny),
+        sizes,
+    )
+}
+
+/// [`outcome`] for a request that may name something the plugin's manifest never declared
+/// (`declared` false: a `network` or `secret` item it does not list), which is sized large
+/// ([`RiskSizes::size_of_grant_request`]). Any program is large either way.
+///
+/// # Errors
+/// As [`outcome`].
+pub fn outcome_declared(
+    owner: &str,
+    item: &Item,
+    declared: bool,
+    granted: &[Item],
+    blocked: &[Item],
+    (level, always_deny): (&ApprovalLevel, &[Item]),
+    sizes: &RiskSizes,
+) -> Result<Outcome, ItemError> {
     outcome_at(
         owner,
         item,
         standing(item, granted, blocked),
-        sizes.size_of(item),
+        sizes.size_of_grant_request(item, declared),
         (level, always_deny),
     )
 }
@@ -244,7 +270,7 @@ pub fn gaps(
                 Ok(Outcome::Granted) | Err(_) => None,
                 Ok(outcome) => Some(Gap {
                     item: item.clone(),
-                    size: sizes.size_of(item),
+                    size: sizes.size_of_grant_request(item, true),
                     outcome,
                     scopes: Vec::new(),
                 }),

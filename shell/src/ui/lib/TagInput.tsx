@@ -6,10 +6,10 @@
 import { For, createSignal, createUniqueId, splitProps } from "solid-js";
 import { fill } from "../../state/catalog";
 import { FieldFrame, noteAttrs, type Notes } from "./FieldNote";
-import { addTags } from "./formModel";
+import { addTags, cutCodePoints } from "./formModel";
 import { FORM_EN } from "./formStrings";
 import { Icon } from "./Icon";
-import { DISABLED, FOCUS_INSET, TOUCH } from "./look";
+import { DISABLED, FOCUS_INSET, TAG_PILL, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
 
 const BOX = cx(
@@ -18,7 +18,7 @@ const BOX = cx(
   "data-[disabled=true]:opacity-60",
   TOUCH,
 );
-const TAG = "ui-tag inline-flex max-inline-full items-center gap-1 rounded-pill bg-surface-2 py-[0.1rem] ps-2 pe-1 text-xs text-text";
+const TAG = cx(TAG_PILL, "gap-1 py-[0.1rem] ps-2 pe-1");
 const TAG_REMOVE = cx("inline-flex flex-none cursor-pointer items-center rounded-pill border-0 bg-transparent p-[0.1rem] text-muted hover:text-text", FOCUS_INSET, DISABLED);
 
 export interface TagInputProps extends Notes, Omit<Native<HTMLFieldSetElement>, "onInput"> {
@@ -77,15 +77,21 @@ export function TagInput(props: TagInputProps) {
           aria-label={own.label}
           placeholder={own.value.length === 0 ? (own.placeholder ?? FORM_EN.tagPlaceholder) : undefined}
           value={text()}
-          maxLength={own.maxLength}
           disabled={own.disabled ?? false}
           readOnly={full()}
           {...noteAttrs(`${id}-note`, own)}
           onInput={(e) => {
-            const v = e.currentTarget.value;
+            let v = e.currentTarget.value;
             // A comma, or a paste with several, ends the tag at once.
             if (/[,\n]/.test(v)) add(v);
-            else setText(v);
+            else {
+              // Not the input's `maxLength`: it counts UTF-16 units, the server counts characters.
+              if (own.maxLength !== undefined && own.maxLength > 0) {
+                const cut = cutCodePoints(v, own.maxLength);
+                if (cut !== v) e.currentTarget.value = v = cut;
+              }
+              setText(v);
+            }
           }}
           onKeyDown={(e) => {
             if (e.isComposing) return;

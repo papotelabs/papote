@@ -78,7 +78,7 @@ export function OutputViewer(props: { conversation: string; output: string; argv
           <Match when={ready()}>
             {(p) => (
               <Show when={p().totalLines > 0} fallback={<p class="text-xs text-muted">The command printed nothing.</p>}>
-                <pre class={OUT_TEXT} tabindex="0" aria-label={`Output, ${pageWords(p())}`} data-output-text="">{p().text}</pre>
+                <pre class={OUT_TEXT} role="region" tabindex="0" aria-label={`Output, ${pageWords(p())}`} data-output-text="">{p().text}</pre>
               </Show>
             )}
           </Match>

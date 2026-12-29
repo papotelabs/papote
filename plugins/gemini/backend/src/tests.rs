@@ -1,17 +1,16 @@
 //! The protocol against a stand-in host: the CLI's version, the sign-in read from `~/.gemini`
-//! (no value of a secret ever in an answer), the status feed's parsing, the shared status read,
-//! the settings, and a failure of one source leaving the others' handlers answering.
+//! (no value of a secret ever in an answer), the status feed's parsing, a failure of one source
+//! leaving the others' handlers answering, and what every CLI provider's plugin shares (the
+//! status read, the settings: `papote-cli-provider-plugin`'s scenarios).
 
 use crate::auth::{active_account, env_names, selected_method};
-use crate::cli::{first_line, version_of};
+use crate::cli::version_of;
 use crate::folder::Folder;
 use crate::jsonc;
-use crate::plugin::{
-    GET_TOTAL, Gemini, Host, REFRESH_DEFAULT, REFRESH_MAX, REFRESH_MIN, SHARE_MS, refresh_minutes,
-};
+use crate::plugin::{Gemini, Host};
 use crate::service_status::{FEED_URL, PAGE_URL, parse};
-use papote_plugin_sdk::Server;
-use papote_plugin_sdk::programs::{Request, RunError, RunOutput};
+use papote_cli_provider_plugin::testing::{self, Net, Rig, ask};
+use papote_plugin_sdk::programs::{ProgramState, Request, RunError, RunOutput};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -46,14 +45,11 @@ fn version_ok() -> Result<RunOutput, RunError> {
 }
 
 struct Fake {
+    state: ProgramState,
     run: Result<RunOutput, RunError>,
     files: HashMap<&'static str, Vec<u8>>,
     read_error: Option<String>,
-    page: Result<(u16, Vec<u8>), String>,
-    settings: Result<String, String>,
-    now: u64,
     runs: Vec<Request>,
-    fetched: usize,
 }
 
 impl Default for Fake {
@@ -72,14 +68,11 @@ impl Default for Fake {
             ("oauth_creds.json", b"{}".to_vec()),
         ]);
         Fake {
+            state: ProgramState::Ready,
             run: version_ok(),
             files,
             read_error: None,
-            page: Ok((200, feed().into_bytes())),
-            settings: Ok("{}".into()),
-            now: 1_000_000,
             runs: Vec::new(),
-            fetched: 0,
         }
     }
 }
@@ -88,6 +81,10 @@ impl Default for Fake {
 struct Shared(Rc<RefCell<Fake>>);
 
 impl Host for Shared {
+    fn program_state(&mut self, name: &str) -> ProgramState {
+        assert_eq!(name, "gemini");
+        self.0.borrow().state
+    }
     fn run(&mut self, request: &Request) -> Result<RunOutput, RunError> {
         let mut fake = self.0.borrow_mut();
         fake.runs.push(request.clone());
@@ -104,61 +101,88 @@ impl Host for Shared {
     fn is_file(&mut self, name: &str) -> Result<bool, String> {
         Ok(self.0.borrow().files.contains_key(name))
     }
-    fn get(&mut self, url: &str, _max: usize) -> Result<(u16, Vec<u8>), String> {
-        assert_eq!(url, FEED_URL);
-        let mut fake = self.0.borrow_mut();
-        fake.fetched += 1;
-        fake.page.clone()
+}
+
+struct Setup {
+    host: Shared,
+    net: Net,
+}
+
+impl Setup {
+    fn of(fake: Fake) -> Self {
+        Setup {
+            host: Shared(Rc::new(RefCell::new(fake))),
+            ..Setup::ready()
+        }
     }
-    fn now_ms(&mut self) -> u64 {
-        self.0.borrow().now
+}
+
+impl Rig for Setup {
+    type Plugin = Gemini;
+    const URL: &'static str = FEED_URL;
+    const HOST: &'static str = "status.cloud.google.com";
+
+    fn page() -> Vec<u8> {
+        feed().into_bytes()
     }
-}
-
-fn shared(fake: Fake) -> Shared {
-    Shared(Rc::new(RefCell::new(fake)))
-}
-
-fn server(host: &Shared) -> Server<Gemini> {
-    let settings = host.0.borrow().settings.clone();
-    Server::new(Gemini::new(Box::new(host.clone()))).with_settings(move || settings.clone())
-}
-
-fn ask(server: &mut Server<Gemini>, method: &str, params: Value) -> Value {
-    let message =
-        json!({ "jsonrpc": "2.0", "id": 7, "method": method, "params": params }).to_string();
-    let answer: Value = serde_json::from_str(&server.handle(&message).expect("an answer")).unwrap();
-    assert_eq!(answer["id"], 7);
-    assert!(
-        answer.get("result").is_some() != answer.get("error").is_some(),
-        "one of result and error: {answer}"
-    );
-    answer
-}
-
-fn started(host: &Shared) -> Server<Gemini> {
-    let mut s = server(host);
-    ask(
-        &mut s,
-        "initialize",
-        json!({ "_meta": { "papote/settings": { "statusRefreshMinutes": 5 } } }),
-    );
-    s
+    fn with_net(net: Net) -> Self {
+        Setup {
+            host: Shared::default(),
+            net,
+        }
+    }
+    fn net(&self) -> &Net {
+        &self.net
+    }
+    fn plugin(&self) -> Gemini {
+        Gemini::new(Box::new(self.host.clone()), Box::new(self.net.clone()))
+    }
 }
 
 #[test]
-fn reads_the_version_once_and_again_on_look_again() {
-    let host = shared(Fake::default());
-    let mut s = started(&host);
+fn serves_the_protocol_every_cli_provider_serves() {
+    testing::protocol::<Setup>("gemini");
+}
+
+#[test]
+fn never_runs_a_gemini_that_is_not_granted_or_not_there() {
+    for (state, word) in [
+        (ProgramState::NotGranted, "notGranted"),
+        (ProgramState::Missing, "missing"),
+    ] {
+        let setup = Setup::of(Fake {
+            state,
+            ..Fake::default()
+        });
+        let mut s = setup.started();
+        for params in [json!({}), json!({ "refresh": true })] {
+            let cli = ask(&mut s, "cli.inspect", params)["result"]["cli"].clone();
+            assert_eq!(
+                cli,
+                json!({ "found": false, "state": word, "version": null, "problem": null, "detectedAt": 1_000_000 })
+            );
+        }
+        assert!(setup.host.0.borrow().runs.is_empty(), "{word}: no run");
+    }
+}
+
+#[test]
+fn reads_the_version_once_and_again_on_refresh() {
+    let setup = Setup::ready();
+    let mut s = setup.started();
     let cli = ask(&mut s, "cli.inspect", json!({}));
     assert_eq!(
         cli["result"]["cli"],
-        json!({ "found": true, "version": "0.21.0", "problem": null, "detectedAt": 1_000_000 })
+        json!({ "found": true, "state": "ready", "version": "0.21.0", "problem": null, "detectedAt": 1_000_000 })
     );
     ask(&mut s, "cli.inspect", json!({}));
-    assert_eq!(host.0.borrow().runs.len(), 1, "kept until Look again");
+    assert_eq!(
+        setup.host.0.borrow().runs.len(),
+        1,
+        "kept while the state stays"
+    );
     ask(&mut s, "cli.inspect", json!({ "refresh": true }));
-    let runs = &host.0.borrow().runs;
+    let runs = &setup.host.0.borrow().runs;
     assert_eq!(runs.len(), 2);
     assert_eq!(
         (runs[1].program.as_str(), runs[1].args.clone()),
@@ -172,26 +196,49 @@ fn reads_the_version_once_and_again_on_look_again() {
 }
 
 #[test]
+fn detects_again_when_the_programs_state_changes_and_once_while_it_stays() {
+    let setup = Setup::of(Fake {
+        state: ProgramState::Missing,
+        ..Fake::default()
+    });
+    let mut s = setup.started();
+    // (the state Papote reports, the answer's state, runs so far, when the answer was detected):
+    // the clock moves on 1 ms before each call; an unchanged state answers the kept detection.
+    let steps = [
+        (ProgramState::Missing, "missing", 0, 1_000_001),
+        (ProgramState::Blocked, "blocked", 0, 1_000_002),
+        (ProgramState::Ready, "ready", 1, 1_000_003),
+        (ProgramState::Ready, "ready", 1, 1_000_003),
+        (ProgramState::NotGranted, "notGranted", 1, 1_000_005),
+    ];
+    for (state, word, runs, at) in steps {
+        setup.host.0.borrow_mut().state = state;
+        setup.net.advance(1);
+        let cli = ask(&mut s, "cli.inspect", json!({}))["result"]["cli"].clone();
+        assert_eq!(
+            (
+                &cli["state"],
+                &cli["detectedAt"],
+                setup.host.0.borrow().runs.len()
+            ),
+            (&json!(word), &json!(at), runs),
+        );
+    }
+}
+
+#[test]
 fn says_not_found_and_why_the_version_could_not_be_read() {
     let cli = |run: Result<RunOutput, RunError>| {
-        let host = shared(Fake {
+        let setup = Setup::of(Fake {
             run,
             ..Fake::default()
         });
-        ask(&mut started(&host), "cli.inspect", json!({}))["result"]["cli"].clone()
+        ask(&mut setup.started(), "cli.inspect", json!({}))["result"]["cli"].clone()
     };
     let missing = cli(Err(RunError::ProgramMissing("gemini".into())));
     assert_eq!(
         (missing["found"].clone(), missing["problem"].clone()),
         (json!(false), Value::Null)
-    );
-    let refused = cli(Err(RunError::NotGranted("gemini".into())));
-    assert_eq!(refused["found"], false);
-    assert!(
-        refused["problem"]
-            .as_str()
-            .unwrap()
-            .contains("not among the programs granted")
     );
     let failed = cli(Ok(RunOutput {
         exit_code: Some(1),
@@ -202,14 +249,6 @@ fn says_not_found_and_why_the_version_could_not_be_read() {
     assert_eq!(
         failed["problem"],
         "gemini --version ended with exit code 1: 'node' is not recognized as an internal or external command"
-    );
-    let slow = cli(Ok(RunOutput {
-        timed_out: true,
-        ..RunOutput::default()
-    }));
-    assert_eq!(
-        slow["problem"],
-        "gemini --version did not answer within 10 s"
     );
     let mute = cli(Ok(RunOutput {
         exit_code: Some(0),
@@ -227,20 +266,12 @@ fn finds_the_version_among_other_lines() {
     );
     assert_eq!(version_of(b"1\n"), None);
     assert_eq!(version_of(b"1.2.3; rm -rf"), None);
-    assert_eq!(
-        first_line(&"é".repeat(400).into_bytes())
-            .unwrap()
-            .chars()
-            .count(),
-        301
-    );
-    assert_eq!(first_line(b" \n\t\n"), None);
 }
 
 #[test]
 fn reads_the_sign_in_from_the_clis_files() {
-    let host = shared(Fake::default());
-    let auth = ask(&mut started(&host), "auth.read", json!({}))["result"]["auth"].clone();
+    let setup = Setup::ready();
+    let auth = ask(&mut setup.started(), "auth.read", json!({}))["result"]["auth"].clone();
     assert_eq!(
         auth,
         json!({ "settingsFile": true, "selected": "oauth-personal", "settingsProblem": null,
@@ -262,8 +293,7 @@ fn names_the_variables_of_env_and_never_their_values() {
         "settings.json",
         br#"{ "selectedAuthType": "gemini-api-key" }"#.to_vec(),
     );
-    let host = shared(fake);
-    let answer = ask(&mut started(&host), "auth.read", json!({}));
+    let answer = ask(&mut Setup::of(fake).started(), "auth.read", json!({}));
     let text = answer.to_string();
     assert!(
         !text.contains(SECRET) && !text.contains("my-project"),
@@ -288,11 +318,11 @@ fn names_the_variables_of_env_and_never_their_values() {
 
 #[test]
 fn no_folder_files_is_nothing_chosen_and_a_bad_settings_file_says_why() {
-    let host = shared(Fake {
+    let setup = Setup::of(Fake {
         files: HashMap::new(),
         ..Fake::default()
     });
-    let auth = ask(&mut started(&host), "auth.read", json!({}))["result"]["auth"].clone();
+    let auth = ask(&mut setup.started(), "auth.read", json!({}))["result"]["auth"].clone();
     assert_eq!(
         auth,
         json!({ "settingsFile": false, "selected": null, "settingsProblem": null,
@@ -324,11 +354,11 @@ fn strips_comments_and_trailing_commas_but_not_inside_strings() {
 
 #[test]
 fn a_failed_read_of_the_folder_leaves_the_rest_answering() {
-    let host = shared(Fake {
+    let setup = Setup::of(Fake {
         read_error: Some("~/.gemini/settings.json cannot be read (denied)".into()),
         ..Fake::default()
     });
-    let mut s = started(&host);
+    let mut s = setup.started();
     let auth = ask(&mut s, "auth.read", json!({}));
     assert_eq!(
         auth["error"]["message"],
@@ -406,93 +436,23 @@ fn a_quiet_feed_is_none_and_information_is_a_notice() {
 
 #[test]
 fn a_failed_status_feed_leaves_the_cli_answering() {
-    let host = shared(Fake {
-        page: Err("refused by the Papote sandbox: status.cloud.google.com".into()),
-        ..Fake::default()
-    });
-    let mut s = started(&host);
-    let status = ask(&mut s, "status.read", json!({}));
-    assert_eq!(
-        status["error"]["message"],
-        "refused by the Papote sandbox: status.cloud.google.com"
-    );
+    let setup = Setup::with_net(Net::new(
+        FEED_URL,
+        Err("refused by the Papote sandbox: status.cloud.google.com".into()),
+    ));
+    let mut s = setup.started();
+    assert!(ask(&mut s, "status.read", json!({})).get("error").is_some());
     assert_eq!(
         ask(&mut s, "cli.inspect", json!({}))["result"]["cli"]["found"],
         true
     );
-    host.0.borrow_mut().page = Ok((503, b"down".to_vec()));
-    assert_eq!(
-        ask(&mut s, "status.read", json!({}))["error"]["message"],
-        "status.cloud.google.com answered HTTP 503"
-    );
 }
 
 #[test]
-fn shares_a_recent_status_read_unless_asked_fresh() {
-    let host = shared(Fake::default());
-    let mut s = started(&host);
-    assert_eq!(
-        ask(&mut s, "status.read", json!({}))["result"]["readAt"],
-        1_000_000
-    );
-    host.0.borrow_mut().now += SHARE_MS - 1;
-    assert_eq!(
-        ask(&mut s, "status.read", json!({}))["result"]["readAt"],
-        1_000_000
-    );
-    assert_eq!(host.0.borrow().fetched, 1);
-    ask(&mut s, "status.read", json!({ "fresh": true }));
-    assert_eq!(host.0.borrow().fetched, 2);
-    host.0.borrow_mut().now += SHARE_MS;
-    ask(&mut s, "status.read", json!({}));
-    assert_eq!(host.0.borrow().fetched, 3);
-}
-
-#[test]
-fn the_total_budget_of_a_get_fits_in_the_handlers_limit() {
-    assert!(GET_TOTAL < std::time::Duration::from_secs(15));
-}
-
-#[test]
-fn reads_the_refresh_setting_and_tells_the_views_when_it_changes() {
-    let key = "statusRefreshMinutes";
-    assert_eq!(refresh_minutes(&json!({ key: 12 })), 12);
-    assert_eq!(refresh_minutes(&json!({ key: REFRESH_MIN })), REFRESH_MIN);
-    assert_eq!(refresh_minutes(&json!({ key: REFRESH_MAX })), REFRESH_MAX);
-    assert_eq!(
-        refresh_minutes(&json!({ key: REFRESH_MAX + 1 })),
-        REFRESH_DEFAULT
-    );
-    assert_eq!(refresh_minutes(&json!({ key: "3" })), REFRESH_DEFAULT);
-    let host = shared(Fake::default());
-    let mut s = started(&host);
-    assert!(s.outbox().messages().is_empty());
-    let note = json!({ "jsonrpc": "2.0", "method": "papote/settings.changed", "params": { "settings": { key: 2 } } });
-    assert_eq!(s.handle(&note.to_string()), None);
-    assert_eq!(
-        ask(&mut s, "settings.read", json!({}))["result"]["refreshMinutes"],
-        2
-    );
-    let event: Value = serde_json::from_str(&s.outbox().messages()[0]).unwrap();
-    assert_eq!(
-        event["params"],
-        json!({ "name": "settings", "data": { "refreshMinutes": 2 } })
-    );
-}
-
-#[test]
-fn answers_mcp_with_no_tool_and_refuses_unknown_methods() {
-    let mut s = server(&shared(Fake::default()));
-    let init = ask(&mut s, "initialize", json!({}));
-    assert_eq!(init["result"]["serverInfo"]["name"], "gemini");
-    assert_eq!(
-        ask(&mut s, "tools/list", json!({}))["result"],
-        json!({ "tools": [] })
-    );
-    assert_eq!(ask(&mut s, "nope", json!({}))["error"]["code"], -32601);
+fn takes_no_params_to_read_the_sign_in() {
+    let mut s = Setup::ready().server();
     assert_eq!(
         ask(&mut s, "auth.read", json!({ "x": 1 }))["error"]["code"],
         -32602
     );
-    assert!(s.handle("{").unwrap().contains("-32700"));
 }

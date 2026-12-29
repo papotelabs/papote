@@ -13,6 +13,7 @@ import { toneOf } from "../../plugins/components";
 import type { RouteInfo, Tone } from "@papote/plugin";
 import { connection } from "../../state/client";
 import { isBadgeChanged } from "../../plugins/badgeChanged";
+import { folderEpoch } from "../../state/folderEpoch";
 import { callPlugin, menuBlocks, workFacts, type PluginPane } from "../../state/plugins";
 import { NO_PANE } from "../../plugins/contributions";
 import { navigate, withPane, withRightPane } from "../../state/router";
@@ -22,6 +23,8 @@ import { belowOf } from "./remoteCtx";
 import { IconButton, RAIL_BADGE_MAX, Rail, Splitter, type RailEntry } from "../lib";
 import { cx } from "../lib/native";
 import { RIGHT_PANE } from "../frame/Layout";
+import { Splitter as PanelSplitter } from "../frame/PanelChrome";
+import { anchorToasts } from "../frame/toastAnchor";
 import { PluginFailed } from "./PluginTabPage";
 import { RemoteView } from "./RemoteView";
 import { goToRoute } from "./viewHelpers";
@@ -44,11 +47,14 @@ const PANE_RAIL = cx(
 /**
  * The open pane of a tab, beside the rail, as wide as its splitter put it (`--tab-pane-w`, else
  * 16.5rem); above the page, a share of its height, while the page is narrow (no splitter then, and
- * its own bottom border instead of the splitter's line).
+ * its own bottom border instead of the splitter's line). There, a pane whose view sizes itself
+ * (Git's Review) is as tall as its content up to that share; one whose view `fills` (a list sized
+ * by its box, Git's Changes) has no height of its own to give, so it takes half the page and
+ * scrolls inside it, rather than shrink to its head.
  */
 const TAB_PANE = cx(
   "@container/lpane flex min-block-0 min-inline-0 inline-[var(--tab-pane-w,16.5rem)] flex-none flex-col bg-surface",
-  "@max-regular:inline-auto @max-regular:max-block-[38%] @max-regular:border-be @max-regular:border-border",
+  "@max-regular:inline-auto @max-regular:max-block-[38%] @max-regular:fills:block-[50%] @max-regular:fills:max-block-[50%] @max-regular:border-be @max-regular:border-border",
 );
 /** The pane's narrowest, and the room the page keeps beside the rail and the pane, in rem. */
 const PANE_MIN_REM = 12;
@@ -76,7 +82,8 @@ const PANE_VIEW = cx(
 
 /**
  * A pane's badge, `{ text, tone }` from its handler; null while unknown, empty or failed. Asked when
- * its button appears, when its plugin's state changes and on `badge.changed`, but not when the
+ * its button appears, when its plugin's state changes, when the workspace's folder changes to
+ * another (state/folderEpoch.ts) and on `badge.changed`, but not when the
  * plugin stops for being idle: a handler call restarts it (wiki: Plugin runtime, "The idle stop"),
  * so the last badge is kept until it runs again.
  */
@@ -93,17 +100,19 @@ function usePaneBadge(workspace: () => string, pane: () => PluginPane | undefine
     if (p !== undefined && isBadgeChanged(event, workspace(), p.plugin.id, p.pane.id)) askAgain((n) => n + 1);
   });
   onCleanup(stopListening);
+  // The workspace's folder changed to another: what the badge counted was about the old one.
+  const folderNow = () => folderEpoch(workspace());
   createEffect(
     on(
-      [keyNow, handlerNow, stateNow, again],
-      ([key, handler, state, asked], before) => {
+      [keyNow, handlerNow, stateNow, again, folderNow],
+      ([key, handler, state, asked, folder], before) => {
         const p = pane();
         if (p === undefined || handler === undefined || state === "failed") {
           setBadge(null);
           return;
         }
         // Only the state moved, to the idle stop: asking now would wake the plugin again.
-        if (state === "stopped-idle" && before !== undefined && key === before[0] && handler === before[1] && asked === before[3]) return;
+        if (state === "stopped-idle" && before !== undefined && key === before[0] && handler === before[1] && asked === before[3] && folder === before[4]) return;
         let live = true;
         onCleanup(() => { live = false; });
         callPlugin(workspace(), p.plugin.id, handler, { pane: p.pane.id }).then(
@@ -184,7 +193,10 @@ function PaneHead(props: { workspace: string; snapshot: PluginsSnapshot | undefi
     <>
       <h2>{props.entry.pane.title}</h2>
       <span class="flex-1" />
-      <span class="text-xs font-semibold text-plug">{props.entry.plugin.name}</span>
+      {/* Who lends it, unless the pane is named after its plugin ("Mockups" twice). */}
+      <Show when={props.entry.plugin.name !== props.entry.pane.title}>
+        <span class="text-xs font-semibold text-plug" data-pane-lender>{props.entry.plugin.name}</span>
+      </Show>
       <WandButton workspace={props.workspace} place={`pane:${props.entry.key}/title`} context={{ pane: props.entry.key }} owner={props.entry.plugin.id} />
       <Show when={hasMenu()}>
         <IconButton
@@ -293,7 +305,8 @@ export function RightPane(props: { workspace: string; snapshot: PluginsSnapshot 
   const items = () => paneHeadItems({ collapse: () => { props.onCollapse(); }, close: () => { navigate(withRightPane(null)); } });
   return (
     <aside class={cx(DOCK, RIGHT_PANE)} aria-label={props.entry.pane.title} data-pane={props.entry.key} data-plugin={props.entry.plugin.id}>
-      <div class={DOCK_HEAD} onContextMenu={(e) => { onHeadMenu(props.workspace, props.entry, e, items()); }}>
+      <PanelSplitter />
+      <div class={DOCK_HEAD} ref={anchorToasts} onContextMenu={(e) => { onHeadMenu(props.workspace, props.entry, e, items()); }}>
         <PaneHead workspace={props.workspace} snapshot={props.snapshot} entry={props.entry} shellItems={items} />
         <IconButton
           icon="arrow-right-to-line"

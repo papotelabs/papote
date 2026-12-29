@@ -43,6 +43,7 @@ pub const WITHHELD_TOOLS: &[&str] = &[
     crate::propose::PROPOSE_PLUGIN,
     crate::link_mcp::LINK_MCP,
     crate::show_secret::SHOW_SECRET,
+    crate::show_file::SHOW_FILE,
     crate::permission_tools::REQUEST_PERMISSION,
     crate::request_restart::REQUEST_RESTART,
     crate::window_console_tool::WINDOW_CONSOLE,
@@ -171,9 +172,14 @@ mod tests {
     }
 
     #[test]
-    fn the_twelve_tools_of_the_wiki_are_withheld() {
-        assert_eq!(WITHHELD_TOOLS.len(), 12);
-        for name in ["papote.ask", "papote.call_agent", "papote.propose_lesson"] {
+    fn the_thirteen_withheld_tools_are_refused() {
+        assert_eq!(WITHHELD_TOOLS.len(), 13);
+        for name in [
+            "papote.ask",
+            "papote.call_agent",
+            "papote.propose_lesson",
+            "papote.show_file",
+        ] {
             assert!(withheld(name), "{name}");
         }
         assert!(!withheld("papote.rename") && !withheld("files.read"));

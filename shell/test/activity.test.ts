@@ -2,7 +2,7 @@ import type { ActivityEntry } from "@bindings/ActivityEntry";
 import type { ActivitySnapshot } from "@bindings/ActivitySnapshot";
 import { describe, expect, it } from "vitest";
 import { Topics } from "../src/api/topics";
-import { countOutcome, formatBytes, formatClock, formatCost, formatTokens, matches, metaParts, newestFirst, pluginsSeen, rowMeta } from "../src/state/activity";
+import { countOutcome, formatBytes, formatCost, formatTokens, matches, mergeRuns, metaParts, newestFirst, pluginsSeen, rowMeta } from "../src/state/activity";
 import { parseActivityPlugin, parseRightPane, searchWithActivityPlugin, searchWithRightPane } from "../src/state/routes";
 import { FakeTransport, settle } from "./fakes";
 
@@ -90,6 +90,7 @@ describe("activity filters and labels", () => {
 
   it("lists the plugins seen and counts outcomes", () => {
     expect(pluginsSeen(log)).toEqual(["demo", "files"]);
+    expect(pluginsSeen(log, ["git", "demo"])).toEqual(["demo", "files", "git"]);
     expect(countOutcome(log, "refused")).toBe(1);
     expect(countOutcome(log, "failed")).toBe(1);
   });
@@ -117,7 +118,24 @@ describe("dense row formatting", () => {
     expect(formatCost(0)).toBe("$0");
     expect(formatCost(40)).toBe("<$0.0001");
     expect(formatCost(-5)).toBe("");
-    expect(formatClock(new Date(2026, 0, 2, 3, 4, 5).getTime())).toBe("03:04:05");
+  });
+
+  it("shows one row per program run: a start goes once its end is listed, the oldest start first", () => {
+    const run = (n: number, reason: string, over: Partial<ActivityEntry> = {}) => entry(n, { interface: "process", target: "git", reason, ...over });
+    const list = [
+      run(7, "exit 1", { outcome: "failed" }), // ends the start 3
+      run(6, "started"), // still runs
+      run(5, "exit 0"), // ends the start 2
+      run(4, "not granted", { outcome: "refused" }), // never started
+      run(3, "started"),
+      run(2, "started"),
+      run(1, "exit 0", { plugin: "files" }), // an end whose start is not listed
+      entry(0),
+    ];
+    const rows = mergeRuns(list);
+    expect(rows.map((e) => e.number)).toEqual([7, 6, 5, 4, 1, 0]);
+    // The same objects, so a row is kept while its entry is.
+    expect(rows[0]).toBe(list[0]);
   });
 
   it("says a model request as Model · purpose · tokens · cost, leaving out what is absent", () => {

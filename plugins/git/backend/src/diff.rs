@@ -50,6 +50,10 @@ pub fn parse_numstat(output: &[u8]) -> Vec<FileStat> {
         } else {
             (None, path.to_owned())
         };
+        // No path: the record a cut list (`compare::listing`) ends in.
+        if path.is_empty() {
+            continue;
+        }
         files.push(FileStat { path, from, added: added.parse().ok(), removed: removed.parse().ok() });
     }
     files

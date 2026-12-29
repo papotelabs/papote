@@ -18,7 +18,7 @@ import { InvestigateError } from "../InvestigateButton";
 import { connection } from "../../state/client";
 import { loadLevels } from "../../state/levels";
 import { ANYTHING_ELSE } from "../../state/permissionWords";
-import { GRANTS_ANCHOR } from "../../state/pluginPage";
+import { GRANTS_ANCHOR, secretTitleOf } from "../../state/pluginPage";
 import { revokeErrorText } from "../../state/pluginRevoke";
 import { SANDBOX_LINE } from "../../state/sandboxLines";
 import { Button, Glyph } from "../lib";
@@ -26,6 +26,7 @@ import { LOADING_LINE } from "../look";
 import { SANDBOX_NOTE } from "../plugins/grantLook";
 import { NoSandboxNote } from "../plugins/NoSandboxNote";
 import { CARD } from "./look";
+import { GrantsDetect } from "./GrantsDetect";
 import { PermissionLists } from "./PermissionLists";
 import { PP_NOTE } from "./pluginPageLook";
 import { ps } from "./permissionStrings";
@@ -37,6 +38,7 @@ type Load = { status: "loading" } | { status: "ready"; view: PermissionsView } |
 function changeDone(c: ItemsChange, item: string): string {
   if (c.unblock !== undefined) return ps("grants.unblocked", { item });
   if (c.block !== undefined) return ps("grants.blocked", { item });
+  if (c.grant !== undefined) return ps("grants.regranted", { item });
   return st("touch.revoked", { entry: item });
 }
 
@@ -48,7 +50,10 @@ export function PluginGrants(props: {
   workspaceName: string;
   /** Changed by the page after it granted something (a machine folder setting): the lists are read again. */
   refresh?: number;
+  /** The title of each of its secrets, by id: a secret item is shown by it, the item as written under it. */
+  secretTitles?: Readonly<Record<string, string>>;
 }) {
+  const titleOf = (item: string) => secretTitleOf(item, props.plugin, props.secretTitles ?? {});
   const [load, setLoad] = createSignal<Load>({ status: "loading" });
   const [busy, setBusy] = createSignal(false);
   const [failure, setFailure] = createSignal<string | null>(null);
@@ -80,7 +85,7 @@ export function PluginGrants(props: {
     connection.request("plugin.changePermissions", { workspace: props.workspace, plugin: props.plugin, change: c }).then(
       (result) => {
         if (mine === asked) setLoad({ status: "ready", view: result.permissions });
-        const item = c.remove?.[0] ?? c.block?.[0] ?? c.unblock?.[0] ?? "";
+        const item = c.remove?.[0] ?? c.block?.[0] ?? c.unblock?.[0] ?? c.grant?.[0] ?? "";
         const done = changeDone(c, item);
         setSaid(result.restarted ? ps("grants.doneRestarted", { done, restarted: st("touch.restarted", { plugin: props.name }) }) : done);
       },
@@ -92,6 +97,11 @@ export function PluginGrants(props: {
   };
 
   const empty = () => st("touch.noneYet", { plugin: props.name });
+  /** Detect again is offered while the plugin holds a granted program. */
+  const hasPrograms = () => {
+    const l = load();
+    return l.status === "ready" && l.view.granted.some((r) => r.item.startsWith("program:"));
+  };
 
   return (
     <section class={CARD} id={GRANTS_ANCHOR} aria-labelledby="pp-touch-h" data-part="grants">
@@ -105,9 +115,9 @@ export function PluginGrants(props: {
         <Match when={load().status === "loading"}>
           <output class={LOADING_LINE}>{st("touch.loading")}</output>
         </Match>
-        <Match when={load()}>
-          {(l) => {
-            const state = l();
+        {/* keyed: a new answer (after a change) draws its lists again, not the first one's */}
+        <Match when={load()} keyed>
+          {(state) => {
             if (state.status === "error") {
               return (
                 <div class="flex flex-wrap items-center gap-2">
@@ -118,10 +128,13 @@ export function PluginGrants(props: {
               );
             }
             if (state.status !== "ready") return null;
-            return <PermissionLists view={state.view} busy={busy()} none={empty()} onChange={change} />;
+            return <PermissionLists view={state.view} busy={busy()} none={empty()} onChange={change} titleOf={titleOf} />;
           }}
         </Match>
       </Switch>
+      <Show when={hasPrograms()}>
+        <GrantsDetect workspace={props.workspace} plugin={props.plugin} onDetected={read} />
+      </Show>
       <Show when={failure()}>
         {(m) => <><p class="m-0 text-xs text-bad-text" role="alert" data-revoke-error="">{m()}</p><InvestigateError surface="settings" area="Plugin settings: permissions" message={m()} plugin={props.plugin} /></>}
       </Show>

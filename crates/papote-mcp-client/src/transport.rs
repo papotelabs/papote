@@ -18,6 +18,7 @@ use reqwest::{Response, StatusCode};
 use serde_json::Value;
 use std::net::IpAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// The header a legacy server names its session with.
 pub(crate) const SESSION_ID: &str = "mcp-session-id";
@@ -30,6 +31,7 @@ pub(crate) struct Transport {
     http: reqwest::Client,
     url: Arc<str>,
     max_body: usize,
+    stream: Duration,
     auth: Auth,
 }
 
@@ -39,6 +41,7 @@ pub(crate) struct Reply {
     pub(crate) session: Option<String>,
     response: Response,
     max_body: usize,
+    stream: Duration,
 }
 
 impl Transport {
@@ -54,6 +57,7 @@ impl Transport {
             http: http_client(confirmed, limits)?,
             url: url.into(),
             max_body: limits.max_body,
+            stream: limits.stream,
             auth,
         })
     }
@@ -96,6 +100,7 @@ impl Transport {
             session,
             response,
             max_body: self.max_body,
+            stream: self.stream,
         })
     }
 
@@ -236,7 +241,19 @@ impl Reply {
         Err(Fault::Invalid("no answer to the request".into()))
     }
 
+    /// [`Reply::read_events`] within the stream's overall deadline.
     async fn read_stream(
+        self,
+        id: u64,
+        heard: &mut (dyn FnMut(Value) + Send),
+    ) -> Result<Value, Fault> {
+        let limit = self.stream;
+        tokio::time::timeout(limit, self.read_events(id, heard))
+            .await
+            .unwrap_or(Err(Fault::Timeout(limit)))
+    }
+
+    async fn read_events(
         mut self,
         id: u64,
         heard: &mut (dyn FnMut(Value) + Send),

@@ -5,7 +5,7 @@
 // choice is sent with `conversation.create`. Images and other files come by Ctrl+V, a drop or
 // Attach, held here until Start created the conversation to upload them into.
 
-import { Show, createEffect, createSignal, untrack } from "solid-js";
+import { Show, createEffect, createSignal } from "solid-js";
 import { admitFiles, admitImages, attachmentCache, draftFiles, draftImages } from "../../state/attach";
 import { sortAttachments } from "../../state/attachSort";
 import { messageOf, startConversation, useWorkspace, workspaces, type FirstAttachments } from "../../state/client";
@@ -22,12 +22,13 @@ import { AgentChip } from "./AgentChip";
 import { DraftFileStrip } from "./DraftFileStrip";
 import { DraftImageStrip } from "./DraftImageStrip";
 import { createImageDrop } from "./imageDrop";
-import { createStagedFiles } from "./stagedFiles";
+import { createStagedFiles, stagedReads } from "./stagedFiles";
 import { OwnFolderSwitch } from "./OwnFolderSwitch";
-import { DemoStrip } from "./ProviderNotes";
+import { DemoStrip, UnusableStrip } from "./ProviderNotes";
 import { Button, Chip, IconButton, Select, TextArea, pickFiles } from "../lib";
 import { cx } from "../lib/native";
 import { WandButton } from "../plugins/WandButton";
+import { anchorToasts } from "../frame/toastAnchor";
 import { InvestigateError } from "../InvestigateButton";
 import * as I from "./imageLook";
 import * as L from "./look";
@@ -48,13 +49,18 @@ type Shrunk = { ok: true; blob: Blob; src: string } | { ok: false; error: string
  * whole as a `data:` URL. Its type by its first bytes, as there.
  */
 export async function shrink(blob: Blob): Promise<Shrunk> {
-  const mime = sniffMime(new Uint8Array(await blob.slice(0, 16).arrayBuffer()));
-  if (mime === null) return { ok: false, error: WORDS.notImage };
-  const prepared = await prepareImage(blob, mime, browserCodec);
-  if (!prepared.ok) return prepared;
-  const src = dataUrl(prepared.mime, toBase64(prepared.bytes));
-  if (src === null) return { ok: false, error: WORDS.unreadable };
-  return { ok: true, blob: new Blob([prepared.bytes.slice()], { type: prepared.mime }), src };
+  try {
+    const mime = sniffMime(new Uint8Array(await blob.slice(0, 16).arrayBuffer()));
+    if (mime === null) return { ok: false, error: WORDS.notImage };
+    const prepared = await prepareImage(blob, mime, browserCodec);
+    if (!prepared.ok) return prepared;
+    const src = dataUrl(prepared.mime, toBase64(prepared.bytes));
+    if (src === null) return { ok: false, error: WORDS.unreadable };
+    return { ok: true, blob: new Blob([prepared.bytes.slice()], { type: prepared.mime }), src };
+  } catch {
+    // Bytes that cannot be read: refused with a reason, never left "uploading".
+    return { ok: false, error: WORDS.unreadable };
+  }
 }
 
 let nextStaged = 0;
@@ -96,15 +102,7 @@ function createStagedImages(admit: () => { ok: true } | { ok: false; reason: str
   /** As the composer's strip draws them. */
   const shown = (): DraftImage[] =>
     list().map((s) => ({ key: s.key, state: s.src === null ? "uploading" : "ready", src: s.src, mime: null, width: 0, height: 0, attachment: null, error: null }));
-  /** What Start uploads, read once. */
-  const blobs = (): Blob[] => untrack(() => list().map((s) => s.blob));
-  /** Why the images cannot go with the agent chosen now (it may have changed since they were added). */
-  const refused = (): string | null => {
-    if (list().length === 0) return null;
-    const a = admit();
-    return a.ok ? null : a.reason;
-  };
-  return { list, notice, refused, add, remove, shown, blobs };
+  return { list, notice, add, remove, shown, ...stagedReads(() => list(), admit) };
 }
 
 const OK = { ok: true } as const;
@@ -212,7 +210,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
   return (
     <section class={L.CV} id="cv-new" aria-label="New conversation">
       {/* Drawn as the open conversation's header: the chosen agent's avatar beside the title, the chip without its own. */}
-      <div class={L.CONVO_HEAD}>
+      <div class={L.CONVO_HEAD} ref={anchorToasts}>
         <IconButton icon="arrow-left" label="Back to the list" class="back-btn" onPress={() => { props.onCancel(); }} />
         <Show when={pame.value()} fallback={<span class={L.FACE_PENDING} aria-hidden="true" />}>
           {(v) => <AgentAvatar name={v().agent} workspace={where()} size={24} />}
@@ -257,6 +255,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
           Message
           <TextArea
             rows={4}
+            grow={0.5}
             placeholder="Ask or change anything…"
             value={text()}
             onInput={(v) => setText(v)}
@@ -275,6 +274,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
         <Show when={files.refused() ?? files.notice()}>{(m) => <p class={I.NOTICE} role="alert" data-file-notice>{m()}</p>}</Show>
         <Show when={where()}>{(ws) => <OwnFolderSwitch choice={ownFolder} workspace={ws()} />}</Show>
         <Show when={pame.value()}>{(v) => <DemoStrip provider={v().provider} />}</Show>
+        <Show when={pame.value()}>{(v) => <UnusableStrip provider={v().provider} />}</Show>
         <Show when={error()}>{(m) => <><p class="text-xs text-bad-text" role="alert">{m()}</p><InvestigateError surface="conversation-panel" area="New conversation form: send" message={m()} /></>}</Show>
         <div class={L.FORM_ROW}>
           <WandButton workspace={where()} place="start" context={NO_FACTS} owner={null} onStarted={() => { props.onStarted(); }} />
@@ -287,7 +287,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
           />
           <span class="flex-1" />
           <Button size="large" emphasis="low" onPress={() => { props.onCancel(); }}>Cancel</Button>
-          <Button size="large" tone="primary" type="submit" disabled={!canStart()}>Start</Button>
+          <Button size="large" tone="primary" type="submit" disabled={!canStart()}>Start ↵</Button>
         </div>
       </form>
     </section>

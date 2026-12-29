@@ -61,6 +61,25 @@ async fn a_list_out_of_time_fails_within_the_exchange_limit() {
 }
 
 #[tokio::test]
+async fn a_stream_that_keeps_talking_still_ends_at_its_deadline() {
+    // `Hang` sends comments for ever: never idle, never answering.
+    let server = FakeServer::start(legacy_server("2025-06-18", |_| Answer::Hang)).await;
+    let client = HttpMcpClient::with_limits(
+        Limits {
+            exchange: Duration::from_secs(30),
+            stream: Duration::from_millis(300),
+            ..limits()
+        },
+        no_secrets(),
+    );
+    let e = client
+        .list_tools(&local_link(&server.url), None)
+        .await
+        .unwrap_err();
+    assert_eq!(e.to_string(), "did not answer in 300 ms");
+}
+
+#[tokio::test]
 async fn a_body_or_an_event_over_the_limit_fails() {
     let big = "x".repeat(2048);
     let server = FakeServer::start(legacy_server("2025-06-18", move |s| {

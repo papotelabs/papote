@@ -30,10 +30,13 @@ fn a_write_makes_the_folder_ignored_by_git_and_goes_through_a_temporary_file() {
     assert_eq!(outputs.read("p_n", 32), Kept::Missing);
     outputs.write("p_n", "# News\n", Some("r_1"), AT, 32).unwrap();
     assert_eq!(std::fs::read_to_string(local.join(IGNORE)).unwrap(), "*\n");
-    // Pretty-printed, keys sorted, a final newline.
+    // Pretty-printed with a final newline. The keys' order is not asserted: it follows serde_json's
+    // `preserve_order` feature, which another crate of the workspace may turn on.
+    let written = std::fs::read_to_string(local.join("p_n.json")).unwrap();
+    assert!(written.starts_with("{\n  \"") && written.ends_with("\n}\n"), "{written}");
     assert_eq!(
-        std::fs::read_to_string(local.join("p_n.json")).unwrap(),
-        "{\n  \"run\": \"r_1\",\n  \"text\": \"# News\\n\",\n  \"version\": 1,\n  \"writtenAt\": \"2026-12-13T06:31:04Z\"\n}\n"
+        serde_json::from_str::<serde_json::Value>(&written).unwrap(),
+        serde_json::json!({ "run": "r_1", "text": "# News\n", "version": 1, "writtenAt": "2026-12-13T06:31:04Z" })
     );
     let read = Output {
         text: "# News\n".into(),

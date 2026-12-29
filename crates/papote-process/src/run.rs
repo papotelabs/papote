@@ -204,9 +204,15 @@ mod tests {
         tokio::task::yield_now().await;
         assert!(theirs.write_all(b"x").await.is_ok(), "still writing");
         drop(writing);
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        let gone = theirs.write_all(b"x").await;
-        assert!(gone.is_err(), "the writer and its input are gone");
+        // Writes go through until the task is aborted and its end dropped; then one fails (a
+        // write blocked on a full pipe is woken by the drop).
+        let gone = tokio::time::timeout(Duration::from_secs(30), async {
+            while theirs.write_all(b"x").await.is_ok() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        assert!(gone.is_ok(), "the writer and its input are gone");
     }
 
     /// A run's future holds no read buffer: every future that runs a program inlines it, and

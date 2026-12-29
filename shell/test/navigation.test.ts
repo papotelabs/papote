@@ -102,6 +102,7 @@ describe("the tree", () => {
     expect(accepts(el("d", "ui-picker", { label: "Branch", options: [], filter: true, width: 20 }))).toEqual([]);
     expect(accepts(el("e", "ui-segmented", { label: "View", options: [], collapse: true }))).toEqual([]);
     expect(accepts(el("f", "ui-tabs", { label: "Tabs", collapse: true }))).toEqual([]);
+    expect(accepts(el("g", "ui-tabs", { label: "Tabs", look: "browser", addLabel: "New tab" }))).toEqual([]);
   });
   it("refuses a prop the tag does not have", () => {
     expect(accepts(el("a", "ui-breadcrumb", { nope: 1 }))).not.toEqual([]);

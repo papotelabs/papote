@@ -33,7 +33,7 @@ export function worktreeSlugOf(folder: Pick<WorkingFolder, "path"> | undefined):
   return checkWorktree(slug) ?? null;
 }
 
-/** "Switch to branch" (its worktree in the tabs), or "Back to main" when the tabs already show it. */
+/** "Switch to branch / worktree" (its worktree in the tabs), or "Back to main" when the tabs already show it. */
 export interface WorktreeOffer {
   slug: string;
   /** The tabs already show this worktree: the item goes back to the main checkout. */

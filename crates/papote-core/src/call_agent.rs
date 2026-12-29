@@ -161,50 +161,68 @@ pub fn parse_call(input: &Value) -> Result<CallPlan, String> {
     Ok(plan)
 }
 
-/// The gate card's data, before a `nested` or `handoff` call runs.
-pub fn confirmation(plan: &CallPlan) -> ConfirmationData {
+/// The gate card's data, before a `nested`, `handoff` or `start` call runs. The person reads
+/// it: `label` is the called agent's display label, which may hold a plugin's display name;
+/// the details give its name once too, so the person can tell exactly which agent it is.
+pub fn confirmation(plan: &CallPlan, label: &str) -> ConfirmationData {
+    let label = label_line(label, &plan.agent);
     let action = match plan.mode {
-        Mode::Handoff => format!("Hand this conversation over to {}", plan.agent),
-        Mode::Start => format!("Start a conversation with {}", plan.agent),
-        _ => format!("Run {} on a task", plan.agent),
+        Mode::Handoff => format!("Hand this conversation over to {label}"),
+        Mode::Start => format!("Start a conversation with {label}"),
+        _ => format!("Run {label} on a task"),
     };
-    let details = format!("{}\n\n{}", what_happens(plan), quoted(&plan.task));
+    let named = format!(
+        "**{}** ({})",
+        crate::card_text::markdown_text(&label),
+        crate::card_text::code_span(&clip_line(&plan.agent, LABEL_MAX))
+    );
+    let details = format!(
+        "{}\n\n{}",
+        what_happens(plan.mode, &named),
+        quoted(&plan.task)
+    );
+    let action = crate::card_text::cut(&action, crate::confirm::ACTION_MAX);
     ConfirmationData {
-        source: ConfirmSource::Gate,
-        action: crate::card_text::cut(&action, crate::confirm::ACTION_MAX),
-        details,
-        why: ConfirmWhy::ChangesWorkspace,
         tool: Some(CALL_AGENT.into()),
-        host: None,
-        first_use: false,
-        plugin: None,
-        target: None,
-        warnings: Vec::new(),
-        type_to_confirm: None,
-        choices: Vec::new(),
-        plans: None,
-        account_card: false,
+        ..ConfirmationData::of(
+            ConfirmSource::Gate,
+            action,
+            details,
+            ConfirmWhy::ChangesWorkspace,
+        )
     }
 }
 
-fn what_happens(plan: &CallPlan) -> String {
-    match plan.mode {
+/// What the call does, `named` being the agent as the details write it (Markdown).
+fn what_happens(mode: Mode, named: &str) -> String {
+    match mode {
         Mode::Handoff => format!(
-            "**{}** becomes this conversation's agent and goes on with this task, seeing \
-             everything so far:",
-            plan.agent
+            "{named} becomes this conversation's agent and goes on with this task, seeing \
+             everything so far:"
         ),
         Mode::Start => format!(
-            "A new conversation with **{}** starts at once and runs in the background, on this \
-             conversation's approval level, its cost counted against this turn's cap. It gets \
-             this task:",
-            plan.agent
+            "A new conversation with {named} starts at once and runs in the background, on \
+             this conversation's approval level, its cost counted against this turn's cap. It \
+             gets this task:"
         ),
         _ => format!(
-            "**{}** runs inside this conversation with at most the tools of the agent that \
-             calls it, sees only this task, and answers it:",
-            plan.agent
+            "{named} runs inside this conversation with at most the tools of the agent that \
+             calls it, sees only this task, and answers it:"
         ),
+    }
+}
+
+/// Most characters of an agent's label or name on a card.
+const LABEL_MAX: usize = 80;
+
+/// `label` as a card writes it: one line, its hidden characters shown as escapes, at most
+/// [`LABEL_MAX`] characters; `name` when nothing is left.
+fn label_line(label: &str, name: &str) -> String {
+    let line = clip_line(&crate::card_text::visible(label), LABEL_MAX);
+    if line.is_empty() {
+        clip_line(name, LABEL_MAX)
+    } else {
+        line
     }
 }
 
@@ -325,8 +343,9 @@ pub fn agent_call_data(plan: &CallPlan, run: RunId) -> AgentCallData {
     }
 }
 
-/// The card's plain text: `Called <agent>: <task, first line>`.
-pub fn agent_call_fallback(data: &AgentCallData) -> String {
+/// The card's plain text: `Called <label>: <task, first line>`. The person reads it (Copy
+/// text, an export), so it names the agent by its display `label`.
+pub fn agent_call_fallback(data: &AgentCallData, label: &str) -> String {
     let first = data
         .task
         .lines()
@@ -334,7 +353,7 @@ pub fn agent_call_fallback(data: &AgentCallData) -> String {
         .unwrap_or("");
     format!(
         "Called {}: {}",
-        data.agent,
+        label_line(label, &data.agent),
         clip_line(first, FALLBACK_TASK_MAX)
     )
 }
@@ -343,10 +362,11 @@ pub fn agent_call_fallback(data: &AgentCallData) -> String {
 const FALLBACK_TASK_MAX: usize = 200;
 
 /// The `notification` card the original conversation shows for a prepared one: a button that
-/// opens it. Title and body are one line each, clipped to the notification limits.
-pub fn prepared_notification(agent: &str, title: &str, link: &str) -> NotificationData {
+/// opens it. Title and body are one line each, clipped to the notification limits. The person
+/// reads it: `label` is the called agent's display label, never its name.
+pub fn prepared_notification(label: &str, title: &str, link: &str) -> NotificationData {
     NotificationData {
-        title: clip_line(&format!("Conversation prepared with {agent}"), TITLE_MAX),
+        title: clip_line(&format!("Conversation prepared with {label}"), TITLE_MAX),
         body: Some(clip_line(title, BODY_MAX)),
         action: Some(NotifyAction::Link {
             label: "Open conversation".into(),

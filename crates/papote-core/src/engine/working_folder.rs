@@ -73,12 +73,8 @@ impl Engine {
         &self,
         slug: &crate::ids::WorkspaceSlug,
     ) -> Result<bool, EngineError> {
-        let added: Vec<PluginId> = self
-            .ports
-            .store
-            .added_plugins(slug)
-            .await?
-            .into_iter()
+        // A plugin held back (given to another copy) makes no working folder.
+        let added: Vec<PluginId> = (self.added_in_force(slug).await?.into_iter())
             .map(|g| g.plugin)
             .collect();
         Ok(filler_calls::filler(&added, &self.ports.plugins.found()).is_some())
@@ -102,12 +98,7 @@ impl Engine {
         if self.folder_known(&run.conv.id) {
             return Ok(true);
         }
-        let added: Vec<PluginId> = self
-            .ports
-            .store
-            .added_plugins(&slug)
-            .await?
-            .into_iter()
+        let added: Vec<PluginId> = (self.added_in_force(&slug).await?.into_iter())
             .map(|g| g.plugin)
             .collect();
         let found = self.ports.plugins.found();
@@ -320,14 +311,14 @@ impl Engine {
     }
 
     /// Whether this session already made or found the folder of `id`.
-    fn folder_known(&self, id: &ConversationId) -> bool {
+    pub(super) fn folder_known(&self, id: &ConversationId) -> bool {
         self.folders_known
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .contains(id)
     }
 
-    fn remember_folder(&self, id: &ConversationId) {
+    pub(super) fn remember_folder(&self, id: &ConversationId) {
         self.folders_known
             .lock()
             .unwrap_or_else(|p| p.into_inner())

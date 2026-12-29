@@ -1,14 +1,16 @@
 // The row menu's items when it opens on a row of a selection of two or more (RowMenu.tsx): Move to
 // a workspace…, Mark done, Reopen, End and Delete…, each for the selected conversations it fits
 // (state/conversationBulk.ts), its label saying how many. Open and Open in full view are one
-// conversation's and are left out. Delete… asks first (BulkDeleteDialog), as one row's Delete does
+// conversation's and are left out, and so are the items plugins lend a conversation's menu
+// (`shell.menu`, place `conversation/item`; state/conversationPluginItems.ts): each acts on one
+// conversation, with its facts. Delete… asks first (BulkDeleteDialog), as one row's Delete does
 // not: its toast's Undo is the single row's safety (wiki: App shell and workspace, The panel).
 
 import { For, Show, createSignal, createUniqueId } from "solid-js";
 import { bt, btCount, type BulkStringKey } from "../../state/bulkStrings";
 import type { BulkOffer, BulkOffers, BulkStateOffer } from "../../state/conversationBulk";
 import type { StateAction } from "../../state/conversationMenu";
-import { Button, Dialog, MenuDivider, MenuItem, Popover } from "../lib";
+import { Button, Dialog, DialogFooter, MenuDivider, MenuItem, Popover } from "../lib";
 import { STATE_ITEM, WorkspaceChoices } from "./ConversationMenu";
 import * as L from "./look";
 
@@ -110,10 +112,10 @@ export function BulkDeleteDialog(props: { open: boolean; count: number; onConfir
       onClose={() => { props.onClose(); }}
     >
       <p class="m-0 text-sm">{bt("confirm.body")}</p>
-      <div class="flex items-center justify-end gap-2">
+      <DialogFooter>
         <Button data-action="cancel-delete" onPress={() => { props.onClose(); }}>{bt("confirm.cancel")}</Button>
         <Button tone="danger" data-action="confirm-delete" onPress={() => { props.onConfirm(); }}>{bt("confirm.delete")}</Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

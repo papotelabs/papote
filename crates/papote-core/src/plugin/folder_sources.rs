@@ -292,6 +292,7 @@ mod fake {
                         plugin: m.id,
                         version: m.version,
                         ungranted: Vec::new(),
+                        held_back: Vec::new(),
                     }],
                     refused: Vec::new(),
                 },

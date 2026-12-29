@@ -2,9 +2,10 @@
 // modal over the library's Dialog. One folder at a time, listed through the `browser` it is given
 // (the whole machine for the shell, a plugin's granted folders for a plugin): a path field, Up,
 // breadcrumbs, the entries in a virtual list (folders first, in the locale's order), a hidden
-// files switch, and Cancel / Choose. The caller owns `open`; Choose calls `onChoose`, the caller
+// files check box, and Cancel / Choose. The caller owns `open`; Choose calls `onChoose`, the caller
 // closes it. A folder that cannot be read shows why in the list's place, and the path field, the
-// breadcrumbs and Up still work. No key pressed inside reaches what is under the dialog.
+// breadcrumbs and Up still work. No key pressed inside reaches what is under the dialog. It opens
+// at its value, else at the first `start` that lists (fileDialogOpen.ts), once `startPending` ends.
 // Right-click menus (fileDialogMenu.ts): an entry's or a crumb's Open, the path field's Go to this
 // path, then Copy path and Show hidden files; the list draws its rows' menu itself (VirtualList).
 
@@ -20,12 +21,11 @@ import { MenuEntries } from "./MenuEntries";
 import { mt } from "./menuStrings";
 import { fieldMenu } from "./textMenu";
 import { Dialog } from "./Dialog";
-import { SwitchControl, TextField } from "./fields";
+import { Checkbox, TextField } from "./fields";
 import { Glyph } from "./Icon";
 import { Spinner } from "./layout";
 import { VirtualList, type RowInfo } from "./VirtualList";
 import {
-  BrowseError,
   baseName,
   choosable,
   collapseCrumbs,
@@ -38,26 +38,17 @@ import {
   nameCompare,
   pickOf,
   sortEntries,
-  type ChooseWhy,
   type FileBrowser,
   type PickMode,
   type Top,
 } from "./fileBrowse";
+import { browseErrorOf, countsText, entryIcon, folderMessage, startsOf, titleKey, whyText } from "./fileDialogWords";
+import { openPlan, topOf } from "./fileDialogOpen";
 import { fcount, ft } from "./fileStrings";
 import { cx } from "./native";
 import { InvestigateError } from "../InvestigateButton";
 
-const BODY = "ui-file-dialog flex flex-col gap-3";
-const PATH_ROW = "flex items-center gap-2 [&_.ui-text-field]:flex-1 [&_.ui-text-field]:min-inline-0 [&_.ui-text-field]:font-mono [&_.ui-text-field[aria-invalid=true]]:border-bad-text";
-const CRUMBS = "m-0 flex list-none flex-wrap items-center gap-[2px] p-0 text-xs [&_.ui-button]:max-inline-[14rem] [&_.ui-button]:truncate";
-const CRUMB_SEP = "text-muted rtl:-scale-x-100";
-/** The list's place: a fixed height, so the dialog does not jump as folders change. */
-const PLACE = "flex flex-col block-[24rem] min-inline-0 rounded-sm border border-border bg-surface";
-const PLACE_NOTE = "m-auto flex items-center gap-2 p-4 text-center text-sm text-muted";
-const PLACE_ERROR = "m-auto max-inline-[28rem] p-4 text-center text-sm text-bad-text";
-const ROW_META = "text-xs text-muted tabular-nums";
-const FOOT = "flex flex-wrap items-center justify-between gap-3";
-const ACTIONS = "ms-auto flex gap-2";
+import { ACTIONS, BODY, CRUMBS, CRUMB_SEP, FOOT, HIDDEN, PATH_ROW, PLACE, PLACE_ERROR, PLACE_NOTE, ROW_META, STATUS } from "./fileDialogLook";
 
 /** Show hidden files: remembered for the session, for every picker. */
 const [showHidden, setShowHidden] = createSignal(false);
@@ -79,51 +70,20 @@ export interface FileDialogProps {
   writable?: boolean;
   /** The choice it opens on: that folder, or a file's folder with the file highlighted. */
   value?: string;
-  /** The folder it opens at when `value` is empty or cannot be listed; the top when neither can. */
-  start?: string;
+  /** The folder it opens at when `value` is empty or cannot be listed (several: the first that lists); the top when none can. */
+  start?: string | readonly string[];
+  /** `start` is still being learned: the dialog shows its loading state and opens once this is false. */
+  startPending?: boolean;
   /** The choosing button's label; Choose when absent. */
   confirm?: string;
   /** The caller's own rule for a pick: a reason Choose is off, or null to allow it. */
   accept?: ((path: string, kind: FsKind) => string | null);
+  /** What a path that does not exist is told with; the library's own words when absent. */
+  notFound?: string;
   onChoose: (path: string, kind: FsKind) => void;
   onClose: (reason: "escape" | "outside" | "button") => void;
   id?: string;
   "data-node"?: string;
-}
-
-/** The icon of a listed entry: a link wins over its kind. */
-function entryIcon(e: FsEntry): string {
-  if (e.link === true) return "link";
-  return e.kind === "folder" ? "folder" : "file";
-}
-
-/** The title key of a dialog for what it picks. */
-function titleKey(mode: string): "dialog.folder" | "dialog.file" | "dialog.any" {
-  if (mode === "folder") return "dialog.folder";
-  return mode === "file" ? "dialog.file" : "dialog.any";
-}
-
-/** A failure as the browser gives it, or anything else in words. */
-function browseErrorOf(error: unknown): BrowseError {
-  if (error instanceof BrowseError) return error;
-  return new BrowseError(null, error instanceof Error ? error.message : String(error));
-}
-
-/** Why a folder could not be listed, in the person's words. */
-function folderMessage(error: BrowseError): string {
-  const r = error.reason;
-  return r === null || r === "unreadable" ? error.message : ft(`error.${r}`);
-}
-
-function whyText(why: ChooseWhy): string | null {
-  if (typeof why === "object") return why.custom;
-  switch (why) {
-    case "read-only": return ft("dialog.readOnly");
-    case "cannot": return ft("dialog.cannotChoose");
-    case "need-file": return ft("dialog.needFile");
-    case "need-entry": return ft("dialog.needEntry");
-    case "none": return null;
-  }
 }
 
 export function FileDialog(props: FileDialogProps) {
@@ -137,8 +97,15 @@ export function FileDialog(props: FileDialogProps) {
   const [focusKey, setFocusKey] = createSignal<string | undefined>(undefined);
   let list: HTMLDivElement | undefined;
   let field: HTMLInputElement | undefined;
+  let upButton: HTMLButtonElement | undefined;
   let ticket = 0;
+  /** The folder listed next takes the keyboard: the dialog's first, and one opened from the list, Up or a crumb. */
   let focusOnReady = false;
+  /**
+   * The opening is still to come: it waits while `startPending` (where it opens is still being
+   * learned), in its loading state; the person's own browsing meanwhile takes its place for good.
+   */
+  let opening = false;
   onCleanup(() => { ticket += 1; });
 
   const result = () => { const l = listing(); return l.status === "ready" ? l.result : null; };
@@ -149,22 +116,35 @@ export function FileDialog(props: FileDialogProps) {
   const atMachineTop = () => !props.browser.scoped && result()?.path === "";
 
   const show = (r: FsListResult, select: string | null) => {
+    opening = false;
     setListing({ status: "ready", result: r });
     setFieldText(r.path);
     setFieldError(null);
     setHighlight(select);
     setFocusKey(select ?? undefined);
-    if (focusOnReady) {
-      focusOnReady = false;
-      queueMicrotask(() => { list?.focus(); });
-    }
+    settleFocus();
   };
 
-  /** Lists `path`. From the path field a failure is said under it and the list stays. */
-  const go = async (path: string, opts: { fromField?: boolean; select?: string | null } = {}) => {
+  /**
+   * Once a folder is listed, or cannot be: the keyboard goes to its list (to Up when it draws none)
+   * if that was asked, or if nothing holds it (the list it was in is gone). A field or the switch keeps it.
+   */
+  const settleFocus = () => {
+    const at = document.activeElement;
+    if (!focusOnReady && at !== null && at !== document.body) return;
+    focusOnReady = false;
+    queueMicrotask(() => { (list?.isConnected === true ? list : upButton)?.focus(); });
+  };
+
+  /** Lists `path`. From the path field a failure is said under it and the list stays. `focus`: its list takes the keyboard. */
+  const go = async (path: string, opts: { fromField?: boolean; select?: string | null; focus?: boolean } = {}) => {
     ticket += 1;
     const mine = ticket;
-    if (!opts.fromField) setListing({ status: "loading", path });
+    focusOnReady = opts.focus ?? (focusOnReady && !opts.fromField);
+    if (!opts.fromField) {
+      opening = false;
+      setListing({ status: "loading", path });
+    }
     try {
       const r = await props.browser.list(path, { hidden: showHidden() });
       if (mine === ticket) show(r, opts.select ?? null);
@@ -177,60 +157,51 @@ export function FileDialog(props: FileDialogProps) {
         void go(dir, { ...opts, select: baseName(path) });
         return;
       }
-      if (opts.fromField) setFieldError(folderMessage(error));
+      const message = error.reason === "not-found" && props.notFound !== undefined ? props.notFound : folderMessage(error);
+      if (opts.fromField) setFieldError(message);
       else {
-        setListing({ status: "error", path, message: folderMessage(error) });
+        setListing({ status: "error", path, message });
         setFieldText(path);
+        settleFocus();
       }
     }
   };
 
-  /** Opens at the first of `value`, `start` that lists, else at the top. */
-  const openAt = async (candidates: readonly string[]) => {
+  /** Opens at `value`, else the first of `start` that lists, else at the top (fileDialogOpen.ts). */
+  const openAt = async () => {
     ticket += 1;
     const mine = ticket;
-    setListing({ status: "loading", path: candidates[0] ?? "" });
-    for (const c of candidates) {
-      try {
-        const r = await props.browser.list(c, { hidden: showHidden() });
-        if (mine === ticket) show(r, null);
-        return;
-      } catch (e) {
-        if (mine !== ticket) return;
-        const dir = browseErrorOf(e).reason === "not-a-folder" ? dirName(c) : null;
-        if (dir !== null) {
-          void go(dir, { select: baseName(c) });
-          return;
-        }
-      }
-    }
-    void go("");
+    const value = props.value ?? "";
+    const starts = startsOf(props.start);
+    setListing({ status: "loading", path: value === "" ? (starts[0] ?? "") : value });
+    const plan = await openPlan(props.browser, value, starts, showHidden(), () => mine === ticket);
+    if (plan?.kind === "listed") show(plan.result, null);
+    else if (plan?.kind === "file") void go(plan.folder, { select: plan.select });
+    else if (plan) void go("");
+  };
+  /** Opens once where is known (`opening`, `startPending`). */
+  const openWhenKnown = () => {
+    if (!opening || !props.open || props.startPending === true) return;
+    opening = false;
+    void openAt();
   };
 
-  /** What a plugin's top holds, for the breadcrumbs: one granted folder, or several. */
-  const learnTop = async () => {
-    if (!props.browser.scoped) {
-      setTop({ kind: "machine" });
-      return;
-    }
-    try {
-      const r = await props.browser.list("", { hidden: false });
-      setTop({ kind: "roots", roots: r.path === "" ? r.entries.map((e) => e.name) : [r.path] });
-    } catch {
-      setTop({ kind: "roots", roots: [] });
-    }
-  };
+  const learnTop = async () => { setTop(await topOf(props.browser)); };
 
   createEffect(on(() => props.open, (open) => {
     if (!open) {
       ticket += 1;
+      opening = false;
       return;
     }
     focusOnReady = true;
     setFieldError(null);
     void learnTop();
-    void openAt([props.value, props.start].filter((p): p is string => typeof p === "string" && p !== ""));
+    opening = true;
+    setListing({ status: "loading", path: "" });
+    openWhenKnown();
   }));
+  createEffect(on(() => props.startPending === true, openWhenKnown, { defer: true }));
 
   // The hidden files switch lists the folder again, keeping the highlight.
   createEffect(on(showHidden, () => {
@@ -248,7 +219,7 @@ export function FileDialog(props: FileDialogProps) {
     const to = upTarget();
     if (to === null) return;
     const from = result()?.path ?? null;
-    void go(to, { select: from === null || from === "" ? null : baseName(from) });
+    void go(to, { select: from === null || from === "" ? null : baseName(from), focus: true });
   };
 
   const pick = createMemo(() => {
@@ -284,7 +255,7 @@ export function FileDialog(props: FileDialogProps) {
     const r = result();
     if (!e || !r) return;
     if (enterable(e)) {
-      void go(joinPath(r.path, e.name));
+      void go(joinPath(r.path, e.name), { focus: true });
       return;
     }
     if (props.mode !== "folder" && choosable(e, props.mode, extensions())) {
@@ -304,9 +275,8 @@ export function FileDialog(props: FileDialogProps) {
     const p = pick();
     const why = p.ok || p.why === "need-file" || p.why === "need-entry" ? null : whyText(p.why);
     if (why !== null) return why;
-    const all = entries();
-    const folders = all.filter((e) => e.kind === "folder").length;
-    return result() ? ft("dialog.counts", { folders: fcount("dialog.folders", folders), files: fcount("dialog.files", all.length - folders) }) : "";
+    const r = result();
+    return r ? countsText(r.path, entries(), props.mode) : "";
   };
 
   /** The menu of an entry or of the list's empty space, which the list leaves to the dialog. */
@@ -340,7 +310,7 @@ export function FileDialog(props: FileDialogProps) {
     <Dialog open={props.open} title={title()} size="wide" onClose={(reason) => { props.onClose(reason); }} id={props.id} data-node={props["data-node"]}>
       <div class={BODY} onKeyDown={onKeys} ref={(el) => { contextMenu(el, () => menuOf({ open: null, typed: null, path: here() }, () => undefined)); }}>
         <div class={PATH_ROW}>
-          <IconButton icon="arrow-up" label={ft("dialog.up")} disabled={upTarget() === null} data-action="file-dialog-up" onPress={up} />
+          <IconButton ref={(el: HTMLButtonElement) => { upButton = el; }} icon="arrow-up" label={ft("dialog.up")} disabled={upTarget() === null} data-action="file-dialog-up" onPress={up} />
           <TextField
             ref={(el) => {
               field = el;
@@ -352,6 +322,7 @@ export function FileDialog(props: FileDialogProps) {
               ]);
             }}
             aria-label={ft("dialog.path")}
+            placeholder={ft("dialog.pathHint")}
             spellcheck={false}
             autocomplete="off"
             value={fieldText()}
@@ -383,9 +354,9 @@ export function FileDialog(props: FileDialogProps) {
                       aria-current={i() === crumbs().length - 1 ? "location" : undefined}
                       data-crumb={c.path ?? ""}
                       ref={(el: HTMLButtonElement) => {
-                        contextMenu(el, () => menuOf({ open: { disabled: false }, typed: null, path: c.path ?? "" }, () => { void go(c.path ?? ""); }));
+                        contextMenu(el, () => menuOf({ open: { disabled: false }, typed: null, path: c.path ?? "" }, () => { void go(c.path ?? "", { focus: true }); }));
                       }}
-                      onPress={() => { void go(c.path ?? ""); }}
+                      onPress={() => { void go(c.path ?? "", { focus: true }); }}
                     >
                       {c.label}
                     </Button>
@@ -468,7 +439,8 @@ export function FileDialog(props: FileDialogProps) {
           <output class="m-0 block text-xs text-pending-text" data-part="file-dialog-more">{fcount("dialog.more", result()?.more ?? 0)}</output>
         </Show>
         <div class={FOOT}>
-          <SwitchControl label={ft("dialog.hidden")} checked={showHidden()} data-action="file-dialog-hidden" onChange={setShowHidden} />
+          <Checkbox class={HIDDEN} label={ft(props.mode === "folder" ? "dialog.hiddenFolders" : "dialog.hidden")} checked={showHidden()} data-action="file-dialog-hidden" onChange={setShowHidden} />
+          <output class={STATUS} data-part="file-dialog-status">{status()}</output>
           <div class={ACTIONS}>
             <Button size="large" data-action="file-dialog-cancel" onPress={() => { props.onClose("button"); }}>{ft("dialog.cancel")}</Button>
             <Button size="large" tone="primary" disabled={!pick().ok} data-action="file-dialog-choose" onPress={choose}>
@@ -476,7 +448,6 @@ export function FileDialog(props: FileDialogProps) {
             </Button>
           </div>
         </div>
-        <output class="m-0 block text-xs text-muted" data-part="file-dialog-status">{status()}</output>
         <Show when={rowMenu()}>
           {(m) => (
             <Menu open={rowMenuOpen()} at={m().at} near={m().near} label={mt("menu.label")} data-menu="file-dialog" onClose={() => { setRowMenuOpen(false); }}>

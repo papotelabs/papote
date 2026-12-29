@@ -11,22 +11,20 @@
 //! store first, then the host is told, so a crash between the two is mended by
 //! [`PluginGateway::load`] at the next start.
 
-use super::added::{
-    AddPlan, ChangeError, ChangeRefusal, PluginGrant, PluginRef, check_remove, plan_add,
-};
+use super::added::{AddPlan, ChangeError, ChangeRefusal, PluginGrant, PluginRef, check_remove};
 use super::details::PluginDetails;
 use super::granted_roots::GrantedRoot;
 use super::host::HostCapability;
+use super::in_force::InForce;
 use super::manifest::{BackendKind, Manifest};
 use super::view::{PluginsSnapshot, StatusValue};
 use super::{Asset, PluginError, PluginHost};
 use crate::ids::WorkspaceSlug;
 use crate::not_found::NotFoundReason;
 use crate::store::{Store, StoreError};
-use crate::time::Clock;
+use crate::time::{Clock, Timer};
 use crate::view::EventSink;
 use serde_json::Value;
-use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 /// Why a call through the gateway gave no result.
@@ -73,6 +71,8 @@ pub struct PluginGateway {
     activity: Option<Arc<dyn EventSink>>,
     /// Told after each change of an account grant ([`PluginGateway::on_account_grants`]).
     account_grants: Arc<OnceLock<accounts::AccountGrantsHook>>,
+    /// Bounds a sign-out's wait for a busy workspace ([`PluginGateway::with_timer`]).
+    timer: Option<Arc<dyn Timer>>,
 }
 
 impl PluginGateway {
@@ -121,6 +121,7 @@ impl PluginGateway {
             sink: None,
             activity: None,
             account_grants: Arc::default(),
+            timer: None,
         }
     }
 
@@ -134,125 +135,6 @@ impl PluginGateway {
             )
             .into()),
         }
-    }
-
-    /// Tells the host what is added to each workspace, and its folder, from the store. Called
-    /// once at start, before serving: until then the host has nothing added anywhere. The
-    /// records are read as they are: nothing is added or completed at load.
-    pub async fn load(&self) -> Result<(), GatewayError> {
-        for workspace in self.store.workspaces().await? {
-            let slug = &workspace.slug;
-            let added = self.store.added_plugins(slug).await?;
-            self.host
-                .set_workspace_folder(slug, workspace.folder.as_ref().map(PathBuf::from));
-            self.host
-                .set_idle_stop(slug, workspace.settings.plugin_idle_stop());
-            self.host.set_added(slug, added);
-        }
-        Ok(())
-    }
-
-    /// What adding `plugin` would add, with everything each would be granted; nothing changes.
-    pub async fn add_plan(
-        &self,
-        workspace: &WorkspaceSlug,
-        plugin: &str,
-    ) -> Result<AddPlan, GatewayError> {
-        self.check(workspace).await?;
-        let added = self.store.added_plugins(workspace).await?;
-        let found = self.host.found();
-        let plan = plan_add(&found, &added, plugin)?;
-        let mut shown = AddPlan::of(&plan, &self.host.place(Some(workspace)));
-        for (planned, m) in shown.plugins.iter_mut().zip(&plan) {
-            let requirements = super::added::program_requirements(&m.permissions);
-            planned.program_checks = self.check_programs(&requirements).await;
-        }
-        Ok(shown)
-    }
-
-    /// Adds `plugin` to the workspace, with the plugins its `requires` needs that are not
-    /// there yet, granting each the permissions its manifest asks for. Returns the ids added,
-    /// requirements first. The plugins start on demand.
-    ///
-    /// `shown` is the plan the person confirmed ([`PluginGateway::add_plan`], or an
-    /// add-plugin card's): unless what adding would add and grant now is exactly it (the
-    /// plugins, their order, id, name, version, description and permissions), the add is
-    /// refused with [`ChangeRefusal::Changed`], so one **Add** never grants more than the
-    /// person saw. There is no add without a plan.
-    pub async fn add(
-        &self,
-        workspace: &WorkspaceSlug,
-        plugin: &str,
-        shown: &AddPlan,
-    ) -> Result<Vec<String>, GatewayError> {
-        self.check(workspace).await?;
-        let _hold = self.hold(workspace)?;
-        let mut added = self.store.added_plugins(workspace).await?;
-        let found = self.host.found();
-        let plan = plan_add(&found, &added, plugin)?;
-        if !shown.same_grants(&AddPlan::of(&plan, &self.host.place(Some(workspace)))) {
-            return Err(ChangeRefusal::Changed(PluginRef::of(&found, plugin)).into());
-        }
-        let now = self.clock.now();
-        let ids = plan.iter().map(|m| m.id.to_string()).collect();
-        for m in &plan {
-            let mut grant = PluginGrant::of(m, now);
-            // What the person left unticked is not granted; it must be something it requested.
-            let declined = shown
-                .plugins
-                .iter()
-                .find(|p| p.id == m.id.as_str())
-                .map_or(&[][..], |p| p.declined.as_slice());
-            for text in declined {
-                let item = crate::permission_items::Item::parse(text)
-                    .map_err(|e| PluginError::Invalid(format!("declined {text}: {e}")))?;
-                // An account request is never granted at add: declining it changes nothing.
-                let account =
-                    item.is_account_request() && m.requests.iter().any(|r| r.item == item);
-                if !account && !grant.remove_granted(&item) {
-                    return Err(PluginError::Invalid(format!(
-                        "{} does not request {text}: it cannot be left unticked",
-                        m.id
-                    ))
-                    .into());
-                }
-            }
-            self.record_programs(&mut grant).await;
-            self.record_component(m, &mut grant).await?;
-            added.push(grant);
-        }
-        self.store
-            .set_added_plugins(workspace, added.clone())
-            .await?;
-        self.host.set_added(workspace, added);
-        self.publish_entry(workspace).await;
-        Ok(ids)
-    }
-
-    /// Records in `grant` the hash of the wasm component of `m`, its manifest now; nothing for
-    /// a native plugin or one without a backend. A wasm component that cannot be read refuses
-    /// the add ([`PluginError::Unavailable`]): a wasm grant always records its hash.
-    async fn record_component(
-        &self,
-        m: &Manifest,
-        grant: &mut PluginGrant,
-    ) -> Result<(), PluginError> {
-        let wasm = m
-            .backend
-            .as_ref()
-            .is_some_and(|b| b.kind() == BackendKind::Wasm);
-        grant.component_sha256 = if wasm {
-            let digest = self.host.component_digest(grant.plugin.as_str()).await;
-            Some(digest.ok_or_else(|| {
-                PluginError::Unavailable(format!(
-                    "the wasm component of {} cannot be read",
-                    grant.plugin
-                ))
-            })?)
-        } else {
-            None
-        };
-        Ok(())
     }
 
     /// Removes `plugin` from the workspace and stops its process there. Refused while another
@@ -362,7 +244,8 @@ impl PluginGateway {
     }
 
     /// Whether `plugin` is added to `workspace` with `capability` in its recorded grant
-    /// (`permissions.host`). Read from the store at each call, never from the manifest.
+    /// (`permissions.host`), that grant in force ([`InForce::held_back`]). Read from the store
+    /// at each call, never from the manifest.
     pub async fn holds_host(
         &self,
         workspace: &WorkspaceSlug,
@@ -376,7 +259,30 @@ impl PluginGateway {
             .await?
             .into_iter()
             .find(|g| g.plugin.as_str() == plugin)
+            .filter(|g| self.host.held_back(g).is_none())
             .is_some_and(|g| g.permissions.host.contains(&capability)))
+    }
+
+    /// Where the copy of `plugin` found now lives ([`PluginHost::place_of`]): an install
+    /// refuses an id a local folder's copy holds.
+    pub fn place_of(&self, plugin: &str) -> Option<super::grant_place::GrantPlace> {
+        self.host.place_of(plugin)
+    }
+
+    /// Why `grant`, read from the store, is held back: its copy is not the one found now
+    /// ([`InForce::held_back`]). The question the readers outside the gateway ask.
+    pub fn held_back(&self, grant: &PluginGrant) -> Option<String> {
+        self.host.held_back(grant)
+    }
+
+    /// The grants of `workspace` in force, in the order added ([`InForce::in_force`]): what
+    /// the readers that let a plugin act (links, slots, terminals, page watches) judge.
+    pub(super) async fn added_in_force(
+        &self,
+        workspace: &WorkspaceSlug,
+    ) -> Result<Vec<PluginGrant>, GatewayError> {
+        let added = self.store.added_plugins(workspace).await?;
+        Ok(self.host.in_force(added))
     }
 
     /// A plugin's store page. Instance-wide, like Settings › Marketplace; given `workspace`,
@@ -417,6 +323,12 @@ impl PluginGateway {
         Ok(self.host.restart(workspace, plugin).await?)
     }
 }
+
+#[path = "gateway_add.rs"]
+mod add;
+
+#[path = "gateway_component.rs"]
+mod component;
 
 #[path = "gateway_links.rs"]
 mod links;
@@ -459,6 +371,14 @@ mod place_tests;
 #[cfg(test)]
 #[path = "gateway_backend_tests.rs"]
 mod backend_tests;
+
+#[cfg(test)]
+#[path = "gateway_gained_backend_tests.rs"]
+mod gained_backend_tests;
+
+#[cfg(test)]
+#[path = "gateway_grant_place_tests.rs"]
+mod grant_place_tests;
 
 #[cfg(test)]
 #[path = "gateway_links_tests.rs"]

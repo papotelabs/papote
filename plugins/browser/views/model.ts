@@ -1,7 +1,7 @@
 // The Browser tab's state, without the view runtime (tested in test/model.test.ts): the address
 // bar's text, where the page is in its history, and what the bar shows while a call runs.
 
-/** `browser.history`'s answer (the core's `BrowserHistory`). */
+/** `page.history`'s answer (the core's `BrowserHistory`). */
 export interface History {
   url: string;
   title: string;
@@ -23,9 +23,15 @@ export interface TabState {
   error: string | null;
   /** An address a `browser:` link asked for, in the bar, waiting for the person's Enter. */
   asked: string | null;
+  /**
+   * An address `page.open` refused with an engine's code before the page moved (loadError.ts):
+   * drawn as a page that did not load. `over`: the engine's error page the tab showed when the
+   * open began (`errorPageOf`), so that older page never hides this newer refusal.
+   */
+  refused: { url: string; code: string; over: string | null } | null;
 }
 
-export const initial = (): TabState => ({ address: "", editing: false, history: null, live: false, busy: false, error: null, asked: null });
+export const initial = (): TabState => ({ address: "", editing: false, history: null, live: false, busy: false, error: null, asked: null, refused: null });
 
 /** The bar's text changed by the person. */
 export function typed(s: TabState, address: string): TabState {
@@ -34,12 +40,12 @@ export function typed(s: TabState, address: string): TabState {
 
 /** The page moved: the bar follows unless the person is typing in it. */
 export function moved(s: TabState, history: History): TabState {
-  return { ...s, history, address: s.editing ? s.address : history.url, error: null };
+  return { ...s, history, address: s.editing ? s.address : history.url, error: null, refused: null };
 }
 
 /** A call started; `submitted` when it was the bar's own (Enter): the bar stops being edited. */
 export function started(s: TabState, submitted = false): TabState {
-  return { ...s, busy: true, error: null, asked: null, editing: submitted ? false : s.editing };
+  return { ...s, busy: true, error: null, refused: null, asked: null, editing: submitted ? false : s.editing };
 }
 
 /** The tab's own call ended, with its failure if any: Reload shows again. */
@@ -70,16 +76,6 @@ export function pageTitle(h: History | null): string {
   return h.title.trim() !== "" ? h.title.trim() : h.url;
 }
 
-/** An agent's open page (`page.agents`, the core's `BrowserAgentPage`). */
-export interface AgentPage {
-  conversation: string;
-  url: string;
-  title: string;
-}
-
-/** The picker's value for the person's own page. */
-export const MINE = "person";
-
 /** The host of `url`, or the address itself when it is not a URL. */
 export function hostOf(url: string): string {
   try {
@@ -87,31 +83,6 @@ export function hostOf(url: string): string {
   } catch {
     return url;
   }
-}
-
-/**
- * The picker's options: the person's page first, then each agent's page, named by its host
- * (never its title alone: that is page content) and its conversation's short id.
- */
-export function pickerOptions(agents: readonly AgentPage[], labels: { mine: string; agent: string; busy: string }): { value: string; label: string; detail?: string }[] {
-  return [
-    { value: MINE, label: labels.mine },
-    ...agents.map((a) => ({
-      value: a.conversation,
-      label: `${labels.agent} ${a.conversation.slice(-6)} · ${a.url === "" ? labels.busy : hostOf(a.url)}`,
-      ...(a.url === "" ? {} : { detail: a.url }),
-    })),
-  ];
-}
-
-/** What is watched once the list changed: the same agent's page while it is listed, else the person's. */
-export function stillWatched(watching: string, agents: readonly AgentPage[]): string {
-  return watching === MINE || agents.some((a) => a.conversation === watching) ? watching : MINE;
-}
-
-/** Whether two lists show the same in the picker. */
-export function sameAgents(a: readonly AgentPage[], b: readonly AgentPage[]): boolean {
-  return a.length === b.length && a.every((x, i) => x.conversation === b[i]?.conversation && x.url === b[i]?.url);
 }
 
 /** What a `browser:` link asks of the tab (the route's query, piece 14). */

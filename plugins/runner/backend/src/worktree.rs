@@ -22,6 +22,7 @@
 use crate::core::Core;
 use crate::file::write_atomic;
 use crate::script::{MAX_CWD_BYTES, MAX_NAME_CHARS, check_cwd, key_of};
+use papote_plugin_sdk::folders::names_within;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::cell::RefCell;
@@ -47,54 +48,13 @@ pub enum Place {
     Inside(String),
 }
 
-/// An absolute path: Windows' or not, its root (`C:`, `\\` or `/`), its names (`.` left out).
-struct Absolute {
-    windows: bool,
-    root: String,
-    names: Vec<String>,
-}
-
-/// `path` cut into an [`Absolute`]; `None` when it is not absolute, an error when it holds `..`.
-fn absolute(path: &str) -> Result<Option<Absolute>, String> {
-    let path = match path.strip_prefix(r"\\?\UNC\") {
-        Some(share) => format!(r"\\{share}"),
-        None => path.strip_prefix(r"\\?\").unwrap_or(path).to_owned(),
-    };
-    let b = path.as_bytes();
-    let (windows, root, rest) = if b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/') {
-        (true, path[..2].to_ascii_uppercase(), &path[3..])
-    } else if path.starts_with(r"\\") || path.starts_with("//") {
-        (true, r"\\".to_owned(), &path[2..])
-    } else if let Some(rest) = path.strip_prefix('/') {
-        (false, "/".to_owned(), rest)
-    } else {
-        return Ok(None);
-    };
-    let seps: &[char] = if windows { &['/', '\\'] } else { &['/'] };
-    let names: Vec<String> = rest.split(seps).filter(|n| !n.is_empty() && *n != ".").map(str::to_owned).collect();
-    if names.iter().any(|n| n == "..") {
-        return Err(format!("{path} holds .."));
-    }
-    Ok(Some(Absolute { windows, root, names }))
-}
-
 /// Where the working folder `working` is in the workspace folder `workspace`, both absolute as
-/// the core gives them. On Windows (a drive or a network root) the names are compared ignoring
-/// case and `/` and `\` are both separators; elsewhere only `/` is, and case counts. Refused: a
-/// path that is not absolute, holds `..`, or is not the workspace folder or inside it.
+/// the core gives them, as the SDK's [`names_within`] places it. Refused besides: a folder that
+/// cannot be a run's folder ([`check_cwd`]).
 pub fn place(workspace: &str, working: &str) -> Result<Place, String> {
-    let ws = absolute(workspace)?.ok_or_else(|| format!("the workspace folder {workspace} is not an absolute path"))?;
-    let wf = absolute(working)?.ok_or_else(|| format!("the working folder {working} is not an absolute path"))?;
-    let same = |a: &str, b: &str| if ws.windows { a.to_lowercase() == b.to_lowercase() } else { a == b };
-    let inside =
-        ws.windows == wf.windows && same(&ws.root, &wf.root) && wf.names.len() >= ws.names.len() && ws.names.iter().zip(&wf.names).all(|(a, b)| same(a, b));
-    if !inside {
-        return Err(format!("the working folder {working} is not inside the workspace folder {workspace}"));
-    }
-    let rest = &wf.names[ws.names.len()..];
-    if rest.is_empty() {
+    let Some(rest) = names_within(workspace, working)? else {
         return Ok(Place::Workspace);
-    }
+    };
     match check_cwd(&rest.join("/")) {
         Ok(Some(rel)) => Ok(Place::Inside(rel)),
         Ok(None) => Ok(Place::Workspace),

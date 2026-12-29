@@ -1,7 +1,8 @@
 //! The order that picks the default provider: a force › the saved default, if available now ›
 //! an Anthropic API key (saved in Papote, or `ANTHROPIC_API_KEY`) › a usable `claude` › a
-//! usable `codex` › a signed-in `gemini` › a Mistral key › a Mammouth key › the demo. Made at the
-//! sidecar's start, after each Detect and after each change of the saved default.
+//! usable `codex` › a signed-in `gemini` › an OpenAI key › a Mistral key › a Mammouth key › an
+//! Ollama that answered with a model › the demo. Made at the sidecar's start, after each Detect
+//! and after each change of the saved default.
 
 use super::{ApiKeyFound, Detection, Force, ForcedBy, KeyFound};
 use crate::provider_pick::Picked;
@@ -24,12 +25,14 @@ pub struct Decision {
 /// a debug build offers it whatever the default).
 pub fn can_be_default(provider: Picked, detection: &Detection, debug_demo: bool) -> bool {
     match provider {
-        Picked::Anthropic => detection.anthropic_key.is_set(),
+        Picked::Anthropic => detection.anthropic_usable(),
         Picked::ClaudeCode => detection.claude.usable(),
         Picked::Codex => detection.codex.usable(),
         Picked::GeminiCli => detection.gemini.usable(),
+        Picked::OpenAi => detection.openai.usable(),
         Picked::Mistral => detection.mistral.usable(),
         Picked::Mammouth => detection.mammouth.usable(),
+        Picked::Ollama => detection.ollama_usable(),
         Picked::Demo => debug_demo,
     }
 }
@@ -38,13 +41,26 @@ pub fn can_be_default(provider: Picked, detection: &Detection, debug_demo: bool)
 /// name of its plugin, whose secret `apiKey` holds the key otherwise.
 pub(super) fn key_names(provider: Picked) -> Option<(&'static str, &'static str)> {
     match provider {
+        Picked::OpenAi => Some(("OPENAI_API_KEY", "OpenAI")),
         Picked::Mistral => Some(("MISTRAL_API_KEY", "Mistral")),
         Picked::Mammouth => Some(("MAMMOUTH_API_KEY", "Mammouth")),
         Picked::Anthropic
         | Picked::ClaudeCode
         | Picked::Codex
         | Picked::GeminiCli
+        | Picked::Ollama
         | Picked::Demo => None,
+    }
+}
+
+/// The row line of Ollama: what answered on loopback, in words that are not an error.
+pub(super) fn ollama_line(detection: &Detection) -> String {
+    match &detection.ollama {
+        None => "Ollama is not running: nothing answered at 127.0.0.1:11434".to_owned(),
+        Some(models) if models.is_empty() => {
+            "127.0.0.1:11434 answered, but no model is pulled yet".to_owned()
+        }
+        Some(models) => format!("127.0.0.1:11434 answered; {} models pulled", models.len()),
     }
 }
 
@@ -81,12 +97,12 @@ pub fn decide(
         (force.provider, force.reason.clone().unwrap_or(named))
     } else if let Some(saved) = saved.filter(|p| can_be_default(*p, detection, debug_demo)) {
         (saved, SAVED_REASON.to_owned())
-    } else if detection.anthropic_key == ApiKeyFound::Stored {
+    } else if detection.anthropic_usable() && detection.anthropic_key == ApiKeyFound::Stored {
         (
             Picked::Anthropic,
             "an Anthropic API key is saved in Papote".to_owned(),
         )
-    } else if detection.anthropic_key == ApiKeyFound::Env {
+    } else if detection.anthropic_usable() && detection.anthropic_key == ApiKeyFound::Env {
         (Picked::Anthropic, "ANTHROPIC_API_KEY is set".to_owned())
     } else if detection.claude.usable() {
         (Picked::ClaudeCode, detection.claude.line())
@@ -94,8 +110,13 @@ pub fn decide(
         (Picked::Codex, detection.codex.line())
     } else if detection.gemini.usable() {
         (Picked::GeminiCli, detection.gemini.line())
-    } else if let Some(found) = keyed(Picked::Mistral).or_else(|| keyed(Picked::Mammouth)) {
+    } else if let Some(found) = keyed(Picked::OpenAi)
+        .or_else(|| keyed(Picked::Mistral))
+        .or_else(|| keyed(Picked::Mammouth))
+    {
         found
+    } else if detection.ollama_usable() {
+        (Picked::Ollama, ollama_line(detection))
     } else {
         (
             Picked::Demo,

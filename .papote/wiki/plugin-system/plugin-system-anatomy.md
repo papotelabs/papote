@@ -39,7 +39,7 @@ A plugin with no `backend` is views and data only (state `no-backend`); a `handl
 
 ## Example: the Git plugin
 
-- `plugin.json`: a wasm backend `dist/backend/git.wasm`, views `dist/views/tab.js`, `pane.js`, `branch.js`, `finishCard.js`, and `guide: "GUIDE.md"`.
+- `plugin.json`: a wasm backend `dist/backend/git.wasm`, views `dist/views/tab.js`, `pane.js`, `branch.js`, and `guide: "GUIDE.md"`.
 - `views/`: the TypeScript sources; `pnpm run build:views` bundles four entry files into `dist/views/` with esbuild ([package.json](file:plugins/git/package.json)).
 - `backend/`: the Rust crate, built by `scripts/build-backend.mjs` into `dist/backend/`.
 - `shared/`, `test/`, `scripts/`: code the views share, their tests, and build and smoke scripts; none is part of the contract.

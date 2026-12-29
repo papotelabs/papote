@@ -7,6 +7,10 @@ use super::*;
 const TAG: &str = "papote-security-scanners:0123456789abcdef";
 
 fn call(setup: &mut Setup, args: Value) -> Result<Value, String> {
+    // The first run sweeps leftover scanner containers: none, unless a test answered `docker ps`.
+    if args["op"] == "run" && !setup.answers.lock().unwrap().contains_key("docker ps") {
+        setup.on("docker ps", Ok((0, "", "")));
+    }
     setup.call("security_container", json!({ "workspace": WS, "slot": "security.container", "args": args }))
 }
 
@@ -139,6 +143,8 @@ fn run_starts_the_fixed_docker_command_around_the_callers_argv() {
             "--rm",
             "--name",
             &name,
+            "--label",
+            "papote.scanner=1",
             "--cap-drop=ALL",
             "--security-opt=no-new-privileges",
             "--pids-limit=512",
@@ -308,6 +314,37 @@ fn a_long_output_is_read_in_pieces_with_the_offset() {
     assert_eq!((out, err, offset), (stdout, stderr, 1_000_010));
 }
 
+/// Binary output (a run of continuation bytes, a cut in the middle of a character) must not stall
+/// the paging: each poll moves the offset forward and the whole output is read.
+#[test]
+fn binary_output_is_paged_with_progress_at_every_poll() {
+    let mut setup = Setup::new(&[]);
+    let mut stdout = vec![0x80u8; 1_500_000];
+    stdout.extend("é".as_bytes());
+    let stderr = vec![0xBFu8; 10];
+    *setup.ending.lock().unwrap() = Some(ended(&stdout, &stderr));
+    let handle = call(&mut setup, run_args(json!({}))).unwrap()["handle"].as_str().unwrap().to_owned();
+    let (mut offset, mut pieces, total) = (0u64, 0, (stdout.len() + stderr.len()) as u64);
+    loop {
+        let answer = call(&mut setup, json!({ "op": "poll", "handle": handle, "offset": offset })).unwrap();
+        let next = answer["offset"].as_u64().unwrap();
+        assert!(next > offset, "no progress at {offset}: {answer}");
+        offset = next;
+        pieces += 1;
+        assert!(pieces < 100, "stuck");
+        if !answer["more"].as_bool().unwrap() {
+            break;
+        }
+    }
+    assert_eq!(offset, total);
+    // An offset in the middle of a character still moves on.
+    let mut setup = Setup::new(&[]);
+    *setup.ending.lock().unwrap() = Some(ended("éé".as_bytes(), b""));
+    let handle = call(&mut setup, run_args(json!({}))).unwrap()["handle"].as_str().unwrap().to_owned();
+    let answer = call(&mut setup, json!({ "op": "poll", "handle": handle, "offset": 1 })).unwrap();
+    assert_eq!(answer["offset"], 4);
+}
+
 #[test]
 fn kill_stops_the_run_and_removes_its_container() {
     let mut setup = Setup::new(&[]);
@@ -363,6 +400,46 @@ fn compose_images_lists_the_images_of_a_workspace_compose_file_only() {
     setup.answers.lock().unwrap().clear();
     setup.on("docker compose", Ok((1, "", "invalid compose project")));
     assert!(call(&mut setup, json!({ "op": "composeImages", "file": "docker/compose.yml" })).is_err());
+}
+
+#[test]
+fn the_sweep_lists_and_removes_only_what_carries_the_scanner_label() {
+    use crate::security_sweep::{list_args, remove_args};
+    assert_eq!(list_args(), ["ps", "-aq", "--no-trunc", "--filter", "label=papote.scanner=1"]);
+    assert_eq!(remove_args(&["abc", "def"]), ["rm", "-f", "abc", "def"]);
+}
+
+#[test]
+fn the_first_run_removes_the_leftover_scanner_containers_once() {
+    let id = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let mut setup = Setup::new(&[]);
+    // The engine's output is not trusted: a line that is no container id is never passed on.
+    setup.on("docker ps", Ok((0, &format!("{id}\n--privileged\n"), "")));
+    setup.on("docker rm", Ok((0, "", "")));
+    setup.on("docker run", Ok((0, "[]", "")));
+
+    call(&mut setup, run_args(json!({}))).unwrap();
+    call(&mut setup, run_args(json!({}))).unwrap();
+
+    // The scanner containers themselves are spawned, and polled through the same fake.
+    let runs: Vec<Run> = setup.runs.lock().unwrap().iter().filter(|run| run.args[0] != "run").cloned().collect();
+    let firsts: Vec<&str> = runs.iter().map(|run| run.args[0].as_str()).collect();
+    assert_eq!(firsts, ["ps", "rm"], "swept once, before the containers started");
+    assert_eq!(runs[1].args, ["rm", "-f", id]);
+    assert_eq!(started(&setup).len(), 2);
+}
+
+#[test]
+fn a_sweep_the_engine_could_not_answer_is_tried_again_by_the_next_run() {
+    let mut setup = Setup::new(&[]);
+    setup.on("docker ps", Ok((1, "", "Cannot connect to the Docker daemon")));
+    setup.on("docker run", Ok((0, "[]", "")));
+    call(&mut setup, run_args(json!({}))).unwrap();
+    setup.answers.lock().unwrap().get_mut("docker ps").unwrap().clear();
+    setup.on("docker ps", Ok((0, "", "")));
+    call(&mut setup, run_args(json!({}))).unwrap();
+    let pings = setup.runs.lock().unwrap().iter().filter(|run| run.args[0] == "ps").count();
+    assert_eq!(pings, 2);
 }
 
 #[test]

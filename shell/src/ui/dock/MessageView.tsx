@@ -17,14 +17,17 @@ import type { ToolResult } from "../../state/command";
 import { linksOf } from "../../state/linkText";
 import { LinkedText, useLinkResolution } from "../links/LinkedText";
 import { BlockView } from "./Blocks";
+import { IncomingBubble } from "./IncomingBubble";
+import { parseIncoming } from "./incomingMessage";
 import { MessageFiles } from "./MessageFiles";
 import { MessageImages } from "./MessageImages";
 import { ToolGroup, type ToolsView } from "./ToolGroup";
-import { DoneTail, TurnHead, WaitLine, type TurnView } from "./TurnLines";
+import { TurnHead, WaitLine, type TurnView } from "./TurnLines";
+import { waitOf } from "../../state/turn";
 import * as L from "./look";
 import { contextMenu } from "../lib/contextMenu";
 import { shownText } from "../lib/shownText";
-import { copyText } from "../lib/textMenu";
+import { conversationCopy } from "./conversationCopy";
 import { conversationLink, messageEntries } from "./dockMenus";
 import { tt } from "../../state/turnStrings";
 import type { PromptView } from "../../state/promptSources";
@@ -38,7 +41,8 @@ function messageMenu(el: HTMLElement, message: () => Message): void {
     // Without the controls drawn among the text (a code block's copy button and its "Copied").
     const text = Array.from(el.querySelectorAll<HTMLElement>("[data-message-text]"), shownText).join("\n\n");
     const link = conversationLink(location.origin, m.conversationId, m.id);
-    return messageEntries({ text, markdown, link }, (t) => { void copyText(t); });
+    // Its link is said copied in a toast; its text is not (the title is no part of either).
+    return messageEntries({ text, markdown, link }, conversationCopy(() => ""));
   });
 }
 
@@ -61,16 +65,11 @@ export function MessageView(props: {
   const streaming = () => props.message.status === "streaming";
   /** The live turn's wait line at this reply's end (its name line holds it when it opens the turn). */
   const waitHere = () => {
-    const l = props.turn.live();
-    return l.kind === "thinking" && !l.head && l.at === props.message.id ? l : false;
+    const l = waitOf(props.turn.live());
+    return l !== null && !l.head && l.at === props.message.id ? l : false;
   };
   /** The live turn's wait is drawn here, by the name line or a wait line. */
-  const waitsHere = () => {
-    const l = props.turn.live();
-    return l.kind === "thinking" && l.at === props.message.id;
-  };
-  /** The done line of the earlier completed turn this reply ends. */
-  const tail = () => { const d = props.turn.done(props.message.id); return d?.place === "tail" ? d : false; };
+  const waitsHere = () => waitOf(props.turn.live())?.at === props.message.id;
   const links = createMemo(() => {
     if (streaming()) return [];
     const texts: string[] = [];
@@ -78,11 +77,20 @@ export function MessageView(props: {
     return linksOf(texts);
   });
   useLinkResolution(links);
+  /** The message read as one another conversation's agent sent (a lone text block; not a nested run's task). */
+  const incoming = createMemo(() => {
+    const [only, ...more] = props.message.blocks;
+    if (props.message.role !== "user" || props.task !== undefined || only?.type !== "text" || more.length > 0) return null;
+    return parseIncoming(only.text);
+  });
   /** The instructions its model call was given (on the turn's name line), drawn alone on a later reply when they changed. */
   const prompt = () => props.prompt?.(props.message.id);
   const changedPrompt = () => { const v = prompt(); return v?.changes ? v : undefined; };
   return (
     <Switch>
+      <Match when={incoming()}>
+        {(m) => <IncomingBubble message={m()} id={props.message.id} ref={(el) => { messageMenu(el, () => props.message); }} />}
+      </Match>
       <Match when={props.message.role === "user"}>
         <div
           ref={(el) => { messageMenu(el, () => props.message); }}
@@ -178,8 +186,7 @@ export function MessageView(props: {
                 </For>
               )}
             </Show>
-            <Show when={tail()}>{(d) => <DoneTail ms={d().ms} />}</Show>
-            <Show when={waitHere()}>{(l) => <WaitLine agent={props.turn.agent()} since={l().since} />}</Show>
+            <Show when={waitHere()}>{(l) => <WaitLine turn={props.turn} wait={l()} />}</Show>
             <Show when={streaming() && props.message.blocks.length === 0 && !waitsHere()}>
               <p class={L.MSG_THINKING_TEXT}>Thinking…<span class={L.CARET} aria-hidden="true" /></p>
             </Show>

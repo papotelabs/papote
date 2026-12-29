@@ -165,26 +165,29 @@ pub fn with_hidden_parts(values: Vec<SecretText>) -> Vec<SecretText> {
     values.into_iter().chain(parts).collect()
 }
 
+/// The tokens of an MCP link's sign-in, for the tests of the blob and of what stores it.
+#[cfg(test)]
+pub(crate) fn sample_tokens() -> OAuthTokens {
+    OAuthTokens {
+        access_token: SecretText::new("at-0123456789"),
+        refresh_token: Some(SecretText::new("rt-0123456789")),
+        expires_at: Some(Timestamp(100_000)),
+        scopes: vec!["read".into()],
+        scopes_wanted: Vec::new(),
+        issuer: "https://auth.example".into(),
+        token_endpoint: "https://auth.example/token".into(),
+        client_id: "papote-1".into(),
+        resource: Some("https://mcp.example/mcp".into()),
+        subject: None,
+        client: None,
+        client_auth: ClientAuth::None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::sample_tokens as tokens;
     use super::*;
-
-    fn tokens() -> OAuthTokens {
-        OAuthTokens {
-            access_token: SecretText::new("at-0123456789"),
-            refresh_token: Some(SecretText::new("rt-0123456789")),
-            expires_at: Some(Timestamp(100_000)),
-            scopes: vec!["read".into()],
-            scopes_wanted: Vec::new(),
-            issuer: "https://auth.example".into(),
-            token_endpoint: "https://auth.example/token".into(),
-            client_id: "papote-1".into(),
-            resource: Some("https://mcp.example/mcp".into()),
-            subject: None,
-            client: None,
-            client_auth: ClientAuth::None,
-        }
-    }
 
     #[test]
     fn an_mcp_blob_keeps_its_shape_and_an_account_blob_reads_back() {

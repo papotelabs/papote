@@ -15,7 +15,7 @@ use crate::ids::{ConversationId, WorkspaceSlug};
 use crate::provider::ToolSpec;
 use async_trait::async_trait;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 /// The core's port to plugins: every call the engine or the server makes on a plugin goes
@@ -41,6 +41,25 @@ pub trait PluginHost: Send + Sync {
     /// started is started (all in parallel, under one start timeout); one still starting is
     /// not waited for and is offered on a later step.
     async fn tools(&self, workspace: &WorkspaceSlug) -> Vec<ToolSpec>;
+
+    /// The plugins added to `workspace` (keys, as the snapshot lists them) whose start is under
+    /// way, its component's compile included, or due at the next [`PluginHost::tools`]: what
+    /// they offer is not settled yet. None by default: a host that starts nothing.
+    fn unsettled(&self, _workspace: &WorkspaceSlug) -> BTreeSet<String> {
+        BTreeSet::new()
+    }
+
+    /// Waits until the plugins [`PluginHost::unsettled`] in `workspace` have started or failed
+    /// to, their component's compile included, so the next [`PluginHost::tools`] lists what
+    /// they offer. Those of `except` are left alone: the engine gives the plugins that were
+    /// unsettled before the call it waits after, so only the starts that call caused (a plugin
+    /// it added, read again from its folder or started again) hold its result back.
+    ///
+    /// Bounded by what bounds a start: its compile's limit, then the start timeout. Dropping
+    /// the future (the person stopped the turn) ends the wait and no start. The engine calls it
+    /// only after a call that may have changed the tools of an agent whose list is fixed while
+    /// it runs, never before a step. Nothing by default: nothing to wait for.
+    async fn settle_starts(&self, _workspace: &WorkspaceSlug, _except: &BTreeSet<String>) {}
 
     /// Calls the bare `tool` of `plugin` (MCP `tools/call`).
     ///
@@ -291,6 +310,13 @@ pub trait PluginHost: Send + Sync {
     /// without a wasm component, or one that cannot be read. Called when a plugin is added and
     /// when an old record's kind is completed at start. The default knows no component.
     async fn component_digest(&self, _plugin: &str) -> Option<String> {
+        None
+    }
+
+    /// Where the copy of `plugin` found now lives, a refused one included when its
+    /// `plugin.json` names the id; `None` when none is found. What every grant is checked
+    /// against ([`super::in_force::InForce`]). The default knows none: nothing is held back.
+    fn place_of(&self, _plugin: &str) -> Option<super::grant_place::GrantPlace> {
         None
     }
 

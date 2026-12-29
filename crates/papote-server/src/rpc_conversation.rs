@@ -321,6 +321,33 @@ pub struct CardExplainResult {
     pub text: String,
 }
 
+/// `conversation.promptText` params: the exact text behind a fingerprint of a reply's
+/// instructions (`Message.promptSources`), for the Instructions details. Reads only; allowed
+/// while a turn runs. `-32602` for a fingerprint that is not 40 lowercase hex digits; `-32001`
+/// for an unknown conversation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ConversationPromptTextParams {
+    /// The conversation holding the reply whose instructions are shown. A text is read through
+    /// a conversation whose messages name its fingerprint, never by the fingerprint alone.
+    pub conversation: ConversationId,
+    /// A fingerprint that reply's `promptSources` names: its own `fingerprint` (the whole
+    /// system prompt sent) or the `fingerprint` of one of its `sources` (that file as read).
+    pub fingerprint: String,
+}
+
+/// `conversation.promptText` result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ConversationPromptTextResult {
+    /// The exact text, with the line ends it was sent or read with. `null` when it is not
+    /// stored: the call was recorded before Papote kept these texts, or no message of this
+    /// conversation names that fingerprint. Never an error: the fingerprint still tells which
+    /// version of a committed file it was.
+    pub text: Option<String>,
+}
+
 /// `conversation.delete` and `conversation.restore` params.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
@@ -362,4 +389,25 @@ pub struct ConversationExportResult {
     pub document: papote_core::export::ConversationExport,
     /// The file name to offer: the title slugified, then `.papote-conversation.json`.
     pub suggested_file_name: String,
+}
+
+/// `conversation.search` params: the header search's conversations, found by title and by
+/// message text. Result: `ConversationSearchAnswer`. Reads only, allowed while turns run, and
+/// meant to be called at every pause in typing. `-32602` for params of another shape (a slug
+/// that is not one, a `limit` that is not a whole number from 0 up); `-32001` for an unknown
+/// workspace.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ConversationSearchParams {
+    /// The workspace whose conversations are searched: those its list shows, ended ones
+    /// included, never one being deleted nor an automation's hidden run.
+    pub workspace: WorkspaceSlug,
+    /// What the person typed, as plain text: no operator, quote or wildcard means anything.
+    /// Every word must be found in the title or in one same message, case and accents
+    /// ignored. Read up to its first 200 characters; empty, or only white space: no hit,
+    /// never an error.
+    pub query: String,
+    /// The most hits to answer, from 1 to 100; a value outside is read as the nearest of them.
+    pub limit: u32,
 }

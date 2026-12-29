@@ -13,10 +13,11 @@ import type { NodeProps, Tag } from "../components.js";
 import type { CommandTag, WidgetCommands } from "../diff.js";
 import { createLogAppender, type LogAppender, type LogAppenderOptions } from "./logAppender.js";
 import { askWith, type Outcome } from "./ask.js";
+import { createBackground, type Background } from "./background.js";
 import { createHost, type Host } from "./host.js";
 import { createPoller, type Poller, type PollerOptions } from "./poller.js";
 import type { InitMessage, MutationRecord, SuggestItem, ViewWorkspace, WireElement, WireText } from "../protocol.js";
-import type { NotifyOptions, ProposeOptions, ProposeResult, TurnEnd } from "../viewAsks.js";
+import type { NotifyOptions, ProposeOptions, ProposeResult, StartConversation, StartResult, TurnEnd } from "../viewAsks.js";
 import type { ViewStateStore } from "../viewState.js";
 import {
   createView,
@@ -26,8 +27,10 @@ import {
   type EnvironmentChange,
   type EventHandlers,
   type AnnounceOptions,
+  type FailOptions,
   type NavigateOptions,
   type Parent,
+  type StartedOptions,
   type ToastOptions,
   type View,
   type ViewEnvironment,
@@ -43,9 +46,11 @@ export {
   type ViewEnvironment,
   type EventHandlers,
   type AnnounceOptions,
+  type FailOptions,
   type NavigateOptions,
   type Parent,
   type Port,
+  type StartedOptions,
   type ToastOptions,
   type View,
 } from "./view.js";
@@ -67,6 +72,7 @@ export * from "../hostActs.js";
 export * from "../viewAsks.js";
 export * from "../viewState.js";
 export * from "../automation.js";
+export * from "../background.js";
 export * from "../editor.js";
 export * from "../diff.js";
 export * from "../log.js";
@@ -78,11 +84,13 @@ export * from "./i18n.js";
 export * from "./format.js";
 export * from "./util.js";
 export * from "./redraw.js";
+export * from "./tellers.js";
 export * from "./treeModel.js";
 export * from "./folders.js";
 export { askWith, type Caller, type Outcome } from "./ask.js";
 export { createPoller, type Poller, type PollerOptions, type PollTimers } from "./poller.js";
 export { createHost, FS_CHANGED, WATCH_MAX_PATHS, WATCH_MAX_WATCHES, type Host, type HostLink, type PathWatch } from "./host.js";
+export { createBackground, type Background, type BackgroundLink, type BackgroundTask } from "./background.js";
 
 let current: View | null = null;
 
@@ -262,6 +270,28 @@ export function toast(text: string, options?: ToastOptions): string {
 }
 
 /**
+ * Tells the person something failed (a call that failed, a load that timed out, a save refused):
+ * a toast in the danger tone; answers its id. Never draw a failure as text in the view's layout:
+ * call this, and show a neutral empty state where the content could not load ("Pull requests not
+ * loaded", with a Retry button). Options: `id`, the failure's own, so a repeat replaces its toast
+ * rather than adding one; `action`, the toast's one button (`{ label: "Retry", run }`);
+ * `lasting: true`, which also raises a bell entry through `notify`, once for an id and its text,
+ * for a failure the person must still find later. See {@link View.fail}.
+ */
+export function fail(text: string, options?: FailOptions): string {
+  return view().fail(text, options);
+}
+
+/**
+ * Tells the person that what they launched runs on (a scan, a run, a fetch, a build): a toast in
+ * the neutral tone, "Scan started"; answers its id. With `id`, the toast of its end (a `toast` or
+ * a `fail` of that id) replaces it. See {@link View.started}.
+ */
+export function started(text: string, options?: StartedOptions): string {
+  return view().started(text, options);
+}
+
+/**
  * Opens `url`, an `https:` address, in the system's browser, from an event handler: honoured only
  * within about a second of the person's press that reached this view, one address per press.
  * Rejects with a `CallError`: `not-https`, `no-gesture`, `open-failed`, `disposed`. See
@@ -290,6 +320,16 @@ export function copyText(text: string): Promise<void> {
  */
 export function proposeConversation(options: ProposeOptions): Promise<ProposeResult> {
   return view().proposeConversation(options);
+}
+
+/**
+ * Asks to start 1 to 10 conversations at once (`{ agent, task, title? }` each). The shell shows a
+ * modal go-ahead card; nothing starts until the person presses Start. Resolves with
+ * `{ started: [{ id, title }] }`. Rejects with a `CallError` whose code is `declined` on Cancel
+ * (`isDeclined(error)`), or `invalid`, `no-workspace`, `disposed`, -32602, -32001 (after a partial failure its `data.started` lists the conversations that did start). See {@link View.startConversations}.
+ */
+export function startConversations(conversations: readonly StartConversation[]): Promise<StartResult> {
+  return view().startConversations(conversations);
 }
 
 /**
@@ -389,9 +429,9 @@ export function onDispose(fn: () => unknown): void {
   view().onDispose(fn);
 }
 
-/** Gives up: the shell stops the view and shows `message`. */
-export function fail(message: string): void {
-  view().fail(message);
+/** Gives up: the shell stops the view and shows `message` with Reload. For a failure the view survives, {@link fail}. */
+export function failView(message: string): void {
+  view().failView(message);
 }
 
 /**
@@ -433,3 +473,19 @@ export const watchPaths: Host["watch"] = (id, paths, onChange) => host.watch(id,
 
 /** Shows a folder in the computer's file manager (`papote:reveal`); needs `permissions.host: ["reveal"]`. See {@link Host.reveal}. */
 export const revealFolder: Host["reveal"] = (path) => host.reveal(path);
+
+const background = createBackground({ call: (handler, args) => call(handler, args) });
+
+/**
+ * Shows work that takes more than a second or two in the tray at the end of the status bar, under
+ * `label` (a few plain words: "Indexing the wiki"), until the task's `end()`; `update` changes its
+ * label, detail, estimate or progress. At most 4 at once per view; no permission needed. The shell
+ * ends them when the view goes. See {@link Background.begin}. Needs a running view (`onInit` or later).
+ */
+export const beginBackground: Background["begin"] = (label, options) => background.begin(label, options);
+
+/**
+ * Runs `work` with `label` shown in the status bar's tray while it runs, ended when it settles:
+ * `await trackBackground("Fetching origin", () => call("fetch"))`. See {@link Background.track}.
+ */
+export const trackBackground: Background["track"] = (label, work, options) => background.track(label, work, options);

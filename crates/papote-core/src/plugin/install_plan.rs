@@ -149,6 +149,18 @@ pub enum InstallProblem {
         /// Its range, as written.
         range: String,
     },
+    /// A plugin read in place from a saved local folder has its id: Papote runs that copy,
+    /// whose grants were given to it, and an installed copy never takes them over.
+    #[error(
+        "{plugin} is read from the local folder {folder}, which keeps its id: remove that \
+         folder from Plugins › Sources (or change the id in its plugin.json), then install again"
+    )]
+    LocalCopy {
+        /// The plugin of the folder.
+        plugin: PluginRef,
+        /// The plugin's folder, as the catalogue read it.
+        folder: String,
+    },
 }
 
 /// What installing a package would do: the answer of a plan, confirmed by the person, then

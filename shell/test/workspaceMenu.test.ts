@@ -24,7 +24,7 @@ function ws(slug: string, name = slug): Workspace {
     name,
     folder: null,
     avatar: null,
-    settings: { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4, claudeMaxMemoryMb: 4096 },
+    settings: { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4, claudeMaxMemoryMb: 4096, messageWaitMinutes: 10 },
   };
 }
 
@@ -162,10 +162,15 @@ describe("New workspace", () => {
   });
 
   it("refuses an empty name, and says a refused folder as the server does", async () => {
-    const create = vi.fn(() => Promise.reject(new RpcFailure({ code: codes.invalidParams, message: "The folder is not absolute." })));
+    const create = vi.fn(() => Promise.reject(new RpcFailure({ code: codes.invalidParams, message: "Give the folder's full path." })));
     expect((await submitCreate("", "/x", create, explain)).kind).toBe("invalid");
     expect(create).not.toHaveBeenCalled();
-    expect(await submitCreate("X", "rel", create, explain)).toEqual({ kind: "failed", error: "The folder is not absolute." });
+    expect(await submitCreate("X", "rel", create, explain)).toEqual({ kind: "failed", error: "Give the folder's full path." });
+  });
+
+  it("names the field the server refused when it says which", async () => {
+    const create = vi.fn(() => Promise.reject(new RpcFailure({ code: codes.invalidParams, message: "Give the folder's full path.", data: { field: "folder" } })));
+    expect(await submitCreate("X", "rel", create, explain)).toEqual({ kind: "refused", field: "folder", error: "Give the folder's full path." });
   });
 });
 

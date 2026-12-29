@@ -13,6 +13,7 @@
 //! | `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` | The core proxy, with the plugin's credential. |
 //! | `SystemRoot` (Windows only) | The OS folder: without it Windows' own network and crypto libraries fail to load in the program. `papote-process` keeps it, `SystemDrive` and `windir` in any cleared environment too (`Spec::env_clear`): without `SystemDrive`, PowerShell makes a `%SystemDrive%` folder where it runs. |
 //! | The plugin's `env` | Any name off the denylist ([`check_name`]); its value read by [`classify`]: a `secret:` reference resolved by the runner, a folder that must lie in a read-write root, or a literal passed as is. |
+//! | `PATHEXT`, `ComSpec` (Windows only) | Absent for a plugin's program. The core's command tool passes the server's own, or Windows' defaults, so its commands can start `.cmd` shims and `cmd.exe` ([`crate::command::runner::host_windows_shell`]). |
 //! | Anything else | Absent. |
 //!
 //! Lowercase twins of the proxy variables are set too outside Windows (curl reads only
@@ -76,10 +77,98 @@ pub const DENIED: [&str; 35] = [
     "PAPOTE_PLUGIN",
 ];
 
+/// Variables that make a program run code or another program: the shell's start-up files and
+/// prompt hooks, the editor and pager a tool starts, the build tools' flags and class paths.
+/// Denied, without letter case, whatever the program: a program granted as medium must not turn
+/// into a shell by its environment.
+pub const DENIED_INJECTION: [&str; 34] = [
+    // Where a tool reads a configuration of the caller's choosing (`rg`'s `--pre`, curl's
+    // `.curlrc`, the XDG config of Git, npm…), and which toolchain a launcher downloads and runs.
+    "XDG_CONFIG_HOME",
+    "XDG_CONFIG_DIRS",
+    "RIPGREP_CONFIG_PATH",
+    "CURL_HOME",
+    "RUSTUP_TOOLCHAIN",
+    "GOTOOLCHAIN",
+    "GOENV",
+    "ENV",
+    "CDPATH",
+    "IFS",
+    "SHELL",
+    "SHELLOPTS",
+    "BASHOPTS",
+    "PROMPT_COMMAND",
+    "PS4",
+    "EDITOR",
+    "VISUAL",
+    "PAGER",
+    "MANPAGER",
+    "LESSOPEN",
+    "BROWSER",
+    "SSH_ASKPASS",
+    "MAKEFLAGS",
+    "MAKEFILES",
+    "CLASSPATH",
+    "GOFLAGS",
+    "RUSTFLAGS",
+    "RUSTC_WRAPPER",
+    "PHPRC",
+    "LUA_INIT",
+    "TCL_LIBRARY",
+    "MSBUILDENABLEALLPROPERTYFUNCTIONS",
+    "ZDOTDIR",
+    "INPUTRC",
+];
+
 /// Prefixes of denied variables, without letter case: the dynamic loader's (`LD_PRELOAD`,
 /// `LD_LIBRARY_PATH`, macOS' `DYLD_INSERT_LIBRARIES`), which load code into the program before
-/// it runs, and Papote's own.
-pub const DENIED_PREFIXES: [&str; 3] = ["LD_", "DYLD_", "PAPOTE_"];
+/// it runs, Papote's own, and the families by which a tool is told to run code or read a
+/// configuration of the caller's choosing: Git (`GIT_SSH_COMMAND`, `GIT_CONFIG_*`,
+/// `GIT_EXEC_PATH`), Python (`PYTHONPATH`), Java (`JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`,
+/// `JDK_JAVA_OPTIONS`), .NET (`DOTNET_STARTUP_HOOKS`), Node (`NODE_OPTIONS`), npm, Yarn, Corepack,
+/// Cargo, rustc, rustup, MSBuild,
+/// Perl (`PERL5OPT`), Ruby (`RUBYOPT`) and Bash (`BASH_ENV`, `BASH_FUNC_*`).
+pub const DENIED_PREFIXES: [&str; 26] = [
+    // Yarn and Corepack (`YARN_*` settings, `COREPACK_*` package-manager downloads), rustup, and
+    // MSBuild, which reads every variable as a property and some as tasks' inputs.
+    "YARN_",
+    "COREPACK_",
+    "RUSTUP_",
+    "MSBUILD",
+    "LD_",
+    "DYLD_",
+    "PAPOTE_",
+    "GIT_",
+    "PYTHON",
+    "JAVA",
+    "_JAVA",
+    "JDK_JAVA",
+    "DOTNET_",
+    "COREHOST_",
+    "CORECLR_",
+    "COMPLUS_",
+    "NODE_",
+    "NPM_CONFIG_",
+    "CARGO_",
+    "RUSTC",
+    "PERL",
+    "RUBY",
+    "GEM_",
+    "BASH_",
+    "BUNDLE_",
+    "PIP_",
+];
+
+/// Variables of a denied family that a plugin may still set, without letter case: each only
+/// makes its program do less (never prompt, never take an optional lock) and names no code,
+/// path or configuration. The Git plugin sets the first two on every run of git.
+/// `GIT_PLUGIN_TOKEN` is read by the Git plugin's own inline credential helper, never by git
+/// itself, so it names no code, path or configuration either.
+pub const ALLOWED_IN_DENIED_FAMILIES: [&str; 3] = [
+    "GIT_TERMINAL_PROMPT",
+    "GIT_OPTIONAL_LOCKS",
+    "GIT_PLUGIN_TOKEN",
+];
 
 /// The user name in the proxy URLs; the proxy reads only the password, the credential.
 pub const PROXY_USER: &str = "papote";
@@ -100,8 +189,9 @@ pub struct ProgramEnv {
     pub proxy: Option<ProxyAccess>,
     /// Windows' `SystemRoot`, when known.
     pub system_root: Option<PathBuf>,
-    /// The plugin's own variables (or the core command tool's home folders), already checked ([`check_name`], [`classify`]) and
-    /// resolved: folders, literals and secret values.
+    /// The plugin's own variables, already checked ([`check_name`], [`classify`]) and resolved:
+    /// folders, literals and secret values. For the core's command tool: the person's home
+    /// folders and Windows' `PATHEXT` and `ComSpec`.
     pub extra: Vec<(String, String)>,
 }
 
@@ -174,7 +264,8 @@ pub fn proxy_urls(proxy: &ProxyAccess) -> (String, String) {
 }
 
 /// Refuses a variable name a plugin may not set: not `[A-Za-z_][A-Za-z0-9_]*`, or one of
-/// [`DENIED`] or starting with one of [`DENIED_PREFIXES`], without letter case.
+/// [`DENIED`] or [`DENIED_INJECTION`], or starting with one of [`DENIED_PREFIXES`] and not one of
+/// [`ALLOWED_IN_DENIED_FAMILIES`], without letter case.
 pub fn check_name(name: &str) -> Result<(), String> {
     let mut chars = name.chars();
     let shape = chars
@@ -186,7 +277,13 @@ pub fn check_name(name: &str) -> Result<(), String> {
     }
     let upper = name.to_ascii_uppercase();
     if DENIED.iter().any(|d| d.eq_ignore_ascii_case(name))
-        || DENIED_PREFIXES.iter().any(|p| upper.starts_with(p))
+        || DENIED_INJECTION
+            .iter()
+            .any(|d| d.eq_ignore_ascii_case(name))
+        || (DENIED_PREFIXES.iter().any(|p| upper.starts_with(p))
+            && !ALLOWED_IN_DENIED_FAMILIES
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case(name)))
     {
         return Err(format!(
             "{name} is set by Papote or denied, and cannot be set"

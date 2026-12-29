@@ -263,3 +263,48 @@ async fn dropping_the_child_ends_its_whole_tree() {
     .await;
     assert!(ended.is_ok(), "a process of the tree still holds stdout");
 }
+
+/// Whether process `pid` is gone (or only a zombie waiting for its parent to reap it).
+#[cfg(unix)]
+async fn is_gone(pid: &str) -> bool {
+    let done = run(
+        &Spec::new("ps").args(["-o", "stat=", "-p", pid]),
+        limits(10, 1024),
+    )
+    .await
+    .unwrap();
+    let state = String::from_utf8_lossy(&done.stdout);
+    state.trim().is_empty() || state.trim_start().starts_with('Z')
+    // `ps` of a pid that is gone prints nothing and fails: not an error here.
+}
+
+/// A shell that starts a sleeper and exits leaves its group running; dropping the child
+/// (the run's end) still kills the group, though its first process has gone.
+#[cfg(unix)]
+#[tokio::test]
+async fn dropping_the_child_kills_a_group_whose_first_process_exited() {
+    let mut child = spawn(&shell("sleep 60 & echo $!").stdout(Io::Piped)).unwrap();
+    let mut stdout = BufReader::new(child.take_stdout().unwrap());
+    let mut line = String::new();
+    stdout.read_line(&mut line).await.unwrap();
+    let pid = line.trim().to_string();
+    assert!(!pid.is_empty(), "the shell printed the sleeper's pid");
+    // The shell exits on its own (a zombie until reaped: still not running).
+    let shell_pid = child.id().unwrap().to_string();
+    let exited = tokio::time::timeout(Duration::from_secs(20), async {
+        while !is_gone(&shell_pid).await {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    assert!(exited.is_ok(), "the shell exits");
+    assert!(!is_gone(&pid).await, "the sleeper runs after the shell");
+    drop(child);
+    let gone = tokio::time::timeout(Duration::from_secs(20), async {
+        while !is_gone(&pid).await {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    assert!(gone.is_ok(), "the sleeper outlived the dropped child");
+}

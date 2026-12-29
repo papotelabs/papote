@@ -77,6 +77,11 @@ async fn thinking_and_parallel_tool_calls_stream_whole_with_their_usage() {
     assert_eq!(
         out,
         vec![
+            // Known at `message_start`; the whole usage again once the output count is.
+            ProviderEvent::Usage(papote_core::provider::Usage {
+                output_tokens: 1,
+                ..usage
+            }),
             ProviderEvent::ThinkingDelta("Two files.".into()),
             ProviderEvent::ThinkingSignature("sig".into()),
             ProviderEvent::ToolCall {
@@ -120,6 +125,42 @@ async fn a_stream_that_fails_midway_still_reports_its_usage() {
         matches!(seen.last(), Some(Err(_))),
         "then the failure: {seen:?}"
     );
+}
+
+#[tokio::test]
+async fn a_stream_dropped_midway_has_already_reported_its_input() {
+    // The answer starts, then the server holds the connection: the person stops the call.
+    let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+    let start =
+        json!({"type":"message_start","message":{"usage":{"input_tokens":900,"output_tokens":1}}});
+    let wire = format!("{head}event: message_start\ndata: {start}\n\n");
+    let (url, holding) = serve_then_hold(wire).await;
+    let p = provider(url);
+    let mut stream = p.stream(&request()).await.unwrap();
+    let first = stream.next_event().await.unwrap().unwrap();
+    let ProviderEvent::Usage(u) = first else {
+        panic!("usage first: {first:?}")
+    };
+    assert_eq!((u.input_tokens, u.output_tokens), (900, 1));
+    assert!(
+        p.price("claude-sonnet-5-5").cost_micros(&u) > 0,
+        "a stopped call is not free"
+    );
+    drop(stream);
+    holding.abort();
+}
+
+/// A server that sends `wire`, then keeps the connection open without sending more.
+async fn serve_then_hold(wire: String) -> (String, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let _ = read_request(&mut socket).await;
+        socket.write_all(wire.as_bytes()).await.unwrap();
+        std::future::pending::<()>().await;
+    });
+    (url, task)
 }
 
 fn stream_error(result: Result<Box<dyn EventStream>, ProviderError>) -> ProviderError {

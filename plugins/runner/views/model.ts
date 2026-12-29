@@ -63,6 +63,8 @@ export interface ValidScript {
   allowed: Approved | null;
   /** For a script that needs the person's OK: an agent's `save_script` wrote this very line. */
   savedBy: SavedBy | null;
+  /** For a script that needs the person's OK: they declined this very line on a card. */
+  declined: boolean;
   /** For an allowed script: an agent's `allow_script` allowed it as it is, not the person. */
   allowedBy: SavedBy | null;
   /** Its live or last run in the workspace folder. */
@@ -243,6 +245,7 @@ export function asEntry(v: unknown): Entry | null {
     needsOk: o.approval === "needs-ok",
     allowed: o.approval === "needs-ok" ? asApproved(o.allowed) : null,
     savedBy: o.approval === "needs-ok" ? asSavedBy(o.savedBy) : null,
+    declined: o.approval === "needs-ok" && o.declined === true,
     allowedBy: o.approval === "allowed" ? asSavedBy(o.allowedBy) : null,
     run,
     worktreeRuns,
@@ -340,6 +343,23 @@ export function changes(before: Approved, after: Pick<Approved, "line" | "cwd" |
     field("env", old ? `${n}=${old[1]}` : "", now ? `${n}=${now[1]}` : "");
   }
   return out;
+}
+
+/** The `query` of a tab's context (its address), read as untrusted: anything else is none. */
+export function queryOf(context: unknown): Record<string, unknown> {
+  return obj(obj(context)?.query) ?? {};
+}
+
+/**
+ * Whether **Allow** must say what it does not cover (what the project's files make the command
+ * do). Left out only when that surely does not apply: a program given as a bare name (no slash or
+ * backslash) whose only argument is `--version` or `--help`, with no environment added. When
+ * unsure, it is said.
+ */
+export function warnsOfProject(e: Pick<ValidScript, "words" | "env">): boolean {
+  const [program = "", ...args] = e.words;
+  const harmless = args.length === 1 && (args[0] === "--version" || args[0] === "--help");
+  return !(harmless && program !== "" && !/[\\/]/.test(program) && e.env.length === 0);
 }
 
 /** What an address asks: `?script=<name>` a script, `?run=<id>` the script of a run. */

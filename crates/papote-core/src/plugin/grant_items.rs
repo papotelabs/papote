@@ -119,6 +119,25 @@ impl PluginGrant {
         true
     }
 
+    /// [`PluginGrant::grant_item`] for an item `manifest` declares (**Grant again**): the block
+    /// is rebuilt with what the manifest declares of it (a program's version constraint and
+    /// `homes`, a secret's label), which a **Remove** took out of the grant's own block. What the
+    /// grant already holds keeps its entry. Returns whether the list changed.
+    pub fn grant_item_declared(&mut self, item: Item, manifest: &Permissions) -> bool {
+        let mut granted = self.granted_items();
+        if granted.contains(&item) {
+            return false;
+        }
+        self.items
+            .origins
+            .insert(item.to_string(), GrantOrigin::Person);
+        granted.push(item);
+        let baseline = declared_over(&self.permissions, manifest);
+        self.permissions = permissions_of(self.plugin.as_str(), &granted, &baseline);
+        self.items.granted = granted;
+        true
+    }
+
     /// Where `item`, which Granted holds, came from: what was recorded, else the manifest.
     pub fn origin_of(&self, item: &Item) -> GrantOrigin {
         self.items
@@ -214,6 +233,44 @@ impl PluginGrant {
     }
 }
 
+/// `current`, with the entries `declared` has for programs and secrets it lacks, and the
+/// `homes` of programs it lacks: what [`permissions_of`] reads to write a program back as the
+/// manifest wrote it.
+fn declared_over(current: &Permissions, declared: &Permissions) -> Permissions {
+    use crate::plugin::permissions::parse_program;
+    let mut out = current.clone();
+    let name_of = |e: &String| parse_program(e).map(|p| p.name).ok();
+    let known = |out: &Permissions, name: &Option<String>| {
+        out.programs
+            .always
+            .iter()
+            .chain(&out.programs.detect)
+            .any(|e| name_of(e) == *name)
+    };
+    for entry in &declared.programs.always {
+        if !known(&out, &name_of(entry)) {
+            out.programs.always.push(entry.clone());
+        }
+    }
+    for entry in &declared.programs.detect {
+        if !known(&out, &name_of(entry)) {
+            out.programs.detect.push(entry.clone());
+        }
+    }
+    if let Some(homes) = &declared.programs.homes {
+        let mine = out.programs.homes.get_or_insert_with(BTreeMap::new);
+        for (name, folders) in homes {
+            mine.entry(name.clone()).or_insert_with(|| folders.clone());
+        }
+    }
+    for secret in &declared.secrets {
+        if !out.secrets.iter().any(|s| s.id == secret.id) {
+            out.secrets.push(secret.clone());
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)] // a broken test setup panics: that is a failing test
 mod tests {
@@ -237,9 +294,11 @@ mod tests {
             program_checks: Vec::new(),
             backend: BackendKind::Wasm,
             component_sha256: Some("00".into()),
+            pins_updates: true,
             added_at: Timestamp(0),
             allowed_tools: Default::default(),
             power: false,
+            place: None,
         }
     }
 

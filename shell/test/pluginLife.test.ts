@@ -92,7 +92,7 @@ describe("createOpenViews", () => {
 });
 
 describe("checkIdle", () => {
-  const saved: WorkspaceSettings = { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4, claudeMaxMemoryMb: 4096 };
+  const saved: WorkspaceSettings = { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4, claudeMaxMemoryMb: 4096, messageWaitMinutes: 10 };
 
   it("sends only a change, Never as 0", () => {
     expect(checkIdle({ minutes: null, never: null }, saved)).toEqual({ ok: true, patch: {} });
@@ -113,7 +113,7 @@ describe("checkIdle", () => {
 describe("usage tiles", () => {
   it("formats bytes in binary units, one decimal under 10", () => {
     expect(formatBytes(0, "en-US")).toBe("0 byte");
-    expect(formatBytes(1536, "en-US")).toBe("1.5 kB");
+    expect(formatBytes(1536, "en-US")).toBe("1.5 KB");
     expect(formatBytes(12 * 1024 * 1024, "en-US")).toBe("12 MB");
   });
 
@@ -121,7 +121,7 @@ describe("usage tiles", () => {
     const usage = { ...emptyUsage("files"), network: { count: 3, bytes: 2048 }, refusals: { count: 1, bytes: 0 } };
     const tiles = usageTiles(usage, "en-US");
     expect(tiles.map((t) => t.key)).toEqual(["network", "proxy", "programs", "secrets", "files", "refusals", "failures"]);
-    expect(tiles.find((t) => t.key === "network")).toMatchObject({ count: 3, bytes: "2 kB", bad: false });
+    expect(tiles.find((t) => t.key === "network")).toMatchObject({ count: 3, bytes: "2 KB", bad: false });
     expect(tiles.find((t) => t.key === "refusals")?.bad).toBe(true);
     expect(tiles.find((t) => t.key === "failures")?.bad).toBe(false);
     expect(anyUsage(usage)).toBe(true);

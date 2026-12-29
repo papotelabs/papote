@@ -31,6 +31,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "..", "..");
 const pin = JSON.parse(readFileSync(join(here, "pin.json"), "utf8"));
 const exe = process.platform === "win32" ? ".exe" : "";
+const DOWNLOAD_TIMEOUT_MS = 5 * 60 * 1000;
 
 const args = process.argv.slice(2);
 const optional = args.includes("--optional");
@@ -80,7 +81,8 @@ async function archiveIn(cache, asset) {
   const path = join(cache, asset.file);
   if (existsSync(path) && sha256(readFileSync(path)) === asset.sha256) return path;
   const url = pin.release + asset.file;
-  const res = await fetch(url);
+  // One deadline for the request and the body, so a stalled server cannot hang the build.
+  const res = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   const bytes = Buffer.from(await res.arrayBuffer());
   const got = sha256(bytes);

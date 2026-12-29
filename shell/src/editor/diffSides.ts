@@ -6,7 +6,7 @@
 import { Text } from "@codemirror/state";
 import { isRecord } from "../api/patch";
 import { textOf } from "../plugins/components";
-import { readOpen, readPart } from "./session";
+import { CUT_LINE, readOpen, readPart } from "./session";
 
 /** A handler prefix: the plugin's own handlers (the same rule as the editor's `source`). */
 const SOURCE = /^[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)*$/;
@@ -62,7 +62,8 @@ export type DiffCall = (handler: string, args: Record<string, unknown>) => Promi
 /**
  * The whole text of a `source` side: `.open` with `args`, then `.read` in parts when it sent none.
  * A binary file fails with `binary`, one over the editor's limit with `too-large` (a window cannot
- * be compared); a file that changes while it is read is read again, up to 3 times.
+ * be compared), one with a line `.read` cuts with `long-line` (a cut text is not the file's); a
+ * file that changes while it is read is read again, up to 3 times.
  */
 export async function readSide(call: DiffCall, side: Extract<SideSpec, { kind: "source" }>): Promise<Text> {
   for (let attempt = 1; ; attempt++) {
@@ -80,6 +81,7 @@ async function readOnce(call: DiffCall, side: Extract<SideSpec, { kind: "source"
   if ("binary" in opened) throw new DiffError("binary", `${side.label || "A side"} is not text.`);
   if (opened.mode === "window") throw new DiffError("too-large", `${side.label || "A side"} is over the editor's limit.`);
   if (opened.size > DIFF_MAX_CHARS) throw tooLarge();
+  if (opened.readOnlyReason === CUT_LINE) throw cutSide(side.label);
   if (opened.text !== undefined) return textFrom(opened.text);
   const parts: string[] = [];
   let from = 1;
@@ -87,15 +89,28 @@ async function readOnce(call: DiffCall, side: Extract<SideSpec, { kind: "source"
     const part = readPart(await call(`${side.source}.read`, { ...side.args, version: opened.version, from, to: opened.lines }));
     if (part.version !== opened.version) throw Object.assign(new Error("The file changed while it was read."), { code: "changed" });
     if (part.from !== from || part.to < from) throw new DiffError("bad-answer", `read answered lines ${part.from} to ${part.to} for ${from}.`);
+    if (part.cut !== undefined) throw cutSide(side.label);
     parts.push(part.text);
     from = part.to + 1;
   }
   return textFrom(parts.join("\n"));
 }
 
-/** A text as CodeMirror holds it: lines on `\n`. */
+/**
+ * A side with a line `.read` cuts is not compared: its text is less than the file's, and Use a
+ * or Use b would put the shortened line into the other side as if it were the file's.
+ */
+function cutSide(label: string): DiffError {
+  return new DiffError(CUT_LINE, `${label || "A side"} has a line too long for the editor to hold whole.`);
+}
+
+/**
+ * A text as CodeMirror holds it, split as `EditorState` splits a document (`\r\n`, `\r` or `\n`):
+ * no line keeps a `\r`, which the browser draws with no height on a line holding nothing else, and
+ * a side read here compares with a side that is a document.
+ */
 export function textFrom(text: string): Text {
-  return Text.of(text.split("\n"));
+  return Text.of(text.split(/\r\n?|\n/));
 }
 
 export function tooLarge(): DiffError {

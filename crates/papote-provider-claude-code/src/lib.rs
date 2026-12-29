@@ -6,23 +6,34 @@
 //! started through `papote-process` ([`segment`]), the prompt on its stdin (a stream-json line
 //! when the message has images: [`input`]), its stream-json read into Papote's events
 //! ([`parse`]), and Papote's tools served to it over a loopback MCP endpoint ([`mcp`]) so every
-//! call passes the engine's gates. Every Claude Code built-in tool is off. [`detect`] says
+//! call passes the engine's gates. Every Claude Code built-in tool is off, but its tool search
+//! when the segment has tools: a resumed session keeps the start of its request, and so its
+//! prompt cache, by loading the tools added since through it ([`kept`]). [`detect`] says
 //! whether a usable `claude` is installed. Each conversation gets its own temporary folder
 //! for Claude Code ([`tmp`]), removed when the conversation is purged, with any segment of it
 //! still running ([`running`]). The files a segment writes are swept once, before the first
 //! segment ([`files`]), in case a crash left some.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
+mod cache_price;
 mod command;
 mod compact;
 mod compact_run;
 pub mod detect;
+mod feed;
 mod files;
 mod input;
+mod kept;
+mod kept_note;
 mod mcp;
 mod mcp_beat;
 mod mcp_late;
+mod mcp_list;
 mod memory;
 mod output;
+mod own_cost;
 mod parse;
 mod running;
 mod segment;
@@ -63,6 +74,11 @@ pub const DEFAULT_EFFORT: Effort = Effort::High;
 /// The prefix Claude Code gives the tools of Papote's MCP server (`mcp__papote__files__read`).
 pub(crate) const TOOL_PREFIX: &str = "mcp__papote__";
 
+/// The one Claude Code built-in tool a segment with tools leaves on (`--tools ToolSearch`):
+/// the model loads with it the definitions of the tools listed as deferred ([`mcp_list`]).
+/// `claude` runs it itself, on names Papote listed: no call of it reaches Papote.
+pub(crate) const TOOL_SEARCH: &str = "ToolSearch";
+
 /// How the provider runs `claude`. The four limits (`claudeStartSeconds`, `claudeIdleMinutes`,
 /// `claudeMaxProcesses` and `claudeMaxMemoryMb`) are workspace settings, read at each segment
 /// ([`papote_core::outside::SegmentRequest::limits`]).
@@ -73,8 +89,9 @@ pub struct Config {
     /// The app's data folder: the MCP configs, the scratch folder and each conversation's
     /// temporary folder go under `claude-code/` in it.
     pub data_dir: PathBuf,
-    /// Prices by the model that ran (`claude-opus-5-5`); a model not listed gets the
-    /// fallback, the dearest, so a cap never undercounts.
+    /// Prices by the model that ran (`claude-opus-5-5`): what each step is estimated at
+    /// until the result gives Claude Code's own cost ([`own_cost`]). A model not listed gets
+    /// the fallback, the dearest, so a cap never undercounts.
     pub prices: PriceTable,
     /// Where each segment's and each compaction's `claude` is registered as its
     /// conversation's, for the Monitor plugin; a detached one by default.
@@ -127,7 +144,8 @@ impl Shared {
     pub async fn sweep_once(&self) {
         self.swept
             .get_or_init(|| async {
-                let swept = files::sweep(&files::mcp_dir(&self.config.data_dir)).await;
+                let live = |name: &str| self.running.owns_file(name);
+                let swept = files::sweep(&files::mcp_dir(&self.config.data_dir), live).await;
                 if swept.removed > 0 {
                     eprintln!(
                         "papote-server: claude-code: {} file(s) of segments that never ended removed",
@@ -203,7 +221,8 @@ impl Provider for ClaudeCodeProvider {
     }
 
     fn price(&self, model: &str) -> ModelPrice {
-        self.shared.config.prices.price(model)
+        // Claude Code writes 1-hour cache entries, 2 × the input price.
+        cache_price::one_hour_price(self.shared.config.prices.price(model))
     }
 
     fn models(&self) -> Vec<ModelOption> {

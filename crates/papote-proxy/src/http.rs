@@ -8,7 +8,7 @@
 //! refused (the proxy does not originate TLS; clients use `CONNECT`), and so is a request body
 //! sent chunked, whose end the proxy would have to parse.
 
-use crate::io::{Opened, Seat, finish, open, tunnel};
+use crate::io::{Opened, Seat, Target, finish, open, revoked, tunnel};
 use crate::tunnel::{IDLE, Meter, Metered};
 use crate::{Credentials, Grant, Report};
 use base64::Engine as _;
@@ -81,7 +81,8 @@ async fn connect(
     let Some((host, port)) = split_authority(&head.target, None) else {
         return reply(&mut client, 400, "CONNECT host:port").await;
     };
-    let mut upstream = match open(grant, Reach::HttpProxy, &host, port, report).await {
+    let opened = open(grant, Reach::HttpProxy, false, &host, port, report).await;
+    let mut upstream = match opened {
         Opened::Stream(s) => s,
         Opened::Refused(why) => return reply(&mut client, 403, &why).await,
         Opened::Failed(why) => return reply(&mut client, 502, &why).await,
@@ -92,14 +93,13 @@ async fn connect(
     if !head.rest.is_empty() {
         upstream.write_all(&head.rest).await?;
     }
-    tunnel(
-        &mut client,
-        &mut upstream,
-        grant,
-        format!("{host}:{port}"),
-        report,
-    )
-    .await;
+    let target = Target {
+        reach: Reach::HttpProxy,
+        plain: false,
+        host: &host,
+        port,
+    };
+    tunnel(&mut client, &mut upstream, grant, target, report).await;
     Ok(())
 }
 
@@ -127,19 +127,23 @@ async fn plain(
     if head.header("Transfer-Encoding").is_some() {
         return reply(&mut client, 411, "a request body with a Content-Length").await;
     }
-    let length: u64 = match head.header("Content-Length").map(str::trim) {
-        Some(n) => match n.parse() {
-            Ok(n) => n,
-            Err(_) => return reply(&mut client, 400, "a valid Content-Length").await,
-        },
-        None => 0,
+    let Some(length) = content_length(&head.headers) else {
+        return reply(&mut client, 400, "one valid Content-Length").await;
     };
-    let mut upstream = match open(grant, Reach::HttpProxy, &host, port, report).await {
+    let opened = open(grant, Reach::HttpProxy, true, &host, port, report).await;
+    let mut upstream = match opened {
         Opened::Stream(s) => s,
         Opened::Refused(why) => return reply(&mut client, 403, &why).await,
         Opened::Failed(why) => return reply(&mut client, 502, &why).await,
     };
-    let mut out = format!("{} {path} {}\r\n", head.method, head.version);
+    // `Host` names the target the request was granted for, never what the client wrote: a
+    // different one would reach another virtual host of the allowed server.
+    let mut out = format!(
+        "{} {path} {}\r\nHost: {}\r\n",
+        head.method,
+        head.version,
+        host_header(&host, port)
+    );
     for (name, value) in forwarded(&head.headers) {
         out.push_str(&format!("{name}: {value}\r\n"));
     }
@@ -160,16 +164,69 @@ async fn plain(
         tokio::io::copy(&mut upstream, &mut client).await?;
         client.shutdown().await
     };
+    let target = Target {
+        reach: Reach::HttpProxy,
+        plain: true,
+        host: &host,
+        port,
+    };
     let ended = tokio::select! {
         done = transfer => done.err().map(|e| format!("ended: {e}")),
         () = meter.idle_for(IDLE) => Some(Meter::idle_reason(IDLE)),
+        why = revoked(grant, target) => Some(why),
     };
-    let target = format!(
-        "http://{host}:{port}{}",
-        path.split('?').next().unwrap_or("/")
+    // Scheme, host and port only: a path names what the person read, not where it went.
+    finish(
+        grant,
+        format!("http://{host}:{port}"),
+        meter.bytes(),
+        ended,
+        report,
     );
-    finish(grant, target, meter.bytes(), ended, report);
     Ok(())
+}
+
+/// The `Host` value for `host` and `port`: a v6 address in brackets, the port left out for 80.
+fn host_header(host: &str, port: u16) -> String {
+    let host = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_owned()
+    };
+    if port == 80 {
+        host
+    } else {
+        format!("{host}:{port}")
+    }
+}
+
+/// The request body's length: 0 without a `Content-Length`. `None` when there are two or
+/// more (even equal: a server and the proxy might pick different ones), or one that is not
+/// only digits.
+fn content_length(headers: &[(String, String)]) -> Option<u64> {
+    let mut all = headers
+        .iter()
+        .filter(|(n, _)| n.eq_ignore_ascii_case("content-length"));
+    let Some((_, value)) = all.next() else {
+        return Some(0);
+    };
+    if all.next().is_some() || value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    value.parse().ok()
+}
+
+/// Whether `bytes` has a line feed with no carriage return before it, or a carriage return not
+/// followed by a line feed (when `complete`; a trailing one may be about to be completed).
+fn has_bare_line_ending(bytes: &[u8], complete: bool) -> bool {
+    bytes.iter().enumerate().any(|(i, &b)| match b {
+        b'\n' => i == 0 || bytes[i - 1] != b'\r',
+        b'\r' => match bytes.get(i + 1) {
+            Some(&next) => next != b'\n',
+            None => complete,
+        },
+        _ => false,
+    })
 }
 
 /// Headers that concern one connection, never forwarded (RFC 9110 § 7.6.1): `Connection` is
@@ -187,8 +244,8 @@ const HOP_BY_HOP: [&str; 9] = [
     "upgrade",
 ];
 
-/// The request's headers a plain request forwards: all but the hop-by-hop ones and those the
-/// client's `Connection` header names.
+/// The request's headers a plain request forwards: all but `Host` (written by the proxy), the
+/// hop-by-hop ones and those the client's `Connection` header names.
 fn forwarded(headers: &[(String, String)]) -> impl Iterator<Item = &(String, String)> {
     let named: Vec<String> = headers
         .iter()
@@ -199,7 +256,7 @@ fn forwarded(headers: &[(String, String)]) -> impl Iterator<Item = &(String, Str
         .collect();
     headers.iter().filter(move |(name, _)| {
         let name = name.to_ascii_lowercase();
-        !HOP_BY_HOP.contains(&name.as_str()) && !named.contains(&name)
+        name != "host" && !HOP_BY_HOP.contains(&name.as_str()) && !named.contains(&name)
     })
 }
 
@@ -214,7 +271,7 @@ async fn read_head(client: &mut TcpStream) -> std::io::Result<Option<Head>> {
         if let Some(at) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
             break at;
         }
-        if buf.len() > MAX_HEAD {
+        if buf.len() > MAX_HEAD || has_bare_line_ending(&buf, false) {
             return Ok(None);
         }
         let n = client.read(&mut chunk).await?;
@@ -226,6 +283,11 @@ async fn read_head(client: &mut TcpStream) -> std::io::Result<Option<Head>> {
     let Ok(text) = std::str::from_utf8(&buf[..end]) else {
         return Ok(None);
     };
+    // A lone LF (or CR) ends a line for some servers and not for the proxy: a header it did
+    // not see could be smuggled past it.
+    if has_bare_line_ending(&buf[..end], true) {
+        return Ok(None);
+    }
     let mut lines = text.split("\r\n");
     let mut first = lines.next().unwrap_or_default().split(' ');
     let (Some(method), Some(target), Some(version)) = (first.next(), first.next(), first.next())
@@ -301,7 +363,9 @@ async fn reply(client: &mut TcpStream, status: u16, text: &str) -> std::io::Resu
 
 #[cfg(test)]
 mod tests {
-    use super::{HEAD_CHUNK, forwarded, split_authority};
+    use super::{
+        HEAD_CHUNK, content_length, forwarded, has_bare_line_ending, host_header, split_authority,
+    };
     use crate::io::{Preauth, serve};
     use crate::{Credentials, Report};
     use std::sync::Arc;
@@ -340,7 +404,50 @@ mod tests {
         .map(|(n, v)| (n.to_owned(), v.to_owned()))
         .collect();
         let names: Vec<&str> = forwarded(&headers).map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, ["Host", "Accept"]);
+        assert_eq!(names, ["Accept"], "Host is the proxy's to write");
+    }
+
+    #[test]
+    fn host_is_the_granted_target() {
+        assert_eq!(host_header("example.org", 80), "example.org");
+        assert_eq!(host_header("example.org", 8080), "example.org:8080");
+        assert_eq!(host_header("::1", 80), "[::1]");
+        assert_eq!(host_header("::1", 9), "[::1]:9");
+    }
+
+    #[test]
+    fn only_one_all_digits_content_length_is_accepted() {
+        let headers = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+            pairs
+                .iter()
+                .map(|(n, v)| ((*n).to_owned(), (*v).to_owned()))
+                .collect()
+        };
+        assert_eq!(content_length(&headers(&[("Host", "x")])), Some(0));
+        assert_eq!(
+            content_length(&headers(&[("content-length", "12")])),
+            Some(12)
+        );
+        for bad in [
+            headers(&[("Content-Length", "1"), ("content-length", "1")]),
+            headers(&[("Content-Length", "1"), ("Content-Length", "2")]),
+            headers(&[("Content-Length", "+1")]),
+            headers(&[("Content-Length", "1, 1")]),
+            headers(&[("Content-Length", "")]),
+            headers(&[("Content-Length", "99999999999999999999999")]),
+        ] {
+            assert_eq!(content_length(&bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_lone_lf_or_cr_is_a_bare_line_ending() {
+        assert!(!has_bare_line_ending(b"GET / HTTP/1.1\r\nA: b\r\n", true));
+        assert!(has_bare_line_ending(b"GET / HTTP/1.1\nA: b\r\n", true));
+        assert!(has_bare_line_ending(b"\nA: b", false));
+        assert!(has_bare_line_ending(b"A: b\rC: d", true));
+        assert!(!has_bare_line_ending(b"A: b\r", false), "may be completed");
+        assert!(has_bare_line_ending(b"A: b\r", true));
     }
 
     #[test]

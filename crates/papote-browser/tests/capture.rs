@@ -38,6 +38,19 @@ html, body { margin: 0; background: #ffffff }
 <button></button>
 <div id="tall"></div></body></html>"#;
 
+/// A page of 1500 px, short enough for a whole-page shot at scale 1, with a box far down.
+const SMALL: &str = r#"<!doctype html>
+<html><head><meta charset="utf-8"><title>Small</title>
+<style>
+html, body { margin: 0; background: #ffffff }
+#box { position: absolute; left: 100px; top: 1200px; width: 100px; height: 50px; background: #00ff00 }
+#tall { height: 1500px }
+</style></head>
+<body><div id="box"></div><div id="tall"></div></body></html>"#;
+
+/// The outline's red, #e11d48.
+const OUTLINE: [u8; 3] = [225, 29, 72];
+
 /// Noise over the whole window, which no PNG compresses; its title says whether axe is seen in
 /// the page's own world.
 const NOISE: &str = r#"<!doctype html>
@@ -66,6 +79,7 @@ async fn serve() -> String {
             },
         ),
         ("/noise", Route::html(NOISE)),
+        ("/small", Route::html(SMALL)),
     ]))
     .await
 }
@@ -204,6 +218,81 @@ async fn screenshots_of_the_window_an_element_and_the_page() {
     )
     .await;
     assert!(matches!(missing, Err(BrowserFailure::Failed(m)) if m.contains("no element")));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn highlighted_elements_are_outlined_where_they_are_and_only_in_that_shot() {
+    let data = tempfile::tempdir().unwrap();
+    let Some(browser) = browser(&data).await else {
+        return;
+    };
+    let site = serve().await;
+    ask(
+        &browser,
+        "browser.open",
+        json!({ "url": format!("{site}/shots") }),
+    )
+    .await
+    .unwrap();
+    // Scrolls #target to the middle of the window: its box is at (300, 350), 200×100.
+    shot(&browser, json!({ "selector": "#target" })).await;
+
+    let marked = shot(
+        &browser,
+        json!({ "highlight": [{ "selector": "#target", "label": "wide" }, { "selector": "nav" },
+                              { "selector": "[[" }] }),
+    )
+    .await;
+    let found: Vec<(&str, u32)> = marked
+        .highlighted
+        .iter()
+        .map(|h| (h.selector.as_str(), h.matched))
+        .collect();
+    assert_eq!(found, [("#target", 1), ("nav", 0), ("[[", 0)]);
+    let image = pixels(&check_saved(&marked, data.path()));
+    // The outline is 3 px wide, 2 px off the box: x 295..298 on the left, the box stays green.
+    assert_eq!(at(&image, 296, 400), OUTLINE);
+    assert_eq!(at(&image, 400, 400), [0, 255, 0]);
+    // The badge sits just above the top-left corner of the outline.
+    assert_eq!(at(&image, 296, 332), OUTLINE);
+
+    // Nothing is left behind, and the page's own element was not touched.
+    let plain = pixels(&check_saved(&shot(&browser, json!({})).await, data.path()));
+    assert_eq!(at(&plain, 296, 400), [255, 255, 255]);
+    assert_eq!(at(&plain, 296, 332), [255, 255, 255]);
+
+    // The whole page: the outline is at the document position of the box, far below the fold.
+    ask(
+        &browser,
+        "browser.open",
+        json!({ "url": format!("{site}/small") }),
+    )
+    .await
+    .unwrap();
+    let page = shot(
+        &browser,
+        json!({ "fullPage": true, "highlight": [{ "selector": "#box" }] }),
+    )
+    .await;
+    assert_eq!(page.scale, 1.0);
+    let image = pixels(&check_saved(&page, data.path()));
+    assert_eq!(at(&image, 96, 1225), OUTLINE);
+    assert_eq!(at(&image, 150, 1225), [0, 255, 0]);
+    let plain = pixels(&check_saved(
+        &shot(&browser, json!({ "fullPage": true })).await,
+        data.path(),
+    ));
+    assert_eq!(at(&plain, 96, 1225), [255, 255, 255]);
+
+    // More than ten entries are refused before anything is drawn.
+    let too_many: Vec<Value> = (0..11).map(|_| json!({ "selector": "a" })).collect();
+    let refused = ask(
+        &browser,
+        "browser.screenshot",
+        json!({ "highlight": too_many }),
+    )
+    .await;
+    assert!(matches!(refused, Err(BrowserFailure::Invalid(_))));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

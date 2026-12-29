@@ -231,6 +231,7 @@ mod tests {
                 .collect(),
             network: vec![],
             programs: vec![],
+            blocked_programs: vec![],
             secrets: vec![],
             limits: RunnerLimits::default(),
             proxy: None,

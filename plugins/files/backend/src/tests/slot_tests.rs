@@ -72,6 +72,19 @@ fn copy_puts_a_copy_in_a_folder_under_a_free_name() {
 }
 
 #[test]
+fn copy_never_writes_over_a_taken_name_and_refuses_git_stream_names() {
+    let mut ws = Ws::new("copy-taken", &[("a.txt", b"a"), ("a copy.txt", b"keep"), ("d/x", b"x")]);
+    let c = ws.handler("file.copy", json!({ "from": "a.txt", "into": "" })).unwrap();
+    assert_eq!(c["path"], "a copy 2.txt");
+    assert_eq!(ws.file("a copy.txt"), "keep");
+    assert_eq!(ws.file("a copy 2.txt"), "a");
+    for into in [".git::$INDEX_ALLOCATION", ".git:stream", ".git. "] {
+        let err = ws.handler("file.copy", json!({ "from": "a.txt", "into": into })).unwrap_err();
+        assert!(err.contains(".git"), "{into}: {err}");
+    }
+}
+
+#[test]
 fn rename_moves_inside_the_workspace_and_never_over_an_entry() {
     let mut ws = Ws::new("rename", &[("a.txt", b"a"), ("b.txt", b"b"), ("src/m.rs", b"m")]);
     let moved = ws.handler("file.rename", json!({ "from": "a.txt", "to": "docs/a.md" })).unwrap();
@@ -333,6 +346,36 @@ fn the_palette_lists_files_then_the_two_search_rows() {
     assert_eq!(r["results"][0]["action"]["route"], "/w/dev/files?search=zzz%20q");
     assert_eq!(rg.args.borrow().len(), 1);
     assert_eq!(palette(&mut ws, "  ", "/", &rg)["results"], json!([]));
+}
+
+#[test]
+fn the_palette_counts_the_files_left_out_and_never_its_two_search_rows() {
+    let mut ws = Ws::new(
+        "palette-more",
+        &[("src/restart.rs", b"x"), ("src/rest.rs", b"x"), ("docs/rest.md", b"x"), ("README.md", b"x")],
+    );
+    let rg = CannedRg::new(vec!["src/restart.rs\nsrc/rest.rs\ndocs/rest.md\nREADME.md\n"]);
+    let mut ask = |limit: u64| {
+        let params = json!({ "workspace": "dev", "query": "rest", "seq": 1, "limit": limit, "context": { "route": "/w/dev/files/README.md" } });
+        let msg = json!({ "jsonrpc": "2.0", "id": 1, "method": "search.palette", "params": params });
+        let answer: Value = serde_json::from_str(&ws.send_with(&msg, rg.clone()).unwrap()).unwrap();
+        answer["result"].clone()
+    };
+    // Three names hold "rest"; README.md does not.
+    for (limit, files, more) in [(1, 1, 2), (2, 2, 1), (100, 3, 0)] {
+        let r = ask(limit);
+        let (search, found): (Vec<&Value>, Vec<&Value>) = r["results"].as_array().unwrap().iter().partition(|x| x["secondary"] == true);
+        assert_eq!((found.len(), r["more"].as_u64()), (files, Some(more)), "limit {limit}");
+        // How the shell tells them apart: a file is a `file:` target and never secondary; the
+        // search rows are secondary actions, after the files, whatever the limit.
+        assert!(
+            found
+                .iter()
+                .all(|x| x["target"].as_str().is_some_and(|t| t.starts_with("file:")) && x["secondary"].is_null())
+        );
+        assert_eq!(search.iter().map(|x| x["id"].as_str().unwrap()).collect::<Vec<_>>(), ["find", "all"]);
+        assert!(search.iter().all(|x| x["target"].is_null() && x["action"]["route"].is_string()));
+    }
 }
 
 #[test]

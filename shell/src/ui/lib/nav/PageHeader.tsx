@@ -26,6 +26,8 @@ interface HeaderLink {
   folded: Accessor<boolean>;
   /** A toolbar's widths at its least (its controls, its actions), followed until it goes. */
   report: (parts: Accessor<number[]>) => void;
+  /** A toolbar that never folds the header (`nowrap`): while it is on, the title is cut instead. */
+  pin: (on: Accessor<boolean>) => void;
 }
 
 const HeaderContext = createContext<HeaderLink>();
@@ -51,6 +53,7 @@ export function PageHeader(props: PageHeaderProps) {
   const titleId = `page-title-${createUniqueId()}`;
   const fit = createFitMeasure();
   const [reports, setReports] = createSignal<Accessor<number[]>[]>([]);
+  const [pins, setPins] = createSignal<Accessor<boolean>[]>([]);
   const titleWidth = () => fit.widths()[0] ?? 0;
   const folded = createMemo(() => headerFolds(titleWidth(), reports().flatMap((r) => r()), HEADER_GAP_PX, fit.available()));
   const link: HeaderLink = {
@@ -59,7 +62,12 @@ export function PageHeader(props: PageHeaderProps) {
       setReports((all) => [...all, parts]);
       onCleanup(() => { setReports((all) => all.filter((p) => p !== parts)); });
     },
+    pin: (on) => {
+      setPins((all) => [...all, on]);
+      onCleanup(() => { setPins((all) => all.filter((p) => p !== on)); });
+    },
   };
+  const pinned = () => pins().some((p) => p());
   const metaNodes = children(() => own.metaNodes);
   const hasMeta = () => (own.meta ?? "") !== "" || metaNodes.toArray().length > 0;
   /** What stands before the title; drawn twice, in the row and in the probe. */
@@ -79,7 +87,7 @@ export function PageHeader(props: PageHeaderProps) {
       style={titleWidth() > 0 ? { "--title-w": `${Math.ceil(titleWidth()) + 1}px` } : undefined}
     >
       <div class={PAGE_HEADER.row} ref={fit.bar}>
-        <div class={cx(PAGE_HEADER.titleBox, folded() ? PAGE_HEADER.titleFolded : PAGE_HEADER.titleFlat)}>
+        <div class={cx(PAGE_HEADER.titleBox, folded() ? PAGE_HEADER.titleFolded : pinned() ? PAGE_HEADER.titlePinned : PAGE_HEADER.titleFlat)}>
           {lead()}
           <Dynamic component={`h${own.level ?? 2}`} id={titleId} class={cx(PAGE_HEADER.heading, own.truncate === "middle" ? PAGE_HEADER.cutMiddle : PAGE_HEADER.cutEnd)} title={own.title}>
             <Show when={own.truncate === "middle"} fallback={own.title}>
@@ -142,22 +150,26 @@ export interface PageToolbarProps extends Native<HTMLDivElement> {
   label: string;
   items: readonly ToolbarItem[];
   overflowLabel?: string;
+  /** In a header, the controls never fold to a row of their own: the title is cut to make room. */
+  nowrap?: boolean;
   onPress?: (key: string) => void;
   /** The view's controls, at the start. */
   children?: JSX.Element;
 }
 
 export function PageToolbar(props: PageToolbarProps) {
-  const [own, rest] = splitProps(props, ["label", "items", "overflowLabel", "onPress", "children", "class"]);
+  const [own, rest] = splitProps(props, ["label", "items", "overflowLabel", "nowrap", "onPress", "children", "class"]);
   const header = useContext(HeaderContext);
   const controls = children(() => <ControlRowContext.Provider value={true}>{own.children}</ControlRowContext.Provider>);
   const hasControls = () => controls.toArray().length > 0;
   const [controlsWidth, setControlsWidth] = createSignal(0);
   const [least, setLeast] = createSignal(0);
   // What the header weighs to fold: the controls at their width, the actions at their least.
-  const parts = createMemo(() => [hasControls() ? controlsWidth() : 0, own.items.length > 0 ? least() : 0]);
+  const parts = createMemo(() => (own.nowrap === true ? [] : [hasControls() ? controlsWidth() : 0, own.items.length > 0 ? least() : 0]));
   // eslint-disable-next-line solid/reactivity -- handed over once: the header reads it in its own memo
   header?.report(parts);
+  // eslint-disable-next-line solid/reactivity -- handed over once: the header reads it in its own memo
+  header?.pin(() => own.nowrap === true);
   const watch = (el: HTMLElement) => { watchWidth(el, setControlsWidth); };
   const folded = () => header?.folded() === true;
   return (

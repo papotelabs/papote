@@ -8,6 +8,9 @@ use std::io::Read;
 /// The largest response taken from a server (a message read whole is capped below it).
 pub const MAX_RESPONSE: usize = 48 * 1024 * 1024;
 
+/// The largest literal a server may announce (`{n}`), refused before any byte of it is read.
+pub const MAX_LITERAL: usize = MAX_RESPONSE;
+
 /// One token of a response.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Tok {
@@ -49,6 +52,8 @@ impl Tok {
 pub struct Reader<R> {
     inner: R,
     buf: Vec<u8>,
+    /// How much of `buf` is known to hold no CRLF.
+    scanned: usize,
 }
 
 impl<R: Read> Reader<R> {
@@ -56,11 +61,25 @@ impl<R: Read> Reader<R> {
         Reader {
             inner,
             buf: Vec::new(),
+            scanned: 0,
         }
     }
 
     pub fn get_mut(&mut self) -> &mut R {
         &mut self.inner
+    }
+
+    /// The place of the first CRLF in the buffer, looking only at what the last call had not yet
+    /// seen (a CR at the end of it may be completed by the next read).
+    fn find_crlf(&mut self) -> Option<usize> {
+        let start = self.scanned.saturating_sub(1).min(self.buf.len());
+        match self.buf[start..].windows(2).position(|w| w == b"\r\n") {
+            Some(at) => Some(start + at),
+            None => {
+                self.scanned = self.buf.len();
+                None
+            }
+        }
     }
 
     fn fill(&mut self) -> Result<(), String> {
@@ -82,7 +101,7 @@ impl<R: Read> Reader<R> {
         let mut out = Vec::new();
         loop {
             let end = loop {
-                if let Some(at) = self.buf.windows(2).position(|w| w == b"\r\n") {
+                if let Some(at) = self.find_crlf() {
                     break at;
                 }
                 if self.buf.len() + out.len() > MAX_RESPONSE {
@@ -91,10 +110,16 @@ impl<R: Read> Reader<R> {
                 self.fill()?;
             };
             let line: Vec<u8> = self.buf.drain(..end + 2).collect();
+            self.scanned = 0;
             let literal = literal_size(&line[..end]);
             out.extend_from_slice(&line);
             let Some(n) = literal else { return Ok(out) };
-            if out.len() + n > MAX_RESPONSE {
+            if n > MAX_LITERAL
+                || out
+                    .len()
+                    .checked_add(n)
+                    .is_none_or(|total| total > MAX_RESPONSE)
+            {
                 return Err("the server's answer is too large".into());
             }
             while self.buf.len() < n {
@@ -184,7 +209,8 @@ fn literal(raw: &[u8], at: &mut usize) -> Option<Vec<u8>> {
             .get(close + 1..close + 3)
             .filter(|s| *s == b"\r\n")
             .map_or(0, |_| 2);
-    let end = (start + n).min(raw.len());
+    let start = start.min(raw.len());
+    let end = start.saturating_add(n).min(raw.len());
     *at = end;
     Some(raw[start..end].to_vec())
 }

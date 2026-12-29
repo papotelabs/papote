@@ -1,11 +1,14 @@
-// The Processes table (mockup monitor-plugin#processes, `.ptable`): one row per process drawn,
-// name (the table draws its tree guides and chevron from the row's depth) with its owner (owner.ts) and what it runs, PID, kind, CPU with a bar, memory, uptime, state
-// (active, idle, or over an alert: the culprit an active alert names) and its ⋯ menu. The rows are a pool: each poll fills them in place, rows are added or removed
-// at the end only when their number changes, so the focus stays on the button pressed.
+// The Processes table (mockup monitor-plugin#processes, `.ptable`): one row per process drawn, on
+// one line: its name (the table draws its tree guides and chevron from the row's depth, before the
+// link), its owner (owner.ts) and what it runs, PID, kind, CPU, memory, uptime, state (active,
+// idle, or over an alert: the culprit an active alert names) and its ⋯ menu, which a right-click
+// on the row or the Menu key opens too. The rows are a pool: each poll fills them in place, rows
+// are added or removed at the end only when their number changes, so the focus stays on the
+// button pressed.
 
 import { el, insert, remove, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { AlertId, Kind, Proc } from "../../shared/answers.ts";
-import { niceMax } from "../../shared/chart.ts";
+import { clip } from "../../shared/format.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import type { PageEnv } from "../../shared/page.ts";
 import { isActive, isGroup, type GroupRow, type Row, type SortKey, type TableRow } from "./model.ts";
@@ -46,8 +49,6 @@ export interface TableState {
   selected: number | null;
   sort: SortKey;
   ascending: boolean;
-  /** The CPU bars' full scale, a percent. */
-  cpuScale: number;
   href(pid: number): string;
   /** What a row says of its process's owner; null for none. */
   owner(p: Proc): OwnerCell | null;
@@ -55,12 +56,7 @@ export interface TableState {
   label: string;
 }
 
-/** The CPU bars' scale: the busiest row's CPU, rounded up, at least 10%. */
-export function cpuScale(rows: readonly TableRow[]): number {
-  return niceMax(Math.max(10, ...rows.map((r) => (isGroup(r) ? 0 : r.proc.cpuPercent))));
-}
-
-/** What a row says under its name. */
+/** What a row says of itself, beside its owner. */
 function subtitle(row: Row, w: ProcessesWords): string {
   const p = row.proc;
   if (row.other) return "";
@@ -83,19 +79,20 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions): Slo
   const self: { slot: Slot | null } = { slot: null };
   const slot = (): Slot => self.slot as Slot;
   const name = new LiveText("");
-  const link = el("ui-link", { href: "" }, [name.node]);
+  // The first cell is the link itself: the table draws the tree's guides and chevron before the
+  // cell, on the same line whatever the cell is (the shell's ui-table keeps a row's lead and its
+  // content on one line). A parent kept for context is the quiet link. `truncate`: one line, so a
+  // squeezed column never breaks a name ("papote-server") in the middle.
+  const link = el("ui-link", { href: "", truncate: true }, [name.node]);
   const linkHref = new LiveProp(link, "href");
-  const nameText = el("ui-text", {}, [link]);
-  const nameLook = new LiveProp(nameText, "emphasis");
+  const nameLook = new LiveProp(link, "emphasis");
   const sub = new LiveText("");
-  // The owner first (a conversation's title is a link), then what the row says of itself.
+  // Its own cell, on the same line: the owner first (a conversation's title is a link), then what the row says of itself.
   const owner = new Holder<OwnerCell | null>({ gap: 0 });
-  const subLine = el("ui-row", { gap: 1, align: "center", wrap: true }, [owner.node, el("ui-text", { size: "small", emphasis: "low" }, [sub.node])]);
-  const nameCell = el("ui-stack", { gap: 0 }, [nameText, subLine], {
-    contextmenu: ({ x, y }) => { actions.menu(slot().pid, { x, y }); },
-  });
+  const ownerCell = el("ui-row", { gap: 1, align: "center" }, [owner.node, el("ui-text", { size: "small", emphasis: "low", truncate: true }, [sub.node])]);
+  // `truncate` is a text's one line: a figure never wraps, and its column is as wide as it.
   const cell = (live: LiveText) => {
-    const node = el("ui-text", {}, [live.node]);
+    const node = el("ui-text", { truncate: true }, [live.node]);
     return { node, look: new LiveProp(node, "emphasis"), live };
   };
   const pid = cell(new LiveText(""));
@@ -106,10 +103,6 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions): Slo
   const kindBox = new Holder<boolean>({ gap: 0 });
   const kindPart = (noKind: boolean): Drawn<boolean> => ({ node: noKind ? el("ui-stack", { gap: 0 }) : kind, update: () => [] });
   const cpu = cell(new LiveText(""));
-  const bar = el("ui-progress", { label: "", value: 0, max: 100 });
-  const barValue = new LiveProp(bar, "value");
-  const barMax = new LiveProp(bar, "max");
-  const barLabel = new LiveProp(bar, "label");
   const memory = cell(new LiveText(""));
   const uptime = cell(new LiveText(""));
   const dot = el("ui-status-dot", { label: "", tone: "success" });
@@ -117,16 +110,7 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions): Slo
   const dotLabel = new LiveProp(dot, "label");
   const more = el("ui-icon-button", { icon: "ellipsis", label: "", size: "small" }, [], { press: () => { actions.menu(slot().pid, { anchor: more.id }); } });
   const moreLabel = new LiveProp(more, "label");
-  const cells: ElementNode[] = [
-    nameCell,
-    pid.node,
-    kindBox.node,
-    el("ui-stack", { gap: 1 }, [cpu.node, bar]),
-    memory.node,
-    uptime.node,
-    el("ui-row", { gap: 0 }, [dot]),
-    more,
-  ];
+  const cells: ElementNode[] = [link, ownerCell, pid.node, kindBox.node, cpu.node, memory.node, uptime.node, el("ui-row", { gap: 0 }, [dot]), more];
   const node = el("ui-table-row", {}, cells);
   const rowKey = new LiveProp(node, "key");
   const rowDepth = new LiveProp(node, "depth");
@@ -147,24 +131,21 @@ function makeSlot(w: ProcessesWords, aw: AlertWords, actions: TableActions): Slo
       const noKind = row.other === true;
       const ownedBy = row.other || row.context ? null : st.owner(p);
       return [
-        ...owner.show(ownerKey(ownedBy), (c) => ({ node: ownerNode(c), update: () => [] }), ownedBy),
+        ...owner.show(ownerKey(ownedBy), (c) => ({ node: ownerNode(c && { ...c, text: clip(c.text) }), update: () => [] }), ownedBy),
         ...rowKey.set(String(p.pid)),
         ...rowDepth.set(row.depth),
         ...rowExpandable.set(row.parent),
         ...rowExpanded.set(row.parent ? row.expanded : null),
         ...name.set(p.name),
         ...linkHref.set(st.href(p.pid)),
-        ...nameLook.set(p.pid === st.selected ? "high" : look),
-        ...sub.set(subtitle(row, w)),
+        ...nameLook.set(look),
+        ...sub.set(clip(subtitle(row, w))),
         ...pid.live.set(String(p.pid)),
         ...pid.look.set(look),
         ...kindBox.show(noKind ? "none" : "kind", () => kindPart(noKind), noKind),
         ...(noKind ? [] : [...kindText.set(e.words.t(`kind.${p.kind}`)), ...kindIcon.set(KIND_ICON[p.kind])]),
         ...cpu.live.set(f.percent(p.cpuPercent)),
         ...cpu.look.set(look),
-        ...barValue.set(Math.min(p.cpuPercent, st.cpuScale)),
-        ...barMax.set(st.cpuScale),
-        ...barLabel.set(w.t("cpuBar", { name: p.name, value: f.percent(p.cpuPercent) })),
         ...memory.live.set(f.bytes(p.rssBytes)),
         ...memory.look.set(row.context ? "low" : "high"),
         ...uptime.live.set(p.startedAt > 0 ? f.duration(e.now - p.startedAt) : ""),
@@ -190,8 +171,9 @@ function makeGroupSlot(w: ProcessesWords): { node: ElementNode<"ui-table-row">; 
     el("ui-stack", { gap: 0 }, [el("ui-text", { emphasis: "high" }, [title.node]), el("ui-text", { size: "small", emphasis: "low" }, [note.node])]),
     blank(),
     blank(),
-    el("ui-text", { emphasis: "high" }, [cpu.node]),
-    el("ui-text", { emphasis: "high" }, [memory.node]),
+    blank(),
+    el("ui-text", { emphasis: "high", truncate: true }, [cpu.node]),
+    el("ui-text", { emphasis: "high", truncate: true }, [memory.node]),
     blank(),
     blank(),
     blank(),
@@ -207,15 +189,20 @@ function makeGroupSlot(w: ProcessesWords): { node: ElementNode<"ui-table-row">; 
   };
 }
 
-/** The columns, in order: the sortable ones carry their sort key; kind and uptime hide in a narrow table. */
-const COLUMNS: readonly { key: SortKey | null; align?: "end"; hideBelow?: "regular" }[] = [
+/**
+ * The columns, in order: the sortable ones carry their sort key, the others their heading, if any.
+ * Owner, kind and uptime hide in a narrow table, so each row stays on one line; the owner is still
+ * the drawer's "Started by" (the process's own page) and the row menu's Open the conversation.
+ */
+const COLUMNS: readonly { key: SortKey | null; label?: "colOwner" | "colState"; align?: "end"; hideBelow?: "regular" }[] = [
   { key: "name" },
+  { key: null, label: "colOwner", hideBelow: "regular" },
   { key: "pid", align: "end" },
   { key: "kind", hideBelow: "regular" },
   { key: "cpu", align: "end" },
   { key: "memory", align: "end" },
   { key: "uptime", align: "end", hideBelow: "regular" },
-  { key: null },
+  { key: null, label: "colState" },
   { key: null },
 ];
 
@@ -223,26 +210,26 @@ const HEADINGS: Record<SortKey, "colName" | "colPid" | "colKind" | "colCpu" | "c
   name: "colName", pid: "colPid", kind: "colKind", cpu: "colCpu", memory: "colMemory", uptime: "colUptime",
 };
 
-function columnLabel(key: SortKey | null, index: number, w: ProcessesWords): string {
-  if (key !== null) return w.t(HEADINGS[key]);
-  return index === COLUMNS.length - 2 ? w.t("colState") : "";
-}
-
 /** The columns' headings, the sortable ones as buttons; the sort in force is the table's `sort`. */
 function columns(w: ProcessesWords): { label: string; align?: "end"; sortable?: boolean; hideBelow?: "regular" }[] {
-  return COLUMNS.map((c, i) => ({
-    label: columnLabel(c.key, i, w),
-    ...(c.align ? { align: c.align } : {}),
-    ...(c.key !== null ? { sortable: true } : {}),
-    ...(c.hideBelow ? { hideBelow: c.hideBelow } : {}),
-  }));
+  return COLUMNS.map((c) => {
+    const heading = c.key !== null ? HEADINGS[c.key] : c.label;
+    return {
+      label: heading ? w.t(heading) : "",
+      ...(c.align ? { align: c.align } : {}),
+      ...(c.key !== null ? { sortable: true } : {}),
+      ...(c.hideBelow ? { hideBelow: c.hideBelow } : {}),
+    };
+  });
 }
 
-/** The table: kind and uptime hide when it is narrow. */
+/** The table: owner, kind and uptime hide when it is narrow. */
 export function processTable(w: ProcessesWords, aw: AlertWords, actions: TableActions): { node: ElementNode<"ui-table">; update(e: PageEnv, s: TableState): MutationRecord[] } {
   const node = el("ui-table", { label: "", columns: columns(w) }, [], {
     sort: ({ column }) => { const key = COLUMNS[column]?.key; if (key) actions.sort(key); },
     toggle: ({ key }) => { actions.toggle(Number(key)); },
+    // A right-click on a row, or the Menu key on it: the row's menu, where the pointer or the row is.
+    rowcontextmenu: ({ key, x, y }) => { actions.menu(Number(key), { x, y }); },
   });
   const sortProp = new LiveProp(node, "sort");
   const tableLabel = new LiveProp(node, "label");

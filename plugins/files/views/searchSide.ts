@@ -1,24 +1,32 @@
-// The Search side of the Files tab (Ctrl ⇧ F; wiki: Files plugin › Quick open and search): a
-// query, Match case and Regular expression, then counts per file first, as the agent's search
-// answers; opening a file's row lists its matching lines, and a line opens the file there. The
-// same search as the agent's `files.search`, so the same skips (decision 12): excluded,
-// .gitignored and binary files are not searched. Replace is not built.
+// The Search side of the Files tab (Ctrl ⇧ F; wiki: Files plugin › Quick open and search, and
+// Files search redesign): the query searches as it is typed (300 ms after the last key, Enter at
+// once), with Match case and Regular expression beside it; a summary row with the count, Collapse
+// all and Search again; then counts per file first, as the agent's search answers. Opening a file's
+// row lists its matching lines, and a line opens the file there. The same search as the agent's
+// `files.search`, so the same skips (decision 12): excluded, .gitignored and binary files are not
+// searched. Replace is not built.
 
-import { el, insert, remove, send, setProp, setText, text, virtualRows, type ElementNode, type VirtualRows, type MutationRecord, type WireText } from "@papote/plugin/view";
+import { el, insert, remove, send, setProp, virtualRows, type ElementNode, type VirtualRows, type MutationRecord } from "@papote/plugin/view";
 import { isSearchFile, isSearchRun } from "../shared/types.ts";
-import { iconOf } from "./address.ts";
 import { SIDE_TOP } from "./inset.ts";
+import { ReferenceResults, readReferences, type ReferenceRow } from "./referencesModel.ts";
 import { SearchResults, type SearchRow } from "./searchModel.ts";
-import { call } from "./root.ts";
+import { buildControls, controlRecords, relabelRecords, type ControlHandlers, type ControlState, type Controls } from "./searchControls.ts";
+import { fileRowNode, replaceChildren } from "./searchNodes.ts";
+import { Debounce, Recents, SEARCH_DELAY_MS, outcomeOf, regexReason, type Outcome } from "./searchState.ts";
+import { call, rootKey } from "./root.ts";
 import type { Strings } from "./strings.ts";
 import { reason } from "./util.ts";
 
+/** Alt C and Alt R toggle the options while the focus is in the side; not on macOS, where Option C and R type characters. */
+const SHORTCUTS = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent) ? [] : ["Alt+C", "Alt+R"];
+
 /** The Search side's nodes while it is shown: built afresh each time (see `mount`). */
 interface SearchUi {
-  field: ElementNode<"ui-text-field">;
-  caseBox: ElementNode<"ui-checkbox">;
-  regexBox: ElementNode<"ui-checkbox">;
-  summary: WireText;
+  /** The block above the results: the query's controls, or the References header. */
+  top: ElementNode<"ui-stack">;
+  /** The query's controls; null while the References header is shown. */
+  controls: Controls | null;
   list: ElementNode<"ui-tree">;
   rows: VirtualRows;
 }
@@ -27,13 +35,27 @@ export class SearchSide {
   /** Its nodes while shown, `null` while the Explorer is: no record is sent then. */
   private ui: SearchUi | null = null;
   private readonly results = new SearchResults();
+  private readonly recents = new Recents();
+  /** The pause after the last key: the search runs when it ends. */
+  private readonly delay = new Debounce(SEARCH_DELAY_MS);
   private query = "";
   private caseSensitive = false;
   private regex = false;
-  private summaryText = "";
+  private searching = false;
+  private outcome: Outcome = { kind: "idle" };
+  private regexError: string | null = null;
+  private note: string | null = null;
   /** What the results on screen were searched with, for a file's lines asked later. */
   private ran = { query: "", regex: false, caseSensitive: false };
+  /** Rises with each search and each clear: an answer to an older one is dropped. */
   private seq = 0;
+  /** Find references' results (referencesModel.ts), shown in place of the text search while `refsMode`. */
+  private readonly refs = new ReferenceResults();
+  private refsMode = false;
+  /** How many nodes the block above the list holds now. */
+  private topCount = 0;
+  /** The next build of the controls puts the keyboard focus in the field (`focusField`). */
+  private focusNext = false;
 
   private readonly strings: () => Strings;
   private readonly openAt: (path: string, line: number) => unknown;
@@ -49,46 +71,116 @@ export class SearchSide {
    */
   mount(): ElementNode<"ui-stack"> {
     const s = this.strings();
-    const field = el("ui-text-field", { label: s.t("searchLabel"), value: this.query }, [], {
-      input: ({ value }) => {
-        this.query = value;
-      },
-      submit: ({ value }) => {
-        this.query = value;
-        void this.run(value);
-      },
-    });
-    const caseBox = el("ui-checkbox", { label: s.t("matchCase"), checked: this.caseSensitive }, [], {
-      change: ({ checked }) => {
-        this.caseSensitive = checked;
-        void this.run(this.query);
-      },
-    });
-    const regexBox = el("ui-checkbox", { label: s.t("regex"), checked: this.regex }, [], {
-      change: ({ checked }) => {
-        this.regex = checked;
-        void this.run(this.query);
-      },
-    });
-    const rows = virtualRows({ insert, remove }, () => this.results.rows().length, (i) => this.rowNode(i), { margin: 20 });
-    const list = el("ui-tree", { count: this.results.rows().length, label: s.t("searchResults"), density: "compact" }, [], {
+    const rows = virtualRows({ insert, remove }, () => this.rowCount(), (i) => this.rowNode(i), { margin: 20 });
+    const list = el("ui-tree", { count: this.rowCount(), label: s.t(this.refsMode ? "referencesResults" : "searchResults"), density: "compact" }, [], {
       range: ({ from, to }) => send(...rows.range(from, to)),
       toggle: ({ key, expanded }) => void this.setFileOpen(key, expanded),
-      activate: ({ key }) => {
-        const r = this.results.row(key);
-        if (!r) return;
-        if (r.depth === 0) void this.setFileOpen(r.path, !r.expanded);
-        else if (r.line !== undefined) this.openAt(r.path, r.line);
+      // As in the Explorer: a plain click on a line opens the file there; the keys, a right-click,
+      // a Ctrl or Shift click and a click on a file's row only select. Enter (`activate`) opens a
+      // line or opens and closes a file; a file's chevron does on one click (`toggle`).
+      select: ({ key, via, mods }) => {
+        if (via === "click" && !mods.ctrl && !mods.shift) this.openLine(key);
       },
+      activate: ({ key }) => this.activate(key),
     });
     rows.attach(list);
-    const summary = text(this.summaryText);
-    this.ui = { field, caseBox, regexBox, summary, list, rows };
-    // The field, options and summary pad off the edges; the results run to them.
-    return el("ui-stack", { gap: 1 }, [
-      el("ui-stack", { gap: 1, ...SIDE_TOP }, [field, el("ui-row", { gap: 2, wrap: true }, [caseBox, regexBox]), el("ui-text", { emphasis: "low" }, [summary])]),
-      list,
-    ]);
+    const built = this.topNodes();
+    // The field, options and summary (or the References header) pad off the edges; the results run to them.
+    this.topCount = built.nodes.length;
+    const top = el("ui-stack", { gap: 1, ...SIDE_TOP }, built.nodes);
+    this.ui = { top, controls: built.controls, list, rows };
+    return el("ui-stack", { gap: 1, keys: SHORTCUTS }, [top, list], { key: ({ name }) => this.shortcut(name) });
+  }
+
+  /** The nodes of the block above the results, built afresh: the controls or the References header. */
+  private topNodes(): { nodes: ElementNode[]; controls: Controls | null } {
+    const s = this.strings();
+    if (this.refsMode) {
+      const meta = this.refs.count === 0 ? s.t("referencesNone") : s.plural("referencesCount", this.refs.count, { files: s.plural("files", this.refs.files) });
+      const nodes = [
+        el("ui-row", { gap: 2, wrap: true }, [
+          el("ui-text", { emphasis: "high" }, [s.t("referencesTo", { word: this.refs.word })]),
+          el("ui-button", { size: "small", emphasis: "low", icon: "x" }, [s.t("referencesClear")], { press: () => this.clearReferences() }),
+        ]),
+        el("ui-text", { emphasis: "low" }, [meta]),
+      ];
+      return { nodes, controls: null };
+    }
+    const focus = this.focusNext;
+    this.focusNext = false;
+    return buildControls(s, this.controlState(), this.handlers, focus);
+  }
+
+  /**
+   * Ctrl ⇧ F or an address's `search`: the field takes the keyboard focus, when the side is next
+   * mounted or, shown already, at once (the controls are built again with `autoFocus`; the field's
+   * text is the query kept). Find references' header gives way to the field. A click on the Search
+   * tab does not call this, so the focus stays where it was.
+   */
+  focusField(): void {
+    this.focusNext = true;
+    if (this.refsMode) this.clearReferences();
+    else this.replaceTop();
+  }
+
+  /** Builds the block above the list again, in place of what it holds. */
+  private replaceTop(): void {
+    const ui = this.ui;
+    if (!ui) return;
+    const built = this.topNodes();
+    ui.controls = built.controls;
+    send(...replaceChildren(ui.top, this.topCount, built.nodes));
+    this.topCount = built.nodes.length;
+  }
+
+  private readonly handlers: ControlHandlers = {
+    typed: (value) => this.typed(value),
+    submit: (value) => {
+      this.query = value;
+      this.remember();
+      void this.run();
+    },
+    clear: () => {
+      this.setQuery("");
+      this.clearResults();
+    },
+    toggle: (key) => this.toggle(key),
+    collapseAll: () => {
+      this.results.closeAll();
+      this.paint();
+      this.draw();
+    },
+    again: () => void this.run(),
+    recent: (query) => {
+      this.setQuery(query);
+      this.remember();
+      void this.run();
+    },
+    plainText: () => {
+      this.regex = false;
+      void this.run();
+    },
+    matchCaseOff: () => {
+      this.caseSensitive = false;
+      void this.run();
+    },
+    retry: () => void this.run(),
+  };
+
+  private controlState(): ControlState {
+    return {
+      query: this.query,
+      caseSensitive: this.caseSensitive,
+      regex: this.regex,
+      anyOpen: this.results.rows().some((r) => r.depth === 0 && r.expanded),
+      view: { outcome: this.outcome, searching: this.searching, regexError: this.regexError, note: this.note, recents: this.recents.of(rootKey()) },
+    };
+  }
+
+  /** The controls show the state now; `force` draws the summary and the block under it again (new words). */
+  private paint(force = false): void {
+    const c = this.ui?.controls;
+    if (c) send(...controlRecords(this.strings(), c, this.controlState(), this.handlers, force));
   }
 
   /** The tab removed the node `mount` gave: nothing is sent until it is mounted again. */
@@ -96,94 +188,240 @@ export class SearchSide {
     this.ui = null;
   }
 
-  /** Fills the field with `query` and runs it (Ctrl K's "Search in all files"). */
-  async search(query: string): Promise<void> {
-    this.query = query;
-    if (this.ui) send(setProp(this.ui.field, "value", query));
-    await this.run(query);
+  /**
+   * The editor's `references` event (Find references): the places replace the controls' block with
+   * a header, "References to `word`", and the list shows them by file. False when the payload is
+   * not one (the side keeps what it had).
+   */
+  showReferences(payload: unknown): boolean {
+    const read = readReferences(payload);
+    if (!read) return false;
+    this.refs.set(read.word, read.items);
+    this.setMode(true);
+    return true;
   }
 
-  /** The tab shows another root: the search on screen runs again there. */
+  /** Leaves the References for the text search, with the query and results it had. */
+  clearReferences(): void {
+    if (!this.refsMode) return;
+    this.refs.set("", []);
+    this.setMode(false);
+  }
+
+  /** Swaps the block above the list and redraws the rows, for the References or the text search. */
+  private setMode(refs: boolean): void {
+    this.refsMode = refs;
+    this.replaceTop();
+    this.draw((u) => [setProp(u.list, "label", this.strings().t(refs ? "referencesResults" : "searchResults"))]);
+  }
+
+  /** Fills the field with `query` and runs it (Ctrl K's "Search in all files"). */
+  async search(query: string): Promise<void> {
+    this.clearReferences();
+    this.setQuery(query);
+    this.remember();
+    await this.run();
+  }
+
+  /**
+   * The tab shows another root: a search waiting for its pause or running is dropped and the rows go
+   * at once (one opened there would open the new root's file of that path), the query runs again
+   * there, and an empty side shows that root's recent searches.
+   */
   async rerun(): Promise<void> {
-    if (this.ran.query !== "") await this.run(this.ran.query);
+    this.clearReferences();
+    this.clearResults();
+    if (this.query.trim() !== "") await this.run();
   }
 
   relabel(): void {
     const s = this.strings();
-    this.draw(undefined, (ui) => [
-      setProp(ui.field, "label", s.t("searchLabel")),
-      setProp(ui.caseBox, "label", s.t("matchCase")),
-      setProp(ui.regexBox, "label", s.t("regex")),
-      setProp(ui.list, "label", s.t("searchResults")),
-    ]);
+    if (this.refsMode) {
+      this.setMode(true);
+      return;
+    }
+    this.draw((ui) => [...(ui.controls ? relabelRecords(s, ui.controls) : []), setProp(ui.list, "label", s.t("searchResults"))]);
+    this.paint(true);
+  }
+
+  /** The field's text changed: an empty field clears at once, any other text searches after a pause. */
+  private typed(value: string): void {
+    this.query = value;
+    if (value.trim() === "") {
+      this.clearResults();
+      return;
+    }
+    this.delay.schedule(() => void this.run());
+    this.paint();
+  }
+
+  private setQuery(query: string): void {
+    this.query = query;
+    if (this.ui?.controls) send(setProp(this.ui.controls.field, "value", query));
+  }
+
+  /** No query: no result, no count, and the search waiting or running is dropped. */
+  private clearResults(): void {
+    this.delay.cancel();
+    this.seq += 1;
+    this.searching = false;
+    this.regexError = null;
+    this.note = null;
+    this.outcome = { kind: "idle" };
+    this.ran = { ...this.ran, query: "" };
+    this.results.set([]);
+    this.paint();
+    this.draw();
+  }
+
+  /** The query is one the person meant (Enter, a line opened, Ctrl K): kept among the recent searches. */
+  private remember(): void {
+    this.recents.add(rootKey(), this.query);
+  }
+
+  /** A toggle of the options (the toolbar, Alt C, Alt R): the query runs again at once. */
+  private toggle(key: string): void {
+    if (key === "case") this.caseSensitive = !this.caseSensitive;
+    else if (key === "regex") this.regex = !this.regex;
+    else return;
+    if (this.query.trim() === "") this.paint();
+    else void this.run();
+  }
+
+  private shortcut(name: string): void {
+    if (this.refsMode) return;
+    this.toggle(name === "Alt+C" ? "case" : "regex");
+  }
+
+  /** The rows show what an earlier search found: a search runs, or the regex was refused. */
+  private stale(): boolean {
+    return this.searching || this.regexError !== null;
+  }
+
+  private activate(key: string): void {
+    const r = this.refsMode ? this.refs.row(key) : this.results.row(key);
+    if (r?.depth === 0) void this.setFileOpen(r.path, !r.expanded);
+    else this.openLine(key);
+  }
+
+  /** Opens the file of the line row `key` at that line; any other row: nothing. */
+  private openLine(key: string): void {
+    const r = this.refsMode ? this.refs.row(key) : this.results.row(key);
+    if (r?.depth !== 1 || r.line === undefined) return;
+    if (!this.refsMode) this.remember();
+    this.openAt(r.path, r.line);
+  }
+
+  private rowCount(): number {
+    return this.refsMode ? this.refs.rows().length : this.results.rows().length;
   }
 
   private rowNode(index: number): ElementNode<"ui-list-item"> | null {
+    if (this.refsMode) return this.referenceNode(index);
     const r: SearchRow | undefined = this.results.rows()[index];
     if (!r) return null;
     const s = this.strings();
+    const dim = this.stale();
     if (r.more !== undefined) return el("ui-list-item", { index, key: r.key, depth: 1, label: s.plural("moreLines", r.more), dim: true });
-    if (r.depth === 1) return el("ui-list-item", { index, key: r.key, depth: 1, label: s.t("searchLine", { line: r.line ?? 0, text: r.label.trim() }) });
-    return el("ui-list-item", { index, key: r.key, depth: 0, label: r.label, icon: iconOf(r.path, false), expandable: true, expanded: r.expanded }, [
-      el("ui-badge", {}, [s.count(r.count ?? 0)]),
-    ]);
+    if (r.depth === 1) {
+      const label = s.t("searchLine", { line: r.line ?? 0, text: r.label.trim() });
+      return el("ui-list-item", dim ? { index, key: r.key, depth: 1, label, dim } : { index, key: r.key, depth: 1, label });
+    }
+    return fileRowNode(s, { index, key: r.key, path: r.path, count: r.count ?? 0, expanded: r.expanded, dim });
+  }
+
+  private referenceNode(index: number): ElementNode<"ui-list-item"> | null {
+    const r: ReferenceRow | undefined = this.refs.rows()[index];
+    if (!r) return null;
+    const s = this.strings();
+    if (r.depth === 1) return el("ui-list-item", { index, key: r.key, depth: 1, label: s.t("searchLine", { line: r.line ?? 0, text: r.label }) });
+    return fileRowNode(s, { index, key: r.key, path: r.path, count: r.count ?? 0, expanded: r.expanded, dim: false });
   }
 
   /**
-   * The results changed: the count and the rows in view, the summary when given, and `more` of
-   * the shown nodes, in one batch. The model keeps them while the side is not shown.
+   * The results changed: the count and the rows in view, and `more` of the shown nodes, in one
+   * batch. The model keeps them while the side is not shown.
    */
-  private draw(summary?: string, more: (ui: SearchUi) => MutationRecord[] = () => []): void {
-    if (summary !== undefined) this.summaryText = summary;
+  private draw(more: (ui: SearchUi) => MutationRecord[] = () => []): void {
     const ui = this.ui;
     if (!ui) return;
-    send(setProp(ui.list, "count", this.results.rows().length), ...ui.rows.refresh(), ...(summary !== undefined ? [setText(ui.summary, summary)] : []), ...more(ui));
+    send(setProp(ui.list, "count", this.rowCount()), ...ui.rows.refresh(), ...more(ui));
   }
 
-  private async run(query: string): Promise<void> {
-    const seq = ++this.seq;
-    const s = this.strings();
+  /** Runs the query now: the rows on screen stay, dimmed, until the answer. */
+  private async run(): Promise<void> {
+    this.delay.cancel();
+    const query = this.query;
     if (query.trim() === "") {
-      this.results.set([]);
-      this.draw("");
+      this.clearResults();
       return;
     }
-    this.summaryText = s.t("searching");
-    if (this.ui) send(setText(this.ui.summary, this.summaryText));
+    const seq = ++this.seq;
+    const asked = { query, regex: this.regex, caseSensitive: this.caseSensitive };
+    this.searching = true;
+    this.note = null;
+    this.paint();
+    this.draw();
+    let answer: unknown;
     try {
-      const asked = { query, regex: this.regex, caseSensitive: this.caseSensitive };
-      const answer = await call<unknown>("search.run", asked);
-      if (seq !== this.seq) return;
-      this.ran = asked;
-      if (!isSearchRun(answer)) throw new Error("the backend answered something else");
-      this.results.set(answer.files);
-      const files = s.plural("files", answer.files.length + (answer.moreFiles ?? 0));
-      const line = answer.files.length === 0 ? s.t("searchNone") : s.plural("matches", answer.matches, { files });
-      this.draw(answer.moreFiles ? s.t("searchMore", { summary: line, more: s.plural("moreFiles", answer.moreFiles) }) : line);
+      answer = await call<unknown>("search.run", asked);
     } catch (error) {
-      if (seq !== this.seq) return;
-      this.results.set([]);
-      this.draw(s.t("searchFailed", { reason: reason(error) }));
+      if (seq === this.seq) this.failed(asked.regex, reason(error));
+      return;
     }
+    if (seq !== this.seq) return;
+    if (!isSearchRun(answer)) {
+      this.failed(false, "the backend answered something else");
+      return;
+    }
+    this.searching = false;
+    this.regexError = null;
+    this.ran = asked;
+    this.results.set(answer.files);
+    this.outcome = outcomeOf(answer, query, asked.caseSensitive);
+    this.paint();
+    this.draw();
+  }
+
+  /** The search failed: a refused regex keeps the last good results, any other failure says why. */
+  private failed(regex: boolean, why: string): void {
+    this.searching = false;
+    const bad = regex ? regexReason(why) : null;
+    if (bad === null) {
+      this.regexError = null;
+      this.results.set([]);
+      this.outcome = { kind: "failed", reason: why };
+    } else {
+      this.regexError = bad;
+    }
+    this.paint();
+    this.draw();
   }
 
   /** Opens or closes a file's row, asking for its lines the first time. */
   private async setFileOpen(path: string, open: boolean): Promise<void> {
+    if (this.refsMode) {
+      this.refs.setOpen(path, open);
+      this.draw();
+      return;
+    }
     this.results.setOpen(path, open);
     if (open && !this.results.listed(path)) {
-      const seq = this.seq;
+      // The lines belong to the results on screen, not to a search that may be running over them
+      // (`seq`): `ran` is a new object with each new results, so lines of older ones are dropped.
+      const ran = this.ran;
       try {
-        const answer = await call<unknown>("search.file", { path, ...this.ran });
-        if (seq !== this.seq) return;
+        const answer = await call<unknown>("search.file", { path, ...ran });
+        if (ran !== this.ran) return;
         if (isSearchFile(answer)) this.results.setLines(path, answer.matches, answer.more ?? 0);
         else this.results.setLines(path, []);
       } catch (error) {
-        if (seq !== this.seq) return;
+        if (ran !== this.ran) return;
         this.results.setOpen(path, false);
-        this.draw(this.strings().t("searchFailed", { reason: reason(error) }));
-        return;
+        this.note = this.strings().t("searchFailed", { reason: reason(error) });
       }
     }
+    this.paint();
     this.draw();
   }
 }

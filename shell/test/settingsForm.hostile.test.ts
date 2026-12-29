@@ -9,7 +9,7 @@ import { parseRoute, redirectTarget, settingsHref, settingsRouteHref } from "../
 import { MAX_STEPS_LIMIT, parseCost, parseKeepDays, parseMaxEntries, parseSteps, saveCaps, saveRetention } from "../src/state/settingsForm";
 import { isCategory, movedPage, pageIdOf } from "../src/state/settingsCategories";
 
-const saved: WorkspaceSettings = { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4, claudeMaxMemoryMb: 4096 };
+const saved: WorkspaceSettings = { maxStepsPerTurn: 100, maxCostPerTurn: 5, activityKeepDays: 30, activityMaxEntries: 10000, pluginIdleMinutes: 10, instructionsMaxBytes: 8192, readPageMaxBytes: 30000, ownWorkingFolderByDefault: true, commandTimeoutSeconds: 120, commandMaxOutputKib: 4096, commandResultLines: 200, commandResultChars: 30000, commandHeadLines: 60, commandReadLines: 400, commandTrimLines: 100, commandOutputsKeepDays: 30, commandOutputsMaxMib: 200, claudeStartSeconds: 60, claudeIdleMinutes: 10, claudeMaxProcesses: 4, claudeMaxMemoryMb: 4096, messageWaitMinutes: 10 };
 
 const HOSTILE_STEPS = [
   "-1", "-0", "+5", "1e3", "1E3", "0x10", "0b11", "0o7", "1_000", "1,000", "1 000", "١٢", "５",
@@ -98,8 +98,14 @@ describe("saveCaps: hostile input", () => {
 
 describe("Settings route: hostile addresses", () => {
   it("does not read extra parts, odd categories or escapes as a Settings page", () => {
+    // An unknown category and a page under it: Settings' own not-found, its side list kept, never a page.
+    for (const path of ["/settings/this-workspace/extra", "/settings/constructor/folder"]) {
+      const route = parseRoute(path);
+      expect(route.name, path).toBe("settings");
+      if (route.name === "settings") expect(pageIdOf(route.category ?? "", route.page), path).toBeNull();
+    }
     for (const path of [
-      "/settings/this-workspace/extra",
+      "/settings/this-workspace/extra/more",
       "/settings/workspace/folder/extra",
       "/settings/workspace/Folder",
       "/settings/This-Workspace",
@@ -110,7 +116,7 @@ describe("Settings route: hostile addresses", () => {
       "/settings/workspace%2Ffolder",
       "/settings/-x",
       "/settings/__proto__",
-      "/settings/constructor/folder",
+      "/settings/__proto__/folder",
       "/settings/%E0%A4%A",
       "/settingsx",
     ]) {

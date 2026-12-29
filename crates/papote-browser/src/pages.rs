@@ -2,21 +2,25 @@
 
 use crate::check;
 use crate::client::CdpClient;
+use crate::disguise::Disguise;
+use crate::marked::{marked_audit, marked_if, marked_layout, marked_logs, marked_read};
 use crate::on_page::{self, OnPage, Overview};
 use crate::page::{Page, lock};
 use crate::page_idle::{self, Slots, Sweep, Sweeper};
 use crate::popups::{self, Openers, Watch};
 use crate::profile::TEMPORARY_PROFILE_NOTICE;
+use crate::record::Films;
 use crate::resolve::{Lookup, Resolver, system_lookup, unresolved};
 use crate::screencast::Casts;
 use crate::service::BrowserService;
 use crate::slot::Slot;
+use crate::tabs::Tabs;
 use async_trait::async_trait;
 use papote_core::plugin::browser::screencast::{PAGE_IN_USE, Screencasts};
 use papote_core::plugin::browser::{
-    AgentPage, AgentPages, Audit, BROWSER_API, BrowserAnswer, BrowserFailure, BrowserRequest,
-    BrowserSource, BrowserStatus, CheckParams, Checked, EngineState, LogEntry, Logs, OpenParams,
-    OriginRules, PageAccess, PageOwner, ReadAnswer, Resized, Size, Verdict, mark_untrusted,
+    BROWSER_API, BrowserAnswer, BrowserFailure, BrowserRequest, BrowserSource, BrowserStatus,
+    CheckParams, Checked, EngineState, OpenParams, OriginRules, PageAccess, PageOwner, Resized,
+    Size, TabId, Verdict,
 };
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -39,12 +43,16 @@ pub struct Browser {
     /// The client of the running engine and what runs with it.
     client: tokio::sync::Mutex<Option<Connection>>,
     /// The agents' pages, whose windows are closed ([`crate::popups`]).
-    openers: Openers,
-    slots: Slots,
+    pub(crate) openers: Openers,
+    pub(crate) slots: Slots,
     /// The streams of the pages' frames to the shell (piece 9).
-    casts: Arc<Casts>,
+    pub(crate) casts: Arc<Casts>,
+    /// The videos of the pages ([`crate::record`]).
+    pub(crate) films: Films,
     /// Resolves the names agents' pages reach, shared by every page.
     resolver: Resolver,
+    /// The person's tabs ([`crate::tabs`]): which exist, in order, and the active one.
+    pub(crate) tabs: Arc<Tabs>,
 }
 
 /// The client of a running engine, with that engine's process id, the watch that closes the
@@ -70,13 +78,17 @@ impl std::fmt::Debug for Browser {
 impl Browser {
     /// The pages of `service`'s engine.
     pub fn new(service: BrowserService) -> Self {
+        let tabs = Arc::new(Tabs::default());
+        let slots = Slots::default();
         Self {
-            casts: Arc::new(Casts::new(service.clone())),
+            casts: Arc::new(Casts::new(service.clone(), tabs.clone(), slots.clone())),
+            films: Films::default(),
             service,
             client: tokio::sync::Mutex::new(None),
             openers: Openers::default(),
-            slots: Slots::default(),
+            slots,
             resolver: Resolver::new(system_lookup()),
+            tabs,
         }
     }
 
@@ -101,6 +113,8 @@ impl Browser {
     /// Closes `owner`'s page and forgets its size: its conversation ended. Nothing when it has
     /// none.
     pub async fn close(&self, owner: &PageOwner) {
+        // Its video is saved first, while its page still casts.
+        self.films.close(owner).await;
         let slot = lock(&self.slots).remove(owner);
         if let Some(slot) = slot
             && let Some(page) = slot.lock().await.page.take()
@@ -109,6 +123,7 @@ impl Browser {
             page.close().await;
         }
         self.casts.tidy(owner);
+        self.tabs.forget(owner);
     }
 
     /// The client of the running engine, starting the engine (and a client) when needed, and
@@ -126,12 +141,13 @@ impl Browser {
         {
             return Ok((held.client.clone(), held.temporary_profile));
         }
-        let client = CdpClient::new(info.cdp);
+        let disguise = Disguise::new(&info.user_agent, &info.product).map(Arc::new);
+        let client = CdpClient::new(info.cdp).with_disguise(disguise.clone());
         // A new engine: the pages of the one before are gone with it. What was kept for them
         // goes now, not when each owner next calls (which an idle conversation never does).
         self.openers.clear();
         self.drop_dead_pages();
-        let watch = popups::watch(&client, self.openers.clone())
+        let watch = popups::watch(&client, self.openers.clone(), disguise)
             .await
             .map_err(BrowserFailure::Failed)?;
         let sweep = Sweep {
@@ -166,6 +182,7 @@ impl Browser {
     fn screenshots_of(&self, owner: &PageOwner) -> PathBuf {
         let name = match owner {
             PageOwner::Person => "person".to_owned(),
+            PageOwner::Tab(TabId(n)) => format!("tab-{n}"),
             PageOwner::Conversation(id) => id.to_string(),
         };
         self.service.config().screenshots.join(name)
@@ -173,45 +190,6 @@ impl Browser {
 
     fn slot(&self, owner: &PageOwner) -> Arc<tokio::sync::Mutex<Slot>> {
         lock(&self.slots).entry(owner.clone()).or_default().clone()
-    }
-
-    /// Every conversation's open page, by conversation id (piece 13). A page busy with its
-    /// agent's call is listed without waiting for it, its address unknown (empty) meanwhile;
-    /// the address is read from the browser's history, which answers while a page loads.
-    /// Every conversation's: the host keeps those of the asking workspace.
-    async fn agent_pages(&self) -> AgentPages {
-        let slots: Vec<_> = lock(&self.slots)
-            .iter()
-            .filter_map(|(owner, slot)| match owner {
-                PageOwner::Conversation(id) => Some((id.clone(), slot.clone())),
-                PageOwner::Person => None,
-            })
-            .collect();
-        let mut pages = Vec::new();
-        for (conversation, slot) in slots {
-            let Ok(mut slot) = slot.try_lock() else {
-                pages.push(AgentPage {
-                    conversation,
-                    url: String::new(),
-                    title: String::new(),
-                });
-                continue;
-            };
-            let Some(page) = slot.open_page() else {
-                continue;
-            };
-            let (url, title) = match page.history().await {
-                Ok(h) => (h.url, h.title),
-                Err(_) => (String::new(), String::new()),
-            };
-            pages.push(AgentPage {
-                conversation,
-                url,
-                title,
-            });
-        }
-        pages.sort_by(|a, b| a.conversation.to_string().cmp(&b.conversation.to_string()));
-        AgentPages { pages }
     }
 
     async fn status(&self, owner: &PageOwner) -> Result<BrowserAnswer, BrowserFailure> {
@@ -314,10 +292,50 @@ impl BrowserSource for Browser {
         request: BrowserRequest,
     ) -> Result<BrowserAnswer, BrowserFailure> {
         match on_page::split(request) {
-            Err(Overview::Status) => self.status(&owner).await,
+            Err(Overview::Status) => {
+                let owner = self.tabs.resolve(&owner, false);
+                self.status(&owner).await
+            }
             Err(Overview::Pages) => Ok(BrowserAnswer::Pages(self.agent_pages().await)),
-            Ok(request) => self.on_page(owner, access, request).await,
+            Err(Overview::Tabs(op)) => self.tab_op(op).await,
+            Err(Overview::Host(method)) => Err(BrowserFailure::Invalid(format!(
+                "{method} is answered by the host, not the engine"
+            ))),
+            Ok(request) => {
+                // The person's page is their active tab; an `open` with none makes the first.
+                let owner = self
+                    .tabs
+                    .resolve(&owner, matches!(request, OnPage::Open(_)));
+                self.on_page(owner, access, request).await
+            }
         }
+    }
+
+    /// The call with `program` as what a start of the engine during it runs
+    /// ([`BrowserService::with_program`]).
+    async fn call_for(
+        &self,
+        program: Option<PathBuf>,
+        owner: PageOwner,
+        access: PageAccess,
+        request: BrowserRequest,
+    ) -> Result<BrowserAnswer, BrowserFailure> {
+        let call = self.call(owner, access, request);
+        self.service.with_program(program, call).await
+    }
+
+    async fn check_for(
+        &self,
+        program: Option<PathBuf>,
+        rules: OriginRules,
+        params: CheckParams,
+    ) -> Result<Checked, BrowserFailure> {
+        let check = self.check(rules, params);
+        self.service.with_program(program, check).await
+    }
+
+    async fn adopt(&self, owner: &PageOwner) -> Option<TabId> {
+        self.adopt_page(owner).await
     }
 
     async fn close(&self, owner: &PageOwner) {
@@ -354,7 +372,7 @@ impl BrowserSource for Browser {
 
 impl Browser {
     /// Runs `request` on `owner`'s page, one call at a time on it.
-    async fn on_page(
+    pub(crate) async fn on_page(
         &self,
         owner: PageOwner,
         access: PageAccess,
@@ -372,6 +390,11 @@ impl Browser {
         if let Some(page) = slot.page.as_ref() {
             page.set_access(access.clone());
         }
+        // On a tab lent to the agent, what it navigates to tells the site an agent asked.
+        let _agent_call = match slot.page.as_ref() {
+            Some(page) if request.may_navigate() => page.agent_acts(&access).await,
+            _ => None,
+        };
         let answer = match &request {
             OnPage::Open(params) => self.open(&owner, &mut slot, access, params).await,
             OnPage::Read(params) => {
@@ -380,7 +403,8 @@ impl Browser {
             }
             OnPage::Logs => {
                 let page = slot.page()?;
-                let logs = lock(&page.log).logs();
+                // A shared tab: the entries of the site shared alone.
+                let logs = lock(&page.log).logs_in(access.shared_site());
                 Ok(BrowserAnswer::Logs(marked_if(marks, logs, marked_logs)))
             }
             OnPage::WaitFor(params) => slot
@@ -410,6 +434,13 @@ impl Browser {
                     .await
                     .map(BrowserAnswer::Screenshot)
             }
+            OnPage::RecordStart(params) => {
+                let client = slot.page()?.client.clone();
+                let films = &self.films;
+                let started = films.start(&owner, &client, &self.casts, params).await;
+                started.map(BrowserAnswer::RecordStarted)
+            }
+            OnPage::RecordStop => self.films.stop(&owner).await.map(BrowserAnswer::Recorded),
             OnPage::History => slot.page()?.history().await.map(BrowserAnswer::History),
             OnPage::Navigate(params) => slot
                 .page()?
@@ -420,52 +451,18 @@ impl Browser {
                 let audit = slot.page()?.audit(params).await?;
                 Ok(BrowserAnswer::Audit(marked_if(marks, audit, marked_audit)))
             }
+            OnPage::Layout(params) => {
+                let layout = slot.page()?.layout(params).await?;
+                Ok(BrowserAnswer::Layout(marked_if(
+                    marks,
+                    layout,
+                    marked_layout,
+                )))
+            }
         };
         // The call's own time is not idle time, for the engine nor for the page.
         self.service.touch();
         slot.touch();
         answer
-    }
-}
-
-/// `read`'s text marked untrusted: page content an agent reads ([`mark_untrusted`]).
-fn marked_read(mut read: ReadAnswer) -> ReadAnswer {
-    read.text = mark_untrusted(&read.text);
-    read
-}
-
-/// `logs` with each console and exception message marked untrusted. A failed or blocked
-/// request's address comes from the page too, but it is an address, and read as one.
-fn marked_logs(mut logs: Logs) -> Logs {
-    for entry in &mut logs.entries {
-        match entry {
-            LogEntry::Console { text, .. } | LogEntry::Exception { text, .. } => {
-                *text = mark_untrusted(text);
-            }
-            LogEntry::FailedRequest { .. } | LogEntry::BlockedRequest { .. } => {}
-        }
-    }
-    logs
-}
-
-/// `audit` with each failing element's summary marked untrusted: axe's words, but they can
-/// quote the page's attribute values.
-fn marked_audit(mut audit: Audit) -> Audit {
-    for node in audit
-        .violations
-        .iter_mut()
-        .flat_map(|v| v.examples.iter_mut())
-    {
-        node.summary = mark_untrusted(&node.summary);
-    }
-    audit
-}
-
-/// `value` passed through `mark` when `marks` (the access says what the page shows is to be
-/// marked as its content), else as it is.
-fn marked_if<T>(marks: bool, value: T, mark: fn(T) -> T) -> T {
-    match marks {
-        true => mark(value),
-        false => value,
     }
 }

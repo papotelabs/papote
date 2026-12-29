@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-mammouth",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.5",
   "description": "Papote's Mammouth plugin: Papote's Mammouth provider as it detected it (its state, where its API key was found, its models with their prices, and its tiers), on a tab and as a Dashboard panel, and the API key's setting; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",
@@ -10,9 +10,9 @@
     "build:views": "esbuild views/mammouth.ts views/panel.ts --bundle --format=esm --platform=browser --target=es2022 --outbase=. --outdir=dist --log-level=warning",
     "build:backend": "node scripts/build-backend.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run && cargo fmt --check --manifest-path backend/Cargo.toml && cargo test --manifest-path backend/Cargo.toml",
+    "test": "vitest run && cargo fmt --check --manifest-path backend/Cargo.toml && cargo fmt --check --manifest-path ../shared/keyed-provider/Cargo.toml && cargo test --manifest-path backend/Cargo.toml && cargo test --manifest-path ../shared/keyed-provider/Cargo.toml",
     "coverage": "vitest run --coverage --coverage.reportOnFailure --coverage.reporter=lcov --coverage.reporter=text-summary",
-    "lint": "cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings"
+    "lint": "cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings && cargo clippy --manifest-path ../shared/keyed-provider/Cargo.toml --all-targets --features testing -- -D warnings"
   },
   "dependencies": {
     "@papote/plugin": "workspace:*"

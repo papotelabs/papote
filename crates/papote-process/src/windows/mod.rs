@@ -13,6 +13,7 @@
 //! no other child of this process picks them up.
 
 mod block;
+pub(crate) use block::quoted_arg;
 pub(crate) mod launcher;
 pub(crate) mod memory;
 pub(crate) mod pty;
@@ -59,6 +60,15 @@ pub(crate) fn spawn_lock() -> MutexGuard<'static, ()> {
     SPAWN.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// [`spawn_lock`] when no spawn holds it now, for [`crate::exit`].
+pub(crate) fn try_spawn_lock() -> Option<MutexGuard<'static, ()>> {
+    match SPAWN.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner()),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
+}
+
 /// A child this module started: its process, its Job object (whose only strong handle this is,
 /// so dropping it kills the tree; a [`crate::MemoryMeter`] holds it weakly) and this process's
 /// ends of its standard pipes.
@@ -100,7 +110,7 @@ pub(crate) fn spawn(spec: &Spec) -> io::Result<(RawChild, Vec<(u32, File)>)> {
         entries[*fd as usize] = (block::FOPEN | block::FPIPE, raw(&given.theirs) as isize);
     }
     let mut table = block::crt_table(&entries);
-    let mut line = block::command_line(spec.program.as_os_str(), &spec.args)?;
+    let mut line = block::command_line(spec.program.as_os_str(), &spec.args, &spec.quoted_args)?;
     let env = if spec.clear_env || !spec.env.is_empty() {
         let base: Vec<_> = if spec.clear_env {
             crate::spec::cleared_base()
@@ -168,22 +178,8 @@ pub(crate) fn spawn(spec: &Spec) -> io::Result<(RawChild, Vec<(u32, File)>)> {
         )
     }?;
     drop(attributes);
-    // SAFETY: CreateProcessW succeeded: both handles are new and owned by nobody else.
-    let (process, thread) = unsafe {
-        (
-            OwnedHandle::from_raw_handle(info.hProcess.0),
-            OwnedHandle::from_raw_handle(info.hThread.0),
-        )
-    };
-    // SAFETY: both handles are open; the process is suspended, so it has started nothing yet.
-    let joined = unsafe { AssignProcessToJobObject(HANDLE(raw(&job)), HANDLE(raw(&process))) };
-    // SAFETY: the thread handle is open; resuming runs the child, now inside the job.
-    if joined.is_err() || unsafe { ResumeThread(HANDLE(raw(&thread))) } == u32::MAX {
-        let error = io::Error::last_os_error();
-        // SAFETY: the process handle is open; ending a child that never ran.
-        let _ = unsafe { TerminateProcess(HANDLE(raw(&process)), 1) };
-        return Err(error);
-    }
+    // SAFETY: CreateProcessW succeeded, and `info` is its answer.
+    let process = unsafe { run_in_job(&info, &job) }?;
     let child = RawChild {
         process,
         job: Arc::new(job),
@@ -200,6 +196,34 @@ pub(crate) fn spawn(spec: &Spec) -> io::Result<(RawChild, Vec<(u32, File)>)> {
         .filter_map(|(fd, given)| given.ours.map(|ours| (fd, File::from(ours))))
         .collect();
     Ok((child, pipes))
+}
+
+/// Takes the suspended child `info` describes into `job`, then lets it run, so nothing it starts
+/// can escape the job. When that fails the child is ended, never run. Returns its process
+/// handle, which this then owns; the thread handle is closed.
+///
+/// # Safety
+///
+/// `info` is what a successful `CreateProcessW` (with `CREATE_SUSPENDED`) answered, its two
+/// handles new and owned by nobody else.
+unsafe fn run_in_job(info: &PROCESS_INFORMATION, job: &OwnedHandle) -> io::Result<OwnedHandle> {
+    // SAFETY: the caller's: both handles are new and owned by nobody else.
+    let (process, thread) = unsafe {
+        (
+            OwnedHandle::from_raw_handle(info.hProcess.0),
+            OwnedHandle::from_raw_handle(info.hThread.0),
+        )
+    };
+    // SAFETY: both handles are open; the process is suspended, so it has started nothing yet.
+    let joined = unsafe { AssignProcessToJobObject(HANDLE(raw(job)), HANDLE(raw(&process))) };
+    // SAFETY: the thread handle is open; resuming runs the child, now inside the job.
+    if joined.is_err() || unsafe { ResumeThread(HANDLE(raw(&thread))) } == u32::MAX {
+        let error = io::Error::last_os_error();
+        // SAFETY: the process handle is open; ending a child that never ran.
+        let _ = unsafe { TerminateProcess(HANDLE(raw(&process)), 1) };
+        return Err(error);
+    }
+    Ok(process)
 }
 
 impl RawChild {

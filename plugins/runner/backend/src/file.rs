@@ -11,10 +11,10 @@
 //!   refuse to write over a file that changed since.
 
 use crate::script::{Script, key_of};
-use papote_plugin_sdk::{ids::new_id, version_of};
+use papote_plugin_sdk::version_of;
+use papote_plugin_support::stored_file::{self, Content};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
-use std::io::{ErrorKind, Read, Write};
 use std::path::PathBuf;
 
 /// The file's name, in its folder.
@@ -24,7 +24,7 @@ pub const SHOWN: &str = ".papote/runner/runner.json";
 /// The format this plugin reads and writes.
 pub const FORMAT: u64 = 1;
 /// The file is read up to this size.
-pub const MAX_FILE: u64 = 1024 * 1024;
+pub const MAX_FILE: u64 = stored_file::MAX_FILE;
 /// The most scripts a file may hold.
 pub const MAX_SCRIPTS: usize = 500;
 /// The version of a missing file.
@@ -157,19 +157,10 @@ impl Store {
 
     /// Reads the file. An I/O failure other than a missing file is an error.
     pub fn load(&self) -> Result<Loaded, String> {
-        let f = match std::fs::File::open(self.path()) {
-            Ok(f) => f,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Loaded::Missing),
-            Err(e) => return Err(format!("could not open {SHOWN}: {e}")),
-        };
-        let mut bytes = Vec::new();
-        f.take(MAX_FILE + 1).read_to_end(&mut bytes).map_err(|e| format!("could not read {SHOWN}: {e}"))?;
-        let version = version_of(&bytes);
-        if bytes.len() as u64 > MAX_FILE {
-            return Ok(Loaded::Unreadable { reason: "it is larger than 1 MiB".into(), version });
-        }
-        let Ok(text) = String::from_utf8(bytes) else {
-            return Ok(Loaded::Unreadable { reason: "it is not UTF-8 text".into(), version });
+        let (text, version) = match stored_file::read_text(&self.path(), SHOWN)? {
+            Content::Missing => return Ok(Loaded::Missing),
+            Content::Unreadable { reason, version } => return Ok(Loaded::Unreadable { reason, version }),
+            Content::Text { text, version } => (text, version),
         };
         Ok(match parse(&text) {
             Ok(scripts) => Loaded::Read { scripts, version },
@@ -190,32 +181,10 @@ impl Store {
 }
 
 /// Writes `bytes` to `dir/name` through a temporary file renamed over it, creating `dir` if
-/// needed. Temporary files a killed write left are removed first: one writer, so any that
-/// exists is stale.
+/// needed (see [`stored_file::replace`]).
 pub fn write_atomic(dir: &std::path::Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    let prefix = format!(".{name}.");
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for e in entries.flatten() {
-            let n = e.file_name();
-            let n = n.to_string_lossy();
-            if n.starts_with(&prefix) && n.ends_with(".tmp") {
-                let _ = std::fs::remove_file(e.path());
-            }
-        }
-    }
-    let temp = dir.join(format!(".{name}.{}.tmp", new_id("w")));
-    let written = (|| {
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&temp, dir.join(name))
-    })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
-    written
+    stored_file::replace(dir, name, bytes)
 }
 
 #[cfg(test)]

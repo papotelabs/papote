@@ -16,6 +16,7 @@ use papote_core::process_owners::Registration;
 use papote_process::{ChildStderr, Flow, Io, Spec, Supervised, spawn};
 use std::collections::VecDeque;
 use std::ffi::OsString;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -45,6 +46,9 @@ pub struct EngineInfo {
     /// The browser's own name and version, as `Browser.getVersion` gives it
     /// (`HeadlessChrome/131.0.6778.86`); empty when it gave none.
     pub product: String,
+    /// The browser's own user agent, as `Browser.getVersion` gives it (it names
+    /// `HeadlessChrome`); empty when it gave none. What [`crate::disguise`] rewrites.
+    pub user_agent: String,
     /// The OS process id of the browser's main process, for diagnostics and for checking its
     /// tree (the tests look for listening sockets under it).
     pub pid: Option<u32>,
@@ -118,17 +122,48 @@ impl Engine {
 /// The browser's command line: headless, the debugging channel on the pipe, the profile folder
 /// `profile` (Papote's shared one, or a temporary one), and no first-run or default-browser
 /// prompts. No `--remote-debugging-port`: nothing listens.
-pub(crate) fn args(profile: &Path) -> Vec<OsString> {
+///
+/// WebRTC may use no UDP that does not go through a proxy (`--webrtc-ip-handling-policy=
+/// disable_non_proxied_udp`): its traffic is no request the guard sees. It holds for the whole
+/// engine, so the person's own pages lose direct WebRTC too where it applies (a call there goes
+/// through a relay, or fails). Measured 2026-12-29 with these arguments, two peers in one page
+/// and no ICE server: without it, 4 host candidates (mDNS names) and the peers connect, in
+/// Chrome 159 and Edge 159. With it, Chrome 159 gathers none and does not connect in any page;
+/// Edge 159 gathers none in a page that starts at `about:blank` and is then navigated (every
+/// page Papote makes), but 4 and connects in `Target.createTarget` with the address and in a
+/// window a page opens, whatever its first document (the site's, or `about:blank` running a
+/// link's `javascript:` address). So agents' pages rely on it only where nothing else reaches:
+/// [`crate::webrtc`] takes `RTCPeerConnection` out of their documents before their scripts
+/// run, in every engine, but for two places. A sandboxed `srcdoc` frame, in a process of its
+/// own, keeps the constructor; there this switch closes it (no candidate and no peer
+/// connected, Chrome 159 and Edge 159, 2026-12-29, `tests/webrtc.rs`). A window the page opens
+/// with an address runs without the script until it is closed, and one a link or a form with
+/// a named target opens at a `javascript:` address is handed back to the page through
+/// `opener`, the API included; there this switch holds on Chrome 159 only,
+/// and WebRTC is open on Edge 159 (the known gap of [`crate::webrtc`]).
+/// (The `--force-webrtc-ip-handling-policy` spelling used before closed neither browser.)
+/// With `proxy` (the loopback address of a refusing proxy such as
+/// `papote-proxy`), every connection, WebSockets included, goes through it, and Chromium's
+/// built-in bypass of loopback names is removed (`<-loopback>`).
+pub(crate) fn args(profile: &Path, proxy: Option<SocketAddr>) -> Vec<OsString> {
     let mut profile_arg = OsString::from("--user-data-dir=");
     profile_arg.push(profile.as_os_str());
-    vec![
+    let mut args: Vec<OsString> = vec![
         "--headless=new".into(),
         "--remote-debugging-pipe".into(),
         profile_arg,
         "--no-first-run".into(),
         "--no-default-browser-check".into(),
-        "about:blank".into(),
-    ]
+        // `navigator.webdriver` stays false, as in a browser nobody automates.
+        "--disable-blink-features=AutomationControlled".into(),
+        "--webrtc-ip-handling-policy=disable_non_proxied_udp".into(),
+    ];
+    if let Some(address) = proxy {
+        args.push(format!("--proxy-server=http://{address}").into());
+        args.push("--proxy-bypass-list=<-loopback>".into());
+    }
+    args.push("about:blank".into());
+    args
 }
 
 /// The start's probe, `Browser.getVersion`.
@@ -136,18 +171,32 @@ pub(crate) fn probe() -> String {
     serde_json::json!({ "id": PROBE_ID, "method": "Browser.getVersion" }).to_string()
 }
 
-/// What an answer to the probe says: `Some(product)` for the probe's answer (the product empty
-/// when missing), `None` for any other message.
-pub(crate) fn probe_answer(message: &str) -> Option<String> {
+/// What the probe's answer says of the browser: its product and its own user agent, each empty
+/// when missing.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Version {
+    pub(crate) product: String,
+    pub(crate) user_agent: String,
+}
+
+/// What an answer to the probe says: `Some(version)` for the probe's answer, `None` for any
+/// other message.
+pub(crate) fn probe_answer(message: &str) -> Option<Version> {
     let value: serde_json::Value = serde_json::from_str(message).ok()?;
     if value.get("id")?.as_i64()? != PROBE_ID {
         return None;
     }
-    let product = value
-        .pointer("/result/product")
-        .and_then(|p| p.as_str())
-        .unwrap_or_default();
-    Some(product.to_owned())
+    let text = |key: &str| {
+        value
+            .pointer(&format!("/result/{key}"))
+            .and_then(|p| p.as_str())
+            .unwrap_or_default()
+            .to_owned()
+    };
+    Some(Version {
+        product: text("product"),
+        user_agent: text("userAgent"),
+    })
 }
 
 /// The last lines of the browser's error output, prefixed for an error message.
@@ -182,13 +231,13 @@ fn drain(stderr: ChildStderr, tail: Arc<Mutex<VecDeque<String>>>) -> JoinHandle<
     })
 }
 
-/// Sends the probe and waits for its answer: `Some(product)`, or `None` when the channel
+/// Sends the probe and waits for its answer: `Some(version)`, or `None` when the channel
 /// ended first.
-async fn handshake(cdp: &CdpPipe) -> Option<String> {
+async fn handshake(cdp: &CdpPipe) -> Option<Version> {
     cdp.send(probe()).await.ok()?;
     while let Some(message) = cdp.recv().await {
-        if let Some(product) = probe_answer(&message) {
-            return Some(product);
+        if let Some(version) = probe_answer(&message) {
+            return Some(version);
         }
     }
     None
@@ -214,7 +263,8 @@ pub async fn launch(
             source,
         })?;
     let spec = Spec::new(&choice.program)
-        .args(args(profile))
+        // No proxy yet: the server does not hand the engine one (see `args`).
+        .args(args(profile, None))
         .stderr(Io::Piped)
         .pipe(BROWSER_READS, Flow::ToChild)
         .pipe(BROWSER_WRITES, Flow::FromChild);
@@ -234,8 +284,8 @@ pub async fn launch(
         return Err(BrowserError::ChannelClosed);
     };
     let (cdp, pumps) = cdp::open(to_browser, from_browser);
-    let product = match tokio::time::timeout(timeout, handshake(&cdp)).await {
-        Ok(Some(product)) => product,
+    let version = match tokio::time::timeout(timeout, handshake(&cdp)).await {
+        Ok(Some(version)) => version,
         Ok(None) => {
             // The channel ended: the browser exited, or closed the pipe without using it.
             let status = tokio::time::timeout(Duration::from_secs(5), child.wait()).await;
@@ -265,7 +315,8 @@ pub async fn launch(
         child,
         info: EngineInfo {
             browser: choice,
-            product,
+            product: version.product,
+            user_agent: version.user_agent,
             pid,
             temporary_profile: false,
             cdp,

@@ -30,6 +30,7 @@ use papote_artifacts::client::problem::SourceError;
 use papote_artifacts::client::transport::HttpsTransport;
 use papote_artifacts::client::{SourceClient, SourceRequest, read_index, root_fingerprint};
 use papote_artifacts::record::Channel;
+use papote_core::background::{BackgroundBegin, BackgroundRegistry, PapotePart};
 use papote_core::plugin::sources::{
     CATALOGUE_BADGE, SavedSource, SourceChannel, SourceId, SourceProblem,
 };
@@ -152,6 +153,8 @@ pub(crate) struct CheckJob {
     pub installed: Option<crate::installed_methods::InstalledPlugins>,
     /// The server's clock, which dates each check (`lastChecked`).
     pub clock: Arc<dyn Clock>,
+    /// Where each check shows while it reads its source.
+    pub background: Arc<BackgroundRegistry>,
 }
 
 impl CheckJob {
@@ -242,8 +245,11 @@ impl CheckJob {
         };
         // The semaphore is never closed, so this always holds a permit until the read ends.
         let permit = self.sources.checks.limit.acquire().await;
+        let shown = BackgroundBegin::papote(PapotePart::Server, "Checking a plugin source")
+            .with_detail(source.name.clone());
+        let shown = self.background.scope(shown);
         let outcome = self.read(&source).await;
-        drop(permit);
+        drop((permit, shown));
         let now = self.clock.now();
         let problem = outcome.as_ref().err().map(problem_of);
         let previous = lock(&self.sources.checks.health).get(&source.id).cloned();

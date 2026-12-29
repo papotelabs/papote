@@ -17,6 +17,7 @@ export interface MenuActs {
   push(publish: boolean): void;
   create(): void;
   refresh(): void;
+  review(): void;
 }
 
 /** The state the menu is drawn for: the branch list read, whether no write is under way, whether a branch may be made here. */
@@ -24,9 +25,11 @@ export interface MenuState {
   b: BranchesOk | null;
   idle: boolean;
   canCreate: boolean;
+  /** The branch the Review entry opens a review of (the one looked at); null: none to review. */
+  review: string | null;
 }
 
-export function chipMenu(w: Words, at: { x: number; y: number }, { b, idle, canCreate }: MenuState, acts: MenuActs): ElementNode {
+export function chipMenu(w: Words, at: { x: number; y: number }, { b, idle, canCreate, review }: MenuState, acts: MenuActs): ElementNode {
   const onBranch = b !== null && b.operation === null && !b.detached && !b.unborn && b.branch !== null;
   const remote = b ? fetchRemote(b) : null;
   const item = (label: string, icon: string, act: (() => void) | null, children: ElementNode[] = []): ElementNode =>
@@ -49,6 +52,7 @@ export function chipMenu(w: Words, at: { x: number; y: number }, { b, idle, canC
     pull,
     item(pushLabel, "arrow-up", canPush ? () => acts.push(publish) : null),
     el("ui-divider", {}),
+    item(review === null ? w.t("rv.title") : w.t("rv.entry.branch", { branch: review }), "git-pull-request", review === null ? null : () => acts.review()),
     item(w.t("br.newBranch"), "plus", canCreate ? () => acts.create() : null),
     item(w.t("refresh"), "rotate-cw", () => acts.refresh()),
   ], { close: () => acts.close() });

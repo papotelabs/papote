@@ -22,8 +22,14 @@ export function stageClass(fit: "contain" | "none", backdrop: "checker" | "plain
   return cx(STAGE, fit === "contain" ? STAGE_CONTAIN : STAGE_NONE, backdrop === "checker" ? CHECKER : undefined);
 }
 
+/**
+ * The cursor of an image whose view takes the pointer (`data-pointer`): a hand to press, a grab to
+ * move it (no touch scrolling then: the finger moves the image), a closed grab while it moves.
+ */
+const POINTER = "data-[pointer=click]:cursor-pointer data-[pointer=drag]:cursor-grab data-[pointer=drag]:touch-none data-[dragging=true]:cursor-grabbing select-none";
+
 export function imgClass(fit: "contain" | "none"): string {
-  return fit === "contain" ? "block [max-block-size:100%] [max-inline-size:100%] object-contain" : "block [max-inline-size:none]";
+  return cx(fit === "contain" ? "block [max-block-size:100%] [max-inline-size:100%] object-contain" : "block [max-inline-size:none]", POINTER);
 }
 
 /** The quiet line while the image comes, and the line in its place when it cannot be shown. */

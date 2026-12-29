@@ -4,6 +4,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import type { HistoryCommit } from "../shared/types.ts";
+import { EMPTY_TREES, commitTarget } from "../views/reviewModel.ts";
 import { FakeBackend, fileDiff, ok } from "./fakeBackend.ts";
 import { FakeShell, preload, type Node } from "./fakeShell.ts";
 
@@ -61,12 +62,51 @@ describe("the history on the overview", () => {
     expect(shell.text()).toContain("History");
   });
 
-  it("says the commit selected, a merge as such", async () => {
+  it("opens a commit whole in the Review screen on one click, once for a double-click, never on a move", async () => {
     await startTab(backend());
-    await act(shell.one("ui-commit-list"), "select", { hash: hash(5) });
-    expect(shell.one("ui-commit-list").props.selected).toBe(hash(5));
-    expect(shell.text()).toContain("Commit 5 · Ada");
-    expect(shell.text()).toContain("a merge of 2 parents");
+    const route = (): string => String(shell.sent("navigate").at(-1)?.route);
+    await act(shell.one("ui-commit-list"), "select", { hash: hash(4), via: "key" });
+    expect(shell.sent("navigate")).toEqual([]);
+    // No line says how to open a commit: a click does, as anywhere.
+    expect(shell.all("ui-text").map((n) => shell.textOf(n)).join(" ")).not.toMatch(/click/i);
+    await act(shell.one("ui-commit-list"), "select", { hash: hash(3), via: "click" });
+    expect(route()).toContain(`base=${hash(2)}&head=${hash(3)}&from=history`);
+    // The double-click's activate comes after its click: the commit is not opened again.
+    await act(shell.one("ui-commit-list"), "activate", { hash: hash(3) });
+    expect(shell.sent("navigate")).toHaveLength(1);
+    // Enter on the commit the arrow keys reached opens it.
+    await act(shell.one("ui-commit-list"), "select", { hash: hash(4), via: "key" });
+    await act(shell.one("ui-commit-list"), "activate", { hash: hash(4) });
+    expect(route()).toMatch(new RegExp(`^papote:git\\?view=review&kind=branches&base=${hash(2)}&head=${hash(4)}&from=history&pane=git%3Areview$`));
+    // A merge opens against its first parent; the first commit, with none, against the empty tree.
+    await act(shell.one("ui-commit-list"), "activate", { hash: hash(5) });
+    expect(route()).toContain(`base=${hash(4)}&head=${hash(5)}`);
+    await act(shell.one("ui-commit-list"), "activate", { hash: hash(1) });
+    expect(route()).toContain(`base=${EMPTY_TREES[0]}&head=${hash(1)}`);
+    // Back on the overview, the commit opened last is still the one selected.
+    shell.context([], {});
+    await shell.settle();
+    expect(shell.one("ui-commit-list").props.selected).toBe(hash(1));
+    // Back there, a click opens that commit again.
+    const opened = shell.sent("navigate").length;
+    await act(shell.one("ui-commit-list"), "select", { hash: hash(1), via: "click" });
+    expect(shell.sent("navigate")).toHaveLength(opened + 1);
+  });
+
+  it("says where a shallow clone's history stops, and opens that commit against the parent it names, not the empty tree", async () => {
+    const b = backend();
+    b.commits = [commit(5, [4]), commit(4, [3], { shallow: true })];
+    await startTab(b);
+    expect(shell.text()).toContain("The history stops at 0404040: this clone holds only the latest commits. To get the rest, run git fetch --unshallow in a terminal; if the history still stops here, the remote is cut too: fetch from a complete one.");
+    await act(shell.one("ui-commit-list"), "select", { hash: hash(4), via: "click" });
+    expect(String(shell.sent("navigate").at(-1)?.route)).toContain(`base=${hash(3)}&head=${hash(4)}`);
+    // A clone that is whole says nothing of it.
+    await startTab(backend());
+    expect(shell.text()).not.toContain("git fetch --unshallow");
+  });
+
+  it("opens a SHA-256 first commit against that format's empty tree", () => {
+    expect(commitTarget("ab".repeat(32), []).source).toEqual({ kind: "branches", base: EMPTY_TREES[1], head: "ab".repeat(32) });
   });
 
   it("reads further pages on Load older commits, and none when it all fits", async () => {
@@ -82,16 +122,46 @@ describe("the history on the overview", () => {
     expect(shell.all("ui-button").map((n) => shell.textOf(n))).not.toContain("Load older commits");
   });
 
-  it("says why the log could not be read", async () => {
+  it("says why the log could not be read in a toast, and History not loaded with Retry in its place", async () => {
     const b = backend();
-    shell = new FakeShell({ ...b.handlers(), history: () => { throw new Error("git log failed"); } });
+    let fail = true;
+    const history = b.handlers().history!;
+    shell = new FakeShell({ ...b.handlers(), history: (args) => { if (fail) throw new Error("git log failed"); return history(args); } });
     shell.install();
     vi.resetModules();
     await import("../views/tab.ts");
     shell.init();
     await shell.settle();
-    expect(shell.text()).toContain("Could not read the history: git log failed");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-history", tone: "danger", text: "Could not read the history: git log failed", action: { label: "Retry" } })]);
+    expect(shell.text()).toContain("History not loaded");
+    expect(shell.text()).not.toContain("git log failed");
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
     expect(shell.all("ui-commit-list")).toEqual([]);
+    fail = false;
+    await act(shell.byText("ui-button", "Retry"), "press");
+    expect(shell.one("ui-commit-list").props.commits).toHaveLength(5);
+  });
+
+  it("keeps the commits listed when a further page fails, and reads it again from its toast", async () => {
+    const b = backend();
+    b.pageSize = 2;
+    let fail = false;
+    const history = b.handlers().history!;
+    shell = new FakeShell({ ...b.handlers(), history: (args) => { if (fail) throw new Error("git log failed"); return history(args); } });
+    shell.install();
+    vi.resetModules();
+    await import("../views/tab.ts");
+    shell.init();
+    await shell.settle();
+    fail = true;
+    await act(shell.byText("ui-button", "Load older commits"), "press");
+    expect(shell.told("danger")).toEqual(["Could not read the history: git log failed"]);
+    expect(shell.one("ui-commit-list").props.commits).toHaveLength(2);
+    expect(shell.text()).not.toContain("History not loaded");
+    fail = false;
+    shell.pressToast("git-history");
+    await shell.settle();
+    expect(shell.one("ui-commit-list").props.commits).toHaveLength(4);
   });
 });
 
@@ -218,8 +288,48 @@ describe("a conflict", () => {
     expect(shell.byText("ui-button", "Mark as resolved").props.disabled).toBe(true);
     b.queued.resolve = [{ ok: false, reason: "not-conflicted", message: "a.txt has no conflict: it was not written" }];
     await act(shell.one("ui-conflict"), "change", { text: "done", resolved: 2, total: 2 });
-    expect(shell.all("ui-text", { tone: "danger" }).map((n) => shell.textOf(n))).toEqual(["Not written: a.txt has no conflict: it was not written"]);
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-conflict-save", tone: "danger", text: "Not written: a.txt has no conflict: it was not written" })]);
+    expect(shell.text()).not.toContain("Not written");
     expect(shell.byText("ui-button", "Mark as resolved").props.disabled).toBe(true);
+  });
+
+  it("says a file written with markers left as its state, and a stage refused in a toast with Mark as resolved on again", async () => {
+    const b = await start();
+    b.queued.resolve = [{ ok: true, path: "a.txt", size: 4, markers: 1 }];
+    await act(shell.one("ui-conflict"), "change", { text: "done", resolved: 2, total: 2 });
+    expect(shell.all("ui-text", { tone: "warning" }).map((n) => shell.textOf(n))).toEqual(["a.txt still has conflict markers."]);
+    expect(shell.toasts()).toEqual([]);
+    await act(shell.one("ui-conflict"), "change", { text: "done", resolved: 2, total: 2 });
+    b.queued.stage = [{ ok: false, reason: "locked", message: "another git is writing in this repository" }];
+    await act(shell.byText("ui-button", "Mark as resolved"), "press");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-conflict-stage", tone: "danger", text: "Not done: another git is writing in this repository", action: { label: "Retry" } })]);
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
+    expect(shell.byText("ui-button", "Mark as resolved").props.disabled).toBe(false);
+    // Retry of the toast stages again.
+    shell.pressToast("git-conflict-stage");
+    await shell.settle();
+    expect(b.writes("stage")).toEqual([{ paths: ["a.txt"] }, { paths: ["a.txt"] }]);
+  });
+
+  it("says a blame and a conflict that could not be read in a toast, with what is missing in their place", async () => {
+    const b = backend();
+    shell = new FakeShell({ ...b.handlers(), blame: () => { throw new Error("blame broke"); }, conflict: () => { throw new Error("conflict broke"); } });
+    shell.install();
+    vi.resetModules();
+    await import("../views/tab.ts");
+    shell.init(["b.txt"], "wide", { view: "blame" });
+    await shell.settle();
+    expect(shell.told("danger")).toEqual(["Could not read the blame of b.txt: blame broke"]);
+    expect(shell.text()).toContain("Blame not loaded");
+    shell.context(["a.txt"], { side: "conflict" });
+    await shell.settle();
+    expect(shell.told("danger").at(-1)).toBe("Could not read the conflicts of a.txt: conflict broke");
+    expect(shell.text()).toContain("Conflicts not loaded");
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
+    // Retry reads the repository and the file again.
+    const reads = shell.calls.filter((c) => c.handler === "conflict").length;
+    await act(shell.byText("ui-button", "Retry"), "press");
+    expect(shell.calls.filter((c) => c.handler === "conflict")).toHaveLength(reads + 1);
   });
 
   it("never pairs one file's conflict with another's path when the answers cross", async () => {

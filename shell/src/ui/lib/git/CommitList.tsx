@@ -1,9 +1,10 @@
 // `ui-commit-list`: commits newest first, each a row of short hash, subject, refs, author and
 // time, with an optional graph column (lanes drawn in SVG from the commits' parents). One option is
-// selected (`aria-selected`); the arrow keys move it, Home and End go to the ends, Enter activates.
+// selected (`aria-selected`); a press selects it (`via` click), the arrow keys move it, Home and
+// End go to the ends (`via` key), Enter or a double-click activates.
 
 import { For, Show, createEffect, createMemo, createSignal, on, splitProps } from "solid-js";
-import type { CommitRow } from "@papote/plugin";
+import type { CommitRow, CommitSelectVia } from "@papote/plugin";
 import { classes, type Native } from "../native";
 import { Time } from "../meters/Meters";
 import { COMMITS, LANE_COLORS, LANE_W, REF_LOOK, ROW_H } from "./gitLook";
@@ -16,7 +17,8 @@ export interface CommitListProps extends Native<HTMLUListElement> {
   graph?: boolean;
   selected?: string;
   empty?: string;
-  onSelect?: (hash: string) => void;
+  /** A press on a row (`click`) or the arrow keys, Home or End (`key`). */
+  onSelect?: (hash: string, via: CommitSelectVia) => void;
   onActivate?: (hash: string) => void;
 }
 
@@ -61,14 +63,19 @@ export function CommitList(props: CommitListProps) {
   // The row that takes the tab stop: the selected one, else the first.
   const stop = () => (own.commits.some((c) => c.hash === current()) ? current() : own.commits[0]?.hash);
   let list: HTMLUListElement | undefined;
-  const select = (hash: string) => {
+  const select = (hash: string, via: CommitSelectVia) => {
     setLocal(hash);
-    own.onSelect?.(hash);
+    own.onSelect?.(hash, via);
+  };
+  // The second press of a double-click selects nothing new: the first did, and `activate` follows.
+  const press = (e: MouseEvent, hash: string) => {
+    if (e.detail > 1 && current() === hash) return;
+    select(hash, "click");
   };
   const move = (to: number) => {
     const next = own.commits[Math.max(0, Math.min(own.commits.length - 1, to))];
     if (!next) return;
-    select(next.hash);
+    select(next.hash, "key");
     queueMicrotask(() => { list?.querySelector<HTMLElement>(`[data-hash="${CSS.escape(next.hash)}"]`)?.focus(); });
   };
   const keys = (e: KeyboardEvent, index: number) => {
@@ -100,7 +107,7 @@ export function CommitList(props: CommitListProps) {
                 aria-selected={current() === c.hash}
                 aria-label={GIT_WORDS.commit(shortHash(c.hash), c.subject)}
                 tabindex={stop() === c.hash ? 0 : -1}
-                onClick={() => { select(c.hash); }}
+                onClick={(e) => { press(e, c.hash); }}
                 onDblClick={() => { own.onActivate?.(c.hash); }}
                 onKeyDown={(e) => { keys(e, i()); }}
               >

@@ -3,10 +3,15 @@
 // and sets the anchor; Ctrl (Cmd on macOS) + click toggles one; Shift + click takes the range from
 // the anchor. Keys: ↑ ↓ Home End Page Up/Down move focus without selecting, Shift extends the range,
 // Space toggles (Shift + Space takes the range), Ctrl/Cmd + A selects all, Escape clears, Enter
-// activates. Activation (`onActivate`) is apart from selection: Enter and a plain double-click; a
-// click, plain or not, only selects. A right-click, the Menu key or
+// activates. Activation (`onActivate`) is apart from selection: Enter, and a plain double-click
+// (`activateOn: "double-click"`, the default; a click only selects) or a plain click (`"click"`,
+// which selects and activates once; a double-click then activates once, not twice). A click with a
+// modifier, one on a control in the row, one that ends a drag and a right-click never activate.
+// A right-click, the Menu key or
 // Shift+F10 opens the caller's menu (`onMenu`), selecting the item first when it was not.
 //
+// Rows that hold controls of their own (an option may hold none) take `treegrid`: the same list drawn
+// as a treegrid's rows, groups and levels (SelectListTypes.ts).
 // Items may come in groups, each under a label (`role="group"`). One item takes focus at a time
 // (roving tabindex), so focus can go back to a row (a menu's closing). Not virtual: every item is
 // drawn, for lists of tens to a few hundred rows of any height; VirtualList is the long list's.
@@ -23,11 +28,13 @@
 // - Moving rows (`onReorder`), while no sort is in force: drag a row, or Alt+↑/↓; the selected rows
 //   move together when the row is one of them. The caller applies the move; a live region says it.
 
-import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, splitProps, type JSX } from "solid-js";
-import { applyMove, dropTarget, focusTarget, groupSlices, pageOf, pageWindow, sortItems, stepTarget, type ReorderTarget, type SortOption, type SortState } from "./listOrder";
+import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, splitProps, untrack } from "solid-js";
+import { applyMove, compareOf, dropTarget, focusTarget, groupSlices, pageOf, pageWindow, sortItems, stepTarget, type ReorderTarget, type SortState } from "./listOrder";
+import { createProgressiveHold } from "./progressive";
+import type { ActivateVia, SelectListProps, SelectListRow } from "./SelectListTypes";
+import { classes, cx, inControl } from "./native";
 import { ltCount } from "./listStrings";
 import { FOCUS_INSET, TOUCH } from "./look";
-import { classes, cx, inControl, type Native } from "./native";
 import { createRowDrag } from "./rowDrag";
 import { NO_SELECTION, extend, inListOrder, pick, sameKeys, selectAll, type PickMods, type Selection } from "./selection";
 import { MoveAnnouncer, Pager, SortMenu } from "./SelectListBar";
@@ -41,83 +48,38 @@ const GROUP = "ui-select-group flex flex-col gap-[2px]";
 const GROUP_LABEL = "ui-select-group-label flex items-center gap-2 px-2 pbs-3 pbe-1 text-xs font-bold text-muted";
 /**
  * A row: hovered, selected (the accent's tint) or current (the accent's line too, as a list's open
- * item). A drag draws itself (dragGhost.ts).
+ * item). A drag draws itself (dragGhost.ts). Never shrunk: in a list lower than its rows, which
+ * scrolls, the touch size's minimum height would else let a row be squeezed under its content.
  */
 const ITEM = cx(
-  "ui-select-item flex inline-full cursor-default items-start rounded-md border border-transparent px-[0.6rem] py-[0.55rem] text-start select-none",
+  "ui-select-item flex inline-full flex-none cursor-default items-start rounded-md border border-transparent px-[0.6rem] py-[0.55rem] text-start select-none",
   "not-aria-selected:hover:border-border not-aria-selected:hover:bg-bg aria-selected:bg-accent-soft",
   "aria-[current=true]:border-accent-line aria-[current=true]:bg-accent-soft",
   FOCUS_INSET,
   TOUCH,
 );
 const REORDER_KEYS = "Alt+ArrowUp Alt+ArrowDown";
+/** A treegrid row's one cell: the row's content laid out as the row would lay it. */
+const CELL = "flex min-inline-0 flex-1 items-start";
+/** The roles of the list, a row and a group: a listbox's, or a treegrid's (`treegrid`). */
+const LIST_ROLES = { list: "listbox", row: "option", group: "group" } as const;
+const GRID_ROLES = { list: "treegrid", row: "row", group: "rowgroup" } as const;
+/** What a row is, for the drag: either kind, with its key. */
+const ROW_ITEM = '[role="option"][data-key], [role="row"][data-key]';
+/** Rows drawn at mount (about two screens), so a list shown again appears at once; the rest follows in idle chunks. */
+export const FIRST_ROWS = 40;
+/** Rows added per idle step. */
+const ROW_CHUNK = 40;
 
-/** What a row's drawing may read of its row; reactive. */
-export interface SelectListRow {
-  selected: () => boolean;
-  /** The row has the list's focus (the tab stop). */
-  focused: () => boolean;
-}
-
-export type ActivateVia = "click" | "key";
-
-export interface SelectListProps<T, G = never> extends Omit<Native<HTMLDivElement>, "onKeyDown" | "onSelectionChange"> {
-  /** The list's accessible name. */
-  label: string;
-  /** The items, when not grouped. */
-  items?: readonly T[];
-  /** Groups of items, each drawn under `groupLabel`, its items from `groupItems`. */
-  groups?: readonly G[];
-  groupItems?: (group: G) => readonly T[];
-  groupLabel?: (group: G) => JSX.Element;
-  /** A stable key per item: the selection holds keys. */
-  itemKey: (item: T) => string;
-  /** Draws an item's content inside its row. */
-  children: (item: T, row: SelectListRow) => JSX.Element;
-  /** Several items at once (the default); false: one at a time. */
-  multiple?: boolean;
-  /** The selected keys, owned by the caller; without it the list keeps its own. */
-  selected?: readonly string[];
-  /** Every change of the selection, in the list's order. */
-  onSelectionChange?: (keys: string[]) => void;
-  /** Enter and a plain double-click: open the item. */
-  onActivate?: (item: T, via: ActivateVia) => void;
-  /** The item marked current (`aria-current`): the one open beside the list. */
-  current?: (item: T) => boolean;
-  /** A right-click (at the pointer), the Menu key or Shift+F10 (below the row). */
-  onMenu?: (item: T, at: { x: number; y: number }, row: HTMLElement) => void;
-  onKeyDown?: (e: KeyboardEvent) => void;
-  /** The ways the person may sort the list; the sort menu shows only with some. */
-  sortOptions?: readonly SortOption<T>[];
-  /** The sort in force (null: the caller's order), owned by the caller; without it the list keeps its own, unsorted at first. */
-  sort?: SortState | null;
-  onSortChange?: (sort: SortState | null) => void;
-  /** Rearranges a group's items after the sort (a tree's order, with some rows left out); reactive. */
-  arrange?: (items: readonly T[]) => readonly T[];
-  /**
-   * Which rows may move (drag, Alt+↑/↓), all when left out. A move is computed over these rows alone, in
-   * the caller's order, so with `arrange` the others (a tree's nested rows) follow the row they hang from.
-   */
-  movable?: (item: T) => boolean;
-  /** ArrowRight (`"expand"`) and ArrowLeft (`"collapse"`) on the focused row; it answers the key of the row to focus (a parent), or nothing when the key has no meaning there. */
-  onExpand?: (item: T, action: "expand" | "collapse") => string | null | undefined;
-  /** Rows on a page: pages, with Previous and Next. None: every row at once. */
-  pageSize?: number;
-  /** The page shown, 0-based, owned by the caller; without it the list keeps its own. */
-  page?: number;
-  onPageChange?: (page: number) => void;
-  /** Rows move (drag, Alt+↑/↓) while no sort is in force; `keys` in list order. The caller applies the move. */
-  onReorder?: (keys: string[], to: ReorderTarget) => void;
-  /** With groups: whether rows may move into another group. Off by default. */
-  reorderAcrossGroups?: boolean;
-}
+export type { ActivateVia, SelectListProps, SelectListRow };
 
 export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
   const [own, rest] = splitProps(props, [
     "label", "items", "groups", "groupItems", "groupLabel", "itemKey", "children", "multiple", "selected",
-    "onSelectionChange", "onActivate", "current", "onMenu", "onKeyDown", "class",
-    "sortOptions", "sort", "onSortChange", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups",
+    "onSelectionChange", "onActivate", "activateOn", "current", "onMenu", "onKeyDown", "class",
+    "sortOptions", "sort", "onSortChange", "arrange", "movable", "onExpand", "pageSize", "page", "onPageChange", "onReorder", "reorderAcrossGroups", "manualOrder", "treegrid",
   ]);
+  const roles = () => (own.treegrid ? GRID_ROLES : LIST_ROLES);
   const uid = createUniqueId();
   const listId = () => rest.id ?? `${uid}-list`;
   let root: HTMLDivElement | undefined;
@@ -128,12 +90,12 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
 
   const [innerSort, setInnerSort] = createSignal<SortState | null>(null);
   const sort = () => (own.sort !== undefined ? own.sort : innerSort());
-  const compare = createMemo(() => {
+  const sortOption = createMemo(() => {
     const s = sort();
-    return s === null ? undefined : own.sortOptions?.find((o) => o.id === s.id)?.compare;
+    return s === null ? undefined : own.sortOptions?.find((o) => o.id === s.id);
   });
   const ordered = (items: readonly T[]) => {
-    const sorted = sortItems(items, compare(), sort()?.direction ?? "ascending");
+    const sorted = sortItems(items, compareOf(sortOption(), items), sort()?.direction ?? "ascending");
     return own.arrange ? own.arrange(sorted) : sorted;
   };
   /** Each group with its items, in the order shown; null when not grouped. */
@@ -155,11 +117,19 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     own.onPageChange?.(next);
   };
   const onPage = (index: number | undefined) => index !== undefined && index >= win().from && index < win().to;
-  const pageItems = createMemo(() => flat().slice(win().from, win().to));
-  /** The groups the page shows (all of them without pages, the empty ones too), each with its rows there. */
+  // Only the rows of the first page past the first ones are held: other pages draw when turned to.
+  const initialHeld = untrack(() => Math.max(0, win().to - win().from - FIRST_ROWS));
+  const hold = createProgressiveHold(initialHeld, { chunk: ROW_CHUNK });
+  createEffect(on(() => win().page, () => { hold.showAll(); }, { defer: true }));
+  /** The end of the rows drawn so far: the page's, once the rows held back are released. */
+  const drawnTo = () => (hold.held() === 0 ? win().to : Math.min(win().to, win().from + FIRST_ROWS + (initialHeld - hold.held())));
+  /** The page window as far as it is drawn; the rest of the list reasons on `win()`. */
+  const drawnWin = () => ({ ...win(), to: drawnTo() });
+  const pageItems = createMemo(() => flat().slice(win().from, drawnTo()));
+  /** The groups the page shows (all of them without pages, the empty ones too), each with its rows drawn there. */
   const pageGroups = createMemo(() => {
     const all = grouped() ?? [];
-    const slices = groupSlices(all.map(([, items]) => items.length), win());
+    const slices = groupSlices(all.map(([, items]) => items.length), drawnWin());
     const paged = own.pageSize !== undefined;
     return all.flatMap(([g, items], i): [G, readonly T[]][] => {
       const [from, to] = slices[i] ?? [0, 0];
@@ -195,12 +165,19 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     if (f !== null && onPage(indexOf().get(f))) return f;
     return selected().find((k) => onPage(indexOf().get(k))) ?? keys()[win().from] ?? null;
   });
+  // The tab stop must be a drawn row, or Tab skips the list: a selected row far down is drawn at once.
+  createEffect(() => {
+    const key = tabKey();
+    const at = key === null ? undefined : indexOf().get(key);
+    if (at !== undefined && at >= drawnTo()) hold.showAll();
+  });
   /** Focus on row `index`, turning to its page first; the row may be drawn only after the turn. */
   const focusAt = (index: number) => {
     const key = keys()[index];
     if (key === undefined) return;
     setPage(pageOf(index, own.pageSize));
     setFocusKey(key);
+    if (index >= drawnTo()) hold.showAll();
     const show = () => {
       const el = rows.get(key);
       el?.focus();
@@ -267,12 +244,15 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     if (at !== undefined && (active === null || active === document.body || root?.contains(active) === true)) focusAt(at);
   }, { defer: true }));
   const drag = createRowDrag({
+    item: ROW_ITEM,
     enabled: reorderable,
     moving: movedWith,
     target: (moved, over, side) => dropTarget(orderGroups(), moved, over, side, across()),
     drop: reorder,
   });
 
+  const clickOpens = () => own.activateOn === "click";
+  const modified = (e: MouseEvent) => e.ctrlKey || e.metaKey || e.shiftKey || e.altKey;
   const onItemClick = (item: T, e: MouseEvent) => {
     if (drag.takeClick() || inControl(e)) return;
     const key = own.itemKey(item);
@@ -281,10 +261,12 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     setFocusKey(key);
     const mods = modsOf(e);
     apply(pick(keys(), state(), index, mods, multiple()));
+    // A double-click's second click (`detail` 2) opens nothing more: the first one did.
+    if (clickOpens() && !modified(e) && e.detail <= 1) own.onActivate?.(item, "click");
   };
-  /** A plain double-click opens the item. */
+  /** A plain double-click opens the item, unless a plain click already does. */
   const onItemDoubleClick = (item: T, e: MouseEvent) => {
-    if (inControl(e) || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (clickOpens() || inControl(e) || modified(e)) return;
     own.onActivate?.(item, "click");
   };
   const openMenu = (item: T, at: { x: number; y: number }, row: HTMLElement) => {
@@ -381,6 +363,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     const key = () => own.itemKey(item);
     const isSelected = () => selectedSet().has(key());
     const focused = () => tabKey() === key();
+    const content = () => own.children(item, { selected: isSelected, focused });
     return (
       <div
         ref={(el) => {
@@ -393,17 +376,19 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
           });
         }}
         class={ITEM}
-        role="option"
+        role={roles().row}
         tabindex={focused() ? 0 : -1}
         aria-selected={isSelected() ? "true" : "false"}
         aria-current={own.current?.(item) === true ? "true" : undefined}
+        aria-level={own.treegrid?.level(item)}
+        aria-expanded={own.treegrid?.expanded(item)}
         data-key={key()}
         onClick={(e) => { onItemClick(item, e); }}
         onDblClick={(e) => { onItemDoubleClick(item, e); }}
         onContextMenu={(e) => { onItemMenu(item, e); }}
         onFocus={() => { setFocusKey(key()); }}
       >
-        {own.children(item, { selected: isSelected, focused })}
+        <Show when={own.treegrid} fallback={content()}><div class={CELL} role="gridcell">{content()}</div></Show>
       </div>
     );
   };
@@ -419,7 +404,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
       }}
       id={listId()}
       class={classes(LIST, placement)}
-      role="listbox"
+      role={roles().list}
       aria-label={own.label}
       aria-multiselectable={multiple() ? "true" : undefined}
       aria-describedby={reorderable() ? cx(rest["aria-describedby"], hintId) : rest["aria-describedby"]}
@@ -432,8 +417,11 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
             groupSeq += 1;
             const labelId = `${uid}-g${String(groupSeq)}`;
             return (
-              <div class={GROUP} role="group" aria-labelledby={labelId}>
-                <div class={GROUP_LABEL} id={labelId}>{own.groupLabel?.(group)}</div>
+              <div class={GROUP} role={roles().group} aria-labelledby={labelId}>
+                {/* A treegrid's group label is its header row's one cell. */}
+                <Show when={own.treegrid} fallback={<div class={GROUP_LABEL} id={labelId}>{own.groupLabel?.(group)}</div>}>
+                  <div class="contents" role="row"><div class={GROUP_LABEL} id={labelId} role="rowheader">{own.groupLabel?.(group)}</div></div>
+                </Show>
                 <For each={rowsOfGroup().get(group) ?? []}>{option}</For>
               </div>
             );
@@ -448,7 +436,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     <Show when={framed()} fallback={listbox(own.class)}>
       <div class={classes(FRAME, own.class)}>
         <Show when={(own.sortOptions?.length ?? 0) > 0}>
-          <SortMenu options={own.sortOptions ?? []} sort={sort()} onChange={changeSort} controls={listId()} />
+          <SortMenu options={own.sortOptions ?? []} sort={sort()} onChange={changeSort} controls={listId()} manualOrder={own.manualOrder ?? own.onReorder !== undefined} />
         </Show>
         {listbox(LIST_IN_FRAME)}
         <Show when={own.pageSize !== undefined}>

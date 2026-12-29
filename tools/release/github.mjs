@@ -18,7 +18,9 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { checkout, fail, installerName, isVersion, option } from "../release-common/common.mjs";
+import { channelFor, checkout, fail, installerName, isBeta, isVersion, option, VERSION_FORMS } from "../release-common/common.mjs";
+import { programPath } from "../release-common/which.mjs";
+import { checkAgainstTargets } from "./integrity.mjs";
 import { readSigned, sha256 } from "./metadata.mjs";
 import { requireRepository } from "./paths.mjs";
 import { compareVersions } from "./status.mjs";
@@ -57,7 +59,7 @@ function checkRepo(repo) {
 export function repository(args) {
   const given = option(args, "repo");
   if (given) return checkRepo(given);
-  const r = spawnSync("git", ["remote", "get-url", "origin"], { cwd: checkout, encoding: "utf8" });
+  const r = spawnSync(programPath("git"), ["remote", "get-url", "origin"], { cwd: checkout, encoding: "utf8" });
   if (r.error || r.status !== 0) fail("could not read `git remote get-url origin`: pass --repo owner/name");
   return repoFromRemote(r.stdout) ?? fail(`origin (${r.stdout.trim()}) is not on github.com: pass --repo owner/name`);
 }
@@ -77,13 +79,14 @@ export function publishedRelease(repoDir, version) {
     if (top === "papote" && v && file === installerName(v)) releases.set(v, t.custom ?? {});
   }
   const live = [...releases].filter(([, c]) => c.yanked !== true).map(([v]) => v).sort(compareVersions);
-  const newest = live.at(-1);
-  const v = version ?? newest ?? fail("no Papote release is published in the local repository: run publish first");
+  // GitHub's "latest" is a stable release: the newest stable one, whatever betas stand above it.
+  const newestStable = live.filter((x) => !isBeta(x)).at(-1);
+  const v = version ?? live.at(-1) ?? fail("no Papote release is published in the local repository: run publish first");
   const custom = releases.get(v) ?? fail(`Papote ${v} is not published in the local repository: run publish first (the notes come from there)`);
   if (custom.yanked === true) fail(`Papote ${v} is yanked: it is not shown on GitHub`);
   const channel = custom.channel === "beta" ? "beta" : "stable";
   const notes = typeof custom.notes === "string" && custom.notes.trim() !== "" ? custom.notes : `Papote ${v}.`;
-  return { version: v, channel, notes, newest: v === newest };
+  return { version: v, channel, notes, newest: v === newestStable };
 }
 
 /**
@@ -307,13 +310,12 @@ export async function publishOnGitHub({ gh, repo, version, channel, notes, newes
 export async function github(s, args, env, { request = fetchRequest, repo } = {}) {
   requireRepository(s);
   const given = option(args, "version");
-  if (given !== undefined && !isVersion(given)) fail(`--version ${given} is not x.y.z`);
-  const channelOpt = option(args, "channel");
-  if (channelOpt !== undefined && channelOpt !== "stable" && channelOpt !== "beta") fail(`--channel ${channelOpt}: stable or beta`);
+  if (given !== undefined && !isVersion(given)) fail(`--version ${given} is not ${VERSION_FORMS}`);
   const published = publishedRelease(s.repoDir, given);
-  const channel = /** @type {"stable" | "beta"} */ (channelOpt ?? published.channel);
+  const channel = channelFor(published.version, option(args, "channel"));
   if (channel !== published.channel) console.warn(`warning: ${published.version} is published on ${published.channel}; GitHub will show it as ${channel}`);
   const { commit, assets } = releaseAssets(s.installersDir, published.version);
+  checkAgainstTargets(s.repoDir, published.version, assets);
   const target = repo ?? repository(args);
   const gh = githubApi(githubToken(env), target, request);
   console.log(`Papote ${published.version} (${channel}) → github.com/${target}, tag v${published.version} on ${commit.slice(0, 12)}`);

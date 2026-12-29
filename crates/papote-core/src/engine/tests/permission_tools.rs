@@ -46,14 +46,28 @@ fn world_with(mode: ApprovalMode, grant: impl FnOnce(&mut PluginGrant)) -> World
         program_checks: Vec::new(),
         backend: BackendKind::Wasm,
         component_sha256: Some("00".into()),
+        pins_updates: true,
         added_at: Timestamp(0),
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     };
     grant(&mut demo);
     block_on(w.store.set_added_plugins(&w.slug, vec![demo])).unwrap();
+    declare_network(&w, "demo", &["https://quay.io"]);
     w
+}
+
+/// Makes `plugin`'s manifest, as found, declare `hosts`: a request for a host the manifest
+/// never declared is large, so the tests of the level's own size say what the plugin declares.
+pub(super) fn declare_network(w: &World, plugin: &str, hosts: &[&str]) {
+    let manifest = json!({ "id": plugin, "name": plugin, "version": "1.0.0", "api": 1,
+        "permissions": { "network": hosts } });
+    w.plugins.set_found(crate::plugin::added::Found {
+        valid: vec![crate::plugin::manifest::parse(&manifest.to_string()).unwrap()],
+        refused: Default::default(),
+    });
 }
 
 fn stored(w: &World) -> PluginGrant {

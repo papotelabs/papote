@@ -2,7 +2,7 @@
 //!
 //! The core's kinds: `question` (from `papote.ask`), `confirmation` (from `papote.confirm` and
 //! the gate), `notification` (from `papote.notify`), `secret` (from `papote.show_secret`),
-//! `add-plugin` (from `papote.propose_plugin`), `link-mcp` (from `papote.link_mcp`), `agent-call` (from `papote.call_agent`),
+//! `file` (from `papote.show_file`), `add-plugin` (from `papote.propose_plugin`), `link-mcp` (from `papote.link_mcp`), `agent-call` (from `papote.call_agent`),
 //! `lessons` (from learning), and `budget-paused`, `turn-failed`, `working-folder-failed` and
 //! `permission-refused` (raised by the core). `data` is written once when the card is shown; `status` and `outcome` change when the person answers (the answers and
 //! outcomes are in [`crate::card_answer`], re-exported here).
@@ -16,6 +16,7 @@ use crate::link_mcp::LinkMcpData;
 use crate::notify::NotificationData;
 use crate::plugin::refused::PermissionRefusedData;
 use crate::propose::AddPluginData;
+use crate::show_file::FileCardData;
 use crate::show_secret::SecretCardData;
 use crate::time::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -90,6 +91,9 @@ pub enum CardBody {
     Notification(NotificationData),
     /// From `papote.show_secret`: the reference, never the value; waits for nobody.
     Secret(SecretCardData),
+    /// From `papote.show_file`: files of the working folder kept as attachments of the
+    /// conversation; waits for nobody (`status: null`).
+    File(FileCardData),
     /// From `papote.propose_plugin`.
     AddPlugin(Box<AddPluginData>),
     /// From `papote.link_mcp`: the turn waits for **Link** or **Decline**.
@@ -286,6 +290,7 @@ impl Card {
             CardBody::Confirmation(_) => "confirmation",
             CardBody::Notification(_) => "notification",
             CardBody::Secret(_) => "secret",
+            CardBody::File(_) => "file",
             CardBody::AddPlugin(_) => "add-plugin",
             CardBody::LinkMcp(_) => "link-mcp",
             CardBody::AgentCall(_) => "agent-call",

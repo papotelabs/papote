@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildPlan, describeStep, parseArgs } from "./plan.mjs";
+import { COMPILED_IN, buildPlan, describeStep, parseArgs } from "./plan.mjs";
 import { resolveCommand } from "./exec.mjs";
 import { mergeChanges, parseNameStatus, parseUntracked } from "./git.mjs";
 
-const opts = { full: false, coverage: true, base: "origin/main", failFast: false, plan: false };
+const opts = { full: false, coverage: true, base: "origin/dev", failFast: false, plan: false };
 const known = new Set(["plugins/files/package.json", "plugins/files/backend/Cargo.toml", "crates/papote-core/Cargo.toml", "crates/papote-server/Cargo.toml"]);
 const env = {
   exists: (p) => known.has(p),
@@ -32,6 +32,14 @@ test("Rust: --full and a lockfile run the whole workspace", () => {
     assert.deepEqual(plan.find((s) => s.id === "rust-test").args, ["test", "--locked", "--no-fail-fast"]);
     assert.ok(!ids(plan).includes("rust-test-guards"));
   }
+});
+
+test("Rust: a use-case page is compiled into papote-core, so it runs that crate's steps", () => {
+  const page = ids(buildPlan(mod("docs/use-cases/trip-planning.md"), opts, env, "abc"));
+  assert.deepEqual(page, ["main", "guard", "rust-fmt", "rust-clippy", "rust-test-guards", "rust-test-papote-core", "rust-bindings", "rust-cfg", "scan", "gitleaks"]);
+  assert.deepEqual(ids(buildPlan(mod("docs/use-cases/a.md", "crates/papote-core/src/a.rs"), opts, env, "abc")), page);
+  assert.equal(COMPILED_IN["docs/use-cases/"], "papote-core");
+  assert.ok(!ids(buildPlan(mod("docs/a.md", "docs/use-cases.md"), opts, env, "abc")).includes("rust-fmt"));
 });
 
 test("a removed crate is not tested", () => {
@@ -67,6 +75,20 @@ test("release tools and the scripts themselves", () => {
   assert.ok(plan.includes("prepush-tests") && plan.includes("scripts-lint"));
 });
 
+test("each tested tools folder runs its tests when it changes, and tools and plugin views are linted", () => {
+  for (const [path, id] of [
+    ["tools/notices/a.mjs", "notices-tests"], ["tools/release-common/a.mjs", "release-common-tests"],
+    ["tools/release-plugins/a.mjs", "release-plugins-tests"], ["tools/dev/a.mjs", "dev-tests"], ["tools/ci/a.mjs", "ci-tests"],
+  ]) {
+    const plan = ids(buildPlan(mod(path), opts, env, "x"));
+    assert.ok(plan.includes(id) && plan.includes("scripts-lint"), path);
+    assert.ok(!plan.includes("release-tests") || id === "release-tests", path);
+  }
+  const views = ids(buildPlan(mod("plugins/files/views/a.ts"), opts, env, "x"));
+  assert.ok(views.includes("scripts-lint"));
+  assert.ok(!ids(buildPlan(mod("plugins/files/src/a.ts"), opts, env, "x")).includes("scripts-lint"));
+});
+
 test("sources: coverage and duplication by default, a warning with --no-coverage", () => {
   const ts = ids(buildPlan(mod("plugins/files/src/a.ts"), opts, env, "x"));
   assert.ok(ts.includes("coverage") && ts.includes("duplication") && !ts.includes("tests-nearby"));
@@ -84,7 +106,7 @@ test("describeStep shows the command and its folder", () => {
 
 test("parseArgs", () => {
   assert.deepEqual(parseArgs([]), opts);
-  assert.equal(parseArgs(["--base", "origin/dev", "--full"]).base, "origin/dev");
+  assert.equal(parseArgs(["--base", "origin/main", "--full"]).base, "origin/main");
   assert.equal(parseArgs(["--base=up/x", "--coverage", "--plan", "--fail-fast"]).base, "up/x");
   assert.equal(parseArgs(["--coverage"]).coverage, true);
   assert.equal(parseArgs(["--no-coverage"]).coverage, false);
@@ -106,10 +128,10 @@ test("git output: names with spaces, renames as delete and add, untracked, empty
 });
 
 test("resolveCommand: cmd.exe for Windows shims, arguments checked", () => {
-  assert.deepEqual(resolveCommand("pnpm", ["run", "lint"], "win32"), { file: "cmd.exe", args: ["/d", "/s", "/c", "pnpm", "run", "lint"] });
+  assert.deepEqual(resolveCommand("pnpm", ["run", "lint"], "win32", {}), { file: "cmd.exe", args: ["/d", "/s", "/c", "pnpm", "run", "lint"] });
   assert.deepEqual(resolveCommand("pnpm", ["run", "lint"], "linux"), { file: "pnpm", args: ["run", "lint"] });
   assert.deepEqual(resolveCommand("cargo", ["a b & c"], "win32"), { file: "cargo", args: ["a b & c"] });
   for (const bad of ["a b", "x&calc", "a|b", '"q"', "%PATH%", "a^b", "!x", ""]) {
-    assert.throws(() => resolveCommand("pnpm", [bad], "win32"), /refusing/);
+    assert.throws(() => resolveCommand("pnpm", [bad], "win32", {}), /refusing/);
   }
 });

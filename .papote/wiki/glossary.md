@@ -23,13 +23,13 @@ The words the wiki and the code use, as they mean in Papote. Where a page detail
 | **Card** | A block in a conversation that shows a result or asks the person something. The core draws `question`, `confirmation`, `notification`, `secret`, `add-plugin`, `link-mcp`, `agent-call`, `budget-paused`, `turn-failed`, `working-folder-failed`, `permission-refused` and `lessons`; plugins draw theirs with `conversation.card` ([card.rs](file:crates/papote-core/src/card.rs)). |
 | **Claude Code provider** | The `claude` command run as a provider, on the person's Claude subscription; an *outside agent*. |
 | **Compaction** | The core replaces the earlier part of the model's view with a summary when the context nears its window ([compact.rs](file:crates/papote-core/src/engine/compact.rs)). |
-| **Conversation state** | `your-turn`, `working`, `needs-you`, `done` or `ended` ([conversation.rs](file:crates/papote-core/src/conversation.rs)). |
+| **Conversation state** | `your-turn`, `working`, `needs-you`, `done` or `ended` ([conversation.rs](file:crates/papote-core/src/conversation.rs)). A `working` one may be waiting for a place: its start waits for a process slot ([[Conversations]]). |
 | **Core** | The core backend, or the `papote-core` crate inside it: the rules, with no IO, and traits implemented by adapter crates ([[Backend › Crates and responsibilities]]). |
 | **Core tools** | Tools Papote serves itself under `papote.`: `ask`, `confirm`, `notify`, `show_secret`, `call_agent`, `guide`, `tag`, `rename`, `close`, `request_tool`, `propose_plugin` and others. |
 | **Effort** | `low`, `medium`, `high` or `max`: how many tokens an agent may spend, mapped per provider ([choice.rs](file:crates/papote-core/src/choice.rs)). |
 | **Engine** | The core's agent loop, a struct in `papote-core` ([[Backend › A turn and an agent run]]). |
 | **Fallback** | Plain text a plugin card carries, shown when the plugin that draws its kind is gone. |
-| **Grant** | What the person agreed one plugin may reach in one workspace: the Granted and Blocked lists plus the backend kind and component hash. The runner starts from it, never from the manifest on disk ([[Plugin grants]]). |
+| **Grant** | What the person agreed one plugin may reach in one workspace: the Granted and Blocked lists plus the backend kind, the component hash and the copy of the plugin it was given to. The runner starts from it, never from the manifest on disk ([[Plugin grants]]). |
 | **Granted** | A plugin's list of allowed items (`kind:target`, a value or a glob). |
 | **Handler** | A method of a plugin's backend named by a contribution; the core calls it over JSON-RPC. |
 | **Home** | The opening page; also the Home file, the Assistant's agent file outside a workspace. |

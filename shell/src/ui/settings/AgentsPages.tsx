@@ -38,7 +38,7 @@ export function ApprovalLevelsPage(props: { snapshot: WorkspaceSnapshot }) {
   /** The other mode's address: the template from a workspace, the workspace back from the template. */
   const otherHref = () => approvalLevelsHref(ws().slug, !template());
   const other = () => (
-    <a class={TOOL_LINK} href={otherHref()} data-action={template() ? "levels-to-workspace" : "levels-to-template"} onClick={(e) => { followLink(e, otherHref()); }}>
+    <a class={`${TOOL_LINK} text-sm`} href={otherHref()} data-action={template() ? "levels-to-workspace" : "levels-to-template"} onClick={(e) => { followLink(e, otherHref()); }}>
       {template() ? sv("levels.toWorkspace", { workspace: ws().name }) : sv("levels.toTemplate")}
     </a>
   );

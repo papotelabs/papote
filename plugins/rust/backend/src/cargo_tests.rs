@@ -264,3 +264,30 @@ fn a_run_fits_in_a_tool_call_and_a_timeout_says_where_to_go() {
     let error = call(&mut host, "test", json!({ "timeoutSeconds": 5 })).expect_err("killed");
     assert!(error.contains("stopped after 5 s") && error.contains("papote.run_trimmed"), "{error}");
 }
+
+#[test]
+fn a_run_is_shown_in_the_tray_until_it_ends_and_the_next_has_its_duration_as_estimate() {
+    use papote_plugin_sdk::background::take_sent;
+    let sent = || -> Vec<Value> { take_sent().iter().map(|line| serde_json::from_str(line).expect("JSON")).collect() };
+    let methods = |sent: &[Value]| -> Vec<String> { sent.iter().map(|message| message["method"].as_str().unwrap_or_default().to_owned()).collect() };
+    let mut host = FakeCargo::linux("", "", 0);
+    let mut cargo = Cargo::default();
+    let arguments = json!({ "packages": ["app"], "filter": "parses" });
+    take_sent();
+
+    cargo.call(&mut host, "test", &arguments, &Value::Null).expect("answer");
+    let first = sent();
+    cargo.call(&mut host, "test", &arguments, &Value::Null).expect("answer");
+    let again = sent();
+    host.result.timed_out = true;
+    cargo.call(&mut host, "build", &json!({}), &Value::Null).expect_err("stopped for time");
+    let stopped = sent();
+
+    assert_eq!(methods(&first), ["background.begin", "background.end"], "{first:?}");
+    assert_eq!((&first[0]["params"]["label"], &first[0]["params"]["detail"]), (&json!("Running cargo test"), &json!("app, parses")));
+    assert!(first[0]["params"].get("estimate").is_none(), "no run before it: {first:?}");
+    assert!(again[0]["params"]["estimate"]["remainingMs"].is_u64(), "{again:?}");
+    // Another run has no estimate yet, the whole workspace no second line; stopped, it still ends.
+    assert_eq!(methods(&stopped), ["background.begin", "background.end"], "{stopped:?}");
+    assert_eq!(stopped[0]["params"], json!({ "id": stopped[0]["params"]["id"], "label": "Running cargo check" }));
+}

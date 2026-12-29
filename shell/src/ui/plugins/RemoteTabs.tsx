@@ -4,12 +4,16 @@
 // the shell opens itself (right-click, the Menu key, its ⋯). A tab with `editing` draws its label
 // in a field: `rename { key, value }` or `renamecancel { key }` when it ends, `editing` turned off
 // at once (the view sets it back, and sets the new `label`). A tab's `mark` is drawn after its label.
+// A view that listens to `add` gets a "+" (named by `addLabel`) on any look, after the strip, or
+// beside the picker when `collapse` has folded it.
 
 import { maxLengthOf, tabMarkOf, textOf } from "../../plugins/components";
 import type { ElementNode } from "../../plugins/tree";
 import { Tabs as LibTabs, type TabItem, type TabMenuRequest } from "../lib/Tabs";
 import { Show } from "solid-js";
 import { Picker as LibPicker } from "../lib/nav/Picker";
+import { IconButton as LibIconButton } from "../lib/Button";
+import { tabText } from "../lib/tabStrings";
 import { createCompact } from "./compactOf";
 import { focusedTabOf } from "./focusedTab";
 import { bind, flag, openNodeMenu, scopeOf, viewPoint, type Ctx, type Part } from "./remoteCtx";
@@ -67,6 +71,10 @@ export const Tabs: Part = (props) => {
   };
   const label = () => textOf(props.node.props.label) || "Tabs";
   const current = () => tabs().find((t) => t.current)?.key;
+  const addLabel = () => textOf(props.node.props.addLabel) || undefined;
+  const sendAdd = () => { send("add", null); };
+  /** The "+" is drawn only while the view listens to `add`. */
+  const add = () => (props.ctx.rt.tree.listens(props.node.id, "add") ? sendAdd : undefined);
   return (
     <Show
       when={flag(props.node.props.collapse) && compact()}
@@ -76,6 +84,9 @@ export const Tabs: Part = (props) => {
           label={label()}
           tabs={tabs()}
           reorderable={flag(props.node.props.reorderable)}
+          look={props.node.props.look === "browser" ? "browser" : undefined}
+          addLabel={addLabel()}
+          onAdd={add()}
           focusRoot={() => props.ctx.root()}
           data-node={props.node.id}
           data-key-scope={scopeOf(props.ctx, props.node.props.scope)}
@@ -93,13 +104,19 @@ export const Tabs: Part = (props) => {
         />
       }
     >
-      <LibPicker
-        label={label()}
-        value={current()}
-        options={tabs().map((t) => ({ value: t.key, label: t.label, icon: t.icon }))}
-        data-node={props.node.id}
-        onChange={select}
-      />
+      {/* Folded, the "+" stands beside the picker: one box, so a toolbar measures them as one entry. */}
+      <span class="ui-tabs-picker inline-flex min-inline-0 max-inline-full items-center gap-1">
+        <LibPicker
+          label={label()}
+          value={current()}
+          options={tabs().map((t) => ({ value: t.key, label: t.label, icon: t.icon }))}
+          data-node={props.node.id}
+          onChange={select}
+        />
+        <Show when={add()}>
+          {(onAdd) => <LibIconButton icon="plus" size="small" label={addLabel() ?? tabText("add")} data-action="add-tab" onPress={() => { onAdd()(); }} />}
+        </Show>
+      </span>
     </Show>
   );
 };

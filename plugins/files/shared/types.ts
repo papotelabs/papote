@@ -77,6 +77,8 @@ export interface SearchRun {
   files: SearchCount[];
   matches: number;
   moreFiles?: number;
+  /** The search stopped at its time limit: what was found until then. */
+  partial?: boolean;
 }
 
 /** A line of `search.file`. */
@@ -186,6 +188,7 @@ export function isSearchRun(v: unknown): v is SearchRun {
     isObject(v) &&
     isCount(v.matches) &&
     (v.moreFiles === undefined || isCount(v.moreFiles)) &&
+    (v.partial === undefined || typeof v.partial === "boolean") &&
     Array.isArray(v.files) &&
     v.files.every((f) => isObject(f) && isRelPath(f.path) && isCount(f.count))
   );

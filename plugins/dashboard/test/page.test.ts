@@ -43,9 +43,9 @@ describe("a workspace without the file", () => {
   it("shows its first dashboard, one Add a panel slot and what a panel is; writes nothing", async () => {
     await start(new FakeBackend());
     expect(shell.one("ui-tab").props).toMatchObject({ label: "Dashboard", current: true });
-    expect(shell.byText("ui-button", "Add a panel")).toBeTruthy();
-    expect(shell.text()).toContain("A panel is a small view on this page");
-    expect(shell.text()).toContain("4 columns free");
+    expect(shell.byText("ui-button", "Add a panel").props.tone).toBe("primary");
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "No panels yet", text: expect.stringContaining("A panel is a small view on this page") });
+    expect(shell.all("ui-grid")).toHaveLength(0);
     expect(shell.calls.map((c) => c.handler).sort((a, b) => a.localeCompare(b))).toEqual(["contributions.list", "dashboards.read"]);
   });
 
@@ -55,10 +55,11 @@ describe("a workspace without the file", () => {
     const pop = shell.one("ui-popover", { open: true });
     expect(pop.props.label).toBe("Add a panel here: 4 columns wide");
     expect(shell.one("ui-page-header", { title: "Add a panel here: 4 columns wide" })).toBeTruthy();
-    const own = shell.one("ui-listbox", { label: "Dashboard" });
+    const own = shell.one("ui-listbox", { label: "Panels" });
+    expect(own.props.groups).toEqual([{ key: "dashboard", label: "Dashboard" }]);
     const options = own.props.options as { value: string; label: string; detail: string }[];
     expect(options.map((o) => o.label)).toEqual(["Note", "Todos", "Needs you", "Working now", "Spend", "By tag"]);
-    expect(options[1]?.detail).toBe("A to-do list of its own: each Todos panel keeps a separate list. · Quarter · 3 rows");
+    expect(options[1]).toMatchObject({ detail: "A todo list of its own: each Todos panel keeps a separate list.", trailing: "Quarter · 3 rows" });
     await press(own, "change", { value: options[1]?.value });
     const saved = shell.calls.find((c) => c.handler === "dashboard.save");
     expect(saved?.args.version).toBe("");
@@ -66,7 +67,7 @@ describe("a workspace without the file", () => {
     expect(p).toMatchObject({ plugin: "dashboard", panel: "todos", width: 1, height: 3, column: 1, row: 1, config: { items: [] } });
     expect(shell.one("ui-grid-cell", { key: p?.id }).props).toMatchObject({ column: 1, row: 1, columns: 1, rows: 3, label: "Todos" });
     expect(shell.all("ui-grid-handle")).toHaveLength(1);
-    expect(shell.text()).toContain("Nothing to do.");
+    expect(shell.one("ui-empty").props.title).toBe("No todos yet");
 
     const field = shell.one("ui-text-field", { label: "New todo in Todos" });
     shell.post({ t: "event", node: field.id, name: "input", payload: { value: "Ship it" }, seq: 1 });
@@ -76,21 +77,9 @@ describe("a workspace without the file", () => {
     expect(field.props.value).toBe("");
     await press(shell.one("ui-checkbox"), "change", { checked: true });
     expect(shell.text()).toContain("1 of 1 done");
+    expect(shell.one("ui-checkbox").props).toMatchObject({ checked: true, done: true });
     await press(shell.byText("ui-button", "Clear done"));
-    expect(shell.text()).toContain("Nothing to do.");
-  });
-});
-
-describe("a Todos panel", () => {
-  it("puts a checkbox back when its tick is not saved", async () => {
-    const todos = panel("p_t", "dashboard", "todos", [1, 1, 1, 3], { items: [{ id: "t_1", text: "a", done: false }] });
-    await start(new FakeBackend([dash("d_1", "Today", [todos])]));
-    const box = shell.one("ui-checkbox");
-    box.props.checked = true; // what the shell's own checkbox did when clicked
-    backend.failNext = "disk full";
-    await press(box, "change", { checked: true });
-    expect(shell.text()).toContain("Could not save the todos: disk full");
-    expect(shell.one("ui-checkbox").props.checked).toBe(false);
+    expect(shell.one("ui-empty").props.title).toBe("No todos yet");
   });
 });
 
@@ -100,19 +89,21 @@ describe("the frame's menu", () => {
     const note = panel("p_n", "dashboard", "note", [2, 1, 1, "fit"], { text: "# Hi" });
     await start(new FakeBackend([dash("d_1", "Today", [todos, note])]));
     expect(shell.one("ui-markdown").props.text).toBe("# Hi");
-    await press(shell.one("ui-icon-button", { label: "Edit Todos: size, place, removal" }));
+    await press(shell.one("ui-icon-button", { label: "Actions for Todos", icon: "ellipsis" }));
     const menu = shell.one("ui-menu", { open: true });
     expect(menu.props.anchor).toBeTruthy();
-    await press(shell.one("ui-menu-item", { label: "Width: Full" }), "select");
+    const sizes = (label: string) => shell.one("ui-menu-item", { label }).children.map((c) => shell.nodes.get(c)?.props).map((p) => `${String(p?.label)}${p?.checked === true ? "*" : ""}`);
+    expect(sizes("Width")).toEqual(["Quarter*", "Half", "Three quarters", "Full"]);
+    expect(sizes("Height").slice(0, 3)).toEqual(["Fits its content", "2 rows", "3 rows*"]);
+    await press(shell.one("ui-menu-item", { label: "Full" }), "select");
     const sent = (shell.calls.at(-2)?.args.dashboard as DashboardData).panels;
     expect(sent.map((x) => `${x.id}@${x.row},${x.column}w${x.width}`)).toEqual(["p_t@1,1w4", "p_n@4,2w1"]);
     expect(shell.one("ui-grid-cell", { key: "p_n" }).props).toMatchObject({ row: 4, column: 2 });
 
-    await press(shell.one("ui-icon-button", { label: "Edit Todos: size, place, removal" }));
-    await press(shell.one("ui-menu-item", { label: "Remove" }), "select");
+    await shell.choose("Todos", "Remove");
     const dialog = shell.one("ui-confirm", { open: true });
     expect(dialog.props.title).toBe("Remove Todos?");
-    expect(dialog.props.text).toContain("Its 1 item is deleted too.");
+    expect(dialog.props.text).toContain("Its 1 todo is deleted too.");
     await press(dialog, "confirm");
     expect(backend.dashboards[0]?.panels.map((x) => x.id)).toEqual(["p_n"]);
     expect(shell.all("ui-grid-cell", { key: "p_t" })).toHaveLength(0);
@@ -123,7 +114,7 @@ describe("the frame's menu", () => {
     const b = new FakeBackend([dash("d_1", "Today", [todos]), dash("d_2", "Later"), dash("d_3", "Full", [panel("p_x", "dashboard", "note", [1, 1, 1, "fit"])])]);
     b.limits.maxPanels = 1;
     await start(b);
-    await press(shell.one("ui-icon-button", { label: "Edit Todos: size, place, removal" }));
+    await press(shell.one("ui-icon-button", { label: "Actions for Todos" }));
     const sub = shell.one("ui-menu-item", { label: "Move to dashboard" });
     expect(sub.children.map((c) => shell.nodes.get(c)?.props)).toMatchObject([{ label: "Later" }, { label: "Full (full)", disabled: true }]);
     await press(shell.one("ui-menu-item", { label: "Later" }), "select");
@@ -137,7 +128,7 @@ describe("the frame's menu", () => {
 
   it("offers no move with a single dashboard", async () => {
     await start(new FakeBackend([dash("d_1", "Today", [panel("p_n", "dashboard", "note", [1, 1, 1, "fit"])])]));
-    await press(shell.one("ui-icon-button", { label: "Edit note: size, place, removal" }));
+    await press(shell.one("ui-icon-button", { label: "Actions for note" }));
     expect(shell.all("ui-menu-item", { label: "Move to dashboard" })).toHaveLength(0);
   });
 
@@ -145,12 +136,13 @@ describe("the frame's menu", () => {
     const b = new FakeBackend([dash("d_1", "Today", [panel("p_n", "dashboard", "note", [1, 1, 2, "fit"])])]);
     b.limits.maxConfigKB = 1;
     await start(b);
-    expect(shell.text()).toContain("Nothing written yet.");
-    await press(shell.byText("ui-button", "Edit text"));
+    expect(shell.one("ui-empty").props.title).toBe("Nothing written yet");
+    await press(shell.byText("ui-button", "Write the note"));
     const area = shell.one("ui-text-area");
+    expect(shell.one("ui-icon-button", { label: "Edit text of note" }).props.disabled).toBe(true);
     shell.post({ t: "event", node: area.id, name: "input", payload: { value: "x".repeat(2000) }, seq: 1 });
     await press(shell.byText("ui-button", "Save"));
-    expect(shell.text()).toContain("Not saved: the note is 1.96 kB, and a panel keeps 1 kB at most.");
+    expect(shell.told("danger")).toEqual([expect.stringContaining("Not saved: the note is 1.96 KB, and a panel keeps 1 KB at most.")]);
     shell.post({ t: "event", node: area.id, name: "input", payload: { value: "**Freeze** Friday" }, seq: 2 });
     // A new title too: the frame is kept and relabelled, not built again under the saving body.
     const cell = shell.one("ui-grid-cell", { key: "p_n" });
@@ -159,7 +151,8 @@ describe("the frame's menu", () => {
     expect(backend.dashboards[0]?.panels[0]).toMatchObject({ title: "Release 0.9", config: { text: "**Freeze** Friday" } });
     expect(shell.one("ui-markdown").props.text).toBe("**Freeze** Friday");
     expect(shell.one("ui-grid-cell", { key: "p_n" }).id).toBe(cell.id);
-    expect(shell.one("ui-icon-button", { label: "Edit Release 0.9: size, place, removal" })).toBeTruthy();
+    expect(shell.one("ui-icon-button", { label: "Actions for Release 0.9" })).toBeTruthy();
+    expect(shell.one("ui-icon-button", { label: "Edit text of Release 0.9" }).props.disabled).toBe(false);
   });
 });
 
@@ -178,7 +171,7 @@ describe("lent panels", () => {
     expect(shell.one("ui-slot").props.context).toMatchObject({ config: { tab: "main" } });
     expect(shell.one("ui-slot").id).toBe(slot.id);
     await press(slot, "config", { request: "r2", config: { big: "y".repeat(20_000) } });
-    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r2", error: expect.stringMatching(/the settings are .* 16 kB at most/) } });
+    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r2", error: expect.stringMatching(/the settings are .* 16 KB at most/) } });
     await press(slot, "config", { request: "r3", config: ["not", "an", "object"] });
     expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r3", error: "Not saved: a panel's settings are an object of named values." } });
   });
@@ -191,7 +184,7 @@ describe("lent panels", () => {
     const slot = shell.one("ui-slot");
     // 20,430 bytes of config: under the plugin's 64 KB, over 20,480 with instance, dashboard, columns and rows.
     await press(slot, "config", { request: "r1", config: { big: "y".repeat(20_420) } });
-    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r1", error: expect.stringContaining("20 kB at most") } });
+    expect(shell.sent("command").at(-1)).toMatchObject({ args: { request: "r1", error: expect.stringContaining("20 KB at most") } });
     expect(shell.calls.filter((c) => c.handler === "dashboard.save")).toHaveLength(0);
     await press(slot, "config", { request: "r2", config: { big: "y".repeat(20_000) } });
     expect(shell.sent("command").at(-1)).toEqual(expect.objectContaining({ args: { request: "r2" } }));
@@ -219,15 +212,17 @@ describe("lent panels", () => {
       notAdded: [{ id: "demo", name: "Demo" }],
     };
     await start(b);
-    const body = (id: string) => shell.textOf(shell.one("ui-grid-cell", { key: id }));
-    expect(body("p_g")).toContain("Not added This panel comes from the github plugin, which this workspace does not use. Add it…");
-    expect(body("p_s")).toContain("Plugin not loaded The Security plugin did not load: exit code 101.");
-    expect(body("p_w")).toContain("Switched off This panel is switched off in the Runner plugin's settings. Open its settings");
-    expect(body("p_o")).toContain("The Runner plugin no longer offers this panel as it is: \"width\" must be integer");
-    expect(body("p_x")).toContain("No longer offered The Runner plugin no longer offers this panel.");
+    expect(shell.all("ui-empty").map((e) => `${String(e.props.title)}: ${String(e.props.text)} ${shell.textOf(e)}`.trim())).toEqual([
+      "Not added: This panel comes from the github plugin, which this workspace does not use. Add it…",
+      expect.stringContaining("Plugin not loaded: The Security plugin did not load: exit code 101."),
+      "Switched off: This panel is switched off in the Runner plugin's settings. Open its settings",
+      expect.stringContaining("The Runner plugin no longer offers this panel as it is: \"width\" must be integer"),
+      "No longer offered: The Runner plugin no longer offers this panel.",
+    ]);
+    expect(shell.all("ui-empty").every((e) => typeof e.props.icon === "string") && shell.reds().length === 0).toBe(true);
     expect(shell.all("ui-link").map((l) => l.props.href)).toEqual(["papote:settings/marketplace/github", "papote:settings/plugins/runner"]);
     // The failed plugin's panel keeps its menu; the others offer Remove only.
-    await press(shell.one("ui-icon-button", { label: "Edit findings: size, place, removal" }));
+    await press(shell.one("ui-icon-button", { label: "Actions for findings" }));
     expect(shell.one("ui-menu", { open: true }).children.length).toBeGreaterThan(1);
   });
 
@@ -235,12 +230,11 @@ describe("lent panels", () => {
     const b = new FakeBackend([dash("d_1", "Today", [runs, panel("p_g", "github", "prs", [3, 1, 2, 2])])]);
     b.list = { ...b.list, unavailable: [{ plugin: "runner", reason: "failed", message: "exit code 101" }], plugins: [...b.list.plugins, { id: "runner", name: "Runner" }] };
     await start(b);
-    expect(shell.text()).toContain("The Runner plugin did not load: exit code 101.");
-    expect(shell.text()).toContain("This panel comes from the github plugin");
+    expect(shell.all("ui-empty").map((e) => e.props.text)).toEqual([expect.stringContaining("The Runner plugin did not load: exit code 101."), expect.stringContaining("This panel comes from the github plugin")]);
     expect(shell.one("ui-link").props.href).toBe("papote:settings/marketplace/github");
-    await press(shell.one("ui-icon-button", { label: "Edit prs: size, place, removal" }));
+    await press(shell.one("ui-icon-button", { label: "Actions for prs" }));
     const open = shell.one("ui-menu", { open: true });
-    expect(open.children.map((c) => shell.nodes.get(c)?.props.label)).toEqual(["Remove"]);
+    expect(open.children.map((c) => shell.nodes.get(c)?.props.label)).toEqual(["From github", "Remove"]);
   });
 });
 
@@ -249,9 +243,8 @@ describe("the file", () => {
     const b = new FakeBackend([dash("d_1", "Today", [panel("p_t", "dashboard", "todos", [1, 1, 1, 3], { items: [] })])]);
     await start(b);
     b.conflictNext = true;
-    await press(shell.one("ui-icon-button", { label: "Edit Todos: size, place, removal" }));
-    await press(shell.one("ui-menu-item", { label: "Width: Half" }), "select");
-    expect(shell.text()).toContain("Your last change was not saved");
+    await shell.choose("Todos", "Half");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-save", tone: "danger", text: expect.stringContaining("Your last change was not saved") })]);
     expect(shell.calls.at(-1)?.handler).toBe("dashboards.read");
   });
 
@@ -259,23 +252,27 @@ describe("the file", () => {
     const todos = panel("p_t", "dashboard", "todos", [1, 1, 1, 3], { items: [] });
     const b = new FakeBackend([dash("d_1", "Today", [todos])]);
     await start(b);
-    await press(shell.one("ui-icon-button", { label: "Edit Todos: size, place, removal" }));
+    await press(shell.one("ui-icon-button", { label: "Actions for Todos" }));
     // The Assistant adds a todo while the menu is open: the view follows.
     b.dashboards[0] = dash("d_1", "Today", [panel("p_t", "dashboard", "todos", [1, 1, 1, 3], { items: [{ id: "t_1", text: "Ship it", done: false }] })]);
     b.version += 1;
     shell.viewEvent("changed", { version: b.v });
     await shell.settle();
-    await press(shell.one("ui-menu-item", { label: "Width: Half" }), "select");
+    await press(shell.one("ui-menu-item", { label: "Half" }), "select");
     expect(b.dashboards[0]?.panels[0]).toMatchObject({ width: 2, config: { items: [{ id: "t_1", text: "Ship it", done: false }] } });
-    expect(shell.text()).not.toContain("Your last change was not saved");
+    expect(shell.toasts()).toEqual([]);
   });
 
   it("keeps a right-clicked menu when the chooser was open, and the chooser through a redraw", async () => {
     const todos = panel("p_t", "dashboard", "todos", [1, 1, 1, 3], { items: [] });
     const b = new FakeBackend([dash("d_1", "Today", [todos])]);
     await start(b);
-    await press(shell.byText("ui-button", "Add a panel"));
+    // Two slots: the columns beside the panel, and the whole row after it, which the command uses.
+    expect(shell.all("ui-button").filter((n) => shell.textOf(n).startsWith("Add a panel"))).toHaveLength(2);
+    shell.viewEvent("add-panel");
+    await shell.settle();
     const chooser = shell.one("ui-popover", { open: true });
+    expect(chooser.props).toMatchObject({ label: "Add a panel here: 4 columns wide", width: 26 });
     shell.viewEvent("changed", { version: b.v });
     await shell.settle();
     expect(shell.one("ui-popover", { open: true }).id).toBe(chooser.id);
@@ -288,15 +285,15 @@ describe("the file", () => {
     expect(shell.one("ui-menu", { open: true })).toBeTruthy();
   });
 
-  it("shows an unreadable file read-only, with Try again", async () => {
+  it("says an unreadable file in a toast, and Dashboards not loaded in its place, with Retry and nothing to change", async () => {
     const b = new FakeBackend([]);
     b.state = "unreadable";
     b.reason = "it has git conflict markers (line 41) and is not valid JSON";
     await start(b);
-    expect(shell.text()).toContain("dashboards.json: it has git conflict markers (line 41)");
-    expect(shell.text()).toContain("Read-only");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-read", tone: "danger", text: expect.stringContaining("dashboards.json: it has git conflict markers (line 41)"), action: { label: "Retry" } })]);
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "Dashboards not loaded", text: expect.stringContaining("Nothing is saved over") });
     expect(shell.all("ui-button").some((n) => shell.textOf(n) === "Add a panel")).toBe(false);
-    expect(shell.byText("ui-button", "Try again")).toBeTruthy();
+    expect(shell.byText("ui-button", "Retry")).toBeTruthy();
     expect(shell.all("ui-link").map((l) => [l.props.href, shell.textOf(l)])).toEqual([["papote:files/.papote/dashboard", "Open the file's folder"]]);
   });
 
@@ -329,13 +326,18 @@ describe("several dashboards", () => {
     await press(shell.one("ui-tabs"), "key", { name: "Alt+ArrowRight", mods: { ctrl: false, shift: false, alt: true, meta: false } });
     expect(shell.calls.find((c) => c.handler === "dashboards.order")?.args).toEqual({ version: "v1", ids: ["d_2", "d_1"] });
     expect(shell.all("ui-tab").map((t) => t.props.label)).toEqual(["Release", "Today"]);
-    const bar = shell.one("ui-page-toolbar", { label: "Dashboard actions" });
-    expect((bar.props.items as { key: string; show?: string }[]).map((i) => `${i.key}:${i.show ?? "always"}`)).toEqual(["new:auto", "details:menu", "add-panel:menu", "delete:menu"]);
+    const bar = shell.one("ui-page-toolbar", { label: "Dashboard actions", overflowLabel: "Actions for Today" });
+    const items = () => (bar.props.items as { key: string; show?: string; disabled?: boolean }[]).map((i) => `${i.key}:${i.show ?? "always"}${i.disabled === true ? ":off" : ""}`);
+    expect(items()).toEqual(["add-panel:menu", "details:menu", "left:menu", "right:menu:off", "delete:menu"]);
     expect(shell.one("ui-page-header", { title: "Dashboard" }).props.meta).toBe("1 panel");
+    await press(bar, "press", { key: "left" });
+    expect(shell.all("ui-tab").map((t) => t.props.label)).toEqual(["Today", "Release"]);
+    expect(shell.sent("announce").at(-1)).toMatchObject({ text: "Today moved to place 1." });
+    expect(items().slice(2, 4)).toEqual(["left:menu:off", "right:menu"]);
     await press(bar, "press", { key: "delete" });
     const dialog = shell.one("ui-confirm", { open: true });
     expect(dialog.props.title).toBe("Delete Today?");
-    expect(dialog.props.text).toContain("Its 1 panel and 2 todo items are deleted too.");
+    expect(dialog.props.text).toContain("Its 1 panel and 2 todos are deleted too.");
   });
 
   it("moves the focused dashboard with Alt+←, not the current one, and says where it went", async () => {
@@ -369,10 +371,10 @@ describe("dragging on the grid (a stub of the shell's editable grid)", () => {
 
   it("makes the grid editable on a wide page, with the rows' limit, and not in one column", async () => {
     await start(new FakeBackend([dash("d_1", "Today", [todos()])]));
-    expect(shell.one("ui-grid").props).toMatchObject({ editable: true, maxRows: 8, fixedRows: true, columns: 4 });
+    expect(shell.one("ui-grid").props).toMatchObject({ editable: true, maxRows: 8, fixedRows: true, columns: 4, fold: false });
     expect(shell.one("ui-grid").events).toEqual(expect.arrayContaining(["move", "resize"]));
     await start(new FakeBackend([dash("d_1", "Today", [todos()])]), [], "compact");
-    expect(shell.one("ui-grid").props.editable).toBe(false);
+    expect(shell.one("ui-grid").props).toMatchObject({ editable: false, fold: true });
   });
 
   it("saves a move, pushing the panel in the way down, and keeps the moved frame in the tree", async () => {
@@ -446,10 +448,9 @@ describe("dragging on the grid (a stub of the shell's editable grid)", () => {
   it("refuses a drop or a menu change that would push a panel below row 1000, saving nothing", async () => {
     const low = panel("p_n", "dashboard", "note", [1, 1000, 1, 1], { text: "x" });
     await start(new FakeBackend([dash("d_1", "Today", [low, panel("p_t", "dashboard", "todos", [2, 1000, 1, 1], { items: [] })])]));
-    await press(shell.one("ui-icon-button", { label: "Edit note: size, place, removal" }));
-    await press(shell.one("ui-menu-item", { label: "Width: Half" }), "select");
-    expect(shell.sent("announce").at(-1)).toMatchObject({ text: expect.stringContaining("There is no room"), assertive: true });
-    expect(shell.all("ui-text").some((t) => shell.textOf(t).includes("There is no room"))).toBe(true);
+    await shell.choose("note", "Half");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-save", tone: "danger", text: expect.stringContaining("There is no room") })]);
+    expect(shell.text()).not.toContain("There is no room");
     await press(shell.one("ui-grid"), "move", { key: "p_t", column: 1, row: 1000 });
     expect(saves()).toHaveLength(0);
     expect(where()).toEqual(["p_n@1000,1:1x1", "p_t@1000,2:1x1"]);
@@ -458,26 +459,22 @@ describe("dragging on the grid (a stub of the shell's editable grid)", () => {
   it("keeps the panel moved by the menu in the tree", async () => {
     await start(new FakeBackend([dash("d_1", "Today", [todos(), note()])]));
     const cell = shell.one("ui-grid-cell", { key: "p_n" });
-    await press(shell.one("ui-icon-button", { label: "Edit note: size, place, removal" }));
-    await press(shell.one("ui-menu-item", { label: "Move earlier" }), "select");
+    await shell.choose("note", "Move earlier");
     expect(where()).toEqual(["p_n@1,1:1xfit", "p_t@1,2:1x3"]);
     expect(shell.one("ui-grid-cell", { key: "p_n" }).id).toBe(cell.id);
     expect(shell.sent("announce").at(-1)).toEqual({ t: "announce", text: "note moved to place 1." });
   });
 
-  it("says each menu change once saved, a failure assertively, and not a drop (the grid says those)", async () => {
+  it("says each menu change once saved, a failure in its toast (read out as it is), and not a drop (the grid says those)", async () => {
     await start(new FakeBackend([dash("d_1", "Today", [todos(), note()])]));
-    const menu = async (item: string) => {
-      await press(shell.one("ui-icon-button", { label: "Edit Todos: size, place, removal" }));
-      await press(shell.one("ui-menu-item", { label: item }), "select");
-    };
-    await menu("Width: Half");
+    const menu = (item: string) => shell.choose("Todos", item);
+    await menu("Half");
     expect(shell.sent("announce").at(-1)).toMatchObject({ text: "Todos: width Half." });
-    await menu("Height: Fits its content");
+    await menu("Fits its content");
     expect(shell.sent("announce").at(-1)).toMatchObject({ text: "Todos: height Fits its content." });
     backend.failNext = "disk full";
-    await menu("Width: Full");
-    expect(shell.sent("announce").at(-1)).toMatchObject({ text: expect.stringContaining("Could not save the layout: disk full"), assertive: true });
+    await menu("Full");
+    expect(shell.told("danger")).toEqual([expect.stringContaining("Could not save the layout: disk full")]);
     const said = shell.sent("announce").length;
     await press(shell.one("ui-grid"), "move", { key: "p_n", column: 4, row: 1 });
     expect(shell.sent("announce")).toHaveLength(said);

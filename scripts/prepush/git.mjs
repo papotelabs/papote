@@ -1,6 +1,6 @@
 // What the branch changed, from git: the changed files (committed, staged, unstaged and untracked)
 // against the merge base with the base ref, and the main check (how far behind, conflicts).
-import { run } from "./exec.mjs";
+import { missingNotes, run } from "./exec.mjs";
 
 /**
  * @typedef {{ path: string, status: "A" | "M" | "D" }} Change
@@ -57,9 +57,19 @@ export function git(cwd, args) {
 }
 
 /**
+ * Why git cannot be started from `cwd` (its name and the folders searched), or null when it can.
+ * @param {string} cwd
+ * @returns {string[] | null}
+ */
+export function gitMissing(cwd) {
+  const r = run("git", ["--version"], { cwd, capture: true });
+  return r.missing ? missingNotes(r) : null;
+}
+
+/**
  * `git fetch origin <branch>`; a failure (offline, no remote) is ignored.
  * @param {string} cwd
- * @param {string} base a ref such as `origin/main`
+ * @param {string} base a ref such as `origin/dev`
  */
 export function fetchBase(cwd, base) {
   const m = /^origin\/(.+)$/u.exec(base);
@@ -82,10 +92,13 @@ export function mergeBase(cwd, base) {
  * @param {string} cwd
  * @param {string} mergeBaseSha
  * @returns {Change[]}
+ * @throws {Error} when a git command fails
  */
 export function changedFiles(cwd, mergeBaseSha) {
   const tracked = git(cwd, ["diff", "--name-status", "-z", "--no-renames", mergeBaseSha, "--"]);
+  if (tracked.code !== 0) throw new Error(`git diff --name-status failed (exit ${tracked.code})`);
   const others = git(cwd, ["ls-files", "-z", "--others", "--exclude-standard"]);
+  if (others.code !== 0) throw new Error(`git ls-files failed (exit ${others.code})`);
   return mergeChanges(parseNameStatus(tracked.stdout), parseUntracked(others.stdout));
 }
 
@@ -96,7 +109,9 @@ export function changedFiles(cwd, mergeBaseSha) {
  * @returns {string}
  */
 export function diffText(cwd, mergeBaseSha) {
-  return git(cwd, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", mergeBaseSha, "--"]).stdout;
+  const r = git(cwd, ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", mergeBaseSha, "--"]);
+  if (r.code !== 0) throw new Error(`git diff failed (exit ${r.code})`);
+  return r.stdout;
 }
 
 /**

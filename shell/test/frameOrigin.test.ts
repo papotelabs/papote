@@ -3,8 +3,13 @@
 // frameElement.ts): only an `http(s)` origin granted by `permissions.embed`, exactly or with a `:*`
 // port, never Papote's own pages; sandboxed unless the plugin is power; `allow` kept to `frames`.
 
-import { describe, expect, it } from "vitest";
-import { FRAME_SANDBOX, originGranted, planFrame, type FrameGrant } from "../src/plugins/frameOrigin";
+import { describe, expect, it, vi } from "vitest";
+
+// Where the server is (state/remoteServer.ts): this machine unless a test says otherwise.
+const remote = vi.hoisted(() => ({ value: false }));
+vi.mock("../src/state/remoteServer", () => ({ serverIsRemote: () => remote.value }));
+
+import { FRAME_SANDBOX, POWER_FRAME_SANDBOX, originGranted, planFrame, type FrameGrant } from "../src/plugins/frameOrigin";
 import { frameElement } from "../src/ui/plugins/frameElement";
 
 const SHELL = "http://tauri.localhost";
@@ -61,6 +66,40 @@ describe("a frame's origin", () => {
   });
 });
 
+describe("a frame when the server is another machine", () => {
+  // The plugin and its grant come from the server: what it names "localhost" is this computer here.
+  const LOCAL = [
+    "http://localhost:3000/", "http://127.0.0.1:8080/admin", "http://[::1]:9000/", "http://192.168.1.1/", "http://10.0.0.5:8123/",
+    "http://172.16.4.2/", "http://169.254.169.254/latest/meta-data", "http://nas/", "http://printer.local/", "http://[::ffff:127.0.0.1]:3000/", "http://[fd00::2]/", "http://0.0.0.0:5000/",
+  ];
+  /** A grant of exactly the origin of `src`, as a hostile or careless manifest would carry. */
+  const granted = (src: string): Partial<FrameGrant> => ({ embed: [new URL(src).origin] });
+
+  it.each(LOCAL)("never shows %s, even granted, and says why", (src) => {
+    const refused = planFrame({ src, title: "Dashboard" }, grant(granted(src)), SHELL, true);
+    expect(refused).toMatchObject({ ok: false, message: expect.stringContaining("this computer or its network") as unknown });
+    expect(frameElement(refused).tagName).toBe("P");
+    // The server on this machine: the same frame is the person's own, shown as before.
+    expect(planFrame({ src, title: "Dashboard" }, grant(granted(src)), SHELL, false)).toMatchObject({ ok: true });
+  });
+
+  it("still shows a granted public origin, and still refuses one that is not granted", () => {
+    expect(planFrame({ src: "https://grafana.example.com/d/1", title: "Dashboard" }, grant(), SHELL, true)).toMatchObject({ ok: true, sandbox: FRAME_SANDBOX });
+    expect(planFrame({ src: "https://other.example.com/", title: "Dashboard" }, grant(), SHELL, true)).toMatchObject({ ok: false, message: expect.stringContaining("not granted") as unknown });
+  });
+
+  it("asks where the server is when the caller does not say", () => {
+    expect(plan("http://localhost:3000/")).toMatchObject({ ok: true });
+    remote.value = true;
+    try {
+      expect(plan("http://localhost:3000/")).toMatchObject({ ok: false, message: expect.stringContaining("another machine") as unknown });
+      expect(plan("https://grafana.example.com/")).toMatchObject({ ok: true });
+    } finally {
+      remote.value = false;
+    }
+  });
+});
+
 describe("a frame's attributes", () => {
   it("are sandboxed for a plugin that is not power, with allow kept to frames", () => {
     const p = plan("https://grafana.example.com/", {}, { allow: ["fullscreen", "camera", "fullscreen"] });
@@ -75,10 +114,14 @@ describe("a frame's attributes", () => {
     expect(el.getAttribute("src")).toBe("https://grafana.example.com/");
   });
 
-  it("have no sandbox for a power plugin unless it asks", () => {
+  it("give a power plugin a sandbox with popups, dialogs and downloads, never top navigation", () => {
     const power = plan("https://grafana.example.com/", { power: true }, { allow: ["clipboard-write"] });
-    expect(power).toMatchObject({ ok: true, sandbox: null, allow: "clipboard-write" });
-    expect(frameElement(power).hasAttribute("sandbox")).toBe(false);
+    expect(power).toMatchObject({ ok: true, sandbox: POWER_FRAME_SANDBOX, allow: "clipboard-write" });
+    const attribute = frameElement(power).getAttribute("sandbox") ?? "";
+    expect(attribute).toContain("allow-scripts");
+    expect(attribute).toContain("allow-modals");
+    expect(attribute).not.toContain("allow-top-navigation");
+    expect(FRAME_SANDBOX).not.toContain("allow-top-navigation");
     expect(plan("https://grafana.example.com/", { power: true }, { sandbox: true })).toMatchObject({ sandbox: FRAME_SANDBOX });
   });
 

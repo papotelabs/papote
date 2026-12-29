@@ -212,6 +212,8 @@ pub fn create(git: &mut Git, repo: &Repo, args: &PullArgs) -> Result<Value, Valu
     let mut urls = network::urls(git, &remote, false).map_err(|m| not_run(git, m))?;
     urls.extend(push_urls.iter().cloned());
     let repository = github::repository_of(&urls, &remote)?;
+    // From the first request to GitHub to its last answer: the push in between is a step of it.
+    let work = crate::activity::begin("pull-request", format!("Opening a pull request for {branch}"));
     // The branch's name on GitHub: the one it tracks, else its own, which the push gives it.
     let head = upstream.as_ref().map_or(branch.as_str(), |(_, merge)| merge.strip_prefix("refs/heads/").unwrap_or(merge)).to_owned();
     let base = match args.base {
@@ -242,6 +244,7 @@ pub fn create(git: &mut Git, repo: &Repo, args: &PullArgs) -> Result<Value, Valu
         // To the remote, the branch and the push URLs checked above, and nowhere else.
         let to = format!("refs/heads/{head}");
         let bound = Some(Bound { to: &to, urls: &push_urls });
+        work.step(Some(&format!("Pushing {branch} to {remote}")));
         let answer = edit::push(git, repo, &PushArgs { remote: Some(&remote), branch: Some(&branch), set_upstream: upstream.is_none(), bound })?;
         if answer["ok"] != json!(true) {
             // Some push URLs took it before another failed: the views read again all the same.
@@ -251,6 +254,7 @@ pub fn create(git: &mut Git, repo: &Repo, args: &PullArgs) -> Result<Value, Valu
         // The upstream may be new even when no commit went: the views read again either way.
         git.pushed = true;
         pushed = answer["upToDate"] != json!(true);
+        work.step(None);
     }
     let pull = Pull { title, body: args.body, base: &base, head: &head, draft: args.draft, conversation: args.conversation };
     let mut node = None;
@@ -264,6 +268,7 @@ pub fn create(git: &mut Git, repo: &Repo, args: &PullArgs) -> Result<Value, Valu
             answer["remote"] = json!(remote);
             let wanted = auto_merge::wanted(args.auto_merge, args.draft);
             answer["autoMerge"] = auto_merge::enable(git, wanted, answer["draft"] == json!(true), node.as_deref());
+            work.done();
             Ok(answer)
         }
         Err(mut answer) => {

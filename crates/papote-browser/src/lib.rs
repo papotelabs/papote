@@ -25,6 +25,10 @@
 //! Every process goes through `papote-process`: the browser's whole tree lives in a Job object
 //! (Windows) or process group (Unix) and dies with the service.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
+mod active;
 mod audit;
 mod capture;
 mod cdp;
@@ -32,28 +36,43 @@ mod check;
 mod choose;
 mod client;
 mod dialog;
+mod disclose;
+mod disguise;
 mod guard;
+mod highlight;
 mod input;
 mod input_scripts;
 mod keys;
 mod launch;
+mod layout;
+mod load_error;
 mod locate;
 mod lookup;
+mod marked;
 mod on_page;
 mod ops;
 mod page;
 mod page_idle;
 mod page_log;
+mod page_log_site;
 mod pages;
+mod pages_tabs;
 mod popups;
 mod profile;
+mod record;
+mod record_encoder;
+mod record_file;
 mod relay;
 mod resolve;
 mod screencast;
 mod scripts;
 mod service;
 mod slot;
+mod tabs;
 mod top;
+mod typing;
+mod webm_duration;
+mod webrtc;
 mod wheel;
 mod world;
 
@@ -76,8 +95,8 @@ pub use pages::Browser;
 pub use profile::{TEMPORARY_PROFILE_NOTICE, temp_profiles_dir};
 pub use resolve::{Lookup, system_lookup};
 pub use service::{
-    BrowserService, DEFAULT_IDLE, DEFAULT_START_TIMEOUT, EngineConfig, PAGE_IDLE, ProgramChoice,
-    profile_dir, screenshots_dir,
+    BrowserService, DEFAULT_IDLE, DEFAULT_START_TIMEOUT, EngineConfig, PAGE_IDLE, profile_dir,
+    screenshots_dir,
 };
 
 use std::path::PathBuf;

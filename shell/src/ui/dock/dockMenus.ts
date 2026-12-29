@@ -5,23 +5,35 @@
 
 import type { EndAction } from "@bindings/EndAction";
 import type { ConversationOffers, StateAction, StateOffer } from "../../state/conversationMenu";
+import type { PluginItem } from "../../state/conversationPluginItems";
 import { dmt } from "../../state/dockMenuStrings";
 import { et } from "../../state/endStrings";
 import { SEPARATOR, type MenuEntry } from "../lib/contextMenu";
 
-/** Puts text on the clipboard (textMenu.ts's `copyText`, which says a refusal in a toast). */
-export type Copy = (text: string) => void;
+/** What of a conversation an item copied, for the toast that says so (conversationCopy.ts). */
+export type Copied = "link" | "id" | "messageLink";
 
-/** What each state item says, and its icon: the ⋯ menu's, the row menu's and the header's. */
+/**
+ * Puts text on the clipboard (textMenu.ts's `copyText`, which says a refusal in a toast). An item
+ * that names what it `copied` has its caller say so once it worked: nothing else on the screen
+ * changes.
+ */
+export type Copy = (text: string, copied?: Copied) => void;
+
+/**
+ * What each state item says, and its icon: the ⋯ menu's, the row menu's, the header's and the
+ * composer's buttons. Done and End read as acts (a circled tick, a stop sign), not as a ticked and
+ * an unticked box.
+ */
 export const STATE_ITEM: Record<StateAction, { label: string; icon: string }> = {
-  done: { label: dmt("state.done"), icon: "check" },
+  done: { label: dmt("state.done"), icon: "circle-check" },
   reopen: { label: dmt("state.reopen"), icon: "undo-2" },
-  ended: { label: dmt("state.ended"), icon: "square" },
+  ended: { label: dmt("state.ended"), icon: "circle-stop" },
 };
 
 /** An end action's item: its title with an ellipsis (it opens the end dialog), its icon, red when it destroys work. */
 export function endItem(action: EndAction): { label: string; icon: string; danger: boolean } {
-  return { label: et("item", { title: action.title }), icon: action.icon ?? "square", danger: action.danger === true };
+  return { label: et("item", { title: action.title }), icon: action.icon ?? "circle-stop", danger: action.danger === true };
 }
 
 /**
@@ -37,8 +49,8 @@ export function conversationLink(origin: string, id: string, message?: string): 
 /** Copy link, Copy id: the row menu's last group, and the header's. */
 export function copyConversationEntries(link: string, id: string, copy: Copy): MenuEntry[] {
   return [
-    { id: "copy-link", label: dmt("copy.link"), icon: "link", run: () => { copy(link); } },
-    { id: "copy-id", label: dmt("copy.id"), icon: "copy", run: () => { copy(id); } },
+    { id: "copy-link", label: dmt("copy.link"), icon: "link", run: () => { copy(link, "link"); } },
+    { id: "copy-id", label: dmt("copy.id"), icon: "copy", run: () => { copy(id, "id"); } },
   ];
 }
 
@@ -67,9 +79,18 @@ export interface HeadActions {
 
 /**
  * The header's menu: the ⋯ menu's shared items (Open in full view, Show its worktree in the tabs, Move to a workspace… | Rename…,
- * Edit tags…, the state items | Compact, Compact with…, Learn, Export conversation | Delete…), then Copy link, Copy id.
+ * Edit tags…, the state items | Compact, Compact with…, Learn, Export conversation | Delete conversation), then Copy link, Copy id.
+ * `lent`: what the plugins of its workspace lend it (state/conversationPluginItems.ts), each
+ * group under a line of its own, after the items that lead somewhere and before Rename….
  */
-export function headEntries(offers: ConversationOffers, act: HeadActions, link: string, id: string, copy: Copy): MenuEntry[] {
+export function headEntries(
+  offers: ConversationOffers,
+  act: HeadActions,
+  link: string,
+  id: string,
+  copy: Copy,
+  lent: readonly (readonly PluginItem[])[] = [],
+): MenuEntry[] {
   const entries: MenuEntry[] = [];
   if (offers.fullView) entries.push({ id: "open-full-view", label: dmt("item.fullView"), icon: "maximize-2", run: act.fullView });
   const wt = offers.worktree;
@@ -82,6 +103,8 @@ export function headEntries(offers: ConversationOffers, act: HeadActions, link: 
     });
   }
   if (offers.move) entries.push({ id: "move", label: dmt("item.move"), icon: "arrow-right", run: act.move });
+  // A plugin's item as it is: its id, title, icon, keys and danger are the fields of a menu action.
+  for (const group of lent) entries.push(SEPARATOR, ...group);
   entries.push(SEPARATOR, {
     id: "rename",
     label: dmt("item.rename"),
@@ -149,7 +172,7 @@ export function messageEntries(m: MessageCopies, copy: Copy): MenuEntry[] {
     { id: "copy-text", label: dmt("copy.text"), icon: "copy", disabled: none, detail: why, run: () => { copy(m.text); } },
     { id: "copy-markdown", label: dmt("copy.markdown"), icon: "file-text", disabled: none, detail: why, run: () => { copy(m.markdown); } },
     SEPARATOR,
-    { id: "copy-message-link", label: dmt("copy.messageLink"), icon: "link", run: () => { copy(m.link); } },
+    { id: "copy-message-link", label: dmt("copy.messageLink"), icon: "link", run: () => { copy(m.link, "messageLink"); } },
   ];
 }
 

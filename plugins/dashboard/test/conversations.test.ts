@@ -108,9 +108,9 @@ describe("Working now", () => {
         conv("c_2", "working", { turn: { status: "running", startedAt: NOW, steps: 3, stepAllowance: 0, costMicros: 5000, costAllowanceMicros: 0 } }),
       ],
     );
-    expect(shell.one("ui-list-item", { key: "c_1" }).props.detail).toBe("rust.writer");
-    expect(shell.textOf(shell.one("ui-list-item", { key: "c_1" }))).toBe("Title c_1 Steps 12 of 40 $0.42 of $2.00");
-    expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 Steps 3 $0.005, no cap");
+    // One quiet line under the link: the agent as the shell names it, the caps only when there are any.
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_1" }))).toBe("Title c_1 rust.writer · 12 of 40 steps · $0.42 of $2.00");
+    expect(shell.textOf(shell.one("ui-list-item", { key: "c_2" }))).toBe("Title c_2 Assistant · 3 steps · $0.005");
   });
 
   it("says when nothing is working", async () => {
@@ -152,22 +152,24 @@ describe("reading again", () => {
     expect(reads()).toHaveLength(5);
   });
 
-  it("says why the list could not be read, with the way to the grant, and tries again", async () => {
+  it("says the missing grant as the panel's state, with the way to it; a read that failed in a toast, with Retry in its place", async () => {
     await start([panel("p_n", "needs-you", 1, 1)], [conv("c_1", "needs-you")]);
     mode = "denied";
     shell.viewEvent("conversations.changed");
     await shell.settle();
-    const failed = shell.one("ui-error-state");
-    expect(failed.props).toMatchObject({ title: "Could not read the conversations", retryLabel: "Try again" });
-    expect(failed.props.text).toContain("grant it “Sees this workspace's conversations”");
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "No access", icon: "lock", text: expect.stringContaining("grant it “Sees this workspace's conversations”") });
     expect(shell.one("ui-link").props.href).toBe("papote:settings/plugins/dashboard");
+    expect(shell.toasts()).toEqual([]);
 
     mode = "garbage";
-    await act(failed, "retry");
-    expect(shell.one("ui-error-state").props.text).toBe("The answer was not a list of conversations.");
+    shell.viewEvent("conversations.changed");
+    await shell.settle();
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-conversations", tone: "danger", text: "Could not read the conversations: the answer was not a list of conversations", action: { label: "Retry" } })]);
+    expect(shell.text()).toContain("Conversations not loaded");
+    expect(shell.reds()).toEqual([]);
 
     mode = "ok";
-    await act(shell.one("ui-error-state"), "retry");
+    await act(shell.byText("ui-button", "Retry"));
     expect(keys()).toEqual(["c_1"]);
   });
 });
@@ -201,14 +203,15 @@ describe("Spend", () => {
     const saved = shell.calls.find((c) => c.handler === "dashboard.save")?.args.dashboard as DashboardData;
     expect(saved.panels[0]?.config).toEqual({ by: "agent" });
     expect(keys()).toEqual(["agent:rust.writer", "agent:assistant"]);
-    expect(shell.textOf(shell.one("ui-list-item", { key: "agent:assistant" }))).toBe("assistant $1.52 · today $1.52");
+    expect(shell.textOf(shell.one("ui-list-item", { key: "agent:assistant" }))).toBe("Assistant $1.52 · today $1.52");
     expect(shell.one("ui-item-list").props.label).toBe("Spent most over the last 7 days, by agent");
 
-    // A choice not saved puts the toggle back and says why.
+    // A choice not saved puts the toggle back and says why, in a toast.
     backend.failNext = "disk full";
     await act(shell.one("ui-segmented"), "change", { value: "conversation" });
     expect(shell.one("ui-segmented").props.value).toBe("agent");
-    expect(shell.text()).toContain("Could not save the choice: disk full");
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "dashboard-save", tone: "danger", text: "Could not save the choice: disk full" })]);
+    expect(shell.text()).not.toContain("disk full");
   });
 
   it("says when nothing was spent, when there is no cap, and when it counts only the latest", async () => {
@@ -220,6 +223,36 @@ describe("Spend", () => {
     await shell.settle();
     expect(shell.text()).toContain("No cap per turn on cost.");
     expect(shell.text()).toContain("Counts the 1 most recently active conversations.");
+  });
+
+  it("one row tall, says the two totals as text alone, and is drawn again when its height changes", async () => {
+    await start([{ ...panel("p_s", "spend", 1, 1), width: 1, height: 1 }], spent);
+    const sized = async (height: number) => {
+      const d = backend.dashboards[0] as DashboardData;
+      backend.dashboards = [{ ...d, panels: d.panels.map((p) => ({ ...p, height })) }];
+      backend.version += 1;
+      shell.viewEvent("changed", { version: backend.v });
+      await shell.settle();
+      expect(shell.refused).toEqual([]);
+    };
+    const whole = () => [shell.all("ui-segmented").length, shell.all("ui-stat").length, shell.all("ui-item-list").length];
+    expect(whole()).toEqual([0, 0, 0]);
+    expect(shell.text()).toContain("Today $1.52 Last 7 days $4.52");
+    await sized(2);
+    expect(whole()).toEqual([1, 2, 1]);
+    await sized(1);
+    expect(whole()).toEqual([0, 0, 0]);
+    expect(shell.text()).toContain("Today $1.52 Last 7 days $4.52");
+  });
+
+  it("one row tall, qualifies the two totals in their labels when it counts only the latest", async () => {
+    await start([{ ...panel("p_s", "spend", 1, 1), width: 1, height: 1 }], spent);
+    expect(shell.text()).not.toContain("(partial)");
+    beyond = 30;
+    shell.viewEvent("conversations.changed");
+    await shell.settle();
+    expect(shell.text()).toContain("Today (partial) $1.52 Last 7 days (partial) $4.52");
+    expect(shell.all("ui-stat")).toHaveLength(0);
   });
 });
 
@@ -235,7 +268,8 @@ describe("By tag", () => {
     await start([panel("p_t", "by-tag", 1, 1)], tagged);
     expect(reads()).toHaveLength(0);
     expect(shell.one("ui-empty").props.title).toBe("Which tag?");
-    const field = shell.one("ui-text-field", { label: "Tag" });
+    const field = shell.one("ui-text-field", { label: "Tag", placeholder: "Example: pr-ready" });
+    expect(shell.one("ui-empty").children).toEqual([field.id, shell.byText("ui-button", "Show").id]);
     shell.post({ t: "event", node: field.id, name: "input", payload: { value: " PR Ready " }, seq: 1 });
     await act(shell.byText("ui-button", "Show"));
     const saved = shell.calls.find((c) => c.handler === "dashboard.save")?.args.dashboard as DashboardData;
@@ -250,22 +284,63 @@ describe("By tag", () => {
   it("changes the tag, or keeps it on Cancel; says when no open conversation carries it", async () => {
     await start([panel("p_t", "by-tag", 1, 1, { tag: "x" })], tagged);
     expect(keys()).toEqual(["c_4", "c_2"]);
-    await act(shell.one("ui-button", { label: "Change the tag by-tag shows" }));
+    await act(shell.one("ui-button", { label: "Change tag of by-tag" }));
     expect(shell.one("ui-text-field").props.value).toBe("x");
     await act(shell.byText("ui-button", "Cancel"));
     expect(shell.all("ui-text-field")).toHaveLength(0);
 
-    await act(shell.one("ui-button", { label: "Change the tag by-tag shows" }));
+    await act(shell.one("ui-button", { label: "Change tag of by-tag" }));
     const field = shell.one("ui-text-field");
     await act(field, "submit", { value: "nothing-here" });
     expect(shell.one("ui-empty").props.title).toBe("No open conversation is tagged nothing-here");
     expect(reads().at(-1)?.args.tag).toBe("nothing-here");
 
-    // A tag not saved stays in its field, with why.
-    await act(shell.one("ui-button", { label: "Change the tag by-tag shows" }));
+    // A tag not saved stays in its field; why is a toast.
+    await act(shell.one("ui-button", { label: "Change tag of by-tag" }));
     backend.failNext = "disk full";
     await act(shell.one("ui-text-field"), "submit", { value: "y" });
-    expect(shell.text()).toContain("Could not save the tag: disk full");
+    expect(shell.told("danger")).toEqual(["Could not save the tag: disk full"]);
+    expect(shell.reds()).toEqual([]);
     expect(shell.all("ui-text-field")).toHaveLength(1);
+  });
+});
+
+describe("Enter on a row, or a double-click of it (the list's activate)", () => {
+  /** The workspace links the view followed, in order. */
+  const followed = () => shell.sent("navigate").map((m) => m.route);
+  const list = (label: string) => shell.one("ui-item-list", { label });
+  const turn = { status: "running", startedAt: NOW, steps: 1, stepAllowance: 40, costMicros: 0, costAllowanceMicros: 0 };
+
+  it("opens the row's conversation in Needs you, Working now and By tag, as the row's link does", async () => {
+    await start(
+      [panel("p_n", "needs-you", 1, 1), panel("p_w", "working", 3, 1), panel("p_t", "by-tag", 1, 2, { tag: "x" })],
+      [conv("c_1", "needs-you", { waitingOn: "question" }), conv("c_2", "working", { turn }), conv("c_3", "your-turn", { tags: ["x"], lastActiveAt: NOW - HOUR })],
+    );
+    expect(followed()).toEqual([]);
+    await act(list("Conversations that need you"), "activate", { key: "c_3" });
+    await act(list("Conversations working now"), "activate", { key: "c_2" });
+    await act(list("Open conversations tagged x"), "activate", { key: "c_3" });
+    expect(followed()).toEqual(["papote:?c=c_3", "papote:?c=c_2", "papote:?c=c_3"]);
+    // Each is the address of the link in its row.
+    expect(shell.all("ui-link").map((n) => n.props.href)).toEqual(expect.arrayContaining(["papote:?c=c_2", "papote:?c=c_3"]));
+
+    // A key the list does not hold opens nothing: c_2 is not waiting, c_9 is no conversation.
+    await act(list("Conversations that need you"), "activate", { key: "c_2" });
+    await act(list("Conversations working now"), "activate", { key: "c_9" });
+    await act(list("Open conversations tagged x"), "activate", { key: 7 });
+    expect(followed()).toHaveLength(3);
+  });
+
+  it("opens a conversation's row in Spend, and nothing for an agent's", async () => {
+    const spent = [conv("c_1", "done", { agent: "rust.writer", spend: [{ startedAt: NOW, costMicros: 1_500_000 }] })];
+    await start([panel("p_s", "spend", 1, 1)], spent);
+    await act(list("Spent most over the last 7 days, by conversation"), "activate", { key: "c_1" });
+    expect(followed()).toEqual(["papote:?c=c_1"]);
+
+    await act(shell.one("ui-segmented"), "change", { value: "agent" });
+    expect(keys()).toEqual(["agent:rust.writer"]);
+    await act(list("Spent most over the last 7 days, by agent"), "activate", { key: "agent:rust.writer" });
+    await act(list("Spent most over the last 7 days, by agent"), "activate", { key: "c_1" });
+    expect(followed()).toEqual(["papote:?c=c_1"]);
   });
 });

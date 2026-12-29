@@ -6,6 +6,24 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-29
+
+### Changed
+
+- What fails is told in a toast, never drawn in the tab or the Mockups pane: mockups or a mockup that could not be read say "… not loaded" in their place, with **Retry** (on the toast too), and what was read before stays shown. A read the tab or the pane makes again by itself tells the same failure once.
+- In Ctrl K, the line under a mockup's name is its folder, then its kind (Papote UI, Wireframe or HTML); it was the folder alone, and nothing for a mockup in no folder.
+- New mockup and Rename or move say under the name what to type when it is empty, too long or taken in that folder, and the error goes as soon as it is edited; a write the backend then refuses says why at the top of the dialog, which stays open with what was typed. A dialog or a delete is busy while its write runs, and a second submit does nothing. The buttons name the act: **Create mockup**, **Save**, **Delete mockup**.
+- Every change that ends well says so in one short toast ("Mockup created", "Saved", "… deleted"); the green line in the tab is gone. A delete asks "Delete {name}?" and says which file goes and what stays.
+- **Edit** is **Edit in Files**, named for its mockup, and opens the file as Text. The header's actions fold into its menu as the tab narrows (Rename or move, Delete mockup), Edit in Files last; the wand sits in the header, and the line under the title is the file's path in every mode, the mode's note going to the body.
+- A live mockup is laid out at its own width rather than squeezed into the tab, in a box that scrolls sideways; a mockup taller than the room left scrolls both ways inside it, so its sideways bar stays in view. Source shows one wrapped block, ready to paste, with Copy.
+- Cards name the mockup's kind in words; the pane's search reads "Search mockups", and a result is the mockup's name as a link, then its folder. The kinds' descriptions are in plain words.
+- A `ui` mockup's `ui-checkbox` takes `done` (a done to-do: its label struck through). The guide says when a `ui-scroll` is capped at 24rem and when it fills its room.
+- Rebuilt for Papote 0.2.0.
+
+### Fixed
+
+- In Ctrl K, when more mockups match than are listed, the mockups whose name starts with the first word typed are the ones listed. Any other match could take their place.
+
 ## [0.1.15] - 2026-12-18
 
 ### Changed

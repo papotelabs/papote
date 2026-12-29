@@ -79,6 +79,41 @@ async fn a_menu_item_is_called_with_its_place_and_item() {
     assert_eq!(r["result"]["value"]["got"]["place"], "teller.list", "{r}");
 }
 
+/// Runs teller's `see-here`, an item of a conversation's own menu, with the facts the shell
+/// gives there; its handler answers the route `answer`.
+async fn see_here(c: &mut Client, answer: Value) -> (Value, Value) {
+    let context = json!({ "answer": answer, "conversation": "c_1", "title": "Fix the tree",
+        "workPlace": "own", "folder": ".papote/work/fix-the-tree" });
+    let params = json!({ "workspace": "default", "plugin": "teller", "item": "see-here",
+        "place": "conversation/item", "context": context });
+    (c.call("plugin.runMenuItem", params).await, context)
+}
+
+#[tokio::test]
+async fn a_conversations_menu_item_gets_its_facts_and_may_open_a_pane() {
+    let mut c = client().await;
+    let route = json!({ "tab": "tells", "pane": "side", "query": { "diff": "c_1" } });
+    let (r, context) = see_here(&mut c, route).await;
+    assert_eq!(
+        r["result"]["route"], "/w/default/tells?pane=teller%3Aside&diff=c_1",
+        "{r}"
+    );
+    assert_eq!(
+        r["result"]["value"]["got"],
+        json!({ "workspace": "default", "place": "conversation/item", "context": context,
+            "item": "see-here" })
+    );
+    for bad in [
+        json!({ "tab": "tells", "pane": "nope" }),
+        json!({ "tab": "tells", "pane": "teller:side" }),
+        json!({ "tab": "tells", "query": { "pane": "teller:side" } }),
+    ] {
+        let (r, _) = see_here(&mut c, bad.clone()).await;
+        assert_eq!(r["error"]["code"], -32005, "{bad}: {r}");
+        assert_eq!(r["error"]["data"]["reason"], "protocol", "{bad}: {r}");
+    }
+}
+
 #[tokio::test]
 async fn unknown_entries_are_not_found() {
     let mut c = client().await;

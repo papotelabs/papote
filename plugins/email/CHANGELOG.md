@@ -6,6 +6,15 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The Email tab with no mailbox is a state, not a warning: "No mailbox connected", with **Add a mail server** (the plugin's settings) and a quieter link for a Google or Microsoft account (Settings › Experimental while connected accounts are off). One short Gmail help section replaces the two panels of text.
+- A failed read is a toast with Retry, and the mailboxes already shown stay; "Mailboxes not loaded" only when nothing was read. While reading, "Reading the mailboxes…".
+
+### Security
+
+- An IMAP server's host (`imap1Host`, `imap2Host`, `imap3Host`) read from the workspace's settings file applies only once you approve it, since that server is sent the password kept in your secret store. A host saved before this version has to be approved once; one you set in the plugin's settings form needs no approval.
+
 ## [0.2.0] - 2026-12-19
 
 ### Added

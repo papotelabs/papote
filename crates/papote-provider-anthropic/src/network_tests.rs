@@ -1,4 +1,5 @@
 use super::*;
+use papote_provider_http::text::MAX_ERROR_BODY;
 
 fn chunks(sizes: &[usize]) -> impl futures_util::Stream<Item = Result<bytes::Bytes, ()>> {
     futures_util::stream::iter(
@@ -65,7 +66,10 @@ async fn a_request_sent_and_timed_out_is_not_sent_again() {
         .unwrap();
     let timed_out = client.post(&url).body("{}").send().await.unwrap_err();
     assert!(timed_out.is_timeout(), "{timed_out}");
-    assert!(!resend(&timed_out), "it may be running: not sent twice");
+    assert!(
+        !resend(&timed_out, false),
+        "it may be running: not sent twice"
+    );
     holding.abort();
 
     // Nothing listens: the request never left. Port 9 (discard) is closed on a test machine; a
@@ -75,5 +79,5 @@ async fn a_request_sent_and_timed_out_is_not_sent_again() {
     // No proxy: one set in the environment would answer for the closed port.
     let direct = reqwest::Client::builder().no_proxy().build().unwrap();
     let refused = direct.post(url).send().await.unwrap_err();
-    assert!(resend(&refused), "{refused:?}");
+    assert!(resend(&refused, false), "{refused:?}");
 }

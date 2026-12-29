@@ -46,24 +46,29 @@ describe("shownModel", () => {
     expect(shownModel(null, { provider: "claude-code", model: "claude-opus-5-5" })).toBe("claude-opus-5-5");
   });
   it("feeds the chip's title", () => {
-    expect(chipTitle(options, { agent: "assistant", provider: "claude-code", model: "default", effort: "low" })).toBe("Assistant · Claude Code Claude Code's plan model · low");
-    expect(chipTitle(options, { agent: "assistant", provider: "claude-code", model: "default", effort: null })).toBe("Assistant · Claude Code Claude Code's plan model · high");
+    expect(chipTitle(options, { agent: "assistant", provider: "claude-code", model: "default", effort: "low" })).toBe("Assistant · Claude Code Claude Code's plan model · Low");
+    expect(chipTitle(options, { agent: "assistant", provider: "claude-code", model: "default", effort: null })).toBe("Assistant · Claude Code Claude Code's plan model · High");
   });
 });
 
 describe("rowMeta", () => {
   it("joins agent, model, effort and approval level", () => {
-    expect(rowMeta(row(), options, levelName)).toBe("Assistant · Opus 5.5 · high · Only most important");
+    expect(rowMeta(row(), options, levelName)).toBe("Assistant · Opus 5.5 · High · Only most important");
+  });
+  it("names the agent among the workspace's agents when given, else by the core's rule", () => {
+    const own = row({ agent: "typescript.debugger" });
+    expect(rowMeta(own, options, levelName, [{ name: "typescript.debugger", label: "TypeScript debugger" }])).toMatch(/^TypeScript debugger · /);
+    expect(rowMeta(own, options, levelName)).toMatch(/^Typescript debugger · /);
   });
   it("adds a working folder by its label, else its path", () => {
     const folder = { plugin: "git", path: ".papote/work/fix-row", label: "papote/fix-row" };
-    expect(rowMeta(row({ workingFolder: folder }), options, levelName)).toBe("Assistant · Opus 5.5 · high · Only most important · papote/fix-row");
+    expect(rowMeta(row({ workingFolder: folder }), options, levelName)).toBe("Assistant · Opus 5.5 · High · Only most important · papote/fix-row");
     expect(rowMeta(row({ workingFolder: { ...folder, label: " " } }), options, levelName)).toMatch(/· \.papote\/work\/fix-row$/);
   });
   it("shows an effort not set as the level the model then runs at, and never writes \"default\"", () => {
     const plan = row({ agent: "rust.writer", model: "default", effort: null, approvalMode: "never" });
-    expect(rowMeta(plan, options, levelName)).toBe("Rust writer · Claude Code's plan model · high · Never ask");
-    expect(rowMeta(row({ effort: null }), options, levelName)).toBe("Assistant · Opus 5.5 · high · Only most important");
+    expect(rowMeta(plan, options, levelName)).toBe("Rust writer · Claude Code's plan model · High · Never ask");
+    expect(rowMeta(row({ effort: null }), options, levelName)).toBe("Assistant · Opus 5.5 · High · Only most important");
     expect(rowMeta(plan, options, levelName)).not.toMatch(/\bdefault\b/i);
   });
   it("leaves out an effort not taken, or not set with no level known", () => {

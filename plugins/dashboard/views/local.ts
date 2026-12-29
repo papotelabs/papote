@@ -12,8 +12,8 @@
 import { approveAutomation, call, isObject, revokeAutomation, type AutomationState } from "@papote/plugin/view";
 import { asState, type Known } from "./automation.ts";
 
-/** A note's last output here; `unreadable`: its file cannot be read. */
-export type Output = { text: string } | { unreadable: true };
+/** A note's last output here; `unreadable`: its file cannot be read; `unread`: asking for it failed. */
+export type Output = { text: string } | { unreadable: true } | { unread: true };
 
 function reasonOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -28,8 +28,15 @@ export class Local {
   private readonly states = new Map<string, AutomationState>();
   private readonly refusals = new Map<string, { reason: string; message: string }>();
   private readonly outputs = new Map<string, Output | null>();
-  /** The outputs shown unreadable because their request failed, not their file: asked again. */
+  /** The outputs not read because their request failed, not their file: asked again. */
   private readonly unsure = new Set<string>();
+  /**
+   * Told when asking the states or the outputs failed (the call, not what it answered): why. Only
+   * when the failure is new or the person asked ({@link again}), so the reads made when the tab is
+   * shown again do not tell the same failure twice.
+   */
+  onFailure: ((what: "states" | "outputs", reason: string) => void) | null = null;
+  private readonly problems: { states: string | null; outputs: string | null } = { states: null, outputs: null };
   /** The keys this page saw approved here. */
   private readonly approved = new Set<string>();
   private readonly watchers = new Map<string, Set<() => void>>();
@@ -70,7 +77,13 @@ export class Local {
   }
 
   known(id: string): Known {
-    return { ready: this.ready, state: this.states.get(id), refused: this.refusals.get(id), unavailable: this.unavailable, wasApproved: this.approved.has(id) };
+    return { ready: this.ready, state: this.states.get(id), refused: this.refusals.get(id), unavailable: this.unavailable, unread: this.unread, wasApproved: this.approved.has(id) };
+  }
+
+  /** A read's call failed: told when new. */
+  private failed(what: "states" | "outputs", reason: string): void {
+    if (this.problems[what] !== reason) this.onFailure?.(what, reason);
+    this.problems[what] = reason;
   }
 
   /** The last output of `id` here: `undefined` while asked, `null` when there is none. */
@@ -90,20 +103,23 @@ export class Local {
     try {
       this.merge(await call("automation.state"), true, since);
       this.unread = false;
+      this.problems.states = null;
     } catch (e) {
-      this.unavailable = reasonOf(e);
       this.unread = true;
+      this.failed("states", reasonOf(e));
     }
     this.ready = true;
     this.notify([...this.watchers.keys()]);
   }
 
   /**
-   * The tab is shown again: reads again the outputs whose request failed, and asks the states once
+   * The tab is shown again, or the person pressed Retry (`asked`: a failure is then told even when
+   * it is the same): reads again the outputs whose request failed, and asks the states once
    * more when the core took nothing the last time (the grant may have come), or when that ask
    * itself failed, whatever events came since (one note's state says nothing of the others').
    */
-  again(): void {
+  again(asked = false): void {
+    if (asked) Object.assign(this.problems, { states: null, outputs: null });
     for (const id of this.unsure) if (this.watchers.has(id)) this.enqueue(id);
     if (!this.asked || !this.ready || (this.unavailable === null && !this.unread)) return;
     this.asked = false;
@@ -171,7 +187,10 @@ export class Local {
     try {
       this.merge(await call("automation.state", { keys: [key] }), false, since);
     } catch (e) {
-      this.unavailable = reasonOf(e);
+      // Within the person's act: told each time.
+      this.unread = true;
+      this.problems.states = null;
+      this.failed("states", reasonOf(e));
     }
     this.notify([key]);
     return this.states.get(key);
@@ -247,9 +266,11 @@ export class Local {
         for (const id of left) this.reading.add(id);
         try {
           answer = await call("outputs.read", { panels: left });
-        } catch {
+          this.problems.outputs = null;
+        } catch (e) {
           answer = null;
           failed = true;
+          this.failed("outputs", reasonOf(e));
         }
         for (const id of left) this.reading.delete(id);
         const found = isObject(answer) && isObject(answer.outputs) ? answer.outputs : null;
@@ -262,7 +283,8 @@ export class Local {
         const read = asked.filter((id) => !left.includes(id));
         const outputs = found ?? {};
         for (const id of read) {
-          this.outputs.set(id, stuck ? { unreadable: true } : asOutput(Object.hasOwn(outputs, id) ? outputs[id] : undefined));
+          const kept = stuck ? { unreadable: true as const } : asOutput(Object.hasOwn(outputs, id) ? outputs[id] : undefined);
+          this.outputs.set(id, failed ? { unread: true } : kept);
           // A request that failed says nothing of the file: read again on the next look.
           if (failed) this.unsure.add(id);
           else this.unsure.delete(id);

@@ -5,7 +5,10 @@ import { isNum, isRec, isStr } from "./guards.ts";
 import { REFUSED_STATES, type RefusedState } from "./types.ts";
 
 /** What is reviewed: a pull request, two refs, or the working folder against the merge base of `base`. */
-export type ReviewSource = { kind: "pr"; number: number } | { kind: "branches"; base: string; head: string } | { kind: "folder"; base: string };
+export type ReviewSource =
+  | { kind: "pr"; number: number; /** A base the person chose instead of the pull request's own; its head stays the commit fetched for it. */ base?: string }
+  | { kind: "branches"; base: string; head: string; /** The head side also holds the worktree's uncommitted changes. */ uncommitted?: boolean; /** A worktree's slug; absent: the main checkout. */ folder?: string }
+  | { kind: "folder"; base: string; /** A worktree's slug; absent: the main checkout. */ folder?: string };
 
 /** A file's review state: never marked, marked and unchanged since, marked but changed since. */
 export type ReviewMark = "unreviewed" | "reviewed" | "modified";
@@ -13,15 +16,17 @@ export type ReviewMark = "unreviewed" | "reviewed" | "modified";
 const MARKS: readonly string[] = ["unreviewed", "reviewed", "modified"];
 const isMark = (v: unknown): v is ReviewMark => typeof v === "string" && MARKS.includes(v);
 
-/** Why there is nothing to review, besides `refused`: a ref missing or refused, no merge base, no commits, or the repository's state. */
-const NO_REVIEW = new Set<string>(["missing-ref", "bad-ref", "no-merge-base", "no-commits", ...REFUSED_STATES]);
+/** Why there is nothing to review, besides `refused`: a ref missing or refused, no merge base, no commits, one commit whose parent a shallow clone lacks, or the repository's state. */
+const NO_REVIEW = new Set<string>(["missing-ref", "bad-ref", "no-merge-base", "no-commits", "shallow", ...REFUSED_STATES]);
 
 /** An answer that is not the review: `refused` (with its `reason`, `not-github` for one) or another state. */
 export interface ReviewRefused {
-  state: "refused" | "missing-ref" | "bad-ref" | "no-merge-base" | "no-commits" | RefusedState;
+  state: "refused" | "missing-ref" | "bad-ref" | "no-merge-base" | "no-commits" | "shallow" | RefusedState;
   reason?: string;
   message: string;
   which?: "base" | "head";
+  /** `shallow`: the commit, whose header is shown all the same. */
+  commit?: ReviewCommit;
 }
 
 function asRefused(v: Record<string, unknown>): ReviewRefused | null {
@@ -29,6 +34,8 @@ function asRefused(v: Record<string, unknown>): ReviewRefused | null {
   const out: ReviewRefused = { state: v.state as ReviewRefused["state"], message: v.message };
   if (isStr(v.reason)) out.reason = v.reason;
   if (v.which === "base" || v.which === "head") out.which = v.which;
+  const commit = asCommit(v.commit);
+  if (commit !== null) out.commit = commit;
   return out;
 }
 
@@ -65,6 +72,22 @@ export function asPulls(v: unknown): Pulls | null {
   return { state: "ok", pulls, more: v.more === true };
 }
 
+/** Why a row is shown folded: a `reviewFold` pattern, a rename with no edit, or a diff above the size limit. */
+export interface ReviewFolded {
+  reason: "pattern" | "rename" | "large";
+  /** The pattern that folded it, for `pattern`. */
+  pattern?: string;
+}
+
+const FOLD_REASONS: readonly string[] = ["pattern", "rename", "large"];
+
+function asFolded(v: unknown): ReviewFolded | null {
+  if (!isRec(v) || !isStr(v.reason) || !FOLD_REASONS.includes(v.reason)) return null;
+  const folded: ReviewFolded = { reason: v.reason as ReviewFolded["reason"] };
+  if (isStr(v.pattern)) folded.pattern = v.pattern;
+  return folded;
+}
+
 /** A file of a review: a changed file with its review state and its content identity. */
 export interface ReviewRow {
   path: string;
@@ -74,6 +97,8 @@ export interface ReviewRow {
   removed?: number;
   binary?: boolean;
   untracked?: boolean;
+  /** Shown collapsed, its diff loaded on demand; absent when not folded. */
+  folded?: ReviewFolded;
   review: ReviewMark;
   id: string;
   reviewedAt?: string | number;
@@ -85,6 +110,19 @@ export interface ReviewCounts {
   modified: number;
 }
 
+/** The one commit a review shows (its head against its first parent, or the first commit against nothing). */
+export interface ReviewCommit {
+  hash: string;
+  short: string;
+  /** The parents' full hashes, the first first: none for the first commit, two or more for a merge. */
+  parents: string[];
+  author: string;
+  date: string;
+  subject: string;
+  /** The message after its subject, maybe empty. */
+  body: string;
+}
+
 export interface ReviewOk {
   state: "ok";
   key: string;
@@ -94,7 +132,17 @@ export interface ReviewOk {
   counts: ReviewCounts;
   total: number;
   truncated: boolean;
+  /** git's own list was cut: there are files neither `files` nor `total` counts. */
+  more: boolean;
   pull?: Pull;
+  commit?: ReviewCommit;
+}
+
+function asCommit(v: unknown): ReviewCommit | null {
+  if (!isRec(v) || !isStr(v.hash) || !isStr(v.short) || !isStr(v.author) || !isStr(v.date) || !isStr(v.subject)) return null;
+  const parents = Array.isArray(v.parents) && v.parents.every(isStr) ? v.parents : null;
+  if (parents === null) return null;
+  return { hash: v.hash, short: v.short, parents, author: v.author, date: v.date, subject: v.subject, body: isStr(v.body) ? v.body : "" };
 }
 
 export type Review = ReviewOk | ReviewRefused;
@@ -107,6 +155,8 @@ function asRow(v: unknown): ReviewRow | null {
   if (isNum(v.removed)) row.removed = v.removed;
   if (v.binary === true) row.binary = true;
   if (v.untracked === true) row.untracked = true;
+  const folded = asFolded(v.folded);
+  if (folded !== null) row.folded = folded;
   if (isStr(v.reviewedAt) || isNum(v.reviewedAt)) row.reviewedAt = v.reviewedAt;
   return row;
 }
@@ -121,9 +171,11 @@ export function asReview(v: unknown): Review | null {
   if (!isNum(unreviewed) || !isNum(reviewed) || !isNum(modified)) return null;
   const files = v.files.map(asRow);
   if (!files.every((r): r is ReviewRow => r !== null)) return null;
-  const out: ReviewOk = { state: "ok", key: v.key, base: refOf(v.base), head: refOf(v.head), files, counts: { unreviewed, reviewed, modified }, total: v.total, truncated: v.truncated === true };
+  const out: ReviewOk = { state: "ok", key: v.key, base: refOf(v.base), head: refOf(v.head), files, counts: { unreviewed, reviewed, modified }, total: v.total, truncated: v.truncated === true, more: v.more === true };
   const pull = asPull(v.pull);
   if (pull !== null) out.pull = pull;
+  const commit = asCommit(v.commit);
+  if (commit !== null) out.commit = commit;
   return out;
 }
 
@@ -200,8 +252,13 @@ export function asMarked(v: unknown): Marked | null {
 /** A source as the address and the kept choice spell it: a plain record of strings. */
 export function asSource(v: unknown): ReviewSource | null {
   if (!isRec(v)) return null;
-  if (v.kind === "pr" && isNum(v.number) && v.number >= 1) return { kind: "pr", number: v.number };
-  if (v.kind === "branches" && isStr(v.base) && isStr(v.head) && v.base !== "" && v.head !== "") return { kind: "branches", base: v.base, head: v.head };
-  if (v.kind === "folder" && isStr(v.base) && v.base !== "") return { kind: "folder", base: v.base };
+  if (v.kind === "pr" && isNum(v.number) && v.number >= 1) {
+    if (v.base === undefined) return { kind: "pr", number: v.number };
+    // A base that is no ref names no review: never the pull request on its own base in its place.
+    return isStr(v.base) && /^[^-\s]\S*$/.test(v.base) ? { kind: "pr", number: v.number, base: v.base } : null;
+  }
+  const folder = isStr(v.folder) && v.folder !== "" ? { folder: v.folder } : {};
+  if (v.kind === "branches" && isStr(v.base) && isStr(v.head) && v.base !== "" && v.head !== "") return { kind: "branches", base: v.base, head: v.head, ...(v.uncommitted === true ? { uncommitted: true } : {}), ...folder };
+  if (v.kind === "folder" && isStr(v.base) && v.base !== "") return { kind: "folder", base: v.base, ...folder };
   return null;
 }

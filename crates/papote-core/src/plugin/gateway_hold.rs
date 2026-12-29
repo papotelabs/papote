@@ -8,6 +8,7 @@ use super::{GatewayError, PluginGateway};
 use crate::ids::WorkspaceSlug;
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::task::{Poll, Waker};
 
 /// The changes under way.
 #[derive(Default)]
@@ -16,6 +17,30 @@ pub(super) struct Changes {
     workspaces: BTreeSet<WorkspaceSlug>,
     /// Every workspace is held, those created meanwhile included ([`PluginGateway::hold_all`]).
     all: bool,
+    /// Tasks waiting for a hold to be released ([`PluginGateway::hold_when_free`]); woken by
+    /// each release, so none polls.
+    waiters: Vec<Waker>,
+}
+
+impl Changes {
+    /// Remembers `waker` to wake at the next release, once.
+    fn wait(&mut self, waker: &Waker) {
+        if !self.waiters.iter().any(|w| w.will_wake(waker)) {
+            self.waiters.push(waker.clone());
+        }
+    }
+}
+
+/// Wakes the tasks waiting for a release, once the lock is let go.
+fn release(changing: &Changing, change: impl FnOnce(&mut Changes)) {
+    let waiters = {
+        let mut changes = lock(changing);
+        change(&mut changes);
+        std::mem::take(&mut changes.waiters)
+    };
+    for waker in waiters {
+        waker.wake();
+    }
 }
 
 /// Shared by the gateway's clones.
@@ -33,7 +58,9 @@ pub(super) struct Hold {
 
 impl Drop for Hold {
     fn drop(&mut self) {
-        lock(&self.changing).workspaces.remove(&self.slug);
+        release(&self.changing, |c| {
+            c.workspaces.remove(&self.slug);
+        });
     }
 }
 
@@ -44,7 +71,7 @@ struct HoldAll {
 
 impl Drop for HoldAll {
     fn drop(&mut self) {
-        lock(&self.changing).all = false;
+        release(&self.changing, |c| c.all = false);
     }
 }
 
@@ -68,6 +95,23 @@ impl PluginGateway {
             changing: self.changing.clone(),
             slug: workspace.clone(),
         })
+    }
+
+    /// Takes the workspace's plugins, waiting (woken by the release, never polling) while
+    /// another change of them is under way. Waits without limit: the caller bounds it.
+    pub(super) async fn hold_when_free(&self, workspace: &WorkspaceSlug) -> Hold {
+        std::future::poll_fn(|cx| {
+            let mut changes = lock(&self.changing);
+            if changes.all || !changes.workspaces.insert(workspace.clone()) {
+                changes.wait(cx.waker());
+                return Poll::Pending;
+            }
+            Poll::Ready(Hold {
+                changing: self.changing.clone(),
+                slug: workspace.clone(),
+            })
+        })
+        .await
     }
 
     /// Takes every workspace's plugins, or [`GatewayError::Busy`] while any is being changed.

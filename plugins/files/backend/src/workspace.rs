@@ -108,6 +108,8 @@ impl Workspace {
 /// and Windows has `GIT~1` for it: those count.
 pub fn refuse_git(rel: &str) -> Result<(), String> {
     let is_git = |s: &str| {
+        // NTFS stream names (`.git::$INDEX_ALLOCATION`, `.git:stream`) open the entry itself.
+        let s = s.split(':').next().unwrap_or(s);
         let s = s.trim_end_matches(['.', ' ']);
         s.eq_ignore_ascii_case(".git") || s.eq_ignore_ascii_case("git~1")
     };

@@ -57,6 +57,6 @@ export async function askAboutLines(lines: AskedLines, workspace: string, folder
     };
     await askAbout(lines, workspace, folder, deps);
   } catch (error) {
-    toasts.pushView(owner, "prepared", "Papote", { text: messageOf(error), tone: "danger" }, null);
+    toasts.pushView(owner, "prepared", "Papote", { text: messageOf(error), tone: "danger", cause: messageOf(error) }, null);
   }
 }

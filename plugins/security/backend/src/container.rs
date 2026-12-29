@@ -262,6 +262,8 @@ pub struct Engine {
     probed: Option<(Instant, Option<String>)>,
     /// The last build that failed, for `setup` and `scan` to say; cleared when a build starts.
     failure: Option<String>,
+    /// The build under way in the status bar's tray, until it ends.
+    shown: Option<papote_plugin_sdk::background::BackgroundActivity>,
 }
 
 impl Engine {
@@ -324,6 +326,7 @@ impl Engine {
             Ok(answer) => match answer["handle"].as_str() {
                 Some(handle) => {
                     self.image = Image::Building(Reading::new(handle.to_owned(), true));
+                    self.shown = Some(crate::activity::image_build());
                     self.failure = None;
                     Ensure::Wait
                 }
@@ -342,6 +345,7 @@ impl Engine {
             Ok(Some(ended)) => Image::Failed(build_failure(&ended)),
             Err(why) => Image::Failed(format!("building the scanners image failed: {why}")),
         };
+        self.shown = None;
     }
 
     /// Ends a pass of the jobs: a failed build, reported to every job that waited, is forgotten, so

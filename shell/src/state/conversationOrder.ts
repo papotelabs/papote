@@ -1,6 +1,7 @@
 // The conversation list's sort and the person's own order (wiki: App shell and workspace, The
 // panel), kept per machine in localStorage. The sorts (State, Last activity, Created) order each
-// group within it, as SelectList does. The own order, SelectList's "The list's own order", is the
+// group within it, as SelectList does; Last activity orders a tree of conversations by its newest
+// row (`byNewestInTree`), the others each row by its own. The own order, SelectList's "Manual order", is the
 // one the person dragged, kept per group by conversation id: a conversation it does not hold yet
 // (a new one) comes first; an id no longer listed is dropped at the group's next write. A
 // first-time person sees Last activity, newest first; choosing the own order for the first time
@@ -10,10 +11,11 @@
 import type { Conversation } from "@bindings/Conversation";
 import type { ConversationState } from "@bindings/ConversationState";
 import { createSignal } from "solid-js";
-import { applyMove, sortItems, type ReorderTarget, type SortOption, type SortState } from "../ui/lib/listOrder";
+import { applyMove, compareOf, sortItems, type ReorderTarget, type SortOption, type SortState } from "../ui/lib/listOrder";
 import { readStoredJson, writeStored } from "./browserStorage";
 import type { ConversationGroup } from "./conversationGroups";
 import { clt } from "./conversationListStrings";
+import { newestInSubtrees } from "./conversationTree";
 
 export const SORT_KEY = "papote.conversations.sort";
 export const ORDER_KEY = "papote.conversations.order";
@@ -24,9 +26,21 @@ export const ORDER_KEY = "papote.conversations.order";
  */
 const URGENCY: Record<ConversationState, number> = { "needs-you": 4, working: 3, "your-turn": 2, done: 1, ended: 0 };
 
+/**
+ * Last activity over a group's rows: a tree (a conversation with the ones it started or prepared,
+ * state/conversationTree.ts) sorts by the newest `updatedAt` anywhere in it, at every level, so
+ * activity in a child moves its whole tree. The list nests the rows after the sort, keeping this
+ * order among siblings.
+ */
+function byNewestInTree(rows: readonly Conversation[]): (a: Conversation, b: Conversation) => number {
+  const newest = newestInSubtrees(rows);
+  const of = (c: Conversation) => newest.get(c.id) ?? c.updatedAt;
+  return (a, b) => of(a) - of(b);
+}
+
 export const CONVERSATION_SORTS: readonly SortOption<Conversation>[] = [
   { id: "state", label: clt("sort.state"), compare: (a, b) => URGENCY[a.state] - URGENCY[b.state] },
-  { id: "activity", label: clt("sort.activity"), compare: (a, b) => a.updatedAt - b.updatedAt },
+  { id: "activity", label: clt("sort.activity"), compare: (a, b) => a.updatedAt - b.updatedAt, compareIn: byNewestInTree },
   { id: "created", label: clt("sort.created"), compare: (a, b) => a.createdAt - b.createdAt },
 ];
 
@@ -75,11 +89,11 @@ export function shownGroups(groups: readonly ConversationGroup[], sort: SortStat
 /** The orders once the own order is chosen while `from` is in force: a group without one starts from the order `from` shows. */
 export function seedOrders(groups: readonly ConversationGroup[], from: SortState | null, orders: ConversationOrders): ConversationOrders {
   if (from === null) return orders;
-  const compare = CONVERSATION_SORTS.find((o) => o.id === from.id)?.compare;
+  const option = CONVERSATION_SORTS.find((o) => o.id === from.id);
   const out = new Map(orders);
   for (const g of groups) {
     const key = groupKey(g.slug);
-    if (!out.has(key)) out.set(key, sortItems(g.rows, compare, from.direction).map((c) => c.id));
+    if (!out.has(key)) out.set(key, sortItems(g.rows, compareOf(option, g.rows), from.direction).map((c) => c.id));
   }
   return out;
 }

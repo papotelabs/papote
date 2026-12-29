@@ -1,0 +1,61 @@
+# Papote's backend behind a Caddy that already runs on this host (as a system service, serving
+# other sites), which keeps ports 80 and 443. The server listens on this host's loopback only.
+#   PAPOTE_DOMAIN=papote.example.org docker compose -f compose.host-caddy.yaml up -d
+# Then add the site to /etc/caddy/Caddyfile and reload Caddy (see README.md):
+#   papote.example.org {
+#     reverse_proxy 127.0.0.1:7420
+#   }
+name: papote-host-caddy
+
+services:
+  papote:
+    image: ${PAPOTE_IMAGE:-ghcr.io/papotelabs/papote-server:stable}
+    restart: unless-stopped
+    environment:
+      PAPOTE_PUBLIC_ORIGIN: https://${PAPOTE_DOMAIN:?set PAPOTE_DOMAIN, e.g. papote.example.org}
+      PAPOTE_PORT: "7420"
+      # Caddy terminates TLS; the server then speaks plain HTTP on the loopback only.
+      PAPOTE_BEHIND_TLS_PROXY: "1"
+      # The host's Caddy reaches the container from the network's gateway (fixed below): the only
+      # peer the server answers, and the only one whose X-Forwarded-For it reads.
+      PAPOTE_TRUSTED_PROXIES: 172.30.0.1
+    secrets:
+      - papote_token
+    ports:
+      # Never without 127.0.0.1: Docker's published ports bypass ufw, and this one is plain HTTP.
+      - "127.0.0.1:${PAPOTE_HOST_PORT:-7420}:7420"
+    networks:
+      - internal
+    volumes:
+      - papote-data:/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      # Not noexec: build tools and CLI providers may run helpers they unpack in /tmp.
+      - /tmp:size=512m,mode=1777,nosuid,nodev
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    pids_limit: 512
+    mem_limit: 4g
+
+secrets:
+  papote_token:
+    file: ./secrets/papote_token
+
+networks:
+  # The gateway is fixed so that it can be named as the trusted proxy. If 172.30.0.0/24 is taken
+  # on this host, change it here together with PAPOTE_TRUSTED_PROXIES.
+  internal:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
+
+volumes:
+  papote-data:

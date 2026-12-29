@@ -2,6 +2,7 @@
 
 import { el, type ElementNode } from "@papote/plugin/view";
 import { linkTarget } from "./markdown.ts";
+import { isSent } from "./sent.ts";
 import { renderedScroll, textKey, type ViewMemory } from "./viewState.ts";
 
 /**
@@ -17,7 +18,9 @@ export function renderedNode(
 ): ElementNode<"ui-markdown"> {
   const key = textKey(text);
   const back = renderedScroll(views.get(path), key);
-  return el("ui-markdown", { text, path, ...(back ? { scrollTo: { ...back, seq: nextSeq() } } : {}) }, [], {
+  // A text a reply was sent (sent.ts) has no path its relative links could resolve against.
+  const place = isSent(path) ? {} : { path };
+  return el("ui-markdown", { text, ...place, ...(back ? { scrollTo: { ...back, seq: nextSeq() } } : {}) }, [], {
     link: (payload) => {
       const target = linkTarget(payload);
       if (target.kind === "path") link(target.path, target.anchor);

@@ -14,6 +14,8 @@ use papote_process::{Io, Spec};
 use std::ffi::OsString;
 use std::path::Path;
 
+use papote_provider_cli_common::command::is_batch;
+
 pub(crate) use papote_provider_cli_common::command::CREDENTIAL_VAR;
 
 /// The variable naming the file whose text replaces the CLI's system prompt.
@@ -21,6 +23,12 @@ pub(crate) const SYSTEM_MD_VAR: &str = "GEMINI_SYSTEM_MD";
 
 /// The variable naming the CLI's system settings file, which overrides the person's settings.
 pub(crate) const SETTINGS_VAR: &str = "GEMINI_CLI_SYSTEM_SETTINGS_PATH";
+
+/// The variable that keeps the CLI in the process Papote started. It otherwise runs itself again
+/// in a child, and again each time that child ends with 42, which is also the code it ends with
+/// on a session it does not have (seen with 0.20.0): it would then repeat its complaint for
+/// ever, and the segment would never learn that the session is lost.
+pub(crate) const NO_RELAUNCH_VAR: &str = "GEMINI_CLI_NO_RELAUNCH";
 
 /// How long the CLI waits for one Papote tool call, in milliseconds: a day, the longest a
 /// command may run. Papote's own limits (Stop, the caps, a tool's timeout) end a call first.
@@ -97,7 +105,7 @@ pub(crate) struct Setup<'a> {
     pub settings: &'a Path,
     /// The file holding the instructions.
     pub system_file: &'a Path,
-    /// The folder it runs in.
+    /// The folder it runs in: its scratch folder, never the working folder.
     pub folder: &'a Path,
     /// The allowlisted environment.
     pub env: &'a [(OsString, OsString)],
@@ -133,6 +141,7 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
         .env(SYSTEM_MD_VAR, setup.system_file)
         .env(SETTINGS_VAR, setup.settings)
         .env(CREDENTIAL_VAR, setup.credential)
+        .env(NO_RELAUNCH_VAR, "true")
         .cwd(setup.folder)
         .stdin(Io::Piped)
         .stdout(Io::Piped)
@@ -142,13 +151,6 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
     } else {
         spec.memory_limit(request.limits.max_memory)
     }
-}
-
-/// A `.cmd` or `.bat` launcher (Windows' npm install of the CLI).
-fn is_batch(program: &Path) -> bool {
-    program
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"))
 }
 
 /// The settings of a segment: Papote's endpoint, the credential taken from the environment,
@@ -164,7 +166,18 @@ pub(crate) fn settings(port: u16, run: &str) -> serde_json::Value {
                 "timeout": MCP_TIMEOUT_MS
             }
         },
-        "tools": { "core": [], "exclude": BUILT_IN },
+        // The CLI also reads a `.gemini/settings.json` of the folder it runs in (project
+        // settings), under these system settings. It runs in Papote's scratch folder, never the
+        // working folder, so no repository nor agent supplies one; should one appear there
+        // anyway, a system value wins over a project's, so the tool-discovery and call commands
+        // are emptied and hooks are switched off here.
+        "tools": {
+            "core": [],
+            "exclude": BUILT_IN,
+            "discoveryCommand": "",
+            "callCommand": ""
+        },
+        "hooksConfig": { "enabled": false },
         "context": { "fileName": NO_CONTEXT_FILE },
         "general": { "checkpointing": { "enabled": false } }
     })
@@ -172,4 +185,4 @@ pub(crate) fn settings(port: u16, run: &str) -> serde_json::Value {
 
 #[cfg(test)]
 #[path = "command_tests.rs"]
-mod tests;
+pub(crate) mod tests;

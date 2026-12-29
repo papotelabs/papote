@@ -124,3 +124,67 @@ async fn a_confirmed_message_starts_a_turn_the_server_drives_in_the_other_conver
         "{result}"
     );
 }
+
+#[tokio::test]
+async fn with_wait_the_call_returns_the_answer_of_the_turn_the_server_drove_there() {
+    let (port, provider) = start().await;
+    let mut c = Client::connect(port).await;
+    c.hello().await;
+    let from = c.create().await;
+    let to = c.create().await;
+    c.call(
+        "conversation.setTools",
+        json!({ "conversation": from, "add": ["papote.send_message"] }),
+    )
+    .await;
+    let from_topic = format!("conversation/{from}");
+    let mut from_seq = c.resub(&from_topic).await["seq"].as_u64().unwrap();
+    provider.push_tool_call(
+        "toolu_1",
+        "papote__send_message",
+        json!({ "conversation": to, "message": "How many pages?", "wait": true }),
+    );
+    // The turn there answers first: the sender waits for it.
+    provider.push_text("42 pages.");
+    provider.push_text("Thanks.");
+    c.call(
+        "conversation.send",
+        json!({ "conversation": from, "text": "Ask the other one." }),
+    )
+    .await;
+    let waiting = c
+        .patches_until(&from_topic, &mut from_seq, |op| sets_state(op, "needs-you"))
+        .await;
+    let card = waiting
+        .iter()
+        .flat_map(|p| p["ops"].as_array().cloned().unwrap_or_default())
+        .rfind(|op| op["path"][0] == "cards")
+        .unwrap()["value"]
+        .clone();
+    let details = card["data"]["details"].as_str().unwrap();
+    assert!(
+        details.contains("The sending agent waits for the answer"),
+        "{details}"
+    );
+    let answer = json!({ "card": card["id"], "answer": { "kind": "confirmation",
+        "choice": "confirm" } });
+    c.call("card.answer", answer).await;
+    c.patches_until(&from_topic, &mut from_seq, |op| sets_state(op, "your-turn"))
+        .await;
+
+    let here = c.resub(&from_topic).await;
+    let list = messages(&here["snapshot"]);
+    let result = list.iter().find(|m| m["role"] == "tool").unwrap()["blocks"][0]["content"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        result.contains("[answer from another conversation: the last message the agent"),
+        "{result}"
+    );
+    assert!(
+        result.ends_with("]\n42 pages.\n[end of answer from another conversation]"),
+        "{result}"
+    );
+    assert_eq!(list.last().unwrap()["blocks"][0]["text"], "Thanks.");
+}

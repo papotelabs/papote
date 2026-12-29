@@ -26,7 +26,12 @@ fn without_defaults_each_agent_resolves_to_the_launch_default() {
     let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(
         names,
-        ["assistant", "papote.agent-writer", "papote.settings"]
+        [
+            "assistant",
+            "papote.agent-writer",
+            "papote.settings",
+            "papote.workspace-configurator"
+        ]
     );
     let row = &rows[0];
     assert_eq!(

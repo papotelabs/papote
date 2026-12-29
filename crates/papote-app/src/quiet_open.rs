@@ -1,11 +1,15 @@
 //! Keeps the main window from taking the focus when it opens maximised.
 //!
 //! `focused(false)` is not enough on Windows: tao shows the window with `SW_SHOWNOACTIVATE`,
-//! then maximises it with `SW_MAXIMIZE` (tao 0.35 `window_state.rs`), and that call activates
+//! then maximises it with `SW_MAXIMIZE` (tao 0.37 `window_state.rs`), and that call activates
 //! the window. Win32 has no "maximise without activating" show command, and faking one by
 //! setting `WS_MAXIMIZE` and sizing the window by hand would leave a wrong restore rectangle. So
 //! the window is maximised the normal way, and if that put it in front, the window that was in
 //! front before goes back there. The taskbar button still flashes.
+//!
+//! The window opens maximised only when it was left so (`window_keeper`). Opened at its
+//! remembered size instead, `SW_SHOWNOACTIVATE` is all tao does and the window stays behind:
+//! [`give_back`] then finds it did not take the foreground and does nothing.
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};

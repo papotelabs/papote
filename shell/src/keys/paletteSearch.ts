@@ -1,11 +1,13 @@
-// Asking the `shell.search` providers for the palette's query (wiki: Core slot handlers,
-// "shell.search", Concurrency): all at once after a short pause in typing, each with a rising
-// `seq`; an answer for an older `seq` is dropped; a provider that has not answered within the
-// timeout shows nothing, and its late answer goes below what is on screen. A failing provider is
-// skipped. Timers and the call are given, so it is tested without a page or a socket.
+// Asking the header search's remote sources for the query (wiki: Core slot handlers,
+// "shell.search", Concurrency): each `shell.search` provider, and the conversations, after a short
+// pause in typing, each ask with a rising `seq`; an answer for an older ask is dropped. Each source
+// has its own state: waiting, answered, given up on after the timeout (a late answer is still
+// taken, marked late), or failed; one that was given up on or failed can be asked again. A source
+// not asked keeps what it last answered, with the text it was for; one asked the same text again
+// (more rows, narrowed to its kind) keeps its last answer while the new ask waits, and when it
+// fails or times out. Timers and the call are given, so it is tested without a page or a socket.
 
 import type { PluginSearchParams } from "@bindings/PluginSearchParams";
-import { readAnswer, type ProviderAnswer } from "./searchResults";
 
 export interface ProviderRef {
   /** `<plugin>.<id>`. */
@@ -14,19 +16,39 @@ export interface ProviderRef {
   title: string;
 }
 
-export interface SearchDeps {
+export type SourceStatus = "waiting" | "answered" | "timeout" | "failed";
+
+/** One source's state for the text it was last asked. */
+export interface SourceState<A> {
+  provider: ProviderRef;
+  /** The text asked, trimmed. */
+  text: string;
+  limit: number;
+  /** The ask's `seq`; 0 while the pause runs. */
+  seq: number;
+  status: SourceStatus;
+  /**
+   * Its answer once `answered`; while waiting, given up on or failed, the answer an earlier ask of
+   * the same text gave (null when none did).
+   */
+  answer: A | null;
+  /** It answered after the timeout. */
+  late: boolean;
+}
+
+export interface SearchDeps<A> {
   call: (provider: ProviderRef, params: { query: string; seq: number; limit: number }) => Promise<unknown>;
+  /** The answer read as data; null when it is not one (for another `seq`, malformed). */
+  read: (raw: unknown, seq: number, limit: number, provider: ProviderRef) => A | null;
   setTimer: (fn: () => void, ms: number) => unknown;
   clearTimer: (timer: unknown) => void;
   /** The pause in typing before asking (default 120 ms). */
   pauseMs: number;
-  /** How long a provider has before the palette stops waiting for it (default 1.5 s). */
+  /** How long a source has before the search stops waiting for it (default 1.5 s). */
   timeoutMs: number;
-  /** Results per provider (default 8). */
-  limit: number;
-  /** Called with the answers in the order to draw them, after each change. */
-  onChange: (answers: ProviderAnswer[], pending: number) => void;
-  /** A provider failed or answered nonsense. */
+  /** Called with every source's state, in the order they were first asked, after each change. */
+  onChange: (states: SourceState<A>[]) => void;
+  /** A source failed or answered nonsense. */
   onFailure?: (provider: ProviderRef, error: unknown) => void;
 }
 
@@ -46,139 +68,148 @@ export function searchParams(
   return params;
 }
 
-export const SEARCH_DEFAULTS = { pauseMs: 120, timeoutMs: 1500, limit: 8, total: 50 } as const;
+/**
+ * `limit`: rows asked of each source in All; `narrowed`: of the one kind narrowed to, the most
+ * `plugin.search` takes (the server refuses more: `MAX_SEARCH_LIMIT`, gateway_slots.rs;
+ * `conversation.search` reads up to 100).
+ */
+export const SEARCH_DEFAULTS = { pauseMs: 120, timeoutMs: 1500, limit: 8, narrowed: 50 } as const;
 
-export class PaletteSearch {
+export class PaletteSearch<A> {
   private seq = 0;
   private pause: unknown = null;
-  private timeout: unknown = null;
-  /** The providers asked for the current `seq`, in plugin order. */
-  private asked: ProviderRef[] = [];
-  private readonly answers = new Map<string, ProviderAnswer>();
-  /** Providers whose answer came after the timeout, in the order they came. */
-  private late: string[] = [];
-  private timedOut = false;
-  private waiting = new Set<string>();
+  private readonly states = new Map<string, SourceState<A>>();
+  private readonly timers = new Map<string, unknown>();
 
-  constructor(private readonly deps: SearchDeps) {}
+  constructor(private readonly deps: SearchDeps<A>) {}
 
-  /** The `seq` of the latest query. */
+  /** The `seq` of the latest ask. */
   get current(): number {
     return this.seq;
   }
 
-  /** A new query: providers are asked after the pause; an empty query asks none and clears. */
-  query(text: string, providers: readonly ProviderRef[]): void {
-    this.cancelTimers();
+  /**
+   * Asks `asks` for `text` after the pause (at once with `immediate`); the others keep what they
+   * have. An empty text asks none and forgets everything.
+   */
+  query(text: string, asks: readonly { provider: ProviderRef; limit: number }[], immediate = false): void {
+    this.cancelPause();
     const q = text.trim();
-    if (q === "" || providers.length === 0) {
-      this.seq += 1;
-      this.reset([]);
+    if (q === "") {
+      this.stop();
       this.emit();
       return;
     }
-    this.pause = this.deps.setTimer(() => { this.ask(q, providers); }, this.deps.pauseMs);
+    // Sources the cancelled pause was to ask, and this query does not, were never asked: forgotten.
+    const now = new Set(asks.map((a) => a.provider.key));
+    for (const [key, s] of this.states) if (s.seq === 0 && !now.has(key)) this.states.delete(key);
+    for (const { provider, limit } of asks) {
+      this.cancelTimer(provider.key);
+      this.states.set(provider.key, { provider, text: q, limit, seq: 0, status: "waiting", answer: this.held(provider.key, q), late: false });
+    }
+    const run = () => {
+      this.pause = null;
+      this.seq += 1;
+      for (const { provider, limit } of asks) this.ask(provider, q, this.seq, limit);
+    };
+    if (immediate) run();
+    else this.pause = this.deps.setTimer(run, this.deps.pauseMs);
+    this.emit();
+  }
+
+  /** Asks again a source that was given up on or failed, for the text it was asked. */
+  retry(key: string): void {
+    const s = this.states.get(key);
+    if (!s || (s.status !== "timeout" && s.status !== "failed")) return;
+    this.seq += 1;
+    this.ask(s.provider, s.text, this.seq, s.limit);
+    this.emit();
   }
 
   /** `search.update` `{ seq, id, detail }` from `plugin`: a detail that was not ready. */
-  update(plugin: string, data: unknown): void {
+  update(plugin: string, data: unknown, patch: (answer: A, id: string, detail: string | null) => A | null): void {
     if (typeof data !== "object" || data === null) return;
     const { seq, id, detail } = data as Record<string, unknown>;
-    if (seq !== this.seq || typeof id !== "string" || typeof detail !== "string") return;
-    let changed = false;
+    if (typeof seq !== "number" || typeof id !== "string" || typeof detail !== "string") return;
     const text = detail.trim().slice(0, 300);
-    for (const [key, answer] of this.answers) {
-      const at = answer.results.findIndex((r) => r.plugin === plugin && r.id === id);
-      if (at < 0) continue;
+    let changed = false;
+    for (const s of this.states.values()) {
+      if (s.provider.plugin !== plugin || s.seq !== seq || s.answer === null) continue;
+      const next = patch(s.answer, id, text === "" ? null : text);
+      if (next === null) continue;
+      s.answer = next;
       changed = true;
-      const results = answer.results.map((r, i) => (i === at ? { ...r, detail: text === "" ? null : text } : r));
-      this.answers.set(key, { ...answer, results });
     }
     if (changed) this.emit();
   }
 
-  /** Stops waiting: the palette closed. */
+  /** Stops waiting and forgets everything: the search closed, or the workspace changed. */
   stop(): void {
-    this.cancelTimers();
+    this.cancelPause();
+    for (const key of [...this.timers.keys()]) this.cancelTimer(key);
     this.seq += 1;
-    this.reset([]);
+    this.states.clear();
   }
 
-  private ask(query: string, providers: readonly ProviderRef[]): void {
-    this.pause = null;
-    this.seq += 1;
-    const seq = this.seq;
-    // What the last query showed stays until each provider answers this one, or the timeout.
-    this.reset([...providers]);
-    this.waiting = new Set(providers.map((p) => p.key));
-    this.timeout = this.deps.setTimer(() => {
-      this.timeout = null;
-      if (seq !== this.seq) return;
-      this.timedOut = true;
-      for (const key of this.waiting) this.answers.delete(key);
+  /** The answer `key` holds for `text`, to keep while it is asked again. */
+  private held(key: string, text: string): A | null {
+    const s = this.states.get(key);
+    return s?.text === text ? s.answer : null;
+  }
+
+  private ask(provider: ProviderRef, text: string, seq: number, limit: number): void {
+    this.cancelTimer(provider.key);
+    this.states.set(provider.key, { provider, text, limit, seq, status: "waiting", answer: this.held(provider.key, text), late: false });
+    this.timers.set(provider.key, this.deps.setTimer(() => {
+      this.timers.delete(provider.key);
+      const s = this.states.get(provider.key);
+      if (s?.seq !== seq || s.status !== "waiting") return;
+      s.status = "timeout";
       this.emit();
-    }, this.deps.timeoutMs);
-    for (const provider of providers) {
-      this.deps.call(provider, { query, seq, limit: this.deps.limit }).then(
-        (raw) => { this.answered(provider, seq, raw); },
-        (error: unknown) => { this.failed(provider, seq, error); },
-      );
-    }
-    this.emit();
+    }, this.deps.timeoutMs));
+    this.deps.call(provider, { query: text, seq, limit }).then(
+      (raw) => { this.answered(provider, seq, raw); },
+      (error: unknown) => { this.failed(provider, seq, error); },
+    );
   }
 
   private answered(provider: ProviderRef, seq: number, raw: unknown): void {
-    if (seq !== this.seq) return;
-    const answer = readAnswer(raw, seq, this.deps.limit, provider);
+    const s = this.states.get(provider.key);
+    if (s?.seq !== seq || (s.status !== "waiting" && s.status !== "timeout")) return;
+    const answer = this.deps.read(raw, seq, s.limit, provider);
     if (answer === null) {
       this.failed(provider, seq, new Error("the answer is not a search result"));
       return;
     }
-    this.waiting.delete(provider.key);
-    this.answers.set(provider.key, answer);
-    if (this.timedOut && !this.late.includes(provider.key)) this.late.push(provider.key);
+    this.cancelTimer(provider.key);
+    s.late = s.status === "timeout";
+    s.status = "answered";
+    s.answer = answer;
     this.emit();
   }
 
   private failed(provider: ProviderRef, seq: number, error: unknown): void {
-    if (seq !== this.seq) return;
-    this.waiting.delete(provider.key);
-    this.answers.delete(provider.key);
+    const s = this.states.get(provider.key);
+    if (s?.seq !== seq || (s.status !== "waiting" && s.status !== "timeout")) return;
+    this.cancelTimer(provider.key);
+    // What an earlier ask of this text found stays: the source is missing only what it did not answer.
+    s.status = "failed";
     this.deps.onFailure?.(provider, error);
     this.emit();
   }
 
-  private reset(providers: ProviderRef[]): void {
-    this.asked = providers;
-    this.late = [];
-    this.timedOut = false;
-    this.waiting = new Set();
-    // Answers of providers no longer asked go; the others stay until replaced.
-    for (const key of this.answers.keys()) if (!providers.some((p) => p.key === key)) this.answers.delete(key);
-  }
-
-  private cancelTimers(): void {
+  private cancelPause(): void {
     if (this.pause !== null) this.deps.clearTimer(this.pause);
-    if (this.timeout !== null) this.deps.clearTimer(this.timeout);
     this.pause = null;
-    this.timeout = null;
   }
 
-  /** On time first, in plugin order; then the late ones, in the order they came. */
-  private ordered(): ProviderAnswer[] {
-    const out: ProviderAnswer[] = [];
-    for (const p of this.asked) {
-      const a = this.answers.get(p.key);
-      if (a && !this.late.includes(p.key)) out.push(a);
-    }
-    for (const key of this.late) {
-      const a = this.answers.get(key);
-      if (a) out.push(a);
-    }
-    return out;
+  private cancelTimer(key: string): void {
+    const t = this.timers.get(key);
+    if (t !== undefined) this.deps.clearTimer(t);
+    this.timers.delete(key);
   }
 
   private emit(): void {
-    this.deps.onChange(this.ordered(), this.timedOut ? 0 : this.waiting.size);
+    this.deps.onChange([...this.states.values()].map((s) => ({ ...s })));
   }
 }

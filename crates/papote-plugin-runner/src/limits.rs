@@ -11,6 +11,10 @@ use wasmtime::ResourceLimiter;
 /// far beyond any plugin's need.
 const MAX_TABLE_ELEMENTS: usize = 1_000_000;
 
+/// Most tables a component may hold, all its instances together: a handful per core module
+/// is usual, so this is far beyond any plugin's need.
+const MAX_TABLES: usize = 1_000;
+
 /// Refuses a memory growth that would take the component's memories, together, over `cap`.
 /// A refused growth is a failed `memory.grow` for the guest (it sees an out-of-memory), not a
 /// trap: the engine may recover, and the runner does not have to restart it.
@@ -46,6 +50,11 @@ impl ResourceLimiter for MemoryCap {
         Ok(true)
     }
 
+    /// Most tables the store may hold, over every instance of the component.
+    fn tables(&self) -> usize {
+        MAX_TABLES
+    }
+
     fn table_growing(
         &mut self,
         _current: usize,
@@ -71,6 +80,7 @@ mod tests {
         assert!(cap.memory_growing(60, 70, None)?);
         assert_eq!(cap.total, 100);
         assert!(!cap.table_growing(0, MAX_TABLE_ELEMENTS + 1, None)?);
+        assert_eq!(cap.tables(), MAX_TABLES, "the number of tables is capped");
         Ok(())
     }
 }

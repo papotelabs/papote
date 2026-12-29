@@ -19,6 +19,18 @@
 
 #![cfg_attr(test, allow(clippy::expect_used, clippy::unwrap_used))]
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in the repository's .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
+// What `forward_to_driver!` names, so the plugin that uses it needs no dependency of its own for it.
+#[doc(hidden)]
+pub use papote_plugin_sdk as __sdk;
+#[doc(hidden)]
+pub use serde_json as __serde_json;
+
+#[macro_use]
+mod forward;
+
 pub mod budget;
 pub mod driver;
 pub mod files;

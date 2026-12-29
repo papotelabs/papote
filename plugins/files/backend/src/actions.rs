@@ -169,23 +169,40 @@ pub fn copy(ws: &Workspace, params: &Value) -> Result<Value, String> {
         return Err(format!("{} cannot be copied into itself", from.rel));
     }
     let name = from.rel.rsplit('/').next().unwrap_or(&from.rel);
-    let to = free_copy_name(ws, &into.rel, name, dir)?;
-    check_name(&to.rel)?;
-    let done = if dir {
-        copy_tree(&from.abs, &to.abs)
-    } else {
-        std::fs::copy(&from.abs, &to.abs).map(|_| ())
-    };
-    if let Err(e) = done {
-        // Only what this copy made is taken back: `to` was free before it.
-        let _ = if dir {
-            std::fs::remove_dir_all(&to.abs)
+    let mut first = 0;
+    loop {
+        let (to, at) = free_copy_name(ws, &into.rel, name, dir, first)?;
+        check_name(&to.rel)?;
+        // The destination is claimed with create-new semantics: a name taken since the check
+        // above is skipped, never written over.
+        let claimed = if dir {
+            std::fs::create_dir(&to.abs).map(|()| None)
         } else {
-            std::fs::remove_file(&to.abs)
+            std::fs::OpenOptions::new().write(true).create_new(true).open(&to.abs).map(Some)
         };
-        return Err(io_error(&from.rel, &e));
+        let file = match claimed {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                first = at + 1;
+                continue;
+            }
+            Err(e) => return Err(io_error(&from.rel, &e)),
+        };
+        let done = match file {
+            Some(mut out) => std::fs::File::open(&from.abs).and_then(|mut src| std::io::copy(&mut src, &mut out).map(|_| ())),
+            None => copy_entries(&from.abs, &to.abs),
+        };
+        if let Err(e) = done {
+            // Only what this copy made is taken back: `to` was claimed by it.
+            let _ = if dir {
+                std::fs::remove_dir_all(&to.abs)
+            } else {
+                std::fs::remove_file(&to.abs)
+            };
+            return Err(io_error(&from.rel, &e));
+        }
+        return Ok(json!({ "path": to.rel, "dir": dir }));
     }
-    Ok(json!({ "path": to.rel, "dir": dir }))
 }
 
 /// Most numbered names tried for a copy (`name copy 999.ext`).
@@ -193,13 +210,14 @@ const MAX_COPY_NAMES: usize = 999;
 
 /// The first free name for a copy of `name` in folder `into`: `name` itself, then `name copy`,
 /// `name copy 2`… before the extension of a file (`a copy.rs`; `.env copy` for a dotfile).
-fn free_copy_name(ws: &Workspace, into: &str, name: &str, dir: bool) -> Result<crate::workspace::Target, String> {
+/// Starts at the `first`th candidate and answers it with its number.
+fn free_copy_name(ws: &Workspace, into: &str, name: &str, dir: bool, first: usize) -> Result<(crate::workspace::Target, usize), String> {
     let (stem, ext) = match name.rfind('.') {
         Some(i) if !dir && i > 0 => name.split_at(i),
         _ => (name, ""),
     };
     let join = |n: &str| if into.is_empty() { n.to_owned() } else { format!("{into}/{n}") };
-    for k in 0..=MAX_COPY_NAMES {
+    for k in first..=MAX_COPY_NAMES {
         let candidate = match k {
             0 => name.to_owned(),
             1 => format!("{stem} copy{ext}"),
@@ -207,7 +225,7 @@ fn free_copy_name(ws: &Workspace, into: &str, name: &str, dir: bool) -> Result<c
         };
         let t = ws.resolve(&join(&candidate))?;
         if std::fs::symlink_metadata(&t.abs).is_err() {
-            return Ok(t);
+            return Ok((t, k));
         }
     }
     Err(format!(
@@ -219,6 +237,11 @@ fn free_copy_name(ws: &Workspace, into: &str, name: &str, dir: bool) -> Result<c
 /// Copies folder `from` to the new folder `to`, refusing any link inside it.
 fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     std::fs::create_dir(to)?;
+    copy_entries(from, to)
+}
+
+/// Copies what is in folder `from` into the existing folder `to`, refusing any link.
+fn copy_entries(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let kind = entry.file_type()?;

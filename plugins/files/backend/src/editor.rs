@@ -35,6 +35,8 @@ struct Scanned {
     lines: usize,
     eol: &'static str,
     latin1: bool,
+    /// Whether a line's text is over [`PART_BYTES`], so that `read` cuts it ([`long_line`]).
+    long: bool,
     /// The whole text, when it was asked for.
     text: Option<String>,
 }
@@ -45,16 +47,46 @@ fn text_of(n: usize, raw: &[u8]) -> (String, bool) {
     line_text(raw)
 }
 
+/// The length of [`text_of`]'s text, the text not built.
+fn text_len(n: usize, raw: &[u8]) -> usize {
+    let raw = if n == 1 { raw.strip_prefix(BOM).unwrap_or(raw) } else { raw };
+    let raw = raw.strip_suffix(b"\n").unwrap_or(raw);
+    let raw = raw.strip_suffix(b"\r").unwrap_or(raw);
+    match std::str::from_utf8(raw) {
+        Ok(_) => raw.len(),
+        // Read as Latin-1, a byte that is not ASCII is two bytes of text.
+        Err(_) => raw.len() + raw.iter().filter(|b| !b.is_ascii()).count(),
+    }
+}
+
+/// The first line (from 1) of a file's `bytes` whose text, as the editor holds it, is over
+/// [`PART_BYTES`]: the line `read` cuts ([`Taken::push`]). The editor then holds less than the
+/// file, and offsets in its text are not offsets in the file's: such a file opens read-only
+/// (`open`), is never merged into a buffer (`changes`) and is never saved ([`crate::save`]). A
+/// file sent inline has none: a line of over 1 MiB of text is over 512 KiB of file, even read as
+/// Latin-1.
+pub fn long_line(bytes: &[u8]) -> Option<usize> {
+    let mut lines = bytes.split_inclusive(|&b| b == b'\n').enumerate();
+    lines.find(|&(i, raw)| text_len(i + 1, raw) > PART_BYTES).map(|(i, _)| i + 1)
+}
+
+/// [`long_line`] of a text as the editor holds it (`\n` line ends, no BOM left out).
+pub fn long_line_in(text: &str) -> Option<usize> {
+    text.split('\n').position(|line| line.len() > PART_BYTES).map(|i| i + 1)
+}
+
 fn scan_text(path: &Path, keep_text: bool) -> std::io::Result<Scanned> {
     let mut text = keep_text.then(String::new);
     let mut eol = None;
     let mut latin1 = false;
+    let mut long = false;
     // A scan through the index keeps the version and the line offsets for later `read`s.
     // The editor holds a file it opens whole (under `maxOpenMB`): its lines are never cut.
     let cap = if keep_text { usize::MAX } else { LINE_MAX };
     let found = index::scan(path, cap, |n, raw| {
         let (line, utf8) = text_of(n, raw);
         latin1 |= !utf8;
+        long |= line.len() > PART_BYTES;
         let ended = raw.ends_with(b"\n");
         if ended && eol.is_none() {
             eol = Some(if raw.ends_with(b"\r\n") { "\r\n" } else { "\n" });
@@ -72,6 +104,7 @@ fn scan_text(path: &Path, keep_text: bool) -> std::io::Result<Scanned> {
         lines: found.lines(),
         eol: eol.unwrap_or("\n"),
         latin1,
+        long,
         text,
     })
 }
@@ -79,7 +112,9 @@ fn scan_text(path: &Path, keep_text: bool) -> std::io::Result<Scanned> {
 /// `editor.open { path }`: `{ binary: true }`, or the version, the line count, the line ending
 /// and the encoding, with the text when the file is small. Over `maxOpenMB` the mode is `window`,
 /// which the widget shows as too large (the tab does not open such a file: `file.info` says so).
-/// `readOnly` unless it is UTF-8 text in buffer mode: only that is saved.
+/// `readOnly` unless it is UTF-8 text in buffer mode: only that is saved. `readOnly` too, with
+/// `readOnlyReason: "long-line"`, for a file read in parts that has a line `read` cuts
+/// ([`long_line`]): the editor then holds less than the file.
 pub fn open(ws: &Workspace, limits: &Limits, bases: &Bases, params: &Value) -> Result<Value, String> {
     let args = Args::new(params);
     args.only_for(&["path"], "this tool")?;
@@ -109,6 +144,9 @@ pub fn open(ws: &Workspace, limits: &Limits, bases: &Bases, params: &Value) -> R
         bases.keep(&s.version, &text);
         if size <= INLINE_BYTES {
             answer["text"] = json!(text);
+        } else if s.long {
+            answer["readOnly"] = json!(true);
+            answer["readOnlyReason"] = json!("long-line");
         }
     }
     Ok(answer)
@@ -183,6 +221,11 @@ pub fn changes(ws: &Workspace, limits: &Limits, bases: &Bases, params: &Value) -
         return Ok(reload);
     }
     let Some(before) = bases.get(base) else { return Ok(reload) };
+    // A text with a line `read` cuts is not the one the editor holds, so offsets in it are not
+    // offsets in the buffer; and a file that has such a line now is one to open again, read-only.
+    if long_line_in(&before).is_some() || long_line_in(&now).is_some() {
+        return Ok(reload);
+    }
     match textdiff::changes(&before, &now) {
         Some(changes) => {
             let list: Vec<Value> = changes.iter().map(|c| json!({ "from": c.from, "to": c.to, "insert": c.insert })).collect();
@@ -232,44 +275,65 @@ pub fn read_part(path: &Path, from: usize, to: usize, cap: usize) -> std::io::Re
     })
 }
 
-/// The lines `read_part` took from a reader: its text, the last line in it, whether it stopped
-/// because the next line would pass the cap, and the line cut to the cap if any.
-struct Taken {
-    text: String,
-    last: usize,
-    full: bool,
-    cut: Option<usize>,
+/// The lines of a part, taken one after another from line `from` ([`Taken::push`]): its text, the
+/// last line in it, whether it stopped because the next line would pass the cap, and the line cut
+/// to the cap if any. `read_part` fills one from a file, [`crate::kept_text`] from a text it holds.
+pub struct Taken {
+    from: usize,
+    pub text: String,
+    pub last: usize,
+    pub full: bool,
+    pub cut: Option<usize>,
+}
+
+impl Taken {
+    /// No line yet of a part that starts at line `from`.
+    pub fn new(from: usize) -> Self {
+        Taken {
+            from,
+            text: String::new(),
+            last: from - 1,
+            full: false,
+            cut: None,
+        }
+    }
+
+    /// Adds line `n`, the one after `last`. False, the part being `full`, when it would pass `cap`
+    /// bytes of text. Line `from` is always taken: cut to `cap` at a character boundary, and named
+    /// in `cut`, when it alone passes it.
+    pub fn push(&mut self, n: usize, line: &str, cap: usize) -> bool {
+        if n > self.from && self.text.len() + 1 + line.len() > cap {
+            self.full = true;
+            return false;
+        }
+        if n > self.from {
+            self.text.push('\n');
+        }
+        if line.len() > cap {
+            self.cut = Some(n);
+            self.text.push_str(&clip(line, cap, Unit::Bytes));
+        } else {
+            self.text.push_str(line);
+        }
+        self.last = n;
+        true
+    }
 }
 
 /// Reads lines `n..=to` (the reader being at line `n`) into a [`Taken`], keeping those from `from` on.
 fn take_lines(reader: &mut impl BufRead, mut n: usize, from: usize, to: usize, cap: usize) -> std::io::Result<Taken> {
-    let mut taken = Taken {
-        text: String::new(),
-        last: from - 1,
-        full: false,
-        cut: None,
-    };
+    let mut taken = Taken::new(from);
     let mut raw = Vec::new();
     while n <= to {
-        // Read past `cap` by a character at most: enough to know it is passed, and to cut there.
-        if n < from || read_line(reader, &mut raw, cap.saturating_add(4), |_| {})?.0 == 0 {
+        // Read past `cap` by a character at most, after the BOM the text leaves out and before a
+        // character the cut drops: enough to know the cap is passed, and to cut there.
+        if n < from || read_line(reader, &mut raw, cap.saturating_add(BOM.len() + 4), |_| {})?.0 == 0 {
             break;
         }
         let (line, _) = text_of(n, &raw);
-        if n > from && taken.text.len() + 1 + line.len() > cap {
-            taken.full = true;
+        if !taken.push(n, &line, cap) {
             break;
         }
-        if n > from {
-            taken.text.push('\n');
-        }
-        if line.len() > cap {
-            taken.cut = Some(n);
-            taken.text.push_str(&clip(&line, cap, Unit::Bytes));
-        } else {
-            taken.text.push_str(&line);
-        }
-        taken.last = n;
         n += 1;
     }
     Ok(taken)

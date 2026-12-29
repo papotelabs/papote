@@ -13,7 +13,7 @@
       { "tone": "ground", "points": [[6, 6], [10, 6], [10, 10], [6, 10]] }
     ]
   },
-  "version": "0.1.0",
+  "version": "0.1.5",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -61,7 +61,7 @@
       "type": "boolean",
       "default": true,
       "title": "Run cargo check on save",
-      "description": "rust-analyzer runs `cargo check` after each save and adds its errors and warnings to its own. On a large project it costs CPU for a few seconds per save. Only while the project's build scripts are trusted (the setting above)."
+      "description": "rust-analyzer runs `cargo check` after each save and adds its errors and warnings to its own. On a large project it costs CPU for a few seconds per save. Only while *Run this project's build scripts and proc macros* is on."
     },
     "separateTarget": {
       "type": "boolean",

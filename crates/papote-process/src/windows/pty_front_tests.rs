@@ -112,7 +112,8 @@ async fn foreground(pty: &Pty) -> Vec<ForegroundProcess> {
         .unwrap()
 }
 
-/// Polls until `done` holds of what is in front, for up to 15 s; gives the last answer.
+/// Polls until `done` holds of what is in front, for up to 30 s (a slow runner's shell may take
+/// several seconds to start); gives the last answer.
 async fn front_until(
     pty: &Pty,
     done: impl Fn(&[ForegroundProcess]) -> bool,
@@ -120,7 +121,7 @@ async fn front_until(
     let start = Instant::now();
     loop {
         let found = foreground(pty).await;
-        if done(&found) || start.elapsed() > Duration::from_secs(15) {
+        if done(&found) || start.elapsed() > Duration::from_secs(30) {
             return found;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -161,21 +162,29 @@ async fn nothing_is_in_front_once_the_terminal_is_dropped() {
     assert_eq!(probe.foreground().unwrap(), []);
 }
 
-/// A shell installed on this machine, idle then running `sleep`-like work: what it leaves in
-/// its job. Skipped (passes) where the shell is not installed.
+/// A shell installed on this machine, running a few seconds of work, then idle at its prompt:
+/// what it leaves in its job. Skipped (passes) where the shell is not installed.
+///
+/// A shell's start-up runs programs of its own (Git Bash's login profile and prompt fork
+/// `bash.exe` subshells and run `git.exe`), in front while they run, for as long as the machine
+/// takes. So the work is typed at once (the console keeps it until the shell reads it), and the
+/// prompt is checked once the work has run and ended: the shell is surely up and done starting.
 async fn idle_and_busy(program: &str, args: &[&str], run: &[u8], busy_name: &str) {
     if !std::path::Path::new(program).exists() {
         eprintln!("{program} is not installed: skipped");
         return;
     }
     let (pty, mut input, _counting) = start(&Spec::new(program).args(args)).await;
-    tokio::time::sleep(Duration::from_secs(3)).await;
-    let idle = foreground(&pty).await;
-    assert_eq!(idle, [], "{program} at its prompt");
     input.write_all(run).await.unwrap();
     input.flush().await.unwrap();
     let busy = front_until(&pty, |f| named(f, busy_name)).await;
     assert!(named(&busy, busy_name), "{program}: {busy:?}");
+    let idle = front_until(&pty, <[_]>::is_empty).await;
+    assert_eq!(
+        idle,
+        [],
+        "{program} at its prompt once {busy_name} has ended"
+    );
 }
 
 #[tokio::test]
@@ -183,7 +192,7 @@ async fn git_bash_at_its_prompt_is_idle_and_busy_while_sleep_runs() {
     idle_and_busy(
         r"C:\Program Files\Git\bin\bash.exe",
         &["--login", "-i"],
-        b"sleep 20\r",
+        b"sleep 4\r",
         "sleep.exe",
     )
     .await;
@@ -195,7 +204,7 @@ async fn powershell_at_its_prompt_is_idle_and_busy_while_ping_runs() {
     idle_and_busy(
         &format!(r"{root}\System32\WindowsPowerShell\v1.0\powershell.exe"),
         &["-NoLogo", "-NoProfile"],
-        b"ping -n 20 127.0.0.1\r",
+        b"ping -n 5 127.0.0.1\r",
         "ping.exe",
     )
     .await;

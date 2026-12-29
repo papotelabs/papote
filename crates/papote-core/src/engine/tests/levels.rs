@@ -130,16 +130,16 @@ fn the_workspaces_always_deny_refuses_a_program_its_level_allows_with_no_card() 
     let docker = [Item::parse("program:docker").unwrap()];
     block_on(store.save_always_deny(&LevelScope::Template, &docker)).unwrap();
     on_level(&mut c, &store, "tight");
-    c.on_path(&["cargo", "git"]);
+    c.on_path(&["cargo", "ffmpeg"]);
     c.call("t1", json!({ "argv": ["cargo", "test"] }));
-    c.call("t2", json!({ "argv": ["git", "status"] }));
+    c.call("t2", json!({ "argv": ["ffmpeg", "-version"] }));
     c.w.provider.push_text("Done.");
     c.w.send("Run both.");
     let cargo = result_of(&c.w, "t1");
     assert!(cargo.1, "{cargo:?}");
     assert!(cargo.0.contains("Always deny"), "{cargo:?}");
     assert!(cargo.0.contains("program:cargo"), "{cargo:?}");
-    assert!(!result_of(&c.w, "t2").1, "git goes");
+    assert!(!result_of(&c.w, "t2").1, "ffmpeg goes");
     assert!(c.cards_of("confirmation").is_empty(), "nothing asked");
 }
 

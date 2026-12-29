@@ -147,6 +147,39 @@ describe("the comparison in the Git tab", () => {
     expect(diff.props.a).toEqual({ label: "Nothing", source: "side", args: { path: "src/a.rs", ref: "empty" } });
   });
 
+  it("follows the view's width with the diff until Unified or Split is picked, which it keeps", async () => {
+    const b = backend();
+    await startTab(b, ["src", "a.rs"], QUERY, "compact");
+    expect(shell.one("ui-diff").props.layout).toBe("inline");
+    shell.init(["src", "a.rs"], "wide", QUERY);
+    await shell.settle();
+    expect(shell.one("ui-diff").props.layout).toBe("split");
+    await act(shell.one("ui-segmented", { label: "Layout" }), "change", { value: "inline" });
+    expect(shell.one("ui-diff").props.layout).toBe("inline");
+    shell.init(["src", "a.rs"], "compact", QUERY);
+    await shell.settle();
+    shell.init(["src", "a.rs"], "wide", QUERY);
+    await shell.settle();
+    expect(shell.one("ui-diff").props.layout).toBe("inline");
+    await act(shell.one("ui-segmented", { label: "Layout" }), "change", { value: "split" });
+    expect(shell.one("ui-diff").props.layout).toBe("split");
+    expect(shell.refused).toEqual([]);
+  });
+
+  it("says a change of whitespace alone under the option chosen, and reads it all on Show all", async () => {
+    const b = backend();
+    const file = b.compareFiles.get("src/a.rs") as object;
+    await startTab(b, ["src", "a.rs"]);
+    b.compareFiles.set("src/a.rs", { ...file, noChange: true });
+    await act(shell.one("ui-select", { label: "Whitespace" }), "change", { value: "ignore-change" });
+    expect(shell.text()).toContain("Only whitespace changed in src/a.rs: nothing is left once whitespace is ignored (Ignore changes in whitespace).");
+    expect(shell.all("ui-diff")).toEqual([]);
+    b.compareFiles.set("src/a.rs", file);
+    await act(shell.byText("ui-button", "Show all"), "press");
+    expect(b.compareCalls.at(-1)).toMatchObject({ handler: "compare.file", whitespace: "all" });
+    expect(shell.one("ui-diff").props.whitespace).toBe("all");
+  });
+
   it("says a ref that is not in the repository, with the advice to fetch it", async () => {
     const b = backend();
     await startTab(b, [], { view: "compare", base: "main", head: "pr/42" });
@@ -166,6 +199,52 @@ describe("the comparison in the Git tab", () => {
     await startTab(empty, [], { view: "compare", base: "main" });
     expect(shell.text()).toContain("Give the two refs to compare");
     expect(empty.compareCalls).toEqual([]);
+  });
+
+  it("says a comparison that could not be read in a toast, and Comparison not loaded with Retry in its place", async () => {
+    const b = backend();
+    let fail = true;
+    const handlers = b.handlers();
+    const compare = handlers.compare!;
+    handlers.compare = (args) => { if (fail) throw new Error("git merge-base failed"); return compare(args); };
+    shell = new FakeShell(handlers);
+    shell.install();
+    vi.resetModules();
+    await import("../views/tab.ts");
+    shell.init([], "wide", QUERY);
+    await shell.settle();
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-compare", tone: "danger", text: "Could not compare: git merge-base failed", action: { label: "Retry" } })]);
+    expect(shell.text()).toContain("Comparison not loaded");
+    expect(shell.text()).not.toContain("merge-base failed");
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
+    fail = false;
+    await act(shell.byText("ui-button", "Retry"), "press");
+    expect(shell.text(shell.one("ui-page-meta"))).toContain("3 files changed");
+  });
+
+  it("takes git timing out as a failure of the comparison, and a refused ref as a state in no danger tone", async () => {
+    const b = backend();
+    b.compares.set("main...feature/x", { state: "timeout", message: "git diff ran over 10 s" });
+    await startTab(b);
+    expect(shell.told("danger")).toEqual(["Could not compare: git took too long: git diff ran over 10 s"]);
+    expect(shell.text()).toContain("Comparison not loaded");
+    b.compares.set("-x...feature/x", { state: "bad-ref", which: "base", message: "-x is not a ref name: it may not start with -" });
+    await startTab(b, [], { view: "compare", base: "-x", head: "feature/x" });
+    expect(shell.toasts()).toEqual([]);
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
+    expect(shell.all("ui-text", { tone: "warning" }).map((n) => shell.textOf(n))).toEqual(["Not a ref name"]);
+  });
+
+  it("says a file's diff that could not be read in a toast, and reads it again on Retry", async () => {
+    const b = backend();
+    // The stand-in backend throws for a file it has no sides of.
+    await startTab(b, ["logo.png"]);
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-compare-file", tone: "danger", text: "Could not read the diff of logo.png: no file logo.png", action: { label: "Retry" } })]);
+    expect(shell.text()).toContain("Diff not loaded");
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
+    b.compareFiles.set("logo.png", { ...(b.compareFiles.get("src/a.rs") as object), path: "logo.png" });
+    await act(shell.byText("ui-button", "Retry"), "press");
+    expect(shell.one("ui-diff").props.path).toBe("logo.png");
   });
 
   it("says a file that is not among the changes, and a list cut by the setting", async () => {

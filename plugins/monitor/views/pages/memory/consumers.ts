@@ -3,11 +3,12 @@
 // "N more" row for the rest, then the computer's memory and Papote's share of it.
 //
 // The mockup's colour mark per row is left out (no component draws a small patch of colour: see
-// byKind.ts); the kind is said under the name instead. The mockup's in-use and free memory and the commit (virtual) size are left out: the backend's
+// byKind.ts); the kind is said beside the name instead. The mockup's in-use and free memory and the commit (virtual) size are left out: the backend's
 // `machine` gives the total only.
 
 import { el, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { Proc } from "../../shared/answers.ts";
+import { clip } from "../../shared/format.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../../shared/live.ts";
 import type { PageEnv } from "../../shared/page.ts";
 import { span } from "../../shared/series.ts";
@@ -49,13 +50,14 @@ function list(count: number, rest: boolean, env: PageEnv, w: MemoryWords, change
     const name = new LiveText("");
     const link = el("ui-link", { href: env.href("processes") }, [name.node]);
     const changeLive = new LiveText("");
-    const change = el("ui-text", { size: "small", emphasis: "low" }, [changeLive.node]);
+    // One line a row: the name, then what it is, small; a figure never wraps (`truncate` is a text's one line).
+    const change = el("ui-text", { size: "small", emphasis: "low", truncate: true }, [changeLive.node]);
     const row: Row = { link: new LiveProp(link, "href"), name, sub: new LiveText(""), change: changeLive, changeTone: new LiveProp(change, "tone"), size: new LiveText("") };
     rows.push(row);
     return el("ui-table-row", {}, [
-      el("ui-stack", { gap: 0 }, [el("ui-text", {}, [link]), el("ui-text", { size: "small", emphasis: "low" }, [row.sub.node])]),
+      el("ui-row", { gap: 2, align: "center" }, [el("ui-text", { truncate: true }, [link]), el("ui-text", { size: "small", emphasis: "low", truncate: true }, [row.sub.node])]),
       change,
-      el("ui-text", { emphasis: "high" }, [row.size.node]),
+      el("ui-text", { emphasis: "high", truncate: true }, [row.size.node]),
     ]);
   });
   const restText = new LiveText("");
@@ -64,7 +66,7 @@ function list(count: number, rest: boolean, env: PageEnv, w: MemoryWords, change
     nodes.push(el("ui-table-row", {}, [
       el("ui-text", { emphasis: "low" }, [restText.node]),
       el("ui-text", {}, [""]),
-      el("ui-text", {}, [restSize.node]),
+      el("ui-text", { truncate: true }, [restSize.node]),
     ]));
   }
   const columns = [{ label: w.t("colProcess") }, { label: w.t("colChange"), align: "end" as const }, { label: w.t("colSize"), align: "end" as const }];
@@ -80,7 +82,7 @@ function list(count: number, rest: boolean, env: PageEnv, w: MemoryWords, change
       out.push(
         ...row.link.set(e.href("processes", [String(p.pid)])),
         ...row.name.set(p.name),
-        ...row.sub.set(subtitle(p, e, w)),
+        ...row.sub.set(clip(subtitle(p, e, w))),
         ...row.change.set(changeText(c, e, w)),
         ...row.changeTone.set(c?.kind === "bytes" && c.bytes >= GROWTH_BYTES ? "danger" : null),
         ...row.size.set(e.formats.bytes(p.rssBytes)),

@@ -5,6 +5,7 @@
 use crate::api::{self, BASE_URL, PS_URL, TAGS_URL, VERSION_URL};
 use crate::plugin::{CONNECT, LIST_TOTAL, Ollama, VERSION_TOTAL};
 use papote_plugin_sdk::Server;
+use papote_plugin_support::testing::ask;
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -72,18 +73,6 @@ fn with(url: &'static str, answer: Answer) -> Shared {
     let host = Shared::default();
     host.0.borrow_mut().answers.insert(url, answer);
     host
-}
-
-fn ask(server: &mut Server<Ollama>, method: &str, params: Value) -> Value {
-    let message =
-        json!({ "jsonrpc": "2.0", "id": 7, "method": method, "params": params }).to_string();
-    let answer: Value = serde_json::from_str(&server.handle(&message).expect("an answer")).unwrap();
-    assert_eq!(answer["id"], 7);
-    assert!(
-        answer.get("result").is_some() != answer.get("error").is_some(),
-        "one of result and error: {answer}"
-    );
-    answer
 }
 
 fn read(host: &Shared) -> Value {

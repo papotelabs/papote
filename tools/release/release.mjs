@@ -4,6 +4,8 @@
 //   node tools/release/release.mjs init                       the repository, with the four role keys
 //   node tools/release/release.mjs build                      the signed installer (+ the listed plugins)
 //   node tools/release/release.mjs publish [--notes-file F] [--version V] [--channel stable|beta] [--offline]
+//   node tools/release/release.mjs plugins <zip|id>... [--channel stable|beta] [--offline]
+//                                                             plugin packages alone, no installer (plugins.mjs)
 //   node tools/release/release.mjs github [--version V] [--channel stable|beta] [--draft] [--repo owner/name]
 //                                                             the release on GitHub's Releases page (github.mjs)
 //   node tools/release/release.mjs pages [--version V] [--message M] [--no-wait]
@@ -21,20 +23,21 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { fail, installerName, isVersion, option, refuseUnknown, runMain, workspaceVersion } from "../release-common/common.mjs";
+import { channelFor, fail, installerName, isVersion, option, refuseUnknown, runMain, VERSION_FORMS, workspaceVersion } from "../release-common/common.mjs";
 import { keyArgs } from "../release-common/keys.mjs";
 import { papotePublish } from "../release-common/publish.mjs";
 import { putCargoOnPath } from "../release-common/which.mjs";
 import { loadList } from "../release-plugins/list.mjs";
 import { build } from "./build.mjs";
 import { github } from "./github.mjs";
-import { checkTimestampKey, sha256 } from "./metadata.mjs";
+import { checkTimestampKey } from "./metadata.mjs";
 import { pages, pushPages, syncPages, waitForPages } from "./pages.mjs";
+import { PAPOTE_PUBLISHER, addPlugins, packageAction, parsePluginsArgs, planPlugins, publishState } from "./plugins.mjs";
 import { INSTALLER_BASE, PAGES_URL, hasRepository, releaseRepositories, requireRepository, settings, tufKeys } from "./paths.mjs";
 import { printStatus } from "./status.mjs";
 import { verify } from "./verify.mjs";
 
-const USAGE = "give a command: init, build, publish [--notes-file F] [--channel stable|beta], github [--version V] [--channel stable|beta] [--draft], pages, refresh [--only snapshot|timestamp], status [--remote], verify [--version V] [--channel stable|beta], timestamp-key";
+const USAGE = "give a command: init, build, publish [--notes-file F] [--channel stable|beta], plugins <zip|id>... [--channel stable|beta] [--offline], github [--version V] [--channel stable|beta] [--draft], pages, refresh [--only snapshot|timestamp], status [--remote], verify [--version V] [--channel stable|beta], timestamp-key";
 
 /** papote-publish on the release repository, built for release. @param {import("./paths.mjs").Settings} s @param {string[]} args */
 const run = (s, args) => papotePublish(s.repoDir, args, { profile: "release" });
@@ -51,17 +54,7 @@ function init(s, env) {
   console.log(`Made ${s.repoDir}. Next: node tools/release/release.mjs build`);
 }
 
-/**
- * Whether `file` is still to be added at `target`, or is published there already with the
- * same or other bytes: a published version is immutable, so publish skips it.
- * @param {string} repoDir @param {string} target `plugins/<id>/<v>/<file>` or `papote/<v>/<file>` @param {string} file
- * @returns {"add" | "same" | "differs"}
- */
-export function publishState(repoDir, target, file) {
-  const published = path.join(repoDir, "targets", ...target.split("/"));
-  if (!fs.existsSync(published)) return "add";
-  return sha256(fs.readFileSync(published)) === sha256(fs.readFileSync(file)) ? "same" : "differs";
-}
+export { packageAction, publishState };
 
 /** The plugin id and version of a package `<id>-<version>.zip` of a listed id. @param {string} zip @param {string[]} ids */
 export function packageOf(zip, ids) {
@@ -75,9 +68,8 @@ export function packageOf(zip, ids) {
 async function publish(s, args, env) {
   requireRepository(s);
   const version = option(args, "version") ?? workspaceVersion();
-  if (!isVersion(version)) fail(`--version ${version} is not x.y.z`);
-  const channel = option(args, "channel") ?? "stable";
-  if (channel !== "stable" && channel !== "beta") fail(`--channel ${channel}: stable or beta`);
+  if (!isVersion(version)) fail(`--version ${version} is not ${VERSION_FORMS}`);
+  const channel = channelFor(version, option(args, "channel"));
   const notesFile = option(args, "notes-file");
   if (notesFile && !fs.existsSync(notesFile)) fail(`--notes-file ${notesFile} does not exist`);
   const installer = path.join(s.installersDir, installerName(version));
@@ -91,22 +83,46 @@ async function publish(s, args, env) {
   if (!releaseRepositories().includes(PAGES_URL)) console.warn(`warning: crates/release-repositories.json does not list ${PAGES_URL}: an app built from it never reads what this release publishes`);
   syncPages(s, { offline: args.includes("--offline") });
 
+  // Every plugin package is checked before anything is added, so a refusal leaves nothing half published.
+  const plugins = zips.map((zip) => {
+    const { id, version: v } = packageOf(zip, ids);
+    const file = path.join(pluginsDir, zip);
+    return { id, v, file, action: packageAction(s.repoDir, id, v, file) };
+  });
+
   const release = `papote/${version}/${installerName(version)}`;
   const state = publishState(s.repoDir, release, installer);
   if (state === "differs") fail(`another installer of ${version} is already published: packages are immutable (yank it and publish a new version)`);
   if (state === "same") console.log(`Papote ${version} is already published: skipped.`);
   else run(s, ["add-release", installer, "--channel", channel, ...(notesFile ? ["--notes-file", path.resolve(notesFile)] : ["--notes", `Papote ${version}.`]), ...keys]);
 
-  for (const zip of zips) {
-    const { id, version: v } = packageOf(zip, ids);
-    const file = path.join(pluginsDir, zip);
-    const st = publishState(s.repoDir, `plugins/${id}/${v}/${zip}`, file);
-    if (st === "add") run(s, ["add-plugin", file, "--channel", channel, "--id", id, "--version", v, ...keys]);
-    else if (st === "same") console.log(`${id} ${v} is already published: skipped.`);
-    else console.warn(`warning: ${id} ${v} is already published with other bytes: the installer carries a changed plugin under the same version. Raise its version to publish it.`);
+  for (const { id, v, file, action } of plugins) {
+    if (action === "add") run(s, ["add-plugin", file, "--channel", channel, "--id", id, "--version", v, "--publisher", PAPOTE_PUBLISHER, ...keys]);
+    else console.log(`${id} ${v} is already published: skipped.`);
   }
   run(s, ["feed", "--base-url", PAGES_URL, "--installer-base", INSTALLER_BASE]);
   console.log("Published locally. Next: node tools/release/release.mjs github, then pages");
+}
+
+/**
+ * `plugins`: packages added to the release repository without an app release: each checked
+ * against the catalogue list first (nothing is signed when one is refused), added with its
+ * publisher (and `reviewed` for an outside plugin), the metadata re-signed, then pushed to Pages
+ * and read back.
+ * @param {import("./paths.mjs").Settings} s @param {string[]} args @param {NodeJS.ProcessEnv} env
+ */
+async function plugins(s, args, env) {
+  const { targets, channel, offline } = parsePluginsArgs(args);
+  requireRepository(s);
+  const roles = ["targets", "snapshot", "timestamp"];
+  const k = tufKeys(s, env, roles);
+  const keys = keyArgs(roles.map((r) => k[r]));
+  if (!releaseRepositories().includes(PAGES_URL)) console.warn(`warning: crates/release-repositories.json does not list ${PAGES_URL}: an app built from it never reads what this publishes`);
+  const planned = planPlugins(targets);
+  syncPages(s, { offline });
+  const todo = addPlugins(planned, { channel, repoDir: s.repoDir, keys, run: (a) => run(s, a) });
+  const message = todo.length > 0 ? `Plugins: ${todo.map((p) => `${p.id} ${p.version}`).join(", ")}` : "Plugins";
+  if (await pushPages(s, { message })) await waitForPages(s.repoDir, PAGES_URL);
 }
 
 /** @param {import("./paths.mjs").Settings} s @param {string[]} args @param {NodeJS.ProcessEnv} env */
@@ -137,6 +153,7 @@ async function main() {
     init: { options: ["keys"] },
     build: { options: ["keys"] },
     publish: { options: ["keys", "notes-file", "version", "channel"], flags: ["offline"] },
+    plugins: { options: ["keys", "channel"], flags: ["offline"] },
     github: { options: ["keys", "version", "channel", "repo"], flags: ["draft"] },
     pages: { options: ["keys", "version", "message"], flags: ["no-wait"] },
     refresh: { options: ["keys", "only"], flags: ["no-push", "offline"] },
@@ -145,7 +162,8 @@ async function main() {
     "timestamp-key": { options: ["keys"] },
   };
   if (!command || !(command in known)) fail(USAGE);
-  refuseUnknown(args, known[/** @type {keyof known} */ (command)]);
+  // `plugins` checks its own arguments (its packages are positional).
+  if (command !== "plugins") refuseUnknown(args, known[/** @type {keyof known} */ (command)]);
   // cargo off PATH but in rustup's folder: that folder goes on PATH for every step and what it starts.
   const cargoDir = putCargoOnPath(env);
   if (cargoDir) console.log(`cargo is not on PATH: using ${cargoDir}`);
@@ -153,6 +171,7 @@ async function main() {
   if (command === "init") init(s, env);
   else if (command === "build") await build(s, env);
   else if (command === "publish") await publish(s, args, env);
+  else if (command === "plugins") await plugins(s, args, env);
   else if (command === "github") await github(s, args, env);
   else if (command === "pages") {
     requireRepository(s);

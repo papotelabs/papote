@@ -3,7 +3,10 @@
 // without its own falls back to `en`; numbers and plurals follow the view's locale. Paths, branch
 // names and the backend's messages are data, shown as they are.
 
-import { fillerFor, supported } from "@papote/plugin/view";
+import { catalogue, type PluralBase, type Words as CatalogueWords } from "@papote/plugin/view";
+import { CARD_EN } from "./changesCardStrings.ts";
+import { PICKER_EN } from "./reviewPickerStrings.ts";
+import { REVIEW_EN } from "./reviewStrings.ts";
 
 const EN = {
   changes: "Changes",
@@ -15,7 +18,17 @@ const EN = {
   actionsLabel: "File actions",
   repoActions: "Repository actions",
   moreActions: "More actions",
-  tryAgain: "Try again",
+  // A failure is a toast with the backend's words; its place says what is missing (views/failures.ts).
+  retry: "Retry",
+  stateFailed: "{state}: {message}",
+  "missing.repository": "Repository not loaded",
+  "missing.diff": "Diff not loaded",
+  "missing.history": "History not loaded",
+  "missing.blame": "Blame not loaded",
+  "missing.conflict": "Conflicts not loaded",
+  "missing.compare": "Comparison not loaded",
+  "missing.pulls": "Pull requests not loaded",
+  "missing.review": "Review not loaded",
   "group.conflict": "Conflicts",
   "group.staged": "Staged",
   "group.unstaged": "Changes",
@@ -75,6 +88,7 @@ const EN = {
   amend: "Amend the last commit",
   push: "Push",
   pushAhead: "Push ↑{count}",
+  pushNoRemote: "This repository has no remote to push to.",
   publish: "Publish branch",
   working: "Working…",
   committed: "Committed {commit}",
@@ -82,16 +96,20 @@ const EN = {
   pushed: "Pushed to {upstream}",
   published: "Published {branch} to {upstream}",
   upToDate: "Already up to date",
-  noUpstream: "{branch} has no upstream branch yet: publish it to {remote} to push it there.",
+  noUpstream: "{branch} is not on {remote} yet. Publish the branch to push it there.",
   editFailed: "Not done: {reason}",
   "edit.no-identity": "Git does not know who is committing: set Commit author name and Commit author email in the Git plugin's settings (Settings › Marketplace › Git).",
   "edit.credentials": "The remote asks you to sign in: set the Git token in the Git plugin's settings (Settings › Marketplace › Git).",
   overviewTitle: "Git",
   overviewHint: "Choose a file in Changes to see its diff.",
   overviewClean: "No changes. The diff of a file shows here once you change one.",
-  readOnlyNote: "Stage, commit and push in Changes. Discard comes later.",
+  readOnlyNote: "Stage, commit and push in Changes.",
   "state.not-repository": "This folder is not a Git repository",
   "state.outside": "The repository is outside this workspace's folder",
+  "state.linked-worktree": "This folder is a linked worktree",
+  "hint.linked-worktree": "Its repository is in another folder, which Git cannot reach from this workspace. To use Git here, set the workspace's folder to the repository's own folder, in Settings › Workspace › Folder.",
+  "state.git-dir-elsewhere": "This repository keeps its data outside the workspace's folder",
+  "hint.git-dir-elsewhere": "That folder holds only the repository's history, not your files, so the workspace's folder cannot be set to it. To use Git here, make a regular clone of the repository (git clone keeps its .git folder inside the clone) and set the workspace's folder to that clone, in Settings › Workspace › Folder.",
   "state.bare": "Git cannot read this repository",
   "state.git-missing": "git was not found",
   "state.timeout": "git took too long",
@@ -105,10 +123,10 @@ const EN = {
   "state.worktree-gone": "This worktree is gone",
   "hint.worktree-gone": "Git shows the main checkout instead.",
   "wt.section": "Worktrees",
-  "wt.sectionNote": "the folder the chip, Git and Files show",
-  "wt.listLabel": "Worktrees: choose the folder the chip, Git and Files show",
+  "wt.listLabel": "Folders: choose the one the branch selector, Git and Files show",
   "wt.main": "Main checkout",
   "wt.mainDetail": "{branch} · the workspace folder",
+  "wt.mainPlain": "the workspace folder",
   "wt.changed": "{count} changed",
   "wt.clean": "clean",
   "wt.gone": "gone",
@@ -120,10 +138,29 @@ const EN = {
   "wt.bannerFolder": "You are viewing the worktree ",
   "wt.bannerAfter": ". Git and Files show this folder, not the main checkout.",
   "wt.on": " on ",
-  "wt.branchesOff": "Switch, Create and Track are off in a conversation's worktree: its branch is its own. Fetch works.",
   "wt.wentBack": "The worktree {slug} is gone: Git shows the main checkout.",
   "wt.tip": "Worktree {folder} of “{title}” · {branch}",
-  "br.why.worktree": "This folder belongs to a conversation: its branch is its own. Go back to the main checkout to switch, create or track a branch.",
+  "wt.tipPlain": "Worktree {folder} of “{title}”",
+  // The folder selector beside the branch selector (views/folderView.ts).
+  "fd.label": "Folder shown",
+  "fd.note": "The folder the branch selector, the Git tab and Files show.",
+  "fd.tip.main": "Main checkout, the workspace folder: Git and Files show it. Choose a conversation's worktree to look at that folder instead.",
+  "fd.tip.back": "Git and Files show this folder. Choose Main checkout to go back.",
+  "fd.row": "Folder: {name}…",
+  "fd.reading": "Reading the worktrees…",
+  "fd.unreadable": "The worktrees could not be listed.",
+  "fd.filter": "Filter worktrees",
+  "fd.noMatch": "No worktree matches “{filter}”.",
+  // The branch selector in a conversation's worktree: locked, and why.
+  "br.locked.title": "Branch locked in this worktree",
+  "br.locked.tip": "Locked: this folder is a conversation's worktree, and its branch belongs to that conversation",
+  "br.locked.label": "Branch, locked in this worktree",
+  "br.lockedSection": "In worktrees",
+  "br.picksLocked": "Favorite and recent branches, locked in this worktree",
+  "br.localLocked": "Local branches, locked in this worktree",
+  "br.remoteLocked": "Remote branches, locked in this worktree",
+  "br.listLocked": "Branches, locked in this worktree",
+  "br.why.worktree": "This folder is a conversation's worktree, and its branch belongs to that conversation: Switch, Create and Track are off here. Fetch, Pull and Push work. To change branch, choose Main checkout in the folder selector.",
   layout: "Layout",
   unified: "Unified",
   split: "Split",
@@ -160,9 +197,8 @@ const EN = {
   historyEmpty: "No commits yet.",
   historyFailed: "Could not read the history: {reason}",
   historyMore: "Load older commits",
+  historyCut: "The history stops at {short}: this clone holds only the latest commits. To get the rest, run git fetch --unshallow in a terminal; if the history still stops here, the remote is cut too: fetch from a complete one.",
   historyLoading: "Reading the history…",
-  commitFacts: "{short} · {subject} · {author} · {date}",
-  commitMerge: "a merge of {count} parents",
   blame: "Blame",
   blameTitle: "Blame",
   blameLabel: "Who last changed each line of {path}",
@@ -217,6 +253,8 @@ const EN = {
   "br.switch": "Switch branch",
   "br.loading": "Branch…",
   "br.noRepo": "No repository",
+  "br.linked": "Linked worktree",
+  "br.repoUnread": "Repository not read",
   "br.unreadable": "Branch not read",
   "br.notRead": "The branch list was not read",
   "br.listUnreadable": "The branch list could not be read: Git's backend answered something this view does not understand.",
@@ -228,7 +266,7 @@ const EN = {
   "br.tip.level": "level with {upstream}",
   "br.tip.ahead": "{count} ahead",
   "br.tip.behind": "{count} behind",
-  "br.tip.noUpstream": "no upstream",
+  "br.tip.noUpstream": "not published",
   "br.tip.gone": "its upstream {upstream} is gone",
   "br.tip.detached": "Detached HEAD at {head}",
   "br.tip.unborn": "no commits yet",
@@ -262,10 +300,11 @@ const EN = {
   "br.shown": "{shown} of {total}",
   "br.noMatch": "No branch matches “{filter}”.",
   "br.none": "No local branch yet.",
-  "br.noUpstream": "no upstream",
+  "br.noUpstream": "not published",
   "br.upstreamGone": "{upstream}, gone",
   "br.inConversation": "in the worktree of the conversation “{name}”",
   "br.inWorktree": "checked out in {path}",
+  "br.inMain": "checked out in the main checkout",
   "br.newLocal": "new local {name}, tracking it",
   "br.listLabel": "Branches: choose a local one to switch to it, a remote one to check it out as a new local branch",
   "br.escKey": "Esc",
@@ -279,7 +318,7 @@ const EN = {
   fetch: "Fetch",
   "br.fetching": "Fetching {remote}…",
   "br.fetchNever": "{remote} · not fetched yet",
-  "br.fetchWhen": "{remote} · {when}",
+  "br.fetchWhen": "{remote} · fetched {when}",
   "br.noRemote": "no remote",
   "br.justNow": "just now",
   "br.fetched": "✓ Fetched {remote} just now: {what}",
@@ -292,8 +331,12 @@ const EN = {
   "br.fetched.gone.other": "{count} branches gone",
   "br.fetched.behind": "{branch} ↓{count}",
   "br.working": "Working…",
-  "br.dismiss": "Dismiss",
-  "br.openChanges": "Open them in Git › Changes",
+  // A write's toasts (views/branchTell.ts): its start, then its end or why git refused it.
+  "br.started.fetch": "Fetch of {remote} started",
+  "br.started.pull": "Pull into {branch} started",
+  "br.started.push": "Push of {branch} started",
+  "br.started.switch": "Switch to {branch} started",
+  "br.switched": "Switched to {branch}",
   "br.refused.switch": "Can't switch to {branch}",
   "br.refused.create": "Can't create {branch}",
   "br.refused.track": "Can't check out {branch}",
@@ -322,55 +365,10 @@ const EN = {
   // The Changes tree's options (views/changeList.ts).
   "tree.options": "Tree options",
   "tree.compact": "Compact folders",
-  // The Review panel (views/review.ts, reviewDiff.ts).
-  "rv.title": "Review",
-  "rv.sourceLabel": "What to review",
-  "rv.mode.pr": "Pull request",
-  "rv.mode.branches": "Branches",
-  "rv.mode.folder": "Folder",
-  "rv.refresh": "Read the review again",
-  "rv.pulls.refresh": "Refresh the pull requests",
-  "rv.pulls.label": "Open pull requests",
-  "rv.pulls.loading": "Reading the pull requests…",
-  "rv.pulls.none": "No open pull requests.",
-  "rv.pulls.more": "Only the first pull requests are listed.",
-  "rv.pulls.draft": "Draft",
-  "rv.pulls.row": "#{number} {title}",
-  "rv.pulls.author": "by {author} · {head} → {base}",
-  "rv.pulls.failed": "Could not list the pull requests: {reason}",
-  "rv.refused.not-github": "This repository's remote is not on GitHub, so its pull requests cannot be listed. Review two branches or a folder instead.",
-  "rv.base": "Base",
-  "rv.head": "Head",
-  "rv.against": "Against",
-  "rv.folder": "Folder",
-  "rv.folder.main": "Working folder",
-  "rv.branches.loading": "Reading the branches…",
-  "rv.pick": "Pick what to review.",
-  "rv.loading": "Reading the review…",
-  "rv.failed": "Could not read the review: {reason}",
-  "rv.state.missing-ref": "A branch is not in this repository: fetch it first.",
-  "rv.state.bad-ref": "That is not a branch name Git accepts.",
-  "rv.state.no-merge-base": "The two branches have no common history.",
-  "rv.state.no-commits": "The repository has no commits yet.",
-  "rv.progress": "{reviewed} of {total} reviewed",
-  "rv.modified": "{count} modified",
-  "rv.none": "Nothing changed: there is nothing to review.",
-  "rv.truncated": "Only the first {listed} of {total} files are listed.",
-  "rv.reviewed": "Reviewed",
-  "rv.reviewedLabel": "Mark {path} as reviewed",
-  "rv.badge.reviewed": "Reviewed",
-  "rv.badge.modified": "Modified",
-  "rv.badge.modifiedHint": "Changed since it was marked reviewed",
-  "rv.markFailed": "Could not mark {path}: {reason}",
-  "rv.diff.title": "Review",
-  "rv.diff.range": "{base} … {head}",
-  "rv.diff.pull": "Pull request #{number}",
-  "rv.diff.folder": "{folder} against {base}",
-  "rv.diff.needSource": "Pick what to review in the Review panel.",
-  "rv.diff.notInList": "{path} is not in this review.",
-  "rv.diff.label.base": "Merge base {short}",
-  "rv.diff.label.head": "{ref}",
-  "rv.diff.label.worktree": "Working folder",
+  // The Review (views/reviewStrings.ts).
+  ...REVIEW_EN,
+  ...PICKER_EN,
+  ...CARD_EN,
   "br.menu": "Branch actions",
   "br.pull": "Pull",
   "br.pullBehind": "Pull ↓{count}",
@@ -399,36 +397,31 @@ const EN = {
   "br.quick.push.other": "Push {count} commits to {upstream}",
   "br.quick.publish": "Publish",
   "br.quick.publishTip": "Publish {branch} to {remote}, tracking it from now on",
+  // Pull and Push in the dropdown (views/branchQuick.ts): why one is off.
+  "br.sync.busy": "A Git action is under way: Pull and Push are back once it ends.",
+  "br.sync.operation": "Pull and Push are off until the {operation} in progress is continued or aborted.",
+  "br.sync.detached": "Pull and Push are off: HEAD is detached, on no branch.",
+  "br.sync.unborn": "Pull and Push are off: this branch has no commit yet.",
+  "br.sync.noRemote": "Pull and Push are off: this repository has no remote.",
+  "br.sync.noUpstream": "Pull is off: {branch} is not on the remote yet. Publish it first.",
+  "br.sync.gone": "Pull is off: the upstream {upstream} is gone from the remote. Push makes it again.",
+  "br.sync.pushGone": "Push {branch} to {upstream} again",
+  "br.sync.nothingToPull": "Nothing to pull from {upstream} as of the last fetch.",
+  "br.sync.nothingToPush": "Nothing to push to {upstream}.",
 } as const;
 
 export type Key = keyof typeof EN;
-type Plural<K> = K extends `${infer B}.other` ? B : never;
-export type PluralKey = Plural<Key>;
+export type PluralKey = PluralBase<Key>;
 
-const CATALOGUES: Record<string, Record<Key, string>> = { en: EN };
+const catalogued = catalogue(EN);
 
-export interface Words {
-  locale: string;
-  t(key: Key, vars?: Record<string, string | number>): string;
-  plural(key: PluralKey, count: number, vars?: Record<string, string | number>): string;
+export interface Words extends CatalogueWords<Key> {
   /** The words of a key built from data (`state.<kind>`), or `fallback` when there is none. */
   maybe(key: string, fallback: string, vars?: Record<string, string | number>): string;
 }
 
 export function words(locale: string): Words {
-  const loc = supported(locale);
-  const text = CATALOGUES[loc.split("-")[0] ?? "en"] ?? EN;
-  const rules = new Intl.PluralRules(loc);
-  const fill = fillerFor(loc);
-  return {
-    locale: loc,
-    t: (key, vars) => fill(text[key], vars),
-    plural: (key, count, vars) => {
-      const form = `${key}.${rules.select(count)}`;
-      const s = form in text ? text[form as Key] : text[`${key}.other` as Key];
-      return fill(s, { count, ...vars });
-    },
-    maybe: (key, fallback, vars) => (Object.hasOwn(text, key) ? fill(text[key as Key], vars) : fallback),
-  };
+  const w = catalogued(locale);
+  return { ...w, maybe: (key, fallback, vars) => (Object.hasOwn(EN, key) ? w.t(key as Key, vars) : fallback) };
 }
 

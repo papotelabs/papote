@@ -86,7 +86,7 @@ function field(host: ParentNode, sel: string): HTMLInputElement {
 describe("the approval levels editor", () => {
   it("draws the locked rows and Reset or Delete as the server says, and saves only the level's fields", async () => {
     const host = await mount();
-    const locked = () => [...host.querySelectorAll('[data-row="locked"]')].map((r) => r.querySelector("span span")?.textContent);
+    const locked = () => [...host.querySelectorAll('[data-row="locked"]')].map((r) => r.querySelector(".font-mono")?.textContent);
     expect(locked()).toEqual(["plugin.grant:*", "workspace.delete:*"]);
     expect(host.querySelector('[data-action="reset-level"]')).not.toBeNull();
     // A level the server marks as the person's own, with another locked row: no shell table decides.
@@ -100,6 +100,12 @@ describe("the approval levels editor", () => {
     q(third, '[data-action="move-up"]').click();
     await settle();
     expect(request).toHaveBeenCalledWith("settings.saveLevel", expect.anything());
+    // What it is for: a field of several lines, saved when a change is committed.
+    const what = q(host, 'textarea[data-part="level-description"]') as HTMLTextAreaElement;
+    what.value = "For careful work.";
+    what.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(stored.find((l) => l.id === "mine")?.description).toBe("For careful work.");
   });
 
   it("starts another level with no Try it answer and no marked row", async () => {
@@ -120,6 +126,34 @@ describe("the approval levels editor", () => {
     expect(host.querySelector('[data-part="try-answer"]')).toBeNull();
     expect(field(host, "#level-try-act").value).toBe("");
     expect(q(host, '[data-row="rule"][data-index="1"]').className).toBe(q(host, '[data-row="rule"][data-index="0"]').className);
+  });
+
+  it("drops Try it's answer and marked row when a rule moves, not when a save leaves the rows as they were", async () => {
+    const host = await mount();
+    handlers.set("settings.tryLevel", (): Verdict => ({ state: "ask", onceATurn: false, matched: { row: "rule", index: 1 } }));
+    const act = field(host, "#level-try-act");
+    act.value = "tool:git.push";
+    act.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    (q(host, '[data-part="try-it"]') as HTMLFormElement).requestSubmit();
+    await settle();
+    const marked = () => q(host, '[data-row="rule"][data-index="1"]').className !== q(host, '[data-row="rule"][data-index="0"]').className;
+    expect(q(host, '[data-part="try-answer"]').textContent).toContain("(rule 2)");
+    expect(marked()).toBe(true);
+    // A new name saves the level, read again as new objects with the same rows: the answer holds.
+    const name = field(host, '[data-part="level-name"]');
+    name.value = "Careful";
+    name.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(stored[0]?.name).toBe("Careful");
+    expect(host.querySelector('[data-part="try-answer"]')).not.toBeNull();
+    expect(marked()).toBe(true);
+    // Rule 2 moves up: "rule 2" is another row now, so the answer goes; the act stays to try again.
+    q(host, '[data-row="rule"][data-index="1"] [data-action="move-up"]').click();
+    await settle();
+    expect(stored[0]?.rules.map((r) => r.item)).toEqual(["tool:git.*", "program:bash", "network:*"]);
+    expect(host.querySelector('[data-part="try-answer"]')).toBeNull();
+    expect(marked()).toBe(false);
+    expect(field(host, "#level-try-act").value).toBe("tool:git.push");
   });
 
   it("keeps the rows through a save and the focus on the moved rule's Move up", async () => {

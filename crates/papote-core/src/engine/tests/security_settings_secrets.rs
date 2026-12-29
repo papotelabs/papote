@@ -115,10 +115,8 @@ fn remove_token() -> Value {
     json!({ "secrets": { "remove": [ { "plugin": "github", "id": "token" } ] } })
 }
 
-#[test]
-fn a_saved_removal_is_reported_changed_even_when_the_read_after_it_fails() {
-    let store = Arc::new(Unlisted::new(true));
-    let (w, _secrets) = world_over(store.clone());
+/// Asks the agent to remove GitHub's token, then confirms the card and drives the turn on.
+fn remove_confirmed(w: &World) {
     w.provider.push_tool_call("t1", SET, remove_token());
     w.provider.push_text("Removed.");
     let run = w.send("Drop my GitHub token.");
@@ -135,6 +133,13 @@ fn a_saved_removal_is_reported_changed_even_when_the_read_after_it_fails() {
         .unwrap()
         .unwrap();
     block_on(w.engine.drive(&run)).unwrap();
+}
+
+#[test]
+fn a_saved_removal_is_reported_changed_even_when_the_read_after_it_fails() {
+    let store = Arc::new(Unlisted::new(true));
+    let (w, _secrets) = world_over(store.clone());
+    remove_confirmed(&w);
 
     // Saved: the value is gone, and the key list fails from now on.
     let key = SecretKey::plugin(&parse_id("github"), "token").unwrap();
@@ -147,6 +152,33 @@ fn a_saved_removal_is_reported_changed_even_when_the_read_after_it_fails() {
         "{text}"
     );
     assert!(!text.contains("not changed"), "{text}");
+}
+
+#[test]
+fn a_removal_saved_but_not_flushed_is_reported_changed_with_the_doubt() {
+    let store = Arc::new(Unlisted::new(false));
+    let (w, _secrets) = world_over(store.clone());
+    store.inner.set_unsure(true);
+    remove_confirmed(&w);
+
+    // Compared, never printed: the answer of a secrets change is not formatted into the output.
+    let key = SecretKey::plugin(&parse_id("github"), "token").unwrap();
+    assert!(
+        block_on(store.inner.get(&key)).unwrap().is_none(),
+        "removed"
+    );
+    let (text, is_error) = result_of(&w, "t1");
+    assert!(!is_error, "the removal is no error");
+    assert!(
+        text.starts_with("Security settings changed, confirmed by the person. Secret"),
+        "the removal is reported changed"
+    );
+    let doubt = text.contains("may not survive a power cut");
+    assert!(doubt, "the doubt is told");
+    assert!(!text.contains("not changed"), "never said unchanged");
+    // Told as Settings tells it: the set before, then the removal.
+    let told: Vec<bool> = w.plugins.secrets_changed().iter().map(|t| t.2).collect();
+    assert_eq!(told, [true, false]);
 }
 
 #[test]

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ICON_CATALOGUE } from "@papote/plugin";
 import { ViewTree } from "../src/plugins/tree";
 import {
-  addTags, boundsOf, chipText, comboOptionsOf, iconLabelsOf, iconListOf, iconName, iconsWithChosen, kvEntriesOf, matchOptions, maxTagsOf, moveThumb, notesOf,
+  addTags, boundsOf, cutCodePoints, chipText, comboOptionsOf, iconLabelsOf, iconListOf, iconName, iconsWithChosen, kvEntriesOf, matchOptions, maxTagsOf, moveThumb, notesOf,
   numberText, parseNumber, rangeOf, shareOf, snapTo, textListOf, toggled, trackOf,
 } from "../src/ui/lib/formModel";
 import { iconFor } from "../src/ui/lib/Icon";
@@ -98,6 +98,12 @@ describe("tags", () => {
   it("stops at the most and cuts a tag at its length", () => {
     expect(addTags(["a"], "b,c,d", 3)).toEqual(["a", "b", "c"]);
     expect(addTags([], "abcdef", 5, 3)).toEqual(["abc"]);
+  });
+
+  it("counts a tag's length in characters, as the server does, not in UTF-16 units", () => {
+    expect(addTags([], "😀😀😀😀", 5, 3)).toEqual(["😀😀😀"]);
+    expect(cutCodePoints("ab", 5)).toBe("ab");
+    expect(cutCodePoints("a😀b", 2)).toBe("a😀");
   });
 
   it("reads a list of texts, leaving out the rest, and the most as 1 to 200", () => {

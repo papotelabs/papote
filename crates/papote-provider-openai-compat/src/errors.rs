@@ -45,10 +45,16 @@ fn message_of(body: &Value, status: Option<u16>) -> String {
         })
 }
 
-/// Whether the words say the request does not fit the model's context window.
-fn context_full(code: &str, lower: &str) -> bool {
-    code == "context_length_exceeded"
-        || [
+/// Whether the error says the request does not fit the model's context window: the code
+/// `context_length_exceeded` first, else the words, which services have no code for, read
+/// only for a failure of the request itself (a `400`, `413` or `422`, or an error sent inside
+/// the stream, which has no status), never to reclassify a failure the status already names.
+fn context_full(status: Option<u16>, code: &str, lower: &str) -> bool {
+    if code == "context_length_exceeded" {
+        return true;
+    }
+    matches!(status, None | Some(400 | 413 | 422))
+        && [
             "context length",
             "context window",
             "maximum context",
@@ -79,23 +85,10 @@ pub fn error_from_body(status: Option<u16>, body: &Value) -> ProviderError {
         (Some(500..=599), _) | (_, "server_error" | "overloaded_error" | "api_error") => {
             ProviderErrorKind::Unavailable
         }
-        _ if context_full(&code, &lower) => ProviderErrorKind::ContextFull,
+        _ if context_full(status, &code, &lower) => ProviderErrorKind::ContextFull,
         _ => ProviderErrorKind::Other,
     };
     ProviderError::new(kind, message)
-}
-
-/// Whether a status is worth retrying before the stream starts (server errors).
-pub fn retryable(status: u16) -> bool {
-    matches!(status, 500 | 502 | 503 | 504 | 529)
-}
-
-/// Removes the key from text that may echo it (error bodies, transport errors).
-pub fn scrub(text: &str, key: Option<&str>) -> String {
-    match key {
-        Some(k) if !k.is_empty() => text.replace(k, "[redacted]"),
-        _ => text.to_owned(),
-    }
 }
 
 #[cfg(test)]
@@ -160,12 +153,17 @@ mod tests {
     }
 
     #[test]
-    fn scrub_hides_the_key() {
-        assert_eq!(
-            scrub("key sk-123 refused", Some("sk-123")),
-            "key [redacted] refused"
-        );
-        assert_eq!(scrub("nothing", None), "nothing");
-        assert_eq!(scrub("nothing", Some("")), "nothing");
+    fn the_words_never_override_a_status_that_names_the_failure() {
+        use ProviderErrorKind::*;
+        let words = json!({"error": {"message": "the context window is full"}});
+        assert_eq!(kind(Some(404), words.clone()), Other);
+        assert_eq!(kind(Some(503), words.clone()), Unavailable);
+        assert_eq!(kind(Some(429), words.clone()), RateLimit);
+        assert_eq!(kind(Some(400), words.clone()), ContextFull);
+        assert_eq!(kind(Some(413), words.clone()), ContextFull);
+        assert_eq!(kind(None, words), ContextFull, "an error inside the stream");
+        // The code is a field, not a guess: it holds whatever the status.
+        let coded = json!({"error": {"code": "context_length_exceeded", "message": "x"}});
+        assert_eq!(kind(Some(404), coded), ContextFull);
     }
 }

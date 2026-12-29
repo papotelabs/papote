@@ -1,7 +1,7 @@
 //! Who holds a conversation: one action at a time, a short one (a send, a card answer, a PAME
 //! change) or the loop driving a turn, reachable by [`Engine::stop`] through its signals.
 
-use super::signal::{Flag, RunSignals};
+use super::signal::{Flag, Pulse, RunSignals};
 use super::{Engine, EngineError};
 use crate::ids::{ConversationId, RunId};
 use std::collections::HashMap;
@@ -26,6 +26,9 @@ pub(super) struct Hold<'a> {
     released: Arc<Flag>,
     /// The engine's [`super::turn_watch::ReleaseHook`], called once the hold is let go.
     on_release: Option<&'a (dyn Fn() + Send + Sync)>,
+    /// Bumped once the hold is let go, for the `papote.send_message` waits
+    /// ([`super::send_message_wait`]).
+    moved: &'a Pulse,
 }
 
 impl Drop for Hold<'_> {
@@ -39,6 +42,7 @@ impl Drop for Hold<'_> {
             signals.ended.raise();
         }
         self.released.raise();
+        self.moved.bump();
         if let Some(hook) = self.on_release {
             hook();
         }
@@ -133,6 +137,7 @@ impl Engine {
             signals,
             released,
             on_release: self.on_release.as_deref(),
+            moved: &self.waits.moved,
         })
     }
 }

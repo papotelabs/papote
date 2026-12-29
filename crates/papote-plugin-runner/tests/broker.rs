@@ -76,16 +76,13 @@ async fn authorization_echo() -> u16 {
 fn shell() -> (GrantedProgram, Vec<&'static str>) {
     if cfg!(windows) {
         let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        let program = GrantedProgram {
-            name: "sh".into(),
-            path: Some(PathBuf::from(format!(r"{root}\System32\cmd.exe"))),
-        };
+        let program = GrantedProgram::new(
+            "sh",
+            Some(PathBuf::from(format!(r"{root}\System32\cmd.exe"))),
+        );
         (program, vec!["/D", "/C", "echo %PATH%"])
     } else {
-        let program = GrantedProgram {
-            name: "sh".into(),
-            path: Some(PathBuf::from("/bin/sh")),
-        };
+        let program = GrantedProgram::new("sh", Some(PathBuf::from("/bin/sh")));
         (program, vec!["-c", "echo $PATH"])
     }
 }
@@ -321,7 +318,10 @@ async fn network_programs_and_secrets_go_through_the_grant() {
 
     // papote:plugin/secrets: the core is asked, while the component waits inside its call.
     let secret = r.tool("secret", json!({ "id": "token" })).await;
-    assert_eq!(text(&secret), "s3cret", "{secret}");
+    assert!(
+        text(&secret) == "s3cret",
+        "the broker returned a wrong secret"
+    );
     let undeclared = r.tool("secret", json!({ "id": "other" })).await;
     assert!(is_error(&undeclared), "{undeclared}");
 

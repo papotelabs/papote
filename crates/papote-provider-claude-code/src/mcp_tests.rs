@@ -119,6 +119,64 @@ async fn it_lists_the_tools_to_the_holder_of_the_credential_only() {
 }
 
 #[tokio::test]
+async fn it_lists_what_the_segment_defers_and_the_tool_that_is_always_deferred() {
+    let endpoint = Endpoint::start().await.unwrap();
+    let port = endpoint.port();
+    let (tx, _rx) = mpsc::channel(crate::segment::CHANNEL);
+    let offer = Offer {
+        search: true,
+        deferred: ["files__write".to_owned()].into(),
+        keeper: Default::default(),
+    };
+    let mut write = tool();
+    write.name = "files__write".into();
+    let tools = vec![tool(), write];
+    let _route = endpoint.register_with("r_1", "c0ffee".into(), tools, tx, Extras::of(offer));
+    let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+    let (_, body) = post(port, "/mcp/r_1", &[AUTH], &list).await;
+    let listed = body.unwrap()["result"]["tools"].clone();
+    let names: Vec<&str> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["files__read", "files__write", "papote__more_tools"]);
+    assert_eq!(listed[0].get("_meta"), None);
+    assert_eq!(listed[1]["_meta"]["anthropic/alwaysLoad"], false);
+    assert_eq!(listed[2]["_meta"]["anthropic/alwaysLoad"], false);
+}
+
+#[tokio::test]
+async fn a_call_of_the_tool_that_does_nothing_goes_to_the_engine_like_any_unlisted_name() {
+    let endpoint = Endpoint::start().await.unwrap();
+    let port = endpoint.port();
+    let (tx, mut rx) = mpsc::channel(crate::segment::CHANNEL);
+    let offer = Offer {
+        search: true,
+        ..Offer::default()
+    };
+    let route = endpoint.register_with("r_1", "c0ffee".into(), vec![tool()], tx, Extras::of(offer));
+    let call = json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {
+        "name": "papote__more_tools", "_meta": {"claudecode/toolUseId": "toolu_3"}}});
+    let asking = tokio::spawn(async move { post(port, "/mcp/r_1", &[AUTH], &call).await });
+    route.seen.add("toolu_3");
+    let Some(Item::Request(request)) = rx.recv().await else {
+        panic!("the call did not reach the engine");
+    };
+    request
+        .reply
+        .send(ToolAnswer::text("unknown tool: papote.more_tools", true));
+    let (_, body) = asking.await.unwrap();
+    let result = body.unwrap()["result"].clone();
+    assert_eq!(
+        result["content"][0]["text"],
+        "unknown tool: papote.more_tools"
+    );
+    assert_eq!(result["isError"], true);
+}
+
+#[tokio::test]
 async fn a_call_waits_for_its_tool_use_then_for_the_engine() {
     let endpoint = Endpoint::start().await.unwrap();
     let port = endpoint.port();

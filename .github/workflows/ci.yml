@@ -16,8 +16,9 @@
 # .cargo/config.toml); the plugin backends into its `plugins/` (plugins/.cargo/config.toml).
 #
 # On a pull request, `changes` reads the files it changed and each job does its work only when
-# one of them is in its area; a push to main runs everything. A file of no known area (a root
-# config, the lockfile, this workflow) runs everything; docs and .papote/ run nothing. The
+# one of them is in its area; a push to dev or main runs everything. A file of no known area (a root
+# config, the lockfile, this workflow) runs everything; docs and .papote/ run nothing, but
+# docs/use-cases/, which is compiled into papote-core and runs the Rust job. The
 # required jobs (rust, shell, plugins) always start and skip their steps instead: a matrix job
 # skipped as a whole reports under its unexpanded name ("Rust (${{ matrix.os }})"), and the
 # required check would then wait forever. When `changes` fails, its outputs are empty and every
@@ -27,14 +28,14 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [dev, main]
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  # A new push to a pull request cancels the run it replaces; runs on main all finish.
+  # A new push to a pull request cancels the run it replaces; runs on dev and main all finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
@@ -63,7 +64,8 @@ jobs:
     steps:
       # The areas each job reads, from what their tests include: the crates' tests read every
       # plugin's manifest and agents (include_str!, plugins/ walked by papote-guards and the
-      # server's tests); the shell's tests read places.json, power_ui.rs, tauri.conf.json, the
+      # server's tests), and papote-core is compiled from docs/use-cases/ (the pages of its
+      # `workspaces` guide), which is therefore Rust's, not docs; the shell's tests read places.json, power_ui.rs, tauri.conf.json, the
       # plugins' manifests and tools/. A renamed file counts under both its names.
       - id: areas
         env:
@@ -85,7 +87,7 @@ jobs:
               [ -z "$f" ] && continue
               known=false
               case "$f" in
-                crates/*|bindings/*|plugins/*|packages/plugin/*|tools/rtk/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|.cargo/*|.config/nextest.toml|release-repositories.json)
+                crates/*|docs/use-cases/*|bindings/*|plugins/*|packages/plugin/*|tools/rtk/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|.cargo/*|.config/nextest.toml|release-repositories.json)
                   rust=true; known=true ;;
               esac
               case "$f" in
@@ -159,14 +161,14 @@ jobs:
             build-essential pkg-config libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
             libjavascriptcoregtk-4.1-dev libdbus-1-dev
 
-      # rustup reads rust-toolchain.toml (1.90.0 with rustfmt and clippy). wasm32-wasip2 builds
-      # the demo plugin's backend, which papote-server's and papote-plugin-host's tests run.
+      # rustup reads rust-toolchain.toml (1.90.0 with rustfmt and clippy). The wasm plugins that
+      # papote-server's and papote-plugin-host's tests run are committed built (their fixtures), so
+      # no wasm target is needed here.
       - name: Install the Rust toolchain
         if: env.RUN == 'true'
         run: |
           rustup set profile minimal
           rustup toolchain install
-          rustup target add wasm32-wasip2
           rustup show active-toolchain
           cargo --version
 
@@ -180,7 +182,7 @@ jobs:
           cache: pnpm
 
       # On a pull request, the crates its changes can break: those it changed, every crate that
-      # depends on them, and papote-guards (tools/ci/affected-crates.mjs); on main, or when in
+      # depends on them, and papote-guards (tools/ci/affected-crates.mjs); on dev or main, or when in
       # doubt (a lockfile, a root manifest, bindings/), the whole workspace.
       - name: Affected crates
         id: crates
@@ -205,8 +207,9 @@ jobs:
         if: env.RUN == 'true'
         with:
           workspaces: . -> ../papote-target
-          # Pull requests read main's cache and never write their own (the repository's quota).
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # Only dev, the default branch, writes the cache: every branch and pull request can read
+          # the default branch's, and one writer keeps to the repository's quota.
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
 
       - name: cargo fmt --check
         if: env.RUN == 'true'
@@ -219,14 +222,6 @@ jobs:
       - name: pnpm install
         if: env.RUN == 'true'
         run: pnpm install --frozen-lockfile
-
-      # papote-server's and papote-plugin-host's tests start the demo as it ships:
-      # plugins/demo/dist/backend/demo.wasm and its views, and dice-faces, the plugin the demo
-      # requires (its dist/backend/dice-faces.wasm). `...` builds what the demo depends on first
-      # (@papote/plugin).
-      - name: Build the demo plugin and dice-faces
-        if: env.RUN == 'true'
-        run: pnpm --filter "papote-plugin-demo..." --filter papote-plugin-dice-faces run build
 
       # The pinned rtk (tools/rtk/pin.json, hash-checked), placed beside the test binaries:
       # without it papote-server's command_process tests skip their rtk cases.
@@ -412,7 +407,7 @@ jobs:
             plugins -> ../../papote-target/plugins
             plugins/monitor/backend -> ../../../../papote-target/plugins
           key: ${{ hashFiles('plugins/Cargo.lock', 'plugins/monitor/backend/Cargo.lock') }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/dev' }}
 
       - name: pnpm install
         if: env.RUN == 'true'

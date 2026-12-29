@@ -1,11 +1,16 @@
 //! The wait of a handler call that reports progress: each report moves the deadline, silence
 //! and the cap end it, and reports reach the sink at most 4 a second, the newest last.
+//!
+//! On tokio's paused clock, which the wait and the reports of these tests share: on the real
+//! one, a test thread held up for a window made a report late and the call silent.
 
 // A broken test setup panics: that is a failing test.
 #![allow(clippy::unwrap_used)]
 
 use super::*;
+use std::pin::Pin;
 use std::sync::Mutex as StdMutex;
+use std::task::Poll;
 
 fn report(n: f64) -> Value {
     json!({ "progressToken": 7, "progress": n, "total": 10 })
@@ -49,7 +54,7 @@ fn the_token_is_put_in_meta_beside_the_views_own_keys() {
     );
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn reports_keep_a_call_alive_past_its_window() {
     let (progresses, wait, got) = setup(300, 10_000);
     let (_registered, mut reports) = register(&progresses, 7);
@@ -74,7 +79,41 @@ async fn reports_keep_a_call_alive_past_its_window() {
     assert_eq!(got[0].total, Some(10.0));
 }
 
-#[tokio::test]
+/// Runs `wait` once: its outcome, or none while it still waits.
+async fn run_once<F: Future>(mut wait: Pin<&mut F>) -> Option<F::Output> {
+    std::future::poll_fn(|cx| match wait.as_mut().poll(cx) {
+        Poll::Ready(outcome) => Poll::Ready(Some(outcome)),
+        Poll::Pending => Poll::Ready(None),
+    })
+    .await
+}
+
+/// A wait that runs late (its task held up past the window's end) sees that end and the report
+/// delivered before it at once: the report broke the silence all the same.
+#[tokio::test(start_paused = true)]
+async fn a_report_delivered_within_the_window_counts_when_the_wait_runs_after_its_end() {
+    let (progresses, wait, got) = setup(300, 10_000);
+    let (_registered, mut reports) = register(&progresses, 7);
+    let (tx, mut rx) = oneshot::channel();
+    let callers = Callers::default();
+    let waiting = answered_with_progress(&callers, 7, &mut rx, &mut reports, &wait);
+    tokio::pin!(waiting);
+    assert!(run_once(waiting.as_mut()).await.is_none(), "it waits");
+    // Not run again until after the window's end, 1 ms after the report.
+    tokio::time::advance(Duration::from_millis(299)).await;
+    deliver(&progresses, &report(1.0));
+    tokio::time::advance(Duration::from_millis(2)).await;
+    let late = run_once(waiting.as_mut()).await;
+    assert!(late.is_none(), "ended in spite of the report: {late:?}");
+    assert_eq!(got.lock().unwrap().len(), 1, "the report reached the view");
+    // The silence is counted from when the report was seen: a whole window more.
+    tokio::time::advance(Duration::from_millis(299)).await;
+    assert!(run_once(waiting.as_mut()).await.is_none(), "it still waits");
+    tx.send("done").unwrap();
+    assert_eq!(waiting.await.unwrap().unwrap(), "done");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_call_that_stops_reporting_ends_a_window_after_its_last_report() {
     let (progresses, wait, _got) = setup(300, 10_000);
     let (_registered, mut reports) = register(&progresses, 7);
@@ -96,7 +135,7 @@ async fn a_call_that_stops_reporting_ends_a_window_after_its_last_report() {
     assert!(took < Duration::from_millis(2_000), "{took:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn the_cap_ends_a_call_however_much_it_reports() {
     let (progresses, wait, _got) = setup(300, 900);
     let (_registered, mut reports) = register(&progresses, 7);
@@ -118,7 +157,7 @@ async fn the_cap_ends_a_call_however_much_it_reports() {
     plugin.abort();
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_flood_of_reports_reaches_the_view_four_a_second_the_newest_last() {
     let (progresses, wait, got) = setup(5_000, 10_000);
     let (_registered, mut reports) = register(&progresses, 7);
@@ -145,7 +184,7 @@ async fn a_flood_of_reports_reaches_the_view_four_a_second_the_newest_last() {
     assert_eq!(got.last().map(|p| p.progress), Some(100.0));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn reports_for_a_token_nobody_waits_on_or_badly_made_are_ignored() {
     let (progresses, wait, got) = setup(300, 10_000);
     let (registered, mut reports) = register(&progresses, 7);

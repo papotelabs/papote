@@ -1,9 +1,9 @@
 //! Writing a [`ChangeSet`] in one transaction, and the message counts it keeps exact.
 
-use crate::{attachments, backend, encode, tag};
+use crate::{attachments, backend, encode, prompt_texts, tag};
 use papote_core::feedback::feedback_key;
 use papote_core::store::{ChangeSet, StoreError};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, TransactionBehavior, params};
 
 /// Sets `messageCount` in the body of every conversation `changes` touches (by its header or
 /// one of its messages) to the messages it now holds: the store, not the caller, keeps it
@@ -31,7 +31,12 @@ fn count_messages(tx: &rusqlite::Transaction<'_>, changes: &ChangeSet) -> Result
 
 /// Writes every record of `changes` in one transaction: all of them or none.
 pub(crate) fn write_all(conn: &mut Connection, changes: &ChangeSet) -> Result<(), StoreError> {
-    let tx = conn.transaction().map_err(backend)?;
+    // The write lock is taken at once: the set reads the rows it replaces before it writes
+    // them (`prompt_texts::losing_a_record`), and a transaction that reads first is refused
+    // (`SQLITE_BUSY`, with no wait) when another connection commits before its first write.
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(backend)?;
     for w in &changes.workspaces {
         tx.execute(
             "INSERT OR REPLACE INTO workspaces (slug, body) VALUES (?1, ?2)",
@@ -51,6 +56,7 @@ pub(crate) fn write_all(conn: &mut Connection, changes: &ChangeSet) -> Result<()
         )
         .map_err(backend)?;
     }
+    let losing = prompt_texts::losing_a_record(&tx, changes)?;
     for (conversation, message) in &changes.messages_removed {
         // Its images are unsent again: the same set may tie them to another message.
         tx.execute(
@@ -72,6 +78,8 @@ pub(crate) fn write_all(conn: &mut Connection, changes: &ChangeSet) -> Result<()
         .map_err(backend)?;
     }
     count_messages(&tx, changes)?;
+    crate::search::apply(&tx, changes)?;
+    prompt_texts::write(&tx, changes, &losing)?;
     for t in &changes.turns {
         tx.execute(
             "INSERT OR REPLACE INTO turns (id, conversation_id, status, body) \

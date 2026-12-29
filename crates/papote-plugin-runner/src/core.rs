@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use papote_core::automation::AUTOMATION_PREFIX;
 use papote_core::plugin::activity::{ACTIVITY, Activity};
@@ -38,6 +38,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncRead, BufReader};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::incoming::Incoming;
 use crate::state::Lines;
 
 /// The prefix of the ids of the runner's own requests.
@@ -58,31 +59,6 @@ type Pending = Mutex<HashMap<String, oneshot::Sender<Result<Value, String>>>>;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
-}
-
-/// A line from the core for the component, with its JSON when it is JSON (a line that is not
-/// still reaches the component, which answers it as it sees fit).
-pub struct Incoming {
-    /// The line as read.
-    pub line: String,
-    /// The line parsed, once, by [`Core::route`].
-    pub parsed: Option<Value>,
-}
-
-impl Incoming {
-    /// The request's id, when it has one.
-    pub fn id(&self) -> Option<&Value> {
-        self.parsed.as_ref()?.get("id")
-    }
-
-    /// The method, or `""` for a line that names none.
-    pub fn method(&self) -> &str {
-        self.parsed
-            .as_ref()
-            .and_then(|v| v.get("method"))
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-    }
 }
 
 /// Requests to the core and reports to it. Shared by every host function.
@@ -121,6 +97,8 @@ impl Core {
         tokio::spawn(async move {
             let mut input = input;
             while let Ok(Some(line)) = input.next_line().await {
+                // Before the line waits its turn: the loop counts that wait ([`Incoming`]).
+                let arrived = Instant::now();
                 // Parsed once, here: the router and the loop that hands it on read the same.
                 let parsed = serde_json::from_str::<Value>(&line).ok();
                 if let Some(message) = &parsed {
@@ -139,7 +117,12 @@ impl Core {
                         None => {}
                     }
                 }
-                if tx.send(Incoming { line, parsed }).is_err() {
+                let incoming = Incoming {
+                    line,
+                    parsed,
+                    arrived,
+                };
+                if tx.send(incoming).is_err() {
                     break;
                 }
             }

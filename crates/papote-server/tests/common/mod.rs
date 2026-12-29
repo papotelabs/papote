@@ -74,15 +74,13 @@ pub fn sandbox(app_data: &Path) -> Sandbox {
     }
 }
 
-/// The repository's `plugins/` folder, the demo's component checked to be built.
-pub fn repo_plugins() -> PathBuf {
-    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-    let component = dir.join("demo/dist/backend/demo.wasm");
-    assert!(
-        component.is_file(),
-        "{} is missing: build the demo first (`pnpm install` then `pnpm build:plugins` at          the repository root; needs `rustup target add wasm32-wasip2`)",
-        component.display()
-    );
+/// The host crate's fixture plugins (`roller`, which requires `facer`), their built components
+/// committed beside their manifests (`papote-plugin-host/lab-plugin`).
+pub fn lab_plugins() -> PathBuf {
+    let dir =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../papote-plugin-host/tests/lab-plugins");
+    let component = dir.join("roller/backend.wasm");
+    assert!(component.is_file(), "{} is missing", component.display());
     dir
 }
 
@@ -274,6 +272,7 @@ pub struct Client {
     pub ws: Ws,
     pub next_id: u64,
     pub notes: VecDeque<Value>,
+    pub wait: Duration, // what `recv` waits for the next message: 5 s unless a test sets more
 }
 
 impl Client {
@@ -282,11 +281,12 @@ impl Client {
             ws: open(port, None, ORIGIN, TOKEN).await.unwrap(),
             next_id: 0,
             notes: VecDeque::new(),
+            wait: Duration::from_secs(5),
         }
     }
 
     pub async fn recv(&mut self) -> Value {
-        self.recv_within(Duration::from_secs(5)).await
+        self.recv_within(self.wait).await
     }
 
     /// The next message, waiting at most `wait`.

@@ -6,12 +6,17 @@
 //   hidden, on the plugin's own view events (`changes`, `branch`: a write, a commit, a push, a
 //   worktree made or ended), and on a slow timer while shown (Git does not watch the folder). Never
 //   two reads at once: an event during a read asks for one more after it.
+// - **A read that failed** is never drawn (plugin authoring guide › Failures and starts go through
+//   toasts): it is a danger toast with why and Retry, and the panel says what is missing, with
+//   Retry. The reads go on by themselves, so the toast comes when the failure is new or the person
+//   pressed Retry, and once more with a bell entry when the next read fails too; after that a
+//   failure that repeats says nothing more.
 // - **Draws** only when what it shows changed (a signature of the words, the size and the answer).
 // - Of the context (`instance`, `dashboard`, `columns`, `rows`, `config`) only `columns` is read;
 //   the panels have no setting.
 
 import {
-  ROOT_ID, el, insert, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send,
+  ROOT_ID, el, fail, insert, onContext, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send,
   type ElementNode, type Outcome,
 } from "@papote/plugin/view";
 import { columnsOf } from "./model.ts";
@@ -22,11 +27,15 @@ export interface Frame {
   w: PanelWords;
   columns: number;
   size: string;
-  /** Reads again now (Try again). */
+  /** Reads again now (Retry). */
   retry: () => void;
 }
 
 export interface PanelSpec<T> {
+  /** The panel's own name (`branch`): its failure's toast has it in its id. */
+  id: string;
+  /** What the panel says is missing when its read failed (`Branch not loaded`). */
+  missing: Key;
   /** One read of what the panel shows: its checked answer, or why not. */
   read(w: PanelWords): Promise<Outcome<T>>;
   /** The wait between two reads while shown, from the end of the last. */
@@ -40,11 +49,6 @@ export interface PanelSpec<T> {
   body(value: T, frame: Frame): ElementNode;
 }
 
-/** The Try again state of a read that failed. */
-export function problemNode(reason: string, frame: Frame): ElementNode {
-  return el("ui-error-state", { title: frame.w.t("problem", { reason }), retryLabel: frame.w.t("tryAgain") }, [], { retry: frame.retry });
-}
-
 /** Starts a panel: call once, from the view's entry module. */
 export function startPanel<T>(spec: PanelSpec<T>): void {
   let w = panelWords("en");
@@ -52,13 +56,33 @@ export function startPanel<T>(spec: PanelSpec<T>): void {
   let columns = 1;
   let value: T | null = null;
   let problem: string | null = null;
+  /** The reads that failed in a row, whether the person asked for the one under way, and whether the bell has the failure. */
+  let failures = 0;
+  let asked = false;
+  let rung = false;
   let started = false;
   let drawn: string | null = null;
 
-  const frame = (): Frame => ({ w, columns, size, retry: () => { poll.refresh(); } });
+  const retry = (): void => {
+    asked = true;
+    poll.refresh();
+  };
+  const frame = (): Frame => ({ w, columns, size, retry });
+
+  /** A read failed: told when it is new or was asked for, and once with a bell entry when it keeps failing. */
+  function failed(reason: string): void {
+    failures += 1;
+    const ring = !asked && failures >= 2 && !rung;
+    if (reason !== problem || asked || ring) {
+      fail(w.t("problem", { what: w.t(spec.missing), reason }), { id: `git-panel-${spec.id}`, action: { label: w.t("retry"), run: retry }, lasting: ring });
+    }
+    rung ||= ring;
+    problem = reason;
+  }
 
   function body(): ElementNode {
-    if (problem !== null) return problemNode(problem, frame());
+    // Why is a toast: here, what is missing.
+    if (problem !== null) return el("ui-empty", { title: w.t(spec.missing) }, [el("ui-button", { emphasis: "low", icon: "refresh-cw" }, [w.t("retry")], { press: retry })]);
     // The title says it: a spinner's label is visible text too, so it has none here.
     if (value === null) return el("ui-empty", { title: w.t(spec.loading) }, [el("ui-spinner", {})]);
     return spec.body(value, frame());
@@ -80,7 +104,10 @@ export function startPanel<T>(spec: PanelSpec<T>): void {
       if (outcome.ok) {
         value = outcome.value;
         problem = null;
-      } else problem = outcome.reason;
+        failures = 0;
+        rung = false;
+      } else failed(outcome.reason);
+      asked = false;
       draw();
     },
     everyMs: spec.everyMs,

@@ -4,6 +4,7 @@
 
 import { TreeRows, type TreeItem } from "@papote/plugin/view";
 import type { Entry } from "../shared/types.ts";
+import { entryShown, type TreeFilter } from "./treeOptions.ts";
 
 /** One visible row. `key` is the path relative to the workspace, `/`-separated. */
 export interface Row {
@@ -48,10 +49,20 @@ export class FileTree {
   private readonly model = new TreeRows<RowValue>(() => this.itemsOf("", false));
   private flat: Row[] | null = null;
   private compare: (a: string, b: string) => number;
+  private readonly filter: TreeFilter;
 
-  /** `compare` orders names within a folder (the locale's collation); folders come first. */
-  constructor(compare: (a: string, b: string) => number) {
+  /**
+   * `compare` orders names within a folder (the locale's collation); folders come first. `filter`
+   * (read at every listing, so changing it needs `refilter`) says which entries show.
+   */
+  constructor(compare: (a: string, b: string) => number, filter: TreeFilter = { showIgnored: true, showHidden: true }) {
     this.compare = compare;
+    this.filter = filter;
+  }
+
+  /** The filter changed: the rows are made again. */
+  refilter(): void {
+    this.changed();
   }
 
   /** Keeps a folder's entries, replacing those it had. */
@@ -113,6 +124,30 @@ export class FileTree {
     return this.model.indexOf(key);
   }
 
+  /** The visible row `key`. */
+  row(key: string): Row | undefined {
+    return this.rows().find((r) => r.key === key);
+  }
+
+  /** Whether `key` is a visible file's or folder's row (not a "more" row). */
+  isEntry(key: string): boolean {
+    const r = this.row(key);
+    return r !== undefined && r.more === undefined;
+  }
+
+  /** Whether `key` is a visible file's row. */
+  isFile(key: string): boolean {
+    return this.isEntry(key) && this.row(key)?.dir === false;
+  }
+
+  /** The folder a new entry goes in, from the row `at`: the folder itself, or the file's folder (`""`, the workspace folder, for none). */
+  folderAt(at: string | null): string {
+    if (at === null) return "";
+    if (this.row(at)?.dir) return at;
+    const cut = at.lastIndexOf("/");
+    return cut < 0 ? "" : at.slice(0, cut);
+  }
+
   private changed(): void {
     this.model.invalidate();
     this.flat = null;
@@ -122,7 +157,7 @@ export class FileTree {
   private itemsOf(dir: string, dim: boolean): TreeItem<RowValue>[] {
     const folder = this.folders.get(dir);
     if (!folder) return [];
-    const items = folder.entries.map((e): TreeItem<RowValue> => {
+    const items = folder.entries.filter((e) => entryShown(e, this.filter)).map((e): TreeItem<RowValue> => {
       const key = join(dir, e.name);
       const rowDim = dim || e.excluded !== undefined;
       const value: RowValue = { name: e.name, dir: e.dir, dim: rowDim };

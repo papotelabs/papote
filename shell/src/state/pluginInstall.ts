@@ -11,6 +11,8 @@ import type { PluginInstallResult } from "@bindings/PluginInstallResult";
 import type { PluginUninstallResult } from "@bindings/PluginUninstallResult";
 import { createSignal } from "solid-js";
 import { installRefusalOf } from "../api/installErrorData";
+import { bg } from "./backgroundStrings";
+import { trackBackground } from "./backgroundTrack";
 import { connection, messageOf, topics } from "./client";
 import { forgetAssets } from "./pluginDetails";
 import { bumpInstall } from "./reloadCount";
@@ -60,9 +62,9 @@ export function forgetInstall(): void {
   setState({ status: "idle" });
 }
 
-/** Installs exactly the plan shown. */
+/** Installs exactly the plan shown; told in the status bar's tray while it lasts (Update all goes on after its dialog closed). */
 export function installPlan(planId: string): Promise<PluginInstallResult> {
-  return connection.request("plugin.install", { planId });
+  return trackBackground(bg("own.install"), () => connection.request("plugin.install", { planId }));
 }
 
 /** Puts back the version the last install replaced. */

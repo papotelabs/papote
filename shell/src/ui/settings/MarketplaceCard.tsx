@@ -86,7 +86,7 @@ export function MarketplaceCard(props: {
   createEffect(on(reload.summary, (line) => {
     if (line === null) return;
     const error = reload.errors()[0]?.text;
-    toasts.pushView(reload, "reload", props.item.name, { text: error ?? line, tone: error ? "danger" : "success" }, null);
+    toasts.pushView(reload, "reload", props.item.name, error ? { text: error, tone: "danger", cause: error } : { text: line, tone: "success" }, null);
   }, { defer: true }));
   const menu = () => pluginCardEntries(
     {
@@ -122,12 +122,13 @@ export function MarketplaceCard(props: {
       <CardHead
         plugin={props.item.id}
         name={props.item.name}
-        publisher={props.item.publisher}
+        publisher={props.item.remote?.signedPublisher ?? props.item.publisher}
         href={pageHref()}
         action="open-store-page"
         logo={props.item.logo}
         icon={props.item.icon}
         mark={props.item.mark}
+        reviewed={props.item.remote?.reviewed}
       >
         <OriginBadge origin={props.item.origin} />
       </CardHead>

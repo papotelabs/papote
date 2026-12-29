@@ -5,6 +5,7 @@
 //   papote:watch   { id, paths }  tell me when these paths of my granted folders change (`fs.watch`)
 //   papote:unwatch { id }         stop that watch (`fs.unwatch`)
 //   papote:reveal  { path }       show this folder in the file manager (`plugin.reveal`)
+//   papote:background.begin, .update, .end   the view's activities in the status bar's tray (viewBackground.ts)
 //
 // The server is the authority on each: `fs.watch` places every path in the plugin's granted
 // folders (the file roots of its grant, links refused) and `plugin.reveal` needs
@@ -19,6 +20,8 @@ import type { FsUnwatchParams } from "@bindings/FsUnwatchParams";
 import type { FsWatchParams } from "@bindings/FsWatchParams";
 import type { PluginRevealParams } from "@bindings/PluginRevealParams";
 import type { PluginRevealResult } from "@bindings/PluginRevealResult";
+import type { BackgroundTracker } from "../api/backgroundTracker";
+import { ViewBackground } from "./viewBackground";
 
 /** The prefix of a handler name that is for Papote, not for the plugin's backend. */
 export const HOST_PREFIX = "papote:";
@@ -28,6 +31,12 @@ export interface HostPorts {
   watch(params: FsWatchParams): Promise<unknown>;
   unwatch(params: FsUnwatchParams): Promise<unknown>;
   reveal(params: PluginRevealParams): Promise<PluginRevealResult>;
+  /**
+   * Whether the server is on another machine than the person's screen. `papote:reveal` then
+   * refuses: the server would open its own file manager, on a machine the person is not at.
+   * Absent: the server is local.
+   */
+  remote?: () => boolean;
 }
 
 /** The watch id a view names: what `fs.watch` takes as the view's own part. */
@@ -42,11 +51,17 @@ export class HostCalls {
   /** The view ended: a watch the server grants after this is ended at once. */
   private ended = false;
 
+  /** The view's background activities; null where the shell gave no tracker (they are then refused). */
+  private readonly background: ViewBackground | null;
+
   constructor(
     private readonly ports: HostPorts,
     private readonly workspace: string,
     private readonly plugin: string,
-  ) {}
+    tracker: Pick<BackgroundTracker, "begin"> | null = null,
+  ) {
+    this.background = tracker === null ? null : new ViewBackground(tracker, workspace, plugin);
+  }
 
   /** Whether `handler` is a host call (and not for the backend). */
   static handles(handler: string): boolean {
@@ -55,6 +70,7 @@ export class HostCalls {
 
   /** Does the host call `handler` with `args`; rejects with the reason when the arguments are wrong or the server refuses. */
   async call(handler: string, args: Record<string, unknown>): Promise<unknown> {
+    if (this.background !== null && ViewBackground.handles(handler)) return this.background.call(handler, args);
     switch (handler) {
       case `${HOST_PREFIX}watch`:
         return this.watch(args);
@@ -67,9 +83,10 @@ export class HostCalls {
     }
   }
 
-  /** The view ended: its watches end. */
+  /** The view ended: its watches and its background activities end. */
   end(): void {
     this.ended = true;
+    this.background?.end();
     for (const id of this.watching) this.stopWatch(id);
     this.watching.clear();
   }
@@ -105,6 +122,7 @@ export class HostCalls {
   private async reveal(args: Record<string, unknown>): Promise<{ opened: string }> {
     const { path } = args;
     if (typeof path !== "string" || path === "") throw new Error("papote:reveal: `path` is an absolute path");
+    if (this.ports.remote?.() === true) throw new Error("papote:reveal: not available, the backend runs on another machine");
     const answer = await this.ports.reveal({ workspace: this.workspace, plugin: this.plugin, path });
     return { opened: answer.opened };
   }

@@ -2,8 +2,10 @@
 // hosted view's `saveConfig`, answered by a `result` of the same count as `call`'s.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { COMPONENTS, type ComponentEvents } from "../src/components";
+import { COMPONENTS, type ComponentEvents, type ComponentProps } from "../src/components";
 import type { WidgetCommands } from "../src/diff";
+import { SLOT_HEADING_OFFSET_MAX } from "../src/slot";
+import * as viewToolkit from "../src/view/index";
 import { CallError, createView } from "../src/view/view";
 import { fakePort } from "./fakePort";
 
@@ -11,7 +13,7 @@ const init = { t: "init", api: 1, slot: "dashboard.panel", context: { config: {}
 
 describe("ui-slot", () => {
   it("names one contribution and sends config, answered by the config-result command", () => {
-    expect(COMPONENTS["ui-slot"]).toEqual({ props: ["slot", "contribution", "context", "layout", "fallback"], events: ["config"], children: false });
+    expect(COMPONENTS["ui-slot"]).toEqual({ props: ["slot", "contribution", "context", "layout", "fallback", "headingOffset"], events: ["config"], children: false });
     expectTypeOf<ComponentEvents["ui-slot"]["config"]>().toEqualTypeOf<{ request: string; config: Record<string, unknown> }>();
     expectTypeOf<WidgetCommands["ui-slot"]["config-result"]>().toEqualTypeOf<{ request: string; error?: string }>();
     const { port, posted } = fakePort();
@@ -19,6 +21,18 @@ describe("ui-slot", () => {
     const slot = v.el("ui-slot", { slot: "dashboard.panel", contribution: "runner.runs", context: { instance: "p_1", config: {} } }, [], { config: () => undefined });
     v.command(slot, "config-result", { request: "r1", error: "Too large: at most 16 KB." });
     expect(posted.at(-1)).toEqual({ t: "command", node: slot.id, name: "config-result", args: { request: "r1", error: "Too large: at most 16 KB." } });
+  });
+});
+
+describe("ui-slot's headingOffset", () => {
+  it("is a number the owner's node carries, at most SLOT_HEADING_OFFSET_MAX, exported to views too", () => {
+    expectTypeOf<ComponentProps["ui-slot"]["headingOffset"]>().toEqualTypeOf<number | undefined>();
+    expect(SLOT_HEADING_OFFSET_MAX).toBe(4);
+    expect(viewToolkit.SLOT_HEADING_OFFSET_MAX).toBe(4);
+    const { port } = fakePort();
+    const v = createView(port);
+    const slot = v.el("ui-slot", { slot: "dashboard.panel", contribution: "runner.runs", headingOffset: 2 });
+    expect(slot.props.headingOffset).toBe(2);
   });
 });
 

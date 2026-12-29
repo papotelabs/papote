@@ -6,7 +6,8 @@
  * The props of a `ui-browser`.
  *
  * - `page`: whose page is drawn: `"person"` (the default), the person's own page, which takes
- *   their pointer and keys; or `{ conversation: "c_…" }`, an agent's page, watched read-only.
+ *   their pointer and keys (their active tab); `{ tab: 3 }`, one of the person's tabs (`t3`), the
+ *   same; or `{ conversation: "c_…" }`, an agent's page, watched read-only.
  *   The core streams only for a view the manifest marks `actsForPerson`, of a plugin granted
  *   `host: browser`; another view draws the refusal.
  * - `label`: the page's accessible name ("The page, as the browser shows it" when absent).
@@ -16,7 +17,7 @@
  * `browser.navigate`): the widget draws and relays input; the view draws the bar.
  */
 export interface BrowserProps {
-  page?: "person" | { conversation: string };
+  page?: "person" | { tab: number } | { conversation: string };
   label?: string;
   quality?: number;
   /**

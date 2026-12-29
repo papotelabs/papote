@@ -42,7 +42,8 @@ describe("copyConversationEntries", () => {
     expect(ids(entries)).toEqual(["copy-link", "copy-id"]);
     action(entries, "copy-link").run();
     action(entries, "copy-id").run();
-    expect(copy.mock.calls).toEqual([["http://x/c/c_1"], ["c_1"]]);
+    // Each names what it copied, so its caller can say so in a toast.
+    expect(copy.mock.calls).toEqual([["http://x/c/c_1", "link"], ["c_1", "id"]]);
   });
 });
 
@@ -54,6 +55,12 @@ describe("headEntries", () => {
       "open-full-view", "move", "|", "rename", "edit-tags", "state-done", "state-ended", "|", "compact", "compact-with", "learn", "export", "|", "delete", "|", "copy-link", "copy-id",
     ]);
     expect(action(headEntries(offers, act, "l", "c", noop), "learn").disabled).toBe(true);
+  });
+  it("draws Mark done and End conversation as acts, not as a ticked and an unticked box", () => {
+    const offers = conversationOffers({ workspace: null, state: "your-turn" }, { frame: null, full: false });
+    const entries = headEntries(offers, act, "l", "c", noop);
+    expect(action(entries, "state-done").icon).toBe("circle-check");
+    expect(action(entries, "state-ended").icon).toBe("circle-stop");
   });
   it("leaves out full view and move in a workspace, and greys what a running turn forbids", () => {
     const offers = conversationOffers({ workspace: "dev", state: "working" }, { frame: "dev", full: false });
@@ -68,7 +75,7 @@ describe("headEntries", () => {
       headEntries(conversationOffers({ workspace: "dev", state: "your-turn", workingFolder }, { frame, full: false, worktree: shown }), { ...act, worktree }, "l", "c", noop);
     const show = make(null, null);
     expect(ids(show).slice(0, 2)).toEqual(["open-full-view", "worktree"]);
-    expect(action(show, "worktree").label).toBe("Switch to branch");
+    expect(action(show, "worktree").label).toBe("Switch to branch / worktree");
     expect(action(show, "worktree").icon).toBe("folder-git-2");
     action(show, "worktree").run();
     expect(worktree).toHaveBeenLastCalledWith("feature-x");
@@ -77,7 +84,7 @@ describe("headEntries", () => {
     action(main, "worktree").run();
     expect(worktree).toHaveBeenLastCalledWith(null);
     // On Home the tabs are no workspace's: the worktree is not shown there, whatever `wt` says.
-    expect(action(make("feature-x", null), "worktree").label).toBe("Switch to branch");
+    expect(action(make("feature-x", null), "worktree").label).toBe("Switch to branch / worktree");
   });
   it("leaves the worktree item out without a worktree folder", () => {
     const offers = conversationOffers({ workspace: "dev", state: "your-turn" }, { frame: "dev", full: false });
@@ -100,7 +107,7 @@ describe("headEntries", () => {
     expect(item.label).toBe("End and discard…");
     expect(item.danger).toBe(true);
     expect(item.icon).toBe("trash-2");
-    expect(action(entries, "end-merge").icon).toBe("square");
+    expect(action(entries, "end-merge").icon).toBe("circle-stop");
     item.run();
     expect(end).toHaveBeenCalledWith(discard);
   });
@@ -112,7 +119,7 @@ describe("messageEntries", () => {
     const entries = messageEntries({ text: "see Main", markdown: "see [[Main]]", link: "L" }, copy);
     expect(ids(entries)).toEqual(["copy-text", "copy-markdown", "|", "copy-message-link"]);
     for (const id of ["copy-text", "copy-markdown", "copy-message-link"]) action(entries, id).run();
-    expect(copy.mock.calls).toEqual([["see Main"], ["see [[Main]]"], ["L"]]);
+    expect(copy.mock.calls).toEqual([["see Main"], ["see [[Main]]"], ["L", "messageLink"]]);
   });
   it("greys the text items of a message without text, not its link", () => {
     expect(disabled(messageEntries({ text: "", markdown: "  ", link: "L" }, noop))).toEqual(["copy-text", "copy-markdown"]);

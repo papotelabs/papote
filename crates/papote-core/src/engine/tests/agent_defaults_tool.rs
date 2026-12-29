@@ -198,7 +198,7 @@ fn an_unknown_name_is_refused_with_the_valid_ones_and_shows_no_card() {
         result_of(&w, "t1"),
         (
             "unknown agent \"git.engineer\"; the agents of this workspace: assistant, \
-             papote.agent-writer, papote.settings"
+             papote.agent-writer, papote.settings, papote.workspace-configurator"
                 .into(),
             true
         )
@@ -279,7 +279,12 @@ fn never_ask_applies_at_once_reads_it_back_and_keeps_the_approval_mode() {
         .collect();
     assert_eq!(
         names,
-        ["assistant", "papote.agent-writer", "papote.settings"]
+        [
+            "assistant",
+            "papote.agent-writer",
+            "papote.settings",
+            "papote.workspace-configurator"
+        ]
     );
     let assistant = &read["agents"][0];
     assert_eq!(

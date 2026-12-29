@@ -288,6 +288,26 @@ describe("images restored from a queued message taken back", () => {
   });
 });
 
+describe("an image whose bytes cannot be read", () => {
+  it("fails with a reason when the decoder throws, and Send is no longer blocked", async () => {
+    const codec: ImageCodec = { decode: () => Promise.reject(new Error("read failed")) };
+    const { draft, added } = harness(codec);
+    await draft.attach("c1", [png()], "pick", OK);
+    expect(draft.imagesOf("c1")[0]).toMatchObject({ state: "failed", error: WORDS.unreadable });
+    expect(draft.uploading("c1")).toBe(false);
+    expect(added).toHaveLength(0);
+  });
+
+  it("is refused with a notice when its first bytes cannot be read, without a rejection", async () => {
+    const { draft } = harness();
+    const file = png();
+    file.slice = () => ({ arrayBuffer: () => Promise.reject(new Error("gone")) }) as unknown as Blob;
+    await expect(draft.attach("c1", [file], "pick", OK)).resolves.toBeUndefined();
+    expect(draft.noticeOf("c1")).toBe(WORDS.unreadable);
+    expect(draft.imagesOf("c1")).toEqual([]);
+  });
+});
+
 describe("a deleted conversation's draft images", () => {
   it("are let go with drop, their data URLs with them", async () => {
     const { draft } = harness();

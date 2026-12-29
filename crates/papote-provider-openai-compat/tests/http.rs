@@ -8,7 +8,7 @@ use crate::common;
 use common::*;
 use papote_core::provider::{Provider, ProviderErrorKind, ProviderEvent, Usage};
 use papote_provider_openai_compat::{CompatConfig, CompatNetwork};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 
@@ -153,25 +153,97 @@ async fn a_refused_key_is_an_authentication_failure() {
 }
 
 #[tokio::test]
-async fn a_rate_limit_keeps_its_wait_and_hides_the_key() {
+async fn a_rate_limit_asking_a_long_wait_is_reported_with_it_and_hides_the_key() {
+    // Over the cap (a minute): the person takes the wait, the card says it.
     let limited = http(
         "429 Too Many Requests",
-        "retry-after: 30\r\n",
+        "retry-after: 3600\r\n",
         &format!(
             r#"{{"error":{{"message":"slow down {KEY}","type":"requests","code":"rate_limit_exceeded"}}}}"#
         ),
     );
-    let (url, seen) = serve(vec![limited], 1).await;
+    let (url, seen) = serve(vec![limited.clone(), limited], 1).await;
     let (_, err) = drain(&provider_at(url)).await;
     let err = err.expect("an error");
     assert_eq!(err.kind, ProviderErrorKind::RateLimit);
-    assert_eq!(err.retry_after_seconds, Some(30));
+    assert_eq!(err.retry_after_seconds, Some(3600));
     assert!(!err.message.contains(KEY), "{}", err.message);
-    assert_eq!(
-        seen.lock().unwrap().len(),
-        1,
-        "a rate limit is not retried here"
+    assert_eq!(seen.lock().unwrap().len(), 1, "not waited for, not retried");
+}
+
+#[tokio::test]
+async fn a_rate_limit_is_retried_after_the_wait_asked_then_streams() {
+    for header in ["retry-after-ms: 5\r\n", "retry-after: 0\r\n", ""] {
+        let limited = http(
+            "429 Too Many Requests",
+            header,
+            r#"{"error":{"message":"slow","type":"requests","code":"rate_limit_exceeded"}}"#,
+        );
+        let fine = ok_sse(&(sse(&[text("Back"), finish("stop")]) + DONE));
+        let (url, seen) = serve(vec![limited, fine], 1).await;
+        let (events, err) = drain(&provider_at(url)).await;
+        assert!(err.is_none(), "{header:?}: {err:?}");
+        assert_eq!(texts(&events), "Back", "{header:?}");
+        assert_eq!(seen.lock().unwrap().len(), 2, "{header:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_spent_quota_is_not_retried_even_with_a_429() {
+    let spent = http(
+        "429 Too Many Requests",
+        "x-should-retry: false\r\n",
+        r#"{"error":{"message":"pay","type":"insufficient_quota","code":"insufficient_quota"}}"#,
     );
+    let (url, seen) = serve(vec![spent.clone(), spent], 1).await;
+    let (_, err) = drain(&provider_at(url)).await;
+    assert_eq!(err.expect("an error").kind, ProviderErrorKind::Other);
+    assert_eq!(seen.lock().unwrap().len(), 1);
+}
+
+fn usage_chunk(prompt: u64, completion: u64) -> Value {
+    json!({"choices": [], "usage": {"prompt_tokens": prompt, "completion_tokens": completion}})
+}
+
+#[tokio::test]
+async fn the_input_is_reported_before_any_answer_and_the_services_counts_follow() {
+    let body = sse(&[text("Hi"), finish("stop"), usage_chunk(11, 2)]) + DONE;
+    let (url, _) = serve(vec![ok_sse(&body)], 1).await;
+    let (events, err) = drain(&provider_at(url)).await;
+    assert!(err.is_none(), "{err:?}");
+    let usages: Vec<(u64, u64)> = events
+        .iter()
+        .filter_map(|e| match e {
+            ProviderEvent::Usage(u) => Some((u.input_tokens, u.output_tokens)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(usages.len(), 2, "the estimate, then the service's counts");
+    assert!(usages[0].0 > 0 && usages[0].1 == 0, "{usages:?}");
+    assert_eq!(usages[1], (11, 2), "the whole usage, to replace the first");
+    assert!(
+        matches!(events.first(), Some(ProviderEvent::Usage(_))),
+        "known before the first text"
+    );
+}
+
+#[tokio::test]
+async fn a_service_that_reports_no_usage_is_still_charged_for_what_it_was_sent() {
+    let (url, _) = serve(
+        vec![ok_sse(
+            &(sse(&[text("Hello there"), finish("stop")]) + DONE),
+        )],
+        1,
+    )
+    .await;
+    let (events, err) = drain(&provider_at(url)).await;
+    assert!(err.is_none(), "{err:?}");
+    let last = events.iter().rev().find_map(|e| match e {
+        ProviderEvent::Usage(u) => Some(*u),
+        _ => None,
+    });
+    let last = last.expect("a usage");
+    assert!(last.input_tokens > 0 && last.output_tokens > 0, "{last:?}");
 }
 
 #[tokio::test]
@@ -210,6 +282,20 @@ async fn a_missing_key_fails_without_a_call_and_says_how_to_set_it() {
     assert_eq!(err.message, "no key: set EXAMPLE_API_KEY");
     let listed = network.list_models().await.unwrap_err();
     assert_eq!(listed.kind, ProviderErrorKind::Authentication);
+}
+
+#[tokio::test]
+async fn a_config_that_wants_no_key_sends_no_authorization_header() {
+    let body = sse(&[text("ok"), finish("stop")]) + DONE;
+    let (url, seen) = serve(vec![ok_sse(&body)], 2).await;
+    let mut config = CompatConfig::new(url, None);
+    config.key_required = false;
+    let (events, err) = drain(&provider_with(config)).await;
+    assert!(err.is_none(), "{err:?}");
+    assert_eq!(texts(&events), "ok");
+    let raw = seen.lock().unwrap()[0].to_lowercase();
+    assert!(raw.starts_with("post /v1/chat/completions "), "{raw}");
+    assert!(!raw.contains("authorization"), "{raw}");
 }
 
 #[tokio::test]
@@ -272,6 +358,12 @@ async fn dropping_the_stream_hangs_up_on_a_service_still_answering() {
     });
     let p = provider_at(url);
     let mut stream = p.stream(&request()).await.unwrap();
+    // The input estimate comes first: a call stopped from here on is not free.
+    let usage = stream.next_event().await.unwrap().unwrap();
+    assert!(
+        matches!(usage, ProviderEvent::Usage(u) if u.input_tokens > 0),
+        "{usage:?}"
+    );
     let first = stream.next_event().await.unwrap().unwrap();
     assert_eq!(first, ProviderEvent::TextDelta("Hi".into()));
     drop(stream);

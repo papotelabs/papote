@@ -11,6 +11,7 @@
 // file as on disk when picked again, back at its place (viewState.ts), as a rendered document is.
 //
 // Auto save (autoSave.ts): after a delay or on focus leaving the body, the `save.run` of Ctrl S.
+// Before the editor goes, the save that waits or runs is carried out first (paneSave.ts).
 // Other plugins in the editor (editorExtensions.ts): the node asks Files' editor slots, takes the
 // live options from Files' settings, opens a definition's file at its line (`navigate`), and an
 // error that is not a save's is noted quietly, once per file.
@@ -37,22 +38,24 @@ import { Region, command, el, send, toast, type ElementNode, type MutationRecord
 import { AutoSave } from "./autoSave.ts";
 import { isFileInfo, isFolderInfo } from "../shared/types.ts";
 import { DiskSync } from "./diskSync.ts";
-import { editorEvents, type EditorHost } from "./editorEvents.ts";
+import type { EditorHost } from "./editorEvents.ts";
 import { EditorExtensions } from "./editorExtensions.ts";
 import { previewOf } from "./imagePreview.ts";
 import { PanePreview } from "./panePreview.ts";
 import { pdfOf } from "./pdfPreview.ts";
-import { DEFAULT_MODE, isMarkdown, modeFor, SVG_DEFAULT_MODE } from "./markdown.ts";
+import { fallbackMode, isMarkdown, modeFor } from "./markdown.ts";
 import type { Mode } from "./mode.ts";
 import { EDGE } from "./inset.ts";
+import { editorNode } from "./paneEditor.ts";
 import { PaneHead } from "./paneHead.ts";
 import type { Hints, PaneHooks } from "./paneHooks.ts";
 import { renderedNode } from "./paneRendered.ts";
 import { PaneMarks } from "./paneMarks.ts";
 import { SaveRun } from "./paneSave.ts";
-import { messageNode, switchable, unsavedNote, type Body } from "./paneNodes.ts";
-import { call, docId, editorSource } from "./root.ts";
-import { savedText } from "./savedText.ts";
+import { bodyOf, messageNode, switchable, unsavedNote, type Body } from "./paneNodes.ts";
+import { call } from "./root.ts";
+import { renderedText } from "./savedText.ts";
+import { infoOf, isAbsent, isSent } from "./sent.ts";
 import type { Strings } from "./strings.ts";
 import { reason } from "./util.ts";
 import { Restorer } from "./viewState.ts";
@@ -113,7 +116,7 @@ export class FilePane {
 
   constructor(hooks: PaneHooks) {
     this.hooks = hooks;
-    this.head = new PaneHead(hooks.strings(), { save: () => this.save(), refresh: () => void this.refresh(), mode: (mode) => this.setMode(mode) });
+    this.head = new PaneHead(hooks.strings(), { save: () => this.saves.save(), refresh: () => void this.refresh(), mode: (mode) => this.setMode(mode), wrap: () => this.extensions.toggleWrap() });
     this.node = el("ui-stack", { gap: 2 }, [this.head.row, this.notice.node, this.compareBox.node, this.body.node]);
     this.sync = new DiskSync({
       strings: () => this.s,
@@ -122,14 +125,15 @@ export class FilePane {
       redraw: () => send(...this.noticeRecords(), ...this.compareBox.fill(this.compareNode())),
       changed: (path) => void this.previewChanged(path),
     });
-    this.extensions = new EditorExtensions({ editor: () => this.editor, strings: () => this.s });
+    this.extensions = new EditorExtensions({ editor: () => this.editor, strings: () => this.s, wrapChanged: () => this.redrawHead() });
+    void this.extensions.restoreWrap();
     this.host = {
       hooks, sync: this.sync, extensions: this.extensions, restorer: this.restorer, autoSave: this.autoSave, saves: this.saves,
       strings: () => this.s,
       live: (node) => this.editor === node,
       current: () => this.path,
       setDirty: (path, dirty) => this.setDirty(path, dirty),
-      lock: (path, locked, encoding) => this.lock(path, locked, encoding),
+      lock: (path, locked, why) => this.lock(path, locked, why),
       refuse: (path, kind) => void this.refuse(path, kind),
     };
   }
@@ -158,10 +162,11 @@ export class FilePane {
     return this.marks.readOnly.has(path);
   }
 
-  /** The mode of a Markdown file or an SVG just opened: the hints, else the session's, else the default. */
-  private chooseMode(path: string, hints: Hints): void {
+  /** The mode of a Markdown file or an SVG just opened: the hints, else the session's, else the default (Text for an `empty` file). */
+  private chooseMode(path: string, hints: Hints, empty: boolean): void {
     if (!isMarkdown(path) && !this.previews.image) return;
-    this.mode = modeFor(hints, this.marks.modes.get(path), this.previews.image ? SVG_DEFAULT_MODE : DEFAULT_MODE);
+    // An SVG opens as its code, and a text a reply was sent (sent.ts) as its exact text.
+    this.mode = modeFor(hints, this.marks.modes.get(path), fallbackMode(this.previews.image !== null || isSent(path), empty));
     this.marks.modes.set(path, this.mode);
   }
 
@@ -170,12 +175,18 @@ export class FilePane {
    * the editor is there (both need Text, which they choose for a Markdown file).
    */
   async show(path: string | null, hints: Hints = {}, again = false): Promise<void> {
-    const refused = again || ["failed", "binary", "too-large"].includes(this.shown.kind); // opened again, not just hinted
+    const refused = again || ["failed", "binary", "too-large", "absent"].includes(this.shown.kind); // opened again, not just hinted
     if (path !== null && path === this.path && !refused) {
+      // A text sent (sent.ts) shown again may come with another name or day: the header says the new ones, the editor stays.
+      this.saves.stay();
+      send(...this.fillHead());
       if (this.mode !== null) this.setMode(modeFor(hints, this.mode));
       this.apply(hints);
       return;
     }
+    // The save of the file left goes first; a file asked for while it ran is the one shown.
+    const flushed = this.saves.leaving(this.autoSave);
+    if (flushed && !(await flushed)) return;
     this.leave();
     this.path = path;
     this.mode = null;
@@ -185,8 +196,9 @@ export class FilePane {
     const ticket = ++this.ticket;
     this.draw({ kind: "loading" });
     try {
-      const info = await call<unknown>("file.info", { path });
+      const info = await infoOf(path);
       if (ticket !== this.ticket) return;
+      if (isAbsent(info)) return this.draw({ kind: "absent", why: info.absent });
       if (isFolderInfo(info)) {
         this.path = null;
         this.draw({ kind: "none" });
@@ -209,9 +221,9 @@ export class FilePane {
       }
       if (info.binary || info.pdf === true) return this.draw({ kind: "binary", info });
       this.previews.image = image;
-      // A Markdown file opens Rendered, an SVG as its code, unless the address or the session says otherwise.
-      this.chooseMode(path, hints);
-      this.draw(this.modeBody());
+      // A Markdown file opens Rendered (Text while empty), an SVG as its code, unless the address or the session says otherwise.
+      this.chooseMode(path, hints, info.size === 0);
+      this.draw(bodyOf(this.mode, image !== null));
       if (this.shown.kind === "rendered") void this.render(path);
       this.apply(hints);
     } catch (error) {
@@ -219,23 +231,25 @@ export class FilePane {
     }
   }
 
-  save(): void {
-    this.saves.save();
+  /** Saves `path`, the file shown, in Text: true once on disk or with nothing to save (paneSave.ts). */
+  saveNow(path: string): Promise<boolean> {
+    return this.saves.saveNow(path);
   }
 
-  /** Saves the file shown, in Text: true once on disk or with nothing to save (paneSave.ts). */
-  saveNow(): Promise<boolean> {
-    return this.saves.saveNow();
+  /** Carries out the save of `path`, the file shown, that waits or runs; true when no unsaved edit is left (paneSave.ts). */
+  flushed(path: string): Promise<boolean> {
+    return this.saves.flushed(path, this.autoSave);
   }
 
-  /**
-   * Drops the unsaved edits of the file shown from the shell's store, before its tab closes: the
-   * editor stays drawn until the pane shows the next file, and is not named again.
-   */
-  discard(): void {
-    const editor = this.textEditor();
-    const path = this.path;
-    if (path === null || !editor) return;
+  /** While `ask` asks about the unsaved edits of the file shown, no auto save of it starts (paneSave.ts). */
+  asking<T>(ask: () => Promise<T>): Promise<T> {
+    return this.saves.asking(ask);
+  }
+
+  /** Drops the unsaved edits of `path`, the file shown, before its tab closes: the editor stays drawn until the next file, and is not named again. */
+  discard(path: string): void {
+    const editor = this.path === path ? this.textEditor() : null;
+    if (!editor) return;
     command(editor, "doc.close");
     this.editor = null;
     this.setDirty(path, false);
@@ -276,16 +290,19 @@ export class FilePane {
   /**
    * Shows the Markdown file in `mode`. Leaving Text closes a clean document and keeps an unsaved
    * one in the shell's store (`leave`) before the editor node is removed; Text builds a new
-   * editor, which takes the kept buffer back. The switch stays (only its value is set).
+   * editor, which takes the kept buffer back. The switch stays (only its value is set). Rendered
+   * draws the file as saved: the save that waits or runs goes first, unless `flushed` already.
    */
-  setMode(mode: Mode): void {
+  setMode(mode: Mode, flushed = false): void {
     const path = this.path;
     if (path === null || this.mode === null || mode === this.mode) return;
     if (!switchable(this.shown)) return;
+    const wait = flushed ? null : this.saves.leaving(this.autoSave, true);
+    if (wait) return void wait.then((still) => { if (still) this.setMode(mode, true); });
     this.leave();
     this.mode = mode;
     this.marks.modes.set(path, mode);
-    this.shown = this.modeBody();
+    this.shown = bodyOf(mode, this.previews.image !== null);
     this.readOnly = false;
     this.sync.shown(path);
     send(
@@ -300,12 +317,6 @@ export class FilePane {
     if (this.shown.kind === "image") void this.previewChanged(path);
   }
 
-  /** A Markdown file Rendered, an SVG as its Preview (`image` set), else the editor: the body of `this.mode`. */
-  private modeBody(): Body {
-    if (this.mode !== "rendered") return { kind: "editor" };
-    return this.previews.image ? { kind: "image" } : { kind: "rendered", text: null };
-  }
-
   /** The words changed: draw the head, the notice and the body again (not the editor, the document nor the preview). */
   relabel(): void {
     send(...this.fillHead(true), ...this.head.relabelSwitch(this.previews.image !== null, this.s), ...this.noticeRecords(), ...this.compareBox.fill(this.compareNode()));
@@ -317,36 +328,24 @@ export class FilePane {
   /**
    * The image or PDF shown changed on disk, or an SVG's Preview was chosen: `file.info` again, so
    * its `rev` and facts follow. One that is no longer what it was is opened again (an SVG in the
-   * editor already shown only loses its switch): panePreview.ts's `follow`.
+   * editor already shown only loses its switch): panePreview.ts's `changed`.
    */
-  private async previewChanged(path: string): Promise<void> {
-    if (this.path !== path || !this.previews.active) return;
+  private previewChanged(path: string): Promise<void> {
     const ticket = this.ticket;
-    let info: unknown;
-    try {
-      info = await call<unknown>("file.info", { path });
-    } catch {
-      // Gone or unreadable: the next look says so, as for any file shown; Refresh asks again.
-      if (ticket === this.ticket && this.path === path) this.previews.stale = true;
-      return;
-    }
-    if (ticket !== this.ticket || this.path !== path || !this.previews.active) return;
-    const next = this.previews.follow(path, info, this.shown.kind);
-    if (next === "reopen") return void this.show(path, {}, true);
-    if (next === "unswitch") {
-      this.mode = null;
-      send(...this.head.switchRecords(null, false, this.s));
-    } else if (next !== null) {
-      this.sync.watch.seen(path, next.version);
-      send(...next.records);
-    }
+    return this.previews.changed(path, {
+      still: () => ticket === this.ticket && this.path === path,
+      kind: () => this.shown.kind,
+      reopen: () => void this.show(path, {}, true),
+      unswitch: () => { this.mode = null; send(...this.head.switchRecords(null, false, this.s)); },
+      update: (version, records) => { this.sync.watch.seen(path, version); send(...records); },
+    });
   }
 
   /** Loads the saved text of the Markdown file and draws it, unless the pane moved on meanwhile. */
   private async render(path: string): Promise<void> {
     const ticket = ++this.ticket;
     try {
-      const text = await savedText(path);
+      const text = await renderedText(path);
       if (ticket !== this.ticket || this.path !== path || this.shown.kind !== "rendered") return;
       this.shown = { kind: "rendered", text };
       send(...this.body.fill(this.bodyNode()));
@@ -366,7 +365,8 @@ export class FilePane {
   /**
    * The editor goes: a clean document is dropped from the store, an unsaved one is kept. Runs while
    * the editor is still in the tree: once the body is redrawn, the node is removed and the SDK
-   * throws for any command sent to it.
+   * throws for any command sent to it. Its save was waited for before (`leaving`): one still
+   * running goes on unheard, and no delayed one waits any more.
    */
   private leave(): void {
     this.saves.done(false);
@@ -398,7 +398,7 @@ export class FilePane {
   /** Updates the header (paneHead.ts): Save is shown while the file is edited in Text. `rebuild`: for new words. */
   private fillHead(rebuild = false): MutationRecord[] {
     const path = this.path;
-    const state = { path, readOnly: this.readOnly, dirty: path !== null && this.dirty.has(path), editing: this.shown.kind === "editor" };
+    const state = { path, readOnly: this.readOnly, dirty: path !== null && this.dirty.has(path), editing: this.shown.kind === "editor", wrap: this.extensions.wrapped };
     return this.head.records(state, this.s, rebuild);
   }
 
@@ -452,26 +452,19 @@ export class FilePane {
 
   private editorNode(path: string): ElementNode<"ui-code-editor"> {
     // A clean document was closed when left: it opens at the top unless sent back. An unsaved one
-    // kept its place in the shell's store. `menu` names the selection's place (the prepared
-    // conversations of plugin.json): the shell gives its facts, the selected text included.
+    // kept its place in the shell's store.
     this.restorer.arm(this.dirty.has(path) ? null : path);
-    const node: ElementNode<"ui-code-editor"> = el(
-      "ui-code-editor",
-      { doc: docId(path), path, source: editorSource(), menu: "files.editor-selection", ...this.extensions.props() },
-      [],
-      editorEvents(this.host, path, () => node),
-    );
-    this.editor = node;
-    return node;
+    this.editor = editorNode(this.host, path, this.extensions.props());
+    return this.editor;
   }
 
-  /** `path` opened read-only (`locked`): its tab keeps the lock; a file not UTF-8 says so once. */
-  private lock(path: string, locked: boolean, encoding?: string): void {
+  /** `path` opened read-only (`locked`): its tab keeps the lock; `why` (not UTF-8, a line too long) is said once. */
+  private lock(path: string, locked: boolean, why?: string): void {
     if (this.marks.setReadOnly(path, locked)) this.hooks.marksChanged();
     if (locked && this.path === path && !this.readOnly) {
       this.readOnly = true;
       this.redrawHead();
-      if (encoding !== undefined) toast(this.s.t("notUtf8", { encoding }), { id: "files-read-only" });
+      if (why !== undefined) toast(why, { id: "files-read-only" });
     }
   }
 
@@ -488,10 +481,12 @@ export class FilePane {
     }
   }
 
-  private setDirty(path: string, dirty: boolean): void {
-    if (!this.marks.setDirty(path, dirty)) return;
+  /** The unsaved mark of `path`; answers whether it changed. */
+  private setDirty(path: string, dirty: boolean): boolean {
+    if (!this.marks.setDirty(path, dirty)) return false;
     this.sync.dirty(path, dirty);
     this.hooks.marksChanged();
     if (this.path === path) this.redrawHead();
+    return true;
   }
 }

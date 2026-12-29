@@ -159,6 +159,36 @@ describe("the toast stack", () => {
     expect(opened.entries).toEqual([]);
     toasts.dismiss(id);
   });
+
+  it("draws the newest first, and drops a pointer's press on a toast it just pushed down", () => {
+    const host = mount(() => createComponent(Toasts, {}));
+    const first = toasts.pushView({}, null, "Dice", { text: "Rolled a 2" }, null);
+    const second = toasts.pushView({}, null, "Dice", { text: "Rolled a 5" }, null);
+    const order = () => [...host.querySelectorAll<HTMLElement>("[data-toast]")].map((el) => Number(el.dataset.toast));
+    expect(order()).toEqual([second, first]);
+    const close = host.querySelector<HTMLElement>(`[data-toast="${String(first)}"] button`);
+    close?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    expect(order()).toEqual([second, first]);
+    // The keyboard's press (detail 0) goes through: the focus moved with the toast.
+    close?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
+    expect(order()).toEqual([second]);
+    toasts.dismiss(second);
+  });
+
+  it("a view's error toast puts its action and Investigate on one line under its words", () => {
+    const host = mount(() => createComponent(Toasts, {}));
+    const run = vi.fn();
+    const id = toasts.pushView({}, null, "Git", { text: "The branch list did not come", tone: "danger", cause: "git: exit 128", action: { label: "Retry", open: "https://example.com/pulls" } }, run);
+    const toast = host.querySelector<HTMLElement>(`[data-toast="${String(id)}"]`);
+    // One line holds both, under the words: no button takes a column of its own beside them.
+    const line = toast?.querySelector<HTMLElement>("[data-fold]");
+    expect(line?.querySelector("[data-action='toast-action']")?.textContent).toContain("Retry");
+    expect(line?.querySelector("[data-host]")?.textContent).toContain("example.com");
+    expect(line?.querySelector("[data-action='investigate']")).not.toBeNull();
+    line?.querySelector<HTMLElement>("[data-action='toast-action']")?.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    toasts.dismiss(id);
+  });
 });
 
 describe("the boot screen's slow view", () => {
@@ -173,6 +203,9 @@ describe("the boot screen's slow view", () => {
     const log = host.querySelector("#boot-log");
     expect(log?.textContent).toContain("listening");
     expect(log?.closest('output, [role="status"], [aria-live]')).toBeNull();
+    expect(log?.getAttribute("role")).toBe("region");
+    expect(log?.getAttribute("aria-label")).toBe("Start-up log");
+    expect((log as HTMLElement | null)?.tabIndex).toBe(0);
   });
 });
 
@@ -200,9 +233,17 @@ describe("the All tabs list", () => {
     host.querySelector<HTMLButtonElement>("[data-action=all-tabs]")?.click();
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
     expect(options).toHaveLength(2);
-    const eye = options[0]?.querySelector("[data-action=hide-tab]");
-    expect(eye?.getAttribute("tabindex")).toBe("-1");
+    // The eye is no control inside the option (axe's nested-interactive): not a button, not focusable, hidden from the tree.
+    const eye = options[0]?.querySelector<HTMLElement>("[data-action=hide-tab]");
+    expect(eye?.tagName).toBe("SPAN");
+    expect(eye?.hasAttribute("tabindex")).toBe(false);
+    expect(options[0]?.querySelector("button, a, input, [tabindex]")).toBeNull();
     expect(eye?.getAttribute("aria-hidden")).toBe("true");
+    // A click on it hides the tab, and does not pick the row.
+    eye?.click();
+    expect(onHide).toHaveBeenLastCalledWith("files", true);
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(2);
+    onHide.mockClear();
     const space = (row: HTMLElement | undefined) => { if (row) key(row, { key: " ", code: "Space" }); };
     space(options[0]);
     expect(onHide).toHaveBeenLastCalledWith("files", true);

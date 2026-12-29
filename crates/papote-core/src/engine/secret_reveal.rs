@@ -73,7 +73,8 @@ impl Engine {
         };
         let conv = self.conversation(&card.conversation_id).await?;
         let workspace = conv.workspace.ok_or_else(unknown)?;
-        let added = self.ports.store.added_plugins(&workspace).await?;
+        // A plugin held back (given to another copy) is shown none of its secrets.
+        let added = self.added_in_force(&workspace).await?;
         if !declared_in(&added, &plugin, &id) {
             return Err(unknown());
         }
@@ -115,7 +116,7 @@ impl Engine {
         plugin: &PluginId,
         id: &str,
     ) -> Result<Revealed, RevealError> {
-        let added = self.ports.store.added_plugins(workspace).await?;
+        let added = self.added_in_force(workspace).await?;
         if !declared_in(&added, plugin, id) {
             return Err(RevealError::Unavailable(UNKNOWN_REFERENCE.into()));
         }

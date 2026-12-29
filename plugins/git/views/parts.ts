@@ -51,9 +51,19 @@ export function branchLine(w: Words, changes: ChangesOk): ElementNode {
   return el("ui-row", { gap: 1, align: "center", wrap: true }, branchFacts(w, changes));
 }
 
-/** A status letter as a badge: `M`, `A`, `UU`… */
+/**
+ * A status letter as the person reads it, as Files marks the same file: `U` untracked (git's `?`),
+ * `!` a conflict (git's two letters, `UU`); the others as git writes them. Display only: the
+ * answers and the agent's tools keep git's letters.
+ */
+export function shownLetter(letter: string): string {
+  if (letter.length > 1) return "!";
+  return letter === "?" ? "U" : letter;
+}
+
+/** A status letter as a badge: `M`, `A`, `U`, `!`… */
 export function letterBadge(letter: string, tone: Tone): ElementNode {
-  return el("ui-badge", { tone }, [letter]);
+  return el("ui-badge", { tone }, [shownLetter(letter)]);
 }
 
 /** What a status letter means, in words (`Modified`), shown beside its badge. */
@@ -62,10 +72,14 @@ export function letterMeaning(w: Words, letter: string): string {
   return w.maybe(`letter.${first}`, letter);
 }
 
-/** The notice of a repository Git cannot read: what, what to do, and git's own sentence. */
+/**
+ * The notice of a folder Git has nothing to show for (not a repository, outside the workspace, git
+ * missing): what, what to do, and git's own sentence. A read git failed (`timeout`, `failed`) is not
+ * drawn here: it is a toast, and its place says what is missing (failures.ts).
+ */
 export function stateNotice(w: Words, changes: Exclude<Changes, ChangesOk>): ElementNode[] {
   const hint = w.maybe(`hint.${changes.state}`, "");
-  const nodes: ElementNode[] = [el("ui-text", { emphasis: "high", tone: changes.state === "timeout" || changes.state === "failed" ? "danger" : "neutral" }, [w.maybe(`state.${changes.state}`, changes.state)])];
+  const nodes: ElementNode[] = [el("ui-text", { emphasis: "high" }, [w.maybe(`state.${changes.state}`, changes.state)])];
   if (hint !== "") nodes.push(el("ui-text", { size: "small" }, [hint]));
   nodes.push(el("ui-text", { size: "small", emphasis: "low" }, [changes.message]));
   return nodes;

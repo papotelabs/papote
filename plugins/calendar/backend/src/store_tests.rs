@@ -1,5 +1,7 @@
 use super::*;
 use crate::event::Fields;
+use papote_plugin_sdk::ids::new_id;
+use papote_plugin_support::stored_file::is_temp_of;
 
 /// A new empty folder of its own under the system's temporary folder.
 fn scratch() -> PathBuf {
@@ -16,6 +18,7 @@ fn one() -> Book {
         start: None,
         end: None,
         note: None,
+        repeat: None,
     };
     book.add("ev_1".into(), f).unwrap();
     book
@@ -90,6 +93,7 @@ fn a_file_that_would_be_too_large_is_not_written() {
             start: None,
             end: None,
             note: Some(note.clone()),
+            repeat: None,
         };
         book.add(format!("ev_{i}"), f).unwrap();
     }

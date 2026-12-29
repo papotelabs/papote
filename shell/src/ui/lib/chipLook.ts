@@ -50,13 +50,27 @@ export interface ChipLook {
   size: Size;
   pressable: boolean;
   dashed: boolean;
+  /** Drawn as one half of a joined pair: `start` the first, `end` the second. */
+  join?: ChipJoin;
 }
+
+/** Which half of a joined pair of chips a chip is. */
+export type ChipJoin = "start" | "end";
+
+/**
+ * A joined pair is one rounded block: the first half keeps its end border as the divider, the
+ * second drops its start border and both square the edge they share.
+ */
+const JOINED: Record<ChipJoin, string> = {
+  start: "rounded-s-pill rounded-e-none",
+  end: "rounded-e-pill rounded-s-none border-s-0",
+};
 
 /** The chip's classes. */
 export function chipLook(look: ChipLook): string {
   const filled = !look.selected && FILLED[look.tone] !== undefined;
   return cx(
-    CHIP,
+    look.join ? CHIP.replace("rounded-pill", JOINED[look.join]) : CHIP,
     CHIP_SIZE[look.size],
     chipFrame(look.tone, look.selected),
     chipText(look.tone, look.selected, look.size),
@@ -75,12 +89,24 @@ export function chipLabelLook(look: { tone: Tone; selected: boolean; mono: boole
   return cx("ui-chip-label min-inline-0 truncate", look.dashed ? "font-medium" : "font-semibold", plain && "text-text", look.mono && "font-mono");
 }
 
-/** The caret: muted on a plain chip, the tone's colour on a filled one. */
+/**
+ * The caret: muted on a plain chip, the tone's colour on a filled one; at the end edge of a chip
+ * wider than its content (a `minWidth`), the content staying at the start.
+ */
 export function chipCaretLook(tone: Tone, selected: boolean): string {
-  return cx("ui-chip-caret flex-none text-[0.85em]", !selected && FILLED[tone] !== undefined ? "" : "text-muted");
+  return cx("ui-chip-caret ms-auto flex-none text-[0.85em]", !selected && FILLED[tone] !== undefined ? "" : "text-muted");
 }
 
 /** `max-inline-size` for a `maxWidth` in rem (already bounded: plugins/components.ts's chipMaxWidthOf). */
 export function chipMaxWidthStyle(rem: number | undefined): string | undefined {
   return rem === undefined ? undefined : `${rem}rem`;
+}
+
+/**
+ * `min-inline-size` for a `minWidth` in rem (bounded by plugins/components.ts's chipMinWidthOf):
+ * never wider than `maxWidth`. A plain length: a `100%` in it would count as 0 in a parent sized by
+ * its content (the top bar), and reserve nothing.
+ */
+export function chipMinWidthStyle(rem: number | undefined, max?: number): string | undefined {
+  return rem === undefined ? undefined : `${max === undefined ? rem : Math.min(rem, max)}rem`;
 }

@@ -1,7 +1,11 @@
-//! The schema and its migrations, numbered by SQLite's `user_version`.
+//! The schema and its migrations, numbered by SQLite's `user_version`. What runs them is
+//! [`steps`].
 
-use papote_core::store::StoreError;
-use rusqlite::Connection;
+#[path = "schema_steps.rs"]
+mod steps;
+
+pub use steps::migrate;
+pub(crate) use steps::{run_steps, version};
 
 /// One script per version; version `i + 1` is `MIGRATIONS[i]`.
 pub(crate) const MIGRATIONS: &[&str] = &[
@@ -380,17 +384,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // `automation_runs` rows were: written in the transaction that removes those rows, and
     // dropped once the conversation is purged, so a cleanup cut off is tried again. Not kept
     // per workspace: it outlives the workspace it names.
-    "CREATE TABLE automation_cleanup (
-         run TEXT PRIMARY KEY,
-         workspace TEXT NOT NULL,
-         plugin TEXT NOT NULL,
-         key TEXT NOT NULL,
-         conversation TEXT NOT NULL,
-         started_at INTEGER NOT NULL,
-         ended_at INTEGER,
-         ok INTEGER,
-         error TEXT
-     );",
+    crate::automations::CLEANUP_MIGRATION,
     // 30: approval levels per workspace (spec: Approval levels per workspace). A workspace
     // owns its whole set of levels, `workspace_levels` (the `ApprovalLevel` JSON as `body`,
     // `position` the order made), and its Always deny list, `workspace_always_deny` (one item
@@ -434,62 +428,24 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // level stored as a former preset, never edited, becomes today's
     // ([`crate::presets_migration::current_presets`], run after this empty script).
     "-- 34: code only",
+    // 35: the same again, now also for a former preset with only **Always allow**'s Allow rows
+    // on top, which 34 took for an edited copy and kept: *Never ask* still asked about hosts.
+    "-- 35: code only",
+    // 36: the exact texts of the instructions model calls were given, kept once under their
+    // fingerprint, and the conversations naming each (the Instructions details of a reply).
+    crate::prompt_texts::MIGRATION,
+    // 37: `claudeMaxProcesses` has no limit by default: a workspace's stored 4, the default
+    // until then, becomes 0, once ([`crate::claude_processes_migration`]).
+    crate::claude_processes_migration::MIGRATION,
+    // 38: the Web Push subscriptions of a remote backend's browsers, and the access key's
+    // fingerprint they were saved under.
+    crate::push::MIGRATION,
+    // 39: the index `conversation.search` reads. Only its empty tables: the messages already
+    // here are read into it after the start ([`crate::search`]).
+    crate::search::MIGRATION,
+    // 40: a level with no Ask row, edited in 0.1.17 or of the person's own, asks again before
+    // a large grant, deleting a workspace and a large tool: it gets the locked rows first as
+    // rules of its own ([`crate::locked_rows_migration::locked_rows_of_their_own`], run after
+    // this empty script).
+    "-- 40: code only",
 ];
-
-/// What a step does that its script cannot: run right after it, in its transaction.
-type CodeStep = fn(&Connection) -> rusqlite::Result<()>;
-
-/// The steps that run code after their script, by the version they bring the database to.
-const CODE_STEPS: &[(usize, CodeStep)] = &[
-    (30, crate::levels_migration::per_workspace),
-    (34, crate::presets_migration::current_presets),
-];
-
-/// The data version this build writes: the number of [`MIGRATIONS`].
-pub(crate) const LATEST: usize = MIGRATIONS.len();
-
-/// The data version the database is at (SQLite's `user_version`; 0 for a new file).
-pub(crate) fn version(conn: &Connection) -> rusqlite::Result<usize> {
-    let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    // A negative user_version is not one this build wrote; read it as newer than known.
-    Ok(usize::try_from(version).unwrap_or(usize::MAX))
-}
-
-/// Brings the database to the latest version, one transaction per step. A database newer
-/// than this build is refused rather than misread. The file store goes through
-/// [`crate::upgrade`], which snapshots first; this is the in-memory path.
-pub fn migrate(conn: &mut Connection) -> Result<(), StoreError> {
-    let backend = |e: rusqlite::Error| StoreError::Backend(e.to_string());
-    let current = version(conn).map_err(backend)?;
-    if current > LATEST {
-        return Err(StoreError::Backend(
-            crate::OpenError::NewerData {
-                found: current,
-                known: LATEST,
-            }
-            .to_string(),
-        ));
-    }
-    run_steps(conn, MIGRATIONS, current).map_err(backend)
-}
-
-/// Runs `scripts[from..]`, each in its own transaction with the version it brings the
-/// database to, and the code of that version ([`CODE_STEPS`]) after its script, so a failed
-/// step leaves the database at the last step that succeeded. `scripts` is [`MIGRATIONS`]
-/// except in tests, which add a step that fails.
-pub(crate) fn run_steps(
-    conn: &mut Connection,
-    scripts: &[&str],
-    from: usize,
-) -> rusqlite::Result<()> {
-    for (i, script) in scripts.iter().enumerate().skip(from) {
-        let tx = conn.transaction()?;
-        tx.execute_batch(script)?;
-        for (_, code) in CODE_STEPS.iter().filter(|(v, _)| *v == i + 1) {
-            code(&tx)?;
-        }
-        tx.pragma_update(None, "user_version", (i + 1) as i64)?;
-        tx.commit()?;
-    }
-    Ok(())
-}

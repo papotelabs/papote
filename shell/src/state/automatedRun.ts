@@ -4,6 +4,7 @@
 
 import type { Conversation } from "@bindings/Conversation";
 import { cvt, titleOrUntitled } from "./conversationStrings";
+import { formatTime } from "./format";
 
 /** What the core puts between the note's title and the run's time in a run's title (`run_title`). */
 const TITLE_SEPARATOR = " · ";
@@ -21,8 +22,7 @@ export function runNoteTitle(title: string): string {
 export function runDate(ms: number, locale?: string): string {
   const at = new Date(ms);
   const day = at.toLocaleDateString(locale, { day: "numeric", month: "short" });
-  const time = at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
-  return `${day} ${time}`;
+  return `${day} ${formatTime(ms, locale)}`;
 }
 
 /** "Automated run of the note Markets on Dashboard, 13 Dec 07:30"; `plugin` is the plugin's display name. */

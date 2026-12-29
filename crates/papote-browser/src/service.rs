@@ -6,10 +6,11 @@ use crate::choose::Choice;
 use crate::launch::{Engine, EngineInfo, launch};
 use crate::lookup::find;
 use crate::profile::{self, temp_profiles_dir};
+use papote_core::background::{BackgroundBegin, BackgroundRegistry, PapotePart};
 use papote_core::process_owners::{ProcessOwner, ProcessOwners};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -44,33 +45,11 @@ pub fn screenshots_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("browser").join("screenshots")
 }
 
-/// The browser program the plugin's `browser` setting names, as the last request offered it.
-///
-/// The engine is one for the whole server but the setting is per workspace, so each plugin
-/// request offers its workspace's value ([`ProgramChoice::offer`]) and the request that
-/// *starts* the engine decides: that program is used until the idle stop. Clones share the
-/// value.
-#[derive(Debug, Clone, Default)]
-pub struct ProgramChoice(Arc<Mutex<Option<PathBuf>>>);
-
-impl ProgramChoice {
-    /// Records the program the workspace of the current request names (`None`: no setting).
-    pub fn offer(&self, program: Option<PathBuf>) {
-        *lock(&self.0) = program;
-    }
-
-    fn current(&self) -> Option<PathBuf> {
-        lock(&self.0).clone()
-    }
+tokio::task_local! {
+    /// The plugin's `browser` setting of the workspace whose call runs in this task
+    /// ([`BrowserService::with_program`]).
+    static PROGRAM: Option<PathBuf>;
 }
-
-impl PartialEq for ProgramChoice {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-}
-
-impl Eq for ProgramChoice {}
 
 /// How the service finds, starts and stops the engine.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,11 +60,10 @@ pub struct EngineConfig {
     /// `profile`, normally [`crate::temp_profiles_dir`]. Only temporary profiles live there:
     /// those no engine uses are removed at each start.
     pub temp_profiles: PathBuf,
-    /// A program that overrides the lookup, fixed for the service's life.
+    /// A program that overrides the lookup, fixed for the service's life. The Browser plugin's
+    /// `browser` setting of the call that starts the engine wins over it when set
+    /// ([`BrowserService::with_program`]).
     pub browser: Option<PathBuf>,
-    /// The Browser plugin's `browser` setting, offered by the requests; it wins over
-    /// [`EngineConfig::browser`] when set at a start.
-    pub choice: ProgramChoice,
     /// Stop the engine after this long without use.
     pub idle: Duration,
     /// Close a conversation's page after this long without its use, normally [`PAGE_IDLE`]
@@ -105,7 +83,6 @@ impl EngineConfig {
             profile: profile_dir(data_dir),
             temp_profiles: temp_profiles_dir(data_dir),
             browser: None,
-            choice: ProgramChoice::default(),
             idle: DEFAULT_IDLE,
             page_idle: PAGE_IDLE,
             start_timeout: DEFAULT_START_TIMEOUT,
@@ -135,6 +112,8 @@ struct Inner {
     last_used: Mutex<Instant>,
     /// How many holds ([`BrowserService::hold`]) keep the engine from its idle stop.
     holds: AtomicUsize,
+    /// Where a start shows while it lasts ([`BrowserService::with_background`]); unset: nowhere.
+    background: OnceLock<Arc<BackgroundRegistry>>,
 }
 
 #[derive(Debug, Default)]
@@ -160,13 +139,32 @@ impl BrowserService {
                 state: tokio::sync::Mutex::new(State::default()),
                 last_used: Mutex::new(Instant::now()),
                 holds: AtomicUsize::new(0),
+                background: OnceLock::new(),
             }),
         }
+    }
+
+    /// Shows each start of the engine in `background` (the status bar's tray) while it lasts:
+    /// a cold start takes seconds, and the person waiting on a page sees nothing else of it.
+    /// Set once; a second call changes nothing.
+    pub fn with_background(self, background: Arc<BackgroundRegistry>) -> Self {
+        let _ = self.inner.background.set(background);
+        self
     }
 
     /// The service's configuration.
     pub fn config(&self) -> &EngineConfig {
         &self.inner.config
+    }
+
+    /// Runs `call` for a workspace whose Browser plugin's `browser` setting is `program`
+    /// (`None`: unset): a start of this engine during `call` runs that program, else
+    /// [`EngineConfig::browser`], else the one found. The program is the call's own, carried
+    /// with it and read under the start lock, so another workspace's call running meanwhile
+    /// never changes it; an engine already running is used whatever it runs, until its idle
+    /// stop.
+    pub async fn with_program<F: Future>(&self, program: Option<PathBuf>, call: F) -> F::Output {
+        PROGRAM.scope(program, call).await
     }
 
     /// The running engine, started first when none runs (or the last one ended on its own).
@@ -186,7 +184,11 @@ impl BrowserService {
             state.engine = None;
         }
         let config = &self.inner.config;
-        let choice = find(config.choice.current().or_else(|| config.browser.clone())).await?;
+        let shown = BackgroundBegin::papote(PapotePart::Server, "Starting the browser");
+        let _shown = self.inner.background.get().map(|b| b.scope(shown));
+        // The call's own setting, outside any call none ([`BrowserService::with_program`]).
+        let program = PROGRAM.try_with(Clone::clone).ok().flatten();
+        let choice = find(program.or_else(|| config.browser.clone())).await?;
         let mut engine = launch_on_a_profile(config, choice).await?;
         let owners = &self.inner.owners;
         engine.owned_by(owners.register(engine.pid(), ProcessOwner::Browser));
@@ -316,18 +318,43 @@ mod choice_tests {
     use super::*;
 
     #[tokio::test]
-    async fn the_offered_program_is_what_a_start_looks_for() {
+    async fn the_calls_program_is_what_a_start_looks_for() {
         let data = tempfile::tempdir().expect("a folder");
-        let config = EngineConfig::new(data.path());
-        let service = BrowserService::new(config.clone());
-        config
-            .choice
-            .offer(Some(PathBuf::from("/nowhere/papote-no-such-browser")));
-        let failed = service.start().await.map(|_| ()).map_err(|e| e.to_string());
+        let service = BrowserService::new(EngineConfig::new(data.path()));
+        let program = Some(PathBuf::from("/nowhere/papote-no-such-browser"));
+        let failed = service
+            .with_program(program, service.start())
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string());
         assert!(
             matches!(&failed, Err(why) if why.contains("papote-no-such-browser")),
             "{failed:?}"
         );
         assert!(service.running().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_start_runs_the_program_of_the_call_that_starts_it_whatever_runs_beside() {
+        let data = tempfile::tempdir().expect("a folder");
+        let service = BrowserService::new(EngineConfig::new(data.path()));
+        let program = |name: &str| Some(PathBuf::from(format!("/nowhere/papote-{name}")));
+        let start = || async { service.start().await.map(|_| ()).map_err(|e| e.to_string()) };
+        // One workspace's call waits a moment before it starts the engine; another's comes in
+        // meanwhile, and starts it first.
+        let one = service.with_program(program("one"), async {
+            tokio::task::yield_now().await;
+            start().await
+        });
+        let two = service.with_program(program("two"), start());
+        let (one, two) = tokio::join!(one, two);
+        assert!(
+            matches!(&one, Err(why) if why.contains("papote-one")),
+            "{one:?}"
+        );
+        assert!(
+            matches!(&two, Err(why) if why.contains("papote-two")),
+            "{two:?}"
+        );
     }
 }

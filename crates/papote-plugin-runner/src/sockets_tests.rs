@@ -32,6 +32,7 @@ async fn only_a_granted_tcp_address_is_connected_to() {
         },
     ]);
     assert!(any_granted(&b));
+    assert!(name_granted(&b, "localhost"));
     let at = |port: u16| SocketAddr::from(([127, 0, 0, 1], port));
     assert!(decide(&b, at(5432), SocketAddrUse::TcpConnect).await);
     assert!(!decide(&b, at(5433), SocketAddrUse::TcpConnect).await);
@@ -56,6 +57,40 @@ async fn only_a_granted_tcp_address_is_connected_to() {
             .iter()
             .all(|l| l.contains(r#""outcome":"refused""#))
     );
+}
+
+/// An entry with port `0` (any port, `tcp://localhost:*`) covers every port of its host.
+#[tokio::test]
+async fn an_any_port_entry_matches_every_port() {
+    let (b, _captured) = broker(vec![]);
+    b.set_network(vec![tcp("127.0.0.1", ANY_PORT)]);
+    for port in [1, 5432, 65535] {
+        let at = SocketAddr::from(([127, 0, 0, 1], port));
+        assert!(decide(&b, at, SocketAddrUse::TcpConnect).await, "{port}");
+    }
+    let elsewhere = SocketAddr::from(([127, 0, 0, 2], 5432));
+    assert!(!decide(&b, elsewhere, SocketAddrUse::TcpConnect).await);
+}
+
+/// A granted name is reached only after it was looked up: a connection straight to its
+/// address (shared with other names) is not covered, and a name no entry holds is not resolved.
+#[tokio::test]
+async fn a_granted_name_is_reached_only_after_its_lookup() {
+    let (b, _captured) = broker(vec![]);
+    b.set_network(vec![tcp("localhost", 5432)]);
+    let at = SocketAddr::from(([127, 0, 0, 1], 5432));
+    assert!(
+        !decide(&b, at, SocketAddrUse::TcpConnect).await,
+        "no lookup of the granted name yet"
+    );
+    assert!(!name_granted(&b, "shared-with-localhost.example"));
+    assert!(!b.looked_up.has("shared-with-localhost.example"));
+    assert!(
+        !decide(&b, at, SocketAddrUse::TcpConnect).await,
+        "another name's lookup does not count"
+    );
+    assert!(name_granted(&b, "localhost"));
+    assert!(decide(&b, at, SocketAddrUse::TcpConnect).await);
 }
 
 /// With no `tcp://` grant at all, a connection is asked of the core, as a host of `wasi:http`

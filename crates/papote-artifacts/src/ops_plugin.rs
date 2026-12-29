@@ -6,7 +6,9 @@
 //!
 //! The id, the version, the `papote` range and the card come from that `plugin.json`, so the
 //! card a listing shows cannot drift from the package. `--id`, `--version` and `--papote` stay
-//! as checks: given, they must equal the manifest's.
+//! as checks: given, they must equal the manifest's. `--publisher` replaces the manifest's
+//! publisher name and `--reviewed` marks the plugin reviewed by Papote; both are signed in the
+//! record (wiki: Remote marketplace › Trust and the "Reviewed by Papote" mark).
 //!
 //! ```text
 //! targets/plugins/<id>/<version>/<package>.zip   the record, with the card
@@ -21,6 +23,7 @@ use crate::repo::{Change, Keys, Repo, now_rfc3339, target_from, target_from_byte
 use papote_core::plugin::Asset;
 use papote_core::plugin::install_package::InstallFromMode;
 use papote_core::plugin::manifest::Manifest;
+use papote_core::plugin::store_page::{MAX_PUBLISHER_NAME, check_line};
 use papote_plugin_host::installed::Incoming;
 use semver::Version;
 use std::path::{Path, PathBuf};
@@ -35,6 +38,13 @@ pub struct PluginChecks {
     pub version: Option<String>,
     /// Its `papote` range, as `plugin.json` writes it.
     pub papote: Option<String>,
+    /// The publisher's name the card shows, instead of the manifest's: the catalogue list's
+    /// name for an outside plugin, so it cannot claim to be Papote's. Checked like the card's
+    /// other lines (one line, at most [`MAX_PUBLISHER_NAME`] characters); a refusal publishes
+    /// nothing. `None` keeps the manifest's.
+    pub publisher: Option<String>,
+    /// Papote's team reviewed this plugin: signed as `reviewed: true` in the record.
+    pub reviewed: bool,
 }
 
 /// What `add-plugin` read from the package, before signing anything.
@@ -64,6 +74,11 @@ pub async fn add_plugin(
     }
     let Read { manifest, logo } = read_zip(package).await?;
     check(&manifest, checks)?;
+    let publisher = checks
+        .publisher
+        .as_deref()
+        .map(check_publisher)
+        .transpose()?;
     let id = manifest.id.as_str();
     let version = Version::parse(&manifest.version).map_err(|e| {
         Error::Invalid(format!(
@@ -84,6 +99,10 @@ pub async fn add_plugin(
     };
     record.papote = manifest.papote.clone();
     record.card = card(&manifest, logo.as_ref().map(|(name, _)| name.clone()))?;
+    if let Some(name) = publisher {
+        record.card.publisher = Some(name);
+    }
+    record.card.reviewed = checks.reviewed;
 
     let zip_name = plugin_target(id, &version, &file)?;
     let repository = repo.load().await?;
@@ -161,6 +180,16 @@ fn check(manifest: &Manifest, checks: &PluginChecks) -> Result<(), Error> {
     Ok(())
 }
 
+/// The `--publisher` name as the card keeps it: one line, within [`MAX_PUBLISHER_NAME`].
+fn check_publisher(name: &str) -> Result<String, Error> {
+    check_line(name, MAX_PUBLISHER_NAME).map_err(|why| {
+        Error::Invalid(format!(
+            "--publisher {name:?} {why}; nothing was published."
+        ))
+    })?;
+    Ok(name.to_string())
+}
+
 /// The logo's file name in the version folder, by its checked content type.
 fn logo_file(asset: &Asset) -> Result<&'static str, Error> {
     match asset.mime {
@@ -199,5 +228,7 @@ fn card(manifest: &Manifest, logo: Option<String>) -> Result<Card, Error> {
             .transpose()
             .map_err(|e| Error::Invalid(format!("The package's mark cannot be published: {e}")))?,
         experimental: manifest.experimental,
+        // Set by the caller (`--reviewed`), never by the author's manifest.
+        reviewed: false,
     })
 }

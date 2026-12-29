@@ -297,9 +297,20 @@ fn manager(os: Os, folder: &Path) -> (PathBuf, Vec<std::ffi::OsString>) {
     }
 }
 
-async fn start_manager(os: Os, folder: &Path) -> Result<(), RpcError> {
+/// The spec starting [`manager`]'s program. On Windows the path (argument 1, after
+/// `/select,`) is always quoted: explorer reads a comma in an unquoted path as a separator.
+fn manager_spec(os: Os, folder: &Path) -> papote_process::Spec {
     let (program, args) = manager(os, folder);
     let spec = papote_process::Spec::new(&program).args(args);
+    if os == Os::Windows {
+        spec.quote_arg_always(1)
+    } else {
+        spec
+    }
+}
+
+async fn start_manager(os: Os, folder: &Path) -> Result<(), RpcError> {
+    let spec = manager_spec(os, folder);
     let limits = papote_process::Limits {
         timeout: START_LIMIT,
         max_output: 4096,

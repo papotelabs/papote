@@ -1,11 +1,11 @@
-// The branch switcher's favourites and recent rows (the dropdown's top list): which rows they
-// hold, and where they are kept. Both are lists of listbox values (`local:x`, `remote:origin/x`,
-// `wt:<slug>`), kept in the view's own store (`viewState`), which Papote keeps per plugin and
-// workspace across restarts: a workspace has one repository, and its worktrees share its branches.
+// The branch selector's favourites and recent rows (the dropdown's top list): which rows they
+// hold, and where they are kept. Both are lists of listbox values (`local:x`, `remote:origin/x`),
+// kept in the view's own store (`viewState`), which Papote keeps per plugin and workspace across
+// restarts: a workspace has one repository, and its worktrees share its branches. The favourites
+// also hold the worktrees starred in the folder selector (`wt:<slug>`, folderModel.ts).
 
 import { viewState } from "@papote/plugin/view";
 import type { BranchesOk } from "../shared/branches.ts";
-import type { WorktreesOk } from "../shared/worktrees.ts";
 import { localValue, parseValue } from "./branchModel.ts";
 import { parseWorktreeValue } from "./worktreeModel.ts";
 
@@ -42,18 +42,16 @@ export function starred(favorites: readonly string[], value: string, on: boolean
   return on ? [...rest, value].slice(-FAVORITES_MAX) : rest;
 }
 
-/** Whether the lists have the row `value` names: a branch deleted or a worktree gone has none. */
-export function present(value: string, b: BranchesOk, trees: WorktreesOk | null): boolean {
+/** Whether the branch lists have the row `value` names: a branch deleted has none, nor has a worktree (the folder selector lists those). */
+export function present(value: string, b: BranchesOk): boolean {
   const picked = parseValue(value);
   if (picked?.kind === "local") return b.local.some((l) => l.name === picked.name);
-  if (picked?.kind === "remote") return b.remote.some((r) => r.ref === picked.name);
-  const slug = parseWorktreeValue(value);
-  return typeof slug === "string" && trees !== null && trees.worktrees.some((r) => r.slug === slug && !r.gone);
+  return picked?.kind === "remote" && b.remote.some((r) => r.ref === picked.name);
 }
 
-/** The favourites the lists have, in the order they were starred. */
-export function favoriteValues(favorites: readonly string[], b: BranchesOk, trees: WorktreesOk | null): string[] {
-  return favorites.filter((f) => present(f, b, trees));
+/** The favourite branches the lists have, in the order they were starred. */
+export function favoriteValues(favorites: readonly string[], b: BranchesOk): string[] {
+  return favorites.filter((f) => present(f, b));
 }
 
 const time = (iso: string): number => {
@@ -66,13 +64,13 @@ const time = (iso: string): number => {
  * while fewer than {@link RECENT_SHOWN}, the local branches last committed to (none held by
  * another worktree). Never a favourite, never twice, never one the lists lack.
  */
-export function recentValues(history: readonly string[], favorites: readonly string[], b: BranchesOk, trees: WorktreesOk | null): string[] {
+export function recentValues(history: readonly string[], favorites: readonly string[], b: BranchesOk): string[] {
   const current = b.branch !== null && !b.detached ? [localValue(b.branch)] : [];
   const seeds = b.local.filter((l) => l.worktree === null).sort((x, y) => time(y.date) - time(x.date)).map((l) => localValue(l.name));
   const out: string[] = [];
   for (const v of [...current, ...history, ...seeds]) {
     if (out.length >= RECENT_SHOWN) break;
-    if (out.includes(v) || favorites.includes(v) || !present(v, b, trees)) continue;
+    if (out.includes(v) || favorites.includes(v) || !present(v, b)) continue;
     out.push(v);
   }
   return out;
@@ -94,10 +92,6 @@ export class Picks {
       // Without a store (no workspace) the lists live as long as the view.
       console.warn("git: favourite branches not read", e);
     }
-  }
-
-  isFavorite(value: string): boolean {
-    return this.favorites.includes(value);
   }
 
   star(value: string, on: boolean): void {

@@ -94,7 +94,9 @@ pub enum ProviderEvent {
         /// Arguments.
         input: Value,
     },
-    /// The call's usage, once, at the end.
+    /// The call's usage so far: the whole of it, not an addition. A provider gives it as soon
+    /// as it knows (the input, before the answer) and again as it grows; the last one counts,
+    /// so a call stopped midway is charged what had been given.
     Usage(Usage),
     /// The answer is whole; the provider's stop reason.
     Finished(String),

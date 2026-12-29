@@ -21,18 +21,15 @@ impl PluginGateway {
         page: &PageOwner,
     ) -> Result<Result<(), WatchRefusal>, GatewayError> {
         self.check(workspace).await?;
-        let grant = self
-            .store
-            .added_plugins(workspace)
-            .await?
-            .into_iter()
+        // A plugin held back (given to another copy) watches no page.
+        let grant = (self.added_in_force(workspace).await?.into_iter())
             .find(|g| g.plugin.as_str() == plugin);
         let acts_for_person = match self.host.found().get(plugin) {
             Some(manifest) => manifest.contribute.acts_for_person(view),
             None => Err(format!("plugin {plugin} is not found")),
         };
         let conversation = match page {
-            PageOwner::Person => None,
+            PageOwner::Person | PageOwner::Tab(_) => None,
             PageOwner::Conversation(id) => self.store.conversation(id).await?.map(|c| c.workspace),
         };
         let facts = WatchFacts {

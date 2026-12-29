@@ -181,10 +181,26 @@ impl Compactor for RtkCompactor {
                 "{s}: {}",
                 String::from_utf8_lossy(&finished.stderr).trim()
             ))),
-            Some(_) => Ok(String::from_utf8_lossy(&finished.stdout).into_owned()),
+            Some(_) => Ok(with_cut_marker(&finished.stdout, finished.cut)),
         }
     }
 }
+
+/// What `rtk` printed, with a marker line after it when its output was cut at the limit: the
+/// model must not read a part for the whole.
+fn with_cut_marker(stdout: &[u8], cut: bool) -> String {
+    let mut text = String::from_utf8_lossy(stdout).into_owned();
+    if cut {
+        if !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(CUT_MARKER);
+    }
+    text
+}
+
+/// The line that marks a compaction cut at the output limit.
+const CUT_MARKER: &str = "[rtk output cut here: it was longer than the limit]\n";
 
 #[cfg(test)]
 mod tests {
@@ -195,6 +211,19 @@ mod tests {
         let pin = include_str!("../../../tools/rtk/pin.json");
         let pin: serde_json::Value = serde_json::from_str(pin).unwrap_or_default();
         assert_eq!(pin["version"].as_str(), Some(RTK_VERSION));
+    }
+
+    #[test]
+    fn output_cut_at_the_limit_is_marked_and_whole_output_is_not() {
+        assert_eq!(with_cut_marker(b"a\nb\n", false), "a\nb\n");
+        assert_eq!(
+            with_cut_marker(b"a\nb\n", true),
+            format!("a\nb\n{CUT_MARKER}")
+        );
+        assert_eq!(
+            with_cut_marker(b"a\nb", true),
+            format!("a\nb\n{CUT_MARKER}")
+        );
     }
 
     #[test]

@@ -214,16 +214,25 @@ fn eol_at(text: &str, pos: usize, old: &str, usual: &'static str) -> &'static st
 fn by_lines(doc: &mut Doc, range: &str, new: &str) -> Result<Change, String> {
     let (from, to) = parse_range(range)?;
     let eol = doc.eol();
-    let lines = doc.lines();
-    let n = lines.len();
-    if to > n {
+    // Where the lines `from` to `to` sit in the text, and the ending of line `to`: the lines are
+    // walked, never listed (a file of empty lines has as many as it has bytes).
+    let (mut n, mut start, mut end) = (0, 0, 0);
+    let mut last_end = None;
+    for (body, ending) in doc.lines() {
+        n += 1;
+        if n == from {
+            start = end;
+        }
+        end += body.len() + ending.len();
+        if n == to {
+            last_end = Some(ending);
+            break;
+        }
+    }
+    let Some(last_end) = last_end else {
         return Err(format!("range outside the file: it has {n} lines; nothing was changed"));
-    }
-    let mut text = String::with_capacity(doc.text.len() + new.len());
-    for (body, end) in &lines[..from - 1] {
-        text.push_str(body);
-        text.push_str(end);
-    }
+    };
+    let mut text = String::new();
     let added = if new.is_empty() {
         0
     } else {
@@ -232,18 +241,14 @@ fn by_lines(doc: &mut Doc, range: &str, new: &str) -> Result<Change, String> {
         text.push_str(body);
         // The last line replaced keeps its ending; the file's last line, which has none, takes
         // the one the new text ends with, so an edit can add the final line break.
-        let end = match lines[to - 1].1 {
+        text.push_str(match last_end {
             "" if new.ends_with(eol) => eol,
-            end => end,
-        };
-        text.push_str(end);
+            ending => ending,
+        });
         body.matches('\n').count() + 1
     };
-    for (body, end) in &lines[to..] {
-        text.push_str(body);
-        text.push_str(end);
-    }
-    doc.text = text;
+    // The lines before and after stay as they are, byte for byte.
+    doc.text.replace_range(start..end, &text);
     Ok(Change {
         replaced: range_text(from, to),
         now: (added > 0).then(|| range_text(from, from + added - 1)),

@@ -66,9 +66,18 @@ fn every_workspace_lists_it_second_and_home_offers_the_assistant_alone() {
     let names: Vec<&str> = snapshot.agents.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(
         names,
-        ["assistant", "papote.agent-writer", "papote.settings"]
+        [
+            "assistant",
+            "papote.agent-writer",
+            "papote.settings",
+            "papote.workspace-configurator"
+        ]
     );
     assert_eq!(snapshot.agents[2], settings_agent().entry);
+    assert_eq!(
+        snapshot.agents[3],
+        crate::agent_file::workspace_configurator_agent().entry
+    );
     let entry = &snapshot.agents[1];
     assert_eq!(entry, &agent_writer_agent().entry);
     assert_eq!(entry.origin, AgentOrigin::Papote);
@@ -86,11 +95,20 @@ fn every_workspace_lists_it_second_and_home_offers_the_assistant_alone() {
             ("assistant".to_owned(), "Assistant".to_owned()),
             ("papote.agent-writer".to_owned(), "Agent writer".to_owned()),
             ("papote.settings".to_owned(), "Settings".to_owned()),
+            (
+                "papote.workspace-configurator".to_owned(),
+                "Workspace configurator".to_owned()
+            ),
         ]
     );
     // Settings › Agents: its row, resolved through its file.
     let rows = block_on(w.engine.agent_defaults(&w.slug)).unwrap();
-    assert_eq!(rows.len(), 3);
+    assert_eq!(rows.len(), 4);
+    assert_eq!(
+        (rows[3].name.as_str(), rows[3].label.as_str()),
+        ("papote.workspace-configurator", "Workspace configurator")
+    );
+    assert_eq!(rows[3].resolved.effort, Some(Effort::High));
     assert_eq!(
         (rows[2].name.as_str(), rows[2].label.as_str()),
         ("papote.settings", "Settings")
@@ -228,6 +246,17 @@ fn call_agent_reaches_it_nested_by_handoff_and_in_a_new_conversation() {
         Some("Shorten the reviewer.")
     );
     assert_eq!(prepared.effort, Some(Effort::High), "the file's effort");
+    // The card the person reads names it by its label; the result, read by an agent, by its name.
+    let card = w
+        .cards()
+        .into_iter()
+        .find(|c| c.tool_call_id.as_ref().is_some_and(|id| id.0 == "t2"))
+        .expect("the prepared card");
+    let CardBody::Notification(data) = &card.body else {
+        panic!("not a notification: {card:?}")
+    };
+    assert_eq!(data.title, "Conversation prepared with Agent writer");
+    assert!(text.contains(AGENT_WRITER), "{text}");
 
     // Handoff: the conversation is the agent writer's from the next step on.
     w.provider.push_tool_call(
@@ -265,9 +294,10 @@ fn without_any_tier_mapped_its_turn_waits_on_the_no_tier_card() {
         panic!("not turn-failed: {card:?}")
     };
     assert_eq!(data.reason, TurnFailedReason::NoTierMapped);
+    // The person reads it: the agent by its label.
     assert!(
         data.message
-            .starts_with("papote.agent-writer asks for the best tier"),
+            .starts_with("Agent writer asks for the best tier"),
         "{}",
         data.message
     );
@@ -321,7 +351,9 @@ fn customize_seeds_its_override_verbatim_and_the_override_then_replaces_it() {
             "files.read",
             "papote.ask",
             "papote.confirm",
-            "papote.notify"
+            "papote.notify",
+            // Offered to every list that does not deny it.
+            "papote.request_tool"
         ]
     );
 }

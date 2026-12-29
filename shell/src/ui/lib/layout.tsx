@@ -7,7 +7,7 @@ import { Dynamic } from "solid-js/web";
 import type { Align, Emphasis, Gap, Justify, Size, Tone } from "@papote/plugin";
 import { gapStepOf } from "../../plugins/components";
 import { Icon } from "./Icon";
-import { chipCaretLook, chipLabelLook, chipLook, chipMaxWidthStyle } from "./chipLook";
+import { chipCaretLook, chipLabelLook, chipLook, chipMaxWidthStyle, chipMinWidthStyle, type ChipJoin } from "./chipLook";
 import { GAP, TONE_FILL, TONE_TEXT, inset, type Inset } from "./look";
 import { lib } from "./libStrings";
 import { classes, cx, toneAttr, type Native } from "./native";
@@ -53,14 +53,35 @@ export function edgePad(own: Inset & { align?: Align }): string | undefined {
   return EDGE_PAD[own.padInline ?? own.pad ?? 0];
 }
 
+/**
+ * What keeps its content's width in a stack that aligns nothing: a link (a link chip too) and a
+ * pill (`ui-badge`, which a `ui-status` is drawn as). A stack stretches its items, so a link took
+ * clicks, and drew its focus ring, far past its text, and a badge was a bar across the column.
+ * `self-start` is the start edge in either direction; none is wider than the stack, so a link with
+ * `truncate` still ends where the stack does. Everything else in the stack stretches as before.
+ */
+const HUG = "[&>.ui-link]:self-start [&>.ui-link]:max-inline-full [&>.link-chip]:self-start [&>.ui-badge]:self-start [&>.ui-badge]:max-inline-full";
+
+/** A stack's classes for the items that hug their content; none when it aligns its items itself. */
+export function hugLook(align: Align | undefined): string | undefined {
+  return align === undefined ? HUG : undefined;
+}
+
 export function Stack(props: Box) {
   const [own, rest] = splitProps(props, ["gap", "align", "pad", "padInline", "padBlock", "children", "class"]);
   return (
-    <div {...rest} class={classes(cx("ui-stack flex flex-col", GAP[gapStepOf(own.gap)], own.align && ALIGN[own.align], inset(own), edgePad(own)), own.class)} data-align={own.align}>
+    <div {...rest} class={classes(cx("ui-stack flex flex-col", GAP[gapStepOf(own.gap)], own.align && ALIGN[own.align], hugLook(own.align), inset(own), edgePad(own)), own.class)} data-align={own.align}>
       {own.children}
     </div>
   );
 }
+
+/**
+ * A row's own row or stack that holds something cut with an ellipsis (a `truncate` text or link,
+ * a chip's label) may shrink below that text's width, so the text is what gives way: else the
+ * box keeps its content's width and pushes what follows (a Remove button) out of the row.
+ */
+export const ROW_SHRINK = "[&>.ui-row:has(.truncate)]:min-inline-0 [&>.ui-stack:has(.truncate)]:min-inline-0";
 
 export function Row(props: Box & { justify?: Justify; wrap?: boolean }) {
   const [own, rest] = splitProps(props, ["gap", "align", "justify", "wrap", "pad", "padInline", "padBlock", "children", "class"]);
@@ -68,7 +89,7 @@ export function Row(props: Box & { justify?: Justify; wrap?: boolean }) {
     <div
       {...rest}
       class={classes(
-        cx("ui-row flex flex-row", GAP[gapStepOf(own.gap)], ALIGN[own.align ?? "center"], own.justify && JUSTIFY[own.justify], own.wrap === true && "flex-wrap", inset(own)),
+        cx("ui-row flex flex-row", ROW_SHRINK, GAP[gapStepOf(own.gap)], ALIGN[own.align ?? "center"], own.justify && JUSTIFY[own.justify], own.wrap === true && "flex-wrap", inset(own)),
         own.class,
       )}
       data-align={own.align}
@@ -147,7 +168,7 @@ export function Spinner(props: { label?: string }) {
         class="ui-spinner-dot inline-[0.8rem] block-[0.8rem] animate-spin rounded-[50%] border-2 border-border-strong border-bs-accent motion-reduce:animate-none"
         aria-hidden="true"
       />
-      <Show when={props.label} fallback={<span class="sr-only">{lib("spinner.loading")}</span>}>{(l) => l()}</Show>
+      <Show when={props.label} fallback={<span class="sr-only">{lib("spinner.loading")}</span>}>{(l) => <>{l()}</>}</Show>
     </output>
   );
 }
@@ -173,8 +194,12 @@ export interface ChipProps extends Native<HTMLElement> {
   mono?: boolean;
   /** A dashed border: a state apart (a detached HEAD). */
   dashed?: boolean;
+  /** One half of a joined pair of chips: `start` the first, `end` the second. */
+  join?: ChipJoin;
   /** Its widest, in rem (bounded by the caller: plugins/components.ts's chipMaxWidthOf). */
   maxWidth?: number;
+  /** Its narrowest, in rem (chipMinWidthOf bounds it): the content at the start, the caret at the end edge. */
+  minWidth?: number;
   /** Makes it a button. */
   onPress?: (() => void);
   children?: JSX.Element;
@@ -185,7 +210,7 @@ export interface ChipProps extends Native<HTMLElement> {
  * With `caret` it is a picker's trigger: its children may be any nodes (an icon, a name).
  */
 export function Chip(props: ChipProps) {
-  const [own, rest] = splitProps(props, ["icon", "tone", "selected", "disabled", "caret", "size", "label", "mono", "dashed", "maxWidth", "onPress", "children", "class"]);
+  const [own, rest] = splitProps(props, ["icon", "tone", "selected", "disabled", "caret", "size", "label", "mono", "dashed", "join", "maxWidth", "minWidth", "onPress", "children", "class"]);
   const tone = () => toneAttr(own.tone);
   const selected = () => own.selected === true;
   const inner = () => (
@@ -198,12 +223,14 @@ export function Chip(props: ChipProps) {
       <Show when={own.caret}><span class={chipCaretLook(tone(), selected())} aria-hidden="true">▾</span></Show>
     </>
   );
-  const look = (pressable: boolean) => chipLook({ tone: tone(), selected: selected(), size: own.size ?? "small", pressable, dashed: own.dashed === true });
+  const look = (pressable: boolean) => chipLook({ tone: tone(), selected: selected(), size: own.size ?? "small", pressable, dashed: own.dashed === true, join: own.join });
   const style = (): JSX.CSSProperties | undefined => {
     const max = chipMaxWidthStyle(own.maxWidth);
-    return max === undefined ? undefined : { "max-inline-size": max };
+    const min = chipMinWidthStyle(own.minWidth, own.maxWidth);
+    if (max === undefined && min === undefined) return undefined;
+    return { "max-inline-size": max, "min-inline-size": min };
   };
-  const data = () => ({ "data-tone": tone(), "data-size": own.size, "data-dashed": own.dashed === true ? "" : undefined, "data-mono": own.mono === true ? "" : undefined });
+  const data = () => ({ "data-tone": tone(), "data-size": own.size, "data-dashed": own.dashed === true ? "" : undefined, "data-mono": own.mono === true ? "" : undefined, "data-join": own.join });
   return (
     <Show when={own.onPress} fallback={<span {...rest} {...data()} class={classes(look(false), own.class)} style={style()}>{inner()}</span>}>
       {(press) => (

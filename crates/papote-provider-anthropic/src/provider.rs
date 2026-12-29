@@ -1,7 +1,7 @@
 //! [`AnthropicProvider`]: the three layers, plus the model list the API gives
 //! ([`crate::models::Catalog`]), asked in the background when it is due.
 
-use crate::models::Catalog;
+use crate::models::{Ask, Catalog};
 use crate::network::AnthropicNetwork;
 use crate::parsing::AnthropicParsing;
 use crate::presentation::AnthropicPresentation;
@@ -58,11 +58,14 @@ impl AnthropicProvider {
 
     /// Asks the API for the models now and offers them; on failure the list offered is
     /// kept. Answers how many models are offered.
+    ///
+    /// Cancel-safe: when the future is dropped mid-ask, the ask ends as a failed one and the
+    /// list offered is left as it was.
     pub async fn refresh_models(&self) -> Result<usize, ProviderError> {
-        if !self.catalog.begin() {
+        let Some(ask) = self.catalog.begin() else {
             return Ok(self.catalog.models().len());
-        }
-        refresh(&self.network, &self.catalog).await
+        };
+        refresh(&self.network, ask, &self.catalog).await
     }
 
     /// Asks for the models in the background when the list is due and a runtime runs; one
@@ -74,22 +77,27 @@ impl AnthropicProvider {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        if !self.catalog.begin() {
+        let Some(ask) = self.catalog.begin() else {
             return;
-        }
+        };
         let (network, catalog) = (self.network.clone(), self.catalog.clone());
         runtime.spawn(async move {
-            if let Err(e) = refresh(&network, &catalog).await {
+            if let Err(e) = refresh(&network, ask, &catalog).await {
                 eprintln!("papote-server: anthropic: the model list was not read ({e})");
             }
         });
     }
 }
 
-/// One ask, begun by the caller ([`Catalog::begin`]).
-async fn refresh(network: &AnthropicNetwork, catalog: &Catalog) -> Result<usize, ProviderError> {
+/// One ask, begun by the caller ([`Catalog::begin`]); its [`Ask`] ends it, or the drop of this
+/// future does.
+async fn refresh(
+    network: &AnthropicNetwork,
+    ask: Ask,
+    catalog: &Catalog,
+) -> Result<usize, ProviderError> {
     let answer = network.list_models().await;
-    catalog.end(Instant::now(), &answer);
+    ask.end(Instant::now(), &answer);
     answer.map(|_| catalog.models().len())
 }
 

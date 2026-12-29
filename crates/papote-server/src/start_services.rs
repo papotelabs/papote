@@ -23,8 +23,8 @@ use std::sync::Arc;
 /// The first detection and the provider set made of it, said on the boot screen and the log:
 /// `--provider` or `PAPOTE_PROVIDER` forces the default, else the saved default if available,
 /// else an Anthropic key (saved in `secrets`, or `ANTHROPIC_API_KEY`), a usable `claude`, a signed-in
-/// `gemini`, a Mistral key, a Mammouth key, the demo. `secrets` holds the plugins' keys (Anthropic,
-/// Mistral, Mammouth), read when their variable is not set.
+/// `gemini`, an OpenAI key, a Mistral key, a Mammouth key, the demo. `secrets` holds the plugins'
+/// keys (Anthropic, OpenAI, Mistral, Mammouth), read when their variable is not set.
 pub(crate) async fn providers(
     args: &config::Args,
     store: Arc<SqliteStore>,
@@ -44,10 +44,10 @@ pub(crate) async fn providers(
             force,
             debug_demo: cfg!(debug_assertions),
         },
-        Arc::new(EnvDetector::new(
-            args.claude_path.clone(),
-            Some(secrets.clone()),
-        )),
+        Arc::new(
+            EnvDetector::new(args.claude_path.clone(), Some(secrets.clone()))
+                .with_anthropic_base_url(args.anthropic_base_url.clone()),
+        ),
         Arc::new(
             RealFactory::new(
                 args.model.clone(),

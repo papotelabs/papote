@@ -9,13 +9,13 @@
 //! this module does once the child has exited, and when this process dies, by the kill-on-close
 //! job [`super::pty_host`] puts it in (both proved by `pty_tests`).
 
-use super::{AttributeList, new_job, pipe_for, raw, spawn_lock, wide};
+use super::{AttributeList, new_job, pipe_for, raw, run_in_job, spawn_lock, wide};
 use crate::Spec;
 use crate::pty::PtySize;
 use crate::spec::Flow;
 use std::fs::File;
 use std::io;
-use std::os::windows::io::{FromRawHandle, OwnedHandle};
+use std::os::windows::io::OwnedHandle;
 use std::os::windows::process::ExitStatusExt;
 use std::process::ExitStatus;
 use std::sync::{Arc, Mutex};
@@ -25,11 +25,11 @@ use windows::Win32::System::Console::{
     COORD, ClosePseudoConsole, CreatePseudoConsole, HPCON, ResizePseudoConsole,
     SetConsoleCtrlHandler,
 };
-use windows::Win32::System::JobObjects::{AssignProcessToJobObject, TerminateJobObject};
+use windows::Win32::System::JobObjects::TerminateJobObject;
 use windows::Win32::System::Threading::{
     CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessW, EXTENDED_STARTUPINFO_PRESENT,
     GetExitCodeProcess, INFINITE, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, PROCESS_INFORMATION,
-    ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, TerminateProcess, WaitForSingleObject,
+    STARTF_USESTDHANDLES, STARTUPINFOEXW, WaitForSingleObject,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -137,7 +137,8 @@ pub(crate) fn spawn(spec: &Spec, size: PtySize) -> io::Result<RawPty> {
 /// process handle, the job and its id. A failure closes the console (its `Arc` is dropped by
 /// the caller with nothing else holding it).
 fn start(spec: &Spec, console: &Console) -> io::Result<(OwnedHandle, OwnedHandle, u32)> {
-    let mut line = super::block::command_line(spec.program.as_os_str(), &spec.args)?;
+    let mut line =
+        super::block::command_line(spec.program.as_os_str(), &spec.args, &spec.quoted_args)?;
     let env = if spec.clear_env || !spec.env.is_empty() {
         let base: Vec<_> = if spec.clear_env {
             crate::spec::cleared_base()
@@ -180,6 +181,9 @@ fn start(spec: &Spec, console: &Console) -> io::Result<(OwnedHandle, OwnedHandle
     }
     let mut info = PROCESS_INFORMATION::default();
     process_ctrl_c()?;
+    // Held from the creation of the suspended child until it runs in its job, so the process
+    // never exits ([`crate::exit`]) with the child created and in no job of its own.
+    let _lock = spawn_lock();
     // SAFETY: every pointer handed in lives until the call returns; the command line buffer is
     // writable, as the call asks. Nothing is inherited: the console reaches the child through
     // the attribute, not through handles.
@@ -198,22 +202,8 @@ fn start(spec: &Spec, console: &Console) -> io::Result<(OwnedHandle, OwnedHandle
         )
     }?;
     drop(attributes);
-    // SAFETY: CreateProcessW succeeded: both handles are new and owned by nobody else.
-    let (process, thread) = unsafe {
-        (
-            OwnedHandle::from_raw_handle(info.hProcess.0),
-            OwnedHandle::from_raw_handle(info.hThread.0),
-        )
-    };
-    // SAFETY: both handles are open; the process is suspended, so it has started nothing yet.
-    let joined = unsafe { AssignProcessToJobObject(HANDLE(raw(&job)), HANDLE(raw(&process))) };
-    // SAFETY: the thread handle is open; resuming runs the child, now inside the job.
-    if joined.is_err() || unsafe { ResumeThread(HANDLE(raw(&thread))) } == u32::MAX {
-        let error = io::Error::last_os_error();
-        // SAFETY: the process handle is open; ending a child that never ran.
-        let _ = unsafe { TerminateProcess(HANDLE(raw(&process)), 1) };
-        return Err(error);
-    }
+    // SAFETY: CreateProcessW succeeded, and `info` is its answer.
+    let process = unsafe { run_in_job(&info, &job) }?;
     Ok((process, job, info.dwProcessId))
 }
 

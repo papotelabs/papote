@@ -16,7 +16,7 @@ import { tauriCli } from "../release-common/tauri-build.mjs";
 import { checkUpdateKey } from "./build.mjs";
 import { askHidden, updateKeyPassword } from "./password.mjs";
 import { DEFAULT_PAGES_DIR, releaseRepositories, settings, tufKeys, updateKey, windowsPath } from "./paths.mjs";
-import { packageOf, publishState } from "./release.mjs";
+import { packageAction, packageOf, publishState } from "./release.mjs";
 import { compareVersions, roleLines, statusLines } from "./status.mjs";
 
 /** A fresh temporary folder, removed after `use`. @param {(dir: string) => unknown} use */
@@ -232,6 +232,16 @@ test("versions are ordered part by part, as numbers", () => {
   assert.equal(compareVersions("1.0.0", "1.0.0"), 0);
 });
 
+test("a beta is below its plain version, and betas are ordered by their number", () => {
+  const order = ["0.1.18", "0.2.0-beta.1", "0.2.0-beta.2", "0.2.0-beta.10", "0.2.0", "0.2.1", "0.2.1-beta.1"];
+  const sorted = ["0.2.1", "0.2.0-beta.10", "0.1.18", "0.2.0", "0.2.0-beta.2", "0.2.0-beta.1"].sort(compareVersions);
+  assert.deepEqual(sorted, order.slice(0, 6));
+  for (let i = 0; i < order.length - 2; i++) assert.ok(compareVersions(order[i], order[i + 1]) < 0 && compareVersions(order[i + 1], order[i]) > 0, `${order[i]} < ${order[i + 1]}`);
+  assert.ok(compareVersions("0.2.1-beta.1", "0.2.1") < 0);
+  assert.ok(compareVersions("0.2.1-beta.1", "0.2.0") > 0);
+  assert.equal(compareVersions("0.2.0-beta.3", "0.2.0-beta.3"), 0);
+});
+
 test("publish skips what is already published and tells a changed package apart", () =>
   inTemp((dir) => {
     const target = path.join(dir, "targets", "plugins", "git", "1.0.0");
@@ -246,6 +256,20 @@ test("publish skips what is already published and tells a changed package apart"
     assert.equal(publishState(dir, "plugins/git/1.0.1/git-1.0.1.zip", other), "add");
     assert.deepEqual(packageOf("typescript-0.2.0.zip", ["type", "typescript"]), { id: "typescript", version: "0.2.0" });
     assert.throws(() => packageOf("demo-1.0.0.zip", ["git"]), ReleaseError);
+  }));
+
+test("publish finds a published plugin version by its id and version, whatever the zip's name", () =>
+  inTemp((dir) => {
+    const target = path.join(dir, "targets", "plugins", "git", "1.0.0");
+    fs.mkdirSync(target, { recursive: true });
+    fs.writeFileSync(path.join(target, "git-1.0.0.zip"), "A");
+    const same = path.join(dir, "renamed.zip");
+    const other = path.join(dir, "git-1.0.0-rebuilt.zip");
+    fs.writeFileSync(same, "A");
+    fs.writeFileSync(other, "B");
+    assert.equal(packageAction(dir, "git", "1.0.0", same), "skip");
+    assert.throws(() => packageAction(dir, "git", "1.0.0", other), /git 1\.0\.0 is already published as plugins\/git\/1\.0\.0\/git-1\.0\.0\.zip with other bytes/);
+    assert.equal(packageAction(dir, "git", "1.0.1", other), "add");
   }));
 
 test("the update key check signs with the password from the environment and verifies the pubkey", { skip: !fs.existsSync(tauriCli) && "needs the Tauri CLI (pnpm --dir shell install)", timeout: 60000 }, () =>

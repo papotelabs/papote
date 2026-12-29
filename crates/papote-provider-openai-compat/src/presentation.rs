@@ -9,6 +9,7 @@ use crate::config::CompatConfig;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use papote_core::attachment::{ImageMime, not_sent};
+use papote_core::choice::Effort;
 use papote_core::ids::AttachmentId;
 use papote_core::message::{Block, Message, Role, ToolImage};
 use papote_core::provider::{ModelRequest, Presentation, ProviderError};
@@ -16,26 +17,43 @@ use papote_core::tools::wire_name;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
-/// Builds `POST /chat/completions` bodies, streaming. The effort is not sent: the field and
-/// its values differ by service, and a provider whose models take one says so on top.
+/// Builds `POST /chat/completions` bodies, streaming. The effort is sent, as
+/// `reasoning_effort`, only for a service whose config gives its words
+/// ([`CompatConfig::reasoning_efforts`]): most refuse the field.
 #[derive(Debug, Clone)]
 pub struct CompatPresentation {
     include_usage: bool,
+    short_tool_ids: bool,
     max_tokens_field: String,
+    reasoning_efforts: Option<[&'static str; 4]>,
 }
 
 impl CompatPresentation {
-    /// The presentation `config` asks for: whether to ask for usage, and the output cap's field.
+    /// The presentation `config` asks for: whether to ask for usage, the output cap's field, and
+    /// the effort's words.
     pub fn new(config: &CompatConfig) -> Self {
         Self {
             include_usage: config.include_usage,
+            short_tool_ids: config.short_tool_ids,
             max_tokens_field: config.max_tokens_field.clone(),
+            reasoning_efforts: config.reasoning_efforts,
         }
+    }
+
+    /// The service's word for `effort`; `None` when it takes none.
+    fn effort_word(&self, effort: Effort) -> Option<&'static str> {
+        let [low, medium, high, max] = self.reasoning_efforts?;
+        Some(match effort {
+            Effort::Low => low,
+            Effort::Medium => medium,
+            Effort::High => high,
+            Effort::Max => max,
+        })
     }
 }
 
 impl Default for CompatPresentation {
-    /// Usage asked for, `max_tokens`.
+    /// Usage asked for, `max_tokens`, no effort.
     fn default() -> Self {
         Self::new(&CompatConfig::new(String::new(), None))
     }
@@ -52,7 +70,7 @@ impl Presentation for CompatPresentation {
     fn present(&self, request: &ModelRequest) -> Result<Value, ProviderError> {
         let mut wire: Vec<Wire> = Vec::new();
         for msg in &request.messages {
-            add(&mut wire, msg, &request.attachments);
+            add(&mut wire, msg, &request.attachments, self.short_tool_ids);
         }
         let mut messages = Vec::with_capacity(wire.len() + 1);
         if !request.system.is_empty() {
@@ -79,6 +97,9 @@ impl Presentation for CompatPresentation {
         if self.include_usage {
             body.insert("stream_options".into(), json!({ "include_usage": true }));
         }
+        if let Some(word) = request.effort.and_then(|e| self.effort_word(e)) {
+            body.insert("reasoning_effort".into(), json!(word));
+        }
         Ok(Value::Object(body))
     }
 }
@@ -98,8 +119,30 @@ fn text_part(text: &str) -> Value {
     json!({ "type": "text", "text": text })
 }
 
+/// A tool-call id as sent: as it is, or with `short` as nine ASCII letters and digits. An id
+/// that already is nine of them is kept (Mistral's own, as the model made it); any other is
+/// hashed (FNV-1a, which no run or machine changes) to nine base-62 characters, so a call and
+/// its result, which carry the same id, still carry the same one.
+fn wire_id(id: &str, short: bool) -> String {
+    const DIGITS: &[u8; 62] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    if !short || (id.len() == 9 && id.bytes().all(|b| b.is_ascii_alphanumeric())) {
+        return id.to_owned();
+    }
+    let mut hash = id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    (0..9)
+        .map(|_| {
+            let digit = DIGITS[(hash % 62) as usize];
+            hash /= 62;
+            char::from(digit)
+        })
+        .collect()
+}
+
 /// The messages of `msg`, in its blocks' order (a sent message holds its images first).
-fn add(wire: &mut Vec<Wire>, msg: &Message, images: &BTreeMap<AttachmentId, Vec<u8>>) {
+/// `short` writes the tool-call ids as [`wire_id`] does.
+fn add(wire: &mut Vec<Wire>, msg: &Message, images: &BTreeMap<AttachmentId, Vec<u8>>, short: bool) {
     match msg.role {
         Role::Assistant => {
             let mut texts = Vec::new();
@@ -110,7 +153,7 @@ fn add(wire: &mut Vec<Wire>, msg: &Message, images: &BTreeMap<AttachmentId, Vec<
                     Block::ToolCall {
                         id, name, input, ..
                     } => calls.push(json!({
-                        "id": id.0, "type": "function",
+                        "id": wire_id(&id.0, short), "type": "function",
                         "function": { "name": wire_name(name), "arguments": input.to_string() },
                     })),
                     _ => {}
@@ -145,15 +188,12 @@ fn add(wire: &mut Vec<Wire>, msg: &Message, images: &BTreeMap<AttachmentId, Vec<
                         ..
                     } => {
                         let (content, sent) = result(content, *is_error, shots, images);
+                        let id = wire_id(&tool_call_id.0, short);
                         if !sent.is_empty() {
-                            let lead = format!(
-                                "The images of the result of tool call {}:",
-                                tool_call_id.0
-                            );
+                            let lead = format!("The images of the result of tool call {id}:");
                             parts.push(text_part(&lead));
                             parts.extend(sent);
                         }
-                        let id = tool_call_id.0.clone();
                         wire.push(Wire::Tool { id, content });
                     }
                     _ => {}

@@ -2,8 +2,10 @@
 //! `reqwest` (wiki: Updates and distribution › Checks and states),
 //! rather than `tough`'s own `http` feature, which would bring a second HTTP and TLS stack.
 //!
-//! **Rules:** https only; at most [`MAX_REDIRECTS`] redirects, each to https; [`TIMEOUT`] per
-//! request, body included; a `Papote/<version>` user agent. A 403, 404 or 410 is "file not
+//! **Rules:** https only; at most [`MAX_REDIRECTS`] redirects, each to https; [`TIMEOUT`] to
+//! connect and to get the headers; a body may stall [`deadline::IDLE`] and takes at most a
+//! deadline sized to its length ([`Limits::for_length`]), not one short limit for a big package;
+//! a `Papote/<version>` user agent. A 403, 404 or 410 is "file not
 //! found", which `tough` needs to tell the end of the root chain (`N+1.root.json` absent) from a
 //! failure; every other failure is "other". The sizes are `tough`'s `Limits`: it stops reading a
 //! body past them.
@@ -12,12 +14,13 @@
 //! [`HttpsTransport::allowing_loopback_http`] (the tests' local server): nothing on another
 //! machine is ever read without TLS.
 
+use super::deadline::{Limits, guarded};
 use futures_util::TryStreamExt;
 use std::time::Duration;
 use tough::{Transport, TransportError, TransportErrorKind, TransportStream};
 use url::Url;
 
-/// How long one request may take, body included.
+/// How long a connection, and the wait for an answer's headers, may take.
 pub const TIMEOUT: Duration = Duration::from_secs(15);
 /// The most redirects one request follows.
 pub const MAX_REDIRECTS: usize = 3;
@@ -59,7 +62,6 @@ impl HttpsTransport {
         });
         let client = reqwest::Client::builder()
             .user_agent(user_agent)
-            .timeout(TIMEOUT)
             .connect_timeout(TIMEOUT)
             .redirect(redirects)
             .https_only(!loopback_http)
@@ -100,18 +102,25 @@ impl Transport for HttpsTransport {
         }
         let other =
             |e: reqwest::Error| TransportError::new_with_cause(kind_of(&e), url.as_str(), e);
-        let response = self
-            .client
-            .get(url.clone())
-            .send()
+        let sent = tokio::time::timeout(TIMEOUT, self.client.get(url.clone()).send())
             .await
+            .map_err(|_| {
+                let cause = std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "no answer within the timeout",
+                );
+                TransportError::new_with_cause(TransportErrorKind::Other, url.as_str(), cause)
+            })?;
+        let response = sent
             .and_then(reqwest::Response::error_for_status)
             .map_err(other)?;
+        let limits = Limits::for_length(response.content_length());
         let at = url.to_string();
-        let stream = response.bytes_stream().map_err(move |e| {
-            TransportError::new_with_cause(TransportErrorKind::Other, at.as_str(), e)
+        let stream = response.bytes_stream().map_err({
+            let at = at.clone();
+            move |e| TransportError::new_with_cause(TransportErrorKind::Other, at.as_str(), e)
         });
-        Ok(Box::pin(stream))
+        Ok(Box::pin(guarded(Box::pin(stream), limits, at)))
     }
 }
 

@@ -17,6 +17,7 @@
 //! folder a plugin proposed it in has no such owner: the prepared conversation works there
 //! unchecked, as the caller does (`sharedFolder` is then `false`).
 
+use super::agent_label::label_in;
 use super::drive::Run;
 use super::{Engine, EngineError};
 use crate::call_agent::{self, CallPlan, WorkingFolderOf};
@@ -25,6 +26,7 @@ use crate::conversation::{Conversation, PreparedBy, WorkingFolder};
 use crate::notify::NotificationData;
 use crate::plugin::working_folder::check_path;
 use crate::store::ChangeSet;
+use crate::tool_bound::{BoundAgent, bind_to};
 
 impl Engine {
     /// `new`: the conversation, with the called agent and the task as its next message, unsent,
@@ -40,6 +42,8 @@ impl Engine {
         run: &Run,
         plan: &CallPlan,
     ) -> Result<(String, NotificationData), EngineError> {
+        // The card the person reads names the agent by its label; the result, by its name.
+        let (_, options) = self.agent_choices(run.conv.workspace.as_ref()).await?;
         let (conv, slug, reuse) = self.make_prepared(run, plan, false).await?;
         let shared = conv.working_folder.as_deref().map(|f| f.path.clone());
         let link = call_agent::prepared_link(&slug, &conv.id);
@@ -47,9 +51,10 @@ impl Engine {
         if reuse {
             text.push_str(&call_agent::shared_folder_text(shared.as_deref()));
         }
+        let label = label_in(&options, &plan.agent);
         Ok((
             text,
-            call_agent::prepared_notification(&plan.agent, &conv.title, &link),
+            call_agent::prepared_notification(&label, &conv.title, &link),
         ))
     }
 
@@ -87,6 +92,11 @@ impl Engine {
             shared_folder: shared.is_some() && has_an_owner(&run.conv),
             started,
         });
+        // Never more tools than its caller has: the tools its run could be offered now,
+        // recorded, so its own conversation's agent, its callers (a nested run's), the agents
+        // it was handed over from and its conversation's bound all bound this one too.
+        conv.tool_bound = run.conv.tool_bound.clone();
+        bind_to(&mut conv.tool_bound, [callers_bound(run)]);
         conv.title = super::send::title_from(&plan.task);
         conv.next_message = (!started).then(|| plan.task.clone());
         conv.updated_at = self.ports.clock.now();
@@ -120,6 +130,15 @@ impl Engine {
             Err(e) => Err(e),
         }
     }
+}
+
+/// What `run`'s agent bounds a conversation by ([`Conversation::tool_bound`]): the tools the
+/// run may be offered now, with the conversation's changes, as recorded layers.
+pub(super) fn callers_bound(run: &Run) -> BoundAgent {
+    BoundAgent::recorded(
+        run.choice.agent.clone(),
+        &run.agent.effective(&run.live_tools()),
+    )
 }
 
 /// The saved working folder of `caller`, copied for a conversation prepared in it; `None` when

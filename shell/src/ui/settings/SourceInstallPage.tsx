@@ -40,9 +40,10 @@ export function SourceInstallPage(props: { from: SourcePlugin; snapshot: Workspa
   const listed = createMemo(() => {
     const r = remoteOf(from().plugin);
     if (r === null) return null;
-    if (r.source === from().source) return { r, version: r.version, published: r.published, hasLogo: r.hasLogo };
+    if (r.source === from().source) return { r, version: r.version, published: r.published, hasLogo: r.hasLogo, publisher: r.publisher, reviewed: r.reviewed === true };
+    // Another source's card: its publisher and review are not this source's offer's.
     const offer = r.offers.find((o) => o.source === from().source);
-    return offer === undefined ? null : { r, version: offer.version, published: null, hasLogo: false };
+    return offer === undefined ? null : { r, version: offer.version, published: null, hasLogo: false, publisher: null, reviewed: offer.reviewed === true };
   });
   const logo = useRemoteLogo(() => {
     const l = listed();
@@ -108,7 +109,7 @@ export function SourceInstallPage(props: { from: SourcePlugin; snapshot: Workspa
             facts={{
               plugin: from().plugin,
               name: name(),
-              publisher: listed()?.r.publisher ?? null,
+              publisher: listed()?.publisher ?? null,
               category: listed()?.r.category ?? null,
               version: listed()?.version ?? null,
               license: null,
@@ -116,6 +117,7 @@ export function SourceInstallPage(props: { from: SourcePlugin; snapshot: Workspa
               published: listed()?.published ?? null,
               description: listed()?.r.description ?? null,
               logo: logoSrc(),
+              reviewed: listed()?.reviewed === true,
             }}
             source={from().source}
             checked={false}

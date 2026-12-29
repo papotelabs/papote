@@ -3,7 +3,7 @@
 
 import type { AgentEntry } from "@bindings/AgentEntry";
 import { describe, expect, it } from "vitest";
-import { fileAction, fileLink, groupAgents, ignoredCount, modelText, opensInFiles, overridePathOf, toolsText } from "../src/state/agentEntries";
+import { agentDisplayName, fileAction, fileLink, groupAgents, ignoredCount, modelText, opensInFiles, overridePathOf, sharedWarnings, tierWarning, toolsText } from "../src/state/agentEntries";
 import { atCount } from "../src/state/agentStrings";
 
 const entry = (name: string, origin: AgentEntry["origin"], extra: Partial<AgentEntry> = {}): AgentEntry => ({
@@ -28,6 +28,24 @@ describe("groupAgents", () => {
     const later = entry("git.reviewer", { kind: "plugin", plugin: "git" });
     expect(groupAgents([git, wiki, later]).map((g) => g.agents.length)).toEqual([2, 1]);
     expect(groupAgents([])).toEqual([]);
+  });
+});
+
+describe("names and warnings to read", () => {
+  it("names a plugin's agent that has no label by its own part, and leaves every other label alone", () => {
+    expect(agentDisplayName(wiki, "wiki.writer")).toBe("Writer");
+    expect(agentDisplayName(entry("git.release-notes", { kind: "plugin", plugin: "git" }), "git.release-notes")).toBe("Release notes");
+    expect(agentDisplayName(wiki, "Wiki writer")).toBe("Wiki writer");
+    expect(agentDisplayName(notes, "release-notes")).toBe("release-notes");
+  });
+
+  it("says a tier that is not the one asked for, and which warnings two rows or more share", () => {
+    const none = tierWarning(null, { asked: "best", provider: "demo", used: null });
+    expect(none).toBe("no tier mapped on Demo: the file's model is skipped");
+    expect(tierWarning(null, { asked: "fast", provider: "demo", used: "balanced" })).toMatch(/^fast isn't mapped on Demo: uses balanced$/i);
+    expect(tierWarning(null, { asked: "fast", provider: "demo", used: "fast" })).toBeNull();
+    expect(tierWarning(null, undefined)).toBeNull();
+    expect(sharedWarnings([none, "alone", null, none])).toEqual([{ text: none, count: 2 }]);
   });
 });
 

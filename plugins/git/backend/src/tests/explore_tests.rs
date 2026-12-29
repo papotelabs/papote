@@ -1,11 +1,9 @@
 //! The handlers of the History, Blame and Conflict views (`explore.rs`) through the protocol, on
 //! real temporary repositories.
 
-use std::process::Command;
-
 use serde_json::{Value, json};
 
-use super::{TempDir, handler, plugin, repo, sh, write};
+use super::{TempDir, git_command, handler, plugin, repo, sh, write};
 
 /// `a.txt` changed on `main` and on `side` (line 2), then `side` merged into `main`: a conflict.
 fn conflicted() -> TempDir {
@@ -18,7 +16,7 @@ fn conflicted() -> TempDir {
     write(&ws, "a.txt", "one\nfrom main\nthree\n");
     sh(&ws, &["commit", "-q", "-am", "Main"]);
     let home = lab.path().join("home");
-    let merge = Command::new("git")
+    let merge = git_command()
         .args(["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "merge", "side"])
         .current_dir(&ws)
         .env("HOME", &home)

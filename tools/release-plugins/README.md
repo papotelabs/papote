@@ -9,10 +9,14 @@ through `papote.propose_plugin`, adds what is wanted.
 
 ## The set
 
-`plugins.json` is the one place that lists them (21: files, git, wiki, claude, mistral, mammouth, anthropic, gemini, ollama, diagrams, mockups,
-screenshot, dashboard, browser, security, rust, typescript, docker, terminal, monitor, runner). `demo` and `dice-faces` are
-test plugins: `list.mjs` refuses a list that names them, and `tools/release-plugins/bundle.mjs`
-fails a bundle that holds them.
+`tools/catalogue/catalogue.json` is the one list of plugins (it replaced `plugins.json`, removed): the
+release carries its entries marked `bundled: true` (25 today: files, git, wiki, claude, mistral, mammouth,
+openai, anthropic, gemini, ollama, diagrams, mockups, screenshot, dashboard, browser, web-search, security, rust,
+typescript, docker, terminal, monitor, runner, map, calendar). `list.mjs` reads them through
+`tools/catalogue/list.mjs`, which refuses an invalid list. `demo` and `dice-faces` now live in
+[papote-example-plugins](https://github.com/papotelabs/papote-example-plugins) and are never bundled:
+that list refuses one that names them, and `tools/release-plugins/bundle.mjs` fails a bundle that
+holds them. `tools/catalogue/build.mjs <id>...` builds any entry's package with no key.
 
 ## Make the export
 

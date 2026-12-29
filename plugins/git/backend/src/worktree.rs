@@ -369,8 +369,12 @@ pub(crate) fn current_branch(git: &mut Git) -> Result<Option<String>, Failure> {
 /// this call made is undone when it fails, so a retry starts clean.
 fn add(git: &mut Git, workspace: &str, slug: &str, base: &str) -> Result<(), Failure> {
     let (branch, folder) = (branch(slug), folder(slug));
+    let work = crate::activity::begin("worktree-add", format!("Creating the worktree {slug}"));
     let result = match git.run(&["worktree", "add", "--end-of-options", &folder, &branch], None) {
-        Ok(output) if output.exit_code == Some(0) => return Ok(()),
+        Ok(output) if output.exit_code == Some(0) => {
+            work.done();
+            return Ok(());
+        }
         Ok(output) => Failure::new("failed", failure("worktree add", &output)),
         Err(message) => Failure::of(git, message),
     };

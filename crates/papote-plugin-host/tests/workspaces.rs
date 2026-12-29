@@ -1,12 +1,11 @@
 //! Plugins per workspace: a plugin runs, offers tools and takes calls only in a workspace it was
-//! added to; removing it stops its process there at once. With the repository's demo, run in
-//! the real runner (see `demo/mod.rs` for what must be built first), and Node on the PATH for
-//! the `rogue` fixture.
+//! added to; removing it stops its process there at once. With the fixture plugin `roller`, run in
+//! the real runner (see `lab/mod.rs`), and Node on the PATH for the `rogue` fixture.
 
 // Test helpers panic on a broken setup: that is a failing test, as an unwrap in a #[test] is.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use crate::demo;
+use crate::lab;
 
 use papote_core::fakes::RecordingSink;
 use papote_core::ids::WorkspaceSlug;
@@ -63,20 +62,20 @@ fn whole_views(sink: &RecordingSink, ws: &str, key: &str) -> Vec<Value> {
 
 #[tokio::test]
 async fn nothing_runs_until_added_and_only_in_that_workspace() {
-    let lab = demo::Demo::new();
+    let lab = lab::Lab::new();
     let (host, sink) = lab.host();
     let (a, b) = (slug("alpha"), slug("beta"));
     host.set_workspace_folder(&a, Some(lab.work()));
 
     // Found but not added: listed as available, drawing nothing, refusing calls.
     let snap = host.snapshot(&a);
-    let demo = snap.get("demo").unwrap();
-    assert_eq!(demo.added, None);
-    assert_eq!(demo.state, PluginState::Idle);
-    assert!(demo.tabs.is_empty() && demo.status.is_empty() && demo.cards.is_empty());
-    assert_eq!(demo.name, "Demo");
+    let roller = snap.get("roller").unwrap();
+    assert_eq!(roller.added, None);
+    assert_eq!(roller.state, PluginState::Idle);
+    assert!(roller.tabs.is_empty() && roller.status.is_empty() && roller.cards.is_empty());
+    assert_eq!(roller.name, "Roller");
     assert!(host.tools(&a).await.is_empty());
-    let refused = host.call_handler(&a, "demo", "status", json!({})).await;
+    let refused = host.call_handler(&a, "roller", "status", json!({})).await;
     assert!(
         matches!(
             refused,
@@ -94,41 +93,41 @@ async fn nothing_runs_until_added_and_only_in_that_workspace() {
             ..
         })
     ));
-    let id = PluginId::parse("demo").unwrap();
+    let id = PluginId::parse("roller").unwrap();
     assert!(matches!(
         host.call_tool(&a, &id, "roll_dice", &json!({})).await,
         Err(PluginError::NotFound { .. })
     ));
     assert!(matches!(
-        host.view_source(&a, "demo", "dist/views/tab.js").await,
+        host.view_source(&a, "roller", "views/tab.js").await,
         Err(PluginError::NotFound { .. })
     ));
     assert!(matches!(
-        host.restart(&a, "demo").await,
+        host.restart(&a, "roller").await,
         Err(PluginError::NotFound { .. })
     ));
-    assert!(host.refresh_status(&a, "demo", "rolls").await.is_err());
+    assert!(host.refresh_status(&a, "roller", "rolls").await.is_err());
     // The store page stays instance-wide.
-    assert_eq!(host.details("demo").await.unwrap().name, "Demo");
+    assert_eq!(host.details("roller").await.unwrap().name, "Roller");
 
     // Added to alpha only.
-    host.set_added(&a, demo::grants(&host, &["dice-faces", "demo"], 7));
+    host.set_added(&a, lab::grants(&host, &["facer", "roller"], 7));
     // (The folder set above published the view too, not added, its `noFolder` cleared.)
-    let published = whole_views(&sink, "alpha", "demo");
+    let published = whole_views(&sink, "alpha", "roller");
     assert_eq!(published.len(), 2, "{published:#?}");
     assert_eq!(published[0]["added"], Value::Null);
-    assert_eq!(published[1]["added"]["plugin"], "demo");
+    assert_eq!(published[1]["added"]["plugin"], "roller");
     assert_eq!(published[1]["added"]["addedAt"], 7);
     assert_eq!(published[1]["tabs"][0]["id"], "dice");
     let tools: Vec<String> = host.tools(&a).await.into_iter().map(|t| t.name).collect();
-    assert_eq!(tools, ["demo__roll_dice", "demo__probe_sandbox"]);
+    assert_eq!(tools, ["roller__roll_dice", "roller__probe_sandbox"]);
     assert_eq!(
-        host.snapshot(&a).get("demo").unwrap().state,
+        host.snapshot(&a).get("roller").unwrap().state,
         PluginState::Running
     );
     assert!(host.tools(&b).await.is_empty(), "beta has nothing added");
-    assert_eq!(host.snapshot(&b).get("demo").unwrap().added, None);
-    assert!(whole_views(&sink, "beta", "demo").is_empty());
+    assert_eq!(host.snapshot(&b).get("roller").unwrap().added, None);
+    assert!(whole_views(&sink, "beta", "roller").is_empty());
 }
 
 #[tokio::test]

@@ -6,6 +6,7 @@ use crate::attachment::{
     Attachment, AttachmentStore, AttachmentTie, FileAttachment, FileAttachmentInfo,
 };
 use crate::ids::{AttachmentId, ConversationId, MessageId};
+use crate::show_file::{FolderFiles, FolderReadError};
 use crate::store::StoreError;
 use crate::time::Timestamp;
 use async_trait::async_trait;
@@ -181,8 +182,77 @@ impl FileStaging for MemoryFileStaging {
         Ok(true)
     }
 
+    async fn read(
+        &self,
+        id: &AttachmentId,
+        offset: u64,
+        max: usize,
+    ) -> Result<Option<Vec<u8>>, StagingError> {
+        Ok(lock(&self.staged).get(id).map(|bytes| {
+            let from = usize::try_from(offset).map_or(bytes.len(), |o| o.min(bytes.len()));
+            let to = from.saturating_add(max).min(bytes.len());
+            bytes[from..to].to_vec()
+        }))
+    }
+
     async fn staged(&self) -> Result<Vec<AttachmentId>, StagingError> {
         Ok(lock(&self.staged).keys().cloned().collect())
+    }
+}
+
+/// What a [`MemoryFolderFiles`] holds at a path.
+#[derive(Debug, Clone)]
+enum Entry {
+    File(Vec<u8>),
+    Folder,
+    /// A link that leaves the folder.
+    Outside,
+}
+
+/// The working folder's files in memory, by relative path, for the tests of
+/// `papote.show_file`; whatever the folder asked, the same files answer.
+#[derive(Debug, Default)]
+pub struct MemoryFolderFiles {
+    entries: std::sync::Mutex<BTreeMap<String, Entry>>,
+}
+
+impl MemoryFolderFiles {
+    /// A file at `relative`.
+    pub fn put(&self, relative: &str, bytes: &[u8]) {
+        lock(&self.entries).insert(relative.to_owned(), Entry::File(bytes.to_vec()));
+    }
+
+    /// A folder at `relative`.
+    pub fn put_folder(&self, relative: &str) {
+        lock(&self.entries).insert(relative.to_owned(), Entry::Folder);
+    }
+
+    /// A link at `relative` that resolves outside the folder.
+    pub fn put_outside(&self, relative: &str) {
+        lock(&self.entries).insert(relative.to_owned(), Entry::Outside);
+    }
+}
+
+#[async_trait]
+impl FolderFiles for MemoryFolderFiles {
+    async fn read(
+        &self,
+        _folder: &std::path::Path,
+        relative: &str,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>, FolderReadError> {
+        match lock(&self.entries).get(relative) {
+            None => Err(FolderReadError::Missing),
+            Some(Entry::Folder) => Err(FolderReadError::NotAFile),
+            Some(Entry::Outside) => Err(FolderReadError::Outside),
+            Some(Entry::File(bytes)) if bytes.len() as u64 > max_bytes => {
+                Err(FolderReadError::TooBig {
+                    size: bytes.len() as u64,
+                    max: max_bytes,
+                })
+            }
+            Some(Entry::File(bytes)) => Ok(bytes.clone()),
+        }
     }
 }
 

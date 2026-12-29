@@ -106,9 +106,15 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Metered<'_, S> {
     }
 }
 
-/// Copies both ways until both sides closed, either failed, or nothing moved for `idle`: the
-/// bytes moved, and why it ended when not cleanly.
-pub(crate) async fn copy_both<A, B>(a: &mut A, b: &mut B, idle: Duration) -> (u64, Option<String>)
+/// Copies both ways until both sides closed, either failed, nothing moved for `idle`, or `ended`
+/// resolves (the target is no longer granted: [`crate::io::revoked`]): the bytes moved, and why
+/// it ended when not cleanly.
+pub(crate) async fn copy_both<A, B>(
+    a: &mut A,
+    b: &mut B,
+    idle: Duration,
+    ended: impl Future<Output = String>,
+) -> (u64, Option<String>)
 where
     A: AsyncRead + AsyncWrite + Unpin,
     B: AsyncRead + AsyncWrite + Unpin,
@@ -120,6 +126,7 @@ where
             copied.err().map(|e| format!("ended: {e}"))
         }
         () = meter.idle_for(idle) => Some(Meter::idle_reason(idle)),
+        why = ended => Some(why),
     };
     (meter.bytes(), reason)
 }
@@ -173,7 +180,8 @@ mod tests {
             let mut got = [0u8; 5];
             far.read_exact(&mut got).await.map(|_| got)
         });
-        let (bytes, reason) = copy_both(&mut failing, &mut near, IDLE).await;
+        let (bytes, reason) =
+            copy_both(&mut failing, &mut near, IDLE, std::future::pending()).await;
         assert_eq!(reading.await.map_err(std::io::Error::other)??, *b"hello");
         assert_eq!(bytes, 5);
         assert!(reason.is_some_and(|r| r.contains("reset")));
@@ -187,10 +195,28 @@ mod tests {
         a_peer.write_all(b"ping").await?;
         let idle = Duration::from_millis(100);
         let started = Instant::now();
-        let (bytes, reason) = copy_both(&mut a, &mut b, idle).await;
+        let (bytes, reason) = copy_both(&mut a, &mut b, idle, std::future::pending()).await;
         assert_eq!(bytes, 4);
         assert_eq!(reason, Some(Meter::idle_reason(idle)));
         assert!(started.elapsed() >= idle);
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_connection_whose_target_is_revoked_is_closed_at_once() {
+        let (mut a, _a_peer) = tokio::io::duplex(64);
+        let (mut b, _b_peer) = tokio::io::duplex(64);
+        let (revoke, revoked) = tokio::sync::oneshot::channel::<()>();
+        let ended = async move {
+            let _ = revoked.await;
+            "revoked".to_owned()
+        };
+        let copying = tokio::spawn(async move { copy_both(&mut a, &mut b, IDLE, ended).await });
+        let _ = revoke.send(());
+        let (bytes, reason) = tokio::time::timeout(Duration::from_secs(5), copying)
+            .await
+            .expect("the copy ends when the target is revoked")
+            .expect("the copy does not panic");
+        assert_eq!((bytes, reason.as_deref()), (0, Some("revoked")));
     }
 }

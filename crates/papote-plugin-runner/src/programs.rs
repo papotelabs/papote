@@ -3,7 +3,9 @@
 //!
 //! - The program is a **granted name**, run from the path recorded in the grant; a name not
 //!   granted is refused, a granted one with no recorded path or nothing there is
-//!   `program-missing` (the person installs it and detects again; Papote installs nothing).
+//!   `program-missing` (the person installs it and detects again; Papote installs nothing). A
+//!   `detect` program the last detection did not find is missing too, but raises no notice: the
+//!   plugin may do without it.
 //! - `cwd` is a folder inside a pre-open, named as the component sees it; `/data` by default.
 //! - `args` are passed verbatim, but for `${workspace}`, `${data}` and `${cache}`, replaced as
 //!   text by the folders they name.
@@ -40,6 +42,10 @@ use crate::broker::Broker;
 use crate::child::{Child, Supervision};
 use crate::plugin::bindings::papote::plugin::process::{Request, RunError, RunOutput};
 use crate::run_folder::Folder;
+
+#[path = "program_state.rs"]
+mod state;
+pub use state::{state_of, status_of};
 
 /// A run's time limit when the plugin names none.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -144,20 +150,22 @@ async fn check(broker: &Arc<Broker>, request: &Request) -> Result<Checked, RunEr
     }
     let Some(granted) = programs.iter().find(|p| p.name == name) else {
         if granted_when_asked {
-            // Granted, yet still not listed: an optional (`detect`) program the last detection
-            // did not find, so with no recorded path (papote-core's `sandbox::programs`). It is
-            // missing, not refused: a refusal would raise a card no grant can cure, at every run.
+            // Granted, yet still not listed: granted by an item the live grant cannot list (a
+            // glob, `program:py*`), so with no recorded path (papote-core's `sandbox::programs`
+            // lists every named one, found or not). It is missing, not refused: a refusal would
+            // raise a card no grant can cure, at every run. No Detect-again notice either.
             return Err(missing(
                 broker,
                 &name,
                 format!("{name} has no usable recorded path: detect the programs again"),
+                true,
             ));
         }
         let why = format!("{name} is not a program the plugin was granted");
         broker.report_not_granted(ActivityInterface::Process, name.clone(), why.clone());
         return Err(RunError::NotGranted(why));
     };
-    let Some(path) = granted.path.clone().filter(|p| p.is_file()) else {
+    let Some(path) = state::usable_path(granted) else {
         let why = match &granted.path {
             Some(p) => format!(
                 "{name} is no longer at {}: detect the programs again",
@@ -167,7 +175,7 @@ async fn check(broker: &Arc<Broker>, request: &Request) -> Result<Checked, RunEr
             // were last detected (papote-core's `program_check`).
             None => format!("{name} has no usable recorded path: detect the programs again"),
         };
-        return Err(missing(broker, &name, why));
+        return Err(missing(broker, &name, why, granted.optional));
     };
     let cwd = match &request.cwd {
         Some(guest) => match broker
@@ -207,6 +215,19 @@ async fn check(broker: &Arc<Broker>, request: &Request) -> Result<Checked, RunEr
     })
 }
 
+/// Fails unless `path` is a folder that is no link (symbolic, junction, reparse point), read
+/// without following it.
+async fn plain_folder(path: &Path) -> std::io::Result<()> {
+    let meta = tokio::fs::symlink_metadata(path).await?;
+    if crate::workspace_folders::is_link(&meta) || !meta.is_dir() {
+        return Err(std::io::Error::other(format!(
+            "{} is not a plain folder",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
 /// A run's own folder under `${data}`, with its home and temporary folders.
 struct RunFolders {
     base: PathBuf,
@@ -227,14 +248,12 @@ impl RunFolders {
         let (home, temp) = (base.join("home"), base.join("tmp"));
         let claimed = async {
             tokio::fs::create_dir_all(&runs).await?;
-            let meta = tokio::fs::symlink_metadata(&runs).await?;
-            if crate::workspace_folders::is_link(&meta) || !meta.is_dir() {
-                return Err(std::io::Error::other(format!(
-                    "{} is not a plain folder",
-                    runs.display()
-                )));
-            }
-            tokio::fs::create_dir(&base).await
+            plain_folder(&runs).await?;
+            tokio::fs::create_dir(&base).await?;
+            // Checked again once made: the runs folder may have been swapped for a link
+            // between the check and the creation.
+            plain_folder(&runs).await?;
+            plain_folder(&base).await
         };
         if let Err(e) = claimed.await {
             return Err(failed(
@@ -245,7 +264,10 @@ impl RunFolders {
         }
         let made = async {
             tokio::fs::create_dir(&home).await?;
-            tokio::fs::create_dir(&temp).await
+            tokio::fs::create_dir(&temp).await?;
+            plain_folder(&base).await?;
+            plain_folder(&home).await?;
+            plain_folder(&temp).await
         };
         if let Err(e) = made.await {
             crate::child::remove_folder(&base).await;
@@ -285,7 +307,9 @@ async fn start(
         .env_clear()
         .stdin(Io::Piped)
         .stdout(Io::Piped)
-        .stderr(Io::Piped);
+        .stderr(Io::Piped)
+        // A granted `.cmd`/`.bat` (npm, pnpm) must not let an argument inject commands.
+        .require_plain_batch_args();
     for (key, value) in env {
         spec = spec.env(key, value);
     }
@@ -373,13 +397,22 @@ async fn read_capped<R: AsyncRead + Unpin>(pipe: Option<R>) -> (Vec<u8>, u64) {
 
 /// `program-missing`, reported as a failure the person cures by installing the program and
 /// detecting again (the notice with **Detect again**), never as a refusal.
-fn missing(broker: &Broker, name: &str, why: String) -> RunError {
+///
+/// With `optional` (a `detect` program, which the plugin may do without: the Security plugin
+/// falls back to Docker), the plugin still gets `program-missing` but the report carries the
+/// bare `why`, without [`PROGRAM_MISSING`]: no notice is raised for a program nobody needs.
+fn missing(broker: &Broker, name: &str, why: String, optional: bool) -> RunError {
+    let reason = if optional {
+        why.clone()
+    } else {
+        format!("{PROGRAM_MISSING}{why}")
+    };
     broker.report(
         ActivityInterface::Process,
         name,
         ActivityOutcome::Failed,
         0,
-        Some(format!("{PROGRAM_MISSING}{why}")),
+        Some(reason),
     );
     RunError::ProgramMissing(why)
 }

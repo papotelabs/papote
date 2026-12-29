@@ -252,9 +252,15 @@ pub fn read_side(git: &mut Git, side: Ref, path: &str) -> Result<SideText, Strin
     Ok(side_text(&bytes))
 }
 
-/// Reads a blob git names (`HEAD:src/a.rs`, `:src/a.rs`, `<commit>:src/a.rs`), as [`read_side`] does.
+/// Reads a blob git names (`HEAD:src/a.rs`, `:src/a.rs`, `<commit>:src/a.rs`), as [`read_side`] does,
+/// in the form a checkout writes it (`--filters`: the line endings of `core.autocrlf` or `eol`), so
+/// that it compares with the working file as `git diff` compares them; as stored when that fails (a
+/// filter the machine lacks).
 pub fn read_object(git: &mut Git, object: &str) -> Result<SideText, String> {
-    let output = git.run(&["cat-file", "blob", object], None)?;
+    let mut output = git.run(&["cat-file", "--filters", object], None)?;
+    if output.exit_code != Some(0) {
+        output = git.run(&["cat-file", "blob", object], None)?;
+    }
     if output.exit_code != Some(0) {
         return Err(crate::git::failure("cat-file", &output));
     }

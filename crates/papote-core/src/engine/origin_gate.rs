@@ -5,7 +5,8 @@
 //! The plugin host finds the host while the plugin serves the call and puts an
 //! [`OriginHold`] on the call's ticket of the [`OriginDesk`]; when the call returns, the engine
 //! drops the plugin's result and shows the card, which names the host (`data.host`). The turn
-//! waits. **Allow once** lends the host to the conversation, **Always allow** adds it to the
+//! waits. **Allow once** lends the host to the conversation until its turn ends,
+//! **Always allow** adds it to the
 //! plugin's `allowedHosts` in the workspace as the person's own save, recording their approval
 //! of the value when the manifest marks the setting `sensitive` (decided 2026-11-27: a value
 //! nobody approved, such as one a cloned repository's settings file brings, is not honoured),
@@ -66,21 +67,12 @@ impl Engine {
     ) -> Card {
         let action = cut(&format!("Open {}", hold.host), ACTION_MAX);
         let call = json!({ "url": hold.url }).to_string();
+        let details = code_block(&format!("{BROWSER_OPEN} {call}"), "", CALL_MAX);
+        let why = ConfirmWhy::OutsideWorkspace;
         let data = ConfirmationData {
-            source: ConfirmSource::Gate,
-            action,
-            details: code_block(&format!("{BROWSER_OPEN} {call}"), "", CALL_MAX),
-            why: ConfirmWhy::OutsideWorkspace,
             tool: Some(format!("{plugin}.{tool}")),
             host: Some(hold.host),
-            first_use: false,
-            plugin: None,
-            target: None,
-            warnings: Vec::new(),
-            type_to_confirm: None,
-            choices: Vec::new(),
-            plans: None,
-            account_card: false,
+            ..ConfirmationData::of(ConfirmSource::Gate, action, details, why)
         };
         let text = fallback(&data);
         self.new_card(

@@ -4,10 +4,12 @@
 // lines), `find=<text>` (Ctrl K's "Find in the open file"), `search=<text>` (its "Search in all
 // files"), `do=<command>` (a Files command run from another tab: the backend's route),
 // `view=text|rendered` (how a Markdown file is shown: markdown.ts). Pure: the tab (tab.ts)
-// applies them and then drops them with a `replace`.
+// applies them and then drops them with a `replace`. `sent=<fingerprint>` (with `name`, `at`) is no
+// hint: with no file named, it is the document shown, a text a reply was sent (sent.ts), and stays.
 
-import { fileIconOf } from "@papote/plugin/view";
+import { fileIconOf, segmentsOf } from "@papote/plugin/view";
 import { isMode, type Mode } from "./mode.ts";
+import { isSent, readSent, sentQuery, type SentDoc } from "./sent.ts";
 import { COMMANDS } from "../shared/ids.ts";
 
 /** The Files commands a `do` hint names (the manifest's `shell.command` ids). */
@@ -32,6 +34,8 @@ export interface Address {
   command?: Command;
   /** How a Markdown file is shown. */
   view?: Mode;
+  /** A text a reply was sent, shown instead of a file; only with no `path`. */
+  sent?: SentDoc;
 }
 
 /** `16-17` or `16`: lines; anything else is none. */
@@ -60,7 +64,15 @@ export function readAddress(context: Record<string, unknown>): Address {
   if (command !== undefined && isCommand(command)) address.command = command;
   const view = text("view");
   if (isMode(view)) address.view = view;
+  const sent = address.path === "" ? readSent(query) : null;
+  if (sent) address.sent = sent;
   return address;
+}
+
+/** Where the address shows `path`: a file as the sub-path, a text sent (its key, sent.ts) in the query. */
+export function placeOf(path: string | null): { path: string[]; query: Record<string, string> } {
+  if (path === null) return { path: [], query: {} };
+  return isSent(path) ? { path: [], query: sentQuery(path) } : { path: segmentsOf(path), query: {} };
 }
 
 /** Whether the address carries a one-off hint the tab drops once used. */

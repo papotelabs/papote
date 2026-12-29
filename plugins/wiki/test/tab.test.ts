@@ -1,8 +1,9 @@
 // The Wiki tab against a stand-in shell and backend (wiki: Wiki plugin › Tests, "The views"): the
-// listing, a folder and its breadcrumb, New page, a page's settings refusing a duplicate title,
+// listing, a folder and its breadcrumb, New page, a page's settings refusing a duplicate name,
 // the delete asked in place, the menus (the shell's Settings and Delete done in place or after going
 // to the page, a folder card's and an unlisted page's), sources added and removed, unlisted pages, the `~folder` and
-// `<id>/<heading>` addresses, and the states (loading, failed with Try again, no pages, no folder).
+// `<id>/<heading>` addresses, and the states (no pages, no folder). What it does when something
+// fails is in failures.test.ts.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend } from "./fakeBackend.ts";
@@ -49,19 +50,27 @@ beforeEach(() => {
 });
 
 describe("the listing", () => {
-  it("shows the folders, the pages with their sources and whether written, and the unlisted pages", async () => {
+  it("shows the folders, the pages with their sources and whether not written yet, and the unlisted pages", async () => {
     await start(sample());
     expect(shell.one("ui-page-header").props).toMatchObject({ title: "Wiki", icon: "book-open", meta: "4 pages · 2 folders" });
     expect(shell.all("ui-heading")).toEqual([]);
     expect(shell.byText("ui-link", "plugins").props.href).toBe("papote:wiki/~folder/plugins");
     expect(shell.text()).toContain("1 page · 1 folder");
     expect(shell.byText("ui-link", "Design principles").props.href).toBe("papote:wiki/d1");
-    expect(shell.text()).toContain("3 sources · written");
+    expect(shell.text()).toContain("3 sources");
+    expect(shell.text()).not.toContain("3 sources · written");
     expect(shell.text()).toContain("No description.");
-    expect(shell.text()).toContain("0 sources · not written");
-    expect(shell.all("ui-link", { href: "file:.papote/wiki/design-principles.md" })).toHaveLength(1);
+    expect(shell.text()).toContain("0 sources · Not written yet");
     expect(shell.one("ui-card", { title: "Unlisted pages" })).toBeTruthy();
     expect(shell.text()).toContain("wiki/notes/draft.md");
+    expect(shell.all("ui-callout")).toEqual([]);
+  });
+
+  it("opens a page's file as Text from its card's Edit in Files, named for the page", async () => {
+    await start(sample());
+    await act(shell.one("ui-button", { label: "Edit in Files: Design principles" }));
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: "papote:files/.papote/wiki/design-principles.md?view=text" });
+    expect(shell.calls.some((c) => c.handler === "update"), "a written page's file is there").toBe(false);
   });
 
   it("shows a folder with its breadcrumb, and says when no folder has the name", async () => {
@@ -86,15 +95,22 @@ describe("the listing", () => {
   it("asks before deleting a page, in its card, then deletes it", async () => {
     await start(sample());
     await act(shell.one("ui-icon-button", { label: "Delete Release checklist" }));
-    expect(shell.text()).toContain("Delete Release checklist? Its file, .papote/wiki/release-checklist.md, is deleted too.");
+    expect(shell.one("ui-confirm").props).toMatchObject({
+      title: "Delete Release checklist?",
+      text: "The page and its file, .papote/wiki/release-checklist.md, are deleted. Links to it in other pages stay, and lead nowhere.",
+      confirmLabel: "Delete page",
+      cancelLabel: "Cancel",
+      tone: "danger",
+      busy: false,
+    });
     await act(shell.one("ui-confirm"), "close", { reason: "button" });
-    expect(shell.text()).not.toContain("Delete Release checklist?");
+    expect(shell.all("ui-confirm")).toEqual([]);
     expect(backend.docs).toHaveLength(4);
 
     await act(shell.one("ui-icon-button", { label: "Delete Release checklist" }));
     await act(shell.one("ui-confirm"), "confirm");
     expect(backend.docs.map((d) => d.name)).not.toContain("Release checklist");
-    expect(shell.text()).toContain("Release checklist deleted.");
+    expect(shell.toasts().at(-1)).toMatchObject({ id: "wiki-delete", tone: "success", text: "Release checklist deleted" });
   });
 
   it("adds an unlisted page to the wiki, or deletes it after asking", async () => {
@@ -103,11 +119,12 @@ describe("the listing", () => {
     await start(b);
     await act(shell.one("ui-icon-button", { label: "Add wiki/notes/draft.md to the wiki" }));
     expect(backend.docs.map((d) => d.name)).toContain("Draft");
-    expect(shell.text()).toContain("Draft is now in the wiki, filed in notes; its file stays at .papote/wiki/notes/draft.md.");
+    expect(shell.told("success")).toEqual(["Draft added to the wiki"]);
 
     await act(shell.one("ui-icon-button", { label: "Delete wiki/old.md" }));
-    expect(shell.text()).toContain("Delete wiki/old.md? The file is deleted.");
+    expect(shell.one("ui-confirm").props).toMatchObject({ title: "Delete wiki/old.md?", text: "The file .papote/wiki/old.md is deleted. No page of the wiki lists it, so nothing else changes.", confirmLabel: "Delete file", cancelLabel: "Cancel" });
     await act(shell.one("ui-confirm"), "confirm");
+    expect(shell.told("success").at(-1)).toBe("wiki/old.md deleted");
     expect(backend.orphans).toEqual([]);
     expect(shell.text()).not.toContain("Unlisted pages");
   });
@@ -121,29 +138,35 @@ describe("New page", () => {
       { key: "new", label: "New page", tone: "primary" },
     ]);
     await act(shell.one("ui-page-toolbar"), "press", { key: "new" });
-    expect(shell.one("ui-page-header", { title: "New page" })).toBeTruthy();
+    expect(shell.one("ui-form-dialog").props).toMatchObject({ title: "New page", submitLabel: "Create page", cancelLabel: "Cancel", busy: false });
+    expect(shell.one("ui-combobox", { label: "Folder" }).props.hint).toBe("Leave empty for the top level, or type a path such as backend/api.");
     await type("Name", "restarts");
-    await act(shell.byText("ui-button", "Add page"));
-    expect(shell.text()).toContain("A page named “Restarts” already exists.");
+    await act(shell.one("ui-form-dialog"), "submit");
+    expect(shell.fieldError("Name")).toBe("A page named “Restarts” already exists: enter another name.");
+    expect(shell.toasts()).toEqual([]);
     expect(backend.docs).toHaveLength(4);
 
+    // Edited, the field's error goes.
     await type("Name", "Restart grace period");
+    expect(shell.fieldError("Name")).toBeUndefined();
     await type("Description", "How long a run's old process may take.");
-    await act(shell.byText("ui-button", "Add page"));
+    await act(shell.one("ui-form-dialog"), "submit");
     const created = backend.docs.find((d) => d.name === "Restart grace period");
     expect(created?.dir).toBe("runner");
-    expect(shell.text()).toContain("Restart grace period added. Its file is .papote/wiki/runner/restart-grace-period.md.");
-    expect(shell.all("ui-text-field", { label: "Name" })).toEqual([]);
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "wiki-new-page", tone: "success", text: "Page created" })]);
+    expect(shell.all("ui-form-dialog")).toEqual([]);
+    // The new page opens.
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ path: [created?.id] });
   });
 
-  it("opens from the address's hint, which it drops, and Escape cancels", async () => {
+  it("opens from the address's hint, which it drops, and its close cancels", async () => {
     await start(sample(), [], { new: "1" });
     expect(shell.all("ui-text-field", { label: "Name" })).toHaveLength(1);
     expect(shell.sent("navigate").at(-1)).toMatchObject({ query: {}, replace: true });
-    const form = shell.all("ui-stack").find((n) => (n.props.keys as string[] | undefined)?.includes("Escape")) as Node;
-    await act(form, "key", { name: "Escape", mods: { ctrl: false, shift: false, alt: false, meta: false } });
+    await act(shell.one("ui-form-dialog"), "close", { reason: "escape" });
     expect(shell.all("ui-text-field", { label: "Name" })).toEqual([]);
   });
+
 });
 
 describe("the place wiki.page (prepared conversations)", () => {
@@ -158,9 +181,10 @@ describe("the place wiki.page (prepared conversations)", () => {
     ]);
   });
 
-  it("is on the open page's whole container, once, with the wand in the tools row", async () => {
+  it("is on the open page's whole container, once, with the wand in its header", async () => {
     await start(sample(), ["d3"]);
-    expect(shell.one("ui-row", { wandSlot: true }).props.menu).toBeUndefined();
+    expect(shell.all("ui-row", { wandSlot: true })).toEqual([]);
+    expect(shell.one("ui-page-header", { wandSlot: true }).props.title).toBe("Restarts");
     expect(shell.one("ui-stack", { menu: "wiki.page" }).props.menuContext).toEqual({ id: "d3", name: "Restarts", dir: "runner", path: ".papote/wiki/runner/restarts.md" });
   });
 });
@@ -179,7 +203,7 @@ describe("the menus", () => {
 
     shell.viewEvent("action", { action: "delete", id: "d1" });
     await shell.settle();
-    expect(shell.text()).toContain("Delete Design principles? Its file");
+    expect(shell.one("ui-confirm").props.title).toBe("Delete Design principles?");
     expect(shell.sent("navigate")).toEqual([]);
   });
 
@@ -187,7 +211,7 @@ describe("the menus", () => {
     await start(sample(), ["d3"]);
     shell.viewEvent("action", { action: "delete", id: "d3" });
     await shell.settle();
-    expect(shell.text()).toContain("Delete Restarts?");
+    expect(shell.one("ui-confirm").props.title).toBe("Delete Restarts?");
     shell.viewEvent("action", { action: "explode", id: "d3" });
     shell.viewEvent("action", { action: "delete", id: "nope" });
     shell.viewEvent("action", "junk");
@@ -203,11 +227,11 @@ describe("the menus", () => {
     expect(shell.sent("navigate").at(-1)).toMatchObject({ path: ["d1"] });
     shell.context(["d1"]);
     await shell.settle();
-    expect(shell.text()).toContain("Delete Design principles?");
+    expect(shell.one("ui-confirm").props.title).toBe("Delete Design principles?");
 
     shell.context(["d2"]);
     await shell.settle();
-    expect(shell.text()).not.toContain("Delete Design principles?");
+    expect(shell.all("ui-confirm")).toEqual([]);
   });
 
   it("goes to the page from another folder with its settings open", async () => {
@@ -253,7 +277,7 @@ describe("the menus", () => {
     await start(sample());
     await act(orphanRow(), "contextmenu", point);
     await act(shell.one("ui-menu-item", { label: "Delete…" }), "select");
-    expect(shell.text()).toContain("Delete wiki/notes/draft.md? The file is deleted.");
+    expect(shell.one("ui-confirm").props.title).toBe("Delete wiki/notes/draft.md?");
     expect(backend.orphans).toHaveLength(1);
 
     await act(orphanRow(), "contextmenu", point);
@@ -270,7 +294,7 @@ describe("a page", () => {
     expect(shell.one("ui-page-header").props).toMatchObject({ title: "Design principles", icon: "file-text", meta: "The aim of Papote." });
     expect(shell.all("ui-heading"), "the page's own # heading stays in its Markdown").toEqual([]);
     await act(shell.one("ui-page-toolbar"), "press", { key: "edit" });
-    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: "papote:files/.papote/wiki/design-principles.md" });
+    expect(shell.sent("navigate").at(-1), "Edit opens the file as Text, not Rendered").toMatchObject({ route: "papote:files/.papote/wiki/design-principles.md?view=text" });
     expect(shell.one("ui-disclosure").props).toMatchObject({ label: "Sources (3)", open: false });
     expect(shell.text()).not.toContain("README.md");
 
@@ -278,7 +302,19 @@ describe("a page", () => {
     expect(shell.byText("ui-link", "README.md").props.href).toBe("file:README.md");
     expect(shell.byText("ui-link", "Spec").props.href).toBe("https://x.dev");
     expect(shell.text()).toContain("Keep it short.");
-    expect(shell.byText("ui-link", "Edit sources").props.href).toBe("file:.papote/wiki.json");
+    // One icon a row: a file's link is a chip with its own.
+    expect(shell.all("ui-badge").map((n) => n.props.icon)).toEqual(["globe", "message-square"]);
+    expect(shell.one("ui-scroll").props.label).toBe("Sources of Design principles");
+    await act(shell.byText("ui-button", "Edit list in Files"));
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: "papote:files/.papote/wiki.json?view=text" });
+  });
+
+  it("opens a file whose name has a space as Text too, each segment encoded", async () => {
+    const b = sample();
+    b.add("My notes", { id: "d5", documentation: "# Notes" }).page = ".papote/wiki/old notes/My notes.md";
+    await start(b, ["d5"]);
+    await act(shell.one("ui-page-toolbar"), "press", { key: "edit" });
+    expect(shell.sent("navigate").at(-1)).toMatchObject({ route: "papote:files/.papote/wiki/old%20notes/My%20notes.md?view=text" });
   });
 
   it("asks the shell to open wiki links and does not open a link twice", async () => {
@@ -333,7 +369,7 @@ describe("a page", () => {
     await start(sample(), ["d2"]);
     expect(shell.one("ui-page-header").props.title).toBe("Release checklist");
     expect(shell.one("ui-page-header").props.meta).toBeUndefined();
-    expect(shell.one("ui-empty").props.title).toBe("not written");
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "This page is not written yet", text: "Write its text in Files, or ask the agent to write it from the code." });
   });
 
   it("says when no page has the name, with a way back", async () => {
@@ -347,9 +383,13 @@ describe("a page", () => {
     await act(shell.one("ui-disclosure"), "toggle", { open: true });
     await act(shell.byText("ui-button", "Add source"));
     await act(shell.one("ui-segmented"), "change", { value: "url" });
+    await act(shell.one("ui-form-dialog"), "submit");
+    expect(shell.fieldError("Address")).toBe("Enter an address.");
     await type("Address", "example.com");
     await act(shell.one("ui-form-dialog"), "submit");
-    expect(shell.one("ui-form-dialog").props.error).toContain("a URL must start with http:// or https:// and name a host");
+    const why = "source 4 (url) is not valid: a URL must start with http:// or https:// and name a host";
+    expect(shell.one("ui-form-dialog").props).toMatchObject({ error: `Could not add the source: ${why}`, cause: why, busy: false });
+    expect(shell.toasts()).toEqual([]);
     await type("Address", "https://example.com/doc");
     await act(shell.one("ui-form-dialog"), "submit");
     expect(backend.docs[0]?.sources.at(-1)).toEqual({ kind: "url", url: "https://example.com/doc", title: "" });
@@ -358,6 +398,7 @@ describe("a page", () => {
 
     await act(shell.one("ui-icon-button", { label: "Remove the source README.md" }));
     expect(backend.docs[0]?.sources.map((s) => s.kind)).toEqual(["url", "text", "url"]);
+    expect(shell.told("success")).toEqual(["Source added", "Source removed"]);
   });
 
   it("keeps a source an agent added since the page opened, when one is added or removed here", async () => {
@@ -379,40 +420,20 @@ describe("a page", () => {
     expect(doc.sources).toEqual([{ kind: "url", url: "https://x.dev", title: "Spec" }, { kind: "text", text: "Keep it short." }, agents, { kind: "url", url: "https://example.com/doc" }, later]);
   });
 
-  it("renames in its settings, refusing a title another page has", async () => {
+  it("renames in its settings, refusing a name another page has", async () => {
     await start(sample(), ["d3"]);
     await act(shell.one("ui-page-toolbar"), "press", { key: "settings" });
-    expect(shell.one("ui-form-dialog").props.title).toBe("Settings of Restarts");
-    await type("Title", "design PRINCIPLES");
+    expect(shell.one("ui-form-dialog").props).toMatchObject({ title: "Settings of Restarts", submitLabel: "Save" });
+    await type("Name", "design PRINCIPLES");
     await act(shell.one("ui-form-dialog"), "submit");
-    expect(shell.one("ui-form-dialog").props.error).toBe("A page named “Design principles” already exists.");
+    expect(shell.fieldError("Name")).toBe("A page named “Design principles” already exists: enter another name.");
+    expect(shell.toasts()).toEqual([]);
 
-    await type("Title", "Restarting a run");
+    await type("Name", "Restarting a run");
     await act(shell.one("ui-form-dialog"), "submit");
     expect(backend.docs.find((d) => d.id === "d3")?.name).toBe("Restarting a run");
     expect(shell.all("ui-form-dialog")).toEqual([]);
-  });
-});
-
-describe("a rename's hint", () => {
-  async function renameHint(): Promise<string> {
-    await start(backend, ["d3"]);
-    await act(shell.one("ui-page-toolbar"), "press", { key: "settings" });
-    await type("Title", "Restarting a run");
-    shell.context(["d3"]);
-    await shell.settle();
-    return String(shell.one("ui-text-field", { label: "Title" }).props.hint ?? "");
-  }
-
-  it("says the links are rewritten, unless the backend says it does not", async () => {
-    backend = sample();
-    expect(await renameHint()).toContain("Links to it are rewritten");
-    backend = sample();
-    backend.rewriteLinks = true;
-    expect(await renameHint()).toContain("Links to it are rewritten");
-    backend = sample();
-    backend.rewriteLinks = false;
-    expect(await renameHint()).not.toContain("Links to it are rewritten");
+    expect(shell.told("success")).toEqual(["Saved"]);
   });
 });
 
@@ -436,16 +457,6 @@ describe("the states", () => {
     expect(shell.all("ui-spinner")).toEqual([]);
   });
 
-  it("says the wiki is loading, then fails with Try again", async () => {
-    const b = sample();
-    b.failList = "the disk is gone";
-    await start(b);
-    expect(shell.one("ui-error-state").props).toMatchObject({ title: "Could not read the wiki: the disk is gone", retryLabel: "Try again" });
-    b.failList = null;
-    await act(shell.one("ui-error-state"), "retry");
-    expect(shell.byText("ui-link", "Design principles")).toBeTruthy();
-  });
-
   it("says there are no pages yet, and that a workspace without a folder has no wiki", async () => {
     await start(new FakeBackend());
     expect(shell.one("ui-empty").props).toMatchObject({ title: "No pages yet", text: "Add one, or have the agent write them from the code." });
@@ -453,6 +464,9 @@ describe("the states", () => {
     noFolder.noFolder = true;
     await start(noFolder);
     expect(shell.one("ui-empty").props.title).toBe("This workspace has no folder");
+    // Its one action: where the workspace's folder is chosen.
+    expect(shell.all("ui-link").map((n) => [shell.textOf(n), n.props.href])).toEqual([["Choose a folder…", "papote:settings/this-workspace#workspace-folder"]]);
+    expect(shell.all("ui-button")).toEqual([]);
   });
 
   it("reads the wiki again when the backend says it changed", async () => {

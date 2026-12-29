@@ -5,7 +5,7 @@ use std::fmt;
 
 /// A topic: an entity path, `workspaces`, `conversations`, `workspace/<slug>`,
 /// `workspace/<slug>/plugins`, `workspace/<slug>/activity`, `workspace/<slug>/agents`,
-/// `conversation/<id>`, `secrets`, `mcpLinks` or `accounts`.
+/// `conversation/<id>`, `secrets`, `mcpLinks`, `accounts` or `background`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Topic {
     /// Every workspace: the list Home and the workspace switcher show
@@ -39,21 +39,24 @@ pub enum Topic {
     /// Connected accounts › 7). Set again whole at `["providers"]` and `["accounts"]` on each
     /// change. Instance-wide.
     Accounts,
+    /// The background activities running now, of every workspace and of none: the status
+    /// bar's tray ([`crate::background::BackgroundSnapshot`]). Instance-wide.
+    Background,
 }
 
 /// The topic text is not a known entity path.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "unknown topic {0:?}: expected workspaces, conversations, workspace/<slug>, workspace/<slug>/plugins, \
-     workspace/<slug>/activity, workspace/<slug>/agents, conversation/<id>, secrets, mcpLinks or \
-     accounts"
+     workspace/<slug>/activity, workspace/<slug>/agents, conversation/<id>, secrets, mcpLinks, \
+     accounts or background"
 )]
 pub struct InvalidTopic(pub String);
 
 impl Topic {
     /// Reads `workspaces`, `conversations`, `workspace/<slug>`, `workspace/<slug>/plugins`,
     /// `workspace/<slug>/activity`, `workspace/<slug>/agents`, `conversation/<id>`, `secrets`,
-    /// `mcpLinks` or `accounts`.
+    /// `mcpLinks`, `accounts` or `background`.
     pub fn parse(text: &str) -> Result<Self, InvalidTopic> {
         let bad = || InvalidTopic(text.to_owned());
         match text {
@@ -62,6 +65,7 @@ impl Topic {
             "secrets" => return Ok(Topic::Secrets),
             "mcpLinks" => return Ok(Topic::McpLinks),
             "accounts" => return Ok(Topic::Accounts),
+            "background" => return Ok(Topic::Background),
             _ => {}
         }
         match text.split_once('/') {
@@ -98,6 +102,7 @@ impl fmt::Display for Topic {
             Topic::Secrets => f.write_str("secrets"),
             Topic::McpLinks => f.write_str("mcpLinks"),
             Topic::Accounts => f.write_str("accounts"),
+            Topic::Background => f.write_str("background"),
         }
     }
 }

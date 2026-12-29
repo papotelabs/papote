@@ -26,13 +26,18 @@
 //! judged. A child that cannot be guarded so (a frame or another worker whose `Fetch` cannot be
 //! turned on, any child whose auto-attach fails) is left paused, and logged.
 //!
+//! WebRTC is no request: the page's session and each frame's get the script that takes it out
+//! of their documents before they run ([`crate::webrtc`]).
+//!
 //! The person's page has no guard: it is not limited.
 
 use crate::client::{CALL_TIMEOUT, CdpClient, CdpError, Event};
+use crate::disclose::{self, AgentWindow};
 use crate::page::lock;
 use crate::page_log::PageLog;
 use crate::resolve::Resolver;
 use crate::top::SharedTop;
+use crate::webrtc::WebRtcOff;
 use papote_core::plugin::browser::PageAccess;
 use serde_json::{Value, json};
 use std::future::Future;
@@ -55,6 +60,10 @@ const UNGUARDED: &str = "a frame or worker whose requests Papote could not guard
 /// target type and is guarded as a frame is.
 const DEDICATED_WORKER: &str = "worker";
 
+/// The target types of a child that loads documents, so gets [`crate::webrtc`]'s script: a
+/// frame of another site, and a page shown inside the page (a portal, a prerendered page).
+const DOCUMENTS: [&str; 2] = ["iframe", "page"];
+
 /// The `Fetch` filter: every request, paused before it is sent.
 fn every_request() -> Value {
     json!({ "patterns": [{ "urlPattern": "*", "requestStage": "Request" }] })
@@ -74,6 +83,10 @@ pub(crate) struct Ward {
     pub(crate) top: SharedTop,
     pub(crate) log: Arc<Mutex<PageLog>>,
     pub(crate) resolver: Resolver,
+    /// When an agent's action runs on the page, for the transparency header ([`crate::disclose`]).
+    pub(crate) agent: AgentWindow,
+    /// The scripts keeping WebRTC out of the page's documents ([`crate::webrtc`]).
+    pub(crate) webrtc: WebRtcOff,
 }
 
 /// The guard of one session (the page's or a child target's): decides its paused requests and
@@ -109,21 +122,38 @@ impl Guard {
         }
     }
 
-    /// Turns `Fetch` and the auto-attach on for the session. Before anything loads in it.
+    /// Turns `Fetch` and the auto-attach on for the session, and for the page's own session
+    /// takes WebRTC out of its documents ([`crate::webrtc`]). Before anything loads in it.
     pub(crate) async fn enable(&self) -> Result<(), CdpError> {
         self.call("Fetch.enable", every_request()).await?;
-        self.call("Target.setAutoAttach", auto_attach()).await
+        self.call("Target.setAutoAttach", auto_attach()).await?;
+        if self.main_frame.is_some() {
+            self.close_webrtc().await?;
+        }
+        Ok(())
+    }
+
+    /// Takes WebRTC out of the documents the session loads from now on.
+    async fn close_webrtc(&self) -> Result<(), CdpError> {
+        let ward = &self.ward;
+        ward.webrtc.close_in(&ward.client, &self.session).await
     }
 
     /// Turns on what a child target of type `kind` needs before it runs: as [`Guard::enable`],
     /// but only the auto-attach for a dedicated worker, which has no `Fetch` and whose requests
-    /// its frame's session pauses ([`DEDICATED_WORKER`]). An error leaves the child paused.
+    /// its frame's session pauses ([`DEDICATED_WORKER`]); a child with documents also loses
+    /// WebRTC ([`DOCUMENTS`]). An error leaves the child paused.
     async fn enable_child(&self, kind: &str) -> Result<(), CdpError> {
         if kind == DEDICATED_WORKER {
-            self.call("Target.setAutoAttach", auto_attach()).await
-        } else {
-            self.enable().await
+            return self.call("Target.setAutoAttach", auto_attach()).await;
         }
+        self.enable().await?;
+        if DOCUMENTS.contains(&kind) {
+            // Without it the frame's script never runs (checked on Chrome and Edge 159).
+            self.call("Page.enable", json!({})).await?;
+            self.close_webrtc().await?;
+        }
+        Ok(())
     }
 
     /// Sends `method` on the guard's session; its result is not needed.
@@ -195,6 +225,10 @@ impl Guard {
         // Judged now, in the order the page made them: where the page is changes with events.
         let local = lock(&self.ward.top).check(&url, navigation);
         let access = lock(&self.ward.access).clone();
+        // Only a main-frame document load tells the site it is an agent's.
+        let tell = navigation && disclose::telling(&access, &self.ward.agent);
+        let paused = params.clone();
+        let main_frame = self.main_frame.clone().unwrap_or_default();
         let ward = self.ward.clone();
         let session = self.session.clone();
         self.tasks.spawn(async move {
@@ -203,7 +237,10 @@ impl Guard {
                 refused => refused,
             };
             let (method, params) = match verdict {
-                Ok(()) => ("Fetch.continueRequest", json!({ "requestId": id })),
+                Ok(()) => (
+                    "Fetch.continueRequest",
+                    disclose::continue_params(&paused, &main_frame, tell),
+                ),
                 Err(why) => {
                     lock(&ward.log).blocked(&url, &method, &why, network.as_deref());
                     (
@@ -245,6 +282,7 @@ fn guard_child(
         while let Some(event) = events.recv().await {
             guard.on_event(&event);
         }
+        guard.ward.webrtc.forget(&guard.session);
     })
 }
 

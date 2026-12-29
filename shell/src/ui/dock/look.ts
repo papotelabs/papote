@@ -10,6 +10,7 @@ import { DISCLOSURE, TOUCH } from "../lib/look";
 import type { MdLook } from "../lib/MarkdownTree";
 import { DOC_LOOK } from "../lib/markdownLook";
 import { cx } from "../lib/native";
+import { CHIPS_ON_ACCENT } from "../links/chipLook";
 
 /** The panel: a column the width of its pane, and the container its narrow rules read. */
 export const DOCK = "relative flex-col min-block-0 min-inline-0 bg-surface @container/dock";
@@ -65,6 +66,22 @@ export const CROW = cx(
   "data-[state=needs-you]:before:absolute data-[state=needs-you]:before:inset-y-0 data-[state=needs-you]:before:start-[-0.45rem]",
   "data-[state=needs-you]:before:inline-[3px] data-[state=needs-you]:before:rounded-pill data-[state=needs-you]:before:bg-bad-text data-[state=needs-you]:before:content-['']",
 );
+/**
+ * One nesting level's indent: the agent icon's width. No row reserves a gutter, so every top-level
+ * row's icon starts at the same edge, with or without children.
+ */
+export const CROW_STEP_REM = 1.5;
+/** Where a level's guide line stands from that level's edge: under the centre of its agent icon (1.5rem wide). */
+export const CROW_GUIDE_REM = 0.75;
+/**
+ * A nested row's guide lines, one per level above it (mockup: conversations, indent fix, `.kids`):
+ * 1px in the strong border's colour, the row's content 0.75rem to its right. The list is flat
+ * (SelectList), so each row draws its own stretch of every line, reaching through its row's padding
+ * and border and the gap above it (SelectList's ITEM and LIST) to meet the row before's.
+ */
+export const CROW_GUIDE = "pointer-events-none absolute inset-bs-[calc(-0.55rem_-_3px)] inset-be-[calc(-0.55rem_-_1px)] inline-[1px] bg-border-strong";
+/** A parent's fold toggle, right after its title: it rises into the row's padding rather than push the title down. */
+export const CROW_FOLD = "flex flex-none -mbs-[0.2rem]";
 export const CROW_MAIN = "flex min-inline-0 flex-1 flex-col gap-[1px] leading-[1.3]";
 export const CROW_TOP = "flex min-inline-0 items-baseline gap-2";
 /** The title wraps to two lines before it is cut, so a long title still reads. */
@@ -72,6 +89,8 @@ export const CROW_TITLE = "min-inline-0 line-clamp-2 text-sm font-semibold break
 export const CROW_TITLE_ENDED = "min-inline-0 line-clamp-2 text-sm font-medium break-words";
 export const CROW_WHEN = "ms-auto flex-none text-xs whitespace-nowrap text-muted";
 export const CROW_META = "truncate text-xs text-muted";
+/** A row's tags, and an open conversation's under its chip (TagList.tsx): one line of pills; those that do not fit wrap out of sight. */
+export const CROW_TAGS = "mbs-[2px] flex max-block-[1.25rem] min-inline-0 flex-wrap gap-1 overflow-hidden";
 /** The row's state chip, words and mark, over its cost; a very narrow panel keeps the mark alone. */
 export const CROW_SIDE = "flex flex-none flex-col items-end gap-[4px] @max-[20rem]/dock:[&_.st-l]:sr-only";
 export const COST = "text-xs text-muted tabular-nums";
@@ -86,6 +105,8 @@ export const LIST_SEARCH = cx(
   "[&_.ui-text-field]:bg-transparent [&_.ui-text-field]:p-0 [&_.ui-text-field]:[font:inherit] [&_.ui-text-field]:outline-none",
 );
 export const LIST_CHIPS = "flex flex-wrap gap-1";
+/** While the list is filtered: how many rows are left, then Clear at the line's end. */
+export const LIST_FILTERED = "flex min-inline-0 items-center justify-between gap-2 text-xs text-muted";
 export const CLIST_FOOT ="flex flex-none items-center gap-2 border-bs border-border bg-bg px-3 py-2";
 
 /* ---------- Popovers and menus ---------- */
@@ -108,20 +129,29 @@ export const MOVE_NOTE = "px-2 py-1 text-xs text-muted";
 
 /* ---------- One conversation: its head ---------- */
 
-/** ←, the face, the title over the chip and meta line, the state, Stop and ⋯. A narrow panel shows the state's mark alone. */
+/**
+ * ←, the face, the title over the chip and meta line, the state, Stop and ⋯. A narrow panel shows the
+ * state's mark alone, and gives the chip's line and the tags' the head's whole width, each on a line
+ * of its own under the title's (CV_ID's parts laid out in the head itself).
+ */
 export const CONVO_HEAD = cx(
   "flex flex-none items-center gap-2 min-block-[3.1rem] border-be border-border p-2",
   "[&_.back-btn]:text-[1.05rem] [&_.back-btn]:text-muted [&_.back-btn:hover]:text-accent-text",
-  "@max-[28rem]/dock:[&_.st-l]:sr-only",
+  "@max-[28rem]/dock:[&_.st-l]:sr-only @max-[28rem]/dock:flex-wrap",
   "@max-[26rem]/dock:gap-1 @max-[26rem]/dock:px-2 @max-[26rem]/dock:py-1",
 );
-export const CV_ID = "flex min-inline-0 flex-[1_1_auto] flex-col";
+export const CV_ID = "flex min-inline-0 flex-[1_1_auto] flex-col @max-[28rem]/dock:contents";
 /** The title, the open conversation's and the start form's: it cuts its words. */
-export const CONVO_TITLE = "m-0 flex min-inline-0 text-sm leading-[1.2] font-semibold";
+export const CONVO_TITLE = "m-0 flex min-inline-0 text-sm leading-[1.2] font-semibold @max-[28rem]/dock:flex-1";
 export const CONVO_TITLE_TEXT = "min-inline-0 truncate";
-/** The second line: the agent chip, then where and the cost, which give way first. */
-export const CV_SUB = "mbs-[2px] flex min-inline-0 items-center gap-[0.3rem] self-stretch text-xs text-muted [&_.ui-chip]:py-[0.05rem]";
-export const CV_META = "min-inline-0 flex-[0_3_auto] truncate text-xs text-muted";
+/** The second line: the chips, which give way, then the cost and context, kept whole. */
+export const CV_SUB = cx(
+  "mbs-[2px] flex min-inline-0 items-center gap-[0.3rem] self-stretch text-xs text-muted [&_.ui-chip]:py-[0.05rem] [&>*:not(:last-child)]:shrink",
+  "@max-[28rem]/dock:order-1 @max-[28rem]/dock:basis-full @max-[28rem]/dock:mbs-0",
+);
+/** The open conversation's tags under its chip's line: a line of their own in a narrow panel. */
+export const CV_TAGS = cx(CROW_TAGS, "@max-[28rem]/dock:order-2 @max-[28rem]/dock:basis-full");
+export const CV_META = "flex-none whitespace-nowrap text-xs text-muted";
 export const STOP_ERROR = "m-0 flex-none border-be border-border px-3 py-1";
 /** The banner of a hidden automated run, opened read only (AutomatedRun.tsx): under the head. */
 export const RUN_BANNER = "m-0 flex-none border-be border-border bg-surface-2 px-3 py-2 text-xs text-muted [overflow-wrap:anywhere]";
@@ -162,17 +192,28 @@ export function provDot(name: string): string {
 
 /* ---------- The agent chip and its panel ---------- */
 
-/** The chip's wrapper: the chip keeps its width, its model and agent name give way on a narrow line. */
+/**
+ * The chip's wrapper: the chip keeps its width; on a narrow line the approval mode gives way first,
+ * then the model and the demo's name, the agent's name last.
+ */
 export const PK = cx(
   "relative inline-flex min-inline-0 max-inline-full flex-[0_0_auto]",
   "[&>.ui-chip]:min-inline-0 [&>.ui-chip]:max-inline-full [&>.ui-chip]:overflow-hidden [&>.ui-chip]:text-text",
 );
 export const PK_SEP = "flex-none text-muted";
-export const PK_AGENT = "min-inline-0 flex-[0_1_auto] truncate";
-export const PK_MODEL = "min-inline-[1.5rem] flex-[0_10_auto] truncate";
+/**
+ * The agent's name takes its own width before the parts after it, which share what is left: it is
+ * cut only where the chip is narrower than it, leaving room for the dot after it and the caret.
+ */
+export const PK_AGENT = "min-inline-0 flex-none max-inline-[calc(100%-2.25rem)] truncate";
+export const PK_MODEL = "min-inline-0 flex-[0_1_auto] truncate";
 export const PK_EFFORT = "flex-none";
-/** The approval mode, when not the default: it gives way before the model and the agent. */
-export const PK_APPROVAL = "min-inline-[1rem] flex-[0_100_auto] truncate";
+/**
+ * The approval mode, when not the default, with its separator: it gives way wholly before the model
+ * and the demo's name lose a pixel (which would cut them with an ellipsis), hence its weight.
+ */
+export const PK_APPROVAL = "flex min-inline-0 flex-[0_100000_auto] items-center gap-[inherit] overflow-hidden";
+export const PK_APPROVAL_TEXT = "min-inline-0 truncate";
 
 /** A section of the panel; the next ones are ruled off from the one above. */
 export const PP_SEC = "flex flex-col gap-[2px]";
@@ -209,8 +250,17 @@ const MSG_SKIPPED = "[content-visibility:auto] [contain-intrinsic-block-size:aut
 export const MSG_USER = cx(
   MSG_SKIPPED,
   "max-inline-[94%] self-end rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm bg-accent px-3 py-2 text-sm text-on-accent [&_a]:text-on-accent",
+  CHIPS_ON_ACCENT, // its link chips, in the colours that read on the accent
   "@max-[26rem]/dock:max-inline-[88%]",
 );
+/** A message another conversation's agent sent (IncomingMessage.tsx): the person's bubble's place and shape, in the warning tint. */
+export const MSG_INCOMING = cx(
+  MSG_SKIPPED,
+  "flex max-inline-[94%] flex-col gap-1 self-end rounded-ss-lg rounded-se-lg rounded-es-lg rounded-ee-sm border border-pending-border bg-pending-bg px-3 py-2 text-sm text-pending-text",
+  "@max-[26rem]/dock:max-inline-[88%]",
+);
+export const MSG_INCOMING_HEAD = "flex min-inline-0 items-center gap-1 text-xs font-medium";
+export const MSG_INCOMING_LINK = "min-inline-0 truncate text-pending-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";
 export const MSG_AGENT = cx(
   MSG_SKIPPED,
   "flex inline-[94%] max-inline-[94%] gap-2 self-start text-sm",
@@ -263,8 +313,8 @@ export const STEP = "flex inline-fit max-inline-full items-center gap-2 rounded-
 /** A tool that runs: the live turn's mark at its start, its time at its end. */
 export const STEP_LIVE = cx(STEP, "text-text");
 export const STEP_ELAPSED = "ms-1 text-muted tabular-nums";
-/** A finished tool's ✓ or ✕, an unanswered call's dot, and a group's ⚠ when only some of its calls failed. */
-export const STEP_MARK = { done: "text-ok-text", failed: "text-bad-text", waiting: "text-muted", partial: "text-pending-text" } as const;
+/** A finished tool's ✓ or ✕, an unanswered or declined call's mark, and a group's ⚠ when only some of its calls failed. */
+export const STEP_MARK = { done: "text-ok-text", failed: "text-bad-text", waiting: "text-muted", declined: "text-muted", partial: "text-pending-text" } as const;
 /** Tool calls in a row, folded (ToolGroup.tsx): grows open and shrinks closed. */
 export const TOOL_GROUP = cx(DISCLOSURE, "group/tools");
 /** Its summary: a step's chip with a chevron that turns when open. */
@@ -272,7 +322,10 @@ export const TOOL_GROUP_SUMMARY = cx(
   STEP,
   "cursor-pointer list-none select-none hover:text-text [&::-webkit-details-marker]:hidden",
 );
-export const TOOL_GROUP_CHEVRON = "inline-block transition-transform duration-150 group-open/tools:rotate-90 motion-reduce:transition-none";
+export const TOOL_GROUP_CHEVRON = "inline-block shrink-0 transition-transform duration-150 group-open/tools:rotate-90 motion-reduce:transition-none";
+/** Its mark, its count and its failed count: one line each, never narrowed by a long list of tools. */
+export const TOOL_GROUP_FIXED = "shrink-0 whitespace-nowrap";
+/** Which tools, how many times: the one part that gives way, cut with an ellipsis (the title has it whole). */
 export const TOOL_GROUP_TOOLS = "min-inline-0 truncate";
 /** The calls, under the summary. */
 export const TOOL_GROUP_BODY = "flex flex-col gap-2 pbs-2 ps-3";
@@ -283,7 +336,7 @@ export const TOOL_GROUP_REPLY = "flex flex-col gap-2";
 
 /** The agent's name heading its turn, with the live mark while it is there. */
 export const TURN_WHO = "m-0 flex items-center gap-[7px] text-xs font-semibold text-muted tabular-nums";
-/** "Done · 41 sec" after an earlier turn's last reply (in-app.html's done line). */
+/** A muted line under the wait for a free place: why it waits, and where the limit is set. */
 export const DONE_TAIL = "m-0 text-xs text-muted tabular-nums";
 /** Opening a conversation: the glide alone in the message area, its line under it. */
 export const OPENING = "flex flex-1 flex-col items-center justify-center gap-3 p-4 pbe-[3.75rem] text-center";
@@ -341,37 +394,7 @@ export const FORM_ROW = "flex flex-wrap items-center gap-2";
 
 /* ---------- The veil over a conversation being compacted (CompactingVeil.tsx) ---------- */
 
-/** The messages and the composer, which the veil covers; the head and its lines stay out of it. */
-export const VEILED = "relative flex min-block-0 flex-1 flex-col";
-/** Covered: a stacking context of its own, so nothing under the veil rises over it and the veil's level stays inside. */
-export const VEILED_COVERED = "relative isolate flex min-block-0 flex-1 flex-col";
-/** The messages' part and the composer's: no box of their own, so both are laid out as without it. */
-export const VEILED_PART = "contents";
-/** The composer held while the veil is lifted: dimmed, as a disabled control is. */
-export const VEILED_HELD = "contents [&>*]:opacity-50";
-/**
- * The veil's live region, by what it shows. `off`: in the page with nothing drawn, so the veil is
- * announced when it comes. `veil`: the theme's background, see-through and blurred, over the
- * messages and the composer, its words centred; in the theme's own colours, so it sits with both
- * the light and the dark palette. `lifted`: one line above the composer.
- */
-export const VEIL: Record<"off" | "veil" | "lifted", string> = {
-  off: "sr-only",
-  veil: cx(
-    "absolute inset-0 z-30 flex flex-col items-center justify-center overflow-auto p-4 text-center text-text",
-    "bg-bg/70 backdrop-blur-[3px]",
-  ),
-  lifted: "flex flex-none flex-wrap items-center gap-2 border-bs border-border bg-surface-2 px-3 py-1 text-xs text-muted",
-};
-/** The veil's words, in a column no wider than a short line. */
-export const VEIL_BOX = "flex max-inline-full inline-[20rem] flex-col items-center gap-2";
-export const VEIL_TITLE = "m-0 text-sm font-semibold";
-export const VEIL_DETAIL = "m-0 text-xs text-muted tabular-nums";
-/** The bar across the column; the button a step under it. */
-export const VEIL_BAR = "self-stretch";
-export const VEIL_LIFT = "mbs-2";
-/** The lifted veil's line: its words take the room, Show veil ends it. */
-export const VEIL_LIFTED_TEXT = "m-0 min-inline-0 flex-1 tabular-nums";
+export * from "./veilLook";
 
 /* ---------- What the provider says (ProviderNotes.tsx) ---------- */
 
@@ -383,8 +406,8 @@ export const DEMO_TEXT = "m-0 min-inline-0 [overflow-wrap:anywhere] [&_.ui-code]
 export const DEMO_LEAD = "font-semibold text-text";
 /** Its place in the composer and on Home: above the box. */
 export const DEMO_IN_COMPOSER = "mbe-2";
-/** "Demo" beside the chip's dot. */
-export const PK_DEMO = "flex-none text-muted";
+/** "Demo" beside the chip's dot: it gives way before the agent's name. */
+export const PK_DEMO = "min-inline-0 flex-[0_1_auto] truncate text-muted";
 /** Under the conversation's head: the model the outside agent ran, then the turn's notice. */
 export const RUN_LINES = "flex flex-none flex-wrap items-baseline gap-x-3 gap-y-[2px] border-be border-border bg-bg px-3 py-1 text-xs text-muted";
 export const RUN_LINES_EMPTY = "contents";
@@ -415,23 +438,9 @@ export const PREPARED_NOTE_LINES = "m-0 flex min-inline-0 flex-1 flex-col gap-1 
 /** The messages' region while the review stands in its place: out of the layout, still in the page, so its scroll following stays attached. */
 export const MESSAGES_AWAY = "hidden";
 
-/* ---------- Go to the top, to the latest message (ScrollEnds.tsx) ---------- */
-
-/** The messages and the buttons floating over their bottom right corner, which do not scroll with them. */
-export const MESSAGES_FRAME = "relative flex min-block-0 flex-1 flex-col";
-/** The messages while the buttons show: room at their end, so the last line never sits under them. */
-export const MESSAGES_CLEAR = "pbe-[3.25rem]! max-regular:pbe-[4rem]!";
-/** The two buttons, side by side, in the corner; the room between them lets clicks through to the messages. */
-export const ENDS = "pointer-events-none absolute inset-be-3 end-4 z-2 flex gap-1 @max-[26rem]/dock:end-3";
-/** A button: a round tile over the text, faded out when there is nowhere to go (never focusable then). */
-const END_BUTTON = cx(
-  "pointer-events-auto rounded-full! border-border! bg-surface! shadow-pop hover:bg-surface-2!",
-  "transition-[opacity,visibility] duration-150 motion-reduce:transition-none",
-);
-export const END: Record<"shown" | "hidden", string> = {
-  shown: cx(END_BUTTON, "visible opacity-100"),
-  hidden: cx(END_BUTTON, "invisible opacity-0"),
-};
+/** The agent chip panel's agents (AgentList.tsx): about 8 rows, then they scroll, Provider and Model staying in reach. */
+export const PP_AGENTS = "max-block-[16.5rem] overflow-y-auto";
+export const PP_FILTER = "mx-2 mbe-1";
 /** The panel: the conversation's body under its head, scrolled when the task is long. */
 export const REVIEW = "flex min-block-0 flex-1 flex-col gap-3 overflow-auto p-4 @max-[26rem]/dock:p-3";
 export const REVIEW_TITLE = "m-0 text-md font-semibold";
@@ -446,8 +455,8 @@ export const REVIEW_NOTE = "-mbs-1 m-0 text-xs text-muted [overflow-wrap:anywher
 /** The folder beside Works in: its chip, its path and whose it is. */
 export const REVIEW_PLACE = "flex min-inline-0 flex-wrap items-center gap-2 pbe-[0.3rem] text-sm [overflow-wrap:anywhere]";
 export const REVIEW_FORM = "flex flex-col gap-2";
-/** The task's box: many rows, resized by its corner, never narrower than the panel. */
-export const REVIEW_TASK = "min-block-[8rem] inline-full resize-y";
+/** The task's box: it grows with the task, resized by its corner too, never narrower than the panel. */
+export const REVIEW_TASK = "inline-full resize-y";
 /** The hint, then Reject and Send at the end, also when the row wraps. */
 export const REVIEW_TOOLS = "flex flex-wrap items-center gap-2";
 export const REVIEW_ACTIONS = "ms-auto flex flex-wrap items-center gap-2";

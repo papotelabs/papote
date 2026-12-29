@@ -37,6 +37,12 @@ const COMMANDS: &[&str] = &[
     "app_flavour",
     "notify_clickable",
     "notification_click_ack",
+    "notification_remove",
+    "remote_backend_get",
+    "remote_backend_set",
+    "remote_backend_clear",
+    "remote_backend_restart",
+    "request_attention",
 ];
 
 /// The Tauri resource (`bundle.resources` of tauri.conf.json): the offline export of the plugins
@@ -71,7 +77,12 @@ fn vet_release_overrides() {
     }
 }
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 fn main() {
+    // Another checkout's run of this script, in a shared target folder, is not this one's.
+    println!("cargo:rerun-if-env-changed=PAPOTE_CHECKOUT");
     println!("cargo:rerun-if-env-changed=PAPOTE_RELEASE_URL");
     println!("cargo:rerun-if-env-changed=PAPOTE_RELEASE_INSTALLERS_URL");
     vet_release_overrides();

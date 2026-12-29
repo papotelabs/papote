@@ -1,6 +1,6 @@
 # Git plugin › Worktrees
 
-A conversation can work in a Git worktree of its own, `.papote/work/<name>` on the branch `papote/<name>`. The Git plugin (`plugins/git`) ends such a conversation in one of four ways, each with a form that says what it will do before the person confirms. This page is for developers working on those endings; the first three are summarised from the plugin's guide, the fourth in full.
+A conversation can work in a Git worktree of its own, `.papote/work/<name>` on the branch `papote/<name>`. The Git plugin (`plugins/git`) ends such a conversation in one of four ways, each with a form that says what it will do before the person confirms. It also shows the person what a conversation changed (See diff, below). This page is for developers working on those endings and that view; the first three are summarised from the plugin's guide, the fourth in full.
 
 This page was written from the code of the branch that added the fourth way (Git plugin 0.5.0, commit "Git: End, push and open a pull request"). The other ways were not re-read line by line: check `plugins/git/backend/src/finish_plan.rs` before relying on their details.
 
@@ -15,19 +15,18 @@ They are the `end` list of the plugin's `conversation.workingFolder` entry in `p
 | `pull-request` | End, push and open a pull request | As `push`, then opens a GitHub pull request, and ends only when GitHub has it. See below. |
 | `discard` | End and discard (shown as End and clean up when nothing is lost) | Removes the worktree and its branch. The only red choice. |
 
-Mockups: [1 Branch chip on the main checkout](mockup:git-worktrees/1%20Branch%20chip%20on%20the%20main%20checkout), [6 End menu with a worktree](mockup:git-worktrees/6%20End%20menu%20with%20a%20worktree), [7 End and merge dialog](mockup:git-worktrees/7%20End%20and%20merge%20dialog), [8 End and push dialog](mockup:git-worktrees/8%20End%20and%20push%20dialog), [9 End and discard dialog](mockup:git-worktrees/9%20End%20and%20discard%20dialog), [10 Finish card, waiting](mockup:git-worktrees/10%20Finish%20card,%20waiting), [11 Finish card, settled](mockup:git-worktrees/11%20Finish%20card,%20settled).
+Mockups: [1 Branch chip on the main checkout](mockup:git-worktrees/1%20Branch%20chip%20on%20the%20main%20checkout), [6 End menu with a worktree](mockup:git-worktrees/6%20End%20menu%20with%20a%20worktree), [7 End and merge dialog](mockup:git-worktrees/7%20End%20and%20merge%20dialog), [8 End and push dialog](mockup:git-worktrees/8%20End%20and%20push%20dialog), [9 End and discard dialog](mockup:git-worktrees/9%20End%20and%20discard%20dialog).
 
-The agent calls `git.finish` when its work is done. It leaves a card with the choices, returns `{ outcome: "asked", details }` at once, and the conversation ends once the person confirms one form. Its `action` argument (`merge`, `push`, `pull-request`, `discard`) only decides which choice comes first. The card leaves the pull request out when no remote is on github.com over https (`finish_tool.rs`); a failed query leaves it out too.
+The person ends a worktree from the conversation's End menu only. The agent's `git.finish` tool and the card it left in the conversation were removed on 2026-12-22.
 
 ## End, push and open a pull request
 
-**Built 2026-12-18** (branch `papote/add-a-fourth-way-to-end-a-conversation-t`; Git plugin 0.5.0). Code: `finish_pr.rs` (inputs, blockers, end handler) and `finish_pr_plan.rs` (summary and fields) in `plugins/git/backend/src/`, with `pull_request.rs` and `github.rs` doing the GitHub side. Mockups: [12 End, push and open a pull request dialog](mockup:git-worktrees/12%20End,%20push%20and%20open%20a%20pull%20request%20dialog), [13 Pull request failed after push](mockup:git-worktrees/13%20Pull%20request%20failed%20after%20push), [14 Finish card, pull request opened](mockup:git-worktrees/14%20Finish%20card,%20pull%20request%20opened). The mockups are sketches: where they differ from the rules below (mockup 12 shows a remote choice beside a commit message), the rules, taken from the code, win.
+**Built 2026-12-18** (branch `papote/add-a-fourth-way-to-end-a-conversation-t`; Git plugin 0.5.0). Code: `finish_pr.rs` (inputs, blockers, end handler) and `finish_pr_plan.rs` (summary and fields) in `plugins/git/backend/src/`, with `pull_request.rs` and `github.rs` doing the GitHub side. Mockups: [12 End, push and open a pull request dialog](mockup:git-worktrees/12%20End,%20push%20and%20open%20a%20pull%20request%20dialog) and [13 Pull request failed after push](mockup:git-worktrees/13%20Pull%20request%20failed%20after%20push). The mockups are sketches: where they differ from the rules below (mockup 12 shows a remote choice beside a commit message), the rules, taken from the code, win.
 
 ### When it is offered
 
 - Only for a remote whose every URL (fetch and push) is an https URL on github.com, all of one repository. At most 20 remotes are read.
 - The End menu always lists it, because the manifest's `end` list is static. With no such remote the dialog opens with the blocker `not-github` and the button stays off. Its message points to **End and push to a branch** for other hosts.
-- `git.finish`'s card lists it only when such a remote exists.
 
 ### The dialog's fields
 
@@ -76,10 +75,27 @@ An end answer (`<handler>.end` → `{ ok: true, removed, message?, warnings?, li
 - A link out of shape is dropped and the end still succeeds (`crates/papote-core/src/plugin/end_link.rs`; read in `working_folder_end.rs`).
 - It reaches the shell in `conversation.end`'s result (`ConversationEndResult.link`), never together with a card.
 
-In the shell:
+In the shell, the end toast gets a button labelled with the link's title that opens the address in the person's browser (`shell/src/state/conversationEnd.ts`).
 
-- The end toast gets a button labelled with the link's title that opens the address in the person's browser (`shell/src/state/conversationEnd.ts`).
-- When the end ran from the form under `git.finish`'s card, the form is replaced by a settled result: the plugin's words and the link, kept until a new end opens under that card (`shell/src/ui/dock/EndSettled.tsx`). Mockup 14. The other three ways leave the card as it is.
+## See diff
+
+**Built 2026-12-26.** Two ways open the Git tab's Review screen on a change, and one builder, `route` in [show.rs](file:plugins/git/backend/src/show.rs), writes the address for both: `/w/<ws>/git/<file segments>?pane=git%3Areview&…` (no segments for the file list), the query holding `view=review`, `kind` (`branches` or `folder` here), and `base`, `head`, `uncommitted` and `folder` (the worktree's slug) as the comparison needs ([[Plugin system › Core slots]] for the route's `pane`).
+
+- **See diff in a conversation's menu**: the manifest's `shell.menu` entry `see-diff` at `conversation/item`, handler `conversation.diff`. It only resolves the two sides, never lists the diff, and answers the route, which the shell follows; a refusal is a toast.
+- **The agent's `git.show_changes`** ([show_tool.rs](file:plugins/git/backend/src/show_tool.rs)): leaves a `changes` card ([changesCard.ts](file:plugins/git/views/changesCard.ts)) saying what is compared, in which folder, and the files and lines changed then, with a **See diff** button. An agent never moves the person's screen: nothing opens until the person clicks. `folder` (`.` or a worktree, default the call's own folder), `show` (`uncommitted`, `branch`, `commit`), `base`, `head`, `rev` and `path` (a changed file to open on) say what to show. Nothing changed answers with no card. A `commit` whose parent a shallow clone did not fetch is refused, the refusal naming `git fetch --unshallow`; `git.show` gives such a commit with no files and no patch, and a `note`. Read-only.
+
+What the menu's See diff shows, by the conversation's `workPlace`:
+
+| `workPlace` | Shows |
+|---|---|
+| `own`, `shared` | The worktree named by `folder` (its own, or the one it shares): its branch with its uncommitted work, against what it started from: the record's base branch if it still exists, else its base commit, else the repository's default branch (`origin/HEAD`, else main, master, develop or dev). With none, a toast asks to pick the two sides in the Review pane |
+| `workspace` | The main checkout's uncommitted changes, against HEAD |
+| `own-pending` | Nothing: a toast says the worktree is made with the conversation's first message |
+| A worktree that is gone | Nothing: a toast says it was removed, so there is nothing left to compare |
+
+A card's address is fixed when the card is shown. Pressed after its worktree was removed, the Review screen says "This worktree was removed: there is nothing left to compare." ([review.rs](file:plugins/git/backend/src/review.rs) `gone`); a `commit` card names no folder, only two full hashes, and still opens.
+
+The Review pane takes the comparison an address names when it differs from its pickers' ([review.ts](file:plugins/git/views/review.ts)): the pickers show it, it is kept as the last choice (unless the address has `from=history`: a commit the History opened leaves the person's own pick kept), and it is read. A review of one commit answers its facts as `commit` in `review.open`, with the state `shallow` when a shallow clone did not fetch its parent: the screen shows its header and says its changes cannot be shown. At compact width, where the screen shows the list or one file, an address that names a file opens on that file, **All files** going back to the list. The Review screen writes the file it shows into the address, replacing the history entry ([reviewAddress.ts](file:plugins/git/views/reviewAddress.ts)), so See diff pressed again after the person moved to another file is a new address and opens.
 
 ## Not built
 

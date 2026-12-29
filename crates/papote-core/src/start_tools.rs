@@ -47,7 +47,8 @@ pub const CLOSE_CONVERSATION_DESCRIPTION: &str = "Closes a conversation you star
 papote__call_agent (mode `start`, or one it started) once its turn is over, as papote__close \
 closes your own: it is ended and takes no more messages until the person reopens it. Refused \
 while its turn is running or waits on a card: stop it first. Only for conversations you started: \
-any other id is refused. No card.";
+any other id is refused (another conversation of this workspace is closed with \
+papote__set_conversation_state, when your tools have it). No card.";
 
 fn id_schema() -> Value {
     json!({

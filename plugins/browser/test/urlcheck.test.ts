@@ -1,7 +1,8 @@
 // The Dashboard panel URL check (views/panel/urlcheck.ts) in a stand-in shell, backend and
 // dashboard: setting the address and interval into its config, a check's facts and thumbnail, a
-// host not allowed, a timeout, "another check runs now" tried again quietly, checks only while
-// shown, Check now, and a new address from the dashboard.
+// host not allowed, a timeout or failure in the core's words without its method's name, "another
+// check runs now" tried again quietly, checks only while shown, Check now, a new address from the
+// dashboard, and the layout by the dashboard's columns whatever the size class.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConfigHost } from "@papote/plugin-common/testing";
@@ -82,6 +83,10 @@ describe("the URL check panel", () => {
     expect(shell.one("ui-empty").props.title).toBe("No URL to check");
     expect(checks()).toEqual([]);
     await act(shell.byText("ui-button", "Set the URL"));
+    // Cancel, then the primary Save, at the end of the form.
+    const actions = shell.find("ui-row", (r) => r.children.includes(shell.byText("ui-button", "Save").id));
+    expect(actions.props.justify).toBe("end");
+    expect(actions.children.map((id) => shell.textOf(shell.nodes.get(id) as Node))).toEqual(["Cancel", "Save"]);
     await act(shell.one("ui-text-field"), "input", { value: "ftp://x.test", seq: 1 });
     await act(shell.byText("ui-button", "Save"));
     expect(shell.one("ui-text-field").props.error).toBe("Type an http or https address, without a user or password.");
@@ -109,11 +114,12 @@ describe("the URL check panel", () => {
     await open({ "url.check": () => answer({ url: "http://localhost:5173/login" }) }, { url: URL, minutes: 10 });
     expect(checks()).toEqual([URL]);
     const status = shell.one("ui-status");
-    expect([status.props.state, status.props.detail, shell.textOf(status)]).toEqual(["succeeded", "200", "Up"]);
+    // The code is said once, among the facts, not beside "Up" too.
+    expect([status.props.state, status.props.detail, shell.textOf(status)]).toEqual(["succeeded", undefined, "Up"]);
     expect(shell.text()).toContain("Every 10 min");
     expect(kv()).toMatchObject({
-      "HTTP status": "200", "Response time": "412 ms", "Page title": "Home", "Landed on": "http://localhost:5173/login",
-      Problems: "1 console error, 2 failed requests",
+      "Status code": "200", "Response time": "412 ms", "Page title": "Home", "Leads to": "http://localhost:5173/login",
+      "Problems on the page": "1 error message, 2 files that did not load",
     });
     expect(shell.one("ui-time").props.at).toEqual(expect.any(Number));
     const link = shell.find("ui-link", (l) => l.children.length > 0 && shell.nodes.get(l.children[0] ?? "")?.tag === "ui-image");
@@ -129,36 +135,78 @@ describe("the URL check panel", () => {
     next = answer({ status: null, title: " ", problems: { consoleErrors: 0, exceptions: 2, failedRequests: 0, blockedRequests: 1 } });
     await act(button("Check now"));
     expect(shell.one("ui-status").props.state).toBe("warning");
-    expect(kv()).toMatchObject({ "HTTP status": "none", "Page title": "(no title)", Problems: "2 exceptions, 1 blocked request" });
+    expect(shell.textOf(shell.one("ui-status"))).toBe("Loaded, no status code");
+    expect(kv()).toMatchObject({ "Page title": "(no title)", "Problems on the page": "2 script errors, 1 file from a host not allowed" });
+    expect(kv()).not.toHaveProperty("Status code");
     next = answer({ problems: { consoleErrors: 0, exceptions: 0, failedRequests: 0, blockedRequests: 0 } });
     await act(button("Check now"));
-    expect(kv().Problems).toBe("None");
+    expect(kv()["Problems on the page"]).toBe("None");
     expect(shell.one("ui-image")).toBeTruthy();
   });
 
   it("says a host is not allowed, and where to allow it", async () => {
     await open({ "url.check": () => { throw refusal("host", "browser.check: example.com is not checked: …"); } }, { url: "https://example.com" });
     const callout = shell.one("ui-callout");
-    expect(callout.props.title).toBe("This host is not allowed");
+    // It was refused, never checked: no "Last checked".
+    expect(callout.props.title).toBe("Not checked: this host is not allowed");
+    expect(shell.all("ui-time")).toEqual([]);
+    expect(shell.text()).not.toContain("Last checked");
     expect(shell.textOf(callout)).toContain("setting “Other hosts agents may open”");
     expect(callout.props.icon).toBe("shield");
     expect(shell.byText("ui-link", "Open the Browser plugin's settings").props.href).toBe("papote:settings/plugins/plugin/browser");
     expect(shell.all("ui-status")).toEqual([]);
   });
 
-  it("is down with the core's words on a timeout or a failed load, and on an answer it cannot read", async () => {
-    let fail: unknown = refusal("timeout", "browser.check: http://localhost:5173/ did not answer within 10000 ms");
-    await open({ "url.check": () => { if (fail) throw fail; return { nope: true }; } }, { url: URL });
+  it("is down with one message in plain words, the address said once and the core's words behind Details", async () => {
+    let fail: unknown = refusal("failed", "browser.check: could not open http://127.0.0.1:59999/: net::ERR_CONNECTION_REFUSED");
+    await open({ "url.check": () => { if (fail) throw fail; return { nope: true }; } }, { url: "http://127.0.0.1:59999/" });
     expect(shell.one("ui-status").props.state).toBe("failed");
-    expect(shell.one("ui-callout").props.title).toBe("Did not answer in time");
-    expect(shell.text(shell.one("ui-callout"))).toContain("did not answer within 10000 ms");
-    fail = new Error("net::ERR_CONNECTION_REFUSED");
+    const callout = () => shell.one("ui-callout");
+    expect(callout().props).toMatchObject({ tone: "danger", details: "could not open http://127.0.0.1:59999/: net::ERR_CONNECTION_REFUSED", detailsLabel: "Details" });
+    expect(callout().props.title).toBeUndefined();
+    expect(shell.all("ui-disclosure")).toEqual([]);
+    expect(shell.textOf(callout())).toBe("The connection was refused. Check that the server is running.");
+    // The address is shown once, above; the core method's name and the code are only behind Details.
+    expect(shell.text().split("127.0.0.1:59999")).toHaveLength(2);
+    expect(shell.text()).not.toContain("ERR_");
+    expect(shell.text()).not.toContain("browser.check");
+    fail = refusal("timeout", "browser.check: http://localhost:5173/ did not answer within 10000 ms");
     await act(button("Check now"));
-    expect(shell.one("ui-callout").props.title).toBe("The check failed");
-    expect(shell.text(shell.one("ui-callout"))).toContain("ERR_CONNECTION_REFUSED");
+    expect(shell.textOf(callout())).toBe("It took too long to answer. It may be busy or down: it is checked again at the next interval.");
+    fail = refusal("failed", "browser.check: could not open http://127.0.0.1:59999/: the origin rules blocked https://login.example.com/start: not listed");
+    await act(button("Check now"));
+    expect(shell.textOf(callout())).toContain("The page leads to login.example.com, a host the check may not reach.");
+    expect(shell.byText("ui-link", "Open the Browser plugin's settings").props.href).toBe("papote:settings/plugins/plugin/browser");
+    expect(callout().props.details).toContain("the origin rules blocked https://login.example.com/start");
+    fail = new Error("the browser has stopped");
+    await act(button("Check now"));
+    expect(callout().props).toMatchObject({ details: "the browser has stopped" });
+    expect(shell.textOf(callout())).toBe("The check could not finish.");
     fail = null;
     await act(button("Check now"));
-    expect(shell.text(shell.one("ui-callout"))).toContain("The check's answer could not be read.");
+    expect(shell.textOf(callout())).toBe("The check's answer could not be read.");
+    expect(callout().props.details).toBeUndefined();
+  });
+
+  it("in one column gives the message the callout's full width, the core's words in a fold under it that stays open", async () => {
+    let fail: unknown = refusal("failed", "browser.check: could not open http://127.0.0.1:59999/: net::ERR_CONNECTION_REFUSED");
+    await open({ "url.check": () => { if (fail) throw fail; return { nope: true }; } }, { url: "http://127.0.0.1:59999/" }, { columns: 1 });
+    const callout = shell.one("ui-callout");
+    expect(callout.props.details).toBeUndefined();
+    expect(shell.textOf(callout)).toBe("The connection was refused. Check that the server is running.");
+    const fold = () => shell.one("ui-disclosure");
+    expect(fold().props).toEqual({ label: "Details", open: false });
+    expect(shell.textOf(fold())).toBe("could not open http://127.0.0.1:59999/: net::ERR_CONNECTION_REFUSED");
+    expect(shell.find("ui-code", () => true)).toBeTruthy();
+    await act(fold(), "toggle", { open: true });
+    fail = refusal("timeout", "browser.check: http://localhost:5173/ did not answer within 10000 ms");
+    await act(button("Check now"));
+    expect(fold().props.open).toBe(true);
+    expect(shell.textOf(fold())).toContain("did not answer within 10000 ms");
+    // No words from the core: nothing to fold.
+    fail = null;
+    await act(button("Check now"));
+    expect(shell.all("ui-disclosure")).toEqual([]);
   });
 
   it("tries again quietly, soon, when another check of the plugin runs", async () => {
@@ -213,10 +261,24 @@ describe("the URL check panel", () => {
     expect(shell.one("ui-number-field").props.value).toBe(15);
   });
 
-  it("speaks the new language when the environment changes", async () => {
-    await open({ "url.check": () => answer() }, { url: URL });
-    shell.post({ t: "init", api: 1, slot: "dashboard.panel", context: {}, theme: { mode: "light", tokens: {} }, locale: "fr", size: "compact" });
+  it("keeps the wide layout from two columns in a compact box, as at Half width, and when the environment changes", async () => {
+    await open({ "url.check": () => answer() }, { url: URL }, { size: "compact" });
+    const wide = () => {
+      expect(shell.all("ui-button", { label: "Check now" })).toHaveLength(1);
+      expect(shell.one("ui-kv").props.layout).toBe("inline");
+      // The facts and the thumbnail side by side: one row holds both.
+      const image = shell.one("ui-image");
+      expect(shell.all("ui-row").some((r) => r.children.some((c) => shell.nodes.get(c)?.tag === "ui-stack") && shell.all("ui-link").some((l) => r.children.includes(l.id) && l.children.includes(image.id)))).toBe(true);
+    };
+    wide();
+    shell.post({ t: "init", api: 1, slot: "dashboard.panel", context: {}, theme: { mode: "light", tokens: {} }, locale: "fr", size: "regular" });
     await settled();
+    wide();
+  });
+
+  it("stacks the facts above the thumbnail in one column", async () => {
+    await open({ "url.check": () => answer() }, { url: URL }, { columns: 1, size: "regular" });
+    expect(shell.one("ui-kv").props.layout).toBe("stacked");
     expect(shell.all("ui-icon-button", { label: "Check now" })).toHaveLength(1);
   });
 });

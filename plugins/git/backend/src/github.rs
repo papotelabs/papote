@@ -434,6 +434,8 @@ pub fn unanswered(error: &str, create: bool) -> Value {
         refusal("credentials", format!("the Git token could not be used: {shown}"))
     } else if has("refused by the Papote sandbox") {
         refusal("refused", format!("Papote did not let Git reach api.github.com: {shown}"))
+    } else if has(crate::git::HTTP_NOT_SENT) {
+        refusal("timeout", format!("GitHub was not asked: the call's git commands left no time for it. Nothing was sent: try again. ({shown})"))
     } else if has("did not finish within") || has("did not answer within") {
         let after = if create {
             ", so the pull request may have been opened or not: look at the repository's pull requests before trying again"

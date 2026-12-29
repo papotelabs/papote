@@ -41,7 +41,8 @@ export function clean(svg: Element): void {
   for (const el of [svg, ...svg.querySelectorAll("*")]) {
     for (const attr of [...el.attributes]) {
       const name = attr.name.toLowerCase();
-      const unsafe = name.startsWith("on") || (isLinkAttribute(name) && !attr.value.trim().startsWith("#")) || LOADS.test(attr.value);
+      // `background` is a legacy attribute that loads an image from its URL.
+      const unsafe = name.startsWith("on") || name === "background" || (isLinkAttribute(name) && !attr.value.trim().startsWith("#")) || LOADS.test(attr.value);
       if (unsafe) el.removeAttribute(attr.name);
     }
   }

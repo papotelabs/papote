@@ -17,6 +17,16 @@
 //! - **Updates** come from the plugin's own source only, when it is healthy and its offered
 //!   version fits and is above the active one. A file install is never updated by a catalogue
 //!   (row 202 D4): the card says it is also available.
+//! - **Publisher and review are bound to who signed them**: the card's and each offer's are
+//!   their own source's record of the version listed; the installed copy's
+//!   ([`RemoteInstalled::publisher`], [`RemoteInstalled::reviewed`]) are those of its active
+//!   version, found by exact version among what its own source lists. Never joined by plugin id
+//!   alone: a file, a recovered install, another source's copy or a version its source no longer
+//!   lists has none, even when the catalogue reviews the same id. The publisher also needs the
+//!   copy's `key_fingerprint` to be its source's root now ([`ListingSource::root_fingerprint`]):
+//!   a source removed and added again under the same id with another key names none. The review
+//!   does not: only the catalogue gives it, the one built-in source (id `papote`), which cannot
+//!   be removed and added again, and a rotation of its root keeps the mark on installed copies.
 
 use super::install::{InstallOrigin, InstalledIndex};
 use super::mark::PluginMark;
@@ -50,6 +60,11 @@ pub struct ListingSource {
     /// Healthy (state `ok`, its index for the channel it follows): it offers new plugins and
     /// updates. Otherwise only the plugins installed from it are listed.
     pub usable: bool,
+    /// The fingerprint of the root its index verified against, as the artifacts client's
+    /// `fingerprint` writes it (the same function, and format, that fills an install's
+    /// [`InstallOrigin::Source`] `key_fingerprint`): the key that signs its records now. A source
+    /// removed and added again under the same id with another key has another one.
+    pub root_fingerprint: String,
     /// Its plugins by id (as the index writes it; an id that does not read is left out).
     pub plugins: BTreeMap<String, Vec<ListingVersion>>,
     /// The versions it withdrew (yanked), by plugin id: never listed, read only to tell an
@@ -105,6 +120,11 @@ pub struct RemoteCard {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub experimental: bool,
+    /// Papote's team reviewed it ("Reviewed by Papote"). Set by the reader only for a plugin
+    /// listed from the Papote catalogue; `false` from any other source.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub reviewed: bool,
 }
 
 /// One plugin as the Marketplace lists it from the sources.
@@ -155,6 +175,10 @@ pub struct RemoteOffer {
     pub version: String,
     /// That version fits the running Papote.
     pub compatible: bool,
+    /// Papote's team reviewed that version: `true` only from the Papote catalogue.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub reviewed: bool,
 }
 
 /// The installed version of a listed plugin.
@@ -170,6 +194,15 @@ pub struct RemoteInstalled {
     /// The version its own source offers above it, when that source is healthy and the
     /// version fits; `null` otherwise.
     pub update: Option<String>,
+    /// The active version's publisher, as its own source's signed record names it; `null` when it
+    /// came from no source, its source no longer lists that version, or that source's key now is
+    /// not the one the copy came with.
+    pub publisher: Option<String>,
+    /// Papote's team reviewed the active version, and it came from the source whose review it is
+    /// (the Papote catalogue).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub reviewed: bool,
 }
 
 /// `plugin.remoteList` result.
@@ -228,6 +261,7 @@ fn card(listing: &Listing<'_>, id: PluginId) -> Option<RemotePlugin> {
             source: p.source.id.clone(),
             version: p.version.version.clone(),
             compatible: p.compatible,
+            reviewed: p.version.card.reviewed,
         })
         .collect();
     let installed = active.map(|(version, origin)| {
@@ -237,8 +271,25 @@ fn card(listing: &Listing<'_>, id: PluginId) -> Option<RemotePlugin> {
             .then(|| update_offer(main.source, &id, &version, listing.papote_version))
             .flatten()
             .map(|offer| offer.offered);
+        // The active version's own record, from its own source alone: never another source's
+        // listing of the same id, nor the version the card shows.
+        let signed = from_main
+            .then(|| listed_version(main.source, &id, &version))
+            .flatten();
+        // The publisher only when the key that signs the source's records now is the one the
+        // copy came with: a source removed and added again under the same id with another key
+        // never names the publisher of a copy the first key signed.
+        let same_key = matches!(&origin, InstallOrigin::Source { key_fingerprint, .. }
+            if *key_fingerprint == main.source.root_fingerprint);
         RemoteInstalled {
             update,
+            publisher: signed
+                .filter(|_| same_key)
+                .and_then(|v| v.card.publisher.clone()),
+            // Not bound to the key: `reviewed` comes only from the catalogue (id `papote`), the
+            // one built-in source, which cannot be removed and added again; a rotation of its
+            // root must not take the mark off copies already installed.
+            reviewed: signed.is_some_and(|v| v.card.reviewed),
             version,
             origin,
         }
@@ -258,6 +309,19 @@ fn card(listing: &Listing<'_>, id: PluginId) -> Option<RemotePlugin> {
         installed,
         id,
     })
+}
+
+/// `source`'s listing of `id` at exactly `version`, if it lists that one.
+fn listed_version<'a>(
+    source: &'a ListingSource,
+    id: &PluginId,
+    version: &str,
+) -> Option<&'a ListingVersion> {
+    source
+        .plugins
+        .get(id.as_str())?
+        .iter()
+        .find(|v| v.version == version)
 }
 
 /// What `source` lists of `id`: the highest version that fits, else its newest; `None` when it
@@ -312,3 +376,7 @@ pub(super) fn range_fits(range: Option<&str>, papote: &str) -> bool {
 #[cfg(test)]
 #[path = "remote_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "remote_review_tests.rs"]
+mod review_tests;

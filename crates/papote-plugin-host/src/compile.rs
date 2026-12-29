@@ -208,9 +208,15 @@ impl Inner {
             .map_err(|e| e.to_string())?
             .map_err(|e| format!("cannot read its component {}: {e}", component.display()))?;
         let (runner, cache) = (sandbox.runner.clone(), sandbox.compiled_root().join(id));
-        Ok(self
-            .compiles
-            .get_or_start(id, stamp, move || compile(runner, component, cache)))
+        let (tray, begin) = (self.background(), self.compiling(id));
+        Ok(self.compiles.get_or_start(id, stamp, move || {
+            // Only a compile that starts is shown, for as long as it runs.
+            let shown = tray.scope(begin);
+            async move {
+                let _shown = shown;
+                compile(runner, component, cache).await
+            }
+        }))
     }
 }
 
@@ -234,7 +240,7 @@ impl Host {
             let Some(component) = component_of(&entry.dir, m) else {
                 continue;
             };
-            if grant.allows(BackendKind::Wasm).is_err() {
+            if grant.allows(BackendKind::Wasm).is_err() || self.inner.held_back(grant).is_some() {
                 continue;
             }
             let (inner, id, runner) = (

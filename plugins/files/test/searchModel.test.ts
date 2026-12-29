@@ -16,6 +16,20 @@ describe("SearchResults", () => {
     expect(r.rows().map((x) => x.key)).toEqual(["a.rs", "b.rs"]);
   });
 
+  it("closes every file at once, keeping the lines listed for when one opens again", () => {
+    const r = new SearchResults();
+    r.set([{ path: "a.rs", count: 1 }, { path: "b.rs", count: 1 }]);
+    expect(r.size).toBe(2);
+    r.setLines("a.rs", [{ line: 1, text: "x" }]);
+    r.setOpen("a.rs", true);
+    r.setOpen("b.rs", true);
+    r.closeAll();
+    expect(r.rows().map((x) => [x.key, x.expanded])).toEqual([["a.rs", false], ["b.rs", false]]);
+    expect(r.listed("a.rs")).toBe(true);
+    r.setOpen("a.rs", true);
+    expect(r.rows().map((x) => x.key)).toEqual(["a.rs", lineKey("a.rs", 1), "b.rs"]);
+  });
+
   it("forgets every line with new counts", () => {
     const r = new SearchResults();
     r.set([{ path: "a.rs", count: 1 }]);

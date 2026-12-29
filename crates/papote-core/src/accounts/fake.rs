@@ -6,7 +6,7 @@ use super::catalogue::Provider;
 use super::id::{AccountKey, AccountSecret, ProviderId};
 use super::ports::{
     AccountError, AccountGrants, AccountOAuth, AccountSecrets, AccountStore, ConnectPlan,
-    ConnectSession, Connected,
+    ConnectSession, Connected, GrantsReservation,
 };
 use super::record::{Account, OwnClient};
 use crate::ids::{AccountId, WorkspaceSlug};
@@ -157,6 +157,8 @@ pub struct FakeAccountGrants {
     removed: Mutex<Vec<(ProviderId, AccountKey)>>,
     /// Every removal fails while set.
     pub fail: AtomicBool,
+    /// Every reservation fails while set, as a workspace that stays busy does.
+    pub busy: AtomicBool,
 }
 
 impl FakeAccountGrants {
@@ -168,6 +170,22 @@ impl FakeAccountGrants {
 
 #[async_trait]
 impl AccountGrants for FakeAccountGrants {
+    async fn reserve(&self) -> Result<GrantsReservation, AccountError> {
+        if self.busy.load(Ordering::SeqCst) {
+            return Err(AccountError::Failed("a workspace is busy".into()));
+        }
+        Ok(GrantsReservation::new(Vec::new(), ()))
+    }
+
+    async fn remove_reserved(
+        &self,
+        provider: &ProviderId,
+        key: &AccountKey,
+        _reservation: &GrantsReservation,
+    ) -> Result<usize, AccountError> {
+        self.remove_all(provider, key).await
+    }
+
     async fn remove_all(
         &self,
         provider: &ProviderId,

@@ -7,8 +7,10 @@
 //!
 //! - `compare { base, head }`: each ref checked as `git check-ref-format --allow-onelevel` would
 //!   (and never starting with `-`), then resolved with `rev-parse --verify --end-of-options
-//!   <ref>^{commit}`; a name no ref has falls back to the one remote-tracking branch of that name
-//!   (`origin/<ref>`). Every later command names commits by their full hash only.
+//!   <ref>^{commit}`, the branch of that name first (a tag of the same name does not hide it); a
+//!   name no ref has falls back to the one remote-tracking branch of that name (`origin/<ref>`).
+//!   Every later command names commits by their full hash only. `base` may also be git's empty
+//!   tree ([`EMPTY_TREES`]): the head is then compared with nothing, as a first commit is shown.
 //! - `compare.file { base, head, path, from? , whitespace? }`: `base` (the merge base) and `head`
 //!   are full hashes from `compare`'s answer; `ui-diff` then reads each side through `side.open`
 //!   with `{ ref: "commit", commit, path }`.
@@ -62,6 +64,37 @@ pub fn commit_id(text: &str) -> Result<String, String> {
     if hex && (text.len() == 40 || text.len() == 64) { Ok(text.to_owned()) } else { Err(format!("{} is not a full commit hash", clip(text))) }
 }
 
+/// Git's empty tree, in a SHA-1 and a SHA-256 repository: the base of a repository's first commit,
+/// which has no parent. git knows it without the object being stored.
+pub const EMPTY_TREES: [&str; 2] = ["4b825dc642cb6eb9a060e54bf8d69288fbee4904", "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"];
+
+/// Whether `id` is git's empty tree.
+pub fn is_empty_tree(id: &str) -> bool {
+    EMPTY_TREES.contains(&id)
+}
+
+/// The empty tree of the repository `commit` (a full hash) belongs to, by the hash's length.
+pub fn empty_tree_for(commit: &str) -> &'static str {
+    if commit.len() == 64 { EMPTY_TREES[1] } else { EMPTY_TREES[0] }
+}
+
+/// The merge base of the commits `base` and `head` (full hashes); None when they have no common
+/// history. A base that is the empty tree is its own: the head is compared with nothing.
+pub(crate) fn merge_base(git: &mut Git, base: &str, head: &str) -> Result<Option<String>, String> {
+    if is_empty_tree(base) {
+        return Ok(Some(base.to_owned()));
+    }
+    let out = git.run(&["merge-base", base, head], None)?;
+    let id = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if out.exit_code == Some(1) || (out.exit_code == Some(0) && commit_id(&id).is_err()) {
+        return Ok(None);
+    }
+    if out.exit_code != Some(0) {
+        return Err(crate::git::failure("merge-base", &out));
+    }
+    Ok(Some(id))
+}
+
 /// A ref resolved: the commit it names, and the remote-tracking branch it was found as, if any.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Resolved {
@@ -69,7 +102,8 @@ pub struct Resolved {
     pub via: Option<String>,
 }
 
-fn verify(git: &mut Git, name: &str) -> Result<Option<String>, String> {
+/// The full hash of the commit `name` names (a ref, a hash, a revision), None when the repository has none.
+pub(crate) fn verify(git: &mut Git, name: &str) -> Result<Option<String>, String> {
     let object = format!("{name}^{{commit}}");
     let out = git.run(&["rev-parse", "--verify", "--quiet", "--end-of-options", &object], None)?;
     let id = String::from_utf8_lossy(&out.stdout).trim().to_owned();
@@ -89,8 +123,15 @@ pub fn remote_matches(listing: &str, name: &str) -> Vec<String> {
         .collect()
 }
 
-/// Resolves a checked ref name to a commit; None when the repository has no such commit.
+/// Resolves a checked ref name to a commit; None when the repository has no such commit. A branch
+/// wins over a tag of the same name (git alone takes the tag): a comparison names branches first,
+/// and the pickers list them. Every caller resolves through here, so they all agree.
 pub fn resolve(git: &mut Git, name: &str) -> Result<Option<Resolved>, String> {
+    // HEAD, a full ref name (`refs/…`) and a hash name one thing only.
+    let short = name != "HEAD" && !name.starts_with("refs/") && commit_id(name).is_err();
+    if short && let Some(commit) = verify(git, &format!("refs/heads/{name}"))? {
+        return Ok(Some(Resolved { commit, via: None }));
+    }
     if let Some(commit) = verify(git, name)? {
         return Ok(Some(Resolved { commit, via: None }));
     }
@@ -120,11 +161,37 @@ pub fn parse_name_status(output: &[u8]) -> Vec<(String, String)> {
         if matches!(letter, 'R' | 'C') {
             parts.next();
         }
-        if let Some(path) = parts.next() {
+        // No path: the record a cut list ([`listing`]) ends in.
+        if let Some(path) = parts.next().filter(|path| !path.is_empty()) {
             out.push((letter.to_string(), path.to_owned()));
         }
     }
     out
+}
+
+/// A `-z` list git printed, and whether the runner cut it at its cap (`RunOutput.dropped`, 4 MiB).
+/// A cut list ends inside a record: it is kept up to its last NUL (the parsers drop a record left
+/// without its path), and whoever lists it answers `more: true`.
+pub(crate) fn listing(git: &mut Git, args: &[&str]) -> Result<(Vec<u8>, bool), String> {
+    let mut out = git.run(args, None)?;
+    if out.exit_code != Some(0) {
+        return Err(crate::git::failure(args.first().copied().unwrap_or("git"), &out));
+    }
+    let cut = out.dropped > 0;
+    if cut {
+        out.stdout.truncate(out.stdout.iter().rposition(|b| *b == 0).map_or(0, |last| last + 1));
+    }
+    Ok((out.stdout, cut))
+}
+
+/// The first `max` rows, the list a view draws. `keep` names a file that stays in it wherever it
+/// sorts (the one an address opens, `review.open`'s `path`), in place of the last row.
+pub(crate) fn capped(mut rows: Vec<Value>, max: usize, keep: Option<&str>) -> Vec<Value> {
+    let beyond = keep.and_then(|path| rows.iter().skip(max).position(|row| row["path"].as_str() == Some(path)));
+    let kept = beyond.map(|at| rows.swap_remove(max + at));
+    rows.truncate(max.saturating_sub(usize::from(kept.is_some())));
+    rows.extend(kept);
+    rows
 }
 
 pub fn diff_base(whitespace: Whitespace) -> Vec<&'static str> {
@@ -143,6 +210,10 @@ pub fn resolve_sides(git: &mut Git, base: &str, head: &str) -> Result<Result<Vec
             Ok(name) => name,
             Err(message) => return Ok(Err(state("bad-ref", message, Some(which)))),
         };
+        if which == "base" && is_empty_tree(&name) {
+            sides.push((name.clone(), Resolved { commit: name, via: None }));
+            continue;
+        }
         match resolve(git, &name)? {
             Some(found) => sides.push((name, found)),
             None => {
@@ -156,42 +227,31 @@ pub fn resolve_sides(git: &mut Git, base: &str, head: &str) -> Result<Result<Vec
     Ok(Ok(sides))
 }
 
-/// The handler `compare`.
-pub fn compare(git: &mut Git, limits: &Limits, base: &str, head: &str) -> Result<Value, String> {
+/// The handler `compare`; `keep` is a file its list keeps past the limit ([`capped`]).
+pub fn compare(git: &mut Git, limits: &Limits, base: &str, head: &str, keep: Option<&str>) -> Result<Value, String> {
     let mut sides = match resolve_sides(git, base, head)? {
         Ok(sides) => sides,
         Err(answer) => return Ok(answer),
     };
     let (head_name, head_ref) = sides.pop().unwrap_or_default();
     let (base_name, base_ref) = sides.pop().unwrap_or_default();
-    let merge_base = git.run(&["merge-base", &base_ref.commit, &head_ref.commit], None)?;
-    let merge_base_id = String::from_utf8_lossy(&merge_base.stdout).trim().to_owned();
-    if merge_base.exit_code == Some(1) || (merge_base.exit_code == Some(0) && commit_id(&merge_base_id).is_err()) {
+    let Some(merge_base_id) = merge_base(git, &base_ref.commit, &head_ref.commit)? else {
         return Ok(state("no-merge-base", format!("{base_name} and {head_name} have no common history: there is no merge base to compare from"), None));
-    }
-    if merge_base.exit_code != Some(0) {
-        return Err(crate::git::failure("merge-base", &merge_base));
-    }
+    };
     let range = [merge_base_id.as_str(), head_ref.commit.as_str(), "--"];
     let mut names = diff_base(Whitespace::All);
     names.extend(["--name-status", "-z"]);
     names.extend(range);
-    let names = git.run(&names, None)?;
-    if names.exit_code != Some(0) {
-        return Err(crate::git::failure("diff", &names));
-    }
+    let (names, names_cut) = listing(git, &names)?;
     let mut stats = diff_base(Whitespace::All);
     stats.extend(["--numstat", "-z"]);
     stats.extend(range);
-    let stats = git.run(&stats, None)?;
-    if stats.exit_code != Some(0) {
-        return Err(crate::git::failure("diff", &stats));
-    }
-    let letters = parse_name_status(&names.stdout);
-    let counted = parse_numstat(&stats.stdout);
+    let (stats, stats_cut) = listing(git, &stats)?;
+    let letters = parse_name_status(&names);
+    let counted = parse_numstat(&stats);
     let rows = rows(&letters, &counted);
     let total = rows.len();
-    let listed: Vec<Value> = rows.iter().take(limits.max_status_files).cloned().collect();
+    let listed = capped(rows, limits.max_status_files, keep);
     let sum = |key: &str| counted.iter().filter_map(|f| if key == "added" { f.added } else { f.removed }).sum::<u64>();
     let side = |name: &str, r: &Resolved| {
         let mut side = json!({ "ref": name, "commit": r.commit, "short": r.commit.get(..7).unwrap_or(&r.commit) });
@@ -210,7 +270,7 @@ pub fn compare(git: &mut Git, limits: &Limits, base: &str, head: &str) -> Result
         "listed": listed.len(),
         "max": limits.max_status_files,
         "truncated": listed.len() < total,
-        "more": names.dropped > 0 || stats.dropped > 0,
+        "more": names_cut || stats_cut,
         "added": sum("added"),
         "removed": sum("removed"),
     }))

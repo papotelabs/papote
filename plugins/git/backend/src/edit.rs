@@ -17,7 +17,8 @@
 //!   https (`not-https` otherwise: a local folder would run its own hooks as the person), never
 //!   to submodules, through `network.rs`, as `fetch` does. A push stopped for time says it may
 //!   have reached the remote.
-//! - **stage** is refused (`markers`) for a conflicted file that still has conflict markers.
+//! - **stage** is refused (`markers`) for a conflicted file that still has conflict markers. A
+//!   target that covers a repository nested in this one is staged beside it (`nested.rs`).
 //! - An agent's **commit** names its conversation in a `Papote-Conversation` trailer.
 
 use papote_plugin_sdk::Args;
@@ -98,7 +99,7 @@ pub fn targets(paths: Option<&Value>, all: Option<bool>) -> Result<Targets, Stri
 }
 
 /// The paths as `--pathspec-file-nul` reads them.
-fn pathspec(paths: &[String]) -> Vec<u8> {
+pub(crate) fn pathspec(paths: &[String]) -> Vec<u8> {
     paths.iter().flat_map(|p| p.bytes().chain(std::iter::once(0))).collect()
 }
 
@@ -118,7 +119,7 @@ fn failed(command: &str, output: &RunOutput) -> Value {
 }
 
 /// Runs git for a write: its output when it exits 0, else the answer to give.
-fn run(git: &mut Git, args: &[&str], stdin: Option<&[u8]>) -> Result<RunOutput, Value> {
+pub(crate) fn run(git: &mut Git, args: &[&str], stdin: Option<&[u8]>) -> Result<RunOutput, Value> {
     let output = git.run(args, stdin).map_err(|m| not_run(git, m))?;
     if output.exit_code == Some(0) {
         return Ok(output);
@@ -168,12 +169,14 @@ pub fn stage(git: &mut Git, targets: &Targets) -> Result<Value, Value> {
         answer["files"] = json!(left);
         return Err(answer);
     }
-    if targets.all {
-        run(git, &["add", "--all"], None)?;
-        return Ok(json!({ "ok": true, "all": true }));
+    if !crate::nested::stage(git, targets)? {
+        if targets.all {
+            run(git, &["add", "--all"], None)?;
+        } else {
+            run(git, &["add", "--pathspec-from-file=-", "--pathspec-file-nul"], Some(&pathspec(&targets.paths)))?;
+        }
     }
-    run(git, &["add", "--pathspec-from-file=-", "--pathspec-file-nul"], Some(&pathspec(&targets.paths)))?;
-    Ok(json!({ "ok": true, "all": false, "count": targets.paths.len() }))
+    Ok(if targets.all { json!({ "ok": true, "all": true }) } else { json!({ "ok": true, "all": false, "count": targets.paths.len() }) })
 }
 
 /// `unstage { paths } | { all: true }`: `git restore --staged`, and before the first commit
@@ -276,6 +279,9 @@ pub fn commit(git: &mut Git, repo: &Repo, limits: &Limits, commit: &CommitArgs) 
     }
     if !amend && !state.changes.iter().any(|c| c.staged != '.' && c.staged != '?') {
         return Ok(refusal("nothing-staged", "nothing is staged: stage the files to commit first"));
+    }
+    if amend && crate::nested::empty_amend(git)? {
+        return Ok(refusal("failed", "amending would leave the last commit with no change, and git makes no empty commit: stage a change first"));
     }
     let options = identity(git, limits)?;
     let mut args: Vec<&str> = vec!["-c", "commit.gpgsign=false"];
@@ -416,6 +422,8 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
         command.push("-u");
     }
     command.extend(["--end-of-options", &remote, &refspec]);
+    // A pull request's push is a step of its own activity (`pull_request.rs`), not a second one.
+    let work = args.bound.is_none().then(|| crate::activity::begin(&format!("push:{remote}"), format!("Pushing {branch} to {remote}")));
     let output = match network::run(git, &urls, true, &command) {
         Ok(output) => output,
         Err(message) if git.refused == Some(Kind::Timeout) => return Ok(push_timed_out(&message, &remote, &branch)),
@@ -432,6 +440,9 @@ pub fn push(git: &mut Git, repo: &Repo, args: &PushArgs) -> Result<Value, Value>
             answer["partlyPushed"] = json!(true);
         }
         return Ok(answer);
+    }
+    if let Some(work) = work {
+        work.done();
     }
     let stdout = String::from_utf8_lossy(&output.stdout);
     let flag = stdout.lines().find(|l| l.contains('\t')).and_then(|l| l.chars().next());

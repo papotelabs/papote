@@ -18,6 +18,7 @@
 
 import { BODY_CLASS, HTML_CLASS, mockupSheet } from "./css.ts";
 import { MAX_ELEMENTS, admit, pictureHeight, pictureWidth } from "./limits.ts";
+import { sanitizePage, stripCssUrls } from "./sanitize.ts";
 import type { Theme } from "./theme.ts";
 
 const XHTML = "http://www.w3.org/1999/xhtml";
@@ -398,12 +399,13 @@ export function inertPage(html: string): Document {
     for (const attr of Array.from(el.attributes)) stripAttribute(el, attr);
   }
   for (const img of Array.from(page.querySelectorAll("img"))) img.setAttribute("src", BLANK_IMAGE);
+  sanitizePage(page);
   return page;
 }
 
 /** The page's style sheets' text: every `<style>`, wherever it stands. */
 function sheetsOf(page: Document): string[] {
-  return Array.from(page.querySelectorAll("style")).map((s) => s.textContent ?? "");
+  return Array.from(page.querySelectorAll("style")).map((s) => stripCssUrls(s.textContent ?? ""));
 }
 
 /** The page's images ready to be measured, or the wait over. */

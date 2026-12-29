@@ -103,6 +103,16 @@ describe("how the last sign-in ended", () => {
     expect(lastConnectNote(provider({ lastConnect: { ...partial, missingScopes: [] } }))).toBeNull();
     expect(lastConnectNote(provider())).toBeNull();
   });
+
+  it("says a sign-in saved but unsure is connected, then its doubt, never as a failure", () => {
+    const doubt = "the change was saved, but it may not survive a power cut";
+    const saved = { connected: true, account: "acc_1", missingScopes: [], refusal: null, words: doubt };
+    expect(lastConnectNote(provider({ lastConnect: saved }))).toBe(`Connected: ${doubt}`);
+    expect(lastConnectNote(provider({ lastConnect: { ...saved, missingScopes: ["gmail.send"] } }))).toBe(
+      "Connected, but Google did not grant everything asked: send email as you. The change was saved, but it may not survive a power cut",
+    );
+    expect(lastConnectNote(provider({ lastConnect: { ...saved, words: "" } }))).toBeNull();
+  });
 });
 
 describe("a failure in words", () => {

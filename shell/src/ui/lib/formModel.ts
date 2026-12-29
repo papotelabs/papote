@@ -122,6 +122,13 @@ export function maxTagsOf(value: unknown): number {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 ? Math.min(value, FORM_MAX_ITEMS) : FORM_MAX_ITEMS;
 }
 
+/** `text` cut to at most `max` characters, counted as the server does (code points, not UTF-16 units). */
+export function cutCodePoints(text: string, max: number): string {
+  // Most text is short and has no surrogate: its length in units is then its length in characters.
+  if (text.length <= max) return text;
+  return Array.from(text).slice(0, max).join("");
+}
+
 /**
  * `tags` with what was typed added: the text is split at commas and new lines, each part trimmed,
  * cut to `maxLength` (when given); an empty part, a tag already there and what is past `max` are left out.
@@ -130,7 +137,7 @@ export function addTags(tags: readonly string[], typed: string, max: number, max
   const out = [...tags];
   for (const part of typed.split(/[,\n]/)) {
     let tag = part.trim();
-    if (maxLength !== undefined && maxLength > 0) tag = tag.slice(0, maxLength);
+    if (maxLength !== undefined && maxLength > 0) tag = cutCodePoints(tag, maxLength);
     if (tag === "" || out.includes(tag) || out.length >= max) continue;
     out.push(tag);
   }

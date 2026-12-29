@@ -50,7 +50,9 @@ impl App {
             "conversation.delete" => self.delete(params).await,
             "conversation.restore" => self.restore(params).await,
             "conversation.output" => self.conversation_output(params).await,
+            "conversation.promptText" => self.prompt_text(params).await,
             "conversation.export" => self.export(params).await,
+            "conversation.search" => self.search(params).await,
             "card.answer" => self.answer(params).await,
             "conversation.rate" | "conversation.unrate" => {
                 return self.call_feedback_method(method, params).await;
@@ -239,9 +241,9 @@ impl App {
 
     async fn delete(&self, params: Value) -> Result<Value, RpcError> {
         let p: ConversationIdParams = parse_params(params)?;
+        // The engine tells its purge timer of the deletion ([`Self::schedule_purge`]).
         self.engine.delete(&p.conversation).await?;
         let undo_ms = self.engine.undo_window_ms();
-        self.schedule_purge(undo_ms);
         to_json(ConversationDeleteResult { undo_ms })
     }
 
@@ -263,6 +265,23 @@ impl App {
             document,
             suggested_file_name,
         })
+    }
+
+    /// The conversations of a workspace found by title or by message text. Reads only: it
+    /// holds no conversation and waits on no turn.
+    async fn search(&self, params: Value) -> Result<Value, RpcError> {
+        let p: crate::rpc::ConversationSearchParams = parse_params(params)?;
+        let found = self
+            .engine
+            .search_conversations(&p.workspace, &p.query, p.limit);
+        to_json(found.await?)
+    }
+
+    /// The exact text a reply's instructions name by `fingerprint`, or `null`: not stored.
+    async fn prompt_text(&self, params: Value) -> Result<Value, RpcError> {
+        let p: crate::rpc::ConversationPromptTextParams = parse_params(params)?;
+        let found = self.engine.prompt_text(&p.conversation, &p.fingerprint);
+        to_json(crate::rpc::ConversationPromptTextResult { text: found.await? })
     }
 
     async fn answer(&self, params: Value) -> Result<Value, RpcError> {
@@ -342,8 +361,11 @@ impl App {
         to_json(view)
     }
 
-    /// Purges, once `undo_ms` have passed, every deletion whose undo window is over. A
-    /// deletion still pending when the server stops is purged at the next start
+    /// Purges, once `undo_ms` have passed, every deletion whose undo window is over. Called
+    /// for every deletion the engine makes, whoever asked for it (the person's
+    /// `conversation.delete` and `conversation.reject`, an agent's
+    /// `papote.delete_conversation`), through its purge timer ([`crate::late_app`]). A deletion
+    /// still pending when the server stops is purged at the next start
     /// ([`papote_core::engine::Engine::finish_deletions`]).
     pub(crate) fn schedule_purge(&self, undo_ms: i64) {
         let engine = self.engine.clone();

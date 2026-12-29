@@ -132,26 +132,16 @@ pub struct BrowserLink {
     /// The engine's desk ([`papote_core::engine::Engine::origin_desk`]); a desk of its own
     /// by default, which no engine reads: a held `open` then waits for nobody and is refused.
     pub origins: Arc<OriginDesk>,
-    /// Told the plugin's `browser` setting (the program to run) of the workspace each request
-    /// comes from, before the request is served; the engine reads it if that request starts it.
-    pub program: Arc<dyn Fn(Option<PathBuf>) + Send + Sync>,
 }
 
 impl BrowserLink {
-    /// `source`, with a desk of its own until [`BrowserLink::with_origins`], and no use for the
-    /// `browser` setting until [`BrowserLink::with_program`].
+    /// `source`, with a desk of its own until [`BrowserLink::with_origins`]. Each request
+    /// carries its workspace's `browser` setting to it ([`BrowserSource::call_for`]).
     pub fn new(source: Arc<dyn BrowserSource>) -> Self {
         Self {
             source,
             origins: Arc::default(),
-            program: Arc::new(|_| {}),
         }
-    }
-
-    /// Hands each request's `browser` setting to `offer`.
-    pub fn with_program(mut self, offer: Arc<dyn Fn(Option<PathBuf>) + Send + Sync>) -> Self {
-        self.program = offer;
-        self
     }
 
     /// Shares `desk`, the engine's, for held `open`s.
@@ -175,12 +165,9 @@ impl std::fmt::Debug for BrowserLink {
 }
 
 impl PartialEq for BrowserLink {
-    /// By identity, `program` included: two links that offer the `browser` setting to different
-    /// engines are not the same link.
+    /// By identity.
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.source, &other.source)
-            && Arc::ptr_eq(&self.origins, &other.origins)
-            && Arc::ptr_eq(&self.program, &other.program)
+        Arc::ptr_eq(&self.source, &other.source) && Arc::ptr_eq(&self.origins, &other.origins)
     }
 }
 
@@ -351,8 +338,8 @@ pub(crate) fn locate(
 }
 
 /// This machine's `PATHEXT`, lowercase (`.com`, `.exe`, `.bat`, `.cmd` when unset); empty
-/// outside Windows. Every extension it lists, `.js` included: a granted program is found as
-/// the person's shell would find it.
+/// outside Windows. Scripts a host runs (`.js`, `.vbs`, `.wsf`…) are left out: they are not
+/// programs.
 pub(crate) fn path_exts() -> Vec<String> {
     papote_process::which::path_exts(std::env::var_os("PATHEXT").as_deref())
 }

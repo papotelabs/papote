@@ -7,7 +7,9 @@
 //! The rules are the catalogue's at start ([`crate::catalog::Catalog::load_with`]): a valid
 //! local plugin of the id **shadows** the installed one, which then is not loaded, and only the
 //! local entry's `shadows` changes; an installed folder whose `plugin.json` names another id
-//! or version is refused.
+//! or version is refused. The new entry runs only under grants given to a copy it fits
+//! ([`papote_core::plugin::grant_place::fits`]): an update from another place is held back in
+//! every workspace until the plugin is added again there.
 
 use crate::catalog::{Entry, read_entry};
 use crate::host::Host;
@@ -42,11 +44,8 @@ impl Host {
             let old = &catalog.entries[at];
             let shadows = new.as_ref().and_then(|(_, shadow)| shadow.clone());
             catalog.entries[at] = Arc::new(Entry {
-                dir: old.dir.clone(),
-                folder: old.folder.clone(),
-                manifest: old.manifest.clone(),
                 origin: PluginOrigin::Local { shadows },
-                sources: old.sources.clone(),
+                ..Entry::clone(old)
             });
             drop(catalog);
             self.publish_everywhere(id.as_str());
@@ -94,6 +93,7 @@ async fn read_installed(
         .map_err(|e| PluginError::Unavailable(e.to_string()))?;
     let record = &now.record;
     entry.folder = format!("{id}@{}", record.active);
+    entry.claimed = Some(id.clone());
     crate::catalog::check_installed(&mut entry, id.as_str(), &record.active);
     entry.origin = PluginOrigin::installed(record).unwrap_or_default();
     let shadow = record.active_version().map(|v| ShadowedInstall {

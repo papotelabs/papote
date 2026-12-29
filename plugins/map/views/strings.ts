@@ -2,12 +2,13 @@
 // locale's numbers and plurals (wiki: UI component guidelines › 1. Text: i18n). English only
 // until Papote gives plugins catalogues: a locale without its own falls back to `en`.
 
-import { fillerFor, supported } from "@papote/plugin/view";
+import { catalogue, type Words } from "@papote/plugin/view";
 
 const EN = {
   title: "Map",
-  intro: "Pan and zoom the map; the cross in the middle is where Add place here puts a pin. Pick a place in the list to centre the map on it.",
+  hint: "Drag to move, scroll to zoom, click to add a place or pick a pin.",
   mapActions: "Map actions",
+  moreActions: "More",
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",
   panWest: "Move west",
@@ -20,76 +21,62 @@ const EN = {
   "placesCount.one": "{count} place",
   "placesCount.other": "{count} places",
   centre: "Centre {lat}, {lon} · zoom {zoom}",
-  attribution: "© OpenStreetMap contributors",
+  mapLicence: "Map licence",
   places: "Places",
   savedIn: "Saved in {file}.",
   colName: "Name",
-  colNote: "Note",
   colWhere: "Coordinates",
+  where: "{lat}, {lon}",
   colActions: "Actions",
   placeActions: "Actions for {name}",
   edit: "Edit {name}",
   delete: "Delete {name}",
   emptyTitle: "No place yet",
-  emptyText: "Move the map to a place, then Add place here. Or ask the Assistant to add one.",
+  emptyText: "Places are kept in {file}. Click the map where one is to add it, or ask the Assistant.",
   addTitle: "Add a place",
   editTitle: "Edit {name}",
   fieldName: "Name",
+  fieldNameHint: "Up to {max} characters.",
   fieldNote: "Note",
-  fieldNoteHint: "Optional.",
+  fieldNoteHint: "Optional, up to {max} characters.",
   fieldLat: "Latitude",
   fieldLon: "Longitude",
-  add: "Add",
+  add: "Add place",
   save: "Save",
   cancel: "Cancel",
   formNoName: "Give the place a name.",
-  formNameLong: "The name is longer than 80 characters.",
-  formNoteLong: "The note is longer than 500 characters.",
-  formBadLat: "The latitude is a number from -90 to 90 (48.8566).",
-  formBadLon: "The longitude is a number from -180 to 180 (2.3522).",
+  formNameLong: "Shorten the name to {max} characters or fewer.",
+  formNoteLong: "Shorten the note to {max} characters or fewer.",
+  formBadLat: "Enter a latitude from -90 to 90, such as 48.8566.",
+  formBadLon: "Enter a longitude from -180 to 180, such as 2.3522.",
   deleteTitle: "Delete {name}?",
-  deleteText: "The place goes from the map and from {file}.",
-  deleteConfirm: "Delete",
+  deleteText: "The place {name} goes from the map and from {file}. The other places stay.",
+  deleteConfirm: "Delete place",
   added: "Added {name}.",
   saved: "Saved {name}.",
   deleted: "Deleted {name}.",
   readFailed: "Could not read the places: {reason}",
-  changeFailed: "Not saved: {reason}",
+  saveFailed: "Could not save {name}: {reason}",
+  notSaved: "{name} was not saved.",
+  deleteFailed: "Could not delete {name}: {reason}",
   mapFailed: "The map could not be drawn: {reason}",
+  retry: "Retry",
+  placesNotLoaded: "Places not loaded",
+  saving: "Saving {name}…",
+  deleting: "Deleting {name}…",
   unreadable: "the backend answered something else",
   missingPlace: "That place is no longer on the map.",
-  panelEmpty: "No place yet: add some in the Map tab.",
-  openMap: "Open the map",
-  open: "Open {name} on the map",
+  panelEmptyText: "Places you add in the Map tab show here.",
+  openMap: "Open Map",
+  reading: "Reading the places…",
   "more.one": "and {count} more",
   "more.other": "and {count} more",
 } as const;
 
 export type Key = keyof typeof EN;
-type Plural = Key extends infer K ? (K extends `${infer B}.other` ? B : never) : never;
 
-const CATALOGUES: Record<string, Partial<Record<Key, string>>> = { en: EN };
+/** The words and formats of one locale: `t`, and `plural` for a plural key (`placesCount`) by `count`, which also fills `{count}`. */
+export type Strings = Words<Key>;
 
-/** The words and formats of one locale. */
-export interface Strings {
-  locale: string;
-  t(key: Key, vars?: Record<string, string | number>): string;
-  /** A plural key (`placesCount`), by `count`, which also fills `{count}`. */
-  plural(key: Plural, count: number, vars?: Record<string, string | number>): string;
-}
-
-export function strings(locale: string): Strings {
-  const loc = supported(locale);
-  const words: Record<Key, string> = { ...EN, ...CATALOGUES[loc.split("-")[0] ?? "en"] };
-  const rules = new Intl.PluralRules(loc);
-  const fill = fillerFor(loc);
-  return {
-    locale: loc,
-    t: (key, vars) => fill(words[key], vars),
-    plural: (key, count, vars) => {
-      const form = `${key}.${rules.select(count)}`;
-      const text = form in words ? words[form as Key] : words[`${key}.other`];
-      return fill(text, { count, ...vars });
-    },
-  };
-}
+/** The Map's words in a locale. */
+export const strings = catalogue(EN);

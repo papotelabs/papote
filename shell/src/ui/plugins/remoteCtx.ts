@@ -27,8 +27,11 @@ export type Part = (props: { node: ElementNode; ctx: Ctx }) => JSX.Element;
 
 export interface Ctx {
   rt: ViewRuntime;
-  /** Added to a `ui-heading`'s level: 0 in a tab (level 1 is the page's h1), 2 in a card. */
-  headingOffset: number;
+  /**
+   * Added to a `ui-heading`'s level: 0 in a tab (level 1 is the page's h1), 2 in a card, what its
+   * owner's node says in a `ui-slot` (plugins/slotHeading.ts). Read where it is drawn: it may change.
+   */
+  readonly headingOffset: number;
   /** The view's root element: `contextmenu` and a menu's `at` count from its top-left corner. */
   root: () => HTMLElement | undefined;
   /** The element drawn for a node, by its id; reactive. */
@@ -47,7 +50,7 @@ let views = 0;
 
 export function createCtx(
   rt: ViewRuntime,
-  headingOffset: number,
+  headingOffset: number | Accessor<number>,
   root: () => HTMLElement | undefined,
   owner: { workspace: string; plugin: string; view?: string },
 ): Ctx {
@@ -55,7 +58,8 @@ export function createCtx(
   views += 1;
   return {
     rt,
-    headingOffset,
+    // An accessor is read at each drawing, so a slot whose owner changes the offset draws again.
+    get headingOffset() { return typeof headingOffset === "number" ? headingOffset : headingOffset(); },
     root,
     el: (id) => els[id],
     setEl: (id, el) => { setEls(id, el); },

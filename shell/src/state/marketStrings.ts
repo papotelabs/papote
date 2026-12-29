@@ -32,9 +32,7 @@ const EN = {
   "group.file": "from a file",
   "group.recovered": "recovered",
   "group.count": "{name} {count}",
-  // The search field and the count line
-  "sources.one": "{count} source",
-  "sources.other": "{count} sources",
+  // The count line
   "count.line.one": "{plugins} from {count} source",
   "count.line.other": "{plugins} from {count} sources",
   // Remote marketplace off (Settings › Experimental): no source is read
@@ -92,8 +90,10 @@ const EN = {
   "search.region": "Search and filters",
   "search.label": "Search the marketplace",
   "search.labelAdded": "Search this workspace's plugins",
-  "search.placeholder": "Search name, description, category, publisher or keyword…",
+  "search.placeholder": "Search plugins",
   "search.clear": "Clear search",
+  "search.clearFilters": "Clear filters",
+  "search.clearAll": "Clear search and filters",
   "category.label": "Category",
   "category.all": "All",
   "list.error": "The plugins could not be listed: {message}",
@@ -127,6 +127,8 @@ const EN = {
   "card.remove": "Remove…",
   "card.removeLabel": "Remove {name} from {workspace}",
   "card.by": "by {publisher}",
+  "card.reviewed": "Reviewed by Papote",
+  "card.reviewedTitle": "The Papote team read this plugin's code before adding it to the catalogue",
   "card.noDescription": "No description.",
   "card.refusedManifest": "Its plugin.json was refused.",
   "card.refused": "refused",
@@ -159,7 +161,7 @@ export function mx(key: MarketKey, values: Record<string, string | number> = {})
 
 /** A key with `.one` and `.other` forms, by `count`'s plural form. */
 export function mxCount(
-  base: "sources" | "count.line" | "count.searchFrom",
+  base: "count.line" | "count.searchFrom",
   count: number,
   values: Record<string, string | number> = {},
 ): string {

@@ -2,7 +2,7 @@
 // (`changes` and `history`), the Pull requests panel's rows and empty states (`pulls.summary`) and
 // the Worktrees panel's rows (`worktrees`). Pure, so it is tested without a shell.
 
-import { workspaceLink, type StatusState } from "@papote/plugin/view";
+import { workspaceLink, type Outcome, type StatusState } from "@papote/plugin/view";
 import type { ChecksState, PullSummary, PullsSummary } from "../../shared/pulls.ts";
 import type { ChangesOk, HistoryCommit } from "../../shared/types.ts";
 import type { WorktreeRow, WorktreesOk } from "../../shared/worktrees.ts";
@@ -27,21 +27,42 @@ export function tokenLink(): string {
   return `${workspaceLink(["settings", "plugins", "plugin", "git"])}#setting-token`;
 }
 
+/** The states of an answer that say the read itself failed (git timed out or failed, GitHub was not reached), not what the repository is. */
+const FAILED: ReadonlySet<string> = new Set(["timeout", "failed", "unreachable"]);
+
+/**
+ * An answer that says the read itself failed, as a read that failed: its sentence is the reason.
+ * A panel tells it in a toast and says what is missing (panel.ts), rather than draw it.
+ */
+export function orFailure<T extends { state: string }>(read: Outcome<T>): Outcome<T> {
+  if (!read.ok || !FAILED.has(read.value.state)) return read;
+  const message = (read.value as { message?: unknown }).message;
+  return { ok: false, reason: typeof message === "string" ? message : read.value.state };
+}
+
 /** The icon of the Pull requests panel and its empty states. */
 export const PULLS_ICON = "git-pull-request";
 
 /** The icon of the Worktrees panel's rows and empty states: the worktree selector's own. */
 export { WORKTREE_ICON } from "../worktreeModel.ts";
 
+/** A line shown alone: its first letter capitalised ("2 unstaged · more files…" stays as is). */
+function capitalised(text: string): string {
+  const first = text.codePointAt(0);
+  if (first === undefined) return text;
+  const head = String.fromCodePoint(first);
+  return head.toUpperCase() + text.slice(head.length);
+}
+
 /**
- * A message git or the backend wrote, shown alone as a sentence: its first letter capitalised
- * ("the repository's git directory…" reads "The repository's git directory…").
+ * A message git or the backend wrote, shown alone as a sentence: its first letter capitalised and
+ * a period at its end when it has no mark there ("the repository has no remote" reads "The
+ * repository has no remote."). The backend writes them without one: other views put them inside
+ * their own sentence.
  */
 export function sentence(message: string): string {
-  const first = message.codePointAt(0);
-  if (first === undefined) return message;
-  const head = String.fromCodePoint(first);
-  return head.toUpperCase() + message.slice(head.length);
+  const text = capitalised(message.trimEnd());
+  return text === "" || /[.!?…]$/u.test(text) ? text : `${text}.`;
 }
 
 /** A conversation of the workspace. */
@@ -53,10 +74,10 @@ export function conversationLink(id: string): string {
 
 /** The Branch panel's lines, from a `changes` answer. */
 export interface BranchLines {
-  /** The branch, `detached at 4e1c2a9`, or `main · no commits yet`. */
+  /** The branch, `Detached at 4e1c2a9`, or `main · no commits yet`. */
   name: string;
   detached: boolean;
-  /** `↑2 ↓1 origin/main`, `up to date with origin/main`, or `no upstream`. */
+  /** `↑2 ↓1 origin/main`, `Up to date with origin/main`, or `Not published`. */
   sync: string;
   /** Whether the branch is off its upstream (ahead or behind): the line's tone. */
   diverged: boolean;
@@ -94,7 +115,7 @@ export function branchLines(c: ChangesOk, w: PanelWords): BranchLines {
     detached: c.branch === null && !c.unborn,
     sync,
     diverged: c.upstream !== null && (ahead > 0 || behind > 0),
-    changes: parts.length === 0 ? w.t("clean") : parts.join(" · "),
+    changes: parts.length === 0 ? w.t("clean") : capitalised(parts.join(" · ")),
     dirty: parts.length > 0,
     conflicts: c.conflicts.length > 0,
     operation: c.operation === null ? null : w.t("operation", { operation: c.operation }),
@@ -166,8 +187,6 @@ export interface PullsEmpty {
   icon: string;
   /** Offer the link to the Git token's setting. */
   token: boolean;
-  /** Offer Try again. */
-  retry: boolean;
 }
 
 const EMPTY_ICON: Readonly<Record<string, string>> = {
@@ -175,23 +194,25 @@ const EMPTY_ICON: Readonly<Record<string, string>> = {
   "no-token": "key-round",
   credentials: "key-round",
   "not-found": "circle-help",
-  unreachable: "cloud",
 };
 
-/** The empty state of an answer that lists nothing; null when it lists pull requests. */
+/**
+ * The empty state of an answer that lists nothing; null when it lists pull requests. GitHub not
+ * reached or failing never comes here: the panel takes it as a read that failed (`orFailure`),
+ * told in a toast.
+ */
 export function pullsEmpty(answer: PullsSummary, w: PanelWords): PullsEmpty | null {
   if (answer.state === "ok") {
     if (answer.pulls.length > 0) return null;
-    return { title: w.t("empty.none"), text: w.t("empty.noneText", { repository: answer.repository }), icon: PULLS_ICON, token: false, retry: false };
+    return { title: w.t("empty.none"), text: w.t("empty.noneText", { repository: answer.repository }), icon: PULLS_ICON, token: false };
   }
-  const known = ["no-github", "no-token", "credentials", "not-found", "unreachable"].includes(answer.state);
+  const known = ["no-github", "no-token", "credentials", "not-found"].includes(answer.state);
   const key = known ? (`empty.${answer.state}` as const) : "empty.failed";
   return {
     title: w.t(key as Parameters<PanelWords["t"]>[0]),
     text: sentence(answer.message),
     icon: EMPTY_ICON[answer.state] ?? "circle-alert",
     token: answer.state === "no-token" || answer.state === "credentials",
-    retry: answer.state === "unreachable" || answer.state === "failed" || answer.state === "timeout",
   };
 }
 

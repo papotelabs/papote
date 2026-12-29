@@ -1,7 +1,9 @@
 // The Security plugin's Dashboard panel (`dashboard.panel` `findings`, `security.findings`): the
 // open findings (not marked safe) counted by section with the worst severity in each, and the
 // scanners that are on but have not looked at the repository as it is now (not run, running, out of
-// date, failed), with the leak checks when they have not read it. Each section opens the Security
+// date, failed), with the leak checks when they have not read it. With no open finding it says "No
+// open findings" only once the leak checks have read the repository; before, a neutral state says
+// why (not run yet, running, failed, cut short) and what to do. Each section opens the Security
 // tab (it has no section in its address); with every scanner off it says so and links the
 // plugin's settings. Bundled into dist/views/panel/findings.js; the Dashboard hosts it in a worker
 // and draws its frame and title.
@@ -14,11 +16,12 @@
 // Never two reads at once; it draws only when what it shows changed.
 
 import {
-  ROOT_ID, ask, el, insert, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send,
+  ROOT_ID, ReadTeller, ask, el, insert, onDispose, onEnvironmentChange, onInit, onViewEvent, poller, remove, send,
   type ElementNode, type Outcome,
 } from "@papote/plugin/view";
+import { TOAST, panelTellers } from "../failures.ts";
 import { anyOn, asSummary, checksLine, notLooked, securityLink, settingsLink, severityTone, totalOpen, type SectionCount, type Summary } from "./model.ts";
-import { panelWords, type PanelWords } from "./strings.ts";
+import { panelWords, type PanelKey, type PanelWords } from "./strings.ts";
 
 /** The net under the events: how long between two reads while shown. */
 const READ_MS = 10 * 60_000;
@@ -28,10 +31,16 @@ const EVENT = "findings.changed";
 let w: PanelWords = panelWords("en");
 let size = "regular";
 let value: Summary | null = null;
-let problem: string | null = null;
+/** Whether the last read failed: told in a toast (failures.ts), drawn only while there is nothing to show. */
+let failed = false;
+/**
+ * Whether the person asked for a read (Retry) that has not started yet: the next read takes it
+ * when it starts, so a read already under way (an automatic one) never consumes it.
+ */
+let queued = false;
+const reads = new ReadTeller(TOAST.panel);
 let started = false;
 let drawn: string | null = null;
-
 function sectionRow(s: SectionCount): ElementNode {
   const parts: ElementNode[] = [el("ui-link", { href: securityLink() }, [w.t(s.section)])];
   if (s.open > 0) parts.push(el("ui-badge", { tone: s.severity === null ? "neutral" : severityTone(s.severity) }, [w.plural("open", s.open)]));
@@ -39,8 +48,27 @@ function sectionRow(s: SectionCount): ElementNode {
   return el("ui-list-item", { key: s.section, icon: "shield", dim: s.open === 0 }, parts);
 }
 
+/** Why nothing was found while the leak checks have not read the repository: a title and what to do. */
+const UNCHECKED: Record<Exclude<Summary["checks"], "done">, { title: PanelKey; text: PanelKey }> = {
+  notRun: { title: "notRunTitle", text: "notRunText" },
+  running: { title: "runningTitle", text: "runningText" },
+  failed: { title: "failedTitle", text: "failedText" },
+  interrupted: { title: "interruptedTitle", text: "interruptedText" },
+};
+
+/** Whether nothing is open because nothing was checked: the leak checks have not read the repository. */
+const unchecked = (summary: Summary): boolean => totalOpen(summary) === 0 && summary.checks !== "done";
+
+const openSecurity = (quiet: boolean): ElementNode => el("ui-link", { href: securityLink(), ...(quiet ? { emphasis: "low" as const } : {}) }, [w.t("openSecurity")]);
+
 function findingsPart(summary: Summary): ElementNode[] {
-  if (totalOpen(summary) === 0) return [el("ui-empty", { title: w.t("noOpenTitle"), text: w.t("noOpenText"), icon: "shield-check" })];
+  if (totalOpen(summary) === 0) {
+    // "No open findings" reassures only once the leak checks have read the repository; before
+    // that nothing was looked at, and the panel says why, neutrally, with the one way on: the tab.
+    if (summary.checks === "done") return [el("ui-empty", { title: w.t("noOpenTitle"), text: w.t("noOpenText"), icon: "shield-check" })];
+    const why = UNCHECKED[summary.checks];
+    return [el("ui-empty", { title: w.t(why.title), text: w.t(why.text), icon: "shield" }, [openSecurity(false)])];
+  }
   const part: ElementNode[] = [el("ui-item-list", { label: w.t("sectionsLabel") }, summary.sections.map(sectionRow))];
   if (summary.truncated) part.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("truncated")]));
   return part;
@@ -73,19 +101,25 @@ function scannersPart(summary: Summary): ElementNode[] {
   return part;
 }
 
+/** Reads again because the person asked (Retry): a failure is then told again. */
+function retry(): void {
+  queued = true;
+  poll.refresh();
+}
+
 function body(): ElementNode {
-  if (problem !== null) return el("ui-error-state", { title: w.t("problem", { reason: problem }), retryLabel: w.t("tryAgain") }, [], { retry: () => { poll.refresh(); } });
-  if (value === null) return el("ui-empty", { title: w.t("loading") }, [el("ui-spinner", {})]);
-  return el("ui-stack", { gap: 2 }, [
-    ...findingsPart(value),
-    ...scannersPart(value),
-    el("ui-row", { gap: 2, justify: "end" }, [el("ui-link", { href: securityLink() }, [w.t("openSecurity")])]),
-  ]);
+  if (value === null) {
+    if (failed) return panelTellers.notLoaded(w, "notLoaded", retry);
+    return el("ui-empty", { title: w.t("loading") }, [el("ui-spinner", { label: w.t("loading") })]);
+  }
+  // The footer's quiet link, unless the empty state above already carries the way to the tab.
+  const footer = unchecked(value) ? [] : [el("ui-row", { gap: 2, justify: "end" }, [openSecurity(true)])];
+  return el("ui-stack", { gap: 2 }, [...findingsPart(value), ...scannersPart(value), ...footer]);
 }
 
 function draw(): void {
   if (!started) return;
-  const sig = JSON.stringify([w.locale, size, problem, value]);
+  const sig = JSON.stringify([w.locale, size, failed, value]);
   if (sig === drawn) return;
   const records = drawn === null ? [] : [remove(ROOT_ID, 0)];
   drawn = sig;
@@ -93,17 +127,27 @@ function draw(): void {
   send(...records);
 }
 
-function read(): Promise<Outcome<Summary>> {
-  return ask("summary", {}, asSummary, w.t("unreadable"));
+/** A read's answer, and whether the person asked for that read: its failure is then told again. */
+interface Read {
+  outcome: Outcome<Summary>;
+  asked: boolean;
 }
 
-const poll = poller<Outcome<Summary>>({
+/** Reads `summary`, taking the person's request when one waits: it belongs to this read alone. */
+async function read(): Promise<Read> {
+  const asked = queued;
+  queued = false;
+  return { outcome: await ask("summary", {}, asSummary, w.t("unreadable")), asked };
+}
+
+const poll = poller<Read>({
   read,
-  onAnswer: (outcome) => {
-    if (outcome.ok) {
-      value = outcome.value;
-      problem = null;
-    } else problem = outcome.reason;
+  // A failure is a toast with the backend's words and Retry, told once (not at each event); what
+  // was read before stays, and with nothing to show the panel says "Findings not loaded".
+  onAnswer: ({ outcome, asked }) => {
+    if (outcome.ok) value = outcome.value;
+    failed = !outcome.ok;
+    reads.end(outcome.ok ? null : w.t("problem", { reason: outcome.reason }), asked, panelTellers.again(w, retry));
     draw();
   },
   everyMs: READ_MS,

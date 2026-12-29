@@ -13,6 +13,7 @@ import { Match, Show, Switch, createMemo } from "solid-js";
 import { isRecord } from "../../api/patch";
 import { textOf } from "../../plugins/components";
 import { tooLargeText, weighContext } from "../../plugins/slotContext";
+import { lentHeadingOffset } from "../../plugins/slotHeading";
 import { ownsSlot } from "../../plugins/slotViews";
 import { lentLabel } from "../../plugins/viewLabel";
 import { Glyph } from "../lib";
@@ -122,6 +123,7 @@ const ViewerSlot: Part = (props) => {
                 viewId={c.viewer.id}
                 slot="shell.viewer"
                 context={{ ...target()?.context }}
+                headingOffset={lentHeadingOffset(props.ctx.headingOffset, props.node.props.headingOffset)}
                 label={lentLabel(c.viewer.title, c.plugin, props.ctx.plugin)}
               />
             );

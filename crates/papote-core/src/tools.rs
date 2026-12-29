@@ -22,6 +22,9 @@ use crate::conversation_level_tool::{
 use crate::create_workspace::{
     CREATE_WORKSPACE, CREATE_WORKSPACE_DESCRIPTION, create_workspace_schema,
 };
+use crate::delete_conversation::{
+    DELETE_CONVERSATION, DELETE_CONVERSATION_DESCRIPTION, delete_conversation_schema,
+};
 use crate::delete_workspace::{
     DELETE_WORKSPACE, DELETE_WORKSPACE_DESCRIPTION, delete_workspace_schema,
 };
@@ -58,10 +61,14 @@ use crate::security_settings_tool::{
     GET_SECURITY_SETTINGS, GET_SECURITY_SETTINGS_DESCRIPTION, SET_SECURITY_SETTINGS,
     SET_SECURITY_SETTINGS_DESCRIPTION, get_security_settings_schema, set_security_settings_schema,
 };
+use crate::set_conversation_state::{
+    SET_CONVERSATION_STATE, SET_CONVERSATION_STATE_DESCRIPTION, set_conversation_state_schema,
+};
 use crate::settings_tool::{
     GET_SETTINGS, GET_SETTINGS_DESCRIPTION, SET_SETTINGS, SET_SETTINGS_DESCRIPTION,
     get_settings_schema, set_settings_schema,
 };
+use crate::show_file::{SHOW_FILE, SHOW_FILE_DESCRIPTION, show_file_schema};
 use crate::show_secret::{SHOW_SECRET, SHOW_SECRET_DESCRIPTION, show_secret_schema};
 use crate::start_tools::{
     CLOSE_CONVERSATION, CLOSE_CONVERSATION_DESCRIPTION, STOP_CONVERSATION,
@@ -102,6 +109,7 @@ pub fn core_tools() -> Vec<ToolSpec> {
         ),
         tool(FIND_PLACE, FIND_PLACE_DESCRIPTION, find_place_schema()),
         tool(SHOW_SECRET, SHOW_SECRET_DESCRIPTION, show_secret_schema()),
+        tool(SHOW_FILE, SHOW_FILE_DESCRIPTION, show_file_schema()),
         tool(GUIDE, GUIDE_DESCRIPTION, guide_schema()),
         tool(
             PROPOSE_PLUGIN,
@@ -140,6 +148,16 @@ pub fn core_tools() -> Vec<ToolSpec> {
             EDIT_CONVERSATION,
             EDIT_CONVERSATION_DESCRIPTION,
             edit_conversation_schema(),
+        ),
+        tool(
+            SET_CONVERSATION_STATE,
+            SET_CONVERSATION_STATE_DESCRIPTION,
+            set_conversation_state_schema(),
+        ),
+        tool(
+            DELETE_CONVERSATION,
+            DELETE_CONVERSATION_DESCRIPTION,
+            delete_conversation_schema(),
         ),
         tool(CLOSE, CLOSE_DESCRIPTION, close_schema()),
         tool(
@@ -249,11 +267,15 @@ pub fn request_restart_tool() -> ToolSpec {
 /// from, or read again in, a workspace's folder, and a plugin's process runs in a workspace.
 /// The security settings tools read and change a workspace's own part too (its changes of a
 /// level, Papote's permissions in it), so they are a workspace's as well, and listing the
-/// conversations lists a workspace's.
+/// conversations lists a workspace's, as changing or deleting another conversation reaches
+/// only a workspace's.
 pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
     LIST_CONVERSATIONS,
     EDIT_CONVERSATION,
+    SET_CONVERSATION_STATE,
+    DELETE_CONVERSATION,
     SHOW_SECRET,
+    SHOW_FILE,
     CALL_AGENT,
     WAIT_CONVERSATION,
     STOP_CONVERSATION,
@@ -281,11 +303,18 @@ pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
 /// dotted name `name`. [`FOLLOW_PROPOSE_PLUGIN`] follow `papote.propose_plugin`: they find, or
 /// make offered, the ids that tool takes, so an agent allowed to propose may use them, whether
 /// or not its file names the newer tools; unless its denylist names them.
+/// [`OFFERED_UNLESS_DENIED`] are offered whatever the file's `tools` say, unless denied.
+///
+/// Only the core's tools of the place are offered ([`core_tools_for`]): outside a workspace
+/// there is no `papote.request_tool` to pass, whatever this answers.
 pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
     if BY_NAME_ONLY.contains(&name) {
         return filter.allows(name) && filter.names(name);
     }
     filter.allows(name)
+        || (OFFERED_UNLESS_DENIED.contains(&name)
+            && !filter.denies(name)
+            && !filter.withholds(name))
         || (FOLLOW_CALL_AGENT.contains(&name)
             && filter.allows(CALL_AGENT)
             && !filter.denies(name)
@@ -299,12 +328,16 @@ pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
 /// through a glob (`papote.*`, or no `tools` at all): reading another conversation is the
 /// teacher's, or given on purpose (wiki: Core tools and cards › `papote.request_tool`), and so
 /// is sending a message into one ([`crate::send_message`]), and so is changing the title and
-/// tags of one the caller did not start ([`crate::edit_conversation`]). A called agent has one
-/// only when its caller has it too ([`crate::agent_file::ToolFilter::names`]).
+/// tags of one the caller did not start ([`crate::edit_conversation`]), its state
+/// ([`crate::set_conversation_state`]), or deleting it ([`crate::delete_conversation`]). A
+/// called agent has one only when its caller has it too
+/// ([`crate::agent_file::ToolFilter::names`]).
 pub const BY_NAME_ONLY: &[&str] = &[
     crate::learn::READ_CONVERSATION,
     crate::send_message::SEND_MESSAGE,
     EDIT_CONVERSATION,
+    SET_CONVERSATION_STATE,
+    DELETE_CONVERSATION,
 ];
 
 /// The core's tools an agent is offered wherever it may call `papote.call_agent`
@@ -334,6 +367,16 @@ pub const STARTED_ONLY: &[&str] = &[
 /// ([`offered_to`]).
 pub const FOLLOW_PROPOSE_PLUGIN: &[&str] =
     &[SEARCH_PLUGINS, ADD_PLUGIN_SOURCE, RELOAD_PLUGIN_SOURCE];
+
+/// The core's tools every agent is offered, whether or not its file's `tools` name them
+/// ([`offered_to`]): `papote.request_tool` is the way the rules give every agent to a tool its
+/// list lacks, so an agent with a fixed list must have it to follow them. It stays out where
+/// [`crate::agent_file::ToolFilter::denies`] says so: the file's `disallowedTools` (a glob such
+/// as `papote.*` included), the person's removal, or the denial of an agent the run is bounded
+/// by (its caller, the agents it was handed over from), so a called agent never has it when its
+/// caller does not. What it asks for is still judged by the caller's bound, the level and
+/// Always deny, and [`crate::request_tool::NOT_REQUESTABLE`].
+pub const OFFERED_UNLESS_DENIED: &[&str] = &[REQUEST_TOOL];
 
 /// The core's tools offered only to a conversation outside any workspace: making a workspace
 /// moves the conversation into it, and one already in a workspace cannot move.
@@ -415,8 +458,8 @@ mod tests {
         let inside: Vec<String> = core_tools_for(true).into_iter().map(|t| t.name).collect();
         assert_eq!(
             inside.len(),
-            36,
-            "the ten, the three that control a started conversation, window_console, find_place, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, edit_conversation, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
+            39,
+            "the ten, the three that control a started conversation, window_console, find_place, show_file, search_plugins, the two plugin source tools, restart_plugin, link_mcp, list_conversations, edit_conversation, set_conversation_state, delete_conversation, the two settings tools, the two agent defaults tools, the two global settings tools, the two security settings tools, set_conversation_level, the two permission tools, request_tool, list_agents and delete_workspace: {inside:?}"
         );
         for t in core_tools() {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);

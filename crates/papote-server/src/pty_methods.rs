@@ -26,8 +26,8 @@ use crate::error_data::{NotFoundData, data};
 use crate::hub::{ConnId, Outbox};
 use crate::methods::App;
 use crate::pty_rpc::{
-    PTY_DETACHED, PtyAckParams, PtyAttachParams, PtyAttachResult, PtyDetachParams,
-    PtyDetachedParams, PtyMode, PtyStreamId,
+    MAX_WINDOW_ID, PTY_DETACHED, PtyAckParams, PtyAttachParams, PtyAttachResult, PtyDetachParams,
+    PtyDetachedParams, PtyMode, PtyStreamId, window_id_ok,
 };
 use crate::pty_sender::{Sender, hold_of, run_state};
 use crate::rpc::{Request, RpcError, codes, notification, parse_params, response, to_json};
@@ -35,7 +35,7 @@ use papote_core::ids::{TerminalSessionId, WorkspaceSlug};
 use papote_core::plugin::gateway::terminal::AttachRefusal;
 use papote_core::plugin::names::PluginId;
 use papote_core::plugin::view_ref::ViewRef;
-use papote_terminal::session::{Seat, Session};
+use papote_terminal::session::{Seat, SeatId, Session};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -66,6 +66,9 @@ pub(crate) struct Held {
     task: AbortHandle,
     outbox: Outbox,
     whose: Whose,
+    /// The window that attached it, and the session, for [`PtyStreams::held_by_window`].
+    window: Option<String>,
+    session: TerminalSessionId,
 }
 
 /// The view a stream was attached for: checked again before each act ([`App::acting_seat`]).
@@ -94,6 +97,26 @@ impl PtyStreams {
             .get(stream)
             .filter(|h| h.conn == conn)
             .map(|h| h.seat.clone())
+    }
+
+    /// Whether `holder` is the seat of a stream of another connection, attached by the window
+    /// `window` for the same session of the same plugin and workspace as `p`.
+    fn held_by_window(
+        &self,
+        conn: ConnId,
+        p: &PtyAttachParams,
+        window: &str,
+        holder: Option<SeatId>,
+    ) -> bool {
+        let Some(holder) = holder else { return false };
+        self.lock().values().any(|h| {
+            h.conn != conn
+                && h.seat.id() == holder
+                && h.window.as_deref() == Some(window)
+                && h.session == p.session
+                && h.whose.workspace == p.workspace
+                && h.whose.plugin == p.plugin
+        })
     }
 
     /// The seat of `stream` and what it was attached for, if `conn` holds it.
@@ -216,9 +239,21 @@ impl App {
         let p: PtyAttachParams = parse_params(req.params.clone())?;
         let plugin =
             PluginId::parse(&p.plugin).map_err(|why| RpcError::new(codes::INVALID_PARAMS, why))?;
+        if p.window.as_deref().is_some_and(|w| !window_id_ok(w)) {
+            return Err(RpcError::new(
+                codes::INVALID_PARAMS,
+                format!("window: 1 to {MAX_WINDOW_ID} characters of letters, digits, _ and -"),
+            ));
+        }
         self.plugins
             .may_attach_terminal(conn, &p.workspace, &p.plugin, &p.view)
             .await??;
+        // Before the session is made (which may spawn a terminal) and a seat taken: a
+        // connection at its limit costs nothing. Checked again under the lock below, which is
+        // what stops attaches at once from passing it.
+        if at_stream_limit(&self.pty.lock(), conn) {
+            return Err(too_many_streams());
+        }
         let session = self.pty_session(&p, &plugin)?;
         // A viewer never holds on joining, even with nobody else there: `pty.hold` takes it.
         // A `hold` that finds another widget holding is seated as a viewer, not refused: a
@@ -227,6 +262,15 @@ impl App {
             PtyMode::Hold => session.seat(),
             PtyMode::View => session.viewer_seat(),
         });
+        // The same window's old connection still holds (a reload): its seat gives way.
+        if p.mode == PtyMode::Hold
+            && !seat.holds()
+            && p.window
+                .as_deref()
+                .is_some_and(|w| self.pty.held_by_window(conn, &p, w, session.holder()))
+        {
+            seat.hold();
+        }
         let attach = seat.attach(p.from);
         let (state, exit_code) = run_state(attach.state);
         let size = session.size();
@@ -247,11 +291,8 @@ impl App {
         // the answer before the task, so it precedes the stream's first `pty.data`.
         let mut held = streams.lock();
         // Counted under the same lock as the insert, so attaches at once cannot pass it.
-        if held.values().filter(|h| h.conn == conn).count() >= MAX_STREAMS_PER_CONNECTION {
-            return Err(RpcError::new(
-                codes::INVALID_PARAMS,
-                format!("at most {MAX_STREAMS_PER_CONNECTION} terminal streams per connection"),
-            ));
+        if at_stream_limit(&held, conn) {
+            return Err(too_many_streams());
         }
         let _ = outbox.send(response(&req.id, answer));
         let sender = Sender {
@@ -276,6 +317,8 @@ impl App {
                 task,
                 outbox,
                 whose,
+                window: p.window,
+                session: p.session,
             },
         );
         Ok(())
@@ -357,6 +400,18 @@ impl App {
         }
         Ok(json!({}))
     }
+}
+
+/// Whether `conn` already holds [`MAX_STREAMS_PER_CONNECTION`] streams.
+fn at_stream_limit(held: &HashMap<PtyStreamId, Held>, conn: ConnId) -> bool {
+    held.values().filter(|h| h.conn == conn).count() >= MAX_STREAMS_PER_CONNECTION
+}
+
+fn too_many_streams() -> RpcError {
+    RpcError::new(
+        codes::INVALID_PARAMS,
+        format!("at most {MAX_STREAMS_PER_CONNECTION} terminal streams per connection"),
+    )
 }
 
 pub(crate) fn no_stream(stream: &PtyStreamId) -> RpcError {

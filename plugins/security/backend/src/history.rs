@@ -126,6 +126,7 @@ pub fn read(git: &mut Git, repo: &Repo, path: &Path, state: &mut State, current:
     state.version = VERSION;
     let tips = tips(git)?;
     let mut unsaved = begin_pass(git, path, state, tips)?;
+    crate::activity::history(progress(state));
     let mut stopped: Option<String> = None;
     while !state.pending.is_empty() {
         if Instant::now() >= deadline {
@@ -150,6 +151,7 @@ pub fn read(git: &mut Git, repo: &Repo, path: &Path, state: &mut State, current:
         if let Err(note) = save(path, state) {
             unsaved = Some(note);
         }
+        crate::activity::history(progress(state));
     }
 
     let mut outcome = answer(state, current, stopped);

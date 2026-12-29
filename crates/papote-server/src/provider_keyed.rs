@@ -1,4 +1,4 @@
-//! The key-based providers on an OpenAI-compatible API, Mistral and Mammouth, as the sidecar
+//! The key-based providers on an OpenAI-compatible API, OpenAI, Mistral and Mammouth, as the sidecar
 //! finds and runs them: the key from the provider's environment variable, else from its
 //! plugin's secret `apiKey` (`secret:mistral/apiKey`, declared by the Mistral plugin), and,
 //! when a key is found, the models its API lists, filtered to those that can run a
@@ -55,6 +55,24 @@ pub struct KeyedApi {
 }
 
 impl KeyedApi {
+    /// OpenAI at `base_url`.
+    pub fn openai(base_url: &str) -> Self {
+        use papote_provider_openai as o;
+        Self {
+            picked: Picked::OpenAi,
+            variable: o::KEY_VARIABLE,
+            secret: o::KEY_SECRET,
+            base_url: base_url.to_owned(),
+            default_model: o::DEFAULT_MODEL,
+            builtin: o::models,
+            prices: o::prices,
+            filter: o::conversation_models,
+            tier_defaults: o::tier_defaults,
+            network: o::network,
+            provider: o::provider,
+        }
+    }
+
     /// Mistral at `base_url`.
     pub fn mistral(base_url: &str) -> Self {
         use papote_provider_mistral as m;

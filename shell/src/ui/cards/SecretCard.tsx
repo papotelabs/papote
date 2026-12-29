@@ -16,9 +16,10 @@ import { secretRefOf, secretsErrorText, secretsRefusalOf } from "../../state/sec
 import { revealSecret, useSecrets } from "../../state/secrets";
 import { secx } from "../../state/secretStrings";
 import { askUnlock } from "../../state/unlockPrompt";
-import { KSECRET, LINE_MUTED, XCARD, XCARD_BODY, XCARD_FOOT, XCARD_HEAD } from "./look";
+import { KSECRET, LINE_MUTED, XCARD, XCARD_BODY, XCARD_FOOT } from "./look";
+import { CardHead, CardIcon } from "./parts";
+import { cardBadge } from "./cardWords";
 import { Button, Glyph } from "../lib";
-import { BADGE_CORE, PLUG_ICO } from "../look";
 import { InvestigateError } from "../InvestigateButton";
 import { SX_CARD_LOCKED, SX_COPIED, SX_LEFT, SX_LEFT_ON, SX_SHOWN } from "../secrets/look";
 import { createRevealWindow } from "../secrets/revealWindow";
@@ -98,13 +99,10 @@ export function SecretCard(props: { card: SecretRecord }) {
       data-secret={data().secret}
       data-secret-shown={shown() ? "" : undefined}
     >
-      <div class={XCARD_HEAD}>
-        <span class={PLUG_ICO} aria-hidden="true"><Glyph name="key" /></span>
-        <b>{data().label}</b>
-        <span class="font-mono text-xs text-muted [overflow-wrap:anywhere]">{data().secret}</span>
-        <span class="flex-1" />
-        <span class={BADGE_CORE}>{secx("card.badge")}</span>
-      </div>
+      <CardHead bar icon={<CardIcon><Glyph name="key" /></CardIcon>} badge={cardBadge("secret")}>
+        <b>{data().label}</b>{" "}
+        <span class="font-mono text-xs text-muted">{data().secret}</span>
+      </CardHead>
       <div class={XCARD_BODY}>
         <Show when={locked() && !shown()}>
           <div class={SX_CARD_LOCKED} data-secret-locked="">
@@ -129,7 +127,7 @@ export function SecretCard(props: { card: SecretRecord }) {
             </output>
           </Match>
           <Match when={copyEnded()}>
-            {(ended) => <output class={LINE_MUTED}>{ended() === "cleared" ? secx("card.cleared") : secx("card.kept")}</output>}
+            {(ended) => <output class={LINE_MUTED}>{ended() === "cleared" ? secx("card.cleared") : ended() === "failed" ? secx("card.clearFailed") : secx("card.kept")}</output>}
           </Match>
         </Switch>
         <Show when={error()}>{(m) => <><span class="text-xs text-bad-text" role="alert">{m()}</span><InvestigateError surface="card" area="Secret card" message={m()} details={{ Secret: data().secret, Conversation: props.card.conversationId }} /></>}</Show>

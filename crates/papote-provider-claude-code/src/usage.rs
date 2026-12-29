@@ -163,8 +163,15 @@ fn unix_seconds(text: &str) -> Option<u64> {
     let yoe = y - era * 400;
     let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    u64::try_from(days * 86_400 + hour * 3600 + minute * 60 + second - offset).ok()
+    let days = era.saturating_mul(146_097).saturating_add(doe - 719_468);
+    // Saturating: a year this far out only has to stay a huge time, not wrap or panic.
+    let total = days
+        .saturating_mul(86_400)
+        .saturating_add(hour.saturating_mul(3600))
+        .saturating_add(minute.saturating_mul(60))
+        .saturating_add(second)
+        .saturating_sub(offset);
+    u64::try_from(total).ok()
 }
 
 #[cfg(test)]

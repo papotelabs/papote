@@ -7,11 +7,14 @@
 //! plugin's secret [`KEY_SECRET`] in Papote's secret store. It is sent as `Authorization:
 //! Bearer`, removed from any error text, never logged.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 use papote_core::agent_file::Tier;
 use papote_core::choice::ModelOption;
 use papote_core::provider::{ModelPrice, PriceTable, ProviderError};
 use papote_provider_openai_compat::{
-    CompatConfig, CompatNetwork, CompatProvider, RemoteModel, provider as compat_provider,
+    CompatConfig, CompatNetwork, CompatProvider, RemoteModel, provider_offering_builtin_when_empty,
 };
 use std::collections::BTreeMap;
 
@@ -253,10 +256,12 @@ pub fn tier_defaults(offered: &[ModelOption]) -> BTreeMap<Tier, String> {
 
 /// The network to Mistral at `base_url` with `api_key`: the provider's, and the one Detect lists
 /// models with. `stream_options` is not sent (Mistral refuses fields it does not know); its
-/// last streamed chunk carries the usage anyway.
+/// last streamed chunk carries the usage anyway. Tool-call ids are sent as nine letters and
+/// digits, which Mistral requires: the ids other providers made are mapped to such ids.
 pub fn network(api_key: Option<String>, base_url: &str) -> Result<CompatNetwork, ProviderError> {
     let mut config = CompatConfig::new(base_url, api_key);
     config.include_usage = false;
+    config.short_tool_ids = true;
     config.missing_key_message = format!(
         "no Mistral API key: set {KEY_VARIABLE} before starting Papote, or the Mistral plugin's API key, then press Detect in Settings › Providers & models"
     );
@@ -269,16 +274,12 @@ pub fn provider(
     base_url: &str,
     models: Vec<ModelOption>,
 ) -> Result<CompatProvider, ProviderError> {
-    let models = if models.is_empty() {
-        self::models()
-    } else {
-        models
-    };
-    Ok(compat_provider(
+    Ok(provider_offering_builtin_when_empty(
         PROVIDER,
         LABEL,
         prices(),
         models,
+        self::models,
         network(api_key, base_url)?,
     ))
 }

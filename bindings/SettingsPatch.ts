@@ -85,13 +85,17 @@ claudeStartSeconds?: number,
  */
 claudeIdleMinutes?: number, 
 /**
- * New [`WorkspaceSettings::claude_max_processes`] (1 to 16).
+ * New [`WorkspaceSettings::claude_max_processes`] (0, no limit, or 1 to 16).
  */
 claudeMaxProcesses?: number, 
 /**
  * New [`WorkspaceSettings::claude_max_memory_mb`] (512 to 32768).
  */
 claudeMaxMemoryMb?: number, 
+/**
+ * New [`WorkspaceSettings::message_wait_minutes`] (1 to 240).
+ */
+messageWaitMinutes?: number, 
 /**
  * The workspace's folder ([`Workspace::folder`]): absent keeps it, `null` clears it, a
  * path sets it. The server checks that a path is absolute and an existing folder before

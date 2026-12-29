@@ -61,14 +61,34 @@ fn find(haystack: &[char], needle: &[char]) -> Option<usize> {
     haystack.windows(needle.len()).position(|window| window == needle)
 }
 
-/// The text around the match at `at`, `length` chars long, on one line.
+/// The text around the match at `at`, `length` chars long, on one line without its Markdown marks,
+/// unless the match holds one: the words found are always shown.
 fn excerpt(text: &str, at: usize, length: usize) -> String {
     let chars: Vec<char> = text.chars().collect();
     let start = at.saturating_sub(EXCERPT_CONTEXT);
     let end = (at + length + EXCERPT_CONTEXT).min(chars.len());
-    let body: String = chars[start..end].iter().map(|c| if c.is_whitespace() { ' ' } else { *c }).collect();
-    let body = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    let part = |from: usize, to: usize| chars[from..to].iter().collect::<String>();
+    let line = |text: String| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (body, found) = (part(start, end), part(at, at + length));
+    let body = if without_marks(&found) == line(found) {
+        without_marks(&body)
+    } else {
+        line(body)
+    };
     format!("{}{body}{}", if start > 0 { "…" } else { "" }, if end < chars.len() { "…" } else { "" })
+}
+
+/// `text` on one line without the Markdown marks a reader trips on: emphasis, code ticks, brackets,
+/// table pipes, and the words that are only a heading's, a quote's, a list's or a rule's mark. Not a
+/// parser: a link keeps its address, in brackets after its words.
+fn without_marks(text: &str) -> String {
+    text.replace("](", " (")
+        .replace('|', " ")
+        .replace(['*', '`', '[', ']'], "")
+        .split_whitespace()
+        .filter(|word| !word.chars().all(|c| matches!(c, '#' | '>' | '-' | ':' | '=')))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The pages whose name, description, text or sources (a URL's title and address, a text) hold

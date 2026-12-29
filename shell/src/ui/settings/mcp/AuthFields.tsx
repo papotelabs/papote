@@ -7,7 +7,7 @@
 // unlock it.
 
 import type { LinkAuth } from "@bindings/LinkAuth";
-import { Show, createUniqueId, type JSX } from "solid-js";
+import { Show, createUniqueId, untrack, type JSX } from "solid-js";
 import { Badge, Button, RadioGroup, TextField, type FullChoice } from "../../lib";
 import { FieldNote, noteAttrs } from "../../lib/FieldNote";
 import { AUTH_SUB, FULL, SECRET_ROW } from "./look";
@@ -20,13 +20,27 @@ export const AUTH_CHOICES: readonly LinkAuth[] = ["none", "bearer", "header", "o
 
 const COMPACT_SUB = "flex flex-col gap-2 [&_.ui-text-field]:inline-full";
 
-/** A labelled text field and its hint or refusal underneath. */
-export function Field(props: { hint?: string; error?: string; class?: string; children: (attrs: ReturnType<typeof noteAttrs>) => JSX.Element }) {
+/** What ties a field to its note, read as the note changes. */
+export interface FieldAttrs {
+  readonly "aria-describedby": string | undefined;
+  readonly "aria-invalid": "true" | undefined;
+}
+
+/**
+ * A labelled text field and its hint or refusal underneath. The field is made once: its
+ * attributes follow the note, so a hint or a refusal that changes while the person types (the
+ * ID's hint names its tools as it is typed) does not draw the field again and take its focus.
+ */
+export function Field(props: { hint?: string; error?: string; class?: string; children: (attrs: FieldAttrs) => JSX.Element }) {
   const id = createUniqueId();
   const notes = () => ({ ...(props.hint === undefined ? {} : { hint: props.hint }), ...(props.error === undefined ? {} : { error: props.error }) });
+  const attrs: FieldAttrs = {
+    get "aria-describedby"() { return noteAttrs(`${id}-note`, notes())["aria-describedby"]; },
+    get "aria-invalid"() { return noteAttrs(`${id}-note`, notes())["aria-invalid"]; },
+  };
   return (
     <div class={`flex min-inline-0 flex-col gap-1 ${props.class ?? ""}`}>
-      {props.children(noteAttrs(`${id}-note`, notes()))}
+      {untrack(() => props.children(attrs))}
       <FieldNote id={`${id}-note`} {...notes()} />
     </div>
   );
@@ -70,7 +84,9 @@ export function AuthFields(props: AuthFieldsProps) {
   const saved = (): SavedSecret => props.saved ?? null;
   const full = () => (props.compact === true ? "" : FULL);
 
-  const secret = (label: string) => (
+  // The label is read by the field, not here: the caller's words change as the ID is typed, and
+  // a secret field drawn again would lose the secret typed in it.
+  const secret = (label: () => string) => (
     <Field
       class={full()}
       hint={props.words.secretHint}
@@ -80,7 +96,7 @@ export function AuthFields(props: AuthFieldsProps) {
         <div class={SECRET_ROW}>
           <TextField
             ref={props.secretField}
-            label={label}
+            label={label()}
             type="password"
             {...(props.compact === true ? { class: "font-mono" } : {})}
             autocomplete="off"
@@ -102,7 +118,7 @@ export function AuthFields(props: AuthFieldsProps) {
   const sub = (option: FullChoice) => (
     <Show when={option.value === props.auth && option.value !== "none" && (option.value !== "oauth" || props.oauth !== undefined)}>
       <div class={props.compact === true ? COMPACT_SUB : AUTH_SUB} data-auth-fields={option.value}>
-        <Show when={option.value === "bearer"}>{secret(props.words.bearerSecret)}</Show>
+        <Show when={option.value === "bearer"}>{secret(() => props.words.bearerSecret)}</Show>
         <Show when={option.value === "header"}>
           <Field class={full()} {...(props.errors.headerName === undefined ? {} : { error: props.errors.headerName })}>
             {(attrs) => (
@@ -119,7 +135,7 @@ export function AuthFields(props: AuthFieldsProps) {
               />
             )}
           </Field>
-          {secret(props.words.headerSecret)}
+          {secret(() => props.words.headerSecret)}
         </Show>
         <Show when={option.value === "oauth"}>{props.oauth}</Show>
       </div>

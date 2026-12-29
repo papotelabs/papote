@@ -18,7 +18,7 @@ use super::id::{LINK_OWNER, LinkId, LinkSecret};
 use super::oauth::{OAuthTokens, read_tokens};
 use super::ports::LinkError;
 use super::record::{Link, LinkAuth};
-use crate::secret_store::{MAX_VALUE_BYTES, SecretKey, SecretText};
+use crate::secret_store::{MAX_VALUE_BYTES, SecretKey, SecretText, saved};
 use async_trait::async_trait;
 
 /// Shortest stored value hidden from a server's words: a shorter one would blank ordinary words
@@ -54,12 +54,15 @@ pub trait LinkSecrets: Send + Sync {
     /// value could have been sent then).
     async fn values_to_hide(&self) -> Vec<SecretText>;
 
-    /// Removes all of `link`'s secrets, as removing the link does.
+    /// Removes all of `link`'s secrets, as removing the link does. A removal saved but not sure
+    /// to survive a power cut ([`LinkError::was_saved`]) does not stop the others: the doubt is
+    /// answered once all are removed.
     async fn clear_all(&self, link: &LinkId) -> Result<(), LinkError> {
+        let mut unsure = None;
         for secret in LinkSecret::ALL {
-            self.put(link, secret, None).await?;
+            unsure = unsure.or(saved(self.put(link, secret, None).await)?);
         }
-        Ok(())
+        unsure.map_or(Ok(()), Err)
     }
 }
 

@@ -10,7 +10,7 @@ import { message } from "./errors.ts";
 import { HistoryPane } from "./historyPane.ts";
 import { RETRY_MS, asTail, type TailLine } from "./logModel.ts";
 import { keyOf, type Run } from "./model.ts";
-import type { Place } from "./place.ts";
+import type { Place } from "@papote/plugin-common/place";
 import { RunLog } from "./runLog.ts";
 import type { Strings } from "./strings.ts";
 
@@ -91,7 +91,7 @@ export class RunPane {
       place.set(`log:${run.id}`, () => {
         this.leave();
         this.logProblem = null;
-        this.log = new RunLog({ run: run.id, name: e.name ?? "", cwd: e.valid ? e.cwd : null, compact, past: false }, w, { problem: (p) => this.setLogProblem(p) });
+        this.log = new RunLog({ run: run.id, startedAt: run.startedAt, name: e.name ?? "", cwd: e.valid ? e.cwd : null, compact, past: false }, w, { problem: (p) => this.setLogProblem(p) });
         return this.log.node;
       });
       return;

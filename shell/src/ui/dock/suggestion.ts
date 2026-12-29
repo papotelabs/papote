@@ -55,3 +55,12 @@ export function proposedTask(conversation: Pick<Conversation, "proposedBy" | "ne
   if (plugin === undefined || plugin === "" || task.trim() === "" || conversation.messageCount > 0) return null;
   return { plugin, task };
 }
+
+/**
+ * Whether an agent prepared it or a plugin proposed it and its task waits to be sent: its state
+ * chip says "Not sent" in place of "Your turn" (Dock.tsx's StateChip), its state unchanged.
+ */
+export function taskUnsent(conversation: Pick<Conversation, "preparedBy" | "proposedBy" | "nextMessage" | "messageCount" | "state">): boolean {
+  if (conversation.state !== "your-turn") return false;
+  return preparedReview(conversation) !== null || proposedTask(conversation) !== null;
+}

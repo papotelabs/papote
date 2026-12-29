@@ -9,14 +9,16 @@
 
 use crate::client::{CALL_TIMEOUT, CdpClient, Event};
 use crate::page::lock;
-use crate::page_idle::Watched;
+use crate::page_idle::{Slots, Watched};
 use crate::relay::Relay;
 use crate::service::{BrowserService, InUse};
+use crate::tabs::Tabs;
+use crate::typing::PersonTyping;
 use papote_core::plugin::browser::screencast::{
     CastAction, CastSettings, FrameMeta, FrameSink, Pacer, RelayInput, Screencasts, StreamId,
     Watching,
 };
-use papote_core::plugin::browser::{BrowserFailure, PageOwner};
+use papote_core::plugin::browser::{BrowserFailure, PageOwner, Size};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -69,6 +71,11 @@ impl Cast {
             service,
             relay: Relay::new(),
         })
+    }
+
+    /// When the person last typed in this owner's page (their keys relayed over a stream).
+    pub(crate) fn typing(&self) -> PersonTyping {
+        self.relay.typing()
     }
 
     /// The owner's page is now `session` of `client`: cast it when watched.
@@ -241,6 +248,10 @@ async fn run(mut queue: mpsc::UnboundedReceiver<Command>) {
     }
 }
 
+#[cfg(test)]
+#[path = "screencast_follow_tests.rs"]
+mod follow_tests;
+
 /// A `Page.screencastFrame` event's cast session, image (base64, taken without a copy of the
 /// event) and metadata.
 fn frame_of(mut event: Event) -> Option<(i64, Arc<str>, FrameMeta)> {
@@ -260,6 +271,10 @@ fn frame_of(mut event: Event) -> Option<(i64, Arc<str>, FrameMeta)> {
 /// Every owner's cast, and which owner each stream watches.
 pub(crate) struct Casts {
     service: BrowserService,
+    /// The person's tabs: a stream of `Person` watches the active one.
+    tabs: Arc<Tabs>,
+    /// The pages' slots, whose size the person's stream sets ([`Casts::follow`]).
+    slots: Slots,
     casts: Mutex<HashMap<PageOwner, Arc<Cast>>>,
     streams: Mutex<HashMap<StreamId, PageOwner>>,
     /// The agents' pages the person holds (piece 13), and the stream that took each over.
@@ -268,13 +283,32 @@ pub(crate) struct Casts {
 }
 
 impl Casts {
-    pub(crate) fn new(service: BrowserService) -> Self {
+    pub(crate) fn new(service: BrowserService, tabs: Arc<Tabs>, slots: Slots) -> Self {
         Self {
             service,
+            tabs,
+            slots,
             casts: Mutex::new(HashMap::new()),
             streams: Mutex::new(HashMap::new()),
             taken: Mutex::new(HashMap::new()),
             next: AtomicU64::new(1),
+        }
+    }
+
+    /// `from`'s page goes on as `to`'s (a conversation's page adopted as a tab): its cast, its
+    /// viewers and the person's hold on it follow, so a stream watching it keeps its frames.
+    pub(crate) fn rekey(&self, from: &PageOwner, to: &PageOwner) {
+        let mut casts = lock(&self.casts);
+        if let Some(cast) = casts.remove(from) {
+            casts.insert(to.clone(), cast);
+        }
+        drop(casts);
+        for owner in lock(&self.streams).values_mut().filter(|o| *o == from) {
+            *owner = to.clone();
+        }
+        let mut taken = lock(&self.taken);
+        if let Some(stream) = taken.remove(from) {
+            taken.insert(to.clone(), stream);
         }
     }
 
@@ -305,6 +339,27 @@ impl Casts {
         }
     }
 
+    /// Sets the viewport of the person's own page `owner` (a numbered tab) to `size`, once the
+    /// slot is free: its next page is made at it too. No reload, and nothing when the page is
+    /// already that size. Never for an agent's page, which keeps the size its agent set. Calls
+    /// of one slot are served in order, so a restart at another size lands after the first.
+    fn follow(&self, owner: &PageOwner, size: Size) {
+        if !matches!(owner, PageOwner::Tab(_)) {
+            return;
+        }
+        let slot = lock(&self.slots).entry(owner.clone()).or_default().clone();
+        tokio::spawn(async move {
+            let mut slot = slot.lock().await;
+            slot.size = size;
+            if let Some(page) = slot.open_page()
+                && page.size != size
+            {
+                // A page that closed meanwhile is dropped with its stream's end.
+                let _ = page.resize(size).await;
+            }
+        });
+    }
+
     fn cast_of(&self, stream: StreamId) -> Option<(PageOwner, Arc<Cast>)> {
         let owner = lock(&self.streams).get(&stream).cloned()?;
         let cast = lock(&self.casts).get(&owner).cloned()?;
@@ -319,8 +374,13 @@ impl Screencasts for Casts {
         settings: CastSettings,
         sink: Arc<dyn FrameSink>,
     ) -> Result<Watching, BrowserFailure> {
+        // The person's page is the active tab: the stream watches that one.
+        let page = self.tabs.resolve(&page, true);
         let stream = StreamId(self.next.fetch_add(1, Ordering::Relaxed));
         lock(&self.streams).insert(stream, page.clone());
+        if let Some(size) = settings.viewport {
+            self.follow(&page, size);
+        }
         let live = self.of(&page).join(stream, settings, sink);
         Ok(Watching { stream, live })
     }
@@ -354,7 +414,7 @@ impl Screencasts for Casts {
             .get(&stream)
             .cloned()
             .ok_or_else(|| BrowserFailure::Failed(format!("{stream} is not running")))?;
-        if owner == PageOwner::Person {
+        if owner.is_person() {
             return Err(BrowserFailure::Invalid(
                 "the person's own page takes their input already: there is nothing to take over"
                     .into(),

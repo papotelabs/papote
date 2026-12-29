@@ -5,7 +5,7 @@ import type { AutomationApproved, AutomationRun } from "../automation.js";
 import type { ComponentEvents, NodeProps, Tag } from "../components.js";
 import type { CommandTag, WidgetCommands } from "../diff.js";
 import type { Tone } from "../contract.js";
-import type { NotifyOptions, ProposeOptions, ProposeResult, TurnEnd } from "../viewAsks.js";
+import type { NotifyOptions, ProposeOptions, ProposeResult, StartConversation, StartResult, TurnEnd } from "../viewAsks.js";
 import type { ViewStateStore } from "../viewState.js";
 import { ROOT_ID, type CallProgress, type InitMessage, type NavigateMessage, type ThemeInfo, type ViewSize, type ViewWorkspace, type MutationRecord, type SuggestItem, type WireElement, type WireText, type WorkerMessage } from "../protocol.js";
 
@@ -31,7 +31,11 @@ export type EventHandlers<T extends Tag> = {
 
 /** How a toast looks and what its one action does (see {@link View.toast}). */
 export interface ToastOptions {
-  /** Replaces the toast of that id if it is still shown; a fresh id otherwise. */
+  /**
+   * Replaces the toast of that id if it is still shown, whichever view of the plugin showed it: an
+   * id is the plugin's, so two views give one id only to the same message. A fresh id otherwise,
+   * the view's own.
+   */
   id?: string;
   tone?: Tone;
   /**
@@ -43,6 +47,40 @@ export interface ToastOptions {
   action?: { label: string; run?: () => unknown; open?: string };
   /** How long it stays; the shell's default otherwise (6 s, 10 s with an action). */
   timeoutMs?: number;
+}
+
+/** How a failure is told (see {@link View.fail}). */
+export interface FailOptions {
+  /**
+   * The failure's own id (`"pulls-load"`): the same failure told again, as on each refresh of a
+   * load that keeps failing, replaces its toast rather than adding one. So does the same failure
+   * told by another view of the plugin (a tab and its pane on one read): one toast, whose action
+   * is the last view's. A fresh id otherwise.
+   */
+  id?: string;
+  /** The toast's one button, as a toast's: `{ label: "Retry", run }`. */
+  action?: ToastOptions["action"];
+  /**
+   * Also raises a bell entry (`notify`), for a failure the person must still find later: a
+   * background job, a load that keeps failing. Once for an `id` and its text (without an `id`, for
+   * the text), until a `toast` or `started` of that `id` says it is over.
+   */
+  lasting?: boolean;
+  /**
+   * What was caught (an `Error`, its text): the failure has a cause to look into, and the shell
+   * offers **Investigate** on the toast, handing it over. Left out, the toolkit gives the message
+   * of the backend `call` that just failed in this view, when one plainly goes with the toast (its
+   * text holds that message, or it failed within the last second; never a declined or cancelled
+   * one); with none, a `lasting` failure carries its own text, and a plain message (a validation, a
+   * refusal) none. The same goes for a `toast` with `tone: "danger"`.
+   */
+  cause?: unknown;
+}
+
+/** How a start is told (see {@link View.started}). */
+export interface StartedOptions {
+  /** The run's own id: its end (a `toast` or a `fail` of that id) then replaces this toast. A fresh id otherwise. */
+  id?: string;
 }
 
 /**
@@ -194,6 +232,23 @@ export interface View {
    */
   toast(text: string, options?: ToastOptions): string;
   /**
+   * Tells the person something failed (a call that failed, a load that timed out, a save refused):
+   * a toast in the danger tone, signed with the plugin's name; answers its id. A view never draws
+   * a failure as text in its layout: it calls this, and the place that could not load shows a
+   * neutral empty state. `options.id` replaces the toast of the same failure, `options.action` is
+   * its one button (**Retry**). With `options.lasting`, a bell entry "<Plugin>: <text>" is raised
+   * too, through {@link View.notify}, once for an id and its text however often the failure
+   * repeats; a text over 120 characters is cut in the entry's title and whole in its body. The
+   * bell's own refusal (five a minute, no workspace) is dropped: the toast was shown.
+   */
+  fail(text: string, options?: FailOptions): string;
+  /**
+   * Tells the person that what they launched runs on ("Scan started", "Fetching origin"): a toast
+   * in the neutral tone; answers its id. With `options.id`, the toast of the run's end (a `toast`
+   * or a `fail` of that id) replaces it.
+   */
+  started(text: string, options?: StartedOptions): string;
+  /**
    * Says `text` to a screen reader, without showing it: the result of something the view did
    * for the person that the screen does not say by itself ("Runs moved to place 2"). Polite (read
    * when the reader is idle) unless `assertive`. One line, cut to 300 characters; at most one each
@@ -271,6 +326,18 @@ export interface View {
    */
   notify(options: NotifyOptions): Promise<void>;
   /**
+   * Asks to start 1 to 10 conversations that run at once. The shell (never the view) shows a modal
+   * card, signed with the plugin's name, listing each agent, title and task; nothing starts until the
+   * person presses Start. Resolves with `{ started: [{ id, title }] }`. Rejects with a
+   * {@link CallError}: code `declined` when the person pressed Cancel or closed the card (test with
+   * `isDeclined(error)`; nothing was started), `invalid` (checked before anything is sent; also a
+   * second card of this view while one is open), `no-workspace`, `disposed`, or the core's own code
+   * and words (-32602 for an agent the workspace lacks, -32001 for any other refusal). When Start
+   * fails on the server after some conversations did start, the error's `data.started` lists them
+   * (`{ id, title }[]`, as in the result); the card is closed and nothing is retried.
+   */
+  startConversations(conversations: readonly StartConversation[]): Promise<StartResult>;
+  /**
    * Runs `handler({ conversation, outcome })` each time a turn of a conversation of the view's
    * workspace ends (`completed`, `closed` by the agent, `stopped` by the person); never for a turn
    * waiting on a card. From now on, nothing replayed. Answers what removes it; the shell sends turn
@@ -308,7 +375,7 @@ export interface View {
   revokeAutomation(key: string): Promise<void>;
   /** Runs `fn` when the view goes away; the worker is stopped a second later. */
   onDispose(fn: () => unknown): void;
-  /** Gives up: the shell stops the view and shows `message` with Reload. */
-  fail(message: string): void;
+  /** Gives up: the shell stops the view and shows `message` with Reload. Named `fail` before that became the failure toast. */
+  failView(message: string): void;
 }
 

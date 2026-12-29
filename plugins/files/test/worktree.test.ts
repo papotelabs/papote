@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { strings } from "../views/strings.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 const s = strings("en");
 
@@ -117,6 +118,25 @@ describe("a view at a worktree", () => {
     expect(sent<{ worktree?: unknown }>("navigate").at(-1)?.worktree).toBeNull();
   });
 
+  it("keeps a long name on one line, whole in a tooltip, with Back beside or under it", async () => {
+    const slug = "redo-the-readme-to-be-formated-more-like";
+    const name = s.t("worktreeBanner", { slug });
+    await start(slug);
+    const b = banner();
+    if (!b) throw new Error("no banner");
+    // The name and the button are the callout's own children: in a row or a stack the name could not shrink.
+    const [text, back] = b.children.map((id) => shell.nodes.get(id));
+    expect(text).toMatchObject({ tag: "ui-text", props: { truncate: true } });
+    expect(shell.text(text)).toBe(name);
+    expect(back?.tag).toBe("ui-button");
+    expect(shell.text(back)).toBe(s.t("worktreeBack"));
+    // Bordered, so its box lines up with the name when it wraps under it.
+    expect(back?.props.emphasis).toBeUndefined();
+    // The tooltip is on the box that holds the banner, and says the whole name.
+    const box = shell.all("ui-stack").find((n) => n.children.includes(b.id));
+    expect(shell.one("ui-tooltip", { for: box?.id }).props.text).toBe(name);
+  });
+
   it("draws nothing for the main checkout, and calls without a folder", async () => {
     await start(null, ["main.txt"]);
     expect(banner()).toBeUndefined();
@@ -177,7 +197,7 @@ describe("when the worktree changes", () => {
   it("never fills the worktree's tree with a listing of the main checkout answered late", async () => {
     await start(null);
     heldMain = [];
-    shell.event(shell.find("ui-page-toolbar", (n) => n.props.label === s.t("explorerActions")), "press", { key: "refresh" });
+    shell.event(shell.one("ui-icon-button", { label: s.t("refreshTree") }), "press", {});
     await shell.settle();
     const late = heldMain;
     heldMain = null;

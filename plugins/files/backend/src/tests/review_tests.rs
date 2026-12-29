@@ -164,7 +164,13 @@ fn skipped_has_one_shape_whoever_searched() {
     let rg = CannedRg::new(vec!["./top.rs\u{0}1\n"]);
     let with_rg = search(&mut ws, json!({ "query": "restart" }), rg.clone());
     assert_eq!(with_rg["searchedWith"], "rg");
-    let keys = |v: &Value| -> Vec<String> { v["skipped"].as_object().unwrap().keys().cloned().collect() };
+    // Sorted: the object's own order follows serde_json's `preserve_order`, which another crate of
+    // the workspace may turn on.
+    let keys = |v: &Value| -> Vec<String> {
+        let mut keys: Vec<String> = v["skipped"].as_object().unwrap().keys().cloned().collect();
+        keys.sort();
+        keys
+    };
     assert_eq!(keys(&walked), ["binary", "excluded", "gitignored", "note"]);
     assert_eq!(keys(&with_rg), keys(&walked));
     assert!(walked["skipped"]["excluded"].is_array() && walked["skipped"]["gitignored"].is_u64());

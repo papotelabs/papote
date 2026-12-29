@@ -311,10 +311,22 @@ describe("the strip's words", () => {
 
   it("says when a source was last checked and how many updates there are", () => {
     const ago = () => "4 minutes ago";
-    expect(checkedLine(null, 0, ago)).toMatch(/No source has been checked yet/);
-    expect(checkedLine(1, 0, ago)).toMatch(/Last checked 4 minutes ago · no update\.$/);
-    expect(checkedLine(1, 1, ago)).toMatch(/Last checked 4 minutes ago · 1 update, listed above the plugins\.$/);
-    expect(checkedLine(1, 2, ago)).toMatch(/Last checked 4 minutes ago · 2 updates, listed above the plugins\.$/);
+    expect(checkedLine(null, null, 0, ago)).toMatch(/No source has been checked yet/);
+    expect(checkedLine(null, 1, 0, ago)).toMatch(/Last checked 4 minutes ago · no update\.$/);
+    expect(checkedLine(1, 1, 1, ago)).toMatch(/Last checked 4 minutes ago · 1 update, listed above the plugins\.$/);
+    expect(checkedLine(1, 2, 2, ago)).toMatch(/Last checked 4 minutes ago · 2 updates, listed above the plugins\.$/);
+  });
+
+  it("claims no outcome before the update check ran: the rows' read time alone", () => {
+    const line = checkedLine(1, null, 0, () => "30 minutes ago");
+    expect(line).toMatch(/Last checked 30 minutes ago\.$/);
+    expect(line).not.toMatch(/update/i);
+  });
+
+  it("dates the update check's outcome by the check, not by a row's later read", () => {
+    const ago = (ms: number) => (ms === 2 ? "1 minute ago" : "2 hours ago");
+    expect(checkedLine(2, 1, 0, ago)).toMatch(/Last checked 1 minute ago · the update check 2 hours ago found no update\.$/);
+    expect(checkedLine(2, 1, 3, ago)).toMatch(/Last checked 1 minute ago · the update check 2 hours ago found 3 updates, listed above the plugins\.$/);
   });
 });
 

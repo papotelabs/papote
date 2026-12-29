@@ -15,7 +15,7 @@
 
 use super::added::PluginGrant;
 use super::names::PluginId;
-use super::permissions::{HostOs, check_path, parse_program};
+use super::permissions::{HostOs, check_path};
 use super::root_paths::{reaches_app_data, within};
 use super::sandbox_roots::{Roots, resolve};
 use crate::ids::WorkspaceSlug;
@@ -68,6 +68,10 @@ pub struct StartConfig {
     pub network: Vec<NetworkEntry>,
     /// The programs it may run, by granted name.
     pub programs: Vec<GrantedProgram>,
+    /// The program items of its Blocked list ([`blocked_programs`]), for the state of a program
+    /// it does not list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocked_programs: Vec<crate::permission_items::Item>,
     /// The ids of the secrets it declared.
     pub secrets: Vec<String>,
     /// Memory and time limits.
@@ -182,6 +186,28 @@ pub struct GrantedProgram {
     /// The path recorded when it was resolved; `None` when none is recorded, which the runner
     /// answers with `program-missing`.
     pub path: Option<PathBuf>,
+    /// True for an entry that comes only from `programs.detect`: a program the plugin may do
+    /// without, whose absence raises no "Detect again" notice. False for an `always` entry.
+    #[serde(default)]
+    pub optional: bool,
+}
+
+impl GrantedProgram {
+    /// A required program (an `always` entry) with its recorded path.
+    pub fn new(name: impl Into<String>, path: Option<PathBuf>) -> Self {
+        Self {
+            name: name.into(),
+            path,
+            optional: false,
+        }
+    }
+
+    /// The same program, marked optional (a `detect` entry).
+    #[must_use]
+    pub fn optional(mut self) -> Self {
+        self.optional = true;
+        self
+    }
 }
 
 /// The limits of one component.
@@ -323,6 +349,7 @@ pub fn start_config(grant: &PluginGrant, inputs: &StartInputs) -> Result<StartCo
         preopens,
         network,
         programs: programs(grant)?,
+        blocked_programs: blocked_programs(grant),
         secrets: grant
             .permissions
             .secrets
@@ -437,30 +464,11 @@ pub fn overlap(
     }
 }
 
-/// The granted programs, with the paths the grant recorded: every `always` entry, then each
-/// `detect` entry with a recorded path (a detected program is granted when the workspace uses
-/// it, which the recorded path shows).
-pub(super) fn programs(grant: &PluginGrant) -> Result<Vec<GrantedProgram>, GrantError> {
-    let recorded = &grant.program_paths;
-    let mut out: Vec<GrantedProgram> = Vec::new();
-    let lists = [
-        (&grant.permissions.programs.always, true),
-        (&grant.permissions.programs.detect, false),
-    ];
-    for (list, always) in lists {
-        for text in list {
-            let name = parse_program(text).map_err(GrantError::Program)?.name;
-            let path = recorded.get(&name).cloned();
-            if out.iter().any(|p| p.name == name) || (!always && path.is_none()) {
-                continue;
-            }
-            out.push(GrantedProgram { name, path });
-        }
-    }
-    Ok(out)
-}
-
 #[path = "sandbox_homes.rs"]
 mod homes;
 #[path = "sandbox_network.rs"]
 mod network_read;
+#[path = "sandbox_programs.rs"]
+mod program_list;
+pub(super) use program_list::programs;
+pub use program_list::{blocked_programs, program_blocked};

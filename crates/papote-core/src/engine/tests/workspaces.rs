@@ -44,10 +44,12 @@ fn grant(id: &str) -> PluginGrant {
         program_checks: Vec::new(),
         backend: BackendKind::Wasm,
         component_sha256: Some("00".into()),
+        pins_updates: true,
         added_at: Timestamp(0),
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     }
 }
 
@@ -191,6 +193,36 @@ fn delete_moves_the_conversations_out_and_removes_what_is_kept_for_it() {
     assert_eq!(conv.state, ConversationState::YourTurn);
     assert!(w.plugins.added(&w.slug).is_empty(), "its plugins stop");
     assert_eq!(w.plugins.folders().last(), Some(&(w.slug.clone(), None)));
+}
+
+#[test]
+fn delete_takes_the_moved_conversations_out_of_their_working_folder() {
+    use crate::conversation::WorkingFolder;
+    use crate::store::ChangeSet;
+    let w = world();
+    let mut conv = w.conversation();
+    conv.working_folder = Some(Box::new(WorkingFolder {
+        plugin: "git".into(),
+        path: ".worktrees/header".into(),
+        label: "header".into(),
+        details: None,
+    }));
+    let set = ChangeSet {
+        conversations: vec![conv],
+        ..Default::default()
+    };
+    block_on(w.store.commit(set)).unwrap();
+    w.engine.remember_folder(&w.conv);
+
+    block_on(w.engine.delete_workspace(&w.slug, false)).unwrap();
+
+    let saved = w.conversation();
+    assert_eq!(saved.workspace, None);
+    assert!(saved.working_folder.is_none(), "saved without the folder");
+    assert!(!w.engine.folder_known(&w.conv), "its folder is forgotten");
+    let id = w.conv.to_string();
+    let listed = sets(&w, &Topic::Conversations, &["conversations", &id]);
+    assert_eq!(listed.last().unwrap()["workingFolder"], Value::Null);
 }
 
 #[test]

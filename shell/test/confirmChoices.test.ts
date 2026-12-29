@@ -41,7 +41,7 @@ function choiceCard(over: Record<string, unknown> = {}): Card {
     id: "k1", conversationId: "c", owner: "papote", toolCallId: "call", turnId: "t", createdAt: 0, settledAt: null,
     kind: "confirmation", status: "pending", outcome: null, fallback: "Git asks: Finish papote/fix",
     data: {
-      source: "plugin", action: "Finish papote/fix", details: "3 commits ahead of develop", why: "hard-to-undo", tool: "git.finish",
+      source: "plugin", action: "Finish papote/fix", details: "3 commits ahead of develop", why: "hard-to-undo", tool: "demo.finish",
       plugin: { id: "git", name: "Git" },
       choices: [
         { id: "push", title: "End and push to a branch", icon: "upload" },

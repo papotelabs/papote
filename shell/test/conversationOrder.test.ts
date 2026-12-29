@@ -8,7 +8,8 @@ import type { ConversationGroup } from "../src/state/conversationGroups";
 import {
   CONVERSATION_SORTS, DEFAULT_SORT, ORDER_KEY, SORT_KEY, inOwnOrder, movedOrders, parseOrders, parseSort, seedOrders, shownGroups,
 } from "../src/state/conversationOrder";
-import { sortItems } from "../src/ui/lib/listOrder";
+import { nestConversations } from "../src/state/conversationTree";
+import { compareOf, sortItems } from "../src/ui/lib/listOrder";
 
 function conv(id: string, state: Conversation["state"], createdAt: number, updatedAt: number): Conversation {
   return {
@@ -49,6 +50,54 @@ describe("the sorts", () => {
   it("keeps the incoming order (newest first) among equal states, in both directions", () => {
     const same = [conv("x", "done", 0, 9), conv("y", "done", 0, 5)];
     expect(ids(sortItems(same, option("state")?.compare, "descending"))).toEqual(["x", "y"]);
+  });
+});
+
+describe("Last activity over trees", () => {
+  const under = (c: Conversation, parent: string): Conversation => ({ ...c, preparedBy: { conversation: parent, agent: "a", sharedFolder: false } });
+  /** The ids as the list shows them: sorted as SelectList sorts a group, then nested. */
+  const shown = (rows: readonly Conversation[], id: string, direction: "ascending" | "descending") =>
+    ids(nestConversations(sortItems(rows, compareOf(option(id), rows), direction), new Set()));
+
+  it("lifts a root above another root when its child is the newer, each row keeping its own time", () => {
+    const rows = [conv("a", "done", 1, 10), conv("b", "done", 2, 20), under(conv("k", "done", 3, 30), "a")];
+    expect(shown(rows, "activity", "descending")).toEqual(["a", "k", "b"]);
+    expect(rows.map((c) => c.updatedAt)).toEqual([10, 20, 30]);
+  });
+
+  it("puts the tree with the newest row last when ascending", () => {
+    const rows = [conv("a", "done", 1, 10), conv("b", "done", 2, 20), under(conv("k", "done", 3, 30), "a")];
+    expect(shown(rows, "activity", "ascending")).toEqual(["b", "a", "k"]);
+  });
+
+  it("sorts a subtree among its siblings by its newest row, two levels down", () => {
+    const rows = [
+      conv("r", "done", 1, 1), conv("s", "done", 2, 40), under(conv("c1", "done", 3, 5), "r"), under(conv("c2", "done", 4, 8), "r"),
+      under(conv("g", "done", 5, 50), "c1"), under(conv("h", "done", 6, 2), "c1"),
+    ];
+    expect(shown(rows, "activity", "descending")).toEqual(["r", "c1", "g", "h", "c2", "s"]);
+    expect(shown(rows, "activity", "ascending")).toEqual(["s", "r", "c2", "c1", "h", "g"]);
+  });
+
+  it("keeps a row whose parent is not listed a root, sorted by its own tree", () => {
+    const rows = [under(conv("x", "done", 1, 30), "gone"), conv("p", "done", 2, 10), under(conv("y", "done", 3, 20), "p"), under(conv("o", "done", 4, 5), "gone")];
+    expect(shown(rows, "activity", "descending")).toEqual(["x", "p", "y", "o"]);
+    expect(shown(rows, "activity", "ascending")).toEqual(["o", "p", "y", "x"]);
+  });
+
+  it("leaves State and Created sorting each row by its own", () => {
+    const rows = [conv("a", "done", 1, 10), conv("b", "needs-you", 2, 20), under(conv("k", "needs-you", 3, 30), "a")];
+    expect(option("state")?.compareIn).toBeUndefined();
+    expect(option("created")?.compareIn).toBeUndefined();
+    expect(shown(rows, "created", "descending")).toEqual(["b", "a", "k"]);
+    expect(shown(rows, "state", "descending")).toEqual(["b", "a", "k"]);
+  });
+
+  it("seeds the own order from the trees' order", () => {
+    const rows = [conv("a", "done", 1, 10), conv("b", "done", 2, 20), under(conv("k", "done", 3, 30), "a")];
+    const seeded = seedOrders([group(null, rows)], DEFAULT_SORT, new Map()).get("");
+    expect(seeded).toEqual(["a", "k", "b"]);
+    expect(ids(nestConversations(inOwnOrder(rows, seeded), new Set()))).toEqual(shown(rows, "activity", "descending"));
   });
 });
 

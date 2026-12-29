@@ -53,6 +53,9 @@ struct Held {
     runs: BTreeMap<ScriptRunId, Arc<Run>>,
     /// Scripts being started (lowercase), counted against the limit.
     starting: Vec<String>,
+    /// The table was ended ([`Runs::stop_all`]): no start begins, and one in flight when it
+    /// ended stops what it started.
+    closed: bool,
 }
 
 impl Runs {
@@ -80,6 +83,9 @@ impl Runs {
         let key = name.to_lowercase();
         {
             let mut held = self.lock();
+            if held.closed {
+                return Err(RunError::Cancelled);
+            }
             if let Some(live) = held.live_of(&key) {
                 return Err(RunError::AlreadyRunning {
                     script: new.script.clone(),
@@ -106,11 +112,21 @@ impl Runs {
         let id = ScriptRunId::generate(self.ids.as_ref());
         let prepared = prepare(id.clone(), new, limits).await;
         let started = prepared.and_then(|p| run::start(p, Arc::clone(&self.clock)));
-        let mut held = self.lock();
-        held.starting.retain(|k| *k != place.key);
-        let run = Arc::new(started?);
-        held.forget_older_ended(&place.key);
-        held.runs.insert(id, Arc::clone(&run));
+        let (run, closed) = {
+            let mut held = self.lock();
+            held.starting.retain(|k| *k != place.key);
+            let run = Arc::new(started?);
+            if !held.closed {
+                held.forget_older_ended(&place.key);
+                held.runs.insert(id, Arc::clone(&run));
+            }
+            (run, held.closed)
+        };
+        if closed {
+            // The table ended while this start was in flight: nothing may outlive it.
+            run.stop().await;
+            return Err(RunError::Cancelled);
+        }
         Ok(run)
     }
 
@@ -191,9 +207,15 @@ impl Runs {
     }
 
     /// Stops every live run at once and forgets them all (the plugin was removed from the
-    /// workspace, or the server is shutting down).
+    /// workspace, or the server is shutting down). The table stays closed: a start in flight
+    /// ends what it started and fails with [`RunError::Cancelled`], and later starts are
+    /// refused the same way.
     pub async fn stop_all(&self) {
-        let all = std::mem::take(&mut self.lock().runs);
+        let all = {
+            let mut held = self.lock();
+            held.closed = true;
+            std::mem::take(&mut held.runs)
+        };
         let mut stops = tokio::task::JoinSet::new();
         for run in all.into_values() {
             stops.spawn(async move { run.stop().await });

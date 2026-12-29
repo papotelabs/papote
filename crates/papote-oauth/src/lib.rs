@@ -12,8 +12,13 @@
 //! the endpoints are found and the client id got (an MCP server's discovery and dynamic
 //! registration), and where the tokens are kept, are the caller's.
 
+// Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
+const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
+
 pub mod authorize;
 pub mod listener;
+#[cfg(test)]
+mod listener_tests;
 pub mod net;
 pub mod pinned;
 pub mod pkce;

@@ -120,14 +120,15 @@ fn a_workspace_lists_its_files_and_its_plugins_agents() {
             ("assistant", true),
             ("papote.agent-writer", true),
             ("papote.settings", true),
+            ("papote.workspace-configurator", true),
             ("broken", false),
             ("reviewer", true),
             ("git.engineer", true)
         ]
     );
-    assert_eq!(snapshot.agents[4].ignored, vec!["color".to_owned()]);
+    assert_eq!(snapshot.agents[5].ignored, vec!["color".to_owned()]);
     assert_eq!(
-        snapshot.agents[5].origin,
+        snapshot.agents[6].origin,
         AgentOrigin::Plugin {
             plugin: "git".into()
         }
@@ -140,8 +141,9 @@ fn a_workspace_lists_its_files_and_its_plugins_agents() {
             "Assistant",
             "Agent writer",
             "Settings",
-            "reviewer",
-            "git.engineer"
+            "Workspace configurator",
+            "Reviewer",
+            "Git engineer"
         ]
     );
     // Outside any workspace: the Assistant alone.
@@ -178,7 +180,9 @@ fn a_conversation_of_an_agent_runs_on_its_file() {
             "papote.ask",
             "papote.confirm",
             "papote.guide",
-            "papote.notify"
+            "papote.notify",
+            // Offered to every list that does not deny it.
+            "papote.request_tool"
         ]
     );
 }
@@ -193,11 +197,12 @@ fn a_tool_not_offered_to_the_agent_cannot_be_called() {
     w.send("Read it.");
     assert!(w.plugins.calls().is_empty(), "never reached the plugin");
     let results = format!("{:?}", w.messages());
-    // Named, with the way to get it (a lent agent with no `request_tool`: the person).
+    // Named, with the way to get it: a lent agent whose list does not name `request_tool` is
+    // offered it all the same.
     assert!(
         results.contains(
-            "files.read exists but is not available to this conversation. Only the person can \
-             add it, in this conversation's tools."
+            "files.read exists but is not available to this conversation. papote__request_tool \
+             asks the person on a card."
         ),
         "{results}"
     );
@@ -245,6 +250,7 @@ fn list_agents_answers_the_workspace_agents_and_marks_the_current_one() {
             "assistant",
             "papote.agent-writer",
             "papote.settings",
+            "papote.workspace-configurator",
             "broken",
             "reviewer",
             "git.engineer"
@@ -257,10 +263,13 @@ fn list_agents_answers_the_workspace_agents_and_marks_the_current_one() {
     assert_eq!(rows[2]["from"], "papote");
     assert_eq!(rows[2]["model"], "tier balanced");
     assert_eq!(rows[2]["effort"], "low");
-    assert!(rows[3]["problem"].is_string(), "{text}");
-    assert_eq!(rows[4]["file"], ".papote/agents/reviewer.md");
-    assert_eq!(rows[4]["effort"], "high");
-    assert_eq!(rows[5]["from"], "plugin git");
+    assert_eq!(rows[3]["from"], "papote");
+    assert_eq!(rows[3]["model"], "tier best");
+    assert_eq!(rows[3]["effort"], "high");
+    assert!(rows[4]["problem"].is_string(), "{text}");
+    assert_eq!(rows[5]["file"], ".papote/agents/reviewer.md");
+    assert_eq!(rows[5]["effort"], "high");
+    assert_eq!(rows[6]["from"], "plugin git");
     assert!(
         super::confirm_notify::result_of(&w, "t2").1,
         "parameters refused"

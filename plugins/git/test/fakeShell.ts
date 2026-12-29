@@ -6,6 +6,15 @@ import { FakeShell as CommonFakeShell, type Message } from "@papote/plugin-commo
 
 export type { Handler, Message, Node } from "@papote/plugin-common/testing";
 
+/** A toast as a view sends it. */
+export interface Toast {
+  t: "toast";
+  id: string;
+  text: string;
+  tone?: string;
+  action?: { label: string };
+}
+
 /**
  * Loads the views once while the test file is read, so that no test pays for it. A test starts a view
  * with `vi.resetModules()` and `import()`: after the first time this only runs the modules again, but
@@ -22,9 +31,39 @@ export async function preload(load: () => Promise<unknown>): Promise<void> {
   await shell.settle();
 }
 
+/** The timers started since a shell was last installed, and the mark of the `setTimeout` that notes them. */
+let started: unknown[] = [];
+const NOTED = Symbol("papote-git-test-timers");
+/** The real `clearTimeout`, taken before any test fakes the timers: a fake one leaves a real timer running. */
+const clearReal = globalThis.clearTimeout;
+
+/**
+ * Stops the timers the view of the shell installed before left running, and notes the ones started
+ * from now on. A view outlives its test: one that waits two seconds for its write of the address to
+ * come back (views/reviewAddress.ts) would else write it again into the shell of a later test.
+ */
+function stopEarlierTimers(): void {
+  for (const timer of started) clearReal(timer as ReturnType<typeof setTimeout>);
+  started = [];
+  const scope = globalThis as unknown as { setTimeout: ((...args: unknown[]) => unknown) & { [NOTED]?: true } };
+  const base = scope.setTimeout;
+  // Noted already, unless a test's fake timers took its place since.
+  if (base[NOTED] === true) return;
+  scope.setTimeout = Object.assign((...args: unknown[]): unknown => {
+    const timer = base(...args);
+    started.push(timer);
+    return timer;
+  }, { [NOTED]: true as const });
+}
+
 export class FakeShell extends CommonFakeShell {
   /** The views' own store (`viewState`), as Papote keeps it for the plugin in the workspace. */
   readonly state = new Map<string, unknown>();
+
+  override install(): void {
+    stopEarlierTimers();
+    super.install();
+  }
 
   /** Answers `state-get` and `state-set` from `state`; a value goes as its JSON, as the shell's does. */
   protected override onMessage(message: Message): boolean {
@@ -60,6 +99,21 @@ export class FakeShell extends CommonFakeShell {
 
   reviewContext(path: string[], query: Record<string, string> = {}): void {
     this.sendContext({ pane: "review", tab: "git", route: { tab: "git", path, query } });
+  }
+
+  /** The toasts the view sent, in order: a failure is in the danger tone, a start neutral; one with the `id` of an earlier one replaces it on screen. */
+  toasts(): Toast[] {
+    return this.sent("toast") as unknown as Toast[];
+  }
+
+  /** The texts of the toasts in `tone` (every toast when left out), in order. */
+  told(tone?: string): string[] {
+    return this.toasts().filter((t) => tone === undefined || t.tone === tone).map((t) => t.text);
+  }
+
+  /** The person presses the button of the toast `id` (its Retry), as the shell's `toast-action`. */
+  pressToast(id: string): void {
+    this.post({ t: "toast-action", id });
   }
 
   /** The pane or tab is in front again: the shell's `focus`. */

@@ -85,6 +85,11 @@ pub trait Host {
     fn file_size(&self, path: &str) -> Option<u64>;
     /// Whether a file or a folder is there, by its name in the component.
     fn exists(&self, path: &str) -> bool;
+    /// Whether a symbolic link is there, by its name in the component. A host that cannot tell
+    /// keeps this.
+    fn is_link(&self, _path: &str) -> bool {
+        false
+    }
     /// A file's bytes, by its name in the component; None when it is not a readable file.
     fn read(&self, path: &str) -> Option<Vec<u8>>;
     /// When a file was last written, in milliseconds since 1970 (UTC), by its name in the
@@ -119,5 +124,10 @@ pub trait Host {
     /// network keeps this.
     fn http(&mut self, _request: &HttpRequest) -> Result<HttpResponse, String> {
         Err("this host cannot reach the network".to_owned())
+    }
+    /// The time a call's deadline is measured against (`git.rs`). The clock's own, but for a test
+    /// that makes time pass without waiting.
+    fn now(&self) -> std::time::Instant {
+        std::time::Instant::now()
     }
 }

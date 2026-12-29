@@ -24,7 +24,7 @@ pub use edit::{FileEdit, edit_tools};
 pub use filter::{ALWAYS_PRESENT, ToolFilter};
 pub use list::{
     agent_writer_agent, assemble, assemble_with, assistant_agent, assistant_entry, settings_agent,
-    teacher_agent,
+    teacher_agent, workspace_configurator_agent,
 };
 pub use parse::{ParsedAgent, parse, parse_override};
 
@@ -239,10 +239,10 @@ pub struct Agent {
     /// Papote's own without an override that loads, the body of its shipped file. Empty for a
     /// file not loaded.
     pub instructions: String,
-    /// The file [`Agent::instructions`] were read from, fingerprinted whole: the override when
-    /// one loads, else the agent's own file (Papote's shipped one for its own agents). `None`
-    /// for a file not loaded.
-    pub source: Option<crate::prompt_sources::PromptSource>,
+    /// The file [`Agent::instructions`] were read from, fingerprinted whole, with its text:
+    /// the override when one loads, else the agent's own file (Papote's shipped one for its
+    /// own agents). `None` for a file not loaded.
+    pub source: Option<crate::prompt_texts::SourceText>,
 }
 
 impl Agent {

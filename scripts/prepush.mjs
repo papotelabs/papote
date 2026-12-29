@@ -1,10 +1,10 @@
 // A local pre-push check: what CI fails on, for what the branch touched only.
-// Usage: node scripts/prepush.mjs [--base origin/main] [--full] [--no-coverage] [--plan] [--fail-fast]
+// Usage: node scripts/prepush.mjs [--base origin/dev] [--full] [--no-coverage] [--plan] [--fail-fast]
 // See CONTRIBUTING.md ("Before you push").
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { changedFiles, diffText, fetchBase, mergeBase } from "./prepush/git.mjs";
+import { changedFiles, diffText, fetchBase, gitMissing, mergeBase } from "./prepush/git.mjs";
 import { buildPlan, describeStep, parseArgs } from "./prepush/plan.mjs";
 import { bindingsState, runStep, scriptsOf } from "./prepush/steps.mjs";
 
@@ -25,13 +25,28 @@ function main() {
     console.error(e instanceof Error ? e.message : String(e));
     return 2;
   }
+  const noGit = gitMissing(root);
+  if (noGit !== null) {
+    console.error(noGit.join("\n  "));
+    return 2;
+  }
   fetchBase(root, opts.base);
   const base = mergeBase(root, opts.base);
   if (base === null) {
     console.error(`no merge base between HEAD and ${opts.base}: fetch it, or pass --base <ref>`);
     return 2;
   }
-  const changes = changedFiles(root, base);
+  /** @type {import("./prepush/git.mjs").Change[]} */
+  let changes;
+  /** @type {string} */
+  let diff;
+  try {
+    changes = changedFiles(root, base);
+    diff = diffText(root, base);
+  } catch (e) {
+    console.error(`prepush: ${e instanceof Error ? e.message : String(e)}`);
+    return 2;
+  }
   const env = { scriptsOf: (/** @type {string} */ d) => scriptsOf(root, d), exists: (/** @type {string} */ p) => existsSync(join(root, p)) };
   const steps = buildPlan(changes, opts, env, base);
   console.log(`prepush: ${changes.length} changed file${changes.length === 1 ? "" : "s"} since ${base.slice(0, 10)} (${opts.base})`);
@@ -41,7 +56,7 @@ function main() {
   }
   /** @type {import("./prepush/steps.mjs").Context} */
   const ctx = {
-    root, base: opts.base, mergeBase: base, changes, diff: diffText(root, base),
+    root, base: opts.base, mergeBase: base, changes, diff,
     bindingsBefore: steps.some((s) => s.kind === "bindings") ? bindingsState(root) : "", minCoverage: 80, maxDuplication: 3,
   };
   const rows = [];

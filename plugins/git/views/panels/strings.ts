@@ -8,16 +8,24 @@ import { catalogue, type PluralBase, type Words } from "@papote/plugin/view";
 const EN = {
   reading: "Reading the repository…",
   readingGithub: "Asking GitHub…",
-  problem: "Could not read: {reason}",
+  // A read that failed: a toast with why, and what the panel says is missing (panel.ts).
+  problem: "{what}: {reason}",
+  "missing.branch": "Branch not loaded",
+  "missing.pulls": "Pull requests not loaded",
+  "missing.worktrees": "Worktrees not loaded",
+  // An answer that says why there is nothing to show (no repository, git not installed): the
+  // empty state's title, over the backend's sentence, as "empty.failed" is for Pull requests.
+  "unread.branch": "Branch not read",
+  "unread.worktrees": "Worktrees not read",
   unreadable: "Git's backend answered something this panel cannot read",
-  tryAgain: "Try again",
+  retry: "Retry",
   openGit: "Open Git",
-  // Branch
-  detached: "detached at {head}",
+  // Branch: each line stands alone, so it starts with a capital; what follows a "·" stays lowercase.
+  detached: "Detached at {head}",
   unborn: "{branch} · no commits yet",
-  noBranch: "no branch",
-  noUpstream: "no upstream",
-  upToDate: "up to date with {upstream}",
+  noBranch: "No branch",
+  noUpstream: "Not published",
+  upToDate: "Up to date with {upstream}",
   aheadBehind: "{counts} {upstream}",
   ahead: "↑{count}",
   behind: "↓{count}",
@@ -53,10 +61,9 @@ const EN = {
   "empty.no-token": "No Git token",
   "empty.credentials": "GitHub refused the Git token",
   "empty.not-found": "Repository not found on GitHub",
-  "empty.unreachable": "GitHub could not be reached",
   "empty.failed": "Pull requests not read",
   setToken: "Set the Git token",
-  // Worktrees
+  // Worktrees: the states are badges, lowercase as the pull requests' draft and threads badges.
   worktreesLabel: "Conversations' worktrees",
   noWorktrees: "No worktrees",
   noWorktreesText: "A conversation with its own working folder gets a worktree here.",

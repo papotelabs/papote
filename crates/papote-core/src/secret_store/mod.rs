@@ -16,6 +16,8 @@ pub mod fake;
 
 #[cfg(test)]
 mod service_tests;
+#[cfg(test)]
+mod service_unsure_tests;
 
 use crate::plugin::names::PluginId;
 use async_trait::async_trait;
@@ -106,6 +108,10 @@ impl fmt::Debug for SecretText {
     }
 }
 
+/// The owner of Papote's own secrets: `papote`, one of
+/// [`crate::plugin::names::RESERVED_IDS`], so no plugin can declare, read or set them.
+pub const SERVER_OWNER: &str = "papote";
+
 /// The key of one value in the store: `secret:<owner>/<id>`. Today the owner is a plugin id;
 /// `workspace/<id>` is only *proposed* (wiki: Core tools and cards, `papote.show_secret`) and
 /// not built, but the key's shape leaves room for it.
@@ -149,6 +155,16 @@ impl SecretKey {
             owner: crate::accounts::ACCOUNT_OWNER.to_owned(),
             id: secret.id(),
         }
+    }
+
+    /// `secret:papote/<id>`: a secret of Papote's own (the Web Push signing key), under the
+    /// owner no plugin may take ([`SERVER_OWNER`], a reserved plugin id). `None` for an id a
+    /// reference could not name.
+    pub fn server(id: &str) -> Option<Self> {
+        valid_secret_id(id).then(|| Self {
+            owner: SERVER_OWNER.to_owned(),
+            id: id.to_owned(),
+        })
     }
 
     /// Reads `secret:<owner>/<id>` as the store keeps it; `None` when it is not one.
@@ -209,6 +225,15 @@ pub enum SecretStoreError {
     /// Reading or writing the file failed.
     #[error("the secret store's file: {0}")]
     Io(String),
+    /// The change **was saved**: the new file is in place and the store follows it, but its
+    /// folder could not be flushed, so a power cut may still bring the old file back. Unlike
+    /// every other variant, nothing is left as it was: a caller publishes the change as made,
+    /// then reports this ([`SecretStoreError::was_saved`]).
+    #[error(
+        "the change was saved, but it may not survive a power cut: the secret store's folder \
+         could not be flushed to disk ({0})"
+    )]
+    NotDurable(String),
 }
 
 /// What a refusal of a `secrets.*` method says to the shell (`data.reason` of its `-32002`).
@@ -246,8 +271,40 @@ impl SecretStoreError {
             Self::NotPasswordMode => SecretsRefusal::NotPasswordMode,
             Self::WeakPassword => SecretsRefusal::WeakPassword,
             Self::Unreadable(_) => SecretsRefusal::Unreadable,
-            Self::Io(_) => return None,
+            Self::Io(_) | Self::NotDurable(_) => return None,
         })
+    }
+
+    /// Whether the change this error answers was saved all the same
+    /// ([`SecretStoreError::NotDurable`]): the caller then goes on as after a success
+    /// (publishes it, tells the plugin) and reports the error after, never "unchanged".
+    pub fn was_saved(&self) -> bool {
+        matches!(self, Self::NotDurable(_))
+    }
+}
+
+/// An error that may answer a change saved all the same, not yet sure to survive a power cut:
+/// the store's own, and those of the ports over it (accounts, links), which keep that apart
+/// from a failure so their callers can finish what the change began.
+pub trait MaybeSaved {
+    /// Whether the change this error answers was saved all the same.
+    fn was_saved(&self) -> bool;
+}
+
+impl MaybeSaved for SecretStoreError {
+    fn was_saved(&self) -> bool {
+        SecretStoreError::was_saved(self)
+    }
+}
+
+/// Splits a change's answer: `Err` when nothing was saved; `Ok(Some(e))` when it was saved but
+/// `e` must still be reported once the change is published and the flow that made it has
+/// finished ([`MaybeSaved::was_saved`]); `Ok(None)` when it was saved for sure.
+pub fn saved<E: MaybeSaved>(answer: Result<(), E>) -> Result<Option<E>, E> {
+    match answer {
+        Ok(()) => Ok(None),
+        Err(e) if e.was_saved() => Ok(Some(e)),
+        Err(e) => Err(e),
     }
 }
 
@@ -371,6 +428,10 @@ mod tests {
             assert_eq!(SecretKey::parse(bad), None, "{bad}");
         }
         assert_eq!(SecretKey::plugin(&gh, "a b"), None);
+        // Papote's own secrets live under an owner no plugin may take.
+        assert!(crate::plugin::names::RESERVED_IDS.contains(&SERVER_OWNER));
+        let own = SecretKey::server("push.vapid").ok_or("server key")?;
+        assert_eq!(own.to_string(), "secret:papote/push.vapid");
         let text = SecretText::new("ghp_123");
         assert!(!format!("{text:?}").contains("ghp_123"));
         Ok(())
