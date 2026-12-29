@@ -419,7 +419,11 @@ onInit(async (context, init) => {
   const page = el("ui-stack", { gap: 2, keys: PAGE_KEYS }, [split, pathDialog.node, saveDialog.node, quickOpen.node], { key: ({ name }) => pageKey(name) });
   send(insert(ROOT_ID, 0, page), ...layout(init.size));
   relabel();
+  // The remembered Wrap lines choice, read once the header it redraws is in the shell and beside the
+  // options, so the first editor is made with both. It never rejects: a failed read leaves wrapping off.
+  const wrap = pane.extensions.restoreWrap();
   await loadOptions();
+  await wrap;
   await pane.show(null);
   const first = worktree();
   await explorer.options.restore();

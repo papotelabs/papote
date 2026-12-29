@@ -1,11 +1,18 @@
 # Keeps main for the maintainers: every pull request goes to dev (CONTRIBUTING.md, Branches), and
 # main only takes dev when a beta is ready, or a maintainer's urgent fix. A pull request into main
-# from anyone else (not the owner, a member or a collaborator) is moved to dev, with a comment that
-# says why. GitHub has no setting for who may open a pull request into a branch; this is it.
+# from anyone else is moved to dev, with a comment that says why. GitHub has no setting for who may
+# open a pull request into a branch; this is it.
 #
-# pull_request_target runs this workflow from the base branch with a token that can write, so it
-# never checks out nor runs the pull request's code: it reads the event and calls the API, nothing
-# else. The author and branch names reach the script as environment variables, never in its text.
+# Left alone: this repository's own dev (the head repository is checked, not the branch's name
+# alone: a fork has a dev too), and a pull request of the owner, a member, a collaborator or anyone
+# who can write here. author_association alone misses maintainers: GitHub does not say MEMBER in the
+# event for a private organisation membership, so the author's permission is asked too. When it
+# cannot be read, the job fails and moves nothing.
+#
+# pull_request_target runs this workflow from this repository, never from the pull request, with a
+# token that can write, so it never checks out nor runs the pull request's code: it reads the event
+# and calls the API, nothing else. The author and branch names reach the script as environment
+# variables, never in its text.
 name: Main guard
 
 on:
@@ -20,14 +27,21 @@ jobs:
   retarget:
     if: >-
       github.event.pull_request.base.ref == 'main' &&
+      !(github.event.pull_request.head.ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository) &&
       !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
     runs-on: ubuntu-latest
     steps:
-      - name: Move the pull request to dev
+      - name: Move the pull request to dev, unless its author can write here
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
+          permission=$(gh api "repos/$REPO/collaborators/$AUTHOR/permission" --jq .permission)
+          if [ "$permission" = admin ] || [ "$permission" = write ]; then
+            echo "The author has the $permission permission here: left on main."
+            exit 0
+          fi
           gh pr edit "$PR" --repo "$REPO" --base dev
           gh pr comment "$PR" --repo "$REPO" --body "Thanks for the pull request! Every change goes to \`dev\` first: betas are built from it, and \`main\` only takes \`dev\` once a beta is ready. This pull request now targets \`dev\`. If GitHub reports a conflict, merge \`dev\` into your branch. See CONTRIBUTING.md, Branches."

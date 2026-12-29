@@ -3,6 +3,7 @@
 
 import type { PageHeaderBadge } from "@papote/plugin";
 import { textOf, toneOf } from "../../../plugins/components";
+import { leadingRun, trailingRun } from "../../../state/charRuns";
 
 /** A badge's text is a mark, not a sentence: longer is cut. */
 export const BADGE_MAX = 12;
@@ -39,11 +40,16 @@ export function middleSplit(text: string): { head: string; tail: string } {
   return keptSpaces(chars.slice(0, chars.length - keep).join(""), chars.slice(chars.length - keep).join(""));
 }
 
-const NO_BREAK = (spaces: string) => " ".repeat(spaces.length);
+const NO_BREAK = "\u00a0";
 
 /** `head` and `tail` with the spaces where they meet made no-break spaces, so both are drawn. */
 function keptSpaces(head: string, tail: string): { head: string; tail: string } {
-  return { head: head.replace(/ +$/, NO_BREAK), tail: tail.replace(/^ +/, NO_BREAK) };
+  const end = trailingRun(head, " ");
+  const start = leadingRun(tail, " ");
+  return {
+    head: head.slice(0, head.length - end) + NO_BREAK.repeat(end),
+    tail: NO_BREAK.repeat(start) + tail.slice(start),
+  };
 }
 
 /**

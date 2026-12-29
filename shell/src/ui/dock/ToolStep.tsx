@@ -96,8 +96,8 @@ function CappedText(props: { label: string; text: string; empty: string; part: s
     <div class={S.STEP_PART} data-step-part={props.part}>
       <p class={S.STEP_PART_HEAD} id={labelId}>{props.label}</p>
       <Show when={props.text !== ""} fallback={<p class={S.STEP_EMPTY}>{props.empty}</p>}>
-        {/* Focusable, so the keyboard can scroll a long text. */}
-        <pre class={S.STEP_TEXT} tabindex="0" aria-labelledby={labelId}>{all() ? props.text : capped().head}</pre>
+        {/* Focusable, so the keyboard can scroll a long text; a group, so the name it is given counts (a bare `pre` may carry none). */}
+        <pre class={S.STEP_TEXT} role="group" tabindex="0" aria-labelledby={labelId}>{all() ? props.text : capped().head}</pre>
         <Show when={capped().cut}>
           <Button emphasis="low" tone="primary" class="self-start" data-action="show-all" aria-expanded={all()} onPress={() => setAll(!all())}>
             {all() ? tt("tool.showLess") : tt("tool.showAll", { count: capped().total })}

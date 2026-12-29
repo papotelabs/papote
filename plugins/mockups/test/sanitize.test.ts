@@ -18,6 +18,40 @@ describe("stripCssUrls", () => {
   it("keeps CSS without a loading function", () => {
     expect(stripCssUrls("a{color:red;margin:0}")).toBe("a{color:red;margin:0}");
   });
+
+  // The former test, quadratic on hostile input: the oracle for short strings only.
+  const before = new RegExp(String.raw`\\[0-9a-f]{1,6}\s*[a-z]*\s*\(`, "i");
+
+  it("drops each written form of an escape before a parenthesis, and only those", () => {
+    for (const css of ["\\72(", "\\000072l(", "\\72 l(", "\\72l (", "\\72 \t l \n(", "\\A0B1C2z(", "\\abcdefg(", "x\\7\u00a0l\u3000("]) {
+      expect(before.test(css), css).toBe(true);
+      expect(stripCssUrls(`a{b:${css}}`)).toBe("");
+    }
+    // No hex digit, seven digits, something else before the parenthesis, a parenthesis missing.
+    for (const css of ["\\(", "\\ (", "\\g(", "\\1234567(", "\\0000721(", "\\72-l(", "\\72\\(", "\\72 l", "\\72é(", "\\72\u017f(", "\\72\u212a("]) {
+      expect(before.test(css), css).toBe(false);
+      expect(stripCssUrls(`a{b:${css}}`)).toBe(`a{b:${css}}`);
+    }
+  });
+
+  it("drops what the regular expression it replaces dropped, and keeps what it kept", () => {
+    const alphabet = ["\\", "0", "7", "a", "F", "g", "Z", " ", "\t", "\u00a0", "(", ")", "-"];
+    let seed = 7;
+    const next = () => (seed = (seed * 48271) % 2147483647);
+    for (let n = 0; n < 5000; n++) {
+      const css = Array.from({ length: 1 + (next() % 14) }, () => alphabet[next() % alphabet.length]).join("");
+      expect(stripCssUrls(css) === "", css).toBe(before.test(css));
+    }
+  });
+
+  it("answers a long hostile value whole", () => {
+    // A backslash and a digit, then white space that never reaches a parenthesis, many times over.
+    const hostile = "\\1 ".padEnd(50_000, " ").repeat(2);
+    expect(stripCssUrls(hostile)).toBe(hostile);
+    expect(stripCssUrls(`${hostile}(`)).toBe("");
+    const many = "\\1 a ".repeat(25_000);
+    expect(stripCssUrls(many)).toBe(many);
+  });
 });
 
 class FakeEl {

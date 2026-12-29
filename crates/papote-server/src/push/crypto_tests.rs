@@ -70,8 +70,10 @@ fn the_browser_reads_the_rfc_example_and_a_padded_push() {
     let padded = encrypt(PLAINTEXT, &ua_public(), &auth(), 512).unwrap();
     assert_eq!(padded.len(), HEADER_LEN + 512 + TAG_LEN);
     assert_eq!(decrypt(&padded, &browser, &auth()).unwrap(), PLAINTEXT);
-    // Another secret does not open it.
-    assert!(decrypt(&padded, &browser, &[0u8; 16]).is_err());
+    // Another secret, one bit off, does not open it.
+    let mut other = auth();
+    other[0] ^= 1;
+    assert!(decrypt(&padded, &browser, &other).is_err());
 }
 
 #[test]

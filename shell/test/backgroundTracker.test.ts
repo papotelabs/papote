@@ -131,6 +131,34 @@ describe("a declaration the server does not take", () => {
     other.end();
     expect(odd.of("end")).toHaveLength(0);
   });
+
+  it("an update that throws is dropped like one refused, and a refused end stays quiet", async () => {
+    const p = fakePorts();
+    const clock = fakeClock();
+    let breaks = true;
+    const ports: BackgroundPorts = {
+      ...p.ports,
+      update: (params) => {
+        if (!breaks) return p.ports.update(params);
+        breaks = false;
+        throw new Error("no socket");
+      },
+    };
+    const handle = new BackgroundTracker(ports, clock.deps).begin({ label: "Syncing" });
+    p.sent[0]?.resolve({ id: "bg_1" });
+    await settle();
+    handle.update({ progress: 0.1 });
+    handle.update({ progress: 0.2 });
+    await settle();
+    clock.advance(UPDATE_GAP_MS);
+    // The throw was taken as an answer: the next change waited for the gap, then went.
+    expect(p.of("update").map((s) => s.params)).toEqual([{ id: "bg_1", progress: 0.2 }]);
+    handle.end();
+    p.of("end")[0]?.reject(new RpcFailure({ code: codes.disconnected, message: "Not connected" }));
+    await settle();
+    // A rejection left unhandled would fail the run.
+    expect(p.of("end").map((s) => s.params)).toEqual([{ id: "bg_1" }]);
+  });
 });
 
 describe("track", () => {

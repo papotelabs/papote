@@ -289,6 +289,13 @@ describe("the rest", () => {
     expect(text).not.toMatch(/[+/=]/);
     expect(fromBase64url(text)).toEqual(bytes);
   });
+
+  it("drops the padding of any length, and only the padding", () => {
+    expect(base64url(new ArrayBuffer(0))).toBe("");
+    expect(base64url(Uint8Array.of(0xfb).buffer)).toBe("-w");
+    expect(base64url(Uint8Array.of(0xfb, 0xff).buffer)).toBe("-_8");
+    expect(base64url(Uint8Array.of(0xfb, 0xff, 0xbf).buffer)).toBe("-_-_");
+  });
 });
 
 /** Waits for `done`, a microtask turn at a time (no clock involved). */
