@@ -974,13 +974,13 @@ fn audits_that_could_not_start_at_all_fail_instead_of_saying_done() {
 }
 
 #[test]
-fn a_program_not_granted_says_to_detect_again_not_to_add_the_plugin_again() {
+fn a_program_not_granted_says_to_grant_it_again_not_to_add_the_plugin_again() {
     let not_granted = crate::jobs::cannot_start(&RunError::NotGranted("cargo".into()), "cargo", "/workspace");
     let gone = crate::jobs::cannot_start(&RunError::ProgramMissing("cargo".into()), "cargo", "/workspace");
 
-    assert!(not_granted.contains("not granted to Security") && not_granted.contains("Detect again"), "{not_granted}");
+    assert!(not_granted.contains("not granted to Security") && not_granted.contains("Grant again"), "{not_granted}");
     assert!(!not_granted.contains("add the plugin again") && !not_granted.contains("not installed"), "{not_granted}");
-    assert!(gone.contains("no longer where it was found") && gone.contains("Detect again"), "{gone}");
+    assert!(gone.contains("was not found") && gone.contains("Detect again under What it may touch in Settings › Plugins › Security"), "{gone}");
 }
 
 #[test]

@@ -740,7 +740,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-docker"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "papote-plugin-sdk",
  "serde",
@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-rust"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "papote-language-server-plugin",
  "papote-plugin-common",
@@ -885,7 +885,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-security"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",
@@ -914,7 +914,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-typescript"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "papote-language-server-plugin",
  "papote-plugin-common",

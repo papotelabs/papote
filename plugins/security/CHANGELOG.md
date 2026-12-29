@@ -12,6 +12,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
+- A scanner's program that could not start says which button cures it, in the words every plugin uses, under What it may touch in Settings › Plugins › Security: **Grant again** beside it when it is not granted (**Unblock** first if it is blocked), **Detect again** once it is installed.
 - **Mark safe** is a form dialog: its title, the finding, what is safe, the required reason, then Cancel and Mark safe, which stays off until a reason is given, shows the write under way, and shows a refusal as the form's error with what was typed kept.
 - A scanner that ran is "done", not "ok", and is never drawn in the success colour while it has open findings. A scanner that is off says so when selected ("Gitleaks is off": it has not looked), with one Turn on… that opens its own setting. A finding's badge and source read in plain words ("in the history", "found by the leak checks"), and each Mark safe… and Take back button names its finding to a screen reader.
 - In a narrow tab the scanners are one select above the findings, in place of a pane that showed two rows of nine.

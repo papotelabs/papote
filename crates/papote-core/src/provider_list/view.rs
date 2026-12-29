@@ -160,7 +160,8 @@ fn problem(p: Picked, state: ProviderState, d: &Detection) -> Option<ProviderPro
                 }
             })
         }
-        // Nothing answered at 127.0.0.1:11434, or it holds no model: not found, not an error.
+        // Nothing answered at 127.0.0.1:11434 (not found), or it holds no model: not errors.
+        Picked::Ollama if d.ollama.is_some() => Some(ProviderProblem::NoModel),
         Picked::Ollama => Some(ProviderProblem::NotFound),
         Picked::Demo => None,
     }

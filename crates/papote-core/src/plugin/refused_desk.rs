@@ -19,10 +19,11 @@
 //! the last saying that the others are only in Activity. That also bounds what the desk keeps.
 //! Within one call, at most [`MAX_PER_CALL`] distinct refusals are kept for its cards.
 //!
-//! A notice names the plugin as its manifest does, and none is raised for an item the manifest
-//! marks optional ([`super::refused_notice`]); inside a tool call such an item still gets its
-//! card. Both are asked of [`PluginFacts`] with the desk's lock released, so the desk never
-//! holds its lock across another's.
+//! A notice names the plugin as its manifest does, says how to allow what was refused (Grant
+//! again or Unblock on the plugin's page, else Always allow on a card), and none is raised for
+//! an item the manifest marks optional ([`super::refused_notice`]); inside a tool call such an
+//! item still gets its card. All of it is asked of [`PluginFacts`] with the desk's lock
+//! released, so the desk never holds its lock across another's.
 
 use super::activity::Activity;
 use super::missing_program::MissingProgram;
@@ -41,9 +42,10 @@ pub const MAX_NOTICED: usize = 5;
 /// The distinct refusals one tool call keeps for its cards; the next ones are only logged.
 pub const MAX_PER_CALL: usize = 50;
 
-/// The body of a refusal notice.
-const HOW_TO_ALLOW: &str =
-    "It is not among its permissions. To allow it, open the plugin's page in Settings.";
+/// The end of the last refusal notice of a plugin in a workspace ([`MAX_NOTICED`]); the body
+/// before it says how to allow it ([`refused_notice::body`]).
+const LAST_NOTICE: &str =
+    " Its other refusals here are only listed in Activity, until Papote restarts.";
 
 /// Tool calls under way and the refusals they hit; the notices already shown.
 #[derive(Default)]
@@ -159,19 +161,18 @@ impl RefusalDesk {
             return;
         }
         noticed.push(refusal.clone());
-        let body = if noticed.len() == MAX_NOTICED {
-            format!(
-                "{HOW_TO_ALLOW} Its other refusals here are only listed in Activity, until Papote \
-                 restarts."
-            )
-        } else {
-            HOW_TO_ALLOW.to_owned()
-        };
+        let last = noticed.len() == MAX_NOTICED;
         drop(state);
         if let Some(sink) = &self.sink {
+            let name = self.name(&refusal.plugin);
+            let cure = refused_notice::cure(self.facts.as_deref(), &activity.workspace, &refusal);
+            let mut body = refused_notice::body(&refusal, &name, cure);
+            if last {
+                body.push_str(LAST_NOTICE);
+            }
             sink.notice(Notice {
                 workspace: activity.workspace.clone(),
-                title: refused_notice::title(&refusal, &self.name(&refusal.plugin)),
+                title: refused_notice::title(&refusal, &name),
                 body: Some(body),
                 refused: Some(refusal),
                 secret_store_locked: false,
@@ -245,8 +246,11 @@ mod tests {
         }
     }
 
-    /// `git` is named Git; `gemini` is named Gemini and asks for `program:gemini` as optional.
+    /// `git` is named Git, asks for `network:https://a.org` and has `https://b.org` blocked;
+    /// `gemini` is named Gemini and asks for `program:gemini` as optional.
     struct Manifests;
+
+    type Item = crate::permission_items::Item;
 
     impl PluginFacts for Manifests {
         fn name(&self, plugin: &PluginId) -> Option<String> {
@@ -254,8 +258,16 @@ mod tests {
             let known = names.iter().find(|(id, _)| *id == plugin.as_str());
             known.map(|(_, name)| (*name).to_owned())
         }
-        fn is_optional(&self, plugin: &PluginId, item: &crate::permission_items::Item) -> bool {
+        fn is_optional(&self, plugin: &PluginId, item: &Item) -> bool {
             plugin.as_str() == "gemini" && item.to_string() == "program:gemini"
+        }
+        fn asks_for(&self, plugin: &PluginId, item: &Item) -> bool {
+            self.is_optional(plugin, item)
+                || (plugin.as_str() == "git" && item.to_string() == "network:https://a.org")
+        }
+        fn is_blocked(&self, ws: &WorkspaceSlug, plugin: &PluginId, item: &Item) -> bool {
+            let here = ws.as_str() == "main" && plugin.as_str() == "git";
+            here && item.to_string() == "network:https://b.org"
         }
     }
 
@@ -319,7 +331,9 @@ mod tests {
         assert_eq!(
             notices[0].body.as_deref(),
             Some(
-                "It is not among its permissions. To allow it, open the plugin's page in Settings."
+                "Git is not allowed to connect to https://a.org in this workspace. To allow it, \
+                 open Git's settings (Settings › Plugins › Git) and press Grant again beside it \
+                 under What it may touch."
             )
         );
         assert_eq!(
@@ -331,6 +345,23 @@ mod tests {
         internal.not_granted = false;
         desk.report(&internal);
         assert_eq!(sink.0.lock().unwrap().len(), 1);
+        // A blocked host says to unblock it; one the manifest does not ask for, to use a card.
+        desk.report(&refused("git", "https://b.org:443/", false));
+        desk.report(&refused("git", "https://c.org:443/", false));
+        let notices = sink.0.lock().unwrap().clone();
+        let body = |i: usize| notices[i].body.clone().unwrap_or_default();
+        assert!(
+            body(1).contains("It is blocked") && body(1).contains("Unblock"),
+            "{}",
+            body(1)
+        );
+        assert!(
+            body(2).ends_with(
+                "choose Always allow on the card shown when an agent's tool call needs it."
+            ),
+            "{}",
+            body(2)
+        );
     }
 
     #[test]

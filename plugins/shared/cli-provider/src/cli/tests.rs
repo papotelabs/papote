@@ -1,6 +1,6 @@
 //! What `<program> --version` shows, in each case.
 
-use super::{Cli, VERSION_TIMEOUT_MS, first_line, is_version};
+use super::{Cli, KeptCli, VERSION_TIMEOUT_MS, first_line, is_version};
 use papote_plugin_sdk::programs::{ProgramState, Request, RunError, RunOutput};
 use serde_json::{Value, json};
 
@@ -47,6 +47,7 @@ fn runs_nothing_for_a_program_that_is_not_ready_and_says_which() {
     for (state, word) in [
         (ProgramState::NotGranted, "notGranted"),
         (ProgramState::Missing, "missing"),
+        (ProgramState::Blocked, "blocked"),
     ] {
         let never = |_: &Request| -> Result<RunOutput, RunError> {
             panic!("{word}: the program must not be run")
@@ -70,6 +71,37 @@ fn runs_nothing_for_a_program_that_is_not_ready_and_says_which() {
         (&json!("ready"), &json!("0.98.0"))
     );
     assert_eq!(asked, [TOOL.version_request()]);
+}
+
+#[test]
+fn keeps_an_answer_while_the_state_stays_and_never_loops_a_run_that_found_nothing() {
+    let mut kept = KeptCli::new(&TOOL);
+    let mut runs = 0;
+    let mut gone = |_: &Request| -> Result<RunOutput, RunError> {
+        runs += 1;
+        Err(RunError::ProgramMissing("tool".into()))
+    };
+    // Ready by its state, yet the run finds nothing: kept with `ready`, not run again.
+    let first = kept.answer(ProgramState::Ready, false, &mut gone, 5);
+    assert_eq!(first["state"], "missing");
+    assert_eq!(kept.answer(ProgramState::Ready, false, &mut gone, 6), first);
+    assert_eq!(runs, 1);
+    let never = |_: &Request| -> Result<RunOutput, RunError> { panic!("not ready: no run") };
+    let blocked = kept.answer(ProgramState::Blocked, false, never, 7);
+    assert_eq!(
+        (&blocked["state"], &blocked["detectedAt"]),
+        (&json!("blocked"), &json!(7))
+    );
+    let back = kept.answer(
+        ProgramState::Ready,
+        false,
+        |_| Ok(printed(0, "tool 1.0.0", "")),
+        8,
+    );
+    assert_eq!(
+        (&back["version"], &back["detectedAt"]),
+        (&json!("1.0.0"), &json!(8))
+    );
 }
 
 #[test]

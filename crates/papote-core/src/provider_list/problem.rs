@@ -13,8 +13,11 @@ use ts_rs::TS;
 #[ts(export)]
 pub enum ProviderProblem {
     /// No `claude` (or `codex`, `gemini`) was found; for Ollama, nothing answered at
-    /// `127.0.0.1:11434`, or it holds no model.
+    /// `127.0.0.1:11434`.
     NotFound,
+    /// Ollama answered at `127.0.0.1:11434` but lists no model: it runs, and the person pulls
+    /// one (`ollama pull <model>`).
+    NoModel,
     /// `claude` is older than the oldest version Papote accepts.
     TooOld,
     /// `claude auth status` (or `codex login status`) does not say it is signed in; for

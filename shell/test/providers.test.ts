@@ -194,14 +194,20 @@ describe("the readings of a view", () => {
     expect(problemLine(anthropic)).toBe("Papote found no API key for Anthropic API.");
     expect(problemLine({ ...anthropic, problem: "bad-key" })).toBe("Anthropic API refused the API key Papote has.");
     expect(problemLine(cli("not-found"))).toBe("Claude Code is not installed, or Papote cannot find it.");
-    // True whether Ollama did not answer or answered with no model: the detail, shown, says which.
-    const noModel = { ...ollamaDown, detail: "127.0.0.1:11434 answered, but no model is pulled yet" };
-    for (const row of [ollamaDown, noModel]) expect([problemLine(row), detailLine(row)]).toEqual(["Papote found no Ollama model on this computer.", row.detail]);
+    // Ollama not answering is not running, the detail saying where it was looked for.
+    expect([problemLine(ollamaDown), detailLine(ollamaDown)]).toEqual(["Ollama is not running on this computer, or Papote cannot reach it.", ollamaDown.detail]);
+    // Answering with no model: `no-model`, or an older core's `not-found` with that detail; the sentence says it all.
+    const noModel: ProviderStatus = { ...ollamaDown, detail: "127.0.0.1:11434 answered, but no model is pulled yet", problem: "no-model" };
+    for (const row of [noModel, { ...noModel, problem: "not-found" as const }]) {
+      expect([problemLine(row), detailLine(row)]).toEqual(["Ollama runs, but has no model yet.", null]);
+      expect(adviceLine(row)).toContain("ollama pull");
+      expect(rowFix(row)).toEqual({ kind: "detect" });
+    }
     // A locked secret store: whether a key is saved is not known, so "no API key" is not claimed; the sentence says why.
     const locked = { ...anthropic, problem: "locked" as const, detail: "the secret store is locked and ANTHROPIC_API_KEY is not set" };
     expect([problemLine(locked), detailLine(locked), adviceLine(locked)]).toEqual(["The secret store is locked, so Papote cannot read the API key for Anthropic API.", null, null]);
     // `no-key` is read from the problem alone, whatever the detail's words: no guess from the English.
-    for (const detail of ["no API key saved in Papote and ANTHROPIC_API_KEY is not set", "MISTRAL_API_KEY is not set and the secret store is locked", ""]) {
+    for (const detail of ["no API key saved in Papote and ANTHROPIC_API_KEY is not set", "MISTRAL_API_KEY is not set, nor the Mistral plugin's API key", "MISTRAL_API_KEY is not set and the secret store is locked", ""]) {
       expect([problemLine({ ...anthropic, detail }), detailLine({ ...anthropic, detail })]).toEqual(["Papote found no API key for Anthropic API.", null]);
     }
     expect(problemLine(cli("too-old"))).toBe("This version of Claude Code is too old for Papote.");
@@ -287,7 +293,9 @@ describe("the readings of a view", () => {
   });
 
   it("tells the person to start Ollama when it is not running, and asks for no key", () => {
-    expect(adviceLine(ollamaDown)).toContain("Start it, then detect again.");
+    expect(adviceLine(ollamaDown)).toContain("then detect again.");
+    expect(adviceLine(ollamaDown)).toContain("Start it");
+    expect(adviceLine(ollamaDown)).not.toContain("pull");
     expect(adviceLine(ollamaDown)).not.toMatch(/API_KEY/);
     expect(adviceLine({ ...ollamaDown, id: "other", label: "Other" })).toBeNull();
     expect(adviceLine(ollama)).toBeNull();

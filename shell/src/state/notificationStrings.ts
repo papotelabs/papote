@@ -163,7 +163,7 @@ export const KIND_ROWS: Record<NotificationKind, { name: string; detail: string;
   },
   notice: {
     name: "A plugin's notice",
-    detail: "E.g. a permission refused outside a turn, a run that exited. Button: See Activity.",
+    detail: "E.g. a program not found, a run that exited. Button: See Activity. A permission refused outside a turn only goes to the bell and Activity.",
     toast: "Toast for a plugin's notice",
     sound: "Sound for a plugin's notice",
     desktop: "System notification for a plugin's notice",
