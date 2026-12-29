@@ -150,14 +150,9 @@ fn write_left_out(dir: &Path) {
     let m = json!({ "id": "notes", "name": "notes", "version": "1.0.0", "api": 1,
         "papote": ">=99.0" });
     let file = dir.join("plugin.json");
-    if let Ok(meta) = std::fs::metadata(&file) {
-        let mut perms = meta.permissions();
-        #[allow(
-            clippy::permissions_set_readonly_false,
-            reason = "an installed file, changed by hand"
-        )]
-        perms.set_readonly(false);
-        std::fs::set_permissions(&file, perms).unwrap();
+    // An installed file is read-only: moved aside, not written over.
+    if file.exists() {
+        std::fs::rename(&file, dir.join("plugin.json.was")).unwrap();
     }
     std::fs::write(file, m.to_string()).unwrap();
 }
