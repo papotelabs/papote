@@ -41,16 +41,22 @@ function Save-Page($App, [string] $Name) {
     Get-PageText $App | Set-Content (Join-Path $OutDir "$Name.txt")
 }
 
-# The first element on screen whose name matches $Pattern and that has one of $Types.
+# The first element whose name matches $Pattern and that has one of $Types: one on screen, else one
+# to scroll to (a long dialog's button).
 function Find-Element($App, [string] $Pattern, [string[]] $Types, [int] $Seconds = 15) {
     Wait-For $Seconds {
+        $below = $null
         foreach ($element in Get-Elements $App) {
             try {
                 $now = $element.Current
-                if ($now.Name -match $Pattern -and $now.IsEnabled -and -not $now.IsOffscreen -and
-                    ($now.ControlType.ProgrammaticName -replace '^ControlType\.') -in $Types) { return $element }
+                if ($now.Name -match $Pattern -and $now.IsEnabled -and
+                    ($now.ControlType.ProgrammaticName -replace '^ControlType\.') -in $Types) {
+                    if (-not $now.IsOffscreen) { return $element }
+                    if (-not $below) { $below = $element }
+                }
             } catch [Windows.Automation.ElementNotAvailableException] { continue }
         }
+        return $below
     }
 }
 

@@ -278,17 +278,17 @@ function Test-FirstStart {
 }
 
 # Papote opens without taking the focus: over a maximised window, does a newcomer see it?
-function Test-OpensInSight {
+function Test-OpensInSight([string] $Name, [string] $Shot) {
     $other = Start-Process notepad -PassThru
     Wait-For 15 { $other.Refresh(); $other.MainWindowHandle -ne 0 } | Out-Null
     [Papote.Win32]::ShowWindow($other.MainWindowHandle, 3) | Out-Null
     [Papote.Win32]::SetForegroundWindow($other.MainWindowHandle) | Out-Null
     Start-Sleep -Seconds 1
-    $app = Start-Papote 'Second start, over a maximised window'
+    $app = Start-Papote $Name
     Start-Sleep -Seconds 8
-    Save-Screen '3-over-a-maximised-window'
+    Save-Screen $Shot
     $seen = Get-WindowProcess ([Papote.Win32]::At(512, 384))
-    Test-That 'Opens where the person sees it' ($seen -eq 'papote-app') "mid-screen: $seen; focus: $(Get-WindowProcess ([Papote.Win32]::GetForegroundWindow()))"
+    Test-That "$Name opens in sight" ($seen -eq 'papote-app') "mid-screen: $seen; focus: $(Get-WindowProcess ([Papote.Win32]::GetForegroundWindow()))"
     Stop-Process -Id $other.Id -Force -ErrorAction SilentlyContinue
     return $app
 }
@@ -334,7 +334,7 @@ function Test-FirstRunPages($App) {
         Save-Page $App "10-git-step-$step"
         $step
     }
-    Push-Element $App '^Git$' | Out-Null
+    Push-Element $App "^Open Git's tab$|^Open$" | Out-Null
     Start-Sleep -Seconds 5
     Save-Page $App '11-git-tab'
     Add-Check 'Git plugin without Git' 'note' "offered: $found; buttons pressed to add it: $(@($pressed).Count); see 11-git-tab"
@@ -393,8 +393,11 @@ try {
     Hide-Git
     Install-Papote $installer
     Test-FirstStart
-    $app = Test-OpensInSight
+    $app = Test-OpensInSight 'Second start' '3-over-a-maximised-window'
     try { Test-FirstRunPages $app } finally { Stop-Papote $app 'Second start' }
+    # The walk left the window maximised, and Papote opens as it was left.
+    $app = Test-OpensInSight 'Third start, left maximised' '12-left-maximised'
+    Stop-Papote $app 'Third start'
     Add-LogNotes $number
     Uninstall-Papote
 } catch {
