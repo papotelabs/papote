@@ -1,6 +1,8 @@
 // The mechanical part of preparing a release (RELEASING.md, step 0): the version, the 16 bundled
 // plugins' patch bumps, their lockfiles and the changelog headings. Run by the person or an agent:
-// it uses no key and reaches no server. It never pushes, and commits only with --commit.
+// it uses no key. It fetches origin's dev and main and reads the published catalogue (Pages), to
+// pick plugin versions no other build uses (versions.mjs), --dry-run included; it stops when it
+// cannot. It never pushes, and commits only with --commit.
 //
 //   node tools/release/prepare.mjs <version> [--dry-run] [--commit] [--date YYYY-MM-DD] [--since <commit>]
 //   node tools/release/prepare.mjs commit      the prepared tree as the two release commits
@@ -11,7 +13,9 @@
 // changelog (step 4 is skipped: [Unreleased] stays, in CHANGELOG.md and the plugins'). It:
 // 1. sets [workspace.package] version in Cargo.toml, then `cargo update -w --offline` (Cargo.lock);
 // 2. raises each bundled plugin of tools/catalogue/catalogue.json by a patch version, in plugin.json,
-//    package.json and backend/Cargo.toml, and a store note "Rebuilt for Papote <old>." to <version>;
+//    package.json and backend/Cargo.toml, and a store note "Rebuilt for Papote <old>." to <version>:
+//    the patch above its own and above every version of the same x.y line that origin/dev,
+//    origin/main, the published catalogue or the local release repository uses (versions.mjs);
 // 3. runs `cargo update -w --offline` in every folder under plugins/ with a tracked Cargo.lock
 //    (backends, plugins/shared, the e2e tests), which follow papote-plugin-sdk;
 // 4. moves each [Unreleased] (CHANGELOG.md and the plugins') under a dated version heading, adding
@@ -33,9 +37,10 @@ import { pathToFileURL } from "node:url";
 import { checkout, fail, isBeta, isVersion, option, refuseUnknown, runMain, VERSION_FORMS, workspaceVersion } from "../release-common/common.mjs";
 import { findCargo, programPath, withFirstOnPath } from "../release-common/which.mjs";
 import { loadList } from "../release-plugins/list.mjs";
-import { bumpPatch, pluginsBullet, rebuiltLine, releaseSection, setCargoVersion, setJsonVersion, setRebuiltNotes } from "./changelog.mjs";
+import { pluginsBullet, rebuiltLine, releaseSection, setCargoVersion, setJsonVersion, setRebuiltNotes } from "./changelog.mjs";
 import { settings } from "./paths.mjs";
 import { compareVersions } from "./status.mjs";
+import { pickVersion, usedVersions } from "./versions.mjs";
 
 const USAGE = "usage: prepare.mjs <version> [--dry-run] [--commit] [--date YYYY-MM-DD] [--since <commit>] | prepare.mjs commit";
 
@@ -90,21 +95,29 @@ export function today() {
 /** @param {string} root @param {string} rel */
 const read = (root, rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-/**
- * The edits of a release, computed without writing: file → new text, the folders whose
- * Cargo.lock cargo updates, the plugins' old and new versions.
- * @param {string} root @param {string} version @param {string} date @param {string[]} ids
- */
-export function plan(root, version, date, ids) {
-  const current = workspaceVersion(path.join(root, "Cargo.toml"));
+/** Refuses a `version` that is not x.y.z or x.y.z-beta.N, or not above `current`. @param {string} version @param {string} current */
+export function checkVersion(version, current) {
   if (!isVersion(version)) fail(`${version} is not ${VERSION_FORMS}`);
   if (compareVersions(version, current) <= 0) fail(`${version} is not above the current version ${current}`);
+}
+
+/**
+ * The edits of a release, computed without writing: file → new text, the folders whose
+ * Cargo.lock cargo updates, the plugins' old and new versions. Each plugin's new version is
+ * pickVersion's: above every version `used` elsewhere (usedVersions), which is required.
+ * @param {string} root @param {string} version @param {string} date @param {string[]} ids
+ * @param {import("./versions.mjs").Used} used
+ */
+export function plan(root, version, date, ids, used) {
+  if (!(used instanceof Map)) fail("plan needs the plugin versions used elsewhere (usedVersions in versions.mjs)");
+  const current = workspaceVersion(path.join(root, "Cargo.toml"));
+  checkVersion(version, current);
   const beta = isBeta(version);
   /** @type {Map<string, string>} */
   const files = new Map();
   files.set("Cargo.toml", setWorkspaceVersion(read(root, "Cargo.toml"), current, version));
 
-  /** @type {{ id: string, name: string, from: string, version: string, notes: boolean, crate?: string }[]} */
+  /** @type {{ id: string, name: string, from: string, version: string, notes: boolean, crate?: string, skipped: { version: string, where: string[] }[] }[]} */
   const plugins = [];
   for (const id of ids) {
     const dir = `plugins/${id}`;
@@ -112,7 +125,7 @@ export function plan(root, version, date, ids) {
     /** @type {{ version?: unknown, name?: unknown }} */
     const doc = JSON.parse(manifest);
     const from = typeof doc.version === "string" ? doc.version : fail(`${dir}/plugin.json has no version`);
-    const to = bumpPatch(from);
+    const { version: to, skipped } = pickVersion(from, used.get(id));
     const notes = setRebuiltNotes(setJsonVersion(manifest, from, to, `${dir}/plugin.json`), version);
     files.set(`${dir}/plugin.json`, notes.text);
     files.set(`${dir}/package.json`, setJsonVersion(read(root, `${dir}/package.json`), from, to, `${dir}/package.json`));
@@ -122,7 +135,7 @@ export function plan(root, version, date, ids) {
     const log = `${dir}/CHANGELOG.md`;
     // A beta leaves every [Unreleased] as it is: the stable release moves it.
     if (!beta && fs.existsSync(path.join(root, log))) files.set(log, releaseSection(read(root, log), to, date, rebuiltLine(version), log).text);
-    plugins.push({ id, name: typeof doc.name === "string" ? doc.name : id, from, version: to, notes: notes.changed, crate: crate && crateName(crate) });
+    plugins.push({ id, name: typeof doc.name === "string" ? doc.name : id, from, version: to, notes: notes.changed, crate: crate && crateName(crate), skipped });
   }
   const changelog = beta ? undefined : releaseSection(read(root, "CHANGELOG.md"), version, date, pluginsBullet(version, plugins), "CHANGELOG.md");
   if (changelog) files.set("CHANGELOG.md", changelog.text);
@@ -219,15 +232,18 @@ export function checkLock(lock, pkg, version, file) {
 
 /**
  * Prepares the release in `root`: refuses a dirty tree, writes the plan (unless dryRun), runs
- * cargo, and returns what is left to do by hand.
- * @param {{ root: string, version: string, date: string, ids: string[], since?: string, dryRun?: boolean, cargo?: (dir: string) => void, log?: (line: string) => void, branch?: string }} o
+ * cargo, and returns what is left to do by hand. `used` (usedVersions) is required.
+ * @param {{ root: string, version: string, date: string, ids: string[], used: import("./versions.mjs").Used, since?: string, dryRun?: boolean, cargo?: (dir: string) => void, log?: (line: string) => void, branch?: string }} o
  */
-export function prepare({ root, version, date, ids, since, dryRun = false, cargo = cargoUpdate, log = console.log, branch = currentBranch(root) }) {
+export function prepare({ root, version, date, ids, used, since, dryRun = false, cargo = cargoUpdate, log = console.log, branch = currentBranch(root) }) {
   const dirty = dirtyFiles(root);
   if (dirty.length > 0) fail(dirtyRefusal(dirty));
-  const p = plan(root, version, date, ids);
+  const p = plan(root, version, date, ids, used);
   log(`Papote ${p.current} -> ${version} (${date})${dryRun ? ", dry run: nothing is written" : ""}`);
-  for (const pl of p.plugins) log(`  ${pl.id.padEnd(11)} ${pl.from} -> ${pl.version}${pl.notes ? `  (releaseNotes: ${rebuiltLine(version)})` : ""}`);
+  for (const pl of p.plugins) {
+    const skips = pl.skipped.length > 0 ? `  (skips ${pl.skipped.map((s) => `${s.version}: ${s.where.join(", ")}`).join("; ")})` : "";
+    log(`  ${pl.id.padEnd(11)} ${pl.from} -> ${pl.version}${skips}${pl.notes ? `  (releaseNotes: ${rebuiltLine(version)})` : ""}`);
+  }
   log(`Files: ${[...p.files.keys()].join(", ")}`);
   log(`cargo update -w --offline in: ., ${p.lockDirs.join(", ")}`);
   // The real cargo is looked for before anything is written: a tree half prepared is worse.
@@ -349,9 +365,17 @@ async function main() {
   const dryRun = rest.includes("--dry-run");
   if (dryRun && rest.includes("--commit")) fail("--dry-run and --commit do not go together");
   const current = workspaceVersion();
-  const sinceFrom = isVersion(version) ? sinceVersion(version, current, read(checkout, "CHANGELOG.md")) : current;
-  const since = option(rest, "since") ?? lastBuildCommit(settings([], process.env).installersDir, sinceFrom);
-  prepare({ root: checkout, version, date, ids: loadList(), since, dryRun });
+  // The cheap refusals before the network.
+  checkVersion(version, current);
+  const dirty = dirtyFiles(checkout);
+  if (dirty.length > 0) fail(dirtyRefusal(dirty));
+  const sinceFrom = sinceVersion(version, current, read(checkout, "CHANGELOG.md"));
+  const release = settings([], process.env);
+  const since = option(rest, "since") ?? lastBuildCommit(release.installersDir, sinceFrom);
+  const ids = loadList();
+  console.log("Reading the plugin versions used on origin/dev, origin/main, the published catalogue and the local release repository …");
+  const used = await usedVersions({ root: checkout, ids, release });
+  prepare({ root: checkout, version, date, ids, used, since, dryRun });
   if (rest.includes("--commit")) commit(checkout);
 }
 
