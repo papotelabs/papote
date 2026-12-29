@@ -7,7 +7,7 @@ import { Show, createSignal } from "solid-js";
 import { removeSource } from "../../state/pluginSources";
 import { listText } from "../../state/catalog";
 import { sx, sxCount } from "../../state/sourceStrings";
-import { Button, Dialog } from "../lib";
+import { Button, Dialog, DialogFooter } from "../lib";
 
 export function SourceRemoveDialog(props: {
   view: SourceView;
@@ -41,8 +41,7 @@ export function SourceRemoveDialog(props: {
           </p>
         </Show>
       </div>
-      <div class="flex items-center gap-2">
-        <span class="flex-1" />
+      <DialogFooter>
         <Button size="large" emphasis="low" disabled={removing()} onPress={() => { props.onClose(); }}>{sx("rm.cancel")}</Button>
         <Button
           size="large"
@@ -55,7 +54,7 @@ export function SourceRemoveDialog(props: {
         >
           {removing() ? sx("rm.removing") : sx("rm.confirm")}
         </Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

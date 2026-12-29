@@ -22,6 +22,16 @@ export function limitUnit(field: WordedLimit, text: string): string {
   return field.unit.many;
 }
 
+/**
+ * The width of a card's unit column (look.ts's WS_POST, through `--ws-post`): its longest unit on
+ * one line, `processes (no limit)` included, and never under the 5.5rem every other card's has, so
+ * the fields of a card stay in one column whatever each one holds.
+ */
+export function unitColumn(fields: readonly WordedLimit[]): string {
+  const longest = Math.max(0, ...fields.flatMap((f) => [f.unit.one, f.unit.many, limitUnit(f, "0")].map((u) => u.length)));
+  return `max(5.5rem, ${String(longest)}ch)`;
+}
+
 /** After the hint: `1 to 240. Default 10.`, or `0 for no limit, or 1 to 16. Default: no limit.` on a field with `zero`. */
 export function limitRange(field: WordedLimit): string {
   if (field.zero === undefined) return lim("range", { min: field.min, max: field.max, default: field.default });

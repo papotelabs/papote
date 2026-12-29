@@ -109,7 +109,7 @@ function PdfPage(props: { doc: PdfDocument; n: number; pages: number; width: num
       data-page={props.n}
       data-drawn={canvas() ? "" : undefined}
     >
-      <Show when={canvas()}>{(c) => c()}</Show>
+      <Show when={canvas()}>{(c) => <>{c()}</>}</Show>
     </div>
   );
 }

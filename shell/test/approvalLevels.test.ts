@@ -128,6 +128,34 @@ describe("the approval levels editor", () => {
     expect(q(host, '[data-row="rule"][data-index="1"]').className).toBe(q(host, '[data-row="rule"][data-index="0"]').className);
   });
 
+  it("drops Try it's answer and marked row when a rule moves, not when a save leaves the rows as they were", async () => {
+    const host = await mount();
+    handlers.set("settings.tryLevel", (): Verdict => ({ state: "ask", onceATurn: false, matched: { row: "rule", index: 1 } }));
+    const act = field(host, "#level-try-act");
+    act.value = "tool:git.push";
+    act.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    (q(host, '[data-part="try-it"]') as HTMLFormElement).requestSubmit();
+    await settle();
+    const marked = () => q(host, '[data-row="rule"][data-index="1"]').className !== q(host, '[data-row="rule"][data-index="0"]').className;
+    expect(q(host, '[data-part="try-answer"]').textContent).toContain("(rule 2)");
+    expect(marked()).toBe(true);
+    // A new name saves the level, read again as new objects with the same rows: the answer holds.
+    const name = field(host, '[data-part="level-name"]');
+    name.value = "Careful";
+    name.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    expect(stored[0]?.name).toBe("Careful");
+    expect(host.querySelector('[data-part="try-answer"]')).not.toBeNull();
+    expect(marked()).toBe(true);
+    // Rule 2 moves up: "rule 2" is another row now, so the answer goes; the act stays to try again.
+    q(host, '[data-row="rule"][data-index="1"] [data-action="move-up"]').click();
+    await settle();
+    expect(stored[0]?.rules.map((r) => r.item)).toEqual(["tool:git.*", "program:bash", "network:*"]);
+    expect(host.querySelector('[data-part="try-answer"]')).toBeNull();
+    expect(marked()).toBe(false);
+    expect(field(host, "#level-try-act").value).toBe("tool:git.push");
+  });
+
   it("keeps the rows through a save and the focus on the moved rule's Move up", async () => {
     const host = await mount();
     const third = q(host, '[data-row="rule"][data-index="2"]');
