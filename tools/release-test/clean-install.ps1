@@ -407,11 +407,19 @@ function Test-FirstRunPages($App) {
     Start-Sleep -Seconds 6
     Save-Page $App '6-first-workspace'
     Test-That 'Creates a workspace' ($named -and (Get-PageText $App) -match 'Garden') "button pressed: $asked; name typed: $named"
-    $sent = Send-Text $App '^(Message|Ask or change anything)' 'Hello from a clean computer{ENTER}'
+    Push-Element $App '^New conversation$' | Out-Null
+    $sent = Send-Text $App '^Message$' 'Hello from a clean computer{ENTER}'
     Start-Sleep -Seconds 8
     Save-Page $App '7-demo-answer'
     $times = [regex]::Matches((Get-PageText $App), 'Hello from a clean computer').Count
     Test-That 'The demo answers' ($sent -and $times -ge 2) "message sent: $sent; its text is on the page $times time(s)"
+    # Git's plugin on a computer without Git.
+    Push-Element $App '^Browse plugins$' | Out-Null
+    Start-Sleep -Seconds 4
+    Save-Page $App '8-plugins'
+    Push-Element $App '^Git\b' | Out-Null
+    Start-Sleep -Seconds 3
+    Save-Page $App '9-git-plugin'
 }
 
 function Uninstall-Papote {
