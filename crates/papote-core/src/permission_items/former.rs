@@ -3,7 +3,8 @@
 //! level whole when it is made, so a release that changes a preset would otherwise leave every
 //! existing workspace on the old rows: the store's migration replaces a copy equal to a former
 //! preset, or one with only **Always allow**'s rows added on top ([`upgraded`]), with today's
-//! ([`super::ApprovalLevel::preset`]) and keeps any other as it is.
+//! ([`super::ApprovalLevel::preset`]) and keeps any other as it is. A level 0.1.17 asked on
+//! only through its locked rows gets them as rules of its own ([`with_locked_rows`]).
 
 use super::level::{ApprovalLevel, Preset, Rule, SizeCondition, State};
 
@@ -65,6 +66,27 @@ pub fn upgraded(level: &ApprovalLevel) -> Option<ApprovalLevel> {
         current.rules.splice(0..0, added.iter().cloned());
     }
     Some(current)
+}
+
+/// `level` with the locked rows ([`super::locked_rules`]) put first as rules of its own, when
+/// it has no Ask row ([`ApprovalLevel::never_asks`]) and is not today's *Never ask* word for
+/// word; `None` to keep it as it is.
+///
+/// Up to 0.1.17 the locked rows asked on every level. Since then they apply only to a level
+/// that has an Ask row, so a level edited in 0.1.17 to ask nothing (the `network:*` row of
+/// *Never ask* set to Allow or Deny, or removed; a level of the person's own with no Ask row)
+/// would stop asking before a large grant, deleting a workspace and a large tool, and before
+/// Papote's own cards. With these rows it asks before them again, as it did. A level made on
+/// a beta to ask nothing on purpose cannot be told apart: it gets them too, since asking about
+/// three rare acts is the safe side. A level that has them is then no longer quiet, so a second
+/// pass keeps it.
+pub fn with_locked_rows(level: &ApprovalLevel) -> Option<ApprovalLevel> {
+    if !level.never_asks() || *level == ApprovalLevel::preset(Preset::NeverAsk) {
+        return None;
+    }
+    let mut asking = level.clone();
+    asking.rules.splice(0..0, super::locked_rules());
+    Some(asking)
 }
 
 /// The rows of `level` above those of `former`, when `level` is `former` with only Allow rows

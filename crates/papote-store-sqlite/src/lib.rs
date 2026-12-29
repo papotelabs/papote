@@ -20,6 +20,7 @@ mod key_bindings;
 mod levels;
 mod levels_migration;
 mod links;
+mod locked_rows_migration;
 mod notifications;
 mod plugin_rows;
 mod prepared_presets;
