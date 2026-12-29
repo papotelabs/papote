@@ -349,6 +349,36 @@ fn the_palette_lists_files_then_the_two_search_rows() {
 }
 
 #[test]
+fn the_palette_counts_the_files_left_out_and_never_its_two_search_rows() {
+    let mut ws = Ws::new(
+        "palette-more",
+        &[("src/restart.rs", b"x"), ("src/rest.rs", b"x"), ("docs/rest.md", b"x"), ("README.md", b"x")],
+    );
+    let rg = CannedRg::new(vec!["src/restart.rs\nsrc/rest.rs\ndocs/rest.md\nREADME.md\n"]);
+    let mut ask = |limit: u64| {
+        let params = json!({ "workspace": "dev", "query": "rest", "seq": 1, "limit": limit, "context": { "route": "/w/dev/files/README.md" } });
+        let msg = json!({ "jsonrpc": "2.0", "id": 1, "method": "search.palette", "params": params });
+        let answer: Value = serde_json::from_str(&ws.send_with(&msg, rg.clone()).unwrap()).unwrap();
+        answer["result"].clone()
+    };
+    // Three names hold "rest"; README.md does not.
+    for (limit, files, more) in [(1, 1, 2), (2, 2, 1), (100, 3, 0)] {
+        let r = ask(limit);
+        let (search, found): (Vec<&Value>, Vec<&Value>) = r["results"].as_array().unwrap().iter().partition(|x| x["secondary"] == true);
+        assert_eq!((found.len(), r["more"].as_u64()), (files, Some(more)), "limit {limit}");
+        // How the shell tells them apart: a file is a `file:` target and never secondary; the
+        // search rows are secondary actions, after the files, whatever the limit.
+        assert!(
+            found
+                .iter()
+                .all(|x| x["target"].as_str().is_some_and(|t| t.starts_with("file:")) && x["secondary"].is_null())
+        );
+        assert_eq!(search.iter().map(|x| x["id"].as_str().unwrap()).collect::<Vec<_>>(), ["find", "all"]);
+        assert!(search.iter().all(|x| x["target"].is_null() && x["action"]["route"].is_string()));
+    }
+}
+
+#[test]
 fn the_palette_takes_a_locale_and_falls_back_to_english() {
     let mut ws = Ws::new("palette-locale", &[("data.json", b"{}"), ("logo.png", b"x")]);
     for locale in [json!("fr-FR"), json!("en"), json!("")] {

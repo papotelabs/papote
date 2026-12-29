@@ -440,4 +440,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     // 38: the Web Push subscriptions of a remote backend's browsers, and the access key's
     // fingerprint they were saved under.
     crate::push::MIGRATION,
+    // 39: the index `conversation.search` reads. Only its empty tables: the messages already
+    // here are read into it after the start ([`crate::search`]).
+    crate::search::MIGRATION,
 ];

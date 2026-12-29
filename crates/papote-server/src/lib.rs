@@ -114,6 +114,7 @@ mod rpc;
 pub mod rtk;
 mod screencast_methods;
 mod screencast_rpc;
+pub mod search_index;
 pub mod seats;
 mod secret_methods;
 pub mod session_http;

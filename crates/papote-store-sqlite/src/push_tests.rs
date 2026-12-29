@@ -223,7 +223,7 @@ fn migration_38_adds_the_tables_to_a_database_at_37() {
     )
     .unwrap();
     let store = SqliteStore::with(conn).unwrap();
-    assert_eq!(store.version(), 38);
+    assert_eq!(store.version(), MIGRATIONS.len());
     let conn = store.conn.lock().unwrap();
     let kept: i64 = conn
         .query_row("SELECT count(*) FROM notifications", [], |r| r.get(0))
