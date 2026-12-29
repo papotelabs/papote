@@ -15,9 +15,9 @@
 //!   reaches) is let through: there is nothing to compare.
 
 use crate::MAIN;
-use tauri::Runtime;
 use tauri::ipc::Invoke;
 use tauri::webview::Url;
+use tauri::{Manager, Runtime};
 
 /// The Vite dev server's origin (`tauri.conf.json`'s `devUrl`) in a debug build that loads it;
 /// none otherwise. The shell's page has this origin in development: the server is told to allow
@@ -30,11 +30,18 @@ pub(crate) fn dev_origin(config: &tauri::Config) -> Option<String> {
     Some(url.origin().ascii_serialization())
 }
 
-/// The origins of the app's own pages: where the shell is served from, by platform.
-#[cfg(any(windows, test))]
-const OWN_ORIGINS: [&str; 2] = ["tauri://localhost", "http://tauri.localhost"];
+/// The origin of the app's own pages on this system: where Tauri serves the shell from. WebView2
+/// (Windows) serves a custom protocol as `http://<scheme>.localhost`, `https://` only under
+/// `useHttpsScheme`, which `tauri.conf.json` leaves unset and the main window's builder does not
+/// call (a test holds both); WKWebView and WebKitGTK as `tauri://localhost`. One origin, not
+/// both: the other system's is no page of the app here, and a site that took that name (a
+/// `tauri.localhost` server reached on Linux) must not pass for the shell.
+#[cfg(windows)]
+const OWN_ORIGIN: &str = "http://tauri.localhost";
+#[cfg(not(windows))]
+const OWN_ORIGIN: &str = "tauri://localhost";
 
-/// Whether the main window may navigate to `url`: only the app's own origins, and the dev
+/// Whether the main window may navigate to `url`: only the app's own origin, and the dev
 /// server's (`dev`, [`dev_origin`]) in a debug build, plus the empty page. Anything else (a plugin
 /// frame setting `top.location`) would show another site in the Papote window, which has no
 /// address bar to say so.
@@ -45,8 +52,7 @@ const OWN_ORIGINS: [&str; 2] = ["tauri://localhost", "http://tauri.localhost"];
 #[cfg(any(windows, test))]
 pub(crate) fn allows_navigation(url: &Url, dev: Option<&str>) -> bool {
     url.as_str() == "about:blank"
-        || OWN_ORIGINS
-            .into_iter()
+        || std::iter::once(OWN_ORIGIN)
             .chain(dev)
             .any(|own| from_the_page(Some(url), Some(own)))
 }
@@ -63,9 +69,18 @@ pub(crate) fn main_only(label: &str, what: &str) -> Result<(), String> {
     }
 }
 
-/// Whether a request whose `Origin` header is `origin` comes from the page at `page`: true
-/// without an `Origin`; else only when both name the same scheme, host and port. Compared by
+/// The scheme, host and port of `u`, which is what makes two origins the same. Compared by
 /// parts, as `Url::origin` makes every `tauri://` origin opaque and unequal to itself.
+fn origin_parts(u: &Url) -> (String, Option<String>, Option<u16>) {
+    (
+        u.scheme().to_owned(),
+        u.host_str().map(str::to_ascii_lowercase),
+        u.port_or_known_default(),
+    )
+}
+
+/// Whether a request whose `Origin` header is `origin` comes from the page at `page`: true
+/// without an `Origin`; else only when both name the same scheme, host and port.
 pub(crate) fn from_the_page(page: Option<&Url>, origin: Option<&str>) -> bool {
     let Some(origin) = origin else {
         return true;
@@ -73,19 +88,34 @@ pub(crate) fn from_the_page(page: Option<&Url>, origin: Option<&str>) -> bool {
     let (Some(page), Ok(origin)) = (page, Url::parse(origin)) else {
         return false;
     };
-    let parts = |u: &Url| {
-        (
-            u.scheme().to_owned(),
-            u.host_str().map(str::to_ascii_lowercase),
-            u.port_or_known_default(),
-        )
-    };
-    parts(page) == parts(&origin)
+    origin_parts(page) == origin_parts(&origin)
+}
+
+/// The origins the shell's own page has, fixed by the build and not read from the window: the
+/// Vite dev server's in a debug build that loads it, and [`OWN_ORIGIN`]: the same as
+/// [`allows_navigation`] lets the window show. A window that went somewhere else is never one
+/// of them.
+fn shell_origins(config: &tauri::Config) -> Vec<Url> {
+    let dev = dev_origin(config);
+    dev.iter()
+        .map(String::as_str)
+        .chain(std::iter::once(OWN_ORIGIN))
+        .filter_map(|origin| Url::parse(origin).ok())
+        .collect()
+}
+
+/// Whether a request whose `Origin` header is `origin` comes from the shell's own origin: true
+/// without an `Origin`, as [`from_the_page`].
+fn from_the_shell(config: &tauri::Config, origin: Option<&str>) -> bool {
+    origin.is_none()
+        || shell_origins(config)
+            .iter()
+            .any(|shell| from_the_page(Some(shell), origin))
 }
 
 /// Wraps the app's command handler (`tauri::generate_handler!`): a request whose `Origin` is not
-/// the origin of the page its webview shows is refused with [`NOT_THE_SHELL`] before any command
-/// runs.
+/// the shell's own ([`shell_origins`], fixed: not the page the webview shows now, which a
+/// navigation could have changed) is refused with [`NOT_THE_SHELL`] before any command runs.
 pub(crate) fn shell_only<R: Runtime>(
     handler: impl Fn(Invoke<R>) -> bool + Send + Sync + 'static,
 ) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
@@ -95,9 +125,8 @@ pub(crate) fn shell_only<R: Runtime>(
             .headers()
             .get("origin")
             .map(|v| v.to_str().unwrap_or("not text"));
-        // The page is asked only when there is an origin to compare it with.
-        let page = origin.and_then(|_| invoke.message.webview_ref().url().ok());
-        if from_the_page(page.as_ref(), origin) {
+        let config = invoke.message.webview_ref().app_handle().config();
+        if from_the_shell(config, origin) {
             handler(invoke)
         } else {
             invoke.resolver.reject(NOT_THE_SHELL);
@@ -169,19 +198,62 @@ mod tests {
         );
     }
 
+    /// The app's own pages on this system, and the other systems' origin, which is not.
+    #[cfg(windows)]
+    const OWN: [&str; 2] = ["http://tauri.localhost", "http://TAURI.localhost:80"];
+    #[cfg(windows)]
+    const OTHER_SYSTEMS: &str = "tauri://localhost";
+    #[cfg(not(windows))]
+    const OWN: [&str; 2] = ["tauri://localhost", "tauri://LOCALHOST"];
+    #[cfg(not(windows))]
+    const OTHER_SYSTEMS: &str = "http://tauri.localhost";
+
     #[test]
-    fn the_main_window_navigates_to_its_own_origins_only() {
-        for own in [
-            "tauri://localhost/index.html",
-            "http://tauri.localhost/w/demo/chat?x=1",
-            "http://TAURI.localhost:80/",
-            "about:blank",
-        ] {
-            assert!(allows_navigation(&url(own), None), "{own}");
+    fn the_app_is_served_from_the_default_scheme_the_own_origin_assumes() {
+        // `useHttpsScheme` would move WebView2's pages to `https://tauri.localhost`.
+        let config = include_str!("../tauri.conf.json");
+        assert!(!config.contains("useHttpsScheme"), "set in tauri.conf.json");
+        let main = include_str!("main.rs");
+        assert!(!main.contains("use_https_scheme"), "set on the main window");
+    }
+
+    #[test]
+    fn only_the_shells_fixed_origin_is_the_shell() {
+        let context = mock_context::<tauri::test::MockRuntime, _>(noop_assets());
+        let config = context.config();
+        assert!(from_the_shell(config, None));
+        for own in OWN {
+            assert!(from_the_shell(config, Some(own)), "{own}");
         }
+        for other in [
+            OTHER_SYSTEMS,
+            "https://example.com",
+            "https://tauri.localhost",
+            "http://tauri.localhost:8080",
+            "http://papote-frame.localhost",
+            "null",
+            "",
+        ] {
+            assert!(!from_the_shell(config, Some(other)), "{other}");
+        }
+    }
+
+    #[test]
+    fn the_main_window_navigates_to_its_own_origin_only() {
+        for own in OWN {
+            for page in [
+                format!("{own}/index.html"),
+                format!("{own}/w/demo/chat?x=1"),
+            ] {
+                assert!(allows_navigation(&url(&page), None), "{page}");
+            }
+        }
+        assert!(allows_navigation(&url("about:blank"), None));
         let dev = Some("http://127.0.0.1:1420");
         assert!(allows_navigation(&url("http://127.0.0.1:1420/w/dev"), dev));
+        let elsewhere = format!("{OTHER_SYSTEMS}/index.html");
         for other in [
+            elsewhere.as_str(),
             "http://127.0.0.1:1420/",
             "https://example.com/",
             "https://tauri.localhost/",

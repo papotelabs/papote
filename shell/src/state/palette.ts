@@ -123,23 +123,34 @@ function showNew(layout: Layout, keep: string | null = null): void {
  * (true when none was made).
  */
 export function settleNow(): boolean {
+  const c = untrack(chosen);
+  return settle(c) || c === null;
+}
+
+/**
+ * Shows the current text's list now (unless it is already shown), keeping `keep` chosen when it
+ * holds that row. Answers whether the row selected on screen is still the one selected: true when
+ * the list shown stays, else whether `keep` was kept.
+ */
+function settle(keep: string | null): boolean {
   const n = untrack(live.next);
   if (sameQuestion(untrack(shown), n)) {
     endDrawing();
     return true;
   }
-  const c = untrack(chosen);
-  const kept = c !== null && rowsOf(n).some((h) => h.key === c);
-  showNew(n, kept ? c : null);
-  return c === null || kept;
+  const kept = keep !== null && rowsOf(n).some((h) => h.key === keep);
+  showNew(n, kept ? keep : null);
+  return kept;
 }
 
 /**
- * Enter: the list settled, then the row to run; null when the row chosen on the list Enter
- * replaced is not in the new one (the person did not pick what would come first there).
+ * Enter: the list settled, then the row to run. It is the row the person saw selected, chosen or
+ * by default: when the list Enter replaced showed one the new list does not hold, or none, it runs
+ * nothing (never what would come first in a list the person has not seen).
  */
 export function settleForEnter(): Hit | null {
-  return settleNow() ? untrack(live.selected) : null;
+  const seen = untrack(live.selected);
+  return settle(seen?.key ?? null) ? untrack(live.selected) : null;
 }
 
 /** The rows on screen, in order. */
@@ -181,7 +192,7 @@ export function clearPaletteRecent(): void {
   showNew(untrack(live.next));
 }
 
-/** "Try again" for a kind that did not answer in time or failed. */
+/** "Retry" for a kind that did not answer in time or failed. */
 export function retryPaletteKind(kind: string): void {
   retrySource(kind);
 }

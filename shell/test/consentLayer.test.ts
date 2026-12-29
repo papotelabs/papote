@@ -32,7 +32,7 @@ vi.mock("../src/state/secrets", async (importOriginal) => ({
 import { CardView } from "../src/ui/cards/CardView";
 import { ConsentLayer } from "../src/ui/consent/ConsentLayer";
 import { PRESS_REFUSED, type PressDeps } from "../src/ui/consent/consentGuard";
-import { pageViewMounted } from "../src/state/pageViews";
+import { pageViewMounted, resetPluginCodeRanForTests } from "../src/state/pageViews";
 
 function card(over: Record<string, unknown> = {}): Card {
   return {
@@ -73,6 +73,7 @@ afterEach(() => {
   dispose = undefined;
   release?.();
   release = undefined;
+  resetPluginCodeRanForTests();
   document.body.innerHTML = "";
   for (const s of Array.from(document.head.querySelectorAll("style"))) s.remove();
   answerCard.mockClear();

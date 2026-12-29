@@ -3,7 +3,7 @@
 // is open) and, with a workspace open and connected, the server's `conversation.search` of that
 // workspace: its hits (titles and messages) first, then the title matches of conversations in
 // other workspaces or in none, no row twice. While a list loads its kind waits; a list that failed
-// leaves its kind `failed` (its results missing, with no Try again: the list is read again on its
+// leaves its kind `failed` (its results missing, with no Retry: the list is read again on its
 // own). A conversation of another workspace says where it is; one of this workspace, who it is with.
 
 import type { Conversation } from "@bindings/Conversation";
@@ -87,7 +87,7 @@ export function conversationsKind(query: string, limit: number, topic: TopicStat
   if (query.trim() === "") return none("ready");
   const loading = topic.status === "loading" && connected();
   // Home's list did not load: the conversations outside this workspace are missing, not "nothing
-  // found"; Try again cannot read the list again (the server's own search, it can).
+  // found"; Retry cannot read the list again (the server's own search, it can).
   const unread = topic.status === "error";
   const held = unread ? {} : heldConversations(topic, workspace) ?? {};
   if (server === null || workspace === null) {

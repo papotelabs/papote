@@ -109,7 +109,7 @@ describe("the palette while the names load", () => {
     h.setTopic("error");
     expect(p.foot()).not.toContain("Searching…");
     // dev said "Nothing matches" here; the list was never read, so the conversations were not
-    // searched: their results are said missing, and "Searched …" no longer names them. Try again
+    // searched: their results are said missing, and "Searched …" no longer names them. Retry
     // could not read the list again (the topic retries itself), so none is offered.
     const missing = document.querySelector("[data-note=missing][data-kind=conversations]");
     expect(missing?.textContent).toContain("Conversations could not search");

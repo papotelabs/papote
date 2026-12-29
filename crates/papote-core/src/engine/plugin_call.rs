@@ -3,6 +3,7 @@
 //! of what the sandbox refused it.
 
 use super::drive::Run;
+use super::gate::HeldCall;
 use super::{Engine, EngineError};
 use crate::card::{Card, CardBody};
 use crate::ids::ToolCallId;
@@ -15,8 +16,13 @@ use crate::plugin::run::RunHold;
 use crate::plugin::terminal::CreateHold;
 use crate::plugin::{ConversationRef, PluginError};
 use futures_util::future::Either;
+use gated::Gating;
 use serde_json::Value;
 use std::path::Path;
+
+/// A held `terminal.create` or `run.start`/`run.stop`, judged by what it would run.
+#[path = "plugin_call_gated.rs"]
+mod gated;
 
 /// Most programs one call lends itself in a conversation set to never ask (whose level asks
 /// nothing of everyday acts, [`Engine::asks_nothing`]: *Only most important*, *Never ask*).
@@ -158,8 +164,12 @@ impl Engine {
         let (run, plugin) = (call.run, call.plugin);
         let never_asks = self.asks_nothing(run);
         let owner = GrantOwner::from(plugin);
+        let mut gating = Gating::asking((call.terminal_asks, call.run_asks));
         loop {
-            let mut round = self.call_once(call, never_asks).await;
+            let mut round = self.call_once(call, never_asks, &gating).await;
+            // A hold put on only because the program was not known yet, whose real program
+            // the level lets through: the call runs again, letting through that request only.
+            let released = self.release_gated(call, &round, &mut gating).await;
             let mut again = false;
             if never_asks {
                 let refused = std::mem::take(&mut round.refused);
@@ -170,7 +180,7 @@ impl Engine {
                 again = lent;
             }
             let hold_lent = self.lend_held_host(run, round.held.as_ref(), never_asks, loans);
-            if !(again || hold_lent) {
+            if !(again || hold_lent || released) {
                 return round;
             }
         }
@@ -180,7 +190,12 @@ impl Engine {
     /// it. While it runs, the runner is lent what this turn lent the plugin, and what the
     /// conversation lent it when it `never_asks` ([`super::lending`]); a Stop that drops the
     /// call takes the lend back too.
-    async fn call_once(&self, call: &PluginCall<'_>, never_asks: bool) -> CallRound {
+    async fn call_once(
+        &self,
+        call: &PluginCall<'_>,
+        never_asks: bool,
+        gating: &Gating,
+    ) -> CallRound {
         let PluginCall {
             run,
             id,
@@ -192,10 +207,15 @@ impl Engine {
         let _lend = self.lend_for_call(run, slug, plugin, never_asks);
         let ticket = self.refusals.begin(slug, plugin);
         let origin = self.origins.begin(&run.conv.id, plugin);
-        let creates = self
-            .terminals
-            .begin(&run.conv.id, plugin, call.terminal_asks);
-        let runs = self.runs.begin(&run.conv.id, plugin, call.run_asks);
+        let conv = &run.conv.id;
+        let creates = match &gating.allowed.0 {
+            Some(hold) => self.terminals.begin_allowing(conv, plugin, hold.clone()),
+            None => self.terminals.begin(conv, plugin, gating.asks.0),
+        };
+        let runs = match &gating.allowed.1 {
+            Some(hold) => self.runs.begin_allowing(conv, plugin, hold.clone()),
+            None => self.runs.begin(conv, plugin, gating.asks.1),
+        };
         // While the call runs, what its plugin reaches beyond its permissions is put to
         // this turn's approval level, which may ask the person (step ③,
         // [`super::grant_hold`]).
@@ -304,6 +324,10 @@ impl Engine {
         if let Some(hold) = round.held {
             let card = self.origin_card(run, id, plugin, tool, hold);
             return Ok(PluginEnded::held_on(card));
+        }
+        // The level's verdict on the program the hold names: a Deny refuses with no card.
+        if let Some((_, HeldCall::Refuse(why))) = self.gated_step(call, &round).await {
+            return Ok(PluginEnded::failed(why));
         }
         let gate_card = match round.gated {
             (Some(hold), _) => Some(self.terminal_card(run, id, hold)),

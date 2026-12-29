@@ -2,13 +2,14 @@
 // The header search drawn (ui/keys/Palette.tsx, PaletteKinds, PaletteList, PaletteRow,
 // PaletteNotes, PaletteOpener): the opener opens it, the kinds are toggle buttons named with their
 // count, the field drives the listbox (↑↓, Enter, Tab and Shift+Tab, Backspace, Esc), "Show all"
-// narrows, and the notes say nothing found, a kind that did not answer (with Try again), and not
-// connected.
+// narrows, and the notes say nothing found, a kind that did not answer (with Retry), and not
+// connected; a press that removes what was pressed gives the field its focus back; rows that
+// come late for a section shown are drawn in one continuing it, at the end.
 
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { answerConversations, answerFiles, h, pending, resetSeen } from "./paletteMocks";
+import { answerConversations, answerFiles, conv, h, pending, resetSeen, setHome } from "./paletteMocks";
 
 vi.mock("../src/state/client", async (importOriginal) => (await import("./paletteMocks")).clientMock(await importOriginal<{ connection: object }>()));
 vi.mock("../src/state/keymap", async () => (await import("./paletteMocks")).keymapMock());
@@ -184,8 +185,13 @@ describe("the header search drawn", () => {
     // The pointer's way to the kind: out of the listbox's tree (Tab and the chips are the keys' way).
     expect(all?.getAttribute("aria-hidden")).toBe("true");
     expect(all?.getAttribute("tabindex")).toBe("-1");
+    // A press may focus it; it goes as the list narrows, and the field has the focus back.
+    all?.focus();
     all?.click();
     expect(palette.paletteNarrowed()).toBe("files.files");
+    await wait(palette.SETTLE_MS);
+    expect(all?.isConnected).toBe(false);
+    expect(document.activeElement).toBe(field);
     expect(pending("plugin.search").at(-1)?.params.limit).toBe(50);
   });
 
@@ -203,7 +209,7 @@ describe("the header search drawn", () => {
     expect(field.placeholder).toBe("Search Dev bench, or run a command");
   });
 
-  it("says which kind did not answer in time, and Try again asks it again", async () => {
+  it("says which kind did not answer in time, and Retry asks it again", async () => {
     const { host, opener, field } = mount();
     opener.click();
     type(field, "zz");
@@ -230,8 +236,38 @@ describe("the header search drawn", () => {
     expect(host.querySelector("[data-part=foot]")?.textContent).not.toContain("open");
     expect(chipName(host, "files.files")).toBe("Files did not answer in time");
     const before = pending("plugin.search").length;
-    note(host, "missing")?.querySelector<HTMLButtonElement>("[data-action=retry]")?.click();
+    const retry = note(host, "missing")?.querySelector<HTMLButtonElement>("[data-action=retry]");
+    expect(retry?.textContent).toBe("Retry");
+    retry?.focus();
+    retry?.click();
     expect(pending("plugin.search")).toHaveLength(before + 1);
+    // Asked again, its note goes with the button pressed: the field has the focus back.
+    expect(retry?.isConnected).toBe(false);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("draws rows that come late for a section shown in one continuing it, at the end, so no row moves", async () => {
+    // Conversations of another workspace, found by their titles at once; Best match takes three.
+    setHome({ status: "ready", conversations: Object.fromEntries(["one", "two", "three", "four"].map((n) => [n, conv(n, `Main ${n}`, "other")])) });
+    const { host, opener, field } = mount();
+    opener.click();
+    type(field, "main");
+    await wait(120);
+    answerFiles(["main.rs"]);
+    expect(host.querySelector("[data-section=kind][data-kind=conversations]")).not.toBeNull();
+    // The settle time passes before the server's search answers: the list shown stays in place.
+    await wait(palette.SETTLE_MS);
+    const before = rows(host).map((r) => r.dataset.row);
+    answerConversations([{ id: "c5", title: "Other", snippet: { text: "the main one", start: 4, end: 8 } }]);
+    await wait(0);
+    expect(rows(host).map((r) => r.dataset.row).slice(0, before.length)).toEqual(before);
+    const more = host.querySelector<HTMLElement>("[data-continues]");
+    expect(more?.dataset.continues).toBe("kind:conversations");
+    expect(more?.querySelector("[id^=palette-head]")?.textContent).toBe("Conversations, continued");
+    expect(more?.querySelector("[data-row='conversations:c5']")).not.toBeNull();
+    // The last group of the list, labelled by its heading.
+    expect(host.querySelector("#palette-list")?.lastElementChild).toBe(more);
+    expect(more?.getAttribute("aria-labelledby")).toBe(more?.querySelector("[id^=palette-head]")?.id);
   });
 
   it("holds only options in the listbox: Recent's Clear is one, reached with the arrows and run with Enter", async () => {

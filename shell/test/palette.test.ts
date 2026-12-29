@@ -312,7 +312,7 @@ describe("workspaces and conversations by name", () => {
     expect(found("conversations")?.hits.length).toBe(14);
   });
 
-  it("waits while a list loads, and says a list that failed is missing, with no Try again", async () => {
+  it("waits while a list loads, and says a list that failed is missing, with no Retry", async () => {
     setHome({ status: "loading", conversations: {} });
     setSpaces({ status: "loading", list: [] });
     keymap.setKeyPlace({ ...keymap.keyPlace(), workspace: null });

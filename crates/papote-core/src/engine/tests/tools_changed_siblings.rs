@@ -97,6 +97,37 @@ impl FolderSources for Rebuilt {
     }
 }
 
+/// Sources whose added folder's plugin is found once added, as the host reads a new source: so
+/// no plugin of that id is found before (which the add refuses, `id_taken`).
+struct Finding {
+    disk: Arc<FakeFolderSources>,
+    plugins: Arc<FakePlugins>,
+}
+
+#[async_trait]
+impl FolderSources for Finding {
+    async fn canonical(&self, path: &Path) -> Result<Option<FoundPath>, String> {
+        self.disk.canonical(path).await
+    }
+    async fn manifest_text(&self, folder: &Path) -> Result<Option<String>, String> {
+        self.disk.manifest_text(folder).await
+    }
+    async fn sources(&self) -> Result<Vec<SourceEntry>, String> {
+        self.disk.sources().await
+    }
+    async fn add_folder(&self, name: &str, folder: &Path) -> Result<(String, FolderRead), String> {
+        let added = self.disk.add_folder(name, folder).await?;
+        self.plugins.set_found(Found {
+            valid: vec![parse(&valid()).map_err(|e| e.to_string())?],
+            refused: Default::default(),
+        });
+        Ok(added)
+    }
+    async fn reload(&self, id: &str) -> Result<FolderRead, String> {
+        self.disk.reload(id).await
+    }
+}
+
 /// [`site`] with `site-tools` added and its folder the source `mine`; reading it again makes
 /// its backend list `lists`.
 pub(super) fn rebuilt(lists: Vec<ToolSpec>) -> Cc {
@@ -147,7 +178,17 @@ fn a_link_made_on_its_card_is_listed_by_the_segment_that_follows() {
 #[test]
 fn a_source_added_changes_no_tool_and_the_proposal_that_follows_does() {
     let disk = Arc::new(FakeFolderSources::new());
-    let w = site(&disk, |_| disk.clone());
+    let w = site(&disk, |plugins| {
+        Arc::new(Finding {
+            disk: disk.clone(),
+            plugins,
+        })
+    });
+    // Not found until its source is added: a plugin of that id found already is refused.
+    w.plugins.set_found(Found {
+        valid: Vec::new(),
+        refused: Default::default(),
+    });
     let mut first = step_of(&[(
         "t1",
         "papote__add_plugin_source",

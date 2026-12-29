@@ -15,7 +15,7 @@
 
 use super::added::PluginGrant;
 use super::names::PluginId;
-use super::permissions::{HostOs, check_path, parse_program};
+use super::permissions::{HostOs, check_path};
 use super::root_paths::{reaches_app_data, within};
 use super::sandbox_roots::{Roots, resolve};
 use crate::ids::WorkspaceSlug;
@@ -68,6 +68,10 @@ pub struct StartConfig {
     pub network: Vec<NetworkEntry>,
     /// The programs it may run, by granted name.
     pub programs: Vec<GrantedProgram>,
+    /// The program items of its Blocked list ([`blocked_programs`]), for the state of a program
+    /// it does not list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocked_programs: Vec<crate::permission_items::Item>,
     /// The ids of the secrets it declared.
     pub secrets: Vec<String>,
     /// Memory and time limits.
@@ -345,6 +349,7 @@ pub fn start_config(grant: &PluginGrant, inputs: &StartInputs) -> Result<StartCo
         preopens,
         network,
         programs: programs(grant)?,
+        blocked_programs: blocked_programs(grant),
         secrets: grant
             .permissions
             .secrets
@@ -459,34 +464,11 @@ pub fn overlap(
     }
 }
 
-/// The granted programs, with the paths the grant recorded: every `always` entry, then each
-/// `detect` entry with a recorded path (a detected program is granted when the workspace uses
-/// it, which the recorded path shows).
-pub(super) fn programs(grant: &PluginGrant) -> Result<Vec<GrantedProgram>, GrantError> {
-    let recorded = &grant.program_paths;
-    let mut out: Vec<GrantedProgram> = Vec::new();
-    let lists = [
-        (&grant.permissions.programs.always, true),
-        (&grant.permissions.programs.detect, false),
-    ];
-    for (list, always) in lists {
-        for text in list {
-            let name = parse_program(text).map_err(GrantError::Program)?.name;
-            let path = recorded.get(&name).cloned();
-            if out.iter().any(|p| p.name == name) || (!always && path.is_none()) {
-                continue;
-            }
-            out.push(GrantedProgram {
-                name,
-                path,
-                optional: !always,
-            });
-        }
-    }
-    Ok(out)
-}
-
 #[path = "sandbox_homes.rs"]
 mod homes;
 #[path = "sandbox_network.rs"]
 mod network_read;
+#[path = "sandbox_programs.rs"]
+mod program_list;
+pub(super) use program_list::programs;
+pub use program_list::{blocked_programs, program_blocked};

@@ -11,6 +11,7 @@ import { formatWhen } from "../../state/format";
 import { ps, psAround } from "../../state/paletteStrings";
 import { StateChip } from "../dock/Dock";
 import { LucideIcon } from "../lib";
+import { pressCounts } from "../lib/trustedPress";
 import { ENTER, KBD, LINE, LINE2, MARK, PLACE, ROW, ROW_ICON, ROW_TEXT, STATE, WHEN } from "./paletteLook";
 
 /** `text` with `mark` drawn as a <mark>; the text alone when the mark does not hold in it. */
@@ -84,8 +85,11 @@ export function PaletteRow(props: RowProps): JSX.Element {
   const noun = () => placeNoun(h().kind, props.noun, h().detail);
   const hasPlace = () => (noun() ?? "") !== "" || (h().detail ?? "") !== "";
   const place = () => <Place noun={noun()} detail={h().detail} mark={h().detailMark ?? null} />;
+  // A press runs the row only when it is the person's, on it (ui/lib/trustedPress.ts).
+  let el: HTMLDivElement | undefined;
   return (
     <div
+      ref={el}
       id={props.id}
       role="option"
       tabIndex={-1}
@@ -94,7 +98,7 @@ export function PaletteRow(props: RowProps): JSX.Element {
       data-row={h().key.replace(/\n/g, ":")}
       onPointerDown={(e) => { e.preventDefault(); }}
       onPointerMove={() => { if (!props.selected) props.onChoose(); }}
-      onClick={() => { props.onRun(); }}
+      onClick={(e) => { if (el !== undefined && pressCounts(e, el)) props.onRun(); }}
     >
       <span class={ROW_ICON}><LucideIcon name={h().icon} /></span>
       <span class={ROW_TEXT}>

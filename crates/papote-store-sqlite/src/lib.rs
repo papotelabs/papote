@@ -72,7 +72,8 @@ impl SqliteStore {
     /// data that needs migrating is snapshotted beside the file first and put back if a step
     /// fails; one newer than this build is refused ([`OpenError::NewerData`]).
     pub fn open(path: &Path) -> Result<Self, OpenError> {
-        let conn = upgrade::open_file(path, schema::MIGRATIONS, jiff::Timestamp::now())?;
+        let mut conn = upgrade::open_file(path, schema::MIGRATIONS, jiff::Timestamp::now())?;
+        search::prepare(&mut conn)?;
         let reader = search::reader(path);
         Ok(Self {
             reader,
@@ -87,6 +88,7 @@ impl SqliteStore {
 
     fn with(mut conn: Connection) -> Result<Self, StoreError> {
         schema::migrate(&mut conn)?;
+        search::prepare(&mut conn)?;
         Ok(Self::wrap(conn))
     }
 

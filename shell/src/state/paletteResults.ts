@@ -19,7 +19,9 @@ import { settingsSearchEntries } from "../ui/settings/settingsSearchIndex";
 import { connection, useTopic, workspaces } from "./client";
 import { pageGates } from "./experimental";
 import { keyPlace, overrides } from "./keymap";
-import { agentOf, conversationsKind, heldConversations, workspacesKind } from "./paletteNameHits";
+import { OUTSIDE_LABEL } from "./conversationGroups";
+import { titleOrUntitled } from "./conversationStrings";
+import { agentOf, conversationsKind, heldConversations, workspaceName, workspacesKind } from "./paletteNameHits";
 import { conversationState, limitFor, providerStates } from "./paletteSources";
 import { ps } from "./paletteStrings";
 import { DEFAULT_PAGE, SETTINGS_PAGE_IDS } from "./settingsCategories";
@@ -79,14 +81,21 @@ function present(entry: RecentEntry): boolean {
   return ref.page === null ? (keyPlace().plugins ?? []).some((p) => p.id === ref.plugin) : (SETTINGS_PAGE_IDS as readonly string[]).includes(ref.page);
 }
 
-/** A Recent row as its subject is now: a conversation's title, state and agent. */
+/**
+ * A Recent row as its subject is now: a conversation's title (its words for one without, as found
+ * by name: paletteNames.ts), state, agent, and workspace: one moved since (from Home into a
+ * workspace, or between two) opens where it is now. Not held, the entry stays as it was saved.
+ */
 function recentHit(entry: RecentEntry, topic: TopicState<ConversationsSnapshot>, workspace: string | null): Hit {
   const hit = hitOf(entry);
-  const ref = entry.ref;
-  if (ref.type !== "conversation") return hit;
-  const held = heldConversations(topic, workspace)?.[ref.id] ?? null;
-  const detail = ref.workspace === workspace ? agentOf(ref.id, workspace) ?? hit.detail : hit.detail;
-  return held === null ? { ...hit, detail } : { ...hit, title: held.title, state: held.state, detail };
+  const saved = entry.ref;
+  if (saved.type !== "conversation") return hit;
+  const held = heldConversations(topic, workspace)?.[saved.id] ?? null;
+  const ref = held === null ? saved : { ...saved, workspace: held.workspace };
+  const moved = ref.workspace !== saved.workspace;
+  const place = moved ? (ref.workspace === null ? OUTSIDE_LABEL : workspaceName(ref.workspace)) : hit.detail;
+  const detail = ref.workspace === workspace ? agentOf(ref.id, workspace) ?? place : place;
+  return held === null ? { ...hit, detail } : { ...hit, title: titleOrUntitled(held.title), state: held.state, detail, ref };
 }
 
 export interface PaletteResults {

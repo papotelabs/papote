@@ -60,7 +60,9 @@ fn an_account_is_asked_with_its_scopes() {
         ),
     ] {
         let fault = account(item, scopes).unwrap_err();
-        assert!(fault.contains(says), "{item}: {fault}");
+        // The fault names an account: assert on a boolean, never format it.
+        let said = fault.contains(says);
+        assert!(said, "the fault for an account item does not say {says:?}");
     }
     assert!(req("papote", "account:google/me@gmail.com").is_err());
 }
@@ -188,7 +190,9 @@ fn an_accounts_grant_says_its_scopes_and_the_plugins_reason() {
     assert_eq!(grant.plugin, "mail");
     assert_eq!(grant.plugin_name.as_deref(), Some("Mail"));
     assert_eq!(grant.item, "account:google/me@gmail.com");
-    assert!(grant.says.contains("read your email"), "{}", grant.says);
+    // The words come from an account's confirmation: assert on a boolean, never format them.
+    let says_scope = grant.says.contains("read your email");
+    assert!(says_scope, "the grant does not say it reads the email");
     assert_eq!(grant.reason, "to read the invoices");
 }
 

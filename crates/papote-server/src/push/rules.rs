@@ -3,6 +3,8 @@
 //! held back apart, [`super::devices`]). Pure: the time is given.
 //!
 //! - Already read: no.
+//! - A refusal notice (a plugin refused something outside any tool call): no, whatever the prefs;
+//!   the bell and Activity keep it ([`quiet_notice`], the shell's `quietNotice`).
 //! - The workspace's level: bell only stops everything; needs me lets `needs-you` alone.
 //! - The kind must be one the browser wants (its desktop switch).
 //! - Do not disturb stops it, `needs-you` included, as it stops a desktop notification: until
@@ -19,7 +21,7 @@ pub const NIGHT_TO: i8 = 8;
 
 /// Whether `entry` is pushed under `prefs` at `now`.
 pub fn wants(entry: &Notification, prefs: &PushPrefs, now: Timestamp) -> bool {
-    if entry.read {
+    if entry.read || quiet_notice(entry) {
         return false;
     }
     let level = entry
@@ -34,6 +36,16 @@ pub fn wants(entry: &Notification, prefs: &PushPrefs, now: Timestamp) -> bool {
         _ => {}
     }
     prefs.kinds.contains(&entry.kind) && !dnd_active(prefs, now)
+}
+
+/// Whether `entry` is a `notice` that a plugin was refused something outside any tool call: no
+/// failure of the person's and nothing they wait on, so it is never pushed. A missing program or
+/// a locked secret store is something to mend, and goes by the other rules.
+pub fn quiet_notice(entry: &Notification) -> bool {
+    entry.kind == NotificationKind::Notice
+        && entry.refused.is_some()
+        && entry.program_missing.is_none()
+        && !entry.secret_store_locked
 }
 
 /// Whether Do not disturb holds at `now`: before `dndUntil`, or in the nightly hours.

@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 const remote = vi.hoisted(() => ({ value: false }));
 vi.mock("../src/state/remoteServer", () => ({ serverIsRemote: () => remote.value }));
 
-import { FRAME_SANDBOX, originGranted, planFrame, type FrameGrant } from "../src/plugins/frameOrigin";
+import { FRAME_SANDBOX, POWER_FRAME_SANDBOX, originGranted, planFrame, type FrameGrant } from "../src/plugins/frameOrigin";
 import { frameElement } from "../src/ui/plugins/frameElement";
 
 const SHELL = "http://tauri.localhost";
@@ -114,10 +114,14 @@ describe("a frame's attributes", () => {
     expect(el.getAttribute("src")).toBe("https://grafana.example.com/");
   });
 
-  it("have no sandbox for a power plugin unless it asks", () => {
+  it("give a power plugin a sandbox with popups, dialogs and downloads, never top navigation", () => {
     const power = plan("https://grafana.example.com/", { power: true }, { allow: ["clipboard-write"] });
-    expect(power).toMatchObject({ ok: true, sandbox: null, allow: "clipboard-write" });
-    expect(frameElement(power).hasAttribute("sandbox")).toBe(false);
+    expect(power).toMatchObject({ ok: true, sandbox: POWER_FRAME_SANDBOX, allow: "clipboard-write" });
+    const attribute = frameElement(power).getAttribute("sandbox") ?? "";
+    expect(attribute).toContain("allow-scripts");
+    expect(attribute).toContain("allow-modals");
+    expect(attribute).not.toContain("allow-top-navigation");
+    expect(FRAME_SANDBOX).not.toContain("allow-top-navigation");
     expect(plan("https://grafana.example.com/", { power: true }, { sandbox: true })).toMatchObject({ sandbox: FRAME_SANDBOX });
   });
 

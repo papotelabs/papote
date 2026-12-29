@@ -7,7 +7,9 @@
 //!    newest first, up to its first match, within [`SCAN_MAX_BYTES`] for the whole search.
 //! 3. They are ranked and cut to the limit ([`rank`]).
 //! 4. Only the hits answered get their excerpt: the newest matching message is read back from
-//!    `messages` and cut around the match.
+//!    `messages` and cut around the match. Without the index, finding it reads from what is
+//!    left of [`SCAN_MAX_BYTES`]; once that is spent, the excerpt is of the message step 2
+//!    found.
 //!
 //! All in one read transaction, so the list and the index are those of one instant.
 
@@ -22,13 +24,13 @@ use papote_core::message::Message;
 use papote_core::store::StoreError;
 use rusqlite::types::Value;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-/// The folded text a search of short words alone may read before it stops looking into
-/// messages: the conversations not reached by then are matched by their title only. A word of
-/// one or two characters is in most messages, so the first rows read nearly always settle a
-/// conversation; the bound is for the rare pair of letters, which would otherwise read every
-/// message of the workspace.
+/// The folded text a search of short words alone may read, its rows and its excerpts' alike,
+/// before it stops looking into messages: the conversations not reached by then are matched by
+/// their title only. A word of one or two characters is in most messages, so the first rows
+/// read nearly always settle a conversation; the bound is for the rare pair of letters, which
+/// would otherwise read every message of the workspace.
 pub(crate) const SCAN_MAX_BYTES: usize = 24 * 1024 * 1024;
 
 /// The fewest characters of a word the trigram index can find.
@@ -93,7 +95,7 @@ pub(crate) fn search_within(
     slug: &str,
     query: &SearchQuery,
     limit: u32,
-    mut budget: usize,
+    budget: usize,
 ) -> Result<ConversationSearchAnswer, StoreError> {
     let tx = conn.transaction().map_err(backend)?;
     let terms = Terms::of(query);
@@ -102,12 +104,22 @@ pub(crate) fn search_within(
         Some(expr) => Some(indexed_numbers(&tx, expr, &terms)?),
         None => None,
     };
+    let mut scan = Scan {
+        budget,
+        found: HashMap::new(),
+    };
     let mut found = Vec::new();
     for (conversation, number) in &listed {
         let in_message = match (number, &by_index) {
             (None, _) => false,
             (Some(n), Some(numbers)) => numbers.contains(n),
-            (Some(n), None) => scan_matches(&tx, *n, &terms, &mut budget)?,
+            (Some(n), None) => match scan_matches(&tx, *n, &terms, &mut scan.budget)? {
+                Some(row) => {
+                    scan.found.insert(*n, row);
+                    true
+                }
+                None => false,
+            },
         };
         let in_title = title_matches(conversation, query);
         if in_title || in_message {
@@ -122,7 +134,7 @@ pub(crate) fn search_within(
     let mut results = Vec::with_capacity(top.len());
     for f in top {
         let snippet = match f.message {
-            Some(number) => snippet(&tx, number, &terms, query)?,
+            Some(number) => snippet(&tx, number, &terms, query, &mut scan)?,
             None => None,
         };
         results.push(f.hit.with_snippet(snippet));
@@ -184,35 +196,43 @@ fn indexed_numbers(
     Ok(numbers)
 }
 
-/// Whether a row of conversation `number` holds every (short) word, reading its rows from the
-/// last written until one does, and nothing once `budget` is spent.
+/// Spends on `budget` a text of `len` bytes just read (at least one, so an empty row counts).
+fn charge(budget: &mut usize, len: usize) {
+    *budget = budget.saturating_sub(len.max(1));
+}
+
+/// The row of conversation `number` that holds every (short) word, reading its rows from the
+/// last written until one does, and nothing once `budget` is spent. Each row read is charged,
+/// the matching one too.
 fn scan_matches(
     tx: &Connection,
     number: i64,
     terms: &Terms<'_>,
     budget: &mut usize,
-) -> Result<bool, StoreError> {
+) -> Result<Option<i64>, StoreError> {
     if *budget == 0 {
-        return Ok(false);
+        return Ok(None);
     }
     let (first, last) = rows_of(number);
     let mut stmt = tx
         .prepare_cached(
-            "SELECT text FROM search_fts WHERE rowid BETWEEN ?1 AND ?2 ORDER BY rowid DESC",
+            "SELECT rowid, text FROM search_fts WHERE rowid BETWEEN ?1 AND ?2 \
+             ORDER BY rowid DESC",
         )
         .map_err(backend)?;
     let mut rows = stmt.query(params![first, last]).map_err(backend)?;
     while let Some(row) = rows.next().map_err(backend)? {
-        let text = row.get_ref(0).map_err(backend)?.as_str().map_err(backend)?;
+        let rowid: i64 = row.get(0).map_err(backend)?;
+        let text = row.get_ref(1).map_err(backend)?.as_str().map_err(backend)?;
+        charge(budget, text.len());
         if terms.short_in(text) {
-            return Ok(true);
+            return Ok(Some(rowid));
         }
-        *budget = budget.saturating_sub(text.len().max(1));
         if *budget == 0 {
             break;
         }
     }
-    Ok(false)
+    Ok(None)
 }
 
 /// The excerpt of the newest message of conversation `number` that matches: ids sort by
@@ -223,6 +243,7 @@ fn snippet(
     number: i64,
     terms: &Terms<'_>,
     query: &SearchQuery,
+    scan: &mut Scan,
 ) -> Result<Option<HitSnippet>, StoreError> {
     let (first, last) = rows_of(number);
     let mut messages: Vec<(String, i64)> = {
@@ -258,23 +279,7 @@ fn snippet(
             let matching: HashSet<i64> = rows.collect::<Result<_, _>>().map_err(backend)?;
             messages.into_iter().find(|(_, row)| matching.contains(row))
         }
-        None => {
-            let mut stmt = tx
-                .prepare_cached("SELECT text FROM search_fts WHERE rowid = ?1")
-                .map_err(backend)?;
-            let mut newest = None;
-            for (id, row) in messages {
-                let holds = stmt
-                    .query_row([row], |r| Ok(terms.short_in(r.get_ref(0)?.as_str()?)))
-                    .optional()
-                    .map_err(backend)?;
-                if holds == Some(true) {
-                    newest = Some((id, row));
-                    break;
-                }
-            }
-            newest
-        }
+        None => newest_scanned(tx, number, messages, terms, scan)?,
     };
     let Some((id, _)) = newest else {
         return Ok(None);
@@ -289,4 +294,48 @@ fn snippet(
         .and_then(|b| decode::<Message>(&b).ok())
         .and_then(|m| searchable(&m))
         .and_then(|text| snippet_of(&text, query)))
+}
+
+/// What a search of short words alone reads with: the bytes of folded text it may still read,
+/// and the matching row the scan of each conversation found ([`scan_matches`]).
+struct Scan {
+    budget: usize,
+    found: HashMap<i64, i64>,
+}
+
+/// Of `messages` (conversation `number`'s, newest first), the first holding every short word,
+/// each text read charged on the budget. Once it is spent, the row the scan found: a matching
+/// message, the newest unless the index wrote rows out of order, so a hit found by a message
+/// always shows one.
+fn newest_scanned(
+    tx: &Connection,
+    number: i64,
+    messages: Vec<(String, i64)>,
+    terms: &Terms<'_>,
+    scan: &mut Scan,
+) -> Result<Option<(String, i64)>, StoreError> {
+    let mut stmt = tx
+        .prepare_cached("SELECT text FROM search_fts WHERE rowid = ?1")
+        .map_err(backend)?;
+    for (id, row) in &messages {
+        if scan.budget == 0 {
+            break;
+        }
+        let read = stmt
+            .query_row([row], |r| {
+                let text = r.get_ref(0)?.as_str()?;
+                Ok((text.len(), terms.short_in(text)))
+            })
+            .optional()
+            .map_err(backend)?;
+        let Some((len, holds)) = read else {
+            continue;
+        };
+        charge(&mut scan.budget, len);
+        if holds {
+            return Ok(Some((id.clone(), *row)));
+        }
+    }
+    let found = scan.found.get(&number).copied();
+    Ok(found.and_then(|found| messages.into_iter().find(|(_, row)| *row == found)))
 }

@@ -52,8 +52,9 @@ pub struct ConversationHit {
     pub state: ConversationState,
     /// When it last changed: its header's `updatedAt`, which the list shows and sorts by.
     pub last_activity: Timestamp,
-    /// The text around the match in its newest matching message; `null` when only the title
-    /// matched.
+    /// The text around the match in its newest matching message (a search of short words alone
+    /// that ran out of what it may read shows the matching message it found); `null` when only
+    /// the title matched.
     #[ts(inline)]
     pub snippet: Option<HitSnippet>,
 }

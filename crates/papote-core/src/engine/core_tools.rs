@@ -152,7 +152,10 @@ impl Engine {
             | CLOSE_CONVERSATION
             | SEND_MESSAGE => match &run.conv.workspace {
                 None => failed(format!("unknown tool: {name}")),
-                Some(ws) => self.workspace_tool(run, ws, id, name, input, added).await,
+                Some(ws) => match self.core_tool_gate(run, id, name, input).await {
+                    Some(stopped) => stopped,
+                    None => self.workspace_tool(run, ws, id, name, input, added).await,
+                },
             },
             CLOSE if run.turn.is_nested() => failed("a called agent cannot close the conversation"),
             // Its own conversation anywhere; another only of the same workspace.
@@ -165,7 +168,11 @@ impl Engine {
             // The conversation's own level, in a workspace or outside any: held on the gate's
             // card unless the turn's level lets it through.
             SET_CONVERSATION_LEVEL => self.set_conversation_level_tool(run, id, input).await,
-            CREATE_WORKSPACE => self.create_workspace_tool(run, input).await,
+            // Judged as `tool:papote.create_workspace`, held on the gate's card when asked.
+            CREATE_WORKSPACE => match self.core_tool_gate(run, id, name, input).await {
+                Some(stopped) => stopped,
+                None => self.create_workspace_tool(run, input).await,
+            },
             DELETE_WORKSPACE => self.delete_workspace_tool(run, id, input).await,
             // Takes effect when the turn completes ([`close_requested`]); refused above to a
             // called agent.
@@ -178,7 +185,7 @@ impl Engine {
     }
 
     /// The core tools offered only in a workspace, run in `ws`.
-    async fn workspace_tool(
+    pub(super) async fn workspace_tool(
         &self,
         run: &Run,
         ws: &WorkspaceSlug,

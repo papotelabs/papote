@@ -40,6 +40,8 @@ const EN = {
   alertMore: "+{count}",
   sampled: "sampled {time}",
   sampledTip: "Sampled every {seconds} s",
+  // The quiet line under every page: what the header's tooltips say, for the keyboard and the eye.
+  about: "papote-server started {since} · sampled every {seconds} s",
   // The sub-navigation and the range.
   pages: "Monitor pages",
   overview: "Overview",

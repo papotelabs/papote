@@ -2,6 +2,9 @@
 
 use super::*;
 use papote_core::ids::{NotificationId, WorkspaceSlug};
+use papote_core::plugin::missing_program::MissingProgram;
+use papote_core::plugin::names::{GrantOwner, PluginId};
+use papote_core::plugin::refused::{Refusal, RefusedResource};
 use std::collections::BTreeMap;
 
 fn at(utc: &str) -> Timestamp {
@@ -191,6 +194,58 @@ fn the_rule_table() {
     for (what, n, p, now, pushed) in rows {
         assert_eq!(wants(&n, &p, at(now)), pushed, "{what}");
     }
+}
+
+fn refused(mut n: Notification) -> Notification {
+    n.refused = Some(Refusal {
+        plugin: GrantOwner::parse("files").unwrap(),
+        resource: RefusedResource::Program,
+        target: "rg".into(),
+        access: None,
+    });
+    n
+}
+
+fn wanting_notices() -> PushPrefs {
+    let mut p = prefs();
+    p.kinds.push(NotificationKind::Notice);
+    p
+}
+
+#[test]
+fn a_refusal_notice_is_never_pushed() {
+    let n = refused(entry(NotificationKind::Notice, Some("dev")));
+    assert!(!wants(&n, &prefs(), at(NOON)));
+    assert!(!wants(&n, &wanting_notices(), at(NOON)));
+    assert!(!wants(
+        &refused(entry(NotificationKind::Notice, None)),
+        &wanting_notices(),
+        at(NOON)
+    ));
+}
+
+#[test]
+fn a_refusal_notice_to_mend_goes_by_its_kind() {
+    let mut missing = refused(entry(NotificationKind::Notice, Some("dev")));
+    missing.program_missing = Some(MissingProgram {
+        plugin: PluginId::parse("files").unwrap(),
+        program: "rg".into(),
+        reason: "rg is no longer at /usr/bin/rg".into(),
+    });
+    assert!(wants(&missing, &wanting_notices(), at(NOON)));
+    assert!(!wants(&missing, &prefs(), at(NOON)));
+    let mut locked = refused(entry(NotificationKind::Notice, Some("dev")));
+    locked.secret_store_locked = true;
+    assert!(wants(&locked, &wanting_notices(), at(NOON)));
+    assert!(!wants(&locked, &prefs(), at(NOON)));
+}
+
+#[test]
+fn another_kind_carrying_a_refusal_is_left_to_its_rules() {
+    let n = refused(entry(NotificationKind::Notify, Some("dev")));
+    assert!(wants(&n, &prefs(), at(NOON)));
+    let quiet = refused(entry(NotificationKind::Notify, Some("quiet")));
+    assert!(!wants(&quiet, &prefs(), at(NOON)));
 }
 
 #[test]

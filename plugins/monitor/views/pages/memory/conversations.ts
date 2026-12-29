@@ -67,11 +67,12 @@ function table(count: number, capMb: number | null, w: MemoryWords): Drawn<PageE
       meter: meter && { value: new LiveProp(meter, "value"), text: new LiveProp(meter, "text"), tone: new LiveProp(meter, "tone"), label: new LiveProp(meter, "label") },
     };
     lines.push(line);
+    // One line a row: a long title is cut with an ellipsis (whole for assistive software), a figure never wraps.
     return el("ui-table-row", {}, [
-      el("ui-text", {}, [link]),
-      el("ui-text", {}, [line.processes.node]),
-      el("ui-text", { emphasis: "high" }, [line.now.node]),
-      el("ui-text", {}, [line.peak.node]),
+      el("ui-text", { truncate: true }, [link]),
+      el("ui-text", { truncate: true }, [line.processes.node]),
+      el("ui-text", { emphasis: "high", truncate: true }, [line.now.node]),
+      el("ui-text", { truncate: true }, [line.peak.node]),
       ...(meter ? [meter] : []),
     ]);
   });

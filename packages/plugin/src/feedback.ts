@@ -1,5 +1,5 @@
 // The feedback family (wiki: UI lib gaps › Feedback): a callout (banner) with a dismiss button and a
-// Details toggle, an error state with Try again, a confirm dialog, a form dialog with an error line
+// Details toggle, an error state with Retry, a confirm dialog, a form dialog with an error line
 // and a disclosure. Their entries in `ComponentProps`, `ComponentEvents` and `COMPONENTS` are in
 // components.ts, componentEvents.ts and componentSpecs.ts.
 
@@ -38,7 +38,7 @@ export interface CalloutEvents {
 
 /**
  * An error state, a `ui-empty` for what went wrong: a danger mark, `title` ("The wiki could not be
- * read"), the `text` (the reason) and a **Try again** button (`retryLabel` words it) that sends
+ * read"), the `text` (the reason) and a **Retry** button (`retryLabel` words it) that sends
  * `retry`. Without `retryLabel` and a listener for `retry` no button is drawn. The children are
  * further actions, drawn after it.
  */
@@ -51,7 +51,7 @@ export interface ErrorStateProps {
 
 /** The events of a `ui-error-state`. */
 export interface ErrorStateEvents {
-  /** Try again was pressed. */
+  /** Retry was pressed. */
   retry: null;
 }
 

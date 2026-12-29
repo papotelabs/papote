@@ -104,7 +104,7 @@ describe("the Email tab", () => {
   it("tells a failed first read in a toast with Retry, and shows the mailboxes as not loaded", async () => {
     let fail = true;
     await start({ overview: () => { if (fail) throw new Error("Papote is stopping"); return OVERVIEW; } });
-    expect(toasts()).toEqual([{ t: "toast", id: "email-mailboxes", text: "Could not read the mailboxes: Papote is stopping", tone: "danger", action: { label: "Retry" } }]);
+    expect(toasts()).toEqual([{ t: "toast", id: "email-mailboxes", text: "Could not read the mailboxes: Papote is stopping", tone: "danger", action: { label: "Retry" }, cause: "Papote is stopping" }]);
     expect(shell.one("ui-empty").props.title).toBe("Mailboxes not loaded");
     expect(reds()).toEqual([]);
     fail = false;

@@ -179,6 +179,7 @@ impl Engine {
             .write_text(&folder, &path, &seed)
             .await
             .map_err(|e| EngineError::Invalid(format!("{path} could not be written: {e}")))?;
+        self.expect_written(&folder, &path, &seed);
         Ok(path)
     }
 
@@ -264,25 +265,6 @@ impl Engine {
             }
             Err(e) => Err(e),
         }
-    }
-
-    /// What `turn` runs with when its agent is `agent`: [`Engine::run_agent`], its tools
-    /// bounded by those of each agent the turn was handed over from
-    /// ([`crate::conversation::Turn::handed_from`]), so a handoff never widens the caller's
-    /// tools (wiki: Agent protocol › Calling another agent). The bound is read from the files
-    /// as they are now: an agent no longer loaded leaves only the always-present tools.
-    pub(super) async fn turn_agent(
-        &self,
-        slug: Option<&WorkspaceSlug>,
-        turn: &crate::conversation::Turn,
-        agent: &str,
-    ) -> Result<RunAgent, EngineError> {
-        let mut own = self.run_agent(slug, agent).await?;
-        for from in &turn.handed_from {
-            let caller = self.run_agent(slug, from).await?;
-            own.handed.push(caller.own);
-        }
-        Ok(own)
     }
 
     /// What a turn of `agent` in `slug` (`None`: outside any workspace) runs with. The teacher

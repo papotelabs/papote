@@ -19,6 +19,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - Todos lists first, with the box to add at the end, on one line in a panel one column wide. Working now says "Assistant · 2 steps · $0.00" under each conversation, with the caps only when there are any.
 - Loading, empty, not set up and no access are each one state with its action (the tag's field, **Write the note**, the link that fixes it).
 - One word, "todo" and "todos", wherever the page names them; deleting a dashboard that has none no longer says "and 0 todo items".
+- **New dashboard** is the "+" at the end of the dashboards' strip, beside the picker on a narrow page; the ⋯ menu names it, disabled, only while it cannot be done (read-only, at the limit).
+- A done todo is struck through and muted, at once when ticked, and back if the tick is not saved.
+- A Spend panel one row tall shows its two totals as two lines of text, whole in a panel one column wide, instead of tiles cut in half.
+- Closing a Note's editor (Escape, Cancel, Save) gives the focus back to its pencil. The text editor says the note's size only from 80% of the limit, counted as Save counts it; otherwise "Esc cancels".
+- The automation form says what is wrong under each field (the prompt, the hours, the time), several at once, gone once that field is edited; no toast for them.
 
 ### Fixed
 

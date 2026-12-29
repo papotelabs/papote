@@ -76,6 +76,13 @@ export const TABLE_PLUS = {
   guide: "inline-block inline-4 self-stretch border-is border-border block-[1.4rem]",
   chevron: cx("inline-flex inline-4 flex-none cursor-pointer items-center justify-center rounded-[4px] border-0 bg-transparent p-0 text-muted hover:text-text", FOCUS_INSET),
   spacer: "inline-block inline-4 flex-none",
+  /**
+   * A first cell with a start (a movable row's grip, a tree row's guides and chevron): the start
+   * and the content on one line that never breaks between them, so the column is at least as wide
+   * as both. The content takes the room left, its own text wrapping beside the start.
+   */
+  line: "ui-table-line flex items-center",
+  lineBody: "ui-table-line-body min-inline-0 flex-auto",
   scroller: "overflow-auto max-block-[var(--scroll-max,24rem)] [&_thead_th]:sticky [&_thead_th]:inset-bs-0 [&_thead_th]:bg-surface",
   /** A row that takes focus without being selectable (it is clicked, opens a menu or moves). */
   focusable: cx("cursor-default hover:bg-bg", FOCUS_INSET),

@@ -70,6 +70,7 @@ fn world_on(mode: ApprovalMode, accounts: Option<&[Account]>) -> World {
         program_checks: Vec::new(),
         backend: BackendKind::Wasm,
         component_sha256: Some("00".into()),
+        pins_updates: true,
         added_at: Timestamp(0),
         allowed_tools: Default::default(),
         items: Default::default(),

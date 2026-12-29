@@ -81,8 +81,8 @@ export interface KindResults {
   /** How many match in all (its secondary rows not counted), whatever was listed; as `hits`. */
   total: number;
   /**
-   * Failed in a way Try again cannot fix (a list the shell follows did not load: it is read again
-   * on its own when the connection is): no Try again is offered.
+   * Failed in a way Retry cannot fix (a list the shell follows did not load: it is read again
+   * on its own when the connection is): no Retry is offered.
    */
   noRetry?: boolean;
 }

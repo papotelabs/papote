@@ -8,7 +8,7 @@
 //! refused (the proxy does not originate TLS; clients use `CONNECT`), and so is a request body
 //! sent chunked, whose end the proxy would have to parse.
 
-use crate::io::{Opened, Seat, finish, open, tunnel};
+use crate::io::{Opened, Seat, Target, finish, open, revoked, tunnel};
 use crate::tunnel::{IDLE, Meter, Metered};
 use crate::{Credentials, Grant, Report};
 use base64::Engine as _;
@@ -93,14 +93,13 @@ async fn connect(
     if !head.rest.is_empty() {
         upstream.write_all(&head.rest).await?;
     }
-    tunnel(
-        &mut client,
-        &mut upstream,
-        grant,
-        format!("{host}:{port}"),
-        report,
-    )
-    .await;
+    let target = Target {
+        reach: Reach::HttpProxy,
+        plain: false,
+        host: &host,
+        port,
+    };
+    tunnel(&mut client, &mut upstream, grant, target, report).await;
     Ok(())
 }
 
@@ -165,9 +164,16 @@ async fn plain(
         tokio::io::copy(&mut upstream, &mut client).await?;
         client.shutdown().await
     };
+    let target = Target {
+        reach: Reach::HttpProxy,
+        plain: true,
+        host: &host,
+        port,
+    };
     let ended = tokio::select! {
         done = transfer => done.err().map(|e| format!("ended: {e}")),
         () = meter.idle_for(IDLE) => Some(Meter::idle_reason(IDLE)),
+        why = revoked(grant, target) => Some(why),
     };
     // Scheme, host and port only: a path names what the person read, not where it went.
     finish(

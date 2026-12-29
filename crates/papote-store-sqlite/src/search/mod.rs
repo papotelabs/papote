@@ -37,6 +37,8 @@ mod tests;
 #[cfg(test)]
 mod tests_backfill;
 #[cfg(test)]
+mod tests_budget;
+#[cfg(test)]
 mod timing;
 
 pub(crate) use index::apply;
@@ -50,6 +52,16 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// `search_messages`: a message's id and its row in `search_fts`.
+macro_rules! messages_table {
+    () => {
+        "CREATE TABLE search_messages (
+         message_id TEXT PRIMARY KEY,
+         row INTEGER NOT NULL UNIQUE
+     ) WITHOUT ROWID;"
+    };
+}
+
 /// Migration 39. `search_state` has one row: `fold` the version of the folding its rows were
 /// written with (0: none yet), `cursor` the id of the last message read by the backfill, `done`
 /// 1 once every message written before the index existed is in it.
@@ -58,10 +70,8 @@ pub(crate) const MIGRATION: &str = concat!(
          number INTEGER PRIMARY KEY AUTOINCREMENT,
          id TEXT NOT NULL UNIQUE
      );
-     CREATE TABLE search_messages (
-         message_id TEXT PRIMARY KEY,
-         row INTEGER NOT NULL UNIQUE
-     ) WITHOUT ROWID;",
+     ",
+    messages_table!(),
     fts_table!(),
     "CREATE TABLE search_state (
          id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -79,6 +89,34 @@ pub(crate) const EMPTY_INDEX: &str = concat!(
     fts_table!(),
     "DELETE FROM search_messages;"
 );
+
+/// Sets the index's rows aside, to read every message again, under names the search never
+/// reads: renaming a table costs the same whatever it holds, so this may run as the store
+/// opens. The backfill drops them after ([`DROP_SET_ASIDE`]).
+pub(crate) const SET_ASIDE: &str = concat!(
+    "ALTER TABLE search_fts RENAME TO search_fts_stale;
+     ALTER TABLE search_messages RENAME TO search_messages_stale;",
+    fts_table!(),
+    messages_table!()
+);
+
+/// Drops the rows [`SET_ASIDE`] left: as long as they are large, so in the backfill, once the
+/// store is open.
+pub(crate) const DROP_SET_ASIDE: &str =
+    "DROP TABLE IF EXISTS search_fts_stale; DROP TABLE IF EXISTS search_messages_stale;";
+
+/// Readies the index as the store opens, before it accepts a write: rows folded otherwise than
+/// this build folds are set aside, and the backfill reads every message again
+/// ([`backfill::refold`]). Never in the backfill, which runs while messages are written: a reset
+/// there would drop the rows of those written since the start, and a failed batch tried again
+/// later would drop them once more.
+pub(crate) fn prepare(conn: &mut Connection) -> Result<(), StoreError> {
+    let tx = conn.transaction().map_err(backend)?;
+    if backfill::refold(&tx)? {
+        tx.commit().map_err(backend)?;
+    }
+    Ok(())
+}
 
 /// The low bits of a `search_fts` rowid that count a conversation's rows: 16 million each.
 pub(crate) const SEQ_BITS: u32 = 24;

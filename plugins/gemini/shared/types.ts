@@ -3,7 +3,7 @@
 
 import {
   DEFAULT_REFRESH_MINUTES, MAX_REFRESH_MINUTES, MIN_REFRESH_MINUTES, SETTINGS_EVENT, isIncident, isStatusRead as isStatusReadOf, isTextOrNull, isTexts,
-  refreshMinutesOf, type Incident as CommonIncident, type Service, type StatusLike, type StatusReadOf,
+  refreshMinutesOf, type CliAbsence, type Incident as CommonIncident, type Service, type StatusLike, type StatusReadOf,
 } from "@papote/plugin/provider";
 import { isObject } from "@papote/plugin/view";
 
@@ -12,7 +12,7 @@ export interface GeminiCli {
   /** False when Papote recorded no `gemini` for the plugin, or the plugin is not granted it. */
   found: boolean;
   /** How `gemini` stands for the plugin (asked without running it); missing from an older backend. */
-  state?: "ready" | "missing" | "notGranted";
+  state?: "ready" | CliAbsence;
   version: string | null;
   /** Why the version could not be read, in words. */
   problem: string | null;
@@ -59,7 +59,7 @@ export { DEFAULT_REFRESH_MINUTES, MAX_REFRESH_MINUTES, MIN_REFRESH_MINUTES, SETT
 
 export function isCli(v: unknown): v is GeminiCli {
   return isObject(v) && typeof v.found === "boolean" && isTextOrNull(v.version) && isTextOrNull(v.problem)
-    && (v.state === undefined || v.state === "ready" || v.state === "missing" || v.state === "notGranted")
+    && (v.state === undefined || v.state === "ready" || v.state === "missing" || v.state === "notGranted" || v.state === "blocked")
     && (v.detectedAt === null || typeof v.detectedAt === "number");
 }
 

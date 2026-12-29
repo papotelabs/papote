@@ -14,8 +14,8 @@ const LEAD_CHARS: usize = 48;
 /// The excerpt of `text` (a message's searchable text) around its first match of `query`: the
 /// whole query as typed where the text holds it, else the first of its words found. On one
 /// line (each run of white space made a space), at most [`SNIPPET_MAX_CHARS`] characters, cut
-/// between words where it can, with `…` on each side that goes on. `None` when no word of the
-/// query is in `text`.
+/// between words where it can and never inside a drawn character unless it is longer than the
+/// excerpt, with `…` on each side that goes on. `None` when no word of the query is in `text`.
 pub fn snippet_of(text: &str, query: &SearchQuery) -> Option<HitSnippet> {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let folded = Folded::of(&line);
@@ -45,16 +45,33 @@ fn clings(c: char) -> bool {
         || ('\u{1F3FB}'..='\u{1F3FF}').contains(&c)
 }
 
+/// Whether a cut at byte `at` of `line` breaks no drawn character: what follows does not
+/// cling to what comes before.
+fn clean_cut(line: &str, at: usize) -> bool {
+    !line[..at].ends_with('\u{200D}') && !line[at..].chars().next().is_some_and(clings)
+}
+
 /// `at` moved forward, up to `limit`, until a cut there breaks no drawn character.
 fn settle(line: &str, mut at: usize, limit: usize) -> usize {
-    while at < limit {
-        let joined = line[..at].ends_with('\u{200D}');
-        match line[at..].chars().next() {
-            Some(c) if joined || clings(c) => at += c.len_utf8(),
-            _ => break,
-        }
+    while at < limit && !clean_cut(line, at) {
+        at += line[at..].chars().next().map_or(1, char::len_utf8);
     }
     at
+}
+
+/// `at` moved back, staying after `floor`, until a cut there breaks no drawn character: the
+/// excerpt then ends before the character it would split, never past its bound. `at` itself
+/// when that character starts at `floor` or before (a letter followed by more marks than the
+/// excerpt holds): it is cut where the bound falls, its letter kept with the marks that fit.
+fn settle_back(line: &str, at: usize, floor: usize) -> usize {
+    let mut back = at;
+    while back > floor && !clean_cut(line, back) {
+        back = line[..back]
+            .char_indices()
+            .next_back()
+            .map_or(0, |(i, _)| i);
+    }
+    if back > floor { back } else { at }
 }
 
 /// The byte index `chars` characters after `from` in `line`, or its end.
@@ -81,19 +98,21 @@ fn cut(line: &str, start: usize, end: usize) -> HitSnippet {
         },
     };
     // Where it ends: after whole words when the line goes on, never inside the match when the
-    // match fits.
+    // match fits, and never past the bound, however long a run of marks.
     let most = forward(line, begin, SNIPPET_MAX_CHARS);
     let finish = if most >= line.len() {
         line.len()
     } else if most <= end {
-        settle(line, most, line.len())
+        settle_back(line, most, begin)
     } else {
         match line[end..most].rfind(' ') {
             Some(space) => end + space,
-            None => settle(line, most, line.len()),
+            None => settle_back(line, most, begin),
         }
     };
-    let end = end.min(finish);
+    // The match as the excerpt holds it: cut where the excerpt ends.
+    let start = start.min(finish);
+    let end = end.clamp(start, finish);
     let units = |s: &str| u32::try_from(s.encode_utf16().count()).unwrap_or(u32::MAX);
     let mut text = String::with_capacity(finish - begin + 8);
     if begin > 0 {

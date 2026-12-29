@@ -80,7 +80,7 @@ export function Bell(props: { workspace: string | null }) {
       </Show>
       </span>
       <Show when={open()}>
-        <section ref={panel} class={POP} id="notif-pop" role="dialog" aria-label={nt("bell.title")} data-overlay="">
+        <section ref={panel} class={POP} id="notif-pop" role="dialog" aria-label={nt("bell.title")} data-overlay="" data-press-zone="">
           <div class={POP_HEAD} ref={(el) => { contextMenu(el, () => bellHeadEntries(unreadHere(), markAll)); }}>
             <h3>{nt("bell.title")}</h3>
             <span class="flex-1" />

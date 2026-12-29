@@ -243,6 +243,13 @@ mod tests {
     }
 
     #[test]
+    fn a_long_command_line_is_read_whatever_its_length() {
+        // Whether it runs is the gate's to say: refused only where a card would show it.
+        let long = json!({ "argv": ["git", "commit", "-m", "a".repeat(10_000)] });
+        assert!(parse_run(&long).is_ok());
+    }
+
+    #[test]
     fn reads_and_logs_are_checked() {
         let (id, from, to) = parse_read(&json!({ "output": "out_2", "from": 1, "to": 9 })).unwrap();
         assert_eq!((id.as_str(), from, to), ("out_2", 1, 9));

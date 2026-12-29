@@ -23,6 +23,11 @@ export interface Section {
   count: number | null;
   /** "Show all N": the kind's total, when more match than the section shows. */
   showAll: number | null;
+  /**
+   * The id of the section whose late rows this one holds, drawn below what was shown so that no
+   * row moves (`mergeStable`); null for a section of its own.
+   */
+  continues: string | null;
   hits: Hit[];
 }
 
@@ -32,6 +37,11 @@ export interface Layout {
   sections: Section[];
   /** Every kind it asked has answered, failed or been given up on. */
   settled: boolean;
+  /**
+   * Every row the question's results hold, by key, uncapped (a kind's rows past its three
+   * included): a row shown stays while they hold it (`mergeStable`).
+   */
+  pool: ReadonlyMap<string, Hit>;
 }
 
 export interface LayoutInput {
@@ -48,9 +58,9 @@ export interface LayoutInput {
 
 export const LAYOUT_LIMITS = { best: 3, perKind: 3, recent: 5, firstCommands: 4 } as const;
 
-export const EMPTY_LAYOUT: Layout = { query: "", narrowed: null, sections: [], settled: true };
+export const EMPTY_LAYOUT: Layout = { query: "", narrowed: null, sections: [], settled: true, pool: new Map() };
 
-const section = (over: Partial<Section> & Pick<Section, "id" | "type" | "hits">): Section => ({ kind: null, group: null, count: null, showAll: null, ...over });
+const section = (over: Partial<Section> & Pick<Section, "id" | "type" | "hits">): Section => ({ kind: null, group: null, count: null, showAll: null, continues: null, ...over });
 
 /** The kinds a query waits on: all of them, or the one narrowed to. */
 function asked(input: LayoutInput): KindResults[] {
@@ -140,6 +150,15 @@ function narrowedTo(input: LayoutInput, kind: string, settled: boolean): Section
   return [...groups].map(([g, hits]) => section({ id: `group:${kind}:${g}`, type: "kind", kind, group: g === "" || g === label ? null : g, hits }));
 }
 
+/** The rows drawn, then every main row the asked kinds hold past what is drawn: what a merge may keep. */
+function poolOf(input: LayoutInput, sections: readonly Section[]): Map<string, Hit> {
+  const pool = new Map<string, Hit>();
+  const add = (h: Hit) => { if (!pool.has(h.key)) pool.set(h.key, h); };
+  for (const s of sections) s.hits.forEach(add);
+  for (const r of asked(input)) for (const h of r.hits) if (!h.secondary) add(h);
+  return pool;
+}
+
 export function buildLayout(input: LayoutInput): Layout {
   const query = input.query.trim();
   const settled = asked(input).every((r) => r.status !== "waiting");
@@ -147,7 +166,7 @@ export function buildLayout(input: LayoutInput): Layout {
   if (query === "") sections = emptyField(input);
   else if (input.narrowed === null) sections = all(input, settled);
   else sections = narrowedTo(input, input.narrowed, settled);
-  return { query, narrowed: input.narrowed, sections, settled };
+  return { query, narrowed: input.narrowed, sections, settled, pool: poolOf(input, sections) };
 }
 
 /** Whether `a` and `b` show the same question (the same text, the same kind). */
@@ -156,18 +175,38 @@ export function sameQuestion(a: Layout, b: Layout): boolean {
 }
 
 /**
+ * Puts `hits`, late rows of the section `base` (drawn as `like`), at the end of `out`, so nothing
+ * shown moves: in that section when it is the last one, else in a section continuing it below.
+ */
+function placeLate(out: Section[], base: string, like: Section, hits: Hit[]): void {
+  if (hits.length === 0) return;
+  const last = out.at(-1);
+  if (last !== undefined && (last.id === base || last.continues === base)) {
+    last.hits = [...last.hits, ...hits];
+    return;
+  }
+  if (!out.some((s) => s.id === base)) {
+    out.push({ ...like, id: base, continues: null, hits });
+    return;
+  }
+  let n = 1;
+  while (out.some((s) => s.id === `${base}+${String(n)}`)) n += 1;
+  out.push({ ...like, id: `${base}+${String(n)}`, continues: base, count: null, showAll: null, hits });
+}
+
+/**
  * `next` drawn without moving what `prev` shows: its sections and rows stay in place (their data
- * refreshed: a detail that came late), rows `next` adds to a section go at its end (never into
- * Best match, which is chosen once), and sections it adds go below. A row `next` no longer has goes.
+ * refreshed: a detail that came late), as long as `next`'s results still hold them, though its
+ * capped sections no longer draw them. What `next` adds goes at the very end: into the last section
+ * when it is theirs, else into a section continuing theirs (never into Best match, which is chosen
+ * once), and the sections it adds go below. A section left with no row but a "Show all" stays.
  */
 export function mergeStable(prev: Layout, next: Layout): Layout {
   if (!sameQuestion(prev, next)) return next;
-  const now = new Map<string, Hit>();
-  for (const s of next.sections) for (const h of s.hits) if (!now.has(h.key)) now.set(h.key, h);
   const before = new Set(rowsOf(prev).map((h) => h.key));
   const seen = new Set<string>();
   const take = (hits: readonly Hit[]): Hit[] => hits.flatMap((h) => {
-    const fresh = now.get(h.key);
+    const fresh = next.pool.get(h.key);
     if (fresh === undefined || seen.has(h.key)) return [];
     seen.add(h.key);
     return [fresh];
@@ -176,25 +215,28 @@ export function mergeStable(prev: Layout, next: Layout): Layout {
   const nextById = new Map(next.sections.map((s) => [s.id, s]));
   const out: Section[] = [];
   for (const s of prev.sections) {
-    const n = nextById.get(s.id);
+    const n = s.continues === null ? nextById.get(s.id) : undefined;
     const hits = take(s.hits);
-    if (s.type !== "best" && n) hits.push(...added(n.hits));
-    if (hits.length > 0) out.push({ ...(n ?? s), hits });
+    if (hits.length > 0 || (n !== undefined && n.showAll !== null)) out.push({ ...(n ?? s), hits });
+  }
+  // What came late, at the end: rows of the sections shown, then the sections new to `next`.
+  for (const s of prev.sections) {
+    const n = s.continues === null ? nextById.get(s.id) : undefined;
+    if (s.type !== "best" && n) placeLate(out, s.id, n, added(n.hits));
   }
   const prevIds = new Set(prev.sections.map((s) => s.id));
   for (const n of next.sections) {
     // Best match is chosen once: what would have joined it late goes under its kind.
     if (prevIds.has(n.id) || n.type === "best") continue;
     const hits = added(n.hits);
-    if (hits.length > 0) out.push({ ...n, hits });
+    if (hits.length > 0) placeLate(out, n.id, n, hits);
+    else if (n.showAll !== null && !out.some((s) => s.id === n.id)) out.push({ ...n, hits: [] });
   }
   const left = new Map<string, Hit[]>();
-  for (const h of now.values()) if (!seen.has(h.key)) left.set(h.kind, [...(left.get(h.kind) ?? []), h]);
+  for (const s of next.sections) for (const h of s.hits) if (!seen.has(h.key)) left.set(h.kind, [...(left.get(h.kind) ?? []), h]);
   for (const [kind, hits] of left) {
     const id = `kind:${kind}`;
-    const own = out.find((s) => s.id === id);
-    if (own) own.hits = [...own.hits, ...take(hits)];
-    else out.push({ ...(nextById.get(id) ?? { id, type: "kind", kind, group: null, count: null, showAll: null }), hits: take(hits) });
+    placeLate(out, id, nextById.get(id) ?? section({ id, type: "kind", kind, hits: [] }), take(hits));
   }
   return { ...next, sections: out };
 }

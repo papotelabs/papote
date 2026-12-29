@@ -30,6 +30,7 @@ import { menuTriggers } from "../lib/contextMenu";
 import { createRowDrag } from "../lib/rowDrag";
 import { AllTabs } from "./AllTabs";
 import { createStripView } from "./tabStrip";
+import { STRIP_FADE } from "../lib/stripScroll";
 import { TAB, TAB_ICON, TAB_LABEL, TAB_LABEL_SIZER, TAB_XP } from "./topbarLook";
 
 /**
@@ -46,10 +47,7 @@ const NAV = cx(
  */
 const STRIP = cx(
   "flex min-inline-0 items-stretch gap-[2px] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-  "[--fade-to:to_right] rtl:[--fade-to:to_left]",
-  "data-[more=start]:[mask-image:linear-gradient(var(--fade-to),transparent,#000_1.5rem)]",
-  "data-[more=end]:[mask-image:linear-gradient(var(--fade-to),#000_calc(100%_-_1.5rem),transparent)]",
-  "data-[more=both]:[mask-image:linear-gradient(var(--fade-to),transparent,#000_1.5rem,#000_calc(100%_-_1.5rem),transparent)]",
+  STRIP_FADE,
 );
 
 const segments = (tabs: readonly PluginTab[]) => tabs.map((t) => t.segment);

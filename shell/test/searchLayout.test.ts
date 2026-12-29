@@ -218,4 +218,56 @@ describe("mergeStable", () => {
     const other = buildLayout(input({ query: "else", results: new Map() }));
     expect(mergeStable(a, other)).toBe(other);
   });
+
+  it("keeps a row shown, the person's choice, while the results hold it, though the capped list no longer draws it", () => {
+    const commands = ready(COMMANDS, [hit(COMMANDS, "c1", RANK_INSIDE), ...["c2", "c3", "c4"].map((id) => hit(COMMANDS, id, RANK_ELSEWHERE))]);
+    const first = buildLayout(input({ results: results(commands, waiting(FILES)) }));
+    expect(first.sections.map((s) => [s.type, keys(s.hits)])).toEqual([["best", ["c1"]], ["kind", ["c2", "c3", "c4"]]]);
+    // Better files come late: alone, Best match would take them, and Commands would draw c1 to c3.
+    const files = ready(FILES, ["f1", "f2", "f3"].map((id) => hit(FILES, id, RANK_EXACT)));
+    const late = buildLayout(input({ results: results(commands, files) }));
+    expect(late.sections.find((s) => s.id === `kind:${COMMANDS}`)?.hits.map((x) => x.title)).toEqual(["c1", "c2", "c3"]);
+    const merged = mergeStable(first, late);
+    expect(merged.sections.map((s) => [s.type, keys(s.hits)])).toEqual([["best", ["c1"]], ["kind", ["c2", "c3", "c4"]], ["kind", ["f1", "f2", "f3"]]]);
+    // A row the results no longer hold goes.
+    const fewer = buildLayout(input({ results: results(ready(COMMANDS, commands.hits.slice(0, 3)), files) }));
+    expect(keys(rowsOf(mergeStable(merged, fewer)))).not.toContain("c4");
+  });
+
+  it("puts rows that come late for a section shown at the end, in one continuing it, so no row moves", () => {
+    const titles = [hit(CONVERSATIONS, "t1", RANK_ELSEWHERE)];
+    const settings = ready(SETTINGS, [hit(SETTINGS, "s", RANK_ELSEWHERE)]);
+    const first = buildLayout(input({ results: results(ready(CONVERSATIONS, titles), settings) }));
+    const message = hit(CONVERSATIONS, "m", RANK_ELSEWHERE, { snippet: { text: "wt", start: 0, end: 2 } });
+    const late = buildLayout(input({ results: results(ready(CONVERSATIONS, [...titles, message]), settings) }));
+    const merged = mergeStable(first, late);
+    const shown = keys(rowsOf(first));
+    expect(keys(rowsOf(merged)).slice(0, shown.length)).toEqual(shown);
+    expect(merged.sections.map((s) => [s.id, s.continues, keys(s.hits)])).toEqual([
+      [`kind:${CONVERSATIONS}`, null, ["t1"]],
+      [`kind:${SETTINGS}`, null, ["s"]],
+      [`kind:${CONVERSATIONS}+1`, `kind:${CONVERSATIONS}`, ["m"]],
+    ]);
+    // It reads as its section's: the same kind, without a count or a "Show all" of its own.
+    expect(merged.sections[2]).toMatchObject({ type: "kind", kind: CONVERSATIONS, count: null, showAll: null });
+    // More rows of it later join it while it is last; a section above it gets a continuation of its own.
+    const later = buildLayout(input({ results: results(ready(CONVERSATIONS, [...titles, message, hit(CONVERSATIONS, "m2", RANK_ELSEWHERE)]), ready(SETTINGS, [...settings.hits, hit(SETTINGS, "s2", RANK_ELSEWHERE)])) }));
+    expect(mergeStable(merged, later).sections.map((s) => [s.id, keys(s.hits)])).toEqual([
+      [`kind:${CONVERSATIONS}`, ["t1"]],
+      [`kind:${SETTINGS}`, ["s"]],
+      [`kind:${CONVERSATIONS}+1`, ["m", "m2"]],
+      [`kind:${SETTINGS}+1`, ["s2"]],
+    ]);
+  });
+
+  it("keeps a section that shows no row but a “Show all”, shown or new", () => {
+    const files = ready(FILES, ["f1", "f2", "f3"].map((id) => hit(FILES, id, RANK_EXACT)), 10);
+    const layout = buildLayout(input({ results: results(ready(COMMANDS, []), files) }));
+    expect(layout.sections.map((s) => [s.type, keys(s.hits), s.showAll])).toEqual([["best", ["f1", "f2", "f3"], null], ["kind", [], 10]]);
+    expect(mergeStable(layout, layout).sections).toEqual(layout.sections);
+    // New to the late answer (the provider has more than it first said): its heading comes.
+    const first = buildLayout(input({ results: results(ready(COMMANDS, []), { ...files, total: 3 }) }));
+    expect(first.sections.map((s) => s.type)).toEqual(["best"]);
+    expect(mergeStable(first, layout).sections).toEqual(layout.sections);
+  });
 });

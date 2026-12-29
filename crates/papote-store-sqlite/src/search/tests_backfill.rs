@@ -225,13 +225,28 @@ async fn tool_results_count_toward_a_batch_s_bytes() {
     assert_eq!((end.read, end.done), (0, true));
 }
 
+fn count(store: &SqliteStore, sql: &str) -> i64 {
+    let conn = store.conn.lock().unwrap();
+    conn.query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
 #[tokio::test]
-async fn a_change_of_folding_rebuilds_the_index() {
+async fn a_change_of_folding_rebuilds_the_index_and_keeps_what_is_written_meanwhile() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("papote.db");
     let (conversations, messages) = older();
-    let store = upgraded(&conversations, &messages);
-    store.finish_search_index().await.unwrap();
-    // Rows as another folding would have left them, marked as such.
     {
+        let store = SqliteStore::open(&path).unwrap();
+        store
+            .commit(ChangeSet {
+                conversations: conversations.clone(),
+                messages,
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        store.finish_search_index().await.unwrap();
+        // Rows as another folding would have left them, marked as such.
         let conn = store.conn.lock().unwrap();
         conn.execute_batch(
             "UPDATE search_fts SET text = 'stale words';
@@ -239,8 +254,56 @@ async fn a_change_of_folding_rebuilds_the_index() {
         )
         .unwrap();
     }
-    assert_eq!(found(&store, "walrus").await, Vec::<String>::new());
+    let store = SqliteStore::open(&path).unwrap();
+    // Opening set the rows aside, to drop later: it deleted none of them.
+    let stale = "SELECT count(*) FROM search_fts_stale";
+    assert_eq!(count(&store, stale), 4);
+    assert_eq!(found(&store, "stale").await, Vec::<String>::new());
+    // A message written before the first batch stays found through every batch.
+    let live = said(&conversations[1], 9, Role::User, "a live heron");
+    store
+        .commit(ChangeSet {
+            messages: vec![live],
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(found(&store, "live heron").await, ["Beta"]);
+    let first = step(&store, 1, usize::MAX);
+    assert_eq!((first.read, first.done), (1, false));
+    assert_eq!(found(&store, "live heron").await, ["Beta"]);
     assert_eq!(store.finish_search_index().await.unwrap(), 5);
     assert_eq!(found(&store, "walrus").await, ["Beta", "Alpha"]);
+    assert_eq!(found(&store, "heron").await, ["Beta"]);
     assert_eq!(found(&store, "stale").await, Vec::<String>::new());
+    // Each message with text once (the tool result has none), and the old rows dropped.
+    assert_eq!(count(&store, "SELECT count(*) FROM search_fts"), 5);
+    assert_eq!(count(&store, "SELECT count(*) FROM search_messages"), 5);
+    let left = "SELECT count(*) FROM sqlite_master WHERE name LIKE '%stale%'";
+    assert_eq!(count(&store, left), 0);
+}
+
+#[tokio::test]
+async fn folding_changed_twice_before_a_batch_reads_everything_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("papote.db");
+    let (conversations, messages) = older();
+    for _ in 0..2 {
+        let store = SqliteStore::open(&path).unwrap();
+        store
+            .commit(ChangeSet {
+                conversations: conversations.clone(),
+                messages: messages.clone(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        let conn = store.conn.lock().unwrap();
+        conn.execute("UPDATE search_state SET fold = 0", [])
+            .unwrap();
+    }
+    let store = SqliteStore::open(&path).unwrap();
+    assert_eq!(store.finish_search_index().await.unwrap(), 5);
+    assert_eq!(found(&store, "walrus").await, ["Beta", "Alpha"]);
+    assert_eq!(count(&store, "SELECT count(*) FROM search_fts"), 4);
 }

@@ -3977,6 +3977,7 @@ dependencies = [
  "base64 0.23.1",
  "http-body-util",
  "hyper",
+ "libc",
  "papote-core",
  "papote-plugin-host",
  "papote-process",

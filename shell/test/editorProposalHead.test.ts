@@ -53,7 +53,22 @@ const buttons = (view: EditorView) => Array.from(head(view)?.querySelectorAll("b
 /** A rule of the editor's styles, by its last selector; jsdom has no constructable style sheets, so CodeMirror writes its themes in <style> elements. */
 function rule(selector: string): string {
   const css = Array.from(document.querySelectorAll("style"), (s) => s.textContent).join("\n");
-  return new RegExp(`${selector.replace(".", "\\.")}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+  for (let at = css.indexOf(selector); at !== -1; at = css.indexOf(selector, at + 1)) {
+    const body = /^\s*\{([^}]*)\}/.exec(css.slice(at + selector.length));
+    if (body) return body[1] ?? "";
+  }
+  return "";
+}
+
+/** The rem of the first class of `classes` written `<name>-[<n>rem]` (`inline-[0.6rem]`), or 0. */
+function rem(classes: string, name: string): number {
+  const head = `${name}-[`;
+  for (let at = classes.indexOf(head); at !== -1; at = classes.indexOf(head, at + 1)) {
+    if (at > 0 && classes[at - 1] !== " ") continue;
+    const value = /^([\d.]+)rem\]/.exec(classes.slice(at + head.length));
+    if (value) return Number(value[1]);
+  }
+  return 0;
 }
 
 /** The boxes a laid-out editor has: lines 20px high, and a head's box 32px high, or 60px once its band is too narrow for one row. */
@@ -110,7 +125,6 @@ describe("a proposal's head", () => {
     expect(style).toMatch(/inset-inline-start:\s*var\(--cm-proposal-start/);
     expect(style).toMatch(/inline-size:\s*var\(--cm-proposal-inline/);
     // The change map and the find bar's marks share the editor's last 0.6rem (look.ts), less what the scroll bar keeps free.
-    const rem = (classes: string, name: string) => Number(new RegExp(`(?:^| )${name}-\\[([\\d.]+)rem\\]`).exec(classes)?.[1] ?? 0);
     const track = Math.max(rem(FSCROLL, "inline"), rem(CMAP, "end") + rem(CMAP, "inline"));
     expect(track).toBeGreaterThan(0);
     expect(style).toMatch(new RegExp(`padding-inline-end:[^;]*${String(track)}rem[^;]*- var\\(--cm-proposal-bar`));

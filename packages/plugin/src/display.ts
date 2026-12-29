@@ -127,6 +127,10 @@ export interface PanelProps {
  * laid out at least that wide, and the box scrolls sideways while it is narrower (a mockup 1440 px
  * wide in a narrow pane, at its own size). A wider box gives the content its whole width. The box
  * never widens what it sits in, and is then as tall as its content: what is around it scrolls down.
+ * In a tab's page, a box taller than the room left is cut to that room and scrolls both ways, so its
+ * sideways bar stays in view. When a `ui-panel` holds the box directly, and the engine supports
+ * `calc-size`, that panel keeps at least 17rem, the page scrolling below that; otherwise the box may
+ * shrink to the room left.
  */
 export interface ScrollProps {
   label: string;
@@ -182,11 +186,14 @@ export interface ProgressProps {
  * An empty state: a place with nothing to show yet says why and offers the one action that fills
  * it. `title` is its heading, `text` the line under it, `icon` a Lucide name above it; its
  * children are the action (a `ui-button`, two at most). Centred in the room it is given.
+ * `compact`: for a place inside a card, a panel or a pane that has other content: the icon beside
+ * the words, aligned to the start, with no room lifted above or below, so it is as tall as its words.
  */
 export interface EmptyProps {
   title: string;
   text?: string;
   icon?: string;
+  compact?: boolean;
 }
 
 /**

@@ -55,12 +55,14 @@ export interface NotLoadedPageOptions {
   hint?: string;
   /** More ways out, after Retry. */
   more?: readonly ElementNode[];
+  /** The compact empty state (`ui-empty`'s `compact`), for a panel or a card; the full one when left out. */
+  compact?: boolean;
 }
 
 /** A page or a whole view that could not load: the empty state titled `what`, with Retry. */
 export function notLoadedPage(what: string, retry: RetryAction, options: NotLoadedPageOptions = {}): ElementNode {
-  const { hint = "", more = [] } = options;
-  return el("ui-empty", hint === "" ? { title: what } : { title: what, text: hint }, [retryButton(retry), ...more]);
+  const { hint = "", more = [], compact = false } = options;
+  return el("ui-empty", { title: what, ...(hint === "" ? {} : { text: hint }), ...(compact ? { compact: true } : {}) }, [retryButton(retry), ...more]);
 }
 
 /** How long a write may run before its start is told: most end sooner, and say nothing. */

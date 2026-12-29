@@ -117,6 +117,10 @@ function ActionButton(props: { card: NotificationRecord; target: NotifyTarget; w
         onPress={() => void press()}
       >
         {props.target.label}
+        {/* What it runs is on the button itself, never only in its tooltip: a plugin chooses the label. */}
+        <Show when={props.target.kind === "command" ? props.target.command : null}>
+          {(command) => <span class="font-mono opacity-80" data-notify-runs="">{nt("act.runsShort", { command: command() })}</span>}
+        </Show>
       </Button>
       <Show when={why()}>{(w) => <span class={LINE_MUTED} id={whyId} data-notify-why="">{w()}</span>}</Show>
       <Show when={props.target.kind === "app"}><DevRestartNote origin={props.card.id} error={true} /></Show>

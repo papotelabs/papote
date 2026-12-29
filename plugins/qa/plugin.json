@@ -74,6 +74,13 @@
       "description": "Older runs are deleted, with their screenshots, videos and findings. A run going on is never deleted."
     }
   },
+  "offer": {
+    "scripts": {
+      "kind": "many",
+      "accepts": "data",
+      "context": {}
+    }
+  },
   "contribute": {
     "shell.tab": [
       {

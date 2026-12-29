@@ -17,6 +17,7 @@ import type { PluginReloadedParams } from "@bindings/PluginReloadedParams";
 import type { RpcError } from "@bindings/RpcError";
 import { experimentalFlagsOf } from "./experimentalWire";
 import { generalChangedOf, type GeneralIncoming } from "./generalWire";
+import { nativeParse } from "./bootNative";
 import { isRecord, membersOf } from "./json";
 import { linkChangedOf, missingProgramOf, notificationOf, notificationsReadOf, notificationsSettledOf, refusalOf } from "./notificationWire";
 import { turnEndedOf, type PluginAsksIncoming } from "./pluginAsksWire";
@@ -173,7 +174,7 @@ const NOTIFICATIONS: ReadonlyMap<string, (params: unknown) => Incoming | null> =
 export function parseIncoming(text: string): Incoming | null {
   let message: unknown;
   try {
-    message = JSON.parse(text);
+    message = nativeParse(text);
   } catch {
     return null;
   }

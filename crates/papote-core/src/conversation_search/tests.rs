@@ -201,6 +201,32 @@ fn a_long_message_is_cut_around_the_match_between_words() {
 }
 
 #[test]
+fn a_letter_with_more_marks_than_the_excerpt_holds_keeps_the_bound() {
+    let marks = "\u{301}".repeat(1000);
+    // The match itself is that letter: cut at the bound, marked up to the cut.
+    let s = snippet_of(&format!("a{marks} tail"), &query("a")).unwrap();
+    assert_eq!(s.text.chars().count(), SNIPPET_MAX_CHARS + 1);
+    assert!(s.text.ends_with('…'));
+    assert_eq!((s.start, s.end), (0, SNIPPET_MAX_CHARS as u32));
+    assert_eq!(
+        marked(&s),
+        format!("a{}", &marks[..2 * (SNIPPET_MAX_CHARS - 1)])
+    );
+    // The letter after the match: the excerpt ends before it rather than run through it.
+    let s = snippet_of(&format!("ab{marks}"), &query("a")).unwrap();
+    assert_eq!(s.text, "a…");
+    assert_eq!(marked(&s), "a");
+    // Before the match, the lead stops at the match whatever the marks.
+    let s = snippet_of(&format!("x{marks}needle"), &query("needle")).unwrap();
+    assert!(
+        s.text.chars().count() <= SNIPPET_MAX_CHARS + 2,
+        "{}",
+        s.text
+    );
+    assert_eq!(marked(&s), "needle");
+}
+
+#[test]
 fn folded_offsets_map_back_to_whole_characters() {
     let folded = Folded::of("İx e\u{301}\u{302}Z");
     assert_eq!(folded.text, "ix ez");

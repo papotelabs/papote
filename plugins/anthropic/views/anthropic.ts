@@ -5,11 +5,13 @@
 // is never in any answer: only where it is. Bundled into dist/views/anthropic.js.
 
 import {
-  drawSource, httpsOnly, incidentItems, refreshItems, section, sentence, serviceLook, serviceRow, startTab, swapPage, updatedLine,
+  askedAgain, drawSource, httpsOnly, incidentItems, refreshItems, section, sentence, serviceLook, serviceRow, startTab, swapPage, updatedLine,
 } from "@papote/plugin/provider";
 import { el, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { ApiRead, StatusRead } from "../shared/types.ts";
-import { Region, STATUS_PAGE, advice, apiLine, keyBadge, keyPlaced, limitMeter, needKey, reader, small, startRefresh, stateBadge, type Source } from "./draw.ts";
+import {
+  Region, STATUS_PAGE, advice, apiLine, apiPlace, keyBadge, keyPlaced, limitMeter, needKey, reader, small, startRefresh, stateBadge, statusPlace, type Source,
+} from "./draw.ts";
 import { keyAccepted, limitMeters } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -85,7 +87,7 @@ const needsApi = (region: Region, ok: (read: ApiRead) => ElementNode): MutationR
 function drawApi(): MutationRecord[] {
   if (!page) return [];
   return [
-    ...drawSource(page.provider, api, s, drawProvider, (r) => sentence(s.t("apiFailed", { reason: r }))),
+    ...drawSource(page.provider, api, s, drawProvider, (r) => sentence(s.t("apiFailed", { reason: r })), apiPlace(s)),
     ...needsApi(page.limits, drawLimits),
     ...needsApi(page.models, drawModels),
     ...page.readLine.fill(updatedLine(s.locale, api.state === "ok" ? api.value.readAt : null)),
@@ -94,7 +96,7 @@ function drawApi(): MutationRecord[] {
 
 function drawService(): MutationRecord[] {
   if (!page) return [];
-  const out = drawSource(page.service, status, { t: () => s.t("readingStatus") }, drawStatus, (r) => sentence(s.t("svcFailed", { reason: r })));
+  const out = drawSource(page.service, status, { t: () => s.t("readingStatus") }, drawStatus, (r) => sentence(s.t("svcFailed", { reason: r })), statusPlace(s));
   if (status.state === "ok") out.push(setProp(page.statusLink, "href", httpsOnly(status.value.status.url) ?? STATUS_PAGE));
   return out;
 }
@@ -116,6 +118,8 @@ const reads = reader({
 async function refreshNow(): Promise<void> {
   if (refreshing || !page) return;
   refreshing = true;
+  // Asked by the person: a failure that stays is told again.
+  askedAgain();
   send(setProp(page.toolbar, "items", refreshItems(s, true)));
   try {
     await reads.all(true);

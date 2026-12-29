@@ -4,17 +4,15 @@
 // What every provider plugin shares is in `@papote/plugin/provider`.
 
 import {
-  createReader, field, notSetUp, notSetUpBadge, overallLook, overallRow, overallText, providersLink, readSource, readStatusAs, serviceLook, serviceRow, small,
-  type ProviderReader, type Source,
+  cliEmpty, createReader, field, overallLine, providersLink, readSource, readStatusAs, serviceLook, serviceRow, small,
+  type CliAbsence, type FailedPlace, type ProviderReader, type Source,
 } from "@papote/plugin/provider";
-import { el, workspaceLink, type ElementNode } from "@papote/plugin/view";
+import { el, type ElementNode } from "@papote/plugin/view";
 import { cliOf, isStatusRead, type CodexCli, type Service, type StatusRead } from "../shared/types.ts";
 import type { Key, Strings } from "./strings.ts";
 
-export { Region, failure, loading, providersLink, readRefreshMinutes, sentence, small, type Source } from "@papote/plugin/provider";
+export { Region, loading, providersLink, readRefreshMinutes, sentence, small, type Source } from "@papote/plugin/provider";
 
-/** This plugin's page in the settings: What it may touch (Grant again, Detect again), Show the tab. */
-export const PLUGIN_SETTINGS = workspaceLink(["settings", "plugins", "codex"]);
 /** Where OpenAI says how to install the Codex CLI. */
 export const INSTALL_GUIDE = "https://github.com/openai/codex";
 /** The status page's address, until a read says its own. */
@@ -40,28 +38,25 @@ export type Reader = Omit<ProviderReader, "extra">;
 
 export const reader = (sinks: Sinks): Reader => createReader({ cli: readCli, status: readStatus }, sinks);
 
-/** The overall line: a mark and words. */
-export function overall(status: StatusRead["status"], s: Strings) {
-  return overallRow(overallLook(status.indicator), overallText(status.indicator, status.description, s.t("allOk")));
-}
+/** The overall line: the status pill every provider draws. */
+export const overall = (status: StatusRead["status"], s: Strings) => overallLine(status, s.t("allOk"));
 
 /** One service and its state, in a mark and words. */
 export const service = (x: Service, s: Strings) => serviceRow(x, s, serviceLook);
 
+/** Where the read of the CLI's state is told, in the tab and the panel alike: one toast for both. */
+export const cliPlace = (s: Strings): FailedPlace => ({ id: "read:cli", what: s.t("cliNotLoaded"), locale: s.locale });
+
 /**
- * No `codex` is ready for the plugin: not set up, never a failure, with the one remedy of its
- * state, on the plugin's own page under What it may touch (`notGranted`: Grant again beside
- * `program:codex`, or Detect again when it is granted but was never found; `missing`: Detect
- * again). `short` is the panel's: the badge and one line.
+ * No `codex` is ready for the plugin (`missing`, `notGranted` or `blocked`): not set up, never a
+ * failure, with the one remedy of its state in the shared words (`cliEmpty`). `short` is the
+ * panel's: the badge and one line.
  */
-export function cliAbsent(state: "missing" | "notGranted", s: Strings, short = false): ElementNode[] {
-  const parts = {
-    command: () => el("ui-code", {}, [s.t("installCommand")]),
-    guide: () => el("ui-link", { href: INSTALL_GUIDE }, [s.t("installGuide")]),
-    settings: el("ui-link", { href: PLUGIN_SETTINGS }, [s.t("pluginSettings")]),
-  };
-  if (short) return [notSetUpBadge(s.locale), el("ui-text", { size: "small" }, s.rich(`${state}Short`, parts))];
-  return [notSetUp({ title: s.t("noCli"), icon: "square-terminal" }, s.rich(`${state}Text`, parts))];
+export function cliAbsent(state: CliAbsence, s: Strings, short = false): ElementNode[] {
+  return cliEmpty({
+    locale: s.locale, state, plugin: "codex", program: "codex", name: s.t("cliName"), title: s.t("noCli"), icon: "square-terminal",
+    install: { command: s.t("installCommand"), guide: { href: INSTALL_GUIDE, label: s.t("installGuide") } }, settingsLabel: s.t("pluginSettings"),
+  }, short);
 }
 
 /** A sentence of the sign-in (`signIn`, `signInNote`): `codex login` as code, and the link to the providers. */

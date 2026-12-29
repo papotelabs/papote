@@ -6,8 +6,10 @@
 //! so a stop in the middle goes on from there at the next start. A message written meanwhile
 //! is indexed by its own commit; reading it again here changes nothing.
 //!
-//! The same pass rebuilds the index when the folding changed
-//! ([`papote_core::conversation_search::FOLD_VERSION`]): the rows are dropped and read again.
+//! The index is rebuilt when the folding changed
+//! ([`papote_core::conversation_search::FOLD_VERSION`]): as the store opens, before it takes a
+//! write, the rows are set aside ([`refold`]); this pass then drops them and reads every
+//! message again.
 
 use super::SearchIndexing;
 use super::index::put;
@@ -23,8 +25,49 @@ pub(crate) const BATCH_MESSAGES: usize = 400;
 /// cut short rather than hold the connection.
 pub(crate) const BATCH_BYTES: usize = 2 * 1024 * 1024;
 
+/// When the index's rows were folded otherwise than this build folds (or none yet), sets them
+/// aside and starts the backfill over, in `tx`; whether it did. Costs the same whatever the
+/// index holds: the rows are renamed, never deleted here. Rows already set aside and not yet
+/// dropped mean no batch committed since: the index then holds only what was written in
+/// between, and it is emptied rather than set aside a second time.
+pub(crate) fn refold(tx: &Connection) -> Result<bool, StoreError> {
+    let fold: i64 = tx
+        .query_row("SELECT fold FROM search_state WHERE id = 1", [], |r| {
+            r.get(0)
+        })
+        .map_err(backend)?;
+    let current = i64::from(FOLD_VERSION);
+    if fold == current {
+        return Ok(false);
+    }
+    let reset = if set_aside_left(tx)? {
+        super::EMPTY_INDEX
+    } else {
+        super::SET_ASIDE
+    };
+    tx.execute_batch(reset).map_err(backend)?;
+    tx.execute(
+        "UPDATE search_state SET fold = ?1, cursor = NULL, done = 0 WHERE id = 1",
+        [current],
+    )
+    .map_err(backend)?;
+    Ok(true)
+}
+
+/// Whether rows set aside by [`refold`] are still to drop.
+fn set_aside_left(tx: &Connection) -> Result<bool, StoreError> {
+    tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE name IN \
+         ('search_fts_stale', 'search_messages_stale'))",
+        [],
+        |r| r.get(0),
+    )
+    .map_err(backend)
+}
+
 /// One batch: at most `max_messages` messages after the last one read, fewer once their bodies
-/// pass `max_bytes`. In one transaction with the cursor it moves.
+/// pass `max_bytes`. In one transaction with the cursor it moves; the first also drops the rows
+/// [`refold`] set aside.
 pub(crate) fn step(
     conn: &mut Connection,
     max_messages: usize,
@@ -33,22 +76,20 @@ pub(crate) fn step(
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(backend)?;
-    let (fold, cursor, done): (i64, Option<String>, bool) = tx
+    // Done as the store opened; again here only if another build folded the rows since.
+    refold(&tx)?;
+    if set_aside_left(&tx)? {
+        tx.execute_batch(super::DROP_SET_ASIDE).map_err(backend)?;
+    }
+    let (mut cursor, done): (Option<String>, bool) = tx
         .query_row(
-            "SELECT fold, cursor, done FROM search_state WHERE id = 1",
+            "SELECT cursor, done FROM search_state WHERE id = 1",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .map_err(backend)?;
-    let current = i64::from(FOLD_VERSION);
-    let (mut cursor, done) = if fold == current {
-        (cursor, done)
-    } else {
-        // Rows folded another way (or none yet): every message is read again.
-        tx.execute_batch(super::EMPTY_INDEX).map_err(backend)?;
-        (None, false)
-    };
     if done {
+        tx.commit().map_err(backend)?;
         return Ok(SearchIndexing {
             read: 0,
             done: true,
@@ -96,8 +137,8 @@ pub(crate) fn step(
     }
     let done = read == 0;
     tx.execute(
-        "UPDATE search_state SET fold = ?1, cursor = ?2, done = ?3 WHERE id = 1",
-        params![current, cursor, done],
+        "UPDATE search_state SET cursor = ?1, done = ?2 WHERE id = 1",
+        params![cursor, done],
     )
     .map_err(backend)?;
     tx.commit().map_err(backend)?;

@@ -1,7 +1,7 @@
 // What the header search says beside its rows (mockup search/redo 4): not connected (what is still
 // searched), no workspace, nothing found (and what was searched), "Type to search …", how many of
-// a kind's matches are listed, "Still searching Files…", "Files did not answer in time" with Try
-// again; and the footer: the keys (↵ only when Enter runs something), then the count or what the
+// a kind's matches are listed, "Still searching Files…", "Files did not answer in time" with
+// Retry; and the footer: the keys (↵ only when Enter runs something), then the count or what the
 // search waits on.
 
 import { For, Show, createMemo } from "solid-js";
@@ -75,7 +75,8 @@ export function NothingFound() {
   );
 }
 
-export function ListNotes() {
+/** `onPicked`: gives the field its focus back after Retry, whose note may go as the kind is asked again. */
+export function ListNotes(props: { onPicked: () => void }) {
   const query = () => paletteQuery().trim();
   const narrowedKind = () => paletteKinds().find((k) => k.id === paletteNarrowed());
   const waiting = createMemo(() => (query() === "" ? [] : kindsIn(askedKinds(), paletteFound(), "waiting")));
@@ -102,7 +103,7 @@ export function ListNotes() {
           <p class={QUIET} data-note="missing" data-kind={k.id}>
             <span class={QUIET_TEXT}>{ps(paletteFound().get(k.id)?.status === "failed" ? "failed" : "timeout", { kind: k.label })}</span>
             <Show when={paletteFound().get(k.id)?.noRetry !== true}>
-              <Button data-action="retry" onPress={() => { retryPaletteKind(k.id); }}>{ps("retry")}</Button>
+              <Button data-action="retry" onPress={() => { retryPaletteKind(k.id); props.onPicked(); }}>{ps("retry")}</Button>
             </Show>
           </p>
         )}

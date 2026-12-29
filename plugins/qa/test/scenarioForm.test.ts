@@ -10,7 +10,7 @@ import type { FakeShell, Node } from "./fakeShell.ts";
 
 afterEach(() => vi.useRealTimers());
 
-const field = (shell: FakeShell, label: string) => shell.all("ui-text-field", { label }).concat(shell.all("ui-text-area", { label }))[0]!;
+const field = (shell: FakeShell, label: string) => ["ui-text-field", "ui-text-area", "ui-combobox"].flatMap((tag) => shell.all(tag, { label }))[0]!;
 const type = (shell: FakeShell, label: string, value: string) => act(shell, field(shell, label), "input", { value });
 const saves = (shell: FakeShell) => shell.calls.filter((c) => c.handler === "saveScenario").map((c) => c.args);
 
@@ -55,6 +55,57 @@ describe("the Folder field", () => {
     await act(shell, shell.one("ui-combobox", { label: "Folder" }), "input", { value: "" });
     await act(shell, shell.byText("ui-button", "Save"));
     expect(saves(shell)[0]).toMatchObject({ id: "auth/sign-in", dir: "" });
+  });
+});
+
+describe("the Runner script field", () => {
+  const options = (shell: FakeShell) => (shell.one("ui-combobox", { label: "Runner script" }).props.options as { value: string }[]).map((o) => o.value);
+
+  it("offers the Runner's scripts, says to pick or type, and saves a name it does not offer", async () => {
+    const { shell } = await boot();
+    await act(shell, header(shell).newScenario);
+    const script = shell.one("ui-combobox", { label: "Runner script" });
+    expect(script.props).toMatchObject({ hint: "Required. Pick the Runner script that serves the app, or type its name.", maxLength: 60 });
+    expect(script.props.options).toEqual([{ value: "dev", icon: "play" }, { value: "preview", icon: "play" }]);
+    expect(shell.calls.filter((c) => c.handler === "runnerScripts")).toEqual([{ handler: "runnerScripts", args: {} }]);
+    await type(shell, "Name", "Typed script");
+    await act(shell, script, "input", { value: "not-written-yet" });
+    await act(shell, shell.byText("ui-button", "Save"));
+    expect(saves(shell)[0]).toMatchObject({ script: "not-written-yet" });
+  });
+
+  it("reads the scripts again each time the form opens", async () => {
+    const { shell, backend } = await boot();
+    await act(shell, header(shell).newScenario);
+    expect(options(shell)).toEqual(["dev", "preview"]);
+    await act(shell, shell.byText("ui-button", "Cancel"));
+    backend.scriptNames = { names: ["dev", "preview", "e2e"] };
+    await act(shell, shell.byText("ui-button", "Edit"));
+    expect(options(shell)).toEqual(["dev", "preview", "e2e"]);
+    expect(field(shell, "Runner script").props.value).toBe("dev");
+  });
+
+  it("offers nothing and says nothing when the Runner is not there or the read fails, and still takes a typed name", async () => {
+    const { shell, backend } = await boot({ prepare: (b) => { b.scriptNames = "qa.scripts: not offered"; } });
+    await act(shell, header(shell).newScenario);
+    expect(options(shell)).toEqual([]);
+    expect(shell.toasts()).toEqual([]);
+    expect(shell.all("ui-callout")).toEqual([]);
+    await type(shell, "Name", "Free");
+    await type(shell, "Runner script", "dev");
+    await act(shell, shell.byText("ui-button", "Save"));
+    expect(saves(shell)[0]).toMatchObject({ script: "dev" });
+    backend.scriptNames = { names: "dev" };
+    await act(shell, header(shell).newScenario);
+    expect(options(shell)).toEqual([]);
+  });
+
+  it("keeps the scripts offered when the layout changes", async () => {
+    const { shell } = await boot();
+    await act(shell, header(shell).newScenario);
+    shell.init("shell.tab", { tab: "qa", path: [], query: {} }, "compact");
+    await shell.settle();
+    expect(options(shell)).toEqual(["dev", "preview"]);
   });
 });
 
@@ -118,7 +169,7 @@ describe("New scenario", () => {
 
 describe("the required fields", () => {
   const NO_NAME = "Enter a name for the scenario";
-  const NO_SCRIPT = "Enter the name of the Runner script that starts the app";
+  const NO_SCRIPT = "Pick or type the Runner script that starts the app";
 
   it("says Name and Runner script are required, each with the backend's limit", async () => {
     const { shell } = await boot();
@@ -191,7 +242,7 @@ describe("the form's shape", () => {
     shell.init("shell.tab", { tab: "qa", path: [], query: {} }, "compact");
     await shell.settle();
     expect(field(shell, "Name").props.value).toBe("Typed");
-    expect(field(shell, "Runner script").props.error).toBe("Enter the name of the Runner script that starts the app");
+    expect(field(shell, "Runner script").props.error).toBe("Pick or type the Runner script that starts the app");
     await type(shell, "Runner script", "dev");
     backend.refuse = "denied";
     await act(shell, shell.byText("ui-button", "Save"));

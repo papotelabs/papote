@@ -4,6 +4,9 @@
 // (PaletteNotes.tsx). A combobox driving its listbox: ↑↓ choose, Enter runs (settling the list
 // first: it runs what is drawn), Tab and Shift+Tab go to the next and previous kind, Backspace in
 // an empty field goes back to All, Esc closes; a result's own `shortcut` runs it from anywhere.
+// Once plugin code ran in the window, Enter, a shortcut and a click on a row run something only
+// when they are the person's own press (ui/lib/trustedPress.ts); `data-palette` makes the dialog a
+// press zone, where the document's guard drops a script's events first.
 
 import { Show, createEffect, createMemo, on } from "solid-js";
 import { pressBinding, sameKeys } from "../../keys/chord";
@@ -18,6 +21,7 @@ import { workspaceName } from "../../state/paletteNameHits";
 import { runHit } from "../../state/paletteRun";
 import { ps } from "../../state/paletteStrings";
 import { IconButton, LucideIcon } from "../lib";
+import { pressCounts } from "../lib/trustedPress";
 import { DIALOG, FIELD_ROW, INPUT, PANEL, TOKEN } from "./paletteLook";
 import { PaletteKinds } from "./PaletteKinds";
 import { PaletteList, rowId } from "./PaletteList";
@@ -69,6 +73,8 @@ export function Palette() {
     const hit = settleForEnter();
     if (hit) void runHit(hit);
   };
+  /** Whether a key on the field is the person's own (ui/lib/trustedPress.ts): a script's runs nothing. */
+  const pressed = (e: KeyboardEvent) => input !== undefined && pressCounts(e, input);
   const onKey = (e: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
     if (e.isComposing) return;
     const plain = !e.altKey && !e.ctrlKey && !e.metaKey;
@@ -77,7 +83,7 @@ export function Palette() {
       movePaletteSelection(e.key === "ArrowDown" ? 1 : -1);
     } else if (e.key === "Enter" && plain && !e.shiftKey) {
       e.preventDefault();
-      runSelected();
+      if (pressed(e)) runSelected();
     } else if (e.key === "Tab" && plain) {
       e.preventDefault();
       narrowPaletteBy(e.shiftKey ? -1 : 1);
@@ -91,11 +97,10 @@ export function Palette() {
       const hit = paletteRows().find((h) => h.ref.type === "result" && h.keys !== null && sameKeys(h.keys, press, mac));
       if (hit) {
         e.preventDefault();
-        void runHit(hit);
+        if (pressed(e)) void runHit(hit);
       }
     }
   };
-
   return (
     <dialog
       ref={dialog}
@@ -142,7 +147,7 @@ export function Palette() {
         </div>
         <PaletteKinds onPicked={focusField} />
         <output class="sr-only" aria-live="polite" data-part="kind-news">{kindNews()}</output>
-        <PaletteList />
+        <PaletteList onPicked={focusField} />
         <PaletteFoot />
       </div>
     </dialog>
