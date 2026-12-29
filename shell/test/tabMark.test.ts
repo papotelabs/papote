@@ -1,6 +1,7 @@
 // A `ui-tab`'s second mark (an agent's session in the Terminal plugin): the prop as the shell reads
 // it (tabMarkOf), the tab's tooltip and accessible name (tabStrings.ts), the tree taking it, and
-// the strip drawing the pill after the label as plain text, cut at 16rem, hidden from readers.
+// the strip drawing the pill after the label, its text plain and cut at 10rem, hidden from readers
+// (its padding: tabsFit.test.ts).
 
 import { describe, expect, it } from "vitest";
 import { tabMarkOf } from "../src/plugins/components";
@@ -73,15 +74,15 @@ describe("the strip", () => {
   });
 
   it("draws the pill after the label, hidden from readers, and the label as screen-reader text", () => {
-    const label = tabsSource.indexOf("<span class={cx(TAB_LABEL");
-    const pill = tabsSource.indexOf("<span class={TAB_MARK} aria-hidden=\"true\">");
+    const label = tabsSource.indexOf("<span class={cx(TAB_LABEL_FIT");
+    const pill = tabsSource.indexOf("<span class={cx(TAB_MARK, mark().text === undefined ? TAB_MARK_PAD_ICON : TAB_MARK_PAD_TEXT)} aria-hidden=\"true\">");
     expect(label).toBeGreaterThan(0);
     expect(pill).toBeGreaterThan(label);
     expect(tabsSource).toContain('<span class="sr-only">{tabText("marked", { mark: mark().label })}</span>');
     expect(tabsSource).toContain("title={tabTitle(tab)}");
   });
 
-  it("draws the text as a text node, cut with an ellipsis at 16rem", () => {
+  it("draws the text as a text node, cut with an ellipsis at 10rem", () => {
     expect(tabsSource).toContain("<span class={TAB_MARK_TEXT}>{text()}</span>");
     expect(tabsSource).toMatch(/TAB_MARK_TEXT = "ui-tab-mark-text min-inline-0 max-inline-\[10rem\] overflow-hidden text-ellipsis"/);
     expect(tabsSource).not.toContain("innerHTML");
