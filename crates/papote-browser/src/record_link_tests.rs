@@ -209,6 +209,11 @@ struct Shot {
     _queue: mpsc::UnboundedSender<Input>,
 }
 
+/// Whether the head is in the file at `part`.
+fn written(part: &Path) -> bool {
+    std::fs::metadata(part).is_ok_and(|m| m.len() >= HEAD.len() as u64)
+}
+
 async fn shot(place: &Place) -> Result<Shot, String> {
     let (queue, rx) = mpsc::unbounded_channel();
     let acks = Arc::new(Mutex::new(0u32));
@@ -234,7 +239,7 @@ async fn shot(place: &Place) -> Result<Shot, String> {
     until(|| *lock(&acks) > 0).await;
     // The head is flushed to the `.part` (where the name leads, for the film of today).
     let part = place.name("a.webm.part");
-    until(|| std::fs::metadata(&part).is_ok_and(|m| m.len() >= HEAD.len() as u64)).await;
+    until(|| written(&part)).await;
     Ok(Shot {
         film,
         _queue: queue,

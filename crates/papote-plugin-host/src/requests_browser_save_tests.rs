@@ -115,13 +115,13 @@ fn file_symlink(to: &Path, at: &Path) -> std::io::Result<()> {
 
 #[tokio::test]
 async fn a_link_at_the_temporary_name_is_not_followed() {
-    const SECRET: &[u8] = b"the person's own file";
+    const OWN: &[u8] = b"the person's own file";
     for case in ["a hard link", "a symlink", "a folder link"] {
         let (keep, folder) = workspace();
         let source = keep.path().join("shot-1.png");
         std::fs::write(&source, b"png").expect("source");
-        let secret = keep.path().join("secret.txt");
-        std::fs::write(&secret, SECRET).expect("the person's file");
+        let own = keep.path().join("own.txt");
+        std::fs::write(&own, OWN).expect("the person's file");
         std::fs::create_dir(folder.join("shots")).expect("folder");
         let temp = folder
             .join("shots")
@@ -129,8 +129,8 @@ async fn a_link_at_the_temporary_name_is_not_followed() {
         let outside = keep.path().join("outside");
         std::fs::create_dir(&outside).expect("the person's folder");
         let planted = match case {
-            "a hard link" => std::fs::hard_link(&secret, &temp),
-            "a symlink" => file_symlink(&secret, &temp),
+            "a hard link" => std::fs::hard_link(&own, &temp),
+            "a symlink" => file_symlink(&own, &temp),
             _ => {
                 link(&temp, &outside);
                 Ok(())
@@ -149,7 +149,7 @@ async fn a_link_at_the_temporary_name_is_not_followed() {
         save(planned(&folder, "shots/x.png"), &mut answer)
             .await
             .expect("saved");
-        assert_eq!(std::fs::read(&secret).expect("kept"), SECRET, "{case}");
+        assert_eq!(std::fs::read(&own).expect("kept"), OWN, "{case}");
         let made = std::fs::read_dir(&outside).expect("outside").count();
         assert_eq!(made, 0, "{case}: nothing is made outside");
         assert_eq!(

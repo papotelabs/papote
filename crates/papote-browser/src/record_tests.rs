@@ -84,11 +84,16 @@ pub(super) fn real(dir: &tempfile::TempDir) -> PathBuf {
     dir.path().canonicalize().expect("a real path")
 }
 
+/// The folder a film is saved in, made as the host makes it.
+fn made(dir: &tempfile::TempDir) -> PathBuf {
+    let videos = real(dir).join("videos");
+    std::fs::create_dir(&videos).expect("the folder, which the host makes");
+    videos
+}
+
 async fn rig(settings: Settings, fail_draw: bool) -> Rig {
     let dir = tempfile::tempdir().expect("a folder");
-    let videos = real(&dir).join("videos");
-    std::fs::create_dir(&videos).expect("the folder, which the host makes");
-    let path = videos.join("a.webm");
+    let path = made(&dir).join("a.webm");
     let (queue, rx) = mpsc::unbounded_channel();
     let acks = Arc::new(Mutex::new(Vec::new()));
     let left = Arc::new(AtomicBool::new(false));
