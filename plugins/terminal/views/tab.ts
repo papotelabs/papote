@@ -65,6 +65,8 @@ let asked: string | null = null;
 let look: Record<string, number | string | boolean> = {};
 let closeRule: CloseOnExit = "never";
 let listed = false;
+/** The last listing failed: whether a program runs is not known, so closing asks. */
+let stale = false;
 /** The screen drawn was drawn after the first listing (not the "Reading…" state). */
 let screenListed = false;
 /** The tree is drawn (after `init`): before it, a context or a visibility change waits for `init`. */
@@ -196,6 +198,7 @@ const listInTurn = oneAtATime(listOnce);
 /** One listing; a failure keeps the strip as it was and says why. */
 async function listOnce(again: () => void): Promise<void> {
   let list: Session[] | null;
+  stale = true;
   try {
     list = sessionsOf(await call("list_sessions", {}));
   } catch (e) {
@@ -204,6 +207,7 @@ async function listOnce(again: () => void): Promise<void> {
   }
   if (list === null) return showError(words.t("failed.list", { reason: words.t("otherAnswer") }));
   showError("");
+  stale = false;
   // The first listing tells which tabs of the layout lost their session (a server restart): each
   // starts again in its place, once, and the sessions are listed anew. A refused one stays, ended.
   const lost = remembered === null ? [] : restoredOf(remembered, list);
@@ -347,13 +351,13 @@ function choose(id: string): void {
   draw();
 }
 
-/** The ✕ of a tab: closes at once at an idle prompt, asks first while a program runs. */
+/** The ✕ of a tab: closes at once at an idle prompt, asks first while a program runs or when that is not known. */
 async function askClose(id: string): Promise<void> {
-  // Busy is asked now: the list may be seconds old.
+  // Busy is asked now: the list may be seconds old. When that listing fails, busy is not known: it asks.
   await refresh();
   const session = sessions.find((s) => s.id === id);
   if (!session) return;
-  const question = closeQuestion(session, profiles, words);
+  const question = closeQuestion(stale ? { ...session, busy: null } : session, profiles, words);
   if (!question) return close(id);
   dialog.ask(id, question, words.t("close.agent"));
 }
@@ -361,11 +365,6 @@ async function askClose(id: string): Promise<void> {
 async function close(id: string): Promise<void> {
   const session = sessions.find((s) => s.id === id);
   await closeTabs([id], words.t("announce.closed", { name: session ? nameOf(session, profiles) : id }));
-}
-
-/** Close all ended: every ended tab, restored or exited, an agent's too (its ✕ would not ask either). */
-async function closeEnded(): Promise<void> {
-  await closeTabs(sessions.filter((s) => s.state === "ended").map((s) => s.id), words.t("announce.closedEnded"));
 }
 
 /**
@@ -473,7 +472,8 @@ onViewEvent("action", (data) => {
   else if (action === "move-left" || action === "move-right") reorder(step(stripIds(), session, action === "move-left" ? -1 : 1), session);
   else if (action === "duplicate") duplicate(session);
   else if (action === "restart") void restart(session);
-  else if (action === "close-ended") void closeEnded();
+  // Close all ended: every ended tab, restored or exited, an agent's too (its ✕ would not ask either).
+  else if (action === "close-ended") void closeTabs(sessions.filter((s) => s.state === "ended").map((s) => s.id), words.t("announce.closedEnded"));
 });
 
 /** Duplicate: a new session of the same profile in the same folder, right after the original, shown. */

@@ -114,15 +114,25 @@ describe("a Markdown file in the Files tab", () => {
     expect(header.props).toMatchObject({ title: "README.md", truncate: "middle" });
     const toolbar = shell.find("ui-page-toolbar", (n) => header.children.includes(n.id));
     expect(toolbar.props).toMatchObject({ label: s.t("fileActions"), items: [{ key: "refresh", label: s.t("refreshFile"), iconOnly: true }] });
-    expect(toolbar.children).toHaveLength(4);
+    expect(toolbar.children).toHaveLength(3);
     const tagsIn = (id: string | undefined) =>
       [...shell.walk(id ?? "~")].map((n) => n.tag).filter((tag) => tag === "ui-copy-button" || tag === "ui-button" || tag === "ui-segmented" || tag === "ui-icon-button");
-    // The fourth is the wand's slot (filePane.test.ts).
-    const [copyBox, saveBox, switchBox, wandSlot] = toolbar.children;
-    expect(shell.nodes.get(wandSlot ?? "")?.props.wandSlot).toBe(true);
+    // Save and the switch are each in a row that never wraps, a place for the wand after them.
+    const [copyBox, saveRow, switchRow] = toolbar.children;
+    const [saveBox, bySave] = shell.nodes.get(saveRow ?? "")?.children ?? [];
+    const [switchBox, bySwitch] = shell.nodes.get(switchRow ?? "")?.children ?? [];
+    const slots = () => [bySave, bySwitch].map((id) => shell.nodes.get(id ?? "")?.props.wandSlot);
+    expect(shell.nodes.get(switchRow ?? "")?.props.wrap ?? false).toBe(false);
+    expect(slots()).toEqual([false, true]);
     expect([tagsIn(copyBox), tagsIn(saveBox), tagsIn(switchBox)]).toEqual([["ui-copy-button"], [], ["ui-segmented"]]);
     await pick("text");
     expect([tagsIn(copyBox), tagsIn(saveBox), tagsIn(switchBox)]).toEqual([["ui-copy-button"], ["ui-button"], ["ui-segmented"]]);
+    expect(slots()).toEqual([false, true]);
+    // A file with no switch: the wand goes beside Save; back here, beside the switch again.
+    await open(["src", "main.rs"]);
+    expect(slots()).toEqual([true, false]);
+    await open(["README.md"]);
+    expect(slots()).toEqual([false, true]);
     await pick("rendered");
     const padded = () => shell.all("ui-stack").filter((n) => n.props.padInline !== undefined || n.props.pad !== undefined);
     const inside = (tag: string) => padded().some((box) => [...shell.walk(box.id)].some((n) => n.tag === tag));
