@@ -38,6 +38,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { chipLink } from "./linkText";
+import { htmlTextOnce } from "./markdownGuard";
 import { alertOf, htmlBlocks, htmlInlines, inlineText, type HtmlEnv } from "./markdownHtml";
 import { headingSlug, imagePath, localHref } from "./markdownLinks";
 import { MAX_COLUMNS, MAX_DEPTH, MAX_IMAGES, type MdAlign, type MdBlock, type MdHeadingLevel, type MdInline } from "./markdownNodes";
@@ -369,7 +370,8 @@ function blocks(nodes: readonly Nodes[], ctx: Context, depth: number): MdBlock[]
 }
 
 function parseWhole(text: string): Root {
-  return fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+  // htmlTextOnce: the parser's own inline HTML, but an opener that cannot end is not read to the text's end again.
+  return fromMarkdown(text, { extensions: [gfm(), htmlTextOnce], mdastExtensions: [gfmFromMarkdown()] });
 }
 
 function render(text: string, policy: Policy, wikiLinks = false, stream?: MarkdownStream): MdBlock[] {

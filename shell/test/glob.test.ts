@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { globMatch } from "../src/plugins/glob";
-import { growthRatio, linearLimit } from "./timing";
+import { callsOf, linearSteps } from "./steps";
 
 function yes(pattern: string, ...paths: string[]): void {
   for (const path of paths) expect(globMatch(pattern, path), `${pattern} ~ ${path}`).toBe(true);
@@ -99,27 +99,45 @@ describe("globMatch", () => {
 });
 
 describe("globMatch's running time", () => {
-  // Growth, not time: four times the name must take about four times as long (a backtracking
-  // match is polynomial or worse in the name, so it shows as a far larger ratio on any machine).
-  const k = 4;
+  // Work counted, not timed: the automaton visits each state it can be in through its stack's
+  // `pop`, so the pops are its steps (plus one `pop` of the name's segments). Its promise is
+  // O(states × code points): at most STEPS_PER_CHAR pops per pattern character and code point
+  // (1.2 to 2 measured), and pops that grow as the name does. A backtracking match, or one
+  // quadratic in the name, passes its budget and the counter stops it there, where no test
+  // deadline could stop a synchronous loop. No clock, so load and coverage change nothing.
+  const STEPS_PER_CHAR = 4;
+  const GROWTH = 4;
+  /** The pops of `pattern` against `name`, which must miss; the pop past `limit` throws. */
+  const steps = (pattern: string, name: string, limit: number): number => {
+    globMatch(pattern, ""); // Compiled and cached here, so only the matching is counted.
+    let matched = true;
+    const pops = callsOf(Array.prototype, "pop", () => { matched = globMatch(pattern, name); }, limit);
+    expect(matched).toBe(false);
+    // The count sees the automaton's work: at least one step for each code point.
+    expect(pops).toBeGreaterThan(name.length);
+    return pops;
+  };
+  const bounded = (pattern: string, name: string): number =>
+    steps(pattern, name, STEPS_PER_CHAR * pattern.length * (name.length + 1));
+  /** Within the budget for `piece` repeated `count` times, and steps that grow no faster than the name. */
+  const linear = (pattern: string, piece: string, count: number): void => {
+    const limit = linearSteps(GROWTH) * bounded(pattern, piece.repeat(count));
+    expect(steps(pattern, piece.repeat(count * GROWTH), limit)).toBeLessThanOrEqual(limit);
+  };
 
   it("does not backtrack on many stars", () => {
-    const pattern = `${"*a".repeat(12)}*b`;
-    const ratio = growthRatio((n) => { const name = "a".repeat(n); return () => { expect(globMatch(pattern, name)).toBe(false); }; }, 2000, k);
-    expect(ratio).toBeLessThan(linearLimit(k));
+    linear(`${"*a".repeat(12)}*b`, "a", 1000);
   });
 
-  it("stays fast on the longest pattern allowed against a long name", () => {
+  it("stays within its budget on the longest pattern allowed", () => {
     const pattern = `${"*a".repeat(255)}*b`;
     expect(pattern.length).toBeLessThanOrEqual(512);
-    const ratio = growthRatio((n) => { const name = "a".repeat(n); return () => { expect(globMatch(pattern, name)).toBe(false); }; }, 500, k);
-    expect(ratio).toBeLessThan(linearLimit(k));
+    // Every star is live from the 255th code point on: the most states the automaton carries.
+    bounded(pattern, "a".repeat(1000));
   });
 
-  it("stays fast with `**` and braces piled up", () => {
-    const pattern = `${"**/{a,*,?}".repeat(40)}/b`;
-    const ratio = growthRatio((n) => { const name = "a/".repeat(n); return () => { expect(globMatch(pattern, name)).toBe(false); }; }, 200, k);
-    expect(ratio).toBeLessThan(linearLimit(k));
+  it("stays linear with `**` and braces piled up", () => {
+    linear(`${"**/{a,*,?}".repeat(40)}/b`, "a/", 250);
   });
 });
 

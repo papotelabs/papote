@@ -156,7 +156,11 @@ describe("a chip in a text", () => {
 describe("the chips of the person's bubble", () => {
   /** The first `--name` of `css`, as a colour. */
   function token(css: string, name: string): Rgb {
-    const value = new RegExp(`--${name}:\\s*([^;]+);`).exec(css)?.[1]?.replace(/\/\*.*$/, "").trim();
+    const key = `--${name}:`;
+    let value: string | undefined;
+    for (let at = css.indexOf(key); at !== -1 && value === undefined; at = css.indexOf(key, at + 1)) {
+      value = /^\s*([^;]+);/.exec(css.slice(at + key.length))?.[1]?.replace(/\/\*.*$/, "").trim();
+    }
     const rgb = value === undefined ? null : parseColor(value);
     if (!rgb) throw new Error(`--${name} is not a colour: ${value ?? "absent"}`);
     return rgb;

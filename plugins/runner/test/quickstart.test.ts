@@ -3,7 +3,7 @@
 // and Restart through the tab's own handlers and refusals, the way to the Runner tab for a script
 // that needs the person's OK, a missing script's Remove, and reading again on the Runner's events.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeScript } from "./backend.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
 import type { ConfigHost } from "@papote/plugin-common/testing";
@@ -20,12 +20,30 @@ class PanelShell extends FakeShell {
 }
 
 let shell: PanelShell;
+/** Whether the panel of `shell` is still running. */
+let running = false;
+
+/**
+ * Disposes the panel open, as the dashboard does when it goes: its poller stops. Left running, a
+ * panel's timer (2 s while a run is live) reads `scripts` through whichever shell is installed then,
+ * so a later test saw a read it never made.
+ */
+async function close(): Promise<void> {
+  if (!running) return;
+  running = false;
+  shell.post({ t: "dispose" });
+  await shell.settle();
+}
+
+afterEach(close);
 
 async function open(handlers: Record<string, Handler>, config: Record<string, unknown> = {}, opts: { host?: ConfigHost; size?: string; columns?: number } = {}): Promise<void> {
+  await close();
   shell = new PanelShell(handlers, opts.host);
   shell.install();
   vi.resetModules();
   await import("../views/panel/quickstart.ts");
+  running = true;
   shell.panel(config, opts.size ?? "regular", opts.columns ?? 2);
   await shell.settle();
   expect(shell.refused).toEqual([]);
@@ -142,7 +160,8 @@ describe("the Quick start panel", () => {
   });
 
   it("links a script that needs the person's OK to the Runner tab, with no Start", async () => {
-    await open(backend().handlers(), { scripts: ["lint"] });
+    // No run live: the panel's own timer waits 30 s, not 2, so the one read below is the start's.
+    await open(new FakeBackend([dev, build, lint], ["dev", "build"]).handlers(), { scripts: ["lint"] });
     expect(shell.one("ui-status").props.state).toBe("warning");
     expect(shell.text()).toContain("Needs your OK");
     expect(has("Start lint")).toBe(false);

@@ -4,7 +4,7 @@
 // linear time into safe nodes; none becomes a link the shell would follow off this origin.
 
 import { describe, expect, it } from "vitest";
-import { growthRatio, linearLimit } from "./timing";
+import { linearSteps, parserSteps } from "./steps";
 import { PARSE_BUDGET_MS, parseBudget, parseJob, parsesInline } from "../src/state/markdownJob";
 import { linksOf, linkScheme, splitLinks, MAX_LINKS_PER_TEXT } from "../src/state/linkText";
 import { MAX_MARKDOWN, documentMarkdown, messageMarkdown, renderableMarkdown, tame, type MdBlock, type MdInline } from "../src/state/markdown";
@@ -180,36 +180,50 @@ describe("documentMarkdown and messageMarkdown: hostile links", () => {
 
   it("reads closing brackets, stray or before a parenthesis, in linear time", () => {
     // The parser looks back over the whole paragraph for each `]` with no `[`: untamed, that is quadratic.
-    // Eight times the text must take about eight times as long, not sixty-four: 2,000 to 16,000
-    // characters, under a store page's MAX_MARKDOWN and far past MAX_STRAY_CLOSERS. Small enough to
-    // stay well within the budget under coverage on a loaded runner, where 15,000 to 60,000 did not.
+    // Eight times the text must take about eight times the parser's steps, not sixty-four: 1,000 to
+    // 8,000 characters, under a store page's MAX_MARKDOWN and twenty times MAX_STRAY_CLOSERS and
+    // more. Steps, not time (steps.ts): untamed, a flood in one paragraph takes about 64 times the
+    // steps. The large read is counted alone (compare: false): checked twice, the count took 4 s
+    // for the 1.9 s of parsing at twice these sizes.
     const k = 8;
     for (const unit of ["]", "](", "]]", "]\n", "](\n\n"]) {
       const of = (n: number) => unit.repeat(Math.ceil(n / unit.length));
-      const document = growthRatio((n) => { const text = of(n); return () => { documentMarkdown(text, 0, true); }; }, 2000, k);
-      expect(document, `document ${JSON.stringify(unit)}`).toBeLessThan(linearLimit(k));
-      const store = growthRatio((n) => { const text = of(n).slice(0, MAX_MARKDOWN); return () => { renderableMarkdown(text); }; }, 2000, k);
-      expect(store, `store ${JSON.stringify(unit)}`).toBeLessThan(linearLimit(k));
+      for (const [name, read] of [["document", (text: string) => documentMarkdown(text, 0, true)], ["store", renderableMarkdown]] as const) {
+        const small = parserSteps(() => read(of(1000)));
+        const large = parserSteps(() => read(of(1000 * k).slice(0, MAX_MARKDOWN)), { compare: false });
+        expect(small, `${name} ${JSON.stringify(unit)}`).toBeGreaterThan(0);
+        expect(large, `${name} ${JSON.stringify(unit)}`).toBeLessThanOrEqual(small * linearSteps(k));
+      }
     }
   }, 60_000);
 
   it("reads long runs of unbalanced openers, ticks and tags in linear time", () => {
+    // Steps, not time (steps.ts): a cap of 2.5 s on 60,000 characters failed under load with
+    // coverage (5.1 s). 1,000 to 8,000 characters take 8 times the steps, or the same once tamed.
+    const k = 8;
     for (const unit of ["[", "[[", "`", "[[a|", "![", "<", "> - ", "- ", "# "]) {
-      const text = unit.repeat(Math.ceil(60_000 / unit.length));
-      expect(timed(() => documentMarkdown(text, 0, true)), JSON.stringify(unit)).toBeLessThan(2500);
+      const of = (n: number) => unit.repeat(Math.ceil(n / unit.length));
+      const small = parserSteps(() => documentMarkdown(of(1000), 0, true));
+      const large = parserSteps(() => documentMarkdown(of(1000 * k), 0, true), { compare: false });
+      expect(small, JSON.stringify(unit)).toBeGreaterThan(0);
+      expect(large, JSON.stringify(unit)).toBeLessThanOrEqual(small * linearSteps(k));
     }
   }, 30_000);
 
   it("sends the constructs the parser is mildly quadratic on to a worker with a budget, and still reads them", () => {
     // How long they take is not the claim (it depends on the machine, and micromark is quadratic here);
     // that the page does not parse them itself is, and that the budget stays finite. The pool's
-    // termination past the budget is covered in markdownPool.test.ts.
+    // termination past the budget is covered in markdownPool.test.ts. The read is of a quarter of
+    // the page, itself a worker's: the whole page's five took 5.4 s here and 19 to 53 s under load
+    // with coverage, against a quarter's 0.6 s.
     for (const unit of ["[a](", "*_", "[a][", "[^a", "[a](<"]) {
       const text = unit.repeat(Math.ceil(MAX_MARKDOWN / unit.length));
       const job = { kind: "store" as const, text, aboutImages: [] };
       expect(parsesInline(text), JSON.stringify(unit)).toBe(false);
       expect(parseBudget(job), JSON.stringify(unit)).toBeLessThanOrEqual(PARSE_BUDGET_MS + 4 * 20);
-      expect(parseJob(job).length, JSON.stringify(unit)).toBeGreaterThan(0);
+      const quarter = text.slice(0, MAX_MARKDOWN / 4);
+      expect(parsesInline(quarter), JSON.stringify(unit)).toBe(false);
+      expect(parseJob({ ...job, text: quarter }).length, JSON.stringify(unit)).toBeGreaterThan(0);
     }
   }, 60_000);
 
