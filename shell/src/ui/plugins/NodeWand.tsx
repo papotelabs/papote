@@ -76,7 +76,7 @@ export function HostWand(props: { ctx: Ctx; host: WandHost }) {
 }
 
 /** A `wandSlot`'s wand: the nearest named host's, claimed while drawn here. */
-function SlotWand(props: { ctx: Ctx; from: WandHost | undefined }) {
+export function SlotWand(props: { ctx: Ctx; from: WandHost | undefined }) {
   const target = createMemo(() => namedHost(props.from));
   // At once, not after paint: the host's own wand is then never drawn.
   createComputed(() => {

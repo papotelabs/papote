@@ -3,12 +3,11 @@
 // checks them and sends one `settings.set` with what changed.
 
 import type { Workspace } from "@bindings/Workspace";
-import { CLAUDE_FIELDS, isClaudeDefault, saveClaude } from "../../state/claudeSettings";
+import { CLAUDE_ANCHOR, CLAUDE_FIELDS, isClaudeDefault, saveClaude } from "../../state/claudeSettings";
 import { cls } from "./claudeSettingsStrings";
 import { LimitsForm } from "./LimitsForm";
 
-/** The id of the card, and the address fragment a link may use. */
-export const CLAUDE_ANCHOR = "claude-settings";
+export { CLAUDE_ANCHOR } from "../../state/claudeSettings";
 
 /** The Claude Code card: start timeout, silence timeout and process count. */
 export function ClaudeSettings(props: { workspace: Workspace }) {
@@ -23,7 +22,7 @@ export function ClaudeSettings(props: { workspace: Workspace }) {
       intro={cls("intro")}
       word={cls}
       labelOf={(key) => cls(`${key}.label`)}
-      hintOf={(key) => cls(`${key}.hint`)}
+      hintOf={(key) => cls(`${key}.hint`, { memory: cls("claudeMaxMemoryMb.label") })}
       save={saveClaude}
     />
   );

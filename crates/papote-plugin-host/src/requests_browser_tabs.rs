@@ -221,6 +221,8 @@ fn decorate(access: &BrowserAccess, caller: &Caller, mut list: TabList) -> TabLi
             list.tabs.retain_mut(|info| {
                 info.active = false;
                 info.shares.clear();
+                // The person's view draws it; an agent's answers stay as they were.
+                info.load_error = None;
                 if info.page == PageOwner::Conversation(conversation.clone()) {
                     info.access = Some(AccessLevel::Control);
                     return true;

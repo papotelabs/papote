@@ -1,5 +1,7 @@
 //! The backend kind and the component hash in grants: recorded when a plugin is added (a
-//! wasm plugin whose component cannot be read is not added), and read as they are at start.
+//! wasm plugin whose component cannot be read is not added), recorded again by Papote's own
+//! changes of the files (an update, a Reload, a local folder read again), and read as they are
+//! at start but for a plugin updated by an older Papote.
 
 use super::tests::{dev, setup_with};
 use super::*;
@@ -29,10 +31,10 @@ fn add(gateway: &PluginGateway, id: &str) {
 }
 
 #[test]
-fn adding_records_the_kind_and_a_wasm_components_hash() {
+fn adding_records_the_kind_and_the_hash_of_the_backend_file() {
     let s = setup_with(vec![wasm(), native()]);
     s.plugins.set_digest("boxed", "ab12");
-    s.plugins.set_digest("free", "never-asked");
+    s.plugins.set_digest("free", "cd34");
     add(&s.gateway, "boxed");
     add(&s.gateway, "free");
 
@@ -42,8 +44,9 @@ fn adding_records_the_kind_and_a_wasm_components_hash() {
     let free = grant_of(&s.gateway, "free");
     assert_eq!(free.backend, BackendKind::Native);
     assert_eq!(
-        free.component_sha256, None,
-        "a native plugin has no component"
+        free.component_sha256.as_deref(),
+        Some("cd34"),
+        "a native backend's own file is pinned like a component"
     );
     // The host is told the same records.
     let told = s.plugins.added(&dev());
@@ -69,8 +72,9 @@ fn a_wasm_plugin_whose_component_cannot_be_read_is_not_added() {
         s.plugins.added(&dev()).is_empty(),
         "the host is told nothing"
     );
-    // A native plugin needs none.
+    // A native plugin with no file to pin (the fake host reads none) needs none.
     add(&s.gateway, "free");
+    assert_eq!(grant_of(&s.gateway, "free").component_sha256, None);
 }
 
 #[test]
@@ -109,6 +113,173 @@ fn a_plugin_without_a_backend_is_recorded_as_wasm_without_a_hash() {
     add(&s.gateway, "plain");
     let g = grant_of(&s.gateway, "plain");
     assert_eq!((g.backend, g.component_sha256), (BackendKind::Wasm, None));
+}
+
+/// The plugins found now hold `boxed` at `version`, its component read as `digest`.
+fn new_files(s: &super::tests::Setup, version: &str, digest: &str) {
+    let mut found = s.plugins.found();
+    found.valid.retain(|m| m.id.as_str() != "boxed");
+    let mut m = wasm();
+    m["version"] = json!(version);
+    found
+        .valid
+        .push(crate::plugin::manifest::parse(&m.to_string()).unwrap());
+    s.plugins.set_found(found);
+    s.plugins.set_digest("boxed", digest);
+}
+
+/// `boxed` added with its component read as `ab12`.
+fn added_boxed() -> super::tests::Setup {
+    let s = setup_with(vec![wasm()]);
+    s.plugins.set_digest("boxed", "ab12");
+    add(&s.gateway, "boxed");
+    s
+}
+
+fn boxed() -> crate::plugin::names::PluginId {
+    crate::plugin::names::PluginId::parse("boxed").unwrap()
+}
+
+/// The grant now holds `digest` and `version`, its permissions as they were, and the host was
+/// told the same.
+fn recorded(s: &super::tests::Setup, before: &PluginGrant, digest: &str, version: &str) {
+    let now = grant_of(&s.gateway, "boxed");
+    assert_eq!(now.component_sha256.as_deref(), Some(digest));
+    assert_eq!(now.version, version);
+    assert_eq!(now.permissions, before.permissions, "no permission changes");
+    assert!(s.plugins.added(&dev()).contains(&now));
+}
+
+#[test]
+fn an_installed_update_records_the_new_files_before_it_is_put_in_force() {
+    let s = added_boxed();
+    let before = grant_of(&s.gateway, "boxed");
+    new_files(&s, "2.0.0", "ffff");
+    let record = crate::plugin::install::InstalledVersion {
+        origin: crate::plugin::install::InstallOrigin::Recovered,
+        checksum: "00".into(),
+        installed_at: crate::time::Timestamp(1),
+    };
+    let now = crate::plugin::install_package::InstalledNow {
+        dir: std::path::PathBuf::from("plugins/boxed/2.0.0"),
+        record: crate::plugin::install::InstalledPlugin {
+            active: "2.0.0".into(),
+            previous: None,
+            versions: [("2.0.0".to_owned(), record)].into(),
+        },
+    };
+    block_on(s.gateway.installed_changed(&boxed(), Some(now))).unwrap();
+    recorded(&s, &before, "ffff", "2.0.0");
+}
+
+#[test]
+fn a_reload_records_the_files_as_they_are() {
+    let s = added_boxed();
+    let before = grant_of(&s.gateway, "boxed");
+    new_files(&s, "1.0.0", "ffff");
+    block_on(s.gateway.reload("boxed")).unwrap();
+    recorded(&s, &before, "ffff", "1.0.0");
+}
+
+#[test]
+fn a_local_folder_read_again_records_the_files_as_they_are() {
+    let s = added_boxed();
+    let before = grant_of(&s.gateway, "boxed");
+    new_files(&s, "1.0.1", "ffff");
+    s.plugins
+        .set_folder_sync(crate::plugin::local_folder::FolderSync {
+            changed: vec![boxed()],
+            ..Default::default()
+        });
+    let folder = std::path::PathBuf::from("dev");
+    block_on(s.gateway.local_folder_changed(&folder, true)).unwrap();
+    recorded(&s, &before, "ffff", "1.0.1");
+}
+
+#[test]
+fn an_uninstall_holding_every_workspace_puts_the_removal_in_force_without_waiting() {
+    let s = added_boxed();
+    let hold = block_on(s.gateway.hold_for_uninstall(&boxed())).unwrap();
+    // A removal records nothing, so it never waits for the workspaces it holds.
+    assert_eq!(
+        block_on(s.gateway.installed_changed(&boxed(), None)).unwrap(),
+        None
+    );
+    drop(hold);
+}
+
+/// `boxed`'s grant as a Papote saved it before updates were pinned: no `pinsUpdates` in its
+/// JSON.
+fn saved_before_pinning(s: &super::tests::Setup) -> PluginGrant {
+    let mut json = serde_json::to_value(grant_of(&s.gateway, "boxed")).unwrap();
+    assert!(
+        json.as_object_mut()
+            .unwrap()
+            .remove("pinsUpdates")
+            .is_some()
+    );
+    let old: PluginGrant = serde_json::from_value(json).unwrap();
+    assert!(!old.pins_updates, "absent reads as false");
+    block_on(s.gateway.store.set_added_plugins(&dev(), vec![old.clone()])).unwrap();
+    old
+}
+
+#[test]
+fn every_grant_written_pins_updates() {
+    let s = added_boxed();
+    assert!(grant_of(&s.gateway, "boxed").pins_updates, "added");
+    saved_before_pinning(&s);
+    new_files(&s, "1.0.0", "ffff");
+    block_on(s.gateway.reload("boxed")).unwrap();
+    assert!(
+        grant_of(&s.gateway, "boxed").pins_updates,
+        "recorded by a Reload"
+    );
+}
+
+#[test]
+fn at_load_a_grant_saved_before_pinning_takes_the_files_of_a_newer_version_once() {
+    // Updated by a Papote that did not record the digest at each update.
+    let s = added_boxed();
+    let before = saved_before_pinning(&s);
+    new_files(&s, "2.0.0", "ffff");
+    block_on(s.gateway.load()).unwrap();
+    recorded(&s, &before, "ffff", "2.0.0");
+    assert!(
+        grant_of(&s.gateway, "boxed").pins_updates,
+        "accepted once only"
+    );
+    // Pinning now: another version bump with other files is not taken.
+    new_files(&s, "3.0.0", "0bad");
+    block_on(s.gateway.load()).unwrap();
+    recorded(&s, &before, "ffff", "2.0.0");
+}
+
+#[test]
+fn at_load_a_grant_saved_before_pinning_at_its_version_only_starts_pinning() {
+    let s = added_boxed();
+    let before = saved_before_pinning(&s);
+    // A file changed in place: same version, so not taken.
+    s.plugins.set_digest("boxed", "0bad");
+    block_on(s.gateway.load()).unwrap();
+    recorded(&s, &before, "ab12", "1.0.0");
+    assert!(grant_of(&s.gateway, "boxed").pins_updates);
+    // A bump after that is not taken either.
+    new_files(&s, "2.0.0", "ffff");
+    block_on(s.gateway.load()).unwrap();
+    recorded(&s, &before, "ab12", "1.0.0");
+}
+
+#[test]
+fn at_load_a_pinning_grant_with_a_bumped_version_and_changed_files_is_left_to_be_refused() {
+    // Someone replaced the files and bumped the version in plugin.json: no update, no Reload.
+    let s = added_boxed();
+    let before = grant_of(&s.gateway, "boxed");
+    new_files(&s, "9.9.9", "ffff");
+    block_on(s.gateway.load()).unwrap();
+    let now = grant_of(&s.gateway, "boxed");
+    assert_eq!(now, before, "nothing accepted: the start refuses the files");
+    assert_eq!(s.plugins.added(&dev()), [before]);
 }
 
 #[test]

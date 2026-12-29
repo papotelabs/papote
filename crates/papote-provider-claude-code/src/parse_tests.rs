@@ -53,8 +53,8 @@ fn a_text_answer_is_one_step_with_its_usage_then_done() {
         })
     );
     let n = out.len();
-    assert_eq!(out[n - 4], Parsed::StepEnded);
-    match &out[n - 3] {
+    assert_eq!(out[n - 5], Parsed::StepEnded);
+    match &out[n - 4] {
         Parsed::Plan(plan) => {
             assert_eq!(plan.status, "allowed");
             assert_eq!(plan.limit_type.as_deref(), Some("five_hour"));
@@ -64,8 +64,10 @@ fn a_text_answer_is_one_step_with_its_usage_then_done() {
         }
         other => panic!("{other:?}"),
     }
-    assert_eq!(out[n - 2], Parsed::ContextWindow(1_000_000));
-    assert!(matches!(out[n - 1], Parsed::Done { total_cost_usd: Some(c) } if c > 0.0));
+    assert_eq!(out[n - 3], Parsed::ContextWindow(1_000_000));
+    // Its own cost of the run, $0.0001329, before the end.
+    assert_eq!(out[n - 2], Parsed::Cost { micros: 133 });
+    assert_eq!(out[n - 1], Parsed::Done);
 }
 
 /// A streamed call's cost as the engine prices it: Claude Code's price, 1.25 × input for the
@@ -225,7 +227,7 @@ fn tool_calls_are_announced_once_with_their_wire_name() {
     ids.dedup();
     assert_eq!(ids.len(), calls.len(), "each call once");
     assert!(matches!(out[0], Parsed::Init { .. }), "{:?}", out[0]);
-    assert!(matches!(out.last(), Some(Parsed::Done { .. })));
+    assert_eq!(out.last(), Some(&Parsed::Done));
 }
 
 #[test]
@@ -290,7 +292,7 @@ fn a_good_result_with_an_unknown_terminal_reason_fails_other() {
     assert_eq!(e.kind, ProviderErrorKind::Other);
     assert!(e.message.contains("a_new_reason"), "{}", e.message);
     let known = Parser::default().feed(&good("completed"), 0);
-    assert!(matches!(known[0], Parsed::Done { .. }), "{known:?}");
+    assert_eq!(known, [Parsed::Done]);
 }
 
 #[test]

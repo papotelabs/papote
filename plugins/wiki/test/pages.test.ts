@@ -103,10 +103,15 @@ describe("the Pages pane", () => {
 
   it("searches the wiki as you type, and says when nothing matches", async () => {
     await start(sample());
-    await act(shell.one("ui-text-field", { label: "Search the wiki" }), "input", { value: "server" });
-    expect(shell.one("ui-list-item", { label: "Restarts" }).props.key).toBe("d3");
-    expect(shell.one("ui-link", { href: "papote:wiki/d3" })).toBeTruthy();
-    expect(String(shell.one("ui-list-item", { label: "Restarts" }).props.detail)).toContain("runner");
+    const field = shell.one("ui-text-field", { label: "Search the wiki" });
+    expect(field.props).toMatchObject({ search: true, labelHidden: true, placeholder: "Search the wiki" });
+    await act(field, "input", { value: "server" });
+    // The title is the link, with no label of the row's own and no separate Open.
+    const row = shell.one("ui-list-item", { key: "d3" });
+    expect(row.props.label).toBeUndefined();
+    expect(shell.textOf(shell.one("ui-link", { href: "papote:wiki/d3" }))).toBe("Restarts");
+    expect(shell.all("ui-link").map((n) => shell.textOf(n))).not.toContain("Open");
+    expect(row.props.detail).toBe("runner");
     await act(shell.one("ui-text-field", { label: "Search the wiki" }), "input", { value: "zzz" });
     expect(shell.text()).toContain("No page holds “zzz”.");
     await act(shell.one("ui-text-field", { label: "Search the wiki" }), "input", { value: "" });
@@ -120,7 +125,7 @@ describe("the Pages pane", () => {
     for (const value of ["s", "se", "ser", "serv", "server"]) shell.event(field, "input", { value });
     await shell.settle();
     expect(b.searched).toEqual(["s", "server"]);
-    expect(shell.one("ui-list-item", { label: "Restarts" }).props.key).toBe("d3");
+    expect(shell.one("ui-list-item", { key: "d3" })).toBeTruthy();
   });
 
   it("draws once when the wiki is read again with a search shown", async () => {
@@ -130,6 +135,6 @@ describe("the Pages pane", () => {
     shell.viewEvent("changed", {});
     await shell.settle();
     expect(shell.records.filter((r) => r.op === "remove").length - before).toBe(1);
-    expect(shell.one("ui-list-item", { label: "Restarts" })).toBeTruthy();
+    expect(shell.one("ui-list-item", { key: "d3" })).toBeTruthy();
   });
 });

@@ -9,8 +9,9 @@ import { RpcFailure, codes } from "../src/api/rpc";
 import {
   MIN_PASSWORD,
   heldCount,
-  newPasswordProblem,
+  newPasswordMistake,
   refusalText,
+  refusedPasswordMistake,
   secretRefOf,
   secretsErrorText,
   secretsRefusalOf,
@@ -47,21 +48,31 @@ describe("secretsRefusalOf", () => {
   });
 });
 
-describe("newPasswordProblem", () => {
-  it("wants a password, at least 8 characters, typed twice alike", () => {
-    expect(newPasswordProblem("", "")).not.toBeNull();
-    expect(newPasswordProblem("1234567", "1234567")).toContain("8");
-    expect(newPasswordProblem("12345678", "12345679")).not.toBeNull();
-    expect(newPasswordProblem("12345678", "12345678")).toBeNull();
+describe("newPasswordMistake", () => {
+  it("wants a password, at least 8 characters, typed twice alike, and names the field at fault", () => {
+    expect(newPasswordMistake("", "")).toEqual({ field: "first", text: "Type a password." });
+    expect(newPasswordMistake("1234567", "1234567")).toMatchObject({ field: "first" });
+    expect(newPasswordMistake("1234567", "1234567")?.text).toContain("8");
+    expect(newPasswordMistake("12345678", "12345679")).toEqual({ field: "again", text: "The two passwords differ. Type it again." });
+    expect(newPasswordMistake("12345678", "12345678")).toBeNull();
   });
 
   it("counts characters, not UTF-16 units, and never says the password", () => {
     // Seven emoji are fourteen UTF-16 units: still too short.
     const seven = "🔑".repeat(7);
-    const problem = newPasswordProblem(seven, seven);
+    const problem = newPasswordMistake(seven, seven);
     expect(problem).not.toBeNull();
-    expect(problem).not.toContain("🔑");
-    expect(newPasswordProblem("🔑".repeat(8), "🔑".repeat(8))).toBeNull();
+    expect(problem?.text).not.toContain("🔑");
+    expect(newPasswordMistake("🔑".repeat(8), "🔑".repeat(8))).toBeNull();
+  });
+});
+
+describe("refusedPasswordMistake", () => {
+  it("puts a wrong password at the current one, a weak one at the new one, and is null for a real failure", () => {
+    expect(refusedPasswordMistake(refusal("wrongPassword"))).toEqual({ field: "current", text: "This is not the current password. Nothing was changed." });
+    expect(refusedPasswordMistake(refusal("weakPassword"))).toMatchObject({ field: "first" });
+    expect(refusedPasswordMistake(refusal("unreadable"))).toBeNull();
+    expect(refusedPasswordMistake(new Error("socket closed"))).toBeNull();
   });
 });
 

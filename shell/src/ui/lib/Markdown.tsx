@@ -1,13 +1,15 @@
 // `ui-markdown`: a Markdown document (a README, a wiki page) drawn from the safe tree of
-// state/markdown.ts, never from HTML. An `https:` link opens outside Papote (an `http:` one too
+// state/markdown.ts, never from an HTML string: the HTML a README uses (`<div align>`, `<img
+// width>`, `<details>`…) is read into that same tree (state/markdownHtml.ts), any other tag shown
+// as text. An `https:` link opens outside Papote (an `http:` one too
 // with `httpLinks`, its tooltip saying it is not encrypted); a `#anchor` of a
 // heading of this document is scrolled to here; any other local link (a relative path, an
 // anchor of no heading here) goes to `onLink`, resolved against `path`. An image that is a file
 // of the workspace (a relative path, read from `path`'s folder) is loaded at once, through the
 // Files plugin; an `https:` one on a click of its placeholder; any other never (state/markdown.ts).
 // While it scrolls itself, `onPlace` hears where (markdownScroll.ts) and `scrollTo` goes back there.
-// With `wikiLinks`, `[[target]]` links are drawn as link chips, all of the document resolved in one
-// batch (state/wikiLinks.ts). A fenced block of a language a plugin draws (`shell.fence`, the Diagrams plugin's `mermaid` and
+// With `wikiLinks`, `[[target]]` links and Markdown links to a plugin's scheme (`[words](file:x)`)
+// are drawn as link chips, all of the document resolved in one batch (state/wikiLinks.ts). A fenced block of a language a plugin draws (`shell.fence`, the Diagrams plugin's `mermaid` and
 // `salt`) is drawn by that plugin's render frame (diagrams/); any other stays code.
 
 import type { MarkdownScroll, MarkdownScrollTo } from "@papote/plugin";
@@ -133,7 +135,7 @@ export function Markdown(props: MarkdownProps) {
     // A store page's image: documentMarkdown makes none.
     image: () => null,
     // A file of the workspace, its path already resolved against `path`'s folder by the parse.
-    fileImage: (file, alt) => <MdFileImage class={DOC_LOOK.picture} path={file} alt={alt} />,
+    fileImage: (file, alt, size) => <MdFileImage class={DOC_LOOK.picture} path={file} alt={alt} width={size?.width} height={size?.height} />,
     webImages: true,
     // Read at each click: the parse above made `http:` links only while it is on.
     get httpLinks() {

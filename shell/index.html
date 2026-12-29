@@ -3,8 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:*; worker-src 'self' blob:; frame-src http://papote-frame.localhost papote-frame://localhost http: https:; img-src 'self' data: https:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:* wss:; worker-src 'self' blob:; frame-src http://papote-frame.localhost papote-frame://localhost http: https:; img-src 'self' data: https:; media-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Added to a phone's Home Screen (needed on iOS for notifications on the device, state/push.ts):
+         the web app manifest, Apple's touch icon and the bar's colour of each theme (theme.css's
+         --bg). The desktop app's window reads none of them. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Papote" />
+    <meta name="theme-color" content="#f8f6f2" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#181715" media="(prefers-color-scheme: dark)" />
     <title>Papote</title>
     <script src="/theme-boot.js"></script>
     <!-- The tokens and the boot screen's styles, linked here (not imported by the bundle) so the

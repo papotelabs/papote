@@ -121,6 +121,46 @@ interface process {
   /// reads both outputs to the end and waits for it: `spawn` and the child's methods, for a
   /// program run to completion.
   run: func(request: request, stdin: option<list<u8>>) -> result<run-output, run-error>;
+
+  /// How a program stands for the plugin now, by its granted name: `program-status` without
+  /// `blocked`, for `program-state-of`.
+  enum program-state {
+    /// As `program-status.ready`.
+    ready,
+    /// As `program-status.missing`.
+    missing,
+    /// As `program-status.not-granted`, and also `program-status.blocked`.
+    not-granted,
+  }
+
+  /// `program-status-of` with a blocked program read as `not-granted`. Kept unchanged for the
+  /// components built before `program-status-of`, whose import of this enum must match it
+  /// exactly to link; a component built now asks `program-status-of`.
+  program-state-of: func(program: string) -> program-state;
+
+  /// How a program stands for the plugin now, by its granted name.
+  enum program-status {
+    /// Granted, and a file is at its recorded path: `spawn` and `run` would start it.
+    ready,
+    /// Granted, but no usable file: no path is recorded for it (the last detection did not
+    /// find it, an optional program included) or nothing is there any more. `run` would answer
+    /// `program-missing`. The person installs it and detects the programs again.
+    missing,
+    /// In neither of the plugin's lists in this workspace: a name it was never granted, an
+    /// optional program left unticked when the plugin was added, or one the person removed.
+    /// A run asks for it during an agent's tool call, and is refused otherwise.
+    not-granted,
+    /// The plugin's Blocked list covers it: the person said never. A run is refused at once;
+    /// the person unblocks it on the plugin's page.
+    blocked,
+  }
+
+  /// Whether `spawn` or `run` could start `program`, without starting it: for a view that
+  /// shows a tool's state, or a plugin that does without an optional program. Unlike a run of
+  /// a program not granted, it asks nobody for the grant, reports nothing to the core (no
+  /// refusal, no notice) and starts nothing. It reads what the runner holds now: the grant, its
+  /// Blocked list and the paths the last detection recorded, never the `PATH`.
+  program-status-of: func(program: string) -> program-status;
 }
 
 /// The plugin's declared secrets, for code that must hold the value itself (an in-process

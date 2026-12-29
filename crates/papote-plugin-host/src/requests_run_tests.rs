@@ -156,7 +156,7 @@ async fn a_view_starts_as_the_person_and_reads_from_a_cursor() {
     let (text, end) = r.read_to_end(&id, 0).await;
     assert!(text.contains("hello") && text.contains("again"), "{text}");
     assert!(
-        text.contains("succeeded, exit code 0"),
+        text.contains("The script finished.\n"),
         "the last system line: {text}"
     );
 

@@ -32,13 +32,55 @@ describe("plugin slots", () => {
     expect(pluginTabs(snapshot(demo)).map((t) => t.segment)).toEqual(["dice"]);
   });
 
-  it("keeps the provider plugins' tabs together, at the first one's place", () => {
-    const tabbed = (id: string) => plugin(id, { tabs: [{ id, title: id, view: "v.js" }] });
-    const ids = ["wiki", "gemini", "openai", "files", "claude", "git", "mistral", "browser", "mammouth", "dashboard"];
-    const tabs = pluginTabs(snapshot(...ids.map(tabbed)));
-    expect(tabs.map((t) => t.segment)).toEqual(["browser", "claude", "gemini", "mammouth", "mistral", "openai", "dashboard", "files", "git", "wiki"]);
-    expect(pluginTabs(snapshot(tabbed("git"), tabbed("gemini"), tabbed("files"))).map((t) => t.segment)).toEqual(["files", "gemini", "git"]);
-    expect(pluginTabs(snapshot(tabbed("git"), tabbed("files"))).map((t) => t.segment)).toEqual(["files", "git"]);
+  const tabbed = (id: string, over: Partial<PluginView> = {}) => plugin(id, { tabs: [{ id, title: id, view: "v.js" }], ...over });
+  const segments = (...plugins: PluginView[]) => pluginTabs(snapshot(...plugins)).map((t) => t.segment);
+
+  it("puts the core plugins' tabs first, then the others by id with the provider plugins together", () => {
+    const ids = ["wiki", "gemini", "openai", "files", "claude", "git", "mistral", "browser", "mammouth", "dashboard", "zed", "monitor", "mockups", "terminal"];
+    expect(segments(...ids.map((id) => tabbed(id)))).toEqual([
+      "dashboard", "files", "git", "terminal", "wiki", "mockups", "monitor",
+      "browser", "claude", "gemini", "mammouth", "mistral", "openai", "zed",
+    ]);
+    expect(segments(tabbed("git"), tabbed("gemini"), tabbed("files"))).toEqual(["files", "git", "gemini"]);
+    expect(tabAt(pluginTabs(snapshot(tabbed("claude"), tabbed("wiki"))), null)?.segment).toBe("wiki");
+  });
+
+  it("puts the experimental plugins' tabs last, by id, their provider plugins together", () => {
+    const xp = { experimental: true };
+    expect(segments(tabbed("zed"), tabbed("browser", xp), tabbed("mistral", xp), tabbed("email", xp), tabbed("claude"), tabbed("gemini", xp), tabbed("git"), tabbed("about")))
+      .toEqual(["git", "about", "claude", "zed", "browser", "email", "gemini", "mistral"]);
+  });
+
+  it("puts a core-listed plugin that is experimental in the experimental group, at its id place", () => {
+    const xp = { experimental: true };
+    expect(segments(tabbed("monitor", xp), tabbed("zed"), tabbed("git"), tabbed("browser", xp), tabbed("dashboard", xp), tabbed("qa", xp)))
+      .toEqual(["git", "zed", "browser", "dashboard", "monitor", "qa"]);
+  });
+
+  it("keeps a contested tab id with the first plugin by id, whatever the tab order", () => {
+    const tabs = pluginTabs(snapshot(plugin("git", { tabs: [{ id: "log", title: "Git log", view: "v.js" }] }), plugin("about", { tabs: [{ id: "log", title: "Log", view: "v.js" }] })));
+    expect(tabs.map((t) => [t.plugin.id, t.segment])).toEqual([["about", "log"]]);
+  });
+
+  const following = (id: string, after: string, over: Partial<PluginView> = {}) => plugin(id, { tabs: [{ id, title: id, view: "v.js", after }], ...over });
+
+  it("ignores an experimental tab's `after` that names a stable plugin: the tab stays in the experimental group", () => {
+    const xp = { experimental: true };
+    // Calendar and Map name Dashboard, QA names Runner: none of them leaves the experimental tabs.
+    expect(segments(tabbed("dashboard"), tabbed("runner"), tabbed("zed"), following("calendar", "dashboard", xp), following("map", "dashboard", xp), following("qa", "runner", xp), tabbed("docker", xp)))
+      .toEqual(["dashboard", "runner", "zed", "calendar", "docker", "map", "qa"]);
+  });
+
+  it("lets an experimental tab follow an experimental plugin", () => {
+    const xp = { experimental: true };
+    expect(segments(tabbed("git"), tabbed("browser", xp), tabbed("docker", xp), following("email", "browser", xp), following("calendar", "git", xp)))
+      .toEqual(["git", "browser", "email", "calendar", "docker"]);
+  });
+
+  it("ignores a stable tab's `after` that names an experimental plugin, and lets it follow a stable one", () => {
+    const xp = { experimental: true };
+    expect(segments(tabbed("git"), tabbed("wiki"), tabbed("email", xp), following("notes", "email"), following("zed", "git")))
+      .toEqual(["git", "zed", "wiki", "notes", "email"]);
   });
 
   it("finds the tab an address names; the workspace alone is its first tab", () => {

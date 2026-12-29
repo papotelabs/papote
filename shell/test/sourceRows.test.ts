@@ -8,7 +8,8 @@ import { RpcFailure, codes } from "../src/api/rpc";
 import { parseIncoming } from "../src/api/incomingWire";
 import { sourceRefusalOf } from "../src/api/sourcesWire";
 import { installedFromSource, type MarketItem } from "../src/state/marketplace";
-import { advancedHint, hasProblem, moveTarget, stateLine } from "../src/state/sourceRows";
+import { currentLocale } from "../src/state/locale";
+import { advancedHint, dateText, hasProblem, lastCheckedOf, moveTarget, stateLine } from "../src/state/sourceRows";
 
 import { NOW, source } from "./sourceFixtures";
 
@@ -19,20 +20,30 @@ describe("stateLine", () => {
     expect(stateLine(source("a", { pluginCount: 1 }), NOW).text).toBe("last checked 4 minutes ago · 1 plugin");
   });
 
+  // Times and dates in the machine's own locale (`9:12 AM`, `09:12`, `9.12`, `오전 9:12`), so each
+  // is expected as a formatter of the test's own writes it (day and short month; the short time of
+  // the views' locale), never as a pattern of one locale's digits, nor as the code under test writes it.
+  const day = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const time = (ms: number): string => new Intl.DateTimeFormat(currentLocale(), { timeStyle: "short" }).format(ms);
+
   it("gives a folder's ok row the date its copy was made", () => {
     const made = new Date(2026, 9, 14).getTime();
     const line = stateLine(source("x", { kind: "offline-export", since: made }), NOW);
-    expect(line.text).toMatch(/^made on .*14.* · last checked 4 minutes ago$/);
+    expect(line.text).toBe(`made on ${day(made)} · last checked 4 minutes ago`);
+    expect(dateText(made, NOW)).toBe(day(made));
+    expect(day(made)).not.toBe(day(new Date(2026, 9, 15).getTime()));
   });
 
   it("puts the problems in the failing tone, never calling a refusal unreachable", () => {
     const since = new Date(2026, 10, 25, 9, 12).getTime();
     const unreachable = stateLine(source("u", { state: "unreachable", since }), NOW);
     expect(unreachable.tone).toBe("fail");
-    expect(unreachable.text).toMatch(/^unreachable since .*09:12.* today · last checked 4 minutes ago$/);
+    expect(unreachable.text).toBe(`unreachable since ${time(since)} today · last checked 4 minutes ago`);
+    expect(time(since)).not.toBe(time(NOW));
     expect(stateLine(source("u", { state: "unreachable" }), NOW).text).toBe("unreachable · last checked 4 minutes ago");
-    const expired = stateLine(source("e", { state: "expired", since: new Date(2026, 10, 18).getTime() }), NOW);
-    expect(expired.text).toMatch(/^expired since .*18.*: its publisher has not renewed its signatures/);
+    const expiredAt = new Date(2026, 10, 18).getTime();
+    const expired = stateLine(source("e", { state: "expired", since: expiredAt }), NOW);
+    expect(expired.text.startsWith(`expired since ${day(expiredAt)}: its publisher has not renewed its signatures`)).toBe(true);
     const refused = stateLine(source("r", { state: "untrusted", message: "the timestamp's signature does not verify" }), NOW);
     expect(refused).toEqual({ tone: "fail", text: "refused: the timestamp's signature does not verify · last checked 4 minutes ago" });
     expect(stateLine(source("r", { state: "untrusted" }), NOW).text).toContain("refused: its signatures do not verify");
@@ -76,13 +87,30 @@ describe("advancedHint", () => {
   const updates = { policy: "ask", checkAtStart: true, checkDaily: true } as const;
 
   it("counts the sources, the problems, the policy and the checks", () => {
-    expect(advancedHint([source("a"), source("b")], updates, 1)).toBe("sources (3 saved), update policy (Ask), checks at start and daily");
+    expect(advancedHint([source("a"), source("b")], updates)).toBe("sources (2 saved), update policy (Ask), checks at start and daily");
     expect(advancedHint([source("a", { state: "unreachable" })], { ...updates, policy: "never", checkDaily: false }))
       .toBe("sources (1 saved, 1 with a problem), update policy (Never), checks at start");
   });
 
+  it("never calls a row saved that the command line adds for this run", () => {
+    // The shell's own folder row (an older server), then a derived row of the server.
+    expect(advancedHint([source("a"), source("b")], updates, 1)).toBe("sources (2 saved, 1 for this run only), update policy (Ask), checks at start and daily");
+    expect(advancedHint([source("d", { derived: true, kind: "local-folder" })], null, 0, false)).toBe("sources (1 for this run only)");
+    expect(advancedHint([source("d", { derived: true }), source("a"), source("b")], null, 0, false)).toBe("sources (2 saved, 1 for this run only)");
+  });
+
   it("says less while loading", () => {
     expect(advancedHint(null, null)).toBe("sources, update policy, checks");
+  });
+});
+
+describe("when the sources were checked", () => {
+  it("takes the latest check of a source that is on, a folder's read included", () => {
+    const early = NOW - 60_000;
+    expect(lastCheckedOf([source("a", { lastChecked: early }), source("b", { lastChecked: null })])).toBe(early);
+    expect(lastCheckedOf([source("a", { lastChecked: early }), source("b", { lastChecked: NOW })])).toBe(NOW);
+    expect(lastCheckedOf([source("o", { state: "off", lastChecked: NOW })])).toBeNull();
+    expect(lastCheckedOf([])).toBeNull();
   });
 });
 

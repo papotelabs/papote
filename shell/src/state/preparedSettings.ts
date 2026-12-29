@@ -12,21 +12,20 @@ import type { PluginsSnapshot } from "@bindings/PluginsSnapshot";
 import type { PreparedPreset } from "@bindings/PreparedPreset";
 import type { PresetChange } from "@bindings/PresetChange";
 import type { PresetEdit } from "@bindings/PresetEdit";
-import { addedPlugins, normalizePlace } from "../plugins/contributions";
+import { CONVERSATION_ITEM_PLACE, addedPlugins, normalizePlace } from "../plugins/contributions";
 import { EFFORTS, modelOf, providerOf } from "./pame";
 import { MAX_PROMPT_CHARS, placeholdersOf } from "./prepared";
 import { OWN, placeOfPreset } from "./preparedMenu";
+import { MESSAGE_PLACE, START_PLACE, placeName, placeNamesOf, type PlaceNames } from "./preparedSettingsPlaces";
 import { pst } from "./preparedSettingsStrings";
+
+export { START_PLACE, placeNamesOf, type PlaceNames };
 
 /** The facts every place gives, the shell adding them (wiki: Placeholders). */
 export const ALWAYS_FACTS: readonly string[] = ["workspace", "plugin"];
 
 /** The longest title the backend keeps (`MAX_TITLE_CHARS`). */
 export const MAX_TITLE_CHARS = 120;
-
-/** The place of the New-conversation form's wand. */
-export const START_PLACE = "start";
-const MESSAGE_PLACE = "conversation/message";
 
 /** The id of a place's row, which holds its wand switch. */
 export function placeRowId(place: string): string {
@@ -46,6 +45,7 @@ export const PRESET_ICONS: readonly string[] = [
 export function coreFacts(place: string): string[] | null {
   if (place === START_PLACE) return [];
   if (place === MESSAGE_PLACE) return ["conversation", "message", "role"];
+  if (place === CONVERSATION_ITEM_PLACE) return ["conversation", "title", "workPlace", "folder"];
   if (place.startsWith("tab:")) return ["tab"];
   if (place.startsWith("pane:") && place.endsWith("/title")) return ["pane"];
   return null;
@@ -54,18 +54,16 @@ export function coreFacts(place: string): string[] | null {
 export interface PlaceOption {
   /** As the shell opens it. */
   place: string;
-  /** Papote's words for a core place, else the place as written. */
+  /** The place in words (preparedSettingsPlaces.ts). */
   label: string;
-  /** The plugin that offers or names it; null for Papote's own. */
+  /** The name of the plugin that offers or names it; null for Papote's own. */
   plugin: string | null;
   /** Its facts beyond ALWAYS_FACTS; null when unknown. */
   facts: string[] | null;
 }
 
-function coreOption(place: string, offered?: ReadonlyMap<string, string[]>): PlaceOption {
-  const words = new Map([[START_PLACE, pst("place.start")], [MESSAGE_PLACE, pst("place.message")]]);
-  const label = words.get(place) ?? place;
-  return { place, label, plugin: null, facts: coreFacts(place) ?? offered?.get(place) ?? null };
+function coreOption(place: string, names: PlaceNames, offered?: ReadonlyMap<string, string[]>): PlaceOption {
+  return { place, label: placeName(place, names), plugin: null, facts: coreFacts(place) ?? offered?.get(place) ?? null };
 }
 
 /** The context fields each plugin-offered place gives (`menuPlaces` of the plugins' views), by full place name. */
@@ -78,30 +76,33 @@ function offeredFacts(plugins: readonly { menuPlaces?: MenuPlace[] }[]): Map<str
 /**
  * The places a preset of the person's own can be offered at: Papote's (`start`, a message), then
  * those the workspace's plugins name with a `shell.menu` entry or a preset, each once, by plugin.
- * `keep` (an own preset's current place) is listed even when no plugin names it now.
+ * `keep` (an own preset's current place) is listed even when no plugin names it now. A
+ * conversation's own menu (`conversation/item`) is none of them: it takes no preset.
  */
 export function placesOf(snapshot: PluginsSnapshot | undefined, presets: readonly PreparedPreset[], keep: string | null): PlaceOption[] {
-  const out: PlaceOption[] = [coreOption(START_PLACE), coreOption(MESSAGE_PLACE)];
+  const names = placeNamesOf(snapshot);
+  const out: PlaceOption[] = [coreOption(START_PLACE, names), coreOption(MESSAGE_PLACE, names)];
   const plugins = addedPlugins(snapshot);
   const offered = offeredFacts(plugins);
   const seen = new Set(out.map((o) => o.place));
   const push = (place: string, plugin: string | null) => {
-    if (seen.has(place)) return;
+    // A conversation's own menu takes no preset (the core refuses one there): never offered.
+    if (seen.has(place) || place === CONVERSATION_ITEM_PLACE) return;
     seen.add(place);
-    out.push({ ...coreOption(place, offered), plugin });
+    out.push({ ...coreOption(place, names, offered), plugin });
   };
   for (const p of plugins) {
     for (const m of p.menus) push(normalizePlace(p.id, m.place), p.name);
     for (const m of p.menuPlaces ?? []) push(m.place, p.name);
   }
-  for (const p of presets) if (p.plugin !== OWN) push(placeOfPreset(p), p.plugin);
+  for (const p of presets) if (p.plugin !== OWN) push(placeOfPreset(p), names.plugins.get(p.plugin) ?? p.plugin);
   if (keep !== null && keep !== "") push(keep, null);
   return out;
 }
 
-/** A place's label for a row: Papote's words for its own, else the place. */
-export function placeLabel(place: string): string {
-  return coreOption(place).label;
+/** A place in words, the plugins' names from `names` (placeNamesOf); the place as written when unknown. */
+export function placeLabel(place: string, names?: PlaceNames): string {
+  return placeName(place, names);
 }
 
 export interface PresetGroup {

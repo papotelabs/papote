@@ -30,6 +30,45 @@ export const SCROLL_AT_EDGE = cx(
 );
 
 /**
+ * In a page that fills, a fold below a Markdown document (the Wiki's Sources): its `ui-scroll` is
+ * capped at 12rem rather than 24, and the document keeps 8rem, a few lines, the page scrolling when
+ * even that leaves no room (an 800px-high window with the fold open). `fills:` comes first, as it
+ * is the page that fills: after the selector, it would ask it of the fold's own box, which does not. A
+ * plugin's fold sits in a wrapper (RemoteFeedback.tsx), hence the `~*>`.
+ */
+export const FOLD = "fills:[&_.ui-disclosure_.ui-scroll]:[--scroll-max:12rem] [&_.ui-markdown:has(~*>.ui-disclosure)]:min-block-[8rem]";
+
+/**
+ * A tab page's own scroll box, in the two shapes that make the page fill (`fills`, tailwind.css):
+ * straight under the view's root, or straight under a stack of the root. The box grows and shrinks
+ * into the room left, uncapped (no 24rem), and the stack that holds it does too, so a header before
+ * the box and a footer row after it keep their height and stay in sight. Written from the page: a
+ * `ui-scroll` anywhere else (in a lent view, a picture, deeper in this one) is left alone.
+ */
+const PAGE_SCROLL = cx(
+  "[&>.remote-view>.remote-root>.ui-scroll]:flex-[1_1_auto] [&>.remote-view>.remote-root>.ui-scroll]:[--scroll-max:none]",
+  "[&>.remote-view>.remote-root>.ui-stack>.ui-scroll]:flex-[1_1_auto] [&>.remote-view>.remote-root>.ui-stack>.ui-scroll]:[--scroll-max:none]",
+  "[&>.remote-view>.remote-root>.ui-stack:has(>.ui-scroll)]:min-block-0 [&>.remote-view>.remote-root>.ui-stack:has(>.ui-scroll)]:flex-[1_1_auto]",
+);
+
+/**
+ * A tab page holding a box with a width of its own (`ui-scroll` with `contentWidth`, SCROLL_WIDE: a
+ * live mockup): the page is a column down to that box, through the stacks and the panel that hold
+ * it. A box shorter than the room left keeps its content's height; a taller one is cut to that room
+ * and scrolls both ways inside, so its sideways bar sits at the page's bottom, in view while the
+ * mockup's top is. Its panel keeps at least 17rem (its content's height when shorter: `calc-size`;
+ * an engine without it lets the box shrink to the room), the page scrolling when even that leaves no
+ * room (a small window). What stands before it (the header, a note) keeps its height.
+ */
+const WIDE_PAGE = cx(
+  "[&:has(.ui-scroll-wide)>.remote-view]:flex [&:has(.ui-scroll-wide)>.remote-view]:min-block-0 [&:has(.ui-scroll-wide)>.remote-view]:flex-[1_1_0] [&:has(.ui-scroll-wide)>.remote-view]:flex-col",
+  "[&:has(.ui-scroll-wide)>.remote-view>.remote-root]:flex [&:has(.ui-scroll-wide)>.remote-view>.remote-root]:min-block-0 [&:has(.ui-scroll-wide)>.remote-view>.remote-root]:flex-[1_1_0] [&:has(.ui-scroll-wide)>.remote-view>.remote-root]:flex-col",
+  "[&_.ui-stack:has(.ui-scroll-wide)]:min-block-0 [&_.ui-stack:has(.ui-scroll-wide)]:flex-[0_1_auto]",
+  "[&_.ui-panel:has(>.ui-scroll-wide)]:flex-[0_1_auto] [&_.ui-panel:has(>.ui-scroll-wide)]:min-block-[calc-size(max-content,min(size,17rem))]",
+  "[&_.ui-scroll-wide]:min-block-0 [&_.ui-scroll-wide]:flex-[0_1_auto]",
+);
+
+/**
  * A plugin's tab page (`shell.tab`): a column that scrolls. A view sized by its content (text,
  * forms) takes the page's whole width, inside its padding, and the page scrolls. A view that holds a widget
  * sized by its container (`fills`: a splitter, the code editor, a list or tree, a Markdown
@@ -42,17 +81,39 @@ export const SCROLL_AT_EDGE = cx(
  * document padding its text inside it by that and `px-5`, so its scrollbar is at the pane's edge. A
  * content-only view keeps the page's padding, unless it opens with its `ui-page-header`
  * (`headed`, tailwind.css: Dice, the Wiki's listing, Claude): that header is then edge to edge
- * as on every tab, and the body under it pads itself. A `ui-scroll` does not make a page fill (a
- * content view may hold a short one); in a page that fills it grows into the room left, uncapped.
+ * as on every tab, and the body under it pads itself. A view whose page-level body is a `ui-scroll`
+ * fills too, in two shapes: the scroll box straight under the view's root, or straight under a
+ * stack of the root (a header, the scroll box, a footer row). That box takes the room left,
+ * uncapped, and what is beside it keeps its own height, so the footer stays in sight. A `ui-scroll`
+ * deeper does not make a page fill (a content view may hold a short one); in a page that fills for
+ * another widget, one that holds such a widget grows into the room left, uncapped, and one in a
+ * fold is a short box among the content (FOLD). A box with a width of its own (a live mockup) is
+ * cut to the room left when taller, so its sideways bar stays in view (WIDE_PAGE).
+ *
+ * That header (`page-head`, tailwind.css) sticks to the top of the page when the page is what
+ * scrolls (a dashboard): on the page's background, above what scrolls under it (a grid's layers go
+ * up to 21) and under the overlays (60). Where the page does not scroll (a view that fills) it
+ * stays where it was. What the keyboard focuses is scrolled clear of it, not under it (the page's
+ * scroll padding: a header's one row and a little, 3.5rem). A header sticks only inside its
+ * parent, so that stack must be as tall as what scrolls. In a page with a stack that `fills` (a
+ * Note's Markdown or an empty state in a panel makes a dashboard's stacks so), the stacks shrink
+ * to the page's height and the header would go once the page has scrolled that far: a stack that
+ * holds a `fixedRows` grid (`ui-grid-fixed`) keeps its content's height there. Such a grid never
+ * shrinks, so that page scrolls whatever its stacks do.
  */
 export const TAB_PAGE = cx(
   "flex min-block-0 flex-1 flex-col overflow-auto p-5 fills:p-0 headed:p-0",
-  "[&>.remote-view]:fills:flex [&>.remote-view]:fills:min-block-0 [&>.remote-view]:fills:flex-[1_1_0] [&>.remote-view]:fills:flex-col",
-  "[&>.remote-view>.remote-root]:fills:flex [&>.remote-view>.remote-root]:fills:min-block-0 [&>.remote-view>.remote-root]:fills:flex-[1_1_0] [&>.remote-view>.remote-root]:fills:flex-col",
+  "page-head:sticky page-head:inset-bs-0 page-head:z-30 page-head:bg-bg headed:[scroll-padding-block-start:3.5rem]",
+  "[&_.ui-stack:has(.ui-grid-fixed)]:fills:min-block-[auto]",
+  "fills:[&>.remote-view]:flex fills:[&>.remote-view]:min-block-0 fills:[&>.remote-view]:flex-[1_1_0] fills:[&>.remote-view]:flex-col",
+  "fills:[&>.remote-view>.remote-root]:flex fills:[&>.remote-view>.remote-root]:min-block-0 fills:[&>.remote-view>.remote-root]:flex-[1_1_0] fills:[&>.remote-view>.remote-root]:flex-col",
   "[&_.ui-stack]:fills:min-block-0 [&_.ui-stack]:fills:flex-[1_1_auto]",
   "[&_.ui-scroll]:fills:flex-[1_1_auto] [&_.ui-scroll]:fills:[--scroll-max:none]",
+  PAGE_SCROLL,
+  WIDE_PAGE,
   "[&_.ui-splitter]:flex-[1_1_auto] [&_.ui-code-editor]:flex-[1_1_auto] [&_.ui-diff]:flex-[1_1_auto] [&_.ui-log]:flex-[1_1_auto] [&_.ui-terminal]:flex-[1_1_auto] [&_.ui-markdown]:flex-[1_1_auto] [&_.ui-markdown]:pbs-4 [&_.ui-virtual-list]:[--list-min:4.5rem]",
   "[&_.ui-markdown]:px-[calc(var(--pad-inline)_+_var(--space-5))]",
+  FOLD,
   SCROLL_AT_EDGE,
 );
 

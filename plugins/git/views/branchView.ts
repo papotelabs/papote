@@ -19,7 +19,7 @@ import { ROOT_ID, call, el, insert, navigate, refill, remove, send, setProp, typ
 import { asFetched, asPulled, asSwitched, type Branches, type BranchesOk, type Refusal } from "../shared/branches.ts";
 import type { WorktreeRow } from "../shared/worktrees.ts";
 import { CreateBox } from "./branchCreate.ts";
-import { BRANCH_ICON, CHIP_REM, CHIP_REM_COMPACT, chipFace, fetchRemote, fetchedWords, localValue, parseValue, type Action } from "./branchModel.ts";
+import { BRANCH_ICON, chipFace, chipWidths, fetchRemote, fetchedWords, localValue, parseValue, type Action } from "./branchModel.ts";
 import { ListsDrawer } from "./branchLists.ts";
 import { chipMenu } from "./branchMenu.ts";
 import { asPushedList, busyPanel, folderRow, lockedPanel, notReadPanel, pulledWords, pushedWords, type PullMode } from "./branchPanels.ts";
@@ -32,7 +32,7 @@ import { tellNotRead, tellWrite } from "./branchTell.ts";
 import { fallBack, goneFolder, lookAt, viewedFolder, withFolder } from "./folder.ts";
 import { hasWorktrees } from "./folderModel.ts";
 import { FolderPicker } from "./folderView.ts";
-import { branchReviewHref } from "./reviewEntry.ts";
+import { chipReview } from "./reviewEntry.ts";
 import { words, type Words } from "./strings.ts";
 import { lockedFace, rowOf } from "./worktreeModel.ts";
 
@@ -92,7 +92,8 @@ export class BranchSwitcher {
   constructor(locale: string, size: ViewSize) {
     this.w = words(locale);
     this.size = size;
-    this.chip = el("ui-chip", { caret: true, size: "small", icon: BRANCH_ICON, label: "", mono: true }, [], { press: () => this.toggle() });
+    // Its width set from the first frame: "Branch…" and then the name take the same room.
+    this.chip = el("ui-chip", { caret: true, size: "small", icon: BRANCH_ICON, label: "", mono: true, ...chipWidths(size) }, [], { press: () => this.toggle() });
     this.group = el("ui-row", { align: "center", gap: 0 }, [this.chip]);
     this.holder = el("ui-row", { align: "center", gap: 1 }, [this.group, this.quick], { contextmenu: ({ x, y }) => this.openMenu({ x, y }) });
     // The folder chip comes right after the branch chip in the group, when there is a folder to
@@ -266,6 +267,7 @@ export class BranchSwitcher {
     const plain = chipFace(this.w, this.list, this.failure ?? false);
     const face = slug !== null && b ? lockedFace(this.w, plain, this.row) : plain;
     const compact = this.size === "compact";
+    const widths = chipWidths(this.size);
     const quick = quickButtons(this.w, { b, compact, worktree: slug !== null });
     // The name is the label, the one part the shell cuts; the children keep the chip's colour.
     const children: ElementNode[] = [];
@@ -281,7 +283,8 @@ export class BranchSwitcher {
       setProp(this.chip, "label", face.name),
       setProp(this.chip, "mono", face.mono),
       setProp(this.chip, "dashed", face.dashed),
-      setProp(this.chip, "maxWidth", compact ? CHIP_REM_COMPACT : CHIP_REM),
+      setProp(this.chip, "maxWidth", widths.maxWidth),
+      setProp(this.chip, "minWidth", widths.minWidth),
       setProp(this.chip, "icon", face.icon),
       // At phone width no folder chip stands beside it: the accent says a worktree is looked at.
       setProp(this.chip, "tone", compact && slug !== null && face.tone === "neutral" ? "primary" : face.tone),
@@ -411,7 +414,7 @@ export class BranchSwitcher {
     this.closeMenu();
     this.menuShown = true;
     const b = this.ok();
-    const review = this.reviewHref();
+    const review = chipReview(b, this.row, viewedFolder() !== null);
     send(insert(ROOT_ID, MENU_AT, chipMenu(this.w, at, { b, idle: this.working === null, canCreate: b !== null && !this.off(b), review: review?.branch ?? null }, {
       review: () => { if (review) navigate(review.href); },
       close: () => this.closeMenu(),
@@ -421,15 +424,6 @@ export class BranchSwitcher {
       create: () => this.openCreate(),
       refresh: () => this.refresh(),
     })));
-  }
-
-  /** The Review of the branch looked at (a worktree's, with its folder), its address; null when there is nothing to compare. */
-  private reviewHref(): { branch: string; href: string } | null {
-    const b = this.ok();
-    const row = this.row;
-    const branch = viewedFolder() === null ? (b?.detached === true ? null : (b?.branch ?? null)) : (row?.branch ?? null);
-    const href = branch === null ? null : branchReviewHref(branch, b, row);
-    return branch === null || href === null ? null : { branch, href };
   }
 
   private closeMenu(): void {

@@ -1,5 +1,5 @@
 // The feedback family (wiki: UI lib gaps › Feedback): a callout (banner) with a dismiss button and a
-// Details toggle, an error state with Try again, a confirm dialog, a form dialog with an error line
+// Details toggle, an error state with Retry, a confirm dialog, a form dialog with an error line
 // and a disclosure. Their entries in `ComponentProps`, `ComponentEvents` and `COMPONENTS` are in
 // components.ts, componentEvents.ts and componentSpecs.ts.
 
@@ -38,7 +38,7 @@ export interface CalloutEvents {
 
 /**
  * An error state, a `ui-empty` for what went wrong: a danger mark, `title` ("The wiki could not be
- * read"), the `text` (the reason) and a **Try again** button (`retryLabel` words it) that sends
+ * read"), the `text` (the reason) and a **Retry** button (`retryLabel` words it) that sends
  * `retry`. Without `retryLabel` and a listener for `retry` no button is drawn. The children are
  * further actions, drawn after it.
  */
@@ -51,7 +51,7 @@ export interface ErrorStateProps {
 
 /** The events of a `ui-error-state`. */
 export interface ErrorStateEvents {
-  /** Try again was pressed. */
+  /** Retry was pressed. */
   retry: null;
 }
 
@@ -84,13 +84,16 @@ export interface ConfirmEvents {
  * Cancel (`cancelLabel`). Enter in a field and the submit button send `submit`; Cancel, Escape and
  * the close button send `close`. The view owns `open`: on `submit` it validates, then closes the
  * dialog or sets `error`. `busy` disables the buttons and shows a spinner while the work runs.
- * `submitDisabled` holds the submit button while the fields are not valid.
+ * `submitDisabled` holds the submit button while the fields are not valid. `cause`: what made the
+ * `error` (the caught error's message), for a failure to look into: only with it does the shell
+ * offer **Investigate** under the error; a validation message ("Give it a name") carries none.
  */
 export interface FormDialogProps {
   open?: boolean;
   title: string;
   size?: "small" | "regular";
   error?: string;
+  cause?: string;
   submitLabel?: string;
   cancelLabel?: string;
   tone?: Tone;

@@ -5,7 +5,8 @@
 // changes. Pure builders: review.ts owns the state and passes what to do.
 
 import { el, type ElementNode } from "@papote/plugin/view";
-import { conversationOf, groupsOf, optionsFor, pullBase, valueOn, type Lists, type Pair, type Side } from "./reviewPair.ts";
+import { shortRef } from "./reviewModel.ts";
+import { compareLabel, conversationOf, groupsOf, optionsFor, pullBase, valueOn, type Lists, type Pair, type Side } from "./reviewPair.ts";
 import type { Words } from "./strings.ts";
 
 /** What the picker shows. */
@@ -27,7 +28,8 @@ function selector(w: Words, st: PickerState, side: Side, hooks: PickerHooks): El
   // A pull request has its own base, shown here; choosing another leaves the pull request for its branch.
   const base = side === "base" && pull ? pullBase(st.pair, st.lists.pulls) : st.pair.base;
   const value = side === "base" && pull ? (base === "" ? undefined : `br:${base}`) : valueOn(st.pair, side, st.lists);
-  const own = side === "base" ? base : (value ?? "");
+  // A side the lists lack (a commit, a worktree that is gone) is shown in words, a commit by its short hash.
+  const own = side === "base" ? shortRef(base) : compareLabel(w, st.pair.compare);
   const options = optionsFor(w, st.lists, side, value, own);
   const label = w.t(side === "base" ? "rv.cmp.base" : "rv.cmp.compare");
   const picker = el(
@@ -37,7 +39,7 @@ function selector(w: Words, st: PickerState, side: Side, hooks: PickerHooks): El
       value,
       options,
       groups: groupsOf(w, options),
-      placeholder: w.t("rv.pick"),
+      placeholder: w.t(side === "base" ? "rv.pickBase" : "rv.pick"),
       filter: true,
       filterLabel: w.t("rv.cmp.filterPlaceholder"),
       width: 24,
@@ -58,6 +60,6 @@ export function comparePicker(w: Words, st: PickerState, hooks: PickerHooks): El
     const switcher = el("ui-switch", { label: w.t("rv.cmp.uncommitted"), checked: conversation.uncommitted }, [], { change: ({ checked }) => hooks.setUncommitted(checked) });
     out.push(el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-chip", { label, size: "small", selected: true }), switcher]));
   }
-  if (st.guessed) out.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.cmp.guessed", { base: st.pair.base })]));
+  if (st.guessed) out.push(el("ui-text", { emphasis: "low", size: "small" }, [w.t("rv.cmp.guessed", { base: shortRef(st.pair.base) })]));
   return el("ui-stack", { gap: 2 }, out);
 }

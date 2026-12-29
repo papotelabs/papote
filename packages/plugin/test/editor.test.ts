@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { CODE_EDITOR_COMMANDS, COMPONENTS, DIFF_COMMANDS, EDITOR_PLACED_SLOTS, EDITOR_PUSHED_SLOTS, EDITOR_SLOT_NAMES, SYMBOL_KINDS, type EditorExtendParams, type EditorOptions, type FileEdit, type HighlightItem, type LineCol, type SymbolItem, type SymbolKind, type WorkspaceSymbol } from "../src/index";
+import { CODE_EDITOR_COMMANDS, COMPONENTS, DIFF_COMMANDS, EDITOR_PLACED_SLOTS, EDITOR_PUSHED_SLOTS, EDITOR_SLOT_NAMES, SYMBOL_KINDS, type EditorExtendParams, type EditorOpenResult, type EditorOptions, type EditorReadOnlyReason, type EditorReadResult, type FileEdit, type HighlightItem, type LineCol, type SymbolItem, type SymbolKind, type WorkspaceSymbol } from "../src/index";
 import type { DiffProps } from "../src/diff";
 import type { WorkerMessage } from "../src/protocol";
 import { createView, type Port } from "../src/view/view";
@@ -55,6 +55,25 @@ describe("commands to a code editor", () => {
       { line: 120, align: "start", top: 6, cursor: false },
       { anchor: { line: 121, col: 0 }, focus: false, scroll: false },
     ]);
+  });
+});
+
+describe("a file with a line too long to hold whole", () => {
+  it("types the cut line of a read, and the read-only reason of open and ready", () => {
+    const part: EditorReadResult = { version: "v1", from: 2, to: 2, text: "start…", cut: 2 };
+    expect(part.cut).toBe(2);
+    expectTypeOf<EditorReadResult["cut"]>().toEqualTypeOf<number | undefined>();
+    const opened: EditorOpenResult = { version: "v1", size: 3_000_000, lines: 3, eol: "\n", encoding: "utf-8", mode: "buffer", readOnly: true, readOnlyReason: "long-line" };
+    expect("binary" in opened ? null : opened.readOnlyReason).toBe("long-line");
+    expectTypeOf<EditorReadOnlyReason>().toEqualTypeOf<"long-line">();
+    const { port } = fakePort();
+    const v = createView(port);
+    v.el("ui-code-editor", { doc: "a.rs", path: "src/a.rs", source: "editor" }, [], {
+      ready: (p) => {
+        expectTypeOf(p.readOnly).toEqualTypeOf<boolean | undefined>();
+        expectTypeOf(p.readOnlyReason).toEqualTypeOf<EditorReadOnlyReason | undefined>();
+      },
+    });
   });
 });
 

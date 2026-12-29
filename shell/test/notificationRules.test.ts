@@ -3,7 +3,7 @@
 import type { NotificationParams } from "@bindings/NotificationParams";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PREFS, parsePrefs, type NotificationPrefs } from "../src/state/notificationPrefs";
-import { cutText, reactionTo, type Moment, seenToMark } from "../src/state/notificationRules";
+import { cutText, quietNotice, reactionTo, type Moment, seenToMark, toastAfterDesktop } from "../src/state/notificationRules";
 
 const NOW = new Date(2026, 10, 20, 14, 0).getTime();
 const away: Moment = { now: NOW, front: false, onScreen: null };
@@ -19,12 +19,38 @@ function prefs(change: (p: NotificationPrefs) => void = () => undefined): Notifi
   return p;
 }
 
+describe("toastAfterDesktop", () => {
+  it("no toast once the system showed the desktop notification: it would greet the person on return", () => {
+    expect(toastAfterDesktop({ toast: true }, true)).toBe(false);
+  });
+
+  it("the toast when no desktop notification was shown, or none was asked", () => {
+    expect(toastAfterDesktop({ toast: true }, false)).toBe(true);
+    expect(toastAfterDesktop({ toast: false }, false)).toBe(false);
+  });
+});
+
 describe("reactionTo", () => {
   it("away from Papote: toast, sound and desktop, by the defaults", () => {
     // By default every toast hides after `toastSeconds` (8 s).
     expect(reactionTo(n(), DEFAULT_PREFS, away)).toEqual({ toast: true, toastMs: 8000, sound: "knock", desktop: true, markRead: false });
     expect(reactionTo(n({ kind: "turn-finished" }), DEFAULT_PREFS, away)).toMatchObject({ toastMs: 8000, sound: "pop" });
     expect(reactionTo(n({ kind: "notice" }), DEFAULT_PREFS, away)).toEqual({ toast: true, toastMs: 8000, sound: null, desktop: false, markRead: false });
+  });
+
+  it("a refusal notice raises nothing, whatever the kind's switches; a missing program or a locked store still reacts", () => {
+    const refused: NonNullable<NotificationParams["refused"]> = { plugin: "codex", resource: "program", target: "codex" };
+    const loud = prefs((p) => { p.kinds.notice = { ...p.kinds.notice, toast: true, sound: true, desktop: true }; });
+    const NONE = { toast: false, toastMs: null, sound: null, desktop: false, markRead: false };
+    expect(quietNotice({ kind: "notice", refused })).toBe(true);
+    expect(reactionTo(n({ kind: "notice", conversation: undefined, refused }), loud, away)).toEqual(NONE);
+    expect(reactionTo(n({ kind: "notice", conversation: undefined, refused }), DEFAULT_PREFS, front)).toEqual(NONE);
+    const missing = n({ kind: "notice", conversation: undefined, refused, programMissing: { plugin: "codex", program: "codex", reason: "codex is not found" } });
+    expect(quietNotice(missing)).toBe(false);
+    expect(reactionTo(missing, DEFAULT_PREFS, away).toast).toBe(true);
+    expect(reactionTo(n({ kind: "notice", conversation: undefined, refused, secretStoreLocked: true }), DEFAULT_PREFS, away).toast).toBe(true);
+    // Only a notice: another kind carrying the field is left to its rules.
+    expect(quietNotice({ kind: "notify", refused })).toBe(false);
   });
 
   it("in front: the toast alone, unless sounds play always", () => {

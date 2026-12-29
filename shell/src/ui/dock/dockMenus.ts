@@ -5,6 +5,7 @@
 
 import type { EndAction } from "@bindings/EndAction";
 import type { ConversationOffers, StateAction, StateOffer } from "../../state/conversationMenu";
+import type { PluginItem } from "../../state/conversationPluginItems";
 import { dmt } from "../../state/dockMenuStrings";
 import { et } from "../../state/endStrings";
 import { SEPARATOR, type MenuEntry } from "../lib/contextMenu";
@@ -78,9 +79,18 @@ export interface HeadActions {
 
 /**
  * The header's menu: the ⋯ menu's shared items (Open in full view, Show its worktree in the tabs, Move to a workspace… | Rename…,
- * Edit tags…, the state items | Compact, Compact with…, Learn, Export conversation | Delete…), then Copy link, Copy id.
+ * Edit tags…, the state items | Compact, Compact with…, Learn, Export conversation | Delete conversation), then Copy link, Copy id.
+ * `lent`: what the plugins of its workspace lend it (state/conversationPluginItems.ts), each
+ * group under a line of its own, after the items that lead somewhere and before Rename….
  */
-export function headEntries(offers: ConversationOffers, act: HeadActions, link: string, id: string, copy: Copy): MenuEntry[] {
+export function headEntries(
+  offers: ConversationOffers,
+  act: HeadActions,
+  link: string,
+  id: string,
+  copy: Copy,
+  lent: readonly (readonly PluginItem[])[] = [],
+): MenuEntry[] {
   const entries: MenuEntry[] = [];
   if (offers.fullView) entries.push({ id: "open-full-view", label: dmt("item.fullView"), icon: "maximize-2", run: act.fullView });
   const wt = offers.worktree;
@@ -93,6 +103,8 @@ export function headEntries(offers: ConversationOffers, act: HeadActions, link: 
     });
   }
   if (offers.move) entries.push({ id: "move", label: dmt("item.move"), icon: "arrow-right", run: act.move });
+  // A plugin's item as it is: its id, title, icon, keys and danger are the fields of a menu action.
+  for (const group of lent) entries.push(SEPARATOR, ...group);
   entries.push(SEPARATOR, {
     id: "rename",
     label: dmt("item.rename"),

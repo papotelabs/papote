@@ -8,12 +8,13 @@ import { rowsOf } from "../../plugins/components";
 import { CHOICE_BOX, CHOICE_GRID, DISABLED, FOCUS_INSET, TOUCH } from "./look";
 import { classes, cx, type Native } from "./native";
 import { autoFocusField } from "./autoFocus";
+import { autoGrow } from "./autoGrow";
 import { inControlRow } from "./controlRow";
 import { fieldLabel } from "./fieldLabel";
 import { Icon } from "./Icon";
 import { lib } from "./libStrings";
 import { FIELD_BARE, FIELD_BOX, FIELD_CLIP, FIELD_KEY_HINT } from "./fieldLook";
-import { ChoiceText } from "./RadioGroup";
+import { ChoiceText, DONE_LABEL } from "./RadioGroup";
 
 /** A text field's, a text area's and a select's box; 16 px text on a phone, so it does not zoom. */
 const FIELD = cx(
@@ -141,16 +142,24 @@ export interface TextAreaProps extends Omit<AreaNative, "rows"> {
   disabled?: boolean;
   rows?: number;
   onInput?: (value: string, e: InputEvent & { currentTarget: HTMLTextAreaElement }) => void;
+  /** The browser's `change`: the value was committed (focus left after an edit). */
+  onChange?: JSX.EventHandler<HTMLTextAreaElement, Event>;
   /** Mod+Enter (Ctrl, ⌘ on macOS); Enter alone is a new line. */
   onSubmit?: (value: string) => void;
+  /** Grows with its text from its rows up to this share of the window's height, then scrolls (autoGrow.ts); none: fixed rows. Shell only. */
+  grow?: number;
 }
 
 export function TextArea(props: TextAreaProps) {
-  const [own, rest] = splitProps(props, ["label", "placeholder", "value", "disabled", "rows", "onInput", "onSubmit", "class", "onKeyDown"]);
+  const [own, rest] = splitProps(props, ["label", "placeholder", "value", "disabled", "rows", "onInput", "onSubmit", "class", "onKeyDown", "grow"]);
   return (
     <Labelled label={own.label}>
       <textarea
         {...rest}
+        ref={(el) => {
+          if ("grow" in own) autoGrow(el, () => own.grow, () => own.value);
+          if (typeof rest.ref === "function") rest.ref(el);
+        }}
         class={classes(cx("ui-text-area resize-y", FIELD), own.class)}
         rows={rowsOf(own.rows)}
         placeholder={own.placeholder}
@@ -260,17 +269,23 @@ export interface CheckboxProps extends Omit<InputNative, "checked"> {
   checked?: boolean;
   indeterminate?: boolean;
   label: string;
+  /** Drawn in place of `label`, showing the same words: a sentence with code spans. */
+  labelView?: JSX.Element;
   disabled?: boolean;
   /** A second line under the label. */
   detail?: string;
   /** A short mark after the label (`Recommended`). */
   badge?: string;
+  /** Drawn as a choice (framed, its label in the choices' weight) without a detail or a badge too, to line up with those that have one. */
+  framed?: boolean;
+  /** A done to-do: its label struck through and muted. */
+  done?: boolean;
   onChange?: (checked: boolean) => void;
 }
 
 export function Checkbox(props: CheckboxProps) {
-  const [own, rest] = splitProps(props, ["checked", "indeterminate", "label", "disabled", "detail", "badge", "onChange", "class"]);
-  const full = () => own.detail !== undefined || own.badge !== undefined;
+  const [own, rest] = splitProps(props, ["checked", "indeterminate", "label", "labelView", "disabled", "detail", "badge", "framed", "done", "onChange", "class"]);
+  const full = () => own.framed === true || own.detail !== undefined || own.badge !== undefined;
   return (
     <label class={classes(full() ? CHECK_FULL : CHECK, own.class)}>
       <input
@@ -282,8 +297,8 @@ export function Checkbox(props: CheckboxProps) {
         disabled={own.disabled ?? false}
         onChange={(e) => own.onChange?.(e.currentTarget.checked)}
       />
-      <Show when={full()} fallback={<span class={CHECK_LABEL}>{own.label}</span>}>
-        <ChoiceText option={{ label: own.label, detail: own.detail, badge: own.badge }} />
+      <Show when={full()} fallback={<span class={cx(CHECK_LABEL, own.done === true && DONE_LABEL)}>{own.labelView ?? own.label}</span>}>
+        <ChoiceText option={{ label: own.label, detail: own.detail, badge: own.badge }} done={own.done} />
       </Show>
     </label>
   );

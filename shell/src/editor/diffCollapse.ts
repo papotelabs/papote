@@ -44,11 +44,14 @@ export function foldCount(lines: number): string {
   return lines === 1 ? t("diff.unchangedOne") : t("diff.unchanged", { count: lines });
 }
 
-/** The buttons of a fold of `lines` lines, by what they reveal: `text` is shown, `label` is the accessible name and holds it. */
-export function foldButtons(lines: number, top: boolean, bottom: boolean): { how: FoldReveal; text: string; label: string }[] {
-  const out: { how: FoldReveal; text: string; label: string }[] = [];
-  if (lines > REVEAL && !bottom) out.push({ how: "up", text: t("diff.expandUp", { count: REVEAL }), label: t("diff.expandUpLabel", { count: REVEAL }) });
-  if (lines > REVEAL && !top) out.push({ how: "down", text: t("diff.expandDown", { count: REVEAL }), label: t("diff.expandDownLabel", { count: REVEAL }) });
+/** A fold bar's button: what it reveals, its visible text, its accessible name (which holds the text), and its decorative arrow. */
+export interface FoldButton { how: FoldReveal; text: string; label: string; arrow?: string }
+
+/** The buttons of a fold of `lines` lines, by what they reveal: Show all always, `↑` and `↓` from REVEAL lines up. */
+export function foldButtons(lines: number, top: boolean, bottom: boolean): FoldButton[] {
+  const out: FoldButton[] = [];
+  if (lines > REVEAL && !bottom) out.push({ how: "up", arrow: "↑", text: t("diff.expandUp", { count: REVEAL }), label: t("diff.expandUpLabel", { count: REVEAL }) });
+  if (lines > REVEAL && !top) out.push({ how: "down", arrow: "↓", text: t("diff.expandDown", { count: REVEAL }), label: t("diff.expandDownLabel", { count: REVEAL }) });
   out.push({ how: "all", text: t("diff.expandAll"), label: lines === 1 ? t("diff.expandAllOneLabel") : t("diff.expandAllLabel", { count: lines }) });
   return out;
 }
@@ -86,10 +89,16 @@ class FoldWidget extends WidgetType {
     count.textContent = foldCount(this.lines);
     count.dataset.foldCount = String(this.lines);
     outer.append(count);
-    for (const { how, text, label } of foldButtons(this.lines, this.top, this.bottom)) {
+    for (const { how, text, label, arrow } of foldButtons(this.lines, this.top, this.bottom)) {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = text;
+      if (arrow) {
+        const mark = document.createElement("span");
+        mark.setAttribute("aria-hidden", "true");
+        mark.textContent = arrow;
+        button.append(mark);
+      }
+      button.append(text);
       button.setAttribute("aria-label", label);
       button.dataset.reveal = how;
       if (this.quiet) button.tabIndex = -1;

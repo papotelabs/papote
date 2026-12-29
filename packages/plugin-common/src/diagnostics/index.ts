@@ -3,6 +3,6 @@
 // its words. Bundled into each plugin's view by esbuild; the backend half is the shared crate's
 // `watch` (plugins/shared/language-server).
 
-export { diagnosticsPanel } from "./panel.ts";
+export { codeSpans, diagnosticsPanel } from "./panel.ts";
 export { SHOWN, asAnswer, problemHref, problemKey, stateLook, type PanelAnswer, type Problem, type ServerState } from "./model.ts";
 export { strings, type Key, type Strings } from "./strings.ts";

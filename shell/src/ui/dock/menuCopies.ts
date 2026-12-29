@@ -13,7 +13,7 @@ import { copyText } from "../lib/textMenu";
 
 const owner = {};
 function failed(key: DockMenuKey, error: unknown): void {
-  toasts.pushView(owner, "clipboard", mt("error.from"), { text: dmt(key, { message: messageOf(error) }), tone: "danger" }, null);
+  toasts.pushView(owner, "clipboard", mt("error.from"), { text: dmt(key, { message: messageOf(error) }), tone: "danger", cause: messageOf(error) }, null);
 }
 
 /** The most lines a copy takes: ten pages. */

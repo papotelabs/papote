@@ -158,20 +158,40 @@ describe("the New workspace dialog", () => {
     create.click();
     await vi.waitFor(() => { expect(alertText(host)).toBe("Give it a name."); });
     expect(host.querySelector('[data-action="investigate"]')).toBeNull();
-    expect(document.activeElement).toBe(need(host, '[data-field="workspace-name"]', HTMLInputElement));
+    const name = need(host, '[data-field="workspace-name"]', HTMLInputElement);
+    expect(document.activeElement).toBe(name);
     expect(createWorkspace).not.toHaveBeenCalled();
+    // Said directly under the Name field, which names it and is marked invalid for it alone.
+    const said = host.querySelector('[role="alert"]');
+    expect(said?.previousElementSibling?.contains(name)).toBe(true);
+    expect(name.getAttribute("aria-describedby")).toBe(said?.id);
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    name.value = "D";
+    name.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    expect(alertText(host)).toBeNull();
+    expect(name.hasAttribute("aria-invalid") || name.hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("hints at what each field takes, in this dialog's own words", () => {
+    const host = mount(() => createComponent(NewWorkspaceDialog, { open: true, onClose: () => undefined }));
+    expect(need(host, '[data-field="workspace-name"]', HTMLInputElement).placeholder).toBe("For example: Garden");
+    expect(need(host, 'input[name="folder"]', HTMLInputElement).placeholder).toBe("Full path of a folder, or use Browse…");
   });
 
   it("keeps Investigate for a refusal the server answers", async () => {
-    createWorkspace.mockRejectedValue(new Error("The folder is not absolute."));
+    createWorkspace.mockRejectedValue(new Error("Could not create the folder: access denied."));
     const host = mount(() => createComponent(NewWorkspaceDialog, { open: true, onClose: () => undefined }));
     const name = need(host, '[data-field="workspace-name"]', HTMLInputElement);
     name.value = "Diet";
     name.dispatchEvent(new InputEvent("input", { bubbles: true }));
     need(host, '[data-action="create-workspace"]', HTMLButtonElement).click();
-    await vi.waitFor(() => { expect(alertText(host)).toBe("The folder is not absolute."); });
+    await vi.waitFor(() => { expect(alertText(host)).toBe("Could not create the folder: access denied."); });
     expect(createWorkspace).toHaveBeenCalledWith("Diet", null);
     expect(host.querySelector('[data-action="investigate"]')).not.toBeNull();
+    // A refusal naming no field: at the bottom, and the Name is not marked (newWorkspaceRefused.test.ts has the rest).
+    const refusal = need(host, "[data-form-error]", HTMLElement);
+    expect(need(host, 'input[name="folder"]', HTMLInputElement).compareDocumentPosition(refusal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(name.hasAttribute("aria-invalid") || name.hasAttribute("aria-describedby")).toBe(false);
   });
 });
 
@@ -208,10 +228,10 @@ describe("Settings' log memory select", () => {
   it("is not held to a number field's width", () => {
     const host = mount(() => createComponent(LogSettings, {}));
     const select = need(host, '[data-setting="logMaxMib"]', HTMLSelectElement);
-    // WS_UNIT sizes what it holds to 6.5rem, which cut "8 MiB (default)".
+    // WS_UNIT sizes what it holds to 6.5rem, which cut "8 MB (default)".
     expect(select.closest("span, label")).toBeNull();
     expect(select.classList.contains("max-inline-full")).toBe(true);
-    expect(Array.from(select.options, (o) => o.textContent)).toContain("8 MiB (default)");
+    expect(Array.from(select.options, (o) => o.textContent)).toContain("8 MB (default)");
     // The number field above keeps its unit and its width.
     expect(need(host, '[data-setting="logMaxLines"]', HTMLInputElement).closest("label")).not.toBeNull();
   });

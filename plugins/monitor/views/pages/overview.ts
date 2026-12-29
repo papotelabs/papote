@@ -5,6 +5,7 @@
 
 import { el, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { Proc } from "../shared/answers.ts";
+import { clip } from "../shared/format.ts";
 import { Holder, LiveProp, LiveText, type Drawn } from "../shared/live.ts";
 import type { Page, PageEnv } from "../shared/page.ts";
 import { alertWords } from "./alerts/strings.ts";
@@ -38,7 +39,7 @@ interface Row {
   size: LiveText;
 }
 
-/** The table of the top processes, `count` rows; at compact width the kind moves under the name. */
+/** The table of the top processes, `count` rows; at compact width the kind moves beside the name. */
 function topTable(count: number, env: PageEnv, w: OverviewWords): Drawn<PageEnv> {
   if (count === 0) return { node: el("ui-text", { size: "small", emphasis: "low" }, [w.t("noProcesses")]), update: () => [] };
   const wide = env.size !== "compact";
@@ -57,10 +58,11 @@ function topTable(count: number, env: PageEnv, w: OverviewWords): Drawn<PageEnv>
     };
     rows.push(row);
     const cells: ElementNode[] = [
-      el("ui-stack", { gap: 0 }, [el("ui-text", {}, [row.name.node]), el("ui-text", { size: "small", emphasis: "low" }, [row.sub.node])]),
-      ...(row.kind ? [el("ui-text", { size: "small" }, [row.kind.node])] : []),
+      // One line a row: the name, then what it runs, small; a figure never wraps (`truncate` is a text's one line).
+      el("ui-row", { gap: 2, align: "center" }, [el("ui-text", { truncate: true }, [row.name.node]), el("ui-text", { size: "small", emphasis: "low", truncate: true }, [row.sub.node])]),
+      ...(row.kind ? [el("ui-text", { size: "small", truncate: true }, [row.kind.node])] : []),
       bar,
-      el("ui-text", {}, [row.size.node]),
+      el("ui-text", { truncate: true }, [row.size.node]),
     ];
     nodes.push(el("ui-table-row", {}, cells));
   }
@@ -81,7 +83,7 @@ function topTable(count: number, env: PageEnv, w: OverviewWords): Drawn<PageEnv>
       const name = p.name;
       out.push(
         ...row.name.set(name),
-        ...row.sub.set(subtitle(p, e, w)),
+        ...row.sub.set(clip(subtitle(p, e, w))),
         ...(row.kind ? row.kind.set(e.words.t(`kind.${p.kind}`)) : []),
         ...row.bar.set(p.rssBytes),
         ...row.barMax.set(Math.max(largest, 1)),

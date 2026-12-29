@@ -8,10 +8,11 @@ impl IdGen for One {
     }
 }
 
-fn request(session: SessionStart, model: &str) -> SegmentRequest {
+pub(crate) fn request(session: SessionStart, model: &str) -> SegmentRequest {
     SegmentRequest {
         run: RunId::generate(&One),
         conversation: ConversationId::generate(&One),
+        agent: "assistant".into(),
         model: model.into(),
         effort: None,
         system: "Be brief.".into(),
@@ -22,6 +23,7 @@ fn request(session: SessionStart, model: &str) -> SegmentRequest {
         tools: Vec::new(),
         budget_micros: Some(2_500_000),
         limits: Default::default(),
+        slot_wait: Default::default(),
     }
 }
 
@@ -129,4 +131,9 @@ fn the_settings_trust_papote_alone_and_name_the_credential_by_variable() {
     assert_eq!(s["tools"]["core"], serde_json::json!([]));
     let excluded = s["tools"]["exclude"].as_array().map(Vec::len).unwrap_or(0);
     assert!(excluded >= 10, "the built-in tools are excluded");
+    // A folder's own `.gemini/settings.json` cannot add a command that runs on the CLI's side:
+    // the system settings that win over it empty both and switch the hooks off.
+    assert_eq!(s["tools"]["discoveryCommand"], "");
+    assert_eq!(s["tools"]["callCommand"], "");
+    assert_eq!(s["hooksConfig"]["enabled"], false);
 }

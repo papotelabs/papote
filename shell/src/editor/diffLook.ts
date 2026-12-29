@@ -61,19 +61,22 @@ export const diffTheme = EditorView.theme({
   "&.cm-merge-a .cm-changedText, .cm-deletedChunk .cm-deletedText": word("bad"),
   "&.cm-merge-b .cm-changedText, .cm-insertedLine .cm-changedText": word("ok"),
   ".cm-insertedLine": { backgroundColor: "var(--ok-bg)" },
+  // Comments in `muted` fall under 4.5:1 on the changed-text marks: `text-2` holds it, both themes.
+  ".cm-changedLine, .cm-inlineChangedLine, .cm-insertedLine, .cm-deletedChunk": { "--code-comment": "var(--text-2)" },
   ".cm-deletedLine del": { textDecoration: "none" },
   "&.cm-merge-a .cm-changedLineGutter, .cm-deletedLineGutter": { background: "var(--bad-text)" },
   "&.cm-merge-b .cm-changedLineGutter, .cm-changedLineGutter": { background: "var(--ok-text)" },
-  // A fold of unchanged lines (diffCollapse.ts): how many it hides, then what it reveals. `background`
-  // whole, and no `⦚` marks: the library draws a near-white gradient and those marks itself.
+  // A fold of unchanged lines (diffCollapse.ts): how many it hides, then what it reveals. A flat bar:
+  // `background` whole replaces merge's near-white gradient, and its `⦚` marks at both ends go.
   ".cm-collapsedLines": {
     display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "1.1rem", rowGap: "0.1rem", boxSizing: "border-box", minBlockSize: "36px",
     padding: "0.2rem 12px 0.2rem 6px", borderBlock: BAR_GAP, background: "var(--surface-2) padding-box", cursor: "default",
     color: "var(--muted)", fontFamily: "var(--font-sans)", fontSize: "0.75rem", lineHeight: "1.3",
-    "&:before, &:after": { content: "none" },
+    "&::before, &::after": { content: "none" },
   },
   ".cm-collapsedLines button": {
     font: "inherit", fontWeight: "600", color: "var(--text)", background: "none", border: "0", padding: "0", cursor: "pointer", borderRadius: "2px",
+    display: "inline-flex", gap: "0.25em",
     "&:hover": { textDecoration: "underline" },
     "&:focus-visible": { outline: "2px solid var(--accent)", outlineOffset: "2px" },
   },

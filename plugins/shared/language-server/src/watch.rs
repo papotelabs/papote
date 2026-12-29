@@ -372,8 +372,10 @@ pub struct Watched {
 }
 
 impl Watched {
+    /// A program not found makes the server "not installed". One not granted or blocked does
+    /// not: the start failed, and its reason says what to press.
     fn note(&self, error: &RunError) {
-        if error.is_missing() {
+        if matches!(error, RunError::ProgramMissing(_)) {
             self.seen.borrow_mut().missing = true;
         }
     }
@@ -401,21 +403,7 @@ impl Host for Watched {
         }
     }
 
-    fn read(&self, path: &str) -> Result<String, String> {
-        self.inner.read(path)
-    }
-
-    fn exists(&self, path: &str) -> bool {
-        self.inner.exists(path)
-    }
-
-    fn env(&self, name: &str) -> Option<String> {
-        self.inner.env(name)
-    }
-
-    fn project_file(&self) -> Option<String> {
-        self.inner.project_file()
-    }
+    forward_reads_to!(inner);
 }
 
 /// The server's pipes, read as they pass.

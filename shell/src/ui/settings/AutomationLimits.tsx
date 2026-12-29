@@ -14,7 +14,7 @@ import { messageOf } from "../../state/client";
 import { countToSave, generalLoad, generalView, loadGeneral, setAutomationConcurrency, setAutomationRunsKept, startGeneral } from "../../state/generalSettings";
 import { Button, TextField } from "../lib";
 import { NMAIN, NMETA } from "../look";
-import { CARD, SETROW_STACK, WS_ACTIONS, WS_FIELD, WS_FIELD_ERROR, WS_UNIT } from "./look";
+import { CARD, SETROW_STACK, WS_ACTIONS, WS_FIELD, WS_ROW_ERROR, WS_UNIT } from "./look";
 import { alt } from "./automationLimitsStrings";
 
 type Setting = "automationConcurrency" | "automationRunsKept";
@@ -68,10 +68,10 @@ function CountRow(props: {
           />
           {alt("unit")}
         </label>
-        <Show when={invalid()}>
-          <p class={WS_FIELD_ERROR} id={id("error")}>{alt("invalid", { min: props.range.min, max: props.range.max, current: props.value })}</p>
-        </Show>
       </div>
+      <Show when={invalid()}>
+        <p class={WS_ROW_ERROR} id={id("error")}>{alt("invalid", { min: props.range.min, max: props.range.max, current: props.value })}</p>
+      </Show>
     </div>
   );
 }
@@ -120,7 +120,7 @@ export function AutomationLimits() {
           <div class={WS_ACTIONS}>
             <p class="text-xs text-bad-text" role="alert">{alt("loadFailed", { message: message() })}</p>
             <InvestigateError surface="settings" area="Automation limits" message={alt("loadFailed", { message: message() })} />
-            <Button size="large" data-action="retry-automations" onPress={() => void loadGeneral()}>{alt("retry")}</Button>
+            <Button data-action="retry-automations" onPress={() => void loadGeneral()}>{alt("retry")}</Button>
           </div>
         )}
       </Show>

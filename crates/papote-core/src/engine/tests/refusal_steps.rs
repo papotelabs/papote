@@ -6,6 +6,7 @@
 use super::World;
 use super::confirm_notify::result_of;
 use super::permission_steps::{choose, levels_with_custom};
+use super::permission_tools::declare_network;
 use super::refused::{failed, refusal_cards, refused, refusing_world};
 use crate::card::CardBody;
 use crate::choice::ApprovalMode;
@@ -25,6 +26,8 @@ fn refusing_world_on_custom(state: State) -> World {
     w.plugins
         .set_reporter(Reporter(Arc::new(move |a: &Activity| desk.report(a))));
     choose(&w, ApprovalMode::new("custom").unwrap());
+    // The manifest declares the host: one it never declared is large and asks at any level.
+    declare_network(&w, "demo", &["https://h.org"]);
     w
 }
 

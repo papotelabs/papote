@@ -1,9 +1,10 @@
+// @vitest-environment jsdom
 // Whether a view's `ui-capture` may open: the plugin's grant (`PluginView.host`) and the person's
 // input just before. And the copy to the clipboard, with a browser that refuses it.
 
 import { afterEach, describe, expect, it } from "vitest";
 import { copyImage, type ClipboardHost } from "../src/capture/clipboard";
-import { GESTURE_MS, captureRefusal, lastInput, resetInputs, watchInputs } from "../src/capture/grant";
+import { GESTURE_MS, captureRefusal, lastInput, noteCommandInput, noteInput, resetInputs, watchInputs } from "../src/capture/grant";
 
 const BOTH = ["capture.window", "clipboard.write"];
 
@@ -40,33 +41,87 @@ describe("the grant check", () => {
 describe("watching the person's inputs", () => {
   afterEach(() => { resetInputs(); });
 
-  /** A page that holds its listeners, to send them events. */
+  /** A page that holds its listeners, to send them events aimed at an element. */
   function page() {
     const listeners = new Map<string, (e: Event) => void>();
     const target = { addEventListener: (type: string, fn: (e: Event) => void) => { listeners.set(type, fn); } };
-    const send = (type: string, isTrusted: boolean) => { listeners.get(type)?.({ isTrusted } as Event); };
+    const send = (type: string, isTrusted: boolean, at: EventTarget | null) => { listeners.get(type)?.({ isTrusted, target: at } as unknown as Event); };
     return { target: target as unknown as Pick<Document, "addEventListener">, send, listeners };
   }
 
-  it("notes a press and a key made by the person, in the capture phase", () => {
+  /** A view's root with a button in it, and a control outside any view. */
+  function elements() {
+    const view = document.createElement("section");
+    view.dataset.view = "board";
+    const inside = document.createElement("button");
+    view.append(inside);
+    const other = document.createElement("section");
+    other.dataset.view = "other";
+    const outside = document.createElement("button");
+    return { view, inside, other, outside };
+  }
+
+  it("notes a press and a key made by the person inside a view, in the capture phase", () => {
     const p = page();
+    const { view, inside } = elements();
     let now = 100;
     watchInputs(p.target, () => now);
     expect([...p.listeners.keys()]).toEqual(["pointerdown", "keydown"]);
-    expect(lastInput()).toBeNull();
-    p.send("pointerdown", true);
-    expect(lastInput()).toBe(100);
+    expect(lastInput(view)).toBeNull();
+    p.send("pointerdown", true, inside);
+    expect(lastInput(view)).toBe(100);
     now = 250;
-    p.send("keydown", true);
-    expect(lastInput()).toBe(250);
+    p.send("keydown", true, inside);
+    expect(lastInput(view)).toBe(250);
+  });
+
+  it("counts only the presses inside the view that asks: not another view's, not the window's", () => {
+    const p = page();
+    const { view, inside, other, outside } = elements();
+    watchInputs(p.target, () => 7);
+    p.send("pointerdown", true, outside);
+    p.send("keydown", true, null);
+    expect(lastInput(view)).toBeNull();
+    p.send("pointerdown", true, inside);
+    expect(lastInput(view)).toBe(7);
+    expect(lastInput(other)).toBeNull();
+    expect(lastInput()).toBeNull();
+  });
+
+  it("counts the system-wide key for every view, and the later of the two", () => {
+    const p = page();
+    const { view, inside, other } = elements();
+    let now = 10;
+    watchInputs(p.target, () => now);
+    noteInput(() => 500);
+    expect(lastInput(other)).toBe(500);
+    expect(lastInput()).toBe(500);
+    p.send("pointerdown", true, inside);
+    expect(lastInput(view)).toBe(500);
+    now = 900;
+    p.send("pointerdown", true, inside);
+    expect(lastInput(view)).toBe(900);
+  });
+
+  it("counts a command the shell ran for the person as an input of its plugin's views only", () => {
+    const { view, other } = elements();
+    view.dataset.plugin = "screenshot";
+    other.dataset.plugin = "git";
+    noteCommandInput("screenshot", () => 300);
+    expect(lastInput(view)).toBe(300);
+    expect(lastInput(other)).toBeNull();
+    expect(lastInput()).toBeNull();
+    noteInput(() => 400);
+    expect(lastInput(view)).toBe(400);
   });
 
   it("ignores an event a script made: it is not the person's", () => {
     const p = page();
+    const { view, inside } = elements();
     watchInputs(p.target, () => 42);
-    p.send("keydown", false);
-    p.send("pointerdown", false);
-    expect(lastInput()).toBeNull();
+    p.send("keydown", false, inside);
+    p.send("pointerdown", false, inside);
+    expect(lastInput(view)).toBeNull();
   });
 });
 

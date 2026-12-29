@@ -84,8 +84,12 @@ export interface ComponentProps {
    * or fill until hovered, for a secondary action beside a primary one.
    */
   "ui-button": Keyed & { tone?: Tone; size?: Size; emphasis?: Emphasis; icon?: string; disabled?: boolean; label?: string };
-  /** An icon alone: `label` is its accessible name and tooltip, and is required. */
-  "ui-icon-button": Keyed & { icon: string; label: string; tone?: Tone; size?: Size; disabled?: boolean };
+  /**
+   * An icon alone: `label` is its accessible name and tooltip, and is required. `autoFocus`:
+   * focused when it is inserted, under the rule of `ui-text-field`'s `autoFocus` (a pencil put
+   * back when an editor closes keeps the focus in the view).
+   */
+  "ui-icon-button": Keyed & { icon: string; label: string; tone?: Tone; size?: Size; disabled?: boolean; autoFocus?: boolean };
   /**
    * `href`: an in-app route (`/settings/general`), a page of the view's own workspace written
    * `papote:<route>` (`papote:settings/plugins/plugin/runner`, `papote:files/src`; see `workspaceLink`),
@@ -135,8 +139,11 @@ export interface ComponentProps {
   "ui-segmented": { value?: string; options: SelectOption[]; label: string; disabled?: boolean; collapse?: boolean };
   /** The shell shows a choice at once, then sends `change`; the view may set `value` back. */
   "ui-select": FieldNotes & { value?: string; options: SelectOption[]; label: string; placeholder?: string; disabled?: boolean };
-  /** `detail`: a second line under the label; `badge`: a short mark after it (`Recommended`). */
-  "ui-checkbox": { checked?: boolean; indeterminate?: boolean; label: string; disabled?: boolean; detail?: string; badge?: string };
+  /**
+   * `detail`: a second line under the label; `badge`: a short mark after it (`Recommended`).
+   * `done`: the label struck through, in the muted text colour (a done to-do); still readable.
+   */
+  "ui-checkbox": { checked?: boolean; indeterminate?: boolean; label: string; disabled?: boolean; detail?: string; badge?: string; done?: boolean };
   /**
    * One choice among a few, each shown with its label, `detail` and `badge` (a setting's options,
    * a question's answers). Arrow keys move the choice, as native radios do; the shell shows it at
@@ -149,8 +156,10 @@ export interface ComponentProps {
   /**
    * A strip of `ui-tab`s (and nothing else). `label`: its accessible name. `look` `browser`: a
    * browser's tabs, rounded on a darker strip, the current one joined to what is below, each
-   * tab shrinking as more open and the strip scrolling when they no longer fit; with `addLabel`
-   * (the "+" button's name) and a listener for `add`, a "+" follows the last tab.
+   * tab shrinking as more open and the strip scrolling when they no longer fit. On any look, with
+   * `addLabel` (the "+" button's name) and a listener for `add`, a "+" button (not a tab) stands
+   * at the strip's end, always in view, beside the picker when `collapse` has folded the strip.
+   * A strip wider than its room scrolls sideways (a vertical wheel too), its cut edges faded.
    */
   "ui-tabs": Keyed & Scoped & { label: string; reorderable?: boolean; collapse?: boolean; look?: "browser"; addLabel?: string };
   /**
@@ -270,8 +279,12 @@ export interface ComponentProps {
   "ui-terminal": TerminalProps;
   /**
    * A Markdown document (a README, a wiki page), drawn by the shell: headings, lists, tables,
-   * code blocks, quotes and links, never HTML. In a tab's main area it fills the room left and
-   * scrolls alone, as the code editor does. See {@link MarkdownProps} and {@link MarkdownLinkPayload}.
+   * code blocks, quotes, links and GitHub's alerts (`> [!NOTE]`). The HTML a README uses is drawn
+   * too, from an allowlist (`<div align>`, `<p>`, `<h1>`-`<h6>`, `<img width height>`, `<a>`,
+   * `<details>`, `<kbd>`, `<sub>`, `<sup>`, simple tables), under the same link and image checks
+   * as Markdown; any other tag shows as its text, and the text is never given to the page as HTML.
+   * In a tab's main area it fills the room left and scrolls alone, as the code editor does. See
+   * {@link MarkdownProps} and {@link MarkdownLinkPayload}.
    */
   "ui-markdown": MarkdownProps;
   /**
@@ -405,7 +418,7 @@ export interface ComponentProps {
   "ui-empty": EmptyProps;
   /** A banner with an optional dismiss button and Details toggle; children are the message, then actions; see {@link CalloutProps}. */
   "ui-callout": CalloutProps;
-  /** An error state with Try again; children are further actions; see {@link ErrorStateProps}. */
+  /** An error state with Retry; children are further actions; see {@link ErrorStateProps}. */
   "ui-error-state": ErrorStateProps;
   /** A modal question with a confirm button and Cancel; see {@link ConfirmProps}. */
   "ui-confirm": ConfirmProps;

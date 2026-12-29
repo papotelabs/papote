@@ -3,7 +3,7 @@
     {
       "id": "6bc00b2a-040c-437c-9736-47c34b83af06",
       "name": "Git plugin › Worktrees",
-      "description": "How the Git plugin ends a conversation that has its own Git worktree: the four ways (merge, push, push and open a pull request, discard), what the pull request way does, and the optional link an end answer carries.",
+      "description": "How the Git plugin ends a conversation that has its own Git worktree: the four ways (merge, push, push and open a pull request, discard), what the pull request way does, and the optional link an end answer carries; and See diff, which opens the Review screen on what a conversation changed.",
       "dir": "",
       "sources": [
         {
@@ -37,6 +37,30 @@
         {
           "kind": "file",
           "path": "shell/src/state/conversationEnd.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/show.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/show_tool.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/review.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/changesCard.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/reviewAddress.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/review.ts"
         }
       ],
       "page": "wiki/git-plugin-worktrees.md"
@@ -264,6 +288,18 @@
         {
           "kind": "file",
           "path": "crates/papote-app/src/spelling.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/conversationPluginItems.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/PluginItems.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/shellMenu.ts"
         }
       ],
       "page": "wiki/interface/ui-guidelines/ui-guidelines-context-menus.md"
@@ -411,7 +447,7 @@
     {
       "id": "4fdacdbb-bf2a-4939-ab9f-b124e003a5f0",
       "name": "Backend › Topics and notifications",
-      "description": "The eleven topics a view can subscribe to (including the instance-wide `background` topic and its `background.*` methods), the server notifications that are events rather than state, and the bell (saved notification entries, their kinds, retention and read state).",
+      "description": "The eleven topics a view can subscribe to (including the instance-wide `background` topic and its `background.*` methods), the server notifications that are events rather than state, the bell (saved notification entries, their kinds, retention and read state), and Web Push: the `push.*` methods, the payload, the front-device lease, the rules and the background sender.",
       "dir": "backend/design",
       "sources": [
         {
@@ -457,6 +493,46 @@
         {
           "kind": "file",
           "path": "crates/papote-server/src/background_methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/push/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/tap.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/methods.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/wire.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/payload.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/devices.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/rules.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/sender.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushFront.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/notificationRules.ts"
         }
       ],
       "page": "wiki/backend/design/backend-topics-and-notifications.md"
@@ -796,7 +872,7 @@
     {
       "id": "321b5bfc-5a76-4a63-89fd-3f515d46dad2",
       "name": "Plugin grants",
-      "description": "What a plugin grant is: the Granted and Blocked items kept per plugin per workspace, the item form and kinds with their sizes, where an item comes from, what Blocked does, when a change applies and what happens on a missing item. Checked against the code on 2026-12-18.",
+      "description": "What a plugin grant is: the Granted and Blocked items kept per plugin per workspace, the item form and kinds with their sizes, how a run-time request is sized, where an item comes from, what Blocked and Always deny do, when a change applies and what happens on a missing item. Checked against the code on 2026-12-28.",
       "dir": "security",
       "sources": [
         {
@@ -1426,6 +1502,26 @@
         {
           "kind": "file",
           "path": "shell/src/keys/paletteSearch.ts"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/slot_checks.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/prepared.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/shellMenu.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pluginAddress.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/conversationPluginItems.ts"
         }
       ],
       "page": "wiki/plugin-system/plugin-system-core-slots.md"
@@ -2000,7 +2096,7 @@
     {
       "id": "99c85070-50df-4382-8c61-be6d07c745b1",
       "name": "Notifications and the bell",
-      "description": "Bell entries, toasts, sounds and desktop notices and what reaches the person; and the top bar's Agents button, which lists the conversations that need the person or are working.",
+      "description": "Bell entries, toasts, sounds and system notifications and what reaches the person; Notifications on this device (Web Push to a phone or browser of a remote Papote); and the top bar's Agents button, which lists the conversations that need the person or are working.",
       "dir": "features",
       "sources": [
         {
@@ -2042,6 +2138,42 @@
         {
           "kind": "file",
           "path": "shell/src/ui/frame/Topbar.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/NotificationDevice.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/push.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushSupport.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushWords.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushLive.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/notifications.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/notificationStrings.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/push/note.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/push/click.ts"
         }
       ],
       "page": "wiki/features/notifications-and-the-bell.md"
@@ -2522,7 +2654,32 @@
       "name": "WIP",
       "description": "Content of the old docs folder (doc.old) not yet ported to the wiki, kept here so the folder can be deleted: one entry per old page with what it covered, what still holds, what was planned and not built. Entries are removed as they become real pages.",
       "dir": "wip",
-      "sources": [],
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/command/reach.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/loopback.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/command_run.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/level_answer.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/permissions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-proxy/src/io.rs"
+        }
+      ],
       "page": "wiki/wip/wip.md"
     },
     {
@@ -2532,6 +2689,255 @@
       "dir": "wip",
       "sources": [],
       "page": "wiki/wip/roadmap.md"
+    },
+    {
+      "id": "3f6c1d0a-8b52-4e7a-9c41-5d2e7a90b6f3",
+      "name": "Remote backend",
+      "description": "Running papote-server on another machine or in a container, and reaching it from the desktop app or a browser: flags, Docker, sign-in, the security model, Web Push to its browsers, tests and limits. 1 backend = 1 person. Checked against the code on 2026-12-25; the Web Push part on 2026-12-28.",
+      "dir": "backend",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/experimental.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/config.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/main.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/network.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/proxy_range.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/front.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/http.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/session_http.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/sessions.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/rate_limit.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/seats.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/static_files.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/tls.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/auth.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/log_throttle.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/connection.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/listen.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote_keys.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote_key_file.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote_session.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote_address.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote_commands.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/remote_csp.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/boot_commands.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/init_scripts.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-app/src/main_window.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/launch.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/session.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/sessionProbe.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/bootNative.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/hexText.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/guard.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/api/connection.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pageCode.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/signIn.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/browserAuth.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/remoteServer.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/remoteBackend.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/RemoteBackend.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "Dockerfile"
+        },
+        {
+          "kind": "file",
+          "path": "deploy/remote/README.md"
+        },
+        {
+          "kind": "file",
+          "path": "deploy/remote/Caddyfile"
+        },
+        {
+          "kind": "file",
+          "path": "deploy/remote/compose.yaml"
+        },
+        {
+          "kind": "file",
+          "path": "deploy/remote/compose.caddy.yaml"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/key.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/endpoint.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/transport.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-server/src/push/devices.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/push/store.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/secret_store/mod.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/push.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-store-sqlite/src/schema.rs"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/push/sw.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushLive.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/pushRecord.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/public/manifest.webmanifest"
+        },
+        {
+          "kind": "file",
+          "path": "shell/public/view-prelude.js"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/plugins/workerPrelude.ts"
+        }
+      ],
+      "page": "wiki/backend/remote-backend.md"
     },
     {
       "id": "709a39bb-04b4-4de2-bff8-318538e1ccdd",
@@ -3019,6 +3425,14 @@
         {
           "kind": "file",
           "path": "plugins/git/views/pane.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/backend/src/show.rs"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/reviewAddress.ts"
         }
       ],
       "page": "wiki/design/git-plugin-redesign.md"
@@ -3156,6 +3570,154 @@
         }
       ],
       "page": "wiki/design/browser-plugin-redesign.md"
+    },
+    {
+      "id": "a6cbaeb4-6e92-465f-9444-58ea6cb1207b",
+      "name": "UI guidelines › Plugin tab anatomy",
+      "description": "The one layout every plugin tab follows: header, toolbar, sub-navigation, main area, detail pane and status, with the ui-* component for each part, spacing, status and wording rules. Written 2026-12-26 from a survey of the shell and twelve plugins.",
+      "dir": "interface/ui-guidelines",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/componentSpecs.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/views/layout.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/views/scriptList.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/views/detail.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/security/views/tab.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/monitor/views/frame.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/git/views/parts.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/qa/views/layout.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/wiki/views/wikiTab.ts"
+        }
+      ],
+      "page": "wiki/interface/ui-guidelines/ui-guidelines-plugin-tab-anatomy.md"
+    },
+    {
+      "id": "32c3d417-2bf3-45ed-b81d-19fad5535415",
+      "name": "UI guidelines › Patterns",
+      "description": "The standard patterns that fill a plugin tab: loading, empty and not-loaded states, lists, detail panes, forms, settings and confirmations, each with the ui-* component to use. Written 2026-12-26.",
+      "dir": "interface/ui-guidelines",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/componentSpecs.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/views/layout.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/views/detail.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/qa/views/scenarioDetail.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/wiki/views/forms.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/terminal/views/empty.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/security/views/parts.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/lib/feedback/Feedback.tsx"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/ui-design.md"
+        }
+      ],
+      "page": "wiki/interface/ui-guidelines/ui-guidelines-patterns.md"
+    },
+    {
+      "id": "cc70874c-d78e-4780-a049-372e044154ca",
+      "name": "UI consistency audit",
+      "description": "Audit of 2026-12-26 of where the shell and twelve plugins diverge from one design language, ranked by how much each breaks the unified feeling, with the plugins and files concerned. Remove an item once fixed.",
+      "dir": "interface",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "packages/plugin/src/componentSpecs.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/runner/views/layout.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/security/views/tab.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/docker/views/tab.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/wiki/views/wikiTab.ts"
+        },
+        {
+          "kind": "file",
+          "path": "plugins/monitor/views/frame.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/brand/EmptyState.tsx"
+        },
+        {
+          "kind": "file",
+          "path": ".papote/wiki/interface/ux-guidelines/ux-guidelines-interaction.md"
+        }
+      ],
+      "page": "wiki/interface/ui-consistency-audit.md"
+    },
+    {
+      "id": "bd23779f-b70d-477d-9e75-1466a3e291a9",
+      "name": "UI design",
+      "description": "Where a form or confirmation opens: never a modal from a conversation card, under the card instead; a modal stays fine for actions started outside a conversation. Links to the tab patterns for dialogs and forms in plugin tabs.",
+      "dir": "",
+      "sources": [
+        {
+          "kind": "file",
+          "path": "shell/src/ui/dock/EndDialog.tsx"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/cards/PluginCardView.tsx"
+        }
+      ],
+      "page": "wiki/ui-design-2.md"
     }
   ]
 }

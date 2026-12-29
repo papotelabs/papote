@@ -274,6 +274,7 @@ pub struct Client {
     pub ws: Ws,
     pub next_id: u64,
     pub notes: VecDeque<Value>,
+    pub wait: Duration, // what `recv` waits for the next message: 5 s unless a test sets more
 }
 
 impl Client {
@@ -282,11 +283,12 @@ impl Client {
             ws: open(port, None, ORIGIN, TOKEN).await.unwrap(),
             next_id: 0,
             notes: VecDeque::new(),
+            wait: Duration::from_secs(5),
         }
     }
 
     pub async fn recv(&mut self) -> Value {
-        self.recv_within(Duration::from_secs(5)).await
+        self.recv_within(self.wait).await
     }
 
     /// The next message, waiting at most `wait`.

@@ -32,7 +32,10 @@ export function toneAttr(tone: Tone | undefined): Tone {
   return tone ?? "neutral";
 }
 
-/** Whether an event began in a control of its own inside a row (a field, a button, a link): the control's, not the row's. */
+/**
+ * Whether an event began in a control of its own inside a row (a field, a button, a link, or a
+ * pointer-only control marked `data-control`): the control's, not the row's.
+ */
 export function inControl(e: Event): boolean {
-  return e.target instanceof Element && e.target.closest("input, textarea, select, button, a") !== null;
+  return e.target instanceof Element && e.target.closest("input, textarea, select, button, a, [data-control]") !== null;
 }

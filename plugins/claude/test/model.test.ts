@@ -2,10 +2,11 @@
 // missing windows, a model's week), durations and ages, the panel's service filter, the CLI's
 // state, and the checks of what the backend answers.
 
+import { overallText } from "@papote/plugin/provider";
 import { describe, expect, it } from "vitest";
 import { cliOf, isCli, isStatusRead, refreshMinutesOf, type PlanUsage } from "../shared/types.ts";
 import {
-  cliState, columnsOf, meterFigure, meterName, meterReset, meters, overallText, planName, troubled, untilText,
+  cliState, columnsOf, meterFigure, meterName, meterReset, meters, planName, troubled, untilText,
 } from "../views/model.ts";
 import { strings } from "../views/strings.ts";
 
@@ -157,9 +158,8 @@ describe("the panel's service filter", () => {
   });
 
   it("says All systems operational when nothing is wrong, else the page's words", () => {
-    expect(overallText("none", "All Systems Operational", s)).toBe("All systems operational");
-    expect(overallText("minor", "Partially Degraded Service", s)).toBe("Partially Degraded Service");
-    expect(overallText("major", "", s)).toBe("major");
+    expect(overallText("none", "All Systems Operational", s.t("allOk"))).toBe("All systems operational");
+    expect(overallText("minor", "Partially Degraded Service", s.t("allOk"))).toBe("Partially Degraded Service");
   });
 
   it("reads the panel's columns from the context, 2 when it says none", () => {
@@ -177,7 +177,7 @@ describe("Claude Code's state and the checks", () => {
     expect(cliState(cli)).toBe("ready");
     expect(cliState({ ...cli, found: false })).toBe("missing");
     expect(cliState({ ...cli, signedIn: false })).toBe("signedOut");
-    expect(cliState({ ...cli, problem: "is older than 2.1.319" })).toBe("problem");
+    expect(cliState({ ...cli, problem: "is older than 2.1.358" })).toBe("problem");
     expect(planName("max")).toBe("Max");
     expect(planName(" ")).toBeNull();
   });

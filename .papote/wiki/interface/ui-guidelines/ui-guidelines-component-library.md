@@ -6,12 +6,42 @@
 - **The library** is [index.ts](file:shell/src/ui/lib/index.ts): controls, navigation, overlays, layout and text, data display, charts, git views, splitting, `FileDialog` / `PathField` (strings in [fileStrings.ts](file:shell/src/ui/lib/fileStrings.ts)), lists.
 - **Lint enforces it:** [eslint.config.js](file:shell/eslint.config.js) errors on a raw `<button>`, `<input>`, `<select>`, `<textarea>` or `<dialog>` in `src/ui/**/*.tsx`. `src/ui/lib/**` is exempt, and so is [Palette.tsx](file:shell/src/ui/keys/Palette.tsx) (list `NOT_MIGRATED`): remove a file from it once migrated.
 
+## Which component for which job
+
+The contract has more than a hundred components; for a plugin tab these are the ones to reach for first. The frame is in [[UI guidelines › Plugin tab anatomy]], the situations in [[UI guidelines › Patterns]].
+
+| Job | Component |
+|---|---|
+| Title, facts and actions of a page or pane | `ui-page-header` with `ui-page-meta` and `ui-page-toolbar` |
+| Pages of one subject | `ui-tabs` (`ui-tab`) |
+| How the same content is shown | `ui-segmented` |
+| List and detail side by side | `ui-splitter` |
+| Selectable rows, a hierarchy, records in columns | `ui-list` (or `ui-item-list`), `ui-tree`, `ui-table` |
+| Facts, a number, a state | `ui-kv`, `ui-stat`, `ui-status`, `ui-badge` |
+| Loading, empty | `ui-empty` (with `ui-spinner` for loading); `compact: true` inside a card, a panel or a pane with other content |
+| A notice about the subject | `ui-callout` |
+| A form, a short one in a dialog | `ui-form-dialog` with `ui-text-field`, `ui-select`, `ui-switch` and the typed fields |
+| A deletion or other act that cannot be undone | `ui-confirm` with `tone: danger` |
+| Read-only content or a three-way choice in a dialog | `ui-dialog` |
+| Long output, code, a diff | `ui-log`, `ui-code-block`, `ui-diff` |
+| Content wider than the room (a mockup at its own width) | `ui-scroll` with `contentWidth` |
+
+- **`ui-scroll`:** `contentWidth` (px, at most 4000, `MAX_SCROLL_CONTENT_WIDTH` in [display.ts](file:packages/plugin/src/display.ts)) lays the content out at least that wide; the box scrolls sideways, never widens what holds it, and is as tall as its content, so the page scrolls up and down. In a tab's page, a box taller than the room left is cut to that room (its panel keeps at least 17rem, the page scrolling below that) and scrolls both ways, so its sideways bar stays in view (`WIDE_PAGE` in [viewLook.ts](file:shell/src/ui/plugins/viewLook.ts)); a live mockup is one. In a page that fills, a `ui-scroll` inside a `ui-disclosure` is capped at 12rem and a Markdown document above that fold keeps 8rem (`FOLD` in [viewLook.ts](file:shell/src/ui/plugins/viewLook.ts)).
+- **`ui-tabs`:** with `addLabel` (the button's name) and a listener for `add`, a "+" button, not a tab, stands at the strip's end on every look, always in view, beside the picker once `collapse` has folded the strip. A strip wider than its room scrolls sideways (a vertical wheel too), its cut edges faded ([Tabs.tsx](file:shell/src/ui/lib/Tabs.tsx), [stripScroll.ts](file:shell/src/ui/lib/stripScroll.ts)).
+- **`ui-checkbox`:** `done` strikes the label through in the muted text colour (a done todo), still readable.
+- **`ui-icon-button`:** `autoFocus` focuses it when inserted, under `ui-text-field`'s rule: a pencil put back when an editor closes keeps the focus in the view.
+- **`ui-markdown` with `wikiLinks`:** an HTML `<a href="file:…">` (any plugin's scheme) is a link chip, as `[words](file:…)` is, counted in the same allowance; a `file://` address is never one ([markdownHtml.ts](file:shell/src/state/markdownHtml.ts)).
+- **`ui-page-header`:** `wandSlot` draws the wand of the nearest enclosing `menu` place at the end of its title row, after the actions, where it stays when the header folds ([pageHeader.ts](file:packages/plugin/src/pageHeader.ts)).
+- **`ui-code-block`:** its language and copy button sit beside the code, at the top of the end edge, never over a line ([Copy.tsx](file:shell/src/ui/lib/copy/Copy.tsx)).
+
 ## SelectList (shell-only)
 
 [SelectList.tsx](file:shell/src/ui/lib/SelectList.tsx) is not in the contract; plugins use `ui-list` or `ui-item-list` (which the shell draws with it). It lists rows the caller draws, flat or grouped, and is not virtual (`VirtualList` is the long list's).
 
 - Click selects; Ctrl/Cmd+click toggles; Shift+click ranges; ↑ ↓ Home End Page Up/Down move focus; Space toggles; Ctrl/Cmd+A selects all; Escape clears.
 - `onActivate` (Enter, double-click) and `onMenu` (right-click, Menu key, Shift+F10) are apart from selection.
+- `activateOn` is `"double-click"` (the default) or `"click"`, for a navigation list ([[UI guidelines › Patterns#Lists]]): with `"click"` a plain click selects and activates, a Ctrl/Cmd or Shift click only selects, and a double-click activates once. The conversation list uses `"click"`.
+- `treegrid` (off by default) draws the list as a `treegrid` instead of a `listbox`, for rows that hold controls of their own: axe refuses a control inside an `option`. Each row is a `row` with one `gridcell`, each group a `rowgroup` under a header row; the caller gives each row's `level` and `expanded`. Keys, selection and looks stay the same. The conversation list uses it.
 - Optional and off by default: sorting (`sortOptions`), pages (`pageSize`), and moving rows (`onReorder`; the caller applies the move, `applyMove` computes it).
 - Used by the dock's conversation list, All tabs ([AllTabs.tsx](file:shell/src/ui/frame/AllTabs.tsx)) and `ui-item-list`.
 

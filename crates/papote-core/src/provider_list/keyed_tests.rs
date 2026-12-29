@@ -40,11 +40,12 @@ fn listing(d: &Detection) -> ProvidersView {
 
 #[test]
 fn a_key_from_the_environment_or_the_secret_store_makes_it_available() {
-    for (found, available) in [
-        (KeyFound::Env, true),
-        (KeyFound::Secret, true),
-        (KeyFound::None, false),
-        (KeyFound::Locked, false),
+    for (found, available, problem) in [
+        (KeyFound::Env, true, None),
+        (KeyFound::Secret, true, None),
+        (KeyFound::None, false, Some(ProviderProblem::NoKey)),
+        // Whether a key is saved is not known: a reason of its own, not `no-key`.
+        (KeyFound::Locked, false, Some(ProviderProblem::Locked)),
     ] {
         assert_eq!(found.is_set(), available, "{found:?}");
         let d = with(keyed(found), keyed(found));
@@ -59,11 +60,7 @@ fn a_key_from_the_environment_or_the_secret_store_makes_it_available() {
         for id in ["mistral", "mammouth"] {
             let r = row(&listed, id);
             assert_eq!(r.state, state, "{id} {found:?}");
-            assert_eq!(
-                r.problem,
-                (!available).then_some(ProviderProblem::NoKey),
-                "{id} {found:?}"
-            );
+            assert_eq!(r.problem, problem, "{id} {found:?}");
             assert_eq!(r.kind, crate::choice::ProviderKind::Api);
         }
     }
@@ -110,6 +107,10 @@ fn each_row_says_where_the_key_was_found_and_what_the_list_said() {
     assert_eq!(
         row(&unchecked, "mammouth").detail,
         "MAMMOUTH_API_KEY is not set and the secret store is locked"
+    );
+    assert_eq!(
+        row(&unchecked, "mammouth").problem,
+        Some(ProviderProblem::Locked)
     );
     let none = listing(&Detection::default());
     assert_eq!(

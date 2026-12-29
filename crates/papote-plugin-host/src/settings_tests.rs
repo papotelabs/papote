@@ -24,13 +24,18 @@ pub(super) fn ws() -> WorkspaceSlug {
 
 /// A plugin `tidy` with no backend (nothing starts), added to `dev` whose folder is `folder`.
 pub(super) fn host(dir: &Path, folder: &Path) -> (Host, Arc<RecordingSink>) {
-    let plugin = dir.join("plugins/tidy");
-    std::fs::create_dir_all(&plugin).unwrap();
     let m = json!({ "id": "tidy", "name": "Tidy", "version": "1.0.0", "api": 1,
         "settings": {
             "maxKB": { "type": "integer", "minimum": 1, "default": 256 },
             "run": { "type": "string", "sensitive": true, "default": "" } } });
-    std::fs::write(plugin.join("plugin.json"), m.to_string()).unwrap();
+    host_of(dir, folder, &m.to_string())
+}
+
+/// [`host`] with `tidy`'s `plugin.json` written as `manifest`, byte for byte.
+fn host_of(dir: &Path, folder: &Path, manifest: &str) -> (Host, Arc<RecordingSink>) {
+    let plugin = dir.join("plugins/tidy");
+    std::fs::create_dir_all(&plugin).unwrap();
+    std::fs::write(plugin.join("plugin.json"), manifest).unwrap();
     let (catalog, warnings) = Catalog::load(&[dir.join("plugins")]);
     assert!(warnings.is_empty(), "{warnings:?}");
     let sink = Arc::new(RecordingSink::default());
@@ -141,6 +146,28 @@ async fn the_file_is_written_watched_and_held_while_the_folder_is_gone() {
             ..
         })
     ));
+}
+
+#[tokio::test]
+async fn the_page_lists_the_settings_in_the_order_plugin_json_writes_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("work");
+    std::fs::create_dir_all(&folder).unwrap();
+    // Written by hand, not through a `Value`, which would sort the keys.
+    let manifest = r#"{ "id": "tidy", "name": "Tidy", "version": "1.0.0", "api": 1,
+        "settings": {
+            "run": { "type": "string", "default": "" },
+            "maxKB": { "type": "integer", "minimum": 1, "default": 256 },
+            "exclude": { "type": "string", "default": "" } } }"#;
+    let (host, _) = host_of(dir.path(), &folder, manifest);
+    let page = host.settings(&ws(), "tidy").unwrap();
+    assert_eq!(page.order, ["run", "maxKB", "exclude"]);
+    // The answer of a write carries it too.
+    let page = host
+        .write_setting(&ws(), "tidy", "maxKB", Some(json!(8)))
+        .await
+        .unwrap();
+    assert_eq!(page.order, ["run", "maxKB", "exclude"]);
 }
 
 #[tokio::test]

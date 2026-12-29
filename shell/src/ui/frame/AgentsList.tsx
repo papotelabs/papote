@@ -1,15 +1,16 @@
 // The robot's popover body (AgentsMenu.tsx): the scope toggle (This workspace, All workspaces; none
 // outside a workspace, where every workspace shows), then the conversations in two groups, Needs
-// you and Working, one link per conversation: its state's mark, its title, and its workspace when
-// every workspace shows. A press opens the conversation. Also the loading, error, not connected
-// and empty states.
+// you and Working, one link per conversation: its state's mark, its title (whole, wrapped), and
+// under it its workspace when every workspace shows. A working one that waits for a free process
+// place says so under its title, its mark still. A press opens the conversation. Also the loading,
+// error, not connected and empty states.
 
 import type { Conversation } from "@bindings/Conversation";
 import { For, Match, Show, Switch, createMemo } from "solid-js";
 import type { AgentsGroups, AgentsScope } from "../../state/agentsMenu";
 import { agt } from "../../state/agentsStrings";
 import { titleOrUntitled } from "../../state/conversationStrings";
-import { STATE_LABEL } from "../../state/format";
+import { PLACE_LABEL, STATE_LABEL, waitsForPlace } from "../../state/format";
 import { Loader } from "../brand/Loader";
 import { InvestigateError } from "../InvestigateButton";
 import { Chip, Glyph } from "../lib";
@@ -104,7 +105,7 @@ export function AgentsList(props: AgentsListProps) {
             <b>{agt("empty.title")}</b>
             <p>
               <Show when={props.scope === "workspace" && props.workspace} fallback={agt("empty.all")}>
-                {(slug) => agt("empty.workspace", { workspace: props.workspaceName(slug()) })}
+                {(slug) => <>{agt("empty.workspace", { workspace: props.workspaceName(slug()) })}</>}
               </Show>
             </p>
           </div>
@@ -149,15 +150,29 @@ function Group(props: {
 }
 
 function Row(props: { conversation: Conversation; state: Listed; where: string | null; href: string; onOpen: (e: MouseEvent, href: string) => void }) {
+  /** In the Working group, it waits for a free process place: its own mark, still, and the words that say so. */
+  const waits = () => props.state === "working" && waitsForPlace(props.conversation);
   return (
     <li class={L.ROW_ITEM}>
-      <a class={L.ROW} href={props.href} data-conversation={props.conversation.id} data-state={props.state} onClick={(e) => { props.onOpen(e, props.href); }}>
+      <a
+        class={L.ROW}
+        href={props.href}
+        data-conversation={props.conversation.id}
+        data-state={props.state}
+        data-waiting={waits() ? "place" : undefined}
+        onClick={(e) => { props.onOpen(e, props.href); }}
+      >
         <span class={L.ROW_MARK[props.state]} aria-hidden="true">
-          <span class={props.state === "working" ? L.ROW_SPIN : undefined}>{STATE_LABEL[props.state].mark}</span>
+          <Show when={waits()} fallback={<span class={props.state === "working" ? L.ROW_SPIN : undefined}>{STATE_LABEL[props.state].mark}</span>}>
+            <span>{PLACE_LABEL.mark}</span>
+          </Show>
         </span>
-        <span class={L.ROW_TITLE}>{titleOrUntitled(props.conversation.title)}</span>
-        {" "}
-        <Show when={props.where}>{(w) => <span class={L.ROW_WORKSPACE}>{w()}</span>}</Show>
+        <span class={L.ROW_TEXT}>
+          <span class={L.ROW_TITLE} title={titleOrUntitled(props.conversation.title)}>{titleOrUntitled(props.conversation.title)}</span>
+          {" "}
+          <Show when={waits()}><span class={L.ROW_NOTE} data-part="agents-waiting">{PLACE_LABEL.text}</span>{" "}</Show>
+          <Show when={props.where}>{(w) => <span class={L.ROW_WORKSPACE}>{w()}</span>}</Show>
+        </span>
       </a>
     </li>
   );

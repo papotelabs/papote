@@ -19,6 +19,7 @@ function backend(overrides: Record<string, Handler> = {}): Record<string, Handle
     containers: () => ({ state: "available", containers: [container] }),
     upRuns: () => [],
     actions: () => [],
+    scanState: () => [],
     logs: () => ({ lines: [{ stream: "stdout", text: "listening" }, { stream: "stderr", text: "ECONNREFUSED db:5432" }] }),
     connections: () => ({
       state: "available",
@@ -69,18 +70,58 @@ describe("the Containers view", () => {
     shell.byText("ui-button", "Logs");
   });
 
-  it("says the program is missing, and the Files view still works", async () => {
-    await start(backend({ containers: () => ({ state: "missing", command: "docker", message: "docker is not installed" }) }));
-    expect(shell.one("ui-empty").props).toMatchObject({ title: "Docker cannot be run", text: "docker is not installed" });
+  it("draws Docker not set up as one state on Containers and Connections, with the one link that cures it", async () => {
+    const missing = { state: "missing", command: "docker", message: "The Docker plugin may not run docker yet: it was not found when the plugin was added to this workspace." };
+    await start(backend({ containers: () => missing, connections: () => missing }));
+    const state = { title: "Docker is not set up", icon: "container" };
+    expect(shell.one("ui-empty").props).toMatchObject({ ...state, text: "Papote has not found Docker or Podman for this plugin. Install one, then press Detect again on Docker's plugin page." });
+    expect(shell.all("ui-link").map((n) => [n.props.href, shell.textOf(n)])).toEqual([["papote:settings/marketplace/docker#detect-programs", "Open Docker's plugin page"]]);
+    // No list, so nothing to show every container of; a state, so no red and no toast.
+    expect(shell.all("ui-checkbox")).toEqual([]);
+    await goTab("connections");
+    expect(shell.one("ui-empty").props).toMatchObject(state);
+    expect(shell.all("ui-link")).toHaveLength(1);
+    expect([...shell.all("ui-text", { tone: "danger" }), ...shell.all("ui-callout"), ...shell.sent("toast")]).toEqual([]);
     await goTab("files");
-    expect(shell.text()).toContain("web/Dockerfile");
     expect(shell.text()).toContain("build: node:22 → nginx · exposes 80");
   });
 
-  it("says the engine is stopped as an answer, not an error", async () => {
-    await start(backend({ containers: () => ({ state: "unavailable", message: "the daemon is not running" }) }));
-    expect(shell.one("ui-empty").props).toMatchObject({ title: "Docker is not running", text: "the daemon is not running" });
+  it("sends a wrong Docker command setting to that setting", async () => {
+    await start(backend({ containers: () => ({ state: "missing", command: "dockr", message: "The Docker command setting names dockr; this plugin can run only docker or podman." }) }));
+    expect(shell.one("ui-link").props.href).toBe("papote:settings/plugins/docker#setting-command");
+  });
+
+  it("draws a stopped engine as one state on both, and asks the engine afresh only on Read again", async () => {
+    const stopped = { state: "unavailable", message: "the daemon is not running" };
+    await start(backend({ containers: () => stopped, connections: () => stopped }));
+    const state = { title: "Docker is not running", text: "the daemon is not running", icon: "container" };
+    expect(shell.one("ui-empty").props).toMatchObject(state);
     expect(shell.all("ui-status", { state: "error" })).toEqual([]);
+    await goTab("connections");
+    expect(shell.one("ui-empty").props).toMatchObject(state);
+    expect(shell.all("ui-text", { tone: "danger" })).toEqual([]);
+    await press(shell.one("ui-page-toolbar", { label: "Docker actions" }), "press", { key: "refresh" });
+    const asked = (handler: string) => shell.calls.filter((c) => c.handler === handler).map((c) => c.args);
+    expect(asked("containers")).toEqual([{ all: false }]);
+    expect(asked("connections")).toEqual([{}, { fresh: true }]);
+  });
+
+  it("shows a first read under way as an empty state with a spinner, and file links quietly", async () => {
+    let answer: (value: unknown) => void = () => {};
+    shell = new FakeShell(backend({ containers: () => new Promise((resolve) => { answer = resolve; }) }));
+    shell.install();
+    vi.resetModules();
+    await import("../views/tab.ts");
+    shell.init();
+    // The read is held: the shell cannot settle, so the state is waited for.
+    await vi.waitFor(() => { expect(shell.calls.some((c) => c.handler === "containers")).toBe(true); });
+    expect(shell.one("ui-empty").props.title).toBe("Reading the containers…");
+    expect(shell.one("ui-spinner").props.label).toBe("Reading the containers…");
+    answer({ state: "available", containers: [container] });
+    await shell.settle();
+    expect(shell.all("ui-empty")).toEqual([]);
+    await goTab("files");
+    expect(shell.all("ui-link").map((n) => [n.props.href, n.props.emphasis])).toEqual([["file:compose.yaml", "low"], ["file:web/Dockerfile", "low"]]);
   });
 });
 

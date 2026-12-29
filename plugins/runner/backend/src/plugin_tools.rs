@@ -252,7 +252,15 @@ fn for_agent(s: &Value) -> Value {
     v["digest"] = s["digest"].clone();
     let agent = |by: &Value| by["title"].as_str().map_or(json!(true), |t| json!(t));
     if s["approval"] == "needs-ok" {
-        v["needs"] = json!("the person's Allow: ask_allow shows them a card with it");
+        let declined = s["declined"] == true;
+        v["needs"] = json!(if declined {
+            "the person declined this line: do not ask again unless they say so"
+        } else {
+            "the person's Allow: ask_allow shows them a card with it"
+        });
+        if declined {
+            v["declined"] = json!(true);
+        }
         if !s["savedBy"].is_null() {
             v["savedByAgent"] = agent(&s["savedBy"]);
         }

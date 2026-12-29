@@ -2,7 +2,7 @@
 // needs, and what a hostile document tries. The drawing itself is checked in the browser.
 
 import { describe, expect, it } from "vitest";
-import { growthRatio, linearLimit } from "./timing";
+import { linearSteps, parserSteps } from "./steps";
 import { MAX_COLUMNS, MAX_DOCUMENT, documentMarkdown, renderableMarkdown, type MdBlock, type MdInline } from "../src/state/markdown";
 import { followLocal, headingSlug, localHref, resolveLocal } from "../src/state/markdownLinks";
 
@@ -128,17 +128,24 @@ describe("a hostile document", () => {
     const md = [
       "[a](file:///etc/passwd) [b](http://example.com) [c](mailto:x@y.z) [d](javascript:alert(1))",
       "[e](&#106;avascript:alert(1)) [f](data:text/html,x) [g](//evil.example/x) [h](C:/Windows) [i](a\\b.md)",
-      "<a href=\"docs/x.md\">raw</a> www.example.com",
+      "<a href=\"file:///etc/passwd\">raw</a> <a href=\"javascript:alert(1)\">raw</a> www.example.com",
     ].join("\n\n");
     expect(linksOf(md)).toEqual([]);
+    // An HTML link passes the same check as a Markdown one (markdownHtml.test.ts): a relative one is local.
+    expect(linksOf("<a href=\"docs/x.md\">raw</a>")).toEqual([{ kind: "local", href: "docs/x.md" }]);
   });
 
-  it("keeps raw HTML as text", () => {
-    const text = inlinesOf(documentMarkdown("<script>alert(1)</script>\n\nhi <img src=x onerror=alert(1)>"))
-      .map((n) => (n.t === "text" ? n.value : ""))
-      .join("");
+  it("keeps a tag that is not allowed as text, and of an allowed one only what the tree carries", () => {
+    const tree = documentMarkdown("<script>alert(1)</script>\n\nhi <img src=x onerror=alert(1)>");
+    const text = inlinesOf(tree).map((n) => (n.t === "text" ? n.value : "")).join("");
     expect(text).toContain("<script>alert(1)</script>");
-    expect(text).toContain("<img src=x onerror=alert(1)>");
+    // The image is the workspace's file `x`, under the image check; its handler is nowhere.
+    expect(inlinesOf(tree).filter((n) => n.t !== "text")).toEqual([{ t: "fileImage", path: "x", alt: "" }]);
+    expect(JSON.stringify(tree)).not.toContain("onerror");
+    // A store page keeps both as text.
+    const store = inlinesOf(renderableMarkdown("<script>alert(1)</script>\n\nhi <img src=x onerror=alert(1)>"));
+    expect(store.every((n) => n.t === "text")).toBe(true);
+    expect(store.map((n) => (n.t === "text" ? n.value : "")).join("")).toContain("<img src=x onerror=alert(1)>");
   });
 
   // Parsing the whole 512 KiB takes about 2 s alone and past vitest's 5 s default under coverage.
@@ -147,11 +154,9 @@ describe("a hostile document", () => {
     expect(JSON.stringify(tree)).not.toContain("TAIL");
   }, 60_000);
 
-  it("parses pipes, markers and stars in linear time: eight times the text takes about eight times as long", () => {
-    // 8 KiB to 64 KiB: a quadratic parse takes about 64 times as long, three times the limit, and a
-    // linear one passes slowed down 2.5 times. Far past every cap of tame() (12 markers, runs of 24),
-    // and small enough to stay well within the budget under coverage on a loaded runner: the
-    // 128 KiB to 512 KiB this used to time took more than a minute there.
+  it("parses pipes, markers and stars in linear time: eight times the text takes about eight times the steps", () => {
+    // 8 KiB to 64 KiB, far past every cap of tame() (12 markers, runs of 24). The parser's steps,
+    // not time (steps.ts): a quadratic parse takes about 64 times the steps (the markers untamed take 52).
     const k = 8;
     const sizes: Record<string, (n: number) => string> = {
       pipes: (n) => "|".repeat(n),
@@ -160,8 +165,9 @@ describe("a hostile document", () => {
       stars: (n) => "*".repeat(n),
     };
     for (const [name, text] of Object.entries(sizes)) {
-      const ratio = growthRatio((n) => { const md = text(n); return () => { documentMarkdown(md); }; }, 8 * 1024, k);
-      expect(ratio, name).toBeLessThan(linearLimit(k));
+      const small = parserSteps(() => documentMarkdown(text(8 * 1024)));
+      expect(small, name).toBeGreaterThan(0);
+      expect(parserSteps(() => documentMarkdown(text(8 * 1024 * k))), name).toBeLessThanOrEqual(small * linearSteps(k));
     }
   }, 60_000);
 

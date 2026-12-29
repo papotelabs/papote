@@ -45,6 +45,8 @@ pub mod folder_files;
 mod folder_probe;
 mod folder_sources;
 mod folder_trash;
+pub mod front;
+pub mod front_limits;
 mod fs_methods;
 mod fs_read;
 mod fs_rpc;
@@ -53,7 +55,9 @@ pub mod general;
 mod general_methods;
 mod git_clone;
 mod global_settings;
+pub mod http;
 mod hub;
+pub mod idle_write;
 mod install_methods;
 mod install_pending;
 mod install_rpc;
@@ -64,9 +68,11 @@ mod learn_methods;
 mod levels_methods;
 mod listen;
 pub mod local_sources;
+pub mod log_throttle;
 mod mcp_links;
 mod mcp_methods;
 pub mod methods;
+pub mod network;
 mod notifications;
 pub mod os_signals;
 mod outbox;
@@ -74,6 +80,7 @@ pub mod output_retention;
 mod plugin_asks_methods;
 mod plugin_call_progress;
 mod plugin_conversations;
+mod plugin_facts;
 mod plugin_life_rpc;
 pub mod plugin_loading;
 mod plugin_methods;
@@ -92,11 +99,14 @@ pub mod provider_keyed;
 mod provider_keyed_run;
 mod provider_methods;
 mod provider_status;
+pub mod proxy_range;
 mod pty_input;
 pub mod pty_methods;
 mod pty_rpc;
 mod pty_sender;
+pub mod push;
 mod queue_methods;
+pub mod rate_limit;
 mod remote_methods;
 mod remote_read;
 mod remote_rpc;
@@ -104,7 +114,10 @@ mod rpc;
 pub mod rtk;
 mod screencast_methods;
 mod screencast_rpc;
+pub mod seats;
 mod secret_methods;
+pub mod session_http;
+pub mod sessions;
 mod settings_methods;
 pub mod shutdown;
 mod source_add_methods;
@@ -115,9 +128,11 @@ mod source_install_methods;
 mod source_install_rpc;
 pub mod sources_methods;
 mod sources_rpc;
+pub mod static_files;
 mod stores;
 mod stream_lanes;
 pub mod system;
+pub mod tls;
 mod tools_methods;
 mod updates_methods;
 mod view_state_methods;
@@ -131,7 +146,7 @@ pub(crate) const PAPOTE_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 use activity_writer::ActivityWriter;
 use hub::Hub;
-pub use listen::{bind, serve};
+pub use listen::{bind, bind_addr, build_front, serve, serve_front};
 use methods::App;
 use notifications::NoticeBell;
 use papote_core::background::BackgroundRegistry;
@@ -243,17 +258,29 @@ pub fn app(
     ));
     // A plugin's refusals reach the engine's desk too: in a tool call they become the turn's
     // `permission-refused` cards; outside any turn, a `notice` on the hub.
+    // Web Push to a remote backend's browsers: off until a front door with a public origin
+    // serves (`serve_front`); every new bell entry is offered to it through the bell's sink.
+    let push = push::Push::new(
+        stores.push,
+        stores.secrets.clone(),
+        stores.store.clone(),
+        clock.clone(),
+        ids.clone(),
+    );
     // The bell: the engine raises into it; a plugin's notice reaches it through the desk.
     let bell = Arc::new(Notifications::new(
         stores.notifications,
-        hub.clone(),
+        Arc::new(push::PushTap::new(hub.clone(), push.clone())),
         clock.clone(),
         ids.clone(),
     ));
     // Every notice is kept in the bell too: a plugin refused, a program missing, the store
     // locked; so the bell offers its action (Detect again, Unlock) after a reload.
     let notices: Arc<dyn EventSink> = Arc::new(NoticeBell::new(hub.clone(), bell.clone()));
-    let refusals = Arc::new(RefusalDesk::new(notices.clone()));
+    // A notice names the plugin as its manifest does, and none is raised for an item the
+    // manifest marks optional: read from the host's catalogue, bound below once it exists.
+    let late_facts = Arc::new(plugin_facts::LatePluginFacts::default());
+    let refusals = Arc::new(RefusalDesk::new(notices.clone()).with_facts(late_facts.clone()));
     // Through `notices`, so a plugin's own `notice` is kept in the bell too.
     let host_sink: Arc<dyn EventSink> = Arc::new(
         ActivitySink::new(notices.clone(), activity.clone()).with_refusals(refusals.clone()),
@@ -299,7 +326,9 @@ pub fn app(
     // A plugin's `automation.*`, the person's approvals and what the core tells the plugin.
     let automations = automation_methods::wire(&host, stores.automations.clone());
     let account_host = host.clone(); // its `account.*` reads the accounts' service, bound below
-    let host: Arc<dyn PluginHost> = Arc::new(host);
+    let host = Arc::new(host);
+    late_facts.bind(&host); // weakly: the host's sink holds the desk
+    let host: Arc<dyn PluginHost> = host;
     let settings = SettingsService::new(stores.store.clone(), host.clone(), stores.approvals)
         .with_folders(stores.local_settings, Arc::new(folder_probe::DiskFolders));
     let view_state = papote_core::plugin::view_state::ViewStateService::new(
@@ -436,6 +465,7 @@ pub fn app(
         view_state,
         providers,
         notifications: bell,
+        push,
         secrets,
         links: links.methods,
         accounts,

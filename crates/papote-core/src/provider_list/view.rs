@@ -4,7 +4,7 @@
 
 use super::decide::{key_names, ollama_line};
 use super::{
-    ApiKeyFound, Decision, Detection, Force, KeyFound, ProviderProblem, ProviderState,
+    ApiKeyCheck, ApiKeyFound, Decision, Detection, Force, KeyFound, ProviderProblem, ProviderState,
     ProviderStatus, ProvidersView, can_be_default,
 };
 use crate::choice::{ProviderKind, ProviderOption};
@@ -92,13 +92,23 @@ pub fn view(listing: &Listing<'_>) -> ProvidersView {
 }
 
 fn anthropic(d: &Detection) -> String {
-    match d.anthropic_key {
-        ApiKeyFound::Stored => "an API key is saved in Papote's secret store (not checked)",
-        ApiKeyFound::Env => "ANTHROPIC_API_KEY is set (not checked)",
-        ApiKeyFound::Locked => "the secret store is locked and ANTHROPIC_API_KEY is not set",
-        ApiKeyFound::Missing => "no API key saved in Papote and ANTHROPIC_API_KEY is not set",
+    let found = match d.anthropic_key {
+        ApiKeyFound::Stored => "an API key is saved in Papote's secret store",
+        ApiKeyFound::Env => "ANTHROPIC_API_KEY is set",
+        ApiKeyFound::Locked => {
+            return "the secret store is locked and ANTHROPIC_API_KEY is not set".to_owned();
+        }
+        ApiKeyFound::Missing => {
+            return "no API key saved in Papote and ANTHROPIC_API_KEY is not set".to_owned();
+        }
+    };
+    match &d.anthropic_check {
+        ApiKeyCheck::NotChecked => format!("{found} (not checked)"),
+        ApiKeyCheck::Accepted => format!("{found}; the Anthropic API accepted it"),
+        ApiKeyCheck::Refused(why) => {
+            format!("{found}, but the Anthropic API refused the key: {why}")
+        }
     }
-    .to_owned()
 }
 
 /// The row line of a key-based provider on an OpenAI-compatible API, in the Anthropic row's
@@ -133,20 +143,25 @@ fn problem(p: Picked, state: ProviderState, d: &Detection) -> Option<ProviderPro
         return None;
     }
     match p {
-        Picked::Anthropic => (!d.anthropic_key.is_set()).then_some(ProviderProblem::NoKey),
+        Picked::Anthropic => Some(match d.anthropic_key {
+            ApiKeyFound::Locked => ProviderProblem::Locked,
+            ApiKeyFound::Missing => ProviderProblem::NoKey,
+            ApiKeyFound::Stored | ApiKeyFound::Env => ProviderProblem::BadKey,
+        }),
         Picked::ClaudeCode => d.claude.problem_kind(),
         Picked::Codex => d.codex.problem_kind(),
         Picked::GeminiCli => d.gemini.problem_kind(),
-        Picked::OpenAi | Picked::Mistral | Picked::Mammouth => d.keyed(p).and_then(|c| {
-            if !c.key.is_set() {
-                Some(ProviderProblem::NoKey)
-            } else if c.key_refused {
-                Some(ProviderProblem::BadKey)
-            } else {
-                None
-            }
-        }),
-        // Nothing answered at 127.0.0.1:11434, or it holds no model: not found, not an error.
+        Picked::OpenAi | Picked::Mistral | Picked::Mammouth => {
+            d.keyed(p).and_then(|c| match c.key {
+                KeyFound::Locked => Some(ProviderProblem::Locked),
+                KeyFound::None => Some(ProviderProblem::NoKey),
+                KeyFound::Env | KeyFound::Secret => {
+                    c.key_refused.then_some(ProviderProblem::BadKey)
+                }
+            })
+        }
+        // Nothing answered at 127.0.0.1:11434 (not found), or it holds no model: not errors.
+        Picked::Ollama if d.ollama.is_some() => Some(ProviderProblem::NoModel),
         Picked::Ollama => Some(ProviderProblem::NotFound),
         Picked::Demo => None,
     }

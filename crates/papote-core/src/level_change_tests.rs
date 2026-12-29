@@ -143,3 +143,34 @@ fn the_card_puts_each_list_under_its_heading_and_leaves_out_empty_ones() {
             .is_some_and(|a| !a.is_empty())
     );
 }
+
+/// Papote's *Ask every* with one more row on `program:cargo`.
+fn with_cargo(state: State) -> ApprovalLevel {
+    use crate::permission_items::{Rule, SizeCondition};
+    let mut level = ApprovalLevel::preset(Preset::AskEvery);
+    level.rules.insert(
+        0,
+        Rule {
+            item: Item::parse("program:cargo").unwrap(),
+            size: SizeCondition::Any,
+            state,
+            once_a_turn: false,
+        },
+    );
+    level
+}
+
+#[test]
+fn a_rule_the_probes_do_not_cover_still_makes_the_move_widen() {
+    let sizes = RiskSizes::shipped();
+    let (asks, allows) = (with_cargo(State::Ask), with_cargo(State::Allow));
+    let m = LevelMove::of(&asks, &allows, &sizes);
+    assert!(m.stops_asking.is_empty(), "no probe names program:cargo");
+    assert!(m.widens, "program:cargo now runs without a card");
+    // The other way is narrower, and the same level is no change.
+    assert!(!LevelMove::of(&allows, &asks, &sizes).widens);
+    assert!(!LevelMove::of(&asks, &asks, &sizes).widens);
+    // A rule of the old level counts too: it stops being judged by it.
+    let denies = with_cargo(State::Deny);
+    assert!(LevelMove::of(&denies, &asks, &sizes).widens);
+}

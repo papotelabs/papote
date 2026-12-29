@@ -76,7 +76,7 @@ impl ClaudeCheck {
     }
 
     /// The one line the log and the page say: `claude 2.1.319 at <path>, signed in
-    /// (claude.ai)`, `claude 2.1.200 at <path>: is older than 2.1.319`, or `not found`.
+    /// (claude.ai)`, `claude 2.1.200 at <path>: is older than 2.1.358`, or `not found`.
     pub fn line(&self) -> String {
         let Some(path) = &self.path else {
             return "not found".to_owned();
@@ -119,6 +119,21 @@ impl ApiKeyFound {
     pub fn is_set(self) -> bool {
         matches!(self, Self::Stored | Self::Env)
     }
+}
+
+/// What a Detect learned of the Anthropic API key from the API itself (a models list, the
+/// same call the Anthropic plugin's tab reads "Key refused" from).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum ApiKeyCheck {
+    /// Not asked: no key, or the call did not settle it (no network, a timeout, a `5xx`). The
+    /// key counts as usable.
+    #[default]
+    NotChecked,
+    /// The API answered the models list: the key works.
+    Accepted,
+    /// The API refused the key (`401`/`403`, or an error typed authentication or permission),
+    /// in its words, which hold no key. The provider is then not usable.
+    Refused(String),
 }
 
 /// What the check of `gemini` found: where it is and how it is signed in. Nothing is run:
@@ -168,8 +183,11 @@ pub struct Detection {
     pub claude: ClaudeCheck,
     /// The check of `gemini`.
     pub gemini: GeminiCheck,
-    /// Where the Anthropic API key is (not checked with the provider).
+    /// Where the Anthropic API key is (the place only: [`Self::anthropic_check`] says whether the
+    /// API accepts it).
     pub anthropic_key: ApiKeyFound,
+    /// What the API said of that key at this Detect.
+    pub anthropic_check: ApiKeyCheck,
     /// OpenAI's key and model list.
     pub openai: KeyedCheck,
     /// The model names Ollama reported at `127.0.0.1:11434`; `None` when nothing answered.
@@ -196,6 +214,12 @@ impl Detection {
             | Picked::Ollama
             | Picked::Demo => None,
         }
+    }
+
+    /// Papote can run a turn on the Anthropic API: a key was found and the API did not refuse it
+    /// (a key not checked, or whose check failed otherwise, counts as usable).
+    pub fn anthropic_usable(&self) -> bool {
+        self.anthropic_key.is_set() && !matches!(self.anthropic_check, ApiKeyCheck::Refused(_))
     }
 
     /// Papote can run a turn on Ollama: it answered with at least one model.

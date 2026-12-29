@@ -38,8 +38,10 @@ export interface PathFieldProps extends Omit<InputNative, "onBlur" | "onKeyDown"
   disabled?: boolean;
   extensions?: readonly string[];
   writable?: boolean;
-  /** Where the dialog opens when `value` is empty or cannot be listed. */
-  start?: string;
+  /** Where the dialog opens when `value` is empty or cannot be listed: a folder, or several (the first that lists). */
+  start?: string | readonly string[];
+  /** `start` is still being learned: the dialog, opened meanwhile, waits for it (FileDialog's). */
+  startPending?: boolean;
   /** The dialog's title; by `mode` when absent. */
   dialogTitle?: string;
   /** Each keystroke (the library's own; a plugin view gets no such event). */
@@ -62,7 +64,7 @@ function messageOf(e: unknown): string {
 
 export function PathField(props: PathFieldProps) {
   const [own, rest] = splitProps(props, [
-    "label", "labelHidden", "mode", "browser", "value", "placeholder", "disabled", "extensions", "writable", "start",
+    "label", "labelHidden", "mode", "browser", "value", "placeholder", "disabled", "extensions", "writable", "start", "startPending",
     "dialogTitle", "onInput", "verify", "resolve", "accept", "error", "onChange", "class", "id", "aria-describedby", "aria-invalid",
   ]);
   // Taken once, when the field is made: every id of this field (its error's too) carries it.
@@ -184,6 +186,7 @@ export function PathField(props: PathFieldProps) {
         writable={own.writable}
         value={dialogValue()}
         start={own.start}
+        startPending={own.startPending}
         accept={own.accept}
         onChoose={(path, kind) => {
           setOpen(false);

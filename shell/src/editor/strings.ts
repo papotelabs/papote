@@ -65,10 +65,10 @@ const EN = {
   "diff.sideB": "B",
   "diff.unchanged": "{count} unchanged lines",
   "diff.unchangedOne": "1 unchanged line",
-  // Each label holds its button's visible words in order (the arrow aside), as WCAG's "label in name" asks.
-  "diff.expandUp": "↑ Show {count}",
+  // Each name holds its button's visible text, as WCAG's "label in name" asks (its arrow is drawn apart, hidden from screen readers).
+  "diff.expandUp": "Show {count}",
   "diff.expandUpLabel": "Show {count} more lines above the next change",
-  "diff.expandDown": "↓ Show {count}",
+  "diff.expandDown": "Show {count}",
   "diff.expandDownLabel": "Show {count} more lines below the previous change",
   "diff.expandAll": "Show all",
   "diff.expandAllLabel": "Show all {count} unchanged lines",

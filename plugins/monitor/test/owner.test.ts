@@ -138,7 +138,7 @@ const rowOf = (pid: number) => shell.find("ui-table-row", (r) => r.props.key ===
 const navigates = () => shell.messages.filter((m) => (m as { t?: string }).t === "navigate") as Record<string, unknown>[];
 
 describe("the Processes page", () => {
-  it("names each process's owner under its name, a conversation as a link, an inherited one muted", async () => {
+  it("names each process's owner beside its name, a conversation as a link, an inherited one muted", async () => {
     await start(["processes"]);
     expect(shell.textOf(rowOf(17702))).toContain("Rust plugin");
     expect(shell.textOf(rowOf(20412))).toContain("Terminal · pwsh in shell");
@@ -235,6 +235,10 @@ describe("By conversation", () => {
     expect(shell.all("ui-meter")).toHaveLength(0);
     const table = shell.one("ui-table", { label: "Conversations holding memory now, each opening the conversation" });
     expect((table.props.columns as { label: string }[]).map((c) => c.label)).toEqual(["Conversation", "Processes", "Memory now", "Peak, 10 min"]);
+    // One line a row: a long title is cut, a figure never wraps.
+    const texts = [...shell.walk(table.id)].filter((n) => n.tag === "ui-text");
+    expect(texts.length).toBeGreaterThan(0);
+    expect(texts.every((t) => t.props.truncate === true)).toBe(true);
   });
 
   it("is left out of the Memory page while Agents is not counted", async () => {

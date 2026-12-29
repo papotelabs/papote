@@ -68,6 +68,13 @@ pub fn http_timeout(asked_ms: u32, left: Option<Duration>) -> Option<u32> {
 pub enum Kind {
     NotRepository,
     Outside,
+    /// The folder is a linked worktree (`git worktree add`) of a repository whose own folder is
+    /// outside the workspace: its git directory differs from the common one, which Git cannot reach.
+    LinkedWorktree,
+    /// The repository keeps its data in a folder outside the workspace that is no working folder:
+    /// a linked worktree of a bare repository or of one made with `--separate-git-dir`, or the
+    /// main checkout of the latter. There is no repository folder to point the workspace at.
+    GitDirElsewhere,
     /// No working folder: a bare repository, or a folder inside a git directory (both drawn as
     /// the bare repository's edge state, `bare`).
     Bare,
@@ -84,6 +91,8 @@ impl Kind {
         match self {
             Self::NotRepository => "not-repository",
             Self::Outside => "outside",
+            Self::LinkedWorktree => "linked-worktree",
+            Self::GitDirElsewhere => "git-dir-elsewhere",
             Self::Bare => "bare",
             Self::GitMissing => "git-missing",
             Self::Timeout => "timeout",
@@ -224,29 +233,12 @@ impl<'a> Git<'a> {
     }
 
     fn full_args(&self, args: &[&str]) -> Vec<String> {
-        let mut full = Vec::with_capacity(args.len() + 30);
-        for folder in &self.safe {
-            full.push("-c".to_owned());
-            full.push(format!("safe.directory={folder}"));
-        }
-        for option in hardening::OPTIONS.iter().chain(&["core.quotePath=false", "color.ui=never"]) {
-            full.push("-c".to_owned());
-            full.push((*option).to_owned());
-        }
-        full.push("--no-pager".to_owned());
-        let command = hardening::command(args);
+        let mut full = hardening::global_options(self.safe.iter().map(String::as_str));
         // `check-ignore` refuses the flag: it takes path names, never pathspec magic or globs.
-        if !matches!(command, Some((_, "check-ignore"))) {
+        if !matches!(hardening::command(args), Some((_, "check-ignore"))) {
             full.push("--literal-pathspecs".to_owned());
         }
-        match command {
-            Some((at, command)) => {
-                full.extend(args[..=at].iter().map(|a| (*a).to_owned()));
-                full.extend(hardening::command_options(command).iter().map(|a| (*a).to_owned()));
-                full.extend(args[at + 1..].iter().map(|a| (*a).to_owned()));
-            }
-            None => full.extend(args.iter().map(|a| (*a).to_owned())),
-        }
+        full.extend(hardening::with_command_options(args));
         full
     }
 
@@ -394,6 +386,25 @@ pub fn working_folder(workspace: &str, meta: Option<&str>) -> Result<(String, St
     }
 }
 
+/// The working folder of the repository whose common git directory is `common`: its parent when
+/// it is a `.git` folder; None for any other (a bare repository, a `--separate-git-dir` one), which
+/// has no folder the workspace could be pointed at.
+pub fn repository_folder(common: &str) -> Option<&str> {
+    common.strip_suffix("/.git")
+}
+
+/// The refusal of a folder whose repository keeps its data in `dir`, outside the workspace and in
+/// no working folder; `linked`: the folder is one of its linked worktrees.
+fn elsewhere(top: &str, dir: &str, linked: bool) -> Refusal {
+    let what = if linked { format!("{top} is a linked worktree of a repository that") } else { format!("the repository of {top}") };
+    refuse(
+        Kind::GitDirElsewhere,
+        format!(
+            "{what} keeps its data in {dir}, outside this workspace's folder and with no working folder of its own, so Git cannot reach it from this workspace"
+        ),
+    )
+}
+
 fn refuse(kind: Kind, message: String) -> Refusal {
     Refusal { kind, message }
 }
@@ -435,7 +446,20 @@ pub fn open_repo(git: &mut Git, workspace: &str, top: &str) -> Result<Repo, Refu
         ));
     }
     let (git_dir, common_dir) = (line(3), line(4));
+    // A submodule or a main checkout's separate git directory has the two equal: said below.
+    if git_dir != common_dir && relative_to(common_dir, workspace).is_none() {
+        let Some(folder) = repository_folder(common_dir) else { return Err(elsewhere(top, common_dir, true)) };
+        return Err(refuse(
+            Kind::LinkedWorktree,
+            format!("{top} is a linked worktree of the repository in {folder}, which Git cannot reach from this workspace"),
+        ));
+    }
     let Some(dir_in_workspace) = relative_to(git_dir, workspace) else {
+        // The workspace is the top: its git directory made with `--separate-git-dir`, neither a
+        // submodule's nor another folder's `.git`.
+        if git_dir == common_dir && !git_dir.contains("/.git/modules/") && repository_folder(git_dir).is_none() {
+            return Err(elsewhere(top, git_dir, false));
+        }
         return Err(refuse(
             Kind::Outside,
             format!("the repository's git directory {git_dir} is outside this workspace's folder, so outside what Git was granted"),

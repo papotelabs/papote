@@ -26,6 +26,21 @@ fn the_safe_mode_script_runs_only_in_safe_mode() {
 }
 
 #[test]
+fn the_freeze_pins_what_json_stringify_calls_on_the_wire() {
+    for pinned in [
+        "Object.freeze(Object.prototype);",
+        "Object.freeze(JSON);",
+        "Object.defineProperty(window, \"JSON\", { value: JSON, writable: false, configurable: false });",
+        // Date keeps its own toJSON, Array gets none: neither can be replaced afterwards.
+        "Object.defineProperty(Date.prototype, \"toJSON\", { value: Date.prototype.toJSON, writable: false, configurable: false });",
+        "Object.defineProperty(Array.prototype, \"toJSON\", { value: undefined, writable: false, configurable: false });",
+    ] {
+        assert!(FREEZE_SCRIPT.contains(pinned), "{pinned}");
+    }
+    assert!(FREEZE_SCRIPT.starts_with("if (window.top === window) {"));
+}
+
+#[test]
 fn the_seam_calls_launch_with_the_key_and_can_be_deleted() {
     let key = key();
     let script = key.init_script();
@@ -34,7 +49,24 @@ fn the_seam_calls_launch_with_the_key_and_can_be_deleted() {
         script.contains(&format!("const key = \"{hex}\";")),
         "{script}"
     );
-    assert!(script.contains("\"launch\", { key }"), "{script}");
+    assert!(script.contains("\"launch\", { key, retry"), "{script}");
+    // The commands that repoint the app are on the same object, each with the key.
+    for member in [
+        "seam.remoteBackendSet = (address, accessKey)",
+        "seam.remoteBackendClear = ()",
+        "seam.remoteBackendRestart = ()",
+    ] {
+        assert!(script.contains(member), "{member}");
+    }
+    for command in [
+        "\"remote_backend_set\", { launchKey: key",
+        "\"remote_backend_clear\", { launchKey: key",
+        "\"remote_backend_restart\", { launchKey: key",
+    ] {
+        assert!(script.contains(command), "{command}");
+    }
+    assert!(script.contains("value: seam"));
+    assert!(script.contains("Object.freeze(seam)"));
     assert!(
         script.contains("configurable: true"),
         "the shell deletes it"

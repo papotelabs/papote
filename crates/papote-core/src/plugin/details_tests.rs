@@ -117,8 +117,8 @@ fn what_it_adds_is_counted_per_slot() {
             ("conversation.card", 1, vec!["diff"]),
             ("files.editor.gutter", 1, vec![]),
             ("files.save.transform", 1, vec!["format"]),
-            ("shell.command", 2, vec!["format", "check"]),
-            ("shell.tab", 1, vec!["log"]),
+            ("shell.command", 2, vec!["Format", "Check"]),
+            ("shell.tab", 1, vec!["Log"]),
         ]
     );
     assert_eq!(d.adds.tools, ["format", "check"]);
@@ -128,6 +128,51 @@ fn what_it_adds_is_counted_per_slot() {
     assert_eq!(d.adds.offers[0].id, "prettier.rules");
     assert_eq!(d.adds.offers[0].kind.as_deref(), Some("many"));
     assert_eq!(d.adds.offers[0].accepts.as_deref(), Some("data"));
+}
+
+#[test]
+fn what_it_adds_is_named_by_titles_else_ids() {
+    let p = manifest(json!({
+        "id": "watch", "name": "Watch", "version": "1.0.0", "api": 1,
+        "backend": { "kind": "wasm", "component": "plugin.wasm" },
+        "contribute": {
+            "shell.status": [
+                { "id": "cpu", "title": "CPU now", "handler": "cpu" },
+                { "id": "usage", "handler": "usage" }
+            ],
+            "shell.command": [{ "id": "clear", "title": "Clear alerts", "handler": "clear" }],
+            "shell.menu": [{ "id": "clear-item", "place": "watch.list", "command": "clear" }],
+            "dashboard.panel": [
+                { "id": "health", "title": "Health", "view": "panels/health.js" },
+                { "id": "disk", "view": "panels/disk.js" }
+            ]
+        }
+    }));
+    let d = details(&p, &[&p], Vec::new(), &HostPlace::os_only());
+    let names = |slot: &str| -> Vec<String> {
+        d.adds
+            .slots
+            .iter()
+            .find(|s| s.slot == slot)
+            .map(|s| s.names.clone())
+            .unwrap_or_else(|| panic!("{slot}: {:?}", d.adds.slots))
+    };
+    assert_eq!(
+        names("shell.status"),
+        ["CPU now", "usage"],
+        "untitled: its id"
+    );
+    assert_eq!(names("shell.command"), ["Clear alerts"]);
+    assert_eq!(
+        names("shell.menu"),
+        ["Clear alerts"],
+        "a menu item without a title shows its command's"
+    );
+    assert_eq!(
+        names("dashboard.panel"),
+        ["Health", "disk"],
+        "another plugin's slot: its title, else its id"
+    );
 }
 
 #[test]

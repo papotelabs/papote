@@ -21,7 +21,7 @@ import { cx } from "../lib/native";
 import { agentIconOf, colouringOf, initialOf, type AvatarColouring, type Face } from "./avatarFace";
 import { avatarShown } from "./avatarChoice";
 import {
-  AVATAR_ASSISTANT, AVATAR_BADGE, AVATAR_FRAMED, AVATAR_FRAMED_BUBBLE, AVATAR_IMAGE, AVATAR_INITIAL, AVATAR_INITIAL_SIZE, AVATAR_PAINT,
+  AVATAR_ASSISTANT, AVATAR_BADGE, AVATAR_FRAMED, AVATAR_FRAMED_BUBBLE, AVATAR_IMAGE, AVATAR_INITIAL, AVATAR_INITIAL_SIZE, AVATAR_LETTER, AVATAR_PAINT,
   AVATAR_SHAPE, AVATAR_SIZE, AVATAR_SOFT,
   type AvatarSize,
 } from "./avatarLook";
@@ -108,7 +108,11 @@ function FigureTile(props: { face: TileFace; size: AvatarSize; class?: string })
   );
 }
 
-/** An initial on a pale tile, its colouring picked from `id`. */
+/**
+ * An initial on a pale tile, its colouring picked from `id`. The initial is drawn by CSS from
+ * `data-initial`, not as a text node: a button's visible text would otherwise start with it, and
+ * axe's label-content-name-mismatch reads a button named "Sample C" that shows "S Sample C" as wrong.
+ */
 function InitialTile(props: { id: string; name: string; kind: Kind; size: AvatarSize; class?: string }) {
   const colouring = createMemo(() => colouringOf(props.id));
   return (
@@ -118,7 +122,7 @@ function InitialTile(props: { id: string; name: string; kind: Kind; size: Avatar
       data-avatar={props.kind}
       data-colouring={colouring()}
     >
-      <Show when={props.kind === "agent" ? agentIconOf(props.name) : null} fallback={initialOf(props.name)}>
+      <Show when={props.kind === "agent" ? agentIconOf(props.name) : null} fallback={<span class={AVATAR_LETTER} data-initial={initialOf(props.name)} />}>
         {(mark) => <LucideIcon name={mark()} class={cx(SICO_STROKE, "inline-[1.5em] block-[1.5em]")} />}
       </Show>
     </span>

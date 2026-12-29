@@ -22,7 +22,7 @@ const EN = {
   "refused.lead": "Its plugin.json was refused, so it is not loaded.",
   failed: "This plugin could not be shown: {message}",
   retry: "Try again",
-  legend: "Everything on this page comes from {name}'s {file}.",
+  legend: "What {name} says about itself, needs, adds and asks for comes from its {file}.",
   // The header
   by: "by {publisher}",
   version: "v{version}",

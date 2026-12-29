@@ -2,12 +2,23 @@
 // in the tab view against a stand-in shell (fakeShell.ts): an auto save is the editor's
 // `save.run`, as Ctrl S, without the "Saved" toast, and never runs in a clash with the disk.
 
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AutoSave, autoSaveOf, type SaveAttempt } from "../views/autoSave.ts";
+import { AUTO_SAVE_DEFAULTS, AUTO_SAVE_MODES, AutoSave, autoSaveOf, type SaveAttempt } from "../views/autoSave.ts";
 import { strings } from "../views/strings.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 describe("the options", () => {
+  it("holds the manifest's defaults: auto save after a delay of a second", () => {
+    type Setting = { default?: unknown; oneOf?: { const: string }[] };
+    const manifest = JSON.parse(readFileSync(new URL("../plugin.json", import.meta.url), "utf8")) as { settings: Record<string, Setting> };
+    expect(AUTO_SAVE_DEFAULTS).toEqual({ autoSave: "afterDelay", autoSaveDelayMs: 1000 });
+    expect(manifest.settings.autoSave?.default).toBe(AUTO_SAVE_DEFAULTS.autoSave);
+    expect(manifest.settings.autoSaveDelayMs?.default).toBe(AUTO_SAVE_DEFAULTS.autoSaveDelayMs);
+    expect(manifest.settings.autoSave?.oneOf?.map((o) => o.const)).toEqual([...AUTO_SAVE_MODES]);
+  });
+
   it("reads the two keys of an editor.options answer, and nothing malformed", () => {
     expect(autoSaveOf({ liveDebounceMs: 300, liveMaxKB: 1024, autoSave: "afterDelay", autoSaveDelayMs: 500 })).toEqual({ autoSave: "afterDelay", autoSaveDelayMs: 500 });
     expect(autoSaveOf({ liveDebounceMs: 300, liveMaxKB: 1024 })).toBeNull();
@@ -43,11 +54,63 @@ describe("the timer", () => {
     p?.fn();
   };
 
-  it("is off by default: neither a change nor a blur saves", () => {
+  it("saves nothing until the backend's options come: a person who chose off never gets a save", () => {
+    expect(auto.mode).toBe("off");
     auto.changed("a.txt");
     auto.blurred("a.txt");
+    expect(auto.flush()).toBeNull();
     expect(pending).toBeNull();
     expect(saves).toEqual([]);
+  });
+
+  it("the manifest's default, once the options say it: after a delay of a second", () => {
+    auto.setOptions(AUTO_SAVE_DEFAULTS);
+    expect(auto.mode).toBe("afterDelay");
+    auto.changed("a.txt");
+    expect(pending?.ms).toBe(1000);
+    expect(auto.pending).toBe(true);
+  });
+
+  it("explicit off stays off: no delayed save, none on a blur, none to flush", () => {
+    auto.setOptions({ autoSave: "off", autoSaveDelayMs: 1000 });
+    auto.changed("a.txt");
+    auto.blurred("a.txt");
+    expect(auto.pending).toBe(false);
+    expect(auto.flush()).toBeNull();
+    expect(saves).toEqual([]);
+  });
+
+  it("flush carries out the delayed save now, once; none waits after it", () => {
+    auto.setOptions({ autoSave: "afterDelay", autoSaveDelayMs: 700 });
+    auto.changed("a.txt");
+    expect(auto.flush()).toBe("started");
+    expect(saves).toEqual(["a.txt"]);
+    expect(pending).toBeNull();
+    expect(auto.pending).toBe(false);
+    expect(auto.flush()).toBeNull();
+    expect(saves).toEqual(["a.txt"]);
+  });
+
+  it("a flush that finds a save running waits another delay, as the delay's own end does", () => {
+    auto.setOptions({ autoSave: "afterDelay", autoSaveDelayMs: 700 });
+    answer = "busy";
+    auto.changed("a.txt");
+    expect(auto.flush()).toBe("busy");
+    expect(auto.pending).toBe(true);
+    answer = "started";
+    fire();
+    expect(saves).toEqual(["a.txt", "a.txt"]);
+    expect(auto.pending).toBe(false);
+  });
+
+  it("after a delay: focus leaving the editor carries out the save that waits, and nothing when none does", () => {
+    auto.setOptions({ autoSave: "afterDelay", autoSaveDelayMs: 700 });
+    auto.blurred("a.txt");
+    expect(saves).toEqual([]);
+    auto.changed("a.txt");
+    auto.blurred("a.txt");
+    expect(saves).toEqual(["a.txt"]);
+    expect(pending).toBeNull();
   });
 
   it("after a delay: each change starts the delay again, then one save", () => {
@@ -59,7 +122,7 @@ describe("the timer", () => {
     fire();
     expect(saves).toEqual(["a.txt"]);
     expect(pending).toBeNull();
-    // A blur does not save in this mode.
+    // A blur with no save waiting does not save in this mode.
     auto.blurred("a.txt");
     expect(saves).toEqual(["a.txt"]);
   });
@@ -76,7 +139,7 @@ describe("the timer", () => {
     expect(pending).toBeNull();
   });
 
-  it("leaving the file, or another mode, drops the delayed save", () => {
+  it("stop, or another mode, drops the delayed save", () => {
     auto.setOptions({ autoSave: "afterDelay", autoSaveDelayMs: 700 });
     auto.changed("a.txt");
     auto.stop();
@@ -92,6 +155,31 @@ describe("the timer", () => {
     auto.setOptions({ autoSave: "onFocusChange", autoSaveDelayMs: 1000 });
     auto.blurred("a.txt");
     expect(saves).toEqual(["a.txt"]);
+  });
+
+  it("on focus change: a blur that finds a save running waits a delay, and the next blur starts over", () => {
+    auto.setOptions({ autoSave: "onFocusChange", autoSaveDelayMs: 700 });
+    answer = "busy";
+    auto.blurred("a.txt");
+    expect(pending?.ms).toBe(700);
+    expect(auto.pending).toBe(true);
+    // The same options again (a notice for another setting) keep it; it is then a delayed save's.
+    auto.setOptions({ autoSave: "onFocusChange", autoSaveDelayMs: 700 });
+    auto.setOptions({ autoSave: "afterDelay", autoSaveDelayMs: 700 });
+    expect(auto.pending).toBe(true);
+    auto.setOptions({ autoSave: "onFocusChange", autoSaveDelayMs: 700 });
+    expect(auto.pending).toBe(false);
+    auto.blurred("a.txt");
+    answer = "started";
+    auto.blurred("a.txt");
+    expect(saves).toEqual(["a.txt", "a.txt", "a.txt"]);
+    expect(pending).toBeNull();
+    answer = "busy";
+    auto.blurred("a.txt");
+    answer = "started";
+    fire();
+    expect(saves).toEqual(["a.txt", "a.txt", "a.txt", "a.txt", "a.txt"]);
+    expect(auto.pending).toBe(false);
   });
 
   it("a malformed notice keeps the mode held", () => {

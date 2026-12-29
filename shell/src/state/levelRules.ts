@@ -3,7 +3,7 @@
 // and of which rows can never match (`neverUsed`); the checks here only catch what is plainly not an
 // item before asking, and place a new row.
 
-import type { ApprovalLevel, LevelRule, LevelState, Matched, NeverUsed, SizeCondition } from "../api/levelWire";
+import type { LevelRule, LevelState, SizeCondition } from "../api/levelWire";
 
 /** The kinds a rule may name, in the order Add rule lists them, with an example target for each. */
 export const RULE_KINDS: readonly { kind: string; example: string }[] = [
@@ -23,6 +23,30 @@ export const RULE_KINDS: readonly { kind: string; example: string }[] = [
   { kind: "capability", example: "clipboard.write" },
   { kind: "workspace.delete", example: "*" },
 ];
+
+/** Each kind in plain words: what a rule of it is about, as the kind selects list it, then its group's heading in Risk sizes. */
+const KIND_WORDS: Readonly<Record<string, readonly [choice: string, heading: string]>> = {
+  program: ["Run a program", "Programs"],
+  tool: ["Call a tool", "Tools"],
+  "agent.call": ["Call another agent", "Calling agents"],
+  "settings.change": ["Change a setting", "Changing settings"],
+  "plugin.add": ["Add a plugin", "Adding plugins"],
+  "plugin.grant": ["Add a permission to a plugin", "Plugin permissions"],
+  page: ["Open a page", "Opening pages"],
+  network: ["Connect to a host", "Network"],
+  embed: ["Show an address in a frame", "Frames"],
+  "files.read": ["Read files", "Reading files"],
+  "files.write": ["Write files", "Writing files"],
+  "files.cache": ["Keep cache files", "Cache files"],
+  secret: ["Read a secret", "Secrets"],
+  capability: ["Use a capability", "Capabilities"],
+  "workspace.delete": ["Delete a workspace", "Deleting workspaces"],
+};
+
+/** A kind in plain words, for a select's option or (`heading`) its group in Risk sizes; a kind with no words as it is. The value sent stays the kind. */
+export function kindWords(kind: string, heading = false): string {
+  return (Object.hasOwn(KIND_WORDS, kind) ? KIND_WORDS[kind]?.[heading ? 1 : 0] : undefined) ?? kind;
+}
 
 /** The size conditions, in the order the select lists them. */
 export const SIZE_CONDITIONS: readonly SizeCondition[] = ["any", "medium-or-large", "large"];
@@ -179,36 +203,6 @@ export function changeRule(rules: readonly LevelRule[], index: number, change: P
 /** `rules` without row `index`. */
 export function withoutRule(rules: readonly LevelRule[], index: number): LevelRule[] {
   return rules.filter((_, i) => i !== index);
-}
-
-/** The locked rows by their `Matched::Locked` index (`plugin.grant:*` · large, `workspace.delete:*`, `tool.add:*` · large). */
-const LOCKED_NAMES: readonly string[] = [
-  "the locked row for large permissions",
-  "the locked row for deleting a workspace",
-  "the locked row for adding a large tool",
-];
-
-/**
- * The words for the row a `Matched` points at: a locked row, an item of Always deny (named when
- * `alwaysDeny`, the scope's list, has it), a rule or Everything else.
- */
-export function matchedName(matched: Matched, alwaysDeny: readonly string[] = []): string {
-  if (matched.row === "locked") return LOCKED_NAMES[matched.index] ?? "a locked row";
-  if (matched.row === "always-deny") {
-    const item = alwaysDeny[matched.index];
-    return item === undefined ? "Always deny" : `Always deny (${item})`;
-  }
-  if (matched.row === "rule") return `rule ${matched.index + 1}`;
-  return "Everything else";
-}
-
-/** The rule above that hides rule `index`, as a sentence, or null when nothing does. */
-export function neverUsedNote(level: ApprovalLevel, never: readonly NeverUsed[], index: number, alwaysDeny: readonly string[] = []): string | null {
-  const found = never.find((n) => n.rule === index);
-  if (found === undefined) return null;
-  const by = found.covered_by;
-  const above = by.row === "rule" ? level.rules[by.index]?.item : undefined;
-  return above !== undefined ? `Never used: ${above} covers it first.` : `Never used: ${matchedName(by, alwaysDeny)} covers it first.`;
 }
 
 /** A state's word, as the buttons say it. */

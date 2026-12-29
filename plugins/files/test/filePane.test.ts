@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strings } from "../views/strings.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 const s = strings("en");
 
@@ -93,6 +94,23 @@ describe("the header", () => {
     await open();
     expect(headRow().props.menu ?? null).toBeNull();
     expect(headRow().props.menuContext ?? null).toBeNull();
+  });
+
+  it("holds the wand's slot as the last control of its toolbar, so the wand is drawn there and not under the header", async () => {
+    await open("src", "main.rs");
+    const toolbar = shell.find("ui-page-toolbar", (n) => header().children.includes(n.id));
+    const slot = shell.one("ui-row", { wandSlot: true });
+    expect(toolbar.children.at(-1)).toBe(slot.id);
+    // The slot names no place of its own and holds nothing: the box around the header keeps the place and its right-click.
+    expect(slot.props.menu).toBeUndefined();
+    expect(slot.children).toEqual([]);
+    expect(headRow().children).toEqual([header().id]);
+    expect(headRow().props.menu).toBe("files.editor");
+    // It stays with no file shown, where the box names no place and so no wand is drawn in it.
+    await open();
+    expect(shell.one("ui-row", { wandSlot: true }).id).toBe(slot.id);
+    expect(headRow().props.menu ?? null).toBeNull();
+    expect(shell.refused).toEqual([]);
   });
 });
 

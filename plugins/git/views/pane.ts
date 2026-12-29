@@ -9,7 +9,7 @@
 // starts, on Refresh, after a write, and when another of Git's views read something new (the
 // notice `changes`) or a branch moved (`branch`); it watches no file itself.
 
-import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, setProp, started, toast, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, remove, send, setProp, started, toast, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import type { Changes, ChangesOk, EditRefusal } from "../shared/types.ts";
 import { ChangeList } from "./changeList.ts";
 import { fileKey } from "./changeTree.ts";
@@ -45,6 +45,11 @@ interface Ui {
   box: ElementNode<"ui-stack">;
 }
 
+/** The commit message's rows: two at compact size, where three left the list of files 4.5 rem under the box; three wider. */
+function messageRows(size: ViewSize): number {
+  return size === "compact" ? 2 : 3;
+}
+
 /** The records that put `node` in place of the child at `index` of `parent`. */
 function replace(parent: ElementNode, index: number, node: ElementNode): MutationRecord[] {
   return [remove(parent, index), insert(parent, index, node)];
@@ -77,9 +82,12 @@ class ChangesPane {
   private clearBox = false;
   private busy = false;
   private note: Note | null = null;
+  /** The pane's size class: compact, the message field is two rows, so the list has room under the box. */
+  private size: ViewSize;
 
-  constructor(locale: string) {
+  constructor(locale: string, size: ViewSize) {
     this.w = words(locale);
+    this.size = size;
     this.backend = new Backend(this.w.t("answerUnreadable"));
     this.list = new ChangeList({
       words: () => this.w,
@@ -90,10 +98,20 @@ class ChangesPane {
     });
   }
 
+  /** Reads what the person kept for the tree; never rejects. */
+  start(): Promise<void> {
+    return this.list.start();
+  }
+
   setLocale(locale: string): void {
     this.w = words(locale);
     this.backend = new Backend(this.w.t("answerUnreadable"));
     this.mount();
+  }
+
+  setSize(size: ViewSize): void {
+    this.size = size;
+    if (this.ui) send(setProp(this.ui.area, "rows", messageRows(size)));
   }
 
   setRoute(context: Record<string, unknown>): void {
@@ -253,7 +271,7 @@ class ChangesPane {
 
   private commitBox(changes: ChangesOk): Pick<Ui, "area" | "amend" | "commitButton" | "options" | "pushSlot" | "feedback" | "box"> {
     const w = this.w;
-    const area = el("ui-text-area", { label: w.t("commitLabel"), placeholder: w.t("commitPlaceholder"), value: this.message, rows: 3 }, [], {
+    const area = el("ui-text-area", { label: w.t("commitLabel"), placeholder: w.t("commitPlaceholder"), value: this.message, rows: messageRows(this.size) }, [], {
       input: ({ value }) => {
         this.message = value;
         this.syncCommitButton();
@@ -280,12 +298,16 @@ class ChangesPane {
     if (this.ui && changes?.state === "ok") send(setProp(this.ui.commitButton, "disabled", !this.canCommit(changes)));
   }
 
-  /** The Push button (nothing when there is no branch to push); a slot, so it can change in place. */
+  /** The Push button (nothing when there is no branch to push; off, and why, with no remote); a slot, so it can change in place. */
   private pushSlot(changes: ChangesOk): ElementNode<"ui-row"> {
     const w = this.w;
     if (changes.branch === null || changes.detached || changes.unborn) return el("ui-row", { gap: 1 }, []);
     const label = changes.ahead ? w.t("pushAhead", { count: changes.ahead }) : w.t("push");
-    return el("ui-row", { gap: 1 }, [el("ui-button", { size: "small", icon: "arrow-up", disabled: this.busy }, [label], { press: () => void this.push(false) })]);
+    // An older backend does not say: Push stays on, and the push says why it failed.
+    const noRemote = changes.hasRemote === false;
+    const button = el("ui-button", { size: "small", icon: "arrow-up", disabled: this.busy || noRemote }, [label], { press: () => void this.push(false) });
+    const why = noRemote ? [el("ui-text", { size: "small", emphasis: "low" }, [w.t("pushNoRemote")])] : [];
+    return el("ui-row", { gap: 1, align: "center", wrap: true }, [button, ...why]);
   }
 
   /** What the last write came to, or that one is running; Publish branch when push found no upstream. */
@@ -391,10 +413,11 @@ let pane: ChangesPane | null = null;
 
 onInit(async (context, init) => {
   setViewedFolder(worktreeOf(init));
-  pane = new ChangesPane(init.locale);
+  pane = new ChangesPane(init.locale, init.size);
   pane.setRoute(context);
+  const kept = pane.start();
   pane.mount();
-  await pane.load();
+  await Promise.all([kept, pane.load()]);
 });
 
 onContext((context) => {
@@ -406,6 +429,7 @@ onContext((context) => {
 
 onEnvironmentChange((env, changed) => {
   if (changed.includes("locale")) pane?.setLocale(env.locale);
+  if (changed.includes("size")) pane?.setSize(env.size);
   // Another folder looked at: its changes, staged and committed there.
   if (changed.includes("worktree") && setViewedFolder(worktreeOf(env))) void pane?.switchFolder();
 });

@@ -2,9 +2,10 @@
 //! pre-open by plain folders only, its size, and copying and moving it, never following a link.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::Failure;
+use crate::preopen::Held;
 use crate::workspace_folders::is_link;
 
 /// `guest` as text for a message of `e`.
@@ -113,14 +114,40 @@ pub(super) fn copy_tree(src: &Path, dst: &Path) -> io::Result<()> {
 /// person's editor saving) makes the move fail with [`io::ErrorKind::AlreadyExists`] and stays
 /// untouched. A plain rename would not do: it replaces a file on Windows, a file or an empty
 /// folder on Unix. So the tree is placed anew under `to` (each file linked, or copied across
-/// volumes, each created only where nothing is), then `from` is removed.
+/// volumes, each created only where nothing is: [`super::place::move_into`]), then `from` is
+/// removed.
+#[cfg(test)]
 pub(super) fn move_tree(from: &Path, to: &Path) -> io::Result<()> {
-    place_tree(from, to, link_or_copy)?;
-    if std::fs::symlink_metadata(from)?.is_dir() {
-        std::fs::remove_dir_all(from)
-    } else {
-        std::fs::remove_file(from)
+    let (Some(parent), Some(name)) = (to.parent(), to.file_name()) else {
+        return Err(io::Error::other("no folder to move into"));
+    };
+    let into = Held::open(parent)?.file()?;
+    let into = super::place::Folder::root(into, parent);
+    super::place::move_into(from, into, name, &|| true)
+}
+
+/// Holds open the folder `parent` an item is about to be put back into, and resolves it: its
+/// real path, which must lie inside the real path of `preopen` and lead to the folder held. The
+/// item is then placed through the folder held ([`super::place`]), so a link or junction
+/// swapped in on the way after [`check_chain`] makes this refuse, and one swapped in after it
+/// redirects nothing. Blocking.
+pub(super) fn hold_parent(
+    guest: &str,
+    preopen: &Path,
+    parent: &Path,
+) -> Result<(Held, PathBuf), Failure> {
+    let through_a_link = || {
+        Failure::NotGranted(format!(
+            "{guest} goes through a link: links are not followed"
+        ))
+    };
+    let held = Held::open(parent).map_err(|e| io_failure(guest, &e))?;
+    let real = std::fs::canonicalize(parent).map_err(|e| io_failure(guest, &e))?;
+    let root = std::fs::canonicalize(preopen).map_err(|e| io_failure(guest, &e))?;
+    if !real.starts_with(&root) || !held.still_at(&real) {
+        return Err(through_a_link());
     }
+    Ok((held, real))
 }
 
 /// Places the plain files and folders of `src` at `dst`, each file through `file`, which must
@@ -181,15 +208,4 @@ fn copy_file_new(from: &Path, to: &Path) -> io::Result<()> {
         let _ = std::fs::remove_file(to);
     }
     copied
-}
-
-/// Gives the file `from` the second name `to` (a hard link, which fails when `to` is taken),
-/// or, where that cannot be done (another volume, a file system without links), copies it
-/// anew.
-fn link_or_copy(from: &Path, to: &Path) -> io::Result<()> {
-    match std::fs::hard_link(from, to) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
-        Err(_) => copy_file_new(from, to),
-    }
 }

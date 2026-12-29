@@ -19,14 +19,14 @@ export interface ExperimentalMethods {
 }
 
 /** Every flag, in the order Settings › Experimental lists them. */
-export const EXPERIMENTAL_FLAGS: readonly ExperimentalFlag[] = ["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts"];
+export const EXPERIMENTAL_FLAGS: readonly ExperimentalFlag[] = ["remoteMarketplace", "updates", "experimentalPlugins", "mcpServers", "connectedAccounts", "remoteBackend"];
 
 /** The newer flags: an older server leaves them out, which reads as off. */
-const OPTIONAL_FLAGS = ["experimentalPlugins", "mcpServers", "connectedAccounts"] as const;
+const OPTIONAL_FLAGS = ["experimentalPlugins", "mcpServers", "connectedAccounts", "remoteBackend"] as const;
 
 /**
  * The flags object, when it reads as one: each flag a boolean. `experimentalPlugins`,
- * `mcpServers` and `connectedAccounts`, newer, may be absent (an older server), which reads as off
+ * `mcpServers`, `connectedAccounts` and `remoteBackend`, newer, may be absent (an older server), which reads as off
  * and is left out; any other type refuses the whole object.
  */
 export function experimentalFlagsOf(value: unknown): ExperimentalFlags | null {

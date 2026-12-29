@@ -51,4 +51,10 @@ shares: Array<BrowserTabShare>,
 /**
  * For an agent asking: what it may do on this tab. `null` for the person's own list.
  */
-access: BrowserAccessLevel | null, };
+access: BrowserAccessLevel | null, 
+/**
+ * The engine's error code as it gives it (`net::ERR_CONNECTION_REFUSED`) while the tab's
+ * main frame shows the engine's own error page, so the view draws its own error; absent
+ * for any other document, and in an agent's list.
+ */
+loadError?: string, };

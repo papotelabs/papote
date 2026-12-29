@@ -17,8 +17,8 @@ use crate::permission_items::{Item, Kind};
 use crate::plugin::PluginError;
 use crate::plugin::added::PluginGrant;
 use crate::plugin::grant_items::GrantOrigin;
-use crate::plugin::permissions::Permissions;
-use crate::plugin::permissions_view::ItemsChange;
+use crate::plugin::permissions::{Permissions, ProgramRequirement};
+use crate::plugin::permissions_view::{self, ItemsChange};
 use std::path::PathBuf;
 
 /// `plugin`'s grant in `added`, or [`NotFoundReason::NotAdded`].
@@ -192,9 +192,22 @@ impl PluginGateway {
         Ok(grant_in(&mut added, workspace, plugin)?.clone())
     }
 
+    /// `grant`'s lists as its page shows them, with what its manifest asks for and it lacks.
+    pub fn permissions_view(
+        &self,
+        grant: &PluginGrant,
+        sizes: &crate::permission_items::RiskSizes,
+    ) -> permissions_view::PermissionsView {
+        let found = self.host.found();
+        let requests = found.get(grant.plugin.as_str()).map(|m| &m.requests[..]);
+        permissions_view::of_grant_with(grant, requests, sizes)
+    }
+
     /// A change of the plugin's lists from its page: the items of `change.remove` leave Granted,
     /// those of `change.block` join Blocked (and leave Granted), those of `change.unblock` leave
-    /// Blocked. All of it applies or none: an item that is not where it should be is
+    /// Blocked, and those of `change.grant` (**Grant again**: only what the manifest asks for
+    /// and the grant lacks, never a blocked item) join Granted, a program with where it is found
+    /// now. All of it applies or none: an item that is not where it should be is
     /// [`PluginError::Invalid`], and an item that is not one, too. The recorded path of a
     /// program no longer granted is forgotten. The host is told, which sends a running runner its
     /// reduced grant at once; a file root is fixed when the plugin starts, so when one leaves
@@ -214,12 +227,13 @@ impl PluginGateway {
                 })
                 .collect()
         };
-        let (remove, block, unblock) = (
+        let (remove, block, unblock, regrant) = (
             parse(&change.remove)?,
             parse(&change.block)?,
             parse(&change.unblock)?,
+            parse(&change.grant)?,
         );
-        if remove.is_empty() && block.is_empty() && unblock.is_empty() {
+        if remove.is_empty() && block.is_empty() && unblock.is_empty() && regrant.is_empty() {
             return Err(PluginError::Invalid("name at least one item to change".into()).into());
         }
         self.check(workspace).await?;
@@ -229,6 +243,7 @@ impl PluginGateway {
         let owner = GrantOwner::from(&grant.plugin);
         let mut entries = Vec::new();
         let mut files_left = false;
+        let mut files_back = false;
         for item in &remove {
             if !grant.remove_granted(item) {
                 return Err(not_listed(item, "granted"));
@@ -251,6 +266,37 @@ impl PluginGateway {
             }
             entries.push(grant_log::item_unblocked(workspace, &owner, item));
         }
+        if !regrant.is_empty() {
+            // Only what the manifest asks for, and not what the person blocked.
+            let found = self.host.found();
+            let manifest = found.get(plugin);
+            let asked = manifest
+                .map(|m| permissions_view::regrantable(grant, &m.requests))
+                .unwrap_or_default();
+            for item in &regrant {
+                let Some((request, manifest)) =
+                    asked.iter().find(|r| &r.item == item).zip(manifest)
+                else {
+                    return Err(PluginError::Invalid(format!(
+                        "{item} is not something the plugin's manifest asks for and the grant lacks: read the lists again"
+                    ))
+                    .into());
+                };
+                files_back |= item.kind().is_files();
+                // Rebuilt from the manifest's declaration, so what a **Remove** took out with
+                // it (a program's version constraint and homes) comes back.
+                if grant.grant_item_declared(item.clone(), &manifest.permissions) {
+                    entries.push(grant_log::item_granted(workspace, &owner, item));
+                }
+                if item.kind() == Kind::Program && !item.is_glob() {
+                    let requirement = ProgramRequirement {
+                        name: item.target().to_owned(),
+                        constraint: request.version.clone(),
+                    };
+                    self.record_requirement(grant, requirement).await;
+                }
+            }
+        }
         forget_ungranted_programs(grant);
         let after = grant.clone();
         self.store
@@ -258,7 +304,8 @@ impl PluginGateway {
             .await?;
         self.host.set_added(workspace, added);
         self.log_grant(&entries);
-        let restarted = files_left && self.restart_if_running(workspace, plugin).await;
+        let restarted =
+            (files_left || files_back) && self.restart_if_running(workspace, plugin).await;
         Ok((after, restarted))
     }
 

@@ -1,7 +1,7 @@
-//! The working folder, the agent's paths and revisions, and the redaction of credentials.
+//! The working folder, and the agent's paths and revisions.
 
 use crate::git::{Kind, working_folder};
-use crate::paths::{parse_sq_quote, redact, repo_path, revision};
+use crate::paths::{parse_sq_quote, repo_path, revision};
 
 #[test]
 fn the_working_folder_is_the_conversations_when_inside_the_workspace() {
@@ -58,12 +58,4 @@ fn a_revision_is_never_an_option() {
     assert!(revision("-p").is_err());
     assert!(revision("main x").is_err());
     assert!(revision("").is_err());
-}
-
-#[test]
-fn credentials_are_taken_out_of_urls() {
-    assert_eq!(redact("fatal: https://ada:tok3n@github.com/o/r.git not found"), "fatal: https://github.com/o/r.git not found");
-    assert_eq!(redact("https://x-access-token@host/r"), "https://host/r");
-    assert_eq!(redact("no url here"), "no url here");
-    assert_eq!(redact("ssh://git@host:22/r and https://a@b/c"), "ssh://host:22/r and https://b/c");
 }

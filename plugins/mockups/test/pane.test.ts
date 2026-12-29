@@ -35,6 +35,35 @@ async function select(key: string, via: string): Promise<void> {
   await shell.settle();
 }
 
+describe("what the pane follows", () => {
+  it("marks the mockup the work area moves to, without reading the listing again", async () => {
+    const list = vi.fn(() => listing("auth/Sign in", "Home"));
+    await start({ list });
+    expect(shell.one("ui-tree").props.selected).toEqual(["all"]);
+    shell.goPane(["Home"]);
+    await shell.settle();
+    expect(shell.one("ui-tree").props.selected).toEqual(["mockup:Home"]);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the listing again when the backend says it changed", async () => {
+    const list = vi.fn(() => listing("Home"));
+    await start({ list });
+    shell.viewEvent("changed");
+    await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  });
+
+  it("draws the tree again, from the listing it has, when the language changes", async () => {
+    const list = vi.fn(() => listing("auth/Sign in"));
+    await start({ list });
+    const before = shell.one("ui-tree").id;
+    shell.changePaneLocale("fr");
+    await shell.settle();
+    expect(shell.one("ui-tree").id).not.toBe(before);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the pane's tree", () => {
   it("gives a mockup's row the menu the tab gives it, with its facts; a folder's row has none", async () => {
     await start({ list: () => listing("auth/Sign in", "Home") }, ["auth", "Sign in"]);
@@ -47,6 +76,22 @@ describe("the pane's tree", () => {
     expect(byLabel.get("Home")?.props.menuContext).toMatchObject({ id: "Home", dir: "" });
     expect(byLabel.get("auth")?.props.menuContext).toBeUndefined();
     expect(byLabel.get("All mockups")?.props.menuContext).toBeUndefined();
+  });
+
+  it("searches as the Wiki's pane does: each name found a link, then its folder, and no Open", async () => {
+    await start({ list: () => listing("auth/Sign in", "Home") });
+    const field = shell.one("ui-text-field", { label: "Search mockups" });
+    expect(field.props).toMatchObject({ search: true, labelHidden: true, placeholder: "Search mockups" });
+    shell.event(field, "input", { value: "sign" });
+    await shell.settle();
+    const row = shell.one("ui-list-item", { key: "auth/Sign in" });
+    expect(row.props).toMatchObject({ detail: "auth" });
+    expect(row.props.label).toBeUndefined();
+    expect(shell.textOf(row)).toBe("Sign in");
+    expect(shell.one("ui-link", { href: "papote:mockups/auth/Sign%20in" })).toBeTruthy();
+    shell.event(field, "input", { value: "zzz" });
+    await shell.settle();
+    expect(shell.text()).toContain("No mockup matches “zzz”.");
   });
 
   it("opens a mockup on a click, not when a right-click or a key selects its row", async () => {

@@ -4,10 +4,13 @@
 // it (`Ui`) in the locale's words; none keeps state of its own.
 
 import { LiveProp, el, type Child, type Drawn, type ElementNode, type Tone, type ToolbarItem } from "@papote/plugin/view";
-import { REACH, SECTIONS, folderOf, isActive, isRepoPath, placeOf, sectionOf, type Finding, type ScanState, type Section } from "./model.ts";
+import { REACH, SECTIONS, folderOf, hasFile, isActive, kindKey, placeOf, sectionOf, type Finding, type ScanState, type Section } from "./model.ts";
 import type { SecurityWords } from "./strings.ts";
 
 export const SETTINGS = "papote:settings/plugins/security";
+
+/** The plugin's settings at the setting `key` (a scanner's id is its on/off setting's key): the shell brings it into view and rings it. */
+export const settingOf = (key: string): string => `${SETTINGS}#setting-${key}`;
 
 /** What the parts read of the tab, and what they ask of it. */
 export interface Ui {
@@ -20,6 +23,8 @@ export interface Ui {
   allNotes: boolean;
   /** Whether a scanner's notes are unfolded, by `<scope>:<scanner>`, once the person folded or unfolded them. */
   notesOpen: ReadonlyMap<string, boolean>;
+  /** What found a finding, in words: the leak checks, a scanner's name. */
+  nameOf(source: string): string;
   select(scope: string): void;
   run(id: string): void;
   stop(ids?: string[]): void;
@@ -54,7 +59,9 @@ export function headRow(ui: Ui, scans: ScanState[]): ElementNode {
 /**
  * The findings pane's own toolbar: the section chips, with the count of findings not marked safe
  * in each, and the "marked safe" checkbox. A box around it names the wand's place, which a
- * `ui-page-toolbar` takes no `menu` for.
+ * `ui-page-toolbar` takes no `menu` for; the toolbar's last control, the row of the checkbox, is
+ * the wand's slot, so the wand stands after the checkbox, never on a row of its own under the
+ * toolbar: where the controls have no room on one row, the checkbox and the wand wrap together.
  */
 export function sectionBar(ui: Ui, findings: Finding[]): ElementNode {
   const { w } = ui;
@@ -64,12 +71,12 @@ export function sectionBar(ui: Ui, findings: Finding[]): ElementNode {
     el("ui-chip", { selected: ui.section === s.key, label: w.t("sectionChip", { section: w.t(s.label), count: counts.get(s.key) ?? 0 }) }, [], { press: () => ui.setSection(s.key) }),
   );
   const safeCount = findings.filter((f) => f.accepted).length;
-  // Names the place `security.findings`: the shell adds its wand, whose one preset, "Investigate all
-  // findings", opens a new conversation with security.investigator, the prompt unsent.
+  // Names the place `security.findings`: the shell adds its wand (in the `wandSlot` row), whose one
+  // preset, "Investigate all findings", opens a new conversation with security.investigator, the prompt unsent.
   const open = findings.filter((f) => !f.accepted).length;
   const safe = el("ui-checkbox", { label: w.t("showSafe", { count: safeCount }), checked: ui.showSafe }, [], { change: (e) => ui.setShowSafe(e.checked) });
   return el("ui-stack", { gap: 0, menu: "security.findings", menuContext: { open: String(open) } }, [
-    el("ui-page-toolbar", { label: w.t("findingsBar") }, [...chips, safe]),
+    el("ui-page-toolbar", { label: w.t("findingsBar") }, [...chips, el("ui-row", { gap: 2, align: "center", wandSlot: true }, [safe])]),
   ]);
 }
 
@@ -82,7 +89,7 @@ function whereOf(ui: Ui, finding: Finding): string {
 
 function findingFacts(ui: Ui, finding: Finding): string[] {
   const { w } = ui;
-  const facts: string[] = [w.t("foundBy", { sources: finding.foundBy.join(", ") })];
+  const facts: string[] = [w.t("foundBy", { sources: finding.foundBy.map((source) => ui.nameOf(source)).join(", ") })];
   if (finding.severity && finding.severity !== "unknown") facts.unshift(finding.severity);
   if (finding.pushed === true) facts.push(w.t("pushed"));
   if (finding.verified === true) facts.push(w.t("verified"));
@@ -104,23 +111,26 @@ export function isHttpsLink(link: string): boolean {
   }
 }
 
-/** The links and buttons under a finding. */
+/** A quiet link at the size of the small text around it: repeated under each finding, it must not outweigh it. */
+const quietLink = (href: string, label: string): ElementNode => el("ui-text", { size: "small" }, [el("ui-link", { href, emphasis: "low" }, [label])]);
+
+/** The links and buttons under a finding; each button's accessible name says which finding it acts on. */
 export function findingActions(ui: Ui, finding: Finding): Child[] {
   const { w } = ui;
   const actions: Child[] = [];
-  if (isRepoPath(finding.path) && finding.kind !== "imageVulnerability") actions.push(el("ui-link", { href: `file:${finding.path}` }, [w.t("openInFiles")]));
-  if (finding.link) {
-    actions.push(isHttpsLink(finding.link) ? el("ui-link", { href: finding.link }, [w.t("readMore")]) : el("ui-text", { size: "small" }, [finding.link]));
-  }
-  if (!finding.accepted) actions.push(el("ui-button", { size: "small", emphasis: "low" }, [w.t("markSafe")], { press: () => ui.startMark(finding) }));
-  else if (finding.accepted.rule !== "line") actions.push(el("ui-button", { size: "small", emphasis: "low" }, [w.t("takeBack")], { press: () => ui.takeBack(finding) }));
+  const named = { what: finding.what, place: placeOf(finding) };
+  if (hasFile(finding)) actions.push(quietLink(`file:${finding.path}`, w.t("openInFiles")));
+  if (finding.link) actions.push(isHttpsLink(finding.link) ? quietLink(finding.link, w.t("readMore")) : el("ui-text", { size: "small" }, [finding.link]));
+  if (!finding.accepted) actions.push(el("ui-button", { size: "small", emphasis: "low", label: w.t("markSafeOf", named) }, [w.t("markSafe")], { press: () => ui.startMark(finding) }));
+  else if (finding.accepted.rule !== "line") actions.push(el("ui-button", { size: "small", emphasis: "low", label: w.t("takeBackOf", named) }, [w.t("takeBack")], { press: () => ui.takeBack(finding) }));
   return actions;
 }
 
 export function findingRow(ui: Ui, finding: Finding): ElementNode {
   const { w } = ui;
+  const kind = kindKey(finding.kind);
   const lines: Child[] = [
-    el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-badge", { tone: kindTone(finding) }, [finding.kind]), el("ui-text", { emphasis: finding.accepted ? "low" : "high" }, [finding.what])]),
+    el("ui-row", { gap: 2, align: "center", wrap: true }, [el("ui-badge", { tone: kindTone(finding) }, [kind ? w.t(kind) : finding.kind]), el("ui-text", { emphasis: finding.accepted ? "low" : "high" }, [finding.what])]),
     el("ui-text", { size: "small" }, [[whereOf(ui, finding), ...findingFacts(ui, finding)].join(" · ")]),
   ];
   const reach = Object.hasOwn(REACH, finding.kind) ? REACH[finding.kind] : undefined;
@@ -135,10 +145,12 @@ export function findingRow(ui: Ui, finding: Finding): ElementNode {
   return el("ui-stack", { gap: 1, padBlock: 2 }, lines);
 }
 
-/** The Mark safe dialog's state: what is marked, and whether a reason is given. */
+/** The Mark safe dialog's state: what is marked, whether a reason is given, the write under way, why it was refused. */
 export interface MarkState {
   wholeFolder: boolean;
   hasReason: boolean;
+  busy: boolean;
+  error: string | null;
 }
 
 /** What the Mark safe dialog asks of the tab. */
@@ -150,43 +162,42 @@ export interface MarkActions {
 }
 
 /**
- * The Mark safe dialog, built once per finding and then updated in place (the confirm button's
- * `disabled`, the choice), so its text area keeps the caret while the person types.
+ * The Mark safe form, built once per finding and then updated in place (whether it can be sent,
+ * the write under way, its refusal, the choice), so its text area is never drawn again: the caret
+ * and what is typed stay. A refusal is the dialog's `error`, the form kept open.
  */
 export function markDialog(w: SecurityWords, finding: Finding, act: MarkActions): Drawn<MarkState> {
   const folder = folderOf(finding.path);
   const choice = el("ui-radio-group", { label: w.t("whatIsSafe"), value: "finding", options: [{ value: "finding", label: w.t("thisFinding") }, { value: "folder", label: w.t("wholeFolder", { folder }) }] }, [], {
     change: (e) => act.setWholeFolder(e.value === "folder"),
   });
-  const confirm = el("ui-button", { tone: "primary", disabled: true }, [w.t("confirmMark")], { press: () => act.confirm() });
   const node = el(
-    "ui-dialog",
-    { open: true, title: w.t("markTitle") },
+    "ui-form-dialog",
+    { open: true, title: w.t("markTitle"), submitLabel: w.t("confirmMark"), cancelLabel: w.t("cancel"), submitDisabled: true },
     [
-      el("ui-text", {}, [`${finding.what} · ${placeOf(finding)}`]),
+      el("ui-text", { emphasis: "high" }, [`${finding.what} · ${placeOf(finding)}`]),
       choice,
-      el("ui-text-area", { label: w.t("why"), placeholder: w.t("whyPlaceholder"), value: "", rows: 3 }, [], { input: (e) => act.setReason(e.value) }),
-      el("ui-text", { size: "small" }, [w.t("keptWhere")]),
-      el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => act.close() }),
-      confirm,
+      el("ui-text-area", { label: w.t("why"), placeholder: w.t("whyPlaceholder"), hint: w.t("keptWhere"), value: "", rows: 3 }, [], { input: (e) => act.setReason(e.value), submit: () => act.confirm() }),
     ],
-    { close: () => act.close() },
+    { submit: () => act.confirm(), close: () => act.close() },
   );
-  const disabled = new LiveProp(confirm, "disabled");
-  const value = new LiveProp(choice, "value");
-  return { node, update: (state) => [...disabled.set(!state.hasReason), ...value.set(state.wholeFolder ? "folder" : "finding")] };
+  const live = { disabled: new LiveProp(node, "submitDisabled"), busy: new LiveProp(node, "busy"), error: new LiveProp(node, "error"), value: new LiveProp(choice, "value") };
+  return {
+    node,
+    update: (state) => [...live.disabled.set(!state.hasReason), ...live.busy.set(state.busy ? true : null), ...live.error.set(state.error), ...live.value.set(state.wholeFolder ? "folder" : "finding")],
+  };
 }
 
-export function consentDialog(w: SecurityWords, close: () => void): ElementNode {
+/**
+ * Asks before TruffleHog is turned on: a yes/no question with nothing to fill in, so the library's
+ * `ui-confirm`, whose buttons it draws (Keep it off, then Open the settings). The main action only
+ * goes to TruffleHog's setting, where the person turns it on: `open` never turns the scanner on.
+ */
+export function consentDialog(w: SecurityWords, act: { open(): void; close(): void }): ElementNode {
   return el(
-    "ui-dialog",
-    { open: true, title: w.t("consentTitle"), size: "small" },
-    [
-      el("ui-text", {}, [w.t("consentText")]),
-      el("ui-text", { size: "small" }, [w.t("consentWhere")]),
-      el("ui-button", { emphasis: "low" }, [w.t("keepOff")], { press: close }),
-      el("ui-link", { href: SETTINGS }, [w.t("accept")]),
-    ],
-    { close },
+    "ui-confirm",
+    { open: true, title: w.t("consentTitle"), text: w.t("consentText"), confirmLabel: w.t("openSettings"), cancelLabel: w.t("keepOff"), tone: "primary" },
+    [el("ui-text", { emphasis: "high", tone: "warning" }, [w.t("consentLeaves")]), el("ui-text", { size: "small" }, [w.t("consentWhere")])],
+    { confirm: () => act.open(), close: () => act.close() },
   );
 }

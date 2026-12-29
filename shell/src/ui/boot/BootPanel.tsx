@@ -57,7 +57,7 @@ function BootSlow(props: { boot: Boot }) {
       </p>
       <Show when={open()}>
         {/* Focusable: it scrolls, and a keyboard must reach it. */}
-        <pre class="boot-log" id="boot-log" tabindex="0" aria-label="Start-up log">
+        <pre class="boot-log" id="boot-log" role="region" tabindex="0" aria-label="Start-up log">
           <For each={log()}>
             {(line) => (
               <>

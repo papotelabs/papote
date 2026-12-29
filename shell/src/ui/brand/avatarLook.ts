@@ -32,6 +32,8 @@ export const AVATAR_SIZE: Record<AvatarSize, string> = {
 /** An initial: rounded, bold, half the tile's height (the mockup's .ci-av). */
 export const AVATAR_INITIAL =
   "text-(--av-initial) font-bold leading-none tracking-normal normal-case select-none font-rounded";
+/** The initial itself: CSS generated content from `data-initial`, so it is no text of the page (Avatar.tsx). */
+export const AVATAR_LETTER = "before:content-[attr(data-initial)]";
 export const AVATAR_INITIAL_SIZE: Record<AvatarSize, string> = {
   16: "text-[0.5rem]",
   20: "text-[0.625rem]",

@@ -7,13 +7,15 @@
 // and Edit tags… another (TagsDialog.tsx; `conversation.setTags`).
 // The list rows' right-click menu (RowMenu.tsx) shares its
 // items and its picker. A right-click on the header (`head`) opens the same items as data, with
-// Copy link and Copy id (dockMenus.ts).
+// Copy link and Copy id (dockMenus.ts). All three hold what the plugins of the conversation's
+// workspace lend it (state/conversationPluginItems.ts).
 
 import { cx } from "../lib/native";
 import type { Conversation } from "@bindings/Conversation";
 import { For, Show, createEffect, createSignal, createUniqueId } from "solid-js";
-import { messageOf, moveConversation, setConversationState, workspaces } from "../../state/client";
+import { messageOf, moveConversation, workspaces } from "../../state/client";
 import { deleteWithUndo } from "../../state/conversationDelete";
+import { setStateWithUndo } from "../../state/conversationStateUndo";
 import { compacting, runCompaction } from "../../state/conversationCompact";
 import { exportWithToast } from "../../state/conversationExportToast";
 import { choices } from "../../state/choices";
@@ -33,6 +35,8 @@ import { contextMenu } from "../lib/contextMenu";
 import { conversationCopy } from "./conversationCopy";
 import { STATE_ITEM, conversationLink, endItem, headEntries } from "./dockMenus";
 import { dmt } from "../../state/dockMenuStrings";
+import { usePluginItems } from "../../state/conversationPluginItems";
+import { PluginItems } from "./PluginItems";
 import { RenameConversationDialog } from "./RenameDialog";
 import { TagsDialog } from "./TagsDialog";
 
@@ -52,6 +56,8 @@ export function ConversationMenu(props: {
   const [button, setButton] = createSignal<HTMLButtonElement>();
   const outside = () => props.conversation.workspace === null;
   const ends = useEndActions(() => props.conversation);
+  // Read while the conversation shows, as the end actions are: the header's menu is drawn at once.
+  const lent = usePluginItems(() => props.conversation);
   const closeMove = () => {
     setView("closed");
     button()?.focus();
@@ -77,16 +83,17 @@ export function ConversationMenu(props: {
           compactWith: () => { setView("compact"); },
           learn: () => { openLearn([c]); },
           exportFile: () => { void exportWithToast(c.id); },
-          setState: (offer) => { runAction(props.onError, setConversationState(c.id, offer.to)); },
+          setState: (offer) => { runAction(props.onError, setStateWithUndo(c, offer.to)); },
           // The item's action is the shown one: the dialog gets the declared one.
           end: (action) => { openEnd({ conversation: c.id, action: offers.ends.find((a) => a.id === action.id) ?? action, card: null }); },
           rename: () => { setView("rename"); },
           editTags: () => { setView("tags"); },
-          remove: () => { runAction(props.onError, deleteWithUndo(c.id)); },
+          remove: () => { runAction(props.onError, deleteWithUndo(c.id, c.title)); },
         },
         conversationLink(location.origin, c.id),
         c.id,
         conversationCopy(() => c.title),
+        lent(),
       );
     });
   });
@@ -139,7 +146,8 @@ function runAction(onError: (message: string | null) => void, action: Promise<vo
 
 /**
  * The items both conversation menus hold after their first: Open in full view, Move to a
- * workspace…, the state items, Compact, Learn, Export conversation, Delete….
+ * workspace…, what the plugins of its workspace lend (PluginItems.tsx), the state items, Compact,
+ * Learn, Export conversation, Delete….
  */
 export function SharedItems(props: {
   conversation: Conversation;
@@ -155,6 +163,7 @@ export function SharedItems(props: {
   onError: (message: string | null) => void;
 }) {
   const ends = useEndActions(() => props.conversation);
+  const lent = usePluginItems(() => props.conversation);
   const offers = () => conversationOffers(props.conversation, { frame: props.frame, full: props.full, worktree: worktreeParam() }, ends());
   const id = () => props.conversation.id;
   const run = (action: Promise<void>) => { runAction(props.onError, action); };
@@ -181,6 +190,7 @@ export function SharedItems(props: {
       <Show when={offers().move}>
         <MenuItem icon="arrow-right" label={dmt("item.move")} data-action="move" aria-haspopup="dialog" onSelect={() => { props.onMove(); }} />
       </Show>
+      <PluginItems groups={lent()} />
       <MenuDivider />
       <MenuItem
         icon="pencil"
@@ -208,7 +218,7 @@ export function SharedItems(props: {
             detail={offer.why ?? offer.detail}
             disabled={offer.why !== null}
             data-action={`state-${offer.action}`}
-            onSelect={() => { run(setConversationState(id(), offer.to)); }}
+            onSelect={() => { run(setStateWithUndo(props.conversation, offer.to)); }}
           />
         )}
       </For>
@@ -270,7 +280,7 @@ export function SharedItems(props: {
         detail={offers().deleteWhy ?? undefined}
         disabled={offers().deleteWhy !== null}
         data-action="delete"
-        onSelect={() => { run(deleteWithUndo(id())); }}
+        onSelect={() => { run(deleteWithUndo(id(), props.conversation.title)); }}
       />
     </>
   );
@@ -321,10 +331,15 @@ export function CompactPopover(props: {
   const labelId = createUniqueId();
   const own = () => `${props.conversation.provider}/${props.conversation.model}`;
   const options = () => {
+    // A model that bears its provider's name (the demo's) is named once.
     const all = (choices.options?.providers ?? []).flatMap((p) =>
-      p.models.map((m) => ({ value: `${p.id}/${m.id}`, label: `${p.label} · ${m.label}`, detail: undefined as string | undefined })),
+      p.models.map((m) => ({
+        value: `${p.id}/${m.id}`,
+        label: m.label.toLowerCase().includes(p.label.toLowerCase()) ? m.label : `${p.label} · ${m.label}`,
+        detail: undefined as string | undefined,
+      })),
     );
-    const mine = all.filter((o) => o.value === own()).map((o) => ({ ...o, detail: "this conversation's" }));
+    const mine = all.filter((o) => o.value === own()).map((o) => ({ ...o, detail: dmt("compact.own") }));
     return [...mine, ...all.filter((o) => o.value !== own())];
   };
   const pick = (value: string) => {

@@ -8,10 +8,10 @@
 // each take every line once: a piece that starts where the view is goes in; one it has is
 // skipped; one past it makes the view read what it missed with the `log` handler first. An empty
 // log is read from the start in pages; a log holding lines the view has no place for (the view
-// started again) is cleared and read again. The end record draws a divider with the state and code.
+// started again) is cleared and read again. The end record draws a divider, "End of the run".
 
 import { call, command, el, navigate, type ElementNode, type LogToolbarControl } from "@papote/plugin/view";
-import { RETRY_MS, asEnded, asFeed, asPage, endTone, linkHref, logId, type RunEnd } from "./logModel.ts";
+import { RETRY_MS, asEnded, asFeed, asPage, linkHref, logId, type RunEnd } from "./logModel.ts";
 import { Splitter, asIs, feedAction, type LogOp } from "./logReader.ts";
 import type { Strings } from "./strings.ts";
 
@@ -29,6 +29,8 @@ export interface RunLogHost {
 
 export interface RunLogOptions {
   run: string;
+  /** When the run started: what names it for the person, never its id. */
+  startedAt: number;
   name: string;
   cwd: string | null;
   compact: boolean;
@@ -54,7 +56,7 @@ export class RunLog {
     this.host = host;
     this.node = el("ui-log", {
       log: logId(o.run),
-      label: w.t(o.past ? "log.labelPast" : "log.label", { name: o.name, id: o.run }),
+      label: w.t(o.past ? "log.labelPast" : "log.label", { name: o.name, when: w.when(o.startedAt, Date.now()) }),
       ansi: true,
       detectLevel: true,
       follow: true,
@@ -178,15 +180,13 @@ export class RunLog {
       if (op.kind === "lines") command(this.node, "append", { lines: op.lines });
       else if (op.kind === "chunk") command(this.node, "append", { text: op.text, stream: op.stream, ...(op.ts === undefined ? {} : { ts: op.ts }) });
       else if (op.kind === "close") command(this.node, "append", op.stream ? { close: true, stream: op.stream } : { close: true });
-      else command(this.node, "divider", { label: this.endLabel(op.end), tone: endTone(op.end.state) });
+      else command(this.node, "divider", { label: this.endLabel(op.end), tone: "neutral" });
     }
   }
 
+  /** Where the log ends: how the run ended is the head's badge, so only why Papote ended it is said here. */
   private endLabel(end: RunEnd): string {
-    const time = end.endedAt === null ? "" : this.w.clock(end.endedAt);
-    if (end.onRestart) return this.w.t("log.endedOnRestart", { time });
-    if (end.stoppedBy === "worktree-end") return this.w.t("log.stoppedByWorktreeEnd", { time });
-    const state = this.w.t(`state.${end.state}`);
-    return end.exitCode !== null ? this.w.t("log.endedCode", { state, code: String(end.exitCode), time }) : this.w.t("log.ended", { state, time });
+    if (end.onRestart) return this.w.t("log.endedOnRestart");
+    return this.w.t(end.stoppedBy === "worktree-end" ? "log.stoppedByWorktreeEnd" : "log.end");
   }
 }

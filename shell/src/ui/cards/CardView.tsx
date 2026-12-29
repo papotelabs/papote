@@ -4,7 +4,9 @@
 // frame offers Copy text, after a settled card's answer items, disabled (cardMenus.ts). While
 // plugin code shares the window, a consent card that waits (and a secret card) is drawn by the
 // consent layer, and the transcript keeps its frame with one line pointing there (ui/consent).
-// Explain's "?" sits in the card's own row (ExplainButton.tsx), its block under the card.
+// Explain's "?" sits in the card's own row (ExplainButton.tsx), its block under the card. A card
+// that waits is marked `data-show-top` (ScrollEnds.tsx SHOW_TOP): taller than the view, it comes
+// into view from its top (a question card's first question), not scrolled to its end.
 
 import type { Card } from "@bindings/Card";
 import type { Turn } from "@bindings/Turn";
@@ -83,6 +85,7 @@ export function CardView(props: {
       data-kind={props.card.kind}
       data-owner={props.card.owner}
       data-card-status={props.card.status ?? "none"}
+      data-show-top={props.card.status === "pending" ? "" : undefined}
     >
       <Show when={!elsewhere()} fallback={<p class={LINE_MUTED} data-consent-placeholder="">Answer below in Papote's consent panel.</p>}>
         {/* The card's parts draw Explain's "?" in their own row (ExplainHere); for a card none of whose parts does, it sits beside it. */}

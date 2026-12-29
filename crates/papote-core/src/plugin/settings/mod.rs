@@ -23,13 +23,18 @@ pub mod local;
 pub mod path_format;
 pub mod resolve;
 pub mod schema;
+mod schema_message;
 pub mod service;
 mod service_folder;
 
 #[cfg(test)]
 mod folder_tests;
 #[cfg(test)]
+mod order_tests;
+#[cfg(test)]
 mod path_format_tests;
+#[cfg(test)]
+mod schema_message_tests;
 #[cfg(test)]
 mod schema_tests;
 #[cfg(test)]
@@ -229,7 +234,7 @@ pub enum SettingsError {
     Plugin(#[from] crate::plugin::PluginError),
     /// The key is not a setting the page may write, or the value fails its schema: nothing is
     /// written.
-    #[error("invalid: {0}")]
+    #[error("{0}")]
     Invalid(String),
     /// The page cannot write now (`reason`); nothing is written.
     #[error("{message}")]
@@ -301,6 +306,36 @@ pub struct SettingsPage {
     pub plugin: String,
     /// The manifest's `settings`, by key, as checked.
     pub schema: BTreeMap<String, SettingSchema>,
+    /// The keys of `schema`, each once and none other, in the order the manifest writes them:
+    /// the order of the page's rows. Absent in an older answer (read as empty).
+    #[serde(default)]
+    pub order: Vec<String>,
     /// The values and the file's state.
     pub settings: PluginSettings,
+}
+
+impl SettingsPage {
+    /// The page of `plugin`. `order` is the manifest's order of its settings
+    /// ([`crate::plugin::manifest::Manifest::settings_order`]): a key not in `schema` is left
+    /// out, a repeated one kept once, and a key of `schema` it lacks is added after, by key.
+    pub fn new(
+        plugin: impl Into<String>,
+        schema: BTreeMap<String, SettingSchema>,
+        order: &[String],
+        settings: PluginSettings,
+    ) -> Self {
+        let mut keys: Vec<String> = Vec::with_capacity(schema.len());
+        let known = order.iter().chain(schema.keys());
+        for key in known {
+            if schema.contains_key(key) && !keys.contains(key) {
+                keys.push(key.clone());
+            }
+        }
+        Self {
+            plugin: plugin.into(),
+            schema,
+            order: keys,
+            settings,
+        }
+    }
 }

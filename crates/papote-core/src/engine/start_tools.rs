@@ -6,12 +6,12 @@
 
 use super::core_tools::{done, failed};
 use super::drive::Run;
+use super::last_reply::last_reply_text;
 use super::signal::race;
 use super::tools::ToolStep;
 use super::{Engine, EngineError};
 use crate::conversation::{Conversation, ConversationState};
 use crate::ids::ConversationId;
-use crate::message::{Block, MessageStatus, Role};
 use crate::start_tools::{
     CLOSE_CONVERSATION, STOP_CONVERSATION, WAIT_CONVERSATION, closed_text, not_started_by_you,
     parse_control, parse_wait, still_working, stopped_text, waited_text,
@@ -139,20 +139,7 @@ impl Engine {
             Ok(m) => m,
             Err(e) => return failed(e.to_string()),
         };
-        let last = messages
-            .iter()
-            .rev()
-            .find(|m| m.role == Role::Assistant && m.status == MessageStatus::Complete)
-            .map(|m| {
-                m.blocks
-                    .iter()
-                    .filter_map(|b| match b {
-                        Block::Text { text } => Some(text.as_str()),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n\n")
-            });
+        let last = last_reply_text(&messages);
         // Working after the timeout, whatever it was when the wait began.
         let timed_out = timed_out && now.state == ConversationState::Working;
         done(waited_text(

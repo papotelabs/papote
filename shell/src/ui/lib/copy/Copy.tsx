@@ -1,7 +1,7 @@
 // `ui-copy-button` and `ui-code-block` as the library draws them (wiki: UI lib gaps › Copy). The
 // button puts a text on the clipboard through `copy` (which says whether it worked) and, for about
 // two seconds, shows a check and "Copied"; a refusal is the button's tooltip and `onError`. The
-// code block is a monospace `pre` with the button in its corner. `copy` is the caller's: a plugin
+// code block is a monospace `pre` with the button in its corner, beside the code. `copy` is the caller's: a plugin
 // view's goes through its grant (ui/plugins/RemoteCopy.tsx).
 
 import { Show, createSignal, onCleanup } from "solid-js";
@@ -92,10 +92,14 @@ export function CopyButton(props: CopyButtonProps) {
   );
 }
 
-const BLOCK = "ui-code-block relative flex min-inline-0 flex-col rounded-md border border-border bg-surface-2";
-const PRE = "m-0 min-inline-0 overflow-auto p-3 pie-12 font-mono text-[0.85em] leading-[1.5] text-text";
-const LANGUAGE = "ui-code-block-language absolute inset-bs-1 inset-ie-10 select-none text-[0.7rem] text-muted";
-const CORNER = "absolute inset-bs-1 inset-ie-1";
+/**
+ * The code, then its corner (the language, the copy button) at the top of the end edge, beside it
+ * rather than over it: no line, wrapped or scrolled sideways, ever runs under them.
+ */
+const BLOCK = "ui-code-block flex min-inline-0 flex-row rounded-md border border-border bg-surface-2";
+const PRE = "m-0 min-inline-0 flex-1 overflow-auto p-3 pie-2 font-mono text-[0.85em] leading-[1.5] text-text";
+const CORNER = "ui-code-block-corner flex flex-none items-center gap-2 self-start p-1";
+const LANGUAGE = "ui-code-block-language select-none text-[0.7rem] text-muted";
 
 export interface CodeBlockProps {
   text: string;
@@ -117,22 +121,24 @@ export function CodeBlock(props: CodeBlockProps) {
     <div ref={(el) => { props.ref?.(el); }} class={BLOCK} data-node={props["data-node"]}>
       <pre
         class={cx(PRE, props.wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre")}
+        role="group"
         tabindex="0"
         aria-label={props.label || undefined}
         data-language={props.language || undefined}
       >
         <code>{props.text}</code>
       </pre>
-      <Show when={props.language}><span class={LANGUAGE} aria-hidden="true">{props.language}</span></Show>
-      <CopyButton
-        class={CORNER}
-        text={props.text}
-        copy={props.copy}
-        copyLabel={props.copyLabel}
-        copiedLabel={props.copiedLabel}
-        onCopied={props.onCopied}
-        onError={props.onError}
-      />
+      <div class={CORNER}>
+        <Show when={props.language}><span class={LANGUAGE} aria-hidden="true">{props.language}</span></Show>
+        <CopyButton
+          text={props.text}
+          copy={props.copy}
+          copyLabel={props.copyLabel}
+          copiedLabel={props.copiedLabel}
+          onCopied={props.onCopied}
+          onError={props.onError}
+        />
+      </div>
     </div>
   );
 }

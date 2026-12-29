@@ -110,6 +110,15 @@ describe("the selected scenario", () => {
     expect(shell.text()).toContain("This scenario has not run yet.");
   });
 
+  it("draws no panel above Results for a scenario with no goal, steps or expected result", async () => {
+    const { shell } = await boot({ scenarios: [{ ...signIn, name: "Bare scenario", goal: " ", steps: [], expected: "" }], runs: [], findings: [] });
+    expect(shell.one("ui-page-header", { title: "Bare scenario" })).toBeTruthy();
+    expect(shell.all("ui-panel", { label: "Goal, steps and expected result" })).toEqual([]);
+    expect(shell.text()).toContain("This scenario has not run yet.");
+    const { shell: withGoal } = await boot({ scenarios: [{ ...signIn, steps: [], expected: "" }], runs: [], findings: [] });
+    expect(withGoal.all("ui-panel", { label: "Goal, steps and expected result" })).toHaveLength(1);
+  });
+
   it("selects another scenario, reads its runs, and draws them", async () => {
     const { shell } = await boot();
     const reads = () => shell.calls.filter((c) => c.handler === "runs").map((c) => c.args);

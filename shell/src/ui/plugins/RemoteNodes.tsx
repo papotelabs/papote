@@ -3,22 +3,20 @@
 // redraws one thing. Layout and text are here; controls, the tab strip and the overlays have
 // their own files.
 
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal, lazy } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { replacementOf } from "../../plugins/takeover";
 import type { ElementNode } from "../../plugins/tree";
 import { activeTakeover } from "../../state/takeover";
 import { PageView } from "./PageView";
 import type { Align, Gap } from "@papote/plugin";
-import { chipMaxWidthOf, justifyOf, padStepOf, textOf, toneOf } from "../../plugins/components";
+import { chipMaxWidthOf, chipMinWidthOf, justifyOf, padStepOf, textOf, toneOf } from "../../plugins/components";
 import { Badge as LibBadge, Chip as LibChip, Code as LibCode, Divider, Heading as LibHeading, Row as LibRow, Spinner as LibSpinner, Stack as LibStack, Text as LibText, type HeadingLevel } from "../lib/layout";
 import { Button, Checkbox, IconButton, Link, Segmented, Select, SwitchControl, TextArea, TextField, emphasisOf, sizeOf } from "./RemoteControls";
 import { Listbox, RadioGroup, Rail, Splitter } from "./RemoteChoices";
 import { Slot } from "./RemoteSlot";
-import { CodeEditor } from "../../editor/CodeEditor";
-import { RemoteLog } from "../../log/RemoteLog";
+import { RemoteLogNode } from "./RemoteLogNode";
 import { RemoteTerminal } from "../../terminal/RemoteTerminal";
-import { DiffView } from "../../editor/DiffView";
 import { RemoteMarkdown } from "./RemoteMarkdown";
 import { RemoteSvg } from "./RemoteSvg";
 import { RemoteImage } from "./RemoteImage";
@@ -50,6 +48,10 @@ import { NodeAnchor } from "./NodeAnchor";
 import { WandHosted } from "./NodeWand";
 
 export type { Ctx } from "./remoteCtx";
+
+// The editor and the diff view are large: loaded when a view first draws one, not with the first screen (the log's is in RemoteLogNode.tsx).
+const CodeEditor = lazy(() => import("../../editor/CodeEditor").then((m) => ({ default: m.CodeEditor })));
+const DiffView = lazy(() => import("../../editor/DiffView").then((m) => ({ default: m.DiffView })));
 
 export function RemoteChildren(props: { ids: readonly string[]; ctx: Ctx }) {
   return <For each={props.ids}>{(id) => <RemoteNode id={id} ctx={props.ctx} />}</For>;
@@ -189,6 +191,7 @@ const Chip: Part = (props) => {
       dashed={flag(props.node.props.dashed)}
       join={props.node.props.join === "start" || props.node.props.join === "end" ? props.node.props.join : undefined}
       maxWidth={chipMaxWidthOf(props.node.props.maxWidth)}
+      minWidth={chipMinWidthOf(props.node.props.minWidth)}
       ref={(el) => { bind(el, props.node.id, props.ctx); }}
       data-node={props.node.id}
       onPress={props.ctx.rt.tree.listens(props.node.id, "press") ? () => { props.ctx.rt.event(props.node.id, "press"); } : undefined}
@@ -242,7 +245,7 @@ function partFor(tag: string): Part {
     "ui-slot": Slot,
     "ui-code-editor": CodeEditor,
     "ui-diff": DiffView,
-    "ui-log": RemoteLog,
+    "ui-log": RemoteLogNode,
     "ui-terminal": RemoteTerminal,
     "ui-markdown": RemoteMarkdown,
     "ui-svg": RemoteSvg,

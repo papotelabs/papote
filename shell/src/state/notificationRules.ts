@@ -11,11 +11,15 @@
 //   Open while Papote is not in front: as any other entry, and it stays unread.
 // - A conversation seen (opened, or on screen when Papote comes in front again, or when the bell's
 //   list loads): every unread entry about it is marked read, the folded earlier ones too (seenToMark).
+// - A refusal notice (a plugin refused something outside any tool call): the bell and Activity
+//   only, never a toast, a sound or a desktop notification (quietNotice).
 // - The workspace's level: Bell only stops everything; Only when it needs me lets `needs-you` alone.
 // - Do not disturb stops toasts, sounds and desktop notifications; with "Let needs you through" a
 //   `needs-you` still shows its toast and plays its sound.
 // - A sound plays only while Papote is not in front, unless that switch is off; a desktop
 //   notification only while it is not in front.
+// - A desktop notification handed to the system takes the toast's place: the person saw it there,
+//   so coming back in front does not show it a second time (toastAfterDesktop). The bell keeps it.
 
 import type { NotificationParams } from "@bindings/NotificationParams";
 import { dndActive, type NotificationPrefs, type SoundName } from "./notificationPrefs";
@@ -53,8 +57,17 @@ export function toastMsOf(kind: NotificationParams["kind"], prefs: Pick<Notifica
   }
 }
 
+/**
+ * A `notice` that a plugin was refused something outside any tool call (a panel or a tab loading by
+ * itself, a timer): no failure of the person's, nothing they wait on, so it raises nothing; the
+ * bell and Activity keep it. A missing program or a locked store is something to mend, and reacts.
+ */
+export function quietNotice(n: Pick<NotificationParams, "kind" | "refused" | "programMissing" | "secretStoreLocked">): boolean {
+  return n.kind === "notice" && n.refused !== undefined && n.programMissing === undefined && n.secretStoreLocked !== true;
+}
+
 export function reactionTo(n: NotificationParams, prefs: NotificationPrefs, m: Moment): Reaction {
-  if (n.read) return NOTHING;
+  if (n.read || quietNotice(n)) return NOTHING;
   if (m.front && n.conversation !== undefined && n.conversation === m.onScreen) return { ...NOTHING, markRead: true };
   const mode = n.workspace === undefined ? "everything" : (prefs.workspaces[n.workspace] ?? "everything");
   if (mode === "bell-only" || (mode === "needs-me" && n.kind !== "needs-you")) return NOTHING;
@@ -73,6 +86,16 @@ export function reactionTo(n: NotificationParams, prefs: NotificationPrefs, m: M
 }
 
 /**
+ * Whether the entry's toast shows, once its desktop notification was tried: not when the system
+ * took one (`desktopShown`), for the person already saw it there and a toast held while Papote was
+ * away would greet them again on their return. A desktop notification refused (no permission, an
+ * unsupported browser) leaves the toast.
+ */
+export function toastAfterDesktop(r: Pick<Reaction, "toast">, desktopShown: boolean): boolean {
+  return r.toast && !desktopShown;
+}
+
+/**
  * The entries to mark read because their conversation is on screen (open, and Papote in front;
  * `onScreen` is null otherwise): the unread ones about it, less those already asked for while it
  * stays there (a refused mark is not sent again and again). Only the entries the bell holds: older
@@ -83,10 +106,4 @@ export function seenToMark(entries: readonly NotificationParams[], onScreen: str
   return entries.filter((e) => e.conversation === onScreen && !e.read && !asked.has(e.id)).map((e) => e.id);
 }
 
-/** A text cut to `max` characters on one line, with an ellipsis when cut. */
-export function cutText(text: string, max: number): string {
-  const line = text.replace(/\s+/g, " ").trim();
-  if (line.length <= max) return line;
-  const chars = Array.from(line);
-  return chars.length <= max ? line : `${chars.slice(0, max - 1).join("").trimEnd()}…`;
-}
+export { cutText } from "./textCut";

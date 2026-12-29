@@ -26,7 +26,7 @@ vi.mock("../src/state/client", async (importOriginal) => ({
 }));
 vi.mock("../src/state/plugins", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/state/plugins")>()),
-  usePlugins: () => () => ({ status: "ready", error: null, errorCode: null, data: { plugins: { dashboard: { name: "Dashboard" } } } }),
+  usePlugins: () => () => ({ status: "ready", error: null, errorCode: null, data: { plugins: { dashboard: { name: "Dashboard", menus: [] } } } }),
 }));
 
 const { ConversationView } = await import("../src/ui/dock/ConversationView");
@@ -133,7 +133,7 @@ describe("a hidden automated run, opened", () => {
     const text = host.querySelector('[aria-label="Messages"]')?.textContent ?? "";
     expect(text).toContain("Summarise the markets.");
     expect(text).toContain("Stocks rose.");
-    expect(text).toContain("files.read");
+    expect(text).toContain("Files · read");
     expect(host.querySelector('a[data-link-state="conversation"]')?.getAttribute("href")).toBe("/c/c_run");
   });
 });

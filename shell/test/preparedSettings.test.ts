@@ -57,6 +57,20 @@ describe("places and facts", () => {
     expect(places[5]?.facts).toEqual(["tab"]);
   });
 
+  it("never offers a conversation's own menu, which takes no preset, whoever names it", () => {
+    const git = plugin("git", {
+      menus: [
+        { id: "see-diff", place: "conversation/item", title: "See diff", handler: "d", priority: 0, danger: false },
+        { id: "blame", place: "files.tree-row", title: "Blame", handler: "b", priority: 0, danger: false },
+      ] as PluginView["menus"],
+      menuPlaces: [{ place: "conversation/item", context: ["conversation"] }],
+    });
+    const places = placesOf(snapshot(git), [preset("git.odd", { place: "conversation/item" })], "conversation/item");
+    expect(places.map((p) => p.place)).toEqual(["start", "conversation/message", "files.tree-row"]);
+    // Its facts are known all the same, as the backend's reader knows them.
+    expect(coreFacts("conversation/item")).toEqual(["conversation", "title", "workPlace", "folder"]);
+  });
+
   it("lists a plugin's menuPlaces with their context as the facts, and leaves a place no view lists unknown", () => {
     const files = plugin("files", { menuPlaces: [{ place: "files.editor-selection", context: ["path", "selection"] }] });
     const places = placesOf(snapshot(files), [], null);

@@ -68,7 +68,7 @@ export function AutoTitle() {
           <div class={WS_ACTIONS}>
             <p class="text-xs text-bad-text" role="alert">{att("loadFailed", { message: message() })}</p>
             <InvestigateError surface="settings" area="Automatic titles" message={att("loadFailed", { message: message() })} />
-            <Button size="large" data-action="retry-auto-title" onPress={() => void loadGeneral()}>{att("retry")}</Button>
+            <Button data-action="retry-auto-title" onPress={() => void loadGeneral()}>{att("retry")}</Button>
           </div>
         )}
       </Show>

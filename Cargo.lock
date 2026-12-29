@@ -2784,6 +2784,7 @@ checksum = "175dc66334db3b9ab9985bf8b61cfed50dc16d20964bb47f9e479adcae984a7f"
 dependencies = [
  "jiff-core 0.1.8",
  "jiff-static 0.2.46",
+ "jiff-tzdb",
  "jiff-tzdb-platform",
  "log",
  "portable-atomic",
@@ -2851,9 +2852,9 @@ dependencies = [
 
 [[package]]
 name = "jiff-tzdb"
-version = "0.1.9"
+version = "0.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa8377070c6bae868759445e5a77f66d84f0b72f3a054bfb00e6d038b8282da7"
+checksum = "0980fca2cc272465bd60e82397607ba9f33add9e48defd77923301bbd03808f2"
 
 [[package]]
 name = "jiff-tzdb-platform"
@@ -3806,14 +3807,17 @@ dependencies = [
  "getrandom 0.3.4",
  "global-hotkey",
  "jiff 0.2.46",
+ "keyring",
  "log",
  "papote-core",
  "papote-process",
  "png",
+ "reqwest 0.12.28",
  "reqwest 0.13.5",
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -3829,6 +3833,7 @@ dependencies = [
  "ts-rs",
  "windows 0.62.2",
  "windows-registry",
+ "zeroize",
 ]
 
 [[package]]
@@ -3971,6 +3976,7 @@ dependencies = [
  "base64 0.23.1",
  "http-body-util",
  "hyper",
+ "libc",
  "papote-core",
  "papote-plugin-host",
  "papote-process",
@@ -4041,6 +4047,7 @@ dependencies = [
  "hyper-util",
  "papote-core",
  "papote-process",
+ "papote-provider-anthropic",
  "papote-provider-cli-common",
  "serde",
  "serde_json",
@@ -4053,14 +4060,17 @@ dependencies = [
 name = "papote-provider-cli-common"
 version = "0.2.0-beta.1"
 dependencies = [
+ "async-trait",
  "base64 0.23.1",
  "bytes",
+ "getrandom 0.3.4",
  "http-body-util",
  "hyper",
  "hyper-util",
  "papote-core",
  "papote-process",
  "serde_json",
+ "tempfile",
  "tokio",
 ]
 
@@ -4068,9 +4078,6 @@ dependencies = [
 name = "papote-provider-codex"
 version = "0.2.0-beta.1"
 dependencies = [
- "async-trait",
- "getrandom 0.3.4",
- "hyper",
  "papote-core",
  "papote-process",
  "papote-provider-cli-common",
@@ -4083,9 +4090,6 @@ dependencies = [
 name = "papote-provider-gemini-cli"
 version = "0.2.0-beta.1"
 dependencies = [
- "async-trait",
- "getrandom 0.3.4",
- "hyper",
  "papote-core",
  "papote-process",
  "papote-provider-cli-common",
@@ -4238,15 +4242,18 @@ dependencies = [
  "papote-store-sqlite",
  "papote-terminal",
  "reqwest 0.12.28",
+ "rustls",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "trash",
  "ts-rs",
  "ulid",
+ "url",
  "zip",
 ]
 

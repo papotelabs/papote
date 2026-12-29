@@ -64,9 +64,19 @@ describe("adding a repeating event", () => {
 
     await pick("ui-select", "Stops", "until");
     expect(labelled("ui-date-field", "Last day").props.min).toBe("2026-12-19");
+    await pick("ui-number-field", "Every", 0);
     await act(dialog(), "submit");
-    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "calendar-save", tone: "danger", text: "Pick the last day it repeats on." })]);
-    expect(shell.reds()).toEqual([]);
+    expect(shell.fieldErrors()).toEqual({ Every: "Enter a number from 1 to 99.", "Last day": "Pick the last day it repeats on." });
+    expect(shell.toasts()).toEqual([]);
+    // Built again with another rule, a field keeps its error; no longer shown, it loses it.
+    await pick("ui-select", "Repeats", "daily");
+    expect(shell.fieldErrors()).toEqual({ Every: "Enter a number from 1 to 99.", "Last day": "Pick the last day it repeats on." });
+    await pick("ui-select", "Stops", "never");
+    await pick("ui-select", "Stops", "until");
+    expect(shell.fieldErrors()).toEqual({ Every: "Enter a number from 1 to 99." });
+    await pick("ui-select", "Repeats", "weekly");
+    await pick("ui-number-field", "Every", 2);
+    expect(shell.fieldErrors()).toEqual({});
     await pick("ui-date-field", "Last day", "2027-01-31");
     await pick("ui-select", "Stops", "count");
     expect(shell.all("ui-date-field").map((n) => n.props.label)).toEqual(["Day"]);
@@ -119,24 +129,24 @@ describe("adding a repeating event", () => {
 describe("one day of a repeating event, or all of it", () => {
   it("lists each day with how it repeats", async () => {
     await start();
-    expect(shell.find("ui-list-item", (n) => n.props.label === "Standup").props).toMatchObject({ key: '["w","2026-12-19"]', detail: "9:00 AM · Every week" });
+    expect(shell.one("ui-table-row").props.key).toBe('["w","2026-12-19"]');
+    expect(shell.rowText("Standup")).toBe("9:00 AM Standup Every week");
     await act(shell.one("ui-segmented"), "change", { value: "agenda" });
-    expect(shell.all("ui-list-item").map((n) => n.props.key)).toEqual(["05", "12", "19", "26"].map((d) => `["w","2026-12-${d}"]`));
+    expect(shell.all("ui-table-row").map((n) => n.props.key)).toEqual(["05", "12", "19", "26"].map((d) => `["w","2026-12-${d}"]`));
   });
 
   it("tells a day of a repeating event from an event whose id looks like it", async () => {
     // An id may hold anything: this one is what a day of the Standup was once keyed by.
     await start([...EVENTS, { id: "w@2026-12-19", title: "Lookalike", date: "2026-12-26" }]);
     await act(shell.one("ui-segmented"), "change", { value: "agenda" });
-    const keys = shell.all("ui-list-item").map((n) => String(n.props.key));
+    const keys = shell.all("ui-table-row").map((n) => String(n.props.key));
     expect(new Set(keys).size).toBe(5);
-    const pickRow = (label: string, date: string) =>
-      act(shell.one("ui-item-list"), "select", { key: shell.find("ui-list-item", (n) => n.props.label === label && String(n.props.detail).includes(date)).props.key });
-    await pickRow("Standup", "Dec 12");
+    const pickRow = (key: string) => act(shell.one("ui-table"), "rowclick", { key, via: "mouse" });
+    await pickRow('["w","2026-12-12"]');
     expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2026-12-12", view: "agenda" }));
-    await pickRow("Lookalike", "Dec 26");
+    await pickRow('["w@2026-12-19",null]');
     expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2026-12-26", view: "agenda" }));
-    await pickRow("Standup", "Dec 19");
+    await pickRow('["w","2026-12-19"]');
     expect(shell.navigations.at(-1)).toBe(JSON.stringify({ day: "2026-12-19", view: "agenda" }));
   });
 
@@ -174,6 +184,9 @@ describe("one day of a repeating event, or all of it", () => {
     const choice = labelled("ui-radio-group", "Delete");
     expect(choice.props).toMatchObject({ value: "one" });
     expect((choice.props.options as { label: string }[]).map((o) => o.label)).toEqual(["Only this day", "This event and all its repeats"]);
+    expect(shell.one("ui-confirm").props.text).toBe(
+      "Standup is removed from the calendar, on Saturday, December 19, 2026 only or on all its days as chosen below. This cannot be undone.",
+    );
     await act(shell.one("ui-confirm"), "confirm");
     expect(lastCall("remove")).toEqual({ id: "w", occurrence: "2026-12-19" });
 

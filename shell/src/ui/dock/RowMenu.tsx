@@ -9,7 +9,8 @@
 import type { Conversation } from "@bindings/Conversation";
 import { Show, createMemo, createSignal } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
-import { messageOf, moveConversation, setConversationState } from "../../state/client";
+import { messageOf, moveConversation } from "../../state/client";
+import { setStatesWithUndo } from "../../state/conversationStateUndo";
 import { bt, type BulkStringKey } from "../../state/bulkStrings";
 import {
   bulkOffers, focusAfterRemoval, menuTargets, runEach, type BulkResult, type BulkStateOffer,
@@ -99,7 +100,7 @@ export function createRowMenu(props: {
     const t = target();
     const keys = props.conversations().map((c) => c.id);
     // Found now: once its row is deleted, the row is out of the page and finds no list.
-    const list = t?.row.closest("[role='listbox']");
+    const list = t?.row.closest("[role='listbox'], [role='treegrid']");
     const result = await call();
     const first = result.failed[0];
     if (first !== undefined) setError(bt(fail, { failed: result.failed.length, count: ids.length, message: messageOf(first.error) }));
@@ -107,10 +108,13 @@ export function createRowMenu(props: {
     props.setSelected([]);
     if (t === null || removed.size === 0) return;
     const to = focusAfterRemoval(keys, removed, t.id);
-    if (to !== null) list?.querySelector<HTMLElement>(`[role='option'][data-key="${CSS.escape(to)}"]`)?.focus();
+    const key = to === null ? "" : CSS.escape(to);
+    if (to !== null) list?.querySelector<HTMLElement>(`[role='option'][data-key="${key}"], [role='row'][data-key="${key}"]`)?.focus();
   };
   const onState = (offer: BulkStateOffer) => {
-    void runBulk(`fail.${offer.action}`, offer.ids, () => runEach(offer.ids, (id) => setConversationState(id, offer.to)), false);
+    const ids = new Set(offer.ids);
+    const rows = bulkRows().filter((c) => ids.has(c.id));
+    void runBulk(`fail.${offer.action}`, offer.ids, () => setStatesWithUndo(rows, offer.to), false);
   };
   const onMove = async (slug: string) => {
     const ids = offers().move?.ids ?? [];

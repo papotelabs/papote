@@ -5,6 +5,7 @@
 
 use crate::Host;
 use papote_plugin_sdk::{Plugin, Server};
+pub use papote_plugin_support::testing::ask;
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -45,19 +46,6 @@ pub fn shared(answer: Result<String, String>) -> Shared {
 /// The plugin `new` makes over a clone of `host`, behind the protocol.
 pub fn server<P: Plugin>(host: &Shared, new: impl FnOnce(Box<dyn Host>) -> P) -> Server<P> {
     Server::new(new(Box::new(host.clone())))
-}
-
-/// Sends one request and returns its answer, checked to hold the id and one of result and error.
-pub fn ask<P: Plugin>(server: &mut Server<P>, method: &str, params: Value) -> Value {
-    let message =
-        json!({ "jsonrpc": "2.0", "id": 7, "method": method, "params": params }).to_string();
-    let answer: Value = serde_json::from_str(&server.handle(&message).expect("an answer")).unwrap();
-    assert_eq!(answer["id"], 7);
-    assert!(
-        answer.get("result").is_some() != answer.get("error").is_some(),
-        "one of result and error: {answer}"
-    );
-    answer
 }
 
 /// `status.read {}` of a plugin whose host answers `status`: the status the views get, and what
@@ -133,12 +121,5 @@ pub fn refuses_what_is_not_its_status(
 /// is not JSON are refused with their JSON-RPC codes.
 pub fn answers_mcp_with_no_tool<P: Plugin>(name: &str, new: impl FnOnce(Box<dyn Host>) -> P) {
     let mut s = server(&shared(Err("never asked".into())), new);
-    let init = ask(&mut s, "initialize", json!({}));
-    assert_eq!(init["result"]["serverInfo"]["name"], name);
-    assert_eq!(
-        ask(&mut s, "tools/list", json!({}))["result"],
-        json!({ "tools": [] })
-    );
-    assert_eq!(ask(&mut s, "nope", json!({}))["error"]["code"], -32601);
-    assert!(s.handle("{").unwrap().contains("-32700"));
+    papote_plugin_support::testing::answers_mcp_with_no_tool(&mut s, name);
 }

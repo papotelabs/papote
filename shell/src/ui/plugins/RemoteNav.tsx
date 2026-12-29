@@ -4,7 +4,7 @@
 // page toolbar, split button) or `select` (a split button's menu entry); a picker's choice is
 // shown at once and sent as `change`.
 
-import { useContext } from "solid-js";
+import { Show, useContext } from "solid-js";
 import { choiceOptionsOf, listboxGroupsOf, textOf, toneOf } from "../../plugins/components";
 import { Breadcrumb as LibBreadcrumb } from "../lib/nav/Breadcrumb";
 import { breadcrumbItemsOf, nameOf, pickerFilters, pickerWidthOf, splitOptionsOf, toolbarItemsOf } from "../lib/nav/navModel";
@@ -13,7 +13,7 @@ import { SplitButton as LibSplitButton } from "../lib/nav/SplitButton";
 import { Toolbar as LibToolbar } from "../lib/nav/Toolbar";
 import { PageHeader as LibPageHeader, PageToolbar as LibPageToolbar } from "../lib/nav/PageHeader";
 import { pageBadgeOf, truncateOf } from "../lib/nav/pageHeaderModel";
-import { HostWand } from "./NodeWand";
+import { HostWand, SlotWand } from "./NodeWand";
 import { bind, flag, type Ctx, type Part } from "./remoteCtx";
 import { RemoteChildren } from "./RemoteNodes";
 import { WandHostContext, createWandHost } from "./wandSlots";
@@ -49,7 +49,8 @@ const isMeta = (ctx: Ctx, id: string): boolean => {
 /**
  * The title is a heading of level 2 in a tab, the view's offset added (4 in a card). With a `menu`
  * place, right-click and the Menu key open it (`bind`), and its wand ends the title row unless a
- * `wandSlot` inside takes it, as a `ui-stack`'s does.
+ * `wandSlot` inside takes it, as a `ui-stack`'s does. A header that is itself a `wandSlot` draws
+ * there the wand of the nearest named host around it (the stack of a Wiki page), claimed.
  */
 export const PageHeader: Part = (props) => {
   const meta = () => props.node.children.filter((id) => isMeta(props.ctx, id)).slice(0, 1);
@@ -58,7 +59,8 @@ export const PageHeader: Part = (props) => {
     return n?.kind === "element" ? n.children : [];
   });
   const row = () => props.node.children.filter((id) => !isMeta(props.ctx, id));
-  const host = createWandHost(useContext(WandHostContext), {
+  const parent = useContext(WandHostContext);
+  const host = createWandHost(parent, {
     menu: () => props.node.props.menu,
     menuContext: () => props.node.props.menuContext,
   });
@@ -73,7 +75,10 @@ export const PageHeader: Part = (props) => {
       metaNodes={<WandHostContext.Provider value={host}><RemoteChildren ids={metaIds()} ctx={props.ctx} /></WandHostContext.Provider>}
       truncate={truncateOf(props.node.props.truncate)}
       level={Math.min(6, Math.max(2, 2 + props.ctx.headingOffset)) as 2 | 3 | 4 | 5 | 6}
-      end={<HostWand ctx={props.ctx} host={host} />}
+      end={<>
+        <HostWand ctx={props.ctx} host={host} />
+        <Show when={flag(props.node.props.wandSlot)}><SlotWand ctx={props.ctx} from={parent} /></Show>
+      </>}
     >
       <WandHostContext.Provider value={host}><RemoteChildren ids={row()} ctx={props.ctx} /></WandHostContext.Provider>
     </LibPageHeader>

@@ -1,12 +1,14 @@
 // The tab view (views/tab.ts) answering the person's clicks and keys, against the stand-in shell:
-// a click on a folder or a file in the Explorer only selects it; a double-click or Enter opens a
-// file and opens or closes a folder, never the arrows, a right-click or a Ctrl or Shift click; and Enter in Go to file opens the match for the text as typed,
-// even when pressed before its results came back.
+// a click on a file in the Explorer opens it, a click on a folder only selects it; a double-click or
+// Enter opens a file and opens or closes a folder; the arrows, a right-click and a Ctrl or Shift click
+// only select; and Enter in Go to file opens the match for the text as typed, even when pressed
+// before its results came back.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bestPick } from "../views/quickOpen.ts";
 import { strings } from "../views/strings.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 const s = strings("en");
 
@@ -24,12 +26,12 @@ let listed: string[];
 /** How long `files.find` takes to answer, in ms. */
 let findDelay: number;
 
-function find({ query }: Record<string, unknown>): Promise<unknown> {
+function find({ query, limit }: Record<string, unknown>): Promise<unknown> {
   const q = String(query);
   const colon = /^(.*):(\d+)$/.exec(q);
   const name = colon ? (colon[1] ?? "") : q;
   const files = FILES.filter((p) => p.includes(name)).map((path) => (colon ? { path, line: Number(colon[2]) } : { path }));
-  return new Promise((resolve) => setTimeout(() => resolve({ files, total: files.length }), findDelay));
+  return new Promise((resolve) => setTimeout(() => resolve({ files: files.slice(0, Number(limit ?? files.length)), total: files.length }), findDelay));
 }
 
 /** Each `papote:watch` the view asked: its id and paths. */
@@ -222,10 +224,20 @@ describe("a folder in the Explorer", () => {
     expect(navigations()).toEqual([]);
   });
 
-  it("only selects a file on a click: no tab opens", async () => {
-    await pass(200, () => shell.select(tree(), "README.md"));
-    expect(navigations()).toEqual([]);
+  it("opens a file on a plain click, selecting it, and asks nothing more for a click on the file shown", async () => {
+    await click("README.md");
+    expect(navigations()).toEqual([{ path: ["README.md"], query: {} }]);
     expect(tree().props.selected).toEqual(["README.md"]);
+    await follow();
+    expect(tabKeys()).toEqual(["README.md"]);
+    await click("README.md");
+    expect(navigations()).toHaveLength(1);
+    // Another file, then back: each click opens its file.
+    await activate("src");
+    await click("src/main.rs");
+    await follow();
+    await click("README.md");
+    expect(navigations().map((n) => n.path?.join("/"))).toEqual(["README.md", "src/main.rs", "README.md"]);
   });
 });
 
@@ -247,10 +259,9 @@ describe("a file in the Explorer", () => {
     expect(tabKeys()).toEqual(["README.md"]);
   });
 
-  it("opens one tab on a double-click (two clicks, then activate)", async () => {
+  it("opens one tab, asked for once, on a double-click (two clicks, then activate)", async () => {
     await click("README.md");
     await click("README.md");
-    expect(navigations()).toEqual([]);
     await activate("README.md");
     expect(navigations()).toEqual([{ path: ["README.md"], query: {} }]);
     await follow();
@@ -283,6 +294,29 @@ describe("Enter in Go to file", () => {
       shell.event(field(), "input", { value });
     });
   }
+
+  const note = () => shell.text(shell.find("ui-text", (n) => dialog().children.some((id) => shell.nodes.get(id)?.children.includes(n.id))));
+
+  it("puts the focus in its field each time it opens, and counts no unlisted files before anything is typed", async () => {
+    expect(field().props.autoFocus).toBe(true);
+    const saved = FILES.slice();
+    try {
+      // More files than the dialog lists (50): only a search cut short says how many are left out.
+      FILES.push(...Array.from({ length: 80 }, (_, i) => `gen/file${String(i)}.rs`));
+      await openQuick();
+      expect(note()).toBe("");
+      await pass(150, () => shell.event(field(), "input", { value: "gen" }));
+      expect(note()).toBe(s.plural("moreFiles", 30));
+      // Closed and opened again: the same field, still the one to focus.
+      shell.event(dialog(), "close", {});
+      await shell.settle();
+      await openQuick();
+      expect([field().props.autoFocus, note()]).toEqual([true, ""]);
+    } finally {
+      FILES.length = 0;
+      FILES.push(...saved);
+    }
+  });
 
   it("opens the match for the text as typed, not the first file of an earlier list", async () => {
     await openQuick();

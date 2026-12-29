@@ -2,6 +2,7 @@
 //! allowlist) and its folder (wiki: Claude Code provider › The process). Pure but for reading
 //! the variables it is handed.
 
+use crate::TOOL_SEARCH;
 use crate::tmp::TMP_VAR;
 use papote_core::choice::Effort;
 use papote_core::outside::{SegmentRequest, SessionStart};
@@ -76,7 +77,14 @@ pub(crate) struct Setup<'a> {
     pub credential: &'a str,
 }
 
-/// The spec of a segment's process.
+/// Whether a segment of `request` runs with Claude Code's tool search on: when it has tools.
+/// One with none (a title, a summary) has nothing to defer and runs with every built-in off.
+pub(crate) fn searches(request: &SegmentRequest) -> bool {
+    !request.tools.is_empty()
+}
+
+/// The spec of a segment's process. `request` is the segment as it is sent
+/// ([`crate::kept::planned`]): its system prompt is the session's first.
 pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec {
     let Setup {
         program,
@@ -87,6 +95,9 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
         env,
         credential,
     } = *setup;
+    // The built-in tools left on: none, or the tool search alone, which needs no
+    // `--allowedTools` of its own under `dontAsk` (checked on 2.1.358).
+    let builtin = if searches(request) { TOOL_SEARCH } else { "" };
     let mut spec = Spec::new(program)
         .args([
             "-p",
@@ -99,7 +110,7 @@ pub(crate) fn segment_spec(request: &SegmentRequest, setup: &Setup<'_>) -> Spec 
             "--strict-mcp-config",
             "--disable-slash-commands",
             "--tools",
-            "",
+            builtin,
             "--allowedTools",
             "mcp__papote",
             "--permission-mode",
@@ -170,8 +181,11 @@ fn effort_flag(effort: Effort) -> &'static str {
 }
 
 /// The MCP config of a segment: Papote's endpoint, the credential taken from the environment.
-pub(crate) fn mcp_config(port: u16, run: &str) -> serde_json::Value {
-    serde_json::json!({
+/// With tool search on (`search`: [`searches`]), the server's tools are loaded upfront
+/// (`alwaysLoad`) but those its list defers ([`crate::mcp_list`]); else it is left to say
+/// nothing of it, as before.
+pub(crate) fn mcp_config(port: u16, run: &str, search: bool) -> serde_json::Value {
+    let mut config = serde_json::json!({
         "mcpServers": {
             "papote": {
                 "type": "http",
@@ -179,7 +193,11 @@ pub(crate) fn mcp_config(port: u16, run: &str) -> serde_json::Value {
                 "headers": { "Authorization": format!("Bearer ${{{CREDENTIAL_VAR}}}") }
             }
         }
-    })
+    });
+    if search {
+        config["mcpServers"]["papote"]["alwaysLoad"] = true.into();
+    }
+    config
 }
 
 #[cfg(test)]
@@ -194,10 +212,11 @@ mod tests {
         }
     }
 
-    fn request(session: SessionStart, model: &str) -> SegmentRequest {
+    pub(super) fn request(session: SessionStart, model: &str) -> SegmentRequest {
         SegmentRequest {
             run: RunId::generate(&One),
             conversation: papote_core::ids::ConversationId::generate(&One),
+            agent: "assistant".into(),
             model: model.into(),
             effort: Some(Effort::High),
             system: "Be brief.".into(),
@@ -208,14 +227,36 @@ mod tests {
             tools: Vec::new(),
             budget_micros: Some(2_500_000),
             limits: Default::default(),
+            slot_wait: Default::default(),
         }
     }
 
-    fn args(spec: &Spec) -> Vec<String> {
+    pub(super) fn args(spec: &Spec) -> Vec<String> {
         spec.arg_list()
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
             .collect()
+    }
+
+    pub(super) fn spec_without_env_or_system_file(request: &SegmentRequest) -> Spec {
+        segment_spec(
+            request,
+            &Setup {
+                program: Path::new("claude.exe"),
+                mcp_config: Path::new("cfg.json"),
+                system_file: None,
+                folder: Path::new("."),
+                tmp: Path::new("tmp"),
+                env: &[],
+                credential: "cred",
+            },
+        )
+    }
+
+    pub(super) fn value_after(args: &[String], flag: &str) -> Option<String> {
+        args.iter()
+            .position(|x| x == flag)
+            .map(|i| args[i + 1].clone())
     }
 
     #[test]
@@ -346,20 +387,8 @@ mod tests {
             mime: papote_core::attachment::ImageMime::Png,
             data: b"png".to_vec(),
         }];
-        let spec = segment_spec(
-            &with_image,
-            &Setup {
-                program: Path::new("claude.exe"),
-                mcp_config: Path::new("cfg.json"),
-                system_file: None,
-                folder: Path::new("."),
-                tmp: Path::new("tmp"),
-                env: &[],
-                credential: "cred",
-            },
-        );
-        let a = args(&spec);
-        let at = |f: &str| a.iter().position(|x| x == f).map(|i| a[i + 1].clone());
+        let a = args(&spec_without_env_or_system_file(&with_image));
+        let at = |f: &str| value_after(&a, f);
         assert_eq!(at("--input-format").as_deref(), Some("stream-json"));
         assert_eq!(at("--output-format").as_deref(), Some("stream-json"));
         assert_eq!(at("--resume").as_deref(), Some("u-1"));
@@ -367,20 +396,10 @@ mod tests {
 
     #[test]
     fn a_later_segment_resumes_on_the_alias() {
-        let spec = segment_spec(
-            &request(SessionStart::Resume("u-1".into()), "haiku"),
-            &Setup {
-                program: Path::new("claude.exe"),
-                mcp_config: Path::new("cfg.json"),
-                system_file: None,
-                folder: Path::new("."),
-                tmp: Path::new("tmp"),
-                env: &[],
-                credential: "cred",
-            },
-        );
+        let spec =
+            spec_without_env_or_system_file(&request(SessionStart::Resume("u-1".into()), "haiku"));
         let a = args(&spec);
-        let at = |f: &str| a.iter().position(|x| x == f).map(|i| a[i + 1].clone());
+        let at = |f: &str| value_after(&a, f);
         assert_eq!(at("--resume").as_deref(), Some("u-1"));
         assert_eq!(at("--model").as_deref(), Some("haiku"));
         assert_eq!(at("--session-id"), None);
@@ -429,9 +448,13 @@ mod tests {
 
     #[test]
     fn the_config_refers_to_the_credential_by_name() {
-        let cfg = mcp_config(4100, "r_1").to_string();
+        let cfg = mcp_config(4100, "r_1", false).to_string();
         assert!(cfg.contains("http://127.0.0.1:4100/mcp/r_1"));
         assert!(cfg.contains("Bearer ${PAPOTE_MCP_CREDENTIAL}"));
         assert!(cfg.contains("\"type\":\"http\""));
     }
 }
+
+#[cfg(test)]
+#[path = "command_search_tests.rs"]
+mod search_tests;

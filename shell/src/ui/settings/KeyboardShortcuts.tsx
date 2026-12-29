@@ -41,7 +41,7 @@ const T = {
   scope: "Scope",
   resetCol: "Reset",
   nothingChanged: "nothing changed",
-  resetOwner: (name: string, n: number) => `Reset ${name}'s · ${n}`,
+  resetOwner: (name: string, n: number) => `Reset the keys of ${name} · ${n}`,
   gone: (ws: string) => `Not in ${ws}`,
   goneNote: "kept: it comes back with the plugin",
   forget: "Forget",
@@ -91,7 +91,7 @@ export function KeyboardShortcuts(props: { snapshot: WorkspaceSnapshot }) {
         <p class="xs muted" data-part="workspace"><WorkspaceScope workspace={props.snapshot.workspace} kind="plugins" /></p>
       </div>
 
-      <div class="savedin">
+      <div class="savedin" data-part="saved-in">
         <i class="ico ico-lock" aria-hidden="true" />
         <span>{T.saved}</span>
       </div>
@@ -153,7 +153,7 @@ export function KeyboardShortcuts(props: { snapshot: WorkspaceSnapshot }) {
             <tr>
               <th scope="col" class="ks-col-cmd">{T.command}</th>
               <th scope="col">{T.keysCol} <span class="ks-hint">{T.keysHint}</span></th>
-              <th scope="col">{T.scope}</th>
+              <th scope="col" class="ks-col-scope">{T.scope}</th>
               <th scope="col" class="ks-col-reset"><span class="sr-only">{T.resetCol}</span></th>
             </tr>
           </thead>
@@ -161,14 +161,15 @@ export function KeyboardShortcuts(props: { snapshot: WorkspaceSnapshot }) {
             {(g) => (
               <tbody data-owner={g.owner}>
                 <tr class="owner">
-                  <th colspan="3" scope="rowgroup">{g.name}</th>
-                  <th>
+                  {/* The owner's Reset spans Scope and Reset: its words never widen the fixed columns. */}
+                  <th colspan="2" scope="rowgroup">{g.name}</th>
+                  <td colspan="2" class="ks-owner-reset">
                     <Show when={g.yours > 0} fallback={<span class="ks-quiet">{T.nothingChanged}</span>}>
                       <Button emphasis="low" data-action="reset-owner" onPress={() => { void reset({ owners: [g.owner] }); }}>
                         {T.resetOwner(g.name, g.yours)}
                       </Button>
                     </Show>
-                  </th>
+                  </td>
                 </tr>
                 <For each={g.rows}>
                   {(row) => (

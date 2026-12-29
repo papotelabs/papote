@@ -8,7 +8,7 @@ const EN = {
   intro: "How long an agent waits when it sends a message to another conversation and asks for the answer.",
   "messageWaitMinutes.label": "Wait for another conversation's answer",
   "messageWaitMinutes.hint":
-    "An agent that sends a message with papote.send_message and wait waits this long for the answer, unless its call sets its own time.",
+    "How long an agent that asks another conversation something waits for its answer, unless the agent sets its own time.",
   failed: "The message settings were not saved: {error}",
   applies: "A change applies to the next wait.",
 } as const;

@@ -11,7 +11,7 @@ import { isolateHistory } from "@codemirror/commands";
 import type { FormatOptions } from "@papote/plugin";
 import { keyLabel, onMac } from "../plugins/keys";
 import type { MenuEntry } from "../ui/lib/contextMenu";
-import { chordKeys } from "./chords";
+import { chordKeys } from "./chordKeys";
 import { note } from "./codeRefactor";
 import type { PlaceClient } from "./extensionClient";
 import { isLive } from "./liveView";

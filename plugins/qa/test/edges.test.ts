@@ -124,6 +124,7 @@ describe("the form's error", () => {
     const { shell, backend } = await boot();
     await act(shell, header(shell).newScenario);
     await act(shell, shell.all("ui-text-field", { label: "Name" })[0]!, "input", { value: "Fresh" });
+    await act(shell, shell.one("ui-combobox", { label: "Runner script" }), "input", { value: "dev" });
     backend.refuse = "first refusal";
     await act(shell, shell.byText("ui-button", "Save"));
     expect(shell.text()).toContain("first refusal");

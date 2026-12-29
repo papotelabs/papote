@@ -14,14 +14,27 @@ const EN = {
   "viewer.maximised": "Shown maximised.",
   "viewer.actual": "Actual size (100%)",
   "viewer.close": "Close",
-  /** A drawing's name when it gives none. */
-  "fence.label": "Diagram",
-  "fence.busy": "Drawing the diagram…",
-  /** A tree of components drawn as a picture (UiPicture). */
-  "fence.picture": "Mockup",
-  "fence.failed": "This diagram could not be drawn: {reason}",
-  /** A `salt` block: the Mockups plugin's wireframes. */
-  "fence.failedWireframe": "This wireframe could not be drawn: {reason}",
+  /** A fenced block's name when its drawing gives none, by what the block is (`fenceNoun`). */
+  "fence.label.diagram": "Diagram",
+  "fence.label.wireframe": "Wireframe",
+  "fence.label.mockup": "Mockup",
+  /** A fenced block shown as code (no frames, no drawer, or not drawn): the name of the box its source scrolls in. */
+  "fence.source.diagram": "Diagram source",
+  "fence.source.wireframe": "Wireframe source",
+  "fence.source.mockup": "Mockup source",
+  "fence.busy.diagram": "Drawing the diagram…",
+  "fence.busy.wireframe": "Drawing the wireframe…",
+  "fence.busy.mockup": "Drawing the mockup…",
+  /** Above a block that was not drawn; `{reason}` is the drawer's own words (a syntax error) or one of the three below. */
+  "fence.failed.diagram": "This diagram could not be drawn: {reason}",
+  "fence.failed.wireframe": "This wireframe could not be drawn: {reason}",
+  "fence.failed.mockup": "This mockup could not be drawn: {reason}",
+  "fence.notStarted": "the plugin that draws it did not start.",
+  "fence.stopped": "the plugin that draws it was stopped or reloaded.",
+  "fence.slow": "drawing it took too long.",
+  /** What unfolds the source of a block that was not drawn, and what its drawer said, for the plugin's author. */
+  "fence.showSource": "Show source",
+  "fence.detail": "What the plugin reported: {detail}",
   "fence.handedTwice": "The drawing frame handed the block over to another frame that handed it over again.",
   "fence.noDrawer": "No plugin of this workspace draws {lang} blocks: add the plugin that does.",
   "answer.neither": "The drawing frame answered something that is neither a picture nor a tree.",
@@ -39,3 +52,13 @@ const EN = {
 } as const;
 
 export const diagramWords = catalogue<keyof typeof EN>(EN);
+
+/** What a fenced block that a plugin draws is called to the person. */
+export type FenceNoun = "diagram" | "wireframe" | "mockup";
+
+/** The noun of a fence language: the Mockups plugin's `mockup-*` are mockups, `salt` a wireframe, any other a diagram. */
+export function fenceNoun(lang: string): FenceNoun {
+  const name = lang.trim().toLowerCase();
+  if (name.startsWith("mockup-")) return "mockup";
+  return name === "salt" ? "wireframe" : "diagram";
+}

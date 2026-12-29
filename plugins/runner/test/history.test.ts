@@ -61,8 +61,10 @@ describe("History", () => {
     const table = shell.one("ui-table");
     expect(table.props.label).toBe("Past runs of dev");
     const text = shell.text(table);
-    expect(text.indexOf("x_7")).toBeLessThan(text.indexOf("x_4"));
-    expect(text).toContain("live, in Run");
+    // A run is named by when it started, never by its id.
+    expect(shell.text()).not.toMatch(/x_\d/);
+    expect(text.indexOf("live, in Run")).toBeGreaterThan(-1);
+    expect(text.indexOf("live, in Run")).toBeLessThan(text.indexOf("failed · 1"));
     expect(text).toContain("failed · 1");
     expect(text).toContain("an agent: Fix login redirect");
     expect(text).toContain("log removed");
@@ -71,12 +73,14 @@ describe("History", () => {
   it("opens the newest ended run's stored log below, under Delete log", async () => {
     await openHistory(withRuns());
     const log = shell.one("ui-log");
-    expect(log.props).toMatchObject({ log: "run:x_4", label: "Log of dev, run x_4, past run" });
+    expect(log.props.log).toBe("run:x_4");
+    expect(log.props.label).toMatch(/^Log of dev, past run started .*\d+:\d\d/);
     await send(log, "ready", { first: 0, total: 0, held: 0 });
     const cmds = shell.sent("command").map((m) => ({ name: String(m.name), args: m.args }));
     expect(cmds.find((c) => c.name === "append")?.args).toEqual({ lines: [{ text: "ready", stream: "stdout", ts: 1 }] });
     expect(cmds.find((c) => c.name === "divider")?.args).toMatchObject({ tone: "neutral" });
-    expect(shell.text()).toContain("x_4 · stored log");
+    expect(cmds.find((c) => c.name === "divider")?.args).toMatchObject({ label: "End of the run" });
+    expect(shell.text()).toMatch(/Run of .*\d+:\d\d/);
   });
 
   it("opens another run from its log column, and the address follows", async () => {
@@ -93,7 +97,7 @@ describe("History", () => {
     await openHistory(b);
     await send(shell.byText("ui-button", "Delete log"), "press");
     const dialog = shell.one("ui-confirm");
-    expect(dialog.props.title).toBe("Delete the log of run x_4?");
+    expect(dialog.props.title).toMatch(/^Delete the log of the run of .*\d+:\d\d.*\?$/);
     expect(dialog.props.confirmLabel).toBe("Delete log");
     await send(dialog, "confirm");
     expect(shell.calls.find((c) => c.handler === "deleteLog")?.args).toEqual({ run: "x_4" });

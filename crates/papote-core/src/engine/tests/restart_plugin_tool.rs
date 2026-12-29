@@ -337,6 +337,29 @@ fn the_three_other_levels_restart_without_a_card() {
 }
 
 #[test]
+fn restarting_a_plugin_with_a_native_backend_is_large_and_asks_where_large_asks() {
+    // Every level that asks at all: *Only most important* lets small and medium acts through,
+    // not large ones.
+    for level in [ApprovalMode::AskLarge, ApprovalMode::ImportantOnly] {
+        let w = world_with("running");
+        let mut native = grant("demo");
+        native.backend = crate::plugin::manifest::BackendKind::Native;
+        native.power = true;
+        let added = vec![native, grant("files")];
+        block_on(w.store.set_added_plugins(&w.slug, added.clone())).unwrap();
+        w.plugins.set_added(&w.slug, added);
+        mode(&w, level.clone());
+        let run = call(&w, "toolu_1", demo());
+        // The same call on a sandboxed plugin goes through at this level (see above): not here.
+        assert_eq!(w.turn(&run).status, TurnStatus::Waiting, "{level}");
+        assert!(w.plugins.restarts().is_empty(), "nothing before the answer");
+        assert_eq!(card_data(&w).tool.as_deref(), Some("papote.restart_plugin"));
+        answer(&w, ConfirmChoice::Confirm, None);
+        assert_eq!(w.plugins.restarts(), restarts_of_demo(&w.slug), "{level}");
+    }
+}
+
+#[test]
 fn a_rule_naming_the_tool_makes_a_level_ask_or_deny() {
     let w = world_on_custom(State::Ask);
     let run = call(&w, "toolu_1", demo());

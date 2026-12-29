@@ -28,6 +28,7 @@
 // Makes the checkout a build input: see PAPOTE_CHECKOUT in .cargo/config.toml.
 const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
+mod active;
 mod audit;
 mod capture;
 mod cdp;
@@ -44,6 +45,7 @@ mod input_scripts;
 mod keys;
 mod launch;
 mod layout;
+mod load_error;
 mod locate;
 mod lookup;
 mod marked;

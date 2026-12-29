@@ -177,21 +177,23 @@ fn the_store_page_shows_the_checks_of_the_workspace_asked_about() {
 }
 
 #[test]
-fn a_detect_program_installed_after_the_add_is_granted_by_detect_again() {
+fn a_detect_program_installed_after_the_add_is_found_by_detect_again() {
     let s = setup_with(vec![tools_plugin()]);
     let plan = block_on(s.gateway.add_plan(&dev(), "tools")).unwrap();
     block_on(s.gateway.add(&dev(), "tools", &plan)).unwrap();
     let grant = grant_of(&s.gateway, "tools");
     assert!(!grant.program_paths.contains_key("cargo"));
-    let names = |g: &PluginGrant| -> Vec<String> {
+    let listed = |g: &PluginGrant| -> Vec<(String, bool)> {
         crate::plugin::sandbox::programs(g)
             .unwrap()
             .into_iter()
-            .map(|p| p.name)
+            .map(|p| (p.name, p.path.is_some()))
             .collect()
     };
-    // Not found: only the `always` programs are granted (without a path).
-    assert_eq!(names(&grant), ["git", "node"]);
+    let row = |name: &str, found: bool| (name.to_owned(), found);
+    // Not found: granted all the same (left ticked on the card), with no path: missing.
+    let before = [row("git", false), row("node", false), row("cargo", false)];
+    assert_eq!(listed(&grant), before);
 
     s.plugins
         .set_programs([("cargo".to_owned(), PathBuf::from("/opt/cargo"))].into());
@@ -200,7 +202,7 @@ fn a_detect_program_installed_after_the_add_is_granted_by_detect_again() {
         grant.program_paths.get("cargo"),
         Some(&PathBuf::from("/opt/cargo"))
     );
-    assert_eq!(names(&grant), ["git", "node", "cargo"]);
+    assert_eq!(listed(&grant)[2], row("cargo", true));
 }
 
 #[test]

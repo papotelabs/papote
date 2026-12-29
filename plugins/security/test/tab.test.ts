@@ -12,6 +12,9 @@ const scan = (id: string, label: string, more: Obj = {}): Obj => ({ id, label, o
 let answer: Obj;
 let shell: FakeShell;
 let calls: { handler: string; args: Obj }[];
+/** What `allow` and `revoke` answer: nothing, unless a test makes them wait or refuse. */
+let allow: () => unknown = () => ({});
+let revoke: () => unknown = () => ({});
 
 function fixture(): Obj {
   return {
@@ -39,8 +42,8 @@ async function start(): Promise<void> {
     findings: (a) => { calls.push({ handler: "findings", args: a }); return answer; },
     runAll: (a) => { calls.push({ handler: "runAll", args: a }); return answer; },
     stop: (a) => { calls.push({ handler: "stop", args: a }); return {}; },
-    allow: (a) => { calls.push({ handler: "allow", args: a }); return {}; },
-    revoke: (a) => { calls.push({ handler: "revoke", args: a }); return {}; },
+    allow: (a) => { calls.push({ handler: "allow", args: a }); return allow(); },
+    revoke: (a) => { calls.push({ handler: "revoke", args: a }); return revoke(); },
   });
   shell.install();
   vi.resetModules();
@@ -81,6 +84,8 @@ const callouts = (): { tone: unknown; title: unknown; text: string }[] => shell.
 
 beforeEach(() => {
   answer = fixture();
+  allow = () => ({});
+  revoke = () => ({});
 });
 
 describe("the Security tab", () => {
@@ -90,7 +95,9 @@ describe("the Security tab", () => {
     expect(list.props.selected).toEqual(["all"]);
     const rows = shell.all("ui-list-item");
     expect(rows.map((n) => n.props.label)).toEqual(["All scanners", "Leak checks", "Gitleaks", "The Rust and JavaScript audits", "Semgrep", "TruffleHog"]);
-    expect(rows.map((n) => shell.textOf(n))).toEqual(["3 findings", "ok 2 findings", "not run", "ok 1 finding", "running", "off"]);
+    expect(rows.map((n) => shell.textOf(n))).toEqual(["3 findings", "done 2 findings", "not run", "done 1 finding", "running", "off"]);
+    // "done" is no verdict: never the success state beside open findings.
+    expect(shell.all("ui-status").filter((n) => n.props.state === "succeeded")).toEqual([]);
     expect(rows.find((n) => n.props.key === "trufflehog")?.props.dim).toBe(true);
     expect(spinners()).toContain("Semgrep: Reading code. Now: scanning.");
     expect(shell.text()).toContain("The history was read in parts.");
@@ -117,6 +124,19 @@ describe("the Security tab", () => {
     await select("all");
     expect(chips()).toEqual(["Secrets 2", "Dependencies 1", "Code 0", "Infrastructure 0"]);
     expect(shell.textOf(shell.one("ui-heading"))).toBe("All scanners");
+  });
+
+  it("names the place security.findings around the findings toolbar, whose last control is the wand's slot", async () => {
+    await start();
+    const place = shell.one("ui-stack", { menu: "security.findings" });
+    expect(place.props.menuContext).toEqual({ open: "3" });
+    const bar = shell.one("ui-page-toolbar", { label: "Findings shown" });
+    expect(place.children).toEqual([bar.id]);
+    // The wand is drawn after the checkbox, in its row (they wrap together), not on a row of its own under the toolbar.
+    const slot = shell.one("ui-row", { wandSlot: true });
+    expect(bar.children.at(-1)).toBe(slot.id);
+    expect(slot.props.menu).toBeUndefined();
+    expect(slot.children.map((id) => shell.nodes.get(id)?.tag)).toEqual(["ui-checkbox"]);
   });
 
   it("shows the errors and warnings as callouts named under All, and what needs only a new run as one line each", async () => {
@@ -180,14 +200,41 @@ describe("the Security tab", () => {
     expect(shell.text()).not.toContain("Leak checks: reading the repository…");
   });
 
-  it("stacks the list on the findings at compact size, and keeps it wide enough at regular", async () => {
+  it("keeps the list wide enough at regular, and at compact makes it one select above the findings", async () => {
     await start();
     expect(shell.one("ui-splitter").props).toMatchObject({ direction: "row", min: 18 });
-    for (const [size, direction, min] of [["regular", "row", 32], ["compact", "column", 18]] as const) {
-      shell.init(size);
-      await shell.settle();
-      expect(shell.one("ui-splitter").props).toMatchObject({ direction, min });
-    }
+    shell.init("regular");
+    await shell.settle();
+    expect(shell.one("ui-splitter").props).toMatchObject({ direction: "row", min: 32 });
+    shell.init("compact");
+    await shell.settle();
+    expect(shell.refused).toEqual([]);
+    expect([...shell.all("ui-splitter"), ...shell.all("ui-item-list")]).toEqual([]);
+    const picker = (): Node => shell.one("ui-select", { label: "Scanners" });
+    expect(picker().props.value).toBe("all");
+    expect((picker().props.options as { label: string }[]).map((o) => o.label)).toEqual([
+      "All scanners · 3 findings", "Leak checks · done · 2 findings", "Gitleaks · not run", "The Rust and JavaScript audits · done · 1 finding", "Semgrep · running", "TruffleHog · off",
+    ]);
+    // The select and the findings share one scroll, the select first.
+    const scroll = shell.one("ui-scroll");
+    expect([...shell.walk(scroll.id)].filter((n) => n.tag === "ui-select" || n.tag === "ui-chip").map((n) => n.tag)[0]).toBe("ui-select");
+    const id = picker().id;
+    await act(picker(), "change", { value: "dependencies" });
+    expect(chips()).toEqual(["Secrets 0", "Dependencies 1", "Code 0", "Infrastructure 0"]);
+    expect(picker()).toMatchObject({ id, props: { value: "dependencies" } });
+  });
+
+  it("says a scanner that is off has not looked, with the one way to its own setting", async () => {
+    answer = { ...fixture(), scans: [scan("osv", "OSV-Scanner"), scan("gitleaks", "Gitleaks", { on: true })] };
+    await start();
+    await select("osv");
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "OSV-Scanner is off", text: "It has not looked at this repository: nothing here says the repository is clean." });
+    expect(shell.text()).not.toContain("Nothing found here");
+    expect(shell.all("ui-link").map((n) => [n.props.href, shell.textOf(n)])).toEqual([["papote:settings/plugins/security#setting-osv", "Turn on…"]]);
+    expect(shell.all("ui-chip")).toEqual([]);
+    // A scanner that is on and found nothing says so, with its own actions in its head.
+    await select("gitleaks");
+    expect(shell.one("ui-empty").props.title).toBe("Nothing found here");
   });
 
   it("goes back to All when the selected scanner is no longer listed", async () => {
@@ -206,6 +253,26 @@ describe("the Security tab", () => {
     await act(shell.one("ui-checkbox"), "change", { checked: true });
     expect(shell.text()).toContain("AWS key");
     expect(shell.text()).toContain("Marked safe: “documented example”");
+  });
+
+  it("names each finding's kind, source and buttons in plain words, and links quietly only a file that is there", async () => {
+    const gone = { id: "eeeeeeeeeeeeeeee", kind: "history", path: "old/key.pem", commit: "abc1234", what: "private key", foundBy: ["plugin", "gitleaks"] };
+    const scanned = { id: "ffffffffffffffff", kind: "secret", path: "src/b.rs", commit: "abc1234", what: "Slack token", foundBy: ["gitleaks"] };
+    answer = { ...fixture(), findings: [...(fixture().findings as Obj[]), gone, scanned, { ...gone, id: "9999999999999999", kind: "newKind" }] };
+    await start();
+    expect(shell.all("ui-badge").map((n) => shell.textOf(n))).toEqual(expect.arrayContaining(["committed file", "token in a file", "in the history", "secret", "newKind"]));
+    expect(shell.text()).toContain("found by the leak checks, Gitleaks");
+    expect(shell.text()).not.toContain("found by plugin");
+    const files = shell.all("ui-link").filter((n) => String(n.props.href).startsWith("file:"));
+    // Not what was found in a commit: the file may be gone, and a link that cannot open is no offer.
+    expect(files.map((n) => [n.props.href, n.props.emphasis])).toEqual([["file:config/.env", "low"], ["file:src/a.rs", "low"], ["file:old/key.pem", "low"]]);
+    // Each is in a small text, so it takes that size.
+    expect(files.every((n) => shell.all("ui-text", { size: "small" }).some((t) => t.children.includes(n.id)))).toBe(true);
+    expect(shell.all("ui-button").filter((n) => shell.textOf(n) === "Mark safe…").map((n) => n.props.label).slice(0, 2)).toEqual([
+      "Mark safe: credential file in config/.env", "Mark safe: GitHub token in src/a.rs:4",
+    ]);
+    await act(shell.one("ui-checkbox"), "change", { checked: true });
+    expect(button("Take back").props.label).toBe("Take back: AWS key in docs/x.md:1");
   });
 
   it("switches section, and offers Open in Files and Read more", async () => {
@@ -257,47 +324,75 @@ describe("the Security tab", () => {
     expect(shell.text()).not.toContain("scanners image");
   });
 
-  it("requires a reason to mark a finding safe, then sends it", async () => {
+  const form = (): Node => shell.one("ui-form-dialog");
+  const openMark = (): Promise<void> => act(shell.all("ui-button").find((n) => shell.textOf(n) === "Mark safe…") as Node, "press");
+
+  it("asks for the reason in a form dialog that cannot be sent without one, then sends it", async () => {
     await start();
-    await act(shell.all("ui-button").find((n) => shell.textOf(n) === "Mark safe…") as Node, "press");
-    const confirm = (): Node => shell.find("ui-button", (n) => shell.textOf(n) === "Mark safe" && n.props.tone === "primary");
-    expect(confirm().props.disabled).toBe(true);
-    await act(shell.one("ui-text-area"), "input", { value: "  a fixture  " });
-    expect(confirm().props.disabled).toBe(false);
-    await act(confirm(), "press");
-    const allow = calls.find((c) => c.handler === "allow");
-    expect(allow?.args).toMatchObject({ id: "aaaaaaaaaaaaaaaa", reason: "a fixture" });
+    await openMark();
+    expect(form().props).toMatchObject({ open: true, title: "Mark safe", submitLabel: "Mark safe", cancelLabel: "Cancel", submitDisabled: true });
     expect(shell.all("ui-dialog")).toEqual([]);
+    // The form has its own two buttons: none is hand-made in it.
+    expect([...shell.walk(form().id)].filter((n) => n.tag === "ui-button")).toEqual([]);
+    expect(shell.textOf(form())).toContain("credential file · config/.env");
+    await act(form(), "submit");
+    expect(calls.filter((c) => c.handler === "allow")).toEqual([]);
+    const area = shell.one("ui-text-area");
+    await act(area, "input", { value: "  a fixture  " });
+    expect(form().props.submitDisabled).toBe(false);
+    // Typing draws nothing of the field again: the caret and the text are the shell's.
+    expect(shell.one("ui-text-area")).toMatchObject({ id: area.id, props: { value: "" } });
+    await act(form(), "submit");
+    expect(calls.find((c) => c.handler === "allow")?.args).toMatchObject({ id: "aaaaaaaaaaaaaaaa", reason: "a fixture" });
+    expect(shell.all("ui-form-dialog")).toEqual([]);
+  });
+
+  it("is busy while the mark is written, and shows a refusal as the form's error, kept open", async () => {
+    let refuse: (why: Error) => void = () => {};
+    allow = () => new Promise((_, reject) => { refuse = reject; });
+    await start();
+    await openMark();
+    const area = shell.one("ui-text-area");
+    await act(area, "input", { value: "a fixture" });
+    shell.event(form(), "submit", null);
+    await vi.waitFor(() => { expect(form().props.busy).toBe(true); });
+    refuse(new Error("the allowlist is not writable"));
+    await shell.settle();
+    expect(form().props).toMatchObject({ open: true, error: "the allowlist is not writable" });
+    expect(form().props.busy ?? false).toBe(false);
+    expect(shell.one("ui-text-area").id).toBe(area.id);
+    expect([...shell.all("ui-callout"), ...shell.sent("toast")]).toEqual([]);
+    // Sent again as it is, it goes through, and the error goes with the form.
+    allow = () => ({});
+    await act(form(), "submit");
+    expect(shell.all("ui-form-dialog")).toEqual([]);
+    await openMark();
+    expect(form().props.error ?? null).toBeNull();
+    await act(form(), "close", { reason: "button" });
+    expect(shell.all("ui-form-dialog")).toEqual([]);
   });
 
   it("marks a whole folder when asked", async () => {
     await start();
-    await act(shell.all("ui-button").find((n) => shell.textOf(n) === "Mark safe…") as Node, "press");
+    await openMark();
     await act(shell.one("ui-radio-group"), "change", { value: "folder" });
     await act(shell.one("ui-text-area"), "input", { value: "fixtures" });
-    await act(shell.find("ui-button", (n) => shell.textOf(n) === "Mark safe" && n.props.tone === "primary"), "press");
+    await act(form(), "submit");
     expect(calls.find((c) => c.handler === "allow")?.args).toEqual({ path: "config/", reason: "fixtures" });
   });
 
-  it("takes a mark back by id, but not one on the line", async () => {
+  it("takes a mark back by id, but not one on the line, and tells a refusal in a toast", async () => {
     await start();
     await act(shell.one("ui-checkbox"), "change", { checked: true });
     await act(button("Take back"), "press");
     expect(calls.find((c) => c.handler === "revoke")?.args).toEqual({ id: "cccccccccccccccc" });
+    revoke = () => { throw new Error("read-only"); };
+    await act(button("Take back"), "press");
+    expect(shell.sent("toast").map((t) => [t.id, t.tone, t.text])).toEqual([["security-tab-action", "danger", "Could not take the mark back: read-only"]]);
     answer = fixture();
     (answer.findings as Obj[])[2] = { ...(answer.findings as Obj[])[2], accepted: { rule: "line", reason: "r" } };
     await tool("Scan again");
     expect(shell.all("ui-button").filter((n) => shell.textOf(n) === "Take back")).toEqual([]);
-  });
-
-  it("asks before TruffleHog is turned on, naming what leaves the machine", async () => {
-    await start();
-    await select("trufflehog");
-    const turnOn = shell.all("ui-button").find((n) => shell.textOf(n) === "Turn on…") as Node;
-    await act(turnOn, "press");
-    expect(shell.text()).toContain("Those secrets leave this machine");
-    await act(button("Keep it off"), "press");
-    expect(shell.all("ui-dialog")).toEqual([]);
   });
 
   it("puts a scanner's notes on the right without the prefix, folded under All, and groups repeated ones", async () => {
@@ -353,16 +448,29 @@ describe("the Security tab", () => {
     expect(shell.all("ui-text").filter((n) => n.props.tone === "warning")).toEqual([]);
   });
 
-  it("says why when the read fails, as an error, and shows no value anywhere", async () => {
+  it("tells a failed read in a toast with Retry and says Findings not loaded, and shows no value anywhere", async () => {
     answer = fixture();
     await start();
     expect(JSON.stringify([...shell.nodes.values()])).not.toMatch(/ghp_|AKIA/);
-    shell = new FakeShell({ findings: () => { throw new Error("not a repository"); } });
+    let broken = true;
+    shell = new FakeShell({ findings: () => { if (broken) throw new Error("not a repository"); return answer; } });
     shell.install();
     vi.resetModules();
     await import("../views/tab.ts");
     shell.init();
     await shell.settle();
-    expect(callouts()).toEqual([{ tone: "danger", title: undefined, text: "not a repository" }]);
+    expect(shell.sent("toast")).toEqual([expect.objectContaining({ id: "security-tab-findings", tone: "danger", text: "Could not read the findings: not a repository", action: { label: "Retry" } })]);
+    expect(shell.one("ui-empty").props).toEqual({ title: "Findings not loaded" });
+    expect([...callouts(), ...shell.all("ui-text", { tone: "danger" })]).toEqual([]);
+    expect(shell.text()).not.toContain("not a repository");
+    broken = false;
+    await act(button("Retry"), "press");
+    expect(shell.all("ui-empty")).toEqual([]);
+    expect(shell.text()).toContain("credential file");
+    // A later read that fails keeps what was read, and is told again.
+    broken = true;
+    await tool("Scan again");
+    expect(shell.sent("toast")).toHaveLength(2);
+    expect(shell.text()).toContain("credential file");
   });
 });

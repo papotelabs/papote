@@ -6,6 +6,7 @@
 // Every paste is plain text: the shell keeps no HTML sink, so "Paste as plain text" would say
 // the same as Paste and is left out.
 
+import { asOwnEdit, dispatchOwn } from "../../api/trustedInput";
 import { keyLabel, onMac } from "../../plugins/keys";
 import { toasts } from "../../state/toasts";
 import { SEPARATOR, type MenuEntry } from "./contextMenu";
@@ -65,7 +66,7 @@ export function linkEntries(a: HTMLElement): MenuEntry[] {
 const owner = {};
 function failed(key: MenuStringKey, error: unknown): void {
   const reason = error instanceof Error ? error.message : String(error);
-  toasts.pushView(owner, "clipboard", mt("error.from"), { text: mt(key, { reason }), tone: "danger" }, null);
+  toasts.pushView(owner, "clipboard", mt("error.from"), { text: mt(key, { reason }), tone: "danger", cause: reason }, null);
 }
 
 /** Puts `text` on the clipboard; a refusal is said in a toast. */
@@ -108,18 +109,23 @@ export function isEditableRoot(el: Element): el is HTMLElement {
   return el instanceof HTMLElement && el.isContentEditable && !(el.parentElement?.isContentEditable ?? false);
 }
 
-/** Runs a built-in editing command on what has focus; false when the WebView refused it. */
+/**
+ * Runs a built-in editing command on what has focus; false when the WebView refused it. The person
+ * chose it in the shell's menu: the `input` it makes counts as their press where presses are
+ * guarded (api/trustedInput.ts).
+ */
 function exec(command: string, value?: string): boolean {
+  const field = document.activeElement ?? document.body;
   // Deprecated but the only way to edit a field and keep its own undo history.
   // eslint-disable-next-line @typescript-eslint/no-deprecated
-  return document.execCommand(command, false, value);
+  return asOwnEdit(field, () => document.execCommand(command, false, value));
 }
 
 /** Inserts `text` over a field's selection, as typing would (its undo, its `input` event). */
 function insertInto(el: TextField, text: string, start: number, end: number): void {
   if (exec("insertText", text)) return;
   el.setRangeText(text, start, end, "end");
-  el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste", data: text }));
+  dispatchOwn(el, new InputEvent("input", { bubbles: true, inputType: "insertFromPaste", data: text }));
 }
 
 /** The edit menu of a text field, its selection taken as it was when the menu opened. */

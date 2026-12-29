@@ -5,15 +5,15 @@
 //! content. A file that cannot be read is never written over.
 
 use crate::book::{self, Book, Unreadable};
-use papote_plugin_sdk::{ids::new_id, version_of};
-use std::io::{ErrorKind, Read, Write};
-use std::path::{Path, PathBuf};
+use papote_plugin_sdk::version_of;
+use papote_plugin_support::stored_file::{self, Content, replace};
+use std::path::PathBuf;
 
 pub const FILE: &str = "events.json";
 /// The file as the person knows it, for messages.
 pub const SHOWN: &str = ".papote/calendar/events.json";
 /// The file is read up to this size.
-pub const MAX_FILE: u64 = 1024 * 1024;
+pub const MAX_FILE: u64 = stored_file::MAX_FILE;
 /// The version of a missing file.
 pub const NO_FILE: &str = "";
 
@@ -54,27 +54,10 @@ impl Store {
 
     /// Reads the file. An I/O failure other than a missing file is an error.
     pub fn load(&self) -> Result<Loaded, String> {
-        let f = match std::fs::File::open(self.dir.join(FILE)) {
-            Ok(f) => f,
-            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Loaded::Missing),
-            Err(e) => return Err(format!("could not open {SHOWN}: {e}")),
-        };
-        let mut bytes = Vec::new();
-        f.take(MAX_FILE + 1)
-            .read_to_end(&mut bytes)
-            .map_err(|e| format!("could not read {SHOWN}: {e}"))?;
-        let version = version_of(&bytes);
-        if bytes.len() as u64 > MAX_FILE {
-            return Ok(Loaded::Unreadable {
-                reason: "it is larger than 1 MiB".into(),
-                version,
-            });
-        }
-        let Ok(text) = String::from_utf8(bytes) else {
-            return Ok(Loaded::Unreadable {
-                reason: "it is not UTF-8 text".into(),
-                version,
-            });
+        let (text, version) = match stored_file::read_text(&self.dir.join(FILE), SHOWN)? {
+            Content::Missing => return Ok(Loaded::Missing),
+            Content::Unreadable { reason, version } => return Ok(Loaded::Unreadable { reason, version }),
+            Content::Text { text, version } => (text, version),
         };
         Ok(match book::parse(&text) {
             Ok(book) => Loaded::Read { book, version },
@@ -105,37 +88,6 @@ impl Store {
         replace(&self.dir, FILE, &text).map_err(|e| format!("could not write {SHOWN}: {e}"))?;
         Ok(version_of(text.as_bytes()))
     }
-}
-
-/// Whether `name` is a temporary file of a write of `file` (`.<file>.<id>.tmp`).
-fn is_temp_of(name: &str, file: &str) -> bool {
-    name.strip_prefix('.')
-        .and_then(|n| n.strip_prefix(file))
-        .is_some_and(|rest| rest.starts_with('.') && rest.ends_with(".tmp"))
-}
-
-/// Writes `text` as the whole of `dir/file` through a temporary file renamed over it. Temporary
-/// files a killed write left are removed first: there is one writer, so any that exists is stale.
-fn replace(dir: &Path, file: &str, text: &str) -> std::io::Result<()> {
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        for e in entries.flatten() {
-            if is_temp_of(&e.file_name().to_string_lossy(), file) {
-                let _ = std::fs::remove_file(e.path());
-            }
-        }
-    }
-    let temp = dir.join(format!(".{file}.{}.tmp", new_id("w")));
-    let written = (|| {
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(&temp, dir.join(file))
-    })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
-    written
 }
 
 #[cfg(test)]

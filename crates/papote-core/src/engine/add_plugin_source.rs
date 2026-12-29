@@ -17,12 +17,10 @@ use super::tools::ToolStep;
 use super::unasked::{not_asked, tool_act};
 use crate::add_plugin_source::{
     ADD_PLUGIN_SOURCE, AddPlan, DEFAULT_FOLDER, NO_FOLDER, already_a_source, bad_manifest,
-    confirmation, inside, missing, no_default_source, no_manifest, not_a_folder, not_local,
-    outside, parse_add_plugin_source, parse_reload_plugin_source, relative, same_folder,
+    confirmation, id_taken, inside, missing, no_default_source, no_manifest, not_a_folder,
+    not_local, outside, parse_add_plugin_source, parse_reload_plugin_source, relative, same_folder,
     source_name, source_off, unknown_source,
 };
-use crate::card::CardBody;
-use crate::confirm;
 use crate::ids::{ToolCallId, WorkspaceSlug};
 use crate::permission_outcome::Gap;
 use crate::plugin::folder_sources::{FolderRead, FolderSources, FoundPath, SourceEntry};
@@ -65,15 +63,7 @@ impl Engine {
             Some(Err(refused)) => return ToolStep::error(refused),
             None => {}
         }
-        let data = confirmation(&plan);
-        let text = confirm::fallback(&data);
-        let card = self.new_card(
-            &run.turn,
-            Some(id.clone()),
-            CardBody::Confirmation(data),
-            text,
-        );
-        ToolStep::Show(Box::new(card))
+        self.confirmation_step(&run.turn, id, confirmation(&plan))
     }
 
     /// Runs a `papote.add_plugin_source` call the person confirmed on the gate's card. The
@@ -226,6 +216,15 @@ impl Engine {
         if let Some(taken) = self.source_reading(&sources, &folder).await {
             return Err(already_a_source(&taken.id));
         }
+        if self
+            .ports
+            .plugins
+            .found()
+            .get(manifest.id.as_str())
+            .is_some()
+        {
+            return Err(id_taken(manifest.id.as_str()));
+        }
         let name = source_name(call.name.as_deref(), &manifest, &folder)?;
         let plan = AddPlan {
             relative: relative(&folder, &root),
@@ -241,14 +240,14 @@ impl Engine {
 
     /// The manifest of `folder`'s own `plugin.json`; `None` when it has none (a folder of
     /// several plugins) or it does not read, which the reload itself then reports.
-    async fn folder_manifest(&self, folder: &Path) -> Option<Manifest> {
+    pub(super) async fn folder_manifest(&self, folder: &Path) -> Option<Manifest> {
         let text = self.folder_sources.manifest_text(folder).await.ok()??;
         crate::plugin::manifest::parse(&text).ok()
     }
 
     /// The source to read again, with its folder (canonical): the one named, checked, or the
     /// one reading the workspace's `.papote/plugin`; the error is the result text.
-    async fn reload_target(
+    pub(super) async fn reload_target(
         &self,
         ws: &WorkspaceSlug,
         input: &Value,

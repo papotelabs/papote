@@ -84,7 +84,7 @@ describe("a conversation row's meta", () => {
     const meta = host.querySelector<HTMLElement>('[data-part="row-meta"]');
     expect(meta?.textContent).toContain("Assistant");
     expect(meta?.textContent).toContain("Opus 5.5");
-    expect(meta?.textContent).toContain("low");
+    expect(meta?.textContent).toContain("Low");
     expect(meta?.getAttribute("title")).toBe(meta?.textContent ?? "");
     expect(meta?.textContent).not.toMatch(/default/i);
     await Promise.resolve();
@@ -127,9 +127,9 @@ describe("the agent panel's effort", () => {
     onChoose: () => Promise.resolve(), onLeave: () => undefined,
   }));
 
-  it("says the level an unset effort runs at, as Not set (high)", () => {
+  it("says the level an unset effort runs at, as Not set (High)", () => {
     ready();
-    expect(panel(null, "claude-opus-5-5").querySelector('[data-pp="effort-unset"]')?.textContent).toBe("Not set (high)");
+    expect(panel(null, "claude-opus-5-5").querySelector('[data-pp="effort-unset"]')?.textContent).toBe("Not set (High)");
   });
 
   it("says nothing of an unset effort once one is pressed", () => {
@@ -166,7 +166,7 @@ describe("a prepared conversation's setup line", () => {
 
   it("names a model set, with its effort, and a model alone as it is", () => {
     expect(setupParts({ agent: "assistant", provider: "claude-code", model: "claude-opus-5-5", effort: "low" }, options))
-      .toEqual({ agent: "Assistant", run: "Claude Code · Opus 5.5 · low" });
+      .toEqual({ agent: "Assistant", run: "Claude Code · Opus 5.5 · Low" });
     expect(setupParts({ model: "odd" }, options).run).toBe("odd");
   });
 });
@@ -200,7 +200,30 @@ describe("an agent's row in Settings › Agents", () => {
       host.remove();
       return text;
     };
-    expect(first(entry("medium"), "low")).toBe("Not set (medium)");
-    expect(first(entry(), "low")).toBe("Not set (low)");
+    expect(first(entry("medium"), "low")).toBe("Not set (Medium)");
+    expect(first(entry(), "low")).toBe("Not set (Low)");
+  });
+
+  it("is closed until Details opens it, names a plugin's agent in words, and marks a default of its own and a shared tier warning", () => {
+    ready();
+    const lent = { ...entry("medium"), name: "wiki.page-writer", origin: { kind: "plugin", plugin: "wiki" } } as unknown as AgentEntry;
+    const own = { ...view, name: lent.name, label: lent.name, default: { effort: "low" }, tier: { asked: "best", provider: "demo", used: null } } as unknown as AgentDefaultView;
+    const host = mount(() => createComponent(AgentRow, {
+      agent: lent, defaults: own, pluginName: "Wiki", workspace: "dev", workspaceName: "Dev", inheritedApproval: "never", generalEffort: null, sharedTier: true, onSaved: () => undefined,
+    }));
+    const row = host.querySelector("[data-agent]");
+    const details = host.querySelector<HTMLButtonElement>('[data-action="agent-details"]');
+    expect([host.querySelector("b")?.textContent, host.querySelector("[data-own-default]")?.textContent]).toEqual(["Page writer", "Own default"]);
+    expect(host.textContent).toContain("wiki.page-writer");
+    expect([details?.getAttribute("aria-expanded"), details?.getAttribute("aria-label"), row?.hasAttribute("data-open")]).toEqual(["false", "Details of Page writer", false]);
+    // What a closed row hides is marked for the row's look: its file's values and its default's selects.
+    expect(host.querySelector('select[data-default-field="effort"]')?.closest(".ag-fold")).not.toBeNull();
+    // The tier mark is beside the name, outside what a closed row hides.
+    const mark = host.querySelector('[data-agent-tier="shared"]');
+    expect([mark?.textContent, mark?.getAttribute("title")]).toEqual(["Tier not mapped", "no tier mapped on Demo: the file's model is skipped"]);
+    expect([mark?.closest(".ag-fold") ?? null, mark?.parentElement?.contains(details ?? null)]).toEqual([null, true]);
+    details?.click();
+    expect([details?.getAttribute("aria-expanded"), row?.hasAttribute("data-open")]).toEqual(["true", true]);
+    expect(host.querySelector('[data-file="effort"]')?.textContent).toBe("EffortMedium");
   });
 });

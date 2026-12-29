@@ -18,7 +18,7 @@ import type { Card } from "@bindings/Card";
 import { For, Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup } from "solid-js";
 import { DelegatedEvents, Portal, delegateEvents } from "solid-js/web";
 import { nativeAddEventListener, nativeAttachShadow } from "../../api/guard";
-import { choices } from "../../state/choices";
+import { agentsOf } from "../../state/choices";
 import { useConversation, workspaces } from "../../state/client";
 import { timeline } from "../../state/format";
 import { agentLabel } from "../../state/pame";
@@ -222,7 +222,7 @@ export function ConsentLayer(props: { guard?: Partial<PressDeps>; probe?: (root:
   const settings = () => workspaces.list.find((w) => w.slug === workspace())?.settings ?? null;
   const asker = () => {
     const c = conversation();
-    return c ? agentLabel(c.agent, choices.options?.agents) : null;
+    return c ? agentLabel(c.agent, agentsOf(c.workspace)) : null;
   };
 
   // The cards whose last press was refused, each saying so until a press of it is taken.

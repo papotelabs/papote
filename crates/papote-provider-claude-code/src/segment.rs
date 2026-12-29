@@ -16,7 +16,7 @@ use crate::Shared;
 use crate::command::{INLINE_SYSTEM_MAX, Setup, allowed_env, mcp_config, segment_spec};
 use crate::feed::{Feed, write_stdin};
 use crate::input::user_line;
-use crate::mcp::{Endpoint, Route};
+use crate::mcp::{Endpoint, Extras, Route};
 use crate::memory::{Watch, new_watch};
 use crate::output::{keep_stderr, read_stdout};
 use crate::parse::Parsed;
@@ -103,7 +103,11 @@ pub(crate) async fn start(
     };
     let slot = shared
         .slots
-        .acquire(&request.conversation, request.limits.max_processes)
+        .acquire(
+            &request.conversation,
+            request.limits.max_processes,
+            &request.slot_wait,
+        )
         .await;
     let run = request.run.to_string();
     // Registered before the sweep, so the sweep leaves this segment's files alone.
@@ -117,11 +121,13 @@ pub(crate) async fn start(
     };
     let config_dir = crate::files::mcp_dir(&shared.config.data_dir);
     let tmp = crate::tmp::folder(&shared.config.data_dir, &request.conversation);
+    // A resumed session is sent what it started with, the rest at its end ([`crate::kept`]).
+    let (request, offer) = crate::kept::planned(&tmp, request).await;
     let config_file = config_dir.join(format!("{run}.json"));
     // Instructions hold no secret: a file in the app's folder, deleted with the config.
     let system_file = (request.system.len() > INLINE_SYSTEM_MAX)
         .then(|| config_dir.join(format!("{run}.prompt.txt")));
-    let config = mcp_config(endpoint.port(), &run).to_string();
+    let config = mcp_config(endpoint.port(), &run, offer.search).to_string();
     let prepared = async {
         tokio::fs::create_dir_all(&config_dir).await?;
         tokio::fs::create_dir_all(&tmp).await?;
@@ -140,7 +146,8 @@ pub(crate) async fn start(
     let credential = crate::random_hex(32)
         .ok_or_else(|| unavailable("the OS gave no random bytes for a credential".into()))?;
     let (tx, rx) = mpsc::channel(CHANNEL);
-    let route = endpoint.register(&run, credential.clone(), request.tools.clone(), tx.clone());
+    let (tools, extras) = (request.tools.clone(), Extras::of(offer));
+    let route = endpoint.register_with(&run, credential.clone(), tools, tx.clone(), extras);
     let (lines, to_stdin) = mpsc::unbounded_channel();
     // The receiver is alive: the first line is queued for the writer.
     let _ = lines.send(user_line(request.prompt.clone(), &request.images));
@@ -312,10 +319,11 @@ impl Segment {
     /// The event of a parsed line, keeping the state it changes.
     fn event_of(&mut self, parsed: Parsed) -> Step {
         let event = match parsed {
-            Parsed::Done { total_cost_usd } => {
-                self.result_read(total_cost_usd);
+            Parsed::Done => {
+                self.result_read();
                 return Step::Again;
             }
+            Parsed::Cost { micros } => SegmentEvent::Cost { micros },
             Parsed::Failed(e) => return Step::Answer(self.failed(e)),
             Parsed::Init { session_id, model } => {
                 self.started = true;
@@ -352,22 +360,17 @@ impl Segment {
                 self.over = true;
                 SegmentEvent::BudgetReached
             }
+            // The reading of stdout forgot what the session started with: no event of it.
+            Parsed::Compacted => return Step::Again,
         };
         Step::Answer(Some(Ok(event)))
     }
 
     /// The result line: `Finished` waits for the suggestion that may follow, once stdin is
     /// closed. With a message of the person written and not yet read, stdin stays open:
-    /// `claude` reads it in another turn, whose result ends the segment. Claude's own cost is
-    /// logged, not used.
-    fn result_read(&mut self, total_cost_usd: Option<f64>) {
-        if let Some(cost) = total_cost_usd {
-            eprintln!(
-                "papote-server: claude-code segment of {} done; claude's own \
-                 figure ${cost:.4} at list price (not used)",
-                self.run
-            );
-        }
+    /// `claude` reads it in another turn, whose result ends the segment. Claude's own cost of
+    /// the calls behind this result came just before, as [`SegmentEvent::Cost`].
+    fn result_read(&mut self) {
         self.done = self.feed.close_if_read(self.echoed);
     }
 

@@ -292,7 +292,7 @@ export async function undoAll(done: readonly { plugin: string; name: string }[])
       askFor(result);
       undone += 1;
     } catch (error: unknown) {
-      toasts.pushView(OWNER, "update-all", ux("strip.label"), { text: ux("toast.undoFailed", { name: d.name, message: failureText(error, d.name) }), tone: "danger" }, null);
+      toasts.pushView(OWNER, "update-all", ux("strip.label"), { text: ux("toast.undoFailed", { name: d.name, message: failureText(error, d.name) }), tone: "danger", cause: failureText(error, d.name) }, null);
       return;
     }
   }

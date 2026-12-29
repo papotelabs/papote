@@ -1,10 +1,12 @@
 // A view's toasts (protocol.ts: `ToastMessage`): `toast`, and the two built on it that tell the
 // person what happened rather than drawing it in the view's layout. `fail`: something failed, in
 // the danger tone, and with `lasting` a bell entry too (`notify`). `started`: what the person
-// launched runs on. The shell signs each with the plugin's name.
+// launched runs on. The shell signs each with the plugin's name. A failure told without a `cause`
+// (`fail`, a `danger` toast) carries the backend call that just failed in the view, when one plainly
+// goes with it (recentFailures.ts), so the shell offers Investigate; an explicit `cause` wins.
 
 import { httpsHref } from "../hostActs.js";
-import { freshToastId, type ToastMessage, type WorkerMessage } from "../protocol.js";
+import { TOAST_CAUSE_MAX, freshToastId, type ToastMessage, type WorkerMessage } from "../protocol.js";
 import { ASK_TITLE_MAX, NOTIFY_BODY_MAX, type NotifyOptions } from "../viewAsks.js";
 import type { FailOptions, StartedOptions, ToastOptions } from "./viewTypes.js";
 
@@ -19,6 +21,8 @@ export interface ToastsDeps {
   guard: (fn: () => unknown) => void;
   /** The view's `notify`: the bell entry of a lasting failure. */
   notify: (options: NotifyOptions) => Promise<void>;
+  /** The cause of a failure toast told without one: the backend call it tells of (recentFailures.ts); none when left out. */
+  recentCause?: (text: string) => string | undefined;
 }
 
 export interface Toasts {
@@ -36,9 +40,10 @@ export function createToasts(deps: ToastsDeps): Toasts {
   /** The text of each lasting failure already in the bell, by its key ({@link lastingKey}), oldest first. */
   const raised = new Map<string, string>();
 
-  function show(text: string, options: ToastOptions): string {
+  function show(text: string, options: ToastOptions, cause?: string): string {
     const id = options.id ?? freshToastId(++lastToast);
     const message: ToastMessage = { t: "toast", id, text };
+    if (cause !== undefined) message.cause = cause;
     if (options.tone !== undefined) message.tone = options.tone;
     if (options.timeoutMs !== undefined) message.timeoutMs = options.timeoutMs;
     actions.delete(id);
@@ -66,11 +71,21 @@ export function createToasts(deps: ToastsDeps): Toasts {
     deps.notify(note).catch(() => undefined);
   }
 
+  /** The cause given (cut), else the call that just failed, else a `lasting` failure's own text. */
+  function causeOf(options: FailOptions, text: string): string | undefined {
+    return givenCause(options.cause, text) ?? recent(text) ?? (options.lasting === true ? text.slice(0, TOAST_CAUSE_MAX) : undefined);
+  }
+
+  function recent(text: string): string | undefined {
+    return deps.recentCause?.(text)?.slice(0, TOAST_CAUSE_MAX);
+  }
+
   return {
     toast(text, options = {}) {
       // Another toast took the id: the failure it told is over, and its next one is raised again.
       if (options.id !== undefined) raised.delete(lastingKey(options.id, text));
-      return show(text, options);
+      // A danger toast is a failure told: it carries the call that just failed, as `fail` does.
+      return show(text, options, options.tone === "danger" ? recent(text) : undefined);
     },
 
     fail(text, options = {}) {
@@ -78,7 +93,7 @@ export function createToasts(deps: ToastsDeps): Toasts {
         tone: "danger",
         ...(options.id === undefined ? {} : { id: options.id }),
         ...(options.action === undefined ? {} : { action: options.action }),
-      });
+      }, causeOf(options, text));
       if (options.lasting === true) raise(lastingKey(options.id, text), text);
       return id;
     },
@@ -96,6 +111,13 @@ export function createToasts(deps: ToastsDeps): Toasts {
       if (run) deps.guard(run);
     },
   };
+}
+
+/** A cause given, as sent: the caught error's message or the string given, cut (the failure's text for another value or an empty one); undefined when none was given. */
+function givenCause(cause: unknown, text: string): string | undefined {
+  if (cause === undefined || cause === null) return undefined;
+  const said = cause instanceof Error ? cause.message : cause;
+  return ((typeof said === "string" && said.trim()) || text).slice(0, TOAST_CAUSE_MAX);
 }
 
 /** What a lasting failure is remembered by: its toast's id, else its text. */

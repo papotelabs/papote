@@ -28,6 +28,9 @@ const EN = {
   "state.settings": "Settings",
   "state.settingsLabel": "Settings of {plugin}",
   "status.notRunning": "(not running: {plugin} stopped while idle; it starts again when needed)",
+  // A view that failed in the top bar: its icon's name and tooltip, and its menu
+  "view.failed": "{plugin}'s view failed: {reason}",
+  "view.failedMenu": "{plugin}'s failed view",
   // This workspace › Plugins that sit idle
   "idle.h": "Plugins that sit idle",
   "idle.lede": "A plugin runs as its own process, started when something needs it: a tool call, a view, a status item. One left unused is stopped to free memory, and starts again the next time it is needed; nothing it saved is lost.",
@@ -47,6 +50,8 @@ const EN = {
   "idle.tooMany": "Enter at most {max} minutes.",
   "idle.tooFew": "Enter at least {min} minute.",
   "idle.listH": "Plugins in {workspace} now",
+  "idle.listCount.one": "{count} plugin",
+  "idle.listCount.other": "{count} plugins",
   "idle.listLabel": "Plugins in {workspace} and their state",
   "idle.listEmpty": "No plugin is added to {workspace}.",
   "idle.listLoading": "Loading the plugins…",
@@ -110,6 +115,8 @@ const words = catalogue(EN);
 
 /** The text of `key`, its `{name}` placeholders filled from `values`. */
 export const pl = words.t;
+/** The text of `base`'s plural form for `count` (`{count}` is put in too). */
+export const plCount = words.count;
 
 /** Why a plugin is stopped, after `minutes` idle (Settings › This workspace); 0 or less: idle with no count. */
 export function idleStoppedTitle(minutes: number): string {

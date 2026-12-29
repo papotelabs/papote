@@ -115,6 +115,12 @@ const EN = {
   "chk.last.zero": "Reads every source that is on again. Last checked {ago} · no update.",
   "chk.last.one": "Reads every source that is on again. Last checked {ago} · {count} update, listed above the plugins.",
   "chk.last.other": "Reads every source that is on again. Last checked {ago} · {count} updates, listed above the plugins.",
+  // A source read, no update check yet: the time alone
+  "chk.read": "Reads every source that is on again. Last checked {ago}.",
+  // A source read since the update check: each with its own time
+  "chk.later.zero": "Reads every source that is on again. Last checked {ago} · the update check {checked} found no update.",
+  "chk.later.one": "Reads every source that is on again. Last checked {ago} · the update check {checked} found {count} update, listed above the plugins.",
+  "chk.later.other": "Reads every source that is on again. Last checked {ago} · the update check {checked} found {count} updates, listed above the plugins.",
 } as const;
 
 export type UpdateKey = keyof typeof EN;
@@ -141,7 +147,8 @@ export function uxCount(
     | "notice.security"
     | "notice.withdrawn"
     | "nav.count"
-    | "chk.last",
+    | "chk.last"
+    | "chk.later",
   count: number,
   values: Record<string, string | number> = {},
 ): string {

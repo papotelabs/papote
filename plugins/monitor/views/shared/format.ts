@@ -15,7 +15,7 @@ export interface Formats {
   number(n: number): string;
   /** A number with at most `digits` decimals: `3.6`. */
   decimal(n: number, digits?: number): string;
-  /** A size: `3.8 GB`, `596 MB`, `0 B`. */
+  /** A size: `3.8 GB`, `596 MB`, `0 B`; the space is a no-break one, here and in a change. */
   bytes(n: number): string;
   /** A size change, signed: `+412 MB`, `−1.2 GB`, `0 B`. */
   bytesChange(n: number): string;
@@ -30,6 +30,26 @@ export interface Formats {
   /** A moment (Unix seconds): the time today, the weekday and time within the week, else the date and time. */
   when(unix: number, now: number): string;
 }
+
+/** The most characters a table row's secondary text takes (an owner, what a process runs): a row is one line, and the details say it whole. */
+export const ROW_TEXT_MAX = 28;
+
+/** Splits a text into what a reader sees as characters; made at the first use, then kept. */
+let graphemes: Intl.Segmenter | null = null;
+
+/**
+ * `text` in at most `max` characters, the last an ellipsis when it was cut. A character is a
+ * grapheme cluster, so a cut never splits an emoji with its skin tone or a letter from its accent.
+ */
+export function clip(text: string, max = ROW_TEXT_MAX): string {
+  if (text.length <= max) return text;
+  graphemes ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  const chars = Array.from(graphemes.segment(text), (s) => s.segment);
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : text;
+}
+
+/** A size with a no-break space before its unit, so a line never ends between them ("85.1" then "MB"): `Intl` writes a plain space in English. */
+const unbroken = (size: string): string => size.replace(/ /g, "\u00A0");
 
 export function formats(locale: string): Formats {
   const loc = supported(locale);
@@ -50,8 +70,8 @@ export function formats(locale: string): Formats {
     locale: loc,
     number: (n) => plain.format(n),
     decimal: (n, digits = 1) => decimalOf(digits).format(n),
-    bytes: (n) => sdk.bytes(n),
-    bytesChange: (n) => sdk.bytesChange(n),
+    bytes: (n) => unbroken(sdk.bytes(n)),
+    bytesChange: (n) => unbroken(sdk.bytesChange(n)),
     percent: (v) => (Math.abs(v) < 10 && v !== 0 ? pct1 : pct0).format(v / 100),
     duration: (seconds) => sdk.duration(seconds * 1000),
     clock: (unix) => sdk.clock(unix * 1000),

@@ -1,69 +1,24 @@
 // What the tab and the panel draw, worked out from the backend's answers without drawing: the
-// state of the Codex CLI, the services that are not operational, and the status page's marks.
-// Plain functions, tested in test/model.test.ts.
+// state of the Codex CLI. Plain functions, tested in test/model.test.ts; the services' and the
+// status page's marks are the SDK's (`@papote/plugin/provider`).
 
-import type { StatusState } from "@papote/plugin";
-import type { CodexCli, Service } from "../shared/types.ts";
-import type { Strings } from "./strings.ts";
+import type { CliAbsence } from "@papote/plugin/provider";
+import type { CodexCli } from "../shared/types.ts";
 
-/** Where the Codex CLI stands, for the words and the badges. */
-export type CliState = "missing" | "problem" | "signedOut" | "ready";
+/**
+ * Where the Codex CLI stands, for the words and the badges. Not found is why it is not ready
+ * (`CliAbsence`): `missing` (granted, nothing usable at its path: Detect again finds it),
+ * `notGranted` (not among the plugin's programs: Grant again) or `blocked` (Unblock). An older
+ * backend's answer, which says none, is taken for `notGranted`: it is the usual one.
+ */
+export type CliState = CliAbsence | "problem" | "signedOut" | "ready";
 
 export function cliState(cli: CodexCli): CliState {
-  if (!cli.found) return "missing";
+  if (!cli.found) return cli.state === undefined || cli.state === "ready" ? "notGranted" : cli.state;
   if (cli.problem) return "problem";
   if (cli.signedIn === false) return "signedOut";
   return "ready";
 }
 
-/** The services the panel lists: those that are not operational, in the page's order. */
-export function troubled(services: readonly Service[]): Service[] {
-  return services.filter((x) => x.status !== "operational");
-}
-
-/** A service's state on the shared vocabulary (`ui-status` gives it its tone and mark, words stay the view's); maintenance keeps its wrench. */
-export function serviceLook(status: string): { state: StatusState; icon?: string } {
-  switch (status) {
-    case "operational": return { state: "succeeded" };
-    case "degraded_performance": return { state: "warning" };
-    case "under_maintenance": return { state: "idle", icon: "wrench" };
-    default: return { state: "error" };
-  }
-}
-
-/** The status page's overall indicator on the shared vocabulary. */
-export function overallLook(indicator: string): { state: StatusState; icon?: string } {
-  switch (indicator) {
-    case "none": return { state: "succeeded" };
-    case "minor": return { state: "warning" };
-    case "maintenance": return { state: "idle", icon: "wrench" };
-    default: return { state: "error" };
-  }
-}
-
-/**
- * The overall line: "All systems operational" in the view's words when nothing is wrong, else
- * the page's own description (in English: the status page has no other).
- */
-export function overallText(indicator: string, description: string, s: Strings): string {
-  if (indicator === "none") return s.t("allOk");
-  return description === "" ? indicator : description;
-}
-
-/** An `https://` address, or null: only these become links. */
-export function httpsOnly(url: string | null | undefined): string | null {
-  return typeof url === "string" && url.startsWith("https://") ? url : null;
-}
-
-/** An ISO time of the status page in ms, or null. */
-export function isoMs(iso: string | null): number | null {
-  if (!iso) return null;
-  const ms = Date.parse(iso);
-  return Number.isFinite(ms) ? ms : null;
-}
-
-/** `columns` of the Dashboard's context, 1 to 4; 2 when it says none. */
-export function columnsOf(context: unknown): number {
-  const c = typeof context === "object" && context !== null ? (context as Record<string, unknown>).columns : undefined;
-  return typeof c === "number" && Number.isInteger(c) && c >= 1 && c <= 4 ? c : 2;
-}
+/** Whether the CLI is not ready for the plugin: its state is one `cliEmpty` draws. */
+export const isAbsence = (state: CliState): state is CliAbsence => state === "missing" || state === "notGranted" || state === "blocked";

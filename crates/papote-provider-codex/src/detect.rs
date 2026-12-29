@@ -10,6 +10,7 @@
 use crate::command::{allowed_env, is_batch};
 use papote_core::provider_list::CodexCheck;
 use papote_process::{Finished, Limits, ProcessError, Spec, run};
+use papote_provider_cli_common::detect::locate as locate_in_path;
 use std::ffi::OsString;
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -51,28 +52,23 @@ fn npm_native(launcher_dir: &Path) -> PathBuf {
 /// `PATH`, else `~/.local/bin`, else (Windows) the native program of an npm `codex.cmd` on
 /// `PATH`. A batch file is never returned.
 pub fn locate(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    if let Some(given) = var(PATH_VAR).filter(|v| !v.is_empty()) {
-        let given = PathBuf::from(given);
-        return (given.is_file() && runnable(&given)).then_some(given);
-    }
-    let dirs: Vec<PathBuf> = var("PATH")
-        .map(|p| std::env::split_paths(&p).collect())
-        .unwrap_or_default();
-    if let Some(found) = dirs.iter().map(|d| d.join(exe())).find(|p| p.is_file()) {
-        return Some(found);
-    }
-    let home = var(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
-    let local = home.map(|h| PathBuf::from(h).join(".local").join("bin").join(exe()));
-    if let Some(local) = local.filter(|p| p.is_file()) {
-        return Some(local);
-    }
-    if !cfg!(windows) {
-        return None;
-    }
-    dirs.iter()
-        .filter(|d| d.join("codex.cmd").is_file())
-        .map(|d| npm_native(d))
-        .find(|p| p.is_file())
+    locate_in_path(&var, PATH_VAR, runnable, |dirs| {
+        if let Some(found) = dirs.iter().map(|d| d.join(exe())).find(|p| p.is_file()) {
+            return Some(found);
+        }
+        let home = var(if cfg!(windows) { "USERPROFILE" } else { "HOME" });
+        let local = home.map(|h| PathBuf::from(h).join(".local").join("bin").join(exe()));
+        if let Some(local) = local.filter(|p| p.is_file()) {
+            return Some(local);
+        }
+        if !cfg!(windows) {
+            return None;
+        }
+        dirs.iter()
+            .filter(|d| d.join("codex.cmd").is_file())
+            .map(|d| npm_native(d))
+            .find(|p| p.is_file())
+    })
 }
 
 /// On Windows, only an `.exe`; elsewhere, any file but a batch file.

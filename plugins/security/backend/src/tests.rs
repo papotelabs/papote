@@ -6,12 +6,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 mod activity;
 mod allow;
 mod docker;
+mod fixture;
 mod hardening;
 mod hostile;
 mod limits;
@@ -30,6 +31,7 @@ use crate::report::fingerprint;
 use crate::scanner::Scanner;
 use crate::shapes;
 use crate::tools;
+use fixture::{git_command, repo};
 
 /// The system's temp folder under its long name. A CI runner's is an 8.3 short name
 /// (`C:\Users\RUNNER~1\...`) that git never prints back, so every repository made there would
@@ -142,7 +144,7 @@ impl Host for NativeHost {
         let data = self.data.display().to_string();
         let args: Vec<String> = run.args.iter().map(|a| a.replace("${workspace}", &workspace).replace("${data}", &data)).collect();
         self.runs.borrow_mut().gits.push(args.clone());
-        let mut command = Command::new("git");
+        let mut command = git_command();
         command
             .args(&args)
             .current_dir(cwd)
@@ -222,7 +224,7 @@ impl Host for NativeHost {
 
 fn sh(lab: &Lab, args: &[&str]) {
     let home = lab.0.join("home");
-    let out = Command::new("git")
+    let out = git_command()
         .args(["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "init.defaultBranch=main", "-c", "core.autocrlf=false"])
         .args(args)
         .current_dir(lab.ws())
@@ -238,16 +240,6 @@ fn write(lab: &Lab, path: &str, text: &str) {
     let file = lab.ws().join(path);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();
-}
-
-/// A lab whose workspace is a repository with one commit of `README.md`.
-fn repo() -> Lab {
-    let lab = Lab::new();
-    sh(&lab, &["init", "-q"]);
-    write(&lab, "README.md", "hello\n");
-    sh(&lab, &["add", "README.md"]);
-    sh(&lab, &["commit", "-q", "-m", "First"]);
-    lab
 }
 
 fn commit_all(lab: &Lab) {
@@ -438,7 +430,7 @@ fn history_findings(answer: &Value) -> Vec<&Value> {
 }
 
 fn hash_of(lab: &Lab) -> String {
-    let out = Command::new("git").args(["rev-parse", "--short", "HEAD"]).current_dir(lab.ws()).output().unwrap();
+    let out = git_command().args(["rev-parse", "--short", "HEAD"]).current_dir(lab.ws()).output().unwrap();
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
@@ -982,13 +974,13 @@ fn audits_that_could_not_start_at_all_fail_instead_of_saying_done() {
 }
 
 #[test]
-fn a_program_not_granted_says_to_detect_again_not_to_add_the_plugin_again() {
+fn a_program_not_granted_says_to_grant_it_again_not_to_add_the_plugin_again() {
     let not_granted = crate::jobs::cannot_start(&RunError::NotGranted("cargo".into()), "cargo", "/workspace");
     let gone = crate::jobs::cannot_start(&RunError::ProgramMissing("cargo".into()), "cargo", "/workspace");
 
-    assert!(not_granted.contains("not granted to Security") && not_granted.contains("Detect again"), "{not_granted}");
+    assert!(not_granted.contains("not granted to Security") && not_granted.contains("Grant again"), "{not_granted}");
     assert!(!not_granted.contains("add the plugin again") && !not_granted.contains("not installed"), "{not_granted}");
-    assert!(gone.contains("no longer where it was found") && gone.contains("Detect again"), "{gone}");
+    assert!(gone.contains("was not found") && gone.contains("Detect again under What it may touch in Settings › Plugins › Security"), "{gone}");
 }
 
 #[test]

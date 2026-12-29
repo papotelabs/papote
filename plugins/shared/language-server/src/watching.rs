@@ -29,6 +29,7 @@ pub struct Watching<S: Server> {
     driver: Driver<S>,
     watch: Watch,
     /// The plugin's own reasons for "the server is not installed" (a probe that found none).
+    /// A program not granted or blocked is no such reason: see [`crate::launch::not_found`].
     missing: &'static [&'static str],
     /// The server while it is busy (indexing, loading a project), in the status bar's tray.
     shown: Option<Shown>,
@@ -95,14 +96,17 @@ impl<S: Server> Watching<S> {
         self.show();
     }
 
-    /// Notes what a call that may have started the server answered.
+    /// Notes what a call that may have started the server answered. A reason that opens by
+    /// saying the server was not found is kept from its remedy on: the panel's title says the
+    /// server is not installed, and the reason under it says what to do (a tool's answer, which
+    /// stands alone, keeps the whole).
     fn after_call<T>(&self, answer: &Result<T, String>) {
-        if let Err(reason) = answer
-            && self.missing.contains(&reason.as_str())
-        {
+        let Err(reason) = answer else { return };
+        if self.missing.contains(&reason.as_str()) {
             self.watch.note_missing();
         }
-        self.watch.after_call(answer);
+        let named = format!("{} was not found. ", S::NAME);
+        self.watch.after_call::<()>(&Err(reason.strip_prefix(named.as_str()).unwrap_or(reason).to_owned()));
     }
 
     /// Starts the server unless it runs, as the `status` tool does.

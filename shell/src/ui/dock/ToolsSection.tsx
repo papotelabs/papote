@@ -8,7 +8,7 @@ import type { Conversation } from "@bindings/Conversation";
 import type { ConversationTools } from "@bindings/ConversationTools";
 import type { ToolEntry } from "@bindings/ToolEntry";
 import { For, Show, createEffect, createSignal, on } from "solid-js";
-import { choices } from "../../state/choices";
+import { agentsOf } from "../../state/choices";
 import { connection, messageOf } from "../../state/client";
 import {
   FILE_WARNING,
@@ -80,7 +80,7 @@ function ToolsList(props: { id: string; conversation: Conversation }) {
   const conv = () => props.conversation;
   const level = () => levelName(conv().approvalMode);
   const ended = () => conv().state === "ended";
-  const name = (agent: string) => agentLabel(agent, choices.options?.agents);
+  const name = (agent: string) => agentLabel(agent, agentsOf(conv().workspace));
   // Listed when opened, and again when the agent changes or a change made elsewhere (an agent's request) reaches the conversation.
   createEffect(on(() => [conv().id, conv().agent, conv().toolChanges?.length ?? 0] as const, ([id]) => {
     void listTools(calls, id, messageOf).then((o) => {

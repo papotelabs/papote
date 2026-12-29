@@ -25,7 +25,7 @@ fn tools_list_has_eleven_closed_object_schemas() {
     let answer: Value = serde_json::from_str(&p.handle(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#).unwrap()).unwrap();
     let tools = answer["result"]["tools"].as_array().unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["status", "diff", "log", "show", "blame", "stage", "unstage", "commit", "push", "create_pull_request"]);
+    assert_eq!(names, ["status", "diff", "log", "show", "blame", "stage", "unstage", "commit", "push", "create_pull_request", "show_changes"]);
     for tool in tools {
         assert_eq!(tool["inputSchema"]["type"], "object");
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);
@@ -45,7 +45,7 @@ fn git_missing_says_to_install_it() {
     let mut host = NativeHost::new(&lab);
     host.refuse = Some(RunError::ProgramMissing("git".into()));
     let error = call(&mut Server::new(GitPlugin::new(Box::new(host))), "status", json!({})).unwrap_err();
-    assert!(error.starts_with("git was not found: install it, then use Detect again"), "{error}");
+    assert!(error.starts_with("git was not found: install it, then press Detect again"), "{error}");
 }
 
 #[test]
@@ -168,7 +168,7 @@ fn a_merge_in_progress_is_the_operation() {
     sh(&ws, &["checkout", "-q", "main"]);
     write(&ws, "a.txt", "one\nMAIN\nthree\n");
     sh(&ws, &["commit", "-q", "-am", "Main"]);
-    let merge = std::process::Command::new("git").args(["-c", "user.name=A", "-c", "user.email=a@b", "merge", "other"]).current_dir(&ws).output().unwrap();
+    let merge = super::git_command().args(["-c", "user.name=A", "-c", "user.email=a@b", "merge", "other"]).current_dir(&ws).output().unwrap();
     assert!(!merge.status.success());
     let s = call(&mut plugin(&lab), "status", json!({})).unwrap();
     assert_eq!(s["operation"], "merge");

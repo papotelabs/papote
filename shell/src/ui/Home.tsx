@@ -59,8 +59,8 @@ export function Home(props: { full: boolean }) {
             </main>
           </Show>
         </PageColumn>
-        <Splitter />
         <aside class={cx(DOCK, CONVERSATIONS_PANE)} aria-label="Conversations" id="conversations-panel">
+          <Splitter />
           <Show when={props.full} fallback={<Dock workspace={null} list={list()} />}>
             <ConversationList list={list()} frame={null} label="Conversations, by workspace" workspaceName={null} full onNew={startNew} />
           </Show>
@@ -117,7 +117,7 @@ function HomePage(props: { openIn: string | null }) {
       <section aria-labelledby="ws-heading">
         <div class="mbe-3 flex flex-wrap items-baseline gap-3">
           <h2 class="text-lg" id="ws-heading">Your workspaces</h2>
-          <span class="text-sm text-muted">Each is the plugins it's made of, plus what you added along the way</span>
+          <span class="text-sm text-muted">{et("home.workspacesLine")}</span>
           <span class="flex-1" />
           <Button ref={(el) => { addButton = el; }} icon="plus" size="large" data-action="new-workspace" aria-haspopup="dialog" onPress={() => setAdding(true)}>
             {wt("new.button")}

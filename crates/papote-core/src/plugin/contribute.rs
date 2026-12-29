@@ -294,6 +294,57 @@ impl Contributions {
             ),
         ]
     }
+
+    /// Every typed slot with its entries' words, as a person reads them on the store page: an
+    /// entry's title when the manifest gives one, else its name as [`Self::named`] has it (a
+    /// card's `kind`, a link's `scheme`). A menu item with no title of its own takes its
+    /// command's, as the shell draws it.
+    pub fn titled(&self) -> [(&'static str, Vec<String>); 12] {
+        fn words<T>(list: &[T], word: impl Fn(&T) -> String) -> Vec<String> {
+            list.iter().map(word).collect()
+        }
+        fn or_id(title: Option<&String>, id: &str) -> String {
+            title.map_or_else(|| id.to_owned(), Clone::clone)
+        }
+        let command_title = |id: &str| {
+            self.commands
+                .iter()
+                .find(|c| c.id == id)
+                .map(|c| c.title.clone())
+        };
+        let menu = |m: &MenuEntry| {
+            m.title
+                .clone()
+                .or_else(|| m.command.as_deref().and_then(command_title))
+                .unwrap_or_else(|| m.id.clone())
+        };
+        [
+            ("shell.tab", words(&self.tabs, |t| t.title.clone())),
+            (
+                "shell.status",
+                words(&self.status, |s| or_id(s.title.as_ref(), &s.id)),
+            ),
+            ("conversation.card", words(&self.cards, |k| k.kind.clone())),
+            ("shell.pane", words(&self.panes, |p| p.title.clone())),
+            ("shell.command", words(&self.commands, |c| c.title.clone())),
+            ("shell.menu", words(&self.menus, menu)),
+            ("shell.viewer", words(&self.viewers, |v| v.title.clone())),
+            ("shell.search", words(&self.search, |s| s.title.clone())),
+            ("shell.link", words(&self.links, |l| l.scheme.clone())),
+            (
+                "shell.fence",
+                words(&self.fences, |f| or_id(f.title.as_ref(), &f.id)),
+            ),
+            (
+                "shell.widget",
+                words(&self.widgets, |w| or_id(w.title.as_ref(), &w.id)),
+            ),
+            (
+                "conversation.workingFolder",
+                words(&self.working_folder, |w| w.handler.clone()),
+            ),
+        ]
+    }
 }
 
 /// Whether `slot` is one of the core's (`shell.*`, `conversation.*`), not a plugin's.

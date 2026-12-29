@@ -7,7 +7,9 @@
 import { catalogue, type Words } from "@papote/plugin/view";
 
 const EN = {
-  reading: "Reading…",
+  reading: "Reading the diagnostics…",
+  notLoaded: "Diagnostics not loaded",
+  retry: "Retry",
   "state.running": "Running",
   "state.busy": "Busy",
   "state.notRunning": "Not running",
@@ -25,8 +27,8 @@ const EN = {
   starting: "Starting {server}…",
   "missing.title": "{server} is not installed",
   "failed.title": "{server} did not start",
-  tryAgain: "Try again",
-  settings: "Open the plugin's settings",
+  // The place the backend's reason names ("under What it may touch in Settings › Plugins › TypeScript"), in the same words.
+  settings: "Settings › Plugins › {plugin}",
   "none.title": "No problems",
   "none.text": "No errors or warnings in the files {server} has looked at.",
   "none.busy": "{server} is still {busy}: more may come.",

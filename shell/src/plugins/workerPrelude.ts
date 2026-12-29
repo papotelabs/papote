@@ -20,7 +20,18 @@
 //   `webkitResolveLocalFileSystemURL` and their sync forms), `cookieStore`, and of `navigator` the
 //   origin's file system (`storage`), its storage buckets (`storageBuckets`), `locks` and
 //   `serviceWorker`, so a view reads neither another plugin's data nor the shell's;
-// - the devices a worker can reach once a page was granted one: `navigator.usb`, `.hid`, `.serial`.
+// - the devices a worker can reach once a page was granted one: `navigator.usb`, `.hid`, `.serial`;
+// - the system's notifications and push, which the page's permission opens to its own origin once
+//   the person turns on notifications on this device (state/push.ts): `Notification` (a view could
+//   show one in Papote's name), and the interfaces of push and service workers (`PushManager`,
+//   `PushSubscription`, `ServiceWorker`, `ServiceWorkerContainer`, `ServiceWorkerRegistration`),
+//   beside `navigator.serviceWorker` below.
+//
+// In a browser tab served by a remote papote-server (api/session.ts) the page's own origin is the
+// server's, and a worker's Blob URL inherits it. Nothing needs adding for that: a view has no
+// `fetch`, `XMLHttpRequest`, `WebSocket` or other way to open a connection, to any origin, and the
+// server takes no cookie (the session travels only in the socket's subprotocol), so a same-origin
+// worker inherits no credential. The session's `sessionStorage` is Window-only and removed here as well.
 //
 // The list was checked against MDN's "Functions and classes available to Web Workers" (2026-12).
 // The rest of that page reaches the network only through what is removed here: Background Fetch,
@@ -40,7 +51,15 @@ export const REMOVED_GLOBALS = [
   "webkitRTCPeerConnection", "TCPSocket", "UDPSocket", "TCPServerSocket", "caches", "Worker", "SharedWorker",
   "indexedDB", "BroadcastChannel", "importScripts", "webkitRequestFileSystem", "webkitRequestFileSystemSync",
   "webkitResolveLocalFileSystemURL", "webkitResolveLocalFileSystemSyncURL", "cookieStore",
+  "Notification", "PushManager", "PushSubscription", "ServiceWorker", "ServiceWorkerContainer", "ServiceWorkerRegistration",
 ] as const;
+
+/**
+ * Web Storage, removed without being read (as `public/view-prelude.js`'s `REMOVED_STORAGE`): the
+ * browser sign-in keeps its session in the page's `sessionStorage`, which no view may reach. A real
+ * worker has neither, so this is a second wall, not the first.
+ */
+export const REMOVED_STORAGE = ["sessionStorage", "localStorage"] as const;
 
 /** What a view loses of `navigator`. */
 export const REMOVED_NAVIGATOR = ["storage", "storageBuckets", "locks", "serviceWorker", "usb", "hid", "serial"] as const;

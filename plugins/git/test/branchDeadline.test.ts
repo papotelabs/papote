@@ -148,7 +148,8 @@ describe("the branch list not read", () => {
     await startChip({ branches: () => { if (fail) throw timeout("branches"); return BRANCHES; }, worktrees: () => TREES }, "fix-runner");
     const why = "Git's backend did not give the branch list (timeout): branches got no answer within 15 s";
     expect(chip().props.label).toBe("Branch not read");
-    expect(tipOf(shell, chip())).toBe(why);
+    // The name first, which the chip may cut, then why.
+    expect(tipOf(shell, chip())).toBe(`Branch not read · ${why}`);
     expect(shell.toasts()).toEqual([expect.objectContaining({ id: "git-branches", tone: "danger", text: why, action: { label: "Retry" } })]);
     await act(chip(), "press");
     // The dropdown says what is missing, never why: no callout but the worktree's lock, no red line.

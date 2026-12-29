@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hasHint, readAddress } from "../views/address.ts";
-import { DEFAULT_MODE, isMarkdown, linkTarget, modeFor, ModeMemory } from "../views/markdown.ts";
+import { DEFAULT_MODE, fallbackMode, isMarkdown, linkTarget, modeFor, ModeMemory } from "../views/markdown.ts";
 
 describe("Markdown files", () => {
   it("are .md and .markdown, without case", () => {
@@ -16,6 +16,11 @@ describe("Markdown files", () => {
     expect(modeFor({ line: { from: 3, to: 3 } }, "rendered")).toBe("text");
     expect(modeFor({ find: "x" }, undefined)).toBe("text");
     expect(modeFor({ view: "rendered", line: { from: 1, to: 1 } }, undefined)).toBe("rendered");
+  });
+
+  it("fall back to Text while empty, as an SVG or a text sent does, and to Rendered otherwise", () => {
+    expect([fallbackMode(false, false), fallbackMode(false, true), fallbackMode(true, false)]).toEqual(["rendered", "text", "text"]);
+    expect(modeFor({}, "rendered", fallbackMode(false, true))).toBe("rendered");
   });
 
   it("keep their modes for the session, and across a rename or move", () => {

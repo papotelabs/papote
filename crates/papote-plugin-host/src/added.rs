@@ -41,6 +41,18 @@ fn changed_plugins(old: &[PluginGrant], new: &[PluginGrant]) -> BTreeSet<String>
 }
 
 impl Host {
+    /// The grant of `plugin` in `ws` as the host holds it, read without waiting: `None` when it
+    /// is not added there, or when the list is locked at this moment. For a caller that must
+    /// never wait (the refusal desk, fed by the event sink, may run while this thread holds it).
+    pub fn grant_now(&self, ws: &WorkspaceSlug, plugin: &str) -> Option<PluginGrant> {
+        let added = match self.inner.added.try_lock() {
+            Ok(added) => added,
+            Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => return None,
+        };
+        self.inner.grant_in(&added, ws, plugin).cloned()
+    }
+
     /// Every plugin found: the valid manifests and the refused folders with their fault.
     pub(crate) fn found_plugins(&self) -> Found {
         self.inner.catalog().found()

@@ -4,6 +4,7 @@
 
 use super::call_agent::AgentEnd;
 use super::drive::Run;
+use super::last_reply::last_reply_text;
 use super::{Engine, EngineError};
 use crate::call_agent::{self, CallPlan};
 use crate::choice::ChoicePatch;
@@ -154,7 +155,10 @@ impl Engine {
             }],
             prompt_sources: None,
         };
-        let card = self.agent_call_card(&run.turn, id, plan, &turn);
+        let label = self
+            .agent_label(run.conv.workspace.as_ref(), &plan.agent)
+            .await?;
+        let card = self.agent_call_card(&run.turn, id, plan, &label, &turn);
         run.conv.message_count = run.conv.message_count.saturating_add(1);
         run.conv.updated_at = now;
         run.sync_title();
@@ -196,20 +200,7 @@ impl Engine {
 
 /// The result of a nested run that completed: its last reply's text.
 fn completed(agent: &str, history: &[Message]) -> AgentEnd {
-    let last = history
-        .iter()
-        .rev()
-        .find(|m| m.role == Role::Assistant && m.status == MessageStatus::Complete)
-        .map(|m| {
-            m.blocks
-                .iter()
-                .filter_map(|b| match b {
-                    Block::Text { text } => Some(text.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join("\n\n")
-        });
+    let last = last_reply_text(history);
     AgentEnd::Result {
         content: call_agent::completed_text(agent, last.as_deref()),
         is_error: false,

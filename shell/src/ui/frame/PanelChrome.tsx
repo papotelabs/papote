@@ -1,10 +1,11 @@
-// What surrounds the conversations panel in every frame (a workspace, Home): the splitter, the
+// What surrounds the conversations panel in every frame (a workspace, Home): the splitter (drawn in each right pane), the
 // pane bar (Conversations, and Activity and the plugins' right panes in a workspace), and the
 // compact bottom bar switching page, conversations, Activity and those panes. All three are the
 // library's (Splitter, Rail), placed here in the shell's grid (Layout.tsx).
 
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from "solid-js";
 import type { PluginPane } from "../../plugins/contributions";
+import { railNeedsYouName } from "../../state/conversationListStrings";
 import { collapsed, dockWidth, phoneConvo, setCollapsed, setDockWidth, setPhoneConvo, setWide, wide } from "../../state/layout";
 import { afterPanelMotion } from "../../state/motion";
 import { navigate, rightPaneParam, withRightPane, type RightPane } from "../../state/router";
@@ -24,20 +25,25 @@ function measureDock(shell: HTMLElement): { dock: number; shell: number } {
   return { dock: Number.parseFloat(columns[2] ?? "") || 0, shell: shell.clientWidth };
 }
 
+/** The shell's grid (Layout.tsx's FrameShell) around `el`. */
+const shellOf = (el: HTMLElement | undefined): HTMLElement | null => el?.closest<HTMLElement>("[data-frame-shell]") ?? null;
+
 /**
  * The bar between the page and the right side: dragged, or moved by ← → (Shift: ten rem), Home
- * and End, it resizes the panel; a click or Enter widens or narrows it (the mockup's).
+ * and End, it resizes the panel; a click or Enter widens or narrows it (the mockup's). It stands
+ * first in each right pane (the conversations, Activity, a plugin's), on that pane's start edge,
+ * so it is inside the landmark it resizes; the grid's second column is then empty.
  */
 export function Splitter() {
   let bar: HTMLDivElement | undefined;
   const [room, setRoom] = createSignal({ dock: 0, shell: 0 });
   const rem = () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const measure = () => {
-    const shell = bar?.parentElement;
+    const shell = shellOf(bar);
     if (shell) setRoom(measureDock(shell));
   };
   onMount(() => {
-    const shell = bar?.parentElement;
+    const shell = shellOf(bar);
     if (!shell) return;
     const observer = new ResizeObserver(measure);
     observer.observe(shell);
@@ -57,7 +63,7 @@ export function Splitter() {
   return (
     <LibSplitter
       ref={bar}
-      class="col-start-2 row-start-1 group-data-collapsed/shell:hidden max-regular:hidden"
+      class="absolute! inset-y-0 start-0 group-data-collapsed/shell:hidden max-regular:hidden"
       label="Resize the conversations"
       title="Drag to resize · click to widen or narrow"
       value={value()}
@@ -104,7 +110,7 @@ export function ConversationsRail(props: { needsYou: number; withActivity?: bool
       glyph: () => <BubbleIcon class="" />,
       badge: need > 0 ? String(need) : undefined,
       badgeTone: "danger",
-      name: need > 0 ? `Conversations: ${String(need)} need you` : "Conversations",
+      name: need > 0 ? railNeedsYouName(need) : "Conversations",
       detail: shown(null) ? SHOWN : "Click to show",
       pressed: shown(null),
       controls: "conversations-panel",

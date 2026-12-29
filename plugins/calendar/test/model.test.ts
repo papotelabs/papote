@@ -40,8 +40,15 @@ describe("the event form", () => {
     expect(checkDraft(draft({ allDay: false, start: "09:00" }))).toEqual({ fields: { title: "Dentist", date: "2026-12-19", start: "09:00" } });
   });
 
-  it("says what is wrong", () => {
-    const problem = (d: Draft) => ("problem" in checkDraft(d) ? (checkDraft(d) as { problem: { key: string } }).problem.key : null);
+  it("says what is wrong with each field, all at once", () => {
+    const problem = (d: Draft) => {
+      const c = checkDraft(d);
+      return "problems" in c ? Object.values(c.problems)[0]?.key : null;
+    };
+    expect(checkDraft(draft({ title: "", date: "", allDay: false, start: "", end: "x", note: "n".repeat(2001) }))).toEqual({
+      problems: { title: { key: "titleEmpty" }, date: { key: "dateBad" }, start: { key: "startMissing" }, end: { key: "timeBad" }, note: { key: "noteLong", max: 2000 } },
+    });
+    expect(problem(draft({ allDay: false, start: "09:00", end: "9" }))).toBe("timeBad");
     expect(problem(draft({ title: " " }))).toBe("titleEmpty");
     expect(problem(draft({ title: "x".repeat(201) }))).toBe("titleLong");
     expect(problem(draft({ date: "19/12/2026" }))).toBe("dateBad");
@@ -93,8 +100,11 @@ describe("repeating events", () => {
     });
     const problem = (d: Draft) => {
       const c = checkDraft(d);
-      return "problem" in c ? c.problem.key : null;
+      return "problems" in c ? Object.values(c.problems)[0]?.key : null;
     };
+    expect(checkDraft(draft({ every: "daily", interval: 0, ends: "count", count: 0 }))).toEqual({
+      problems: { interval: { key: "intervalBad", max: 99 }, count: { key: "countBad", max: 999 } },
+    });
     expect(problem(draft({ every: "daily", interval: null }))).toBe("intervalBad");
     expect(problem(draft({ every: "daily", interval: 100 }))).toBe("intervalBad");
     expect(problem(draft({ every: "daily", ends: "until", until: "" }))).toBe("untilBad");
@@ -109,7 +119,7 @@ describe("repeating events", () => {
     expect(s.repeat({ every: "weekly", interval: 2, until: "2027-01-02" })).toBe("Every 2 weeks, until Sat, Jan 2");
     expect(s.repeat({ every: "monthly", count: 1 })).toBe("Every month, once");
     expect(s.repeat({ every: "yearly", count: 4 })).toBe("Every year, 4 times");
-    expect(s.problem({ key: "countBad", max: 999 })).toBe("Give a number of times from 1 to 999.");
+    expect(s.problem({ key: "countBad", max: 999 })).toBe("Enter a number of times from 1 to 999.");
     // Intl puts thin spaces around the dash: compared with plain spaces.
     const range = (a: string, b: string) => s.dayRange(a, b).replace(/\s/gu, " ");
     expect(range("2026-12-13", "2026-12-19")).toBe("Dec 13 – 19, 2026");
@@ -144,9 +154,11 @@ describe("words and dates", () => {
   it("says when an event happens, and a form problem in words", () => {
     const s = strings("en-GB");
     expect(s.when({ id: "a", title: "A", date: "2026-12-19" })).toBe("All day");
-    expect(s.when({ id: "a", title: "A", date: "2026-12-19", start: "09:00" })).toBe("9:00");
-    expect(s.when({ id: "a", title: "A", date: "2026-12-19", start: "09:00", end: "10:30" })).toBe("9:00 – 10:30");
-    expect(s.problem({ key: "timeBad", time: "9h" })).toBe("9h is not a time of day.");
+    expect(s.when({ id: "a", title: "A", date: "2026-12-19", start: "09:00" })).toBe("09:00");
+    // One range as Intl writes it, its spaces as plain ones.
+    expect(s.when({ id: "a", title: "A", date: "2026-12-19", start: "09:00", end: "10:30" })).toBe("09:00–10:30");
+    expect(strings("en-US").when({ id: "a", title: "A", date: "2026-12-19", start: "09:00", end: "09:30" }).replace(/\s/gu, " ")).toBe("9:00 – 9:30 AM");
+    expect(s.problem({ key: "timeBad" })).toBe("Enter a time of day.");
     expect(s.plural("dayEvents", 1, { date: "D" })).toBe("D, 1 event");
     expect(s.plural("dayEvents", 2, { date: "D" })).toBe("D, 2 events");
   });

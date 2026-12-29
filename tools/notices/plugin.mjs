@@ -11,10 +11,10 @@
 // - its npm packages: the production dependencies of its package.json (type-only `@types/*`
 //   left out; the workspace's @papote/plugin is Papote's own, and pnpm does not list it). A
 //   dependency the bundle tree-shakes away is still listed: the list errs on the side of more.
+//   Each comes with its licence and NOTICE files and its own third-party notices (Mermaid's
+//   packages ship THIRD_PARTY_NOTICES for the d3 code they ported).
 //   A package under the EPL gets a statement of where its Source Code is (SOURCES, EPL-2.0 §3.1),
-//   shown under its entry; one without it fails the build. Papote distributes elkjs (Mermaid's
-//   layout engine, in Diagrams), whose lib/elk-worker.js is object code that GWT generates from
-//   Eclipse ELK's Java.
+//   shown under its entry; one without it fails the build.
 // - esbuild, when the plugin has any npm package: esbuild bundles them into the view or frame
 //   with its runtime helpers (CommonJS interop), as Vite's preload helper is in the app's list.
 // Nothing is vendored in a released plugin (checked 2026-12-12: no copied script, icon set, font
@@ -27,19 +27,21 @@ import { checkout, fail } from "../release-common/common.mjs";
 import { cargoNotices, mergeNotices, pnpmNotices, renderNotices, runProgram } from "./notices.mjs";
 
 /**
- * Licences of package versions whose package.json names none, read from their licence file.
- * khroma 2.1.0 (Mermaid's, in Diagrams): its `license` file is the MIT licence.
+ * Licences of package versions whose package.json names none, read from their licence file by a
+ * person, by name@version (`"name@1.2.3": "MIT"`). None today: Mermaid 13 no longer depends on
+ * khroma, the one package that needed it (checked 2026-12-27 against pnpm-lock.yaml).
+ * @type {Record<string, string>}
  */
-export const NPM_LICENCES = { "khroma@2.1.0": "MIT" };
+export const NPM_LICENCES = {};
 
 /**
  * Where the Source Code of a package under the EPL is, by name@version (EPL-2.0 §3.1: say it is
- * available under the EPL and how to get it). A bump of elkjs needs its tag and ELK's here
- * (elkjs's GitHub release says "Based on ELK x.y.z"; ELK's tags are vX.Y.Z).
+ * available under the EPL and how to get it, at the tag of that version). None today: Mermaid 13
+ * no longer depends on elkjs, the one package under the EPL (checked 2026-12-27 against
+ * pnpm-lock.yaml). A package under the EPL that comes back without an entry fails the build.
+ * @type {Record<string, string>}
  */
-export const SOURCES = {
-  "elkjs@0.12.2": "Papote distributes elkjs under the EPL-2.0 (one of the licences it offers). Its Source Code is available under the EPL-2.0 at https://github.com/kieler/elkjs/tree/0.12.2, built from Eclipse ELK (release 0.12.2) at https://github.com/eclipse-elk/elk/tree/v0.12.2.",
-};
+export const SOURCES = {};
 
 /**
  * @typedef {{ id: string, name: string, version: string, backend?: { kind?: string } }} PluginManifest
