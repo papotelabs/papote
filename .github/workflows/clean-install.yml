@@ -14,9 +14,6 @@ on:
         description: "stable, beta or a version (0.1.16); empty: stable and beta"
         required: false
         type: string
-  # Temporary: runs on the branch before the workflow is on dev.
-  push:
-    branches: [papote/goal-test-papote-s-public-windows-instal]
 
 permissions:
   contents: read
