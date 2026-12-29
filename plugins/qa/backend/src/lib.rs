@@ -14,10 +14,12 @@
 const _: Option<&str> = option_env!("PAPOTE_CHECKOUT");
 
 mod batch_ops;
+mod batch_read;
 pub mod evidence;
 mod evidence_check;
 pub mod model;
 mod ops;
+pub mod paging;
 pub mod plugin;
 pub mod prompt;
 pub mod prompt_batch;

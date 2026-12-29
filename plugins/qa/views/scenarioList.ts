@@ -13,7 +13,7 @@ import { Place } from "@papote/plugin-common/place";
 import { resultBadge } from "./parts.ts";
 import type { Strings } from "./strings.ts";
 import { tagChips } from "./tagChips.ts";
-import { dirOfKey, treeRows, type TreeRow } from "./tree.ts";
+import { anchorAfter, dirOfKey, rangeKeys, treeRows, type TreeRow } from "./tree.ts";
 
 /** The key that selects every scenario, as the Runner's list names it. */
 const SELECT_ALL = "Mod+A";
@@ -22,7 +22,7 @@ const SELECT_ALL = "Mod+A";
 export interface ListHooks {
   /** A row was activated (a double-click, Enter): a scenario's `key` (its id) is shown alone, a folder's opens or closes. */
   select(key: string): void;
-  /** The person's selection changed (a click, Ctrl/Cmd or Shift+click, a key): every key selected (scenario ids and folder keys), in the list's order; `plain`: a click with no modifier. */
+  /** The person's selection changed (a click, Ctrl/Cmd or Shift+click, a key): every key selected (scenario ids and folder keys), a Shift range whole and in the list's order; `plain`: a click with no modifier. */
   pick(keys: string[], plain: boolean): void;
   /** Folder `path` was opened or closed by its arrow. */
   toggleDir(path: string, open: boolean): void;
@@ -99,6 +99,10 @@ export class ScenarioList {
   private sig = "";
   /** The selection the shell shows, as far as this view knows. */
   private shown: readonly string[] = [];
+  /** The selection as the tab last drew it: what Ctrl+Shift keeps (the shell's own range may be wrong). */
+  private known: readonly string[] = [];
+  /** The key of the row the last selection without Shift was on: where a Shift range starts, whatever the rows became since. */
+  private anchor: string | null = null;
 
   constructor(hooks: ListHooks, s: Strings, filterText: string) {
     this.hooks = hooks;
@@ -111,9 +115,12 @@ export class ScenarioList {
     // closes it with the Right and Left keys.
     this.list = el("ui-tree", { count: 0, label: s.t("scenarioList"), density: "regular", typeahead: true, multiselect: true, keys: [SELECT_ALL] }, [], {
       range: ({ from, to }) => send(...this.virtual.range(from, to)),
-      select: (p: Pick<SelectPayload, "selected" | "via"> & Partial<Pick<SelectPayload, "mods">>) => {
+      select: (p: Pick<SelectPayload, "selected" | "via"> & Partial<Pick<SelectPayload, "mods" | "key" | "index" | "anchor">>) => {
+        const keys = rangeKeys(p, this.rows, { anchor: this.anchor, selected: this.known });
+        this.anchor = anchorAfter(p, this.rows, this.anchor);
+        // What the shell shows; a Shift range it built otherwise differs, so `update` sends the whole one back.
         this.shown = p.selected;
-        hooks.pick(p.selected, p.via === "click" && !p.mods?.ctrl && !p.mods?.shift);
+        hooks.pick(keys, p.via === "click" && !p.mods?.ctrl && !p.mods?.shift);
       },
       activate: ({ key }) => hooks.select(key),
       toggle: ({ key, expanded }) => hooks.toggleDir(dirOfKey(key), expanded),
@@ -176,6 +183,7 @@ export class ScenarioList {
       this.shown = state.selected;
       records.push(setProp(this.list, "selected", [...state.selected]));
     }
+    this.known = state.selected;
     records.push(
       setText(this.runText, s.t("runAll", { count: state.runCount })),
       setProp(this.runAll, "disabled", state.runCount === 0),

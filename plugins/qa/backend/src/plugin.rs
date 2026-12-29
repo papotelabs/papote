@@ -3,8 +3,8 @@
 //! `moveScenario`, `createScenarioDir`, `renameScenarioDir`, `deleteScenarioDir`, `createRun`, `createBatch`, `attachConversation`, `dropRun`, `runs`, `findings`, `overview`, `evidence`,
 //! `ignore`, `restore`, `markFixing`, `markFixed` and `runnerScripts` (the Runner's script names,
 //! through QA's slot `qa.scripts`: [`crate::runner_scripts`]); the QA agent gets the tools `list_scenarios`,
-//! `read_scenario`, `save_scenario`, `move_scenario`, `begin_run`, `add_finding`, `end_run`, `last_run`, `list_findings` and
-//! `mark_fixed`. A scenario is run by the agent `qa.tester`, in a conversation the tab starts with
+//! `read_scenario`, `save_scenario`, `move_scenario`, `begin_run`, `add_finding`, `end_run`, `last_run`, `list_findings`,
+//! `mark_fixed` and `read_batch`. A scenario is run by the agent `qa.tester`, in a conversation the tab starts with
 //! the task `createRun` answers. After each change every open view of the plugin hears the event
 //! [`CHANGED`] and reads again. The work is in [`crate::scenario_ops`], [`crate::run_ops`],
 //! [`crate::ops`] and [`crate::evidence`].
@@ -97,8 +97,11 @@ fn scenario_tools() -> [Value; 4] {
         ),
         tool(
             "read_scenario",
-            "Reads one QA scenario whole: name, dir, tags, script, proposed, goal, steps, expected and its last run. Call it before you play a scenario, and play exactly its steps: list_scenarios does not give them, and the scenario files are not in your worktree. Refused with a clear error when no scenario has the id.",
-            json!({ "id": text("The scenario's id, as list_scenarios gives it (`auth/login/sign-in`).") }),
+            "Reads one QA scenario whole: name, dir, tags, script, proposed, goal, steps, expected and its last run. Call it before you play a scenario, and play exactly its steps: list_scenarios does not give them, and the scenario files are not in your worktree. A scenario too long for one answer (or any, given from) comes in parts of its file's text: { id, name, script, text, from, next, length, version }; call it again with from set to next until next is null, and join the texts before you play it. When version changes between two parts, the scenario was edited meanwhile: drop the texts and read it again from 0. Refused with a clear error when no scenario has the id.",
+            json!({
+                "id": text("The scenario's id, as list_scenarios gives it (`auth/login/sign-in`)."),
+                "from": { "type": "integer", "minimum": 0, "description": "The character of the file's text to start the part at: the next of the part before; 0 for the first." },
+            }),
             &["id"],
         ),
         tool(
@@ -128,11 +131,11 @@ fn scenario_tools() -> [Value; 4] {
     ]
 }
 
-fn run_tools() -> [Value; 3] {
+fn run_tools() -> [Value; 4] {
     [
         tool(
             "begin_run",
-            "Begins a QA run. Call it first, before you look at anything. With runId (the pending run you were given in your task) it turns that run running; it is refused when that run is unknown or not pending. Without a runId, for a QA pass the person asked for in chat, give scenario (a scenario's id, from list_scenarios): the run is created and begun in one call. Several runs may go at once. Answers { runId, scenario }: scenario is the scenario's full text (goal, steps, expected), to play exactly.",
+            "Begins a QA run. Call it first, before you look at anything. With runId (the pending run you were given in your task) it turns that run running; it is refused when that run is unknown or not pending. Without a runId, for a QA pass the person asked for in chat, give scenario (a scenario's id, from list_scenarios): the run is created and begun in one call. Several runs may go at once. Answers { runId, scenario }: scenario is the scenario's full text (goal, steps, expected), to play exactly; for a scenario too long for one answer, scenario is instead a sentence telling to read it with read_scenario, in parts.",
             json!({
                 "runId": text("The pending run's id, from your task."),
                 "scenario": text("A scenario's id, to create a run of it and begin it, when you have no runId."),
@@ -159,6 +162,15 @@ fn run_tools() -> [Value; 3] {
             json!({ "scenario": text("A scenario's id.") }),
             &[],
         ),
+        tool(
+            "read_batch",
+            "Reads the runs of a batch your task names, in the batch's order, a page at a time: { batch, total, from, scenarios: [{ position, runId, scenario, name, script, tags, state, note? }], next }. scenario is the scenario's id now (it follows a move or a rename); a note says the scenario no longer exists. Call it again with from set to next until next is null: every scenario of the batch is to be run. A long name, script or tag ends in `…`; read_scenario gives it whole. Refused for an unknown batch or a from past its end.",
+            json!({
+                "batch": text("The batch's id, from your task (b…)."),
+                "from": { "type": "integer", "minimum": 1, "description": "The position to start the page at: the next of the page before; 1 when left out." },
+            }),
+            &["batch"],
+        ),
     ]
 }
 
@@ -182,7 +194,7 @@ fn finding_tools() -> [Value; 3] {
     [
         tool(
             "add_finding",
-            "Reports one problem you found in the run you began. Answers { id }; or { skipped: \"ignored\" } when the person already ignored the same problem, or { skipped: \"duplicate\", id } when it is already reported and still open. Report each problem once, in plain words. Give files, the source files the problem points at, when you know them. Evidence: attach the screenshot taken at that moment, saved with browser.screenshot saveTo .papote/qa/runs/<runId>/<name>.png (highlight the faulty element for a display issue), as { kind: screenshot, path: runs/<runId>/<name>.png }; add a short clip ({ kind: video }) for a problem that shows over time. A screenshot or video path must be in runs/<runId>/ and its file must exist, or the call is refused. A ui finding with no screenshot or video is refused; a bug or spec one is added with a `warning` in the answer. When the browser could not save files, give a log evidence whose caption says no screenshot could be saved (it holds \"no screenshot\"): it stands for the screenshot.",
+            "Reports one problem you found in the run you began. Answers { id }; or { skipped: \"ignored\" } when the person already ignored the same problem; or { skipped: \"duplicate\", id, known: true } when it is already reported and still open (new or fixing): it is not stored twice, but your run is then marked as failing with it. So a known open problem that still happens IS reported: call add_finding with the same kind and exactly the same title as list_findings gives. ({ skipped: \"duplicate\", id } with no known: your run reported it already.) Report each problem once per run, in plain words. Give files, the source files the problem points at, when you know them. Evidence: attach the screenshot taken at that moment, saved with browser.screenshot saveTo .papote/qa/runs/<runId>/<name>.png (highlight the faulty element for a display issue), as { kind: screenshot, path: runs/<runId>/<name>.png }; add a short clip ({ kind: video }) for a problem that shows over time. A screenshot or video path must be in runs/<runId>/ and its file must exist, or the call is refused. A ui finding with no screenshot or video is refused; a bug or spec one is added with a `warning` in the answer. When the browser could not save files, give a log evidence whose caption says no screenshot could be saved (it holds \"no screenshot\"): it stands for the screenshot.",
             json!({
                 "runId": text("The run's id."),
                 "kind": { "enum": ["bug", "spec", "ui"], "description": "bug: something broken. spec: the app differs from its spec. ui: something looks or feels wrong." },
@@ -201,7 +213,7 @@ fn finding_tools() -> [Value; 3] {
         ),
         tool(
             "list_findings",
-            "Lists the findings, newest first, optionally only those in one state. Look at them before you report, to avoid repeating what is known.",
+            "Lists the findings, newest first, optionally only those in one state. Look at them before you play: an open one (new, fixing) that still happens is reported again with add_finding, same kind and exactly the same title, so your run is marked as failing with it (it is not stored twice); one that no longer happens is marked fixed with mark_fixed; an ignored one is not reported.",
             json!({ "state": { "enum": ["new", "fixing", "fixed", "ignored"] } }),
             &[],
         ),
@@ -232,9 +244,11 @@ impl Plugin for Qa {
 
     fn tools(&self) -> Value {
         let [list, read, save, mv] = scenario_tools();
-        let [begin, end, last] = run_tools();
+        let [begin, end, last, batch] = run_tools();
         let [add, findings, fixed] = finding_tools();
-        json!([list, read, save, mv, begin, add, end, last, findings, fixed])
+        json!([
+            list, read, save, mv, begin, add, end, last, findings, fixed, batch
+        ])
     }
 
     fn call_tool(&mut self, call: ToolCall<'_>, out: &mut Outbox) -> Result<ToolResult, String> {
@@ -250,6 +264,7 @@ impl Plugin for Qa {
             "last_run" => self.last_run(args)?,
             "list_findings" => self.list_findings(args)?,
             "mark_fixed" => self.mark_fixed_in_run(args, out)?,
+            "read_batch" => self.read_batch(args)?,
             other => return Err(format!("Unknown tool {other}.")),
         };
         Ok(ToolResult::json(&answer))

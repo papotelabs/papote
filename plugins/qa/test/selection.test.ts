@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, boot, header } from "./harness.ts";
 import type { FakeShell, Node } from "./fakeShell.ts";
+import { signIn, signOut } from "./fixtures.ts";
 
 afterEach(() => vi.useRealTimers());
 
@@ -54,6 +55,30 @@ describe("the list's selection", () => {
     expect(shell.starts()).toHaveLength(1);
     expect(new Set(calls(shell, "attachConversation").map((a) => JSON.stringify(a.conversation))).size).toBe(1);
     expect(header(shell).runAll.props.disabled).toBe(false);
+  });
+});
+
+describe("the selection's centre, with two scenarios of one name", () => {
+  const inA = { ...signIn, id: "a/sign-in", dir: "a" };
+  const inB = { ...signIn, id: "b/sign-in", dir: "b" };
+  const options = { scenarios: [signOut, inA, inB], runs: [], findings: [] };
+
+  it("runs the scenarios selected now, not the ones before", async () => {
+    const { shell } = await boot(options);
+    await choose(shell, ["sign-out", "a/sign-in"]);
+    await choose(shell, ["sign-out", "b/sign-in"]);
+    await act(shell, shell.byText("ui-button", "Run 2 scenarios"));
+    expect(calls(shell, "createBatch")).toEqual([{ scenarios: ["sign-out", "b/sign-in"] }]);
+  });
+
+  it("deletes the scenarios selected now, not the ones before", async () => {
+    const { shell, backend } = await boot(options);
+    await choose(shell, ["sign-out", "a/sign-in"]);
+    await choose(shell, ["sign-out", "b/sign-in"]);
+    await act(shell, shell.byText("ui-button", "Delete 2 scenarios"));
+    await act(shell, shell.one("ui-confirm"), "confirm");
+    expect(calls(shell, "deleteScenario")).toEqual([{ id: "sign-out" }, { id: "b/sign-in" }]);
+    expect(backend.scenarios.map((x) => x.id)).toEqual(["a/sign-in"]);
   });
 });
 
