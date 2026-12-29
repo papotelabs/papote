@@ -247,11 +247,8 @@ mod tests {
         let read = refusal(File, "/w/a", Some(FileAccess::Read));
         assert!(body(&read, Cure::Card).starts_with("Gemini is not allowed to read /w/a "));
         for cure in [Cure::GrantAgain, Cure::Card, Cure::Unblock { asked: true }] {
-            let said = body(&refusal(Program, "gemini", None), cure);
-            assert!(
-                !said.contains("emove"),
-                "never suggests removing the plugin: {said}"
-            );
+            // Never suggests removing the plugin.
+            assert!(!body(&refusal(Program, "gemini", None), cure).contains("emove"));
         }
     }
 
