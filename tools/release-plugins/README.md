@@ -11,7 +11,7 @@ through `papote.propose_plugin`, adds what is wanted.
 
 `plugins.json` is the one place that lists them (24: files, git, wiki, claude, mistral, mammouth, openai, anthropic, gemini, ollama, diagrams,
 mockups, screenshot, dashboard, browser, security, rust, typescript, docker, terminal, monitor, runner, map, calendar). `demo` and `dice-faces` are
-test plugins: `list.mjs` refuses a list that names them, and `tools/release-plugins/bundle.mjs`
+example plugins kept in [papote-example-plugins](https://github.com/papotelabs/papote-example-plugins), never bundled: `list.mjs` refuses a list that names them, and `tools/release-plugins/bundle.mjs`
 fails a bundle that holds them.
 
 ## Make the export

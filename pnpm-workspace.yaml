@@ -5,7 +5,7 @@ packages:
   - packages/*
   - plugins/*
 
-# esbuild (the demo plugin bundles its views with it) checks its platform binary on install.
+# esbuild (the plugins bundle their views with it) checks its platform binary on install.
 onlyBuiltDependencies:
   - esbuild
 

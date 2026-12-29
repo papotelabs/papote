@@ -1,0 +1,6 @@
+1407f4d0ba7179dbd60b77491b2be729275afd2d574f09047777f4003854df2c  lab-plugin/src/lib.rs
+1a90f4da54039e6b83c6dcb64119c3012b0d0d275754bf3090d52149b8274e02  lab-plugin/Cargo.toml
+d79d8ef2260660c6fd8eeb5b9fdaba03674e2da17b3c83cab269a9a8af55a094  lab-plugin/Cargo.lock
+650a3d15b4566b9e12737323bbcb27e4257d53205d57ec2e46ee0feb84cb9b26  ../papote-plugin-runner/wit/plugin.wit
+b3d924f8c7bf034386e2e4fe17e1ef16e23092f647ab928ab19e8605cdacb136  tests/lab-plugins/roller/backend.wasm
+b3d924f8c7bf034386e2e4fe17e1ef16e23092f647ab928ab19e8605cdacb136  tests/lab-plugins/facer/backend.wasm
