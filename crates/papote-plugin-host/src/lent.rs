@@ -72,10 +72,10 @@ impl Inner {
                 proxy.credentials().set_network(ws, &id, network);
             }
             Some(Err(_)) => {
-                // The grant's text is not logged: it is read from the person's stored grant.
+                // Nothing of the grant or its caller is logged (CodeQL cleartext-logging).
                 eprintln!(
-                    "papote-server: plugin {plugin} in {ws}: its grant's network cannot be read; \
-                     its proxy credential is withdrawn"
+                    "papote-server: a plugin's grant network cannot be read; its proxy credential \
+                     is withdrawn"
                 );
                 proxy.credentials().revoke(ws, &id);
             }
