@@ -6,32 +6,14 @@
 // A broken test setup panics: that is a failing test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use crate::host::Host;
-use crate::start::restart_tests::{hold, host, phase, ws};
+use crate::start::restart_tests::{bounded, hold, host, phase, reaches, ws};
 use papote_core::plugin::view::PluginState;
 use std::collections::BTreeSet;
-use std::future::Future;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 fn only(plugin: &str) -> BTreeSet<String> {
     BTreeSet::from([plugin.to_owned()])
-}
-
-/// Returns once the plugin is in `state`, a turn of the runtime at a time: the start runs in
-/// a task of its own.
-async fn reaches(host: &Host, state: PluginState) {
-    while phase(host).0 != state {
-        tokio::task::yield_now().await;
-    }
-}
-
-/// `test`, failed rather than left hanging when the wait it checks never ends.
-async fn bounded<T>(test: impl Future<Output = T>) -> T {
-    tokio::time::timeout(Duration::from_secs(30), test)
-        .await
-        .expect("the wait never ended")
 }
 
 #[tokio::test]

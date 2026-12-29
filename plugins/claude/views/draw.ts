@@ -4,14 +4,15 @@
 // `@papote/plugin/provider`.
 
 import {
-  createReader, field, notSetUp, notSetUpBadge, overallRow, overallText, providersLink, readSource, readStatusAs, serviceRow, small, type ProviderReader, type Source,
+  createReader, field, notSetUp, notSetUpBadge, overallLine, providersLink, readSource, readStatusAs, serviceRow, small,
+  type FailedPlace, type ProviderReader, type Source,
 } from "@papote/plugin/provider";
 import { el, type ElementNode } from "@papote/plugin/view";
 import { cliOf, isPlan, isStatusRead, type ClaudeCli, type PlanUsage, type Service, type StatusRead } from "../shared/types.ts";
-import { meterFigure, meterName, meterReset, overallLook, serviceLook, type Meter } from "./model.ts";
+import { meterFigure, meterName, meterReset, serviceLook, type Meter } from "./model.ts";
 import type { Key, Strings } from "./strings.ts";
 
-export { Region, failure, loading, providersLink, readRefreshMinutes, sentence, small, type Source } from "@papote/plugin/provider";
+export { Region, loading, providersLink, readRefreshMinutes, sentence, small, type Source } from "@papote/plugin/provider";
 
 /** The status page's address, until a read says its own. */
 export const STATUS_PAGE = "https://status.claude.com";
@@ -64,10 +65,12 @@ export function reader(sinks: Sinks): Reader {
   return { all: reads.all, cli: reads.cli, quota: reads.extra };
 }
 
-/** The overall line: a mark and words. */
-export function overall(status: StatusRead["status"], s: Strings) {
-  return overallRow(overallLook(status.indicator), overallText(status.indicator, status.description, s.t("allOk")));
-}
+/** The overall line: the status pill every provider draws. */
+export const overall = (status: StatusRead["status"], s: Strings) => overallLine(status, s.t("allOk"));
+
+/** Where a failed read is told, in the tab and the panel alike: one toast for both. */
+export const quotaPlace = (s: Strings): FailedPlace => ({ id: "read:quota", what: s.t("quotaNotLoaded"), locale: s.locale });
+export const cliPlace = (s: Strings): FailedPlace => ({ id: "read:cli", what: s.t("cliNotLoaded"), locale: s.locale });
 
 /** One service and its state, in a mark and words. */
 export const service = (x: Service, s: Strings) => serviceRow(x, s, serviceLook);

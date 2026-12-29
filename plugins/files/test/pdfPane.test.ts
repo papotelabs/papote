@@ -10,6 +10,7 @@ import { iconOf } from "../views/address.ts";
 import { codeOf, pagesOf, pdfFacts, pdfProblem } from "../views/pdfPreview.ts";
 import { strings } from "../views/strings.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 const s = strings("en");
 

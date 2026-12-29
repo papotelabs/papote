@@ -4,7 +4,7 @@
 //! a wait on a card, and a nested run inside it is bounded by that again.
 
 use super::World;
-use super::agents::{file, start_with, tool, with_agents};
+use super::agents::{Files, file, start_with, tool, with_agents};
 use super::ask_input;
 use super::confirm_notify::result_of;
 use crate::card::{CardAnswer, QuestionAnswer};
@@ -14,23 +14,27 @@ use crate::fakes::block_on;
 use crate::provider::ModelRequest;
 use crate::tools::dotted_name;
 use serde_json::{Value, json};
+use std::sync::Arc;
 
-fn handoff(agent: &str) -> Value {
+pub(super) fn handoff(agent: &str) -> Value {
     json!({ "agent": agent, "task": "Take it from here.", "mode": "handoff" })
+}
+
+/// An agent file of `name` in the workspace, `tools` its front matter's tool line (or none).
+pub(super) fn agent(name: &str, tools: &str) -> crate::agent_file::AgentText {
+    file(
+        &format!(".papote/agents/{name}.md"),
+        &format!("---\nname: {name}\ndescription: Works.\n{tools}---\nWork."),
+    )
 }
 
 /// `with_agents` (with `reviewer`: `files.read`, `papote.guide`) plus `helper` (every tool),
 /// `narrow` (`files.read`, `papote.call_agent`), `first` (`files.read`, `git.push`,
 /// `papote.call_agent`) and `middle` (`git.*`, `papote.call_agent`); the plugins offer
-/// `files.read` and `git.push`; a conversation of `starter` that never asks.
-fn world(starter: &str) -> World {
+/// `files.read` and `git.push`; a conversation of `starter` that never asks. Also the agent
+/// files, to change.
+pub(super) fn world_files(starter: &str) -> (World, Arc<Files>) {
     let (mut w, files) = with_agents();
-    let agent = |name: &str, tools: &str| {
-        file(
-            &format!(".papote/agents/{name}.md"),
-            &format!("---\nname: {name}\ndescription: Works.\n{tools}---\nWork."),
-        )
-    };
     files.0.lock().unwrap().extend([
         agent("helper", ""),
         agent("narrow", "tools: [files.read, papote.call_agent]\n"),
@@ -48,17 +52,27 @@ fn world(starter: &str) -> World {
         ..Default::default()
     };
     block_on(w.engine.choose(&w.conv, &patch)).unwrap();
-    w
+    (w, files)
 }
 
-fn offered(request: &ModelRequest) -> Vec<String> {
+/// [`world_files`] without the files.
+pub(super) fn world(starter: &str) -> World {
+    world_files(starter).0
+}
+
+pub(super) fn offered(request: &ModelRequest) -> Vec<String> {
     let mut names: Vec<String> = request.tools.iter().map(|t| dotted_name(&t.name)).collect();
     names.sort();
     names
 }
 
-fn names(list: &[&str]) -> Vec<String> {
+pub(super) fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|n| (*n).to_owned()).collect()
+}
+
+/// The names of the agents bounding `conv`'s tools.
+pub(super) fn bound_names(conv: &crate::conversation::Conversation) -> Vec<String> {
+    conv.tool_bound.iter().map(|b| b.agent.clone()).collect()
 }
 
 #[test]
@@ -186,6 +200,47 @@ fn a_nested_run_after_a_handoff_is_bounded_by_the_agent_handed_from() {
             "papote.request_tool"
         ])
     );
+}
+
+#[test]
+fn the_bound_outlives_the_turn_and_holds_on_the_next_one() {
+    let w = world("narrow");
+    w.provider
+        .push_tool_call("h1", "papote__call_agent", handoff("helper"));
+    w.provider.push_text("Handed over.");
+    w.send("Push it.");
+    assert_eq!(bound_names(&w.conversation()), names(&["narrow"]));
+
+    w.provider.push_text("Still within narrow.");
+    w.send("And again.");
+    let requests = w.provider.requests();
+    let last = requests.last().unwrap();
+    assert!(
+        !offered(last).contains(&"git.push".to_owned()),
+        "{:?}",
+        offered(last)
+    );
+}
+
+#[test]
+fn a_conversation_a_call_prepares_is_bound_by_its_caller_for_good() {
+    let w = world("narrow");
+    w.provider.push_tool_call(
+        "n1",
+        "papote__call_agent",
+        json!({ "agent": "helper", "task": "Push it.", "mode": "new" }),
+    );
+    w.provider.push_text("Prepared.");
+    w.send("Prepare it.");
+    let made = block_on(w.engine.conversations_snapshot()).unwrap();
+    let prepared: Vec<_> = made
+        .conversations
+        .into_values()
+        .flatten()
+        .filter(|c| c.prepared_by.is_some())
+        .collect();
+    assert_eq!(prepared.len(), 1);
+    assert_eq!(bound_names(&prepared[0]), names(&["narrow"]));
 }
 
 #[test]

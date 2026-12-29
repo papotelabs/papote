@@ -107,8 +107,12 @@ async fn run(file: Option<&str>, extra: &[&str], remote: bool, key: &str) -> Run
     .await
     .expect("the server gave no verdict");
     drop(stdin);
-    let _ = child.wait().await;
-    let errors = errors.await.unwrap();
+    // Bounded, to say what was stuck: the server's stop takes 8 s at most.
+    let ended = tokio::time::timeout(Duration::from_secs(60), child.wait()).await;
+    let _ = ended.expect("the server, or a process it started, still ran after its stdin closed");
+    let errors = tokio::time::timeout(Duration::from_secs(60), errors).await;
+    let errors = errors.expect("the server's stderr stayed open after it exited");
+    let errors = errors.unwrap();
     Run {
         ready,
         said,

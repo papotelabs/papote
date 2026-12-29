@@ -256,6 +256,11 @@ fn call(params: &Value) -> Value {
             let program = args["program"].as_str().unwrap_or_default();
             text(format!("{:?}", process::program_state_of(program)), false)
         }
+        // `ProgramStatus::Ready`, `…::Missing`, `…::NotGranted` or `…::Blocked`.
+        "program_status" => {
+            let program = args["program"].as_str().unwrap_or_default();
+            text(format!("{:?}", process::program_status_of(program)), false)
+        }
         "secret" => reply(secrets::read(args["id"].as_str().unwrap_or_default())),
         "settings" => reply(settings::get()),
         "slot" => reply(slots::call(&args["params"].to_string())),

@@ -118,7 +118,7 @@ export const UI_PROPS = {
   "ui-spinner": ["label"],
   "ui-segmented": ["value", "options", "label", "disabled"],
   "ui-select": ["value", "options", "label", "placeholder", "disabled"],
-  "ui-checkbox": ["checked", "indeterminate", "label", "disabled", "detail", "badge"],
+  "ui-checkbox": ["checked", "indeterminate", "label", "disabled", "detail", "badge", "done"],
   "ui-radio-group": ["value", "options", "label", "disabled"],
   "ui-switch": ["checked", "label", "disabled"],
   "ui-tabs": ["label"],

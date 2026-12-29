@@ -69,6 +69,7 @@ fn base(title: &str) -> ChangeSet {
             working_folder: None,
             proposed_by: None,
             prepared_by: None,
+            tool_bound: Vec::new(),
             automation: None,
             waiting_for_place_since: None,
             created_at: Timestamp(1),

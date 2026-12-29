@@ -65,6 +65,11 @@ impl PublicOrigin {
         )
     }
 
+    /// The host alone, lowercase (an IPv6 address in brackets).
+    pub fn host(&self) -> &str {
+        &self.host
+    }
+
     /// Whether the origin is `https://`.
     pub fn is_https(&self) -> bool {
         self.https

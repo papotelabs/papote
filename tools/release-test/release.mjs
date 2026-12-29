@@ -6,6 +6,8 @@
 //   node tools/release-test/release.mjs publish --version V|next [--channel C]
 //                                                                 add-release, then feed
 //                                                                 (the channel follows the version: x.y.z-beta.N is beta)
+//   node tools/release-test/release.mjs plugins <zip|id>... [--channel C]
+//                                                                 plugin packages alone, no installer (README, section 7b)
 //
 // Keys are given by PATH in environment variables and never read here (see README.md):
 //   TAURI_SIGNING_PRIVATE_KEY           Papote's update key file (tauri signer generate -w)
@@ -25,6 +27,7 @@ import { channelFor, fail, installerName, isVersion, option, runMain, VERSION_FO
 import { ROLES, keyArgs, keyFile, minisignPublicKey } from "../release-common/keys.mjs";
 import { papotePublish } from "../release-common/publish.mjs";
 import { tauriBuild } from "../release-common/tauri-build.mjs";
+import { addPlugins, parsePluginsArgs, planPlugins } from "../release/plugins.mjs";
 import { buildDir, checkout, installersDir, releaseUrl, repoDir } from "./paths.mjs";
 
 const outside = [
@@ -125,6 +128,20 @@ function publishRelease(args) {
   papotePublish(repoDir, ["feed", "--base-url", releaseUrl]);
 }
 
+/**
+ * `plugins <zip|id>... [--channel C]`: packages added with the production command's checks and
+ * `add-plugin` arguments (publisher and reviewed from tools/catalogue/catalogue.json), then the
+ * metadata re-signed. No pages and no push: the test repository is served from this machine.
+ * @param {string[]} args
+ */
+function publishPlugins(args) {
+  const { targets, channel } = parsePluginsArgs(args);
+  const planned = planPlugins(targets);
+  const k = tufKeys();
+  const keys = keyArgs([k.targets, k.snapshot, k.timestamp]);
+  addPlugins(planned, { channel, repoDir, keys, run: (a) => papotePublish(repoDir, a) });
+}
+
 await runMain("release.mjs", () => {
   const [command, ...rest] = process.argv.slice(2);
   switch (command) {
@@ -140,7 +157,10 @@ await runMain("release.mjs", () => {
     case "publish":
       publishRelease(rest);
       break;
+    case "plugins":
+      publishPlugins(rest);
+      break;
     default:
-      fail("give a command: versions, init, build [--version V|next], publish --version V|next");
+      fail("give a command: versions, init, build [--version V|next], publish --version V|next, plugins <zip|id>... [--channel C]");
   }
 });

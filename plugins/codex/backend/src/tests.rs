@@ -159,6 +159,37 @@ fn runs_codex_once_and_again_on_refresh() {
 }
 
 #[test]
+fn detects_again_when_the_programs_state_changes_and_once_while_it_stays() {
+    let setup = Setup::of(Fake {
+        state: ProgramState::Missing,
+        ..Fake::default()
+    });
+    let mut s = setup.started();
+    // (the state Papote reports, the answer's state, runs so far, when the answer was detected):
+    // the clock moves on 1 ms before each call; an unchanged state answers the kept detection.
+    let steps = [
+        (ProgramState::Missing, "missing", 0, 1_000_001),
+        (ProgramState::Blocked, "blocked", 0, 1_000_002),
+        (ProgramState::Ready, "ready", 1, 1_000_003),
+        (ProgramState::Ready, "ready", 1, 1_000_003),
+        (ProgramState::Blocked, "blocked", 1, 1_000_005),
+    ];
+    for (state, word, runs, at) in steps {
+        setup.host.0.borrow_mut().state = state;
+        setup.net.advance(1);
+        let cli = ask(&mut s, "cli.inspect", json!({}))["result"]["cli"].clone();
+        assert_eq!(
+            (
+                &cli["state"],
+                &cli["detectedAt"],
+                setup.host.0.borrow().runs.len()
+            ),
+            (&json!(word), &json!(at), runs),
+        );
+    }
+}
+
+#[test]
 fn the_cli_answer_holds_no_sign_in_and_nothing_codex_printed_but_its_version() {
     let setup = Setup::of(Fake {
         run: Ok(printed(

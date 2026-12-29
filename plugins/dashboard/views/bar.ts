@@ -1,11 +1,13 @@
 // The page's header (wiki: Dashboard plugin › Dashboards): a `ui-page-header` titled Dashboard,
 // the shown dashboard's count of panels under it, and its toolbar: the dashboards as tabs (icon
-// and name, the current one marked) as its control, and one ⋯ menu, "Actions for {name}", the same
-// at every width: add a panel, rename or change icon, move left or right, new dashboard, delete.
+// and name, the current one marked) as its control, the strip's own "+" (New dashboard) at its end
+// while the file is writable and under the limit of dashboards, and one ⋯ menu, "Actions for
+// {name}", the same at every width: add a panel, rename or change icon, move left or right, delete
+// (and New dashboard, disabled, while the "+" is not there: read-only or at the limit).
 // Reordered too by dragging a name or Ctrl+Shift+←/→ on a focused name (the shell's tab strip), and
 // Alt+←/→, which moves the focused one; a move by the menu or Alt is said in the live region. Below
-// 48 rem the shell draws the tabs as a picker (`collapse`): a chip that opens the list. The strip's
-// own "+" is not used: the shell draws it only on `look: "browser"`, and not in the picker.
+// 48 rem the shell draws the tabs as a picker (`collapse`): a chip that opens the list, the "+"
+// beside it.
 
 import { LiveProp, el, insert, remove, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
 import type { DashboardData } from "../shared/types.ts";
@@ -90,8 +92,9 @@ export class Bar {
 
   /**
    * The ⋯ menu's entries, all of them there at every width (none folds in or out of the bar): the
-   * shown dashboard's, then New dashboard, then Delete. Move left and Move right do what dragging a
-   * tab and Alt+←/→ do.
+   * shown dashboard's, then Delete. New dashboard is the strip's "+"; while that is not there
+   * (read-only, at the limit) the menu still names it, disabled. Move left and Move right do what
+   * dragging a tab and Alt+←/→ do.
    */
   private items(view: BarView): ToolbarItem[] {
     const { w } = this.host;
@@ -102,16 +105,18 @@ export class Bar {
       { key: "details", label: w.t("details"), icon: "pencil", show: "menu", disabled: off },
       { key: "left", label: w.t("moveLeft"), icon: "arrow-left", show: "menu", disabled: off || at <= 0 },
       { key: "right", label: w.t("moveRight"), icon: "arrow-right", show: "menu", disabled: off || at < 0 || at >= view.dashboards.length - 1 },
-      { key: "new", label: w.t("newDashboard"), icon: "plus", show: "menu", separator: true, disabled: off || view.atLimit },
+      ...(canCreate(view) ? [] : [{ key: "new", label: w.t("newDashboard"), icon: "plus", show: "menu", separator: true, disabled: true } satisfies ToolbarItem]),
       { key: "delete", label: w.t("deleteDashboard"), icon: "trash-2", show: "menu", danger: true, separator: true, disabled: off || view.dashboards.length < 2 },
     ];
   }
 
-  /** The tabs as the toolbar's control; the shown dashboard's menu, and New dashboard, in its ⋯. */
+  /** The tabs as the toolbar's control, with the "+" of New dashboard; the shown dashboard's menu in its ⋯. */
   private toolbar(view: BarView): ElementNode<"ui-page-toolbar"> {
     const { w } = this.host;
     this.tabs = view.dashboards.map((d) => el("ui-tab", { key: d.id, label: d.name, icon: d.icon, current: d.id === view.current }));
-    const strip = el("ui-tabs", { label: w.t("barLabel"), reorderable: view.writable, collapse: true, keys: ["Alt+ArrowLeft", "Alt+ArrowRight"] }, this.tabs, {
+    const create = canCreate(view);
+    const props = { label: w.t("barLabel"), reorderable: view.writable, collapse: true, keys: ["Alt+ArrowLeft", "Alt+ArrowRight"], ...(create ? { addLabel: w.t("newDashboard") } : {}) };
+    const strip = el("ui-tabs", props, this.tabs, {
       select: (p) => this.host.select(p.key),
       reorder: (p) => this.host.move(p.key, p.to),
       // The focused tab (`key`), else the current one (a shell that does not say which).
@@ -121,13 +126,14 @@ export class Bar {
         const id = typeof k.key === "string" && s.dashboards.some((d) => d.id === k.key) ? k.key : s.current;
         this.step(id, k.name === "Alt+ArrowLeft" ? -1 : 1);
       },
+      // Listened to only while it can be done: the shell draws the "+" for a listener.
+      ...(create ? { add: () => this.host.create() } : {}),
     });
     const name = view.dashboards.find((d) => d.id === view.current)?.name ?? "";
     const items = this.items(view);
     const node = el("ui-page-toolbar", { label: w.t("barActions"), overflowLabel: w.t("dashboardMenu", { name }), items }, [strip], {
       press: ({ key }) => {
-        if (key === "new") this.host.create();
-        else if (key === "details") this.host.openDetails();
+        if (key === "details") this.host.openDetails();
         else if (key === "add-panel") this.host.addPanel();
         else if (key === "delete") this.host.openDelete();
         else if (key === "left" || key === "right") this.step(this.shown?.current ?? "", key === "left" ? -1 : 1);
@@ -142,4 +148,9 @@ export class Bar {
     const i = this.shown?.dashboards.findIndex((d) => d.id === id) ?? -1;
     if (i >= 0) this.host.move(id, i + by, true);
   }
+}
+
+/** Whether a dashboard can be added now: the file writable and under the limit. */
+function canCreate(view: BarView): boolean {
+  return view.writable && !view.atLimit;
 }

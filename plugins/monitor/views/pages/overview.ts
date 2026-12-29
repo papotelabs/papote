@@ -59,7 +59,7 @@ function topTable(count: number, env: PageEnv, w: OverviewWords): Drawn<PageEnv>
     rows.push(row);
     const cells: ElementNode[] = [
       // One line a row: the name, then what it runs, small; a figure never wraps (`truncate` is a text's one line).
-      el("ui-row", { gap: 2, align: "center" }, [el("ui-text", {}, [row.name.node]), el("ui-text", { size: "small", emphasis: "low", truncate: true }, [row.sub.node])]),
+      el("ui-row", { gap: 2, align: "center" }, [el("ui-text", { truncate: true }, [row.name.node]), el("ui-text", { size: "small", emphasis: "low", truncate: true }, [row.sub.node])]),
       ...(row.kind ? [el("ui-text", { size: "small", truncate: true }, [row.kind.node])] : []),
       bar,
       el("ui-text", { truncate: true }, [row.size.node]),

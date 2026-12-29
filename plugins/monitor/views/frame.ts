@@ -35,7 +35,12 @@ export interface FrameActions {
 
 const small = (node: LiveText): ElementNode => el("ui-text", { size: "small" }, [node.node]);
 
-/** A fact with a tooltip for what it leaves out. The tooltip hangs on a row: the shell finds no `ui-text` to hang it on. */
+/**
+ * A fact with a tooltip for what it leaves out. The tooltip hangs on a row: the shell finds no
+ * `ui-text` to hang it on. Nothing in the header can take the focus without looking like an
+ * action, so what a tooltip says that the pages do not (the start, the sampling period) is said
+ * again in the frame's quiet line under the page (`about`), where the keyboard and the eye read it.
+ */
 class Fact {
   readonly node: ElementNode;
   private readonly text = new LiveText("");
@@ -179,6 +184,8 @@ export class Frame {
   private readonly usage = new Fact();
   /** Tooltip: the sampling period. */
   private readonly sampled = new Fact();
+  /** The line under the page: when the server started and how often it is sampled. */
+  private readonly about = new LiveText("");
   private readonly lan = new Holder<FrameEnv>();
   private readonly publicIp = new Holder<FrameEnv>();
   private readonly reveal: Reveal = { shown: false };
@@ -210,7 +217,11 @@ export class Frame {
     this.status = new LiveProp(header, "badge");
     this.version = new LiveProp(header, "meta");
     // The pages' tabs under it; each page puts its own controls first (pages/*.ts).
-    this.node = el("ui-stack", { gap: 0 }, [header, el("ui-stack", { padInline: 3, padBlock: 1 }, [strip]), el("ui-stack", { pad: 3 }, [body])]);
+    this.node = el("ui-stack", { gap: 0 }, [
+      header,
+      el("ui-stack", { padInline: 3, padBlock: 1 }, [strip]),
+      el("ui-stack", { pad: 3, gap: 3 }, [body, el("ui-text", { size: "small", emphasis: "low" }, [this.about.node])]),
+    ]);
   }
 
   /** The tab was hidden: a public IP that was shown is masked at the next update, as at a mount. */
@@ -237,6 +248,7 @@ export class Frame {
         p && p.machine.cpus > 0 ? w.t("machine", { cores: w.plural("cores", p.machine.cpus), memory: f.bytes(p.machine.memoryBytes) }) : "",
       ),
       ...(p && sampled !== null ? this.sampled.set(w.t("sampled", { time: f.clock(sampled) }), w.t("sampledTip", { seconds: p.intervalSeconds })) : this.sampled.set("", "")),
+      ...this.about.set(p && server && server.startedAt > 0 ? w.t("about", { since: f.when(server.startedAt, env.now), seconds: p.intervalSeconds }) : ""),
       ...this.lan.show(env.state.addresses?.lan ? "lan" : `none:${String(env.state.addresses !== null)}`, lanPart, env),
       ...this.publicIp.show(`${publicIpShape(env.state.addresses)}:${String(this.masks)}`, (e) => publicIpPart(e, this.reveal), env),
       ...this.alertChip.update({ alerts: env.state.alerts, words: w, formats: f }),

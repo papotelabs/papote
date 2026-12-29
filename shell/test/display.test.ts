@@ -111,6 +111,7 @@ describe("the tree's rules for the new components", () => {
     expect(tree.apply([insert(el("p", "ui-progress", { label: "Indexing" }, [txt("pt", "3 of 8")]))])[0]).toMatchObject({ code: "bad-node" });
     expect(tree.apply([insert(el("a", "ui-avatar", { name: "Ada", src: "https://example.com/a.png" }))])[0]).toMatchObject({ code: "bad-prop" });
     expect(tree.apply([insert(el("e", "ui-empty", { title: "Nothing yet" }, [el("eb", "ui-button", {}, [txt("ebt", "Add")])]))])).toEqual([]);
+    expect(tree.apply([insert(el("ec", "ui-empty", { title: "Not set up", compact: true }))])).toEqual([]);
     expect(tree.apply([insert(el("s", "ui-scroll", { label: "History" }, [txt("st", "…")]))])).toEqual([]);
   });
 });

@@ -28,9 +28,10 @@ import { installActionLabel, refusalText, type Picked } from "../../state/instal
 import { installPlan } from "../../state/pluginInstall";
 import { fingerprintEnds, six, sixAround } from "../../state/sourceInstallStrings";
 import { permissionRows } from "../../state/storePage";
-import { Button, Dialog, Glyph } from "../lib";
+import { Button, Dialog, DialogFooter, Glyph } from "../lib";
 import { BADGE_FILE, IF_SIGNED, IF_UNSIGNED, IS_FP } from "./installLook";
 import { BADGE_ACCENT, BADGE_CUSTOM } from "./marketLook";
+import { ReviewedMark } from "./ReviewedMark";
 import { UpdateDiffLines } from "./UpdateDiffLines";
 import { ins, insAround } from "./installStrings";
 
@@ -45,6 +46,10 @@ export interface InstallConfirm {
   from: InstallFrom;
   /** What the package asks for (its store page's), as adding it would grant it. */
   permissions: PluginPermissions;
+  /** The package's publisher (its manifest's name), for a source's install. */
+  publisher?: string | null;
+  /** The listing says Papote's team reviewed it: the confirmation carries the "Reviewed by Papote" mark. */
+  reviewed?: boolean;
   /** The workspace of the page, for **Install and add to <workspace>**. */
   workspace: { slug: string; name: string };
 }
@@ -127,6 +132,12 @@ export function InstallConfirmDialog(props: {
           </p>
         )}
       </Show>
+      <Show when={source !== null && (c.publisher || c.reviewed === true)}>
+        <p class="m-0 flex flex-wrap items-center gap-2 text-sm" data-part="publisher">
+          <Show when={c.publisher}>{(p) => <span>{ins("view.by", { publisher: p() })}</span>}</Show>
+          <Show when={c.reviewed === true}><ReviewedMark /></Show>
+        </p>
+      </Show>
       <ul class="m-0 flex list-disc flex-col gap-1 ps-5 text-sm">
         <Switch>
           <Match when={source}>
@@ -187,8 +198,7 @@ export function InstallConfirmDialog(props: {
         <p class="m-0 text-xs text-muted" data-part="add-note">{six("confirm.addNote", { workspace: c.workspace.name })}</p>
       </Show>
       <Show when={error()}>{(m) => <><p class="m-0 text-xs text-bad-text" role="alert" data-install-error="true">{m()}</p><InvestigateError surface="install" area="Install confirmation" message={m()} plugin={c.plan.plugin} details={{ Version: c.plan.version, From: c.from.kind, Workspace: c.workspace.name }} /></>}</Show>
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="flex-1" />
+      <DialogFooter>
         <Button size="large" emphasis="low" disabled={busy() !== null} onPress={() => { props.onClose(); }}>{six("confirm.cancel")}</Button>
         <Show
           when={!forCard}
@@ -213,7 +223,7 @@ export function InstallConfirmDialog(props: {
             {six("confirm.installAndAdd", { workspace: c.workspace.name })}
           </Button>
         </Show>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

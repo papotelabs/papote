@@ -1,6 +1,7 @@
 //! One session, as the rest of the core sees it: its facts, input, size, the log and the
 //! stream.
 
+use super::busy::{Busy, SEES_EVERY_PROGRAM};
 use super::log::LogRead;
 use super::run::{Allowed, Control, HANGUP_GRACE, Shared, State};
 use super::{
@@ -8,7 +9,7 @@ use super::{
 };
 use crate::emulator::{ScreenText, Snapshot, TermSize};
 use crate::profiles::ProfileId;
-use papote_process::pty::{ForegroundProcess, PtyProbe, PtySize};
+use papote_process::pty::{PtyProbe, PtySize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
@@ -225,20 +226,30 @@ impl Session {
         self.shared.lock().emulator.alternate_screen()
     }
 
-    /// The programs running in front of the shell: empty at its prompt or once it has ended
-    /// ("close while busy" asks first otherwise). See [`PtyProbe::foreground`] for what each
-    /// platform can see: on Windows every process of the session's tree but the shell; on
-    /// Unix the terminal's foreground group when a shell with job control runs a command; a
-    /// WSL session's Linux programs are not seen.
-    pub async fn busy(&self) -> Result<Vec<ForegroundProcess>, SessionError> {
+    /// Whether a program runs in front of the shell, for "close while busy", which asks first
+    /// unless the answer is [`Busy::Idle`]. The probe ([`PtyProbe::foreground`]) answers
+    /// first: on Windows every process of the session's tree but the shell, on Unix the
+    /// terminal's foreground group. On Windows, when it sees none, the screen decides: a
+    /// shell's own command (PowerShell's `Start-Sleep`) and a WSL session's Linux programs are
+    /// no process of the tree, so only a prompt under the cursor reads as idle. A failed probe
+    /// is [`Busy::Unknown`]; an ended session is idle. The rule is [`Busy`]'s.
+    pub async fn busy(&self) -> Busy {
         if self.state() != SessionState::Running {
-            return Ok(Vec::new());
+            return Busy::Idle;
         }
         let probe = self.probe.clone();
         // A few system calls, on Windows a snapshot of every process: off the workers.
-        Ok(tokio::task::spawn_blocking(move || probe.foreground())
-            .await
-            .map_err(std::io::Error::other)??)
+        let found = match tokio::task::spawn_blocking(move || probe.foreground()).await {
+            Ok(found) => found.map_err(SessionError::from),
+            Err(e) => Err(SessionError::Io(std::io::Error::other(e))),
+        };
+        if self.state() != SessionState::Running {
+            // It ended while the probe ran.
+            return Busy::Idle;
+        }
+        // The screen is read after the probe: see `Busy::judge` for why this order.
+        let before_cursor = || self.shared.lock().emulator.before_cursor();
+        Busy::judge(found, before_cursor, SEES_EVERY_PROGRAM)
     }
 
     pub(super) fn shared(&self) -> &Arc<Shared> {

@@ -5,13 +5,13 @@
 // its plugin declares. Approval levels: a workspace's page (or, with `?template=1`, the
 // template's) draws the locked rows, Always deny and the levels in that order, each call naming
 // the scope; Always deny adds and removes items, keeps a refused one typed, and its row is marked
-// when Try it answers with it.
+// when Try it answers with it; a change to Always deny drops that answer, and one still on its way.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DeclaredSize, LevelEntry, LevelView, RiskSizesView, SizeRow } from "../src/api/levelWire";
+import type { DeclaredSize, LevelEntry, LevelView, RiskSizesView, SizeRow, Verdict } from "../src/api/levelWire";
 
 type Handler = (params: Record<string, unknown>) => unknown;
 const handlers = vi.hoisted(() => new Map<string, Handler>());
@@ -279,8 +279,56 @@ describe("Approval levels, a workspace's or the template's", () => {
     type(host, "#level-try-act", "program:docker");
     (q(host, '[data-part="try-it"]') as HTMLFormElement).requestSubmit();
     await settle();
-    expect(q(host, '[data-part="try-answer"]').textContent).toContain("Always deny (program:docker)");
+    expect(q(host, '[data-part="try-answer"]').textContent).toBe("Deny: answered by “Runs docker” in Always deny.");
     const row = q(host, '[data-deny-item="program:docker"]');
     expect(row.className).toContain("bg-accent-soft");
+  });
+
+  /** Types `act` into Try it and presses Try. */
+  async function tryAct(host: ParentNode, act: string): Promise<void> {
+    type(host, "#level-try-act", act);
+    (q(host, '[data-part="try-it"]') as HTMLFormElement).requestSubmit();
+    await settle();
+  }
+  async function denyToo(host: ParentNode, act: string): Promise<void> {
+    type(host, '[data-part="add-always-deny"] [data-field="row-target"]', act);
+    (q(host, '[data-part="add-always-deny"]') as HTMLFormElement).requestSubmit();
+    await settle();
+  }
+  const docker: Verdict = { state: "deny", onceATurn: false, matched: { row: "always-deny", index: 0 } };
+
+  it("drops Try it's answer and marked row when Always deny changes, keeping the act", async () => {
+    serve({ workspace: "w1" });
+    const host = await mount(false);
+    handlers.set("settings.tryLevel", () => docker);
+    await tryAct(host, "program:docker");
+    expect(host.querySelector('[data-part="try-answer"]')).not.toBeNull();
+    await denyToo(host, "rm");
+    expect(denied).toEqual(["program:docker", "program:rm"]);
+    expect(host.querySelector('[data-part="try-answer"]')).toBeNull();
+    expect(q(host, '[data-deny-item="program:docker"]').className).not.toContain("bg-accent-soft");
+    expect((q(host, "#level-try-act") as HTMLInputElement).value).toBe("program:docker");
+  });
+
+  it("drops an answer that lands after the lists changed, and an older press's answer after a newer one", async () => {
+    serve({ workspace: "w1" });
+    const host = await mount(false);
+    const waiting: ((v: Verdict) => void)[] = [];
+    handlers.set("settings.tryLevel", () => new Promise<Verdict>((resolve) => { waiting.push(resolve); }));
+    await tryAct(host, "program:docker");
+    await denyToo(host, "rm");
+    waiting[0]?.(docker);
+    await settle();
+    expect(host.querySelector('[data-part="try-answer"]')).toBeNull();
+    expect(q(host, '[data-deny-item="program:docker"]').className).not.toContain("bg-accent-soft");
+
+    await tryAct(host, "program:docker");
+    await tryAct(host, "program:cargo");
+    waiting[2]?.({ state: "allow", onceATurn: false, matched: { row: "everything-else" } });
+    await settle();
+    waiting[1]?.(docker);
+    await settle();
+    expect(q(host, '[data-part="try-answer"]').textContent).toContain("Allow");
+    expect(q(host, '[data-deny-item="program:docker"]').className).not.toContain("bg-accent-soft");
   });
 });

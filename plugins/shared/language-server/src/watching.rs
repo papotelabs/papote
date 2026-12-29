@@ -29,6 +29,7 @@ pub struct Watching<S: Server> {
     driver: Driver<S>,
     watch: Watch,
     /// The plugin's own reasons for "the server is not installed" (a probe that found none).
+    /// A program not granted or blocked is no such reason: see [`crate::launch::not_found`].
     missing: &'static [&'static str],
     /// The server while it is busy (indexing, loading a project), in the status bar's tray.
     shown: Option<Shown>,

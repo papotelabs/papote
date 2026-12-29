@@ -161,10 +161,13 @@ export function boxOf(el: Element | undefined): Box | null {
   return { left: r.left, top: r.top, width: r.width, height: r.height };
 }
 
-/** The first element in `panel` that takes focus, or the panel itself. */
+/**
+ * The first element in `panel` that takes focus, or the panel itself. A popover's own Close
+ * (`data-overlay-close`, for touch) is skipped: focus starts on its content, a picker's filter.
+ */
 export function focusFirst(panel: HTMLElement): void {
   const first = panel.querySelector<HTMLElement>(
-    "button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])",
+    "button:not([disabled]):not([data-overlay-close]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])",
   );
   (first ?? panel).focus();
 }

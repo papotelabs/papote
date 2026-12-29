@@ -240,6 +240,40 @@ fn a_local_plugin_shadows_the_installed_one_of_its_id() {
 }
 
 #[test]
+fn a_saved_source_does_not_take_an_installed_id_at_start_but_a_folder_given_does() {
+    let (tmp, store) = store_with(&["1.0.0"]);
+    let saved = tmp.path().join("saved");
+    write_plugin(&saved.join("demo-copy"), "demo", "9.0.0");
+    let (catalog, warnings) =
+        Catalog::load_sources(&[], std::slice::from_ref(&saved), Some(&store), &mut |_| {});
+    // The installed one runs under its id; the saved copy is refused, naming it.
+    let demo = catalog.get("demo").unwrap();
+    assert!(matches!(demo.origin, PluginOrigin::Installed { .. }));
+    assert_eq!(demo.manifest.as_ref().unwrap().version, "1.0.0");
+    let copy = catalog.get("folder:demo-copy").unwrap();
+    let why = copy.manifest.as_ref().unwrap_err();
+    assert!(
+        why.contains("\"demo\"") && why.contains("installed"),
+        "{why}"
+    );
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+
+    // The same folder given (the dev loop's `plugins/`, also saved) shadows the installed one.
+    let (catalog, _) = Catalog::load_sources(
+        std::slice::from_ref(&saved),
+        std::slice::from_ref(&saved),
+        Some(&store),
+        &mut |_| {},
+    );
+    let demo = catalog.get("demo").unwrap();
+    assert!(matches!(
+        demo.origin,
+        PluginOrigin::Local { shadows: Some(_) }
+    ));
+    assert_eq!(demo.manifest.as_ref().unwrap().version, "9.0.0");
+}
+
+#[test]
 fn a_refused_local_folder_does_not_shadow() {
     let (tmp, store) = store_with(&["1.0.0"]);
     let local = tmp.path().join("local");

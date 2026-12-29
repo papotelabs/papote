@@ -24,6 +24,7 @@ import { ps } from "../../state/paletteStrings";
 import { currentAddress, framedWorkspace, navigate } from "../../state/router";
 import { IconButton } from "../lib/Button";
 import { LucideIcon } from "../lib/Icon";
+import { pressCounts } from "../lib/trustedPress";
 
 /** English for now, in one place (wiki: UI component guidelines, "Until the layer exists"). */
 const T = {
@@ -173,7 +174,7 @@ export function Palette() {
     if (e.key === "Enter" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
       const row = rows()[indexOf(selected())];
-      if (row) run(row);
+      if (row && pressCounts(e, input)) run(row);
       return;
     }
     // A result's own key (`Alt+Enter`: find in the open file) runs it wherever the selection is.
@@ -182,7 +183,7 @@ export function Palette() {
     const hit = rows().find((r) => r.kind === "result" && r.result.shortcut !== null && sameKeys(r.result.shortcut, press, mac));
     if (hit) {
       e.preventDefault();
-      run(hit);
+      if (pressCounts(e, input)) run(hit);
     }
   };
 
@@ -197,8 +198,11 @@ export function Palette() {
     const match = () => { const r = row(); return r.kind === "command" ? r.match : null; };
     const name = () => { const r = row(); return r.kind === "name" ? r.name : null; };
     const result = () => { const r = row(); return r.kind === "result" ? r.result : null; };
+    // The row itself: a press runs it only when it is the person's, on it (ui/lib/trustedPress.ts).
+    let rowEl: HTMLDivElement | undefined;
     return (
       <div
+        ref={rowEl}
         id={rowId(index())}
         role="option"
         tabIndex={-1}
@@ -209,7 +213,7 @@ export function Palette() {
         // The field keeps focus: a press chooses, it does not blur.
         onPointerDown={(e) => { e.preventDefault(); }}
         onPointerMove={() => { if (!isSel()) setChosen(row().key); }}
-        onClick={() => { run(row()); }}
+        onClick={(e) => { if (rowEl !== undefined && pressCounts(e, rowEl)) run(row()); }}
       >
         <Show when={match()} fallback={<Show when={name()} fallback={<ResultLine result={result()} />}>{(n) => <NameLine name={n()} />}</Show>}>
           {(m) => <CommandLine match={m()} />}

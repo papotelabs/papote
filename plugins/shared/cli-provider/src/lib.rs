@@ -6,7 +6,8 @@
 //!   `wasi:http`, the answer shared between the views; [`statuspage`] parses a Statuspage
 //!   `summary.json`.
 //! - [`RefreshSetting`] (`settings.read`): `statusRefreshMinutes`.
-//! - [`Cli`]: `<program> --version` run through `papote:process`, read into `{ cli }`.
+//! - [`Cli`]: `<program> --version` run through `papote:process`, read into `{ cli }`;
+//!   [`KeptCli`] (`cli.inspect`) keeps that answer while the program's state stays the same.
 //! - [`Web`] and `component` (WebAssembly only): the network and the clock, and the component's
 //!   import of them.
 //! - `testing` (feature `testing`): the stand-in network and the scenarios the plugins' tests share.
@@ -27,7 +28,7 @@ pub mod testing;
 #[cfg(test)]
 mod tests;
 
-pub use cli::Cli;
+pub use cli::{Cli, KeptCli};
 pub use refresh::RefreshSetting;
 pub use status::{StatusCache, StatusPage};
 

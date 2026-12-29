@@ -8,6 +8,7 @@ const EN = {
   "request.noSocket": "No socket.",
   "request.notSent": "The request could not be sent.",
   "request.timeout": "No answer to {method} came in time.",
+  "request.noPress": "Not sent: Papote saw no press of yours for this, and a plugin's code runs in this window. Press it again.",
   "dropped.stopped": "The connection was stopped.",
   "dropped.lost": "The connection to Papote's backend was lost.",
   "retry.socket": "The socket could not be opened.",

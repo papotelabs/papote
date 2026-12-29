@@ -3,9 +3,12 @@
 // the panel's life (a new width, a new locale, the first read and the reads again).
 
 import { el, onContext, onEnvironmentChange, onInit, Region, type ElementNode } from "../view/index.js";
-import { failure, loading, serviceRow, type CommonStrings, type Look, type Source } from "./draw.js";
+import { loading, serviceRow, type CommonStrings, type Look, type Source } from "./draw.js";
+import { setFailedPlugin, setReadAgain, sourcePart, viewPlugin } from "./failed.js";
+import { panelHeading, providerLink } from "./layout.js";
 import { columnsOf, httpsOnly, troubled } from "./model.js";
 import { startRefresher } from "./refresher.js";
+import { sentence, sharedWord } from "./shared.js";
 import type { StatusLike, StatusReadOf } from "./types.js";
 
 /** What differs between plugins' services part. */
@@ -20,21 +23,31 @@ export interface ServicesOptions<S extends StatusLike> {
   statusPage: string;
 }
 
-/** The services part: reading, failed, or the status (see `ServicesOptions`). */
+/**
+ * The services part: reading, the status (see `ServicesOptions`), or, when the read failed, a
+ * danger toast and a muted "Service status not loaded" with Retry (failed.ts), the tab's toast
+ * when both views fail alike.
+ */
 export function servicesPart<S extends StatusLike>(status: Source<StatusReadOf<S>>, s: CommonStrings, o: ServicesOptions<S>): ElementNode {
-  if (status.state === "loading") return loading(s);
-  if (status.state === "failed") return failure(s.t("svcFailed", { reason: status.reason }));
-  const st = status.value.status;
+  const place = { id: "read:status", what: sharedWord(s.locale, "statusNotLoaded"), locale: s.locale };
+  return sourcePart(status, place, {
+    loading: () => loading(s),
+    failed: (reason) => sentence(s.t("svcFailed", { reason })),
+    ok: (read) => services(read.status, s, o),
+  });
+}
+
+function services<S extends StatusLike>(st: S, s: CommonStrings, o: ServicesOptions<S>): ElementNode {
   if (o.narrow) return o.overall(st);
   // The default level (2): the panel's host shifts a lent view's headings under its title (`ui-slot`'s `headingOffset`).
-  const parts: ElementNode[] = [el("ui-heading", {}, [s.t("servicesHeading")]), o.overall(st)];
+  const parts: ElementNode[] = [panelHeading(s.t("servicesHeading")), o.overall(st)];
   const bad = troubled(st.components);
   if (bad.length > 0) parts.push(el("ui-stack", { gap: 1 }, bad.map((x) => serviceRow(x, s, o.look))));
   for (const i of st.incidents) {
     const url = httpsOnly(i.url);
-    parts.push(url ? el("ui-link", { href: url }, [i.name]) : el("ui-text", { size: "small" }, [i.name]));
+    parts.push(url ? providerLink(url, i.name) : el("ui-text", { size: "small" }, [i.name]));
   }
-  parts.push(el("ui-link", { href: httpsOnly(st.url) ?? o.statusPage }, [s.t("svcLink")]));
+  parts.push(providerLink(httpsOnly(st.url) ?? o.statusPage, s.t("svcLink")));
   return el("ui-stack", { gap: 2 }, parts);
 }
 
@@ -63,6 +76,8 @@ export function servicesPanelPage(narrow: boolean): ServicesPanelPage {
 export interface PanelHooks<S> {
   /** The plugin's name, for the log of a failed refresh. */
   name: string;
+  /** The plugin's name as the person reads it ("Codex"); left out, `name` with a capital. */
+  title?: string;
   /** The plugin's words in a locale. */
   strings(locale: string): S;
   setStrings(s: S): void;
@@ -95,6 +110,9 @@ export function startPanel<S extends { locale: string }>(h: PanelHooks<S>): void
     h.setStrings(h.strings(init.locale));
     h.setColumns(columnsOf(context, h.defaultColumns));
     h.redraw();
+    // Retry of a place that names no read of its own: everything again.
+    setReadAgain(() => { void h.readAll(); });
+    setFailedPlugin(viewPlugin(h, init.plugin));
     if (h.startReads) h.startReads(h.readAll);
     else startRefresher(h.name, h.readAll, () => undefined);
     await h.readAll();

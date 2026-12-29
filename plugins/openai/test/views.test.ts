@@ -59,7 +59,7 @@ function sentence(start: string): string[] {
   return text.children.map((id) => shell.nodes.get(id)!).map((n) => (n.kind === "text" ? n.data : n.tag));
 }
 
-const errors = (): string => shell.all("ui-error-state").map((n) => String(n.props.title)).join("\n");
+const errors = (): string => [...shell.all("ui-error-state").map((n) => String(n.props.title)), ...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 const hrefs = (): string[] => shell.all("ui-link").map((l) => String(l.props.href));
 const rowsOf = (label: string): string[] => shell.one("ui-table", { label }).children.map((id) => shell.textOf(shell.nodes.get(id)!));
 
@@ -133,8 +133,8 @@ describe("the OpenAI tab", () => {
   it("says where to set a missing key: the variable or the plugin's settings", async () => {
     await start("openai", backend(NO_KEY));
     const t = shell.text();
-    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["Not set up", "warning"], ["Not the default provider", "idle"]]);
-    expect(shell.one("ui-empty").props).toEqual({ title: "No OpenAI API key yet", icon: "key-round" });
+    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["No key found", "warning"], ["Not the default provider", "idle"]]);
+    expect(shell.one("ui-empty").props).toEqual({ title: "No OpenAI API key yet", icon: "key-round", compact: true });
     // The one sentence ends with the page where a key is made.
     expect(sentence("Set ")).toEqual(["Set ", "ui-code", " before starting Papote, or type the key in ", "ui-link", ", then press Refresh. Get a key in ", "ui-link", "."]);
     expect([...shell.walk(shell.one("ui-empty").id)].filter((n) => n.tag === "ui-link").map((l) => l.props.href)).toEqual(["papote:settings/plugins/plugin/openai", ACCOUNT]);
@@ -242,7 +242,7 @@ describe("the OpenAI panel", () => {
 
   it("says where to set a missing key, stacked at one column", async () => {
     await start("panel", backend(NO_KEY), { columns: 1 });
-    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["Not set up", "warning"]]);
+    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["No key found", "warning"]]);
     expect(sentence("Set the key")).toEqual(["Set the key in ", "ui-link", "."]);
     expect(shell.one("ui-kv").props.layout).toBe("stacked");
   });

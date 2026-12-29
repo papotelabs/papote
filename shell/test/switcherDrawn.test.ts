@@ -55,7 +55,8 @@ function opened(current: Workspace | null): { opener: HTMLElement; pop: HTMLElem
 describe("the workspace switcher's list", () => {
   it("has Home first, marked as the page shown, then the workspaces, then New workspace", () => {
     const { pop } = opened(null);
-    const items = Array.from(pop.querySelectorAll<HTMLElement>("a, button"));
+    // The popover's own Close (for touch) is not one of the list's items.
+    const items = Array.from(pop.querySelectorAll<HTMLElement>("a, button:not([data-overlay-close])"));
     expect(items.map((i) => i.dataset.action ?? i.dataset.workspace)).toEqual(["switcher-home", "test", "diet", "switcher-new-workspace"]);
     expect(items[0]?.textContent.trim()).toBe("Home");
     expect(items[0]?.getAttribute("aria-current")).toBe("page");

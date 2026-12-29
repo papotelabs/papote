@@ -181,6 +181,9 @@ fn start(spec: &Spec, console: &Console) -> io::Result<(OwnedHandle, OwnedHandle
     }
     let mut info = PROCESS_INFORMATION::default();
     process_ctrl_c()?;
+    // Held from the creation of the suspended child until it runs in its job, so the process
+    // never exits ([`crate::exit`]) with the child created and in no job of its own.
+    let _lock = spawn_lock();
     // SAFETY: every pointer handed in lives until the call returns; the command line buffer is
     // writable, as the call asks. Nothing is inherited: the console reaches the child through
     // the attribute, not through handles.

@@ -20,6 +20,7 @@ const EN = {
   reading: "Reading the {provider} provider…",
   detecting: "Detecting the providers again: this can take a few seconds.",
   failed: "Could not read the {provider} provider's state: {reason}",
+  notLoaded: "Provider state not loaded",
   pluginSettings: "the {provider} plugin's settings",
   accountPage: "your {provider} account's API settings",
 

@@ -68,8 +68,11 @@ export interface FailOptions {
   lasting?: boolean;
   /**
    * What was caught (an `Error`, its text): the failure has a cause to look into, and the shell
-   * offers **Investigate** on the toast, handing it over. Leave it out for a plain message (a
-   * validation, a refusal). A `lasting` failure counts as carrying one: its own text.
+   * offers **Investigate** on the toast, handing it over. Left out, the toolkit gives the message
+   * of the backend `call` that just failed in this view, when one plainly goes with the toast (its
+   * text holds that message, or it failed within the last second; never a declined or cancelled
+   * one); with none, a `lasting` failure carries its own text, and a plain message (a validation, a
+   * refusal) none. The same goes for a `toast` with `tone: "danger"`.
    */
   cause?: unknown;
 }

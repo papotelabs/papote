@@ -271,7 +271,10 @@ async fn the_persons_session_is_listed_to_agents_only_when_asked_and_closed_by_t
         (s["state"].clone(), s["held"].clone()),
         (json!("running"), json!(false))
     );
-    assert!(s["busy"].is_boolean() && s.get("exitCode").is_none(), "{s}");
+    // Nothing typed: idle, or unknown while cmd has not drawn its prompt yet; never `true`.
+    let busy = &s["busy"];
+    assert!(busy == false || busy.is_null(), "{s}");
+    assert!(s.get("exitCode").is_none(), "{s}");
 
     assert!(rig.sessions(AGENT_A, false).await.is_empty(), "not shared");
     let all = rig.sessions(AGENT_A, true).await;

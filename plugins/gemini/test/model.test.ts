@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { isAuth, isCli, isStatusRead, refreshMinutesOf, type GeminiAuth } from "../shared/types.ts";
-import { cliState, columnsOf, httpsOnly, isoMs, overallLook, serviceLook, signIn, troubled } from "../views/model.ts";
+import { cliState, isAbsence, columnsOf, httpsOnly, isoMs, overallLook, serviceLook, signIn, troubled } from "../views/model.ts";
 import { strings } from "../views/strings.ts";
 
 const AUTH: GeminiAuth = { settingsFile: true, selected: null, settingsProblem: null, googleSignIn: false, account: null, envFile: null };
@@ -15,7 +15,11 @@ describe("the CLI's state", () => {
     expect(cliState({ ...absent, state: "missing" })).toBe("missing");
     expect(cliState({ ...absent, state: "notGranted" })).toBe("notGranted");
     expect(cliState(absent)).toBe("notGranted");
+    expect(cliState({ ...absent, state: "blocked" })).toBe("blocked");
+    expect(cliState({ ...absent, state: "ready" })).toBe("notGranted");
+    expect(isCli({ ...absent, state: "blocked" })).toBe(true);
     expect(isCli({ ...absent, state: "elsewhere" })).toBe(false);
+    expect([isAbsence("blocked"), isAbsence("missing"), isAbsence("notGranted"), isAbsence("problem"), isAbsence("ready")]).toEqual([true, true, true, false, false]);
     expect(cliState({ found: true, version: null, problem: "exit code 1", detectedAt: 1 })).toBe("problem");
     expect(cliState({ found: true, version: "0.21.0", problem: null, detectedAt: 1 })).toBe("ready");
   });

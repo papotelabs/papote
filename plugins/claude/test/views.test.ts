@@ -48,7 +48,7 @@ function sentence(start: string): string[] {
 }
 
 /** The titles of the error states drawn, one per line. */
-const errors = (): string => shell.all("ui-error-state").map((n) => String(n.props.title)).join("\n");
+const errors = (): string => [...shell.all("ui-error-state").map((n) => String(n.props.title)), ...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 const failing =(message: string): Handler => () => { throw new Error(message); };
 
 afterEach(() => vi.clearAllTimers());
@@ -261,7 +261,7 @@ describe("the Claude panel", () => {
     expect(footers).toHaveLength(1);
   });
 
-  it("at two columns: the footer right under the services, not under the taller quota", async () => {
+  it("at two columns: the status page's link closes the services column, not the taller quota", async () => {
     await start("panel", backend(), { columns: 2 });
     const page = shell.byText("ui-link", "status.claude.com");
     const [left, right] = shell.one("ui-grid").children;
@@ -270,56 +270,27 @@ describe("the Claude panel", () => {
     expect(under(right)).toBe(false);
   });
 
-  it("the footer: a small quiet link flush with the column, no button and its inline padding", async () => {
-    await start("panel", backend(), { columns: 2 });
-    const link = shell.byText("ui-link", "status.claude.com");
-    expect(link.props).toMatchObject({ emphasis: "low" });
-    expect(link.props.truncate).toBeUndefined();
-    expect(shell.all("ui-text").find((t) => t.children.includes(link.id))?.props).toMatchObject({ size: "small" });
+  it("at two columns: the services as every provider panel draws them, the overall pill and the links underlined", async () => {
+    await start("panel", backend({ "status.read": () => DEGRADED }), { columns: 2 });
+    expect(shell.byText("ui-status", "Partially Degraded Service").props.state).toBe("warning");
+    expect(shell.text()).toContain("Claude API Degraded performance");
+    // Never the quiet kind: a link reads as one.
+    expect(shell.byText("ui-link", "Elevated errors").props).toEqual({ href: "https://stspg.io/x" });
+    expect(shell.byText("ui-link", "status.claude.com").props).toEqual({ href: "https://status.claude.com" });
     expect(shell.all("ui-button")).toHaveLength(0);
   });
 
-  it("a troubled service's name is never cut: the row wraps, the state after or under it", async () => {
-    await start("panel", backend({ "status.read": () => DEGRADED }), { columns: 2 });
-    const name = shell.byText("ui-text", "Claude API");
-    expect(name.props.truncate).toBeUndefined();
-    const nameRow = shell.all("ui-row").find((r) => r.children.includes(name.id))!;
-    const line = shell.all("ui-row").find((r) => r.children.includes(nameRow.id))!;
-    expect(line.props).toMatchObject({ wrap: true });
-    expect(shell.textOf(line)).toBe("Claude API Degraded performance");
-  });
-
-  it("at two columns: one overall badge beside the heading, each troubled service a dot, never a second badge", async () => {
-    await start("panel", backend({ "status.read": () => DEGRADED }), { columns: 2 });
-    expect(shell.all("ui-status").map((n) => `${String(n.props.state)} ${shell.textOf(n)}`)).toEqual(["warning Partially Degraded Service"]);
-    const heading = shell.byText("ui-heading", "Services");
-    const headRow = shell.all("ui-row").find((r) => r.children.includes(heading.id))!;
-    expect(headRow.children).toContain(shell.one("ui-status").id);
-    expect(shell.all("ui-status-dot").map((n) => n.props)).toEqual([{ state: "warning", label: "Degraded performance" }]);
-  });
-
-  it("at two columns: an incident is one small quiet line cut with an ellipsis, a link only to an https address", async () => {
-    const incident = (url: string) => ({ ...DEGRADED, status: { ...DEGRADED.status, incidents: [{ ...DEGRADED.status.incidents[0], url }] } });
-    await start("panel", backend({ "status.read": () => incident("https://stspg.io/x") }), { columns: 2 });
-    const link = shell.byText("ui-link", "Elevated errors");
-    expect(link.props).toEqual({ href: "https://stspg.io/x", emphasis: "low", truncate: true });
-    const line = shell.all("ui-text").find((t) => t.children.includes(link.id))!;
-    expect(line.props).toEqual({ size: "small" });
-
-    await start("panel", backend({ "status.read": () => incident("http://stspg.io/x") }), { columns: 2 });
-    expect(shell.all("ui-link").filter((l) => shell.textOf(l) === "Elevated errors")).toHaveLength(0);
-    expect(shell.byText("ui-text", "Elevated errors").props).toMatchObject({ size: "small", truncate: true });
-  });
-
-  it("links the status page the backend names from the footer, and no tab: it is hidden until the person shows it", async () => {
+  it("links the status page the backend names, and no tab: it is hidden until the person shows it", async () => {
     const url = "https://status.example.com/claude";
     await start("panel", backend({ "status.read": () => ({ ...ALL_OK, status: { ...ALL_OK.status, url } }) }), { columns: 2 });
     expect(shell.all("ui-link").map((l) => l.props.href)).toEqual([url]);
   });
 
-  it("links status.claude.com while the status page is not read", async () => {
-    await start("panel", backend({ "status.read": failing("timed out") }), { columns: 1 });
-    expect(shell.byText("ui-link", "status.claude.com").props.href).toBe("https://status.claude.com");
+  it("says the services not loaded, muted with Retry, when the status page is not read", async () => {
+    await start("panel", backend({ "status.read": failing("timed out") }), { columns: 2 });
+    expect(shell.byText("ui-text", "Service status not loaded").props).toEqual({ emphasis: "low", size: "small" });
+    expect(shell.all("ui-error-state")).toEqual([]);
+    expect(shell.byText("ui-button", "Retry")).toBeTruthy();
   });
 
   it("says Claude Code is not set up in short, in the quota's place, and no failure", async () => {
@@ -336,13 +307,10 @@ describe("the Claude panel", () => {
     expect(shell.all("ui-grid")).toHaveLength(0);
   });
 
-  it("says All systems operational when every service works", async () => {
+  it("says All systems operational in the pill when every service works", async () => {
     await start("panel", backend(), { columns: 2 });
-    expect(shell.text()).toContain("All systems operational");
     expect(shell.text()).not.toContain("Operational Claude");
-    expect(shell.byText("ui-text", "All systems operational").props).toMatchObject({ size: "small", tone: "success" });
-    expect(shell.all("ui-status")).toHaveLength(0);
-    expect(shell.all("ui-status-dot")).toHaveLength(0);
+    expect(shell.all("ui-status").map((n) => `${String(n.props.state)} ${shell.textOf(n)}`)).toEqual(["succeeded All systems operational"]);
   });
 
   it("shows the quota when the status page fails, and the status when claude.status fails", async () => {
@@ -352,6 +320,8 @@ describe("the Claude panel", () => {
     await start("panel", backend({ "cli.inspect": failing("stopping"), "quota.read": failing("stopping") }), { columns: 1 });
     expect(shell.text()).toContain("All systems operational");
     expect(errors()).toContain("Could not read the plan quota: stopping");
+    expect(shell.byText("ui-text", "Plan quota not loaded").props).toEqual({ emphasis: "low", size: "small" });
+    expect(shell.all("ui-error-state")).toEqual([]);
   });
 
   it("says when no turn ran yet, and what to do when not signed in", async () => {

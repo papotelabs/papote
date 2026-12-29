@@ -28,6 +28,8 @@ password: the password reaches the Tauri CLI only through its environment. The o
 node tools/release/release.mjs init                    the repository, with the four role keys
 node tools/release/release.mjs build                   the signed installer and the listed plugins
 node tools/release/release.mjs publish [--notes-file F] [--version V] [--channel stable|beta] [--offline]
+node tools/release/release.mjs plugins <zip|id>... [--channel stable|beta] [--offline]
+                                                       plugin packages alone, no installer or app version (Publish plugins alone, below)
 node tools/release/release.mjs github [--version V] [--channel stable|beta] [--draft] [--repo owner/name]
                                                        the release and its installer on GitHub's Releases page (below)
 node tools/release/release.mjs pages [--version V] [--message M] [--no-wait]
@@ -280,7 +282,7 @@ The steps it runs are described below, for a release run by hand or a failure to
    Before the bundling it checks again that the checkout is clean and still at the same commit.
    After it, it checks the following:
    - `..\papote-target\release\builtin-plugins` holds exactly the plugins of
-     `tools/release-plugins/plugins.json`, with no `demo` or `dice-faces` (`bundle.mjs`).
+     the bundled entries of `tools/catalogue/catalogue.json`, with no `demo` or `dice-faces` (`bundle.mjs`).
    - That export's root names the repository's keys, which is what gives its plugins the Papote badge.
    - `papote-server.exe` embeds the root, and neither exe names the release test's `https://localhost:8443`.
    - The installer's `.sig` verifies against the pubkey and names the version.
@@ -321,6 +323,37 @@ The steps it runs are described below, for a release run by hand or a failure to
    nothing.
 8. **Try it**: install the new version on a test machine, or check from an older install with
    Settings › General › Check now.
+
+## Publish plugins alone: `plugins`
+
+```bash
+node tools/release/release.mjs plugins <zip|id>... [--channel stable|beta] [--offline]
+```
+
+Publishes chosen plugin packages to the signed repository without building or publishing an
+installer. A package is a zip from `node tools/catalogue/build.mjs` (default folder
+`..\papote-target\catalogue-packages`; a bare id names its one `<id>-<version>.zip` there) or one
+downloaded from the GitHub Actions artifact. `--channel` defaults to stable. Needs the targets,
+snapshot and timestamp keys (by path, never opened or printed here; no root key).
+
+1. **Checks, before any key is used.** Each zip's `plugin.json` is read from the package, its `id`
+   looked up in `tools/catalogue/catalogue.json`; a package with no entry is refused. For an outside
+   entry (one with `repository`) the manifest's permissions must be exactly the reviewed ones and it
+   may not be `power` (the checks of `tools/catalogue/checks.mjs`, imported). One refusal stops the
+   whole call with nothing added; so does a version already published with other bytes.
+2. **`papote-publish add-plugin`** per package, with `--id`, `--version`, `--channel`, and
+   `--publisher`: the entry's `publisher` for an outside plugin (plus `--reviewed`), `Papote` for
+   a Papote one. The publisher never comes from the zip's manifest. `publish` also passes
+   `--publisher Papote` for the bundled plugins, so every Papote package carries the same signed
+   publisher.
+3. **`refresh`** re-signs targets, snapshot and timestamp, then **`pages`' push** copies the files
+   to the Pages clone, commits "Plugins: <id> <version>, …", pushes and reads the site back (How
+   `pages` works). A package already published with the same bytes is skipped; with nothing new, only
+   an earlier unpushed change is pushed. `--offline` skips the pull of the Pages clone, as in
+   `publish`.
+
+`tools/release-test/release.mjs plugins` runs the same checks and the same `add-plugin` arguments
+against the localhost repository (`tools/release-test/README.md`, section 7b).
 
 ## The release on GitHub
 
@@ -530,6 +563,7 @@ after the rotation's `pages`; until then the workflow's runs fail and write noth
 | `build.mjs` | `build`: the clean-checkout check, the steps and the environment each gets, the checks before and after, the build record |
 | `pages.mjs` | `pages`: the clone's checks and pull, the copy and its order, the installers' check, the commit and push, the read-back |
 | `metadata.mjs` | Reads the TUF metadata; checks a signature against the root (canonical JSON, Ed25519); adopts the workflow's newer timestamp once its signature verifies; checks a key file is the timestamp key |
+| `plugins.mjs` | `plugins`: the arguments, the package found, its manifest read from the zip, the catalogue lookup and checks, the `add-plugin` arguments (shared with `tools/release-test`) |
 | `status.mjs` | `status` |
 | `github.mjs` | `github`: the release, its tag and its assets on GitHub, through its REST API |
 | `verify.mjs` | `verify`: the Pages feed and GitHub's latest release, read back against the local files |

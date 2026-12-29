@@ -73,7 +73,7 @@ async function readingOf(view: "anthropic" | "panel"): Promise<unknown[]> {
   await warm.settle();
 }
 
-const errors = (): string => shell.all("ui-error-state").map((n) => String(n.props.title)).join("\n");
+const errors = (): string => [...shell.all("ui-error-state").map((n) => String(n.props.title)), ...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 const failing = (message: string): Handler => () => { throw new Error(message); };
 
 afterEach(() => vi.clearAllTimers());
@@ -128,10 +128,10 @@ describe("the Anthropic API tab", () => {
     expect(shell.text()).toContain("Papote could not say where its key is");
   });
 
-  it("says no key is not set up, in one badge, links to where it goes, and draws no limit nor model", async () => {
+  it("says no key is found, in the one pill every key-based provider shows, links to where it goes, and draws no limit nor model", async () => {
     await start("anthropic", backend({ "api.read": () => MISSING }));
     const t = shell.text();
-    expect(shell.byText("ui-status", "Not set up").props).toEqual({ state: "warning" });
+    expect(shell.byText("ui-status", "No key found").props).toEqual({ state: "warning", icon: "key-round" });
     // One fact, one badge: no "Key used: None" beside it.
     expect(shell.all("ui-kv-item", { label: "Key used" })).toHaveLength(0);
     expect(t).toContain("ANTHROPIC_API_KEY is not set");
@@ -198,8 +198,8 @@ describe("the Anthropic API panel", () => {
     expect(t).toContain("Degraded performance");
     expect(shell.all("ui-meter")).toHaveLength(2);
     expect(shell.all("ui-grid")).toHaveLength(0);
-    // The tab is hidden until the person turns it on: the panel links to none, and its details stay there.
-    expect(shell.all("ui-link")).toHaveLength(0);
+    // The tab is hidden until the person turns it on: the panel links to none, only to the status page, and its details stay there.
+    expect(shell.all("ui-link").map((l) => shell.textOf(l))).toEqual(["status.claude.com"]);
     expect(t).not.toContain("claude-opus-5-5");
   });
 
@@ -208,15 +208,21 @@ describe("the Anthropic API panel", () => {
     expect(shell.one("ui-grid").props).toMatchObject({ columns: 2, fold: false });
   });
 
-  it("names the API's status: \"API status\", small and quiet, before the badge on one row that wraps", async () => {
+  it("heads the API's status as every provider panel heads its services: the heading, the pill, the status page linked", async () => {
     await start("panel", backend({ "api.read": () => MISSING, "status.read": () => DEGRADED }), { columns: 1 });
+    // The default level: the Dashboard's slot puts it under the panel's h3 title.
+    expect(shell.all("ui-heading").map((h) => `${String(h.props.level ?? "default")} ${shell.textOf(h)}`)).toEqual(["default API status"]);
     const badge = shell.byText("ui-status", "Degraded performance");
-    const row = shell.find("ui-row", (r) => r.children.includes(badge.id));
-    expect(row.props).toMatchObject({ wrap: true });
-    expect(row.children.map((id) => shell.textOf(shell.nodes.get(id)!))).toEqual(["API status", "Degraded performance"]);
-    expect(shell.byText("ui-text", "API status").props).toEqual({ size: "small", emphasis: "low" });
-    // A panel has no heading of its own: the name is text, not a sibling of the panel's title.
-    expect(shell.all("ui-heading")).toHaveLength(0);
+    const column = shell.find("ui-stack", (n) => n.children.includes(shell.byText("ui-heading", "API status").id));
+    expect([...shell.walk(column.id)]).toContain(badge);
+    expect(shell.byText("ui-link", "status.claude.com").props).toEqual({ href: expect.stringMatching(/^https:\/\/status\.claude\.com/) });
+  });
+
+  it("says the API's status not loaded, muted with Retry, and no error state", async () => {
+    await start("panel", backend({ "status.read": failing("timed out") }), { columns: 1 });
+    expect(errors()).toBe("Could not read the API's status: timed out.");
+    expect(shell.byText("ui-text", "API status not loaded").props).toEqual({ emphasis: "low", size: "small" });
+    expect(shell.all("ui-error-state")).toEqual([]);
   });
 
   it("names the rate limits in the sentence that stands in their place, at any width", async () => {
@@ -236,7 +242,7 @@ describe("the Anthropic API panel", () => {
     const pointer = () => shell.all("ui-text").filter((n) => shell.textOf(n).startsWith("Set the key in"));
     for (const read of [MISSING, UNKNOWN]) {
       await start("panel", backend({ "api.read": () => read }), { columns: 1 });
-      expect(shell.byText("ui-status", "Not set up").props).toEqual({ state: "warning" });
+      expect(shell.byText("ui-status", "No key found").props).toEqual({ state: "warning", icon: "key-round" });
       const [line] = pointer();
       expect(pointer()).toHaveLength(1);
       expect(line?.props).toEqual({ size: "small" });
@@ -263,6 +269,8 @@ describe("the Anthropic API panel", () => {
     await start("panel", backend({ "api.read": failing("offline") }), { columns: 1 });
     expect(errors()).toContain("Could not reach the Anthropic API: offline");
     expect(shell.text()).toContain("All systems operational");
+    expect(shell.byText("ui-text", "Provider state not loaded").props).toEqual({ emphasis: "low", size: "small" });
+    expect(shell.all("ui-error-state")).toEqual([]);
   });
 
   it("names what is read while it loads, once", async () => {

@@ -1,9 +1,10 @@
-// Where a bell entry leads and what a desktop notification of it says. Pure.
+// Where a bell entry leads and what a desktop notification of it says. Pure, and free of Solid
+// and of any store: the push service worker (src/push/) builds its notifications with these.
 
 import type { NotificationParams } from "@bindings/NotificationParams";
 import type { WorkspaceEntry } from "@bindings/WorkspaceEntry";
 import { notifyTarget, type NotifyTarget } from "./cardOutcomes";
-import { cutText } from "./notificationRules";
+import { cutText } from "./textCut";
 import { kindWords, nt } from "./notificationStrings";
 import { entryTarget, workspaceHref } from "./routes";
 

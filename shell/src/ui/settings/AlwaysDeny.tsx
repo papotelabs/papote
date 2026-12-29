@@ -13,7 +13,7 @@ import { Button, IconButton, type Choice } from "../lib";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
 import { ItemRowForm } from "./ItemRowForm";
 import { lv } from "./levelStrings";
-import { LV_BUTTONS, LV_HIT, LV_ITEM, LV_ITEM_CODE, LV_ITEM_NAME, LV_RULE, LV_RULES } from "./levelsLook";
+import { LV_BUTTONS, LV_DENY_ROW, LV_HIT, LV_ITEM, LV_ITEM_CODE, LV_ITEM_NAME, LV_RULES } from "./levelsLook";
 import { CARD } from "./look";
 
 const KIND_CHOICES: Choice[] = RULE_KINDS.map((k) => ({ value: k.kind, label: kindWords(k.kind) }));
@@ -97,7 +97,7 @@ export function AlwaysDeny(props: {
             <ul class={LV_RULES} aria-label={lv("deny.label")}>
               <For each={items()}>
                 {(item, i) => (
-                  <li class={isHit(i()) ? `${LV_RULE} ${LV_HIT}` : LV_RULE} data-row="always-deny" data-index={i()} data-deny-item={item}>
+                  <li class={isHit(i()) ? `${LV_DENY_ROW} ${LV_HIT}` : LV_DENY_ROW} data-row="always-deny" data-index={i()} data-deny-item={item}>
                     <span class={LV_ITEM}>
                       <span class={LV_ITEM_NAME}>{itemWords(item)}</span>
                       <span class={LV_ITEM_CODE}>{item}</span>
@@ -122,7 +122,6 @@ export function AlwaysDeny(props: {
             label={lv("deny.add")}
             kinds={KIND_CHOICES}
             busy={busy()}
-            control={null}
             taken={(item) => (items().includes(item) ? lv("deny.taken", { item }) : null)}
             onAdd={(item) => save([...items(), item])}
             data-part="add-always-deny"

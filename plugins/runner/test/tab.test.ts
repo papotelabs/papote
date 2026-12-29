@@ -2,7 +2,7 @@
 // ▶ / ■, the selected script's head, Needs your OK and Allow, the form, Delete with its
 // confirmation, the empty states, the address, and that a read of the list never redraws the form.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeScript } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
 
@@ -69,7 +69,14 @@ async function showRows(): Promise<Node[]> {
   return shell.all("ui-list-item");
 }
 
+// Noon, so a run started minutes ago is of the same day: just after midnight its time reads
+// `Mon 11:54 PM`, not `11:54 PM`.
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 6, 12, 0), toFake: ["Date"] });
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   shell.post({ t: "dispose" });
 });
 

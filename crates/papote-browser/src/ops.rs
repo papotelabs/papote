@@ -1,5 +1,6 @@
 //! What a request does on its page: open a URL, read it, wait for something in it.
 
+use crate::active::when_active;
 use crate::page::{Page, failed, lock};
 use crate::scripts;
 use papote_core::plugin::browser::{
@@ -174,6 +175,12 @@ impl Page {
         Ok(history_of(&list).0)
     }
 
+    /// CDP's `Page.getNavigationHistory`, once the page restored by Back or Forward is active:
+    /// for [`Page::navigate_by`], whose answer follows a move in the history.
+    async fn navigation_history(&self) -> Result<Value, BrowserFailure> {
+        when_active(|| self.call("Page.getNavigationHistory", json!({}))).await
+    }
+
     /// Back, Forward, Reload or Stop, answered once the browser took it (not after `load`);
     /// Back with no entry before, or Forward with none after, does nothing.
     pub(crate) async fn navigate_by(
@@ -182,15 +189,15 @@ impl Page {
     ) -> Result<History, BrowserFailure> {
         match action {
             NavigateAction::Back | NavigateAction::Forward => {
-                let list = self.call("Page.getNavigationHistory", json!({})).await?;
+                let list = self.navigation_history().await?;
                 let (_, entries, current) = history_of(&list);
                 let to = match action {
                     NavigateAction::Back => current.checked_sub(1),
                     _ => Some(current + 1),
                 };
                 if let Some(id) = to.and_then(|i| entries.get(i)).copied() {
-                    self.call("Page.navigateToHistoryEntry", json!({ "entryId": id }))
-                        .await?;
+                    let entry = json!({ "entryId": id });
+                    when_active(|| self.call("Page.navigateToHistoryEntry", entry.clone())).await?;
                 }
             }
             NavigateAction::Reload => {
@@ -200,7 +207,7 @@ impl Page {
                 self.call("Page.stopLoading", json!({})).await?;
             }
         }
-        self.history().await
+        Ok(history_of(&self.navigation_history().await?).0)
     }
 
     /// The page in the form asked.

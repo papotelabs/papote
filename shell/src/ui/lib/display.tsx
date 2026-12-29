@@ -22,7 +22,7 @@ import { classes, cx, toneAttr, type Native } from "./native";
 import { createRowDrag } from "./rowDrag";
 import { RowStopContext, hideClass, type RowStop } from "./tableRow";
 
-export { TableCell, TableGrip, TableLead, TableRow, TableSpanCell, hideClass } from "./tableRow";
+export { TableCell, TableGrip, TableLead, TableLine, TableRow, TableSpanCell, hideClass } from "./tableRow";
 
 /**
  * `columns` equal columns, `gap` apart (2 by default); one column under the `regular` width of its
@@ -280,10 +280,12 @@ export function Progress(props: Native<HTMLDivElement> & {
 }
 
 /** An empty state: `title`, the line `text`, an `icon` above them, and its `actions` (none when absent). */
-export function Empty(props: { title: string; text?: string; icon?: string; level: 1 | 2 | 3 | 4 | 5 | 6; actions?: JSX.Element }) {
+/** A plugin's empty state; `compact` (inside a card or a panel): the icon beside the words, as tall as they are. */
+export function Empty(props: { title: string; text?: string; icon?: string; level: 1 | 2 | 3 | 4 | 5 | 6; actions?: JSX.Element; compact?: boolean }) {
   return (
     <EmptyState
-      area="pane"
+      area={props.compact === true ? "popover" : "pane"}
+      layout={props.compact === true ? "compact" : "stacked"}
       name="plugin"
       level={props.level}
       title={props.title}

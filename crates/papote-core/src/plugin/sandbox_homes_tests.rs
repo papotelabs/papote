@@ -66,7 +66,7 @@ fn tool_homes_are_the_persons_folders_given_to_their_program_only() {
 
 #[test]
 fn a_program_not_granted_gets_no_tool_home() {
-    // A detected program with no recorded path is not granted, so neither is its folder.
+    // An optional program never found cannot run, so it gets no tool folder.
     let p = permissions(serde_json::json!({ "programs": {
         "detect": ["cargo"],
         "homes": { "cargo": ["CARGO_HOME"] },

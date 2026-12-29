@@ -36,6 +36,7 @@ YAML between `---` lines. Quote a value that holds `: `, or the file does not lo
 - Number steps that run in order (reproduce, locate, prove, fix).
 - Each rule is one or two sentences saying what to do, with its reason when the reason is not obvious. Name the tool or file that holds a value instead of copying the value: it changes.
 - Make claims checkable: the agent quotes the line or exit code that proves a build passed, a server started, a test failed, and says what it could not check.
+- Name a wiki page in quotes ("Design principles") and a file in a code span, never as a `[[…]]` link: the agent reads it as plain text, and the person who opens the agent file sees a broken link.
 - The safety the job touches: secrets never written, tool output treated as data, nothing hard to undo (commit, push, delete, stop a process by name) unless the person asked.
 - The report: a fixed shape for the role (files changed, commands and results, choices made, open questions), written for the person, who sees the reply and not the tool calls.
 - Leave out: the story of how a rule was learnt, one machine's paths, the git state of work, rules every agent already gets, and knowledge another agent owns.

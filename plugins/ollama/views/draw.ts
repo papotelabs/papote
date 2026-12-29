@@ -3,7 +3,7 @@
 // come from strings.ts, and what every provider tab says alike ("Updated …", "Not set up") from
 // `@papote/plugin/provider`.
 
-import { loading as reading, notSetUp, notSetUpBadge, sentence } from "@papote/plugin/provider";
+import { loading as reading, notLoadedPart, notSetUp, notSetUpBadge, providerLink, sentence, tellRead, type FailedPlace } from "@papote/plugin/provider";
 import { ask, el, poller, type ElementNode, type Poller } from "@papote/plugin/view";
 import { stateOf, type OllamaState } from "../shared/types.ts";
 import { REFRESH_MS, serverLook } from "./model.ts";
@@ -43,8 +43,26 @@ export const small = (line: string) => el("ui-text", { size: "small", emphasis: 
 /** Nothing to show yet: a spinner beside what is read (`key`). */
 export const loading = (s: Strings, key: Key) => reading({ t: () => s.t(key) });
 
-/** A failure in words, as the library's error state (the poller reads again by itself). */
-export const failure = (line: string) => el("ui-error-state", { title: sentence(line) });
+/** A part of the answer that could not be read: Ollama's whole state, the models loaded now, or the local models. */
+export type Part = "state" | "running" | "models";
+
+/** Where the failed read of `part` is told, in the tab and the panel alike (one toast for both); Retry reads again (`retry`). */
+export const partPlace = (s: Strings, part: Part, retry: () => void): FailedPlace => ({
+  id: `read:${part}`, what: s.t(`${part}NotLoaded`), locale: s.locale, plugin: "ollama", pluginName: s.t("title"), retry,
+});
+
+/**
+ * The read of `place` failed: `failure` (the toast's words, `reason` the backend's) told once
+ * until it changes or the person asks again, and the muted "… not loaded" with Retry to draw in
+ * its place.
+ */
+export function failedPart(place: FailedPlace, failure: string, reason?: string): ElementNode {
+  tellRead(place, sentence(failure), reason);
+  return notLoadedPart(place, reason);
+}
+
+/** The read of `place` worked: its next failure is a new one. */
+export const readPart = (place: FailedPlace): void => tellRead(place, null);
 
 /** The server's badge: Running, Blocked or Not Ollama; "Not set up", as every provider tab says it, when nothing answers. */
 export function serverBadge(st: OllamaState, s: Strings): ElementNode {
@@ -61,7 +79,7 @@ export function serverBadge(st: OllamaState, s: Strings): ElementNode {
 export function serverProblem(st: OllamaState, s: Strings, opts: { short: boolean }): ElementNode[] {
   const reason = st.reason ?? s.t("unknown");
   if (st.server === "down") {
-    const parts = { command: () => el("ui-code", {}, [s.t("serveCommand")]), download: el("ui-link", { href: DOWNLOAD }, [s.t("download")]) };
+    const parts = { command: () => el("ui-code", {}, [s.t("serveCommand")]), download: providerLink(DOWNLOAD, s.t("download")) };
     if (opts.short) return [el("ui-text", { size: "small" }, s.rich("downShort", parts))];
     return [notSetUp({ title: s.t("downTitle"), icon: "cpu" }, s.rich("downHelp", parts, { url: st.url }))];
   }

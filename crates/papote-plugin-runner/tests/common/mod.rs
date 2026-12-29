@@ -59,6 +59,7 @@ impl Lab {
             program_checks: Vec::new(),
             backend: papote_core::plugin::manifest::BackendKind::Wasm,
             component_sha256: None,
+            pins_updates: true,
             added_at: Timestamp(1),
             allowed_tools: Default::default(),
             items: Default::default(),

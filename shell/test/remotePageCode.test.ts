@@ -8,6 +8,7 @@
 
 import type { PluginView } from "@bindings/PluginView";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POWER_FRAME_SANDBOX } from "../src/plugins/frameOrigin";
 import { powerPlugin, snapshotOf } from "./powerFixtures";
 
 // Each test evaluates the shell's modules again, which takes seconds on a busy machine.
@@ -128,7 +129,7 @@ describe("the app with its own sidecar", () => {
     expect(m.pageCodeAllowed()).toBe(true);
   });
 
-  it("keeps today's behaviour: modules and blob URLs, page views, takeover, styles and an unsandboxed power frame", async () => {
+  it("keeps today's behaviour: modules and blob URLs, page views, takeover, styles and a power frame with the power sandbox", async () => {
     const m = await boot(LOCAL);
     const deps = m.pageDeps("w", "skin", "ui/start.js", "ui.module:ui/start.js", "SKIN");
     expect(deps.moduleUrl("export const start = () => {}")).toBe("blob:papote/x");
@@ -141,7 +142,9 @@ describe("the app with its own sidecar", () => {
     expect(t.replaces.map((x) => x.target)).toEqual(["shell.statusBar"]);
     const plugin = (world.snapshot as { plugins: Record<string, PluginView> }).plugins.skin;
     expect(m.frameGrantOf(plugin).power).toBe(true);
-    expect(m.planFrame({ src: "https://example.com/p", title: "Page", sandbox: false }, m.frameGrantOf(plugin), "http://localhost:1420")).toMatchObject({ ok: true, sandbox: null });
+    // A power frame is sandboxed too, never with top navigation (plugins/frameOrigin.ts).
+    expect(m.planFrame({ src: "https://example.com/p", title: "Page", sandbox: false }, m.frameGrantOf(plugin), "http://localhost:1420")).toMatchObject({ ok: true, sandbox: POWER_FRAME_SANDBOX });
+    expect(POWER_FRAME_SANDBOX).not.toContain("allow-top-navigation");
   });
 
   it("counts only `remote: true` as remote: another value, or none, is local at a loopback address", async () => {

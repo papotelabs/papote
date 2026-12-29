@@ -2,7 +2,7 @@
 // configured, in a sentence of ours (the server's detail is its tooltip, or a second line where it
 // tells more: a version and path, a refusal); what to do; its models; the default mark and why.
 // At its end, one action: Make default on an available row, else what fixes its problem, a link to
-// where its API key is set or Detect again. The words are in state/providerStrings.ts, the
+// where its API key is set, Unlock (the secret store hides the key) or Detect again. The words are in state/providerStrings.ts, the
 // readings in state/providers.ts.
 
 import type { ProviderState } from "@bindings/ProviderState";
@@ -14,6 +14,7 @@ import { providerDot } from "../../state/pame";
 import { pt } from "../../state/providerStrings";
 import { adviceLine, detailLine, kindLabel, modelsText, offersMakeDefault, problemLine, reasonLine, rowFix, stateLabel, type AddedPlugins, type ProvidersBusy } from "../../state/providers";
 import { followLink, pluginSettingsHref, storeHref } from "../../state/router";
+import { askUnlock } from "../../state/unlockPrompt";
 import { provDot } from "../dock/look";
 import { Badge, Button, ButtonLink } from "../lib";
 import { contextMenu } from "../lib/contextMenu";
@@ -40,6 +41,11 @@ export function ProviderRow(props: {
   const saving = () => props.busy?.kind === "default" && props.busy.provider === props.row.id;
   const models = () => modelsText(props.row);
   const fix = () => rowFix(props.row);
+  /** Unlock, when the locked secret store hides the row's key: the secret it is asked for. */
+  const unlockFix = () => {
+    const f = fix();
+    return f?.kind === "unlock" ? f : null;
+  };
   /**
    * Where the row's API key is set: its plugin's settings when the plugin is added to the workspace
    * shown, else the plugin's page of the Marketplace, to add it first; that page too, under a name
@@ -112,6 +118,18 @@ export function ProviderRow(props: {
             <ButtonLink href={link().href} aria-label={link().label} data-set-key={props.row.id} onPress={(e) => { followLink(e, link().href); }}>
               {link().text}
             </ButtonLink>
+          )}
+        </Match>
+        <Match when={unlockFix()}>
+          {(f) => (
+            <Button
+              icon="lock"
+              aria-label={pt("fix.unlockLabel", { provider: props.row.label })}
+              data-unlock={props.row.id}
+              onPress={() => { askUnlock({ plugin: props.row.label, secret: f().secret }); }}
+            >
+              {pt("fix.unlock")}
+            </Button>
           )}
         </Match>
         <Match when={fix()?.kind === "detect"}>

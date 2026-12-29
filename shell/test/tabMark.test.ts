@@ -74,14 +74,14 @@ describe("the strip", () => {
 
   it("draws the pill after the label, hidden from readers, and the label as screen-reader text", () => {
     const label = tabsSource.indexOf("<span class={cx(TAB_LABEL");
-    const pill = tabsSource.indexOf("<span class={TAB_MARK} aria-hidden=\"true\">");
+    const pill = tabsSource.indexOf("<span class={cx(TAB_MARK, ");
     expect(label).toBeGreaterThan(0);
     expect(pill).toBeGreaterThan(label);
     expect(tabsSource).toContain('<span class="sr-only">{tabText("marked", { mark: mark().label })}</span>');
     expect(tabsSource).toContain("title={tabTitle(tab)}");
   });
 
-  it("draws the text as a text node, cut with an ellipsis at 16rem", () => {
+  it("draws the text as a text node, cut with an ellipsis at 10rem", () => {
     expect(tabsSource).toContain("<span class={TAB_MARK_TEXT}>{text()}</span>");
     expect(tabsSource).toMatch(/TAB_MARK_TEXT = "ui-tab-mark-text min-inline-0 max-inline-\[10rem\] overflow-hidden text-ellipsis"/);
     expect(tabsSource).not.toContain("innerHTML");

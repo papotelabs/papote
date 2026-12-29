@@ -41,9 +41,11 @@ const plain = (n: Parameters<FakeShell["textOf"]>[0]): string => shell.textOf(n)
 /** The `ui-text` whose text starts with `start`, as it reads. */
 const sentence = (start: string): string => plain(shell.find("ui-text", (n) => shell.textOf(n).startsWith(start)));
 
-const errors = (): string => shell.all("ui-error-state").map((n) => String(n.props.title)).join("\n");
+const errors = (): string => [...shell.all("ui-error-state").map((n) => String(n.props.title)), ...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 const failing = (message: string): Handler => () => { throw new Error(message); };
 const facts = () => shell.all("ui-kv-item").map((n) => `${String(n.props.label)}: ${shell.textOf(n)}`);
+/** The plugin's page at What it may touch, where Grant again, Detect again and Unblock are. */
+const GRANTS = "papote:settings/plugins/plugin/codex#plugin-grants";
 const absent = (state?: string) => ({ cli: { found: false, ...(state ? { state } : {}), version: null, problem: null, detectedAt: NOW } });
 
 afterEach(() => vi.clearAllTimers());
@@ -87,8 +89,8 @@ describe("the Codex tab", () => {
       await start("codex", backend({ "cli.inspect": () => absent(state) }));
       const empty = shell.one("ui-empty");
       expect(empty.props).toMatchObject({ title: "No Codex CLI yet", icon: "square-terminal" });
-      expect(plain(empty)).toBe("Install the Codex CLI with npm install -g @openai/codex (see github.com/openai/codex), then press Grant again beside program:codex, or Detect again when it is already granted, under What it may touch in Settings › Plugins › Codex, and Refresh here.");
-      expect([...shell.walk(empty.id)].filter((n) => n.tag === "ui-link").map((l) => l.props.href)).toEqual(["https://github.com/openai/codex", "papote:settings/plugins/codex"]);
+      expect(plain(empty)).toBe("Install the Codex CLI with npm install -g @openai/codex (see github.com/openai/codex), then press Grant again beside program:codex, under What it may touch in Settings › Plugins › Codex, and Refresh here.");
+      expect([...shell.walk(empty.id)].filter((n) => n.tag === "ui-link").map((l) => l.props.href)).toEqual(["https://github.com/openai/codex", GRANTS]);
       // No badge, no fact, nothing in red; the sign-in waits for the CLI instead of saying what to run.
       expect(shell.all("ui-kv-item")).toHaveLength(0);
       expect(shell.all("ui-status").filter((b) => b.props.state !== "succeeded")).toHaveLength(0);
@@ -98,6 +100,11 @@ describe("the Codex tab", () => {
     }
     await start("codex", backend({ "cli.inspect": () => absent("missing") }));
     expect(plain(shell.one("ui-empty"))).toContain("then press Detect again, under What it may touch in Settings › Plugins › Codex, and Refresh here.");
+    // Blocked: Unblock, with no word of installing it.
+    await start("codex", backend({ "cli.inspect": () => absent("blocked") }));
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "The codex program is blocked", icon: "square-terminal" });
+    expect(plain(shell.one("ui-empty"))).toMatch(/^This plugin may not run codex ?: press Unblock beside program:codex, then Grant again, under What it may touch in Settings › Plugins › Codex, and Refresh here\.$/);
+    expect(shell.text()).not.toContain("Install");
   });
 
   it("never shows the runner's own sentence for a CLI that is not set up, in the tab or the panel", async () => {
@@ -205,15 +212,16 @@ describe("the Codex panel", () => {
 
   it("says the CLI is not set up in short, by its state and at every width, or not signed in", async () => {
     const texts = {
-      notGranted: "Install the Codex CLI, then press Grant again beside program:codex, or Detect again when it is already granted, under What it may touch in Settings › Plugins › Codex.",
+      notGranted: "Install the Codex CLI, then press Grant again beside program:codex, under What it may touch in Settings › Plugins › Codex.",
       missing: "Install the Codex CLI, then press Detect again, under What it may touch in Settings › Plugins › Codex.",
+      blocked: "Press Unblock beside program:codex, then Grant again, under What it may touch in Settings › Plugins › Codex.",
     };
     for (const [state, text] of Object.entries(texts)) {
       for (const columns of [1, 2, 4]) {
         await start("panel", backend({ "cli.inspect": () => absent(state) }), { columns });
         expect(shell.byText("ui-status", "Not set up").props.state).toBe("warning");
         expect(shell.find("ui-text", (n) => plain(n) === text).props).toEqual({ size: "small" });
-        expect(shell.byText("ui-link", "Settings › Plugins › Codex").props.href).toBe("papote:settings/plugins/codex");
+        expect(shell.byText("ui-link", "Settings › Plugins › Codex").props.href).toBe(GRANTS);
         // Not a failure.
         expect(shell.all("ui-text", { tone: "danger" })).toHaveLength(0);
         expect(shell.text()).not.toMatch(/not found/i);
@@ -238,6 +246,17 @@ describe("the Codex panel", () => {
     await start("panel", backend({ "cli.inspect": failing("stopping") }), { columns: 1 });
     expect(shell.text()).toContain("All systems operational");
     expect(errors()).toContain("Could not read the Codex CLI's state: stopping.");
+    // In its place, muted, what is missing and Retry: never the error state.
+    expect(shell.byText("ui-text", "Codex CLI state not loaded").props).toEqual({ emphasis: "low", size: "small" });
+    expect(shell.all("ui-error-state")).toEqual([]);
+    expect(shell.byText("ui-button", "Retry")).toBeTruthy();
+  });
+
+  it("says a CLI read the sandbox refused muted, with where to allow it and no toast", async () => {
+    await start("panel", backend({ "cli.inspect": failing("refused by the Papote sandbox: https://api.openai.com:443 is not in the plugin's network grant") }), { columns: 2 });
+    expect(errors()).toBe("");
+    expect(shell.text()).toContain("Codex is not allowed to reach api.openai.com.");
+    expect(shell.all("ui-link").map((l) => l.props.href)).toContain(GRANTS);
   });
 
   it("draws each answer in its own place, and redraws for another width", async () => {

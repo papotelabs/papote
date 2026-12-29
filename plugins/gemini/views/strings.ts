@@ -26,17 +26,15 @@ const EN = {
   pluginSettings: "Settings › Plugins › Gemini",
   unknown: "Not said",
   noCli: "No Gemini CLI yet",
-  // Both remedies are on the plugin's page, under What it may touch: Grant again beside a program its manifest asks for and the grant lacks, Detect again for the granted ones.
-  notGrantedText: "Install the Gemini CLI with {command} (see {guide}), then press Grant again beside program:gemini, or Detect again when it is already granted, under What it may touch in {settings}, and Refresh here.",
-  missingText: "Install the Gemini CLI with {command} (see {guide}), then press Detect again, under What it may touch in {settings}, and Refresh here.",
-  notGrantedShort: "Install the Gemini CLI, then press Grant again beside program:gemini, or Detect again when it is already granted, under What it may touch in {settings}.",
-  missingShort: "Install the Gemini CLI, then press Detect again, under What it may touch in {settings}.",
+  // The CLI as the shared sentences of a CLI that is not ready name it (`cliEmpty`): "Install the Gemini CLI with …".
+  cliName: "the Gemini CLI",
   installCommand: "npm install -g @google/gemini-cli",
   installGuide: "github.com/google-gemini/gemini-cli",
   problem: "The version could not be read: {problem}",
   cliSub: "Read by running gemini --version. Papote's Gemini provider is set in {providers}.",
   lookingAgain: "Running gemini --version again…",
   cliFailed: "Could not read the Gemini CLI's state: {reason}",
+  cliNotLoaded: "Gemini CLI state not loaded",
 
   authHeading: "Sign-in",
   authLater: "Shows once the Gemini CLI is found.",
@@ -66,6 +64,7 @@ const EN = {
   signInCommand: "gemini",
   envNote: "Read from ~/.gemini only: environment variables and a project's .env are not visible to this plugin. No key's value is ever shown.",
   authFailed: "Could not read the sign-in: {reason}",
+  authNotLoaded: "Sign-in not loaded",
 
   quotaHeading: "Quota",
   noQuota: "None reported",

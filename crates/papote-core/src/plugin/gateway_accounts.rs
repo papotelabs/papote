@@ -58,7 +58,10 @@ impl PluginGateway {
 
     /// The workspace's plugins held for one change, waiting (up to [`HOLD_WAIT_MS`]) while
     /// another change of them is under way: a sign-out must not fail half done for it.
-    async fn hold_waiting(&self, workspace: &WorkspaceSlug) -> Result<Hold, GatewayError> {
+    pub(super) async fn hold_waiting(
+        &self,
+        workspace: &WorkspaceSlug,
+    ) -> Result<Hold, GatewayError> {
         let held = self.hold_when_free(workspace);
         let Some(timer) = &self.timer else {
             return Ok(held.await);

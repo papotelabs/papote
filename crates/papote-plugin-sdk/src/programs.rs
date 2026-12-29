@@ -1,7 +1,7 @@
 //! Programs run through the runner's `papote:process` (wiki: Plugin sandbox › Programs), as plain
 //! types: the WIT ones exist in the component only, so a backend's logic takes these and its
 //! tests fake the run natively. In the component, `run` calls `process.run` and `state` calls
-//! `process.program-state-of`, and convert.
+//! `process.program-status-of`, and convert.
 
 use std::fmt;
 
@@ -113,13 +113,17 @@ impl RunError {
 
     /// What to tell the person or the model, with what cures it: `program` the granted name
     /// (`git`), `plugin` the plugin's display name (`Git`), `cwd` the folder it was to run in.
+    /// No capital and no final full stop: callers set it inside their own sentence. Both
+    /// remedies name one place, the plugin's own page under What it may touch, where the
+    /// buttons **Detect again**, **Grant again** and **Unblock** are, in the words the provider
+    /// plugins use.
     pub fn sentence(&self, program: &str, plugin: &str, cwd: &str) -> String {
         match self {
             RunError::ProgramMissing(_) => format!(
-                "{program} was not found: install it, then use Detect again on {plugin}'s Marketplace page (Settings › Marketplace › {plugin})"
+                "{program} was not found: install it, then press Detect again under What it may touch in Settings › Plugins › {plugin}"
             ),
             RunError::NotGranted(_) => format!(
-                "{program} is not among the programs granted to the {plugin} plugin: if it was blocked, press Unblock under What it may touch in {plugin}'s settings (Settings › Plugins › {plugin}), then Grant again; if it was only removed, press Grant again there"
+                "{program} is not granted to {plugin}: press Grant again beside program:{program} under What it may touch in Settings › Plugins › {plugin} (Unblock first if it is blocked)"
             ),
             RunError::CwdRefused(_) => format!(
                 "the working folder {cwd} is outside the folders granted to the {plugin} plugin"
@@ -146,29 +150,34 @@ impl fmt::Display for RunError {
 
 impl std::error::Error for RunError {}
 
-/// How a program stands for the plugin, as `process.program-state`: what [`state`] answers
+/// How a program stands for the plugin, as `process.program-status`: what [`state`] answers
 /// without running anything. A view reads it before it shows a tool's state, where a run of a
 /// program not granted would raise a refusal for the person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProgramState {
     /// Granted, and a file is at its recorded path: a run would start it.
     Ready,
-    /// Granted, but no path is recorded for it or nothing is there any more: a run would end
-    /// as [`RunError::ProgramMissing`]. The person installs it and detects the programs again.
+    /// Granted, but no usable file: no path is recorded for it (the last detection did not find
+    /// it, an optional program included) or nothing is there any more. A run would end as
+    /// [`RunError::ProgramMissing`]. The person installs it and detects the programs again.
     Missing,
-    /// Not a program the plugin may run now: never granted, an optional one left unticked when
-    /// the plugin was added, or an optional one the last detection did not find (the runner
-    /// cannot tell that one from a name never granted).
+    /// In neither of the plugin's lists in this workspace: never granted, an optional one left
+    /// unticked when the plugin was added, or one the person removed. A run would end as
+    /// [`RunError::NotGranted`]; the person grants it on the plugin's page (**Grant again**).
     NotGranted,
+    /// The plugin's Blocked list covers it: the person said never. A run would end as
+    /// [`RunError::NotGranted`]; the person unblocks it on the plugin's page (**Unblock**).
+    Blocked,
 }
 
 impl ProgramState {
-    /// The WIT case's name: `ready`, `missing` or `not-granted`.
+    /// The WIT case's name: `ready`, `missing`, `not-granted` or `blocked`.
     pub fn code(self) -> &'static str {
         match self {
             ProgramState::Ready => "ready",
             ProgramState::Missing => "missing",
             ProgramState::NotGranted => "not-granted",
+            ProgramState::Blocked => "blocked",
         }
     }
 
@@ -189,12 +198,13 @@ mod component {
     use super::{ProgramState, Request, RunError, RunOutput};
     use crate::component::process;
 
-    impl From<process::ProgramState> for ProgramState {
-        fn from(s: process::ProgramState) -> ProgramState {
+    impl From<process::ProgramStatus> for ProgramState {
+        fn from(s: process::ProgramStatus) -> ProgramState {
             match s {
-                process::ProgramState::Ready => ProgramState::Ready,
-                process::ProgramState::Missing => ProgramState::Missing,
-                process::ProgramState::NotGranted => ProgramState::NotGranted,
+                process::ProgramStatus::Ready => ProgramState::Ready,
+                process::ProgramStatus::Missing => ProgramState::Missing,
+                process::ProgramStatus::NotGranted => ProgramState::NotGranted,
+                process::ProgramStatus::Blocked => ProgramState::Blocked,
             }
         }
     }
@@ -244,11 +254,11 @@ mod component {
             .map_err(RunError::from)
     }
 
-    /// How the program `name` stands, through `process.program-state-of`: nobody is asked for
+    /// How the program `name` stands, through `process.program-status-of`: nobody is asked for
     /// a grant, nothing is reported to the core and nothing starts. Ask it before a run the
     /// person did not ask for (a view showing whether a tool is there).
     pub fn state(name: &str) -> ProgramState {
-        process::program_state_of(name).into()
+        process::program_status_of(name).into()
     }
 }
 
@@ -279,12 +289,27 @@ mod tests {
         let s = |e: RunError| e.sentence("git", "Git", "/workspace/sub");
         assert_eq!(
             s(RunError::ProgramMissing(String::new())),
-            "git was not found: install it, then use Detect again on Git's Marketplace page (Settings › Marketplace › Git)"
+            "git was not found: install it, then press Detect again under What it may touch in Settings › Plugins › Git"
         );
         assert_eq!(
             s(RunError::NotGranted(String::new())),
-            "git is not among the programs granted to the Git plugin: if it was blocked, press Unblock under What it may touch in Git's settings (Settings › Plugins › Git), then Grant again; if it was only removed, press Grant again there"
+            "git is not granted to Git: press Grant again beside program:git under What it may touch in Settings › Plugins › Git (Unblock first if it is blocked)"
         );
+        // Both name the plugin's own page, never the Marketplace, where no such button is.
+        for e in [
+            RunError::ProgramMissing(String::new()),
+            RunError::NotGranted(String::new()),
+        ] {
+            let said = s(e);
+            assert!(
+                said.contains("under What it may touch in Settings › Plugins › Git"),
+                "{said}"
+            );
+            assert!(
+                !said.contains("Marketplace") && !said.ends_with('.'),
+                "{said}"
+            );
+        }
         assert_eq!(
             s(RunError::CwdRefused("no".into())),
             "the working folder /workspace/sub is outside the folders granted to the Git plugin"
@@ -309,6 +334,7 @@ mod tests {
             (ProgramState::Ready, "ready", true),
             (ProgramState::Missing, "missing", false),
             (ProgramState::NotGranted, "not-granted", false),
+            (ProgramState::Blocked, "blocked", false),
         ];
         for (state, code, ready) in states {
             assert_eq!((state.code(), state.is_ready()), (code, ready));

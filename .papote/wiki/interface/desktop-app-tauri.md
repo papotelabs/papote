@@ -55,4 +55,4 @@ There is no file watcher, so an agent's half-done change cannot kill the app it 
 | [notify_click.rs](file:crates/papote-app/src/notify_click.rs) | A system notification whose click comes back to the shell |
 | [safe_mode.rs](file:crates/papote-app/src/safe_mode.rs) | Starts with every plugin's interface changes off |
 | [frame_protocol.rs](file:crates/papote-app/src/frame_protocol.rs) | The `papote-frame` scheme: the loader page of render frames |
-| [main_window.rs](file:crates/papote-app/src/main_window.rs) | The app's commands answer the main window's shell page only |
+| [main_window.rs](file:crates/papote-app/src/main_window.rs) | The app's commands answer the main window's shell page only: a request with an `Origin` must come from the shell's one origin for this OS (`http://tauri.localhost` on Windows, `tauri://localhost` on macOS and Linux; the dev server's too in a debug build), never the other system's |

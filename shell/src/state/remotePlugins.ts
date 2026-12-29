@@ -59,6 +59,12 @@ export function remoteOf(id: string): RemotePlugin | null {
   return state.plugins.find((p) => p.id === id) ?? null;
 }
 
+/** Whether the listing says Papote's team reviewed `id` as `source` offers it (never from another source). */
+export function reviewedOf(id: string, source: string): boolean {
+  const r = remoteOf(id);
+  return r !== null && r.source === source && r.reviewed === true;
+}
+
 /** Logos kept, newest last; the oldest goes past this many. */
 const MAX_LOGOS = 64;
 /** Data URLs by source, plugin and version (a version's logo never changes: packages are immutable). */

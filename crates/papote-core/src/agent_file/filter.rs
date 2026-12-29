@@ -126,6 +126,25 @@ impl ToolFilter {
         self
     }
 
+    /// This filter's layers, itself first then each layer it is bounded by, as tool lists to
+    /// record ([`crate::tool_bound`]): a tool the person removed is refused by its layer; one
+    /// a conversation added is not kept (it passed for that conversation, not for another), so
+    /// the layers never let through more than the filter does.
+    pub fn bound_layers(&self) -> Vec<crate::tool_bound::BoundTools> {
+        let mut out = Vec::new();
+        let mut layer = Some(self);
+        while let Some(f) = layer {
+            let mut disallowed = f.deny.clone();
+            disallowed.extend(f.removed.iter().cloned());
+            out.push(crate::tool_bound::BoundTools {
+                tools: f.allow.clone(),
+                disallowed_tools: disallowed,
+            });
+            layer = f.outer.as_deref();
+        }
+        out
+    }
+
     /// Only the [`ALWAYS_PRESENT`] tools: what a conversation gets whose agent is no longer
     /// loaded, so a missing file never widens what it may do. It denies
     /// `papote.request_tool`, which [`crate::tools::offered_to`] otherwise offers to any list:

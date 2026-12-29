@@ -153,6 +153,12 @@ pub fn serve_front(
 ) -> std::io::Result<JoinHandle<()>> {
     let next = AtomicU64::new(1);
     let seats = Seats::new(front.limits.seats, front.limits.per_ip_seats);
+    // A remote backend's browsers may ask for Web Push; the local sidecar's never do.
+    if let Some(public) = &front.public_origin {
+        let fingerprint = front.gate.token.fingerprint(crate::push::KEY_LABEL);
+        app.push
+            .activate(public, fingerprint, front.gate.sessions.as_ref());
+    }
     // A renewed certificate is picked up without a restart; the look ends with the accept loop.
     let reload = front
         .tls

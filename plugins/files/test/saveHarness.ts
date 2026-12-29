@@ -7,6 +7,7 @@
 import { expect, vi } from "vitest";
 import { strings } from "../views/strings.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 export const s = strings("en");
 const FILES = ["a.txt", "b.txt", "c.txt", "README.md"];

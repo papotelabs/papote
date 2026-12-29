@@ -43,6 +43,7 @@ import { StorePrograms } from "./StorePrograms";
 import { StoreUsage } from "./StoreUsage";
 import { PluginLogo } from "./PluginLogo";
 import { OriginBadge, ShadowNotice } from "./OriginBadge";
+import { ReviewedMark } from "./ReviewedMark";
 import { UninstallButton } from "./UninstallButton";
 import { IF_PATH } from "./installLook";
 import { storePageUnusable } from "../../state/unusable";
@@ -288,6 +289,7 @@ function Header(props: { details: PluginDetails; snapshot: WorkspaceSnapshot; fa
               </>
             )}
           </Show>
+          <Show when={props.facts.remote?.reviewed === true}><ReviewedMark /> </Show>
           <OriginBadge origin={props.facts.origin} />
         </span>
         <div class={MP_FACTS}>

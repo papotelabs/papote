@@ -5,7 +5,7 @@
   "description": "Lets agents search the web through the Brave Search API with your own key, instead of loading Google or DuckDuckGo in the Browser plugin's page, which answer with CAPTCHAs.",
   "category": "Tools",
   "icon": "search",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "api": 1,
   "experimental": true,
   "publisher": {

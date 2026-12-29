@@ -9,7 +9,8 @@
 // on a bell entry's toast, outside its buttons, opens what its row in the bell opens (its
 // conversation, a notice's Activity, a plugin's link). A toast's right-click menu: Dismiss | Copy text.
 // A failure that carries its cause (a view's or the shell's danger toast with `cause`, a notice
-// that is no refusal) offers Investigate; a plain message does not.
+// that is no refusal) offers Investigate; a plain message does not. A refusal notice raises no
+// toast at all (notificationRules.ts, quietNotice): the bell and Activity keep it.
 
 import { For, Match, Show, Switch } from "solid-js";
 import { externalTitle } from "../../state/external";

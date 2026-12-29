@@ -115,9 +115,10 @@ const SCROLL_BOX = cx("ui-scroll relative min-block-0 min-inline-0 overflow-auto
 export const SCROLL = cx(SCROLL_BOX, "max-block-[var(--scroll-max,24rem)]");
 
 /**
- * A scroll box whose content has a width of its own (`contentWidth`): it scrolls sideways only, as
- * tall as its content (no cap, never shrunk, nor the panel right around it: PANEL_SURFACE), so what
- * is around it scrolls up and down. It adds none of that width to what it sits in (`contain:
+ * A scroll box whose content has a width of its own (`contentWidth`): as tall as its content (no
+ * cap, never shrunk, nor the panel right around it: PANEL_SURFACE), scrolling sideways only, so
+ * what is around it scrolls up and down; except in a tab page, which cuts a box taller than the
+ * room left to that room, scrolling both ways, its sideways bar in view (WIDE_PAGE, viewLook.ts). It adds none of that width to what it sits in (`contain:
  * inline-size`, so no parent sized by its content grows), and takes the room left in a row, where it
  * would else have none. Its content: at least that wide, else the box's.
  */

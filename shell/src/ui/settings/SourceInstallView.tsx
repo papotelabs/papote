@@ -16,7 +16,7 @@ import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { expiryLeftMs } from "../../state/installExpiry";
 import { installActionLabel } from "../../state/installStrings";
-import { remoteOf } from "../../state/remotePlugins";
+import { remoteOf, reviewedOf } from "../../state/remotePlugins";
 import { marketplaceHref, navigate, storeHref } from "../../state/router";
 import { expireSourceInstall } from "../../state/sourceInstall";
 import { replacedLine } from "../../state/sourceInstallStrings";
@@ -36,6 +36,7 @@ export function SourceInstallView(props: { result: PluginSourcePlanResult; snaps
   const logo = createMemo(() => (props.result.logo ? imageDataUrl(props.result.logo) : null));
   const blocked = () => plan().problems.length > 0;
   const switching = () => props.result.replacesOrigin?.kind === "file";
+  const reviewed = () => reviewedOf(plan().plugin, source().id);
   const [confirming, setConfirming] = createSignal(false);
   /** When the listing says this version was published, if it is the one listed. */
   const published = () => {
@@ -74,6 +75,7 @@ export function SourceInstallView(props: { result: PluginSourcePlanResult; snaps
           logo: logo(),
           icon: details().icon,
           mark: details().mark,
+          reviewed: reviewed(),
         }}
         source={source().id}
         checked
@@ -119,6 +121,8 @@ export function SourceInstallView(props: { result: PluginSourcePlanResult; snaps
             plan: plan(),
             from: { kind: "source", source: source(), replacesOrigin: props.result.replacesOrigin },
             permissions: details().permissions,
+            publisher: details().publisher?.name ?? null,
+            reviewed: reviewed(),
             workspace: { slug: slug(), name: wsName() },
           }}
           openPage={(plugin) => { navigate(storeHref(plugin, slug())); }}

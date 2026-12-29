@@ -6,6 +6,7 @@
 import { el, type ElementNode } from "@papote/plugin/view";
 import { loadWords, type LoadProblem } from "./loadError.ts";
 import { hostOf } from "./model.ts";
+import { allowedHostsHref } from "./netError.ts";
 import type { Words } from "./strings.ts";
 
 /** The new-tab page, built fresh each time the sites change; `open` gets the site chosen, `forget` the host to remove. */
@@ -20,12 +21,18 @@ export function newTabPage(w: Words, sites: readonly { host: string; url: string
   ]);
 }
 
-/** A page that did not load: what happened and what to do, Retry (`null` on an agent's tab, which the person does not drive), and the engine's code as a detail. */
+/**
+ * A page that did not load: what happened and what to do, Retry (`null` on an agent's tab, which the
+ * person does not drive), and the engine's code as a detail. A host Papote blocked also links to the
+ * setting that allows it.
+ */
 export function errorPage(w: Words, problem: LoadProblem, retry: (() => void) | null): ElementNode<"ui-empty"> {
   const host = hostOf(problem.url) || w.t("errThisSite");
-  return el("ui-empty", { icon: "triangle-alert", title: w.t("errTitle"), text: w.t(loadWords(problem.code), { host }) }, [
+  const key = loadWords(problem.code);
+  return el("ui-empty", { icon: "triangle-alert", title: w.t("errTitle"), text: w.t(key, { host }) }, [
     el("ui-stack", { gap: 3, align: "center" }, [
       ...(retry === null ? [] : [el("ui-button", { icon: "refresh-cw" }, [w.t("retry")], { press: retry })]),
+      ...(key === "errBlocked" ? [el("ui-link", { href: allowedHostsHref() }, [w.t("errBlockedLink")])] : []),
       el("ui-text", { emphasis: "low", size: "small" }, [w.t("errCode", { code: problem.code })]),
     ]),
   ]);

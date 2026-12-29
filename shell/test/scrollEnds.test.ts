@@ -5,7 +5,7 @@
 import { createComponent, createRoot } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { EDGE, SHOW_TOP, ScrollEnds, createFollowEnd, endsOf, type FollowEnd } from "../src/ui/dock/ScrollEnds";
+import { EDGE, SHOW_TOP, ScrollEnds, createFollowEnd, endsOf, keepPlace, type FollowEnd } from "../src/ui/dock/ScrollEnds";
 
 describe("where a list stands", () => {
   it("is at both ends when it does not scroll, or has no height", () => {
@@ -25,17 +25,29 @@ function scroller(height: { scroll: number; client: number }) {
   const el = document.createElement("div");
   el.tabIndex = 0;
   let top = 0;
+  /** How many times something set the scroll. */
+  const writes = { count: 0 };
   Object.defineProperties(el, {
     scrollHeight: { get: () => height.scroll },
     clientHeight: { get: () => height.client },
     scrollTop: {
       get: () => top,
-      set: (v: number) => { top = Math.max(0, Math.min(v, height.scroll - height.client)); },
+      set: (v: number) => { writes.count += 1; top = Math.max(0, Math.min(v, height.scroll - height.client)); },
     },
   });
   const scrollTo = vi.fn((o: ScrollToOptions) => { el.scrollTop = o.top ?? 0; el.dispatchEvent(new Event("scroll")); });
   el.scrollTo = scrollTo as unknown as HTMLElement["scrollTo"];
-  return { el, glide: scrollTo, height };
+  return { el, glide: scrollTo, height, writes };
+}
+
+/** The next frame: after the one a size change already asked for. */
+const frame = () => new Promise<void>((done) => { requestAnimationFrame(() => { done(); }); });
+
+/** A touch event whose first finger stands at `y`. */
+function touchAt(name: string, y: number): Event {
+  const e = new Event(name);
+  Object.defineProperty(e, "touches", { value: { item: () => ({ clientY: y }) } });
+  return e;
 }
 
 const sizes: (() => void)[] = [];
@@ -68,8 +80,16 @@ function mount(height: { scroll: number; client: number }) {
   }, host);
   const button = (action: string) => host.querySelector<HTMLButtonElement>(`[data-action="${action}"]`);
   const away = (action: string) => button(action)?.hasAttribute("data-away");
-  const scrollTo = (top: number) => { s.el.scrollTop = top; s.el.dispatchEvent(new Event("scroll")); };
-  return { ...s, follow, button, away, scrollTo };
+  /** The browser moves the list on its own: scroll anchoring, sizes settling, a clamp. */
+  const drift = (top: number) => { s.el.scrollTop = top; s.el.dispatchEvent(new Event("scroll")); };
+  /** The person turns the wheel to `top`. */
+  const scrollTo = (top: number) => {
+    s.el.dispatchEvent(new WheelEvent("wheel", { deltaY: top - s.el.scrollTop }));
+    drift(top);
+  };
+  /** The list grows to `scroll` px without a node added (a message gets its real size). */
+  const grow = (scroll: number) => { s.height.scroll = scroll; for (const cb of sizes) cb(); };
+  return { ...s, follow, button, away, scrollTo, drift, grow };
 }
 
 describe("the buttons", () => {
@@ -152,9 +172,9 @@ describe("the buttons", () => {
     m.height.scroll = 1600;
     m.el.append(document.createElement("p"));
     await Promise.resolve();
-    // The view kept in place while the messages' sizes settle: far from the end now.
-    m.scrollTo(650);
-    expect(m.follow.following()).toBe(false);
+    // The view kept in place while the messages' sizes settle: far from the end now, still following.
+    m.drift(650);
+    expect(m.follow.following()).toBe(true);
     await vi.waitFor(() => { expect(m.el.scrollTop).toBe(1300); });
     expect(m.follow.following()).toBe(true);
   });
@@ -178,6 +198,137 @@ describe("the buttons", () => {
     expect(m.follow.ends()).toEqual({ top: false, end: true, overflows: true });
     m.follow.unstick();
     expect(m.follow.following()).toBe(false);
+  });
+});
+
+describe("the person scrolling up", () => {
+  it("stops following at once, a few pixels from the end too, and a size change leaves the list there", async () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.scrollTo(690);
+    expect(m.follow.following()).toBe(false);
+    m.grow(1100);
+    await frame();
+    expect(m.el.scrollTop).toBe(690);
+  });
+
+  it("cancels a frame already asked to bring the list to its end", async () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.grow(1600);
+    // The wheel turns; the glide it starts has not moved the list yet.
+    m.el.dispatchEvent(new WheelEvent("wheel", { deltaY: -10 }));
+    await frame();
+    expect(m.el.scrollTop).toBe(700);
+    expect(m.follow.following()).toBe(false);
+  });
+
+  it("stops following on a key that scrolls up, not one typed in a card's field", () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    const field = document.createElement("textarea");
+    m.el.append(field);
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    expect(m.follow.following()).toBe(true);
+    m.el.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp" }));
+    expect(m.follow.following()).toBe(false);
+  });
+
+  it("stops following when a finger drags the messages down", () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.el.dispatchEvent(touchAt("touchstart", 100));
+    m.el.dispatchEvent(touchAt("touchmove", 90));
+    expect(m.follow.following()).toBe(true);
+    m.el.dispatchEvent(touchAt("touchmove", 104));
+    expect(m.follow.following()).toBe(false);
+    m.el.dispatchEvent(touchAt("touchend", 104));
+  });
+
+  it("stops following when the scroll bar is dragged up", () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.el.dispatchEvent(new Event("pointerdown"));
+    m.drift(680);
+    expect(m.follow.following()).toBe(false);
+    window.dispatchEvent(new Event("pointerup"));
+  });
+
+  it("follows again once the person comes back down to the end", async () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.scrollTo(680);
+    expect(m.follow.following()).toBe(false);
+    m.scrollTo(690);
+    expect(m.follow.following()).toBe(true);
+    m.grow(1200);
+    await vi.waitFor(() => { expect(m.el.scrollTop).toBe(900); });
+  });
+
+  it("follows again once at the very end, however it got there", () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.scrollTo(500);
+    m.drift(700);
+    expect(m.follow.following()).toBe(true);
+  });
+});
+
+describe("what is not the person scrolling up", () => {
+  it("keeps following through a scroll of the browser's own, and a clamp as the list shrinks", async () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    m.drift(500);
+    expect(m.follow.following()).toBe(true);
+    m.grow(1200);
+    await vi.waitFor(() => { expect(m.el.scrollTop).toBe(900); });
+    m.height.scroll = 1000;
+    m.drift(700);
+    expect(m.follow.following()).toBe(true);
+  });
+
+  it("keeps following through a click, a clamp during it, and a key that does not scroll", async () => {
+    const m = mount({ scroll: 1000, client: 300 });
+    const message = document.createElement("p");
+    m.el.append(message);
+    message.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    // A block closed by the click: the list shrinks and the browser clamps it, still at its end.
+    m.height.scroll = 900;
+    m.drift(600);
+    window.dispatchEvent(new Event("pointerup"));
+    m.el.dispatchEvent(new KeyboardEvent("keydown", { key: "c", ctrlKey: true }));
+    expect(m.follow.following()).toBe(true);
+    m.grow(1300);
+    await vi.waitFor(() => { expect(m.el.scrollTop).toBe(1000); });
+  });
+
+  it("a wheel turned up at the top, or zooming, does not stop following", () => {
+    const m = mount({ scroll: 200, client: 300 });
+    m.el.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+    expect(m.follow.following()).toBe(true);
+    m.height.scroll = 1000;
+    m.drift(700);
+    m.el.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true }));
+    expect(m.follow.following()).toBe(true);
+  });
+});
+
+describe("keeping the reader's place", () => {
+  it("moves the list by what was mounted above, where the browser did not", () => {
+    const s = scroller({ scroll: 1000, client: 300 });
+    s.el.scrollTop = 400;
+    keepPlace(s.el, () => { s.height.scroll = 1500; });
+    expect(s.el.scrollTop).toBe(900);
+  });
+
+  it("leaves it where scroll anchoring kept it already", () => {
+    const s = scroller({ scroll: 1000, client: 300 });
+    s.el.scrollTop = 400;
+    keepPlace(s.el, () => {
+      s.height.scroll = 1500;
+      s.el.scrollTop = 900;
+    });
+    expect(s.el.scrollTop).toBe(900);
+    // The anchoring's own move, and none after it.
+    expect(s.writes.count).toBe(2);
+  });
+
+  it("without a list, only makes the change", () => {
+    const change = vi.fn();
+    keepPlace(undefined, change);
+    expect(change).toHaveBeenCalledOnce();
   });
 });
 

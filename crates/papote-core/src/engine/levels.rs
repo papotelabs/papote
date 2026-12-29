@@ -50,22 +50,29 @@ impl Engine {
 
     /// The level `mode` names in `workspace` (the template outside any workspace), with that
     /// scope's Always deny list. A level that is gone is the default level. A store that cannot
-    /// be read fails closed: the level is Ask every, Papote's own, whatever the person's settings
-    /// were, and the Always deny list is what could be read (none when it cannot be).
+    /// be read fails closed, and so does an Always deny list that cannot be read: the level is
+    /// Ask every, Papote's own, whatever the person's settings were.
     pub(super) async fn level_for(
         &self,
         workspace: Option<&WorkspaceSlug>,
         mode: &ApprovalMode,
     ) -> LevelHere {
         let scope = LevelScope::of(workspace);
-        let level = match self.levels.levels(&scope).await {
-            Ok(stored) => resolve(mode, &stored),
-            Err(_) => ApprovalLevel::preset(Preset::AskEvery),
+        let (always_deny, denied_read) = match self.levels.always_deny(&scope).await {
+            Ok(items) => (items, true),
+            Err(e) => {
+                eprintln!(
+                    "papote-core: the Always deny list of {scope} could not be read, \
+                     asking before everything: {e}"
+                );
+                (Vec::new(), false)
+            }
         };
-        LevelHere {
-            level,
-            always_deny: self.levels.always_deny(&scope).await.unwrap_or_default(),
-        }
+        let level = match self.levels.levels(&scope).await {
+            Ok(stored) if denied_read => resolve(mode, &stored),
+            _ => ApprovalLevel::preset(Preset::AskEvery),
+        };
+        LevelHere { level, always_deny }
     }
 
     /// What `run`'s level says about the act `text` (`program:bash`). An act that is not one

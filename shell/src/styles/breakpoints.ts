@@ -8,9 +8,16 @@
 //   compact  width < 48rem   (768 px: the phone layout, one column)
 //   regular  48rem <= width < 75rem
 //   wide     width >= 75rem  (1200 px)
+//   short    height < 32rem  (512 px: a phone sideways; a height, apart from the three above)
 
 /** Where each size class starts, in rem (`compact` starts at 0). */
 export const BREAKPOINTS = { regular: 48, wide: 75 } as const;
+
+/**
+ * A window lower than this, in rem, is short (`bp(short)`, Tailwind's `short:`): a phone turned
+ * sideways (360 px), or one whose keyboard is open. A phone held upright (640 px and up) is not.
+ */
+export const SHORT_BELOW = 32;
 
 export type SizeClass = "compact" | "regular" | "wide";
 
@@ -27,11 +34,12 @@ export function sizeClassOf(widthPx: number, remPx = 16): SizeClass {
 
 const TOKEN = /\bbp\(\s*([a-z]+)\s*\)/g;
 
-/** Replaces each `bp(<name>)` of a stylesheet with its value in rem; an unknown name throws. */
+/** Replaces each `bp(<name>)` of a stylesheet with its value in rem (`short` is a height); an unknown name throws. */
 export function expandBreakpoints(css: string, file = "a stylesheet"): string {
   return css.replace(TOKEN, (_match, name: string) => {
+    if (name === "short") return `${SHORT_BELOW}rem`;
     if (name !== "regular" && name !== "wide") {
-      throw new Error(`${file}: unknown breakpoint bp(${name}); known: regular, wide`);
+      throw new Error(`${file}: unknown breakpoint bp(${name}); known: regular, wide, short`);
     }
     return `${BREAKPOINTS[name]}rem`;
   });

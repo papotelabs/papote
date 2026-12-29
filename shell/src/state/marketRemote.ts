@@ -44,6 +44,8 @@ export interface RemoteFacts {
   update: string | null;
   /** Something of it is installed in this Papote. */
   installed: boolean;
+  /** Papote's team reviewed it: the server sets it only for a plugin of the Papote catalogue. */
+  reviewed: boolean;
 }
 
 /** The group a found plugin's card counts in: its saved source, a local folder, a file. */
@@ -74,6 +76,7 @@ function factsBase(r: RemotePlugin): Omit<RemoteFacts, "also" | "availableFrom" 
     papote: r.papote,
     hasLogo: r.hasLogo,
     installed: r.installed !== null,
+    reviewed: r.reviewed === true,
   };
 }
 

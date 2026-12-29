@@ -35,6 +35,8 @@ let starting = false;
 /** The person asked for the read that runs (Retry, Start): its failure is told even when it is the last one again. */
 let asked = false;
 let drawn: string | null = null;
+/** The plugin's name, for the link to its settings (`pluginNameOf`). */
+let pluginName = "";
 /** Made by {@link diagnosticsPanel}, once the view runs: it registers a visibility handler. */
 let poll: Poller;
 /** Tells a failed read in a toast, once and not at each read again. */
@@ -65,6 +67,34 @@ export function codeSpans(text: string): Child[] {
   }
   if (at < text.length) out.push(text.slice(at));
   return out;
+}
+
+/**
+ * A program's permission item (`program:node`, `program:rust-analyzer`): never inside a longer word,
+ * and its name ends on a letter or digit, so the punctuation after it (`.`, `,`, `)`) stays text.
+ */
+const PROGRAM_ITEM = /(?<![\w:-])program:[A-Za-z0-9](?:[\w.+-]*[A-Za-z0-9])?(?![\w:+-])/g;
+
+/** Plain text with its program permission items drawn as code. */
+function programItems(text: string): Child[] {
+  const out: Child[] = [];
+  let at = 0;
+  for (const match of text.matchAll(PROGRAM_ITEM)) {
+    if (match.index > at) out.push(text.slice(at, match.index));
+    out.push(el("ui-code", {}, [match[0]]));
+    at = match.index + match[0].length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+
+/**
+ * The backend's reason for a server that is missing or did not start: its `code spans` as code
+ * ({@link codeSpans}), and the permission item it names to grant (`program:node`) as code too, as
+ * the other provider panels draw it. The backend's sentence stays plain text for toasts and logs.
+ */
+export function reasonSpans(text: string): Child[] {
+  return codeSpans(text).flatMap((part) => (typeof part === "string" ? programItems(part) : [part]));
 }
 
 /** Reads again because the person asked. */
@@ -129,10 +159,22 @@ function list(a: PanelAnswer): ElementNode {
   return el("ui-stack", { gap: 1 }, [items, el("ui-text", { size: "small", emphasis: "low" }, [w.t("more", { shown: shown.length, total })])]);
 }
 
-/** A link to the plugin's settings, when the shell gives its address. */
+/** The plugins that share the panel, by id, with their names as the person reads them. */
+const NAMES: Readonly<Record<string, string>> = { typescript: "TypeScript", rust: "Rust" };
+
+/** The plugin's name: the one `diagnosticsPanel` was given, else its id's (`NAMES`, else the id with a capital). */
+export function pluginNameOf(id: string, given?: string): string {
+  if (given !== undefined && given !== "") return given;
+  return NAMES[id] ?? `${id.charAt(0).toUpperCase()}${id.slice(1)}`;
+}
+
+/**
+ * A link to What it may touch on the plugin's settings page, when the shell gives its address,
+ * named as the backend's reason names it: "Settings › Plugins › TypeScript".
+ */
 function settingsLink(): ElementNode[] {
   const route = settingsRoute();
-  return route === null ? [] : [el("ui-link", { href: route }, [w.t("settings")])];
+  return route === null ? [] : [el("ui-link", { href: `${route}#plugin-grants` }, [w.t("settings", { plugin: pluginName })])];
 }
 
 /** What the panel shows under its header. */
@@ -140,18 +182,19 @@ function body(a: PanelAnswer): ElementNode | null {
   const server = a.server;
   switch (a.state) {
     case "notRunning":
-      return el("ui-empty", { title: w.t("notRunning.title", { server }), text: w.t("notRunning.text"), icon: "plug" }, [
+      return el("ui-empty", { title: w.t("notRunning.title", { server }), text: w.t("notRunning.text"), icon: "plug", compact: true }, [
         el("ui-button", { tone: "primary", disabled: starting }, [w.t(starting ? "starting" : "start", { server })], { press: start }),
       ]);
     // Not installed and did not start are states with a way out, never failures: no danger tone
     // (wiki: UI guidelines › Patterns). The title says what is; the backend's reason, what to do.
     case "missing":
     case "failed":
-      return el("ui-empty", { title: w.t(`${a.state}.title`, { server }), icon: a.state === "missing" ? "package" : "triangle-alert" }, [
-        el("ui-stack", { gap: 2, align: "center" }, [
-          ...(a.reason === null ? [] : [el("ui-text", { size: "small", emphasis: "low" }, codeSpans(sentence(a.reason)))]),
+      return el("ui-empty", { title: w.t(`${a.state}.title`, { server }), icon: a.state === "missing" ? "package" : "triangle-alert", compact: true }, [
+        // At the start, with the compact empty state's words, never centred under them.
+        el("ui-stack", { gap: 2, align: "start" }, [
+          ...(a.reason === null ? [] : [el("ui-text", { size: "small", emphasis: "low" }, reasonSpans(sentence(a.reason)))]),
           el("ui-row", { gap: 2, wrap: true }, [
-            el("ui-button", { disabled: starting }, [w.t(starting ? "starting" : "tryAgain", { server })], { press: start }),
+            el("ui-button", { disabled: starting }, [w.t(starting ? "starting" : "retry", { server })], { press: start }),
             ...settingsLink(),
           ]),
         ]),
@@ -159,7 +202,7 @@ function body(a: PanelAnswer): ElementNode | null {
     case "running":
     case "busy":
       if (a.problems.length > 0) return list(a);
-      return el("ui-empty", { title: w.t("none.title"), text: a.state === "busy" ? w.t("none.busy", { server, busy: a.busy }) : w.t("none.text", { server }), icon: "circle-check" });
+      return el("ui-empty", { title: w.t("none.title"), text: a.state === "busy" ? w.t("none.busy", { server, busy: a.busy }) : w.t("none.text", { server }), icon: "circle-check", compact: true });
   }
 }
 
@@ -172,9 +215,9 @@ function draw(): void {
   const parts: ElementNode[] = [];
   if (problem !== null) {
     // The toast told why (`ended`): the panel says what is missing, with Retry.
-    parts.push(notLoadedPage(w.t("notLoaded"), { label: w.t("retry"), run: retry }));
+    parts.push(notLoadedPage(w.t("notLoaded"), { label: w.t("retry"), run: retry }, { compact: true }));
   } else if (answer === null) {
-    parts.push(el("ui-empty", { title: w.t("reading") }, [el("ui-spinner", {})]));
+    parts.push(el("ui-empty", { title: w.t("reading"), compact: true }, [el("ui-spinner", {})]));
   } else {
     parts.push(header(answer));
     const below = body(answer);
@@ -202,8 +245,11 @@ function start(): void {
   });
 }
 
-/** Runs the panel in this view: call it once, from the panel's entry module. */
-export function diagnosticsPanel(): void {
+/**
+ * Runs the panel in this view: call it once, from the panel's entry module. `pluginName`: the
+ * plugin's name as its settings page shows it; left out, its id's (`pluginNameOf`).
+ */
+export function diagnosticsPanel(options: { pluginName?: string } = {}): void {
   // Reads on a timer while shown, and at once when shown again.
   poll = poller<unknown>({
     read: () => call("diagnosticsPanel"),
@@ -220,6 +266,7 @@ export function diagnosticsPanel(): void {
 
   onInit((_context, init) => {
     w = strings(init.locale);
+    pluginName = pluginNameOf(init.plugin ?? "", options.pluginName);
     draw();
     poll.start();
   });

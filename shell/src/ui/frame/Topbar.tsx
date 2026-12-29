@@ -7,7 +7,7 @@
 // conversations that need the person and those working), the bell (Bell.tsx) and the
 // Settings gear at the right end. Power plugins' views placed at `header.start` and `header.end`
 // (InjectPlace) come first and last. In a window under 44rem wide the bar has a second row for
-// Back and Forward, the workspace items and the header items (topbarLook.ts's BAR). The nodes are
+// Back and Forward, a dev build's pill, the workspace items and the header items (topbarLook.ts's BAR). The nodes are
 // in the page in the order each width draws them (barLayout.ts), so Tab follows what is seen.
 
 import type { Workspace } from "@bindings/Workspace";
@@ -126,6 +126,9 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
   // Made once and moved between the spots below as the width changes; the plugins' views (their
   // items, InjectPlace) stay put, for a frame moved in the page loads again.
   const history = <HistoryNav />;
+  // The dev build's pill: after the logo; under 44rem on the second row, after Back and Forward,
+  // so the first row's room goes to the workspace's name (about 40px: "Ho…" became "Home").
+  const dev = <DevPill />;
   const tabs = (
     <span class="contents" data-part="bar-tabs">
       <Show
@@ -173,12 +176,13 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
         <Logo size={24} />
         <span class="sr-only">Papote, Home</span>
       </a>
-      <DevPill />
+      <span class="contents">{narrow() ? null : dev}</span>
       <span class="contents">{narrow() ? null : history}</span>
       <WorkspaceSwitcher current={props.workspace} />
       <span class="contents">{narrow() ? tools : null}</span>
       <span class={BAR_BREAK} aria-hidden="true" data-part="bar-break" />
       <span class="contents">{narrow() ? history : null}</span>
+      <span class="contents">{narrow() ? dev : null}</span>
       <Show when={props.workspace?.slug}>{(slug) => <WorkspaceItems slug={slug()} />}</Show>
       <span class="contents">{layout() === "regular" ? tabs : null}</span>
       <Show when={props.workspace?.slug}>{(slug) => <HeaderItems slug={slug()} />}</Show>
