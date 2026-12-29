@@ -303,11 +303,18 @@ pub const WORKSPACE_ONLY_TOOLS: &[&str] = &[
 /// dotted name `name`. [`FOLLOW_PROPOSE_PLUGIN`] follow `papote.propose_plugin`: they find, or
 /// make offered, the ids that tool takes, so an agent allowed to propose may use them, whether
 /// or not its file names the newer tools; unless its denylist names them.
+/// [`OFFERED_UNLESS_DENIED`] are offered whatever the file's `tools` say, unless denied.
+///
+/// Only the core's tools of the place are offered ([`core_tools_for`]): outside a workspace
+/// there is no `papote.request_tool` to pass, whatever this answers.
 pub fn offered_to(filter: &crate::agent_file::ToolFilter, name: &str) -> bool {
     if BY_NAME_ONLY.contains(&name) {
         return filter.allows(name) && filter.names(name);
     }
     filter.allows(name)
+        || (OFFERED_UNLESS_DENIED.contains(&name)
+            && !filter.denies(name)
+            && !filter.withholds(name))
         || (FOLLOW_CALL_AGENT.contains(&name)
             && filter.allows(CALL_AGENT)
             && !filter.denies(name)
@@ -360,6 +367,16 @@ pub const STARTED_ONLY: &[&str] = &[
 /// ([`offered_to`]).
 pub const FOLLOW_PROPOSE_PLUGIN: &[&str] =
     &[SEARCH_PLUGINS, ADD_PLUGIN_SOURCE, RELOAD_PLUGIN_SOURCE];
+
+/// The core's tools every agent is offered, whether or not its file's `tools` name them
+/// ([`offered_to`]): `papote.request_tool` is the way the rules give every agent to a tool its
+/// list lacks, so an agent with a fixed list must have it to follow them. It stays out where
+/// [`crate::agent_file::ToolFilter::denies`] says so: the file's `disallowedTools` (a glob such
+/// as `papote.*` included), the person's removal, or the denial of an agent the run is bounded
+/// by (its caller, the agents it was handed over from), so a called agent never has it when its
+/// caller does not. What it asks for is still judged by the caller's bound, the level and
+/// Always deny, and [`crate::request_tool::NOT_REQUESTABLE`].
+pub const OFFERED_UNLESS_DENIED: &[&str] = &[REQUEST_TOOL];
 
 /// The core's tools offered only to a conversation outside any workspace: making a workspace
 /// moves the conversation into it, and one already in a workspace cannot move.

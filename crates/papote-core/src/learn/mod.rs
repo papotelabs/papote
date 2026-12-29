@@ -48,7 +48,9 @@ pub const TEACHER_ONLY: &[&str] = &[READ_CONVERSATION, READ_INSTRUCTIONS, PROPOS
 /// What the teacher may be offered and call: its own tools, reading the project, proposing a
 /// conversation for a missing tool (`call_agent`, mode `new` only, checked by the engine) or a
 /// plugin, and housekeeping. Never a write tool: [`PROPOSE_LESSON`] is its only write path, so
-/// the plugin source tools, which follow `papote.propose_plugin`, are denied by name.
+/// the plugin source tools, which follow `papote.propose_plugin`, are denied by name, and so is
+/// `papote.request_tool`, which every other agent is offered ([`crate::tools::offered_to`]) and
+/// could add one.
 ///
 /// Held here, in code, whatever a file says: the shipped `agents/teacher.md` lists the same
 /// names for people to read (a test keeps the two equal), and an override's lists are not read.
@@ -70,6 +72,7 @@ pub fn teacher_filter() -> ToolFilter {
     let deny = [
         crate::add_plugin_source::ADD_PLUGIN_SOURCE,
         crate::add_plugin_source::RELOAD_PLUGIN_SOURCE,
+        crate::request_tool::REQUEST_TOOL,
     ];
     ToolFilter::new(
         Some(allow.iter().map(|s| (*s).to_owned()).collect()),

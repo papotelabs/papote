@@ -129,6 +129,7 @@ mod request_restart;
 mod request_tool;
 mod request_tool_live;
 mod request_tool_outside;
+mod request_tool_unnamed;
 mod restart;
 mod restart_plugin_tool;
 mod run_gate;
