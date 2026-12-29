@@ -52,7 +52,7 @@ import { Veiled } from "./CompactingVeil";
 import { compacting } from "../../state/conversationCompact";
 import { RunLines } from "./ProviderNotes";
 import { QueuedMessages } from "./QueuedMessages";
-import { EDGE, ScrollEnds, createFollowEnd, type FollowEnd } from "./ScrollEnds";
+import { EDGE, ScrollEnds, createFollowEnd, keepPlace, type FollowEnd } from "./ScrollEnds";
 import { createProgressiveTail } from "./progressiveTail";
 import { presentMessages, queuedOf, recordedIds } from "../../state/queued";
 import { StopButton } from "./StopButton";
@@ -241,10 +241,11 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   const followWithAll: FollowEnd = { ...follow, toTop: () => { tail.showAll(); follow.toTop(); } };
   // Someone scrolling up to older messages should not wait for the chunks.
   const onListScroll = () => { if (list && list.scrollTop < EDGE) tail.showAll(); };
-  // The first time the person scrolls themself, mount the rest while the list is still pinned to its
-  // end (the pin keeps the end in place), so older messages never land above what they read: this does
-  // not rely on the browser's scroll anchoring, which WebKit webviews may lack.
-  const onListInput = () => { tail.showAll(); };
+  // The first time the person scrolls themself, mount the rest at once, before the list moves. A scroll
+  // up stops following the end, so no pin holds the view: keepPlace keeps what they read in place,
+  // without relying on the browser's scroll anchoring, which WebKit webviews may lack.
+  let allShown = false;
+  const onListInput = () => { if (!allShown) { allShown = true; keepPlace(list, tail.showAll); } };
 
   // `/c/<id>#m_…` lands here with the message id as fragment: bring it into view once.
   createEffect(on(fragment, (target) => {
