@@ -1,7 +1,9 @@
 // Confirming an install, from a folder or a zip (mockup marketplace-install-file's #ins-confirm) or
 // from a saved source (marketplace-install-source's #is-confirm): one confirmation for both (row
 // 203 D14). A file's says "No publisher vouches for this plugin: it was not signed."; a source's,
-// "Signed by <source>'s key (4f9a…c21e)" and the badge it installs with. Then what the install
+// "Signed by <source>'s key (4f9a…c21e)", the publisher its signed record names (never the
+// package's own claim: "not verified" when it names none), the mark when that record says Papote
+// reviewed it (`PlanSource`), and the badge it installs with. Then what the install
 // does, and for a new install what adding it to the workspace asks for.
 //
 // Install sends `plugin.install` with the plan shown. **Install and add to <workspace>** (D6,
@@ -46,10 +48,6 @@ export interface InstallConfirm {
   from: InstallFrom;
   /** What the package asks for (its store page's), as adding it would grant it. */
   permissions: PluginPermissions;
-  /** The package's publisher (its manifest's name), for a source's install. */
-  publisher?: string | null;
-  /** The listing says Papote's team reviewed it: the confirmation carries the "Reviewed by Papote" mark. */
-  reviewed?: boolean;
   /** The workspace of the page, for **Install and add to <workspace>**. */
   workspace: { slug: string; name: string };
 }
@@ -132,11 +130,15 @@ export function InstallConfirmDialog(props: {
           </p>
         )}
       </Show>
-      <Show when={source !== null && (c.publisher || c.reviewed === true)}>
-        <p class="m-0 flex flex-wrap items-center gap-2 text-sm" data-part="publisher">
-          <Show when={c.publisher}>{(p) => <span>{ins("view.by", { publisher: p() })}</span>}</Show>
-          <Show when={c.reviewed === true}><ReviewedMark /></Show>
-        </p>
+      <Show when={source}>
+        {(s) => (
+          <p class="m-0 flex flex-wrap items-center gap-2 text-sm" data-part="publisher">
+            <Show when={s().source.publisher?.trim()} fallback={<span>{six("publisher.unverified", { source: s().source.name })}</span>}>
+              {(p) => <span>{ins("view.by", { publisher: p() })}</span>}
+            </Show>
+            <Show when={s().source.reviewed}><ReviewedMark /></Show>
+          </p>
+        )}
       </Show>
       <ul class="m-0 flex list-disc flex-col gap-1 ps-5 text-sm">
         <Switch>

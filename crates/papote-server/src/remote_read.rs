@@ -149,6 +149,7 @@ fn listing_source(source: SavedSource, usable: bool, index: &SourceIndex) -> Lis
     ListingSource {
         id: source.id,
         usable,
+        root_fingerprint: index.root_fingerprint.clone(),
         plugins: index
             .plugins
             .iter()
@@ -179,7 +180,7 @@ fn listing_source(source: SavedSource, usable: bool, index: &SourceIndex) -> Lis
 ///
 /// The built-in offline export (`builtin`, signed by the same root) does **not** keep the mark:
 /// the code treats it as an `OfflineExport`, not as the catalogue, so it is false by default.
-fn trusts_reviewed(source: &SavedSource) -> bool {
+pub(crate) fn trusts_reviewed(source: &SavedSource) -> bool {
     source.is_catalogue()
 }
 
@@ -284,6 +285,12 @@ mod tests {
         assert!(listing_version(&v, true).card.reviewed);
         v.card.reviewed = false;
         assert!(!listing_version(&v, true).card.reviewed);
+    }
+
+    #[test]
+    fn a_listing_carries_the_root_its_index_verified_against() {
+        let listing = listing_source(SavedSource::catalogue(), true, &index_with(indexed(None)));
+        assert_eq!(listing.root_fingerprint, "ab");
     }
 
     fn index_with(v: IndexedVersion) -> SourceIndex {

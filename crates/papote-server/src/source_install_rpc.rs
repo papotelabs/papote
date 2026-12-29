@@ -3,6 +3,10 @@
 //! `plugin.install { planId }`, as a file's; its `-32002` errors carry
 //! [`papote_core::plugin::install_package::InstallRefusalData`], whose `source` cases are
 //! [`papote_core::plugin::source_install::SourcePlanRefusal`].
+//!
+//! Who vouches for the package is [`PlanSource`]: its publisher and its "Reviewed by Papote" are
+//! read from the source's signed record of the version planned, never from the package's
+//! `plugin.json`, whose publisher anyone can write.
 
 use crate::install_rpc::PluginInstallPlanResult;
 use papote_core::plugin::install::InstallOrigin;
@@ -27,7 +31,9 @@ pub struct PluginSourcePlanParams {
 }
 
 /// `plugin.sourcePlan` result: what `plugin.installPlan` answers (the plan, its id, the
-/// package's store page and logo, `origin` `source`), plus who vouches for it.
+/// package's store page and logo, `origin` `source`), plus who vouches for it. The store page's
+/// `publisher` is the package's own word, unverified; the publisher and the review a
+/// confirmation names are `source`'s, from the signed record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -58,4 +64,11 @@ pub struct PlanSource {
     /// The fingerprint of the key that vouched for the package, as recorded in
     /// `installed.json`.
     pub key_fingerprint: String,
+    /// The publisher of the version planned, as the source's signed record names it: never the
+    /// package's own manifest, which can claim any name. `null` when the record names none: the
+    /// confirmation then says that the publisher is not verified.
+    pub publisher: Option<String>,
+    /// Papote's team reviewed the version planned ("Reviewed by Papote"): `true` only from the
+    /// Papote catalogue, as its signed record says.
+    pub reviewed: bool,
 }

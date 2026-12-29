@@ -48,7 +48,9 @@ pub struct PluginInstallPlanResult {
     pub plan: InstallPlan,
     /// The package's store page, as `plugin.details` gives one for a plugin found: name,
     /// version, publisher, description, permissions, requires (each with whether it is met).
-    /// Its images other than the logo cannot be fetched: the plugin is not found yet.
+    /// Its images other than the logo cannot be fetched: the plugin is not found yet. Read from
+    /// the package itself: its `publisher` is the package's own word, unverified (a plan from a
+    /// source names the signed one in `source.publisher`).
     pub details: PluginDetails,
     /// The logo `details.logo` names, read now; `null` when there is none or it is unusable.
     pub logo: Option<PluginAssetResult>,

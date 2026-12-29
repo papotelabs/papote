@@ -110,6 +110,7 @@ mod slot_runs_ws;
 mod source_add_ws;
 mod source_check_ws;
 mod source_install_ws;
+mod source_plan_vouch_ws;
 mod sources_ws;
 mod store_page_ws;
 mod tiers_ws;

@@ -16,4 +16,8 @@ version: string,
 /**
  * That version fits the running Papote.
  */
-compatible: boolean, };
+compatible: boolean, 
+/**
+ * Papote's team reviewed that version: `true` only from the Papote catalogue.
+ */
+reviewed?: boolean, };

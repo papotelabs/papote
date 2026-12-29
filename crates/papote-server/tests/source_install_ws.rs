@@ -32,7 +32,7 @@ fn manifest(version: &str) -> Value {
 }
 
 /// A zip at `path` holding `manifest`.
-fn package(path: &Path, manifest: &Value) {
+pub(crate) fn package(path: &Path, manifest: &Value) {
     let mut w = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
     w.start_file("plugin.json", zip::write::SimpleFileOptions::default())
         .unwrap();
@@ -40,8 +40,8 @@ fn package(path: &Path, manifest: &Value) {
     w.finish().unwrap();
 }
 
-/// A repository at `<dir>/repo` offering `notes` 1.0.0 and 1.1.0; its folder and root.
-pub(crate) async fn repository(dir: &Path) -> (PathBuf, Vec<u8>) {
+/// An empty repository at `<dir>/repo`, and its signing keys.
+pub(crate) async fn new_repository(dir: &Path) -> (Repo, Keys) {
     let doc = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let key = dir.join("key.der");
     std::fs::write(&key, doc.as_ref()).unwrap();
@@ -54,6 +54,12 @@ pub(crate) async fn repository(dir: &Path) -> (PathBuf, Vec<u8>) {
     };
     ops::init(&repo, &all).await.unwrap();
     let keys = Keys::read(&repo, std::slice::from_ref(&key)).await.unwrap();
+    (repo, keys)
+}
+
+/// A repository at `<dir>/repo` offering `notes` 1.0.0 and 1.1.0; its folder and root.
+pub(crate) async fn repository(dir: &Path) -> (PathBuf, Vec<u8>) {
+    let (repo, keys) = new_repository(dir).await;
     for version in ["1.0.0", "1.1.0"] {
         let zip = dir.join(format!("notes-{version}.zip"));
         package(&zip, &manifest(version));
@@ -66,22 +72,28 @@ pub(crate) async fn repository(dir: &Path) -> (PathBuf, Vec<u8>) {
     (repo.dir().to_path_buf(), root)
 }
 
-struct Setup {
-    _tmp: tempfile::TempDir,
-    _server: common::Server,
-    dir: PathBuf,
-    data: PathBuf,
-    folder: PathBuf,
-    fingerprint: String,
-    c: Client,
-    other: Client,
+pub(crate) struct Setup {
+    pub(crate) _tmp: tempfile::TempDir,
+    pub(crate) _server: common::Server,
+    pub(crate) dir: PathBuf,
+    pub(crate) data: PathBuf,
+    pub(crate) folder: PathBuf,
+    pub(crate) fingerprint: String,
+    pub(crate) c: Client,
+    pub(crate) other: Client,
 }
 
 /// A server with one folder source, `acme`, over a fresh repository, checked once.
 async fn setup() -> Setup {
     let tmp = tempfile::tempdir().unwrap();
+    let (folder, root) = repository(tmp.path()).await;
+    setup_over(tmp, folder, root).await
+}
+
+/// A server with one folder source, `acme`, over the repository `folder` (made in `tmp`) whose
+/// root is `root`, checked once.
+pub(crate) async fn setup_over(tmp: tempfile::TempDir, folder: PathBuf, root: Vec<u8>) -> Setup {
     let dir = tmp.path().to_path_buf();
-    let (folder, root) = repository(&dir).await;
     let fingerprint = root_fingerprint(&root).unwrap();
     let data = dir.join("data");
     std::fs::create_dir_all(data.join("plugins")).unwrap();
@@ -198,7 +210,7 @@ async fn a_plugin_is_installed_from_a_source_with_its_origin_recorded() {
     assert_eq!(
         r["source"],
         json!({ "id": "acme", "name": "Acme copy", "badge": "Acme",
-                "keyFingerprint": fingerprint })
+                "keyFingerprint": fingerprint, "publisher": null, "reviewed": false })
     );
     assert_eq!(r["replacesOrigin"]["kind"], "file", "{shown}");
     assert!(r["planId"].as_str().unwrap().starts_with("i_"));
