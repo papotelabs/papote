@@ -304,7 +304,10 @@ function Test-FirstRunPages($App) {
     Start-Sleep -Seconds 2
     Save-Page $App '5-home'
     $asked = Push-Element $App '^New workspace$'
-    $named = $asked -and (Send-Text $App '^Name' 'Garden{ENTER}')
+    # With a folder: without one, a plugin that uses the workspace's folder (Git, Files) fails.
+    $folder = Join-Path $env:USERPROFILE 'Garden'
+    New-Item -ItemType Directory -Force $folder | Out-Null
+    $named = $asked -and (Send-Text $App '^Name' 'Garden') -and (Send-Text $App '^Folder' "$folder{ENTER}")
     Start-Sleep -Seconds 6
     Save-Page $App '6-first-workspace'
     Test-That 'Creates a workspace' ($named -and (Get-PageText $App) -match 'Garden') "button pressed: $asked; name typed: $named"
