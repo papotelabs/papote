@@ -416,10 +416,19 @@ function Test-FirstRunPages($App) {
     # Git's plugin on a computer without Git.
     Push-Element $App '^Browse plugins$' | Out-Null
     Start-Sleep -Seconds 4
+    Send-Text $App '^Search the marketplace$' 'git' | Out-Null
+    Start-Sleep -Seconds 2
     Save-Page $App '8-plugins'
-    Push-Element $App '^Git\b' | Out-Null
+    $found = Push-Element $App '^Add Git to Garden'
     Start-Sleep -Seconds 3
-    Save-Page $App '9-git-plugin'
+    Save-Page $App '9-git-permissions'
+    $added = Push-Element $App '^Add( Git)?( to Garden)?$'
+    Start-Sleep -Seconds 10
+    Save-Page $App '10-git-added'
+    Push-Element $App '^Git$' | Out-Null
+    Start-Sleep -Seconds 5
+    Save-Page $App '11-git-tab'
+    Add-Check 'Git plugin without Git' 'note' "offered: $found; added: $added; see 11-git-tab"
 }
 
 function Uninstall-Papote {
