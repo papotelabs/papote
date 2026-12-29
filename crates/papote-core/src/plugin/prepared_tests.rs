@@ -274,8 +274,6 @@ fn the_shipped_plugins_still_load() {
     let manifests = [
         include_str!("../../../../plugins/claude/plugin.json"),
         include_str!("../../../../plugins/dashboard/plugin.json"),
-        include_str!("../../../../plugins/demo/plugin.json"),
-        include_str!("../../../../plugins/dice-faces/plugin.json"),
         include_str!("../../../../plugins/docker/plugin.json"),
         include_str!("../../../../plugins/files/plugin.json"),
         include_str!("../../../../plugins/git/plugin.json"),

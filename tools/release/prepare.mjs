@@ -13,7 +13,7 @@
 // 2. raises each bundled plugin of tools/catalogue/catalogue.json by a patch version, in plugin.json,
 //    package.json and backend/Cargo.toml, and a store note "Rebuilt for Papote <old>." to <version>;
 // 3. runs `cargo update -w --offline` in every folder under plugins/ with a tracked Cargo.lock
-//    (backends, plugins/shared, the e2e tests, demo and dice-faces), which follow papote-plugin-sdk;
+//    (backends, plugins/shared, the e2e tests), which follow papote-plugin-sdk;
 // 4. moves each [Unreleased] (CHANGELOG.md and the plugins') under a dated version heading, adding
 //    "Rebuilt for Papote <version>." (plugins) or the rebuilt plugins' list (CHANGELOG.md) to Changed;
 // 5. lists the plugins whose files changed since the last release's build commit, whose entries

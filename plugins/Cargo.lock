@@ -723,22 +723,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "papote-plugin-demo"
-version = "0.7.0"
-dependencies = [
- "papote-plugin-sdk",
- "serde_json",
-]
-
-[[package]]
-name = "papote-plugin-dice-faces"
-version = "1.3.0"
-dependencies = [
- "papote-plugin-sdk",
- "serde_json",
-]
-
-[[package]]
 name = "papote-plugin-docker"
 version = "0.0.19"
 dependencies = [
