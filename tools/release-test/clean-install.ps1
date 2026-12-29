@@ -25,6 +25,9 @@ Add-Type -Namespace Papote -Name Win32 -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr window);
 [DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr window, int how);
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
+[DllImport("user32.dll")] public static extern System.IntPtr GetAncestor(System.IntPtr window, uint which);
+[DllImport("user32.dll")] static extern System.IntPtr WindowFromPoint(long point);
+public static System.IntPtr At(int x, int y) { return GetAncestor(WindowFromPoint(((long)y << 32) | (uint)x), 2); }
 '@
 
 $Repo = 'https://github.com/papotelabs/papote/releases'
@@ -195,9 +198,9 @@ function Send-Text($App, [string] $Field, [string] $Text) {
     return $true
 }
 
-function Get-FrontProcess {
+function Get-WindowProcess([IntPtr] $Window) {
     $id = [uint32] 0
-    [Papote.Win32]::GetWindowThreadProcessId([Papote.Win32]::GetForegroundWindow(), [ref] $id) | Out-Null
+    [Papote.Win32]::GetWindowThreadProcessId($Window, [ref] $id) | Out-Null
     return (Get-Process -Id $id -ErrorAction SilentlyContinue)?.ProcessName
 }
 
@@ -376,11 +379,11 @@ function Test-OpensInSight {
     [Papote.Win32]::ShowWindow($other.MainWindowHandle, 3) | Out-Null
     [Papote.Win32]::SetForegroundWindow($other.MainWindowHandle) | Out-Null
     Start-Sleep -Seconds 1
-    $before = Get-FrontProcess
     $app = Start-Papote 'Second start, over a maximised window'
     Start-Sleep -Seconds 8
     Save-Screen '3-over-a-maximised-window'
-    Add-Check 'In front once started' 'note' "$(Get-FrontProcess) (before the start: $before)"
+    $seen = Get-WindowProcess ([Papote.Win32]::At(512, 384))
+    Test-That 'Opens where the person sees it' ($seen -eq 'papote-app') "mid-screen: $seen; focus: $(Get-WindowProcess ([Papote.Win32]::GetForegroundWindow()))"
     Stop-Process -Id $other.Id -Force -ErrorAction SilentlyContinue
     return $app
 }
@@ -395,7 +398,7 @@ function Test-FirstRunPages($App) {
     Test-That 'Continue with the demo' (Push-Element $App '^Continue with the demo$') 'pressed'
     Start-Sleep -Seconds 2
     Save-Page $App '5-home'
-    $asked = Push-Element $App '^Create your first workspace$'
+    $asked = Push-Element $App '^New workspace$'
     $named = $asked -and (Send-Text $App '^Name' 'Garden{ENTER}')
     Start-Sleep -Seconds 6
     Save-Page $App '6-first-workspace'
