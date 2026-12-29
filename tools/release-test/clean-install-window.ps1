@@ -96,8 +96,19 @@ function Get-WindowProcess([IntPtr] $Window) {
 # The runner's own console would cover Papote on the screenshots.
 function Clear-Desktop { (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep -Seconds 1 }
 
-# Whether the middle of the screen, where Papote's window is, shows more than one flat colour.
-function Test-Drawn {
+# Whether the window at a point of the screen is the app's own.
+function Test-Owns($App, [int] $X, [int] $Y) {
+    $id = [uint32] 0
+    [Papote.Win32]::GetWindowThreadProcessId([Papote.Win32]::At($X, $Y), [ref] $id) | Out-Null
+    return $id -eq $App.Id
+}
+
+# Whether the middle of the screen shows more than one flat colour, and is Papote's: its corners and
+# its centre are, else what is drawn there is the desktop or another window.
+function Test-Drawn($App) {
+    foreach ($point in (212, 150), (811, 150), (212, 549), (811, 549), (512, 350)) {
+        if (-not (Test-Owns $App $point[0] $point[1])) { return $false }
+    }
     $image = [Drawing.Bitmap]::new(600, 400)
     $canvas = [Drawing.Graphics]::FromImage($image)
     $canvas.CopyFromScreen(212, 150, 0, 0, $image.Size)

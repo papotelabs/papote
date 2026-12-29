@@ -65,7 +65,7 @@ function Save-Screen([string] $Name) {
         $canvas.CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
         $image.Save((Join-Path $OutDir "$Name.png"), [Drawing.Imaging.ImageFormat]::Png)
         $canvas.Dispose(); $image.Dispose()
-    } catch { Add-Check "Screenshot $Name" 'note' "not taken: $($_.Exception.Message)" }
+    } catch { Add-Check "Screenshot $Name" 'fail' "not taken: $($_.Exception.Message)" }
 }
 
 function Get-PapoteProcesses {
@@ -182,12 +182,12 @@ function Get-Installer([string] $Number) {
 
 function Test-Defender([string] $Installer) {
     $tool = Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'
-    if (-not (Test-Path $tool)) { Add-Check 'Defender scan' 'note' 'MpCmdRun.exe is not on this runner'; return }
+    if (-not (Test-Path $tool)) { Add-Check 'Defender scan of the installer' 'fail' 'not run: MpCmdRun.exe is not on this runner'; return }
     & $tool -SignatureUpdate | Out-Null
     $updated = $LASTEXITCODE
     $said = (& $tool -Scan -ScanType 3 -File $Installer -DisableRemediation | Out-String).Trim()
-    $result = if ($LASTEXITCODE -eq 0) { 'pass' } elseif ($said -match 'Threat\s+information|found \d+ threat') { 'fail' } else { 'note' }
-    Add-Check 'Defender scan of the installer' $result "exit $LASTEXITCODE, signature update exit ${updated}: $(($said -split "`r?`n")[-1])"
+    # Not 0: a threat, or a scan that did not run.
+    Test-That 'Defender scan of the installer' ($LASTEXITCODE -eq 0) "exit $LASTEXITCODE, signature update exit ${updated}: $(($said -split "`r?`n")[-1])"
 }
 
 function Remove-WebView2 {
@@ -196,13 +196,14 @@ function Remove-WebView2 {
         Start-Process $setup.FullName -ArgumentList '--uninstall', '--msedgewebview', '--system-level', '--force-uninstall' -Wait
     }
     $left = Get-WebView2Version
-    Add-Check 'WebView2 removed first' $(if ($left) { 'note' } else { 'pass' }) $(if ($left) { "still there: $left" } else { 'no runtime registered' })
+    Test-That 'WebView2 removed first' (-not $left) $(if ($left) { "still there: $left" } else { 'no runtime registered' })
+    if ($left) { throw 'WebView2 could not be removed: the rest would test a computer that has it.' }
 }
 
 function Hide-Git {
     $git = Join-Path $env:ProgramFiles 'Git'
     if (Test-Path $git) {
-        try { Rename-Item $git 'Git-hidden' } catch { Add-Check 'Git moved away' 'note' $_.Exception.Message }
+        try { Rename-Item $git 'Git-hidden' } catch { Write-Host "Git could not be moved: $($_.Exception.Message)" }
     }
     $seen = foreach ($tool in 'git', 'node', 'cargo', 'rustup', 'claude', 'gemini', 'codex', 'pwsh', 'python') {
         $where = Start-Plain "$env:SystemRoot\System32\where.exe" @($tool) -Read
@@ -210,6 +211,7 @@ function Hide-Git {
         $where.WaitForExit()
         if ($found) { "$tool ($found)" }
     }
+    Test-That 'Git is out of reach' (-not (Test-Path $git) -and -not ($seen -match '^git ')) $git
     Add-Check 'Tools the app can find on PATH' 'note' $(if ($seen) { $seen -join ', ' } else { 'none of git, node, cargo, rustup, claude, gemini, codex, pwsh, python' })
 }
 
@@ -227,6 +229,7 @@ function Install-Papote([string] $Installer) {
     Test-That 'Start menu shortcut' (@($shortcuts | Where-Object { $_.path -like '*Start Menu*' -and $_.target -eq $AppExe }).Count -gt 0) "$(@($shortcuts).Count) shortcut(s)"
     Set-Fact 'registry after install' (Get-RegistryTraces)
     $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Papote' -ErrorAction SilentlyContinue
+    Test-That 'Installed apps entry' ($entry -and $entry.DisplayName -eq 'Papote' -and $entry.DisplayVersion -eq $number) $(if ($entry) { "$($entry.DisplayName) $($entry.DisplayVersion)" } else { 'none' })
     Set-Fact 'installed apps entry' $(if ($entry) { $entry | Select-Object DisplayName, DisplayVersion, Publisher, InstallLocation, EstimatedSize } else { $null })
     $webview = Get-WebView2Version
     Test-That 'WebView2 there after install' ([bool] $webview) $(if ($webview) { $webview } else { 'none' })
@@ -245,7 +248,7 @@ function Start-Papote([string] $Name) {
 
 function Stop-Papote($App, [string] $Name) {
     $App.Refresh()
-    if ($App.HasExited) { return }
+    if ($App.HasExited) { Add-Check "$Name closes" 'fail' "the app had already ended: exit $($App.ExitCode)"; return }
     $asked = $App.CloseMainWindow()
     $gone = Wait-For 30 { $App.HasExited -and -not (Get-PapoteProcesses) }
     $left = @(Get-PapoteProcesses | ForEach-Object Name)
@@ -258,8 +261,9 @@ function Test-FirstStart {
     $app = Start-Papote 'First start'
     [Papote.Win32]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
     Save-Screen '1-first-start-ready'
-    $drawn = Wait-For 60 { Test-Drawn }
-    Test-That 'The window draws something' ([bool] $drawn) "$([math]::Round($script:Clock.Elapsed.TotalSeconds, 1)) s after the start (blank until then)"
+    $drawn = Wait-For 60 { Test-Drawn $app }
+    $seconds = [math]::Round($script:Clock.Elapsed.TotalSeconds, 1)
+    Test-That 'The window draws something' ([bool] $drawn) $(if ($drawn) { "$seconds s after the start (blank until then)" } else { "blank, or not in front, after $seconds s" })
     Start-Sleep -Seconds 5
     Save-Page $app '2-first-start'
     # Past the first update check, 20 s after start.
@@ -273,17 +277,19 @@ function Test-FirstStart {
             webview = [int] ((Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Measure-Object WorkingSet64 -Sum).Sum / 1MB)
         })
     $second = Start-Plain $AppExe
-    Test-That 'A second launch gives way to the first' ($second.WaitForExit(15000)) "$(@(Get-PapoteProcesses | Where-Object Name -EQ 'papote-app.exe').Count) app running"
+    $ended = $second.WaitForExit(15000)
+    $running = @(Get-PapoteProcesses | Where-Object Name -EQ 'papote-app.exe' | ForEach-Object ProcessId)
+    Test-That 'A second launch gives way to the first' ($ended -and $second.ExitCode -eq 0 -and $running.Count -eq 1 -and $running[0] -eq $app.Id) "$(if ($ended) { "exit $($second.ExitCode)" } else { 'still running after 15 s' }); $($running.Count) app running, the first: $($running -contains $app.Id)"
     Stop-Papote $app 'First start'
 }
 
 # Papote opens without taking the focus: over a maximised window, does a newcomer see it?
 function Test-OpensInSight([string] $Name, [string] $Shot) {
     $other = Start-Process notepad -PassThru
-    Wait-For 15 { $other.Refresh(); $other.MainWindowHandle -ne 0 } | Out-Null
+    if (-not (Wait-For 15 { $other.Refresh(); $other.MainWindowHandle -ne 0 })) { throw 'Notepad opened no window to put in front of Papote.' }
     [Papote.Win32]::ShowWindow($other.MainWindowHandle, 3) | Out-Null
     [Papote.Win32]::SetForegroundWindow($other.MainWindowHandle) | Out-Null
-    Start-Sleep -Seconds 1
+    if (-not (Wait-For 10 { (Test-Owns $other 512 384) -and (Test-Owns $other 40 700) })) { throw 'Notepad does not cover the screen: nothing for Papote to open over.' }
     $app = Start-Papote $Name
     Start-Sleep -Seconds 8
     Save-Screen $Shot
@@ -300,8 +306,9 @@ function Test-FirstRunPages($App) {
     $said = Find-Element $App '^No AI provider found' @('Text', 'Window', 'Pane', 'Group', 'Header') 20
     Save-Page $App '4-no-provider'
     Test-That 'Says there is no provider' ([bool] $said) 'the dialog "No AI provider found"'
-    Test-That 'Continue with the demo' (Push-Element $App '^Continue with the demo$') 'pressed'
+    $on = Push-Element $App '^Continue with the demo$'
     Start-Sleep -Seconds 2
+    Test-That 'Continue with the demo' ($on -and (Get-PageText $App) -notmatch 'No AI provider found') "pressed: $on; the dialog is then gone"
     Save-Page $App '5-home'
     $asked = Push-Element $App '^New workspace$'
     # With a folder: without one, a plugin that uses the workspace's folder (Git, Files) fails.
@@ -310,13 +317,13 @@ function Test-FirstRunPages($App) {
     $named = $asked -and (Send-Text $App '^Name' 'Garden') -and (Send-Text $App '^Folder' "$folder{ENTER}")
     Start-Sleep -Seconds 6
     Save-Page $App '6-first-workspace'
-    Test-That 'Creates a workspace' ($named -and (Get-PageText $App) -match 'Garden') "button pressed: $asked; name typed: $named"
+    Test-That 'Creates a workspace' ($named -and (Get-PageText $App) -match '(?m)^(Document|Button) \| Garden') "button pressed: $asked; name typed: $named"
     Push-Element $App '^New conversation$' | Out-Null
     $sent = Send-Text $App '^Message$' 'Hello from a clean computer{ENTER}'
     Start-Sleep -Seconds 8
     Save-Page $App '7-demo-answer'
-    $times = [regex]::Matches((Get-PageText $App), 'Hello from a clean computer').Count
-    Test-That 'The demo answers' ($sent -and $times -ge 2) "message sent: $sent; its text is on the page $times time(s)"
+    $answered = (Get-PageText $App) -match 'You said: Hello from a clean computer'
+    Test-That 'The demo answers' ($sent -and $answered) "message sent: $sent; ""You said: ..."" on the page: $answered"
     # Git's plugin on a computer without Git.
     Push-Element $App '^Browse plugins$' | Out-Null
     Start-Sleep -Seconds 4
@@ -349,7 +356,7 @@ function Uninstall-Papote {
     Start-Sleep -Seconds 3
     $entry = Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Papote'
     $left = @(Get-ChildItem $InstallDir -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object FullName)
-    Test-That 'Silent uninstall' ([bool] $gone -and -not $entry) "exit $($run.ExitCode); in the install folder: $(if ($left) { $left -join ', ' } else { 'nothing' }); Installed apps entry: $entry"
+    Test-That 'Silent uninstall' ([bool] $gone -and -not $entry -and $run.ExitCode -eq 0) "exit $($run.ExitCode); in the install folder: $(if ($left) { $left -join ', ' } else { 'nothing' }); Installed apps entry: $entry"
     Add-Check 'Install folder after uninstall' 'note' $(if (Test-Path $InstallDir) { "$InstallDir is left, empty" } else { 'removed' })
     $shortcuts = @(Get-Shortcuts)
     Test-That 'Shortcuts removed' ($shortcuts.Count -eq 0) "$($shortcuts.Count) left"
