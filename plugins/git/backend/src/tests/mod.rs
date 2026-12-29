@@ -216,6 +216,10 @@ impl Host for NativeHost {
         self.map(path).is_some_and(|p| p.exists())
     }
 
+    fn is_link(&self, path: &str) -> bool {
+        self.map(path).is_some_and(|p| p.is_symlink())
+    }
+
     fn read(&self, path: &str) -> Option<Vec<u8>> {
         std::fs::read(self.map(path)?).ok()
     }

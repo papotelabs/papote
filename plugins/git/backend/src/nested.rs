@@ -7,12 +7,11 @@
 //!   from the hardened `status` (which leaves those edits out) and split by what the index holds
 //!   and what the working folder still has (`Changed`), so that no `git add` pathspec is, or
 //!   lies above, a gitlink of the index:
-//!   - `git add`, first: untracked paths, and the paths whose index entry is no gitlink (a file
-//!     that became a nested repository included: git records its commit and starts no git there),
-//!     with a file gone whose name a folder took. A path it refuses as not found
-//!     leaves nothing staged.
-//!   - `git update-index --force-remove`, which never looks at the working folder: the other paths
-//!     gone (`git add` refuses to look for one beyond a folder made a symlink).
+//!   - `git add`, first: untracked paths, and the paths whose index entry is no gitlink, changed or
+//!     gone (a file that became a nested repository included: git records its commit and starts no
+//!     git there). A path it refuses as not found leaves nothing staged.
+//!   - `git update-index --force-remove`, which never looks at the working folder: gitlinks gone,
+//!     and files gone beyond a folder made a symlink, where `git add` refuses to look.
 //!   - `git update-index --add --remove`, last: gitlinks of the index still there, recorded at
 //!     their commit (or as the file or symlink that replaced them) without starting a git there,
 //!     and an untracked file or symlink that replaced a folder holding a gitlink, once that gitlink
@@ -26,7 +25,7 @@
 //!   the working folder, so that amend is refused before git runs ([`empty_amend`]).
 //! - **switch** runs `--quiet` (`switch.rs`): git would else list the changes it carries along.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use serde_json::Value;
 
@@ -39,6 +38,8 @@ use crate::switch::{exists, not_run, refusal};
 const GITLINK: &[u8] = b"160000";
 /// The working folder's mode in `status --porcelain=v2` of a path no longer there.
 const GONE: &[u8] = b"000000";
+/// What `git add` says of paths outside a sparse checkout, which it leaves as they are.
+const OUTSIDE_SPARSE: &str = "outside of your sparse-checkout definition";
 /// Above this many bytes of paths, the index is listed whole rather than for the paths given.
 const NARROW_MAX: usize = 16 * 1024;
 
@@ -85,26 +86,33 @@ fn gitlinks(git: &mut Git, targets: &Targets) -> Result<Option<Paths>, Value> {
 /// The changed paths under the targets, by the run that stages each.
 #[derive(Default)]
 struct Changed {
-    /// For `git add`: the untracked paths, the paths whose index entry is no gitlink, and a file
-    /// gone whose name a folder took: `git add` replaces the one by the other in one
-    /// run, and refuses a folder that is a repository with no commit as plain git does.
+    /// For `git add`: the untracked paths, and the paths whose index entry is no gitlink, changed or
+    /// gone: it replaces a file by the folder that took its name in one run, refuses a folder that
+    /// is a repository with no commit, and leaves what is outside a sparse checkout, as plain git
+    /// does.
     add: Paths,
-    /// The other paths gone from the working folder, gitlinks included: `update-index
-    /// --force-remove`. `git add` refuses one whose folder became a symlink, which `status` does
-    /// not even list when it is ignored.
+    /// Gitlinks gone from the working folder, and the files gone whose folder became a symlink,
+    /// which `git add` refuses to look beyond: `update-index --force-remove`.
     gone: Paths,
     /// Still there where the index holds a gitlink (at any stage), and the untracked paths above a
     /// gitlink gone (a folder that held one made a file): `update-index --add --remove`.
     record: Paths,
 }
 
-/// Whether a folder now has the name of the file `path`, gone from the working folder: `status`
-/// says only that the file is gone, not what the folder holds. A name that is not UTF-8 cannot be
-/// looked up, and is taken as one, so that `git add` decides.
-fn is_folder(git: &mut Git, path: &[u8]) -> bool {
-    let Ok(path) = std::str::from_utf8(path) else { return true };
-    let name = format!("{}/{path}", git.cwd.trim_end_matches('/'));
-    git.host().exists(&name) && git.host().file_size(&name).is_none()
+/// Whether a folder above `path` is now a symlink; `seen` keeps the answer of each folder looked
+/// at. A name that is not UTF-8 cannot be looked up, and is taken as none, so that `git add`
+/// decides.
+fn beyond_link(git: &mut Git, path: &[u8], seen: &mut HashMap<String, bool>) -> bool {
+    let Ok(path) = std::str::from_utf8(path) else { return false };
+    path.match_indices('/').any(|(end, _)| {
+        let folder = &path[..end];
+        if let Some(link) = seen.get(folder) {
+            return *link;
+        }
+        let link = git.host().is_link(&format!("{}/{folder}", git.cwd.trim_end_matches('/')));
+        seen.insert(folder.to_owned(), link);
+        link
+    })
 }
 
 /// The paths under the normal targets `wide` that differ in the working folder, from the hardened
@@ -150,10 +158,9 @@ fn changed_under(git: &mut Git, wide: &[String]) -> Result<Changed, Value> {
             (false, false, false) => changed.add.push(path),
         }
     }
-    let tops: HashSet<&[u8]> = untracked.iter().map(|p| p.strip_suffix(b"/").unwrap_or(p)).collect();
+    let mut links = HashMap::new();
     for path in gone_files {
-        let beyond = path.iter().enumerate().any(|(end, b)| *b == b'/' && tops.contains(&path[..end]));
-        let to = if !beyond && is_folder(git, &path) { &mut changed.add } else { &mut changed.gone };
+        let to = if beyond_link(git, &path, &mut links) { &mut changed.gone } else { &mut changed.add };
         to.push(path);
     }
     for path in untracked {
@@ -191,15 +198,18 @@ pub fn stage(git: &mut Git, targets: &Targets) -> Result<bool, Value> {
     // Every run reads pathspecs literally (`git.rs`): a path named like a pattern is that path.
     add.extend(nul_list(&changed.add));
     // `add` first: a path it refuses as not found leaves nothing staged. It stages the other paths
-    // when it refuses an ignored one: the runs after it go on then.
-    let mut ignored = None;
+    // when it refuses an ignored one, or one outside a sparse checkout: the runs after it go on.
+    let mut refused = None;
     if !add.is_empty()
         && let Err(answer) = run(git, &["add", "--pathspec-from-file=-", "--pathspec-file-nul"], Some(&add))
     {
-        if answer["reason"] != "ignored" {
+        let sparse = answer["message"].as_str().is_some_and(|m| m.contains(OUTSIDE_SPARSE));
+        if answer["reason"] != "ignored" && !sparse {
             return Err(answer);
         }
-        ignored = Some(answer);
+        // `git add --all` leaves what is outside a sparse checkout alone and says nothing; only a
+        // path given by name is refused.
+        refused = (!sparse || !plain.is_empty()).then_some(answer);
     }
     // Removals before the records: a file that replaced a folder holding a gitlink is recorded once
     // that gitlink is out of the index.
@@ -220,7 +230,7 @@ pub fn stage(git: &mut Git, targets: &Targets) -> Result<bool, Value> {
         }
         staged = true;
     }
-    ignored.map_or(Ok(true), Err)
+    refused.map_or(Ok(true), Err)
 }
 
 /// Whether amending would leave the last commit empty, which git refuses: what is staged is the

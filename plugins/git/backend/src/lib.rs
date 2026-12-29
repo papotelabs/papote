@@ -96,6 +96,10 @@ mod component {
             std::fs::symlink_metadata(path).is_ok()
         }
 
+        fn is_link(&self, path: &str) -> bool {
+            std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink())
+        }
+
         fn read(&self, path: &str) -> Option<Vec<u8>> {
             std::fs::read(path).ok()
         }

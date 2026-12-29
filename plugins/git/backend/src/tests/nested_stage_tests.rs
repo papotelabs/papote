@@ -210,16 +210,19 @@ fn a_folder_or_file_replaced_by_a_symlink_stages_as_plain_git_does() {
             lab.link("x", target, true);
         });
     }
-    case("folder to ignored symlink", true, &[], |lab| {
-        lab.file("x/f", "f\n");
-        lab.commit("x");
-        lab.file(".gitignore", "x\n");
-        lab.commit("ignore x");
-        lab.remove("x");
-        // A folder that has a file of the same name: the tracked one is gone all the same.
-        lab.file("kept/f", "f\n");
-        lab.link("x", "kept", true);
-    });
+    // Where the symlink leads, a file or a folder has the name of the tracked file: that one is
+    // gone all the same, and `status` does not list the ignored symlink.
+    for (name, kept) in [("folder to ignored symlink, a file there", "kept/f"), ("folder to ignored symlink, a folder there", "kept/f/g")] {
+        case(name, true, &[], |lab| {
+            lab.file("x/f", "f\n");
+            lab.commit("x");
+            lab.file(".gitignore", "x\n");
+            lab.commit("ignore x");
+            lab.remove("x");
+            lab.file(kept, "kept\n");
+            lab.link("x", "kept", true);
+        });
+    }
     case("file to symlink", true, &[], |lab| {
         lab.file("x", "x\n");
         lab.commit("x");
@@ -309,6 +312,30 @@ fn a_folder_holding_a_nested_repository_replaced_stages_as_plain_git_does() {
             lab.commit("lib");
             lab.remove("lib");
             change(lab);
+        });
+    }
+}
+
+#[test]
+fn what_is_outside_a_sparse_checkout_is_left_as_plain_git_leaves_it() {
+    let cases: [(&str, Change); 2] = [
+        ("deleted outside a sparse checkout", |lab| lab.remove("outside/f")),
+        ("changed outside a sparse checkout", |lab| lab.file("outside/f", "changed again\n")),
+    ];
+    for (name, change) in cases {
+        case(name, false, &[], |lab| {
+            let ws = lab.ws();
+            lab.file("inside/f", "f\n");
+            lab.file("outside/f", "f\n");
+            lab.commit("both");
+            // Edited, so git keeps it in the working folder when the checkout leaves it out.
+            lab.file("outside/f", "edited\n");
+            sh(&ws, &["sparse-checkout", "set", "--cone", "--skip-checks", "inside", "sub"]);
+            assert!(ws.join("outside/f").exists(), "{name}: the test needs a file kept outside the sparse checkout");
+            change(lab);
+            lab.file("inside/f", "inside changed\n");
+            // Staged after `git add`, so what it leaves out does not stop the runs after it.
+            sh(&ws.join("sub"), &["commit", "-q", "--allow-empty", "-m", "Moved"]);
         });
     }
 }
