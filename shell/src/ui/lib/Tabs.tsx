@@ -5,10 +5,11 @@
 // `onRename`. Keys: ← → Home End move among the tabs, Enter or Space selects, Delete closes,
 // Ctrl+Shift+← → moves the tab, the Menu key or Shift+F10 opens its menu. A long label is cut with
 // an ellipsis at 16rem; the tab's accessible name and tooltip keep it whole. A tab's `mark` (an
-// agent's session: `bot` and a title) is a pill after the label, its text cut the same way; its
-// `label` joins the tab's name and tooltip, the pill itself is not read out.
-// The mark's text is cut at 10rem (the label's stays 16rem), so a tab stays under about 27rem.
-// A strip fuller than its width scrolls sideways (a vertical wheel too), the edge(s) with more tabs
+// agent's session: `bot`) is a pill after the label: an icon alone is a compact pill, a text is cut
+// at 10rem; its `label` joins the tab's name and tooltip, the pill itself is not read out.
+// When the tabs at their own width do not fit, they share it: each shrinks, its label cut with an
+// ellipsis, down to its icon, about 8 letters of its label, its marks and its buttons; the current
+// tab gives up less. Fuller still, the strip scrolls sideways (a vertical wheel too), the edge(s) with more tabs
 // faded (stripScroll.ts, as the top bar's strip): the current tab, and a tab the arrows focus, is
 // brought clear of the fade when the strip is first drawn and when another tab becomes the current
 // one, by the strip's own scroll. The box (`.ui-tabs`) holds the line and the background, whole
@@ -56,13 +57,17 @@ const TAB_ADD_PLAIN = cx(
   "[&_.ui-icon]:inline-[0.9rem] [&_.ui-icon]:block-[0.9rem]",
   FOCUS_INSET,
 );
-/** A tab; the current one on the surface, the accent on its top edge. */
+/**
+ * A tab; the current one on the surface, the accent on its top edge. The tabs share the strip's
+ * width evenly (from a zero basis), each at most its own width, so the longest are cut first, and
+ * at least its least width (its label's: TAB_LABEL_FIT); the current one takes twice the share.
+ */
 const TAB = cx(
-  "ui-tab group inline-flex flex-none items-center whitespace-nowrap border-e border-border text-xs text-muted",
-  "data-current:bg-surface data-current:font-semibold data-current:text-text data-current:shadow-[inset_0_2px_0_var(--accent)]",
+  "ui-tab group inline-flex grow basis-0 max-inline-[max-content] items-center whitespace-nowrap border-e border-border text-xs text-muted",
+  "data-current:bg-surface data-current:font-semibold data-current:text-text data-current:shadow-[inset_0_2px_0_var(--accent)] data-current:grow-[2]",
 );
 const TAB_BUTTON = cx(
-  "ui-tab-btn inline-flex min-inline-0 items-center gap-[0.4rem] border-0 bg-transparent px-[0.8rem] py-[0.4rem]",
+  "ui-tab-btn inline-flex items-center gap-[0.4rem] border-0 bg-transparent px-[0.8rem] py-[0.4rem]",
   "[&_.ui-icon]:inline-[0.85rem] [&_.ui-icon]:block-[0.85rem]",
   FOCUS_INSET,
 );
@@ -78,13 +83,30 @@ const TAB_MORE = cx(
   TAB_END_BUTTON,
   "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-data-current:opacity-100 focus-visible:opacity-100",
 );
-/** The label, cut with an ellipsis past 16rem. */
+/** The browser look's label, cut with an ellipsis past 16rem. */
 const TAB_LABEL = "ui-tab-label min-inline-0 max-inline-[16rem] overflow-hidden text-ellipsis";
-/** A tab's second mark: the Terminal mockup's `.tm-agent` pill. */
+/**
+ * The label of the default look: its whole width up to 16rem, and no less than 8ch, or its whole
+ * width when shorter. Two invisible, zero-high copies of it (`data-label`, as generated content,
+ * so neither the page's text nor screen readers hold them twice) set those widths in its one grid
+ * cell: `::before` may wrap anywhere, so it asks for its whole width and almost no least width;
+ * `::after` stops at 8ch, so it asks for that as its least. `::after` is clipped, not `hidden`: a
+ * scroll container's least width would be 0. The text drawn takes no width of its own and fills
+ * the cell, cut with an ellipsis.
+ */
+const TAB_LABEL_FIT = cx(
+  "ui-tab-label grid max-inline-[16rem]",
+  "before:invisible before:[grid-area:1/1] before:block-0 before:overflow-hidden before:whitespace-normal before:[overflow-wrap:anywhere] before:content-[attr(data-label)]",
+  "after:invisible after:[grid-area:1/1] after:block-0 after:max-inline-[8ch] after:overflow-clip after:content-[attr(data-label)]",
+);
+const TAB_LABEL_TEXT = "[grid-area:1/1] inline-0 min-inline-full overflow-hidden text-ellipsis";
+/** A tab's second mark: the Terminal mockup's `.tm-agent` pill; an icon alone, a compact pill as wide on both sides. */
 const TAB_MARK = cx(
-  "ui-tab-mark inline-flex flex-none items-center gap-[0.2rem] rounded-pill bg-accent-soft ps-[0.3rem] pe-[0.4rem] py-[0.05rem]",
+  "ui-tab-mark inline-flex flex-none items-center gap-[0.2rem] rounded-pill bg-accent-soft",
   "text-xs font-semibold text-accent-text [&_.ui-icon]:inline-[0.75rem] [&_.ui-icon]:block-[0.75rem]",
 );
+const TAB_MARK_PAD_TEXT = "ps-[0.3rem] pe-[0.4rem] py-[0.05rem]";
+const TAB_MARK_PAD_ICON = "px-[0.3rem] py-[0.1rem]";
 /** The mark's text, cut with an ellipsis past 10rem (the label's limit is 16rem). */
 const TAB_MARK_TEXT = "ui-tab-mark-text min-inline-0 max-inline-[10rem] overflow-hidden text-ellipsis";
 
@@ -263,7 +285,7 @@ export function Tabs(props: TabsProps) {
             <Show when={tab.editing === true} fallback={<button
               type="button"
               role="tab"
-              class={cx(TAB_BUTTON, tab.closable === true && "pe-1", browser() && "flex-1 justify-start text-start")}
+              class={cx(TAB_BUTTON, tab.closable === true && "pe-1", browser() && "min-inline-0 flex-1 justify-start text-start")}
               data-preview={tab.preview === true ? "" : undefined}
               aria-selected={tab.current === true ? "true" : "false"}
               tabindex={tab.current === true || (!hasCurrent() && i() === 0) ? 0 : -1}
@@ -288,16 +310,21 @@ export function Tabs(props: TabsProps) {
                 <Icon name="lock" class="ui-tab-lock" />
                 <span class="sr-only">{tabText("readOnly")}</span>
               </Show>
-              <span class={cx(TAB_LABEL, tab.preview === true && "italic", browser() && "flex-1 text-start")}>{tab.label}</span>
+              <Show
+                when={browser()}
+                fallback={<span class={cx(TAB_LABEL_FIT, tab.preview === true && "italic")} data-label={tab.label}><span class={TAB_LABEL_TEXT}>{tab.label}</span></span>}
+              >
+                <span class={cx(TAB_LABEL, tab.preview === true && "italic", "flex-1 text-start")}>{tab.label}</span>
+              </Show>
               <Show when={tab.dot === true}>
-                <span class="ui-tab-dot mx-[0.2rem] inline-[7px] block-[7px] rounded-[50%] bg-pending-text" aria-hidden="true" />
+                <span class="ui-tab-dot mx-[0.2rem] inline-[7px] flex-none block-[7px] rounded-[50%] bg-pending-text" aria-hidden="true" />
                 <span class="sr-only">{tabText("notSaved")}</span>
               </Show>
               <Show when={tab.mark}>
                 {(mark) => (
                   <>
                     <Show when={mark().icon !== undefined || mark().text !== undefined}>
-                      <span class={TAB_MARK} aria-hidden="true">
+                      <span class={cx(TAB_MARK, mark().text === undefined ? TAB_MARK_PAD_ICON : TAB_MARK_PAD_TEXT)} aria-hidden="true">
                         <Show when={mark().icon}>{(icon) => <Icon name={icon()} />}</Show>
                         <Show when={mark().text}>{(text) => <span class={TAB_MARK_TEXT}>{text()}</span>}</Show>
                       </span>
