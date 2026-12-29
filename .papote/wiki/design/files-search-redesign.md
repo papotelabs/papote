@@ -1,6 +1,6 @@
 # Files search redesign
 
-Build spec for the Search side of the Files tab (Ctrl ⇧ F, "Search in all files"). Decided on 2026-12-28; not built. Mockups: folder `files/search-redo` in the Mockups tab.
+Build spec for the Search side of the Files tab (Ctrl ⇧ F, "Search in all files"). Decided on 2026-12-28. Slice 1 is built, checked on screen on 2026-12-29; slices 2 and 3 are not. Mockups: folder `files/search-redo` in the Mockups tab.
 
 ## Problem
 

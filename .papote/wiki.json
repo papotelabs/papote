@@ -3767,7 +3767,7 @@
     {
       "id": "1cf5aa95-46e5-452a-b34b-a7347b2463cb",
       "name": "Files search redesign",
-      "description": "Build spec, decided 2026-12-28 and not built, for the Search side of the Files tab (Ctrl ⇧ F): search as you type, compact controls, file name first, highlighted matches, include and exclude filters, and designed empty, searching, no-result, error and too-many states. Three pull requests: view only, match highlight, filters and whole word.",
+      "description": "Build spec, decided 2026-12-28 (slice 1 built, slices 2 and 3 not), for the Search side of the Files tab (Ctrl ⇧ F): search as you type, compact controls, file name first, highlighted matches, include and exclude filters, and designed empty, searching, no-result, error and too-many states. Three pull requests: view only, match highlight, filters and whole word.",
       "dir": "design",
       "sources": [
         {

@@ -70,9 +70,11 @@ export class SideTabs {
   /**
    * Shows one side in place of the one shown. The side taken out stops sending records (the shell no
    * longer holds its nodes); the side shown builds a new node from what it kept, as a removed node
-   * cannot be inserted again.
+   * cannot be inserted again. `focus` (Ctrl ⇧ F, an address's `search`) puts the keyboard focus in
+   * the search field, shown already or not; a tab picked in the strip leaves the focus where it is.
    */
-  show(next: Side): void {
+  show(next: Side, focus = false): void {
+    if (focus && next === "search") this.sides.search.focusField();
     if (next === this.side) return;
     const previous = this.side;
     this.side = next;

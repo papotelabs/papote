@@ -231,7 +231,7 @@ async function follow(context: Record<string, unknown>): Promise<void> {
   const keep = shown === null && hasHint(a) ? pane.current() : null;
   if (hasHint(a)) navigate({ ...(keep !== null || sent !== null ? placeOf(keep ?? sent) : { query: {} }), replace: true });
   if (a.search !== undefined) {
-    showSide("search");
+    sides.show("search", true);
     void searchSide.search(a.search);
   }
   if (a.command !== undefined) act({ action: a.command });
@@ -267,7 +267,7 @@ function act(a: Action): void {
       quickOpen.open();
       return;
     case "search-files":
-      showSide("search");
+      sides.show("search", true);
       return;
     case "go-to-symbol":
       quickOpen.open(SYMBOL_PREFIX);
