@@ -77,6 +77,8 @@ export class FakeBackend {
   savedBy = new Map<string, { by: "agent"; conversation: string | null; title: string | null; at: number }>();
   /** An agent's `allow_script` of a script, by name folded, as `listed` gives it while the line is the one it allowed. */
   allowedBy = new Map<string, { by: "agent"; conversation: string | null; title: string | null; at: number }>();
+  /** The digest the person declined on a card, by name folded. */
+  declined = new Map<string, string>();
   version = 1;
   missing = false;
   private nextRun = 1;
@@ -90,6 +92,15 @@ export class FakeBackend {
     this.approved.set(s.name.toLowerCase(), digestOf(s));
     this.approvedScript.set(s.name.toLowerCase(), { ...s });
     this.allowedBy.delete(s.name.toLowerCase());
+    this.declined.delete(s.name.toLowerCase());
+  }
+
+  /** The script by name, checked as `allow` and `decline` check it: known, and the line that was shown. */
+  private shown(args: Record<string, unknown>, verb: string): FakeScript {
+    const s = this.find(String(args.name));
+    if (!s) throw new Refusal("unknown", `there is no script ${String(args.name)}`);
+    if (digestOf(s) !== args.digest) throw new Refusal("changed", `${s.name} changed in ${PATH} since it was shown: look at it again before ${verb} it`);
+    return s;
   }
 
   /** An agent's `allow_script` of `s`, from the conversation titled `title`. */
@@ -119,6 +130,7 @@ export class FakeBackend {
       cwd: s.cwd ?? null, env: s.env ?? {}, worktree: s.worktree === true, digest: digestOf(s), run, worktreeRuns,
       approval: ok ? "allowed" : "needs-ok",
       ...(ok ? {} : { allowed: this.approvedScriptListed(key), savedBy: this.savedBy.get(key) ?? null }),
+      ...(!ok && this.declined.get(key) === digestOf(s) ? { declined: true } : {}),
       ...(ok && this.allowedBy.has(key) ? { allowedBy: this.allowedBy.get(key) } : {}),
     };
   }
@@ -195,11 +207,14 @@ export class FakeBackend {
         return { version: String(this.version), stopped: live?.id ?? null, forgotten: 0 };
       },
       allow: (args) => {
-        const s = this.find(String(args.name));
-        if (!s) throw new Refusal("unknown", `there is no script ${String(args.name)}`);
-        if (digestOf(s) !== args.digest) throw new Refusal("changed", `${s.name} changed in ${PATH} since it was shown: look at it again before allowing it`);
+        const s = this.shown(args, "allowing");
         this.approve(s);
         return { script: this.listed(s) };
+      },
+      decline: (args) => {
+        const s = this.shown(args, "declining");
+        if (this.approved.get(s.name.toLowerCase()) !== digestOf(s)) this.declined.set(s.name.toLowerCase(), digestOf(s));
+        return this.scriptNow(s.name);
       },
       script: (args) => this.scriptNow(String(args.name)),
       start: (args) => this.startRun(String(args.name)),

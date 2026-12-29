@@ -5,13 +5,13 @@
 // its plugin declares. Approval levels: a workspace's page (or, with `?template=1`, the
 // template's) draws the locked rows, Always deny and the levels in that order, each call naming
 // the scope; Always deny adds and removes items, keeps a refused one typed, and its row is marked
-// when Try it answers with it.
+// when Try it answers with it; a change to Always deny drops that answer, and one still on its way.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { DeclaredSize, LevelEntry, LevelView, RiskSizesView, SizeRow } from "../src/api/levelWire";
+import type { DeclaredSize, LevelEntry, LevelView, RiskSizesView, SizeRow, Verdict } from "../src/api/levelWire";
 
 type Handler = (params: Record<string, unknown>) => unknown;
 const handlers = vi.hoisted(() => new Map<string, Handler>());
@@ -113,6 +113,28 @@ describe("Risk sizes", () => {
     expect(row.querySelector('[data-part="lowered"]')?.textContent).toBe("Papote rates this large.");
   });
 
+  it("draws the Add forms, then a filter, above the rows, all in plain words, and filters by an item or its words", async () => {
+    const host = await mount();
+    const parts = [...host.querySelectorAll('[data-part^="add-"], [data-field="sizes-filter"], [data-size-group]')];
+    expect(parts.map((el) => el.getAttribute("data-part") ?? el.getAttribute("data-field") ?? el.getAttribute("data-size-group"))).toEqual(["add-size", "add-tool-size", "sizes-filter", "program", "network"]);
+    expect(q(host, '[data-size-group="program"] h3').textContent).toBe("Programs");
+    const row = q(host, '[data-size-row="program:bash"]');
+    expect(row.textContent).toContain("Runs bashprogram:bash");
+    expect([...row.querySelectorAll("[data-value]")].map((b) => b.textContent)).toEqual(["Small", "Medium", "Large"]);
+    expect([...host.querySelectorAll<HTMLOptionElement>('[data-part="add-size"] option')].slice(0, 2).map((o) => [o.value, o.textContent])).toEqual([["program", "Run a program"], ["files.read", "Read files"]]);
+    type(host, '[data-field="sizes-filter"]', "connects");
+    expect([...host.querySelectorAll("[data-size-group]")].map((g) => g.getAttribute("data-size-group"))).toEqual(["network"]);
+    type(host, '[data-field="sizes-filter"]', "nothing such");
+    expect(q(host, '[data-part="sizes-none"]').textContent).toBe("No size matches “nothing such”.");
+    q(host, '[data-field="sizes-filter"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(host.querySelectorAll("[data-size-group]")).toHaveLength(2);
+    // An item that has a row already is sent to the list, which is under the form, not above it.
+    type(host, '[data-part="add-size"] [data-field="row-target"]', "bash");
+    (q(host, '[data-part="add-size"]') as HTMLFormElement).requestSubmit();
+    await settle();
+    expect(q(host, '[data-part="add-size"] [role="alert"]').textContent).toBe("program:bash has a row already: change its size in the list.");
+  });
+
   it("keeps the typed row when the server refuses it", async () => {
     const host = await mount();
     handlers.set("settings.saveRiskSizes", () => { throw new Error("too many rows"); });
@@ -194,7 +216,12 @@ describe("Approval levels, a workspace's or the template's", () => {
     const host = await mount(false);
     expect(q(host, "[data-settings-scope]").getAttribute("data-settings-scope")).toBe("workspace");
     expect(sections(host)).toEqual(["locked-rows", "always-deny", "approval-levels"]);
-    expect([...host.querySelectorAll('[data-row="locked"]')].map((r) => r.querySelector("span span")?.textContent)).toEqual(["plugin.grant:*", "workspace.delete:*"]);
+    expect([...host.querySelectorAll('[data-row="locked"]')].map((r) => [r.querySelector("span span")?.textContent, r.querySelector(".font-mono")?.textContent]))
+      .toEqual([["Adds any permission to any plugin", "plugin.grant:*"], ["Deletes a workspace", "workspace.delete:*"]]);
+    // A rule and the kind selects read in plain words too; the form's own "Deny" is gone, and Try it's field is one line.
+    expect(q(host, '[data-rule-item="network:*"]').textContent).toContain("Connects anywherenetwork:*");
+    expect([q(host, '[data-part="add-rule"] option').textContent, q(host, '[data-part="add-always-deny"]').textContent]).toEqual(["Run a program", expect.not.stringContaining("Deny")]);
+    expect(q(host, '[data-part="try-it"]').className).toContain("[&>.ui-field]:flex-[1_1_14rem]");
     // The locked rows are drawn once, above, not again in the level's table.
     expect(q(host, '[data-part="level-rules"]').querySelector('[data-row="locked"]')).toBeNull();
     expect(q(host, "#always-deny").querySelector('[data-deny-item="program:docker"]')).not.toBeNull();
@@ -252,8 +279,56 @@ describe("Approval levels, a workspace's or the template's", () => {
     type(host, "#level-try-act", "program:docker");
     (q(host, '[data-part="try-it"]') as HTMLFormElement).requestSubmit();
     await settle();
-    expect(q(host, '[data-part="try-answer"]').textContent).toContain("Always deny (program:docker)");
+    expect(q(host, '[data-part="try-answer"]').textContent).toBe("Deny: answered by “Runs docker” in Always deny.");
     const row = q(host, '[data-deny-item="program:docker"]');
     expect(row.className).toContain("bg-accent-soft");
+  });
+
+  /** Types `act` into Try it and presses Try. */
+  async function tryAct(host: ParentNode, act: string): Promise<void> {
+    type(host, "#level-try-act", act);
+    (q(host, '[data-part="try-it"]') as HTMLFormElement).requestSubmit();
+    await settle();
+  }
+  async function denyToo(host: ParentNode, act: string): Promise<void> {
+    type(host, '[data-part="add-always-deny"] [data-field="row-target"]', act);
+    (q(host, '[data-part="add-always-deny"]') as HTMLFormElement).requestSubmit();
+    await settle();
+  }
+  const docker: Verdict = { state: "deny", onceATurn: false, matched: { row: "always-deny", index: 0 } };
+
+  it("drops Try it's answer and marked row when Always deny changes, keeping the act", async () => {
+    serve({ workspace: "w1" });
+    const host = await mount(false);
+    handlers.set("settings.tryLevel", () => docker);
+    await tryAct(host, "program:docker");
+    expect(host.querySelector('[data-part="try-answer"]')).not.toBeNull();
+    await denyToo(host, "rm");
+    expect(denied).toEqual(["program:docker", "program:rm"]);
+    expect(host.querySelector('[data-part="try-answer"]')).toBeNull();
+    expect(q(host, '[data-deny-item="program:docker"]').className).not.toContain("bg-accent-soft");
+    expect((q(host, "#level-try-act") as HTMLInputElement).value).toBe("program:docker");
+  });
+
+  it("drops an answer that lands after the lists changed, and an older press's answer after a newer one", async () => {
+    serve({ workspace: "w1" });
+    const host = await mount(false);
+    const waiting: ((v: Verdict) => void)[] = [];
+    handlers.set("settings.tryLevel", () => new Promise<Verdict>((resolve) => { waiting.push(resolve); }));
+    await tryAct(host, "program:docker");
+    await denyToo(host, "rm");
+    waiting[0]?.(docker);
+    await settle();
+    expect(host.querySelector('[data-part="try-answer"]')).toBeNull();
+    expect(q(host, '[data-deny-item="program:docker"]').className).not.toContain("bg-accent-soft");
+
+    await tryAct(host, "program:docker");
+    await tryAct(host, "program:cargo");
+    waiting[2]?.({ state: "allow", onceATurn: false, matched: { row: "everything-else" } });
+    await settle();
+    waiting[1]?.(docker);
+    await settle();
+    expect(q(host, '[data-part="try-answer"]').textContent).toContain("Allow");
+    expect(q(host, '[data-deny-item="program:docker"]').className).not.toContain("bg-accent-soft");
   });
 });

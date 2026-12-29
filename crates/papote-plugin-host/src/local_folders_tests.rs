@@ -97,7 +97,7 @@ async fn a_second_plugin_of_an_id_and_a_manifest_that_does_not_read_are_refused(
 }
 
 #[tokio::test]
-async fn a_local_plugin_hides_the_installed_one_and_names_it_when_it_goes() {
+async fn a_local_plugin_cannot_take_the_id_of_an_installed_one() {
     let tmp = tempfile::tempdir().unwrap();
     let store = InstalledStore::new(&tmp.path().join("data"));
     let unpacked = tmp.path().join("unpacked");
@@ -130,18 +130,34 @@ async fn a_local_plugin_hides_the_installed_one_and_names_it_when_it_goes() {
     let dev = tmp.path().join("dev");
     write(&dev.join("notes"), "notes", "9.0.0");
     let sync = host.sync_local_folder(&dev, true).await.unwrap();
-    assert_eq!(sync.changed, [id("notes")]);
+    // The id is not put in force by the local folder, and the refusal names it.
+    assert!(sync.changed.is_empty(), "{:?}", sync.changed);
+    assert_eq!(sync.refused.len(), 1, "{:?}", sync.refused);
+    assert!(
+        sync.refused[0].contains("\"notes\"") && sync.refused[0].contains("installed"),
+        "{}",
+        sync.refused[0]
+    );
+    // The installed plugin stays, and its version is the installed one's.
     let entries = host.catalog().entries.clone();
-    assert_eq!(entries.len(), 1, "the installed entry is hidden");
-    let PluginOrigin::Local { shadows } = &entries[0].origin else {
-        panic!("not local: {:?}", entries[0].origin);
-    };
-    assert_eq!(shadows.as_ref().map(|s| s.version.as_str()), Some("1.0.0"));
+    let installed: Vec<_> = entries
+        .iter()
+        .filter(|e| matches!(&e.manifest, Ok(m) if m.id == id("notes")))
+        .collect();
+    assert_eq!(installed.len(), 1);
+    assert!(matches!(
+        installed[0].origin,
+        PluginOrigin::Installed { .. }
+    ));
+    assert_eq!(installed[0].manifest.as_ref().unwrap().version, "1.0.0");
 
+    // Taking the folder out leaves the installed plugin alone.
     let sync = host.sync_local_folder(&dev, false).await.unwrap();
-    assert_eq!(sync.changed, [id("notes")]);
-    assert_eq!(sync.unshadow, [id("notes")]);
-    assert!(host.catalog().entries.is_empty());
+    assert!(sync.unshadow.is_empty());
+    assert!(matches!(
+        host.catalog().entries[0].origin,
+        PluginOrigin::Installed { .. }
+    ));
 }
 
 #[tokio::test]

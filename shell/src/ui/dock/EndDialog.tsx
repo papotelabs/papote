@@ -41,7 +41,7 @@ import { usePlugins } from "../../state/plugins";
 import { sharedFolderNote } from "../../state/sharedFolder";
 import { endsNow } from "../../state/conversationMenu";
 import { conversationParam, currentAddress, endParam, navigate } from "../../state/router";
-import { Button, Checkbox, Dialog, Glyph, Segmented, Select, TextArea, TextField } from "../lib";
+import { Button, Checkbox, Dialog, DialogFooter, Glyph, Segmented, Select, TextArea, TextField } from "../lib";
 import { FORM_ERROR } from "../look";
 import { CONFIRM_WARNINGS } from "../cards/look";
 import { cx } from "../lib/native";
@@ -204,8 +204,8 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
         <p class="m-0 text-xs text-muted" data-end-card="">{et("fromCard")}</p>
       </Show>
       <Show when={error()}>{(m) => <><p class={FORM_ERROR} role="alert" data-end-error="">{m()}</p><InvestigateError surface="conversation-panel" area="End conversation dialog" message={m()} /></>}</Show>
-      <div class="flex items-center justify-end gap-2">
-        <Button emphasis="low" disabled={busy()} data-action="cancel" onPress={cancel}>{et("cancel")}</Button>
+      <DialogFooter>
+        <Button disabled={busy()} data-action="cancel" onPress={cancel}>{et("cancel")}</Button>
         <Button
           tone={action().danger === true ? "danger" : "primary"}
           icon={action().icon}
@@ -216,7 +216,7 @@ function EndForm(props: { request: EndRequest; onShown?: (action: EndAction) => 
         >
           {busy() ? et("working") : action().title}
         </Button>
-      </div>
+      </DialogFooter>
     </>
   );
 }

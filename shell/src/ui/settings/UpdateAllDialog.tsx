@@ -11,7 +11,7 @@ import { For, Show, createMemo } from "solid-js";
 import { batchAllowable, batchLeft, batchTaken, cancelUpdateAll, confirmUpdateAll, updateBatch, type BatchItem } from "../../state/updateRun";
 import { allConfirmLabel, allTitle, offerText } from "../../state/updateStrip";
 import { ux, uxCount } from "../../state/pluginUpdateStrings";
-import { Button, Dialog, Glyph } from "../lib";
+import { Button, Dialog, DialogFooter, Glyph } from "../lib";
 import { MK_UA_SELF } from "./marketLook";
 import { RichText } from "./WithPart";
 import { UpdateAllAsk } from "./UpdateAllAsk";
@@ -83,8 +83,7 @@ export function UpdateAllDialog() {
           <For each={left()}>{(i) => <li data-plugin={i.offer.plugin} data-status={i.status}>{leftText(i)}</li>}</For>
         </ul>
       </Show>
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="flex-1" />
+      <DialogFooter>
         <Button size="large" emphasis="low" disabled={installing()} onPress={cancelUpdateAll}>
           {total() > 0 || asking() ? ux("all.cancel") : ux("all.close")}
         </Button>
@@ -100,7 +99,7 @@ export function UpdateAllDialog() {
             {allConfirmLabel(count(), papote() !== null)}
           </Button>
         </Show>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

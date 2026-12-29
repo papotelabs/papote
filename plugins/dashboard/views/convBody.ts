@@ -3,7 +3,8 @@
 // `conversations.list` through the page's feed (views/convFeed.ts), never kept in the file. Its
 // settings are the panel's `config`, saved as any layout change: a Spend panel's `by`
 // (`conversation` or `agent`, a toggle above its totals) and a By tag panel's `tag` (a field until
-// one is set, then the tag with Change tag).
+// one is set, then the tag with Change tag). A Spend panel one row tall shows its two totals as
+// text alone, no toggle: drawn again when its height goes to or from 1 row.
 //
 // The body is its head (those settings; none for the other two) and its content, which alone is
 // drawn again when an answer comes, and only when what it shows changed: a field being typed in
@@ -14,7 +15,7 @@ import { el, insert, remove, send, setProp, type ElementNode, type MutationRecor
 import { BY_TAG, SPEND, type ConversationPanel, type PanelData } from "../shared/types.ts";
 import { feed, type Answer } from "./convFeed.ts";
 import { MAX_TAG, dayStart, normalTag, panelTag, paramsOf, queryKey, spendBy, type SpendBy } from "./convModel.ts";
-import { contentOf } from "./convViews.ts";
+import { contentOf, type ContentSettings } from "./convViews.ts";
 import type { PanelHost } from "./frame.ts";
 
 export class ConvBody {
@@ -49,7 +50,8 @@ export class ConvBody {
     const before = this.panel;
     this.panel = panel;
     const out: MutationRecord[] = [];
-    if (this.segmented && spendBy(before.config) !== spendBy(panel.config)) out.push(setProp(this.segmented, "value", spendBy(panel.config)));
+    if (this.compact(before) !== this.compact(panel)) out.push(...this.headRecords());
+    else if (this.segmented && spendBy(before.config) !== spendBy(panel.config)) out.push(setProp(this.segmented, "value", spendBy(panel.config)));
     if (this.kind === BY_TAG && !this.editing && panelTag(before.config) !== panelTag(panel.config)) out.push(...this.headRecords());
     this.follow();
     out.push(...this.contentRecords());
@@ -60,6 +62,11 @@ export class ConvBody {
     this.gone = true;
     this.stop?.();
     this.stop = null;
+  }
+
+  /** Whether `p` is a Spend panel one row tall: its totals alone, as text. */
+  private compact(p: PanelData = this.panel): boolean {
+    return this.kind === SPEND && p.height === 1;
   }
 
   /** Follows the query the panel's settings make, and no other. */
@@ -80,14 +87,14 @@ export class ConvBody {
     if (records.length > 0) send(...records);
   }
 
-  private settings(): { by: SpendBy; tag: string; now: number } {
-    return { by: spendBy(this.panel.config), tag: panelTag(this.panel.config), now: Date.now() };
+  private settings(): ContentSettings {
+    return { by: spendBy(this.panel.config), tag: panelTag(this.panel.config), now: Date.now(), compact: this.compact() };
   }
 
   /** What the content would show now, as text. */
-  private signature(answer: Answer | null, s: { by: SpendBy; tag: string; now: number }): string {
+  private signature(answer: Answer | null, s: ContentSettings): string {
     const shown = answer === null ? null : answer.ok ? answer.list : answer;
-    return JSON.stringify([this.key, shown, s.by, s.tag, this.kind === SPEND ? dayStart(s.now) : 0]);
+    return JSON.stringify([this.key, shown, s.by, s.tag, this.kind === SPEND ? dayStart(s.now) : 0, s.compact]);
   }
 
   private buildContent(): ElementNode {
@@ -95,7 +102,8 @@ export class ConvBody {
     const s = this.settings();
     if (this.key === null) {
       this.drawn = "no-tag";
-      return el("ui-empty", { title: w.t("tagEmptyTitle"), text: w.t("tagEmptyText"), icon: "tag" });
+      // Not set up: one empty state, holding the field and the one button that sets it up.
+      return el("ui-empty", { title: w.t("tagEmptyTitle"), text: w.t("tagEmptyText"), icon: "tag" }, this.tagForm(false));
     }
     const key = this.key;
     const answer = feed.answer(key);
@@ -123,6 +131,9 @@ export class ConvBody {
 
   private buildHead(): ElementNode[] {
     const w = this.host.w;
+    this.segmented = null;
+    // One row tall, the totals alone: no toggle (it only orders the top 5, not shown).
+    if (this.compact()) return [];
     if (this.kind === SPEND) {
       const options = [
         { value: "conversation", label: w.t("spendByConversation") },
@@ -133,17 +144,22 @@ export class ConvBody {
     }
     if (this.kind !== BY_TAG) return [];
     const tag = panelTag(this.panel.config);
-    if (tag !== "" && !this.editing) {
-      const change = el("ui-button", { size: "small", emphasis: "low", icon: "pencil", label: w.t("tagChangeOf", { title: this.panel.title }) }, [w.t("tagChange")], { press: () => this.edit(true) });
-      return [el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [el("ui-badge", { icon: "tag" }, [tag]), change])];
-    }
+    // Without a tag the panel is not set up: its empty state holds the field (`buildContent`).
+    if (tag === "") return [];
+    if (this.editing) return [el("ui-row", { gap: 2, align: "end", wrap: true }, this.tagForm(true))];
+    const change = el("ui-button", { size: "small", emphasis: "low", icon: "pencil", label: w.t("tagChangeOf", { title: this.panel.title }) }, [w.t("tagChange")], { press: () => this.edit(true) });
+    return [el("ui-row", { gap: 2, align: "center", justify: "between", wrap: true }, [el("ui-badge", { icon: "tag" }, [tag]), change])];
+  }
+
+  /** The tag's field and Show, its one main action; `cancel`: with Cancel, on a tag already set. */
+  private tagForm(cancel: boolean): ElementNode[] {
+    const w = this.host.w;
     const field = el("ui-text-field", { label: w.t("tagField"), placeholder: w.t("tagPlaceholder"), value: this.typed, maxLength: MAX_TAG }, [], {
       input: (p) => { this.typed = p.value; },
       submit: (p) => void this.saveTag(p.value),
     });
-    const buttons = [el("ui-button", { tone: "primary" }, [w.t("tagShow")], { press: () => void this.saveTag(this.typed) })];
-    if (tag !== "") buttons.push(el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => this.edit(false) }));
-    return [el("ui-row", { gap: 2, align: "end", wrap: true }, [field, ...buttons])];
+    const show = el("ui-button", { tone: "primary" }, [w.t("tagShow")], { press: () => void this.saveTag(this.typed) });
+    return cancel ? [field, show, el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: () => this.edit(false) })] : [field, show];
   }
 
   /** Opens (or closes) the field on the tag set. */

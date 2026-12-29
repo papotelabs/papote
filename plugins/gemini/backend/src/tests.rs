@@ -10,7 +10,7 @@ use crate::jsonc;
 use crate::plugin::{Gemini, Host};
 use crate::service_status::{FEED_URL, PAGE_URL, parse};
 use papote_cli_provider_plugin::testing::{self, Net, Rig, ask};
-use papote_plugin_sdk::programs::{Request, RunError, RunOutput};
+use papote_plugin_sdk::programs::{ProgramState, Request, RunError, RunOutput};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -45,6 +45,7 @@ fn version_ok() -> Result<RunOutput, RunError> {
 }
 
 struct Fake {
+    state: ProgramState,
     run: Result<RunOutput, RunError>,
     files: HashMap<&'static str, Vec<u8>>,
     read_error: Option<String>,
@@ -67,6 +68,7 @@ impl Default for Fake {
             ("oauth_creds.json", b"{}".to_vec()),
         ]);
         Fake {
+            state: ProgramState::Ready,
             run: version_ok(),
             files,
             read_error: None,
@@ -79,6 +81,10 @@ impl Default for Fake {
 struct Shared(Rc<RefCell<Fake>>);
 
 impl Host for Shared {
+    fn program_state(&mut self, name: &str) -> ProgramState {
+        assert_eq!(name, "gemini");
+        self.0.borrow().state
+    }
     fn run(&mut self, request: &Request) -> Result<RunOutput, RunError> {
         let mut fake = self.0.borrow_mut();
         fake.runs.push(request.clone());
@@ -139,16 +145,42 @@ fn serves_the_protocol_every_cli_provider_serves() {
 }
 
 #[test]
-fn reads_the_version_once_and_again_on_look_again() {
+fn never_runs_a_gemini_that_is_not_granted_or_not_there() {
+    for (state, word) in [
+        (ProgramState::NotGranted, "notGranted"),
+        (ProgramState::Missing, "missing"),
+    ] {
+        let setup = Setup::of(Fake {
+            state,
+            ..Fake::default()
+        });
+        let mut s = setup.started();
+        for params in [json!({}), json!({ "refresh": true })] {
+            let cli = ask(&mut s, "cli.inspect", params)["result"]["cli"].clone();
+            assert_eq!(
+                cli,
+                json!({ "found": false, "state": word, "version": null, "problem": null, "detectedAt": 1_000_000 })
+            );
+        }
+        assert!(setup.host.0.borrow().runs.is_empty(), "{word}: no run");
+    }
+}
+
+#[test]
+fn reads_the_version_once_and_again_on_refresh() {
     let setup = Setup::ready();
     let mut s = setup.started();
     let cli = ask(&mut s, "cli.inspect", json!({}));
     assert_eq!(
         cli["result"]["cli"],
-        json!({ "found": true, "version": "0.21.0", "problem": null, "detectedAt": 1_000_000 })
+        json!({ "found": true, "state": "ready", "version": "0.21.0", "problem": null, "detectedAt": 1_000_000 })
     );
     ask(&mut s, "cli.inspect", json!({}));
-    assert_eq!(setup.host.0.borrow().runs.len(), 1, "kept until Look again");
+    assert_eq!(
+        setup.host.0.borrow().runs.len(),
+        1,
+        "kept while the state stays"
+    );
     ask(&mut s, "cli.inspect", json!({ "refresh": true }));
     let runs = &setup.host.0.borrow().runs;
     assert_eq!(runs.len(), 2);
@@ -161,6 +193,37 @@ fn reads_the_version_once_and_again_on_look_again() {
         ask(&mut s, "cli.inspect", json!({ "refresh": "yes" }))["error"]["code"],
         -32602
     );
+}
+
+#[test]
+fn detects_again_when_the_programs_state_changes_and_once_while_it_stays() {
+    let setup = Setup::of(Fake {
+        state: ProgramState::Missing,
+        ..Fake::default()
+    });
+    let mut s = setup.started();
+    // (the state Papote reports, the answer's state, runs so far, when the answer was detected):
+    // the clock moves on 1 ms before each call; an unchanged state answers the kept detection.
+    let steps = [
+        (ProgramState::Missing, "missing", 0, 1_000_001),
+        (ProgramState::Blocked, "blocked", 0, 1_000_002),
+        (ProgramState::Ready, "ready", 1, 1_000_003),
+        (ProgramState::Ready, "ready", 1, 1_000_003),
+        (ProgramState::NotGranted, "notGranted", 1, 1_000_005),
+    ];
+    for (state, word, runs, at) in steps {
+        setup.host.0.borrow_mut().state = state;
+        setup.net.advance(1);
+        let cli = ask(&mut s, "cli.inspect", json!({}))["result"]["cli"].clone();
+        assert_eq!(
+            (
+                &cli["state"],
+                &cli["detectedAt"],
+                setup.host.0.borrow().runs.len()
+            ),
+            (&json!(word), &json!(at), runs),
+        );
+    }
 }
 
 #[test]

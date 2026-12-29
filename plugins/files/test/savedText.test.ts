@@ -8,6 +8,7 @@ import { MAX_MARKDOWN_TEXT } from "@papote/plugin";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strings } from "../views/strings.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 const s = strings("en");
 const LINES = ["# Long", "", "one", "two", "the end"];

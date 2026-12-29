@@ -63,6 +63,8 @@ struct Open<H> {
     conversation: ConversationId,
     plugin: PluginId,
     asks: bool,
+    /// The one request a call that asks lets through ([`HoldDesk::begin_allowing`]).
+    allowed: Option<H>,
     held: Option<H>,
 }
 
@@ -79,6 +81,28 @@ impl<H> HoldDesk<H> {
         plugin: &PluginId,
         asks: bool,
     ) -> HoldTicket<'_, H> {
+        self.open(conversation, plugin, asks, None)
+    }
+
+    /// A ticket that asks, except for the one request `allowed`: the run again of a call whose
+    /// held request the approval level let through once judged. A request other than the one
+    /// judged (the plugin asks for another program this time) is held again, to be judged too.
+    pub fn begin_allowing(
+        &self,
+        conversation: &ConversationId,
+        plugin: &PluginId,
+        allowed: H,
+    ) -> HoldTicket<'_, H> {
+        self.open(conversation, plugin, true, Some(allowed))
+    }
+
+    fn open(
+        &self,
+        conversation: &ConversationId,
+        plugin: &PluginId,
+        asks: bool,
+        allowed: Option<H>,
+    ) -> HoldTicket<'_, H> {
         let mut state = self.lock();
         state.next += 1;
         let key = state.next;
@@ -87,11 +111,14 @@ impl<H> HoldDesk<H> {
             conversation: conversation.clone(),
             plugin: plugin.clone(),
             asks,
+            allowed,
             held: None,
         });
         HoldTicket { desk: self, key }
     }
+}
 
+impl<H: PartialEq> HoldDesk<H> {
     /// Whether an agent of `conversation` may do what `hold` describes now, from a call of
     /// `plugin`. The call under way decides; one that asks keeps the first hold and refuses
     /// any other request of the family meanwhile.
@@ -113,6 +140,7 @@ impl<H> HoldDesk<H> {
         }
         match open.find(|c| c.asks) {
             None => HoldVerdict::Go,
+            Some(asking) if asking.allowed.as_ref() == Some(&hold) => HoldVerdict::Go,
             Some(asking) => {
                 asking.held.get_or_insert(hold);
                 HoldVerdict::Held
@@ -180,5 +208,14 @@ mod tests {
         assert_eq!(desk.ask(&conv(), &plugin(), "a"), HoldVerdict::Held);
         assert_eq!(rerun.take(), None);
         assert_eq!(asking.take(), Some("a"));
+    }
+
+    #[test]
+    fn a_run_again_lets_through_only_the_request_that_was_judged() {
+        let desk = HoldDesk::<&str>::default();
+        let again = desk.begin_allowing(&conv(), &plugin(), "a");
+        assert_eq!(desk.ask(&conv(), &plugin(), "a"), HoldVerdict::Go);
+        assert_eq!(desk.ask(&conv(), &plugin(), "b"), HoldVerdict::Held);
+        assert_eq!(again.take(), Some("b"));
     }
 }

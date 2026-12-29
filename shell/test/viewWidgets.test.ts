@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { matchKeys, parseKey, type KeyPress } from "../src/plugins/keys";
-import { place, placementOf } from "../src/plugins/placement";
+import { place, placeBeside, placementOf } from "../src/plugins/placement";
 import { parseWorkerMessage } from "../src/plugins/protocol";
 import { ViewRuntime } from "../src/plugins/runtime";
 import { ViewTree } from "../src/plugins/tree";
@@ -69,6 +69,16 @@ describe("placement", () => {
   it("keeps the overlay inside the window", () => {
     const edge = { left: 950, top: 10, width: 20, height: 20 };
     expect(place(edge, size, view, "bottom-start")).toEqual({ left: 792, top: 34 });
+  });
+
+  it("fits a tall overlay beside its anchor, never over it nor the top bar, capped to the room", () => {
+    const tall = { width: 200, height: 900 };
+    const bar = { ...view, top: 40 };
+    expect(placeBeside(anchor, tall, bar, "start")).toEqual({ left: 100, top: 134, maxHeight: 658 });
+    const low = { left: 100, top: 600, width: 80, height: 30 };
+    expect(placeBeside(low, tall, bar, "end")).toEqual({ left: 8, top: 44, maxHeight: 552 });
+    // One that fits below stays there, though above has more room.
+    expect(placeBeside(low, size, bar, "start")).toEqual({ left: 100, top: 634, maxHeight: 158 });
   });
 
   it("reads a placement prop, falling back on anything else", () => {

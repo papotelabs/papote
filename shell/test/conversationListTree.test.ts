@@ -42,9 +42,9 @@ function mount() {
     workspaceName: "W",
     onNew: () => undefined,
   }), host);
-  const shown = () => [...host.querySelectorAll<HTMLElement>("[role=option]")].map((el) => el.dataset.key);
+  const shown = () => [...host.querySelectorAll<HTMLElement>("[role=row][data-key]")].map((el) => el.dataset.key);
   const row = (id: string) => {
-    const el = host.querySelector<HTMLElement>(`[role=option][data-key="${id}"]`);
+    const el = host.querySelector<HTMLElement>(`[role=row][data-key="${id}"]`);
     if (!el) throw new Error(`no row ${id}`);
     return el;
   };
@@ -74,6 +74,23 @@ describe("the conversation list's tree", () => {
     await settle();
     expect(shown()).toEqual(["a", "b", "c", "d"]);
     expect(fold("b")?.getAttribute("aria-label")).toBe("Hide 1 sub-conversation");
+  });
+
+  it("is a treegrid: rows of one cell, with their level and whether their children show", async () => {
+    const { host, row, fold } = mount();
+    const grid = host.querySelector<HTMLElement>("#cv-rows");
+    expect(grid?.getAttribute("role")).toBe("treegrid");
+    expect(grid?.getAttribute("aria-multiselectable")).toBe("true");
+    expect(host.querySelector("[role=option], [role=listbox]")).toBeNull();
+    expect(["a", "b", "c", "d"].map((id) => row(id).getAttribute("aria-level"))).toEqual(["1", "2", "3", "1"]);
+    expect(row("a").getAttribute("aria-expanded")).toBe("true");
+    expect(row("d").hasAttribute("aria-expanded")).toBe(false);
+    const cells = row("a").querySelectorAll(":scope > [role=gridcell]");
+    expect(cells).toHaveLength(1);
+    expect(cells[0]?.contains(fold("a") ?? null)).toBe(true);
+    fold("a")?.click();
+    await settle();
+    expect(row("a").getAttribute("aria-expanded")).toBe("false");
   });
 
   it("words the toggle by what it does and how many rows it holds", () => {

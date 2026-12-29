@@ -6,7 +6,7 @@
 import { fileLink, workspaceLink, type ComponentProps, type DiffLayout, type DiffSide, type Tone, type ViewSize } from "@papote/plugin/view";
 import type { BlameRun, ChangeRow, ChangesOk, DiffSideName, FileDiff, HistoryCommit } from "../shared/types.ts";
 import { viewedFolder, withFolder } from "./folder.ts";
-import { readTarget, type ReviewTarget } from "./reviewModel.ts";
+import { FROM_HISTORY, readTarget, sameTarget, type ReviewTarget } from "./reviewModel.ts";
 
 // The git family's row types are not exported by @papote/plugin/view: taken from the props.
 type CommitRow = ComponentProps["ui-commit-list"]["commits"][number];
@@ -33,6 +33,8 @@ export interface Place {
   head?: string;
   /** The Review panel's source (`?view=review&kind=…`); null when the address names none. */
   review?: ReviewTarget | null;
+  /** The review is one commit the History opened (`&from=history`): its header names the commit before it is read. */
+  fromHistory?: boolean;
 }
 
 function viewOf(v: unknown): PlaceView | null {
@@ -60,8 +62,20 @@ export function readPlace(context: Record<string, unknown>): Place {
   const query = queryOf(context.query);
   const place: Place = { path: strings(context.path).join("/"), side: sideOf(query.side), view: viewOf(query.view) };
   if (place.view === "compare") return { ...place, side: null, base: text(query.base), head: text(query.head) };
-  if (place.view === "review") return { ...place, side: null, review: readTarget(query) };
+  if (place.view === "review") return { ...place, side: null, review: readTarget(query), ...(query.from === FROM_HISTORY ? { fromHistory: true } : {}) };
   return place;
+}
+
+/**
+ * Whether two places are one page, which a read refreshes in place: the same file on the same side
+ * and view, the same comparison and file, or the same review (on any of its files: the Review
+ * screen moves between them itself). Another page is drawn at once, with its header, while it is read.
+ */
+export function samePage(a: Place, b: Place): boolean {
+  if ((a.view ?? null) !== (b.view ?? null)) return false;
+  if (a.view === "review") return sameTarget(a.review ?? null, b.review ?? null);
+  if (a.view === "compare") return a.base === b.base && a.head === b.head && a.path === b.path;
+  return a.path === b.path && a.side === b.side;
 }
 
 /** A pane's context: the work area's route, a place when it shows the Git tab (not a comparison, whose files are not changes). */

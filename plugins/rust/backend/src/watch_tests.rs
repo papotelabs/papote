@@ -235,10 +235,22 @@ fn a_start_that_fails_says_why_and_a_missing_program_reads_as_not_installed() {
     let host = FakeHost::new(&[("Cargo.toml", "")]).programs(|_| output(Some(0), "C:/work/app/Cargo.toml\n"));
     let mut plugin = RustPlugin::new(Box::new(host));
     let status = ToolCall { name: "status", arguments: &json!({}), meta: &Value::Null };
-    assert!(plugin.call_tool(status, &mut out).is_err());
+    // A tool's answer stands alone: it says first what was not found, then what to do.
+    assert_eq!(plugin.call_tool(status, &mut out).map(|_| ()).expect_err("no rust-analyzer"), crate::server::NO_SERVER);
     let answer = call(&mut plugin, PANEL, &mut out);
     assert_eq!(answer["state"], "missing");
-    assert!(answer["reason"].as_str().unwrap_or_default().contains("rust-analyzer was not found"), "{answer}");
+    // The panel's title says rust-analyzer is not installed: its reason starts with the remedy.
+    assert_eq!(
+        answer["reason"],
+        "Install it with rustup: `rustup component add rust-analyzer`. Then press Detect again under What it may touch in Settings › Plugins › Rust, then press Retry."
+    );
+
+    // cargo is not granted (or blocked): nothing is missing, the start failed, and its reason says what to press.
+    let refused = FakeHost::new(&[("Cargo.toml", "")]).programs(|request| Err(RunError::NotGranted(request.program.clone())));
+    let mut plugin = RustPlugin::new(Box::new(refused));
+    let answer = call(&mut plugin, START, &mut out);
+    assert_eq!(answer["state"], "failed");
+    assert!(answer["reason"].as_str().unwrap_or_default().starts_with("cargo is not granted to Rust: press Grant again"), "{answer}");
 }
 
 #[test]

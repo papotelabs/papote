@@ -20,7 +20,8 @@ import { MK_EMPTY, MK_EMPTY_ACTS } from "./marketLook";
 import { IF_ACTS, IF_ERR, IF_ERR_ICON, IF_PATH } from "./installLook";
 import { InstallPicker } from "./InstallPicker";
 import { InstallView } from "./InstallView";
-import { MP_CRUMB_HERE, MP_CRUMB_LINK, MP_CRUMB_NEXT, MP_CRUMBS, MP_NAV } from "./storeLook";
+import { MP_NAV } from "./storeLook";
+import { SettingsCrumbs } from "./SettingsCrumbs";
 import { ins, insAround } from "./installStrings";
 
 const workspaceName = (slug: string) => workspaces.list.find((w) => w.slug === slug)?.name ?? slug;
@@ -50,13 +51,11 @@ export function InstallPage(props: { snapshot: WorkspaceSnapshot }) {
         <a class={TOOL_LINK} href={marketHref()} data-action="back-to-marketplace" onClick={(e) => { followLink(e, marketHref()); }}>
           ‹ Marketplace
         </a>
-        <nav aria-label={ins("page.crumbs")}>
-          <ol class={MP_CRUMBS}>
-            <li><a class={MP_CRUMB_LINK} href={settingsHref(DEFAULT_PAGE, slug())} onClick={(e) => { followLink(e, settingsHref(DEFAULT_PAGE, slug())); }}>{ins("page.settings")}</a></li>
-            <li class={MP_CRUMB_NEXT}><a class={MP_CRUMB_LINK} href={marketHref()} onClick={(e) => { followLink(e, marketHref()); }}>{ins("page.marketplace")}</a></li>
-            <li class={MP_CRUMB_NEXT}><span class={MP_CRUMB_HERE} aria-current="page">{ins("page.here")}</span></li>
-          </ol>
-        </nav>
+        <SettingsCrumbs
+          label={ins("page.crumbs")}
+          trail={[{ label: ins("page.settings"), href: settingsHref(DEFAULT_PAGE, slug()) }, { label: ins("page.marketplace"), href: marketHref() }]}
+          here={ins("page.here")}
+        />
       </div>
 
       <Switch>

@@ -18,7 +18,8 @@ pub enum Stream {
     Stdout,
     /// The program's standard error.
     Stderr,
-    /// A line of the core's: the command line at the start, the state and exit code at the end.
+    /// A line of the core's: the command line at the start, at the end a sentence saying how
+    /// the run ended ("The script failed with exit code 3.").
     System,
 }
 

@@ -63,10 +63,10 @@ export function stateParts(e: Entry, w: Strings, now: number): Child[] {
   return [w.t("row.ended", { state: word, when: w.when(run.endedAt ?? run.startedAt, now) })];
 }
 
-/** The state as a badge on the shared vocabulary. */
-export function stateBadge(e: Entry, w: Strings, now: number): ElementNode {
+/** The state as a badge on the shared vocabulary; without `now`, the state's word alone (a list row, whose name needs the room). */
+export function stateBadge(e: Entry, w: Strings, now?: number): ElementNode {
   const s = shownOf(e);
-  return el("ui-status", { state: stateOf(s), icon: ICON[s] }, stateParts(e, w, now));
+  return el("ui-status", { state: stateOf(s), icon: ICON[s] }, now === undefined ? [stateWord(s, w)] : stateParts(e, w, now));
 }
 
 /** The key of the row of the script named `name`. */
@@ -98,14 +98,15 @@ function rowButton(e: Entry, w: Strings, busy: boolean, a: RowActions): ElementN
 }
 
 /**
- * One script of the list: its name, its state (a badge with the state's icon) and ▶ / ■. The command line is in the
- * selected script's head: a list row is one line, and a long command squeezed the name out of it.
+ * One script of the list: its name, its state (a badge with the state's icon and word alone) and
+ * ▶ / ■. The command line, and when the run ended or how long it has run, are in the selected
+ * script's head: a list row is one line, and they squeezed the name out of it.
  */
-export function scriptRow(e: Entry, index: number, w: Strings, now: number, busy: boolean, a: RowActions): ElementNode<"ui-list-item"> {
+export function scriptRow(e: Entry, index: number, w: Strings, busy: boolean, a: RowActions): ElementNode<"ui-list-item"> {
   const label = e.name ?? w.t("invalid.unnamed");
   const button = rowButton(e, w, busy, a);
   return el("ui-list-item", { index, key: rowKey(e, index), label }, [
-    stateBadge(e, w, now),
+    stateBadge(e, w),
     ...(button ? [button] : []),
   ]);
 }

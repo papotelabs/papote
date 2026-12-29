@@ -14,15 +14,14 @@ const words = {
   t: (key: string, vars: Record<string, string | number> = {}) => [key, ...Object.values(vars)].join("|"),
   word: (_family: "inc", value: string) => value.toUpperCase(),
   time: (ms: number) => `t${ms}`,
-  plural: (_key: "every", count: number) => `every ${count}`,
 };
 const text = (node: unknown) => JSON.stringify(node);
 
 describe("status pieces", () => {
   const updatedAt = "2025-01-01T00:00:00Z";
   const open = { ...incident, name: "Outage", url: "https://i.example", impact: "", updatedAt, latestUpdate: "Fixing" };
-  const stat = { indicator: "none", url: "https://s.example", components: [{ name: "svc-a", status: "operational" }], incidents: [open], updatedAt: null };
-  const options = () => ({ overall: el("ui-text", {}, ["fine"]), service: (x: { name: string }) => el("ui-text", {}, [x.name]), every: 5 });
+  const stat = { indicator: "none", url: "https://s.example", components: [{ name: "svc-a", status: "operational" }], incidents: [open] };
+  const options = () => ({ overall: el("ui-text", {}, ["fine"]), service: (x: { name: string }) => el("ui-text", {}, [x.name]) });
 
   it("lists the open incidents under their heading, nothing when there is none", () => {
     expect(incidentItems([], words)).toEqual([]);
@@ -35,18 +34,13 @@ describe("status pieces", () => {
     expect(text(quiet)).not.toContain("href");
   });
 
-  it("draws the status body: services, incidents, and a foot with how often it is asked", () => {
-    const quiet = text(statusDetail({ ...stat, incidents: [] }, words, options()));
-    expect(quiet).toContain("svc-a");
-    expect(quiet).toContain("footNoIncident|every 5");
-    const busy = text(statusDetail(stat, words, options()));
-    expect(busy).toContain("Outage");
-    expect(busy).not.toContain("footNoIncident");
-    expect(busy).toContain("every 5");
-  });
-
-  it("puts the status page's own time in the foot when it has one", () => {
-    expect(text(statusDetail({ ...stat, updatedAt }, words, options()))).toContain(`statusFoot|t${Date.parse(updatedAt)}|every 5`);
+  it("draws the status body: the overall line, the services and the incidents, with no foot (the header says when it was read)", () => {
+    const quiet = statusDetail({ ...stat, incidents: [] }, words, options());
+    expect(text(quiet)).toMatch(/fine.*svc-a/);
+    expect(quiet.children).toHaveLength(2);
+    const busy = statusDetail(stat, words, options());
+    expect(text(busy)).toContain("Outage");
+    expect(busy.children).toHaveLength(4);
   });
 });
 

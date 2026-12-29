@@ -3,13 +3,15 @@
 //! deletion), so every open window's list follows it.
 //!
 //! Codes: `-32602` for an empty name or a folder that is not an absolute path to an existing
-//! folder; `-32001` (`unknown-workspace`); `-32002` with
+//! folder, with [`crate::error_data::WorkspaceCreateFieldData`] naming the field (the name
+//! first when both are wrong; none for malformed params); `-32001` (`unknown-workspace`); `-32002` with
 //! [`crate::error_data::WorkspaceDeleteRefusalData`] when a conversation of the workspace has a
 //! turn in progress, or when its folder was asked to go to the trash and the trash refused;
 //! `-32003` while a change of its plugins is under way.
 
+use crate::error_data::{WorkspaceCreateField, WorkspaceCreateFieldData, data};
 use crate::methods::App;
-use crate::rpc::{RpcError, parse_params, to_json};
+use crate::rpc::{RpcError, codes, parse_params, to_json};
 use papote_core::conversation::Workspace;
 use papote_core::ids::WorkspaceSlug;
 use serde::{Deserialize, Serialize};
@@ -67,6 +69,18 @@ pub struct WorkspaceDeleteParams {
     pub delete_folder: bool,
 }
 
+/// What `workspace.create` answers for a name that is blank once trimmed.
+const BLANK_NAME: &str = "Give the workspace a name.";
+
+/// A `-32602` refusal of `workspace.create` about `field`, said by `message`.
+fn field_refused(field: WorkspaceCreateField, message: String) -> RpcError {
+    RpcError {
+        code: codes::INVALID_PARAMS,
+        message,
+        data: data(&WorkspaceCreateFieldData { field }),
+    }
+}
+
 impl App {
     /// The `workspace.*` methods: `.list`, `.create`, `.rename` and `.delete`; `None` for another
     /// method.
@@ -89,8 +103,15 @@ impl App {
 
     async fn workspace_create(&self, params: Value) -> Result<Value, RpcError> {
         let p: WorkspaceCreateParams = parse_params(params)?;
-        if let Some(folder) = &p.folder {
-            crate::workspace_folder::check(folder).await?;
+        // Checked here, in the form's order, so the refusal names its field; the engine keeps
+        // its own checks for its other callers.
+        if p.name.trim().is_empty() {
+            return Err(field_refused(WorkspaceCreateField::Name, BLANK_NAME.into()));
+        }
+        if let Some(folder) = &p.folder
+            && let Some(why) = crate::workspace_folder::problem(folder).await
+        {
+            return Err(field_refused(WorkspaceCreateField::Folder, why));
         }
         let workspace = self.engine.create_workspace(&p.name, p.folder).await?;
         to_json(&WorkspaceResult { workspace })

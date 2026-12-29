@@ -6,7 +6,7 @@ use crate::cli::{CLI, PROGRAM, version_of};
 use crate::plugin::{Codex, Host};
 use crate::service_status::SUMMARY_URL;
 use papote_cli_provider_plugin::testing::{self, MINOR_SUMMARY, Net, Rig, ask};
-use papote_plugin_sdk::programs::{Request, RunError, RunOutput};
+use papote_plugin_sdk::programs::{ProgramState, Request, RunError, RunOutput};
 use serde_json::json;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -21,6 +21,7 @@ fn printed(code: i32, stdout: &str, stderr: &str) -> RunOutput {
 }
 
 struct Fake {
+    state: ProgramState,
     run: Result<RunOutput, RunError>,
     runs: Vec<Request>,
 }
@@ -28,6 +29,7 @@ struct Fake {
 impl Default for Fake {
     fn default() -> Self {
         Fake {
+            state: ProgramState::Ready,
             run: Ok(printed(0, "codex-cli 0.98.0\n", "")),
             runs: Vec::new(),
         }
@@ -39,6 +41,10 @@ impl Default for Fake {
 struct Shared(Rc<RefCell<Fake>>);
 
 impl Host for Shared {
+    fn program_state(&mut self, name: &str) -> ProgramState {
+        assert_eq!(name, PROGRAM);
+        self.0.borrow().state
+    }
     fn run(&mut self, request: &Request) -> Result<RunOutput, RunError> {
         let mut fake = self.0.borrow_mut();
         fake.runs.push(request.clone());
@@ -112,7 +118,29 @@ fn runs_only_codex_version() {
 }
 
 #[test]
-fn runs_codex_once_and_again_on_look_again() {
+fn never_runs_a_codex_that_is_not_granted_or_not_there() {
+    for (state, word) in [
+        (ProgramState::NotGranted, "notGranted"),
+        (ProgramState::Missing, "missing"),
+    ] {
+        let setup = Setup::of(Fake {
+            state,
+            ..Fake::default()
+        });
+        let mut s = setup.started();
+        for params in [json!({}), json!({ "refresh": true })] {
+            let cli = ask(&mut s, "cli.inspect", params)["result"]["cli"].clone();
+            assert_eq!(
+                cli,
+                json!({ "found": false, "state": word, "version": null, "problem": null, "detectedAt": 1_000_000 })
+            );
+        }
+        assert!(setup.host.0.borrow().runs.is_empty(), "{word}: no run");
+    }
+}
+
+#[test]
+fn runs_codex_once_and_again_on_refresh() {
     let setup = Setup::ready();
     let mut s = setup.started();
     let first = ask(&mut s, "cli.inspect", json!({}));
@@ -131,6 +159,37 @@ fn runs_codex_once_and_again_on_look_again() {
 }
 
 #[test]
+fn detects_again_when_the_programs_state_changes_and_once_while_it_stays() {
+    let setup = Setup::of(Fake {
+        state: ProgramState::Missing,
+        ..Fake::default()
+    });
+    let mut s = setup.started();
+    // (the state Papote reports, the answer's state, runs so far, when the answer was detected):
+    // the clock moves on 1 ms before each call; an unchanged state answers the kept detection.
+    let steps = [
+        (ProgramState::Missing, "missing", 0, 1_000_001),
+        (ProgramState::Blocked, "blocked", 0, 1_000_002),
+        (ProgramState::Ready, "ready", 1, 1_000_003),
+        (ProgramState::Ready, "ready", 1, 1_000_003),
+        (ProgramState::Blocked, "blocked", 1, 1_000_005),
+    ];
+    for (state, word, runs, at) in steps {
+        setup.host.0.borrow_mut().state = state;
+        setup.net.advance(1);
+        let cli = ask(&mut s, "cli.inspect", json!({}))["result"]["cli"].clone();
+        assert_eq!(
+            (
+                &cli["state"],
+                &cli["detectedAt"],
+                setup.host.0.borrow().runs.len()
+            ),
+            (&json!(word), &json!(at), runs),
+        );
+    }
+}
+
+#[test]
 fn the_cli_answer_holds_no_sign_in_and_nothing_codex_printed_but_its_version() {
     let setup = Setup::of(Fake {
         run: Ok(printed(
@@ -146,7 +205,7 @@ fn the_cli_answer_holds_no_sign_in_and_nothing_codex_printed_but_its_version() {
     assert!(!text.contains("sk-"), "{text}");
     let mut keys: Vec<&String> = cli["result"]["cli"].as_object().unwrap().keys().collect();
     keys.sort();
-    assert_eq!(keys, ["detectedAt", "found", "problem", "version"]);
+    assert_eq!(keys, ["detectedAt", "found", "problem", "state", "version"]);
 }
 
 #[test]

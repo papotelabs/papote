@@ -1,7 +1,7 @@
 {
   "name": "papote-plugin-codex",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Papote's Codex plugin: the OpenAI Codex CLI's version and the status of OpenAI's services, on a tab and as a Dashboard panel; its backend a WebAssembly component in Rust.",
   "license": "BUSL-1.1",
   "type": "module",

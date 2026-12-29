@@ -8,14 +8,15 @@ import { Show, createSignal, createUniqueId, type JSX } from "solid-js";
 import { RULE_KINDS, ruleItem } from "../../state/levelRules";
 import { Button, Select, TextField, type Choice } from "../lib";
 import { lv } from "./levelStrings";
+import { LV_FORM, LV_FORM_END, LV_FORM_TAIL, LV_FORM_TAIL_WIDE } from "./levelsLook";
 
 export function ItemRowForm(props: {
   /** The kind select's label, which names the form ("Add a row"). */
   label: string;
   kinds: readonly Choice[];
   busy: boolean;
-  /** The third control: the new row's size or state. */
-  control: JSX.Element;
+  /** The third control, before Add: the new row's size or state; left out when there is none. */
+  control?: JSX.Element;
   /** Why `item` cannot be added (it has a row already), or null. */
   taken: (item: string) => string | null;
   /** Saves the row; true once it is saved. */
@@ -36,28 +37,30 @@ export function ItemRowForm(props: {
     setError(null);
     if (await props.onAdd(parsed.item)) setTarget("");
   };
+  // Read once: whether there is a third control decides the tail's width, and reading the prop
+  // itself would draw the control twice.
+  const wide = "control" in props;
   return (
-    <form
-      class="flex flex-wrap items-end gap-2 border-bs border-border pbs-3 [&_.ui-text-field]:flex-[1_1_14rem]"
-      novalidate
-      data-part={props["data-part"]}
-      onSubmit={(e) => { e.preventDefault(); void submit(); }}
-    >
+    <form class={LV_FORM} novalidate data-part={props["data-part"]} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       <Select label={props.label} value={kind()} options={props.kinds} disabled={props.busy} onChange={(v) => { setKind(v); setError(null); }} />
-      <TextField
-        class="font-mono"
-        aria-label={lv("row.target")}
-        placeholder={example()}
-        spellcheck={false}
-        autocomplete="off"
-        aria-invalid={error() ? "true" : undefined}
-        aria-describedby={error() ? errorId : undefined}
-        data-field="row-target"
-        value={target()}
-        onInput={(v) => { setTarget(v); setError(null); }}
-      />
-      {props.control}
-      <Button type="submit" icon="plus" disabled={props.busy} data-action={props["data-action"]}>{lv("row.add")}</Button>
+      <span class={wide ? LV_FORM_TAIL_WIDE : LV_FORM_TAIL}>
+        <TextField
+          class="font-mono"
+          aria-label={lv("row.target")}
+          placeholder={example()}
+          spellcheck={false}
+          autocomplete="off"
+          aria-invalid={error() ? "true" : undefined}
+          aria-describedby={error() ? errorId : undefined}
+          data-field="row-target"
+          value={target()}
+          onInput={(v) => { setTarget(v); setError(null); }}
+        />
+        <span class={LV_FORM_END}>
+          {props.control}
+          <Button type="submit" icon="plus" disabled={props.busy} data-action={props["data-action"]}>{lv("row.add")}</Button>
+        </span>
+      </span>
       <Show when={error()}>{(m) => <p id={errorId} class="m-0 basis-full text-xs text-bad-text" role="alert">{m()}</p>}</Show>
     </form>
   );

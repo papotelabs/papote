@@ -60,6 +60,8 @@ export const IconButton: Part = (props) => {
       tone={toneOf(props.node.props.tone)}
       size={sizeOf(props.node.props.size)}
       disabled={flag(props.node.props.disabled)}
+      autoFocus={flag(props.node.props.autoFocus)}
+      focusRoot={() => props.ctx.root()}
       data-node={props.node.id}
       data-row-button={row ? "" : undefined}
       tabIndex={row ? rowTabIndex(row.focused()) : undefined}
@@ -160,6 +162,7 @@ export const Checkbox: Part = (props) => (
     indeterminate={flag(props.node.props.indeterminate)}
     detail={textOf(props.node.props.detail) || undefined}
     badge={textOf(props.node.props.badge) || undefined}
+    done={flag(props.node.props.done)}
     disabled={flag(props.node.props.disabled)}
     data-node={props.node.id}
     onChange={(checked) => {

@@ -9,7 +9,7 @@ import { currentLocale } from "../../state/locale";
 import { LOG_MIB_CHOICES, linesOf, logPrefs, setLogPrefs, type LogPrefs } from "../../state/logPrefs";
 import { Select, TextField } from "../lib";
 import { NMAIN, NMETA } from "../look";
-import { CARD, SETROW_STACK, WS_FIELD, WS_FIELD_ERROR, WS_UNIT } from "./look";
+import { CARD, SETROW_STACK, WS_FIELD, WS_ROW_ERROR, WS_UNIT } from "./look";
 import { lt } from "./logSettingsStrings";
 
 export function LogSettings() {
@@ -69,12 +69,12 @@ export function LogSettings() {
               />
               {lt("lines.unit")}
             </label>
-            <Show when={invalid()}>
-              <p class={WS_FIELD_ERROR} id="log-lines-error">
-                {lt("lines.invalid", { min: LOG_LINES.min, max: LOG_LINES.max, current: logPrefs().maxLines })}
-              </p>
-            </Show>
           </div>
+          <Show when={invalid()}>
+            <p class={WS_ROW_ERROR} id="log-lines-error">
+              {lt("lines.invalid", { min: LOG_LINES.min, max: LOG_LINES.max, current: logPrefs().maxLines })}
+            </p>
+          </Show>
         </div>
         <div class={SETROW_STACK}>
           <div class={NMAIN}>

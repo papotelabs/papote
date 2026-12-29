@@ -187,11 +187,17 @@ export function withSearch(text: string): string {
   return `${p.pathname}${searchWithQuery(p.search, text)}${p.hash}`;
 }
 
+/**
+ * A click the shell may take on a link: the main button, no modifier, not already handled. A
+ * Ctrl/Cmd/Shift/Alt or middle click is the browser's (a new tab or window, a download).
+ */
+export function isPlainClick(event: MouseEvent): boolean {
+  return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
 /** For `<a>` links: follows the click in place, leaving modified clicks to the browser. */
 export function followLink(event: MouseEvent, href: string): void {
-  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-    return;
-  }
+  if (!isPlainClick(event)) return;
   event.preventDefault();
   navigate(href);
 }

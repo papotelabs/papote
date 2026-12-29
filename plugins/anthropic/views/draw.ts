@@ -4,22 +4,20 @@
 // components; the words come from strings.ts. What every provider plugin shares is in
 // `@papote/plugin/provider`.
 
-import { inOrder, readSource, serviceLook, small, type Source } from "@papote/plugin/provider";
+import {
+  inOrder, providerLink as link, providersLink, readSource, serviceLook, setUpBadge, small, statusLine, type FailedPlace, type Source,
+} from "@papote/plugin/provider";
 import { el, onViewEvent, poller, workspaceLink, type ElementNode } from "@papote/plugin/view";
 import { KEY_EVENT, isApiRead, isStatusRead, type ApiRead, type StatusRead } from "../shared/types.ts";
-import { apiStatus, stateLook, type LimitMeter } from "./model.ts";
+import { apiStatus, keyLook, stateLook, type LimitMeter } from "./model.ts";
 import type { Strings } from "./strings.ts";
 
-export { Region, failure, loading, small, type Source } from "@papote/plugin/provider";
+export { Region, failure, loading, sentence, small, type Source } from "@papote/plugin/provider";
 
 /** Where the person saves the key: this plugin's settings page. */
 export const SETTINGS = workspaceLink(["settings", "plugins", "anthropic"]);
-/** Settings › Providers & models, which says whether the provider found a key. */
-export const PROVIDERS = workspaceLink(["settings", "providers"]);
 /** Settings › Security › Secrets, where the store is unlocked. */
 export const SECRETS = workspaceLink(["settings", "security", "secrets"]);
-/** This plugin's tab. */
-export const TAB = workspaceLink(["anthropic"]);
 /** The status page's address, until a read says its own. */
 export const STATUS_PAGE = "https://status.claude.com";
 /** How often the views read again while shown. */
@@ -58,10 +56,20 @@ export function startRefresh(tick: () => Promise<void>, keyChanged: () => Promis
   onViewEvent(KEY_EVENT, () => { void keyChanged(); });
 }
 
-const link = (href: string, text: string) => el("ui-link", { href }, [text]);
+/** Where a failed read is told, in the tab and the panel alike: one toast for both. */
+export const apiPlace = (s: Strings): FailedPlace => ({ id: "read:api", what: s.t("apiNotLoaded"), locale: s.locale });
+export const statusPlace = (s: Strings): FailedPlace => ({ id: "read:status", what: s.t("statusNotLoaded"), locale: s.locale });
 
-/** The provider's state, as a mark and words. */
-export const stateBadge = (read: ApiRead, s: Strings) => el("ui-status", stateLook(read.state), [s.word("state", read.state)]);
+/** The provider's state, as a mark and words; no key is "No key found", as every key-based provider says it. */
+export const stateBadge = (read: ApiRead, s: Strings) =>
+  (read.state === "notConfigured" ? setUpBadge(s.locale, "noKey") : el("ui-status", stateLook(read.state), [s.word("state", read.state)]));
+
+/** Whether the key is somewhere: the provider's state says the rest (no key, a locked store, an unknown place). */
+export const keyPlaced = (read: ApiRead): boolean => read.apiKey === "stored" || read.apiKey === "env";
+
+/** Where the key is, as a mark and words; a key the API refused is drawn in danger. */
+export const keyBadge = (read: ApiRead, s: Strings) =>
+  el("ui-status", read.state === "rejected" ? { state: "failed", icon: "key-round" } : keyLook(read.apiKey), [s.word("found", read.apiKey)]);
 
 /** What the person should read under the state: what it means and what to do. */
 export function advice(read: ApiRead, s: Strings): ElementNode {
@@ -77,7 +85,7 @@ export function advice(read: ApiRead, s: Strings): ElementNode {
     case "environment":
       return el("ui-text", { size: "small" }, s.rich("environmentText", { settings }));
     case "notConfigured":
-      return el("ui-text", { size: "small" }, s.rich(read.apiKey === "unknown" ? "unknownKeyText" : "missingText", { settings, providers: link(PROVIDERS, s.t("providers")) }));
+      return el("ui-text", { size: "small" }, s.rich(read.apiKey === "unknown" ? "unknownKeyText" : "missingText", { settings, providers: providersLink(s.locale) }));
     default:
       return el("ui-text", { tone: "warning" }, [s.t("unknownText", { problem })]);
   }
@@ -106,12 +114,8 @@ export function limitMeter(m: LimitMeter, s: Strings): ElementNode {
   return el("ui-stack", { gap: 1 }, parts);
 }
 
-/** The API's own state in one line: its service on the status page, else the overall indicator. */
+/** The API's own state as the status pill every provider draws: its service on the status page, else the overall indicator. */
 export function apiLine(st: StatusRead["status"], s: Strings): ElementNode {
   const state = apiStatus(st.api, st.indicator);
-  return el("ui-status", serviceLook(state), [state === "operational" && st.indicator === "none" ? s.t("allOk") : s.word("svc", state)]);
+  return statusLine(serviceLook(state), state === "operational" && st.indicator === "none" ? s.t("allOk") : s.word("svc", state));
 }
-
-/** The same line named, for the panel, where no heading says whose state it is: "API status" before it, on one row that wraps. */
-export const namedApiLine = (st: StatusRead["status"], s: Strings) =>
-  el("ui-row", { gap: 2, align: "center", wrap: true }, [small(s.t("svcHeading")), apiLine(st, s)]);

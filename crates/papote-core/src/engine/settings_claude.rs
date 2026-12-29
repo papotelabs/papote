@@ -34,7 +34,7 @@ pub(super) fn apply(
             "claudeMaxProcesses",
             patch.claude_max_processes,
             CLAUDE_MAX_PROCESSES_RANGE,
-            "",
+            " (no limit)",
             &mut settings.claude_max_processes,
         ),
         (

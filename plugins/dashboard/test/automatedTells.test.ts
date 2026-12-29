@@ -61,7 +61,7 @@ const press = async (n: Node, name = "press", payload: unknown = null) => {
   expect(shell.refused).toEqual([]);
 };
 const type = (n: Node, value: string) => shell.post({ t: "event", node: n.id, name: "input", payload: { value }, seq: 1 });
-const button = (text: string) => shell.byText("ui-button", text);
+const button = (text: string) => shell.buttons(text)[0] as Node;
 const cell = () => shell.textOf(shell.one("ui-grid-cell", { key: "p_n" }));
 const told = () => shell.toasts().map((t) => [t.id, t.tone, t.text]);
 
@@ -134,7 +134,7 @@ describe("an act that was refused", () => {
     shell.acts = () => ({ ok: false, error: { code: -32001, message: "No such automation." } });
     await press(button("Run now"));
     expect(told()).toEqual([[ID, "danger", expect.stringMatching(/^Could not do it: .*No such automation\.$/)]]);
-    await press(shell.one("ui-icon-button", { label: "Edit Markets: size, place, removal" }));
+    await press(shell.one("ui-icon-button", { label: "Actions for Markets" }));
     await press(shell.one("ui-menu-item", { label: "Turn off on this computer" }), "select");
     expect(told()).toHaveLength(2);
     expect(told().at(-1)).toEqual([ID, "danger", expect.stringMatching(/^Could not do it: .*No such automation\.$/)]);
@@ -193,7 +193,7 @@ describe("what could not be asked", () => {
 
   it("tells a state that could not be read after the form's save: nothing is approved, and the page's own ask then draws it", async () => {
     await start(new FakeBackend(dash([note({ text: "# Hi" })])), (h) => { breaking(h, "automation.state", (a) => a.keys !== undefined); });
-    await press(button("Automate…"));
+    await shell.choose("Markets", "Have an agent write it…");
     type(shell.one("ui-text-area", { label: "Prompt" }), "Recap the news.");
     await press(button("Save"));
     expect(told()).toEqual([["dashboard-automation-states", "danger", "Could not read the automated notes' states: the backend is restarting"]]);

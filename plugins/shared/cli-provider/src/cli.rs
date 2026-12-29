@@ -1,8 +1,9 @@
 //! A provider's command-line tool as `<program> --version` run through `papote:process` shows it:
 //! found or not, its version, or why it could not be read. The path is the one Papote recorded
-//! when the plugin was granted the program; the component cannot read it.
+//! when the plugin was granted the program; the component cannot read it. The program is run only
+//! once `programs::state` says it is ready ([`Cli::detect`]).
 
-use papote_plugin_sdk::programs::{Request, RunError, RunOutput};
+use papote_plugin_sdk::programs::{ProgramState, Request, RunError, RunOutput};
 use serde_json::{Value, json};
 
 /// How long `<program> --version` may take, in milliseconds: within the handler's 15 s.
@@ -39,18 +40,39 @@ impl Cli {
         Request::new(self.program, ["--version"]).timeout_ms(VERSION_TIMEOUT_MS)
     }
 
-    /// `{ found, version, problem, detectedAt }` from the run of `<program> --version`.
+    /// The tool's state as the views read it. `state` is how the program stands for the plugin
+    /// (`programs::state`, which asks nobody and runs nothing), and `run` starts
+    /// [`Cli::version_request`]: it is called only for a program that is ready, so a tool that
+    /// is not installed, or not granted, raises no refusal for the person.
+    pub fn detect(
+        &self,
+        state: ProgramState,
+        run: impl FnOnce(&Request) -> Result<RunOutput, RunError>,
+        now: u64,
+    ) -> Value {
+        match state {
+            ProgramState::Ready => self.inspect(run(&self.version_request()), now),
+            ProgramState::Missing => absent("missing", now),
+            ProgramState::NotGranted => absent("notGranted", now),
+            ProgramState::Blocked => absent("blocked", now),
+        }
+    }
+
+    /// `{ found, state, version, problem, detectedAt }` from the run of `<program> --version`;
+    /// `state` is `ready`, `missing` (granted, nothing usable at its path) or `notGranted`;
+    /// [`Cli::detect`] also answers `blocked`, which a run cannot tell from `notGranted`.
     pub fn inspect(&self, run: Result<RunOutput, RunError>, now: u64) -> Value {
         let (found, version, problem) = match run {
-            Err(RunError::ProgramMissing(_)) => (false, None, None),
+            Err(RunError::ProgramMissing(_)) => return absent("missing", now),
+            Err(RunError::NotGranted(_)) => return absent("notGranted", now),
             Err(e) => (
-                !e.is_missing(),
+                true,
                 None,
                 Some(e.sentence(self.program, self.plugin, "/data")),
             ),
             Ok(out) => self.read_output(&out),
         };
-        json!({ "found": found, "version": version, "problem": problem, "detectedAt": now })
+        json!({ "found": found, "state": "ready", "version": version, "problem": problem, "detectedAt": now })
     }
 
     fn read_output(&self, out: &RunOutput) -> (bool, Option<String>, Option<String>) {
@@ -86,6 +108,48 @@ impl Cli {
             ),
         }
     }
+}
+
+/// The answer of `cli.inspect`, kept with the program's state it was made with: given again
+/// while `programs::state` answers that same state, made anew when the state changed (the person
+/// installed, granted, unblocked or blocked the program) or on `refresh`. So `<program> --version`
+/// runs at most once per state, and a run that ended as missing or not granted although the
+/// state said ready is kept with `ready`, never run again until the state moves.
+pub struct KeptCli {
+    cli: &'static Cli,
+    kept: Option<(ProgramState, Value)>,
+}
+
+impl KeptCli {
+    /// Nothing detected yet for `cli`.
+    pub const fn new(cli: &'static Cli) -> Self {
+        KeptCli { cli, kept: None }
+    }
+
+    /// The tool's state for `state`, as [`Cli::detect`] makes it, or the kept one when it was
+    /// made with the same `state` and `refresh` is false.
+    pub fn answer(
+        &mut self,
+        state: ProgramState,
+        refresh: bool,
+        run: impl FnOnce(&Request) -> Result<RunOutput, RunError>,
+        now: u64,
+    ) -> Value {
+        if let Some((made_with, found)) = &self.kept
+            && *made_with == state
+            && !refresh
+        {
+            return found.clone();
+        }
+        let found = self.cli.detect(state, run, now);
+        self.kept = Some((state, found.clone()));
+        found
+    }
+}
+
+/// A tool no run would start, with no problem to tell: `state` says which remedy the views give.
+fn absent(state: &str, now: u64) -> Value {
+    json!({ "found": false, "state": state, "version": null, "problem": null, "detectedAt": now })
 }
 
 /// Whether `word` is a version: `0.21.0`, `0.99.0-alpha.2`. It starts with a digit, holds a dot

@@ -7,7 +7,7 @@
 
 import { For, Show } from "solid-js";
 import { ring } from "../../state/links";
-import { navigate, pluginSettingsHref, settingsHref } from "../../state/router";
+import { isPlainClick, navigate, pluginSettingsHref, settingsHref } from "../../state/router";
 import { SETTINGS_ROOT, anchorSelector } from "../../state/settingsAnchor";
 import { hitsByCategory, type SearchHit } from "../../state/settingsSearch";
 import { Glyph, TextField } from "../lib";
@@ -38,11 +38,6 @@ export function openHit(hit: SearchHit, slug: string): void {
   if (at() !== before) return;
   const selector = anchorSelector(hit.card?.anchor ?? "");
   if (selector !== null) ring(selector, SETTINGS_ROOT);
-}
-
-/** A click the shell follows in place: the main button, no modifier (followLink's test). */
-function plainClick(e: MouseEvent): boolean {
-  return !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 }
 
 export function SearchBox(props: {
@@ -137,7 +132,7 @@ export function Found(props: {
                     data-plugin-settings-link={hit.entry.plugin ?? undefined}
                     onClick={(e) => {
                       // A modified click opens it elsewhere: the search stays.
-                      if (!plainClick(e)) return;
+                      if (!isPlainClick(e)) return;
                       e.preventDefault();
                       openHit(hit, props.slug);
                       props.onOpened();

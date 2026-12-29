@@ -5,12 +5,16 @@
 // exception: it has no token to test with, so Add saves it at once with no tool, needing sign-in. A Test that
 // meets a local address asks for the confirmation, which sets `localAddress` for the next Test.
 // The secret is never in this store: the caller reads it from its field for each call.
+// The name, the ID and the address are checked here first (mcpDraftCheck.ts), on Test, on Add and
+// on leaving a field that was edited: every problem shows at its field at once, and nothing is
+// sent while there is one. What the server still refuses shows at its field as before.
 
 import type { DraftTest } from "@bindings/DraftTest";
 import type { LinkDraft } from "@bindings/LinkDraft";
 import type { LocalAddress } from "@bindings/LocalAddress";
 import type { McpLinkView } from "@bindings/McpLinkView";
 import { createStore, produce } from "solid-js/store";
+import { CHECKED_FIELDS, draftProblems, fieldProblem, firstProblem, isChecked, type CheckedField, type DraftProblem } from "./mcpDraftCheck";
 import { EMPTY_FIELDS, draftOf, fieldOfInvalid, mcpRefusalOf, suggestId, type DraftField, type DraftFields } from "./mcpLinkRules";
 
 export type Connected = Extract<DraftTest, { outcome: "connected" }>;
@@ -35,6 +39,8 @@ export interface AddFlowState {
   workspaces: string[];
   /** A message by the field it is about; `form` for one that names none. */
   errors: Partial<Record<DraftField | "form", string>>;
+  /** The checked fields typed in since their last check: leaving one checks it. */
+  edited: Partial<Record<CheckedField, boolean>>;
   busy: "test" | "add" | null;
 }
 
@@ -45,6 +51,10 @@ export interface AddFlowDeps {
   /** A locked secret store: the caller opens the unlock prompt. Answers whether the error was that. */
   locked: (error: unknown) => boolean;
   messageOf: (error: unknown) => string;
+  /** The ids of the links already saved: a new one may not take theirs. */
+  taken: () => readonly string[];
+  /** A problem of mcpDraftCheck.ts in words, for the field it is shown at. */
+  problemText: (problem: DraftProblem, fields: DraftFields) => string;
 }
 
 /** The test outcome as the form keeps it. */
@@ -78,6 +88,7 @@ export function createMcpAddFlow(deps: AddFlowDeps, workspace: string | null) {
     ticked: {},
     workspaces: workspace === null ? [] : [workspace],
     errors: {},
+    edited: {},
     busy: null,
   });
 
@@ -85,15 +96,47 @@ export function createMcpAddFlow(deps: AddFlowDeps, workspace: string | null) {
   function setField<K extends keyof DraftFields>(key: K, value: DraftFields[K]): void {
     setState(produce((s) => {
       s.fields[key] = value;
-      if (key === "name" && s.idFollowsName) s.fields.id = suggestId(String(value));
+      const followed = key === "name" && s.idFollowsName;
+      if (followed) s.fields.id = suggestId(String(value));
       if (key === "id") s.idFollowsName = false;
       // A new address is not the one confirmed.
       if (key === "url") s.fields.localAddress = null;
       // Ticking the confirmation keeps it shown until the next Test; any other change, but during
       // a Test, sends the form back to "not tested".
       if (key !== "localAddress" && s.test.kind !== "testing") s.test = { kind: "idle" };
-      s.errors = withoutErrors(s.errors, key, "form");
+      if (isChecked(key)) s.edited[key] = true;
+      // What was said of the field (and of the id that follows the name) was said of another text.
+      s.errors = withoutErrors(s.errors, key, "form", ...(followed ? ["id"] : []));
     }));
+  }
+
+  /** The person left a field: one typed in since its last check says what is wrong with it, at once. */
+  function leaveField(key: keyof DraftFields): void {
+    if (!isChecked(key) || state.edited[key] !== true) return;
+    const problem = fieldProblem(key, state.fields, deps.taken());
+    setState(produce((s) => {
+      s.edited[key] = false;
+      s.errors = withoutErrors(s.errors, key);
+      if (problem !== null) s.errors[key] = deps.problemText(problem, s.fields);
+    }));
+  }
+
+  /**
+   * Checks the name, the ID and the address as typed and shows every problem at its field. Answers
+   * the first field with one, for the caller to focus; null when all pass. Test and Add send
+   * nothing while it answers a field.
+   */
+  function check(): CheckedField | null {
+    const found = draftProblems(state.fields, deps.taken());
+    setState(produce((s) => {
+      s.edited = {};
+      s.errors = withoutErrors(s.errors, ...CHECKED_FIELDS);
+      for (const field of CHECKED_FIELDS) {
+        const problem = found[field];
+        if (problem !== undefined) s.errors[field] = deps.problemText(problem, s.fields);
+      }
+    }));
+    return firstProblem(found);
   }
 
   /** The secret was typed again: the last Test was made with another. */
@@ -127,7 +170,7 @@ export function createMcpAddFlow(deps: AddFlowDeps, workspace: string | null) {
 
   async function test(secret: string): Promise<void> {
     // An OAuth draft has no token to test with: it is saved, then signed in from its page.
-    if (state.busy !== null || state.fields.auth === "oauth") return;
+    if (state.busy !== null || state.fields.auth === "oauth" || check() !== null) return;
     setState(produce((s) => { s.busy = "test"; s.errors = {}; s.test = { kind: "testing" }; }));
     try {
       const found = await deps.test(draftOf(state.fields, secret));
@@ -161,7 +204,7 @@ export function createMcpAddFlow(deps: AddFlowDeps, workspace: string | null) {
 
   /** Saves it, turns it on where ticked; answers the link, or null when it failed (the error is shown). */
   async function add(secret: string): Promise<McpLinkView | null> {
-    if (!canAdd()) return null;
+    if (!canAdd() || check() !== null) return null;
     // OAuth: saved needing sign-in, with no tool; they are read once the person signs in.
     const tested = state.test.kind === "connected" && !addsUntested() ? state.test.result.tools : [];
     const tools = tested.map((t) => t.name).filter((name) => state.ticked[name] === true);
@@ -179,7 +222,7 @@ export function createMcpAddFlow(deps: AddFlowDeps, workspace: string | null) {
     }
   }
 
-  return { state, setField, secretChanged, confirmLocal, test, tick, pickWorkspace, addsUntested, canAdd, add };
+  return { state, setField, leaveField, check, secretChanged, confirmLocal, test, tick, pickWorkspace, addsUntested, canAdd, add };
 }
 
 export type McpAddFlow = ReturnType<typeof createMcpAddFlow>;

@@ -2,8 +2,9 @@
 // `path`. A local link the shell does not follow itself (a relative path, an anchor of no heading
 // here) is sent to the view as `link`, if it listens; the view decides what it opens. Where it is
 // scrolled to goes as `scroll` to a view that listens, and its `scrollTo` prop goes back there.
-// With `wikiLinks`, `[[target]]` links are chips resolved through `shell.link`, a target with no
-// scheme through the first scheme the view's plugin owns; one followed is reported as `link { href }`.
+// With `wikiLinks`, `[[target]]` links and Markdown links to a plugin's scheme (`[words](file:x)`)
+// are chips resolved through `shell.link`, a target with no scheme through the first scheme the
+// view's plugin owns; one followed is reported as `link { href }`, after the shell opened it.
 // With `httpLinks`, `http:` links open outside Papote as `https:` ones do (never images).
 // The text is the plugin's, so a code block's copy button is a write of the plugin's, as a
 // `ui-code-block`'s (RemoteCopy.tsx): drawn only while its grant holds `clipboard.write`, and

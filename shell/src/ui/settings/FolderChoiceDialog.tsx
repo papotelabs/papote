@@ -7,7 +7,7 @@
 // draws two large buttons that act at once.
 
 import { createSignal } from "solid-js";
-import { Button, Dialog, RadioGroup, type FullChoice } from "../lib";
+import { Button, Dialog, DialogFooter, RadioGroup, type FullChoice } from "../lib";
 import { IF_PATH } from "./installLook";
 import { ins } from "./installStrings";
 
@@ -34,11 +34,10 @@ export function FolderChoiceDialog(props: { path: string; onCopy: () => void; on
         <span class={IF_PATH}>{props.path}</span>
       </p>
       <RadioGroup label={ins("folder.title")} value={choice()} options={CHOICES} data-choice="install-folder" onChange={setChoice} />
-      <div class="flex items-center gap-2">
-        <span class="flex-1" />
+      <DialogFooter>
         <Button size="large" emphasis="low" onPress={() => { props.onClose(); }}>{ins("cancel")}</Button>
         <Button size="large" tone="primary" autofocus data-action="folder-choice-continue" onPress={() => { if (choice() === "develop") props.onDevelop(); else props.onCopy(); }}>{ins("folder.continue")}</Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

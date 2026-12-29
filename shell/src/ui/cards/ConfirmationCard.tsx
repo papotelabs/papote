@@ -16,7 +16,9 @@
 // draws one button per choice in place of Confirm and calls Decline… Cancel… (ConfirmChoices.tsx);
 // once picked it settles to the choice's title. The gate's card of a command (`source: "gate"`,
 // `papote.run_trimmed`) has choices too: Allow once, Always allow and Never (danger), drawn and
-// answered the same way, its `target` (`program:cargo`) beside who asked.
+// answered the same way, its `target` (`program:cargo`) beside who asked. A permission card
+// (`grant`, GrantFacts.tsx) draws the item, its size and the asker's reason on its face, its note
+// naming the plugin that gets it; a large one is careful, with Allow and Deny of equal weight.
 
 import type { Card } from "@bindings/Card";
 import { Match, Show, Switch, createSignal, createUniqueId } from "solid-js";
@@ -59,6 +61,7 @@ import { copyText } from "../lib/textMenu";
 import { cardCopyEntries, confirmationEntries } from "./cardMenus";
 import { PluginAsks, PluginFacts, TypeToConfirm, pluginNameOf, typedMatches, untilTyped } from "./PluginConfirmParts";
 import { ConfirmChoices, choicesOf, pickedText } from "./ConfirmChoices";
+import { GrantDecline, GrantFacts, granteeOf } from "./GrantFacts";
 
 type ConfirmationRecord = Extract<Card, { kind: "confirmation" }>;
 
@@ -130,13 +133,23 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
   const asker = useAskerName();
   /** Who reads a decline's reason: the plugin on its card, the agent on any other. */
   const told = () => (plugin() ? pluginNameOf(data()) : asker());
-  const tone = () => confirmTone(data().why, host() !== undefined);
-  // Who gets the reach: the plugin on its own card (an account card), the agent on any other.
-  const note = () => confirmNote(data().why, host() !== undefined, told());
+  /** A permission card's item, for whom, its size and reason (GrantFacts.tsx). */
+  const grant = () => data().grant;
+  /** A large permission: careful, and Deny as easy to reach as Allow. */
+  const large = () => grant()?.size === "large";
+  const tone = () => confirmTone(data().why, host() !== undefined, grant()?.size);
+  // Who gets the reach: the plugin a permission card names, the plugin on its own card (an
+  // account card), the agent on any other.
+  const note = () => {
+    const g = grant();
+    const grantee = g ? { plugin: granteeOf(g), workspace: props.workspaceName, size: g.size } : undefined;
+    return confirmNote(data().why, host() !== undefined, told(), grantee);
+  };
   const careful = () => tone() === "careful";
-  const inView = () => detailsInView(tone(), data().source, data().why);
+  const inView = () => detailsInView(tone(), data().source, data().why, grant() !== undefined);
   const quietLine = () => (tone() === "quiet" ? confirmQuietLine(data().why, held(), props.workspaceName) : null);
   const confirmLabel = () => {
+    if (large()) return cvt("card.grantAllow");
     if (host()) return cvt("card.hostOnce");
     return firstUse() ? "Allow once" : "Confirm";
   };
@@ -210,6 +223,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
       }>
         <PluginFacts data={data()} />
       </Show>
+      <Show when={grant()}>{(g) => <GrantFacts grant={g()} who={told()} />}</Show>
       <Show when={note()}>
         {(n) => (
           <div class={careful() ? CONFIRM_NOTE_TONE.careful : CONFIRM_NOTE_TONE.notable} data-note="">
@@ -230,7 +244,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
       <div class={ACTIONS}>
         <Show when={picks()} fallback={
           <Button
-            tone="primary"
+            tone={large() ? "neutral" : "primary"}
             disabled={answer.busy() || !typedOk()}
             title={typedOk() ? undefined : cvt("card.typeFirst")}
             data-action="confirm"
@@ -261,16 +275,20 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
             </Button>
           )}
         </Show>
-        <Button
-          emphasis="low"
-          disabled={answer.busy()}
-          aria-expanded={declining()}
-          aria-controls={reasonId}
-          data-action="decline-open"
-          onPress={openDecline}
-        >
-          {picks() ? et("choice.cancel") : dmt("confirm.decline")}
-        </Button>
+        <Show when={large()} fallback={
+          <Button
+            emphasis="low"
+            disabled={answer.busy()}
+            aria-expanded={declining()}
+            aria-controls={reasonId}
+            data-action="decline-open"
+            onPress={openDecline}
+          >
+            {picks() ? et("choice.cancel") : dmt("confirm.decline")}
+          </Button>
+        }>
+          <GrantDecline busy={answer.busy()} reasonOpen={declining()} reasonId={reasonId} onDeny={decline} onReason={openDecline} />
+        </Show>
       </div>
       <form class={REASON_FORM} id={reasonId} hidden={!declining()} onSubmit={(e) => { e.preventDefault(); decline(); }}>
         <TextField
@@ -281,7 +299,9 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
           value={reason()}
           onInput={(v) => setReason(v)}
         />
-        <Button type="submit" disabled={answer.busy()} data-action="decline">Decline</Button>
+        <Button type="submit" disabled={answer.busy()} data-action={large() ? "decline-reason" : "decline"}>
+          {large() ? cvt("card.grantDenyWithReason") : "Decline"}
+        </Button>
       </form>
       <AnswerError error={answer.error()} />
       <WhyAsked card={props.card} workspaceName={props.workspaceName} agent={asker()} detailsShown={inView()} />

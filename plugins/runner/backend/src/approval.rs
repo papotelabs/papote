@@ -14,7 +14,8 @@
 //! to the new one, and the folder the scripts were in ([`folder_identity`]): the data folder is
 //! the workspace's, so a workspace pointed at another clone or repository starts with nothing
 //! allowed. A data file that cannot be read counts as no approval: every script then needs the
-//! person's OK again, never the reverse.
+//! person's OK again, never the reverse. A record may also note the line the person declined on
+//! the card ([`Approvals::decline`]): it allows nothing, and only tells agents not to ask again.
 
 use crate::file::write_atomic;
 use crate::script::{Script, key_of};
@@ -32,6 +33,10 @@ const DOMAIN: &str = "papote.runner.script/1";
 /// The key of a record noting an agent's save (`saved_by_agent`); such a record has no
 /// `digest`, so it allows nothing.
 const SAVED: &str = "savedByAgent";
+/// The key of a record noting that the person declined a line on the conversation's card
+/// (`decline`): `{ digest, at }`. It allows nothing, and counts only while the script's digest
+/// is that one. A file written before this key simply has none.
+const DECLINED: &str = "declined";
 
 /// How a script's approval was recorded.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,6 +148,14 @@ impl Records {
         })
     }
 
+    /// Whether the person declined `script` as it is now (its digest `digest`), in this folder,
+    /// and has not allowed or saved it since: agents are then told not to ask for it again.
+    pub fn declined(&self, script: &Script, digest: &str) -> bool {
+        self.records.get(&script.key()).is_some_and(|r| {
+            r.get("folder").unwrap_or(&Value::Null) == &self.folder && r.get(DECLINED).and_then(|d| d.get("digest")).and_then(Value::as_str) == Some(digest)
+        })
+    }
+
     /// Who allowed `script` as it is now (its digest `digest`), when an agent's `allow_script`
     /// did: `{ by: "agent", conversation, title, at }`. `None` when it is not allowed as it is,
     /// or the person wrote or allowed it.
@@ -230,8 +243,13 @@ impl Approvals {
         let before = records.remove(&script.key());
         let mut record = Map::new();
         let here = json!(self.folder);
-        if let Some(approved) = before.as_ref().filter(|r| r.get("folder").unwrap_or(&Value::Null) == &here).and_then(|r| r.get("script")) {
-            record.insert("script".into(), approved.clone());
+        // The line approved before, and a line the person declined: saving that very line again
+        // must not make agents ask for it again.
+        let kept = before.as_ref().filter(|r| r.get("folder").unwrap_or(&Value::Null) == &here);
+        for key in ["script", DECLINED] {
+            if let Some(v) = kept.and_then(|r| r.get(key)) {
+                record.insert(key.into(), v.clone());
+            }
         }
         record.insert("folder".into(), here);
         let saved = json!({ "digest": digest(script), "by": "agent", "conversation": conversation, "title": title, "at": at });
@@ -262,6 +280,22 @@ impl Approvals {
             record["agent"] = json!({ "conversation": conversation, "title": title });
         }
         records.insert(script.key(), record);
+        self.write(records)
+    }
+
+    /// The person declined `script` as it is now, at `at`: noted beside what its record holds (a
+    /// record of another folder is replaced). It allows nothing; [`Approvals::record`] (an Allow,
+    /// a save in the tab) writes the record anew, which clears it.
+    pub fn decline(&self, script: &Script, at: u64) -> Result<(), String> {
+        let mut records = self.read();
+        let here = json!(self.folder);
+        let mut record = match records.remove(&script.key()) {
+            Some(Value::Object(r)) if r.get("folder").unwrap_or(&Value::Null) == &here => r,
+            _ => Map::new(),
+        };
+        record.insert("folder".into(), here);
+        record.insert(DECLINED.into(), json!({ "digest": digest(script), "at": at }));
+        records.insert(script.key(), Value::Object(record));
         self.write(records)
     }
 

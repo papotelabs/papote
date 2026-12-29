@@ -113,7 +113,7 @@ describe("checkIdle", () => {
 describe("usage tiles", () => {
   it("formats bytes in binary units, one decimal under 10", () => {
     expect(formatBytes(0, "en-US")).toBe("0 byte");
-    expect(formatBytes(1536, "en-US")).toBe("1.5 kB");
+    expect(formatBytes(1536, "en-US")).toBe("1.5 KB");
     expect(formatBytes(12 * 1024 * 1024, "en-US")).toBe("12 MB");
   });
 
@@ -121,7 +121,7 @@ describe("usage tiles", () => {
     const usage = { ...emptyUsage("files"), network: { count: 3, bytes: 2048 }, refusals: { count: 1, bytes: 0 } };
     const tiles = usageTiles(usage, "en-US");
     expect(tiles.map((t) => t.key)).toEqual(["network", "proxy", "programs", "secrets", "files", "refusals", "failures"]);
-    expect(tiles.find((t) => t.key === "network")).toMatchObject({ count: 3, bytes: "2 kB", bad: false });
+    expect(tiles.find((t) => t.key === "network")).toMatchObject({ count: 3, bytes: "2 KB", bad: false });
     expect(tiles.find((t) => t.key === "refusals")?.bad).toBe(true);
     expect(tiles.find((t) => t.key === "failures")?.bad).toBe(false);
     expect(anyUsage(usage)).toBe(true);

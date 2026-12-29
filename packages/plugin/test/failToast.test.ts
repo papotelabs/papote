@@ -1,7 +1,7 @@
 // `fail` and `started` (view/toasts.ts): a failure is a danger toast, with `lasting` a bell entry
 // too, raised once however often the failure repeats; a start is a neutral toast its end replaces.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { freshToastId, isFreshToastId, TOAST_CAUSE_MAX } from "../src/protocol";
 import { ASK_TITLE_MAX, NOTIFY_BODY_MAX, notifyProblem, type NotifyMessage } from "../src/viewAsks";
 import { createView } from "../src/view/view";
@@ -122,6 +122,76 @@ describe("fail", () => {
     // Not asked again for the same failure.
     v.fail("The scan failed", { id: "scan", lasting: true });
     expect(notified()).toHaveLength(1);
+  });
+});
+
+describe("the cause of a failure told without one", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** A view whose call number `id` (its first unless said) the shell rejects with `message`, at the fake time. */
+  async function failedCall(message: string, code: number | string = -32000) {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const r = running();
+    const sent = r.v.call("load").catch(() => undefined);
+    const id = (r.posted.at(-1) as { id: number }).id;
+    r.shell({ t: "result", id, ok: false, error: { code, message } });
+    await sent;
+    r.posted.length = 0;
+    return r;
+  }
+  const causeOf = (posted: unknown[]) => (posted.filter((m) => (m as { t: string }).t === "toast").at(-1) as { cause?: string } | undefined)?.cause;
+
+  it("takes the message of the call the toast's text holds, even a while later", async () => {
+    const { v, posted } = await failedCall("fatal: not a git repository");
+    vi.advanceTimersByTime(10_000);
+    v.fail("Could not read the branches: fatal: not a git repository");
+    expect(causeOf(posted)).toBe("fatal: not a git repository");
+  });
+
+  it("else the call that failed within a second; none after that", async () => {
+    const { v, posted } = await failedCall("exit status 2");
+    vi.advanceTimersByTime(500);
+    v.fail("Could not read the branches");
+    expect(causeOf(posted)).toBe("exit status 2");
+    vi.advanceTimersByTime(1000);
+    v.fail("Could not read the branches");
+    expect(causeOf(posted)).toBeUndefined();
+  });
+
+  it("never an old one, even quoted", async () => {
+    const { v, posted } = await failedCall("fatal: not a git repository");
+    vi.advanceTimersByTime(60_000);
+    v.fail("Could not read: fatal: not a git repository");
+    expect(causeOf(posted)).toBeUndefined();
+  });
+
+  it("an explicit cause wins, and a lasting failure carries the call's words over its own text", async () => {
+    const { v, posted } = await failedCall("exit status 2");
+    v.fail("Could not save", { cause: new Error("disk full") });
+    expect(causeOf(posted)).toBe("disk full");
+    v.fail("The scan failed", { lasting: true });
+    expect(causeOf(posted)).toBe("exit status 2");
+  });
+
+  it("a danger toast carries it too; another tone never", async () => {
+    const { v, posted } = await failedCall("exit status 2");
+    v.toast("Saved");
+    expect(causeOf(posted)).toBeUndefined();
+    v.toast("Could not copy the file", { tone: "danger" });
+    expect(causeOf(posted)).toBe("exit status 2");
+  });
+
+  it("never a call the person declined, nor one the closing view ended", async () => {
+    const declined = await failedCall("The person cancelled.", "declined");
+    declined.v.fail("Could not start the conversations");
+    expect(causeOf(declined.posted)).toBeUndefined();
+    vi.useRealTimers();
+    const { v, posted, shell } = running();
+    const sent = v.call("load").catch(() => undefined);
+    shell({ t: "dispose" });
+    await sent;
+    v.fail("Could not read the branches");
+    expect(causeOf(posted)).toBeUndefined();
   });
 });
 

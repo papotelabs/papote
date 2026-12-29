@@ -55,8 +55,14 @@ ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc \
     CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc \
     AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar
 
-COPY Cargo.toml Cargo.lock ./
+# catalogue-root.json: the release repository's 1.root.json, put at the context's root before the
+# build. The server then trusts the Papote catalogue (the Marketplace's plugins); without the file
+# the build goes on and the Marketplace says "not configured". The pattern makes it optional.
+COPY Cargo.toml Cargo.lock catalogue-root.jso[n] ./
 COPY crates ./crates
+# Compiled into papote-core (include_str!, crates/papote-core/src/housekeeping.rs): the pages
+# of its `workspaces` guide. Without them the build fails.
+COPY docs/use-cases ./docs/use-cases
 
 # The registry and the target folder are BuildKit caches (one target per arch), so a rebuild
 # compiles only what changed; the binaries are copied out of the cache, which the image never
@@ -66,6 +72,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target,id=papote-server-target-${TARGETARCH} \
     set -eu; \
     target="$(cat /rust-target)"; \
+    if [ -s catalogue-root.json ]; then export PAPOTE_CATALOGUE_ROOT=/src/catalogue-root.json; fi; \
     cargo build --release --locked --target "$target" -p papote-server -p papote-plugin-runner; \
     mkdir -p /out; \
     cp "target/$target/release/papote-server" "target/$target/release/papote-plugin-runner" /out/
@@ -132,10 +139,11 @@ LABEL org.opencontainers.image.title="papote-server" \
 # own, and what they leave orphaned is re-parented to PID 1, which must reap it. It forwards
 # SIGTERM to the server, which stops gracefully within 8 s (inside `docker stop`'s 10 s).
 # ca-certificates: for the programs run in the box (the server's own TLS carries its roots).
+# git and openssh-client: agents and the Git plugin clone, commit and push with them.
 # The upgrade brings in Debian security fixes newer than the pinned base's digest.
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
- && apt-get install -y --no-install-recommends tini ca-certificates \
+ && apt-get install -y --no-install-recommends tini ca-certificates git openssh-client \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --user-group --create-home --home-dir /home/papote papote \
  && mkdir -p /data /opt/papote/plugins /opt/papote/starter \

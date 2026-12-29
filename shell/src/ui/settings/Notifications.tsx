@@ -1,14 +1,17 @@
 // Settings › Notifications (`/settings/notifications`; row 190, D4; mockup
 // generic/notifications.html at its approved defaults): Do not disturb, what reaches the person
-// per kind (NotificationKinds.tsx), the sounds' volume and when they play, each workspace's level,
-// and Advanced (NotificationAdvanced.tsx). Kept on this computer in the webview's storage, shared
+// per kind (NotificationKinds.tsx), in a browser tab of a remote Papote the notifications on this
+// device (NotificationDevice.tsx, Web Push), the sounds' volume and when they play, each
+// workspace's level, and Advanced (NotificationAdvanced.tsx). Kept on this computer in the webview's storage, shared
 // by every window of this Papote (state/notificationPrefs.ts); a choice holds at once, no Save.
 
 import { For, Show, createSignal } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
-import { formatTime as clockTime } from "../../state/format";
+import { formatHour, formatTime as clockTime } from "../../state/format";
 import { workspaces } from "../../state/client";
 import {
+  NIGHT_FROM,
+  NIGHT_TO,
   WORKSPACE_MODES,
   dndForAnHour,
   dndUntilClock,
@@ -28,6 +31,7 @@ import { CARD, NOTE_LINE, SETROW, SETTINGS_MAIN } from "./look";
 import { SettingsHead } from "./SettingsHead";
 import { pageLabel } from "./settingsViewStrings";
 import { NotificationAdvanced } from "./NotificationAdvanced";
+import { NotificationDevice } from "./NotificationDevice";
 import { NotificationKinds } from "./NotificationKinds";
 import { DND_OFF, DND_ON, DND_UNTIL, LINE, SUB, VOLUME, VOLUME_OUT, WS_ITEM, WS_LIST } from "./notificationsLook";
 
@@ -50,6 +54,7 @@ export function Notifications() {
       </Show>
       <DoNotDisturb change={change} />
       <NotificationKinds change={change} />
+      <NotificationDevice />
       <Sounds change={change} />
       <WorkspaceLevels change={change} />
       <NotificationAdvanced change={change} />
@@ -88,7 +93,7 @@ function DoNotDisturb(props: { change: Change }) {
             <span class="text-muted">{ns("dnd.off")}</span>
             <span class="flex-1" />
             <Button data-action="dnd-hour" onPress={() => { until(dndForAnHour(Date.now())); }}>{ns("dnd.hour")}</Button>
-            <Button data-action="dnd-tomorrow" onPress={() => { until(dndUntilTomorrow(Date.now())); }}>{ns("dnd.tomorrow")}</Button>
+            <Button data-action="dnd-tomorrow" onPress={() => { until(dndUntilTomorrow(Date.now())); }}>{ns("dnd.tomorrow", { time: formatHour(NIGHT_TO) })}</Button>
             <span class={DND_UNTIL}>
               <span class="text-xs text-muted" aria-hidden="true">{ns("dnd.untilLabel")}</span>
               <TextField
@@ -108,7 +113,7 @@ function DoNotDisturb(props: { change: Change }) {
         {(end) => (
           <div class={DND_ON} data-dnd="on">
             <Glyph name="moon" />
-            <b>{nightlyOnly() ? ns("dnd.nightly", { time: clockTime(end()) }) : ns("dnd.on", { time: clockTime(end()) })}</b>
+            <b>{nightlyOnly() ? ns("dnd.nightly", { time: clockTime(end()), start: formatHour(NIGHT_FROM) }) : ns("dnd.on", { time: clockTime(end()) })}</b>
             <span class="flex-1" />
             <Show when={!nightlyOnly()}>
               <Button data-action="dnd-off" onPress={() => { props.change((p) => { p.dndUntil = null; }); }}>{ns("dnd.turnOff")}</Button>
@@ -116,7 +121,7 @@ function DoNotDisturb(props: { change: Change }) {
           </div>
         )}
       </Show>
-      <Show when={bad()}><p class={FORM_ERROR} role="alert">{ns("dnd.badTime")}</p></Show>
+      <Show when={bad()}><p class={FORM_ERROR} role="alert">{ns("dnd.badTime", { time: formatHour(17) })}</p></Show>
       <p class={SUB}>{ns("dnd.sub")}</p>
     </section>
   );

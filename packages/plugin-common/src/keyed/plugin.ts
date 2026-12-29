@@ -21,8 +21,6 @@ export interface KeyedProvider {
   outside: string;
   /** Where an account makes its API keys, opened outside. Without it the views name no such place. */
   account?: string;
-  /** The models take the tab's whole width and the last section sits beside the tiers: for a long list. */
-  wideModels?: boolean;
   /** Its own words, over the shared ones. */
   words: OwnWords;
 }

@@ -20,7 +20,12 @@
 //   `webkitResolveLocalFileSystemURL` and their sync forms), `cookieStore`, and of `navigator` the
 //   origin's file system (`storage`), its storage buckets (`storageBuckets`), `locks` and
 //   `serviceWorker`, so a view reads neither another plugin's data nor the shell's;
-// - the devices a worker can reach once a page was granted one: `navigator.usb`, `.hid`, `.serial`.
+// - the devices a worker can reach once a page was granted one: `navigator.usb`, `.hid`, `.serial`;
+// - the system's notifications and push, which the page's permission opens to its own origin once
+//   the person turns on notifications on this device (state/push.ts): `Notification` (a view could
+//   show one in Papote's name), and the interfaces of push and service workers (`PushManager`,
+//   `PushSubscription`, `ServiceWorker`, `ServiceWorkerContainer`, `ServiceWorkerRegistration`),
+//   beside `navigator.serviceWorker` below.
 //
 // In a browser tab served by a remote papote-server (api/session.ts) the page's own origin is the
 // server's, and a worker's Blob URL inherits it. Nothing needs adding for that: a view has no
@@ -46,6 +51,7 @@ export const REMOVED_GLOBALS = [
   "webkitRTCPeerConnection", "TCPSocket", "UDPSocket", "TCPServerSocket", "caches", "Worker", "SharedWorker",
   "indexedDB", "BroadcastChannel", "importScripts", "webkitRequestFileSystem", "webkitRequestFileSystemSync",
   "webkitResolveLocalFileSystemURL", "webkitResolveLocalFileSystemSyncURL", "cookieStore",
+  "Notification", "PushManager", "PushSubscription", "ServiceWorker", "ServiceWorkerContainer", "ServiceWorkerRegistration",
 ] as const;
 
 /**

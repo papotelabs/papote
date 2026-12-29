@@ -15,7 +15,7 @@ impl Engine {
         &self,
         id: &ConversationId,
     ) -> Result<ConversationSnapshot, EngineError> {
-        let conversation = self.conversation(id).await?;
+        let conversation = self.with_place_wait(self.conversation(id).await?);
         let messages = self.ports.store.messages(id).await?;
         let cards = self.ports.store.cards(id).await?;
         let turns = self.ports.store.turns(id).await?;
@@ -43,7 +43,7 @@ impl Engine {
             workspace,
             conversations: conversations
                 .into_iter()
-                .map(|c| (c.id.clone(), Some(c)))
+                .map(|c| (c.id.clone(), Some(self.with_place_wait(c))))
                 .collect(),
             agent_defaults: agent_defaults
                 .into_iter()
@@ -58,18 +58,21 @@ impl Engine {
     /// workspace's topic when it has one. An automation's hidden run
     /// ([`Conversation::automation`]) is published on its own topic alone: no list holds it.
     /// Its state is the one shown ([`Engine::shown_state`]): a card waiting for the person
-    /// shows it `needs-you` though the copy given says `working`.
+    /// shows it `needs-you` though the copy given says `working`. So is its wait for a place
+    /// ([`Engine::place_wait_of`]), which the copy given never holds.
     pub(super) fn publish_conversation(&self, conv: &Conversation) {
         let shown;
-        let conv = match self.shown_state(conv) {
-            state if state == conv.state => conv,
-            state => {
-                shown = Conversation {
-                    state,
-                    ..conv.clone()
-                };
-                &shown
-            }
+        let state = self.shown_state(conv);
+        let waiting = self.place_wait_of(&conv.id);
+        let conv = if state == conv.state && waiting == conv.waiting_for_place_since {
+            conv
+        } else {
+            shown = Conversation {
+                state,
+                waiting_for_place_since: waiting,
+                ..conv.clone()
+            };
+            &shown
         };
         self.ports.sink.publish(
             &Topic::Conversation(conv.id.clone()),

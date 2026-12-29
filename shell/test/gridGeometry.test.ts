@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { cellAt, changed, drawnSpot, fits, grabOf, lineAt, movedTo, resizedTo, stepMove, stepResize, tracksOf, type GridMetrics, type Spot } from "../src/ui/lib/gridGeometry";
-import { gridSay, spotWords } from "../src/ui/lib/gridEditText";
+import { gridSay, outlineWord, spotWords } from "../src/ui/lib/gridEditText";
 
 /** Four 100px columns and two 96px rows, 10px apart. */
 const m: GridMetrics = { columns: [100, 100, 100, 100], rows: [96, 96], columnGap: 10, rowGap: 10, rowUnit: 96 };
@@ -86,5 +86,15 @@ describe("what the grid says", () => {
     expect(gridSay("resizeAt", spotWords("Note", { column: 1, row: 1, columns: 1, rows: 1, fit: true }))).toBe("Note: 1 column wide, fits its content high.");
     expect(gridSay("resizeDropped", spotWords("Runs", { ...runs, rows: 1 }))).toBe("Runs resized to 2 columns wide, 1 row high.");
     expect(gridSay("grip", { label: "Runs" })).toBe("Resize Runs: drag, or press Space then the arrows");
+    expect(gridSay("handle", { label: "Runs" })).toBe("Move Runs");
+  });
+
+  it("words the outline with a mark: where a move drops, the size a resize gives, or why not", () => {
+    expect(outlineWord("move", runs, true)).toBe("✓ Drop here · column 3, row 1");
+    expect(outlineWord("move", { ...runs, column: 4 }, false)).toBe("✕ Outside the grid · not here");
+    expect(outlineWord("resize", runs, true)).toBe("✓ 2 columns × 2 rows");
+    expect(outlineWord("resize", { column: 1, row: 1, columns: 3, rows: 1, fit: true }, true)).toBe("✓ 3 columns, fits its content");
+    expect(outlineWord("resize", { ...runs, rows: 9 }, false)).toBe("✕ Too large · not here");
+    expect(outlineWord("resize", { ...runs, columns: 1 }, true, "fr")).toBe("✓ 1 column × 2 rows");
   });
 });

@@ -41,6 +41,8 @@ export interface GridView {
   open: string | null;
   /** Whether the person can drag panels: not in the one-column layout, nor on a read-only file. */
   editable: boolean;
+  /** Whether the grid is drawn as one column: as the page is narrow, never by the grid's own width. */
+  fold: boolean;
   /** The panel just moved, kept in the tree even when its place in the reading order changed. */
   keep: string | null;
 }
@@ -53,6 +55,7 @@ export class Grid {
 
   private readonly host: GridHost;
   private editable = false;
+  private fold = false;
   private name: string;
 
   constructor(host: GridHost, name: string) {
@@ -60,7 +63,7 @@ export class Grid {
     this.name = name;
     this.node = el(
       "ui-grid",
-      { columns: COLUMNS, gap: 3, fixedRows: true, editable: false, maxRows: MAX_ROWS, label: host.w.t("gridLabel", { name }) },
+      { columns: COLUMNS, gap: 3, fixedRows: true, fold: false, editable: false, maxRows: MAX_ROWS, label: host.w.t("gridLabel", { name }) },
       [],
       { move: (p) => host.moved(p), resize: (p) => host.resized(p) },
     );
@@ -91,6 +94,10 @@ export class Grid {
     if (view.editable !== this.editable) {
       this.editable = view.editable;
       out.push(setProp(this.node, "editable", view.editable));
+    }
+    if (view.fold !== this.fold) {
+      this.fold = view.fold;
+      out.push(setProp(this.node, "fold", view.fold));
     }
     // Keep what holds its shape and its order among the others; drop the rest, from the end so
     // indexes hold. What is dropped is built again where it now reads.

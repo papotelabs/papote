@@ -54,6 +54,10 @@ fn the_permissions_text_names_the_kinds_the_levels_and_the_tools() {
         "Autonomy: your approval level also says how much autonomy the person wants.",
         "This spares the person cards, not questions",
         "It is never a way around a refusal",
+        // `RiskSizes::size_of_grant_request`: never below large for a program.
+        "a plugin's request for any program is large",
+        // `Engine::large_needs_card`.
+        "A large tool asks on every level that asks at all",
     ] {
         assert!(PERMISSIONS.contains(said), "{said}");
     }

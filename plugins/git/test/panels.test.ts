@@ -89,7 +89,7 @@ describe("the Branch panel", () => {
   it("says a repository it cannot read, and a failed read in a toast with Branch not loaded and Retry", async () => {
     await start("../views/panels/branch.ts", handlers({ state: "not-repository", message: "the repository's git directory is outside this workspace's folder" }));
     // The backend's sentence is the muted text under a short title, with Open Git.
-    expect(shell.one("ui-empty").props).toEqual({ title: "Branch not read", text: "The repository's git directory is outside this workspace's folder", icon: "git-branch" });
+    expect(shell.one("ui-empty").props).toEqual({ title: "Branch not read", text: "The repository's git directory is outside this workspace's folder.", icon: "git-branch" });
     expect(hrefs()).toEqual(["papote:git"]);
     expect(shell.toasts()).toEqual([]);
     let fail = true;
@@ -108,7 +108,7 @@ describe("the Branch panel", () => {
     expect(shell.text()).not.toContain("git timed out");
     fail = false;
     await act(shell.byText("ui-button", "Retry"), "press");
-    expect(shell.text()).toContain("detached at 4e1c2a9");
+    expect(shell.text()).toContain("Detached at 4e1c2a9");
     expect(shell.all("ui-item-list")).toHaveLength(0);
   });
 
@@ -178,9 +178,12 @@ describe("the Pull requests panel", () => {
     await start("../views/panels/pulls.ts", { "pulls.summary": () => ok([]) });
     expect(shell.one("ui-empty").props.title).toBe("No open pull requests");
     await start("../views/panels/pulls.ts", { "pulls.summary": () => ({ state: "no-token", message: "the Git token is not set" }) });
-    expect(shell.one("ui-empty").props).toMatchObject({ title: "No Git token", text: "The Git token is not set" });
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "No Git token", text: "The Git token is not set." });
     expect(hrefs()).toEqual(["papote:settings/plugins/plugin/git#setting-token"]);
     expect(shell.all("ui-button")).toHaveLength(0);
+    // The backend's sentence, which other views put inside their own, gets its period here.
+    await start("../views/panels/pulls.ts", { "pulls.summary": () => ({ state: "no-github", message: "this repository has no remote to list pull requests of" }) });
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "No GitHub remote", text: "This repository has no remote to list pull requests of." });
   });
 
   it("says GitHub could not be reached in a toast, with Pull requests not loaded and Retry in the panel", async () => {
@@ -241,7 +244,7 @@ describe("the Worktrees panel", () => {
     await start("../views/panels/worktrees.ts", { worktrees: () => trees([wtRow({ slug: null, path: "hand" })]) });
     expect(shell.one("ui-empty").props.title).toBe("No worktrees");
     await start("../views/panels/worktrees.ts", { worktrees: () => ({ state: "git-missing", message: "git is not installed" }) });
-    expect(shell.one("ui-empty").props).toEqual({ title: "Worktrees not read", text: "Git is not installed", icon: "folder-git-2" });
+    expect(shell.one("ui-empty").props).toEqual({ title: "Worktrees not read", text: "Git is not installed.", icon: "folder-git-2" });
   });
 
   it("reads again for a worktree's change or a branch notice, not for the main checkout's", async () => {

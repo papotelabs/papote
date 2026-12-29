@@ -252,15 +252,49 @@ describe("the page", () => {
     expect(shell.textOf(rows[1] as never)).toContain("rust-analyzer");
     expect(shell.textOf(rows[2] as never)).toContain("node");
     const table = shell.one("ui-table");
-    // Sortable headings, the sort in force on the table, the kind and uptime columns hidden when narrow.
+    // Sortable headings, the sort in force on the table, the owner, kind and uptime columns hidden when narrow.
     expect(table.props.columns).toContainEqual({ label: "Memory", align: "end", sortable: true });
     expect(table.props.columns).toContainEqual({ label: "Kind", sortable: true, hideBelow: "regular" });
-    expect(table.props.sort).toEqual({ column: 4, dir: "desc" });
+    expect(table.props.columns).toContainEqual({ label: "Owner", hideBelow: "regular" });
+    const narrow = (table.props.columns as { label: string; hideBelow?: string }[]).filter((c) => c.hideBelow === undefined).map((c) => c.label);
+    expect(narrow).toEqual(["Name", "PID", "CPU", "Memory", "State", ""]);
+    expect(table.props.sort).toEqual({ column: 5, dir: "desc" });
     const first = shell.all("ui-table-row")[0];
     expect(first?.props).toMatchObject({ key: "18244", depth: 0, expandable: true, expanded: true });
     expect(shell.all("ui-table-row")[1]?.props).toMatchObject({ key: "17702", depth: 1 });
     expect(shell.one("ui-link", { href: "papote:monitor/processes/17702?range=10m" })).toBeTruthy();
     expect(shell.text()).not.toMatch(/\bStop\b/);
+  });
+
+  it("draws each row on one line: the name's link is the first cell, beside the tree's chevron, and no figure wraps", async () => {
+    await start(["processes"]);
+    const columns = (shell.one("ui-table").props.columns as unknown[]).length;
+    for (const row of shell.all("ui-table-row")) {
+      const cells = row.children.map((id) => shell.nodes.get(id) as Node);
+      expect(cells).toHaveLength(columns);
+      // An inline cell: a stack, a row or a text is a block, and drops under the chevron the table draws.
+      expect(cells[0]?.tag).toBe("ui-link");
+      // One line: a squeezed Name column never breaks the name ("papote-server") in the middle.
+      expect(cells[0]?.props.truncate).toBe(true);
+      // The owner and what the row runs, side by side.
+      expect(cells[1]?.tag).toBe("ui-row");
+      expect(cells[1]?.props.wrap ?? false).toBe(false);
+      const texts = [...shell.walk(row.id)].filter((n) => n.tag === "ui-text");
+      expect(texts.every((t) => t.props.truncate === true)).toBe(true);
+      expect([...shell.walk(row.id)].some((n) => n.tag === "ui-progress" || n.tag === "ui-stack" && n.children.length > 1)).toBe(false);
+    }
+    expect(shell.textOf(shell.nodes.get(shell.all("ui-table-row")[0]?.children[1] ?? "") as Node)).toBe("this Papote");
+  });
+
+  it("opens the row's menu where a right-click or the Menu key asks, and on its ⋯ button", async () => {
+    await start(["processes"]);
+    shell.event(shell.one("ui-table"), "rowcontextmenu", { key: "17702", x: 40, y: 60, via: "mouse" });
+    await shell.settle();
+    expect(shell.one("ui-menu").props).toMatchObject({ open: true, at: { x: 40, y: 60 }, anchor: null });
+    const more = shell.one("ui-icon-button", { label: "Actions for rust-analyzer 17702" });
+    shell.event(more, "press");
+    await shell.settle();
+    expect(shell.one("ui-menu").props).toMatchObject({ open: true, at: null, anchor: more.id });
   });
 
   it("puts the filter in the address and greys the ancestors of a pid: match", async () => {

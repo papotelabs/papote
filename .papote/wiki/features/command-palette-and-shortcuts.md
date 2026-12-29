@@ -8,6 +8,7 @@ The palette is one box, opened with Ctrl+K (Cmd+K on a Mac) or the search icon i
 - A plugin's command names its plugin after its title ("· Git"), and typing the plugin's name finds its commands; Papote's own commands carry no owner, and the word "Papote" finds none of them ([commandMatch.ts](file:shell/src/keys/commandMatch.ts)).
 - A typed query also lists the **Workspaces** and **Conversations** whose name holds every word of it, at most 6 of each, on Home as in a workspace; a conversation row names its workspace, and picking a row goes where the workspace switcher's or the Agents button's row would ([paletteNames.ts](file:shell/src/state/paletteNames.ts)).
 - Plugins can add results of their own to a search, shown by provider. Typing is matched without regard to accents or case. A slow plugin shows nothing rather than holding up the list, and each gives at most 8 results.
+- The highlighted row stays on its item while the list updates under it (results come in, a conversation's activity reorders it), until the query changes; Enter runs that row. "Nothing matches" waits while plugins answer or the conversations' and workspaces' lists load: the footer says "Searching…" meanwhile ([Palette.tsx](file:shell/src/ui/keys/Palette.tsx)).
 - **Settings › Papote › Keyboard shortcuts** lists every command with its keys, grouped by owner, searchable by command or keys. The person rebinds by pressing the key cell, sees conflicts, can **Replace** the other command's key, and **Reset** one command, one owner's, or all.
 
 ## What to expect

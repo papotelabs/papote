@@ -209,6 +209,7 @@ impl Engine {
                 .write_text(&folder, &path, &next)
                 .await
                 .map_err(invalid)?;
+            self.expect_written(&folder, &path, &next);
         }
         Ok(())
     }
@@ -279,7 +280,9 @@ impl Engine {
         pending: &[ToolChange],
     ) -> Result<ConversationTools, EngineError> {
         let slug = conv.workspace.as_ref();
-        let agent = self.run_agent(slug, &conv.agent).await?;
+        // Within the bound the conversation records, as its turns are: a tool withheld by it
+        // is listed as not offered, and `boundBy` says by whom.
+        let agent = self.conversation_agent(slug, conv, &conv.agent).await?;
         let here = self.level_for(slug, &conv.approval_mode).await;
         let sizes = self.risk_sizes().await;
         let links = match slug {
@@ -351,6 +354,7 @@ impl Engine {
             offered,
             not_offered,
             changes,
+            bound_by: conv.tool_bound.iter().map(|b| b.agent.clone()).collect(),
         })
     }
 

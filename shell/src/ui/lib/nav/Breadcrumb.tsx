@@ -14,6 +14,7 @@ import { navWords } from "./navStrings";
 
 const STEP = `ui-crumb flex-none rounded-sm border-0 bg-transparent px-1 py-[0.1rem] text-sm text-muted hover:bg-surface-2 hover:text-text ${FOCUS_INSET}`;
 const CURRENT = "ui-crumb-current min-inline-0 truncate px-1 py-[0.1rem] text-sm font-semibold text-text";
+export const BREADCRUMB = "ui-breadcrumb relative flex min-inline-0 flex-1 overflow-hidden [.ui-stack>&]:flex-none";
 const SEP = "ui-crumb-sep flex-none text-muted [&_.ui-icon]:inline-[0.85rem] [&_.ui-icon]:block-[0.85rem]";
 
 export interface BreadcrumbProps extends Native<HTMLElement> {
@@ -57,8 +58,10 @@ export function Breadcrumb(props: BreadcrumbProps) {
       </Show>
     </li>
   );
+  // It takes the room left in a row; in a stack (a column) it keeps its own height: grown and
+  // clipped, it would shrink to nothing beside a sibling that fills (a Wiki page's Markdown).
   return (
-    <nav {...rest} class={classes("ui-breadcrumb relative flex min-inline-0 flex-1 overflow-hidden", own.class)} aria-label={own.label} ref={fit.bar}>
+    <nav {...rest} class={classes(BREADCRUMB, own.class)} aria-label={own.label} ref={fit.bar}>
       <ol class="m-0 flex min-inline-0 list-none flex-nowrap items-center gap-1 p-0">
         <Show when={folded().length > 0}>
           <li class="flex flex-none items-center gap-1">

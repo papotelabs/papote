@@ -1,7 +1,7 @@
 // A conversation's tags (`papote.tag`, or the person's Edit tags…), each a small pill (the tag
 // input's, lib/look.ts's TAG_PILL) reading `#tag`, cut with an ellipsis when long: on a line of
-// their own under a list row's meta text (`class` lays them out; the tags that do not fit the line
-// are left out, and the line's tooltip names them all), and after the header's meta text. A
+// their own under a list row's meta text and under an open conversation's chip (`class` lays them
+// out; the tags that do not fit the line are left out, and the line's tooltip names them all). A
 // right-click on a tag offers Copy tag and Remove tag; Remove tag sends the list without it to
 // `conversation.setTags` (state/conversationTagsToast.ts), disabled with why while a turn runs or a
 // card waits, and on a hidden automated run. With `onPick` (Home's list) a click on a tag picks it

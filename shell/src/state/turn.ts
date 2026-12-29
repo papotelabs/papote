@@ -1,5 +1,6 @@
 // Where the live turn of a conversation stands, for its one moving mark (logo mockup, in-app.html
-// screen 5): thinking before a reply, a tool running, the reply being written, or failed. Read from
+// screen 5): thinking before a reply, a tool running, the reply being written, or failed; or still,
+// waiting for a free process place. Read from
 // what the snapshot holds (message status and blocks, tool results, turn-failed cards, the turns' start
 // and end); pure, so the rules are tested without a page.
 
@@ -29,6 +30,11 @@ export type TurnLive =
    * snapshot does not say (the view then counts from when it saw it).
    */
   | { readonly kind: "thinking"; readonly turn: string; readonly at: string | null; readonly head: boolean; readonly since: number | null }
+  /**
+   * Nothing runs: the turn waits for a free process place (the workspace's limit on processes at
+   * once is reached). `at` and `head` as a wait's; `since`: when this wait for a place began.
+   */
+  | { readonly kind: "place"; readonly turn: string; readonly at: string | null; readonly head: boolean; readonly since: number }
   /** A tool runs: the mark is in its row. */
   | { readonly kind: "tool"; readonly turn: string; readonly call: string }
   /** The reply streams in: the mark heads the turn, its tail out. */
@@ -37,6 +43,14 @@ export type TurnLive =
   | { readonly kind: "error"; readonly turn: string; readonly head: string | null };
 
 export const IDLE: TurnLive = { kind: "idle" };
+
+/** A wait, drawn on a line of its own: the model's (thinking), or for a free place. */
+export type TurnWait = Extract<TurnLive, { kind: "thinking" | "place" }>;
+
+/** The live turn when it waits, else null. */
+export function waitOf(live: TurnLive): TurnWait | null {
+  return live.kind === "thinking" || live.kind === "place" ? live : null;
+}
 
 /** The messages of the last turn, in order: `ordered` are all of them, oldest first. */
 export function lastTurn<M extends TurnMessage>(ordered: readonly M[]): M[] {
@@ -62,11 +76,13 @@ export function turnHeads(ordered: readonly TurnMessage[]): Set<string> {
 /**
  * Where the last turn stands. `turn`: its messages, oldest first (lastTurn); `working`: the
  * conversation is `working`; `failed`: a turn-failed card names this turn; `hasResult`: whether a
- * tool call has its result yet; `startedAt`: the turn's start, from its record (null without one).
+ * tool call has its result yet; `startedAt`: the turn's start, from its record (null without one);
+ * `placeSince`: since when the conversation waits for a free process place (its header's
+ * `waitingForPlaceSince`), null or absent when it does not.
  */
 export function liveTurn(
   turn: readonly TurnMessage[],
-  options: { working: boolean; failed: boolean; hasResult: (call: string) => boolean; startedAt: number | null },
+  options: { working: boolean; failed: boolean; hasResult: (call: string) => boolean; startedAt: number | null; placeSince?: number | null },
 ): TurnLive {
   const first = turn[0];
   if (first === undefined) return IDLE;
@@ -77,6 +93,11 @@ export function liveTurn(
   if (!options.working) return IDLE;
 
   const reply = replies.at(-1);
+  // Waiting for a place, no process runs for it, whatever its last reply holds: the line follows the
+  // person's message for the wait that opens the turn, the last reply for one in its middle.
+  if (typeof options.placeSince === "number") {
+    return { kind: "place", turn: id, at: reply?.id ?? null, head: reply === undefined, since: options.placeSince };
+  }
   // The wait that opens the turn counts from its start, the same across a reload.
   const opened = options.startedAt ?? first.createdAt;
   if (reply === undefined) return { kind: "thinking", turn: id, at: null, head: true, since: opened };
@@ -114,17 +135,18 @@ export function turnDuration(turn: Pick<Turn, "status" | "startedAt" | "endedAt"
   return Math.max(0, turn.endedAt - turn.startedAt);
 }
 
-/** Where a completed turn says how long it took, and that time. */
+/** How long a completed turn took, and whether it is the conversation's last (which wears the mark). */
 export interface DoneLine {
   readonly ms: number;
-  readonly place: "head" | "tail";
+  readonly last: boolean;
 }
 
 /**
- * Where a completed turn says how long it took (logo mockup, in-app.html screen 5), by message id.
- * The conversation's last turn says it on its name line, with the mark (`head`); an earlier one on
- * a muted line after its last reply (`tail`). A turn still going, stopped (a turn-failed card answered
- * with Stop included) or without a reply says nothing. `turns`: the snapshot's records, by run id.
+ * How long each completed turn took (logo mockup, in-app.html screen 5), by the id of its first
+ * reply: every turn says it on its name line, so the line stays put when the next turn starts; the
+ * last turn's line alone wears the mark (one mark at a time). A turn still going, stopped (a
+ * turn-failed card answered with Stop included) or without a reply says nothing. `turns`: the
+ * snapshot's records, by run id.
  */
 export function doneLines(
   ordered: readonly TurnMessage[],
@@ -133,17 +155,12 @@ export function doneLines(
   const out = new Map<string, DoneLine>();
   const last = ordered.at(-1)?.turnId;
   const firstReply = new Map<string, string>();
-  const lastReply = new Map<string, string>();
   for (const m of ordered) {
-    if (m.role !== "assistant") continue;
-    if (!firstReply.has(m.turnId)) firstReply.set(m.turnId, m.id);
-    lastReply.set(m.turnId, m.id);
+    if (m.role === "assistant" && !firstReply.has(m.turnId)) firstReply.set(m.turnId, m.id);
   }
   for (const [turn, head] of firstReply) {
     const ms = turnDuration(turns[turn]);
-    if (ms === null) continue;
-    if (turn === last) out.set(head, { ms, place: "head" });
-    else out.set(lastReply.get(turn) ?? head, { ms, place: "tail" });
+    if (ms !== null) out.set(head, { ms, last: turn === last });
   }
   return out;
 }

@@ -25,7 +25,6 @@ impl Server for Launched {
         Session::launch(
             host,
             &["--stdio"],
-            "launch",
             ROOT.to_owned(),
             Self::config_of(settings),
         )
@@ -178,7 +177,13 @@ fn a_server_that_cannot_start_is_the_tools_error_and_keeps_the_timer_off() {
     let error = backend
         .call_tool("status", &json!({}), &mut out)
         .expect_err("not granted");
-    assert!(error.contains("launched-server"), "{error}");
+    // The page that cures it is named by the plugin's title, not its id.
+    assert_eq!(
+        error,
+        "launched-server is not granted to Launch: press Grant again beside \
+         program:launched-server under What it may touch in Settings › Plugins › Launch \
+         (Unblock first if it is blocked)"
+    );
     assert_eq!(timer_on(&out), Some(false));
 
     // One that answers `initialize` with an error is stopped, and says so.

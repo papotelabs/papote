@@ -3,9 +3,10 @@
 //! Installed plugins; Local folders › Shadowing).
 //!
 //! Read once at start. A refused manifest is kept as an entry with its fault, so the shell can
-//! show the plugin as failed rather than have it vanish. A local plugin **shadows** an
-//! installed one of the same id: the installed one is not loaded, and the local entry's origin
-//! names it, so the cards can say so.
+//! show the plugin as failed rather than have it vanish. A plugin of a folder given
+//! (`--plugins-dir`, a debug build's `plugins/`) **shadows** an installed one of the same id:
+//! the installed one is not loaded, and the local entry's origin names it, so the cards can say
+//! so. One of a saved local folder source does not: it is refused ([`Catalog::load_sources`]).
 
 use crate::installed::InstalledStore;
 use papote_core::plugin::added::Found;
@@ -84,8 +85,30 @@ impl Catalog {
         installed: Option<&InstalledStore>,
         report: &mut dyn FnMut(Loading<'_>),
     ) -> (Catalog, Vec<String>) {
+        Self::load_sources(dirs, &[], installed, report)
+    }
+
+    /// [`Catalog::load_with`] of the folders `given` (`--plugins-dir`, a debug build's
+    /// repository `plugins/`: the dev loop's, whose plugins shadow installed ones of their
+    /// ids), then the saved local folder sources `saved`. A plugin of a saved source only (no
+    /// folder given lists it) never takes the id of an installed plugin: it is refused, naming
+    /// the id, and the installed one is read, as when such a folder is added while Papote runs
+    /// ([`Host::sync_local_folder`](crate::Host)): it would inherit that plugin's grant in
+    /// every workspace.
+    pub fn load_sources(
+        given: &[PathBuf],
+        saved: &[PathBuf],
+        installed: Option<&InstalledStore>,
+        report: &mut dyn FnMut(Loading<'_>),
+    ) -> (Catalog, Vec<String>) {
         let mut warnings = Vec::new();
-        let folders = list_folders(dirs, &mut warnings);
+        let mut folders: Vec<_> = (list_folders(given, &mut warnings).into_iter())
+            .map(|(source, folder)| (source, folder, false))
+            .collect();
+        folders.extend(
+            (list_folders(saved, &mut warnings).into_iter())
+                .map(|(source, folder)| (source, folder, true)),
+        );
         let loaded = installed.map(InstalledStore::load).unwrap_or_default();
         warnings.extend(
             loaded
@@ -96,15 +119,18 @@ impl Catalog {
         let total = folders.len() + loaded.index.plugins.len();
         report(Loading::Found { total });
         let mut entries: Vec<Entry> = Vec::new();
+        // Per local entry, in order: whether only saved sources list it.
+        let mut saved_only: Vec<bool> = Vec::new();
         let mut progress = Progress {
             report,
             done: 0,
             total,
         };
-        for (source, folder) in folders {
+        for (source, folder, from_saved) in folders {
             // A folder listed through two saved sources is one entry, which both keep.
-            if let Some(there) = entries.iter_mut().find(|e| same_path(&e.dir, &folder)) {
-                there.sources.push(source);
+            if let Some(at) = entries.iter().position(|e| same_path(&e.dir, &folder)) {
+                entries[at].sources.push(source);
+                saved_only[at] &= from_saved;
                 progress.done += 1;
                 continue;
             }
@@ -114,18 +140,24 @@ impl Catalog {
             refuse_taken_id(&mut entry, &entries);
             progress.read(&entry, began);
             entries.push(entry);
+            saved_only.push(from_saved);
         }
         let Some(store) = installed else {
             return (Catalog::of(entries), warnings);
         };
         for (id, plugin) in &loaded.index.plugins {
             let began = Instant::now();
-            let local = entries.iter_mut().find(|e| {
+            let dir = store.version_dir(id.as_str(), &plugin.active);
+            let local = entries.iter().position(|e| {
                 matches!(e.origin, PluginOrigin::Local { .. })
                     && matches!(&e.manifest, Ok(m) if m.id == *id)
             });
-            if let (Some(local), Some(active)) = (local, plugin.active_version()) {
-                local.origin = PluginOrigin::Local {
+            if let Some(at) = local.filter(|at| saved_only.get(*at).copied().unwrap_or(false)) {
+                let taken = id_taken(id.as_str(), true, dir.as_deref().unwrap_or(Path::new("")));
+                warnings.push(format!("{}: {taken}", entries[at].dir.display()));
+                entries[at].manifest = Err(taken);
+            } else if let (Some(at), Some(active)) = (local, plugin.active_version()) {
+                entries[at].origin = PluginOrigin::Local {
                     shadows: Some(ShadowedInstall {
                         version: plugin.active.clone(),
                         origin: active.origin.clone(),
@@ -140,7 +172,7 @@ impl Catalog {
                 });
                 continue;
             }
-            let mut entry = match store.version_dir(id.as_str(), &plugin.active) {
+            let mut entry = match dir {
                 Ok(dir) => read_entry(&dir),
                 Err(e) => Entry {
                     dir: PathBuf::new(),
@@ -229,6 +261,21 @@ pub(crate) fn check_installed(entry: &mut Entry, id: &str, version: &str) {
             m.id, m.version
         ));
     }
+}
+
+/// Why a local source's plugin of `id` is refused: a plugin in `dir` (an installed one when
+/// `installed`) already has it, and taking it would inherit that plugin's grants.
+pub(crate) fn id_taken(id: &str, installed: bool, dir: &Path) -> String {
+    let what = if installed {
+        "by the installed plugin in"
+    } else {
+        "by"
+    };
+    format!(
+        "plugin id {id:?} is already used {what} {}: a local source cannot take the id of an \
+         installed plugin; change its id, or remove the other plugin first",
+        dir.display()
+    )
 }
 
 /// Refuses `entry` when a valid entry read before it has its id: the first folder keeps it.
@@ -405,48 +452,5 @@ pub(crate) fn read_manifest(dir: &Path) -> Result<Manifest, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    // A broken test setup panics: that is a failing test.
-    #![allow(clippy::unwrap_used)]
-
-    use super::*;
-
-    /// A relative `--plugins-dir` gives absolute plugin folders: a wasm plugin's runner runs in
-    /// its folder and is handed `<folder>/<component>`, which a relative folder would make
-    /// relative to the folder twice.
-    #[test]
-    fn plugin_folders_are_absolute_when_the_folder_given_is_relative() {
-        // `cargo test` runs in the package's folder.
-        let (catalog, warnings) = Catalog::load(&[PathBuf::from("tests/fixtures/slow")]);
-        assert!(warnings.is_empty(), "{warnings:?}");
-        assert!(!catalog.entries.is_empty());
-        for entry in &catalog.entries {
-            assert!(entry.dir.is_absolute(), "{}", entry.dir.display());
-            assert!(entry.dir.join("plugin.json").is_file());
-        }
-    }
-
-    /// The count comes first, then one report per folder, numbered up to it.
-    #[test]
-    fn loading_reports_the_count_then_each_folder() {
-        let mut seen = Vec::new();
-        let (catalog, _) =
-            Catalog::load_reporting(&[PathBuf::from("tests/fixtures/slow")], &mut |l| {
-                seen.push(match l {
-                    Loading::Found { total } => (0, total, String::new()),
-                    Loading::Read {
-                        entry, done, total, ..
-                    } => (done, total, entry.key()),
-                    Loading::Shadowed { id, .. } => (0, 0, format!("shadowed {id}")),
-                })
-            });
-        let n = catalog.entries.len();
-        assert!(n > 0);
-        assert_eq!(seen.len(), n + 1);
-        assert_eq!(seen[0], (0, n, String::new()));
-        for (i, (done, total, key)) in seen.iter().skip(1).enumerate() {
-            assert_eq!((*done, *total), (i + 1, n));
-            assert_eq!(key, &catalog.entries[i].key());
-        }
-    }
-}
+#[path = "catalog_tests.rs"]
+mod tests;

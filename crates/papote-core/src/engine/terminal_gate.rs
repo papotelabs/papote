@@ -62,20 +62,13 @@ impl Engine {
             code_span(&hold.cwd)
         );
         let data = ConfirmationData {
-            source: ConfirmSource::Gate,
-            action,
-            details,
-            why: ConfirmWhy::GrantsReach,
             tool: Some(TERMINAL_CREATE.to_owned()),
-            host: None,
-            first_use: false,
-            plugin: None,
-            target: None,
-            warnings: Vec::new(),
-            type_to_confirm: None,
-            choices: Vec::new(),
-            plans: None,
-            account_card: false,
+            ..ConfirmationData::of(
+                ConfirmSource::Gate,
+                action,
+                details,
+                ConfirmWhy::GrantsReach,
+            )
         };
         let text = fallback(&data);
         self.new_card(
@@ -88,7 +81,7 @@ impl Engine {
 }
 
 /// Whether `card` is the gate's card of a held `terminal.create`.
-fn is_terminal_card(card: &Card) -> bool {
+pub(super) fn is_terminal_card(card: &Card) -> bool {
     matches!(&card.body, CardBody::Confirmation(d)
         if d.source == ConfirmSource::Gate && d.tool.as_deref() == Some(TERMINAL_CREATE))
 }

@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeShell, type Handler } from "./fakeShell.ts";
 
 const NOW = Date.now();
+/** Where an OpenAI account makes its API keys. */
+const ACCOUNT = "https://platform.openai.com/api-keys";
 
 const STATUS = {
   provider: "openai", label: "OpenAI", state: "available", detail: "Key from OPENAI_API_KEY · 3 models listed", problem: null, isDefault: false,
@@ -57,7 +59,7 @@ function sentence(start: string): string[] {
   return text.children.map((id) => shell.nodes.get(id)!).map((n) => (n.kind === "text" ? n.data : n.tag));
 }
 
-const errors = (): string => shell.all("ui-error-state").map((n) => String(n.props.title)).join("\n");
+const errors = (): string => [...shell.all("ui-error-state").map((n) => String(n.props.title)), ...shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text))].join("\n");
 const hrefs = (): string[] => shell.all("ui-link").map((l) => String(l.props.href));
 const rowsOf = (label: string): string[] => shell.one("ui-table", { label }).children.map((id) => shell.textOf(shell.nodes.get(id)!));
 
@@ -75,8 +77,10 @@ describe("the OpenAI tab", () => {
     expect(t).toContain("3 models, as OpenAI's API listed them at the last detection.");
     expect(t).toContain("GPT-5.2");
     expect(t).not.toContain("Papote knows no");
-    expect(shell.textOf(shell.one("ui-page-meta"))).toBe("Detected 2 min. ago");
+    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Updated \d{1,2}:\d\d( [AP]M)?$/);
     expect(shell.all("ui-heading").map((h) => shell.textOf(h))).toEqual(["Provider", "API key", "Models", "Tiers", "Service status"]);
+    // The models have the whole width: only the first and the last pair share a row.
+    expect(shell.all("ui-grid").some((g) => [...shell.walk(g.id)].some((n) => n.tag === "ui-table" && n.props.label === "Models"))).toBe(false);
     expect(t).not.toMatch(/[{}]/);
   });
 
@@ -129,10 +133,11 @@ describe("the OpenAI tab", () => {
   it("says where to set a missing key: the variable or the plugin's settings", async () => {
     await start("openai", backend(NO_KEY));
     const t = shell.text();
-    expect(t).toContain("Not configured");
-    expect(t).toContain("No key found");
-    expect(sentence("Set ")).toEqual(["Set ", "ui-code", " before starting Papote, or type the key in ", "ui-link", ", then press Refresh."]);
-    expect(hrefs()).toContain("papote:settings/plugins/plugin/openai");
+    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["No key found", "warning"], ["Not the default provider", "idle"]]);
+    expect(shell.one("ui-empty").props).toEqual({ title: "No OpenAI API key yet", icon: "key-round", compact: true });
+    // The one sentence ends with the page where a key is made.
+    expect(sentence("Set ")).toEqual(["Set ", "ui-code", " before starting Papote, or type the key in ", "ui-link", ", then press Refresh. Get a key in ", "ui-link", "."]);
+    expect([...shell.walk(shell.one("ui-empty").id)].filter((n) => n.tag === "ui-link").map((l) => l.props.href)).toEqual(["papote:settings/plugins/plugin/openai", ACCOUNT]);
     expect(t).toContain("2 models, from Papote's built-in list");
     expect(t).not.toMatch(/[{}]/);
   });
@@ -148,7 +153,7 @@ describe("the OpenAI tab", () => {
   it("says a key OpenAI refused apart from no key: where it was found and where to replace it", async () => {
     await start("openai", backend(BAD_KEY));
     const t = shell.text();
-    expect(t).toContain("Not configured");
+    expect(t).toContain("Not set up");
     expect(t).toContain("OPENAI_API_KEY is set, but OpenAI refused the key");
     expect(t).toContain("Refused by OpenAI: the key in OPENAI_API_KEY");
     expect(t).not.toContain("No key found");
@@ -158,7 +163,8 @@ describe("the OpenAI tab", () => {
       "OpenAI refused the key in ", "ui-code", ". Put a working key in ", "ui-code", ", then start Papote again; or remove ", "ui-code",
       " and type the key in ", "ui-link", ".",
     ]);
-    expect(hrefs()).toContain("papote:settings/plugins/plugin/openai");
+    expect(sentence("Make a new key")).toEqual(["Make a new key in ", "ui-link", "."]);
+    expect(hrefs()).toEqual(expect.arrayContaining(["papote:settings/plugins/plugin/openai", ACCOUNT]));
     expect(t).not.toMatch(/[{}]/);
   });
 
@@ -179,10 +185,10 @@ describe("the OpenAI tab", () => {
     expect(rowsOf("Models")[0]).toBe("GPT-5.2 gpt-5.2 $0.50 $1.50");
   });
 
-  it("links to OpenAI's status page and to Settings › Providers & models", async () => {
+  it("links to OpenAI's status page and to Settings › Agents & models › Providers", async () => {
     await start("openai", backend());
     expect(shell.byText("ui-link", "status.openai.com").props.href).toBe("https://status.openai.com");
-    expect(hrefs()).toContain("papote:settings/providers");
+    expect(hrefs()).toContain("papote:settings/agents/providers");
     expect(shell.all("ui-frame")).toHaveLength(0);
   });
 
@@ -201,7 +207,7 @@ describe("the OpenAI tab", () => {
 
   it("says a failed read, and keeps the status page's link", async () => {
     await start("openai", backend(STATUS, { "status.read": () => { throw new Error("Papote is stopping"); } }));
-    expect(errors()).toBe("Could not read the OpenAI provider's state: Papote is stopping");
+    expect(errors()).toBe("Could not read the OpenAI provider's state: Papote is stopping.");
     expect(hrefs()).toContain("https://status.openai.com");
   });
 
@@ -217,7 +223,7 @@ describe("the OpenAI tab", () => {
     await shell.settle();
     expect(shell.records.length).toBeGreaterThan(before);
     expect(shell.refused).toEqual([]);
-    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/il y a 2\smin/);
+    expect(shell.textOf(shell.one("ui-page-meta"))).toMatch(/^Updated \d\d:\d\d$/);
     expect(rowsOf("Models")[0]).toMatch(/0,50\s\$US/);
   });
 });
@@ -231,12 +237,12 @@ describe("the OpenAI panel", () => {
     expect(shell.textOf(shell.one("ui-kv-item", { label: "Models" }))).toBe("3 models");
     expect(shell.textOf(shell.one("ui-kv-item", { label: "Default model" }))).toBe("GPT-5.1");
     expect(shell.one("ui-kv").props.layout).toBe("inline");
-    expect(hrefs()).toContain("papote:openai");
+    expect(hrefs()).not.toContain("papote:openai");
   });
 
   it("says where to set a missing key, stacked at one column", async () => {
     await start("panel", backend(NO_KEY), { columns: 1 });
-    expect(shell.text()).toContain("No key found");
+    expect(shell.all("ui-status").map((n) => [shell.textOf(n), n.props.state])).toEqual([["No key found", "warning"]]);
     expect(sentence("Set the key")).toEqual(["Set the key in ", "ui-link", "."]);
     expect(shell.one("ui-kv").props.layout).toBe("stacked");
   });
@@ -245,10 +251,10 @@ describe("the OpenAI panel", () => {
     await start("panel", backend(BAD_KEY), { columns: 1 });
     expect(shell.text()).toContain("Refused by OpenAI: the key in OPENAI_API_KEY");
     expect(shell.text()).not.toContain("Set the key");
-    expect(sentence("Replace the refused key")).toEqual(["Replace the refused key in ", "ui-code", ", then start Papote again."]);
+    expect(sentence("Replace the refused key")).toEqual(["Replace the refused key in ", "ui-code", ", then start Papote again. New keys: ", "ui-link", "."]);
     await start("panel", backend({ ...BAD_KEY, key: { ...STATUS.key, found: "secret" } }), { columns: 1 });
-    expect(sentence("Replace the refused key")).toEqual(["Replace the refused key in ", "ui-link", "."]);
-    expect(hrefs()).toContain("papote:settings/plugins/plugin/openai");
+    expect(sentence("Replace the refused key")).toEqual(["Replace the refused key in ", "ui-link", ". New keys: ", "ui-link", "."]);
+    expect(hrefs()).toEqual(expect.arrayContaining(["papote:settings/plugins/plugin/openai", ACCOUNT]));
   });
 
   it("says nothing of the key when it was found and not refused, nor any price", async () => {
@@ -261,17 +267,17 @@ describe("the OpenAI panel", () => {
     await start("panel", backend({ ...STATUS, tiers: [] }), { columns: 1 });
     expect(shell.textOf(shell.one("ui-kv-item", { label: "Default model" }))).toBe("None");
     await start("panel", backend(STATUS, { "status.read": () => { throw new Error("timed out"); } }), { columns: 1 });
-    expect(errors()).toBe("Could not read the OpenAI provider's state: timed out");
-    expect(hrefs()).toContain("papote:openai");
+    expect(errors()).toBe("Could not read the OpenAI provider's state: timed out.");
+    expect(hrefs()).not.toContain("papote:openai");
   });
 
-  it("draws again when the locale changes, the age in the locale's way", async () => {
+  it("draws again when the locale changes, the time in the locale's way", async () => {
     await start("panel", backend(), { columns: 2 });
-    expect(shell.text()).toContain("Detected 2 min. ago");
+    expect(shell.text()).toMatch(/Updated \d{1,2}:\d\d( [AP]M)?( |$)/);
     shell.init("dashboard.panel", { columns: 2 }, "regular", "fr-FR");
     await shell.settle();
     expect(shell.refused).toEqual([]);
-    expect(shell.text()).toMatch(/il y a 2\smin/);
+    expect(shell.text()).toMatch(/Updated \d\d:\d\d( |$)/);
     expect(shell.all("ui-kv")).toHaveLength(1);
   });
 

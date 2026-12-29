@@ -65,9 +65,14 @@ fn ollama_comes_after_the_keyed_providers_in_the_default_order() {
 
 #[test]
 fn ollama_that_does_not_answer_or_holds_no_model_is_unavailable_in_plain_words() {
-    for (d, says) in [
-        (Detection::default(), "Ollama is not running"),
-        (answered(&[]), "no model is pulled yet"),
+    use ProviderProblem::{NoModel, NotFound};
+    for (d, says, problem) in [
+        (Detection::default(), "Ollama is not running", NotFound),
+        (
+            answered(&[]),
+            "127.0.0.1:11434 answered, but no model is pulled yet",
+            NoModel,
+        ),
     ] {
         assert!(!can_be_default(Picked::Ollama, &d, false));
         let decision = decide(None, None, &d, false);
@@ -76,7 +81,7 @@ fn ollama_that_does_not_answer_or_holds_no_model_is_unavailable_in_plain_words()
         let listed = listing(&d, Some("ollama"));
         let row = ollama_row(&listed);
         assert_eq!(row.state, ProviderState::NotConfigured);
-        assert_eq!(row.problem, Some(ProviderProblem::NotFound));
+        assert_eq!(row.problem, Some(problem), "{says}");
         assert!(row.detail.contains(says), "{}", row.detail);
         assert!(!row.is_default && row.models.is_empty());
     }

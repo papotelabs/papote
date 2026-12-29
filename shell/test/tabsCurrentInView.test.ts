@@ -2,14 +2,14 @@
 // `ui-tabs` (ui/lib/Tabs.tsx) fuller than its width, as Files' open tabs after a reload: the strip
 // is the containing block of its tabs' screen-reader words (else those of a tab out of view widen
 // the page around it, which slides), and the current tab is brought into view by the strip's own
-// scroll, clear of the edge's fade, when the strip is first drawn and when another tab becomes the
-// current one; never on another update, so the person's own scroll is kept.
+// scroll when the strip is first drawn and when another tab becomes the current one; never on
+// another update, so the person's own scroll is kept.
 
 import { createComponent, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FADE_PX } from "../src/ui/lib/stripScroll";
 import { Tabs, type TabItem } from "../src/ui/lib/Tabs";
+import { FADE_PX } from "../src/ui/lib/stripScroll";
 
 const TAB_PX = 100;
 const STRIP_PX = 250;
@@ -57,7 +57,7 @@ describe("a strip fuller than its width", () => {
   });
 
   it("shows the current tab when first drawn, by its own scroll and just enough to clear the fade", () => {
-    // The last tab ends at 500: the strip's end comes past it by the fade's width (a browser stops at the end).
+    // The last tab ends at 500: the strip's end comes past it by the fade (a browser stops at the end).
     expect(mount(tabsOf("e")).strip.scrollLeft).toBe(500 - STRIP_PX + FADE_PX);
     // A tab cut by the strip's end (200 to 300) comes whole into view, clear of the fade.
     expect(mount(tabsOf("c")).strip.scrollLeft).toBe(300 - STRIP_PX + FADE_PX);
@@ -78,7 +78,7 @@ describe("a strip fuller than its width", () => {
     // A file opens: its new tab, the current one, is past the end.
     setTabs([...tabsOf(""), { key: "f", label: "f.md", current: true }]);
     expect(strip.scrollLeft).toBe(600 - STRIP_PX + FADE_PX);
-    // A tab before the strip's start: the strip's start comes the fade's width before the tab's.
+    // A tab before the strip's start: its start comes to the tab's, less the fade.
     setTabs(tabsOf("b"));
     expect(strip.scrollLeft).toBe(100 - FADE_PX);
   });

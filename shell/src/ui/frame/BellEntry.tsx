@@ -16,6 +16,7 @@ import { knownConversation, workspaces } from "../../state/client";
 import { formatWhen } from "../../state/format";
 import { nt, ntCount } from "../../state/notificationStrings";
 import { agentLabel } from "../../state/pame";
+import { agentsOf } from "../../state/choices";
 import { bell, notificationClock, openEntry } from "../../state/notifications";
 import { Button, Glyph } from "../lib";
 import { contextMenu, type MenuEntry } from "../lib/contextMenu";
@@ -57,7 +58,7 @@ export function sourceOf(n: NotificationParams): string | null {
   const c = knownConversation(n.conversation);
   if (c === undefined) return null;
   if (n.kind === "notify") return c.title || null;
-  return agentLabel(c.agent, undefined);
+  return agentLabel(c.agent, agentsOf(c.workspace));
 }
 
 /** The meta line: where, from what, when. */

@@ -5,20 +5,20 @@
 // `onRename`. Keys: ← → Home End move among the tabs, Enter or Space selects, Delete closes,
 // Ctrl+Shift+← → moves the tab, the Menu key or Shift+F10 opens its menu. A long label is cut with
 // an ellipsis at 16rem; the tab's accessible name and tooltip keep it whole. A tab's `mark` (an
-// agent's session: `bot`) is a pill after the label: an icon alone is a compact round pill, a
-// text is cut at 10rem; its `label` joins the tab's name and tooltip, the pill itself is not read out.
-// The strip starts at its box's edge, with no padding of its own. When the tabs at their own width
-// do not fit, they share it: each shrinks, its label cut with an ellipsis, down to its icon, about
-// 8 letters of its label (fewer when it is shorter), its marks and its buttons; the current tab
-// gives up less room. Fuller still, the strip scrolls sideways (ui/lib/stripScroll.ts, as the
-// header's tabs): an edge with tabs beyond it fades, following the scroll, the strip's size and its
-// tabs, and a vertical wheel scrolls it. The current tab is brought into view, clear of the fades,
-// when the strip is first drawn and when another tab becomes the current one, by the strip's own
-// scroll; no other update scrolls it, so the person's own scroll is kept.
-// The browser look keeps its own sizes (a flexible width), with no fade nor wheel.
+// agent's session: `bot`) is a pill after the label: an icon alone is a compact pill, a text is cut
+// at 10rem; its `label` joins the tab's name and tooltip, the pill itself is not read out.
+// When the tabs at their own width do not fit, they share it: each shrinks, its label cut with an
+// ellipsis, down to its icon, about 8 letters of its label, its marks and its buttons; the current
+// tab gives up less. Fuller still, the strip scrolls sideways (a vertical wheel too), the edge(s) with more tabs
+// faded (stripScroll.ts, as the top bar's strip): the current tab, and a tab the arrows focus, is
+// brought clear of the fade when the strip is first drawn and when another tab becomes the current
+// one, by the strip's own scroll. The box (`.ui-tabs`) holds the line and the background, whole
+// while the list in it (`role="tablist"`, tabs only) fades; with `onAdd`, on any look, a "+" button
+// stands in the box after the list, so a full strip never scrolls it away.
 
 import type { TabMark } from "@papote/plugin";
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, splitProps } from "solid-js";
+import { reveal, STRIP_FADE, watchStrip, type MoreSide } from "./stripScroll";
 import type { RenameEnd } from "./renameEnd";
 import { TabRename } from "./TabRename";
 import { tabText, tabTitle } from "./tabStrings";
@@ -28,18 +28,19 @@ import { classes, cx, type Native } from "./native";
 import { dropTarget } from "./listOrder";
 import { isMenuKey } from "./menuKey";
 import { createRowDrag } from "./rowDrag";
-import { moreAt, reveal, STRIP_FADE, wheelSideways, type MoreSide } from "./stripScroll";
 import { moveSettled, orderOf, type PendingMove } from "./tabMoveFocus";
 
+/** The strip's box: the Files mockup's editor tabs (`.edtabs`), its line and background. */
+const BOX = "ui-tabs flex min-inline-0 items-stretch border-be border-border bg-surface-2";
 /**
- * The strip: the Files mockup's editor tabs (`.edtabs`), scrolling sideways without a bar, its
- * edges fading where more tabs are (`data-more`).
- * `relative` makes it the containing block of its tabs' screen-reader words (`sr-only`, absolute):
- * else those of a tab scrolled out of view widen the page around the strip, which then slides.
+ * The list in it, scrolling sideways without a bar, faded where it has more tabs. `relative` makes
+ * it the containing block of its tabs' screen-reader words (`sr-only`, absolute): else those of a
+ * tab scrolled out of view widen the page around the strip, which then slides.
  */
-const STRIP = cx("ui-tabs relative flex items-stretch overflow-x-auto border-be border-border bg-surface-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", STRIP_FADE);
+const STRIP = cx("ui-tabs-list relative flex min-inline-0 flex-[0_1_auto] items-stretch overflow-x-auto [scrollbar-width:none]", STRIP_FADE);
 /** The browser look: rounded tabs on a darker strip, the current one joined to the surface below it. */
-const STRIP_BROWSER = "ui-tabs relative flex items-end gap-px overflow-x-auto bg-surface-2 px-2 pt-1.5 [scrollbar-width:none]";
+const BOX_BROWSER = "ui-tabs flex min-inline-0 items-end bg-surface-2 px-2 pt-1.5";
+const STRIP_BROWSER = cx("ui-tabs-list relative flex min-inline-0 flex-[0_1_auto] items-end gap-px overflow-x-auto [scrollbar-width:none]", STRIP_FADE);
 const TAB_BROWSER = cx(
   "ui-tab group inline-flex min-inline-0 flex-[0_1_15rem] items-center whitespace-nowrap rounded-t-md text-xs text-muted hover:bg-surface",
   "data-current:bg-surface data-current:text-text",
@@ -48,6 +49,12 @@ const TAB_BROWSER = cx(
 const TAB_ADD = cx(
   "ui-tab-add ms-1 inline-grid inline-[1.75rem] block-[1.75rem] flex-none place-items-center self-center rounded-pill border-0 bg-transparent p-0 text-muted hover:bg-surface hover:text-text",
   "[&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]",
+  FOCUS_INSET,
+);
+/** The "+" of the other looks: a square as tall as the strip, after the list. */
+const TAB_ADD_PLAIN = cx(
+  "ui-tab-add inline-grid min-inline-[2rem] flex-none place-items-center border-0 bg-transparent px-2 text-muted hover:bg-surface hover:text-text",
+  "[&_.ui-icon]:inline-[0.9rem] [&_.ui-icon]:block-[0.9rem]",
   FOCUS_INSET,
 );
 /**
@@ -142,7 +149,7 @@ export interface TabsProps extends Native<HTMLDivElement> {
   reorderable?: boolean;
   /** `browser`: the look of a browser's tabs (rounded, joined to the page below, a flexible width). */
   look?: "browser";
-  /** With the browser look: the accessible name of the "+" after the last tab, drawn when `onAdd` is set. */
+  /** The accessible name of the "+" after the strip, drawn on any look when `onAdd` is set. */
   addLabel?: string;
   onAdd?: () => void;
   onSelect?: (key: string) => void;
@@ -161,7 +168,15 @@ export function Tabs(props: TabsProps) {
   const [own, rest] = splitProps(props, ["label", "tabs", "reorderable", "look", "addLabel", "onAdd", "onSelect", "onClose", "onReorder", "onContextMenu", "onActivate", "onRename", "focusRoot", "class"]);
   const browser = () => own.look === "browser";
   const hasCurrent = () => own.tabs.some((t) => t.current === true);
+  /** The list that scrolls (`role="tablist"`), in the strip's box. */
   let strip: HTMLElement | undefined;
+  const [more, setMore] = createSignal<MoreSide>(null);
+  onMount(() => { if (strip) onCleanup(watchStrip(strip, setMore)); });
+  /** Brings the tab holding `el` clear of the fades. */
+  const show = (el: HTMLElement | null | undefined) => {
+    const tab = el?.closest<HTMLElement>("[data-key]");
+    if (strip && tab) reveal(strip, tab);
+  };
 
   const select = (tab: TabItem) => { if (tab.current !== true) own.onSelect?.(tab.key); };
   const close = (tab: TabItem) => { if (tab.closable === true) own.onClose?.(tab.key); };
@@ -184,7 +199,9 @@ export function Tabs(props: TabsProps) {
   const focusTab = (i: number) => {
     const all = strip?.querySelectorAll<HTMLElement>('[role="tab"]');
     if (!all || all.length === 0) return;
-    all[(i + all.length) % all.length]?.focus();
+    const tab = all[(i + all.length) % all.length];
+    tab?.focus({ preventScroll: true });
+    show(tab);
   };
   /** The tab of `key`, as drawn now. */
   const tabButton = (key: string) => {
@@ -204,40 +221,11 @@ export function Tabs(props: TabsProps) {
     if (active === null || active === document.body || strip?.contains(active) === true) tabButton(key)?.focus();
   });
   // The current tab comes into view when the strip is first drawn and when another tab becomes the
-  // current one: the strip's own scroll, just enough to clear the fades, never the page's. No other
+  // current one: the strip's own scroll, just enough to clear the fade, never the page's. No other
   // update scrolls it, so the person's own scroll of the strip is kept.
-  // The default look's edges fade where more tabs are: read again on a scroll (onScroll), a new
-  // size of the strip or of a tab (a label, a mark, a window), and a tab added or removed.
-  const [more, setMore] = createSignal<MoreSide>(null);
-  const measure = () => {
-    if (strip && !browser()) setMore(moreAt(strip));
-  };
   const currentKey = createMemo(() => own.tabs.find((t) => t.current === true)?.key);
-  createEffect(on(currentKey, () => {
-    const tab = strip?.querySelector<HTMLElement>("[data-key][data-current]");
-    if (strip && tab) reveal(strip, tab);
-    measure();
-  }));
-  const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(() => { measure(); }) : undefined;
-  /** A tab drawn: its size is followed; once removed, the strip is read again. */
-  const followTab = (el: HTMLElement) => {
-    sizes?.observe(el);
-    onCleanup(() => {
-      sizes?.unobserve(el);
-      queueMicrotask(measure);
-    });
-  };
-  onMount(() => {
-    const el = strip;
-    if (!el) return;
-    sizes?.observe(el);
-    measure();
-    // Not passive: it keeps the page from taking the wheel it used. The browser look keeps the browser's own.
-    const wheel = (e: WheelEvent) => { if (!browser()) wheelSideways(el, e); };
-    el.addEventListener("wheel", wheel, { passive: false });
-    onCleanup(() => { el.removeEventListener("wheel", wheel); });
-  });
-  onCleanup(() => { sizes?.disconnect(); });
+  createEffect(on(currentKey, () => { show(strip?.querySelector<HTMLElement>("[data-key][data-current]")); }));
+  const addName = () => own.addLabel || tabText("add");
   /** A rename ended: by Enter or Escape, focus goes back to the tab, drawn again by then. */
   const renamed = (tab: TabItem, end: RenameEnd, byKey: boolean) => {
     const key = tab.key;
@@ -279,21 +267,21 @@ export function Tabs(props: TabsProps) {
   return (
     <div
       {...rest}
-      ref={(el) => {
-        strip = el;
-        if (typeof rest.ref === "function") rest.ref(el);
-      }}
-      class={classes(browser() ? STRIP_BROWSER : STRIP, own.class)}
+      ref={(el) => { if (typeof rest.ref === "function") rest.ref(el); }}
+      class={classes(browser() ? BOX_BROWSER : BOX, own.class)}
+    >
+    <div
+      ref={(el) => { strip = el; }}
+      class={browser() ? STRIP_BROWSER : STRIP}
       role="tablist"
       aria-label={own.label}
-      data-more={browser() ? undefined : more() ?? undefined}
+      data-more={more() ?? undefined}
       {...drag.handlers}
       onPointerDown={(e) => { pending = null; drag.handlers.onPointerDown(e); }}
-      onScroll={measure}
     >
       <For each={own.tabs}>
         {(tab, i) => (
-          <div ref={followTab} class={browser() ? TAB_BROWSER : TAB} role="presentation" data-current={tab.current === true ? "" : undefined} data-key={tab.key}>
+          <div class={browser() ? TAB_BROWSER : TAB} role="presentation" data-current={tab.current === true ? "" : undefined} data-key={tab.key}>
             <Show when={tab.editing === true} fallback={<button
               type="button"
               role="tab"
@@ -386,8 +374,10 @@ export function Tabs(props: TabsProps) {
           </div>
         )}
       </For>
-      <Show when={browser() && own.onAdd !== undefined}>
-        <button type="button" class={TAB_ADD} aria-label={own.addLabel} title={own.addLabel} data-action="add-tab" onClick={() => { own.onAdd?.(); }}>
+    </div>
+      {/* Not a tab: beside the list, so the tab list holds only tabs and a full strip keeps it in view. */}
+      <Show when={own.onAdd !== undefined}>
+        <button type="button" class={browser() ? TAB_ADD : TAB_ADD_PLAIN} aria-label={addName()} title={addName()} data-action="add-tab" onClick={() => { own.onAdd?.(); }}>
           <Icon name="plus" />
         </button>
       </Show>

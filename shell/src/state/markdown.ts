@@ -15,9 +15,11 @@
 //   any other (javascript:, data:, vbscript:, file:, http:, mailto:) keeps its text and loses
 //   the link. Reference-style links resolve through their definitions and pass the same check.
 //   A document whose view set `httpLinks` opens `http:` addresses too, under the same checks.
-//   A reply also draws a link of a plugin's scheme (`file:`) or a valid `show:` link as a chip,
-//   as linkText.ts reads them (never `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's
-//   MAX_WIKI_LINKS, `[[…]]` and `[words](scheme:x)` counted together.
+//   A reply, and a document whose view set `wikiLinks`, also draw a link of a plugin's scheme
+//   (`[words](file:x)`, and in a document `<a href="file:x">words</a>` too, but no `file://`
+//   address) or a valid `show:` or `conversation:` link as a chip, as linkText.ts reads them (never
+//   `javascript:`, `data:`, `vbscript:`, `blob:`), within the document's MAX_WIKI_LINKS, `[[…]]`,
+//   `[words](scheme:x)` and `<a>` counted together (`chipOf`); never among a link's words.
 // - Images: a store page shows only a relative path the manifest lists in `aboutImages`, any
 //   other keeps its alt text. A document and a reply show three kinds (`imagePolicy`):
 //   - a file of the workspace (`fileImage`), loaded at once: a relative path (from the document's
@@ -36,6 +38,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
 import { chipLink } from "./linkText";
+import { htmlTextOnce } from "./markdownGuard";
 import { alertOf, htmlBlocks, htmlInlines, inlineText, type HtmlEnv } from "./markdownHtml";
 import { headingSlug, imagePath, localHref } from "./markdownLinks";
 import { MAX_COLUMNS, MAX_DEPTH, MAX_IMAGES, type MdAlign, type MdBlock, type MdHeadingLevel, type MdInline } from "./markdownNodes";
@@ -121,8 +124,10 @@ const web = (url: string) => {
   return href === null ? null : { kind: "external" as const, href };
 };
 
-function documentPolicy(headingOffset: number, path: string | undefined, httpLinks: boolean): Policy {
+function documentPolicy(headingOffset: number, path: string | undefined, httpLinks: boolean, wikiLinks: boolean): Policy {
   return {
+    // The view opted in to plugin links: `[words](file:x)` is a chip as `[[file:x|words]]` is.
+    ...(wikiLinks ? { chip: chipLink } : {}),
     max: MAX_DOCUMENT,
     link: (url) => {
       const local = localHref(url);
@@ -197,17 +202,29 @@ function inlines(nodes: readonly Nodes[], ctx: Context, depth: number): MdInline
   return ctx.wiki === null || ctx.inLink ? out : splitWikiLinks(out, ctx.wiki);
 }
 
+/**
+ * The chip a plugin's link makes (a Markdown link, or an HTML `a`), labelled `words`: past the
+ * document's allowance of links, its words; null when it is no chip (not the policy's, or among a
+ * link's words).
+ */
+function chipOf(url: string, words: string, ctx: Context): MdInline | null {
+  const href = url.trim();
+  if (ctx.inLink || ctx.policy.chip?.(href) !== true) return null;
+  if (ctx.wiki !== null && ctx.wiki.left <= 0) return { t: "text", value: words };
+  if (ctx.wiki !== null) ctx.wiki.left -= 1;
+  return { t: "wiki", href, label: words.trim() || null };
+}
+
+/** An HTML `a`'s address that stays refused, whatever the chip check says: a `file://` address of elsewhere. */
+const HTML_NOT_CHIP = /^file:[\\/]{2}/i;
+
 /** What a Markdown link or reference makes: a chip, a link, its words, or (when the policy drops it) its children. */
 function linkNodes(node: Extract<Nodes, { type: "link" | "linkReference" }>, ctx: Context, depth: number): MdInline[] {
   const target = node.type === "link"
     ? { url: node.url, title: node.title ?? null }
     : ctx.definitions.get(label(node.identifier));
-  if (target && ctx.policy.chip?.(target.url.trim()) === true) {
-    // Past the document's allowance of links, its words.
-    if (ctx.wiki !== null && ctx.wiki.left <= 0) return [{ t: "text", value: textOf(node) }];
-    if (ctx.wiki !== null) ctx.wiki.left -= 1;
-    return [{ t: "wiki", href: target.url.trim(), label: textOf(node).trim() || null }];
-  }
+  const chip = target ? chipOf(target.url, textOf(node), ctx) : null;
+  if (chip !== null) return [chip];
   const outer = ctx.inLink;
   ctx.inLink = true;
   const children = inlines(node.children, ctx, depth + 1);
@@ -353,7 +370,8 @@ function blocks(nodes: readonly Nodes[], ctx: Context, depth: number): MdBlock[]
 }
 
 function parseWhole(text: string): Root {
-  return fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+  // htmlTextOnce: the parser's own inline HTML, but an opener that cannot end is not read to the text's end again.
+  return fromMarkdown(text, { extensions: [gfm(), htmlTextOnce], mdastExtensions: [gfmFromMarkdown()] });
 }
 
 function render(text: string, policy: Policy, wikiLinks = false, stream?: MarkdownStream): MdBlock[] {
@@ -379,6 +397,7 @@ function render(text: string, policy: Policy, wikiLinks = false, stream?: Markdo
 function htmlEnv(ctx: Context): HtmlEnv {
   return {
     link: ctx.policy.link,
+    chip: (url, words) => (HTML_NOT_CHIP.test(url.trim()) ? null : chipOf(url, words, ctx)),
     image: ctx.policy.image,
     level: ctx.policy.level,
     slug: (text) => headingSlug(text, ctx.slugs),
@@ -404,7 +423,8 @@ export function renderableMarkdown(text: string, aboutImages: readonly string[] 
  * The blocks of a document a view shows (`ui-markdown`): headings at their own level, relative
  * links and anchors kept as `local`. Over {@link MAX_DOCUMENT}, the rest is cut.
  * `headingOffset`: added to each heading's level, at most h6 (a view in a card puts `#` under the card's title).
- * `wikiLinks`: `[[target]]` and `[[target|label]]` outside code become `wiki` links (state/wikiLinks.ts).
+ * `wikiLinks`: `[[target]]` and `[[target|label]]` outside code become `wiki` links (state/wikiLinks.ts),
+ * and so does `[words](scheme:x)` of a plugin's scheme (`file:`, `wiki:`) or a valid `show:` or `conversation:` link.
  * `path`: the document's own path in the workspace (`docs/README.md`), against whose folder an
  * image's relative path resolves; without it, against the workspace's root.
  * Images: a file of the workspace is a `fileImage`, loaded at once; an `https:` one a `webImage`,
@@ -416,9 +436,8 @@ export function renderableMarkdown(text: string, aboutImages: readonly string[] 
  */
 export function documentMarkdown(text: string, headingOffset = 0, wikiLinks = false, path?: string, httpLinks = false): MdBlock[] {
   const offset = Number.isFinite(headingOffset) ? Math.min(5, Math.max(0, Math.trunc(headingOffset))) : 0;
-  return render(text, documentPolicy(offset, typeof path === "string" ? path : undefined, httpLinks), wikiLinks);
+  return render(text, documentPolicy(offset, typeof path === "string" ? path : undefined, httpLinks, wikiLinks), wikiLinks);
 }
-
 
 /**
  * The blocks of an agent's reply in a conversation: `https:` links open outside Papote, links of a

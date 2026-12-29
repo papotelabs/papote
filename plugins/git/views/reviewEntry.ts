@@ -24,3 +24,14 @@ export function branchReviewHref(branch: string, branches: BranchesOk | null, ro
   const target = branchTarget(branch, branches, row);
   return target === null ? null : reviewHref(target);
 }
+
+/**
+ * The Review of the branch the Branch chip shows, and its address: the main checkout's branch (none
+ * when HEAD is detached), or the branch of the worktree looked at (`row`, with its folder). Null when
+ * there is nothing to compare.
+ */
+export function chipReview(branches: BranchesOk | null, row: WorktreeRow | null, inWorktree: boolean): { branch: string; href: string } | null {
+  const branch = inWorktree ? (row?.branch ?? null) : branches?.detached === true ? null : (branches?.branch ?? null);
+  const href = branch === null ? null : branchReviewHref(branch, branches, row);
+  return branch === null || href === null ? null : { branch, href };
+}

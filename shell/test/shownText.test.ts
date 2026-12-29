@@ -47,7 +47,8 @@ function draw(text: string): void {
   document.body.append(wrapper);
   dispose = render(() => createComponent(MdBlocks, { blocks: messageMarkdown(text), draw: { look: DOC_LOOK, image: () => null, local: () => undefined, copyCode: copyShownCode } }), wrapper);
 }
-const corner = () => wrapper.querySelector<HTMLElement>(`[${NOT_TEXT}]`);
+/** A code block's corner: the marked element that holds its copy button (its language is marked too). */
+const corner = () => Array.from(wrapper.querySelectorAll<HTMLElement>(`[${NOT_TEXT}]`)).find((el) => el.querySelector("button") !== null) ?? null;
 const press = () => { wrapper.querySelector("button")?.dispatchEvent(new MouseEvent("click", { bubbles: true })); };
 
 describe("the text of a message as shown", () => {
@@ -62,13 +63,14 @@ describe("the text of a message as shown", () => {
     expect(corner()?.querySelector("button")).not.toBeNull();
     press();
     await settle();
-    // What the entry read before: the status among the text.
-    expect(wrapper.innerText).toBe("Run:pnpm installCopied");
+    // What the element's own text reads: the block's language and the status among the text.
+    expect(wrapper.innerText).toBe("Run:shpnpm installCopied");
     expect(shownText(wrapper)).toBe("Run:pnpm install");
-    // The status is still there for a screen reader, and the corner is drawn again as it was.
+    // The status is still there for a screen reader, and the corner and the language are drawn again as they were.
     expect(wrapper.querySelector("output")?.textContent).toBe("Copied");
     expect(corner()?.hasAttribute("style")).toBe(false);
-    expect(wrapper.innerText).toBe("Run:pnpm installCopied");
+    expect(wrapper.querySelector("[data-md-lang]")?.hasAttribute("style")).toBe(false);
+    expect(wrapper.innerText).toBe("Run:shpnpm installCopied");
   });
 
   it("leaves out why a copy failed", async () => {

@@ -7,6 +7,7 @@ import tailwindcss from "@tailwindcss/vite";
 import solid from "vite-plugin-solid";
 import { expandBreakpoints } from "./src/styles/breakpoints.ts";
 import { devServerOptions } from "./scripts/dev-server-options.mjs";
+import { pushWorker } from "./scripts/push-worker-build.mjs";
 import { XTERM_PATCHED, xtermFrozenPrototype } from "./scripts/xterm-frozen-prototype.mjs";
 
 /** The dev-only seam that hands the sidecar's port and token to the page (see src/api/launch.ts). */
@@ -74,7 +75,8 @@ const pdfjsPackage = realpathSync(fileURLToPath(new URL("./node_modules/pdfjs-di
 const pdfjsBuild = join(dirname(pdfjsPackage), "legacy", "build");
 
 export default defineConfig({
-  plugins: [breakpointsPlugin(), xtermFrozenPrototype(), tailwindcss(), solid(), papoteDevLaunch()],
+  // pushWorker: the push service worker, its own bundle at /push-worker.js (scripts/push-worker-build.mjs).
+  plugins: [breakpointsPlugin(), xtermFrozenPrototype(), tailwindcss(), solid(), papoteDevLaunch(), pushWorker()],
   // xterm and its WebGL addon are served as they are, not pre-bundled, so the plugin above reaches them in dev too.
   optimizeDeps: { exclude: XTERM_PATCHED },
   resolve: {

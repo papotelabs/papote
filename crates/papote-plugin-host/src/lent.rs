@@ -8,8 +8,9 @@
 //! `secret.read` answers follow it. A start, until the turn ends, uses the widened grant too
 //! ([`Inner::widened_grant`]). File roots are not sent: they apply at the next start.
 //!
-//! The programs a runner starts keep the proxy credential of its start, scoped to the network
-//! granted then; a host allowed since reaches them at the plugin's next start.
+//! The programs a runner starts keep the proxy credential of its start, and its hosts follow the
+//! grant: each change (revoke, block, **Always allow**, an **Allow once** ending with its turn)
+//! gives the credential the hosts the grant allows now ([`Inner::refresh_proxy_hosts`]).
 //!
 //! [`PluginHost::set_added`]: papote_core::plugin::PluginHost::set_added
 //! [`PluginHost::set_allowed_once`]: papote_core::plugin::PluginHost::set_allowed_once
@@ -20,6 +21,7 @@ use papote_core::plugin::added::PluginGrant;
 use papote_core::plugin::live_grant::{Allowances, GRANT_UPDATE, LiveGrant};
 use papote_core::plugin::manifest::BackendKind;
 use papote_core::plugin::names::PluginId;
+use papote_core::plugin::sandbox::network_entries;
 
 impl Inner {
     /// Sets what is lent `plugin` in `ws` and tells its running runner.
@@ -50,9 +52,41 @@ impl Inner {
         Some(grant.widened(&lent))
     }
 
+    /// Gives the proxy credential `plugin` holds in `ws` (its runner's, and its programs', or a
+    /// native plugin's own process) the hosts its grant allows now, so a host revoked, blocked
+    /// or lent only for a turn that has ended stops working at once, not at the next start. A
+    /// grant that is gone or whose network cannot be read withdraws the credential: refused
+    /// rather than left as it was.
+    pub(crate) fn refresh_proxy_hosts(&self, ws: &WorkspaceSlug, plugin: &str) {
+        let Some(proxy) = self.sandbox.as_ref().and_then(|s| s.proxy.as_ref()) else {
+            return;
+        };
+        let Ok(id) = PluginId::parse(plugin) else {
+            return;
+        };
+        let network = self
+            .widened_grant(ws, plugin)
+            .map(|grant| network_entries(&grant));
+        match network {
+            Some(Ok(network)) => {
+                proxy.credentials().set_network(ws, &id, network);
+            }
+            Some(Err(_)) => {
+                // Nothing of the grant or its caller is logged (CodeQL cleartext-logging).
+                eprintln!(
+                    "papote-server: a plugin's grant network cannot be read; its proxy credential \
+                     is withdrawn"
+                );
+                proxy.credentials().revoke(ws, &id);
+            }
+            None => proxy.credentials().revoke(ws, &id),
+        }
+    }
+
     /// Sends `plugin`'s running runner in `ws` what it may reach now, and answers its secret
     /// reads from it. Nothing for a plugin not running, or not a wasm one.
     pub(crate) fn push_live(&self, ws: &WorkspaceSlug, plugin: &str) {
+        self.refresh_proxy_hosts(ws, plugin);
         let Some(slot) = self.existing(ws, plugin) else {
             return;
         };

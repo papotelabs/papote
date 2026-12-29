@@ -133,7 +133,7 @@ describe("a hidden automated run, opened", () => {
     const text = host.querySelector('[aria-label="Messages"]')?.textContent ?? "";
     expect(text).toContain("Summarise the markets.");
     expect(text).toContain("Stocks rose.");
-    expect(text).toContain("files.read");
+    expect(text).toContain("Files · read");
     expect(host.querySelector('a[data-link-state="conversation"]')?.getAttribute("href")).toBe("/c/c_run");
   });
 });

@@ -1,13 +1,15 @@
 //! The plugin host as what the refusal desk knows of a plugin
-//! ([`papote_core::plugin::refused_notice::PluginFacts`]): its manifest's name and what it asks
-//! for as optional.
+//! ([`papote_core::plugin::refused_notice::PluginFacts`]): its manifest's name, what it asks
+//! for (as optional or not), and what its Blocked list covers in a workspace.
 //!
 //! The desk belongs to the host's event sink, so it is made before the host and bound to it
 //! late, weakly: the host holds its sink, the sink the desk and the desk this. The desk must
-//! not wait: both answers read a copy of the host's in-memory catalogue ([`Host::catalog`]),
-//! never the store, and the host reports no activity while it holds the catalogue's write
-//! lock, so the desk asking from the sink cannot wait on itself.
+//! not wait: the manifest answers read a copy of the host's in-memory catalogue
+//! ([`Host::catalog`]), never the store, and the host reports no activity while it holds the
+//! catalogue's write lock; the Blocked answer tries the host's added plugins without waiting
+//! ([`Host::grant_now`]), so the desk asking from the sink cannot wait on itself.
 
+use papote_core::ids::WorkspaceSlug;
 use papote_core::permission_items::Item;
 use papote_core::plugin::manifest::Manifest;
 use papote_core::plugin::names::PluginId;
@@ -41,6 +43,19 @@ impl PluginFacts for LatePluginFacts {
         let optional = |m: &Manifest| refused_notice::is_optional(&m.requests, item);
         self.manifest(plugin, optional).unwrap_or(false)
     }
+
+    fn asks_for(&self, plugin: &PluginId, item: &Item) -> bool {
+        let asks = |m: &Manifest| refused_notice::asks_for(&m.requests, item);
+        self.manifest(plugin, asks).unwrap_or(false)
+    }
+
+    /// Read from the host's added plugins without waiting ([`Host::grant_now`]): `false` while
+    /// another holds them.
+    fn is_blocked(&self, workspace: &WorkspaceSlug, plugin: &PluginId, item: &Item) -> bool {
+        let host = self.0.get().and_then(Weak::upgrade);
+        let grant = host.and_then(|h| h.grant_now(workspace, plugin.as_str()));
+        grant.is_some_and(|g| refused_notice::is_blocked(&g, item))
+    }
 }
 
 #[cfg(test)]
@@ -50,6 +65,9 @@ mod tests {
 
     use super::*;
     use papote_core::fakes::RecordingSink;
+    use papote_core::plugin::PluginHost;
+    use papote_core::plugin::added::PluginGrant;
+    use papote_core::time::Timestamp;
     use papote_plugin_host::Catalog;
 
     #[tokio::test]
@@ -78,7 +96,31 @@ mod tests {
         let notes = PluginId::parse("notes").unwrap();
         assert_eq!(facts.name(&notes), None, "a plugin the host did not find");
         assert!(!facts.is_optional(&notes, &item("program:codex")));
+        assert!(facts.asks_for(&codex, &item("program:codex")), "optional");
+        assert!(facts.asks_for(&codex, &item("program:git")), "required");
+        assert!(!facts.asks_for(&codex, &item("program:rg")));
+        assert!(!facts.asks_for(&notes, &item("program:codex")));
+
+        // Blocked in one workspace, as the host holds its added plugins; not in another.
+        let ws = WorkspaceSlug::parse("main").unwrap();
+        let other = WorkspaceSlug::parse("other").unwrap();
+        assert!(
+            !facts.is_blocked(&ws, &codex, &item("program:rg")),
+            "not added"
+        );
+        let found = host.catalog();
+        let manifest = found.get("codex").unwrap().manifest.as_ref().unwrap();
+        let mut grant = PluginGrant::of(manifest, Timestamp(0));
+        grant.block_item(item("program:rg"));
+        host.set_added(&ws, vec![grant]);
+        assert!(facts.is_blocked(&ws, &codex, &item("program:rg")));
+        assert!(
+            !facts.is_blocked(&ws, &codex, &item("program:git")),
+            "granted"
+        );
+        assert!(!facts.is_blocked(&other, &codex, &item("program:rg")));
         drop(host);
         assert_eq!(facts.name(&codex), None, "gone, and nothing kept it alive");
+        assert!(!facts.is_blocked(&ws, &codex, &item("program:rg")));
     }
 }

@@ -11,7 +11,7 @@ import { RpcFailure, codes } from "../api/rpc";
 import { BrowseError, dirName, type FileBrowser } from "../ui/lib/fileBrowse";
 import { readStored, writeStored } from "./browserStorage";
 import { connection, messageOf } from "./client";
-import { generalView } from "./generalSettings";
+import { generalLoad, generalView } from "./generalSettings";
 
 const REASONS: readonly FsErrorReason[] = ["denied", "not-found", "not-a-folder", "outside-grant", "no-roots", "unreadable"];
 
@@ -73,6 +73,15 @@ export function homeFolderOf(defaultNewWorkspacesFolder: string | null | undefin
  */
 export function pickerStarts(): string[] {
   return [readStored(PICKER_FOLDER_KEY), homeFolderOf(generalView()?.defaultNewWorkspacesFolder)].filter(keptPath);
+}
+
+/**
+ * Whether `pickerStarts` may still change: the settings that say where the home folder is are
+ * being read (`startGeneral`). A picker opened meanwhile waits (`startPending`) until they are read
+ * or could not be. Reactive.
+ */
+export function pickerStartsPending(): boolean {
+  return generalLoad().status === "loading";
 }
 
 /** Keeps the folder chosen in a picker of the shell's own, for the next one to open at. */

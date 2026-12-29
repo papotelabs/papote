@@ -3,7 +3,8 @@
 //! tool and no MCP server. Its stream-json says `compact_boundary` once the session shrank,
 //! with the tokens before; the `result` line gives this process's own cost, read as a
 //! segment's ([`crate::own_cost`]). Without a boundary the engine
-//! falls back on Papote's own summary. Its process takes the conversation's process slot and
+//! falls back on Papote's own summary. What was kept of the session's start is forgotten with
+//! it ([`crate::kept`]). Its process takes the conversation's process slot and
 //! runs under the segments' memory cap ([`crate::compact_run`]); past it, the compaction fails
 //! naming the cap.
 
@@ -105,7 +106,11 @@ pub(crate) async fn compact(
     };
     let _slot = shared
         .slots
-        .acquire(&request.conversation, request.limits.max_processes)
+        .acquire(
+            &request.conversation,
+            request.limits.max_processes,
+            &request.slot_wait,
+        )
         .await;
     let root = shared.config.data_dir.join("claude-code");
     // The folder its segments ran in: Claude Code finds a session from it.
@@ -129,7 +134,20 @@ pub(crate) async fn compact(
     let ran = compact_run::run(&spec, b"/compact", cap, TIMEOUT, MAX_OUTPUT, owned)
         .await
         .map_err(|e| unavailable(e.to_string()))?;
-    verdict(ran, cap, &shared.config.prices)
+    let ended = verdict(ran, cap, &shared.config.prices);
+    if may_have_compacted(&ended) {
+        crate::kept::forget_session(&tmp, &request.session).await;
+    }
+    ended
+}
+
+/// Whether the session may be compacted after a compaction that ended as `ended`: it is, or
+/// the compaction failed, and its process may have compacted before it was cut off. A
+/// compaction takes the notes of changed instructions out of the session's context, so what
+/// was kept of its start is then forgotten and its next segment starts over ([`crate::kept`]);
+/// done for nothing, that costs one prompt cache.
+fn may_have_compacted(ended: &Result<Option<NativeCompaction>, ProviderError>) -> bool {
+    !matches!(ended, Ok(None))
 }
 
 /// What the end of a compaction capped at `cap` bytes says: the session compacted (a
@@ -184,6 +202,7 @@ mod tests {
             model: "opus".into(),
             working_folder: None,
             limits: Default::default(),
+            slot_wait: Default::default(),
         };
         let spec = compact_spec(
             Path::new("claude"),
@@ -303,6 +322,15 @@ mod tests {
         );
         let compacted = verdict(printed(BOUNDARY, true), 4096 * MIB, &prices()).unwrap();
         assert_eq!(compacted.and_then(|c| c.tokens_before), Some(1000));
+    }
+
+    #[test]
+    fn what_was_kept_of_the_session_is_forgotten_unless_it_did_not_compact() {
+        let ended = |ran| verdict(ran, 4096 * MIB, &prices());
+        assert!(may_have_compacted(&ended(printed(BOUNDARY, false))));
+        assert!(may_have_compacted(&ended(Ran::TooLong)), "cut off: unknown");
+        assert!(may_have_compacted(&ended(Ran::OverMemory)));
+        assert!(!may_have_compacted(&ended(printed("", false))), "it ran");
     }
 
     #[test]

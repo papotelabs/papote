@@ -74,7 +74,7 @@ describe("when a model unloads", () => {
 describe("the server's badge", () => {
   it("has a state and a word for each server state", () => {
     expect(serverLook("up")).toEqual({ state: "succeeded", word: "up" });
-    expect(serverLook("down")).toEqual({ state: "failed", word: "down" });
+    expect(serverLook("down")).toEqual({ state: "warning", word: "down" });
     expect(serverLook("refused")).toEqual({ state: "error", word: "refused" });
     expect(serverLook("error")).toEqual({ state: "warning", word: "notOllama" });
     expect(s.t("down")).toBe("Not running");

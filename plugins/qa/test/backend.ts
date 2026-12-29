@@ -67,8 +67,15 @@ export class FakeBackend {
     return run;
   }
 
+  /** What `runnerScripts` answers: the Runner's script names through QA's slot; a string fails the call with it. */
+  scriptNames: unknown = { names: ["dev", "preview"] };
+
   handlers(): Record<string, Handler> {
     return {
+      runnerScripts: () => {
+        if (typeof this.scriptNames === "string") throw new Error(this.scriptNames);
+        return this.scriptNames;
+      },
       scenarios: () => ({ scenarios: this.scenarios.map((x) => this.rowOf(x)), dirs: this.allDirs(), problems: this.problems }),
       runs: (a) => ({
         runs: this.runs.filter((r) => a.scenario === undefined || r.scenario === a.scenario)

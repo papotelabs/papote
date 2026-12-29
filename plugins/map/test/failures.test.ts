@@ -1,7 +1,8 @@
 // What the Map tab and the Places panel do when something fails (views/failures.ts; plugin
 // authoring guide › Failures and starts go through toasts): the failure is a danger toast with what
 // failed and the backend's words (and Retry for a read), the places' place says what is missing in
-// the muted colour with Retry, the place form stays open, and nothing of it is drawn in red. A
+// the muted colour with Retry, a place not saved is the form's error and the form stays open, and
+// nothing of it is drawn in red. A
 // write that runs on says so, then how it ended, in one toast.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -165,38 +166,35 @@ describe("the tab when the map cannot be drawn", () => {
 });
 
 describe("the tab when a change is refused", () => {
-  it("tells a field that is wrong, then a place not saved, and keeps the form open with no line of its own", async () => {
+  it("tells a place the backend did not save in the form, with its cause, and keeps the form open", async () => {
     await start("tab", setup([]));
     await act(shell.one("ui-page-toolbar"), "press", { key: "add" });
     await act(dialog(), "submit");
-    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "map-save", tone: "danger", text: "Give the place a name." })]);
-    expect(last()?.action).toBeUndefined();
+    // A field that is wrong is told under it: no toast, no call.
+    expect(field("Name").props.error).toBe("Give the place a name.");
+    expect(shell.toasts()).toEqual([]);
     expect(shell.calls.some((c) => c.handler === "add")).toBe(false);
     await act(field("Name"), "input", { value: "Lighthouse" });
-    await act(field("Latitude"), "input", { value: "95" });
-    await act(dialog(), "submit");
-    expect(last()).toMatchObject({ id: "map-save", tone: "danger", text: "The latitude is a number from -90 to 90 (48.8566)." });
-    await act(field("Latitude"), "input", { value: "47.5" });
     backend.refuse = "Could not write .papote/map/places.json: denied.";
     await act(dialog(), "submit");
-    expect(last()).toMatchObject({ id: "map-save", tone: "danger", text: "Could not save Lighthouse: Could not write .papote/map/places.json: denied." });
-    expect(last()?.action).toBeUndefined();
-    expect(dialog().props).toMatchObject({ open: true, busy: null });
-    expect(shell.text()).not.toContain("denied");
+    expect(dialog().props).toMatchObject({
+      open: true, busy: null,
+      error: "Could not save Lighthouse: Could not write .papote/map/places.json: denied.",
+      cause: "Could not write .papote/map/places.json: denied.",
+    });
+    // Its "Saving…" was never told: nothing is said in a toast.
+    expect(shell.toasts()).toEqual([]);
     expect(shell.reds()).toEqual([]);
-    // Done again, it is saved: the form closes, the page says so, and no toast does.
+    // Done again, it is saved: the form's error goes, the form closes, and a toast says so once.
     await act(dialog(), "submit");
     expect(backend.places.map((p) => p.name)).toEqual(["Lighthouse"]);
-    expect(dialog().props.open).toBe(false);
-    expect(shell.text()).toContain("Added Lighthouse.");
-    expect(shell.toasts()).toHaveLength(3);
+    expect(dialog().props).toMatchObject({ open: false, error: null, cause: null });
+    expect(shell.told()).toEqual(["Added Lighthouse."]);
+    expect(shell.text()).not.toContain("Added");
   });
 
-  it("tells a place not deleted, and no longer says what the change before came to", async () => {
+  it("tells a place not deleted in a toast", async () => {
     await start("tab", setup());
-    await act(iconButton("Edit Harbour"));
-    await act(dialog(), "submit");
-    expect(shell.text()).toContain("Saved Harbour.");
     await act(iconButton("Delete Office"));
     backend.refuse = "No place has the id p_a";
     await act(shell.one("ui-confirm"), "confirm");
@@ -205,7 +203,6 @@ describe("the tab when a change is refused", () => {
     expect(shell.one("ui-confirm").props).toMatchObject({ open: false, busy: null });
     expect(backend.places).toHaveLength(2);
     expect(shell.text()).not.toContain("No place has");
-    expect(shell.text()).not.toContain("Saved Harbour.");
     expect(shell.reds()).toEqual([]);
     // Deleted once the backend takes it: said in the place of the failure's toast.
     await act(iconButton("Delete Office"));
@@ -298,8 +295,7 @@ describe("the Places panel when the places cannot be read", () => {
     const broken = breaking(handlers, "places", "denied");
     await start("panel", handlers);
     expect(shell.toasts()).toEqual([expect.objectContaining({ id: "map-panel-places", tone: "danger", text: WHY, action: { label: "Retry" } })]);
-    expect(shell.text()).toBe("Places not loaded Retry");
-    expect(shell.one("ui-text").props).toMatchObject({ emphasis: "low" });
+    expect(shell.one("ui-empty").props).toEqual({ title: "Places not loaded" });
     expect(shell.all("ui-spinner")).toEqual([]);
     expect(shell.reds()).toEqual([]);
     // Read again by itself, failing the same: not told twice. The person's Retry is.
@@ -310,14 +306,14 @@ describe("the Places panel when the places cannot be read", () => {
     broken.on = false;
     await act(shell.byText("ui-button", "Retry"));
     expect(shell.all("ui-image")).toHaveLength(1);
-    expect(shell.text()).not.toContain("not loaded");
+    expect(shell.all("ui-empty")).toEqual([]);
     // A later read that fails keeps the map and the places; the toast's Retry reads again.
     broken.on = true;
     await changed();
     expect(shell.toasts()).toHaveLength(3);
     expect(shell.all("ui-image")).toHaveLength(1);
     expect(shell.byText("ui-link", "Office")).toBeTruthy();
-    expect(shell.text()).not.toContain("not loaded");
+    expect(shell.all("ui-empty")).toEqual([]);
     expect(shell.reds()).toEqual([]);
     broken.on = false;
     const before = reads();

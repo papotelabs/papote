@@ -141,11 +141,14 @@ impl PluginGateway {
 
     /// Tells the host what is added to each workspace, and its folder, from the store. Called
     /// once at start, before serving: until then the host has nothing added anywhere. The
-    /// records are read as they are: nothing is added or completed at load.
+    /// records are read as they are: nothing is added or completed at load, but for a grant
+    /// saved before updates were pinned, whose plugin's files an older Papote updated: those are
+    /// accepted once ([`PluginGateway::accept_earlier_updates`]).
     pub async fn load(&self) -> Result<(), GatewayError> {
         for workspace in self.store.workspaces().await? {
             let slug = &workspace.slug;
-            let added = self.store.added_plugins(slug).await?;
+            let mut added = self.store.added_plugins(slug).await?;
+            self.accept_earlier_updates(slug, &mut added).await?;
             self.host
                 .set_workspace_folder(slug, workspace.folder.as_ref().map(PathBuf::from));
             self.host

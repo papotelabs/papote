@@ -7,7 +7,7 @@
 import { Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { foldButtons, foldedLines, revealFold } from "../src/editor/diffCollapse";
+import { foldButtons, foldedLines, revealFold, type FoldButton } from "../src/editor/diffCollapse";
 import { createDiffEditors, type DiffEditors, type DiffSetup } from "../src/editor/diffEditors";
 
 const lines = (n: number, change: Record<number, string> = {}): string => Array.from({ length: n }, (_, i) => change[i + 1] ?? `l${i + 1}`).join("\n");
@@ -46,17 +46,21 @@ const A = lines(100);
 const B = lines(100, { 50: "CHANGED" });
 
 describe("foldButtons", () => {
+  const shown = (b: FoldButton): string => [b.arrow, b.text].filter(Boolean).join(" ");
   it("offers one button for 20 lines or fewer, the direction toward the change at an edge, all three in the middle", () => {
-    expect(foldButtons(20, false, false).map((b) => b.text)).toEqual(["Show 20 lines"]);
-    expect(foldButtons(46, true, false).map((b) => b.text)).toEqual(["↑ 20 lines", "All 46 lines"]);
-    expect(foldButtons(46, false, true).map((b) => b.text)).toEqual(["↓ 20 lines", "All 46 lines"]);
-    expect(foldButtons(46, false, false).map((b) => b.text)).toEqual(["↑ 20 lines", "↓ 20 lines", "All 46 lines"]);
-    expect(foldButtons(46, true, true).map((b) => b.text)).toEqual(["All 46 lines"]);
+    expect(foldButtons(20, false, false).map(shown)).toEqual(["Show 20 lines"]);
+    expect(foldButtons(46, true, false).map(shown)).toEqual(["↑ 20 lines", "All 46 lines"]);
+    expect(foldButtons(46, false, true).map(shown)).toEqual(["↓ 20 lines", "All 46 lines"]);
+    expect(foldButtons(46, false, false).map(shown)).toEqual(["↑ 20 lines", "↓ 20 lines", "All 46 lines"]);
+    expect(foldButtons(46, true, true).map(shown)).toEqual(["All 46 lines"]);
   });
-  it("gives each an accessible name", () => {
-    expect(foldButtons(46, false, false).map((b) => b.label)).toEqual([
-      "Show 20 more lines above the next change", "Show 20 more lines below the previous change", "Show all 46 unchanged lines",
+  it("gives each a name that holds its visible text and says what it unfolds, and where", () => {
+    const all = [...foldButtons(46, false, false), ...foldButtons(6, false, false)];
+    expect(all.map((b) => b.label)).toEqual([
+      "Show 20 lines of unchanged text, upward from the change below", "Show 20 lines of unchanged text, downward from the change above",
+      "Show all 46 lines of unchanged text here", "Show 6 lines of unchanged text here",
     ]);
+    for (const b of all) expect(b.label.toLowerCase()).toContain(b.text.toLowerCase());
   });
 });
 
@@ -74,8 +78,9 @@ describe.each(["split", "inline"] as const)("folds in the %s layout", (layout) =
   it("draws the top fold with ↑ and All, no ↓", () => {
     const { b } = mount(A, B, layout);
     const bar = b.dom.querySelector(".cm-collapsedLines");
-    expect([...(bar?.querySelectorAll("button") ?? [])].map((x) => x.textContent)).toEqual(["↑ 20 lines", "All 46 lines"]);
-    expect(bar?.querySelector("button")?.getAttribute("aria-label")).toBe("Show 20 more lines above the next change");
+    expect([...(bar?.querySelectorAll("button") ?? [])].map((x) => x.textContent)).toEqual(["↑20 lines", "All 46 lines"]);
+    expect(bar?.querySelector("button")?.getAttribute("aria-label")).toBe("Show 20 lines of unchanged text, upward from the change below");
+    expect(bar?.querySelector("button > span[aria-hidden=true]")?.textContent).toBe("↑");
   });
 
   it("↑ reveals the last 20 lines of the fold", () => {

@@ -3,7 +3,7 @@
 
 import {
   DEFAULT_REFRESH_MINUTES, MAX_REFRESH_MINUTES, MIN_REFRESH_MINUTES, SETTINGS_EVENT, isIncident, isStatusRead as isStatusReadOf, isText,
-  isTextOrMissing, refreshMinutesOf, type Incident, type Service, type StatusLike, type StatusReadOf,
+  isTextOrMissing, refreshMinutesOf, type CliAbsence, type Incident, type Service, type StatusLike, type StatusReadOf,
 } from "@papote/plugin/provider";
 import { isObject } from "@papote/plugin/view";
 
@@ -14,6 +14,8 @@ import { isObject } from "@papote/plugin/view";
  */
 export interface CodexCli {
   found: boolean;
+  /** How `codex` stands for the plugin (asked without running it); missing from an older backend. */
+  state?: "ready" | CliAbsence;
   version: string | null;
   /** Why the version could not be read, in words; null when it was. */
   problem: string | null;
@@ -42,6 +44,9 @@ export type StatusRead = StatusReadOf<ServiceStatus>;
 /** A text, `null` or missing: a backend older than the field leaves it out. */
 const isTextOrNull = isTextOrMissing;
 
+/** A state `cli.inspect` may answer; another (a newer backend's) is left out, as an older backend's missing one. */
+const isCliState = (v: unknown): v is CodexCli["state"] => v === "ready" || v === "missing" || v === "notGranted" || v === "blocked";
+
 /** A checked detection, its optional fields made `null` when missing; undefined when it is not one. */
 export function cliOf(v: unknown): CodexCli | undefined {
   if (!isObject(v) || typeof v.found !== "boolean") return undefined;
@@ -50,6 +55,7 @@ export function cliOf(v: unknown): CodexCli | undefined {
   if (v.signedIn !== undefined && v.signedIn !== null && typeof v.signedIn !== "boolean") return undefined;
   return {
     found: v.found,
+    ...(isCliState(v.state) ? { state: v.state } : {}),
     version: v.version ?? null,
     problem: v.problem ?? null,
     ...(typeof v.detectedAt === "number" ? { detectedAt: v.detectedAt } : {}),

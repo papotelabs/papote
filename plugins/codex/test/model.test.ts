@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { cliOf, isStatusRead } from "../shared/types.ts";
-import { cliState } from "../views/model.ts";
+import { cliState, isAbsence } from "../views/model.ts";
 
 describe("the CLI's answer", () => {
   it("takes today's backend answer, the sign-in left unknown", () => {
@@ -27,7 +27,16 @@ describe("the CLI's answer", () => {
 
   it("says where the CLI stands", () => {
     const base = { found: true, version: "1", problem: null, signedIn: null };
-    expect(cliState({ ...base, found: false })).toBe("missing");
+    expect(cliState({ ...base, found: false, state: "missing" })).toBe("missing");
+    // Not granted is the usual one: an older backend's "not found", which names no state, is taken for it.
+    expect(cliState({ ...base, found: false, state: "notGranted" })).toBe("notGranted");
+    expect(cliState({ ...base, found: false })).toBe("notGranted");
+    expect(cliState({ ...base, found: false, state: "ready" })).toBe("notGranted");
+    expect(cliState({ ...base, found: false, state: "blocked" })).toBe("blocked");
+    expect(cliOf({ found: false, state: "missing" })?.state).toBe("missing");
+    expect(cliOf({ found: false, state: "blocked" })?.state).toBe("blocked");
+    expect([isAbsence("blocked"), isAbsence("missing"), isAbsence("notGranted"), isAbsence("problem"), isAbsence("ready")]).toEqual([true, true, true, false, false]);
+    expect(cliOf({ found: false, state: "elsewhere" })).not.toHaveProperty("state");
     expect(cliState({ ...base, problem: "boom" })).toBe("problem");
     expect(cliState({ ...base, signedIn: false })).toBe("signedOut");
     expect(cliState(base)).toBe("ready");

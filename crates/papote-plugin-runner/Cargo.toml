@@ -43,6 +43,9 @@ windows = { workspace = true, features = ["Win32_Storage_FileSystem"] }
 # SIGTERM from the host: the runner kills its programs before it exits (src/main.rs).
 [target.'cfg(unix)'.dependencies]
 tokio = { workspace = true, features = ["signal"] }
+# `mkdirat`, `openat`, `linkat`, `unlinkat`: the trash's restore makes each name through the
+# folder held above it (src/trash/place_unix.rs); the workspace's, already in the lock.
+libc.workspace = true
 
 [dev-dependencies]
 # tests/host.rs drives wasm plugins through the host; here, cargo builds this runner first.

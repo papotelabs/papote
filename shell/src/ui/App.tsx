@@ -30,6 +30,7 @@ import { Replaceable } from "./plugins/Replaceable";
 import { UiModules } from "./plugins/UiModules";
 import { ConsentLayer } from "./consent/ConsentLayer";
 import { ContextMenuHost } from "./lib/ContextMenuHost";
+import { guardZonePresses } from "./lib/trustedPress";
 import { Topbar } from "./frame/Topbar";
 import { WorkspaceView } from "./frame/WorkspaceView";
 import { Home } from "./Home";
@@ -70,6 +71,11 @@ export function App() {
     document.title = w ? `${where}${w.name} · Papote` : `${where}Papote`;
   });
 
+  // Levels, grants, Always deny, risk sizes, secrets and card answers change only by the person's own press.
+  const pressGuard = new AbortController();
+  guardZonePresses(pressGuard.signal);
+  onCleanup(() => { pressGuard.abort(); });
+
   return (
     <div
       class={APP_FRAME}
@@ -106,7 +112,7 @@ export function App() {
         {/* Replaced at once by the effect above: nothing to draw meanwhile. */}
         <Match when={route().name === "redirect"}>{null}</Match>
         <Match when={true}>
-          <PageColumn>
+          <PageColumn main>
             <NotFound title={et("notFound.address")} line={et("notFound.addressLine")} action={et("notFound.home")} href="/" name="address" />
           </PageColumn>
         </Match>
@@ -154,8 +160,9 @@ export function Entry(props: { conversation: string }) {
       },
     );
   }));
+  // The page's `main`: what it shows is all the page holds, whether it opens, is not found or failed.
   return (
-    <PageColumn>
+    <PageColumn main>
       <Switch fallback={<p class={LOADING_LINE} role="status">Opening the conversation…</p>}>
         <Match when={failure()?.notFound}>
           <NotFound title={et("notFound.conversation")} line={et("notFound.conversationLine")} action={et("notFound.home")} href="/" name="conversation" />

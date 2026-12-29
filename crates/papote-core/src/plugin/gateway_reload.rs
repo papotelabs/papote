@@ -23,10 +23,12 @@ impl PluginGateway {
     /// processes restarted from a new dev copy. Instance-wide: the plugins found are the
     /// server's, not a workspace's.
     ///
-    /// No grant changes: the answer lists, per workspace, what the manifest asks for now beyond
-    /// the grant there ([`PluginReload::ungranted`]); the plugin runs under its grant as
-    /// recorded until [`PluginGateway::grant_new`]. A manifest that no longer reads, or names
-    /// another id, is refused ([`PluginError::Invalid`]) and the plugin stays as it was.
+    /// No permission changes: the answer lists, per workspace, what the manifest asks for now
+    /// beyond the grant there ([`PluginReload::ungranted`]); the plugin runs under its grant as
+    /// recorded until [`PluginGateway::grant_new`]. The digest of its backend files as they
+    /// are now is recorded ([`PluginGateway::record_new_files`]): a Reload is how the person
+    /// accepts files changed on disk. A manifest that no longer reads, or names another id, is
+    /// refused ([`PluginError::Invalid`]) and the plugin stays as it was.
     pub async fn reload(&self, plugin: &str) -> Result<PluginReload, GatewayError> {
         let id = self.host.reread(plugin).await?;
         let found = self.host.found();
@@ -34,8 +36,10 @@ impl PluginGateway {
             PluginError::not_found(NotFoundReason::UnknownPlugin, format!("plugin {id}"))
         })?;
         // Reread already: put in force before a store error is answered.
+        let recorded = self.record_new_files(&id, manifest).await;
         let ungranted = self.ungranted_everywhere(&id, manifest).await;
         self.host.reloaded(&id);
+        recorded?;
         Ok(PluginReload {
             plugin: id.clone(),
             version: manifest.version.clone(),

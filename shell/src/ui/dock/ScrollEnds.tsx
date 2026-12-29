@@ -1,12 +1,13 @@
 // A conversation's messages keep to their end while text streams in, unless the person scrolled up
-// to read (`createFollowEnd`); two buttons float over their bottom right corner (`ScrollEnds`): Go
-// to the top, which stops the following, and Go to the latest message, which starts it again. Each
-// fades out where it has nowhere to go, and both while the messages fit without scrolling.
+// to read (`createFollowEnd`); two buttons at the end of a strip under them (`ScrollEnds`): Go to the
+// top, which stops the following, and Go to the latest message, which starts it again. Each fades
+// out where it has nowhere to go; the strip goes while the messages fit without scrolling. Shown,
+// it makes the messages shorter, so they still scroll: it never comes and goes at one size.
 
 import { createSignal, onCleanup, onMount, type Accessor } from "solid-js";
 import { cvt } from "../../state/conversationStrings";
 import { IconButton } from "../lib";
-import * as L from "./look";
+import * as L from "./endsLook";
 
 /** How near an end counts as at it, in px; near the bottom one, new text keeps the list at its end. */
 export const EDGE = 48;
@@ -46,6 +47,27 @@ export interface FollowEnd {
   toEnd: () => void;
 }
 
+/**
+ * Marks what the list shows from its top, not its end, when following brings it in taller than the
+ * view: a card that waits for the person (CardView.tsx), whose first question must not be scrolled
+ * past. Each is shown so once; after that, or once the person scrolls or types, the end is followed.
+ */
+export const SHOW_TOP = "data-show-top";
+
+/** Where `item` starts in `list`'s scroll, less its own scroll margin. */
+function topIn(list: HTMLElement, item: HTMLElement): number {
+  const margin = Number.parseFloat(getComputedStyle(item).scrollMarginBlockStart) || 0;
+  return item.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - margin;
+}
+
+/** The first marked item not shown yet that is taller than the view; null when none. */
+function tallNew(list: HTMLElement, shown: WeakSet<Element>): HTMLElement | null {
+  for (const item of Array.from(list.querySelectorAll<HTMLElement>(`[${SHOW_TOP}]`))) {
+    if (!shown.has(item) && item.getBoundingClientRect().height > list.clientHeight) return item;
+  }
+  return null;
+}
+
 /** A glide, unless the OS asks for less motion (or the page cannot say: jsdom has no `matchMedia`). */
 const smooth = (): ScrollBehavior =>
   typeof window.matchMedia !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
@@ -61,6 +83,8 @@ export function createFollowEnd(list: () => HTMLElement | undefined): FollowEnd 
   let pin = false;
   /** Where a button sent the list, until it lands or the person scrolls: its scroll events do not stop the following. */
   let heading: "top" | "end" | null = null;
+  /** The items marked {@link SHOW_TOP} already shown from their top, or left to the person. */
+  const shownTop = new WeakSet<Element>();
   const [ends, setEnds] = createSignal<Ends>({ top: true, end: true, overflows: false }, { equals: sameEnds });
   const go = (top: "top" | "end", following: boolean) => {
     const el = list();
@@ -85,8 +109,12 @@ export function createFollowEnd(list: () => HTMLElement | undefined): FollowEnd 
       }
       setEnds(at);
     };
-    // The person scrolls themself: a button's scroll under way gives way to theirs.
-    const manual = () => { heading = null; };
+    // The person scrolls themself: a button's scroll under way gives way to theirs, and what was
+    // to be shown from its top is theirs to place now (typing in a card that grows moves nothing).
+    const manual = () => {
+      heading = null;
+      for (const item of Array.from(el.querySelectorAll(`[${SHOW_TOP}]`))) shownTop.add(item);
+    };
     let queued = false;
     const update = () => {
       pin ||= stick;
@@ -94,7 +122,13 @@ export function createFollowEnd(list: () => HTMLElement | undefined): FollowEnd 
       queued = true;
       requestAnimationFrame(() => {
         queued = false;
-        if (pin) {
+        const tall = pin ? tallNew(el, shownTop) : null;
+        if (tall) {
+          // Its top in view: the following stops there, as if the person had scrolled up to it.
+          shownTop.add(tall);
+          el.scrollTop = topIn(el, tall);
+          stick = false;
+        } else if (pin) {
           el.scrollTop = el.scrollHeight;
           stick = true;
         }
@@ -137,7 +171,7 @@ export function createFollowEnd(list: () => HTMLElement | undefined): FollowEnd 
   };
 }
 
-/** Go to the top and Go to the latest message, over the bottom right corner of the messages. */
+/** Go to the top and Go to the latest message, in their strip under the messages. */
 export function ScrollEnds(props: { follow: FollowEnd; list: () => HTMLElement | undefined }) {
   // The pressed button fades out once there: the focus goes to the messages, which read on with the keys.
   const press = (to: () => void) => {
@@ -146,7 +180,7 @@ export function ScrollEnds(props: { follow: FollowEnd; list: () => HTMLElement |
   };
   const look = (away: boolean) => L.END[away ? "hidden" : "shown"];
   return (
-    <div class={L.ENDS} data-scroll-ends="">
+    <div class={L.ENDS[props.follow.ends().overflows ? "shown" : "hidden"]} data-scroll-ends="">
       <IconButton
         icon="arrow-up-to-line"
         label={cvt("ends.top")}
