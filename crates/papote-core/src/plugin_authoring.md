@@ -1,6 +1,6 @@
 # Writing a Papote plugin
 
-This guide is for an agent working in a person's workspace. The person asked for something no shared plugin does: a page, a panel, a command, a tool. You build it into the workspace's own **power plugin**, in `.papote/plugin/` in the workspace folder. Everything here was checked against Papote's code. Section 8 holds a whole working plugin you can copy.
+This guide is for an agent working in a person's workspace. The person asked for something no shared plugin does: a page, a panel, a command, a tool. You build it into the workspace's own **power plugin**, in `.papote/plugin/` in the workspace folder. Everything here was checked against Papote's code. Section 8 holds a whole working plugin you can copy. Sandboxed example plugins (a wasm backend, views, cards, a slot lent to another plugin) are in https://github.com/papotelabs/papote-example-plugins.
 
 A **power plugin** has `"power": true`. It may have a **native backend**: any program, run on the person's computer as them, with no sandbox. Its views may run in Papote's own window, with every web API. It is code the person trusts because they asked for it, so keep it to what they asked.
 

@@ -62,7 +62,7 @@ What `prepare.mjs 0.1.13` does (it refuses a dirty checkout, a version that is n
   plugin.json, package.json and backend/Cargo.toml. A `releaseNotes` that says "Rebuilt for Papote
   0.1.12." becomes "… 0.1.13."; other notes are left for a person to write.
 - `cargo update -w --offline` in every folder under `plugins/` with a Cargo.lock: `plugins/`
-  itself (every wasm backend, `shared/language-server`, demo and dice-faces), Monitor's native
+  itself (every wasm backend, `shared/language-server`), Monitor's native
   backend, and the browser and terminal e2e tests.
 - Each CHANGELOG.md's `[Unreleased]` moved under `## [<version>] - <today>`, with "Rebuilt for
   Papote 0.1.13." in each plugin's Changed, and the list of the 16 rebuilt plugins in Papote's.
