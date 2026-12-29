@@ -185,7 +185,11 @@ function Push-Element($App, [string] $Pattern, [int] $Seconds = 15) {
             return $true
         }
     }
-    return $false
+    # A button that opens a dialog has neither: pressed with the keyboard.
+    [Papote.Win32]::SetForegroundWindow($App.MainWindowHandle) | Out-Null
+    $element.SetFocus()
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    return $true
 }
 
 function Send-Text($App, [string] $Field, [string] $Text) {
@@ -402,8 +406,8 @@ function Test-FirstRunPages($App) {
     $named = $asked -and (Send-Text $App '^Name' 'Garden{ENTER}')
     Start-Sleep -Seconds 6
     Save-Page $App '6-first-workspace'
-    Test-That 'Creates a workspace' ($named -and (Get-PageText $App) -match 'Garden') "button found: $asked; name typed: $named"
-    $sent = Send-Text $App '^Message$' 'Hello from a clean computer{ENTER}'
+    Test-That 'Creates a workspace' ($named -and (Get-PageText $App) -match 'Garden') "button pressed: $asked; name typed: $named"
+    $sent = Send-Text $App '^(Message|Ask or change anything)' 'Hello from a clean computer{ENTER}'
     Start-Sleep -Seconds 8
     Save-Page $App '7-demo-answer'
     $times = [regex]::Matches((Get-PageText $App), 'Hello from a clean computer').Count
