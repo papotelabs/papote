@@ -4,7 +4,7 @@ All notable changes to the Browser plugin are listed here. The format follows [K
 
 The store page (`releaseNotes` in `plugin.json`) holds the notes of the current version only, at most 5,000 characters (wiki: Plugin manifest › Store page); this file holds all versions, newest first.
 
-## [0.3.0] - Unreleased
+## [Unreleased]
 
 ### Added
 
