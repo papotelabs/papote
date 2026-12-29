@@ -44,6 +44,7 @@ fn added() -> PluginGrant {
         added_at: Timestamp(0),
         allowed_tools: Default::default(),
         power: false,
+        place: None,
     }
 }
 

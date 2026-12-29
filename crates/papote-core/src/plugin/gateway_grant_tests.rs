@@ -14,6 +14,7 @@ use crate::plugin::refused::Addition;
 use crate::plugin::view::PluginsSnapshot;
 use serde_json::json;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 fn tools() -> serde_json::Value {
     json!({ "id": "tools", "name": "Tools", "version": "1.0.0", "api": 1,

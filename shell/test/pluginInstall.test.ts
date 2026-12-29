@@ -173,6 +173,33 @@ describe("refusals in words", () => {
   });
 });
 
+describe("a local folder that already holds the plugin's id", () => {
+  const folder = String.raw`C:\p\dash`;
+  const said = String.raw`The local folder C:\p\dash already provides it. Turn off or remove that local folder source, then try again.`;
+  const localCopy = { kind: "local-copy", plugin: { id: "focus", name: "Focus timer" }, folder } as const;
+
+  it("is read off the wire, with no range, and refused when malformed", () => {
+    expect(readInstallProblem({ kind: "local-copy", plugin: { id: "focus", name: "Focus timer" }, folder })).toEqual(localCopy);
+    expect(readInstallProblem({ kind: "local-copy", plugin: { id: "focus" }, folder: 3 })).toBeNull();
+    expect(readInstallProblem({ kind: "local-copy", folder })).toBeNull();
+    expect(readInstallProblem({ kind: "local-copy", plugin: "focus", folder })).toBeNull();
+    expect(readInstallRefusal({ reason: "problems", plugin: "focus", problems: [localCopy] })).toEqual({ reason: "problems", plugin: "focus", problems: [localCopy] });
+  });
+
+  it("says which folder holds it and what to do, alone and after a refusal's lead", () => {
+    expect(problemText(localCopy)).toBe(said);
+    expect(refusalText({ reason: "problems", plugin: "focus", problems: [localCopy] }, ctx())).toBe(`Focus timer cannot be installed: ${said}`);
+  });
+
+  it("is not said to break other plugins when an Undo is refused for it", () => {
+    expect(refusalText({ reason: "undo-breaks", plugin: "focus", version: "1.0.3", problems: [localCopy] }, ctx())).toBe(`Focus timer cannot go back to 1.0.3: ${said}`);
+    const breaks = { kind: "breaks-dependent", plugin: { id: "agenda" }, range: "^1.0" } as const;
+    expect(refusalText({ reason: "undo-breaks", plugin: "focus", version: "1.0.3", problems: [localCopy, breaks] }, ctx())).toBe(
+      `Going back to Focus timer 1.0.3 would break other plugins: agenda requires it at ^1.0, which this version does not meet. ${said}`,
+    );
+  });
+});
+
 describe("the install button and the toast", () => {
   it("names what installing would do", () => {
     expect(installActionLabel("new", "1.2.0")).toBe("Install");

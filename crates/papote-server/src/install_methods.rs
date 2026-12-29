@@ -13,7 +13,8 @@
 //!   ([`papote_core::plugin::gateway::PluginGateway::installed_changed`]), and every window
 //!   told `plugin.installedChanged`, plus `plugin.reloaded` when what runs changed. What the
 //!   new version asks for beyond a workspace's grant is answered (`ungranted`), for
-//!   `plugin.grantNew`.
+//!   `plugin.grantNew`, and so are the workspaces whose grant was given to a copy installed
+//!   from another place (`heldBack`): it does not run there until added again.
 //!
 //! A refusal is `-32002` with `InstallRefusalData`: a rule's ([`InstallRefusal`], `reason`
 //! `problems`, `changed`, `not-installed`, `no-previous`, `undo-breaks`, `in-use`) or the
@@ -41,9 +42,9 @@ use papote_core::plugin::granted_roots::is_network_path;
 use papote_core::plugin::install_package::{
     InstallRefusalData, InstalledChange, InstalledNow, PackageRefusal, PluginInstalledChanged,
 };
-use papote_core::plugin::install_plan::{InstallPlan, InstallRefusal, InstallScope};
+use papote_core::plugin::install_plan::{InstallKind, InstallPlan, InstallRefusal, InstallScope};
 use papote_core::plugin::names::PluginId;
-use papote_core::plugin::reload::{PluginReloaded, UngrantedPermissions};
+use papote_core::plugin::reload::{HeldBackIn, PluginReloaded, UngrantedPermissions};
 use papote_plugin_host::installed::{Applied, InstallError, Package};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -134,14 +135,15 @@ impl App {
             ));
         }
         let installed = self.installed_plugins()?;
-        let found = self.plugins.found();
+        let (found, local) = (self.plugins.found(), installed.local.now());
         let (package, plan) = blocking(move || {
             let package = installed.incoming.read(&PathBuf::from(&p.path), p.mode)?;
-            let scope = scope(&found, &installed.local, None);
+            let scope = scope(&found, &local, None);
             let plan = installed.store.plan(&package.candidate, &scope)?;
             Ok((package, plan))
         })
         .await?;
+        let plan = self.with_local_copy(plan);
         to_json(self.keep_plan(package, plan, None))
     }
 
@@ -194,7 +196,8 @@ impl App {
     /// Applies `pending` exactly as planned and puts it in force, one change at a time
     /// ([`crate::install_pending::PendingInstalls::one_change`]). An update the auto-update
     /// policy applies passes `auto`, sent as `plugin.autoUpdated` before
-    /// `plugin.installedChanged`.
+    /// `plugin.installedChanged`. Refused while a local copy holds the plugin's id
+    /// ([`App::refuse_local_copy`]), checked again here against the catalogue as it is now.
     pub(crate) async fn apply_pending(
         &self,
         pending: Pending,
@@ -203,10 +206,12 @@ impl App {
         let installed = self.installed_plugins()?;
         let _one = self.installs.one_change().await;
         let kind = pending.plan.kind;
+        self.refuse_local_copy(pending.plan.plugin.as_str(), kind != InstallKind::New)?;
         let (found, now) = (self.plugins.found(), self.installs.now());
+        let local = installed.local.now();
         let (applied, now) = blocking(move || {
             let range = pending.papote_range.as_deref();
-            let scope = scope(&found, &installed.local, range);
+            let scope = scope(&found, &local, range);
             let candidate = &pending.package.candidate;
             let applied = installed
                 .store
@@ -221,7 +226,7 @@ impl App {
             self.hub.plugin_auto_updated(auto);
         }
         let mut warnings = applied.warnings;
-        let ungranted = self
+        let (ungranted, held_back) = self
             .put_in_force(
                 &applied.plugin,
                 Some(now),
@@ -234,6 +239,7 @@ impl App {
             version: applied.version,
             kind: Some(kind),
             ungranted,
+            held_back,
             warnings,
         })
     }
@@ -242,6 +248,8 @@ impl App {
         let p: PluginUndoInstallParams = parse_params(params)?;
         let installed = self.installed_plugins()?;
         let _one = self.installs.one_change().await;
+        // Only an installed plugin has a version to go back to.
+        self.refuse_local_copy(&p.plugin, true)?;
         let found = self.plugins.found();
         let (applied, now) = blocking(move || {
             let applied = installed.store.undo(&p.plugin, &found)?;
@@ -250,7 +258,7 @@ impl App {
         })
         .await?;
         let mut warnings = applied.warnings;
-        let ungranted = self
+        let (ungranted, held_back) = self
             .put_in_force(
                 &applied.plugin,
                 Some(now),
@@ -263,6 +271,7 @@ impl App {
             version: applied.version,
             kind: None,
             ungranted,
+            held_back,
             warnings,
         })
     }
@@ -292,15 +301,16 @@ impl App {
     }
 
     /// Swaps `plugin`'s catalogue entry for `now` and puts it in force, then tells every
-    /// window. Answers what the new version asks for beyond each workspace's grant. Called
-    /// once the disk is written, so it never fails: a failure is one of `warnings`.
+    /// window. Answers what the new version asks for beyond each workspace's grant, and where
+    /// it is held back. Called once the disk is written, so it never fails: a failure is one
+    /// of `warnings`.
     async fn put_in_force(
         &self,
         plugin: &PluginId,
         now: Option<InstalledNow>,
         change: InstalledChange,
         warnings: &mut Vec<String>,
-    ) -> Vec<UngrantedPermissions> {
+    ) -> (Vec<UngrantedPermissions>, Vec<HeldBackIn>) {
         let version = now.as_ref().map(|n| n.record.active.clone());
         let done = self.plugins.installed_changed(plugin, now).await;
         let reload = in_force_or_warn(plugin, done.map_err(RpcError::from), warnings);
@@ -315,7 +325,7 @@ impl App {
             version,
         });
         self.spawn_announce_updates();
-        reload.map(|r| r.ungranted).unwrap_or_default()
+        reload.map_or_else(Default::default, |r| (r.ungranted, r.held_back))
     }
 }
 

@@ -154,6 +154,7 @@ mod tests {
             allowed_tools: Default::default(),
             items: Default::default(),
             power: false,
+            place: None,
         }
     }
 

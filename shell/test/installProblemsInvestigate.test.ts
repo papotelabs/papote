@@ -37,4 +37,20 @@ describe("the install problems", () => {
     expect(text).toContain("- Version: 1.2.0");
     expect(text).toContain("- Problems: incompatible, unreadable-papote-range");
   });
+
+  it("says which local folder already holds the plugin, in the list under its lead", () => {
+    const plan = {
+      plugin: "dash",
+      version: "1.0.0",
+      problems: [{ kind: "local-copy", plugin: { id: "dash" }, folder: String.raw`C:\p\dash` }],
+    } as unknown as InstallPlan;
+    const host = document.createElement("div");
+    document.body.append(host);
+    const dispose = render(() => createComponent(InstallProblems, { plan }), host);
+    expect(host.querySelector("[data-part=problems] b")?.textContent).toContain("It cannot be installed:");
+    expect(host.querySelector('[data-problem="local-copy"]')?.textContent).toBe(
+      String.raw`The local folder C:\p\dash already provides it. Turn off or remove that local folder source, then try again.`,
+    );
+    dispose();
+  });
 });

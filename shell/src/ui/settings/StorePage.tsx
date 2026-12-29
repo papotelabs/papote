@@ -38,6 +38,7 @@ import { SourceValue, StoreSourceRows } from "./StoreSourceRows";
 import { PluginChangeButton } from "./PluginChangeButton";
 import { RequiredByNote } from "./RequiredByNote";
 import { ProcessLine } from "./ProcessLine";
+import { FailedReason } from "./FailedReason";
 import { optionalPrograms } from "../../state/programs";
 import { StorePrograms } from "./StorePrograms";
 import { StoreUsage } from "./StoreUsage";
@@ -366,6 +367,10 @@ function Header(props: { details: PluginDetails; snapshot: WorkspaceSnapshot; fa
           />
         </Show>
       </div>
+      {/* Its own line across the header: a long reason never narrows the name's column. */}
+      <Show when={item()?.added && item()?.state === "failed"}>
+        <FailedReason error={item()?.error} />
+      </Show>
       <p class={MP_SHORT}>{props.details.description}</p>
     </header>
   );

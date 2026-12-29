@@ -11,8 +11,9 @@
 //! The grant is not touched: what the new manifest asks for beyond it is the core's to ask
 //! ([`papote_core::plugin::reload`]).
 
-use crate::catalog::{Entry, check_installed, read_entry};
+use crate::catalog::{Entry, check_installed, id_taken, read_entry};
 use crate::host::{Host, lock};
+use crate::local_folders::holds_id;
 use papote_core::ids::WorkspaceSlug;
 use papote_core::not_found::NotFoundReason;
 use papote_core::plugin::PluginError;
@@ -40,6 +41,10 @@ impl Host {
         new.origin = old.origin.clone();
         new.folder = old.folder.clone();
         new.sources = old.sources.clone();
+        new.given = old.given;
+        if let PluginOrigin::Installed { .. } = &old.origin {
+            new.claimed = old.claimed.clone();
+        }
         // An installed version is checked against its record as at load: its folder is named
         // `<id>@<version>` after it.
         if let PluginOrigin::Installed { .. } = &old.origin
@@ -56,7 +61,7 @@ impl Host {
     }
 
     /// Puts `new` in `old`'s place in the catalogue under the rules of [`Host::reread_entry`].
-    fn replace_entry(&self, old: &Arc<Entry>, new: Entry) -> Result<PluginId, PluginError> {
+    fn replace_entry(&self, old: &Arc<Entry>, mut new: Entry) -> Result<PluginId, PluginError> {
         let mut catalog = self
             .inner
             .catalog
@@ -72,6 +77,14 @@ impl Host {
             )),
             (Err(_), Err(e)) => {
                 let e = e.clone();
+                // A copy that claimed no id (refused for one another copy held) claims none
+                // still while another copy holds or claims it: it never answers for that id.
+                let held = new.id().is_some_and(|id| {
+                    (catalog.entries.iter().enumerate()).any(|(i, o)| i != at && o.id() == Some(id))
+                });
+                if old.claimed.is_none() && held {
+                    new.claimed = None;
+                }
                 catalog.entries[at] = Arc::new(new);
                 drop(catalog);
                 self.publish_everywhere(&old.key());
@@ -82,9 +95,18 @@ impl Host {
                 was.id, m.id
             )),
             (_, Ok(m)) => {
-                let taken = (catalog.entries.iter().enumerate())
-                    .find(|(i, e)| *i != at && matches!(&e.manifest, Ok(o) if o.id == m.id));
+                // A saved folder's copy never takes an id an installed copy claims, refused or
+                // not, as at start; one of a folder given at start shadows installed ones.
+                let holds = |e: &Entry| match new.given {
+                    true => matches!(&e.manifest, Ok(o) if o.id == m.id),
+                    false => holds_id(e, &m.id),
+                };
+                let taken =
+                    (catalog.entries.iter().enumerate()).find(|(i, e)| *i != at && holds(e));
                 if let Some((_, other)) = taken {
+                    if let PluginOrigin::Installed { .. } = other.origin {
+                        return invalid(id_taken(m.id.as_str(), true, &other.dir));
+                    }
                     return invalid(format!(
                         "id {:?} is already used by {}",
                         m.id.as_str(),
@@ -101,7 +123,9 @@ impl Host {
     /// Puts the manifest of `id` now in the catalogue in force: in each workspace it is added
     /// to, its slot replaced (restarted when its process ran) and its settings read again under
     /// the new manifest; in every workspace, its view published again and the owners of view
-    /// slots told (its contributions and its name may have changed).
+    /// slots told (its contributions and its name may have changed). Where its grant is held
+    /// back (the copy now is not the one it was given to), its process is stopped and nothing
+    /// of it starts again.
     pub(crate) fn put_in_force(&self, id: &PluginId) {
         let workspaces: Vec<(WorkspaceSlug, Option<PluginGrant>)> = lock(&self.inner.added)
             .iter()
@@ -115,7 +139,8 @@ impl Host {
             .and_then(|e| e.manifest.as_ref().ok().cloned());
         for (ws, grant) in workspaces {
             let restart = grant.is_some() && self.swap_slot(&ws, id);
-            if let (Some(_), Some(m)) = (&grant, &manifest) {
+            let in_force = grant.filter(|g| self.inner.held_back(g).is_none());
+            if let (Some(_), Some(m)) = (&in_force, &manifest) {
                 self.inner.reread_settings(&ws, m);
             }
             self.publish_view(&ws, id.as_str());

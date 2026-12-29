@@ -21,6 +21,12 @@ function num(value: unknown): number | null {
 /** One blocking problem of a plan or a refusal, or `null`. */
 export function readInstallProblem(value: unknown): InstallProblem | null {
   if (!isRecord(value)) return null;
+  // The one problem with no range: a local folder already holds the plugin's id.
+  if (value.kind === "local-copy") {
+    const plugin = readRef(value.plugin);
+    const folder = text(value.folder);
+    return plugin === null || folder === null ? null : { kind: "local-copy", plugin, folder };
+  }
   const range = text(value.range);
   if (range === null) return null;
   switch (value.kind) {

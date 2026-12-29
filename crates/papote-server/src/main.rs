@@ -236,7 +236,15 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     let saved = sources.store.clone();
     let saved = tokio::task::spawn_blocking(move || saved.read()).await?;
     let saved = papote_server::local_sources::saved_folders(&saved.file);
-    let catalog = load_plugins(&args.plugin_dirs, &saved, installed.clone(), boot.clone()).await?;
+    let granted = papote_server::plugin_loading::granted_places(&store).await;
+    let catalog = load_plugins(
+        &args.plugin_dirs,
+        &saved,
+        installed.clone(),
+        granted,
+        boot.clone(),
+    )
+    .await?;
     // Their rows say when they were read: now, for all of them.
     let read_at = SystemClock.now();
     for dir in sources.command_line.iter().chain(&saved) {
@@ -252,7 +260,7 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
     }
     stores.installed = Some(InstalledPlugins {
         store: installed,
-        local: catalog.local_ids(),
+        local: Default::default(),
         incoming,
     });
     stores.sources = Some(sources);

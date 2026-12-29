@@ -100,7 +100,7 @@ async fn setup() -> Setup {
         papote_server::Stores::sqlite(Arc::new(SqliteStore::open_in_memory().unwrap()));
     stores.installed = Some(InstalledPlugins {
         store,
-        local: catalog.local_ids(),
+        local: Default::default(),
         incoming: Arc::new(Incoming::new(&data)),
     });
     stores.experimental = common::experimental_on();
@@ -250,6 +250,36 @@ async fn a_plugin_is_installed_from_a_source_with_its_origin_recorded() {
         )
         .await;
     assert_eq!(reason(&unknown), "unknown-source");
+}
+
+#[tokio::test]
+async fn a_plan_from_a_source_names_the_local_folder_holding_the_id() {
+    let Setup {
+        _tmp,
+        _server,
+        dir,
+        mut c,
+        ..
+    } = setup().await;
+    let mine = dir.join("mine");
+    std::fs::create_dir_all(mine.join("notes")).unwrap();
+    let local = manifest("0.9.0").to_string();
+    std::fs::write(mine.join("notes/plugin.json"), local).unwrap();
+    let source = json!({ "kind": "local-folder", "name": "Mine",
+        "address": mine.to_string_lossy() });
+    let added = c.call("plugin.sourceAdd", source).await;
+    assert_eq!(added["result"]["state"], "ok", "{added}");
+
+    let shown = c
+        .call(
+            "plugin.sourcePlan",
+            json!({ "source": "acme", "plugin": "notes" }),
+        )
+        .await;
+    let problems = &shown["result"]["plan"]["problems"];
+    assert_eq!(problems[0]["kind"], "local-copy", "{shown}");
+    let folder = mine.join("notes").display().to_string();
+    assert_eq!(problems[0]["folder"], folder.as_str(), "{shown}");
 }
 
 #[tokio::test]

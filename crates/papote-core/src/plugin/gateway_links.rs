@@ -37,11 +37,8 @@ impl PluginGateway {
             .into());
         }
         self.check(workspace).await?;
-        let added: Vec<PluginId> = self
-            .store
-            .added_plugins(workspace)
-            .await?
-            .into_iter()
+        // A plugin held back (given to another copy) resolves no link.
+        let added: Vec<PluginId> = (self.added_in_force(workspace).await?.into_iter())
             .map(|g| g.plugin)
             .collect();
         let found = self.host.found();

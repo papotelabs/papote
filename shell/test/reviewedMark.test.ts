@@ -200,4 +200,10 @@ describe("the install confirmation", () => {
     dispose?.();
     expect(dialog({}).querySelector('[data-part="publisher"]')).toBeNull();
   });
+
+  it("says, over a copy already added, that one from another place stops there until added again", () => {
+    const text = dialog({ plan: { ...plan, kind: "reinstall" } }).textContent;
+    expect(text).toContain("Where it is added, it restarts with this version; anything it asks for beyond the grant there is asked next.");
+    expect(text).toContain("If it comes from another folder, file or source than the copy you added, it stops there until you remove it and add it again.");
+  });
 });

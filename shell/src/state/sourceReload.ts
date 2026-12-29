@@ -8,6 +8,8 @@
 // (`plugin.sourceReload`), which also finds the plugins the folder gained.
 
 import { createSignal, type Accessor } from "solid-js";
+import { workspaces } from "./client";
+import { heldBackOfMany, withSentence } from "./installStrings";
 import { reloadPlugin } from "./plugins";
 import { reloadSourceFolder } from "./pluginSources";
 import {
@@ -44,6 +46,17 @@ interface Reading {
   label: () => string;
   read: () => Promise<ReloadOutcome[]>;
   summarize: (outcomes: readonly ReloadOutcome[]) => string;
+  /** A plugin's name by its id, for the sentence on where a plugin read does not run. */
+  nameOf: (key: string) => string;
+}
+
+/** A workspace's name for the held-back sentence; its slug while the list does not hold it. */
+const workspaceName = (slug: string): string => workspaces.list.find((w) => w.slug === slug)?.name ?? slug;
+
+/** The line after a Reload: what `summarize` says, then where the plugins read do not run now (`heldBack`). */
+function summaryOf(reading: Reading, outcomes: readonly ReloadOutcome[]): string {
+  const read = outcomes.flatMap((o) => (o.ok ? [{ name: reading.nameOf(o.result.plugin), heldBack: o.result.heldBack }] : []));
+  return withSentence(reading.summarize(outcomes), heldBackOfMany(read, workspaceName));
 }
 
 function createReload(reading: Reading): SourceReload {
@@ -58,7 +71,7 @@ function createReload(reading: Reading): SourceReload {
     setAsking(false);
     try {
       const outcomes = await reading.read();
-      setSummary(reading.summarize(outcomes));
+      setSummary(summaryOf(reading, outcomes));
       setErrors(outcomes.flatMap((o) => (o.ok ? [] : [{ key: o.key, text: o.error }])));
       const fresh = newGrantsOf(outcomes);
       setGrants(fresh);
@@ -93,15 +106,16 @@ export function createSourceReload(keys: () => readonly string[], nameOf: (key: 
     label: () => rl("row.theSource"),
     read: () => reloadEach(keys(), reloadPlugin, nameOf),
     summarize: (outcomes) => reloadSummary(outcomes, nameOf),
+    nameOf,
   });
 }
 
 /**
  * Reload of a local folder source the server lists (`plugin.sourceReload`): the plugins it read,
  * the folders it refused as errors, what is new beyond the grants for the confirmation. A failed
- * call (the source gone or off) is one error on the row.
+ * call (the source gone or off) is one error on the row. `nameOf`: a plugin's name by its id.
  */
-export function createFolderReload(id: () => string, name: () => string): SourceReload {
+export function createFolderReload(id: () => string, name: () => string, nameOf: (key: string) => string = (key) => key): SourceReload {
   return createReload({
     label: name,
     read: async () => {
@@ -113,5 +127,6 @@ export function createFolderReload(id: () => string, name: () => string): Source
       }
     },
     summarize: sourceReloadSummary,
+    nameOf,
   });
 }

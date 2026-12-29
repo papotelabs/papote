@@ -62,6 +62,7 @@ fn asking_on(w: World, act: &str, mode: ApprovalMode) -> (World, Answers) {
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     };
     block_on(w.store.set_added_plugins(&w.slug, vec![grant])).unwrap();
     let answers = Answers::default();

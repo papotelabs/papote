@@ -84,7 +84,7 @@ async fn a_local_folder_is_read_in_place_reloaded_and_taken_out_with_the_flag_of
         papote_server::Stores::sqlite(Arc::new(SqliteStore::open_in_memory().unwrap()));
     stores.installed = Some(InstalledPlugins {
         store,
-        local: catalog.local_ids(),
+        local: Default::default(),
         incoming: Arc::new(Incoming::new(&data)),
     });
     let mut sources = PluginSources::new(

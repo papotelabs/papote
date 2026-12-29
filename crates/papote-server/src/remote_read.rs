@@ -106,7 +106,7 @@ pub(crate) async fn installed_now(
     let Some(installed) = installed.cloned() else {
         return Ok(Default::default());
     };
-    let local = installed.local.clone();
+    let local = installed.local.now();
     let loaded = tokio::task::spawn_blocking(move || installed.store.load())
         .await
         .map_err(|e| RpcError::new(codes::INTERNAL, e.to_string()))?;

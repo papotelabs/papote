@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::catalog::{Catalog, Loading};
+use papote_core::plugin::grant_place::{GrantPlace, GrantedPlaces};
 use papote_core::plugin::install::{InstallOrigin, PluginOrigin, ShadowedInstall};
 use serde_json::json;
 use std::fs;
@@ -244,9 +245,16 @@ fn a_saved_source_does_not_take_an_installed_id_at_start_but_a_folder_given_does
     let (tmp, store) = store_with(&["1.0.0"]);
     let saved = tmp.path().join("saved");
     write_plugin(&saved.join("demo-copy"), "demo", "9.0.0");
-    let (catalog, warnings) =
-        Catalog::load_sources(&[], std::slice::from_ref(&saved), Some(&store), &mut |_| {});
-    // The installed one runs under its id; the saved copy is refused, naming it.
+    let none = GrantedPlaces::new();
+    let (catalog, warnings) = Catalog::load_sources(
+        &[],
+        std::slice::from_ref(&saved),
+        Some(&store),
+        &none,
+        &mut |_| {},
+    );
+    // No grant was given to the folder: the installed one runs under its id; the saved copy
+    // is refused, naming it.
     let demo = catalog.get("demo").unwrap();
     assert!(matches!(demo.origin, PluginOrigin::Installed { .. }));
     assert_eq!(demo.manifest.as_ref().unwrap().version, "1.0.0");
@@ -257,12 +265,19 @@ fn a_saved_source_does_not_take_an_installed_id_at_start_but_a_folder_given_does
         "{why}"
     );
     assert_eq!(warnings.len(), 1, "{warnings:?}");
+    // Refused for the id the installed one holds, it never answers for that id.
+    assert_eq!(copy.id(), None);
+    assert!(matches!(
+        catalog.place_of("demo"),
+        Some(GrantPlace::Installed { .. })
+    ));
 
     // The same folder given (the dev loop's `plugins/`, also saved) shadows the installed one.
     let (catalog, _) = Catalog::load_sources(
         std::slice::from_ref(&saved),
         std::slice::from_ref(&saved),
         Some(&store),
+        &none,
         &mut |_| {},
     );
     let demo = catalog.get("demo").unwrap();
@@ -271,6 +286,43 @@ fn a_saved_source_does_not_take_an_installed_id_at_start_but_a_folder_given_does
         PluginOrigin::Local { shadows: Some(_) }
     ));
     assert_eq!(demo.manifest.as_ref().unwrap().version, "9.0.0");
+}
+
+#[test]
+fn at_start_the_copy_a_grant_was_given_to_is_loaded() {
+    let (tmp, store) = store_with(&["1.0.0"]);
+    let saved = tmp.path().join("saved");
+    write_plugin(&saved.join("demo-copy"), "demo", "9.0.0");
+    let folder = std::path::absolute(saved.join("demo-copy")).unwrap();
+    let to_folder = GrantPlace::Folder {
+        path: folder.to_string_lossy().into_owned(),
+    };
+    let to_installed = GrantPlace::Installed {
+        origin: file_origin(),
+    };
+    let load = |places: Vec<GrantPlace>| {
+        let granted = GrantedPlaces::from([("demo".to_owned(), places)]);
+        let saved = std::slice::from_ref(&saved);
+        Catalog::load_sources(&[], saved, Some(&store), &granted, &mut |_| {}).0
+    };
+
+    // Only the folder was granted: its copy loads, the installed one is shadowed.
+    let catalog = load(vec![to_folder.clone()]);
+    let demo = catalog.get("demo").unwrap();
+    assert_eq!(demo.manifest.as_ref().unwrap().version, "9.0.0");
+    assert!(matches!(
+        demo.origin,
+        PluginOrigin::Local { shadows: Some(_) }
+    ));
+    assert_eq!(catalog.place_of("demo"), Some(to_folder.clone()));
+
+    // A grant given to the installed copy keeps it, as does an old grant with no place.
+    for places in [vec![to_folder, to_installed.clone()], vec![]] {
+        let catalog = load(places);
+        let demo = catalog.get("demo").unwrap();
+        assert_eq!(demo.manifest.as_ref().unwrap().version, "1.0.0");
+        assert_eq!(catalog.place_of("demo"), Some(to_installed.clone()));
+    }
 }
 
 #[test]
@@ -285,6 +337,37 @@ fn a_refused_local_folder_does_not_shadow() {
         catalog.get("demo").unwrap().origin,
         PluginOrigin::Installed { .. }
     ));
+}
+
+#[test]
+fn with_every_copy_refused_the_installed_one_is_the_place_of_the_id() {
+    let (tmp, store) = store_with(&["1.0.0"]);
+    // Both copies are refused for their `papote` range, each still claiming `demo`.
+    let too_new = |dir: &Path, version: &str| {
+        let m = json!({ "id": "demo", "name": "DEMO", "version": version, "api": 1,
+            "papote": ">=99.0" });
+        fs::write(dir.join("plugin.json"), m.to_string()).unwrap();
+    };
+    let dir = store.version_dir("demo", "1.0.0").unwrap();
+    tree::set_writable(&dir.join("plugin.json"), true).unwrap();
+    too_new(&dir, "1.0.0");
+    let saved = tmp.path().join("saved");
+    write_plugin(&saved.join("demo-copy"), "demo", "9.0.0");
+    too_new(&saved.join("demo-copy"), "9.0.0");
+    let (catalog, _) = Catalog::load_sources(
+        &[],
+        std::slice::from_ref(&saved),
+        Some(&store),
+        &GrantedPlaces::new(),
+        &mut |_| {},
+    );
+    assert!(catalog.entries.iter().all(|e| e.manifest.is_err()));
+    assert_eq!(
+        catalog.place_of("demo"),
+        Some(GrantPlace::Installed {
+            origin: file_origin()
+        })
+    );
 }
 
 #[test]
