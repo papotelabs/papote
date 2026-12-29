@@ -50,27 +50,30 @@ impl Qa {
             .collect::<Result<_, String>>()?;
         let batch = format!("b{}{}", (self.sources.now)(), (self.sources.run_suffix)());
         let mut runs = Vec::with_capacity(scenarios.len());
-        for scenario in &scenarios {
-            let made = self.new_pending(scenario, Some(&batch));
-            match made {
+        // A batch is all or nothing: on a failure, the runs already written go.
+        let undo = |qa: &Qa, runs: &[Value]| {
+            for run in runs {
+                let _ = qa.store.remove_run(str_of(run, "id"));
+            }
+        };
+        for (i, scenario) in scenarios.iter().enumerate() {
+            match self.new_pending(scenario, Some((&batch, i + 1))) {
                 Ok(run) => runs.push(run),
                 Err(e) => {
-                    // A batch is all or nothing: the runs already written go.
-                    for run in &runs {
-                        let _ = self.store.remove_run(str_of(run, "id"));
-                    }
+                    undo(self, &runs);
                     return Err(e);
                 }
             }
         }
-        self.prune()?;
-        Self::changed(out);
+        // Nothing is pruned: the person has not said yes yet ([`Qa::prune`]).
         let run_ids: Vec<&str> = runs.iter().map(|r| str_of(r, "id")).collect();
         let pairs: Vec<(&str, &Scenario)> = run_ids.iter().copied().zip(&scenarios).collect();
+        let task = batch_task(&self.settings, &batch, &pairs).inspect_err(|_| undo(self, &runs))?;
+        Self::changed(out);
         Ok(json!({
             "runIds": run_ids,
             "title": format!("QA: {} scenarios", scenarios.len()),
-            "task": batch_task(&self.settings, &pairs),
+            "task": task,
         }))
     }
 }
