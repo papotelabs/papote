@@ -43,6 +43,7 @@ import { DevPill } from "./DevPill";
 import { HeaderTabs } from "./HeaderTabs";
 import { HistoryNav } from "./HistoryNav";
 import { SignOutButton } from "./SignOutButton";
+import { toastsBelow } from "./toastAnchor";
 import { BAR, BAR_BREAK, HEADER_ITEMS, SWITCHER_BOX, TB_ICON, TOUCH, WORKSPACE_ITEMS } from "./topbarLook";
 import { POP_ITEM, POP_ITEM_TEXT, POP_SEP } from "../dock/look";
 import { NMAIN, NMETA } from "../look";
@@ -170,7 +171,7 @@ export function Topbar(props: { workspace: Workspace | null; settings: boolean }
   // compact, the tabs last on a row of their own; narrow, the first row ending with Search…the gear,
   // the second holding Back and Forward, the plugins' items, Sign out and `header.end`, then the tabs' row.
   return (
-    <header class={BAR} data-topbar="">
+    <header class={BAR} data-topbar="" ref={toastsBelow}>
       <InjectPlace place="header.start" />
       <a class={LOGO} href="/" onClick={(e) => { followLink(e, "/"); }}>
         <Logo size={24} />

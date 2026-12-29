@@ -160,6 +160,21 @@ describe("the toast stack", () => {
     toasts.dismiss(id);
   });
 
+  it("draws the newest first, and drops a pointer's press on a toast it just pushed down", () => {
+    const host = mount(() => createComponent(Toasts, {}));
+    const first = toasts.pushView({}, null, "Dice", { text: "Rolled a 2" }, null);
+    const second = toasts.pushView({}, null, "Dice", { text: "Rolled a 5" }, null);
+    const order = () => [...host.querySelectorAll<HTMLElement>("[data-toast]")].map((el) => Number(el.dataset.toast));
+    expect(order()).toEqual([second, first]);
+    const close = host.querySelector<HTMLElement>(`[data-toast="${String(first)}"] button`);
+    close?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    expect(order()).toEqual([second, first]);
+    // The keyboard's press (detail 0) goes through: the focus moved with the toast.
+    close?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
+    expect(order()).toEqual([second]);
+    toasts.dismiss(second);
+  });
+
   it("a view's error toast puts its action and Investigate on one line under its words", () => {
     const host = mount(() => createComponent(Toasts, {}));
     const run = vi.fn();

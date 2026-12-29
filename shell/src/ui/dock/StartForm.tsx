@@ -28,6 +28,7 @@ import { DemoStrip, UnusableStrip } from "./ProviderNotes";
 import { Button, Chip, IconButton, Select, TextArea, pickFiles } from "../lib";
 import { cx } from "../lib/native";
 import { WandButton } from "../plugins/WandButton";
+import { anchorToasts } from "../frame/toastAnchor";
 import { InvestigateError } from "../InvestigateButton";
 import * as I from "./imageLook";
 import * as L from "./look";
@@ -209,7 +210,7 @@ export function StartForm(props: { frame: string | null; onCancel: () => void; o
   return (
     <section class={L.CV} id="cv-new" aria-label="New conversation">
       {/* Drawn as the open conversation's header: the chosen agent's avatar beside the title, the chip without its own. */}
-      <div class={L.CONVO_HEAD}>
+      <div class={L.CONVO_HEAD} ref={anchorToasts}>
         <IconButton icon="arrow-left" label="Back to the list" class="back-btn" onPress={() => { props.onCancel(); }} />
         <Show when={pame.value()} fallback={<span class={L.FACE_PENDING} aria-hidden="true" />}>
           {(v) => <AgentAvatar name={v().agent} workspace={where()} size={24} />}
