@@ -127,4 +127,9 @@ describe("notLoadedPage", () => {
     expect(node.children).toHaveLength(2);
     expect(notLoadedPage("Changes not loaded", retry, { hint: "" }).props).toEqual({ title: "Changes not loaded" });
   });
+
+  it("is the compact empty state when asked, for a panel", () => {
+    const retry = { label: "Retry", run: () => undefined };
+    expect(notLoadedPage("Diagnostics not loaded", retry, { compact: true }).props).toEqual({ title: "Diagnostics not loaded", compact: true });
+  });
 });

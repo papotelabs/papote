@@ -18,7 +18,7 @@ The contract has more than a hundred components; for a plugin tab these are the 
 | List and detail side by side | `ui-splitter` |
 | Selectable rows, a hierarchy, records in columns | `ui-list` (or `ui-item-list`), `ui-tree`, `ui-table` |
 | Facts, a number, a state | `ui-kv`, `ui-stat`, `ui-status`, `ui-badge` |
-| Loading, empty | `ui-empty` (with `ui-spinner` for loading) |
+| Loading, empty | `ui-empty` (with `ui-spinner` for loading); `compact: true` inside a card, a panel or a pane with other content |
 | A notice about the subject | `ui-callout` |
 | A form, a short one in a dialog | `ui-form-dialog` with `ui-text-field`, `ui-select`, `ui-switch` and the typed fields |
 | A deletion or other act that cannot be undone | `ui-confirm` with `tone: danger` |

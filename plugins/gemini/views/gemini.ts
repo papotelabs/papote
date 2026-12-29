@@ -5,13 +5,13 @@
 // others. Refresh, the header's one action, detects the CLI again and reads all three again.
 // Bundled into dist/views/gemini.js.
 
-import { drawSource, drawStatusSource, fact, foundCli, refreshItems, section, startTab, swapPage, tabActions } from "@papote/plugin/provider";
+import { drawSource, drawStatusSource, fact, foundCli, providerLink, refreshItems, section, startTab, swapPage, tabActions } from "@papote/plugin/provider";
 import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { GeminiAuth, GeminiCli, StatusRead } from "../shared/types.ts";
 import {
-  Region, STATUS_PAGE, cliAbsent, naming, overall, pluginSettingsLink, reader, sentence, service, signInAdvice, signInBadge, small, type Source,
+  Region, STATUS_PAGE, authPlace, cliAbsent, cliPlace, naming, overall, pluginSettingsLink, reader, sentence, service, signInAdvice, signInBadge, small, type Source,
 } from "./draw.ts";
-import { cliState, httpsOnly, isoMs, signIn } from "./model.ts";
+import { cliState, httpsOnly, isAbsence, isoMs, signIn } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -48,7 +48,7 @@ function build() {
 function drawCli(c: GeminiCli): ElementNode {
   const state = cliState(c);
   // Not set up, with its one remedy: no badge, no fact, no failure.
-  if (state === "missing" || state === "notGranted") return el("ui-stack", { gap: 3 }, cliAbsent(state, s));
+  if (isAbsence(state)) return el("ui-stack", { gap: 3 }, cliAbsent(state, s));
   const facts = [
     fact(s.t("factVersion"), c.version ?? s.t("unknown"), Boolean(c.version)),
     fact(s.t("factProgram"), s.rich("programWhere", { settings: pluginSettingsLink(s) })),
@@ -87,7 +87,7 @@ function drawStatus(read: StatusRead): ElementNode {
       const at = isoMs(i.updatedAt);
       const url = httpsOnly(i.url);
       parts.push(el("ui-stack", { gap: 1 }, [
-        url ? el("ui-link", { href: url }, [i.name]) : el("ui-text", { emphasis: "high" }, [i.name]),
+        url ? providerLink(url, i.name) : el("ui-text", { emphasis: "high" }, [i.name]),
         small(s.t("incidentMeta", { status: s.word("svc", i.status), impact: i.impact || "–", time: at === null ? "–" : s.time(at) })),
         small(s.t("incidentServices", { services: s.list(i.services) })),
         ...(i.latestUpdate ? [el("ui-text", { size: "small" }, [i.latestUpdate])] : []),
@@ -98,8 +98,8 @@ function drawStatus(read: StatusRead): ElementNode {
   return el("ui-stack", { gap: 3 }, parts);
 }
 
-const drawCliRegion = () => (page ? drawSource(page.cliBody, cli, s, drawCli, (r) => sentence(s.t("cliFailed", { reason: r }))) : []);
-const drawAuthRegion = () => (page ? drawSource(page.authBody, auth, naming(s, "readingAuth"), drawAuth, (r) => sentence(s.t("authFailed", { reason: r }))) : []);
+const drawCliRegion = () => (page ? drawSource(page.cliBody, cli, s, drawCli, (r) => sentence(s.t("cliFailed", { reason: r })), cliPlace(s)) : []);
+const drawAuthRegion = () => (page ? drawSource(page.authBody, auth, naming(s, "readingAuth"), drawAuth, (r) => sentence(s.t("authFailed", { reason: r })), authPlace(s)) : []);
 const drawStatusRegion = () => (page ? drawStatusSource(page, status, naming(s, "readingStatus"), drawStatus, STATUS_PAGE) : []);
 
 function drawPage(): MutationRecord[] {

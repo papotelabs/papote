@@ -131,7 +131,7 @@ describe("a run in an agent's worktree", () => {
     await send(shell.one("ui-tabs"), "select", { key: "history" });
     // The newest ended run opens first: the one whose worktree is gone, ended as any run.
     expect(shell.one("ui-log").props.log).toBe("run:x_3");
-    expect(shell.text()).toMatch(/Run of \d+:\d\d/);
+    expect(shell.text()).toMatch(/Run of (\S+ )?\d+:\d\d/); // An hour ago is the day before, just after midnight.
     expect(shell.text()).not.toContain("x_3");
     expect(shell.text()).toContain("worktree gone");
     await send(shell.byText("ui-button", "live · open"));

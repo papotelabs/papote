@@ -4,20 +4,19 @@
 //
 // One column (`context.columns` 1): the overall service line and both meters. Two or more: the
 // services and the quota in a two-column `ui-grid` that keeps both columns at any width
-// (`fold: false`), the services drawn compact (panelServices.ts: one overall badge beside the
-// heading, the services that are not operational, the open incidents); from three columns the
-// meters sit side by side in a two-column grid of their own. A quiet footer (the status page; no
-// link to the Claude tab, hidden until the person shows it) closes the services column, or the
-// panel at one column. Claude Code not set up or not signed in replaces the quota with what to do. `config` is not read: the panel has no
+// (`fold: false`), the services in the block every provider panel draws (`servicesPart`: the
+// heading, the overall pill, the services that are not operational, the open incidents and the
+// status page's link); from three columns the meters sit side by side in a two-column grid of
+// their own. No link to the Claude tab, hidden until the person shows it. Claude Code not set up
+// or not signed in replaces the quota with what to do. `config` is not read: the panel has no
 // setting. The services and the quota are `Region`s, each drawn again alone when its answer
 // comes, so a focus elsewhere is kept. Bundled into dist/views/panel.js.
 
-import { startPanel, swapPage } from "@papote/plugin/provider";
+import { panelHeading, servicesPanelPage, servicesPart, sourcePart, startPanel, swapPage, type ServicesPanelPage } from "@papote/plugin/provider";
 import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { ClaudeCli, PlanUsage, StatusRead } from "../shared/types.ts";
-import { Region, cliAbsent, failure, loading, meter, naming, reader, sentence, signInHelp, small, type Source } from "./draw.ts";
-import { cliState, meters, planMeters, planName } from "./model.ts";
-import { footer, servicesColumn, statusPageOf } from "./panelServices.ts";
+import { STATUS_PAGE, cliAbsent, loading, meter, naming, overall, quotaPlace, reader, sentence, signInHelp, small, type Source } from "./draw.ts";
+import { cliState, meters, planMeters, planName, serviceLook } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -25,12 +24,12 @@ let columns = 2;
 let cli: Source<ClaudeCli> = { state: "loading" };
 let quota: Source<PlanUsage | null> = { state: "loading" };
 let status: Source<StatusRead> = { state: "loading" };
-let page: { root: ElementNode; servicesBox: Region; planBox: Region; footBox: Region; footUrl: string | null } | null = null;
+let page: ServicesPanelPage | null = null;
 
 const now = () => Date.now();
 const narrow = () => columns <= 1;
 
-const services = (): ElementNode => servicesColumn(status, s, narrow());
+const services = (): ElementNode => servicesPart(status, naming(s, "readingStatus"), { narrow: narrow(), overall: (st) => overall(st, s), look: serviceLook, statusPage: STATUS_PAGE });
 
 /** Claude Code not installed or not signed in: what to do, in the quota's place. */
 function cliBlock(c: ClaudeCli): ElementNode | null {
@@ -47,15 +46,10 @@ function planHeading(): string {
   return name ? s.t("quotaHeadingPlan", { plan: name }) : s.t("quotaHeading");
 }
 
-function plan(): ElementNode {
-  const blocked = cli.state === "ok" ? cliBlock(cli.value) : null;
-  if (blocked) return blocked;
-  if (quota.state === "loading") return loading(naming(s, "readingQuota"));
-  if (quota.state === "failed") return failure(sentence(s.t("quotaFailed", { reason: quota.reason })));
+function planOf(p: PlanUsage | null): ElementNode {
   const head: ElementNode[] = [];
   // The default level: the Dashboard's slot shifts it by 2, an `h4` under the panel's `h3` title.
-  if (!narrow()) head.push(el("ui-heading", {}, [planHeading()]));
-  const p = quota.value;
+  if (!narrow()) head.push(panelHeading(planHeading()));
   if (p === null) return el("ui-stack", { gap: 2 }, [...head, el("ui-text", { size: "small" }, [s.t("noTurn")])]);
   const t = now();
   // One column shows the plan's two windows only; each model's week waits for a wider panel.
@@ -70,34 +64,21 @@ function plan(): ElementNode {
   return el("ui-stack", { gap: 2 }, parts);
 }
 
-function build(): NonNullable<typeof page> {
-  const servicesBox = new Region({});
-  const planBox = new Region({});
-  const footBox = new Region({});
-  // Wide: the footer closes the services column, which is shorter than the quota, so it fills
-  // the room under the services rather than adding a line under the quota's last one.
-  const root = narrow()
-    ? el("ui-stack", { gap: 3 }, [servicesBox.node, planBox.node, footBox.node])
-    : el("ui-grid", { columns: 2, gap: 4, fold: false }, [el("ui-stack", { gap: 3 }, [servicesBox.node, footBox.node]), planBox.node]);
-  return { root, servicesBox, planBox, footBox, footUrl: null };
+/** The quota's column; a failed read is the toast and the muted "not loaded" with Retry, as in the tab. */
+function plan(): ElementNode {
+  const blocked = cli.state === "ok" ? cliBlock(cli.value) : null;
+  if (blocked) return blocked;
+  return sourcePart(quota, quotaPlace(s), {
+    loading: () => loading(naming(s, "readingQuota")), ok: planOf, failed: (reason) => sentence(s.t("quotaFailed", { reason })),
+  });
 }
 
-/** The services, and the footer when the status page the last read names is another one. */
-function drawServices(): MutationRecord[] {
-  if (!page) return [];
-  const out = page.servicesBox.fill(services());
-  const url = statusPageOf(status);
-  if (page.footUrl !== url) {
-    page.footUrl = url;
-    out.push(...page.footBox.fill(footer(s, url)));
-  }
-  return out;
-}
-const drawPlan = (): MutationRecord[] => (page ? page.planBox.fill(plan()) : []);
+const drawServices = (): MutationRecord[] => (page ? page.servicesBox.fill(services()) : []);
+const drawPlan = (): MutationRecord[] => (page ? page.cliBox.fill(plan()) : []);
 
 /** Draws the whole panel again (a new width or locale). */
 function redraw(): void {
-  const next = build();
+  const next = servicesPanelPage(narrow());
   const out = swapPage(page, next);
   page = next;
   send(...out, ...drawServices(), ...drawPlan());

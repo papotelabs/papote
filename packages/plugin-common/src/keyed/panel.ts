@@ -10,7 +10,7 @@
 import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, poller, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { KeyedProvider } from "./plugin.ts";
 import type { ProviderPluginStatus } from "./types.ts";
-import { Region, failure, inOrder, keyBadge, keyLine, loading, readStatus, sentence, stateBadge, updatedLine, type Source } from "./draw.ts";
+import { Region, failedPlace, readWorked, inOrder, keyBadge, keyLine, loading, readStatus, stateBadge, updatedLine, type Source } from "./draw.ts";
 import { columnsOf, defaultModel, modelLabel } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -22,6 +22,8 @@ interface Panel {
   columns: number;
   status: Source<ProviderPluginStatus>;
   page: { root: ElementNode; box: Region } | null;
+  /** Retry of a failed read: the state read again. */
+  retry: () => void;
 }
 
 const narrow = (panel: Panel) => panel.columns <= 1;
@@ -40,7 +42,9 @@ function facts(panel: Panel, st: ProviderPluginStatus): ElementNode {
 function body(panel: Panel): ElementNode {
   const { s, status } = panel;
   if (status.state === "loading") return loading(s);
-  if (status.state === "failed") return failure(sentence(s.t("failed", { reason: status.reason })));
+  // A failed read: the toast, and the muted line with Retry in its place.
+  if (status.state === "failed") return failedPlace(s, status.reason, panel.retry);
+  readWorked(s);
   const st = status.value;
   const badge = keyBadge(st, s);
   const parts: ElementNode[] = [el("ui-row", { gap: 2, wrap: true }, [stateBadge(st, s), ...(badge ? [badge] : [])])];
@@ -55,7 +59,7 @@ const drawBox = (panel: Panel): MutationRecord[] => (panel.page ? panel.page.box
 
 /** Starts `plugin`'s panel: to call once, from the view's module. */
 export function startPanel(plugin: KeyedProvider): void {
-  const panel: Panel = { s: strings(plugin, "en"), columns: 1, status: { state: "loading" }, page: null };
+  const panel: Panel = { s: strings(plugin, "en"), columns: 1, status: { state: "loading" }, page: null, retry: () => undefined };
 
   /** Draws the whole panel again (a new width or locale). */
   function redraw(): void {
@@ -71,6 +75,7 @@ export function startPanel(plugin: KeyedProvider): void {
     panel.status = v;
     send(...drawBox(panel));
   });
+  panel.retry = () => { void take(readStatus(plugin, false)); };
 
   onContext((context) => {
     const next = columnsOf(context);

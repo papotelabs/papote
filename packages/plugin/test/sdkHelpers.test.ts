@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { askWith } from "../src/view/ask";
-import { byteUnit, formats } from "../src/view/format";
+import { byteUnit, formats, sizeText } from "../src/view/format";
 import { catalogue, fill, fillerFor, pluralKey, supported } from "../src/view/i18n";
 import { createPoller, type PollTimers } from "../src/view/poller";
 import { flattenTree, TreeRows, type TreeItem } from "../src/view/treeModel";
@@ -39,7 +39,14 @@ describe("formats", () => {
   it("counts bytes in binary units with three significant digits", () => {
     expect(f.bytes(0)).toBe("0 B");
     expect(f.bytes(512)).toBe("512 B");
-    expect(f.bytes(1536)).toMatch(/^1\.5 [kK]B$/);
+    // `Intl`'s own spaces stay (a plain one in English, a no-break one in German).
+    expect(f.bytes(1536)).toBe("1.5 KB");
+    expect(f.bytesChange(-1536)).toBe("-1.5 KB");
+    expect(f.bytesChange(2048)).toBe("+2 KB");
+    // "KB" in every locale whose Intl writes "kB"; another locale's own unit stays.
+    expect(formats("de").bytes(1536)).toMatch(/^1,5\sKB$/);
+    expect(formats("fr").bytes(1536)).toMatch(/^1,5\s?ko$/);
+    expect(sizeText(new Intl.NumberFormat("en", { style: "unit", unit: "megabyte", unitDisplay: "short" }), 3)).toBe("3 MB");
     expect(f.bytes(596 * 1024 * 1024)).toBe("596 MB");
     expect(f.bytes(Number.NaN)).toBe("0 B");
     expect(f.bytesChange(412 * 1024 * 1024)).toBe("+412 MB");

@@ -186,11 +186,14 @@ export interface ProgressProps {
  * An empty state: a place with nothing to show yet says why and offers the one action that fills
  * it. `title` is its heading, `text` the line under it, `icon` a Lucide name above it; its
  * children are the action (a `ui-button`, two at most). Centred in the room it is given.
+ * `compact`: for a place inside a card, a panel or a pane that has other content: the icon beside
+ * the words, aligned to the start, with no room lifted above or below, so it is as tall as its words.
  */
 export interface EmptyProps {
   title: string;
   text?: string;
   icon?: string;
+  compact?: boolean;
 }
 
 /**
