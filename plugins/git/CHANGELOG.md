@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-29
+
 ### Added
 
 - `git.show_changes`, a read-only tool for the agent to **show** the person a change: it leaves a card in the conversation saying what is compared (a folder's uncommitted changes, what it has checked out against a base, or one commit against its parent), in which folder (`folder`: `.` for the main checkout, `.papote/work/<name>` or `<name>` for a conversation's worktree; by default the folder the conversation works in), and how many files and lines changed, with a **See diff** button that opens the Review screen on it, on `path` when one is named. Nothing opens until the person clicks. When nothing changed it says so and shows no card; an unknown or removed worktree, an unknown base or revision, an argument that does not go with `show` and a file that is not in the change are refused with what to give instead.
@@ -30,6 +32,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The manifest names the Papote it needs (`"papote": ">=0.2.0-beta.1"`): an older Papote, which knows neither the `conversation/item` menu place nor a route's `pane`, refuses to install or load this version instead of failing on them.
 - A full commit hash is shown by its first 7 characters in the Review's pair line, its pickers and the diff's head label.
 - The blame marks in the Files editor's gutter say what they are: a commit's tooltip and its card's title start with "Last change: ", before the commit's hash and summary.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

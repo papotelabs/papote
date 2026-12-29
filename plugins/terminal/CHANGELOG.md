@@ -6,9 +6,12 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-29
+
 ### Changed
 
 - The tab of an agent's session shows a small robot pill without the conversation's title, which is in the tab's tooltip and in the line above the screen. The strip of tabs starts at the page's edge.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

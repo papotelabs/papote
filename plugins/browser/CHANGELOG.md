@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-29
+
 ### Added
 
 - **`layout` tool.** The core's `browser.layout { selector?, tab? }`: a script run in the core's own world of the page over the visible elements' boxes and styles. It answers display defects worst first (`page-overflow`, `broken-image`, `clipped-text`, `covered`, `off-viewport`, `overflowing`, `overlap`, `misaligned`, `truncated`), each with a count and up to five examples (selector, summary, box), and counts of the elements checked. A heuristic, never a review: pair it with a screenshot. Needs read access on a shared tab.
@@ -23,6 +25,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - **A page that does not load shows the plugin's own page**, never the engine's branded one: "This page did not load", what happened and what to do in plain words (connection refused, no such site, timed out, no internet, a certificate that is not valid, a port browsers do not open, and one general text), **Retry**, and the engine's code as a small detail. It reads the `loadError` the core gives each tab and goes away by itself when the page loads; an address refused before the page moves (`net::ERR_UNSAFE_PORT`) draws the same page, whose Retry opens that address again. An agent's tab shows it without Retry. Back, Reload and the address bar keep working over it. Failures that are not a page's load (the tab list not read) stay a notice.
 - **The new-tab page** is an empty state with the recent sites: the address is typed in the toolbar's bar, the only one, which takes the focus when a new tab is shown. Each recent site has a **Remove** ("Remove {host}"), which holds until the Browser tab is loaded again, even with a tab open on that host; an address that failed to load is not kept as a recent site.
 - **URL check panel**, in plainer words: the status code is said once ("Up", then "Status code 200"; no row when there is none), "Leads to" for a page that sends elsewhere, "error messages", "script errors", "files that did not load" and "files from hosts not allowed" for the page's problems; its form ends with Cancel, then Save.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

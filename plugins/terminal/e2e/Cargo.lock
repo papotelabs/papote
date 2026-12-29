@@ -581,7 +581,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "papote-core"
-version = "0.2.0-beta.3"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -601,7 +601,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-host"
-version = "0.2.0-beta.3"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "libc",
@@ -633,7 +633,7 @@ dependencies = [
 
 [[package]]
 name = "papote-process"
-version = "0.2.0-beta.3"
+version = "0.2.0"
 dependencies = [
  "libc",
  "process-wrap",
@@ -644,7 +644,7 @@ dependencies = [
 
 [[package]]
 name = "papote-proxy"
-version = "0.2.0-beta.3"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.3.4",
@@ -655,7 +655,7 @@ dependencies = [
 
 [[package]]
 name = "papote-runs"
-version = "0.2.0-beta.3"
+version = "0.2.0"
 dependencies = [
  "papote-core",
  "papote-process",
@@ -666,7 +666,7 @@ dependencies = [
 
 [[package]]
 name = "papote-terminal"
-version = "0.2.0-beta.3"
+version = "0.2.0"
 dependencies = [
  "alacritty_terminal",
  "async-trait",

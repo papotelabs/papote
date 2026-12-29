@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.3.19] - 2026-12-29
+
 ### Changed
 
 - What fails is told in a toast, never drawn in the tab or the Pages pane: a wiki, a page or search results that could not be read say "… not loaded" in their place, with **Retry** (on the toast too), and what was read before stays shown. A read the Wiki makes again by itself tells the same failure once.
@@ -18,6 +20,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - Sources: one icon a row (a file's link has its own), long paths stay in the pane, a long list scrolls in its box, and **Add source** and **Edit list in Files** are two alike buttons.
 - The Pages pane's search reads "Search the wiki"; a result is its page's name as a link, then its folder and an excerpt with no Markdown marks.
 - A slow adoption or source removal says so ("Saving …"), then how it ended, in the same toast.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

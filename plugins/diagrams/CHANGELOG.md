@@ -6,12 +6,15 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-29
+
 ### Changed
 
 - Mermaid 13 draws the diagrams (12.4.1 before): the same kinds of diagram, drawn several times faster, with drawing code about half the size. Layouts and line routing differ a little from before.
 - Labels are drawn as text. `<br/>`, `<b>`, `<i>`, `<u>`, `<s>`, `<sub>`, `<sup>` and Markdown strings still format a label; any other HTML tag now shows as written.
 - Mermaid's security level is `stricter`: a link or an image whose address leaves the document is left out of the drawing (Papote already removed them when cleaning it).
 - A text that is no diagram shows Mermaid's reason alone, without its hint for integrators.
+- Rebuilt for Papote 0.2.0.
 
 ### Removed
 

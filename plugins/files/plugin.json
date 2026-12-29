@@ -13,7 +13,7 @@
       { "tone": "ink", "points": [[16, 3], [16, 16], [0, 16]] }
     ]
   },
-  "version": "0.15.7",
+  "version": "0.15.8",
   "api": 1,
   "publisher": {
     "name": "Papote",
@@ -27,7 +27,7 @@
     "ripgrep"
   ],
   "license": "BUSL-1.1",
-  "releaseNotes": "The agent's `edit` and `write` now record which conversation wrote each uncommitted line range (in `.git/papote-line-owners.json`), so **Ask about these lines**, in the Files editor's and the Git diff's right-click menu, opens the conversation that wrote a selection. No new permission. Rebuilt for Papote 0.1.17.",
+  "releaseNotes": "**Auto save is on by default**: a file is saved a second after you stop typing. If you had chosen *Off*, choose it again after the update. **Search in all files** searches as you type. One click opens a file, open tabs come back after a reload, PDF documents open, and the editor takes files up to 20 MB. Edits typed while a save runs are no longer lost, and a file with a very long line is no longer damaged by a save. No new permission.",
   "backend": {
     "kind": "wasm",
     "component": "dist/backend/files.wasm"

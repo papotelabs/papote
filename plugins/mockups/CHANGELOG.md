@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-29
+
 ### Changed
 
 - What fails is told in a toast, never drawn in the tab or the Mockups pane: mockups or a mockup that could not be read say "… not loaded" in their place, with **Retry** (on the toast too), and what was read before stays shown. A read the tab or the pane makes again by itself tells the same failure once.
@@ -16,6 +18,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - A live mockup is laid out at its own width rather than squeezed into the tab, in a box that scrolls sideways; a mockup taller than the room left scrolls both ways inside it, so its sideways bar stays in view. Source shows one wrapped block, ready to paste, with Copy.
 - Cards name the mockup's kind in words; the pane's search reads "Search mockups", and a result is the mockup's name as a link, then its folder. The kinds' descriptions are in plain words.
 - A `ui` mockup's `ui-checkbox` takes `done` (a done to-do: its label struck through). The guide says when a `ui-scroll` is capped at 24rem and when it fills its room.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

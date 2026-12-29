@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.1.20] - 2026-12-29
+
 ### Changed
 
 - The Dashboard panel's **Services** block (its heading, its pill and its link to status.claude.com) is the one of the Codex and Gemini panels, with the plan quota beside or under it; the tab's overall state is the same pill. A read that failed (Claude Code, the plan quota, the services) shows a quiet line with **Retry** in its place instead of a red block, and a refusal of Papote's sandbox explains itself with no notification.
@@ -13,6 +15,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The Claude tab is hidden until **Show the tab** is on in the plugin's settings (off by default: the Dashboard panel shows the essentials). The panel no longer links to the tab.
 - The tab is laid out as the Codex and Gemini tabs are: **Claude Code**, **Sign-in** (a card of its own), **Plan quota**, **Service status**. One **Refresh** in the header detects Claude Code again and reads everything again (**Look again** is gone), with one "Updated" time beside it instead of "Status read at", "Detected" and "asked every … minutes". Links and words name **Settings › Agents & models › Providers**.
 - Claude Code not found is drawn as not set up, with the one thing to do, instead of a red "Not found" (on the panel too); the sign-in then waits for Claude Code instead of showing as not signed in. Each loading state names what is read.
+- Rebuilt for Papote 0.2.0.
 
 ### Fixed
 

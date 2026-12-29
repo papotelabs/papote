@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.15.8] - 2026-12-29
+
 ### Changed
 
 - **Search in all files** (Ctrl Shift F) searches as you type, 300 ms after the last key (Enter at once); emptying the field, its clear button or Escape clears the results and the count at once. **Match case** and **Regular expression** are toggles beside the field (Alt C, Alt R outside macOS). A summary row holds the count, **Collapse all** and **Search again**. A file row shows its name first, then its folder, cut at its start. The side says what happened: a start page with this session's last five searches, no match (with **Turn off Match case**), an invalid regular expression on the field (with **Search as plain text**, the last results kept, dimmed), files not listed or a search stopped at its time limit, and a failure with **Try again**. While a search runs, the last results stay, dimmed. Find references' rows get the same look. No new permission.
@@ -17,6 +19,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - **Auto save is on by default:** a file is saved a second after you stop typing (the setting **Auto save**, now *After a delay*). **If you had chosen *Off*, choose it again after the update:** *Off* was the default until now, and a choice equal to the default is not stored, so it cannot be told from one never made. *When the editor loses focus*, if you had chosen it, is kept; so is *Off* once you choose it again. It is still the same save as Ctrl S, without the “Saved” toast: a read-only file, or one in a clash with the disk, is not saved, a file changed on disk is never overwritten, and a save that was refused is not tried again until the next change. No new permission.
 - **A save that waits is no longer dropped:** with *After a delay*, going to another file, switching to **Rendered** (or an SVG’s **Preview**), closing the tab, switching to another worktree or moving the focus out of the editor before the delay is up saves at once, in the file and the root it was typed in. The tab waits for the save to end (three seconds at most) before it shows the other file, so the unsaved mark is right, and Rendered draws what was just saved. Closing a tab no longer asks about edits the save has just written: it waits for that save to end, and still asks when the save was refused or failed. A save whose end is never told (the file had changed on disk, the change was merged in, and your own edits were undone meanwhile) is given up after twenty seconds: the tab then closes when nothing is unsaved and asks otherwise, and the file is saved by itself again. Unsaved edits found when the Files tab is opened again are saved after the delay. A save started with Ctrl S is waited for in the same way.
 - **Largest file the editor opens** is now 20 MB by default (it was 10 MB); a value you set yourself is kept. It still goes up to 32 MB.
+- Rebuilt for Papote 0.2.0.
 
 ### Added
 

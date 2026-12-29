@@ -6,6 +6,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-29
+
 ### Added
 
 - **Decline** on the card an agent leaves to allow a script, next to **Allow**. The card then says "Declined. {name} will not run." and keeps only its link to the Runner tab. Agents are told you declined and not to ask again: `ask_allow`, `start` and `restart` show no new card for that line (`reason: "declined"`), `allow_script` is refused, and `list_scripts` gives `declined: true`. Allow in the Runner tab, or saving the script there, clears it; a changed line is a new question. The note is kept beside the approvals; an approvals file written before still loads.
@@ -25,6 +27,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - **The Dashboard panels** tell a failed read in a toast with **Retry**, told once for the same failure; with nothing read yet their place says "Runs not loaded" or "Scripts not loaded", with Retry, and what was read before stays on a later failure. A refused Start, Stop or Restart, and picks that were not saved, are toasts too, no longer red banners in the panel. **Runs** with no run yet has one button, **Open Runner**, and no second link; **Quick start** in a workspace with no script says "No scripts yet" with **Open Runner**, else **Pick scripts**.
 - A failed Start, Stop or Restart says the reason alone: "broken did not start: no-such-program was not found on your PATH", without the core's request name (`run.start: `) in front, in the tab, the panels and the allow card.
 - The settings **Log keep days** and **Log keep MiB** are now **Days logs are kept** and **Space for logs**. The store page says that an agent may also allow a script itself when your approval level lets it, without naming the tool.
+- Rebuilt for Papote 0.2.0.
 
 ## [0.2.1] - 2026-12-20
 
