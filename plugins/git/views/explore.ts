@@ -219,6 +219,11 @@ export class ConflictSection {
   /** Counts the loads: only the last one's answer is kept, so one file's text never sits under another's path. */
   private loads = 0;
   private saves = 0;
+  /**
+   * Counts the resets (another page, another folder), never the reads of the same page: a stage
+   * started before one neither says nor offers a Retry there, since Retry stages in the folder looked at.
+   */
+  private context = 0;
   private progress: Text = text("");
   private status: ElementNode<"ui-text"> | null = null;
   private statusText: Text = text("");
@@ -232,6 +237,7 @@ export class ConflictSection {
   reset(): void {
     this.loads += 1;
     this.saves += 1;
+    this.context += 1;
     this.data = null;
   }
 
@@ -272,19 +278,23 @@ export class ConflictSection {
 
   private async stage(path: string): Promise<void> {
     const w = this.host.words();
+    const context = this.context;
     this.say("", null, false);
     const staged = await this.host.backend().stage({ paths: [path] });
     let why: string | null = null;
     if (!staged.ok) why = staged.reason;
     else if (!staged.value.ok) why = staged.value.message;
+    // The person moved meanwhile: the page shown is another's, and a Retry would stage there.
+    const here = context === this.context;
     if (why === null) {
+      if (!here) return;
       this.say(w.t("resolvedStaged", { path }), "success", false);
       this.host.reload();
       return;
     }
-    // Not staged: told in a toast, and Mark as resolved is on again.
-    tell(w, "git-conflict-stage", w.t("editFailed", { reason: why }), () => void this.stage(path));
-    this.say("", null, true);
+    // Not staged: told in a toast, and Mark as resolved is on again. Its Retry does nothing once the person moved.
+    tell(w, "git-conflict-stage", w.t("editFailed", { reason: why }), here ? () => { if (context === this.context) void this.stage(path); } : undefined);
+    if (here) this.say("", null, true);
   }
 
   draw(path: string): ElementNode[] {
