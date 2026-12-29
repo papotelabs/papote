@@ -4,10 +4,12 @@
 // Connections (which compose services call which, as a graph or a table; a scan adds the links
 // seen in the sockets). Engine and container actions run in the backend's background and the tab
 // follows them (`actions`); Up asks first, once per file. Prompts are in `prompts.ts`; the
-// Connections page's graph, table and Mermaid dialog in `connections.ts`.
+// Connections page's graph, table and Mermaid dialog in `connections.ts`. A failure, of a read or
+// of an action, is a toast (`failures.ts`), never text in the layout.
 
-import { ROOT_ID, ask as askBackend, call, el, errorMessage, insert, onDispose, onInit, poller, remove, send, visible, type Child, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
-import { asAction, asActions, asConnections, asContainers, asFiles, asLogLines, asSettings, asUps, plain } from "./answers.ts";
+import { ROOT_ID, ReadTeller, ask as askBackend, call, el, errorMessage, insert, notLoaded, notLoadedPage, onDispose, onInit, poller, remove, send, visible, type Child, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
+import { asAction, asActions, asConnections, asContainers, asFiles, asLogLines, asScans, asSettings, asUps, plain } from "./answers.ts";
+import { JobTeller, actionFailure, actionWhat, scanFailure, targetOf, tellFailure, toastText, upFailure, type Failure } from "./failures.ts";
 import { confirmStopDialog, confirmUpDialog } from "./prompts.ts";
 import { graphView, mermaidDialog, tableView, type GraphOptions } from "./connections.ts";
 import { actionRow, composeRows, containersTable, dockerfileRow, scanBadge, upRunRow } from "./rows.ts";
@@ -26,6 +28,15 @@ let containers: Containers | null = null;
 let ups: UpRun[] = [];
 /** The engine's and the containers' last action, run in the background. */
 let actions: Action[] = [];
+let scans: Scan[] = [];
+/** The failed jobs this tab told, so each is told once. */
+const jobs = new JobTeller();
+/** Each page's words for a failed read, whether its last read failed, and its toast. */
+const PAGES: Record<Tab, { what: string; notLoaded: string; failed: boolean; teller: ReadTeller }> = {
+  files: { what: "the Docker files", notLoaded: "Docker files not loaded", failed: false, teller: new ReadTeller("docker-read-files") },
+  containers: { what: "the containers", notLoaded: "Containers not loaded", failed: false, teller: new ReadTeller("docker-read-containers") },
+  connections: { what: "the connections", notLoaded: "Connections not loaded", failed: false, teller: new ReadTeller("docker-read-connections") },
+};
 /** The compose file whose Up waits for the person's yes, and those already confirmed (this tab's life). */
 let confirmUp: string | null = null;
 const upConfirmed = new Set<string>();
@@ -37,9 +48,7 @@ let settings: Settings = { refreshSeconds: 10, scanSeconds: 20, sharedCallers: 6
 let all = false;
 let logsOf: Container | null = null;
 let logLines: LogLine[] | null = null;
-/** The last action that failed: a short title, and Docker's words behind Details. */
-let error: { title: string; detail: string } | null = null;
-let errorOpen = false;
+let logFailed = false;
 let busy = false;
 let rootNode: ElementNode | null = null;
 let shape: "graph" | "table" = "graph";
@@ -51,28 +60,40 @@ let confirmStop = false;
 /** Until when the tab follows the engine every two seconds, and which state it waits for. */
 let engineUntil = 0;
 let engineOn = true;
-/** Read again was pressed: the read under way asks the engine whatever the backend keeps of its last answer. */
+/** Read again (or Retry) was pressed: the read under way asks the engine whatever the backend keeps of its last answer, and tells a failure again. */
 let fresh = false;
 
 /** What a read of the engine adds to its call: `fresh` on Read again and while an engine start or stop is followed. */
 const asking = (): { fresh?: true } => (fresh || engineUntil > Date.now() ? { fresh: true } : {});
 
 const message = errorMessage;
+const retry = { label: "Retry", run: (): void => void refresh(true) };
+const actionTarget = (a: Pick<Action, "ids">): string => targetOf(a.ids, containers?.state === "available" ? containers.containers : []);
 
-/** Runs `work`; when it fails, `title` says what failed (the bell gets it too, from the backend). */
-async function guard(work: () => Promise<void>, title = "Docker did not answer"): Promise<void> {
+/** Runs `work` with the tab busy (its buttons off), drawn before and after. */
+async function working<T>(work: () => Promise<T>): Promise<T> {
   busy = true;
   render();
   try {
-    await work();
-    error = null;
-  } catch (e) {
-    error = { title, detail: message(e) };
-    errorOpen = false;
+    return await work();
   } finally {
     busy = false;
+    render();
   }
-  render();
+}
+
+/** Starts a job (Up, Start, Stop, the engine's, a scan, its Stop); refused, it is told now as `failure`.
+ * Answers whether it started: one that fails later is told by the reads of the jobs. */
+async function launch(failure: Failure, work: () => Promise<unknown>): Promise<boolean> {
+  return working(async () => {
+    try {
+      await work();
+      return true;
+    } catch (e) {
+      tellFailure(failure, message(e));
+      return false;
+    }
+  });
 }
 
 /** Calls the backend and checks the answer's shape: another shape is an error to show, not a throw while drawing. */
@@ -86,16 +107,33 @@ async function readFiles(): Promise<void> {
   files = await ask("files", {}, asFiles);
 }
 
-async function readContainers(): Promise<void> {
-  [containers, ups, actions] = await Promise.all([ask("containers", { all, ...asking() }, asContainers), ask("upRuns", {}, asUps), ask("actions", {}, asActions)]);
+/** Reads the jobs, on Containers and on Connections, and tells those that failed since (`failures.ts`). */
+async function readJobs(): Promise<void> {
+  [ups, actions, scans] = await Promise.all([ask("upRuns", {}, asUps), ask("actions", {}, asActions), ask("scanState", {}, asScans)]);
+  jobs.tellRead({ ups, actions, scans }, actionTarget);
   // An engine start or stop that failed: no use waiting for the engine any more.
   if (actions.some((a) => a.kind.startsWith("engine") && a.state === "failed")) engineUntil = 0;
 }
 
+async function readContainers(): Promise<void> {
+  [containers] = await Promise.all([ask("containers", { all, ...asking() }, asContainers), readJobs()]);
+}
+
 async function readConnections(): Promise<void> {
-  const read = await ask("connections", { ...(project ? { project } : {}), ...asking() }, asConnections);
+  const [read] = await Promise.all([ask("connections", { ...(project ? { project } : {}), ...asking() }, asConnections), readJobs()]);
   connections = read;
   if (read.state === "available") project = read.project;
+}
+
+const READS: Record<Tab, () => Promise<void>> = { files: readFiles, containers: readContainers, connections: readConnections };
+
+/** Reads `page`. A failure is a toast with Retry: once while it keeps failing the same way, again
+ * when the person `asked` (Read again, Retry); what was read stays on screen. */
+async function readPage(page: Tab, asked = false): Promise<void> {
+  const failure = await working(() => READS[page]().then(() => null, (e: unknown) => toastText(`Could not read ${PAGES[page].what}: ${plain(message(e))}`)));
+  PAGES[page].failed = failure !== null;
+  PAGES[page].teller.end(failure, asked, retry);
+  render();
 }
 
 /** Whether the tab follows closely: the engine is powering, compose runs or a scan samples. */
@@ -104,12 +142,9 @@ function following(): boolean {
 }
 
 /** Reads Containers and Connections every `refreshSeconds` (every two seconds while `following`), while
- * shown; Files is read only on demand. `guard` keeps a failure, so a read never rejects. */
+ * shown; Files is read only on demand. `readPage` tells a failure, so a read never rejects. */
 const poll = poller<void>({
-  read: () => guard(async () => {
-    if (tab === "containers") await readContainers();
-    else if (tab === "connections") await readConnections();
-  }),
+  read: () => (tab === "files" ? Promise.resolve() : readPage(tab, fresh)),
   onAnswer: () => {
     if (engineUntil > 0 && containers && (containers.state === "available") === engineOn) {
       engineUntil = 0;
@@ -122,19 +157,22 @@ const poll = poller<void>({
 });
 
 /** Reads the open view again, and waits for it; the poller times the next read. `again`: the
- * person pressed Read again, so the engine is asked even if it just said it could not list. */
+ * person pressed Read again or Retry, so the engine is asked even if it just said it could not list. */
 async function refresh(again = false): Promise<void> {
   fresh = again;
   try {
-    if (tab === "files") await guard(readFiles);
+    if (tab === "files") await readPage("files", again);
     else await poll.now();
   } finally {
     fresh = false;
   }
 }
 
+/** A page's place while it has nothing to draw: its read under way, or not loaded (its read failed) with Retry. */
+const nothingYet = (page: Tab, reading: string): ElementNode => (PAGES[page].failed ? notLoadedPage(PAGES[page].notLoaded, retry) : pending(reading));
+
 function filesView(): Child[] {
-  if (!files) return [pending("Reading the Docker files…")];
+  if (!files) return [nothingYet("files", "Reading the Docker files…")];
   const out: Child[] = [];
   for (const problem of files.problems) out.push(el("ui-text", { size: "small", tone: "warning" }, [plain(problem)]));
   if (files.dockerfiles.length === 0 && files.composeFiles.length === 0) {
@@ -162,33 +200,32 @@ function askUp(file: string): void {
 
 async function up(file: string): Promise<void> {
   tab = "containers";
-  await guard(async () => {
-    await call("up", { file });
-  }, `Bringing up ${plain(file)} failed`);
+  await launch(upFailure(file), () => call("up", { file }));
   await refresh();
 }
 
 /** Starts or stops containers: the backend answers at once with the action, run in the background, which the tab follows. */
-async function act(handler: "start" | "stop", ids: string[], title: string): Promise<void> {
-  await guard(async () => {
+async function act(handler: "start" | "stop", ids: string[]): Promise<void> {
+  const started = await launch(actionFailure(handler, actionTarget({ ids })), async () => {
     const action = await ask(handler, { ids }, asAction);
     actions = [...actions.filter((a) => a.kind === "engineStart" || a.kind === "engineStop"), action];
-  }, title);
-  if (!error) await refresh();
+  });
+  if (started) await refresh();
 }
 
-const start = (ids: string[]) => act("start", ids, ids.length === 1 ? "Starting the container failed" : "Starting the containers failed");
-const stop = (ids: string[]) => act("stop", ids, ids.length === 1 ? "Stopping the container failed" : "Stopping the containers failed");
+const start = (ids: string[]) => act("start", ids);
+const stop = (ids: string[]) => act("stop", ids);
 
 /** Starts or stops the engine (Docker Desktop or the Podman machine) in the background, then follows
  * it every two seconds for a minute and a half, until the containers answer (or stop answering). */
 async function power(on: boolean): Promise<void> {
   confirmStop = false;
-  await guard(async () => {
-    const action = await ask(on ? "engineStart" : "engineStop", {}, asAction);
+  const kind = on ? "engineStart" : "engineStop";
+  const started = await launch(actionFailure(kind, ""), async () => {
+    const action = await ask(kind, {}, asAction);
     actions = [action, ...actions.filter((a) => a.kind === "start" || a.kind === "stop")];
-  }, on ? "Starting the engine failed" : "Stopping the engine failed");
-  if (error) return;
+  });
+  if (!started) return;
   engineUntil = Date.now() + 90_000;
   engineOn = on;
   tab = "containers";
@@ -202,22 +239,19 @@ function engineItem(): ToolbarItem | null {
   return { key: "engineStop", label: "Stop engine", icon: "power", danger: true, disabled: busy, show: "auto" };
 }
 
-/** A failed action: what failed in one line, Docker's words behind Details, and a close button. */
-function errorView(e: { title: string; detail: string }): ElementNode {
-  return el("ui-stack", { pad: 2 }, [
-    el("ui-callout", { tone: "danger", dismissible: true, dismissLabel: "Close this error", details: plain(e.detail), detailsOpen: errorOpen }, [e.title], {
-      toggle: (p) => { errorOpen = p.open; render(); },
-      dismiss: () => { error = null; render(); },
-    }),
-  ]);
-}
-
+/** Reads a container's log into the pane beside the list; a failure is a toast, and the pane says not loaded. */
 async function openLogs(container: Container): Promise<void> {
   logsOf = container;
   logLines = null;
-  await guard(async () => {
-    logLines = await ask("logs", { id: container.id }, asLogLines);
-  }, `Reading the log of ${plain(container.name)} failed`);
+  logFailed = false;
+  await working(async () => {
+    try {
+      logLines = await ask("logs", { id: container.id }, asLogLines);
+    } catch (e) {
+      logFailed = true;
+      tellFailure({ id: "docker-read-log", title: `Reading the log of ${plain(container.name)} failed` }, message(e));
+    }
+  });
 }
 
 /** What replaces the list, on Containers and on Connections, when the engine cannot list containers. */
@@ -243,7 +277,7 @@ function containersBar(): ElementNode {
 
 function containersView(): Child[] {
   const out: Child[] = ups.map(upRunRow);
-  if (!containers) return [...out, pending("Reading the containers…")];
+  if (!containers) return [...out, nothingYet("containers", "Reading the containers…")];
   if (containers.state !== "available") return [...out, ...engineDownView(containers)];
   if (containers.containers.length === 0) {
     return [...out, el("ui-empty", { title: "No container", text: "None of this workspace's compose files has containers yet: open Files and bring one up." })];
@@ -276,7 +310,7 @@ function logsView(): ElementNode | null {
     ]),
   ]);
   const lines: Child[] = [];
-  if (!logLines) lines.push(el("ui-spinner", { label: "Reading the log" }));
+  if (!logLines) lines.push(logFailed ? notLoaded("Log not loaded", { label: "Retry", run: () => void openLogs(of) }) : el("ui-spinner", { label: "Reading the log" }));
   else if (logLines.length === 0) lines.push(el("ui-text", { size: "small" }, ["It has written nothing."]));
   for (const line of logLines ?? []) lines.push(el("ui-text", { size: "small", tone: line.stream === "stderr" ? "warning" : "neutral" }, [plain(line.text) || " "]));
   return el("ui-stack", { gap: 0 }, [head, el("ui-stack", { gap: 0, pad: 3 }, lines)]);
@@ -285,16 +319,12 @@ function logsView(): ElementNode | null {
 async function scan(seconds?: number): Promise<void> {
   if (!project) return;
   const target = project;
-  await guard(async () => {
-    await call("scan", seconds === undefined ? { project: target } : { project: target, seconds });
-  });
+  await launch(scanFailure(target), () => call("scan", seconds === undefined ? { project: target } : { project: target, seconds }));
   await refresh();
 }
 
 async function stopScan(): Promise<void> {
-  await guard(async () => {
-    await call("scanStop", project ? { project } : {});
-  });
+  await launch({ id: "docker-scan-stop", title: "Stopping the scan failed" }, () => call("scanStop", project ? { project } : {}));
   await refresh();
 }
 
@@ -306,7 +336,7 @@ function containersOf(service: string): Container[] {
 
 /** Opens the right-click menu of a graph node; the containers are read first when this tab has none yet. */
 async function openNodeMenu(service: string, at: { x: number; y: number }): Promise<void> {
-  if (!containers) await guard(readContainers);
+  if (!containers) await readPage("containers");
   nodeMenu = { service, at };
   render();
 }
@@ -376,13 +406,12 @@ function connectionsBar(projects: string[], open: boolean, s: Scan | null | unde
 }
 
 function connectionsView(): Child[] {
-  if (!connections) return [pending("Reading the compose configuration…")];
+  if (!connections) return [nothingYet("connections", "Reading the compose configuration…")];
   if (connections.state !== "available") return engineDownView(connections);
   const s = connections.scan;
   const out: Child[] = [];
   for (const note of connections.notes) out.push(el("ui-text", { size: "small", tone: "warning" }, [plain(note)]));
   if (!connections.project) return out;
-  if (s?.message) out.push(el("ui-text", { size: "small", tone: "danger" }, [plain(s.message)]));
   for (const note of s?.notes ?? []) out.push(el("ui-text", { size: "small" }, [plain(note)]));
   const shared = sharedServices(connections.links, settings.sharedCallers);
   if (mermaidOpen) out.push(mermaidDialog(mermaid(connections.services.map((x) => x.name), connections.links), () => { mermaidOpen = false; render(); }));
@@ -438,9 +467,9 @@ function render(): void {
     const file = confirmUp;
     main.push(confirmUpDialog(file, () => { confirmUp = null; upConfirmed.add(file); void up(file); }, () => { confirmUp = null; render(); }));
   }
-  if (error) main.push(errorView(error));
   const now = Date.now() / 1000;
-  main.push(...actions.filter((a) => a.state === "running" || now - (a.endedAt ?? now) < ACTION_SHOWN_S).map(actionRow), ...body);
+  const shown = actions.filter((a) => a.state === "running" || now - (a.endedAt ?? now) < ACTION_SHOWN_S);
+  main.push(...shown.map((a) => actionRow(a, actionWhat(a.kind, actionTarget(a)))), ...body);
   const log = tab === "containers" ? logsView() : null;
   const content: Child = log
     ? el("ui-splitter", { label: "Containers and log", value: 55, min: 30, max: 75 }, [
@@ -461,8 +490,7 @@ onInit(async () => {
   } catch {
     // The defaults stand.
   }
-  // One after the other: a read that works must not wipe the error of the one before it.
-  await guard(readFiles);
+  await readPage("files");
   poll.start();
   await refresh();
 });

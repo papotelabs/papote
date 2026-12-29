@@ -79,12 +79,15 @@ export function RadioGroup(props: RadioGroupProps) {
   );
 }
 
-/** An option's label, badge and detail, as a radio, a checkbox and a list box item draw them. */
-export function ChoiceText(props: { option: Pick<FullChoice, "label" | "detail" | "badge" | "badgeTone"> }) {
+/** A done to-do's label: struck through, in the muted text colour (readable, as every muted text). */
+export const DONE_LABEL = "ui-done text-muted line-through";
+
+/** An option's label, badge and detail, as a radio, a checkbox and a list box item draw them. `done`: its label struck through. */
+export function ChoiceText(props: { option: Pick<FullChoice, "label" | "detail" | "badge" | "badgeTone">; done?: boolean }) {
   return (
     <span class={CHOICE.text}>
       <span class={CHOICE.label}>
-        {props.option.label}
+        <Show when={props.done === true} fallback={props.option.label}><span class={DONE_LABEL}>{props.option.label}</span></Show>
         <Show when={props.option.badge}>{(b) => <>{" "}<Badge tone={props.option.badgeTone}>{b()}</Badge></>}</Show>
       </span>
       <Show when={props.option.detail}>{(d) => <span class={CHOICE.detail}>{d()}</span>}</Show>

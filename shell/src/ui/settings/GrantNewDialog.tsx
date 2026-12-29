@@ -16,7 +16,7 @@ import { defaultDeclined, toggled } from "../../state/requests";
 import { grantFailureOf, grantKey, reloadErrorText, replaceGrants, type GrantFailure, type NewGrant } from "../../state/pluginReload";
 import { rl } from "../../state/pluginReloadStrings";
 import { GrantList } from "../plugins/GrantList";
-import { Button, Dialog } from "../lib";
+import { Button, Dialog, DialogFooter } from "../lib";
 import { BADGE_NON } from "./look";
 import { PLUG_PLAN } from "./marketLook";
 
@@ -156,12 +156,11 @@ export function GrantNewDialog(props: { grants: readonly NewGrant[]; nameOf: (id
           </>
         )}
       </For>
-      <div class="flex items-center gap-2">
-        <span class="flex-1" />
+      <DialogFooter>
         <Button size="large" emphasis={allSettled() ? undefined : "low"} tone={allSettled() ? "primary" : undefined} data-action="close-grant-new" onPress={close}>
           {allSettled() ? rl("dlg.done") : rl("dlg.notNow")}
         </Button>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

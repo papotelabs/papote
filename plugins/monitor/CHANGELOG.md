@@ -9,7 +9,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Changed
 
 - The header no longer shows the public IP in clear: it is drawn as dots until **Show the public IP** is pressed, and is hidden again each time the tab is left or opened; the last good address of an unavailable lookup is masked the same way. Copy works without showing it.
-- The header's facts fit on two lines in a narrow tab: the copy buttons are icons, and the start time, the computer's cores and memory and the sampling period are tooltips. The number of processes is on the Processes tab only.
+- The header's facts fit on two lines in a narrow tab: the copy buttons are icons, and the start time, the computer's cores and memory and the sampling period are tooltips. The number of processes is on the Processes tab only. As no key reaches those tooltips, a quiet line under every page says when papote-server started and how often it is sampled.
 - The header's badge says "up" once the server is sampled, where it said "running" beside rows that said "idle".
 - Processes: a row is one line. The name stands beside the tree's chevron, indented under its parent; the owner has its own column, cut with an ellipsis past 28 characters (the details say it whole), hidden with kind and uptime in a narrow table, where the name never wraps; the CPU bar is gone, the column sorts instead. A right-click anywhere on a row, or the Menu key, opens its menu. The selected row's name is no longer bold.
 - Memory › Top consumers and Overview › Top by memory: a row is one line, what the process is beside its name.
@@ -17,6 +17,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 ### Fixed
 
 - A size never wraps between its figure and its unit ("85.1" then "MB"), in the tab and in the Dashboard panels.
+- Memory › Top consumers, Memory › By conversation and Overview › Top by memory: a long name or title is cut with an ellipsis, where it could wrap beside what the process is.
+- A row's secondary text cut at 28 characters (an owner, what a process runs) is cut between characters as a reader sees them: an emoji with its skin tone, or a letter with its accent, is never split.
 - A first read said "Reading Papote's processes…" twice, and the badge "waiting for", cut by the header: the words are said once, and the badge says "not sampled".
 - The Dashboard panels draw for the dashboard's columns whatever their width: at Half and Three quarters width (a compact box, under 768 px) they now show the hour of history and each row's top consumer, which only Full width showed; in **Papote's health** from two columns, the rows stand further apart than a row's own lines, so "top: …" reads as its own row's.
 

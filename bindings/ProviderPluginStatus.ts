@@ -29,8 +29,8 @@ state: ProviderState,
  */
 detail: string, 
 /**
- * Why it is not usable (`no-key`, or `bad-key` when its API refused the key); `null` when
- * available.
+ * Why it is not usable (`no-key`; `locked` when its variable is not set and the secret store
+ * is locked; `bad-key` when its API refused the key); `null` when available.
  */
 problem: ProviderProblem | null, 
 /**

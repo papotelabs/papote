@@ -63,22 +63,21 @@ export function lastLines(output: string, count: number): string[] {
   return output.replaceAll(ESCAPES, "").split(/\r?\n|\r/).filter((l) => l.trim() !== "").slice(-count);
 }
 
-/** A `compose up` and the end of what it printed, one line each. */
+/** A `compose up` and the end of what it printed, one line each, neutral: a failure's cause is told in a toast. */
 export function upRunRow(run: UpRun): ElementNode {
   const lines = lastLines(run.output, 6);
   return el("ui-stack", { gap: 1 }, [
     el("ui-row", { gap: 2, align: "center" }, [el("ui-text", { emphasis: "high" }, [`compose up ${plain(run.file)}`]), el("ui-status", { state: upState(run.state) }, [plain(run.state)])]),
-    ...(run.message ? [el("ui-text", { size: "small", tone: "danger" }, [plain(run.message)])] : []),
     ...lines.map((line) => el("ui-text", { size: "small" }, [plain(line)])),
   ]);
 }
 
-/** An engine or containers action, run in the background: what it does or how it ended. */
-export function actionRow(action: Action): ElementNode {
-  const failed = action.state === "failed";
+/** An engine or containers action, run in the background: what it does, how it ended, or, failed,
+ * what it was (`what`) in a quiet row: its cause is told in a toast. */
+export function actionRow(action: Action, what: string): ElementNode {
   return el("ui-row", { gap: 2, align: "center", wrap: true }, [
     el("ui-status", { state: upState(action.state) }, [plain(action.state)]),
-    el("ui-text", { size: "small", ...(failed ? { tone: "danger" as const } : {}) }, [plain(action.message ?? "")]),
+    el("ui-text", { size: "small" }, [action.state === "failed" ? what : plain(action.message ?? "")]),
   ]);
 }
 

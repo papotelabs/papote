@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // A view's tables, menus and cards drawn by the bridge (ui/plugins/RemoteTable.tsx, RemoteMenu.tsx,
 // RemoteData.tsx) and the tree's check of a menu's depth (plugins/tree.ts): row presses and menus,
-// span rows, rows that move (the view owns the order), menu headings and submenus, a card's header.
+// span rows, rows that move (the view owns the order), a first cell's grip and tree lead on its
+// content's line, menu headings and submenus, a card's header.
 
 import { createComponent } from "solid-js";
 import { render } from "solid-js/web";
@@ -145,6 +146,68 @@ describe("a table's rows", () => {
     expect(drawnOrder()).toEqual(["r2", "r1", "span"]);
     expect(document.activeElement?.getAttribute("data-key")).toBe("r1");
     expect(host.querySelector("[role=status]")?.textContent).toBe("Moved to position 2 of 2");
+  });
+});
+
+describe("a table's first cell", () => {
+  const columns = [{ label: "Name" }, { label: "State" }];
+  /** The first cell's line: its start (grip, guides, chevron), then its content's box, in that order. */
+  const lineOf = (host: HTMLElement, rowKey: string) => {
+    const cell = need(host.querySelector<HTMLTableCellElement>(`tr[data-key="${rowKey}"] > td`), `first cell of ${rowKey}`);
+    return { cell, line: cell.querySelector<HTMLElement>(":scope > .ui-table-line"), body: cell.querySelector<HTMLElement>(":scope > .ui-table-line > .ui-table-line-body") };
+  };
+  const tree = () => [
+    el("p", "ui-table-row", { key: "p", expandable: true, expanded: true }, [text("pt", "parent"), text("ps", "up")]),
+    el("c", "ui-table-row", { key: "c", depth: 1, expandable: true, expanded: false }, [el("cn", "ui-stack", {}, [el("ct", "ui-text", {}, [text("ctt", "child")])]), text("cs", "up")]),
+    el("g", "ui-table-row", { key: "g", kind: "group", depth: 1 }, [text("gt", "group"), text("gs", "")]),
+    el("plain", "ui-table-row", { key: "plain" }, [text("pl", "plain"), text("pls", "up")]),
+  ];
+
+  it("puts a tree row's guides and chevron and its content, a block too, on one line that does not wrap", async () => {
+    const host = await mount(el("t", "ui-table", { label: "Processes", columns }, tree(), ["toggle"]));
+    const child = lineOf(host, "c");
+    const line = need(child.line, "line of c");
+    expect(line.className.split(" ")).toEqual(expect.arrayContaining(["flex", "items-center"]));
+    expect(line.className).not.toContain("wrap");
+    // The lead (two guides: the level and the chevron's place) comes first, the content's box last and taking the room left.
+    expect([...line.children].map((c) => c.classList.contains("ui-table-line-body"))).toEqual([false, true]);
+    expect(line.querySelectorAll("button[aria-expanded=false]")).toHaveLength(1);
+    const body = need(child.body, "body of c");
+    expect(body.className.split(" ")).toEqual(expect.arrayContaining(["min-inline-0", "flex-auto"]));
+    expect(body.querySelector(".ui-stack")?.textContent).toBe("child");
+    expect(need(lineOf(host, "p").body, "body of p").textContent).toBe("parent");
+    // A group row at a depth: its guide and its leaf's space on the line too, no chevron.
+    const group = lineOf(host, "g");
+    expect(need(group.body, "body of g").textContent).toBe("group");
+    expect(group.line?.querySelector("button")).toBeNull();
+    // The chevron still folds the row.
+    need(line.querySelector<HTMLButtonElement>("button"), "chevron").click();
+    expect(events()).toEqual([{ name: "toggle", payload: { key: "c", expanded: true } }]);
+  });
+
+  it("leaves a cell with no lead nor grip as it was: its content right in the cell", async () => {
+    const host = await mount(el("t", "ui-table", { label: "Processes", columns }, tree()));
+    const plain = lineOf(host, "plain");
+    expect(plain.line).toBeNull();
+    expect(plain.cell.children).toHaveLength(0);
+    expect(plain.cell.textContent).toBe("plain");
+    // Only the first cell has a lead: the others are plain.
+    expect(host.querySelectorAll(".ui-table-line")).toHaveLength(3);
+    expect(host.querySelector("tr > td + td .ui-table-line")).toBeNull();
+  });
+
+  it("puts a movable row's grip on its content's line, before the lead", async () => {
+    const rows = [
+      el("a", "ui-table-row", { key: "a" }, [el("al", "ui-link", { href: "", truncate: true }, [text("at", "alpha")]), text("as", "up")]),
+      el("b", "ui-table-row", { key: "b", depth: 1 }, [text("bt", "beta"), text("bs", "up")]),
+    ];
+    const host = await mount(el("t", "ui-table", { label: "Runs", columns, reorderable: true }, rows, ["reorder"]));
+    const a = need(lineOf(host, "a").line, "line of a");
+    expect(a.firstElementChild?.hasAttribute("data-row-grip")).toBe(true);
+    expect(a.lastElementChild?.textContent).toBe("alpha");
+    const b = need(lineOf(host, "b").line, "line of b");
+    const [grip, lead, body] = [...b.children];
+    expect([grip?.hasAttribute("data-row-grip"), lead?.querySelectorAll(".inline-4").length, body?.textContent]).toEqual([true, 2, "beta"]);
   });
 });
 

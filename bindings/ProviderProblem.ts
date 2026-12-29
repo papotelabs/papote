@@ -5,4 +5,4 @@
  * Only for Anthropic, Claude Code, Codex, Gemini CLI, OpenAI, Mistral, Mammouth and Ollama: the
  * demo and the unsupported rows never have one.
  */
-export type ProviderProblem = "not-found" | "no-model" | "too-old" | "not-signed-in" | "check-failed" | "no-key" | "bad-key";
+export type ProviderProblem = "not-found" | "no-model" | "too-old" | "not-signed-in" | "check-failed" | "no-key" | "locked" | "bad-key";

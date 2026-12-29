@@ -3,7 +3,7 @@
 // and of which rows can never match (`neverUsed`); the checks here only catch what is plainly not an
 // item before asking, and place a new row.
 
-import type { ApprovalLevel, LevelRule, LevelState, Matched, NeverUsed, SizeCondition } from "../api/levelWire";
+import type { LevelRule, LevelState, SizeCondition } from "../api/levelWire";
 
 /** The kinds a rule may name, in the order Add rule lists them, with an example target for each. */
 export const RULE_KINDS: readonly { kind: string; example: string }[] = [
@@ -203,36 +203,6 @@ export function changeRule(rules: readonly LevelRule[], index: number, change: P
 /** `rules` without row `index`. */
 export function withoutRule(rules: readonly LevelRule[], index: number): LevelRule[] {
   return rules.filter((_, i) => i !== index);
-}
-
-/** The locked rows by their `Matched::Locked` index (`plugin.grant:*` · large, `workspace.delete:*`, `tool.add:*` · large). */
-const LOCKED_NAMES: readonly string[] = [
-  "the locked row for large permissions",
-  "the locked row for deleting a workspace",
-  "the locked row for adding a large tool",
-];
-
-/**
- * The words for the row a `Matched` points at: a locked row, an item of Always deny (named when
- * `alwaysDeny`, the scope's list, has it), a rule or Everything else.
- */
-export function matchedName(matched: Matched, alwaysDeny: readonly string[] = []): string {
-  if (matched.row === "locked") return LOCKED_NAMES[matched.index] ?? "a locked row";
-  if (matched.row === "always-deny") {
-    const item = alwaysDeny[matched.index];
-    return item === undefined ? "Always deny" : `Always deny (${item})`;
-  }
-  if (matched.row === "rule") return `rule ${matched.index + 1}`;
-  return "Everything else";
-}
-
-/** The rule above that hides rule `index`, as a sentence, or null when nothing does. */
-export function neverUsedNote(level: ApprovalLevel, never: readonly NeverUsed[], index: number, alwaysDeny: readonly string[] = []): string | null {
-  const found = never.find((n) => n.rule === index);
-  if (found === undefined) return null;
-  const by = found.covered_by;
-  const above = by.row === "rule" ? level.rules[by.index]?.item : undefined;
-  return above !== undefined ? `Never used: ${above} covers it first.` : `Never used: ${matchedName(by, alwaysDeny)} covers it first.`;
 }
 
 /** A state's word, as the buttons say it. */

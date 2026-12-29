@@ -9,7 +9,7 @@
 // page, Model tiers (Tiers.tsx), which reads them when it opens.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { For, Match, Show, Switch, createMemo, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createEffect, createMemo, on, onCleanup } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
 import { bg } from "../../state/backgroundStrings";
 import { trackBackground } from "../../state/backgroundTrack";
@@ -19,8 +19,9 @@ import { pluginList, usePlugins } from "../../state/plugins";
 import { loadProviderRows } from "../../state/providerRows";
 import { pt } from "../../state/providerStrings";
 import {
-  actionErrorLine, addedPlugins, choiceLine, listErrorLine, createProvidersPage, detectedLine, forcedLine, offersAutomatic, unavailableDefaultLine,
+  actionErrorLine, addedPlugins, choiceLine, listErrorLine, createProvidersPage, detectAfterUnlock, detectedLine, forcedLine, offersAutomatic, unavailableDefaultLine,
 } from "../../state/providers";
+import { useSecrets } from "../../state/secrets";
 import { Button, Glyph, Spinner } from "../lib";
 import { LOADING_LINE, NOTICE, NOTICE_BAD } from "../look";
 import { ProviderRow } from "./ProviderRow";
@@ -42,6 +43,12 @@ export function Providers(props: { snapshot: WorkspaceSnapshot }) {
   page.load();
   // The sidecar may have started again with another environment: list what it has now.
   onCleanup(connection.onReady(page.load));
+  // A row whose key the locked secret store hid: detected again once the store is unlocked, here
+  // (a row's Unlock) or anywhere else.
+  const secrets = useSecrets();
+  createEffect(on(() => secrets().data?.status.locked, (now, before) => {
+    if (detectAfterUnlock(before, now, page.state.view)) page.detect();
+  }));
 
   const s = page.state;
   const detecting = () => s.busy?.kind === "detect";

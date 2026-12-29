@@ -16,13 +16,15 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - **Mark safe** is a form dialog: its title, the finding, what is safe, the required reason, then Cancel and Mark safe, which stays off until a reason is given, shows the write under way, and shows a refusal as the form's error with what was typed kept.
 - A scanner that ran is "done", not "ok", and is never drawn in the success colour while it has open findings. A scanner that is off says so when selected ("Gitleaks is off": it has not looked), with one Turn on… that opens its own setting. A finding's badge and source read in plain words ("in the history", "found by the leak checks"), and each Mark safe… and Take back button names its finding to a screen reader.
 - In a narrow tab the scanners are one select above the findings, in place of a pane that showed two rows of nine.
-- A read or an action that failed is told in a notification with Retry, in the tab and in the Dashboard panel; the tab then says "Findings not loaded" only when it has nothing to show, and keeps what it read otherwise.
+- A read that failed is told in a notification with Retry, in the tab and in the Dashboard panel; the tab then says "Findings not loaded" only when it has nothing to show, and keeps what it read otherwise. A Stop or a Take back that failed is told in a notification without Retry; a Mark safe that failed is told in its form, with what was typed kept.
+- The question before TruffleHog is turned on is the library's confirm dialog: Keep it off, then **Open the settings**, right-aligned. The main action opens TruffleHog's own setting and closes the dialog; it never turns the scanner on. The warning that the secrets found leave this machine stays, in its own emphasised line.
 - Open in Files and Read more are quiet links at the size of the text around them. Open in Files is not offered for what was found in a commit, whose file may be gone.
 
 ### Fixed
 
 - The **Security** panel says "No open findings" (with its check-marked shield) only once the leak checks have read the repository; before, with nothing open, a neutral state says why (not run yet, running, failed, cut short) and what to do: opening the Security tab runs them, Scan again there runs them again.
 - The findings' wand (**Investigate all findings**) in the Security tab now stands after **Show marked safe**, on the row of the section chips when there is room and with the checkbox on the next row when there is not, rather than alone on an empty band under the chips. A right-click on the row opens the same menu as before.
+- In the **Security** panel, Retry pressed while an automatic read runs is kept for the read that follows: when that read fails for the same reason, it is told again, rather than the automatic read taking the request.
 
 ## [0.1.0] - 2026-12-18
 

@@ -143,20 +143,23 @@ fn problem(p: Picked, state: ProviderState, d: &Detection) -> Option<ProviderPro
         return None;
     }
     match p {
-        Picked::Anthropic if !d.anthropic_key.is_set() => Some(ProviderProblem::NoKey),
-        Picked::Anthropic => Some(ProviderProblem::BadKey),
+        Picked::Anthropic => Some(match d.anthropic_key {
+            ApiKeyFound::Locked => ProviderProblem::Locked,
+            ApiKeyFound::Missing => ProviderProblem::NoKey,
+            ApiKeyFound::Stored | ApiKeyFound::Env => ProviderProblem::BadKey,
+        }),
         Picked::ClaudeCode => d.claude.problem_kind(),
         Picked::Codex => d.codex.problem_kind(),
         Picked::GeminiCli => d.gemini.problem_kind(),
-        Picked::OpenAi | Picked::Mistral | Picked::Mammouth => d.keyed(p).and_then(|c| {
-            if !c.key.is_set() {
-                Some(ProviderProblem::NoKey)
-            } else if c.key_refused {
-                Some(ProviderProblem::BadKey)
-            } else {
-                None
-            }
-        }),
+        Picked::OpenAi | Picked::Mistral | Picked::Mammouth => {
+            d.keyed(p).and_then(|c| match c.key {
+                KeyFound::Locked => Some(ProviderProblem::Locked),
+                KeyFound::None => Some(ProviderProblem::NoKey),
+                KeyFound::Env | KeyFound::Secret => {
+                    c.key_refused.then_some(ProviderProblem::BadKey)
+                }
+            })
+        }
         // Nothing answered at 127.0.0.1:11434 (not found), or it holds no model: not errors.
         Picked::Ollama if d.ollama.is_some() => Some(ProviderProblem::NoModel),
         Picked::Ollama => Some(ProviderProblem::NotFound),

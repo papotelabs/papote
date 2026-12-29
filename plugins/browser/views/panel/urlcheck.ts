@@ -14,13 +14,17 @@
 //   page logged, when it was checked, and its thumbnail (`ui-image` fed by `url.thumbnail`), which
 //   opens the address in the Browser tab's bar (`?open=`, the address `browser:` links use). In one
 //   column the facts stack above the thumbnail; from two they sit beside it (`narrow`).
-// - **A failed check** shows the core's words without its method's name (urlModel.ts `failureOf`).
+// - **A failed check** is Down and one message in plain words (checkFailure.ts), never the address
+//   again; the core's words, without its method's name (urlModel.ts `failureOf`), behind Details:
+//   the callout's own from two columns, a fold under it in one, so the message has the full width.
 // Bundled into dist/views/panel/urlcheck.js by `pnpm build`.
 
 import {
-  ROOT_ID, call, el, insert, onContext, onDispose, onEnvironmentChange, onInit, onVisibilityChange, remove, saveConfig, send, settingsRoute,
-  visible, workspaceLink, type ElementNode, type StatusState,
+  ROOT_ID, call, el, insert, onContext, onDispose, onEnvironmentChange, onInit, onVisibilityChange, remove, saveConfig, send,
+  visible, type ElementNode, type StatusState,
 } from "@papote/plugin/view";
+import { allowedHostsHref } from "../netError.ts";
+import { said } from "./checkFailure.ts";
 import {
   DEFAULT_MINUTES, MAX_MINUTES, MIN_MINUTES, MAX_URL, Schedule, addressOf, asChecked, failureOf, healthOf, minutesOf, openHref, problemTotal, readConfig,
   type Checked, type Failure, type Health, type Outcome, type Problems, type UrlConfig,
@@ -34,6 +38,8 @@ let config: UrlConfig = { url: "", minutes: DEFAULT_MINUTES };
 let last: { checked: Checked; at: number } | null = null;
 /** The last check's failure (never "busy"), and when. */
 let failure: { why: Failure; at: number } | null = null;
+/** Whether the one-column Details fold is open, kept across the redraws of the next checks. */
+let detailsOpen = false;
 let checking = false;
 /** Whether the panel is shown, as the shell last said. */
 let shown = true;
@@ -121,17 +127,36 @@ function picture(c: Checked): ElementNode[] {
   ])];
 }
 
-/** Why the last check failed: the host not allowed (never checked: no "last checked", and how to allow it), or down with the core's words. */
+/** The way to the setting that allows a host. */
+const hostLink = (): ElementNode => el("ui-link", { href: allowedHostsHref() }, [w.t("hostLink")]);
+
+/**
+ * Why the last check failed: the host not allowed (never checked: no "last checked", and how to
+ * allow it), or Down and one message in plain words (checkFailure.ts), the core's words behind Details.
+ */
 function failed(f: NonNullable<typeof failure>): ElementNode[] {
   if (f.why.kind === "host") {
-    const href = settingsRoute("allowedHosts") ?? workspaceLink(["settings", "plugins", "plugin", "browser"]);
-    return [el("ui-callout", { tone: "warning", title: w.t("hostTitle"), icon: "shield" }, [w.t("hostText"), " ", el("ui-link", { href }, [w.t("hostLink")])])];
+    return [el("ui-callout", { tone: "warning", title: w.t("hostTitle"), icon: "shield" }, [w.t("hostText"), " ", hostLink()])];
   }
+  const s = said(f.why);
+  const leads = s.key === "downLeads" || s.key === "downBlocked";
+  const message = [w.t(s.key, s.values), ...(leads ? [" ", hostLink()] : [])];
+  // In one column the callout's Details button would squeeze the message: the core's words fold below it instead.
+  const fold = narrow() && s.details !== null ? detailsFold(s.details) : null;
+  const details = s.details === null || fold ? {} : { details: s.details, detailsLabel: w.t("details"), hideDetailsLabel: w.t("hideDetails") };
   return [
     el("ui-row", { gap: 2, align: "center" }, [healthBadge("down")]),
-    el("ui-callout", { tone: "danger", title: w.t(f.why.kind === "timeout" ? "timeout" : "failed") }, [f.why.message]),
+    el("ui-callout", { tone: "danger", ...details }, message),
+    ...(fold ? [fold] : []),
     el("ui-text", { size: "small", emphasis: "low" }, [w.t("checked"), " ", el("ui-time", { at: f.at })]),
   ];
+}
+
+/** The core's words under the callout, folded, in one column. */
+function detailsFold(text: string): ElementNode {
+  return el("ui-disclosure", { label: w.t("details"), open: detailsOpen }, [el("ui-text", { size: "small" }, [el("ui-code", {}, [text])])], {
+    toggle: ({ open }) => { detailsOpen = open; },
+  });
 }
 
 function body(): ElementNode[] {
@@ -187,7 +212,7 @@ async function check(): Promise<Outcome> {
       last = { checked: got, at: Date.now() };
       failure = null;
     } else {
-      failure = { why: { kind: "failed", message: w.t("badAnswer") }, at: Date.now() };
+      failure = { why: { kind: "unreadable", message: "" }, at: Date.now() };
     }
     return "done";
   } catch (e) {
