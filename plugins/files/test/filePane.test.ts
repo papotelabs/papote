@@ -96,11 +96,11 @@ describe("the header", () => {
     expect(headRow().props.menuContext ?? null).toBeNull();
   });
 
-  it("holds the wand's slot in the toolbar's last control, so the wand is drawn there and not under the header", async () => {
+  it("holds the wand's slot in its toolbar, so the wand is drawn there and not under the header", async () => {
     await open("src", "main.rs");
     const toolbar = shell.find("ui-page-toolbar", (n) => header().children.includes(n.id));
     const slot = shell.one("ui-row", { wandSlot: true });
-    expect(shell.nodes.get(toolbar.children.at(-1) ?? "")?.children.at(-1)).toBe(slot.id);
+    expect([...shell.walk(toolbar.id)].map((n) => n.id)).toContain(slot.id);
     // The slot names no place of its own and holds nothing: the box around the header keeps the place and its right-click.
     expect(slot.props.menu).toBeUndefined();
     expect(slot.children).toEqual([]);
@@ -113,16 +113,12 @@ describe("the header", () => {
     expect(shell.refused).toEqual([]);
   });
 
-  it("keeps the wand in a row that never wraps, after the switch's box, so a narrow pane never leaves it alone on a row", async () => {
+  it("keeps the wand beside Save, in a row that never wraps, for a file with no switch, so a narrow pane never leaves it alone on a row", async () => {
     await open("src", "main.rs");
-    const toolbar = shell.find("ui-page-toolbar", (n) => header().children.includes(n.id));
     const slot = shell.one("ui-row", { wandSlot: true });
-    const last = shell.nodes.get(toolbar.children.at(-1) ?? "");
-    expect([last?.tag, last?.props.wrap ?? false, last?.children.length]).toEqual(["ui-row", false, 2]);
-    // Before it, the switch's box (empty for this file): the wand goes with the switch, else with Save.
-    expect(shell.nodes.get(last?.children[0] ?? "")?.tag).toBe("ui-stack");
-    expect(last?.children[1]).toBe(slot.id);
-    expect(toolbar.children).toHaveLength(3);
+    const row = shell.find("ui-row", (n) => n.children.includes(slot.id));
+    expect([row.props.wrap ?? false, row.children.length, row.children.at(-1)]).toEqual([false, 2, slot.id]);
+    expect([...shell.walk(row.children[0] ?? "")].some((n) => n.tag === "ui-button" && shell.text(n) === s.t("save"))).toBe(true);
   });
 });
 

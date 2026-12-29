@@ -125,6 +125,15 @@ fn before_cursor_is_the_lines_text_up_to_the_cursor() {
 }
 
 #[test]
+fn a_prompt_that_colours_the_rest_of_its_line_is_read_and_text_there_is_not() {
+    // `ESC[K` with a background set paints every cell after the cursor.
+    let painted = fed(30, 2, b"\x1b[44mPS C:\\x> \x1b[K");
+    assert_eq!(painted.before_cursor().as_deref(), Some("PS C:\\x> "));
+    let typed = fed(30, 2, b"\x1b[44mPS C:\\x> dir\x1b[K\x1b[3D");
+    assert_eq!(typed.before_cursor(), None);
+}
+
+#[test]
 fn a_prompt_wrapped_by_a_narrow_terminal_is_read_whole() {
     let emulator = fed(10, 4, b"PS C:\\work\\papote> ");
     assert_eq!(emulator.screen().rows[..2], ["PS C:\\work", "\\papote>"]);

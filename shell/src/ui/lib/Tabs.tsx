@@ -18,7 +18,7 @@
 
 import type { TabMark } from "@papote/plugin";
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, splitProps } from "solid-js";
-import { reveal, STRIP_FADE, watchStrip, type MoreSide } from "./stripScroll";
+import { FADE_PX, reveal, STRIP_FADE, watchStrip, type MoreSide } from "./stripScroll";
 import type { RenameEnd } from "./renameEnd";
 import { TabRename } from "./TabRename";
 import { tabText, tabTitle } from "./tabStrings";
@@ -224,6 +224,9 @@ export function Tabs(props: TabsProps) {
       const grew = t.width - before.width;
       const rtl = getComputedStyle(strip).direction === "rtl";
       if (grew <= 0 || t.left + (rtl ? grew : 0) < s.left - 1 || t.right - (rtl ? 0 : grew) > s.right + 1) return;
+      // Only its end side moved: with that side still clear of the fade nothing is hidden by the
+      // growth, and a start the person left cut or in the fade stays where they put it.
+      if (rtl ? t.left >= s.left + FADE_PX : t.right <= s.right - FADE_PX) return;
     }
     show(tab);
   }));

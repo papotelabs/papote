@@ -48,8 +48,10 @@ impl Busy {
     }
 
     /// The rule. `found` is the probe's answer, taken **before** the screen: a program that
-    /// starts after the probe has echoed its command line by the time `before_cursor` reads the
-    /// screen, so the mistake the order allows is an extra question, never a silent close.
+    /// starts after the probe has usually echoed its command line by the time `before_cursor`
+    /// reads the screen, which then costs an extra question rather than a silent close. This is
+    /// best effort: nothing waits for the echo to reach the emulator, so a command sent just
+    /// before the check can still find the old prompt and read as idle.
     /// `before_cursor` gives the text of the cursor's line up to the cursor, `None` when no
     /// prompt can be read there ([`crate::emulator::Emulator::before_cursor`]); it is read only
     /// when the probe cannot answer alone.

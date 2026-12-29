@@ -111,6 +111,17 @@ describe("a strip fuller than its width", () => {
     expect(strip.scrollLeft).toBe(500 + 2 * MARK_PX - STRIP_PX + FADE_PX);
   });
 
+  it("leaves the start of the current tab where the person put it when the tab grows and its end still fits", () => {
+    // b's start (100) is cut by 5 at the strip's start; a tab before it grows, alone then with b.
+    for (const together of [false, true]) {
+      const { strip, setTabs } = mount(tabsOf("b"));
+      strip.scrollLeft = 105;
+      if (!together) setTabs(tabsOf("b", { a: { dot: true } }));
+      setTabs(tabsOf("b", { a: { dot: true }, b: { dot: true } }));
+      expect(strip.scrollLeft).toBe(105);
+    }
+  });
+
   it("does not move when the current tab grows and still fits, nor when the person had scrolled it away", () => {
     // b (100 to 200) grows to 211, still whole in view and clear of the fade.
     const first = mount(tabsOf("b"));

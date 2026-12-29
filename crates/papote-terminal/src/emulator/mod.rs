@@ -227,7 +227,7 @@ impl Emulator {
         let end = (cursor.point.column.0 + usize::from(cursor.input_needs_wrap)).min(columns);
         let wraps = |row: &Row<Cell>| row[Column(columns - 1)].flags.contains(Flags::WRAPLINE);
         let row = &grid[line];
-        if wraps(row) || (end..columns).any(|c| !style::is_blank(&row[Column(c)])) {
+        if wraps(row) || (end..columns).any(|c| !style::holds_no_text(&row[Column(c)])) {
             return None;
         }
         let mut first = line.0;

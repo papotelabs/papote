@@ -48,6 +48,8 @@ export class PaneHead {
     items: LiveProp<"ui-page-toolbar", "items">;
   };
   private readonly headMenu: HeadMenu;
+  /** Whether the row after Save, or after the switch, is the wand's slot: one of the two. */
+  private readonly wandAt: { save: LiveProp<"ui-row", "wandSlot">; switch: LiveProp<"ui-row", "wandSlot"> };
   /** The switch, while one is shown. */
   private switcher: ElementNode<"ui-segmented"> | null = null;
   private readonly actions: HeadActions;
@@ -55,11 +57,18 @@ export class PaneHead {
   constructor(s: Strings, actions: HeadActions) {
     this.actions = actions;
     // Save and the switch are controls, not items: their nodes stay while their file is shown, so the focus on them does.
-    // The last control holds the switch and the wand's slot, in a row that never wraps: the shell draws there the wand of
-    // the place the box around the header names (headMenu.ts), and nothing while it names none. In a narrow pane the
-    // controls wrap, and the wand then goes with the switch (or, with none, with Save) rather than alone on a row.
-    const last = el("ui-row", { gap: 2, align: "center" }, [this.switchBox.node, el("ui-row", { gap: 0, wandSlot: true })]);
-    const controls = [this.copyBox.node, this.saveButton.box.node, last];
+    // Save and the switch each sit in a row that never wraps, with a place for the wand after them; one of the two is the
+    // wand's slot, the switch's while one is shown, else Save's (switchRecords). The shell draws there the wand of the
+    // place the box around the header names (headMenu.ts), and nothing while it names none. In a narrow pane the controls
+    // wrap, and the wand then goes with the switch or Save rather than alone on a row. No node moves, so Save keeps the focus.
+    const bySave = el("ui-row", { gap: 0, wandSlot: true });
+    const bySwitch = el("ui-row", { gap: 0, wandSlot: false });
+    this.wandAt = { save: new LiveProp(bySave, "wandSlot"), switch: new LiveProp(bySwitch, "wandSlot") };
+    const controls = [
+      this.copyBox.node,
+      el("ui-row", { gap: 2, align: "center" }, [this.saveButton.box.node, bySave]),
+      el("ui-row", { gap: 2, align: "center" }, [this.switchBox.node, bySwitch]),
+    ];
     this.toolbar = el("ui-page-toolbar", { label: s.t("fileActions"), overflowLabel: s.t("moreActions"), items: [] }, controls, {
       press: ({ key }) => {
         if (key === "refresh") actions.refresh();
@@ -110,7 +119,7 @@ export class PaneHead {
     ];
   }
 
-  /** A new switch showing `mode` (null: none), of an SVG when `svg`. */
+  /** A new switch showing `mode` (null: none), of an SVG when `svg`; the wand goes beside it, else beside Save. */
   switchRecords(mode: Mode | null, svg: boolean, s: Strings): MutationRecord[] {
     this.switcher = null;
     if (mode !== null) {
@@ -120,7 +129,9 @@ export class PaneHead {
         },
       });
     }
-    return this.switchBox.fill(this.switcher);
+    const switched = mode !== null;
+    const wand = [...this.wandAt.switch.set(switched), ...this.wandAt.save.set(!switched)];
+    return [...this.switchBox.fill(this.switcher), ...wand];
   }
 
   /** The switch shown, set to `mode` in place. */
