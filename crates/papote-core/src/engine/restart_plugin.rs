@@ -86,6 +86,14 @@ impl Engine {
             let ids: Vec<PluginId> = added.into_iter().map(|g| g.plugin).collect();
             return Err(not_added(&asked, &ids));
         };
+        // A plugin held back (given to another copy) is not started again: it says why.
+        if let Some(why) = crate::plugin::in_force::InForce::held_back(&*self.ports.plugins, grant)
+        {
+            return Err(format!(
+                "{} is held back in this workspace: {why}",
+                grant.plugin
+            ));
+        }
         let plugin = grant.plugin.clone();
         let before = self.plugin_state(ws, &plugin);
         if before == Some(PluginState::NoBackend) {

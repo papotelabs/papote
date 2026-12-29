@@ -72,7 +72,12 @@ impl App {
         if let (BackgroundSource::Plugin { plugin }, Some(workspace)) =
             (&begin.source, &begin.workspace)
         {
-            self.plugins.grant_of(workspace, plugin.as_str()).await?;
+            let grant = self.plugins.grant_of(workspace, plugin.as_str()).await?;
+            // Nor for one held back there (its grant given to another copy): nothing of it runs.
+            if let Some(why) = self.plugins.held_back(&grant) {
+                let why = format!("{plugin} is held back in this workspace: {why}");
+                return Err(papote_core::plugin::PluginError::Unavailable(why).into());
+            }
         }
         let id = self.background.begin(owner, begin)?;
         to_json(BackgroundBeginResult { id })

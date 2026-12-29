@@ -179,18 +179,13 @@ impl Engine {
         Ok(())
     }
 
-    /// `Ok` when `plugin` is added to `ws`.
+    /// `Ok` when `plugin` is added to `ws` and its grant is in force there (not held back).
     pub(super) async fn ensure_added(
         &self,
         ws: &WorkspaceSlug,
         plugin: &PluginId,
     ) -> Result<(), AskRefusal> {
-        let added = self
-            .ports
-            .store
-            .added_plugins(ws)
-            .await
-            .map_err(|e| refusal(e.into()))?;
+        let added = (self.added_in_force(ws).await).map_err(|e| refusal(e.into()))?;
         if added.iter().any(|g| &g.plugin == plugin) {
             Ok(())
         } else {

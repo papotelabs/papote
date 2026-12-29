@@ -59,6 +59,7 @@ pub struct FakePlugins {
     idle_stops: Mutex<Vec<(WorkspaceSlug, Option<std::time::Duration>)>>,
     located: Mutex<Vec<Vec<String>>>,
     digests: Mutex<BTreeMap<String, String>>,
+    places: Mutex<BTreeMap<String, Option<super::grant_place::GrantPlace>>>,
     folders: Mutex<Vec<(WorkspaceSlug, Option<PathBuf>)>>,
     place: Mutex<Option<HostPlace>>,
     lent: Mutex<Vec<(WorkspaceSlug, PluginId, Allowances)>>,
@@ -390,6 +391,10 @@ impl PluginHost for FakePlugins {
 
     async fn component_digest(&self, plugin: &str) -> Option<String> {
         lock(&self.digests).get(plugin).cloned()
+    }
+
+    fn place_of(&self, plugin: &str) -> Option<super::grant_place::GrantPlace> {
+        self.fake_place_of(plugin)
     }
 
     fn set_added(&self, workspace: &WorkspaceSlug, added: Vec<PluginGrant>) {

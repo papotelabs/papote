@@ -23,6 +23,7 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 - Test runs cost agents far fewer tokens. A Vitest run is summed up however it was started (`npm test`, `pnpm test`, `node …`): a few lines when it passes; when it fails, the counts, then each distinct error with one example test, its place and how many tests share it. `papote.trim_log` puts real failures first and joins repeated lines. Colour codes no longer reach the model; the saved output keeps them.
 - A test command that exits with an error is never shown to an agent as a pass, even when the test summary names no failure.
 - A Markdown document (a README in Files, a wiki page) draws the common HTML GitHub READMEs use (centred blocks, images with a size, links, `<details>`, `<kbd>`, simple tables) and GitHub's alerts (`> [!NOTE]`), instead of showing the tags as text. Scripts, styles, frames and any other tag still show as text, and web images still load only on a click.
+- The permissions you give a plugin stay with the copy you gave them to. Another copy with the same id (from another folder, another source or another file), or a plugin that gained a backend since, does not run until you remove it from the workspace and add it again; its page says why. A plugin is not installed while a local folder already provides it.
 
 ### Fixed
 

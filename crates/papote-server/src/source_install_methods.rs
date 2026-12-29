@@ -158,13 +158,13 @@ impl App {
             id: source.id.to_string(),
             key_fingerprint: opened.root_fingerprint.clone(),
         };
-        let found = self.plugins.found();
+        let (found, local) = (self.plugins.found(), installed.local.now());
         let (plugin, version, range) = (p.plugin.clone(), picked.version.clone(), picked.papote);
         let (package, plan, replaces_origin, range) = blocking(move || {
             let package = installed.incoming.read_download(download, origin)?;
             let m = &package.manifest;
             check_package(&plugin, &version, m.id.as_str(), &m.version)?;
-            let scope = scope(&found, &installed.local, range.as_deref());
+            let scope = scope(&found, &local, range.as_deref());
             let plan = installed.store.plan(&package.candidate, &scope)?;
             let replaces_origin = installed
                 .store
@@ -173,6 +173,9 @@ impl App {
             Ok((package, plan, replaces_origin, range))
         })
         .await?;
+        // A local copy holding the id is a problem the confirmation shows, and the auto-update
+        // policy leaves to the person.
+        let plan = self.with_local_copy(plan);
         Ok(SourcePlanned {
             pending: Pending {
                 package,

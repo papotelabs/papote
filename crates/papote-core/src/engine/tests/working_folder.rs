@@ -52,6 +52,7 @@ pub(super) fn grant(id: &str) -> PluginGrant {
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     }
 }
 

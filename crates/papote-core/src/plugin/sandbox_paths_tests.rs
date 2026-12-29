@@ -54,6 +54,7 @@ fn config(read: &[&str], write: &[&str]) -> Result<StartConfig, GrantError> {
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     };
     start_config(&grant, &inputs())
 }
@@ -243,6 +244,7 @@ fn config_grant() -> PluginGrant {
         allowed_tools: Default::default(),
         items: Default::default(),
         power: false,
+        place: None,
     }
 }
 

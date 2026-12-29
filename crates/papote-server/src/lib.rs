@@ -58,6 +58,7 @@ mod global_settings;
 pub mod http;
 mod hub;
 pub mod idle_write;
+mod install_local_copy;
 mod install_methods;
 mod install_pending;
 mod install_rpc;
@@ -326,6 +327,7 @@ pub fn app(
     let account_host = host.clone(); // its `account.*` reads the accounts' service, bound below
     let host = Arc::new(host);
     late_facts.bind(&host); // weakly: the host's sink holds the desk
+    (stores.installed.iter()).for_each(|i| i.local.bind(&host)); // what shadows, live
     let host: Arc<dyn PluginHost> = host;
     let settings = SettingsService::new(stores.store.clone(), host.clone(), stores.approvals)
         .with_folders(stores.local_settings, Arc::new(folder_probe::DiskFolders));

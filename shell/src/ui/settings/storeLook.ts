@@ -36,6 +36,9 @@ export const MP_ACT = cx(
   "@max-regular/page:[&>.ui-button]:justify-center @max-regular/page:[&>.ui-button]:min-block-[44px]",
 );
 export const MP_BLOCKED = "max-inline-[22rem] text-end @max-regular/page:max-inline-none @max-regular/page:text-start";
+/** Why the plugin failed here, whole: its own line across the header, under the name and the action,
+ * start-aligned and wrapped anywhere, so a long reason (two paths) never narrows the name's column. */
+export const MP_FAILED = "col-[1/-1] m-0 min-inline-0 text-start text-xs text-bad-text [overflow-wrap:anywhere]";
 export const MP_STATELINE = cx(
   "inline-flex flex-wrap items-center justify-end gap-[0.35rem] text-end text-xs text-muted",
   "@max-regular/page:justify-start @max-regular/page:text-start",

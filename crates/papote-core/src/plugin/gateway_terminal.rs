@@ -94,11 +94,8 @@ impl PluginGateway {
         view: &ViewRef,
     ) -> Result<Result<(), AttachRefusal>, GatewayError> {
         self.check(workspace).await?;
-        let grant = self
-            .store
-            .added_plugins(workspace)
-            .await?
-            .into_iter()
+        // A plugin held back (given to another copy) attaches no terminal.
+        let grant = (self.added_in_force(workspace).await?.into_iter())
             .find(|g| g.plugin.as_str() == plugin);
         let declared = match self.host.found().get(plugin) {
             Some(manifest) => manifest.contribute.acts_for_person(view).map(|_| ()),

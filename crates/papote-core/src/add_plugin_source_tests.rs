@@ -5,10 +5,12 @@ use super::*;
 use crate::confirm::{ConfirmSource, ConfirmWhy};
 use crate::ids::WorkspaceSlug;
 use crate::permission_items::{Item, Size};
-use crate::permission_outcome::Outcome;
+use crate::permission_outcome::{Gap, Outcome};
+use crate::plugin::folder_sources::FolderRead;
 use crate::plugin::manifest::parse;
 use crate::plugin::permissions::Permissions;
 use crate::plugin::reload::{PluginReload, UngrantedPermissions};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 fn manifest(name: &str) -> Manifest {
@@ -44,6 +46,7 @@ fn reload(plugin: &str, version: &str) -> PluginReload {
         plugin: id,
         version: version.into(),
         ungranted: Vec::new(),
+        held_back: Vec::new(),
     }
 }
 
@@ -427,6 +430,32 @@ fn reloaded_is_an_error_when_a_folder_was_refused() {
     );
 }
 
+#[test]
+fn a_plugin_held_back_is_said_with_why_here_and_in_another_workspace() {
+    use crate::plugin::reload::HeldBackIn;
+    let mut p = reload("site-tools", "0.2.0");
+    let held = |ws: &str, reason: &str| HeldBackIn {
+        workspace: slug(ws),
+        reason: reason.into(),
+    };
+    p.held_back = vec![held("site", "given to another copy"), held("blog", "r2")];
+    let read = FolderRead {
+        plugins: vec![p.clone()],
+        refused: Vec::new(),
+    };
+    let (text, is_error) = reloaded("mine", &read, &slug("site"), &BTreeMap::new());
+    assert!(!is_error, "{text}");
+    let here = "site-tools does not run in this workspace: given to another copy.";
+    assert!(text.contains(here), "{text}");
+    let there = "site-tools does not run in the workspace blog: r2. Nothing you call here";
+    assert!(text.contains(there), "{text}");
+    // The first read of a source added says it as well.
+    let (text, _) = added("mine", &plan(false), &read);
+    assert!(
+        text.contains("does not run in the workspace site"),
+        "{text}"
+    );
+}
 #[test]
 fn the_reload_description_names_the_request_tool_and_not_the_settings_page_first() {
     let d = RELOAD_PLUGIN_SOURCE_DESCRIPTION;
