@@ -7,7 +7,7 @@
 //! [`LinkError::SecretStoreLocked`], in the store's own words.
 
 use super::service::SecretService;
-use super::{MAX_VALUE_BYTES, SecretStoreError, SecretText};
+use super::{MAX_VALUE_BYTES, SecretStoreError, SecretText, saved};
 use crate::link::id::{LinkId, LinkSecret};
 use crate::link::ports::LinkError;
 use crate::link::secrets::{LinkSecrets, MIN_HIDDEN_CHARS, link_secret_of, secret_key};
@@ -16,6 +16,7 @@ use async_trait::async_trait;
 fn link_error(e: SecretStoreError) -> LinkError {
     match e {
         SecretStoreError::Locked => LinkError::SecretStoreLocked,
+        e @ SecretStoreError::NotDurable(_) => LinkError::NotDurable(e.to_string()),
         other => LinkError::Store(other.to_string()),
     }
 }
@@ -51,12 +52,10 @@ impl LinkSecrets for SecretService {
                 )));
             }
         }
-        self.store()
-            .put(&secret_key(link, secret), value)
-            .await
-            .map_err(link_error)?;
+        let answer = self.store().put(&secret_key(link, secret), value).await;
+        let unsure = saved(answer).map_err(link_error)?;
         self.publish_change().await;
-        Ok(())
+        unsure.map_or(Ok(()), |e| Err(link_error(e)))
     }
 
     async fn which_set(&self, link: &LinkId) -> Result<Vec<LinkSecret>, LinkError> {

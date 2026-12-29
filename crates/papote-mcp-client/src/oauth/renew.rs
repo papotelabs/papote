@@ -10,7 +10,7 @@ use crate::fault::Fault;
 use papote_core::link::oauth::{OAuthTokens, read_tokens, save_tokens};
 use papote_core::link::secrets::NOT_SIGNED_IN;
 use papote_core::link::{LinkError, LinkId, LinkSecrets};
-use papote_core::secret_store::SecretText;
+use papote_core::secret_store::{SecretText, saved};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
@@ -93,9 +93,13 @@ impl Renewal {
             return Err(expired().into());
         }
         let renewed = refresh(&self.net, &tokens, now()).await?;
-        save_tokens(secrets, link, &renewed)
-            .await
-            .map_err(Fault::Credential)?;
+        let kept = save_tokens(secrets, link, &renewed).await;
+        // Saved but not sure to survive a power cut: the store holds the new tokens (a rotated
+        // refresh token included), so they are used; the request never fails for it, the doubt
+        // goes to the log.
+        if let Some(e) = saved(kept).map_err(Fault::Credential)? {
+            eprintln!("papote-mcp-client: link {link}: its token was renewed; {e}");
+        }
         Ok(renewed)
     }
 }

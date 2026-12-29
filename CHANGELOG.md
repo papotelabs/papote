@@ -19,6 +19,9 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 
 ### Fixed
 
+- An agent that sends a message to another conversation and waits for the answer now gets it even when the message is read, or its reading fails to save the first time, just as the agent looks: it is no longer told that the conversation is gone or that the message was taken back.
+- On macOS and Linux, when the disk cannot confirm a change to the secret store, Papote keeps the change and its key and says that it may not survive a power cut. Before, moving from a master password to the system's keychain could lose every secret, and a changed master password could come back.
+- The workspace configurator now says when a timer it builds really runs: only while Papote is open and, after a restart, only once the workspace's plugin has been started again. It used to promise that the timer runs whenever Papote is open.
 - With Claude Code, Codex or Gemini, the tools an agent gains during a turn reach it at its next step, as the call's result says, instead of with the person's next message: a plugin added with no card (approval level Never ask), a plugin read again from its folder or restarted whose tools changed, and what an agent it called added. The call's result waits until that plugin has started, the compile of its component included, and Stop ends the wait. A call that changes no tool starts no new model call.
 - A plugin's long call that reports its progress is no longer ended as silent when a report came in time but Papote, on a busy computer, read it just after the time limit.
 

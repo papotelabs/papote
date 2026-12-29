@@ -20,6 +20,7 @@ use super::secrets::{set_credential, typed_secret};
 use super::tool_list::merge_tools;
 use crate::ids::WorkspaceSlug;
 use crate::plugin::names::PluginId;
+use crate::secret_store::saved;
 use crate::time::Clock;
 use async_trait::async_trait;
 use std::sync::Arc;
@@ -70,7 +71,8 @@ pub struct NewLink<'a> {
 /// [`LinkError::NeedsSignIn`], except for an OAuth link not signed in yet, saved without tools
 /// as *needs sign-in*), a ticked tool it does not list is [`LinkError::Invalid`]; then
 /// the secret is stored ([`LinkError::SecretStoreLocked`]), the link saved and turned on. A
-/// failure before the save leaves nothing behind.
+/// failure before the save leaves nothing behind. A secret saved but not sure to survive a power
+/// cut ([`LinkError::was_saved`]) is no failure: the link is made all the same, the doubt logged.
 pub async fn create_link(ports: &LinkPorts, new: NewLink<'_>) -> Result<Link, LinkError> {
     let mut link = draft_link(new.draft)?;
     check_free_id(ports, &link.id).await?;
@@ -115,13 +117,19 @@ pub async fn create_link(ports: &LinkPorts, new: NewLink<'_>) -> Result<Link, Li
         tool.approved = true;
         tool.on = new.tools.contains(&tool.name);
     }
+    let mut unsure = None;
     if let Some(secret) = secret {
-        set_credential(ports.secrets.as_ref(), &link, secret).await?;
+        unsure = saved(set_credential(ports.secrets.as_ref(), &link, secret).await)?;
     }
     if let Err(e) = ports.store.put(link.clone()).await {
         // Best effort: a secret without its link would only be a key nobody reads.
         let _ = ports.secrets.clear_all(&link.id).await;
         return Err(e);
+    }
+    // The link is made: an error now would have the person (or the card) make it again, and
+    // find its id taken. The doubt goes to the log.
+    if let Some(e) = unsure {
+        eprintln!("papote-core: link {}: made; its secret: {e}", link.id);
     }
     if let Some(workspace) = new.workspace {
         ports.store.set_enabled(workspace, &link.id, true).await?;

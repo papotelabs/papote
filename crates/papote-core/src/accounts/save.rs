@@ -11,6 +11,7 @@ use super::record::{Account, AccountStatus};
 use super::service::{AccountService, find_provider, lock};
 use crate::ids::AccountId;
 use crate::oauth::ClientRef;
+use crate::secret_store::saved;
 
 /// Longest scope name a sign-in takes.
 pub const MAX_SCOPE: usize = 256;
@@ -47,6 +48,9 @@ pub struct ConnectOutcome {
     pub account: Account,
     /// The scopes asked and not granted, by short name.
     pub missing: Vec<String>,
+    /// The tokens were saved but may not survive a power cut, in the store's words: the
+    /// account is connected all the same, and the person is told.
+    pub unsure: Option<String>,
 }
 
 impl AccountService {
@@ -233,7 +237,9 @@ impl AccountService {
         };
         let turn = self.turn(&account.id);
         let _turn = turn.lock().await;
-        self.save_tokens(&account.id, &tokens).await?;
+        // Saved but not sure to survive a power cut: the account is connected all the same, so
+        // the row follows, then the doubt is told.
+        let unsure = saved(self.save_tokens(&account.id, &tokens).await)?;
         if let Err(e) = self.ports.store.put_account(&account).await {
             if pending.account.is_none() && !all.iter().any(|a| a.id == account.id) {
                 // A first connect leaves no tokens without a row.
@@ -245,7 +251,15 @@ impl AccountService {
         self.forget(&account.id);
         lock(&self.stale).remove(&account.id);
         self.changed(&account, Some(account.status));
-        Ok(ConnectOutcome { account, missing })
+        let unsure = unsure.map(|e| {
+            eprintln!("papote-core: account {}: connected; {e}", account.id);
+            e.to_string()
+        });
+        Ok(ConnectOutcome {
+            account,
+            missing,
+            unsure,
+        })
     }
 }
 

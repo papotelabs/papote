@@ -17,7 +17,7 @@ use super::ports::{
 use super::record::{Account, AccountStatus, OwnClient};
 use crate::ids::{AccountId, IdGen};
 use crate::oauth::{ClientAuth, ClientRef};
-use crate::secret_store::{MAX_VALUE_BYTES, SecretText};
+use crate::secret_store::{MAX_VALUE_BYTES, SecretText, saved};
 use crate::time::{Clock, Timestamp};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -221,7 +221,9 @@ impl AccountService {
 
     /// Saves the person's own client of `provider` (Settings only: no agent or plugin reaches
     /// it). A secret changed needs the store unlocked. Clearing the secret of a provider that
-    /// wants one turns the accounts connected with the person's client to *needs sign-in*.
+    /// wants one turns the accounts connected with the person's client to *needs sign-in*. A
+    /// secret saved but not sure to survive a power cut changes the client all the same, then
+    /// answers [`AccountError::NotDurable`].
     pub async fn set_own_client(
         &self,
         provider: &ProviderId,
@@ -238,6 +240,9 @@ impl AccountService {
         }
         let before = self.own_client(provider).await?;
         let key = AccountSecret::ClientSecret(provider.clone());
+        // A secret saved but not sure to survive a power cut is the client's all the same: its
+        // row and the accounts it affects follow, then the doubt is answered.
+        let mut unsure = None;
         let has_secret = match &secret {
             SecretChange::Keep => before.as_ref().is_some_and(|c| c.has_secret),
             SecretChange::Set(value) => {
@@ -247,11 +252,11 @@ impl AccountService {
                         "a client secret is visible characters, with no space".into(),
                     ));
                 }
-                self.ports.secrets.put(&key, Some(value)).await?;
+                unsure = saved(self.ports.secrets.put(&key, Some(value)).await)?;
                 true
             }
             SecretChange::Clear => {
-                self.ports.secrets.put(&key, None).await?;
+                unsure = saved(self.ports.secrets.put(&key, None).await)?;
                 false
             }
         };
@@ -267,31 +272,35 @@ impl AccountService {
         self.announce(AccountNews::ClientChanged {
             provider: provider.clone(),
         });
-        Ok(ProviderState {
+        let state = ProviderState {
             provider: entry,
             needs_own_client: client_problem(entry, Some(&client)),
             own_client: Some(client),
-        })
+        };
+        unsure.map_or(Ok(state), Err)
     }
 
-    /// Forgets the person's own client of `provider`, and its secret.
+    /// Forgets the person's own client of `provider`, and its secret. A removal saved but not
+    /// sure to survive a power cut forgets the client all the same, then answers
+    /// [`AccountError::NotDurable`].
     pub async fn clear_own_client(
         &self,
         provider: &ProviderId,
     ) -> Result<ProviderState, AccountError> {
         let entry = find_provider(provider)?;
         let key = AccountSecret::ClientSecret(provider.clone());
-        self.ports.secrets.put(&key, None).await?;
+        let unsure = saved(self.ports.secrets.put(&key, None).await)?;
         self.ports.store.remove_own_client(provider).await?;
         self.client_gone(entry).await;
         self.announce(AccountNews::ClientChanged {
             provider: provider.clone(),
         });
-        Ok(ProviderState {
+        let state = ProviderState {
             provider: entry,
             needs_own_client: client_problem(entry, None),
             own_client: None,
-        })
+        };
+        unsure.map_or(Ok(state), Err)
     }
 
     async fn own_client(&self, provider: &ProviderId) -> Result<Option<OwnClient>, AccountError> {

@@ -23,6 +23,7 @@ missingScopes: Array<string>,
  */
 refusal: AccountsRefusal | null, 
 /**
- * The words of the refusal, for the person; `null` when it was saved.
+ * The words of the refusal, for the person. When it was saved: `null`, or the words that
+ * its tokens were saved but may not survive a power cut (`connected` stays `true`).
  */
 words: string | null, };

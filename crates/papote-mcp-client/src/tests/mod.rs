@@ -13,6 +13,7 @@ mod listener_tests;
 mod modern_tests;
 mod oauth_refresh_tests;
 mod oauth_tests;
+mod oauth_unsure_tests;
 mod oauth_world;
 mod server;
 

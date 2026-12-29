@@ -12,7 +12,7 @@
 
 use super::{
     MAX_VALUE_BYTES, MIN_PASSWORD_CHARS, SecretKey, SecretStore, SecretStoreError,
-    SecretStoreStatus, SecretText,
+    SecretStoreStatus, SecretText, saved,
 };
 use crate::ids::WorkspaceSlug;
 use crate::path;
@@ -190,8 +190,9 @@ impl SecretService {
         if new.expose().chars().count() < MIN_PASSWORD_CHARS {
             return Err(SecretStoreError::WeakPassword);
         }
-        self.store.set_password(current, new).await?;
-        Ok(self.changed().await)
+        let unsure = saved(self.store.set_password(current, new).await)?;
+        let status = self.changed().await;
+        unsure.map_or(Ok(status), Err)
     }
 
     /// Moves the key into the OS vault.
@@ -199,8 +200,9 @@ impl SecretService {
         &self,
         password: Option<&SecretText>,
     ) -> Result<SecretStoreStatus, SecretStoreError> {
-        self.store.use_vault(password).await?;
-        Ok(self.changed().await)
+        let unsure = saved(self.store.use_vault(password).await)?;
+        let status = self.changed().await;
+        unsure.map_or(Ok(status), Err)
     }
 
     /// `plugin`'s declared secrets and whether each holds a value.
@@ -257,9 +259,12 @@ impl SecretService {
             )));
         }
         let key = self.declared_key(plugin, id)?;
-        self.store.put(&key, Some(value)).await?;
+        let unsure = saved(self.store.put(&key, Some(value)).await)?;
         self.changed().await;
         self.tell_plugin(plugin, id, true);
+        if let Some(e) = unsure {
+            return Err(e.into());
+        }
         self.plugin_secrets(plugin).await
     }
 
@@ -271,15 +276,16 @@ impl SecretService {
 
     /// As [`SecretService::clear`], without reading the plugin's secrets back: `Ok` once the
     /// removal is saved, told to every window and to the plugin's processes. An `Err` comes
-    /// only before the store took the change, so it always means nothing changed; a caller that
-    /// reports the outcome (`papote.set_security_settings`) cannot then call a saved removal
-    /// unchanged because a later read failed.
+    /// only before the store took the change, so it means nothing changed, but for
+    /// [`SecretStoreError::NotDurable`]: saved and told, yet not sure to survive a power cut. A
+    /// caller that reports the outcome (`papote.set_security_settings`) cannot then call a
+    /// saved removal unchanged because a later read failed.
     pub async fn remove_value(&self, plugin: &str, id: &str) -> Result<(), SecretsError> {
         let key = self.declared_key(plugin, id)?;
-        self.store.put(&key, None).await?;
+        let unsure = saved(self.store.put(&key, None).await)?;
         self.changed().await;
         self.tell_plugin(plugin, id, false);
-        Ok(())
+        unsure.map_or(Ok(()), |e| Err(e.into()))
     }
 
     /// Tells `plugin`'s running processes that its secret `id` changed (`secret.changed`), after

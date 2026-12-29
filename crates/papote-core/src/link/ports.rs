@@ -61,15 +61,33 @@ pub enum LinkError {
     /// The store failed.
     #[error("store: {0}")]
     Store(String),
+    /// The secret store **saved** the change, but it may not survive a power cut
+    /// ([`crate::secret_store::SecretStoreError::NotDurable`]), in the store's own words. Unlike
+    /// every other variant, it never means "nothing changed": a flow goes on to its end as after
+    /// a success, then tells it ([`LinkError::was_saved`]).
+    #[error("{0}")]
+    NotDurable(String),
 }
 
 impl LinkError {
+    /// Whether the change this error answers was saved all the same
+    /// ([`LinkError::NotDurable`]).
+    pub fn was_saved(&self) -> bool {
+        matches!(self, Self::NotDurable(_))
+    }
+
     /// A refused value of `field`, in `words`.
     pub fn field(field: LinkField, words: impl Into<String>) -> Self {
         Self::InvalidField {
             field,
             words: words.into(),
         }
+    }
+}
+
+impl crate::secret_store::MaybeSaved for LinkError {
+    fn was_saved(&self) -> bool {
+        LinkError::was_saved(self)
     }
 }
 

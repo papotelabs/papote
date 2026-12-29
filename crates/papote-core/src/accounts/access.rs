@@ -10,7 +10,8 @@
 //!   [`REJECTION_INTERVAL`]). One renewal at a time per account: a second caller reads the blob
 //!   again after its turn and uses the token the first got.
 //! - A rotated refresh token is saved **before** the new access token is used; a save that
-//!   fails is an error, never a silent loss.
+//!   fails is an error, never a silent loss. A save that only may not survive a power cut
+//!   ([`AccountError::was_saved`]) is used as saved, its doubt logged ([`log_unsure`]).
 //! - The provider refusing the renewal, a token expired with nothing to renew it, or the
 //!   client secret gone, turn the account to *needs sign-in*. A provider out of reach lets a
 //!   token not yet expired go out as it is.
@@ -23,9 +24,18 @@ use super::record::{Account, AccountStatus};
 use super::service::{AccountService, find_provider, lock};
 use crate::ids::AccountId;
 use crate::oauth::{ClientAuth, ClientRef, OAuthTokens, REFRESH_MARGIN};
-use crate::secret_store::SecretText;
+use crate::secret_store::{SecretText, saved};
 use crate::time::Timestamp;
 use std::time::Duration;
+
+/// Logs that the change `what` made to `id`'s tokens may not survive a power cut (`unsure`),
+/// where the flow went on as saved and no answer can tell the person: a renewal (for a plugin
+/// or an agent), a sign-out (whose page loses the account's row with it).
+pub(super) fn log_unsure(id: &AccountId, what: &str, unsure: Option<AccountError>) {
+    if let Some(e) = unsure {
+        eprintln!("papote-core: account {id}: {what}; {e}");
+    }
+}
 
 /// What an account with no tokens says.
 pub const NOT_SIGNED_IN: &str = "this account has no sign-in left: reconnect it";
@@ -239,18 +249,22 @@ impl AccountService {
             }
             Err(e) => return Err(e),
         };
-        self.save_tokens(&account.id, &renewed).await?;
+        // Saved but not sure to survive a power cut: the store holds the new tokens (a rotated
+        // refresh token included), so they are used and the row follows. A renewal runs for a
+        // plugin or an agent, never the person: the doubt goes to the log.
+        let unsure = saved(self.save_tokens(&account.id, &renewed).await)?;
         lock(&self.stale).remove(&account.id);
         let Some(mut row) = self.ports.store.account(&account.id).await? else {
             // Signed out meanwhile: what was just saved goes too.
             let key = AccountSecret::Tokens(account.id.clone());
-            self.ports.secrets.put(&key, None).await?;
+            saved(self.ports.secrets.put(&key, None).await)?;
             return Err(AccountError::NotFound(account.id.clone()));
         };
         row.expires_at = renewed.expires_at;
         row.refreshed_at = Some(now);
         row.scopes.clone_from(&renewed.scopes);
         self.ports.store.put_account(&row).await?;
+        log_unsure(&account.id, "its token was renewed", unsure);
         self.remember(&account.id, &renewed, mark)
     }
 
