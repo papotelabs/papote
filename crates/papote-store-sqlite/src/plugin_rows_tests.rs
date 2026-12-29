@@ -19,6 +19,27 @@ fn grant(plugin: &str) -> PluginGrant {
 }
 
 #[tokio::test]
+async fn a_grant_keeps_whether_it_pins_updates() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    let dev = slug("dev");
+    // Saved before the field: read as not pinning.
+    let old = grant("files");
+    assert!(!old.pins_updates);
+    let mut new = grant("repos");
+    new.pins_updates = true;
+    store
+        .set_added_plugins(&dev, vec![old.clone(), new.clone()])
+        .await
+        .unwrap();
+    let read = store.added_plugins(&dev).await.unwrap();
+    assert_eq!(read, [old, new]);
+    assert_eq!(
+        read.iter().map(|g| g.pins_updates).collect::<Vec<_>>(),
+        [false, true]
+    );
+}
+
+#[tokio::test]
 async fn view_state_round_trips_per_workspace_and_plugin() {
     let store = SqliteStore::open_in_memory().unwrap();
     let (dev, other) = (slug("dev"), slug("other"));

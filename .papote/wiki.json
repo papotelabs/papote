@@ -872,7 +872,7 @@
     {
       "id": "321b5bfc-5a76-4a63-89fd-3f515d46dad2",
       "name": "Plugin grants",
-      "description": "What a plugin grant is: the Granted and Blocked items kept per plugin per workspace, the item form and kinds with their sizes, where an item comes from, what Blocked does, when a change applies and what happens on a missing item. Checked against the code on 2026-12-18.",
+      "description": "What a plugin grant is: the Granted and Blocked items kept per plugin per workspace, the item form and kinds with their sizes, how a run-time request is sized, where an item comes from, what Blocked and Always deny do, when a change applies and what happens on a missing item. Checked against the code on 2026-12-28.",
       "dir": "security",
       "sources": [
         {

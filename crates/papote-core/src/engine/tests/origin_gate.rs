@@ -169,7 +169,10 @@ fn allow_once_lends_the_host_to_the_conversation_and_runs_the_call_again() {
         ("Opened docs.stripe.com.".into(), false)
     );
     assert_eq!(w.turn(&run).status, TurnStatus::Completed);
-    assert_eq!(w.engine.origin_desk().lent(&w.conv), ["docs.stripe.com"]);
+    assert!(
+        w.engine.origin_desk().lent(&w.conv).is_empty(),
+        "the loan ended with the turn"
+    );
     assert_eq!(
         w.plugins.settings_file(&w.slug, "browser"),
         None,

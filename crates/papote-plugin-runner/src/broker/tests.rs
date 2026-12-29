@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::state::Lines;
-use papote_core::plugin::sandbox::RunnerLimits;
+use papote_core::plugin::sandbox::{Access, RunnerLimits};
 
 /// A broker over `preopens`, its reports going to the returned buffer.
 pub fn broker(preopens: Vec<Preopen>) -> (Arc<Broker>, crate::state::Captured) {

@@ -127,6 +127,10 @@ impl Engine {
         let saved = self.ports.store.messages(&conv.id).await?;
         // `conversation.end` with a card marked this turn: a folder its call removed is cleared.
         let top = !turn.is_nested();
+        // What **Allow once** lent a page for the turn ends with it, driven or waiting.
+        if top {
+            self.origins.end_turn(&conv.id);
+        }
         let cleared = top && self.end_mark_clears(&mut conv, &turn.id, &saved);
         let mut messages: Vec<Message> = saved
             .iter()

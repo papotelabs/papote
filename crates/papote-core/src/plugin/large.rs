@@ -41,7 +41,7 @@ impl LargePermission {
 
 /// The large list: (names, class). Names are lowercase, without extension. It is also the
 /// programs the Risk sizes table ships large.
-const LARGE: [(&[&str], LargePermission); 5] = [
+const LARGE: [(&[&str], LargePermission); 6] = [
     (
         &[
             "bash",
@@ -58,7 +58,33 @@ const LARGE: [(&[&str], LargePermission); 5] = [
     ),
     (
         &[
-            "node", "deno", "bun", "python", "python3", "ruby", "perl", "php",
+            "node", "deno", "bun", "python", "python3", "ruby", "perl", "php", "py", "pythonw",
+            "nodejs", "fish", "dash", "lua", "awk",
+        ],
+        LargePermission::AnyCode,
+    ),
+    (
+        // Programs that run another program or any code through their own flags: file finders
+        // (`find -exec`, `rg --pre`), launchers, Windows living-off-the-land binaries, package
+        // runners and toolchain front ends that fetch and run what a project names.
+        &[
+            "find",
+            "busybox",
+            "rundll32",
+            "regsvr32",
+            "msiexec",
+            "schtasks",
+            "forfiles",
+            "wmic",
+            "conhost",
+            "osascript",
+            "uvx",
+            "gh",
+            "rustup",
+            "go",
+            "timeout",
+            "nice",
+            "rg",
         ],
         LargePermission::AnyCode,
     ),
@@ -260,15 +286,41 @@ mod tests {
         ] {
             assert!(classify_program(name).is_some(), "{name}");
         }
-        for ordinary in [
+        for name in [
+            "py",
+            "pythonw",
+            "nodejs",
+            "fish",
+            "dash",
+            "lua",
+            "awk",
+            "find",
+            "busybox",
+            "rundll32",
+            "regsvr32",
+            "msiexec",
+            "schtasks",
+            "forfiles",
+            "wmic",
+            "conhost",
+            "osascript",
+            "uvx",
+            "gh",
+            "rustup",
+            "go",
+            "timeout",
+            "nice",
             "rg",
-            "ffmpeg",
-            "ffmpeg6",
-            "bashful",
-            "nodejs-tool",
-            "sshd2",
-            "",
+            "rg.exe",
+            "go1.22",
         ] {
+            assert_eq!(
+                classify_program(name),
+                Some(LargePermission::AnyCode),
+                "{name}"
+            );
+        }
+        for ordinary in ["ffmpeg", "ffmpeg6", "bashful", "nodejs-tool", "sshd2", ""] {
             assert_eq!(classify_program(ordinary), None, "{ordinary}");
         }
         assert_eq!(LargePermission::AnyCode.label(), "can run any code");
@@ -278,7 +330,7 @@ mod tests {
     fn every_program_is_listed_once_with_its_class() {
         let permissions = Permissions {
             programs: ProgramPermissions {
-                always: vec!["rg>=2.40".into(), "Docker".into(), "rg".into()],
+                always: vec!["jq>=1.6".into(), "Docker".into(), "jq".into()],
                 detect: vec!["python3>=3.11".into(), "ffmpeg".into()],
                 homes: None,
             },
@@ -290,7 +342,7 @@ mod tests {
         assert_eq!(
             seen,
             vec![
-                ("rg", None),
+                ("jq", None),
                 ("Docker", Some(LargePermission::MachineControl)),
                 ("python3", Some(LargePermission::AnyCode)),
                 ("ffmpeg", None),
@@ -312,7 +364,7 @@ mod tests {
         use serde_json::json;
         let m = json!({ "id": "ops", "name": "Ops", "version": "1.0.0", "api": 1,
             "backend": { "kind": "wasm", "component": "plugin.wasm" },
-            "permissions": { "programs": { "always": ["kubectl", "rg"] } } });
+            "permissions": { "programs": { "always": ["kubectl", "jq"] } } });
         let m = parse(&m.to_string()).unwrap();
         let place = HostPlace::os_only();
         let plan = AddPlan::of(&[&m], &place);

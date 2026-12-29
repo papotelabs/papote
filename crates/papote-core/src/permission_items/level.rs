@@ -344,8 +344,9 @@ impl ApprovalLevel {
                 ],
                 State::Allow,
             ),
-            // A large grant, a large tool and deleting a workspace still ask: the locked rows
-            // answer them before any rule. A host of `papote.run_trimmed` asks too.
+            // A large grant, adding a large tool and deleting a workspace still ask: the locked
+            // rows answer them before any rule. A host of `papote.run_trimmed` asks too, and the
+            // engine's gates ask before a call of a large tool only Everything else allows.
             Preset::OnlyMostImportant => (&[("network:*", Any, false)], State::Allow),
             // No Ask row, so no locked row either: only a Deny refuses.
             Preset::NeverAsk => (&[], State::Allow),

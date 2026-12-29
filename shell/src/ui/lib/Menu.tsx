@@ -9,8 +9,10 @@ import { Portal } from "solid-js/web";
 import type { ClosePayload, Placement } from "@papote/plugin";
 import type { Box } from "../../plugins/placement";
 import { keyLabel, onMac } from "../../plugins/keys";
+import { refTo } from "./Button";
 import { Icon } from "./Icon";
 import { mt } from "./menuStrings";
+import { pressCounts } from "./trustedPress";
 import { selectedText } from "./menuResolve";
 import { copyText } from "./textMenu";
 import { DISABLED, FOCUS_INSET, OVERLAY, PANEL, TOUCH } from "./look";
@@ -167,12 +169,15 @@ export interface MenuItemProps extends Native<HTMLButtonElement> {
 }
 
 export function MenuItem(props: MenuItemProps) {
-  const [own, rest] = splitProps(props, ["label", "icon", "keys", "danger", "disabled", "checked", "detail", "submenu", "onSelect", "class", "onKeyDown"]);
+  const [own, rest] = splitProps(props, ["label", "icon", "keys", "danger", "disabled", "checked", "detail", "submenu", "onSelect", "class", "onKeyDown", "ref"]);
   const chosen = useContext(MenuChosen);
   const check = () => typeof own.checked === "boolean";
+  // The item itself: a press counts only when it is the person's, aimed at it (trustedPress.ts).
+  let itemEl: HTMLButtonElement | undefined;
   return (
     <button
       {...rest}
+      ref={(el) => { itemEl = el; refTo(own.ref, el); }}
       type="button"
       class={classes(cx(MENU_ITEM, own.danger === true && "text-bad-text"), own.class)}
       data-danger={own.danger === true ? "" : undefined}
@@ -183,14 +188,15 @@ export function MenuItem(props: MenuItemProps) {
       aria-expanded={own.submenu ? own.submenu.open : undefined}
       disabled={own.disabled ?? false}
       onClick={(e) => {
-        own.onSelect?.(e.currentTarget);
+        if (itemEl === undefined || !pressCounts(e, itemEl)) return;
+        own.onSelect?.(itemEl);
         if (!own.submenu) chosen();
       }}
       onKeyDown={(e) => {
         if (typeof own.onKeyDown === "function") own.onKeyDown(e);
         if (e.defaultPrevented || !own.submenu || e.key !== "ArrowRight") return;
         e.preventDefault();
-        own.onSelect?.(e.currentTarget);
+        if (itemEl !== undefined && pressCounts(e, itemEl)) own.onSelect?.(itemEl);
       }}
     >
       <span class={check() ? MENU_CHECK : MENU_CHECK_KEPT} aria-hidden="true">{own.checked === true ? "✓" : ""}</span>

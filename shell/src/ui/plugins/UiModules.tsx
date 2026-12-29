@@ -10,6 +10,7 @@ import { For, createEffect, createMemo, onCleanup, untrack } from "solid-js";
 import { isRecord } from "../../api/patch";
 import { reasonOf } from "../../plugins/runtimeErrors";
 import type { ActiveFile } from "../../plugins/takeover";
+import { notePluginCodeRan } from "../../state/pageViews";
 import { pageDeps, reloadsOf } from "../../state/plugins";
 import { pluginHost } from "../../state/pluginHosts";
 import { activeTakeover } from "../../state/takeover";
@@ -62,6 +63,7 @@ function UiModule(props: { workspace: string; module: ActiveFile }) {
       const source = await deps.load();
       if (isEnded()) return;
       url = deps.moduleUrl(source);
+      notePluginCodeRan();
       const mod = await deps.importModule(url);
       if (isEnded()) return;
       const start: unknown = isRecord(mod) ? mod.start : undefined;

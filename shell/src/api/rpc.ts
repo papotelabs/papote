@@ -1,6 +1,9 @@
 // The JSON-RPC 2.0 messages of the WebSocket, typed from the Rust types (bindings/, by ts-rs): the
 // methods, the error codes and the request; what arrives is read in incomingWire.ts.
 
+// From the leaf bootNative.ts, not guard.ts: the push worker (src/push/sw.ts) bundles this module
+// and must not pull in the app's launch seam nor the press recorder that guard.ts evaluates.
+import { nativeStringify } from "./bootNative";
 import type { ActivityListParams } from "@bindings/ActivityListParams";
 import type { ActivityListResult } from "@bindings/ActivityListResult";
 import type { ActivityUsageParams } from "@bindings/ActivityUsageParams";
@@ -195,6 +198,11 @@ export const codes = {
   disconnected: -1,
   /** Not the server's: no answer came in the time the caller gave (`request`'s `timeoutMs`, `hello`). */
   timeout: -2,
+  /**
+   * Not the server's: a request that answers for the person or widens approval, not sent because
+   * no press of theirs came first while plugin code runs in the window (approvalSends.ts).
+   */
+  noPress: -3,
 } as const;
 
 /** Every method: its params and its result (the plugin sources' in sourcesWire.ts). */
@@ -409,5 +417,5 @@ export class RpcFailure extends Error {
 }
 
 export function encodeRequest(id: number, method: string, params: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, method, params });
+  return nativeStringify({ jsonrpc: "2.0", id, method, params });
 }

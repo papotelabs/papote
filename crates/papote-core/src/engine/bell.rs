@@ -78,6 +78,22 @@ impl Engine {
         self.tell(new).await;
     }
 
+    /// A `notice` of the core about workspace `workspace` ([`super::instruction_watch`]).
+    pub(super) async fn tell_notice(
+        &self,
+        workspace: &crate::ids::WorkspaceSlug,
+        title: &str,
+        body: &str,
+    ) {
+        let mut new = NewNotification::new(
+            NotificationKind::Notice,
+            clip(title, TITLE_MAX, true).unwrap_or_default(),
+        );
+        new.workspace = Some(workspace.clone());
+        new.body = clip(body, BODY_MAX, true);
+        self.tell(new).await;
+    }
+
     /// `card` left `pending` (an answer, a stop): its `needs-you` entries take the outcome.
     pub(super) async fn tell_settled(&self, card: &Card) {
         if let Some(bell) = &self.notifications {

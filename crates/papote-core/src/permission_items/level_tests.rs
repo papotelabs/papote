@@ -10,7 +10,7 @@ fn size(sizes: &RiskSizes, text: &str) -> Size {
 #[test]
 fn shipped_rows_and_kind_defaults() {
     let s = RiskSizes::shipped_for(UNIX);
-    assert_eq!(s.rows().len(), 28 + 17 + 3 + 3 + 3 + 21);
+    assert_eq!(s.rows().len(), 28 + 17 + 3 + 3 + 3 + 21 + 24);
     assert_eq!(size(&s, "tool:papote.set_conversation_state"), Size::Medium);
     assert_eq!(size(&s, "tool:papote.delete_conversation"), Size::Large);
     assert_eq!(size(&s, "tool.add:papote.delete_conversation"), Size::Large);
@@ -239,9 +239,9 @@ fn the_first_matching_rule_answers() {
     );
     assert_eq!(state(&ok, "program:ffmpeg"), State::Allow);
     assert_eq!(state(&ok, "program:bash"), State::Ask);
-    assert_eq!(state(&ok, "program:rg"), State::Deny);
+    assert_eq!(state(&ok, "program:jq"), State::Deny);
     assert_eq!(verdict(&ok, "program:bash").matched, Matched::Rule(1));
-    assert_eq!(verdict(&ok, "program:rg").matched, Matched::EverythingElse);
+    assert_eq!(verdict(&ok, "program:jq").matched, Matched::EverythingElse);
     let swapped = level(
         vec![
             rule("program:*", Any, State::Ask),

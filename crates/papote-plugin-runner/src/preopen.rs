@@ -73,6 +73,44 @@ impl Pin {
     }
 }
 
+/// A folder held open, with its identity: for a helper that works under a folder by its path
+/// (the trash's restore) and must know that path still leads to the folder it checked. On
+/// Windows, held open as [`open_dir`] opens it, neither it nor a folder above it can be renamed
+/// or replaced by a junction meanwhile; on Unix the identity is read again ([`Held::still_at`]).
+pub struct Held {
+    file: File,
+    identity: (u64, u64),
+}
+
+impl Held {
+    /// Opens the folder at `path`, links followed. Refused when its file system gives no
+    /// identity to tell it from another by. Blocking.
+    pub fn open(path: &Path) -> std::io::Result<Held> {
+        let file = open_dir(path)?;
+        let identity = identity(&file).map_err(|e| std::io::Error::other(format!("{e:#}")))?;
+        if identity.1 == 0 {
+            return Err(std::io::Error::other(
+                "its file system gives no identity to tell a folder from another",
+            ));
+        }
+        Ok(Held { file, identity })
+    }
+
+    /// The folder held, opened once more (the same open folder: on Windows, with the same
+    /// sharing, so it too keeps the folder from being renamed). Blocking.
+    pub fn file(&self) -> std::io::Result<File> {
+        self.file.try_clone()
+    }
+
+    /// Whether `path`, links followed, is the folder held. Blocking.
+    pub fn still_at(&self, path: &Path) -> bool {
+        open_dir(path)
+            .ok()
+            .and_then(|dir| identity(&dir).ok())
+            .is_some_and(|now| now == self.identity)
+    }
+}
+
 /// Opens the folder at `host`, resolves its path, and checks that the resolved path names the
 /// folder opened (a link swapped in between makes the start fail). Blocking.
 pub fn open(host: &Path, guest: &str, access: Access) -> anyhow::Result<Opened> {

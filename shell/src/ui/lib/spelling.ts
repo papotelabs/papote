@@ -7,6 +7,7 @@
 // field's undo and its `input` listeners see it. When the answer does not come in time, the menu
 // opens without them. In a browser nothing is asked.
 
+import { asOwnEdit, dispatchOwn } from "../../api/trustedInput";
 import type { MenuEntry } from "./contextMenu";
 import { SEPARATOR } from "./contextMenu";
 import { mt } from "./menuStrings";
@@ -76,15 +77,19 @@ export function spellingField(target: EventTarget | null): TextField | null {
   return field;
 }
 
-/** Replaces `start`..`end` of the field by `text` as typing would: undoable, `input` sent. */
+/**
+ * Replaces `start`..`end` of the field by `text` as typing would: undoable, `input` sent. The
+ * person chose the word in the shell's menu: its `input` counts as their press where presses are
+ * guarded (api/trustedInput.ts), as a script's would not.
+ */
 export function replaceIn(field: TextField, start: number, end: number, text: string): void {
   field.focus();
   field.setSelectionRange(start, end);
   // insertText keeps the field's undo; deprecated, but the only way that does in a WebView.
   // eslint-disable-next-line @typescript-eslint/no-deprecated
-  if (typeof document.execCommand === "function" && document.execCommand("insertText", false, text)) return;
+  if (typeof document.execCommand === "function" && asOwnEdit(field, () => document.execCommand("insertText", false, text))) return;
   field.setRangeText(text, start, end, "end");
-  field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertReplacementText", data: text }));
+  dispatchOwn(field, new InputEvent("input", { bubbles: true, inputType: "insertReplacementText", data: text }));
 }
 
 /** The app's answer, read defensively: anything malformed is "spelled right". */

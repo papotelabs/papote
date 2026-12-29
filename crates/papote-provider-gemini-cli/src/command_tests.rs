@@ -131,4 +131,9 @@ fn the_settings_trust_papote_alone_and_name_the_credential_by_variable() {
     assert_eq!(s["tools"]["core"], serde_json::json!([]));
     let excluded = s["tools"]["exclude"].as_array().map(Vec::len).unwrap_or(0);
     assert!(excluded >= 10, "the built-in tools are excluded");
+    // A folder's own `.gemini/settings.json` cannot add a command that runs on the CLI's side:
+    // the system settings that win over it empty both and switch the hooks off.
+    assert_eq!(s["tools"]["discoveryCommand"], "");
+    assert_eq!(s["tools"]["callCommand"], "");
+    assert_eq!(s["hooksConfig"]["enabled"], false);
 }

@@ -302,6 +302,7 @@ mod tests {
             program_checks: Vec::new(),
             backend: crate::plugin::manifest::BackendKind::Wasm,
             component_sha256: None,
+            pins_updates: true,
             added_at: crate::time::Timestamp(0),
             allowed_tools: Default::default(),
             power: false,

@@ -2,7 +2,7 @@
 
 A grant is what the person agreed that one plugin may reach in one workspace. The runner is started from it, never from the manifest on disk ([[Plugin isolation]]).
 
-**Checked against the code on 2026-12-18.**
+**Checked against the code on 2026-12-28.**
 
 ## What is stored
 
@@ -18,7 +18,7 @@ An item is `kind:target`: a value (`network:https://ghcr.io`) or a glob (`networ
 
 | Kind | Reaches | Size |
 |---|---|---|
-| `program` | A program run as the person | Medium; large for shells, interpreters, `docker`, `kubectl`, `ssh`, `sudo` and similar, and for `program:*` |
+| `program` | A program run as the person | Medium; large for shells, interpreters, `docker`, `kubectl`, `ssh`, `sudo` and similar, and for `program:*`. Always large as a request at run time (below) |
 | `files.read`, `files.cache` | A folder to read; a folder for cache files | Small |
 | `files.write` | A folder to write | Medium in the workspace, `${data}` and `${cache}`; large elsewhere |
 | `network`, `page`, `embed` | Connecting to an origin; opening its pages; showing it in a frame | Small for one origin; large for a glob |
@@ -29,6 +29,8 @@ An item is `kind:target`: a value (`network:https://ghcr.io`) or a glob (`networ
 `capability:conversations.read` lets a plugin ask the core for the workspace's conversation list (titles, states, tags, agents, dates and costs, never what is said) and hear when it changes ([[Plugin system › Runtime#Protocol]]). The host reads the grant at each request, so removing the item stops the answers at once.
 
 Sizes come from the Risk sizes table, which Papote ships and the person may edit ([size.rs](file:crates/papote-core/src/permission_items/size.rs)).
+
+A request to add an item once the plugin runs (a plugin's `grant.ask`, an agent's `papote__request_permission`) is sized by `size_of_grant_request`: the table's size, but never below large for any `program` (the large list cannot name every program that runs code) nor for a `network` or `secret` item the plugin's manifest does not declare ([permission_outcome.rs](file:crates/papote-core/src/permission_outcome.rs)). A level that adds small and medium items at once therefore cannot widen a plugin beyond what the person was shown when adding it. What the manifest lists, confirmed by the person when adding, is sized by the table as before.
 
 ## Where an item comes from
 
@@ -44,12 +46,14 @@ Sizes come from the Risk sizes table, which Papote ships and the person may edit
 
 An item in Blocked is refused at once, with no card, whatever a level says. The most precise item that covers an act decides (a value beats a glob, the deepest folder wins); on a tie Blocked wins, so a value granted under a blocked glob stays granted ([list.rs](file:crates/papote-core/src/permission_items/list.rs)). An update's request is not offered again for what is Blocked.
 
+The workspace's Always deny list (of the approval levels, not of one plugin) refuses the same way. An item of it that no longer parses, because the item grammar changed since it was saved, still denies: when its kind reads and takes a glob it is enforced as `<kind>:*`, so everything of that kind is refused until the person edits the list; when even its kind does not read, the list fails to read and the engine falls back to *Ask every* with no Always deny list. Its text is kept and written back in a save ([levels_deny.rs](file:crates/papote-store-sqlite/src/levels_deny.rs)).
+
 ## When a change applies
 
 - Network, program and secret items reach a running runner at once, as a `grant.update` notification ([live_grant.rs](file:crates/papote-core/src/plugin/live_grant.rs)).
 - File items apply when the plugin next starts, because its folders are opened at start (`papote__restart_plugin`).
 - **Allow once** lends a host, program or secret for the rest of one turn and is never stored.
-- A different backend kind or a changed component hash is not a grant change: a different kind does not start (remove and add again); a new hash is an update.
+- A different backend kind or a changed backend file is not a grant change. A different kind does not start (remove and add again). The grant pins the digest of the backend files (a wasm component; for a native backend, one digest over its program and argument files that are the plugin's own, none for a program found on the `PATH`: [start_pin.rs](file:crates/papote-plugin-host/src/start_pin.rs)). The add records the digest read then and is refused when it is not the one in the plan the person confirmed ([gateway_component.rs](file:crates/papote-core/src/plugin/gateway_component.rs)). Papote's own changes record it again, with no permission change: an installed update or Undo, **Reload**, a local folder read again (`papote__reload_plugin_source` included), and once at load a grant saved before this pinning (no `pinsUpdates`) whose version is not the plugin's (updated by an older Papote); every grant written since pins updates, so a version bumped in `plugin.json` with changed files is refused like any other change. At start, a plugin read from a local folder starts with changed files (logged), so dev-loop rebuilds work; an installed one whose files changed any other way, or whose manifest names no file to hash any more, does not start, and its error says to Reload it in Settings › Plugins or update it. A native grant made before native files were pinned pins nothing until its next update or Reload.
 
 ## An item missing at run time
 

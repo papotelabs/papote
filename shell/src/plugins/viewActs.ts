@@ -89,6 +89,8 @@ export class ViewActs {
   private heard: number | null = null;
   /** That press opened an address already. */
   private opened = false;
+  /** That press copied a text already. */
+  private copied = false;
   /** That press proposed a conversation already. */
   private proposed = false;
   /** That press approved, ran or turned off an automation already. */
@@ -127,6 +129,7 @@ export class ViewActs {
     const continues = this.heard !== null && now - this.heard < ACT_GESTURE_MS;
     if (starts || (!repeat && !followsStart && !continues)) {
       this.opened = false;
+      this.copied = false;
       this.proposed = false;
       this.automated = false;
     }
@@ -185,12 +188,16 @@ export class ViewActs {
   async copyText(text: string | null): Promise<void> {
     if (text === null || jsonByteLength(text, COPY_TEXT_MAX_BYTES) > COPY_TEXT_MAX_BYTES) throw refuse("too-large");
     if (this.deps.grant()?.includes(CLIPBOARD_GRANT) !== true) throw refuse("not-granted");
-    if (!this.withinPress()) throw refuse("no-gesture");
+    if (!this.withinPress() || this.copied) throw refuse("no-gesture");
+    // Held while the write runs, so a second copy of the same press waits its turn and is refused;
+    // given back when the write fails, so a failed write does not use up the press.
+    this.copied = true;
     const clipboard = this.deps.clipboard();
     try {
       if (clipboard === undefined) throw new Error("no clipboard");
       await clipboard.writeText(text);
     } catch {
+      this.copied = false;
       throw refuse("clipboard-failed");
     }
   }

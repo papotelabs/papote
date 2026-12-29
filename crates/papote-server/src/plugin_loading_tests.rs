@@ -65,6 +65,8 @@ async fn local_saved_and_installed_plugins_are_loaded_and_told() {
     plugin(&given, "notes", &manifest("notes", "2.0.0"));
     plugin(&given, "broken", "{ not json");
     plugin(&saved, "wiki", &manifest("wiki", "1.0.0"));
+    // A saved source cannot take an installed plugin's id, as when it is added while running.
+    plugin(&saved, "todo-copy", &manifest("todo", "9.0.0"));
     let store = Arc::new(InstalledStore::new(&tmp.path().join("data")));
     install(&store, tmp.path(), "notes", "1.0.0");
     install(&store, tmp.path(), "todo", "1.0.0");
@@ -83,8 +85,14 @@ async fn local_saved_and_installed_plugins_are_loaded_and_told() {
         })
         .collect();
     ids.sort();
-    // The local notes 2.0.0 hides the installed 1.0.0.
+    // The local notes 2.0.0 hides the installed 1.0.0; the saved todo 9.0.0 does not.
     assert_eq!(ids, ["notes 2.0.0", "todo 1.0.0", "wiki 1.0.0"]);
+    let copy = catalog.get("folder:todo-copy").unwrap();
+    let why = copy.manifest.as_ref().unwrap_err();
+    assert!(
+        why.contains("\"todo\"") && why.contains("installed"),
+        "{why}"
+    );
 
     let told = String::from_utf8(buffer.0.lock().unwrap().clone()).unwrap();
     for line in [

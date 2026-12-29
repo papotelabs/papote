@@ -11,6 +11,7 @@ import { Icon } from "./Icon";
 import { createHeldDisabled } from "./heldDisabled";
 import { DISABLED, DISABLED_HELD, TOUCH } from "./look";
 import { classes, cx, toneAttr, type Native } from "./native";
+import { pressRefused } from "./trustedPress";
 
 const BUTTON = cx(
   "ui-button inline-flex items-center rounded-sm border font-medium whitespace-nowrap [&_.ui-icon]:inline-[1rem] [&_.ui-icon]:block-[1rem]",
@@ -100,6 +101,8 @@ export interface ButtonProps extends ButtonNative {
 export function Button(props: ButtonProps) {
   const [own, rest] = splitProps(props, ["tone", "size", "emphasis", "icon", "disabled", "label", "type", "onPress", "children", "class", "ref"]);
   const hold = createHeldDisabled(() => own.disabled ?? false);
+  // The element itself, which a press must be aimed at to count (trustedPress.ts).
+  let buttonEl: HTMLButtonElement | undefined;
   const tone = () => toneAttr(own.tone);
   const size = (): Size => own.size ?? "small";
   return (
@@ -110,10 +113,10 @@ export function Button(props: ButtonProps) {
       data-tone={tone()}
       data-size={size()}
       aria-label={own.label || rest["aria-label"]}
-      ref={(el) => { hold.track(el); refTo(own.ref, el); }}
+      ref={(el) => { buttonEl = el; hold.track(el); refTo(own.ref, el); }}
       disabled={hold.native()}
       aria-disabled={hold.aria()}
-      onClick={(e) => { if (hold.blocked()) e.preventDefault(); else own.onPress?.(e); }}
+      onClick={(e) => { if (hold.blocked() || pressRefused(e, buttonEl)) e.preventDefault(); else own.onPress?.(e); }}
     >
       <Icon name={own.icon ?? null} />
       {own.children}
@@ -187,6 +190,7 @@ export function iconButtonLook(size: Size | "medium" = "medium"): string {
 export function IconButton(props: IconButtonProps) {
   const [own, rest] = splitProps(props, ["icon", "label", "tone", "size", "disabled", "type", "onPress", "class", "title", "ref", "autoFocus", "focusRoot"]);
   const hold = createHeldDisabled(() => own.disabled ?? false);
+  let buttonEl: HTMLButtonElement | undefined;
   return (
     <button
       {...rest}
@@ -197,13 +201,14 @@ export function IconButton(props: IconButtonProps) {
       aria-label={own.label}
       title={own.title ?? own.label}
       ref={(el) => {
+        buttonEl = el;
         hold.track(el);
         refTo(own.ref, el);
         if (own.autoFocus === true) autoFocusField(el, own.focusRoot);
       }}
       disabled={hold.native()}
       aria-disabled={hold.aria()}
-      onClick={(e) => { if (hold.blocked()) e.preventDefault(); else own.onPress?.(e); }}
+      onClick={(e) => { if (hold.blocked() || pressRefused(e, buttonEl)) e.preventDefault(); else own.onPress?.(e); }}
     >
       <Icon name={own.icon} />
     </button>
@@ -211,6 +216,6 @@ export function IconButton(props: IconButtonProps) {
 }
 
 /** Hands the element to the caller's `ref`: Solid compiles `ref={x}` and `ref={fn}` to a function. */
-function refTo(ref: unknown, el: HTMLButtonElement): void {
+export function refTo(ref: unknown, el: HTMLButtonElement): void {
   if (typeof ref === "function") (ref as (el: HTMLButtonElement) => void)(el);
 }

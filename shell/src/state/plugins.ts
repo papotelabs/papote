@@ -25,6 +25,7 @@ import { backgroundTracker } from "./backgroundTrack";
 import { connection, useTopic } from "./client";
 import { bmt } from "./browserModeStrings";
 import { pageCodeAllowed } from "./pageCode";
+import { notePluginCodeRan } from "./pageViews";
 import { serverIsRemote } from "./remoteServer";
 import { forgetAssets } from "./pluginDetails";
 import { createPromiseCache } from "./promiseCache";
@@ -285,6 +286,9 @@ function importPageModule(url: string): Promise<unknown> {
   // The one place plugin code is imported into the window: refused where page code is off (a remote
   // server, a browser tab), whoever asks.
   if (!pageCodeAllowed()) return Promise.reject(new Error(bmt("code.refused")));
+  // Marked before the module's first line runs: from here on, the consent layer and the
+  // trusted-press rule hold (state/pageViews.ts), for a page view and a `ui` module alike.
+  notePluginCodeRan();
   return import(/* @vite-ignore */ url) as Promise<unknown>;
 }
 

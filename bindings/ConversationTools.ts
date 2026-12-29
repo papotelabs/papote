@@ -31,4 +31,11 @@ notOffered: Array<ToolEntry>,
 /**
  * Every change made here, oldest first.
  */
-changes: Array<ToolChange>, };
+changes: Array<ToolChange>, 
+/**
+ * The agents whose tools bound this conversation's for good, first first
+ * ([`crate::conversation::Conversation::tool_bound`]): the one that prepared or started it,
+ * each one a handoff left. A tool one of them lacked is in `notOffered`, whatever the
+ * agent's file says. Absent: unbound.
+ */
+boundBy?: Array<string>, };

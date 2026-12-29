@@ -1,6 +1,7 @@
 //! The plugins the binary loads at start: the local folders (`--plugins-dir`, else in a debug
-//! build the repository's `plugins/`), then the plugins installed under the app data folder, a
-//! local plugin shadowing an installed one of its id (wiki: Updates and distribution ›
+//! build the repository's `plugins/`), the saved local folder sources, then the plugins
+//! installed under the app data folder, a plugin of the local folders shadowing an installed
+//! one of its id, one of a saved source refused for it (wiki: Updates and distribution ›
 //! Installed plugins). Each is told to the boot screen and logged on stderr as it is read.
 
 use crate::boot_out::BootOut;
@@ -19,41 +20,47 @@ pub async fn load_plugins(
     installed: Arc<InstalledStore>,
     boot: BootOut,
 ) -> Result<Catalog, tokio::task::JoinError> {
-    let mut dirs = plugin_dirs(given);
-    dirs.extend(saved.iter().cloned());
+    let (dirs, saved) = (plugin_dirs(given), saved.to_vec());
     let (catalog, warnings) = tokio::task::spawn_blocking(move || {
-        Catalog::load_with(&dirs, Some(&installed), &mut |loading| match loading {
-            Loading::Found { total } => {
-                boot.log(format_args!("{total} to load"));
-                boot.progress(0, total);
-            }
-            Loading::Read {
-                entry,
-                took,
-                done,
-                total,
-            } => {
-                let ms = took.as_millis();
-                let line = match &entry.manifest {
-                    Ok(m) => format!("{} {} found ({ms} ms)", m.id, m.version),
-                    Err(e) => format!("folder {} refused: {e}", entry.folder),
-                };
-                eprintln!("papote-server: plugin {line} in {}", entry.dir.display());
-                boot.log(&line);
-                boot.progress(done, total);
-            }
-            Loading::Shadowed {
-                id,
-                version,
-                done,
-                total,
-            } => {
-                let line = format!("installed {id} {version} shadowed by a local folder");
-                eprintln!("papote-server: plugin {line}");
-                boot.log(&line);
-                boot.progress(done, total);
-            }
-        })
+        // A saved source's plugin never takes an installed plugin's id; a folder given (the
+        // dev loop's `plugins/`) shadows it.
+        Catalog::load_sources(
+            &dirs,
+            &saved,
+            Some(&installed),
+            &mut |loading| match loading {
+                Loading::Found { total } => {
+                    boot.log(format_args!("{total} to load"));
+                    boot.progress(0, total);
+                }
+                Loading::Read {
+                    entry,
+                    took,
+                    done,
+                    total,
+                } => {
+                    let ms = took.as_millis();
+                    let line = match &entry.manifest {
+                        Ok(m) => format!("{} {} found ({ms} ms)", m.id, m.version),
+                        Err(e) => format!("folder {} refused: {e}", entry.folder),
+                    };
+                    eprintln!("papote-server: plugin {line} in {}", entry.dir.display());
+                    boot.log(&line);
+                    boot.progress(done, total);
+                }
+                Loading::Shadowed {
+                    id,
+                    version,
+                    done,
+                    total,
+                } => {
+                    let line = format!("installed {id} {version} shadowed by a local folder");
+                    eprintln!("papote-server: plugin {line}");
+                    boot.log(&line);
+                    boot.progress(done, total);
+                }
+            },
+        )
     })
     .await?;
     for w in warnings {
