@@ -157,6 +157,7 @@ mod shutdown;
 mod started_cache;
 mod stop;
 mod streaming;
+mod tab_turn_end;
 mod tag_other;
 mod terminal_gate;
 mod timing;

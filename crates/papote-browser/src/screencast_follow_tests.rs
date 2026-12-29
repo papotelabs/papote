@@ -59,6 +59,7 @@ async fn browser(
                 json!({ "sessionId": format!("S-{}", text(&command["params"]["targetId"])) })
             }
             "Page.getFrameTree" => json!({ "frameTree": { "frame": { "id": "MAIN" } } }),
+            "Page.addScriptToEvaluateOnNewDocument" => json!({ "identifier": "1" }),
             _ => json!({}),
         };
         let _ = told.send((

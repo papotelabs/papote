@@ -73,12 +73,13 @@ pub(crate) async fn answer(access: &BrowserAccess, relayed: RelayedRequest) -> A
             "another check of this plugin runs now; try again once it ends",
         ));
     };
-    // The engine is shared: this workspace's setting is what a start caused by this call uses.
-    (access.link.program)((access.program)());
+    // The engine is shared: this workspace's setting goes with the call, for a start it causes.
+    let program = (access.program)();
     let timeout = params.timeout();
     let url = params.url.clone();
     // Not logged: the URL may carry a token.
-    let checked = tokio::time::timeout(timeout, access.link.source.check(rules, params))
+    let check = access.link.source.check_for(program, rules, params);
+    let checked = tokio::time::timeout(timeout, check)
         .await
         .map_err(|_| {
             refused(format!(

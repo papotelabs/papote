@@ -37,7 +37,7 @@ fn only_an_agents_page_or_a_lent_tab_in_a_window_tells() {
     ));
     assert!(!telling(&PageAccess::Unrestricted, &window));
     assert!(
-        !telling(&PageAccess::lent(true), &window),
+        !telling(&PageAccess::lent("a.test", true), &window),
         "no action under way"
     );
 }

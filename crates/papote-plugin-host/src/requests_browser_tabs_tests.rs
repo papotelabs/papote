@@ -144,6 +144,8 @@ pub(super) fn setup() -> Setup {
         confirm: Some(confirm),
         // The setting's default.
         tell_sites: Arc::new(|| true),
+        // A and B are this workspace's conversations, as stored.
+        home: super::tests::homes(&[A, B]),
         ..Default::default()
     };
     Setup { access, fake, desk }
@@ -252,7 +254,7 @@ async fn an_agent_acts_only_on_a_tab_shared_with_it_at_a_level_that_allows_the_c
     );
     assert_eq!(
         s.fake.reached(),
-        [(PageOwner::Tab(TabId(1)), PageAccess::lent(true))]
+        [(PageOwner::Tab(TabId(1)), PageAccess::lent("a.test", true))]
     );
 
     // Control, one conversation at a time.
@@ -353,6 +355,7 @@ async fn the_person_lists_every_tab_with_its_shares_and_an_agent_only_its_own() 
 {
     let s = setup();
     let _callers = s.callers()?;
+    // A is this workspace's conversation: the view lists its page.
     let shared = s
         .call(
             VIEW,

@@ -100,6 +100,11 @@ async fn until_writing(file: &Path) {
     .expect("the encoder wrote its first chunk");
 }
 
+/// `out`'s real path, as the host sends a film's file (canonical, its folders made).
+fn real(out: &tempfile::TempDir) -> std::path::PathBuf {
+    out.path().canonicalize().expect("a real path")
+}
+
 fn part_of(file: &Path) -> std::path::PathBuf {
     let mut part = file.as_os_str().to_owned();
     part.push(".part");
@@ -138,7 +143,9 @@ async fn a_moving_page_is_saved_as_a_webm() {
         return;
     };
     let out = tempfile::tempdir().expect("output");
-    let file = out.path().join("videos").join("moving.webm");
+    let videos = real(&out).join("videos");
+    std::fs::create_dir(&videos).expect("the folder, which the host makes");
+    let file = videos.join("moving.webm");
     let owner = agent(1);
     let url = format!("{}/moving", site().await);
     film(&browser, &owner, &url, &file).await;
@@ -159,6 +166,42 @@ async fn a_moving_page_is_saved_as_a_webm() {
     assert!(again.contains("nothing is recorded"), "{again}");
 }
 
+/// Waits until the film's `.part` holds more than `size` bytes: its new size.
+async fn grown_past(file: &Path, size: u64) -> u64 {
+    let part = part_of(file);
+    let grown = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            match std::fs::metadata(&part) {
+                Ok(m) if m.len() > size => return m.len(),
+                _ => tokio::time::sleep(Duration::from_millis(100)).await,
+            }
+        }
+    });
+    grown.await.expect("the film is written while it runs")
+}
+
+#[tokio::test]
+async fn a_page_that_never_stops_moving_is_written_while_it_is_filmed() {
+    let data = tempfile::tempdir().expect("data");
+    let Some(browser) = browser(&data).await else {
+        return;
+    };
+    let out = tempfile::tempdir().expect("output");
+    let file = real(&out).join("busy.webm");
+    let owner = agent(5);
+    let url = format!("{}/moving", site().await);
+    film(&browser, &owner, &url, &file).await;
+    // Three flushes, each after the one before: the encoder's chunks reach the disk as it films.
+    let mut size = 0;
+    for _ in 0..3 {
+        size = grown_past(&file, size).await;
+    }
+    let recorded = stop(&browser, &owner).await.expect("the recording stops");
+    assert_eq!(recorded.stopped_by, StoppedBy::Request);
+    assert!(recorded.bytes >= size, "{} < {size}", recorded.bytes);
+    assert_webm(&file, &recorded);
+}
+
 #[tokio::test]
 async fn a_page_that_does_not_change_still_gives_a_video_of_its_length() {
     let data = tempfile::tempdir().expect("data");
@@ -166,7 +209,7 @@ async fn a_page_that_does_not_change_still_gives_a_video_of_its_length() {
         return;
     };
     let out = tempfile::tempdir().expect("output");
-    let file = out.path().join("still.webm");
+    let file = real(&out).join("still.webm");
     let owner = agent(2);
     let url = format!("{}/still", site().await);
     film(&browser, &owner, &url, &file).await;
@@ -185,11 +228,11 @@ async fn a_second_recording_is_refused_and_a_closed_page_saves_its_video() {
         return;
     };
     let out = tempfile::tempdir().expect("output");
-    let file = out.path().join("closed.webm");
+    let file = real(&out).join("closed.webm");
     let owner = agent(3);
     let url = format!("{}/moving", site().await);
     film(&browser, &owner, &url, &file).await;
-    let other = out.path().join("b.webm");
+    let other = real(&out).join("b.webm");
     let refused = call(&browser, &owner, start_of(&other))
         .await
         .expect_err("one recording a page");

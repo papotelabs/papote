@@ -219,6 +219,18 @@ pub trait PluginConversations: Send + Sync {
         ))
     }
 
+    /// The workspace `conversation` belongs to as stored now: `None` when it does not exist,
+    /// `Some(None)` for one outside any workspace. The host decides by it which agents' pages a
+    /// workspace's Browser view may name ([`crate::plugin::browser::of_workspace`]), at each
+    /// request, so a runner restarted still knows them. The default knows no conversation.
+    async fn conversation_workspace(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<Option<Option<WorkspaceSlug>>, TagRefusal> {
+        let _ = conversation;
+        Ok(None)
+    }
+
     /// `conversation.propose` by `plugin` in `ws` ([`crate::plugin::plugin_asks`]): the new
     /// conversation's id, its task unsent. The default proposes nothing.
     async fn propose(
