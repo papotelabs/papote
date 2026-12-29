@@ -25,6 +25,7 @@ mod handler_tests;
 mod hostile_tests;
 mod linechange_tests;
 mod merge_tests;
+mod nested_repo_tests;
 mod parse_tests;
 mod paths_tests;
 mod pull_request_remote_tests;

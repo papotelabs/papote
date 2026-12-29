@@ -46,6 +46,7 @@ pub mod host;
 pub mod limits;
 pub mod linechanges;
 pub mod merge;
+pub mod nested;
 pub mod network;
 pub mod owners;
 pub mod paths;
