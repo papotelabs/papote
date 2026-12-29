@@ -100,6 +100,7 @@ mod remote_sessions_end;
 mod remote_tls_reload;
 mod remote_ws;
 mod remote_ws_rig;
+mod screencast_workspace_ws;
 mod screencast_ws;
 mod secret_settings_ws;
 mod secrets_ws;

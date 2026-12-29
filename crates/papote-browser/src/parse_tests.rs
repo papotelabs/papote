@@ -84,7 +84,7 @@ fn strings(proxy: Option<SocketAddr>) -> Vec<String> {
 
 #[test]
 fn webrtc_never_uses_udp_outside_a_proxy_and_a_given_proxy_carries_every_connection() {
-    let udp = "--force-webrtc-ip-handling-policy=disable_non_proxied_udp".to_owned();
+    let udp = "--webrtc-ip-handling-policy=disable_non_proxied_udp".to_owned();
     assert!(strings(None).contains(&udp));
     let proxied = strings(Some("127.0.0.1:4455".parse().expect("an address")));
     assert!(proxied.contains(&udp));

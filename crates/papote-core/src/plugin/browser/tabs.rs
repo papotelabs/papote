@@ -395,6 +395,15 @@ pub fn site_of(url: &str) -> Option<String> {
     parsed.host_str().map(str::to_ascii_lowercase)
 }
 
+/// Why `tab` cannot be duplicated: it has no address now (blank, closed, busy, or no such page).
+/// The engine says it of a page it lacks, and the host of another workspace's agent page, in the
+/// same words: a view cannot tell the second from the first.
+pub fn nothing_to_duplicate(tab: &TabRef) -> BrowserFailure {
+    BrowserFailure::Failed(format!(
+        "{tab} has no address to duplicate (it is blank, closed or busy)"
+    ))
+}
+
 #[cfg(test)]
 #[path = "tabs_tests.rs"]
 mod tests;

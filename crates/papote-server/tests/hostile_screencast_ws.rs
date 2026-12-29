@@ -108,14 +108,14 @@ impl Screencasts for FakeBrowser {
     }
 }
 
-struct Setup {
+pub(crate) struct Setup {
     _tmp: tempfile::TempDir,
-    server: common::Server,
+    pub(crate) server: common::Server,
     browser: Arc<FakeBrowser>,
 }
 
 /// A server whose browser is a fake, with `viewer` (granted the person's browser) added.
-async fn setup() -> Setup {
+pub(crate) async fn setup() -> Setup {
     let tmp = tempfile::tempdir().unwrap();
     let plugins = tmp.path().join("plugins");
     plugin(
@@ -142,18 +142,18 @@ async fn setup() -> Setup {
     }
 }
 
-async fn client(port: u16) -> Client {
+pub(crate) async fn client(port: u16) -> Client {
     let mut c = Client::connect(port).await;
     c.hello().await;
     c
 }
 
-fn start(page: Value) -> Value {
+pub(crate) fn start(page: Value) -> Value {
     crate::screencast_ws::start("viewer", "shell.tab:browser", page)
 }
 
 /// Starts a stream of `page`; its id, its first frame read.
-async fn watch(c: &mut Client, page: Value) -> u64 {
+pub(crate) async fn watch(c: &mut Client, page: Value) -> u64 {
     let r = c.call("screencast.start", start(page)).await;
     assert_eq!(r["result"]["live"], true, "{r}");
     let stream = r["result"]["stream"].as_u64().unwrap();
@@ -163,13 +163,13 @@ async fn watch(c: &mut Client, page: Value) -> u64 {
     stream
 }
 
-fn code(reply: &Value) -> i64 {
+pub(crate) fn code(reply: &Value) -> i64 {
     reply["error"]["code"]
         .as_i64()
         .unwrap_or_else(|| panic!("{reply}"))
 }
 
-fn mouse(stream: u64, x: f64, y: f64) -> Value {
+pub(crate) fn mouse(stream: u64, x: f64, y: f64) -> Value {
     json!({ "stream": stream, "kind": "move", "x": x, "y": y })
 }
 

@@ -1,14 +1,14 @@
 //! Gives a finished recording its length. Chrome's MediaRecorder writes WebM with no `Duration`
-//! in `Segment > Info`, so a player can neither show the length nor seek. [`patch_file`] copies
-//! the recording to its final place with that element set to the measured length.
+//! in `Segment > Info`, so a player can neither show the length nor seek. [`copy_with_duration`]
+//! copies the recording to the file that becomes its final place with that element set to the
+//! measured length ([`crate::record_file`] opens both).
 //!
 //! Only the head of the file is read and rewritten: the `Info` element grows (its size, and the
 //! `Segment`'s when it is known, are written again) and the rest of the file, the clusters, is
 //! streamed unchanged. A `Segment` of unknown size (what a live recording has) stays so. The
 //! `SeekHead` positions after `Info` would shift, but a live recording has none.
 
-use std::path::Path;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 const EBML_HEADER: u32 = 0x1A45_DFA3;
 const SEGMENT: u32 = 0x1853_8067;
@@ -149,34 +149,29 @@ pub(crate) fn with_duration(head: &[u8], duration_ms: f64) -> Result<Patched, St
     })
 }
 
-/// Copies the recording `from` to `to` with its `Duration` set, and removes `from`. Returns the
-/// size of `to`. On a failure `to` is not left behind: the caller keeps `from`.
-pub(crate) async fn patch_file(from: &Path, to: &Path, duration_ms: u32) -> Result<u64, String> {
-    let at = |e: std::io::Error| format!("{}: {e}", from.display());
-    let mut source = tokio::fs::File::open(from).await.map_err(at)?;
+/// Copies the whole recording `source` holds, from its start, to `out` with its `Duration` set
+/// to `duration_ms`. When it cannot be set ([`with_duration`] says why) the recording is copied
+/// as it is: a video with no length still plays.
+pub(crate) fn copy_with_duration(
+    source: &mut (impl Read + Seek),
+    out: &mut impl Write,
+    duration_ms: u32,
+) -> std::io::Result<()> {
+    source.seek(SeekFrom::Start(0))?;
     let mut head = Vec::new();
-    (&mut source)
+    source
+        .by_ref()
         .take(MAX_HEAD as u64)
-        .read_to_end(&mut head)
-        .await
-        .map_err(at)?;
-    let patched = with_duration(&head, f64::from(duration_ms))?;
-    let copied = async {
-        let mut out = tokio::fs::File::create(to).await?;
-        out.write_all(&patched.bytes).await?;
-        out.write_all(&head[patched.consumed..]).await?;
-        tokio::io::copy(&mut source, &mut out).await?;
-        out.flush().await?;
-        std::io::Result::Ok(())
-    };
-    if let Err(e) = copied.await {
-        let _ = tokio::fs::remove_file(to).await;
-        return Err(format!("{}: {e}", to.display()));
+        .read_to_end(&mut head)?;
+    match with_duration(&head, f64::from(duration_ms)) {
+        Ok(patched) => {
+            out.write_all(&patched.bytes)?;
+            out.write_all(&head[patched.consumed..])?;
+        }
+        Err(_) => out.write_all(&head)?,
     }
-    let size = tokio::fs::metadata(to).await.map(|m| m.len());
-    let size = size.map_err(|e| format!("{}: {e}", to.display()))?;
-    let _ = tokio::fs::remove_file(from).await;
-    Ok(size)
+    std::io::copy(source, out)?;
+    out.flush()
 }
 
 #[cfg(test)]

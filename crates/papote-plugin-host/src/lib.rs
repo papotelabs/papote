@@ -90,6 +90,7 @@ mod requests_automation;
 mod requests_browser;
 mod requests_browser_access;
 mod requests_browser_check;
+mod requests_browser_home;
 mod requests_browser_record;
 mod requests_browser_save;
 mod requests_browser_tabs;

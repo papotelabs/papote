@@ -22,6 +22,12 @@ Plugins keep their own release notes in their folders (for example `plugins/file
 - With Claude Code, Codex or Gemini, the tools an agent gains during a turn reach it at its next step, as the call's result says, instead of with the person's next message: a plugin added with no card (approval level Never ask), a plugin read again from its folder or restarted whose tools changed, and what an agent it called added. The call's result waits until that plugin has started, the compile of its component included, and Stop ends the wait. A call that changes no tool starts no new model call.
 - A plugin's long call that reports its progress is no longer ended as silent when a report came in time but Papote, on a busy computer, read it just after the time limit.
 - A conversation with the Gemini CLI whose session the CLI no longer has starts a new one from the saved messages, instead of waiting for ever.
+- **Allow once** on a browser tab now ends with the turn even when the turn is stopped, fails or pauses at its cap.
+- An agent given one of your browser tabs reads only what the shared site logged there, not what sites visited before did.
+- The Browser tab shows, closes and copies only its own workspace's agent pages, and a new tab, when no browser runs yet, starts the one that workspace chose.
+- A long video of a page that never stops moving is saved, instead of being lost at the end.
+- A browser recording or screenshot saved in the workspace never writes through a link planted at its file's name.
+- Pages agents open can no longer use WebRTC, which could reveal the computer's addresses, except briefly in a new window such a page opens, until Papote closes it. In your own tabs, a video call now needs a relay server.
 
 ### Security
 

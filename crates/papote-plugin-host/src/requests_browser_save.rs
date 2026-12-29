@@ -2,14 +2,15 @@
 //! workspace's real folder before the shot is taken ([`plan`]), so a refused path costs no
 //! screenshot, and the image the engine saved in Papote's data folder is copied there once it is
 //! taken ([`save`]), through a temporary file in the target's folder and a rename, so a reader
-//! never sees half a file and an existing file is replaced whole.
+//! never sees half a file and an existing file is replaced whole. The temporary file is made new
+//! ([`crate::workspace_target::fresh`]): a link planted at its name is never written through.
 //!
 //! No `files.write` grant is asked of the plugin: its component never touches the workspace, the
 //! host writes one image on its behalf, and the target is held inside the workspace folder
 //! ([`crate::workspace_target`]). The grant that governs the call is `host: browser`.
 
 use crate::rpc_codes::REFUSED;
-use crate::workspace_target::{relative_text, resolve};
+use crate::workspace_target::{fresh, relative_text, resolve};
 use papote_core::plugin::browser::{BrowserRequest, SAVE_TO_EXTENSIONS, Screenshot};
 use std::path::{Path, PathBuf};
 
@@ -83,7 +84,12 @@ fn write(plan: &Plan, source: &Path) -> Result<String, String> {
     temp_name.push(name);
     temp_name.push(format!(".{}.tmp", std::process::id()));
     let temp = parent.join(temp_name);
-    let done = std::fs::copy(source, &temp).and_then(|_| std::fs::rename(&temp, target));
+    // Made new, never opened through a link planted at its name; renamed over the target.
+    let done = fresh(&temp).and_then(|mut out| {
+        std::io::copy(&mut std::fs::File::open(source)?, &mut out)?;
+        drop(out);
+        std::fs::rename(&temp, target)
+    });
     if let Err(e) = done {
         let _ = std::fs::remove_file(&temp);
         return Err(unsaved(e));

@@ -31,6 +31,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The **URL check** panel shows its wide layout (the facts inline, the thumbnail beside them) from two columns, at Half and Three quarters width too, not at Full width only; a failed check's words no longer start with the core method's name (`browser.check: `), which agents' answers keep.
 - The **URL check** panel says why a check is down in plain words, as the tab's error page does (connection refused, no such site, too slow, no internet, a certificate not valid, a port browsers do not open, a page that leads to a host the check may not reach, with the way to the setting), in one message under "Down" that does not repeat the address; the core's words and the engine's code are behind **Details**. A page that does not finish loading in time is a timeout for the backend too (`url.check`'s `kind`), not a failure.
 - **A host Papote blocked on an agent's page** (`net::ERR_BLOCKED_BY_CLIENT`) has its own words on the error page: Papote blocked it, an agent's page opens only local addresses and the hosts of the setting "Other hosts agents may open", with a link to that setting. It said "could not be reached. Check the address" before.
+- The share dialog offers only this workspace's conversations: a conversation known only from a share label on a tab (possibly another workspace's) is no longer offered as a new reader. Existing shares stay shown on the tab and can still be stopped.
 
 ## [0.2.0] - 2026-12-18
 

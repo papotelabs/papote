@@ -1,7 +1,12 @@
 //! What a page's events tell: its console messages, exceptions, failed requests and, for an
 //! agent's page, the requests the origin rules blocked (piece 4); and the documents it loaded.
+//!
+//! Each entry is kept with the site of the document it came from ([`crate::page_log_site`]):
+//! the person and an agent's own page read the whole log, a tab shared with an agent for one
+//! site that site's entries and counts alone ([`PageLog::logs_in`], [`PageLog::problems_in`]).
 
 use crate::client::Event;
+use crate::page_log_site::{Counts, Sites};
 use papote_core::plugin::browser::{LogEntry, Logs, Problems};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -23,11 +28,12 @@ const MAX_DOCUMENTS: usize = 256;
 #[derive(Debug)]
 pub(crate) struct PageLog {
     started: Instant,
-    entries: VecDeque<LogEntry>,
+    /// The entries, each with the site it came from (`None`: tied to none).
+    entries: VecDeque<(Option<String>, LogEntry)>,
     dropped: u32,
     problems: Problems,
-    /// Requests by id: the URL and method, to name one that fails.
-    requests: HashMap<String, (String, String)>,
+    /// Requests by id: the URL, the method and the site, to name one that fails.
+    requests: HashMap<String, (String, String, Option<String>)>,
     request_order: VecDeque<String>,
     /// The documents answered, by loader id: their status and URL.
     documents: HashMap<String, (u16, String)>,
@@ -36,6 +42,8 @@ pub(crate) struct PageLog {
     blocked: HashSet<String>,
     /// Why the last blocked request was refused, and its address.
     last_blocked: Option<(String, String)>,
+    /// The site of each document, frame and context of the page, and each site's counts.
+    sites: Sites,
 }
 
 impl PageLog {
@@ -50,22 +58,55 @@ impl PageLog {
             documents: HashMap::new(),
             blocked: HashSet::new(),
             last_blocked: None,
+            sites: Sites::default(),
         }
     }
 
-    /// Starts again, for a new `open`.
+    /// Starts again, for a new `open`: its entries and counts, the page's and each site's, and
+    /// the last blocked request. What ties the page's documents, frames, contexts and requests
+    /// to their sites is kept: an `open` that loads no new document (a `#fragment` of the one
+    /// shown) is told of no new commit nor context, and what that document logs after it is
+    /// still its site's.
     pub(crate) fn reset(&mut self) {
-        *self = Self::new();
-    }
-
-    pub(crate) fn problems(&self) -> Problems {
-        self.problems
+        let fresh = Self::new();
+        self.started = fresh.started;
+        self.entries = fresh.entries;
+        self.dropped = fresh.dropped;
+        self.problems = fresh.problems;
+        self.last_blocked = fresh.last_blocked;
+        self.sites.clear_counts();
     }
 
     pub(crate) fn logs(&self) -> Logs {
         Logs {
-            entries: self.entries.iter().cloned().collect(),
+            entries: self.entries.iter().map(|(_, e)| e.clone()).collect(),
             dropped: self.dropped,
+        }
+    }
+
+    /// The log as a reader on `site` sees it: the whole log for `None` (the person, an agent's
+    /// own page); for a tab shared for `site`, that site's entries, and how many of them were
+    /// dropped.
+    pub(crate) fn logs_in(&self, site: Option<&str>) -> Logs {
+        let Some(site) = site else {
+            return self.logs();
+        };
+        Logs {
+            entries: self
+                .entries
+                .iter()
+                .filter(|(of, _)| of.as_deref() == Some(site))
+                .map(|(_, e)| e.clone())
+                .collect(),
+            dropped: self.sites.counts(site).dropped,
+        }
+    }
+
+    /// The problems as [`PageLog::logs_in`] reads them: the page's, or `site`'s alone.
+    pub(crate) fn problems_in(&self, site: Option<&str>) -> Problems {
+        match site {
+            None => self.problems,
+            Some(site) => self.sites.counts(site).problems,
         }
     }
 
@@ -75,7 +116,8 @@ impl PageLog {
     }
 
     /// Records a request of the page the origin rules refused (`network`: its id in the
-    /// Network domain, when known), before it fails.
+    /// Network domain, when known), before it fails. Tied to no site: only an agent's own page
+    /// is guarded, and it reads its whole log.
     pub(crate) fn blocked(&mut self, url: &str, method: &str, reason: &str, network: Option<&str>) {
         if let Some(id) = network {
             if self.blocked.len() == MAX_REQUESTS {
@@ -87,24 +129,31 @@ impl PageLog {
         let url = cut_url(url);
         self.last_blocked = Some((url.clone(), cut(reason.to_owned())));
         let at_ms = self.at_ms();
-        self.push(LogEntry::BlockedRequest {
-            url,
-            method: method.to_owned(),
-            reason: cut(reason.to_owned()),
-            at_ms,
-        });
+        self.push(
+            None,
+            LogEntry::BlockedRequest {
+                url,
+                method: method.to_owned(),
+                reason: cut(reason.to_owned()),
+                at_ms,
+            },
+        );
     }
 
-    /// Records a JavaScript dialog the core answered ([`crate::dialog`]): a console line of
-    /// level `dialog`, its message page content.
-    pub(crate) fn dialog(&mut self, kind: &str, message: &str, how: &str) {
+    /// Records a JavaScript dialog the core answered ([`crate::dialog`]) of the document at
+    /// `url`: a console line of level `dialog`, its message page content.
+    pub(crate) fn dialog(&mut self, kind: &str, message: &str, how: &str, url: &str) {
         let message = cut(prefix(message).to_owned());
         let at_ms = self.at_ms();
-        self.push(LogEntry::Console {
-            level: "dialog".into(),
-            text: format!("{kind} {message:?}: {how}"),
-            at_ms,
-        });
+        let site = self.sites.of_dialog(url);
+        self.push(
+            site,
+            LogEntry::Console {
+                level: "dialog".into(),
+                text: format!("{kind} {message:?}: {how}"),
+                at_ms,
+            },
+        );
     }
 
     /// The address and reason of the last request the rules blocked, if any since the `open`.
@@ -116,16 +165,28 @@ impl PageLog {
         u32::try_from(self.started.elapsed().as_millis()).unwrap_or(u32::MAX)
     }
 
-    fn push(&mut self, entry: LogEntry) {
-        if self.entries.len() == MAX_ENTRIES {
-            self.entries.pop_front();
+    /// Keeps `entry` of `site`; the oldest entry dropped past the cap is counted for the page
+    /// and for its own site.
+    fn push(&mut self, site: Option<String>, entry: LogEntry) {
+        if self.entries.len() == MAX_ENTRIES
+            && let Some((old, _)) = self.entries.pop_front()
+        {
             self.dropped = self.dropped.saturating_add(1);
+            let dropped = |c: &mut Counts| c.dropped = c.dropped.saturating_add(1);
+            self.sites.count(old.as_deref(), dropped);
         }
-        self.entries.push_back(entry);
+        self.entries.push_back((site, entry));
+    }
+
+    /// Counts a problem with `add`, for the page and for `site`.
+    fn problem(&mut self, site: Option<&str>, add: fn(&mut Problems)) {
+        add(&mut self.problems);
+        self.sites.count(site, |c| add(&mut c.problems));
     }
 
     /// Records what `event` tells; returns the loader id of a main-frame `load`.
     pub(crate) fn record(&mut self, event: &Event, main_frame: &str) -> Option<String> {
+        self.sites.observe(event, main_frame);
         let p = &event.params;
         let text = |ptr: &str| text_at(p, ptr);
         match event.method.as_str() {
@@ -136,23 +197,24 @@ impl PageLog {
             }
             "Runtime.consoleAPICalled" => self.console(p),
             "Runtime.exceptionThrown" => {
-                self.problems.exceptions += 1;
+                let context = p.pointer("/exceptionDetails/executionContextId");
+                let site = self.sites.of_context(context.and_then(Value::as_i64));
+                self.problem(site.as_deref(), |p| p.exceptions += 1);
                 let at_ms = self.at_ms();
-                self.push(LogEntry::Exception {
-                    text: cut(exception_text(p)),
-                    at_ms,
-                });
+                let text = cut(exception_text(p));
+                self.push(site, LogEntry::Exception { text, at_ms });
             }
-            "Network.requestWillBeSent" => self.request_sent(p),
-            "Network.responseReceived" => self.response_received(p),
+            "Network.requestWillBeSent" => self.request_sent(p, main_frame),
+            "Network.responseReceived" => self.response_received(p, main_frame),
             "Network.loadingFailed" if self.blocked.contains(text("/requestId")) => {}
             "Network.loadingFailed" if p.get("canceled") != Some(&Value::Bool(true)) => {
-                let (url, method) = self
+                let (url, method, site) = self
                     .requests
                     .get(text("/requestId"))
                     .cloned()
                     .unwrap_or_default();
-                self.failed(url, method, None, Some(text("/errorText").to_owned()));
+                let error = Some(text("/errorText").to_owned());
+                self.failed(site, url, method, None, error);
             }
             _ => {}
         }
@@ -161,44 +223,53 @@ impl PageLog {
 
     /// `Runtime.consoleAPICalled`: a console line; an error or a failed assert is a problem.
     fn console(&mut self, p: &Value) {
+        let context = p.get("executionContextId").and_then(Value::as_i64);
+        let site = self.sites.of_context(context);
         let level = text_at(p, "/type").to_owned();
         if level == "error" || level == "assert" {
-            self.problems.console_errors += 1;
+            self.problem(site.as_deref(), |p| p.console_errors += 1);
         }
         let args = p.get("args").and_then(Value::as_array);
         let text = args.map(|a| console_text(a)).unwrap_or_default();
         let at_ms = self.at_ms();
-        self.push(LogEntry::Console {
-            level,
-            text: cut(text),
-            at_ms,
-        });
+        self.push(
+            site,
+            LogEntry::Console {
+                level,
+                text: cut(text),
+                at_ms,
+            },
+        );
     }
 
-    /// `Network.requestWillBeSent`: its URL and method kept, the oldest forgotten past the cap.
-    fn request_sent(&mut self, p: &Value) {
+    /// `Network.requestWillBeSent`: its URL, method and site kept, the oldest forgotten past
+    /// the cap. A redirect's next hop replaces them.
+    fn request_sent(&mut self, p: &Value, main_frame: &str) {
         let id = text_at(p, "/requestId").to_owned();
         if self.request_order.len() == MAX_REQUESTS
             && let Some(old) = self.request_order.pop_front()
         {
             self.requests.remove(&old);
         }
+        let url = text_at(p, "/request/url");
         let request = (
-            cut_url(text_at(p, "/request/url")),
+            cut_url(url),
             text_at(p, "/request/method").to_owned(),
+            self.sites.of_request(p, url, main_frame),
         );
         self.request_order.push_back(id.clone());
         self.requests.insert(id, request);
     }
 
     /// `Network.responseReceived`: a document's status kept by its loader; 400 and up failed.
-    fn response_received(&mut self, p: &Value) {
+    fn response_received(&mut self, p: &Value, main_frame: &str) {
         let status = p
             .pointer("/response/status")
             .and_then(Value::as_f64)
             .map(|s| s as u16)
             .unwrap_or(0);
-        let url = cut_url(text_at(p, "/response/url"));
+        let address = text_at(p, "/response/url");
+        let url = cut_url(address);
         if text_at(p, "/type") == "Document" {
             if self.documents.len() >= MAX_DOCUMENTS {
                 self.documents.clear();
@@ -207,28 +278,32 @@ impl PageLog {
                 .insert(text_at(p, "/loaderId").to_owned(), (status, url.clone()));
         }
         if status >= 400 {
-            let method = self.method_of(text_at(p, "/requestId"));
-            self.failed(url, method, Some(status), None);
+            let (method, site) = match self.requests.get(text_at(p, "/requestId")) {
+                Some((_, method, site)) => (method.clone(), site.clone()),
+                None => ("GET".into(), self.sites.of_request(p, address, main_frame)),
+            };
+            self.failed(site, url, method, Some(status), None);
         }
     }
 
-    fn method_of(&self, request: &str) -> String {
-        self.requests
-            .get(request)
-            .map(|(_, method)| method.clone())
-            .unwrap_or_else(|| "GET".into())
-    }
-
-    fn failed(&mut self, url: String, method: String, status: Option<u16>, error: Option<String>) {
-        self.problems.failed_requests += 1;
+    fn failed(
+        &mut self,
+        site: Option<String>,
+        url: String,
+        method: String,
+        status: Option<u16>,
+        error: Option<String>,
+    ) {
+        self.problem(site.as_deref(), |p| p.failed_requests += 1);
         let at_ms = self.at_ms();
-        self.push(LogEntry::FailedRequest {
+        let entry = LogEntry::FailedRequest {
             url,
             method,
             status,
             error,
             at_ms,
-        });
+        };
+        self.push(site, entry);
     }
 }
 
