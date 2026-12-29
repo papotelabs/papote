@@ -382,8 +382,9 @@ async fn run(raw: Vec<String>, boot: &BootOut) -> anyhow::Result<()> {
         }
     };
     let outcome = shutdown::stop(&app, server, &reason, shutdown::LIMIT).await;
-    // Exits here: stdin's blocking read would hold a runtime's drop.
-    std::process::exit(outcome.exit_code(&reason));
+    // Exits here: stdin's blocking read would hold a runtime's drop. Once no spawn is under way
+    // (a background one, as rtk's check, would leave its child suspended outside every job).
+    papote_process::exit(outcome.exit_code(&reason));
 }
 
 /// Why the server stops when its accept loop ended on its own: a failure (exit code 1).
@@ -412,7 +413,7 @@ fn stop_on_signals(trigger: Trigger) {
         trigger.fire(StopReason::clean(first));
         let second = signals.recv().await;
         eprintln!("papote-server: {second} during the stop: exiting at once");
-        std::process::exit(1);
+        papote_process::exit(1);
     });
 }
 

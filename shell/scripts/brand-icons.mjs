@@ -3,12 +3,13 @@
 //     pair, cream instead of plum on a dark browser theme;
 //   - ../crates/papote-app/icons/icon.png (256 px) and icon.ico (ten sizes, 16 to 256 px): the app icon,
 //     the favicon's dark-theme colouring (cream pair, tangerine pieces) filling a dark tile, with
-//     gaps of the tile's colour that stay visible down to 16 px.
+//     gaps of the tile's colour that stay visible down to 16 px;
+//   - public/icons/: the web app's icons (192, 512, a maskable 512 and Apple's 180 touch icon).
 // No dependency: a small supersampling rasterizer for polygons and a rounded rectangle, and PNG
 // and ICO written by hand (node:zlib deflates). Run from shell/: pnpm icons
 // (node --experimental-strip-types scripts/brand-icons.mjs).
 
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
@@ -178,17 +179,29 @@ function layout(size) {
 }
 
 /**
- * The app icon at `size` px, as RGBA: a dark tile (#211f1c) with rounded corners, the ink pair
+ * A square filled to its edges, with no rounded corners, for a system that crops the icon itself:
+ * the mark centred with a dark band of `bandShare` of the side all round (an unsnapped layout).
+ * @param {number} size @param {number} bandShare
+ */
+function fullBleed(size, bandShare) {
+  const band = bandShare * size;
+  const unit = (size - 2 * band) / (8 - LARGE_GAP);
+  return { origin: band - (LARGE_GAP / 2) * unit, unit, gap: LARGE_GAP, inset: LARGE_GAP / 2, band, radius: 0 };
+}
+
+/**
+ * The app icon at `size` px, as RGBA (`place`: where the mark goes, layout() by default): a dark tile (#211f1c) with rounded corners, the ink pair
  * cream and the other pieces tangerine, placed by layout(), each pixel the average of samples²
  * points (anti-aliased, no thresholding). A gap is the tile's colour within gap/2 of an edge
  * between pieces, measured across the edge. Grid-fitted, a 45° gap of 1 px runs through pixel
  * centres: one pixel per row nearly all dark (96%), its two neighbours a quarter dark, a smooth
  * diagonal where forcing pixels to all-gap or all-piece made a one-pixel staircase.
  * @param {number} size
+ * @param {ReturnType<typeof layout>} [place]
  */
-function renderTile(size) {
+function renderTile(size, place = layout(size)) {
   const samples = size <= SNAP_MAX ? 8 : 4;
-  const { origin, unit, gap, inset, radius } = layout(size);
+  const { origin, unit, gap, inset, radius } = place;
   const out = Buffer.alloc(size * size * 4);
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
@@ -295,3 +308,22 @@ if (!largest) throw new Error("no 256 px image");
 writeFileSync(join(icons, "icon.png"), largest.data);
 writeFileSync(join(icons, "icon.ico"), ico(images));
 console.log(`wrote ${favicon}, and icon.png (256) and icon.ico (${sizes.join(", ")}) in ${icons}`);
+
+// The web app's icons (public/manifest.webmanifest, index.html), for a phone's Home Screen and a
+// pushed notification: the app tile at 192 and 512 px; a maskable one, whose mark stays inside the
+// safe circle (80% of the side) whatever shape the system crops it to; and Apple's touch icon, a
+// full square that iOS rounds itself (a transparent corner would show black).
+const web = join(here, "..", "public", "icons");
+mkdirSync(web, { recursive: true });
+/** The maskable icon's band: the mark's square (its diagonal) fits in the circle of 40% radius. */
+const MASKABLE_BAND = 0.22;
+/** The touch icon's band. */
+const TOUCH_BAND = 0.12;
+const webIcons = [
+  { file: "icon-192.png", size: 192, place: layout(192) },
+  { file: "icon-512.png", size: 512, place: layout(512) },
+  { file: "maskable-512.png", size: 512, place: fullBleed(512, MASKABLE_BAND) },
+  { file: "apple-touch-icon.png", size: 180, place: fullBleed(180, TOUCH_BAND) },
+];
+for (const { file, size, place } of webIcons) writeFileSync(join(web, file), png(renderTile(size, place), size));
+console.log(`wrote ${webIcons.map((i) => i.file).join(", ")} in ${web}`);

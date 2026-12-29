@@ -17,9 +17,10 @@ export const COMMON_INPUTS = [
  * path relative to the workspace, so every checkout builds them as the same units in the shared
  * target folder, each build replacing another checkout's (cleaned first, worktree-preview-target.mjs):
  * a checkout whose Rust sources did not change since its own copy of the server was built skips
- * cargo altogether.
+ * cargo altogether. docs/use-cases is compiled into papote-core (`include_str!`, the pages of its
+ * `workspaces` guide): without it here, a checkout that changed a page would keep its old server.
  */
-export const RUST_INPUTS = ["crates", "Cargo.toml", "Cargo.lock", ".cargo", "rust-toolchain.toml", "rust-toolchain"];
+export const RUST_INPUTS = ["crates", "docs/use-cases", "Cargo.toml", "Cargo.lock", ".cargo", "rust-toolchain.toml", "rust-toolchain"];
 
 /**
  * One fingerprint of files given as [path, content hash], in any order.

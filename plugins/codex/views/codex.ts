@@ -9,9 +9,9 @@ import { drawSource, drawStatusSource, fact, foundCli, refreshItems, section, st
 import { el, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { CodexCli, StatusRead } from "../shared/types.ts";
 import {
-  Region, STATUS_PAGE, cliAbsent, limitsNote, naming, overall, reader, sentence, service, signInHelp, small, type Source,
+  Region, STATUS_PAGE, cliAbsent, cliPlace, limitsNote, naming, overall, reader, sentence, service, signInHelp, small, type Source,
 } from "./draw.ts";
-import { cliState } from "./model.ts";
+import { cliState, isAbsence } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
 let s: Strings = strings("en");
@@ -43,7 +43,7 @@ function build() {
 function drawCli(c: CodexCli): ElementNode {
   const state = cliState(c);
   // Not set up, with its one remedy: no badge, no fact, no failure.
-  if (state === "missing" || state === "notGranted") return el("ui-stack", { gap: 3 }, cliAbsent(state, s));
+  if (isAbsence(state)) return el("ui-stack", { gap: 3 }, cliAbsent(state, s));
   const facts = [fact(s.t("factVersion"), c.version ?? s.t("unknown"), Boolean(c.version))];
   if (c.path) facts.push(fact(s.t("factProgram"), c.path, true));
   return foundCli(s, facts, { problem: state === "problem" ? c.problem ?? "" : null, looking: looking() });
@@ -72,7 +72,7 @@ const drawStatus = (read: StatusRead) =>
 
 /** The CLI's card and the sign-in's, which the same answer draws. */
 const drawCliRegion = (): MutationRecord[] => (page
-  ? [...drawSource(page.cliBody, cli, s, drawCli, (r) => sentence(s.t("cliFailed", { reason: r }))), ...page.authBody.fill(drawSignIn())]
+  ? [...drawSource(page.cliBody, cli, s, drawCli, (r) => sentence(s.t("cliFailed", { reason: r })), cliPlace(s)), ...page.authBody.fill(drawSignIn())]
   : []);
 const drawStatusRegion = () => (page ? drawStatusSource(page, status, naming(s, "readingStatus"), drawStatus, STATUS_PAGE) : []);
 

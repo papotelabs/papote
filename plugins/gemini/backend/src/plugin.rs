@@ -2,19 +2,21 @@
 //! (the protocol, MCP's handshake and the settings are `papote-plugin-sdk`'s). The plugin lends no
 //! tool.
 //! - `cli.inspect { refresh? }`: `{ cli }`, from `gemini --version`, run only when the program is
-//!   ready for the plugin (else `cli.state` says `missing` or `notGranted`, and nothing runs);
-//!   the answer is kept and given again until `refresh: true` (Refresh) detects anew.
+//!   ready for the plugin (else `cli.state` says `missing`, `notGranted` or `blocked`, and nothing
+//!   runs); the answer is kept while `programs::state` (asked at each call, it runs nothing) stays
+//!   the same, and made anew when it changes or on `refresh: true`.
 //! - `auth.read`: `{ auth }`, from the files of `~/.gemini` (auth.rs), read at each call.
 //! - `status.read { fresh? }`: the Google Cloud status feed, answering `{ status, readAt }`; an
 //!   answer read less than a minute ago is shared, unless `fresh`.
 //! - `settings.read`: `{ refreshMinutes }`, also sent as the event `settings` when it changes.
 //!
-//! The status feed, its answer's sharing and the setting are `papote-cli-provider-plugin`'s.
+//! The status feed, its answer's sharing, the setting and the kept detection are
+//! `papote-cli-provider-plugin`'s.
 
 use crate::auth;
 use crate::cli::{CLI, PROGRAM};
 use crate::service_status::PAGE;
-use papote_cli_provider_plugin::{RefreshSetting, StatusCache, Web};
+use papote_cli_provider_plugin::{KeptCli, RefreshSetting, StatusCache, Web};
 use papote_plugin_sdk::programs::{ProgramState, Request, RunError, RunOutput};
 use papote_plugin_sdk::{Args, Outbox, RpcError};
 use serde_json::{Value, json};
@@ -41,8 +43,9 @@ pub struct Gemini {
     web: Box<dyn Web>,
     refresh: RefreshSetting,
     status: StatusCache,
-    /// The last `gemini --version` answer.
-    cli: Option<Value>,
+    /// The last `gemini --version` answer, kept while the program's state stays the one it was
+    /// made with.
+    cli: KeptCli,
 }
 
 impl Gemini {
@@ -52,7 +55,7 @@ impl Gemini {
             web,
             refresh: RefreshSetting::default(),
             status: StatusCache::default(),
-            cli: None,
+            cli: KeptCli::new(&CLI),
         }
     }
 
@@ -60,15 +63,14 @@ impl Gemini {
         let args = Args::new(params);
         args.only(&["refresh"]).map_err(RpcError::invalid_params)?;
         let refresh = args.flag("refresh").map_err(RpcError::invalid_params)?;
-        let known = match self.cli.take() {
-            Some(cli) if !refresh => cli,
-            _ => {
-                let host = &mut self.host;
-                let state = host.program_state(PROGRAM);
-                CLI.detect(state, |request| host.run(request), self.web.now_ms())
-            }
-        };
-        self.cli = Some(known.clone());
+        let host = &mut self.host;
+        let state = host.program_state(PROGRAM);
+        let known = self.cli.answer(
+            state,
+            refresh,
+            |request| host.run(request),
+            self.web.now_ms(),
+        );
         Ok(json!({ "cli": known }))
     }
 

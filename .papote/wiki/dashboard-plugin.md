@@ -12,10 +12,14 @@ The plugin ([plugin.json](file:plugins/dashboard/plugin.json), 0.2.0) has six: *
 |---|---|---|
 | Needs you | Conversations waiting on the person, last active first, with why (a question, an approval, a paused turn, the person's turn) | none |
 | Working now | Conversations whose turn runs, with agent, steps and cost against the turn's allowance | none |
-| Spend | Cost today and over 7 days, the top 5 by conversation or by agent, the cost cap per turn | the grouping |
+| Spend | Cost today and over 7 days, the top 5 by conversation or by agent, the cost cap per turn; one row tall, the two totals as text alone | the grouping |
 | By tag | The open conversations carrying one tag | the tag |
 
 The four read through one backend handler, `conversations.list` ([conversations.rs](file:plugins/dashboard/backend/src/conversations.rs)), which passes `states`, `tag`, `since` and `limit` to the core's request `conversation.list` and returns its answer. The core answers only a plugin whose grant holds `capability:conversations.read` (small), which the manifest asks with a reason; without it a panel says so and links to the permissions. A panel lists again when the core sends the view event `conversations.changed` and when the tab is shown, never on a timer. It sees a conversation's title, state, tags, agent and costs, never a message; each title links to its conversation ([convViews.ts](file:plugins/dashboard/views/convViews.ts)). The request and the event are in [[Plugin system › Runtime#Protocol]].
+
+- **New dashboard** is the "+" at the end of the dashboards' `ui-tabs` strip, beside the picker on a narrow page; the ⋯ menu names it, disabled, only while it cannot be done (read-only, at the limit) ([bar.ts](file:plugins/dashboard/views/bar.ts)).
+- A done todo is a `ui-checkbox` with `done`: struck through and muted. A Note's editor, once closed (Escape, Cancel, Save), gives the focus back to its pencil, and says the note's size only from 80% of the limit ([note.ts](file:plugins/dashboard/views/note.ts)).
+- The automation form says what is wrong under each field (prompt, hours, time), several at once, never in a toast ([automationForm.ts](file:plugins/dashboard/views/automationForm.ts)).
 
 ## Panels other plugins lend
 

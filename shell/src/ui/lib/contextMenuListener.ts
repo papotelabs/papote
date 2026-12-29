@@ -10,6 +10,7 @@
 
 import { isMenuKey } from "./menuKey";
 import type { Spelling, SpellingMenus } from "./spelling";
+import { pressCounts } from "./trustedPress";
 
 export type MenuOpener = (target: Element, via: "mouse" | "key", at: { x: number; y: number }, spelling?: Spelling | null) => void;
 
@@ -50,6 +51,12 @@ export function startContextMenus(dev: boolean = import.meta.env.DEV): void {
   let keyAt = -Infinity;
   // Bubbling, on the window: a component's own menu has had its turn.
   window.addEventListener("contextmenu", (e) => {
+    // A script's right-click opens nothing once plugin code shares the window: a menu it opened
+    // under the pointer could catch the person's next press (trustedPress.ts).
+    if (!pressCounts(e)) {
+      e.preventDefault();
+      return;
+    }
     const byKey = performance.now() - keyAt < KEY_EVENT_MS;
     if (dev && e.shiftKey && !byKey) return;
     const own = e.defaultPrevented;
@@ -68,9 +75,10 @@ export function startContextMenus(dev: boolean = import.meta.env.DEV): void {
     if (e.target instanceof Element) opener?.(e.target, "mouse", { x: e.clientX, y: e.clientY });
   });
   // Seen first, before any component stops it: its contextmenu event is then not a right-click.
-  window.addEventListener("keydown", (e) => { if (isMenuKey(e)) keyAt = performance.now(); }, true);
+  // The person's own key only: a script's would hold back their right-click for a second.
+  window.addEventListener("keydown", (e) => { if (isMenuKey(e) && pressCounts(e)) keyAt = performance.now(); }, true);
   window.addEventListener("keydown", (e) => {
-    if (!isMenuKey(e) || e.defaultPrevented || !opener) return;
+    if (!isMenuKey(e) || e.defaultPrevented || !opener || !pressCounts(e)) return;
     e.preventDefault();
     const target = document.activeElement ?? document.body;
     const r = target.getBoundingClientRect();

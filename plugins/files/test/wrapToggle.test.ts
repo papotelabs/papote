@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WRAP_KEY } from "../views/editorExtensions.ts";
 import { strings } from "../views/strings.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 const s = strings("en");
 const LIVE = { liveDebounceMs: 450, liveMaxKB: 64 };

@@ -36,6 +36,16 @@ describe("the view worker prelude", () => {
     expect(nav.userAgent).toBe("kept");
   });
 
+  it("takes the system's notifications and push away (the page's permission is the origin's)", () => {
+    const { scope, nav } = fakeScope();
+    run(scope);
+    for (const name of ["Notification", "PushManager", "PushSubscription", "ServiceWorker", "ServiceWorkerContainer", "ServiceWorkerRegistration"]) {
+      expect(REMOVED_GLOBALS as readonly string[], name).toContain(name);
+      expect(scope[name], name).toBeUndefined();
+    }
+    expect(nav.serviceWorker).toBeUndefined();
+  });
+
   it("takes the page's Web Storage away without reading it (the browser sign-in's session)", () => {
     const { scope } = fakeScope();
     let reads = 0;

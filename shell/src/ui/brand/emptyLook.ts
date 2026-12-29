@@ -37,8 +37,13 @@ export const EMPTY_ROOM = { page: "pbe-[7.5rem]", pane: "pbe-[5rem]", popover: "
 /** Layout B: the figure 16 px to the left of the words, left-aligned. */
 export const EMPTY_BESIDE = "flex items-center gap-4 p-4 text-start";
 
+/** A compact empty state, inside a card or a panel: layout B with no padding of its own, as tall as its words. */
+export const EMPTY_COMPACT = "flex items-start gap-3 text-start";
+
 /** An icon in place of a figure: 2rem, muted, 12 above the title (stacked) or beside the words. */
 export const EMPTY_ICON = "ui-empty-icon flex-none text-muted [&_.ui-icon]:inline-[2rem] [&_.ui-icon]:block-[2rem]";
+/** The compact layout's icon: 1.25rem, beside the title. */
+export const EMPTY_ICON_COMPACT = "ui-empty-icon flex-none text-muted [&_.ui-icon]:inline-[1.25rem] [&_.ui-icon]:block-[1.25rem]";
 
 export const EMPTY_TITLE = "m-0 text-md font-semibold text-text [overflow-wrap:anywhere]";
 export const EMPTY_LINE = "m-0 mbs-1 max-inline-[36ch] text-sm text-muted [overflow-wrap:anywhere]";

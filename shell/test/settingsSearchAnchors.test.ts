@@ -10,7 +10,6 @@ import { settingCardAnchors } from "../src/ui/settings/settingsSearchIndex";
 const SOURCES = import.meta.glob<string>(["../src/ui/settings/**/*.{ts,tsx}", "../src/state/**/*.{ts,tsx}"], { query: "?raw", import: "default", eager: true });
 const CATEGORIES = "../src/ui/settings/categories.ts";
 const read = (file: string) => SOURCES[file] ?? "";
-const escape = (s: string) => s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
 /** A relative import as a file, when it is one of the settings' or the state's. */
 function resolveImport(from: string, spec: string): string | null {
@@ -32,11 +31,26 @@ function reached(file: string, seen = new Set<string>()): string {
   return [text, ...next.map((f) => reached(f, seen))].join("\n");
 }
 
+/** The component a category of categories.ts draws its page with: the first `page: Name` of its entry. */
+function componentOf(categories: string, page: string): string | undefined {
+  const key = `"${page}": {`;
+  for (let at = categories.indexOf(key); at !== -1; at = categories.indexOf(key, at + 1)) {
+    const component = /^[^}]*page: (\w+)/.exec(categories.slice(at + key.length))?.[1];
+    if (component !== undefined) return component;
+  }
+  return undefined;
+}
+
+/** Where categories.ts imports `component` from: the first `import { … } from "…"` naming it as a whole word. */
+function importOf(categories: string, component: string): string | undefined {
+  return [...categories.matchAll(/import \{([^}]*)\} from "([^"]+)"/g)].find((m) => (m[1] ?? "").split(/\W+/).includes(component))?.[2];
+}
+
 /** The source drawing a page: its component's file and what it reaches. */
 function pageSource(page: string): string {
   const categories = read(CATEGORIES);
-  const component = new RegExp(`"${escape(page)}": \\{[^}]*page: (\\w+)`).exec(categories)?.[1];
-  const spec = component === undefined ? undefined : new RegExp(`import \\{[^}]*\\b${component}\\b[^}]*\\} from "([^"]+)"`).exec(categories)?.[1];
+  const component = componentOf(categories, page);
+  const spec = component === undefined ? undefined : importOf(categories, component);
   const file = spec === undefined ? null : resolveImport(CATEGORIES, spec);
   if (file === null) throw new Error(`no component for ${page}`);
   return reached(file);
@@ -44,10 +58,9 @@ function pageSource(page: string): string {
 
 /** Whether `text` draws an element `anchor` names: its id or data-anchor, a constant set to it, or an Advanced section's heading. */
 function draws(text: string, anchor: string): boolean {
-  const a = escape(anchor);
-  if (new RegExp(`(?:id|data-anchor)="${a}"`).test(text) || new RegExp(`= "${a}";`).test(text)) return true;
+  if (text.includes(`id="${anchor}"`) || text.includes(`data-anchor="${anchor}"`) || text.includes(`= "${anchor}";`)) return true;
   const section = /^(.+)-h$/.exec(anchor)?.[1];
-  return section !== undefined && new RegExp(`AdvancedSection id="${escape(section)}"`).test(text);
+  return section !== undefined && text.includes(`AdvancedSection id="${section}"`);
 }
 
 describe("the anchors of Settings' search", () => {

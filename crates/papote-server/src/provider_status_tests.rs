@@ -336,6 +336,25 @@ async fn no_key_is_said_with_the_built_in_list_and_mammouths_known_prices() {
 }
 
 #[tokio::test]
+async fn a_locked_store_is_said_as_locked_not_as_no_key() {
+    let (url, got) = serve(listing()).await;
+    let store = MemorySecretStore::new(false);
+    store
+        .set_password(None, &SecretText::new("long enough"))
+        .await
+        .unwrap();
+    store.lock().await.unwrap();
+    let (source, _) = source(&url, no_env(), store).await;
+    for provider in ["mistral", "mammouth"] {
+        let status = wire(&source, provider, false).await;
+        assert_eq!(status["state"], "not-configured", "{provider}");
+        assert_eq!(status["problem"], "locked", "{provider}");
+        assert_eq!(status["key"]["found"], "locked", "{provider}");
+    }
+    assert!(got.lock().unwrap().is_empty(), "no key, no call");
+}
+
+#[tokio::test]
 async fn an_id_that_is_no_key_based_provider_is_refused() {
     let (url, _) = serve(listing()).await;
     let (source, detect) = source(

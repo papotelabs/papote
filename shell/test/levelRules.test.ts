@@ -4,8 +4,9 @@
 import { describe, expect, it } from "vitest";
 import type { ApprovalLevel, LevelRule } from "../src/api/levelWire";
 import {
-  RULE_KINDS, changeRule, covers, insertionIndex, itemWords, kindWords, matchedName, moveRule, neverUsedNote, ruleItem, ruleLine, withRule, withoutRule,
+  RULE_KINDS, changeRule, covers, insertionIndex, itemWords, kindWords, moveRule, ruleItem, ruleLine, withRule, withoutRule,
 } from "../src/state/levelRules";
+import { matchedName, neverUsedNote } from "../src/ui/settings/levelRowNames";
 import { SIZED_KINDS, sizeRowShown } from "../src/state/riskSizes";
 
 const rule = (item: string, state: LevelRule["state"] = "ask", extra: Partial<LevelRule> = {}): LevelRule => ({ item, state, ...extra });
@@ -89,27 +90,34 @@ describe("editing rows", () => {
 });
 
 describe("never used", () => {
-  it("names the rule above that covers it", () => {
+  const LOCKED = [rule("plugin.grant:*", "ask", { size: "large" }), rule("workspace.delete:*")];
+
+  it("names the rule above that covers it, by what it lets happen", () => {
     const l = level([rule("program:*"), rule("program:cargo", "allow")]);
     const never = [{ rule: 1, covered_by: { row: "rule" as const, index: 0 } }];
-    expect(neverUsedNote(l, never, 1)).toBe("Never used: program:* covers it first.");
+    expect(neverUsedNote(l, never, 1)).toBe("Never used: “Runs any program” above covers it first.");
     expect(neverUsedNote(l, never, 0)).toBeNull();
     const locked = [{ rule: 0, covered_by: { row: "locked" as const, index: 1 } }];
-    expect(neverUsedNote(l, locked, 0)).toContain("deleting a workspace");
+    expect(neverUsedNote(l, locked, 0, { locked: LOCKED })).toBe("Never used: the locked row “Deletes a workspace” covers it first.");
+    expect(neverUsedNote(l, locked, 0)).toBe("Never used: a locked row covers it first.");
+    const gone = [{ rule: 0, covered_by: { row: "rule" as const, index: 5 } }];
+    expect(neverUsedNote(l, gone, 0)).toBe("Never used: rule 6 covers it first.");
   });
 
   it("names the Always deny item that covers it, or Always deny when the list is not known", () => {
     const l = level([rule("program:docker", "allow")]);
     const denied = [{ rule: 0, covered_by: { row: "always-deny" as const, index: 1 } }];
-    expect(neverUsedNote(l, denied, 0, ["network:*", "program:docker"])).toBe("Never used: Always deny (program:docker) covers it first.");
+    expect(neverUsedNote(l, denied, 0, { alwaysDeny: ["network:*", "program:docker"] })).toBe("Never used: “Runs docker” in Always deny covers it first.");
     expect(neverUsedNote(l, denied, 0)).toBe("Never used: Always deny covers it first.");
   });
 });
 
 describe("the row that answered", () => {
-  it("names an Always deny item, a rule and Everything else", () => {
-    expect(matchedName({ row: "always-deny", index: 0 }, ["program:docker"])).toBe("Always deny (program:docker)");
+  it("names an Always deny item, a rule with its number, a locked row and Everything else", () => {
+    expect(matchedName({ row: "always-deny", index: 0 }, { alwaysDeny: ["program:docker"] })).toBe("“Runs docker” in Always deny");
+    expect(matchedName({ row: "rule", index: 0 }, { rules: [rule("network:*")] })).toBe("“Connects anywhere” (rule 1)");
     expect(matchedName({ row: "rule", index: 2 })).toBe("rule 3");
+    expect(matchedName({ row: "locked", index: 1 }, { locked: [rule("plugin.grant:*"), rule("workspace.delete:*")] })).toBe("the locked row “Deletes a workspace”");
     expect(matchedName({ row: "everything-else" })).toBe("Everything else");
   });
 });

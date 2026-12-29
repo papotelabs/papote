@@ -7,6 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 let shell: FakeShell;
 /** The text of a.md on disk, as `editor.open` answers it. */

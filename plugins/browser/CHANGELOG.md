@@ -29,6 +29,8 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The new-tab page no longer sits 20 px inside the tab while a loaded page runs edge to edge: the strip and the toolbar stay where they are when a page opens. The window's changing parts (notice, banner, page, menu, dialog) have no box of their own any more, so an empty one takes no room from the page.
 - The URL check panel no longer says "Last checked" for a host that is not allowed: it was refused, never checked, and the notice says so.
 - The **URL check** panel shows its wide layout (the facts inline, the thumbnail beside them) from two columns, at Half and Three quarters width too, not at Full width only; a failed check's words no longer start with the core method's name (`browser.check: `), which agents' answers keep.
+- The **URL check** panel says why a check is down in plain words, as the tab's error page does (connection refused, no such site, too slow, no internet, a certificate not valid, a port browsers do not open, a page that leads to a host the check may not reach, with the way to the setting), in one message under "Down" that does not repeat the address; the core's words and the engine's code are behind **Details**. A page that does not finish loading in time is a timeout for the backend too (`url.check`'s `kind`), not a failure.
+- **A host Papote blocked on an agent's page** (`net::ERR_BLOCKED_BY_CLIENT`) has its own words on the error page: Papote blocked it, an agent's page opens only local addresses and the hosts of the setting "Other hosts agents may open", with a link to that setting. It said "could not be reached. Check the address" before.
 
 ## [0.2.0] - 2026-12-18
 

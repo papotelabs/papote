@@ -2,7 +2,7 @@
 // view's locale. Conventions (every plugin uses these, none keeps its own):
 //
 // - Bytes are binary (1 KB = 1024 bytes, as Windows counts), named with `Intl`'s short byte units
-//   and three significant digits: `596 MB`, `1.24 GB`, `0 B`.
+//   ("kB" written "KB", `sizeText`) and three significant digits: `596 MB`, `1.24 GB`, `0 B`.
 // - A duration is in milliseconds and shows its two largest parts (three under ten minutes): `3 days 4 hr`,
 //   `12 min`, `1 min 5 sec`, `45 sec`.
 // - An age ("ago") is in the largest whole unit from a minute up (minute, hour, day, week, month, year),
@@ -35,6 +35,15 @@ export interface Formats {
 
 const BYTE_UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte", "petabyte"] as const;
 const DAY = 86_400_000;
+
+/**
+ * `value` written by `format` (a `style: "unit"` byte format), with `Intl`'s "kB" as "KB", as
+ * Settings writes it and Windows counts (1 KB = 1024 bytes); the other units, the spaces and the
+ * sign as `Intl` wrote them. For every size the shell and the views print.
+ */
+export function sizeText(format: Intl.NumberFormat, value: number): string {
+  return format.formatToParts(value).map((p) => (p.type === "unit" && p.value === "kB" ? "KB" : p.value)).join("");
+}
 
 /** The unit and the value in it of `bytes`, by binary steps. */
 export function byteUnit(bytes: number): { unit: (typeof BYTE_UNITS)[number]; value: number } {
@@ -82,7 +91,7 @@ export function formats(locale: string): Formats {
     const nbsp = String.fromCodePoint(0xa0);
     if (!Number.isFinite(n)) return `${sizeOf("byte", false).format(0)}${nbsp}B`;
     const { unit, value } = byteUnit(n);
-    const text = sizeOf(unit, signed).format(value);
+    const text = sizeText(sizeOf(unit, signed), value);
     return unit === "byte" ? `${text}${nbsp}B` : text;
   };
   const parts = (["day", "hour", "minute", "second"] as const).map((unit) => new Intl.NumberFormat(loc, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: 0 }));

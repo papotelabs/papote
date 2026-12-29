@@ -28,7 +28,7 @@ import { installActionLabel, refusalText, type Picked } from "../../state/instal
 import { installPlan } from "../../state/pluginInstall";
 import { fingerprintEnds, six, sixAround } from "../../state/sourceInstallStrings";
 import { permissionRows } from "../../state/storePage";
-import { Button, Dialog, Glyph } from "../lib";
+import { Button, Dialog, DialogFooter, Glyph } from "../lib";
 import { BADGE_FILE, IF_SIGNED, IF_UNSIGNED, IS_FP } from "./installLook";
 import { BADGE_ACCENT, BADGE_CUSTOM } from "./marketLook";
 import { UpdateDiffLines } from "./UpdateDiffLines";
@@ -187,8 +187,7 @@ export function InstallConfirmDialog(props: {
         <p class="m-0 text-xs text-muted" data-part="add-note">{six("confirm.addNote", { workspace: c.workspace.name })}</p>
       </Show>
       <Show when={error()}>{(m) => <><p class="m-0 text-xs text-bad-text" role="alert" data-install-error="true">{m()}</p><InvestigateError surface="install" area="Install confirmation" message={m()} plugin={c.plan.plugin} details={{ Version: c.plan.version, From: c.from.kind, Workspace: c.workspace.name }} /></>}</Show>
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="flex-1" />
+      <DialogFooter>
         <Button size="large" emphasis="low" disabled={busy() !== null} onPress={() => { props.onClose(); }}>{six("confirm.cancel")}</Button>
         <Show
           when={!forCard}
@@ -213,7 +212,7 @@ export function InstallConfirmDialog(props: {
             {six("confirm.installAndAdd", { workspace: c.workspace.name })}
           </Button>
         </Show>
-      </div>
+      </DialogFooter>
     </Dialog>
   );
 }

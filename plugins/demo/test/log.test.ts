@@ -60,12 +60,14 @@ describe("the Log tab", () => {
       log: "demo-build", label: "Demo log", feed: "log.feed", timestamps: "time", maxLines: 100_000, lineNumbers: true,
       cwd: "plugins/demo", toolbar: ["find", "filter", "levels", "wrap", "time", "follow", "copy"],
     });
-    expect(shell.one("ui-page-header").props).toMatchObject({ title: "Log", icon: "square-terminal", meta: expect.stringContaining("A log widget fed two ways.") });
+    expect(shell.one("ui-page-header").props).toMatchObject({ title: "Log", icon: "square-terminal", meta: "An example log: play a fake build, or have the backend send lines." });
+    expect(log().props.placeholder).toBe("Generate a build or start the ticker.");
     expect(shell.all("ui-heading")).toEqual([]);
     expect((bar().props.items as ToolbarItem[]).map((i) => [i.label, i.show ?? "always"])).toEqual([
       ["Generate a build", "always"], ["Start ticker", "auto"], ["Send 100,000 lines", "auto"], ["Clear", "auto"],
     ]);
-    expect(shell.textOf(shell.one("ui-page-meta"))).toContain("Following the newest line.");
+    // Following the newest line is the usual state: the facts say nothing of it.
+    expect(shell.textOf(shell.one("ui-page-meta")).trim()).toBe("");
     // It asked the backend whether the ticker runs, and nothing else.
     expect(shell.calls).toEqual([{ handler: "log.ticker.state", args: {} }]);
   });
@@ -145,6 +147,8 @@ describe("the Log tab", () => {
     expect(shell.text()).toContain("90,000 earlier lines dropped: a log holds at most what Settings › General allows.");
     await act(log(), "follow", { on: false });
     expect(shell.text()).toContain("Scrolled back: new lines wait below.");
+    await act(log(), "follow", { on: true });
+    expect(shell.text()).not.toContain("Scrolled back");
   });
 
   it("writes only to the page shown when the page is built again during a flood or a build", async () => {
@@ -213,10 +217,15 @@ describe("the Log tab", () => {
     expect(shell.text()).not.toContain("dropped");
   });
 
-  it("says a command the widget refused", async () => {
+  it("tells a command the widget refused and a failed call in toasts, never in the header", async () => {
     await start();
     await act(log(), "error", { code: "too-large", message: "over 256 KiB" });
-    expect(shell.text()).toContain("The log refused a command (too-large): over 256 KiB");
+    shell.handlers["log.ticker.start"] = () => { throw new Error("backend gone"); };
+    await pressed("Start ticker");
+    expect(shell.told("danger")).toEqual(["The log refused a command (too-large): over 256 KiB", "The backend did not answer: backend gone"]);
+    expect(shell.text()).not.toContain("backend gone");
+    expect(shell.reds()).toEqual([]);
+    expect(button("Start ticker").props.disabled ?? null).toBeNull();
   });
 
   it("drops the line numbers in a narrow slot, and puts them back when it widens", async () => {

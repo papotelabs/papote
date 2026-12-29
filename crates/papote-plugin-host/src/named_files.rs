@@ -76,7 +76,7 @@ pub(crate) fn named_files(source: &Path, m: &Manifest) -> BTreeMap<String, Named
 /// The files of `m`'s backend a start runs, each with whether the package must hold it: a wasm
 /// component; a native program given as a path, and its arguments that are files of `source`
 /// (not required: an argument may be a flag).
-fn backend_files<'a>(source: &Path, m: &'a Manifest) -> Vec<(&'a str, bool)> {
+pub(crate) fn backend_files<'a>(source: &Path, m: &'a Manifest) -> Vec<(&'a str, bool)> {
     let Some(backend) = &m.backend else {
         return Vec::new();
     };

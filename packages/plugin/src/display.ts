@@ -37,6 +37,18 @@ export const MAX_GRID_ROWS = 12;
  * nothing. Not offered in the one-column layout. `maxRows`: the most rows a resize may give
  * (1 to {@link MAX_GRID_ROWS}; {@link MAX_GRID_ROWS} when absent). `label`: the grid's accessible
  * name (`Panels of Today`).
+ *
+ * `roving` (a month of days): the `ui-button`s and `ui-icon-button`s in its cells are one tab stop.
+ * Tab enters the grid on one button and leaves it; the stop is the button last focused in the grid,
+ * else the first of the cell whose `key` is `rovingKey`, else the grid's first. On a button, ← and
+ * → move to the previous and next button in reading order (mirrored right to left), ↑ and ↓ by a
+ * row (`columns` cells in the children's order, past the cells that hold no button; previous and
+ * next in the one-column layout), Home and End to the row's first and last, Ctrl+Home and Ctrl+End
+ * to the grid's. Nothing wraps: an arrow at an edge is left alone, so `keys` on a node around the
+ * grid hears it. Disabled buttons are skipped. Meant for cells the grid places, one each; not with
+ * `editable`. A view may redraw the grid on a press: when the cell that held focus is removed and
+ * the same update inserts a cell with the same `key` in a `roving` grid, focus goes to that cell's
+ * button.
  */
 export interface GridProps {
   columns: number;
@@ -46,6 +58,8 @@ export interface GridProps {
   editable?: boolean;
   maxRows?: number;
   label?: string;
+  roving?: boolean;
+  rovingKey?: string;
 }
 
 /** The events of an `editable` grid, each sent once, when a gesture ends on a new place or size. */
@@ -62,7 +76,8 @@ export interface GridEvents {
  * `fixedRows` grid). The shell keeps it inside the grid: a column past the last is the last, a span
  * is cut at the grid's edge, a row is at most {@link MAX_GRID_ROW} and spans at most
  * {@link MAX_GRID_ROWS}. Without `column` and `row` it takes the next free place. `key`: its id
- * in an `editable` grid's events; a cell without one cannot be moved. `label`: its name in what
+ * in an `editable` grid's events (a cell without one cannot be moved), and what a `roving` grid's
+ * `rovingKey` names. `label`: its name in what
  * the shell says while it moves (`Runs: column 2, row 1`) and on its grip; the key when absent.
  */
 export interface GridCellProps {
@@ -112,6 +127,10 @@ export interface PanelProps {
  * laid out at least that wide, and the box scrolls sideways while it is narrower (a mockup 1440 px
  * wide in a narrow pane, at its own size). A wider box gives the content its whole width. The box
  * never widens what it sits in, and is then as tall as its content: what is around it scrolls down.
+ * In a tab's page, a box taller than the room left is cut to that room and scrolls both ways, so its
+ * sideways bar stays in view. When a `ui-panel` holds the box directly, and the engine supports
+ * `calc-size`, that panel keeps at least 17rem, the page scrolling below that; otherwise the box may
+ * shrink to the room left.
  */
 export interface ScrollProps {
   label: string;
@@ -167,11 +186,14 @@ export interface ProgressProps {
  * An empty state: a place with nothing to show yet says why and offers the one action that fills
  * it. `title` is its heading, `text` the line under it, `icon` a Lucide name above it; its
  * children are the action (a `ui-button`, two at most). Centred in the room it is given.
+ * `compact`: for a place inside a card, a panel or a pane that has other content: the icon beside
+ * the words, aligned to the start, with no room lifted above or below, so it is as tall as its words.
  */
 export interface EmptyProps {
   title: string;
   text?: string;
   icon?: string;
+  compact?: boolean;
 }
 
 /**

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { claudeField } from "../src/state/claudeSettings";
-import { limitRange, limitUnit } from "../src/ui/settings/limitText";
+import { limitRange, limitUnit, unitColumn } from "../src/ui/settings/limitText";
 
 const processes = claudeField("claudeMaxProcesses");
 const minutes = claudeField("claudeIdleMinutes");
@@ -23,6 +23,14 @@ describe("limitUnit", () => {
     expect(limitUnit(minutes, "0")).toBe("minutes");
     expect(limitUnit(minutes, "1")).toBe("minute");
     expect(limitUnit(minutes, "10")).toBe("minutes");
+  });
+});
+
+describe("unitColumn", () => {
+  it("fits a card's longest unit, never narrower than every card's 5.5rem", () => {
+    expect(unitColumn([minutes, processes])).toBe("max(5.5rem, 20ch)");
+    expect(unitColumn([minutes])).toBe("max(5.5rem, 7ch)");
+    expect(unitColumn([])).toBe("max(5.5rem, 0ch)");
   });
 });
 

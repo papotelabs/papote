@@ -8,7 +8,8 @@
 //!   everything it started.
 //! - **Kill on drop, and on our own death.** Dropping a [`Supervised`] kills its tree. On
 //!   Windows the job handle is held only by this process, so when it dies, even by a crash,
-//!   the OS closes the handle and the job's processes die with it.
+//!   the OS closes the handle and the job's processes die with it. A binary exits with
+//!   [`exit`], which waits for a spawn under way, so no child is left created and in no job.
 //! - **No console window** on Windows: a GUI app starting a console program would otherwise
 //!   flash one; and, once a binary calls [`quiet_error_boxes`], no modal error box from a
 //!   child that fails to start: it reports an exit code instead.
@@ -34,6 +35,7 @@ mod child;
     )
 )]
 mod error_mode;
+mod exit;
 mod memory;
 mod pipes;
 pub mod pty;
@@ -56,6 +58,7 @@ mod windows;
 
 pub use child::{Supervised, spawn};
 pub use error_mode::quiet_error_boxes;
+pub use exit::exit;
 pub use memory::MemoryMeter;
 pub use run::{Finished, Limits, OUTPUT_GRACE, run, run_with_input};
 pub use spec::{Flow, Io, MAX_PIPE_FD, Spec};

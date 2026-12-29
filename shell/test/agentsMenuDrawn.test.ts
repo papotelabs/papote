@@ -349,6 +349,13 @@ describe("the dropdown's other states", () => {
     expect(t.part("agents-empty")?.querySelector("p")?.textContent).toBe("In any workspace.");
   });
 
+  it("names the workspace shown now when it changes while the dropdown stays open", async () => {
+    const t = mount({ open: true, conversations: {} });
+    await drawn();
+    t.set({ workspace: "diet" });
+    expect(t.part("agents-empty")?.querySelector("p")?.textContent).toBe("In Diet plan. All workspaces shows the others.");
+  });
+
   it("says the headers load, with no count meanwhile", async () => {
     const t = mount({ open: true, status: "loading", conversations: undefined });
     await drawn();

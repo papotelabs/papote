@@ -2,18 +2,16 @@
 
 What people asked for and the workspace that served them, for Papote's workspace configurator. Start from the closest case and adapt it to what the person answered; never build a part they did not ask for. Plugin ids are examples: take the real ones from papote__search_plugins. "Power plugin" is the workspace's own plugin in `.papote/plugin` (papote__guide with plugin `papote`).
 
-Each case gives: what the person says; the open questions that narrowed it; the data to ask for (never a placeholder); plugins; what the power plugin holds; what runs on its own; outside services and language models; the workspace's agents; the Dashboard.
+There are ten cases, in two shapes.
 
-## Personal budget
-- **Says**: "I want to follow my spending", "help me with my budget".
-- **Ask**: which bank and how they get their statements (CSV, PDF, an app); the categories they think in; a monthly limit per category; who shares the account.
-- **Data**: the last three months of statements as files; their categories and limits.
-- **Plugins**: Files, Dashboard.
-- **Power plugin**: tools `import_statement` (reads the bank's CSV or PDF format into `data/transactions.json`, skipping lines already imported) and `month_summary`; a Budget tab (spending per category against its limit) and a Dashboard panel "This month".
-- **Runs on its own**: a timer that watches an `inbox/` folder for new statements and imports them, with a `notify` when a category passes 80% of its limit.
-- **Outside, models**: categorising an unknown payee with a local model through Ollama (private data stays on the computer), the person confirming new rules, which are kept in `data/rules.json`.
-- **Agents**: `budget` (tier fast): imports, files, answers "how much on restaurants in March?".
-- **Dashboard**: the "This month" panel, todos for the payees left to categorise.
+Seven short cases come first, each under a `##` heading. Each gives: what the person says; the open questions that narrowed it; the data to ask for (never a placeholder); plugins; what the power plugin holds; what runs on its own; outside services and language models; the workspace's agents; the Dashboard.
+
+Three full pages follow them, added when Papote is built: A software project, Personal budget, Trip planning. They are the pages people read in Papote's repository (`docs/use-cases/`), unchanged, so they speak to the person. Read them this way:
+- Each page starts at a `#` heading, its title. The `##` headings under it are that page's parts, not other cases.
+- "You" is the person. "The Assistant" is the agent that sets the workspace up: the one reading this.
+- The parts hold what a short case holds. "What to ask" is what the person says. "What the Assistant will ask" holds the open questions, and its "Have ready" the data to ask for. "What the workspace gets" holds the plugins and the power plugin. "Agents and outside services" holds the language models too. "Start small" is the order to build in when the person wants the whole case.
+- A "notification in Papote's bell" is the power plugin's `notify`.
+- A relative link in a page points to a file of that repository: it opens nothing here.
 
 ## Groceries and meal planning
 - **Says**: "plan our meals", "make my shopping list".
@@ -47,17 +45,6 @@ Each case gives: what the person says; the open questions that narrowed it; the 
 - **Outside, models**: offer pages read with the Browser plugin; a cover letter drafted per offer by a best-tier agent from the real CV.
 - **Agents**: `recruiter` (tier best): scores offers, drafts letters and answers to interview questions.
 - **Dashboard**: pipeline counts, follow-ups due, interview dates.
-
-## Trip planning
-- **Says**: "organise our trip to Japan", "plan my journeys".
-- **Ask**: dates, travellers, budget, pace, what they love and avoid, bookings already made, how they travel.
-- **Data**: confirmation emails or PDFs of what is booked; places they already want to see.
-- **Plugins**: Map, Calendar, Files, Browser, Dashboard (and Email when bookings are in mail).
-- **Power plugin**: an itinerary in `data/trip.json`; tools `add_booking` (from a confirmation), `day_plan`, `travel_time` between two places through a routing API; a Trip tab day by day; a budget panel.
-- **Runs on its own**: a check each morning of the trip's coming days (opening hours, weather through a public API) with a `notify` when something changes.
-- **Outside, models**: places pinned on the Map; bookings put in the Calendar; an agent fills each day from the places and the pace.
-- **Agents**: `guide` (tier balanced).
-- **Dashboard**: next steps to book, spend so far, the Map.
 
 ## Content and social posting
 - **Says**: "I want to post regularly", "manage my newsletter".
@@ -103,13 +90,3 @@ Each case gives: what the person says; the open questions that narrowed it; the 
 - **Agents**: `home` (tier fast).
 - **Dashboard**: this week's chores, deadlines.
 
-## A software project
-- **Says**: "work on my app", gives a repository.
-- **Ask**: the stack, how it is run and tested, where it is deployed, the issue tracker, what they want done first.
-- **Data**: the repository (cloned or opened), access to the tracker.
-- **Plugins**: Git, Files, Runner, the language's plugin (Rust, TypeScript…), Terminal, Browser, Docker when it is containerised, Security, Dashboard.
-- **Power plugin**: what the project lacks in Papote: a tool reading the tracker's API, a panel of open issues, a deploy status.
-- **Runs on its own**: the dev server and tests as Runner scripts; a timer polling CI status.
-- **Outside, models**: the tracker and CI APIs; MCP servers the person names.
-- **Agents**: the language plugin's agents are already there; add only a project-specific one (`release`, `support`).
-- **Dashboard**: diagnostics, runs, issues, conversations needing the person.

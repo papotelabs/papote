@@ -3,7 +3,7 @@
 // (wiki: Automated notes › Panel states), with the next run in local time, relative within a week.
 
 import { describe, expect, it } from "vitest";
-import { agentLine, asState, automationFrom, automationOf, characters, draftOf, draftProblem, isTime, statusOf, type Automation, type Known } from "../views/automation.ts";
+import { agentLine, asState, automationFrom, automationOf, characters, draftOf, draftProblems, isTime, statusOf, type Automation, type Known } from "../views/automation.ts";
 import { words } from "../views/strings.ts";
 
 const w = words("en");
@@ -53,19 +53,20 @@ describe("the form's draft", () => {
     expect(draftOf("x", { ...daily, effort: "extreme" }).chip).toEqual({ agent: "assistant" });
   });
 
-  it("is refused without a prompt, over 4,000 characters, or with hours or a time out of range", () => {
+  it("is refused without a prompt, over 4,000 characters, or with hours or a time out of range, each field apart", () => {
     const d = (over: object) => ({ ...draftOf("Note", daily), ...over });
-    expect(draftProblem(d({}))).toBeNull();
-    expect(draftProblem(d({ prompt: "  \n" }))).toEqual({ key: "promptEmpty" });
+    expect(draftProblems(d({}))).toEqual({});
+    expect(draftProblems(d({ prompt: "  \n" }))).toEqual({ prompt: { key: "promptEmpty" } });
     // Counted in characters, as the backend does: 4,000 emoji are 8,000 UTF-16 units.
     expect(characters("😀".repeat(4000))).toBe(4000);
-    expect(draftProblem(d({ prompt: "😀".repeat(4000) }))).toBeNull();
-    expect(draftProblem(d({ prompt: "é".repeat(4001) }))).toEqual({ key: "promptTooLong", vars: { count: 4001, max: 4000 } });
-    for (const hours of [0, 169, 2.5, null, Number.NaN]) expect(draftProblem(d({ kind: "every", hours }))).toEqual({ key: "hoursBad" });
-    expect(draftProblem(d({ kind: "every", hours: 168 }))).toBeNull();
-    for (const time of ["7:30", "24:00", "soon"]) expect(draftProblem(d({ kind: "daily", at: time }))).toEqual({ key: "timeBad" });
-    // The hours and the time are checked only for the trigger that uses them.
-    expect(draftProblem(d({ kind: "manual", hours: null, at: "soon" }))).toBeNull();
+    expect(draftProblems(d({ prompt: "😀".repeat(4000) }))).toEqual({});
+    expect(draftProblems(d({ prompt: "é".repeat(4001) }))).toEqual({ prompt: { key: "promptTooLong", vars: { count: 4001, max: 4000 } } });
+    for (const hours of [0, 169, 2.5, null, Number.NaN]) expect(draftProblems(d({ kind: "every", hours }))).toEqual({ hours: { key: "hoursBad" } });
+    expect(draftProblems(d({ kind: "every", hours: 168 }))).toEqual({});
+    for (const time of ["7:30", "24:00", "soon"]) expect(draftProblems(d({ kind: "daily", at: time }))).toEqual({ time: { key: "timeBad" } });
+    // Several at once; the hours and the time are checked only for the trigger that uses them.
+    expect(draftProblems(d({ prompt: "", kind: "daily", at: "soon" }))).toEqual({ prompt: { key: "promptEmpty" }, time: { key: "timeBad" } });
+    expect(draftProblems(d({ kind: "manual", hours: null, at: "soon" }))).toEqual({});
   });
 
   it("saves only what the chip set, and the trigger's own field", () => {

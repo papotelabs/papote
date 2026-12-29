@@ -1,5 +1,5 @@
-// The Todos panel (wiki: Dashboard plugin › Todos): a box to add, a checkbox and a delete button
-// per item, "3 of 5 done" and Clear done. The list is the panel's own (`config.items`); each change
+// The Todos panel (wiki: Dashboard plugin › Todos): a box to add, a checkbox (a done item's label
+// struck through) and a delete button per item, "3 of 5 done" and Clear done. The list is the panel's own (`config.items`); each change
 // is one of the backend's todo operations, applied to the file as it is now. The box and its text
 // stay when the list changes; only the list is drawn again. An operation that failed is told by
 // the page in a toast (views/failures.ts): the list stays as it was.
@@ -66,7 +66,8 @@ export class TodosBody {
 
   private row(item: TodoItem): ElementNode<"ui-row"> {
     const w = this.host.w;
-    const box = el("ui-checkbox", { label: item.text, checked: item.done }, [], { change: (p) => void this.tick(box, item, p.checked) });
+    // A done item's label is struck through and muted (`done`).
+    const box = el("ui-checkbox", { label: item.text, checked: item.done, ...(item.done ? { done: true } : {}) }, [], { change: (p) => void this.tick(box, item, p.checked) });
     return el("ui-row", { gap: 2, justify: "between", align: "center" }, [
       box,
       el("ui-icon-button", { icon: "trash-2", label: w.t("deleteTodo", { text: item.text }), size: "small" }, [], { press: () => void this.run("remove", { todo: item.id }) }),
@@ -83,12 +84,14 @@ export class TodosBody {
   }
 
   /**
-   * Ticks or unticks an item. The shell has already toggled the box: when the tick is not saved
-   * (and the list was not drawn again meanwhile) the box goes back to the item's saved state.
+   * Ticks or unticks an item. The shell has already toggled the box; its look follows at once.
+   * When the tick is not saved (and the list was not drawn again meanwhile) the box and its look
+   * go back to the item's saved state.
    */
   private async tick(box: ElementNode<"ui-checkbox">, item: TodoItem, done: boolean): Promise<void> {
     const list = this.list;
-    if (!(await this.run("set", { todo: item.id, done })) && !this.gone && this.list === list) send(setProp(box, "checked", item.done));
+    send(setProp(box, "done", done));
+    if (!(await this.run("set", { todo: item.id, done })) && !this.gone && this.list === list) send(setProp(box, "checked", item.done), setProp(box, "done", item.done));
   }
 
   /** Runs one operation; answers whether it was done (why not is the page's toast). */

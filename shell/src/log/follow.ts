@@ -14,8 +14,3 @@ export interface ScrollMetrics {
 export function atEnd(m: ScrollMetrics, rowHeight: number): boolean {
   return m.scrollHeight <= m.client || m.top + m.client >= m.scrollHeight - rowHeight;
 }
-
-/** The time column's formatter: 24-hour `HH:mm:ss` whatever the locale's habit (digits stay the locale's). */
-export function clockFormat(locale: string): Intl.DateTimeFormat {
-  return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
-}

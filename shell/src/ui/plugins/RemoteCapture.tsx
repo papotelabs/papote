@@ -9,7 +9,7 @@
 // capture/held.ts.
 
 import { copiedToast } from "../../capture/copied";
-import { captureRefusal, lastInput, watchInputs } from "../../capture/grant";
+import { VIEW_ROOT, captureRefusal, lastInput, watchInputs } from "../../capture/grant";
 import { heldCaptures } from "../../capture/held";
 import { acquire, captureRoute, routeNeeds, type Acquired } from "../../capture/route";
 import { decodeScreen } from "../../capture/screen";
@@ -35,8 +35,10 @@ export const Capture: Part = (props) => {
   const host = () => pluginOf(plugins().data?.plugins, props.ctx.plugin)?.host;
   // Read when a capture starts, not tracked: the props as the view set them for this `open`.
   const route = () => captureRoute({ handle: props.node.props.handle, source: props.node.props.source, desktop: isTauri(), host: host() });
+  // The view this capture is in: only the person's presses inside it count (capture/grant.ts).
+  let anchor: HTMLElement | undefined;
   const refuse = () => {
-    const r = captureRefusal(host(), lastInput(), performance.now(), routeNeeds(route()));
+    const r = captureRefusal(host(), lastInput(anchor?.closest(VIEW_ROOT) ?? null), performance.now(), routeNeeds(route()));
     if (r === null) return null;
     const message = r.code === "no-permission" ? captureText("error.no-permission", { missing: r.missing ?? "" }) : captureText("error.no-gesture");
     return { code: r.code, message };
@@ -52,7 +54,9 @@ export const Capture: Part = (props) => {
     claim: (handle) => heldCaptures.claim(props.ctx.workspace, props.ctx.plugin, handle),
   }, reveal);
   return (
-    <LibCapture
+    <>
+      <span hidden data-capture-anchor="" ref={(el) => { anchor = el; }} />
+      <LibCapture
       acquire={take}
       open={flag(props.node.props.open)}
       refuse={refuse}
@@ -70,6 +74,7 @@ export const Capture: Part = (props) => {
         if (code !== "clipboard-failed") close();
         props.ctx.rt.event(id(), "error", { code, message });
       }}
-    />
+      />
+    </>
   );
 };

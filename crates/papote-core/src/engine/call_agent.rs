@@ -20,6 +20,7 @@
 //! In every mode the called agent brings its own model and effort and never an approval level:
 //! it gets its caller's, neither stricter nor more lenient, whatever its default names.
 
+use super::call_new::callers_bound;
 use super::drive::Run;
 use super::tools::ToolStep;
 use super::{Engine, EngineError};
@@ -33,6 +34,7 @@ use crate::message::Message;
 use crate::notify;
 use crate::permission_items::State;
 use crate::store::ChangeSet;
+use crate::tool_bound::bind_to;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::future::Future;
@@ -245,6 +247,10 @@ impl Engine {
         run.sync_title();
         run.conv.updated_at = self.ports.clock.now();
         run.turn.handed_from.push(from.clone());
+        // The bound outlives the turn: the conversation's later turns stay within the tools
+        // the agent it left had (recorded now, the run's own bounds with them).
+        let bound = callers_bound(run);
+        bind_to(&mut run.conv.tool_bound, [bound]);
         self.commit(ChangeSet {
             turns: vec![run.turn.clone()],
             conversations: vec![run.conv.clone()],

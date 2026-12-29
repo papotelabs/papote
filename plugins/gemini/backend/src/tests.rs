@@ -176,7 +176,11 @@ fn reads_the_version_once_and_again_on_refresh() {
         json!({ "found": true, "state": "ready", "version": "0.21.0", "problem": null, "detectedAt": 1_000_000 })
     );
     ask(&mut s, "cli.inspect", json!({}));
-    assert_eq!(setup.host.0.borrow().runs.len(), 1, "kept until Refresh");
+    assert_eq!(
+        setup.host.0.borrow().runs.len(),
+        1,
+        "kept while the state stays"
+    );
     ask(&mut s, "cli.inspect", json!({ "refresh": true }));
     let runs = &setup.host.0.borrow().runs;
     assert_eq!(runs.len(), 2);
@@ -189,6 +193,37 @@ fn reads_the_version_once_and_again_on_refresh() {
         ask(&mut s, "cli.inspect", json!({ "refresh": "yes" }))["error"]["code"],
         -32602
     );
+}
+
+#[test]
+fn detects_again_when_the_programs_state_changes_and_once_while_it_stays() {
+    let setup = Setup::of(Fake {
+        state: ProgramState::Missing,
+        ..Fake::default()
+    });
+    let mut s = setup.started();
+    // (the state Papote reports, the answer's state, runs so far, when the answer was detected):
+    // the clock moves on 1 ms before each call; an unchanged state answers the kept detection.
+    let steps = [
+        (ProgramState::Missing, "missing", 0, 1_000_001),
+        (ProgramState::Blocked, "blocked", 0, 1_000_002),
+        (ProgramState::Ready, "ready", 1, 1_000_003),
+        (ProgramState::Ready, "ready", 1, 1_000_003),
+        (ProgramState::NotGranted, "notGranted", 1, 1_000_005),
+    ];
+    for (state, word, runs, at) in steps {
+        setup.host.0.borrow_mut().state = state;
+        setup.net.advance(1);
+        let cli = ask(&mut s, "cli.inspect", json!({}))["result"]["cli"].clone();
+        assert_eq!(
+            (
+                &cli["state"],
+                &cli["detectedAt"],
+                setup.host.0.borrow().runs.len()
+            ),
+            (&json!(word), &json!(at), runs),
+        );
+    }
 }
 
 #[test]

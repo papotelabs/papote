@@ -159,7 +159,17 @@ pub(crate) fn settings(port: u16, run: &str) -> serde_json::Value {
                 "timeout": MCP_TIMEOUT_MS
             }
         },
-        "tools": { "core": [], "exclude": BUILT_IN },
+        // The CLI also reads the folder's own `.gemini/settings.json` (project settings), under
+        // these system settings: an agent that wrote one could add a tool-discovery command or
+        // hooks, which run programs as the person. A system value wins over a project's, so the
+        // two commands are emptied and hooks are switched off here.
+        "tools": {
+            "core": [],
+            "exclude": BUILT_IN,
+            "discoveryCommand": "",
+            "callCommand": ""
+        },
+        "hooksConfig": { "enabled": false },
         "context": { "fileName": NO_CONTEXT_FILE },
         "general": { "checkpointing": { "enabled": false } }
     })

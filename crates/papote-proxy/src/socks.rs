@@ -3,7 +3,7 @@
 //! user/password method, or a wrong password, is refused. A name (`ATYP` 3, as `socks5h://`
 //! sends it) is checked as granted; an address sent as such matches only a grant that names it.
 
-use crate::io::{Opened, Seat, open, tunnel};
+use crate::io::{Opened, Seat, Target, open, tunnel};
 use crate::{Credentials, Report};
 use papote_core::plugin::network::Reach;
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -50,14 +50,13 @@ pub(crate) async fn serve(
     client
         .write_all(&[VERSION, SUCCEEDED, 0, 1, 0, 0, 0, 0, 0, 0])
         .await?;
-    tunnel(
-        &mut client,
-        &mut upstream,
-        &grant,
-        format!("{host}:{port}"),
-        report,
-    )
-    .await;
+    let target = Target {
+        reach: Reach::Socket,
+        plain: false,
+        host: &host,
+        port,
+    };
+    tunnel(&mut client, &mut upstream, &grant, target, report).await;
     Ok(())
 }
 

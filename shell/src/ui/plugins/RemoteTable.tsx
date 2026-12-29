@@ -11,7 +11,7 @@ import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on }
 import { tableColumnsOf, textOf } from "../../plugins/components";
 import type { ElementNode } from "../../plugins/tree";
 import { tableSortOf } from "../lib/data/dataModel";
-import { Table as LibTable, TableCell, TableGrip, TableLead, TableRow, TableSpanCell } from "../lib/display";
+import { Table as LibTable, TableCell, TableGrip, TableLead, TableLine, TableRow, TableSpanCell } from "../lib/display";
 import { dropTarget, stepTarget, type ReorderTarget } from "../lib/listOrder";
 import { lt } from "../lib/listStrings";
 import { rowMoveOf, rowMoveSettled, type PendingRowMove } from "../lib/rowMove";
@@ -200,15 +200,25 @@ function Row(props: {
       onFold={toggle}
     >
       <For each={props.columns}>
-        {(column, i) => (
-          <TableCell align={column.align} hide={column.hideBelow}>
-            <Show when={i() === 0 && props.moves}><TableGrip /></Show>
-            <Show when={i() === 0 && tree()}>
-              <TableLead depth={depth()} expanded={expanded()} onToggle={() => { toggle(expanded() !== true); }} />
-            </Show>
-            <Show when={props.row.children[i()]}>{(cell) => <RemoteChildren ids={[cell()]} ctx={props.ctx} />}</Show>
-          </TableCell>
-        )}
+        {(column, i) => {
+          const content = () => <Show when={props.row.children[i()]}>{(cell) => <RemoteChildren ids={[cell()]} ctx={props.ctx} />}</Show>;
+          // The first cell's grip and tree lead share one line with its content, whatever it is.
+          const start = () => (
+            <>
+              <Show when={props.moves}><TableGrip /></Show>
+              <Show when={tree()}>
+                <TableLead depth={depth()} expanded={expanded()} onToggle={() => { toggle(expanded() !== true); }} />
+              </Show>
+            </>
+          );
+          return (
+            <TableCell align={column.align} hide={column.hideBelow}>
+              <Show when={i() === 0 && (props.moves || tree())} fallback={content()}>
+                <TableLine start={start()}>{content()}</TableLine>
+              </Show>
+            </TableCell>
+          );
+        }}
       </For>
     </TableRow>
   );

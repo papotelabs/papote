@@ -59,6 +59,7 @@ export const Empty: Part = (props) => (
     text={textOf(props.node.props.text) || undefined}
     icon={textOf(props.node.props.icon) || undefined}
     level={Math.min(6, 2 + props.ctx.headingOffset) as 2 | 3 | 4 | 5 | 6}
+    compact={flag(props.node.props.compact)}
     actions={props.node.children.length > 0 ? <RemoteChildren ids={props.node.children} ctx={props.ctx} /> : undefined}
   />
 );

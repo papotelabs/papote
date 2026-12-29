@@ -6,6 +6,13 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The views tell failures as toasts, never as red text: a failed roll, read, probe, ticker call, save, or a command the log refused. Rolls never read say "Rolls not loaded" with Retry; while reading, "Reading the rolls…".
+- Dice tab: two equal cards (Rolls; Last roll "7 of 12" with the dice), no progress bar; the hosted widget `demo.lastroll` moved to a section of its own at the end.
+- Log tab: a one-line header; the facts say only what matters now (scrolled back, lines dropped, a filter on).
+- Dashboard panel: before the first roll, an empty state with Roll as its one action; a save says nothing when quick and is a toast when slow or refused.
+
 ## [0.7.0] - 2026-12-05
 
 ### Added

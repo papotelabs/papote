@@ -2,7 +2,7 @@
 // needs, and what a hostile document tries. The drawing itself is checked in the browser.
 
 import { describe, expect, it } from "vitest";
-import { growthRatio, linearLimit } from "./timing";
+import { linearSteps, parserSteps } from "./steps";
 import { MAX_COLUMNS, MAX_DOCUMENT, documentMarkdown, renderableMarkdown, type MdBlock, type MdInline } from "../src/state/markdown";
 import { followLocal, headingSlug, localHref, resolveLocal } from "../src/state/markdownLinks";
 
@@ -154,11 +154,9 @@ describe("a hostile document", () => {
     expect(JSON.stringify(tree)).not.toContain("TAIL");
   }, 60_000);
 
-  it("parses pipes, markers and stars in linear time: eight times the text takes about eight times as long", () => {
-    // 8 KiB to 64 KiB: a quadratic parse takes about 64 times as long, three times the limit, and a
-    // linear one passes slowed down 2.5 times. Far past every cap of tame() (12 markers, runs of 24),
-    // and small enough to stay well within the budget under coverage on a loaded runner: the
-    // 128 KiB to 512 KiB this used to time took more than a minute there.
+  it("parses pipes, markers and stars in linear time: eight times the text takes about eight times the steps", () => {
+    // 8 KiB to 64 KiB, far past every cap of tame() (12 markers, runs of 24). The parser's steps,
+    // not time (steps.ts): a quadratic parse takes about 64 times the steps (the markers untamed take 52).
     const k = 8;
     const sizes: Record<string, (n: number) => string> = {
       pipes: (n) => "|".repeat(n),
@@ -167,8 +165,9 @@ describe("a hostile document", () => {
       stars: (n) => "*".repeat(n),
     };
     for (const [name, text] of Object.entries(sizes)) {
-      const ratio = growthRatio((n) => { const md = text(n); return () => { documentMarkdown(md); }; }, 8 * 1024, k);
-      expect(ratio, name).toBeLessThan(linearLimit(k));
+      const small = parserSteps(() => documentMarkdown(text(8 * 1024)));
+      expect(small, name).toBeGreaterThan(0);
+      expect(parserSteps(() => documentMarkdown(text(8 * 1024 * k))), name).toBeLessThanOrEqual(small * linearSteps(k));
     }
   }, 60_000);
 
