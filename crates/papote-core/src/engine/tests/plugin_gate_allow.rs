@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 /// A world on Papote's levels as shipped (and `extra` levels of the person's own), with `dash`
 /// added to the workspace and no tool of it allowed there yet, in `mode`.
-fn shipped(mode: ApprovalMode, extra: &[ApprovalLevel]) -> World {
+pub(super) fn shipped(mode: ApprovalMode, extra: &[ApprovalLevel]) -> World {
     let levels = Arc::new(MemoryLevels::default());
     let mut w = world();
     for level in extra {
