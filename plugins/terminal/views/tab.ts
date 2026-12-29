@@ -115,7 +115,7 @@ function build(): ElementNode<"ui-stack"> {
   plus = new PlusMenu(words, { start: (id) => { void create(id); }, manage: () => { void profilesDialog.show(); } });
   profilesDialog = new ProfilesDialog(words, () => { void loadProfiles(); });
   errorText = text("");
-  bar = el("ui-row", { gap: 1, align: "center", padInline: 2 }, [strip.node, plus.button, plus.menu]);
+  bar = el("ui-row", { gap: 1, align: "center" }, [strip.node, plus.button, plus.menu]);
   screen = emptyState(false, profiles, words, () => undefined);
   body = el("ui-stack", {}, [screen]);
   exitLine = new ExitLine();

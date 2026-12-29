@@ -16,8 +16,14 @@ const STRIP_PX = 250;
 /** What a tab's unsaved dot, lock or mark adds to its width. */
 const MARK_PX = 11;
 
-/** A tab's width: TAB_PX, and MARK_PX for each of its dot, lock and mark. */
-const widthOf = (tab: Element): number => TAB_PX + MARK_PX * tab.querySelectorAll(".ui-tab-dot, .ui-tab-lock, .ui-tab-mark").length;
+/** The tabs' width without marks: less once they share a fuller strip. */
+let tabPx = TAB_PX;
+/** The tab labelled wide.md leaves less room in the strip than its two fades. */
+const WIDE_PX = 210;
+
+/** A tab's width: `tabPx` (WIDE_PX for wide.md), and MARK_PX for each of its dot, lock and mark. */
+const widthOf = (tab: Element): number =>
+  (tab.textContent.includes("wide.md") ? WIDE_PX : tabPx) + MARK_PX * tab.querySelectorAll(".ui-tab-dot, .ui-tab-lock, .ui-tab-mark").length;
 
 /** jsdom lays nothing out: a strip STRIP_PX wide whose tabs are side by side (widthOf), placed by the strip's scroll. */
 function laidOut(): void {
@@ -42,6 +48,7 @@ beforeEach(laidOut);
 afterEach(() => {
   dispose?.();
   dispose = undefined;
+  tabPx = TAB_PX;
   vi.restoreAllMocks();
 });
 
@@ -113,13 +120,24 @@ describe("a strip fuller than its width", () => {
 
   it("leaves the start of the current tab where the person put it when the tab grows and its end still fits", () => {
     // b's start (100) is cut by 5 at the strip's start; a tab before it grows, alone then with b.
-    for (const together of [false, true]) {
-      const { strip, setTabs } = mount(tabsOf("b"));
-      strip.scrollLeft = 105;
-      if (!together) setTabs(tabsOf("b", { a: { dot: true } }));
-      setTabs(tabsOf("b", { a: { dot: true }, b: { dot: true } }));
-      expect(strip.scrollLeft).toBe(105);
+    for (const label of ["b.md", "wide.md"]) {
+      for (const together of [false, true]) {
+        const { strip, setTabs } = mount(tabsOf("b", { b: { label } }));
+        strip.scrollLeft = 105;
+        if (!together) setTabs(tabsOf("b", { a: { dot: true }, b: { label } }));
+        setTabs(tabsOf("b", { a: { dot: true }, b: { label, dot: true } }));
+        expect(strip.scrollLeft).toBe(105);
+      }
     }
+  });
+
+  it("keeps the current tab whole when it grows after the tabs shrank to share the strip", () => {
+    const { strip, setTabs } = mount(tabsOf("e"));
+    // Narrower tabs, none of them changed: e is now 320 to 400, flush with the strip's end.
+    tabPx = 80;
+    strip.scrollLeft = 400 - STRIP_PX;
+    setTabs(tabsOf("e", { e: { dot: true } }));
+    expect(strip.scrollLeft).toBe(400 + MARK_PX - STRIP_PX + FADE_PX);
   });
 
   it("does not move when the current tab grows and still fits, nor when the person had scrolled it away", () => {
