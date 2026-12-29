@@ -1,15 +1,22 @@
-// The diff view's look (`ui-diff`; mockup files/edge-states.html's compare, `.cmp`, `.cmp-head`,
-// `.cmp-hunk`), as Tailwind class lists, and `@codemirror/merge`'s own elements restyled from the
-// theme tokens (its stylesheet is unlayered, so the colours go in a CodeMirror theme, diffTheme).
+// The diff view's look (`ui-diff`; mockups git/review-redo's diff body, files/edge-states.html's
+// compare), as Tailwind class lists, and `@codemirror/merge`'s own elements restyled from the theme
+// tokens. Its stylesheet is unlayered and written for a light and a dark editor (`&light`,
+// `&dark`); ours is one theme on CSS variables, which CodeMirror takes for light, so whatever the
+// library paints as an image (a `background` gradient) must be replaced whole here, in diffTheme:
+// a `backgroundColor` alone is drawn under it.
 
 import { EditorView } from "@codemirror/view";
 import { cx } from "../ui/lib/native";
 
-/** The widget: a definite height as the editor's, so only the text scrolls. */
-export const DIFF = cx(
-  "ui-diff @container relative flex min-block-[12rem] block-[70dvh] flex-col overflow-clip",
-  "rounded-sm border border-border bg-surface",
-);
+const DIFF_BASE = "ui-diff @container relative flex flex-col overflow-clip bg-surface";
+/** The widget in its box: a definite height as the editor's, so only the text scrolls. */
+export const DIFF = cx(DIFF_BASE, "min-block-[12rem] block-[70dvh] rounded-sm border border-border");
+/**
+ * The widget with `fill`: no box, the height its parent gives it (a column of bounded height; the
+ * page's own `flex` for a diff is overridden). Never taller than the window, so the text still
+ * scrolls inside it under a parent that bounds nothing.
+ */
+export const DIFF_FILL = cx(DIFF_BASE, "min-block-0 max-block-[100dvh] flex-[1_1_0]!");
 /** The heads: each side's label over its column (split), or a legend (inline). */
 export const DIFF_HEADS = "grid grid-cols-2 border-be border-border bg-surface-2 text-xs";
 export const DIFF_HEADS_INLINE = "flex flex-wrap gap-x-4 gap-y-1 border-be border-border bg-surface-2 px-3 py-[0.35rem] text-xs";
@@ -37,22 +44,41 @@ export const DIFF_MARK_REMOVED = cx(DIFF_MARK, "bg-bad-text");
 export const DIFF_MARK_MODIFIED = cx(DIFF_MARK, "bg-accent");
 export const DIFF_STATE = "m-0 flex flex-col items-start gap-2 p-4 text-sm text-muted [overflow-wrap:anywhere]";
 
+/**
+ * A changed word inside a changed line: the tone's ink washed over the line's own colour, as a
+ * rounded patch. How much ink is the theme's (`--diff-word`): the most a string still reads on.
+ * `background` whole, since the library underlines with a gradient.
+ */
+const word = (tone: "bad" | "ok") => ({ background: `color-mix(in srgb, var(--${tone}-text) var(--diff-word, 22%), transparent)`, borderRadius: "2px" });
+
+/** The gap above and under a fold bar, drawn as a transparent border: a block widget takes no margin. */
+const BAR_GAP = "4px solid transparent";
+
 /** `@codemirror/merge`'s marks in the theme's tones: removed in the bad tone, added in the ok tone. */
 export const diffTheme = EditorView.theme({
   "&.cm-merge-a .cm-changedLine, .cm-deletedChunk": { backgroundColor: "var(--bad-bg)" },
   "&.cm-merge-b .cm-changedLine, .cm-inlineChangedLine": { backgroundColor: "var(--ok-bg)" },
-  "&.cm-merge-a .cm-changedText, .cm-deletedChunk .cm-deletedText": { background: "color-mix(in srgb, var(--bad-text) 22%, transparent)" },
-  "&.cm-merge-b .cm-changedText, .cm-insertedLine .cm-changedText": { background: "color-mix(in srgb, var(--ok-text) 22%, transparent)" },
+  "&.cm-merge-a .cm-changedText, .cm-deletedChunk .cm-deletedText": word("bad"),
+  "&.cm-merge-b .cm-changedText, .cm-insertedLine .cm-changedText": word("ok"),
   ".cm-insertedLine": { backgroundColor: "var(--ok-bg)" },
   ".cm-deletedLine del": { textDecoration: "none" },
   "&.cm-merge-a .cm-changedLineGutter, .cm-deletedLineGutter": { background: "var(--bad-text)" },
   "&.cm-merge-b .cm-changedLineGutter, .cm-changedLineGutter": { background: "var(--ok-text)" },
+  // A fold of unchanged lines (diffCollapse.ts): how many it hides, then what it reveals. `background`
+  // whole, and no `⦚` marks: the library draws a near-white gradient and those marks itself.
   ".cm-collapsedLines": {
-    color: "var(--muted)", backgroundColor: "var(--surface-2)", fontFamily: "var(--font-sans)", fontSize: "0.75rem",
-    padding: "0.2rem var(--space-3)", display: "flex", gap: "var(--space-3)",
+    display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "1.1rem", rowGap: "0.1rem", boxSizing: "border-box", minBlockSize: "36px",
+    padding: "0.2rem 12px 0.2rem 6px", borderBlock: BAR_GAP, background: "var(--surface-2) padding-box", cursor: "default",
+    color: "var(--muted)", fontFamily: "var(--font-sans)", fontSize: "0.75rem", lineHeight: "1.3",
+    "&:before, &:after": { content: "none" },
   },
   ".cm-collapsedLines button": {
-    font: "inherit", color: "inherit", background: "none", border: "0", padding: "0", cursor: "pointer",
-    "&:hover, &:focus-visible": { color: "var(--text)", textDecoration: "underline" },
+    font: "inherit", fontWeight: "600", color: "var(--text)", background: "none", border: "0", padding: "0", cursor: "pointer", borderRadius: "2px",
+    "&:hover": { textDecoration: "underline" },
+    "&:focus-visible": { outline: "2px solid var(--accent)", outlineOffset: "2px" },
   },
+  // Side b's bar in a split continues side a's: the same boxes, so both are as high, with nothing shown.
+  ".cm-collapsedLines[data-quiet] > *": { visibility: "hidden" },
+  // The gutter beside a fold bar is part of the bar.
+  ".cm-gutterElement.cm-collapsedGutter": { borderBlock: BAR_GAP, background: "var(--surface-2) padding-box" },
 });

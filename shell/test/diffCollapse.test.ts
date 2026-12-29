@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-// The folds of unchanged lines in `ui-diff` (diffCollapse.ts): both layouts fold, each bar reveals
-// 20 lines toward a change or all of it, small folds have one button, the sides of `split` stay
-// aligned, and `resolve` folds nothing. jsdom draws only the top of a tall document, so the folds
+// The folds of unchanged lines in `ui-diff` (diffCollapse.ts): both layouts fold, each bar says
+// how many lines it hides and reveals 20 lines toward a change or all of it, small folds have one
+// button, the sides of `split` stay aligned (one bar across both, said on side a), and `resolve`
+// folds nothing. jsdom draws only the top of a tall document, so the folds
 // are read from the state; the buttons of the first bar are clicked in the DOM.
 
 import { Text } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { foldButtons, foldedLines, revealFold } from "../src/editor/diffCollapse";
+import { foldButtons, foldCount, foldedLines, revealFold } from "../src/editor/diffCollapse";
 import { createDiffEditors, type DiffEditors, type DiffSetup } from "../src/editor/diffEditors";
 
 const lines = (n: number, change: Record<number, string> = {}): string => Array.from({ length: n }, (_, i) => change[i + 1] ?? `l${i + 1}`).join("\n");
@@ -46,17 +47,32 @@ const A = lines(100);
 const B = lines(100, { 50: "CHANGED" });
 
 describe("foldButtons", () => {
-  it("offers one button for 20 lines or fewer, the direction toward the change at an edge, all three in the middle", () => {
-    expect(foldButtons(20, false, false).map((b) => b.text)).toEqual(["Show 20 lines"]);
-    expect(foldButtons(46, true, false).map((b) => b.text)).toEqual(["↑ 20 lines", "All 46 lines"]);
-    expect(foldButtons(46, false, true).map((b) => b.text)).toEqual(["↓ 20 lines", "All 46 lines"]);
-    expect(foldButtons(46, false, false).map((b) => b.text)).toEqual(["↑ 20 lines", "↓ 20 lines", "All 46 lines"]);
-    expect(foldButtons(46, true, true).map((b) => b.text)).toEqual(["All 46 lines"]);
+  it("offers Show all alone for 20 lines or fewer, the direction toward the change at an edge, all three in the middle", () => {
+    expect(foldButtons(20, false, false).map((b) => b.text)).toEqual(["Show all"]);
+    expect(foldButtons(46, true, false).map((b) => b.text)).toEqual(["↑ Show 20", "Show all"]);
+    expect(foldButtons(46, false, true).map((b) => b.text)).toEqual(["↓ Show 20", "Show all"]);
+    expect(foldButtons(46, false, false).map((b) => b.text)).toEqual(["↑ Show 20", "↓ Show 20", "Show all"]);
+    expect(foldButtons(46, true, true).map((b) => b.text)).toEqual(["Show all"]);
   });
-  it("gives each an accessible name", () => {
+  it("gives each an accessible name that says more", () => {
     expect(foldButtons(46, false, false).map((b) => b.label)).toEqual([
       "Show 20 more lines above the next change", "Show 20 more lines below the previous change", "Show all 46 unchanged lines",
     ]);
+    expect(foldButtons(1, false, false).map((b) => b.label)).toEqual(["Show all: 1 unchanged line"]);
+  });
+  it("keeps the visible words in the accessible name, in order (WCAG 2.5.3, axe's label-content-name-mismatch)", () => {
+    // What axe compares: the text without its symbols (the arrows), lower case.
+    const words = (s: string): string => s.replace(/[^\p{L}\p{N} ]/gu, "").trim().toLowerCase();
+    for (const lines of [1, 8, 20, 21, 46]) {
+      for (const b of foldButtons(lines, false, false)) expect(words(b.label)).toContain(words(b.text));
+    }
+  });
+});
+
+describe("foldCount", () => {
+  it("says how many unchanged lines the bar hides", () => {
+    expect(foldCount(101)).toBe("101 unchanged lines");
+    expect(foldCount(1)).toBe("1 unchanged line");
   });
 });
 
@@ -71,10 +87,12 @@ describe.each(["split", "inline"] as const)("folds in the %s layout", (layout) =
     expect(folds[1]?.first).toBeLessThanOrEqual(55);
   });
 
-  it("draws the top fold with ↑ and All, no ↓", () => {
+  it("draws the top fold as its count, then ↑ and Show all, no ↓", () => {
     const { b } = mount(A, B, layout);
     const bar = b.dom.querySelector(".cm-collapsedLines");
-    expect([...(bar?.querySelectorAll("button") ?? [])].map((x) => x.textContent)).toEqual(["↑ 20 lines", "All 46 lines"]);
+    expect(bar?.querySelector("[data-fold-count]")?.textContent).toBe("46 unchanged lines");
+    expect(bar?.firstElementChild?.hasAttribute("data-fold-count")).toBe(true);
+    expect([...(bar?.querySelectorAll("button") ?? [])].map((x) => x.textContent)).toEqual(["↑ Show 20", "Show all"]);
     expect(bar?.querySelector("button")?.getAttribute("aria-label")).toBe("Show 20 more lines above the next change");
   });
 
@@ -83,7 +101,7 @@ describe.each(["split", "inline"] as const)("folds in the %s layout", (layout) =
     b.dom.querySelector<HTMLButtonElement>("button[data-reveal=up]")?.click();
     expect(foldedLines(b.state)[0]).toEqual({ first: 1, last: 26 });
     expect(b.contentDOM.textContent).toContain("l27");
-    expect(b.dom.querySelector(".cm-collapsedLines")?.textContent).toContain("All 26 lines");
+    expect(b.dom.querySelector(".cm-collapsedLines")?.textContent).toContain("26 unchanged lines");
   });
 
   it("↓ reveals the first 20 lines of a fold below the change", () => {
@@ -107,7 +125,14 @@ describe.each(["split", "inline"] as const)("folds in the %s layout", (layout) =
     reveal(b, 0, "up");
     reveal(b, 0, "up");
     expect(size(foldedLines(b.state)[0])).toBe(6);
-    expect(b.dom.querySelectorAll(".cm-collapsedLines")[0]?.textContent).toBe("Show 6 lines");
+    const bar = b.dom.querySelectorAll(".cm-collapsedLines")[0];
+    expect(bar?.textContent).toBe("6 unchanged linesShow all");
+    expect(bar?.querySelectorAll("button")).toHaveLength(1);
+  });
+
+  it("marks the gutter beside a fold bar as part of the bar", () => {
+    const { b } = mount(A, B, layout);
+    expect(b.dom.querySelectorAll(".cm-gutterElement.cm-collapsedGutter").length).toBeGreaterThan(0);
   });
 
   it("does not fold a short run", () => {
@@ -140,5 +165,25 @@ describe("split", () => {
     expect(fa).toEqual(foldedLines(b.state).map(size));
     reveal(av, 0, "all");
     expect(foldedLines(b.state)).toHaveLength(foldedLines(av.state).length);
+  });
+
+  it("says a fold once, on side a: side b's bar holds the same boxes, hidden from assistive software and out of the Tab order", () => {
+    const { a, b } = mount(A, B, "split");
+    const [barA, barB] = [a?.dom.querySelector<HTMLElement>(".cm-collapsedLines"), b.dom.querySelector<HTMLElement>(".cm-collapsedLines")];
+    expect(barA?.getAttribute("role")).toBe("group");
+    expect(barA?.hasAttribute("data-quiet")).toBe(false);
+    expect(barA?.hasAttribute("aria-hidden")).toBe(false);
+    expect(barB?.dataset.quiet).toBe("");
+    expect(barB?.getAttribute("aria-hidden")).toBe("true");
+    expect([...(barB?.querySelectorAll("button") ?? [])].map((x) => x.tabIndex)).toEqual([-1, -1]);
+    // The same boxes on both sides, so the bars are as high however they wrap.
+    expect(barB?.textContent).toBe(barA?.textContent);
+  });
+
+  it("says the fold on the one side of inline", () => {
+    const { b } = mount(A, B, "inline");
+    const bar = b.dom.querySelector<HTMLElement>(".cm-collapsedLines");
+    expect(bar?.hasAttribute("data-quiet")).toBe(false);
+    expect(bar?.getAttribute("role")).toBe("group");
   });
 });

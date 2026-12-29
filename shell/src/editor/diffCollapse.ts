@@ -1,15 +1,16 @@
 // The folds of unchanged lines in `ui-diff` (wiki: Diff widget), both layouts. `@codemirror/merge`'s
-// own `collapseUnchanged` opens a whole run at once; here each fold bar reveals 20 lines toward the
-// next change (`↑`: the last 20 lines of the fold), 20 toward the previous one (`↓`: the first 20)
-// or all of it, as GitHub does. A fold of 20 lines or fewer has one button; the fold at the top of
-// the file has no `↓`, the one at the bottom no `↑`. The folds of a view are a field of block
+// own `collapseUnchanged` opens a whole run at once; here each fold bar says how many unchanged
+// lines it hides, then reveals 20 lines toward the next change (`↑`: the last 20 lines of the
+// fold), 20 toward the previous one (`↓`: the first 20) or all of it, as GitHub does. A fold of 20
+// lines or fewer has one button, Show all; the fold at the top of the file has no `↓`, the one at
+// the bottom no `↑`. The folds of a view are a field of block
 // replace decorations, built from the chunks (margin 3, from 8 lines up). In `split` the two
 // editors fold the same runs: a reveal on one side is sent to the other at the place the chunks
 // map it to.
 
 import { getChunks } from "@codemirror/merge";
 import { Facet, StateEffect, StateField, type EditorState, type Range } from "@codemirror/state";
-import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, GutterMarker, gutterWidgetClass, WidgetType, type DecorationSet } from "@codemirror/view";
 import { t } from "./strings";
 
 /** Unchanged lines kept in view around each change. */
@@ -38,13 +39,17 @@ function mapPos(pos: number, chunks: NonNullable<ReturnType<typeof getChunks>>["
   return other + (pos - ours);
 }
 
-/** The buttons of a fold of `lines` lines, by what they reveal. */
+/** What a fold bar says first: how many unchanged lines it hides. */
+export function foldCount(lines: number): string {
+  return lines === 1 ? t("diff.unchangedOne") : t("diff.unchanged", { count: lines });
+}
+
+/** The buttons of a fold of `lines` lines, by what they reveal: `text` is shown, `label` is the accessible name and holds it. */
 export function foldButtons(lines: number, top: boolean, bottom: boolean): { how: FoldReveal; text: string; label: string }[] {
-  if (lines <= REVEAL) return [{ how: "all", text: t("diff.showLines", { count: lines }), label: t("diff.showLinesLabel", { count: lines }) }];
   const out: { how: FoldReveal; text: string; label: string }[] = [];
-  if (!bottom) out.push({ how: "up", text: t("diff.expandUp", { count: REVEAL }), label: t("diff.expandUpLabel", { count: REVEAL }) });
-  if (!top) out.push({ how: "down", text: t("diff.expandDown", { count: REVEAL }), label: t("diff.expandDownLabel", { count: REVEAL }) });
-  out.push({ how: "all", text: t("diff.expandAll", { count: lines }), label: t("diff.expandAllLabel", { count: lines }) });
+  if (lines > REVEAL && !bottom) out.push({ how: "up", text: t("diff.expandUp", { count: REVEAL }), label: t("diff.expandUpLabel", { count: REVEAL }) });
+  if (lines > REVEAL && !top) out.push({ how: "down", text: t("diff.expandDown", { count: REVEAL }), label: t("diff.expandDownLabel", { count: REVEAL }) });
+  out.push({ how: "all", text: t("diff.expandAll"), label: lines === 1 ? t("diff.expandAllOneLabel") : t("diff.expandAllLabel", { count: lines }) });
   return out;
 }
 
@@ -56,23 +61,38 @@ export function revealFold(view: EditorView, from: number, how: FoldReveal): voi
   if (other && info) other.dispatch({ effects: reveal.of({ from: mapPos(from, info.chunks, info.side === "a"), how }) });
 }
 
+/**
+ * A fold bar: the count, then the buttons. In a `split` the two sides' bars read as one across the
+ * diff: side a's says it all, and side b's (`quiet`) holds the same boxes, so both are as high
+ * however they wrap, shown by neither the screen nor assistive software.
+ */
 class FoldWidget extends WidgetType {
-  constructor(readonly lines: number, readonly top: boolean, readonly bottom: boolean) {
+  constructor(readonly lines: number, readonly top: boolean, readonly bottom: boolean, readonly quiet: boolean) {
     super();
   }
   override eq(other: FoldWidget): boolean {
-    return other.lines === this.lines && other.top === this.top && other.bottom === this.bottom;
+    return other.lines === this.lines && other.top === this.top && other.bottom === this.bottom && other.quiet === this.quiet;
   }
   toDOM(view: EditorView): HTMLElement {
     const outer = document.createElement("div");
     outer.className = "cm-collapsedLines";
-    outer.setAttribute("role", "group");
+    if (this.quiet) {
+      outer.dataset.quiet = "";
+      outer.setAttribute("aria-hidden", "true");
+    } else {
+      outer.setAttribute("role", "group");
+    }
+    const count = document.createElement("span");
+    count.textContent = foldCount(this.lines);
+    count.dataset.foldCount = String(this.lines);
+    outer.append(count);
     for (const { how, text, label } of foldButtons(this.lines, this.top, this.bottom)) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = text;
       button.setAttribute("aria-label", label);
       button.dataset.reveal = how;
+      if (this.quiet) button.tabIndex = -1;
       button.addEventListener("click", () => {
         revealFold(view, view.posAtDOM(outer), how);
         view.focus();
@@ -85,12 +105,21 @@ class FoldWidget extends WidgetType {
     return true;
   }
   override get estimatedHeight(): number {
-    return 27;
+    return 36;
   }
 }
 
+/** The gutter beside a fold bar takes the bar's colour (diffLook.ts), so the bar runs from the diff's edge. */
+class FoldGutter extends GutterMarker {
+  override elementClass = "cm-collapsedGutter";
+}
+const foldGutter = new FoldGutter();
+
+/** Whether this state is side b of a `split`, whose bars leave the words to side a's. */
+const quietSide = (state: EditorState): boolean => getChunks(state)?.side === "b" && state.facet(peerOf)() !== null;
+
 const fold = (state: EditorState, first: number, last: number): Range<Decoration> =>
-  Decoration.replace({ widget: new FoldWidget(last - first + 1, first === 1, last === state.doc.lines), block: true }).range(state.doc.line(first).from, state.doc.line(last).to);
+  Decoration.replace({ widget: new FoldWidget(last - first + 1, first === 1, last === state.doc.lines, quietSide(state)), block: true }).range(state.doc.line(first).from, state.doc.line(last).to);
 
 /** The folds of the unchanged runs between the chunks of this view's state. */
 function build(state: EditorState): DecorationSet {
@@ -157,6 +186,7 @@ export function foldedLines(state: EditorState): { first: number; last: number }
  * chunks are known: each fold bar then reveals on both sides together.
  */
 export function addCollapse(a: EditorView | null, b: EditorView): void {
-  if (a) a.dispatch({ effects: StateEffect.appendConfig.of([peerOf.of(() => b), foldsField]) });
-  b.dispatch({ effects: StateEffect.appendConfig.of([peerOf.of(() => a), foldsField]) });
+  const barGutter = gutterWidgetClass.of((_view, widget) => (widget instanceof FoldWidget ? foldGutter : null));
+  if (a) a.dispatch({ effects: StateEffect.appendConfig.of([peerOf.of(() => b), foldsField, barGutter]) });
+  b.dispatch({ effects: StateEffect.appendConfig.of([peerOf.of(() => a), foldsField, barGutter]) });
 }
