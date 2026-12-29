@@ -1,138 +1,90 @@
-// tame's guard against HTML openers the Markdown parser reads to the paragraph's end
-// (state/markdownGuard.ts's limitOpenHtml): which openers it masks, that the document reads the
-// same (code spans, links and HTML as written), and that its own work is linear, counted in
-// characters searched, not in time.
+// The parser's guard against HTML openers it reads to the end of their text (state/markdownGuard.ts's
+// htmlTextOnce): that every tree reads as the parser's own makes it, on the cases an earlier guard
+// got wrong and on a few hundred generated mixes, and that every parse path uses it.
 
 import { describe, expect, it } from "vitest";
-import { documentMarkdown, renderableMarkdown, type MdBlock } from "../src/state/markdown";
-import { HTML_MASK, MAX_NESTED_OPENERS, limitOpenHtml, unmaskHtml } from "../src/state/markdownGuard";
-import { inlinesOf, linksOf, shownText } from "./markdownWalk";
-import { searchedChars } from "./steps";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { gfm } from "micromark-extension-gfm";
+import { documentMarkdown, type MdBlock } from "../src/state/markdown";
+import { htmlTextOnce } from "../src/state/markdownGuard";
+import { parseJob, type MarkdownJob } from "../src/state/markdownJob";
+import type { MarkdownStream } from "../src/state/markdownTail";
+import { inlinesOf, shownText } from "./markdownWalk";
+import { parsedChars } from "./steps";
 
-/** One opener of each kind the parser reads to its end: a comment, an instruction, a declaration, CDATA. */
-const OPENERS = ["<!--", "<?", "<!a", "<![CDATA["];
-const masks = (text: string): number => text.split(HTML_MASK).length - 1;
-/** Ten items of a tight list, each a code span holding an instruction never ended: a PHP README's. */
-const PHP_ITEMS = Array.from({ length: 10 }, (_, i) => `- \`<?php echo $a${String(i)};\``).join("\n");
-/** The tree with no node's text or address changed: every inline's strings, in order. */
-const strings = (blocks: readonly MdBlock[]): string => JSON.stringify(inlinesOf(blocks));
+const plain = (text: string) => fromMarkdown(text, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+const guarded = (text: string) => fromMarkdown(text, { extensions: [gfm(), htmlTextOnce], mdastExtensions: [gfmFromMarkdown()] });
+/** Twenty openers of each kind never ended, enough for the guard to refuse all but the first. */
+const FLOOD = ["<!--", "<?", "<!a", "<![CDATA["].map((unit) => unit.repeat(20)).join(" ");
+const codes = (blocks: readonly MdBlock[]): string[] =>
+  [...blocks.flatMap((b) => (b.t === "pre" ? [b.value] : [])), ...inlinesOf(blocks).flatMap((n) => (n.t === "code" ? [n.value] : []))];
 
-describe("limitOpenHtml", () => {
-  it("leaves openers that end, stand alone, stay within the budget or start a line's block as they are", () => {
-    for (const text of [
-      "a <!-- c --> b <? x ?> <!DOCTYPE html> <![CDATA[ x ]]> <!-->",
-      '<div align="center"><b>x</b></div>',
-      "a < b > c, <-- not one, <!- nor this",
-      "no HTML at all",
-      "<!-- a --> ".repeat(5000),
-      `x ${"<!--".repeat(MAX_NESTED_OPENERS + 1)}`,
-      "\\<!--".repeat(1000),
-      `x ${"<!--".repeat(MAX_NESTED_OPENERS + 1)}\n\n`.repeat(100),
-      `x ${"<!--".repeat(MAX_NESTED_OPENERS + 1)}\r\n \t\r\n`.repeat(100),
-      `x ${"<!--".repeat(MAX_NESTED_OPENERS + 1)}\r\r`.repeat(100),
-      `x ${"<!--".repeat(MAX_NESTED_OPENERS)}${"\n<!-- a block -->".repeat(20)}`,
-      `x ${"<!--".repeat(MAX_NESTED_OPENERS)}\n> - <!-- a block -->\n   <? another ?>\n1. <!x y>`,
-    ]) {
-      expect(limitOpenHtml(text), JSON.stringify(text.slice(0, 40))).toBe(text);
+describe("htmlTextOnce", () => {
+  it("reads the texts an earlier guard changed as the parser does with no guard", () => {
+    const cases: [string, (blocks: MdBlock[]) => void][] = [
+      // A text holding U+FE64: code spans and fenced code keep their `<`.
+      [`\uFE64 x ${"`<?php` ".repeat(20)}\n\n\`\`\`\n${FLOOD}\n\`\`\``, (blocks) => {
+        expect(codes(blocks)).toEqual([FLOOD, ...Array.from({ length: 20 }, () => "<?php")]);
+      }],
+      // Openers in code spans hide no later comment.
+      [`x ${"`<!--` ".repeat(20)}<!-- hidden --> y`, (blocks) => { expect(shownText(blocks)).not.toContain("hidden"); }],
+      [`x ${"`<!--` ".repeat(20)}\n<!-- hidden -->`, (blocks) => { expect(shownText(blocks)).not.toContain("hidden"); }],
+      // A comment after `2. ` in an ordered list, or in a quote after a tab, stays hidden.
+      [`1. x ${FLOOD}\n2. <!-- hidden -->`, (blocks) => { expect(shownText(blocks)).not.toContain("hidden"); }],
+      [`x ${FLOOD}\n>\t<!-- hidden -->`, (blocks) => { expect(shownText(blocks)).not.toContain("hidden"); }],
+      // A U+FE64 written as a reference stays itself.
+      [`x ${FLOOD} &#xfe64;!-- y`, (blocks) => { expect(shownText(blocks)).toContain("\uFE64!-- y"); }],
+    ];
+    for (const [text, check] of cases) {
+      expect(guarded(text), text).toEqual(plain(text));
+      check(documentMarkdown(text));
     }
   });
 
-  it("masks each opener past the budget that starts inside an earlier one of its kind", () => {
-    for (const unit of OPENERS) {
-      const text = `x ${unit.repeat(1000)}`;
-      const out = limitOpenHtml(text);
-      expect(masks(out), unit).toBe(1000 - 1 - MAX_NESTED_OPENERS);
-      expect(out.replaceAll(HTML_MASK, "<"), unit).toBe(text);
-    }
-    // Each kind keeps its first; the budget is the paragraph's, whatever their kinds.
-    expect(masks(limitOpenHtml(`x ${OPENERS.join("").repeat(100)}`))).toBe(400 - OPENERS.length - MAX_NESTED_OPENERS);
-    // A comment that ends only after the rest still holds them: they are inside it.
-    expect(masks(limitOpenHtml(`x ${"<!--".repeat(100)} -->`))).toBe(100 - 1 - MAX_NESTED_OPENERS);
-    // A line break is no new paragraph, nor is a backslash before it (a hard break).
-    expect(masks(limitOpenHtml("x <?\n".repeat(100)))).toBe(100 - 1 - MAX_NESTED_OPENERS);
-    expect(masks(limitOpenHtml("x <? \\\n".repeat(100)))).toBe(100 - 1 - MAX_NESTED_OPENERS);
-    expect(masks(limitOpenHtml("x <? \\\r\n".repeat(100)))).toBe(100 - 1 - MAX_NESTED_OPENERS);
-    // An opener that starts its line starts a block, which the parser reads once to its end.
-    expect(masks(limitOpenHtml(`x ${"\n<?".repeat(100)}`))).toBe(0);
-    // A line that starts `2. ` goes on the paragraph: its opener is read among the words.
-    expect(masks(limitOpenHtml(`x ${"\n2. <!--".repeat(100)}`))).toBe(100 - 1 - MAX_NESTED_OPENERS);
-    expect(masks(limitOpenHtml(`x ${"\n    <!--".repeat(100)}`))).toBe(100 - 1 - MAX_NESTED_OPENERS);
-  });
-
-  it("writes `&lt;` in a text that holds the mask already, and that text keeps its own", () => {
-    const text = `${HTML_MASK} x ${"<!--".repeat(100)}`;
-    const out = limitOpenHtml(text);
-    expect(masks(out)).toBe(1);
-    expect(out.split("&lt;")).toHaveLength(100 - 1 - MAX_NESTED_OPENERS + 1);
-    expect(shownText(documentMarkdown(text))).toBe(text);
-  });
-});
-
-describe("a document whose openers were masked", () => {
-  it("reads the same: an opener past the budget is the text it was, or inside a comment as before", () => {
-    for (const unit of OPENERS) {
-      const text = `x ${unit.repeat(200)} y`;
-      expect(shownText(documentMarkdown(text)), unit).toBe(text);
-      expect(shownText(renderableMarkdown(text)), unit).toBe(text);
-    }
-    expect(shownText(documentMarkdown(`a <!--${" <!--".repeat(50)} --> b`))).toBe(shownText(documentMarkdown("a <!-- --> b")));
-    // In an HTML block the first comment never ended takes the rest, as it did.
-    expect(shownText(documentMarkdown(`<div>${"<!--".repeat(200)}</div>\n\nafter`))).toBe("after");
-    // A code block keeps what was written, as drawn and as its source.
-    const [pre] = documentMarkdown(`\`\`\`html\nx ${"<!--".repeat(50)}\n\`\`\``);
-    expect(pre?.t === "pre" ? [pre.value, pre.source] : null).toEqual([`x ${"<!--".repeat(50)}`, undefined]);
-  });
-
-  it("shows code spans, a store page's HTML and links as written", () => {
-    const masked = (text: string): string => {
-      expect(masks(limitOpenHtml(text)), "the guard masks this text").toBeGreaterThan(0);
-      return text;
+  it("makes the parser's own tree from a few hundred mixes of openers, ends, code, quotes, lists and links", () => {
+    const openers = ["<!--", "<?", "<!a", "<![CDATA["];
+    const others = [
+      "<!-->", "<!--->", "<?>", "<!", "<![CDATA", "<!-",
+      "-->", "--", "?>", "?", ">", "]]>", "]]", "]", "`", "``", "\\", "\\<", "*", "_", "[a]", "[", "](/u)", "(", ")",
+      "\n", "\n", "\n\n", "\r\n", "\n> ", "\n>\t", "\n- ", "\n1. ", "\n2. ", "\n    ", "\n[a]: /u\n", "\n[b]: <!--\n",
+      "<a b=\"", "\"", "<b>", "&#x3c;", "&lt;", " x ", "word", "\t", "www.a.com", "<https://a.b>",
+    ];
+    // A fixed seed (mulberry32), so a failure reads the same each run.
+    let seed = 0x5eed;
+    const random = (): number => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
-    const codes = inlinesOf(documentMarkdown(masked(PHP_ITEMS))).flatMap((n) => (n.t === "code" ? [n.value] : []));
-    expect(codes).toEqual(Array.from({ length: 10 }, (_, i) => `<?php echo $a${String(i)};`));
-    // A store page draws HTML as its text: a comment holding openers shows them as written.
-    const comment = masked(`a <!--${" <!--".repeat(20)} --> b`);
-    expect(shownText(renderableMarkdown(comment))).toBe(comment);
-    // A link's address and title keep the `<` written in them: the same link as with no opener before it.
-    const link = `[a](https://example.com/<!--q "t <!--")`;
-    const after = masked(`x ${"<!--".repeat(20)} ${link}`);
-    expect(linksOf(documentMarkdown(after))).toEqual(linksOf(documentMarkdown(`x ${link}`)));
-    expect(linksOf(documentMarkdown(after))).toHaveLength(1);
-    for (const read of [documentMarkdown, renderableMarkdown]) expect(strings(read(after))).not.toContain(HTML_MASK);
-  });
-
-  it("keeps a comment that starts a line or a list item after the budget a comment, not words", () => {
-    for (const comment of ["<!-- hidden -->", "- <!-- hidden -->", "> <!-- hidden -->"]) {
-      // Twenty code spans with an opener each, then the comment: within the span of the first.
-      for (const text of [`x ${"`<!--` ".repeat(20)}\n${comment}`, `x \`<!--\`\n${comment}`]) {
-        expect(shownText(documentMarkdown(text)), text).not.toContain("hidden");
-        expect(shownText(documentMarkdown(text)), text).toContain("<!--");
-      }
+    const pick = (from: readonly string[]): string => from[Math.floor(random() * from.length)] ?? "";
+    let shortcuts = 0;
+    for (let run = 0; run < 400; run++) {
+      const length = 4 + Math.floor(random() * 40);
+      // Words first: an opener that starts the text starts an HTML block, read once to its end.
+      const text = `x ${Array.from({ length }, () => pick(random() < 0.4 ? openers : others)).join("")}`;
+      expect(guarded(text), JSON.stringify(text)).toEqual(plain(text));
+      if (parsedChars(() => { guarded(text); }) < parsedChars(() => { plain(text); })) shortcuts += 1;
     }
-  });
+    // A third of the mixes (132) reach the shortcut, or the comparison would prove nothing.
+    expect(shortcuts).toBeGreaterThan(100);
+  }, 60_000);
 
-  it("writes every mask of a tree back, however deep, and none when the text held one", () => {
-    const deep: { type: string; value: string; children: unknown[] } = { type: "root", value: HTML_MASK, children: [] };
-    let at = deep;
-    for (let i = 0; i < 100_000; i++) {
-      const child = { type: "x", value: `${HTML_MASK}!--`, children: [] };
-      at.children.push(child);
-      at = child;
-    }
-    unmaskHtml(deep, "x", HTML_MASK);
-    expect([deep.value, at.value, deep.type]).toEqual(["<", "<!--", "root"]);
-    const kept = { type: "text", value: HTML_MASK };
-    unmaskHtml(kept, HTML_MASK, HTML_MASK);
-    expect(kept.value).toBe(HTML_MASK);
-  });
-});
-
-describe("limitOpenHtml's work", () => {
-  it("searches each character for each kind's end at most once, however many paragraphs leave openers open", () => {
-    // Characters, not time: a search from each opener anew would cross the text once per
-    // paragraph, about 5,000 times its length here.
-    for (const text of [`x <!-- <? <!a <![CDATA[\n\n`.repeat(5000), "<!-- a --> <? b ?> ".repeat(5000), `${"x <!--\n\n".repeat(5000)}-->`]) {
-      expect(searchedChars(() => limitOpenHtml(text)), text.slice(0, 20)).toBeLessThanOrEqual(OPENERS.length * text.length);
-    }
+  it("guards every parse: store pages, documents, replies, the worker's jobs and a streaming reply's tail", () => {
+    // Characters the parser reads (steps.ts): the guard reads each about ten times, the parser
+    // alone some thousand times for 8,000 of them.
+    const text = `x ${"<!--".repeat(2000)}`;
+    const jobs: MarkdownJob[] = [
+      { kind: "store", text, aboutImages: [] },
+      { kind: "document", text, headingOffset: 0, wikiLinks: true },
+      { kind: "message", text },
+    ];
+    for (const job of jobs) expect(parsedChars(() => { parseJob(job); }), job.kind).toBeLessThan(30 * text.length);
+    const stream: MarkdownStream = { tree: null };
+    const head = "para\n\n".repeat(50);
+    parseJob({ kind: "message", text: head }, stream);
+    expect(stream.tree).not.toBeNull();
+    expect(parsedChars(() => { parseJob({ kind: "message", text: head + text }, stream); })).toBeLessThan(30 * text.length);
   });
 });

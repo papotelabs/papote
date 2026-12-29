@@ -22,15 +22,10 @@ const POLL: Duration = Duration::from_millis(5);
 /// with the handles it inherited open: whoever waited for this process's pipes to close, or for
 /// its Job object to empty (`papote-server`'s parent does both), waited for ever. Holding the
 /// spawn lock first, every child is either in its Job object, and dies with this process, or
-/// not started. Past [`SPAWN_WAIT`] (a spawn stuck in the OS) it exits anyway, saying so.
+/// not started. Past [`SPAWN_WAIT`] (a spawn stuck in the OS) it exits anyway, and says nothing:
+/// a write to stderr could block on its lock or on a full pipe, and the exit with it.
 pub fn exit(code: i32) -> ! {
-    let held = hold_spawns(SPAWN_WAIT);
-    if held.is_none() {
-        eprintln!(
-            "papote-process: a process was still being started after {} s; exiting anyway",
-            SPAWN_WAIT.as_secs()
-        );
-    }
+    let _held = hold_spawns(SPAWN_WAIT);
     std::process::exit(code)
 }
 

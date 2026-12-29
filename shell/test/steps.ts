@@ -91,6 +91,16 @@ export function callsOf(owner: object, name: string, fn: () => void, limit = Inf
 }
 
 /**
+ * How many characters `fn` has the Markdown parser read: micromark's tokenizer hands each
+ * character of its text to its states with `String.prototype.charCodeAt`, again each time it
+ * goes back (an opener read to the text's end and refused is read again as words). A count of
+ * token names (parserSteps) misses such a scan: it makes no token per character.
+ */
+export function parsedChars(fn: () => void): number {
+  return callsOf(String.prototype, "charCodeAt", fn);
+}
+
+/**
  * The characters `fn` has `String.prototype.indexOf` read: from where each search starts to what
  * it finds, or to the text's end when nothing. A search started anew from each place crosses the
  * text again each time.

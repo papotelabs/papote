@@ -8,7 +8,7 @@ import { RpcFailure, codes } from "../src/api/rpc";
 import { parseIncoming } from "../src/api/incomingWire";
 import { sourceRefusalOf } from "../src/api/sourcesWire";
 import { installedFromSource, type MarketItem } from "../src/state/marketplace";
-import { formatTime } from "../src/state/format";
+import { currentLocale } from "../src/state/locale";
 import { advancedHint, dateText, hasProblem, lastCheckedOf, moveTarget, stateLine } from "../src/state/sourceRows";
 
 import { NOW, source } from "./sourceFixtures";
@@ -21,24 +21,29 @@ describe("stateLine", () => {
   });
 
   // Times and dates in the machine's own locale (`9:12 AM`, `09:12`, `9.12`, `오전 9:12`), so each
-  // is expected as the formatter writes it, never as a pattern of one locale's digits.
+  // is expected as a formatter of the test's own writes it (day and short month; the short time of
+  // the views' locale), never as a pattern of one locale's digits, nor as the code under test writes it.
+  const day = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const time = (ms: number): string => new Intl.DateTimeFormat(currentLocale(), { timeStyle: "short" }).format(ms);
+
   it("gives a folder's ok row the date its copy was made", () => {
     const made = new Date(2026, 9, 14).getTime();
     const line = stateLine(source("x", { kind: "offline-export", since: made }), NOW);
-    expect(line.text).toBe(`made on ${dateText(made, NOW)} · last checked 4 minutes ago`);
-    expect(dateText(made, NOW)).not.toBe(dateText(NOW, NOW));
+    expect(line.text).toBe(`made on ${day(made)} · last checked 4 minutes ago`);
+    expect(dateText(made, NOW)).toBe(day(made));
+    expect(day(made)).not.toBe(day(new Date(2026, 9, 15).getTime()));
   });
 
   it("puts the problems in the failing tone, never calling a refusal unreachable", () => {
     const since = new Date(2026, 10, 25, 9, 12).getTime();
     const unreachable = stateLine(source("u", { state: "unreachable", since }), NOW);
     expect(unreachable.tone).toBe("fail");
-    expect(unreachable.text).toBe(`unreachable since ${formatTime(since)} today · last checked 4 minutes ago`);
-    expect(formatTime(since)).not.toBe(formatTime(NOW));
+    expect(unreachable.text).toBe(`unreachable since ${time(since)} today · last checked 4 minutes ago`);
+    expect(time(since)).not.toBe(time(NOW));
     expect(stateLine(source("u", { state: "unreachable" }), NOW).text).toBe("unreachable · last checked 4 minutes ago");
     const expiredAt = new Date(2026, 10, 18).getTime();
     const expired = stateLine(source("e", { state: "expired", since: expiredAt }), NOW);
-    expect(expired.text.startsWith(`expired since ${dateText(expiredAt, NOW)}: its publisher has not renewed its signatures`)).toBe(true);
+    expect(expired.text.startsWith(`expired since ${day(expiredAt)}: its publisher has not renewed its signatures`)).toBe(true);
     const refused = stateLine(source("r", { state: "untrusted", message: "the timestamp's signature does not verify" }), NOW);
     expect(refused).toEqual({ tone: "fail", text: "refused: the timestamp's signature does not verify · last checked 4 minutes ago" });
     expect(stateLine(source("r", { state: "untrusted" }), NOW).text).toContain("refused: its signatures do not verify");

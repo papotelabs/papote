@@ -11,7 +11,8 @@ import remoteLogNodeSource from "../src/ui/plugins/RemoteLogNode.tsx?raw";
  * that starts with `import` at the start of a line.
  */
 function staticImport(source: string, from: string): boolean {
-  return [...source.matchAll(/from\s+["']([^"']*)["']/g)].some((m) => {
+  // The specifier holds no line break: a comment's `from "x` reaches no quote of the next line.
+  return [...source.matchAll(/from\s+["']([^"'\n\r\u2028\u2029]*)["']/g)].some((m) => {
     if (m[1] !== from) return false;
     const start = source.lastIndexOf(";", m.index) + 1;
     // A line break before the statement's text, so its first line counts only when it starts the source.
@@ -21,6 +22,14 @@ function staticImport(source: string, from: string): boolean {
 }
 
 describe("lazy chunks", () => {
+  it("finds a static import, after a comment that opens a quote too", () => {
+    const eager = 'import { SettingsView } from "./settings/SettingsView";\n';
+    expect(staticImport(eager, "./settings/SettingsView")).toBe(true);
+    expect(staticImport(`// loaded from "cache\n${eager}`, "./settings/SettingsView")).toBe(true);
+    expect(staticImport(`// loaded from 'cache\r\n${eager}`, "./settings/SettingsView")).toBe(true);
+    expect(staticImport('const View = lazy(() => import("./settings/SettingsView"));\n', "./settings/SettingsView")).toBe(false);
+  });
+
   it("App does not import SettingsView statically", () => {
     expect(staticImport(appSource, "./settings/SettingsView")).toBe(false);
     expect(appSource).toContain('import("./settings/SettingsView")');

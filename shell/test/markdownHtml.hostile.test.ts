@@ -8,7 +8,7 @@ import { MAX_COLUMNS, MAX_DEPTH, MAX_IMAGES, documentMarkdown, renderableMarkdow
 import { MAX_OPEN } from "../src/state/markdownHtml";
 import { MAX_ATTRIBUTE, htmlTokens } from "../src/state/markdownHtmlTokens";
 import { blockDepth, imagesOf, inlinesOf, linksOf, shownText } from "./markdownWalk";
-import { callsOf, linearSteps, parserSteps } from "./steps";
+import { callsOf, linearSteps, parsedChars } from "./steps";
 
 /** The kinds of node a tree may hold: every one MarkdownTree.tsx draws as a fixed element. */
 const KINDS = new Set([
@@ -156,24 +156,23 @@ describe("tags never closed, and nesting without end", () => {
 
   it("parses HTML openers never ended among a paragraph's words in linear time", () => {
     // The parser reads each `<!--`, `<?`, `<!x` or `<![CDATA[` to the paragraph's end before it
-    // gives up: untamed (markdownGuard.ts's limitOpenHtml out of tame), quadratic. Steps, not time
-    // (steps.ts): eight times the text takes about eight times the parser's steps, not sixty-four.
+    // gives up: without markdownGuard.ts's htmlTextOnce, quadratic. Characters the parser reads,
+    // not time (steps.ts's parsedChars): eight times the text takes about eight times as many
+    // (7.9 to 8.0 measured), where the parser's own htmlText takes 57 to 62 times.
     const k = 8;
     for (const unit of ["<!--", "<?", "<!a", "<![CDATA["]) {
       const of = (n: number) => `x ${unit.repeat(Math.ceil(n / unit.length))}`;
       for (const [name, read] of [["document", (text: string) => documentMarkdown(text, 0, true)], ["store", renderableMarkdown]] as const) {
-        const small = parserSteps(() => read(of(1000)));
-        const large = parserSteps(() => read(of(1000 * k)), { compare: false });
-        expect(small, `${name} ${unit}`).toBeGreaterThan(0);
+        const small = parsedChars(() => { read(of(1000)); });
+        const large = parsedChars(() => { read(of(1000 * k)); });
+        expect(small, `${name} ${unit}`).toBeGreaterThan(1000);
         expect(large, `${name} ${unit}`).toBeLessThanOrEqual(small * linearSteps(k));
       }
     }
-    // A ceiling, not a wait: the steps are the claim, and the counted reads take 0.5 s here.
+    // A ceiling, not a wait: the count is the claim.
   }, 30_000);
 
-  // A test for each flood: the forty documents in one took 3.5 to 7 s in the coverage run. Among a
-  // paragraph's words, the parser read each `<!--` to the paragraph's end until tame's guard
-  // (markdownGuard.ts, tested in markdownGuard.test.ts): 0.3 s for this one alone, past 5 s under load.
+  // A test for each flood: the forty documents in one took 3.5 to 7 s in the coverage run.
   it.each(FLOODS)("draws a flood of %j as known nodes only, as a block and among a paragraph's words", (unit) => {
     for (const lead of ["<div>", "x "]) {
       const tree = documentMarkdown(lead + unit.repeat(1000));
