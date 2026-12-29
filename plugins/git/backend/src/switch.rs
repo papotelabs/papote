@@ -108,9 +108,28 @@ pub fn check_name(git: &mut Git, name: &str) -> Result<(), Value> {
     Ok(())
 }
 
-/// Runs `git switch <args>` and answers what it did.
-fn run_switch(git: &mut Git, args: &[&str], branch: &str) -> Value {
-    let output = match git.run(args, None) {
+/// Commits a detached HEAD at `commit` left behind, as git's own warning says it; None when there
+/// are none or they cannot be counted.
+fn left_behind(git: &mut Git, commit: &str) -> Option<String> {
+    let output = git.ok(&["rev-list", "--count", commit, "--not", "--all"]).ok()?;
+    let count: u64 = String::from_utf8_lossy(&output).trim().parse().ok().filter(|n| *n > 0)?;
+    let s = if count == 1 { "" } else { "s" };
+    Some(format!("Warning: you are leaving {count} commit{s} behind, not connected to any of your branches (the last is {})", crate::git::short(commit)))
+}
+
+/// The commit of a detached HEAD, which a switch may leave behind; None on a branch.
+fn detached<'a>(locals: &[Local], repo: &'a Repo) -> Option<&'a str> {
+    repo.head.as_deref().filter(|_| !locals.iter().any(|l| l.current))
+}
+
+/// Runs `git switch --quiet <args>` and answers what it did. Quiet, git does not list the
+/// uncommitted changes it carries along, which starts a git in each repository nested in this one
+/// (`nested.rs`); nor does it warn of the commits a detached HEAD at `left` leaves behind, which
+/// are counted here instead.
+fn run_switch(git: &mut Git, args: &[&str], branch: &str, left: Option<&str>) -> Value {
+    let mut full = vec!["switch", "--quiet"];
+    full.extend(args);
+    let output = match git.run(&full, None) {
         Ok(output) => output,
         Err(message) => return not_run(git, message),
     };
@@ -119,7 +138,8 @@ fn run_switch(git: &mut Git, args: &[&str], branch: &str) -> Value {
         return switch_failed(&stderr, crate::git::failure("switch", &output));
     }
     // git's warnings, such as commits left behind a detached HEAD.
-    let warning: Vec<&str> = stderr.lines().filter(|l| l.starts_with("warning:") || l.starts_with("Warning:")).collect();
+    let mut warning: Vec<String> = stderr.lines().filter(|l| l.starts_with("warning:") || l.starts_with("Warning:")).map(str::to_owned).collect();
+    warning.extend(left.and_then(|commit| left_behind(git, commit)));
     let mut answer = json!({ "ok": true, "branch": branch });
     if !warning.is_empty() {
         answer["warning"] = json!(warning.join("\n"));
@@ -148,7 +168,7 @@ pub fn switch(git: &mut Git, repo: &Repo, workspace: &str, branch: &str) -> Resu
     if let Some(answer) = elsewhere(&locals, branch, repo, workspace) {
         return Ok(answer);
     }
-    Ok(run_switch(git, &["switch", "--no-guess", branch], branch))
+    Ok(run_switch(git, &["--no-guess", branch], branch, detached(&locals, repo)))
 }
 
 /// `branch.create { name }`: a new branch at HEAD, switched to; uncommitted changes come along.
@@ -160,7 +180,7 @@ pub fn create(git: &mut Git, repo: &Repo, name: &str) -> Result<Value, Value> {
     if exists(git, &format!("refs/heads/{name}"))? {
         return Ok(refusal("exists", format!("a branch named {name} exists already")));
     }
-    Ok(run_switch(git, &["switch", "--no-track", "-c", name], name))
+    Ok(run_switch(git, &["--no-track", "-c", name], name, None))
 }
 
 /// `branch.track { ref, name? }`: a local branch `name` (by default the remote branch's name)
@@ -183,7 +203,7 @@ pub fn track(git: &mut Git, repo: &Repo, remote_ref: &str, name: Option<&str>) -
         answer["tracks"] = json!(tracks);
         return Ok(answer);
     }
-    let mut answer = run_switch(git, &["switch", "--track", "-c", name, &found.full], name);
+    let mut answer = run_switch(git, &["--track", "-c", name, &found.full], name, detached(&locals, repo));
     if answer["ok"] == json!(true) {
         answer["upstream"] = json!(remote_ref);
     }

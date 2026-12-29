@@ -46,6 +46,7 @@ pub mod host;
 pub mod limits;
 pub mod linechanges;
 pub mod merge;
+pub mod nested;
 pub mod network;
 pub mod owners;
 pub mod paths;
@@ -93,6 +94,10 @@ mod component {
 
         fn exists(&self, path: &str) -> bool {
             std::fs::symlink_metadata(path).is_ok()
+        }
+
+        fn is_link(&self, path: &str) -> bool {
+            std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink())
         }
 
         fn read(&self, path: &str) -> Option<Vec<u8>> {

@@ -75,6 +75,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 - The agent's tool `git.finish` and the card it left in the conversation. A conversation's own worktree is ended from the conversation's End menu, which offers the same four endings.
 
+### Security
+
+- Staging, switching a branch and amending a commit no longer run programs configured by a repository nested in the workspace's (a submodule, listed in `.gitmodules` or not). A nested repository's new commit is staged with `git update-index`; the refusal of an amend that would leave an empty commit, and the warning of commits left behind a detached HEAD, are now worded by the plugin.
+
 ## [0.6.0] - 2026-12-18
 
 ### Added
