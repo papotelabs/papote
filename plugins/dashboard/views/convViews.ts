@@ -96,6 +96,18 @@ function spendLine(w: Words, line: SpendLine): ElementNode {
   return el("ui-list-item", { key: line.key, icon: line.conversation === undefined ? "bot" : "message-square" }, [name, small(w.t("spendLine", { week: w.usd(line.weekMicros), today: w.usd(line.todayMicros) }))]);
 }
 
+/**
+ * Spend in a panel one row tall: the two totals as two short lines, label then sum, that fit a
+ * panel one column wide without scrolling (the tiles, the toggle and the top 5 need more rows).
+ */
+function spendCompact(w: Words, list: ConvList, now: number): ElementNode {
+  const s = spendOf(list, "conversation", now);
+  const line = (label: string, micros: number) => el("ui-row", { gap: 2, justify: "between", align: "center" }, [small(label), el("ui-text", { size: "small" }, [w.usd(micros)])]);
+  // Past the read's limit the sums are of the latest conversations only: each label says so, as the full form's sentence does.
+  const [today, week] = s.partial ? (["spendTodayPartial", "spendWeekPartial"] as const) : (["spendToday", "spendWeek"] as const);
+  return el("ui-stack", { gap: 0 }, [line(w.t(today), s.todayMicros), line(w.t(week), s.weekMicros)]);
+}
+
 function spend(w: Words, list: ConvList, by: SpendBy, now: number): ElementNode {
   const s = spendOf(list, by, now);
   const parts: ElementNode[] = [
@@ -122,11 +134,19 @@ function byTag(w: Words, list: ConvList, tag: string): ElementNode {
   return listed(w, w.t("byTagLabel", { tag }), rows, items, more);
 }
 
+/** A panel's settings as its content is drawn; `compact`: a Spend panel one row tall. */
+export interface ContentSettings {
+  by: SpendBy;
+  tag: string;
+  now: number;
+  compact: boolean;
+}
+
 /**
  * What a panel shows of its query's answer. One that failed is the feed's toast: here, what is
  * missing, with `retry`. The grant missing is the panel's state: said, with the way to grant it.
  */
-export function contentOf(w: Words, panel: ConversationPanel, answer: Answer | null, settings: { by: SpendBy; tag: string; now: number }, retry: () => void): ElementNode {
+export function contentOf(w: Words, panel: ConversationPanel, answer: Answer | null, settings: ContentSettings, retry: () => void): ElementNode {
   if (answer === null) return el("ui-empty", { title: w.t("convLoading") }, [el("ui-spinner", { label: w.t("convLoading") })]);
   if (!answer.ok && answer.denied) {
     const grant = el("ui-link", { href: workspaceLink(["settings", "plugins", "dashboard"]) }, [w.t("linkGrant")]);
@@ -139,7 +159,7 @@ export function contentOf(w: Words, panel: ConversationPanel, answer: Answer | n
     case WORKING:
       return working(w, answer.list);
     case SPEND:
-      return spend(w, answer.list, settings.by, settings.now);
+      return settings.compact ? spendCompact(w, answer.list, settings.now) : spend(w, answer.list, settings.by, settings.now);
     case BY_TAG:
       return byTag(w, answer.list, settings.tag);
   }

@@ -7,26 +7,12 @@
 
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, type Accessor } from "solid-js";
 import { moveIndex } from "../lib/roving";
+import { moreAt, reveal, wheelSideways, type MoreSide } from "../lib/stripScroll";
 
-/** The fade's width at an edge with more tabs, in px (the strip's mask, 1.5rem): a tab brought into view stops clear of it. */
-export const FADE_PX = 24;
-/** A wheel's line, in px, for a mouse that counts in lines. */
-const LINE_PX = 16;
-
-/** The side(s) of a strip with tabs out of view. */
-export type MoreSide = "start" | "end" | "both" | null;
+// The fade, `reveal` and the wheel are ui/lib/stripScroll.ts's, shared with `ui-tabs`.
+export { FADE_PX, moreAt, reveal, wheelSideways, type MoreSide } from "../lib/stripScroll";
 
 const rtlOf = (el: Element): boolean => getComputedStyle(el).direction === "rtl";
-
-/** The side(s) of the strip with tabs scrolled out of view (right to left, the start is the right). */
-export function moreAt(strip: HTMLElement): MoreSide {
-  const at = Math.abs(strip.scrollLeft);
-  const start = at > 1;
-  const end = strip.scrollWidth - strip.clientWidth - at > 1;
-  if (start && end) return "both";
-  if (start) return "start";
-  return end ? "end" : null;
-}
 
 /** Whether `tab`'s middle is inside the strip's box: it shows there, cut or not. */
 export function inView(strip: HTMLElement, tab: HTMLElement): boolean {
@@ -34,27 +20,6 @@ export function inView(strip: HTMLElement, tab: HTMLElement): boolean {
   const t = tab.getBoundingClientRect();
   const middle = t.left + t.width / 2;
   return middle >= s.left && middle <= s.right;
-}
-
-/** Scrolls the strip, and nothing else (not the page), at once, so `tab` is whole in its view and clear of the fades. */
-export function reveal(strip: HTMLElement, tab: HTMLElement): void {
-  const s = strip.getBoundingClientRect();
-  const t = tab.getBoundingClientRect();
-  if (t.left < s.left + FADE_PX) strip.scrollLeft += t.left - (s.left + FADE_PX);
-  else if (t.right > s.right - FADE_PX) strip.scrollLeft += t.right - (s.right - FADE_PX);
-}
-
-/**
- * A vertical wheel over the strip scrolls it sideways, toward its end for a wheel down. Left to
- * the browser: Ctrl+wheel (zoom), a sideways wheel, and a wheel that moves nothing (no more tabs
- * that way), whose default is then kept.
- */
-export function wheelSideways(strip: HTMLElement, e: WheelEvent): void {
-  if (e.ctrlKey || e.deltaY === 0 || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
-  const unit = e.deltaMode === 0 ? 1 : e.deltaMode === 1 ? LINE_PX : strip.clientWidth;
-  const before = strip.scrollLeft;
-  strip.scrollLeft = before + e.deltaY * unit * (rtlOf(strip) ? -1 : 1);
-  if (strip.scrollLeft !== before) e.preventDefault();
 }
 
 /** The tab an arrow, Home or End moves the focus to, around the ends; null for another key, or with a modifier held (Alt+Shift+arrows move the tab). */

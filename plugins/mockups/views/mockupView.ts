@@ -53,11 +53,13 @@ export function modeNote(w: Words, mode: Mode): ElementNode[] {
 }
 
 /**
- * The live mockup's place: a box that scrolls sideways, its content laid out at the mockup's own
- * width (the page around it scrolls up and down), holding `liveBox`, into which the tab puts the
- * mockup by a record of its own. Or why it cannot be drawn: what the mockup's source is (not valid
- * for the `ui` kind), with the reader's words to fix it by. A state of the view's subject, not a
- * failed call: it stays on screen, and no read made again changes it.
+ * The live mockup's place: a box (`contentWidth`) whose content is laid out at the mockup's own
+ * width, holding `liveBox`, into which the tab puts the mockup by a record of its own. It scrolls
+ * sideways; a mockup shorter than the room left keeps its height, a taller one is cut to that room
+ * (at least 17rem, the page scrolling below that) and scrolls both ways, so its sideways bar stays
+ * in view. Or why it cannot be drawn: what the mockup's source is (not valid for the `ui` kind),
+ * with the reader's words to fix it by. A state of the view's subject, not a failed call: it stays
+ * on screen, and no read made again changes it.
  */
 export function liveFrame(w: Words, m: MockupRecord, liveBox: ElementNode | null): ElementNode {
   const parsed = parseUi(m.source);
