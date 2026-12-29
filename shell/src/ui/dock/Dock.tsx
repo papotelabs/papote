@@ -38,6 +38,7 @@ import { Icon } from "../lib/Icon";
 import { MIRROR_RTL } from "../lib/look";
 import * as L from "./look";
 import { contextMenu } from "../lib/contextMenu";
+import { anchorToasts } from "../frame/toastAnchor";
 import { emptyListEntries } from "./dockMenus";
 import { LOADING_LINE, WS_ICO_NONE_SM } from "../look";
 
@@ -250,7 +251,7 @@ export function ConversationList(props: {
   const menu = createRowMenu({ conversations: all, frame: () => props.frame, full: () => props.full === true, selected, setSelected });
   return (
     <section ref={section} class={L.CV} id={props.full ? "conversations-full" : "cv-list"} aria-label="Conversations list">
-      <div class={L.DOCK_HEAD}>
+      <div class={L.DOCK_HEAD} ref={anchorToasts}>
         <Show when={props.full} fallback={<h2>Conversations</h2>}><h1 class={L.DOCK_H1}>Conversations</h1></Show>
         <span class="flex-1" />
         <Button tone="primary" data-action="new-conversation" onPress={() => { props.onNew(); }}>
