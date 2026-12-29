@@ -14,7 +14,7 @@ import { fieldLabel } from "./fieldLabel";
 import { Icon } from "./Icon";
 import { lib } from "./libStrings";
 import { FIELD_BARE, FIELD_BOX, FIELD_CLIP, FIELD_KEY_HINT } from "./fieldLook";
-import { ChoiceText } from "./RadioGroup";
+import { ChoiceText, DONE_LABEL } from "./RadioGroup";
 
 /** A text field's, a text area's and a select's box; 16 px text on a phone, so it does not zoom. */
 const FIELD = cx(
@@ -278,11 +278,13 @@ export interface CheckboxProps extends Omit<InputNative, "checked"> {
   badge?: string;
   /** Drawn as a choice (framed, its label in the choices' weight) without a detail or a badge too, to line up with those that have one. */
   framed?: boolean;
+  /** A done to-do: its label struck through and muted. */
+  done?: boolean;
   onChange?: (checked: boolean) => void;
 }
 
 export function Checkbox(props: CheckboxProps) {
-  const [own, rest] = splitProps(props, ["checked", "indeterminate", "label", "labelView", "disabled", "detail", "badge", "framed", "onChange", "class"]);
+  const [own, rest] = splitProps(props, ["checked", "indeterminate", "label", "labelView", "disabled", "detail", "badge", "framed", "done", "onChange", "class"]);
   const full = () => own.framed === true || own.detail !== undefined || own.badge !== undefined;
   return (
     <label class={classes(full() ? CHECK_FULL : CHECK, own.class)}>
@@ -295,8 +297,8 @@ export function Checkbox(props: CheckboxProps) {
         disabled={own.disabled ?? false}
         onChange={(e) => own.onChange?.(e.currentTarget.checked)}
       />
-      <Show when={full()} fallback={<span class={CHECK_LABEL}>{own.labelView ?? own.label}</span>}>
-        <ChoiceText option={{ label: own.label, detail: own.detail, badge: own.badge }} />
+      <Show when={full()} fallback={<span class={cx(CHECK_LABEL, own.done === true && DONE_LABEL)}>{own.labelView ?? own.label}</span>}>
+        <ChoiceText option={{ label: own.label, detail: own.detail, badge: own.badge }} done={own.done} />
       </Show>
     </label>
   );

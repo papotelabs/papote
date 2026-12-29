@@ -6,6 +6,7 @@
 
 import { splitProps, type JSX } from "solid-js";
 import type { Emphasis, Size, Tone } from "@papote/plugin";
+import { autoFocusField } from "./autoFocus";
 import { Icon } from "./Icon";
 import { createHeldDisabled } from "./heldDisabled";
 import { DISABLED, DISABLED_HELD, TOUCH } from "./look";
@@ -169,6 +170,9 @@ export interface IconButtonProps extends ButtonNative {
   size?: Size;
   disabled?: boolean;
   type?: "button" | "submit";
+  /** Focused once shown (autoFocus.ts); a plugin view's button gives `focusRoot`, so it follows focusGate.ts. */
+  autoFocus?: boolean;
+  focusRoot?: () => Element | undefined;
   onPress?: (e: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
 }
 
@@ -181,7 +185,7 @@ export function iconButtonLook(size: Size | "medium" = "medium"): string {
 }
 
 export function IconButton(props: IconButtonProps) {
-  const [own, rest] = splitProps(props, ["icon", "label", "tone", "size", "disabled", "type", "onPress", "class", "title", "ref"]);
+  const [own, rest] = splitProps(props, ["icon", "label", "tone", "size", "disabled", "type", "onPress", "class", "title", "ref", "autoFocus", "focusRoot"]);
   const hold = createHeldDisabled(() => own.disabled ?? false);
   return (
     <button
@@ -192,7 +196,11 @@ export function IconButton(props: IconButtonProps) {
       data-size={own.size}
       aria-label={own.label}
       title={own.title ?? own.label}
-      ref={(el) => { hold.track(el); refTo(own.ref, el); }}
+      ref={(el) => {
+        hold.track(el);
+        refTo(own.ref, el);
+        if (own.autoFocus === true) autoFocusField(el, own.focusRoot);
+      }}
       disabled={hold.native()}
       aria-disabled={hold.aria()}
       onClick={(e) => { if (hold.blocked()) e.preventDefault(); else own.onPress?.(e); }}
