@@ -10,7 +10,7 @@ use super::record::{Account, AccountStatus, OwnClient};
 use crate::ids::{AccountId, WorkspaceSlug};
 use crate::oauth::{ClientRef, OAuthTokens};
 use crate::plugin::names::PluginId;
-use crate::secret_store::{SecretStoreError, SecretText};
+use crate::secret_store::{MaybeSaved, SecretStoreError, SecretText};
 use crate::time::Timestamp;
 use async_trait::async_trait;
 use std::sync::Arc;
@@ -51,9 +51,21 @@ pub enum AccountError {
     /// The rows' store failed.
     #[error("store: {0}")]
     Store(String),
+    /// The secret store **saved** the change, but it may not survive a power cut
+    /// ([`SecretStoreError::NotDurable`]), in the store's own words. Unlike every other variant,
+    /// it never means "nothing changed": a flow goes on to its end as after a success, then tells
+    /// it ([`AccountError::was_saved`]).
+    #[error("{0}")]
+    NotDurable(String),
 }
 
 impl AccountError {
+    /// Whether the change this error answers was saved all the same
+    /// ([`AccountError::NotDurable`]).
+    pub fn was_saved(&self) -> bool {
+        matches!(self, Self::NotDurable(_))
+    }
+
     /// The code a plugin's refusal ends with (design § 5.5), for the errors a plugin can meet.
     pub fn plugin_code(&self) -> Option<&'static str> {
         Some(match self {
@@ -70,8 +82,15 @@ impl From<SecretStoreError> for AccountError {
     fn from(e: SecretStoreError) -> Self {
         match e {
             SecretStoreError::Locked => Self::Locked,
+            e @ SecretStoreError::NotDurable(_) => Self::NotDurable(e.to_string()),
             other => Self::Store(other.to_string()),
         }
+    }
+}
+
+impl MaybeSaved for AccountError {
+    fn was_saved(&self) -> bool {
+        AccountError::was_saved(self)
     }
 }
 

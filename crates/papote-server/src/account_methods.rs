@@ -194,7 +194,11 @@ impl From<AccountError> for RpcError {
                     reason: NotFoundReason::UnknownAccount,
                 }),
             },
-            AccountError::Store(_) => RpcError::new(codes::INTERNAL, message),
+            // Saved, but not sure to survive a power cut: the store's own words, as
+            // `secrets.*` answers them.
+            AccountError::Store(_) | AccountError::NotDurable(_) => {
+                RpcError::new(codes::INTERNAL, message)
+            }
             other => RpcError {
                 code: codes::CONFLICT,
                 message,
@@ -333,5 +337,12 @@ mod tests {
         assert_eq!(gone.data, Some(json!({ "reason": "unknown-account" })));
         let bad: RpcError = AccountError::UnknownProvider("x".into()).into();
         assert_eq!((bad.code, bad.data), (codes::INVALID_PARAMS, None));
+        // Saved but unsure: the store's words, as `secrets.*` answers them, never a refusal.
+        let words = SecretStoreError::NotDurable("no flush".into()).to_string();
+        let unsure: RpcError =
+            AccountError::from(SecretStoreError::NotDurable("no flush".into())).into();
+        let secrets: RpcError = SecretStoreError::NotDurable("no flush".into()).into();
+        assert_eq!((unsure.code, &unsure.message), (secrets.code, &words));
+        assert_eq!(unsure.data, None);
     }
 }

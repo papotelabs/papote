@@ -94,8 +94,9 @@ export function groupByProvider(snapshot: AccountsSnapshot): ProviderGroup[] {
 
 /**
  * How the provider's last sign-in ended, when there is something to say: why it was not saved, or
- * the scopes the provider did not grant. Null while one runs, when none ended, or when it was
- * saved in full.
+ * the scopes the provider did not grant, then the server's doubt when it was saved but may not
+ * survive a power cut (`words` with `connected`: connected all the same, so not said as a failure).
+ * Null while one runs, when none ended, or when it was saved in full and sure.
  */
 export function lastConnectNote(provider: ProviderView): string | null {
   const end = provider.lastConnect;
@@ -104,8 +105,12 @@ export function lastConnectNote(provider: ProviderView): string | null {
     const words = end.words ?? end.refusal ?? "";
     return words === "" ? null : acx("end.failed", { words });
   }
-  if (end.missingScopes.length === 0) return null;
-  return acx("end.missing", { provider: provider.name, scopes: missingScopes(end.missingScopes, provider.scopes) });
+  const missing = end.missingScopes.length === 0
+    ? null
+    : acx("end.missing", { provider: provider.name, scopes: missingScopes(end.missingScopes, provider.scopes) });
+  const doubt = end.words ?? "";
+  if (doubt === "") return missing;
+  return missing === null ? `${acx("status.ready")}: ${doubt}` : `${missing} ${capital(doubt)}`;
 }
 
 /* ---------- Errors ---------- */

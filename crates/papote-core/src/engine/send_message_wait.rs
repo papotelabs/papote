@@ -3,11 +3,19 @@
 //! conversation, and returns how it ended.
 //!
 //! - **Which turn.** The one the message started in an idle conversation; otherwise the turn
-//!   that reads it from the queue, the one in progress or the next, which [`Engine::read_copy`]
-//!   notes here for the conversations a wait follows ([`Waits::note_read`]).
+//!   that reads it from the queue, the one in progress or the next. Each save that reads queued
+//!   messages marks them being read before it runs and names its turn once it succeeded
+//!   ([`Waits::reading`], [`reads`]): a wait that looks meanwhile keeps waiting, and a save that
+//!   failed leaves the message to the turn that reads it later. A reading dropped before its
+//!   save answered leaves them perhaps read: gone from the store, the wait follows that turn
+//!   when the store holds the read copy, else it was taken back. Still queued because that save
+//!   never lands, a message stays taken on the queue desk until a restart (only a save that
+//!   answers an error gives it back), so no turn reads it and a wait on it runs to its limit:
+//!   given back, a save landing late would have it read twice.
 //! - **When it is looked at.** Each time any conversation is let go ([`Waits::moved`], bumped
-//!   by every hold's release): a turn's end, its pause on a card, a close or a deletion all let
-//!   their conversation go. The wait ends on the timer's limit, or on the waiting turn's Stop.
+//!   by every hold's release and by each change of a read mark): a turn's end, its pause on a
+//!   card, a close or a deletion all let their conversation go. The wait ends on the timer's
+//!   limit, or on the waiting turn's Stop.
 //! - **Cycles.** A waiting turn reads no message until its wait ends, so a wait on a
 //!   conversation that waits, directly or down a chain, on the caller would never end: it is
 //!   refused before the card and again, under the same lock as its registration, at delivery.
@@ -25,23 +33,23 @@ use crate::time::{Sleep, Timer};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+#[path = "send_message_reads.rs"]
+mod reads;
+
+use reads::{Followed, ReadBy};
+
 /// The waits in progress, in memory: a restart ends them all (their turns are cut off).
 #[derive(Debug, Default)]
 pub(super) struct Waits {
     /// Each conversation whose turn waits for an answer, and the conversations it waits on
     /// (parallel calls of one step may wait on several at once, each its own entry).
     waiting: Mutex<HashMap<ConversationId, Vec<ConversationId>>>,
-    /// How many waits follow each conversation's queue, and the turn that read each of its
-    /// queued messages since.
+    /// How many waits follow each conversation's queue, and where each of its queued messages
+    /// stands since ([`reads`]).
     reads: Mutex<Followed>,
-    /// Bumped each time a conversation is let go: a waiter looks at its answer again.
+    /// Bumped each time a conversation is let go, and each time a read mark changes: a waiter
+    /// looks at its answer again.
     pub moved: Pulse,
-}
-
-#[derive(Debug, Default)]
-struct Followed {
-    count: HashMap<ConversationId, usize>,
-    read: HashMap<MessageId, (ConversationId, RunId)>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -114,19 +122,6 @@ impl Waits {
             from: from.clone(),
             to: to.clone(),
         })
-    }
-
-    /// The queued message `m` of `conv` is read by `turn`: kept while a wait follows `conv`.
-    pub fn note_read(&self, conv: &ConversationId, m: &MessageId, turn: &RunId) {
-        let mut reads = lock(&self.reads);
-        if reads.count.contains_key(conv) {
-            reads.read.insert(m.clone(), (conv.clone(), turn.clone()));
-        }
-    }
-
-    /// The turn that read the queued message `m`, once one did.
-    fn read_by(&self, m: &MessageId) -> Option<RunId> {
-        lock(&self.reads).read.get(m).map(|(_, turn)| turn.clone())
     }
 }
 
@@ -228,8 +223,10 @@ impl Engine {
         }
     }
 
-    /// How the wait stands: `None` while the turn that reads the message has not ended.
-    async fn answer_state(
+    /// How the wait stands: `None` while the turn that reads the message has not ended, and
+    /// while a save that reads it runs ([`reads`]). A message neither queued nor read, nor
+    /// perhaps read by a save the store holds, was taken back.
+    pub(super) async fn answer_state(
         &self,
         target: &ConversationId,
         delivered: &Delivered,
@@ -240,15 +237,26 @@ impl Engine {
         let turn_id = match delivered {
             Delivered::Turn(turn) => turn.clone(),
             Delivered::Queued(m) => match self.waits.read_by(m) {
-                Some(turn) => turn,
-                None => {
-                    let queued = self.queued_messages(target).await?;
-                    let waits = queued.iter().any(|q| &q.id == m);
-                    return Ok(match (waits, conv.state) {
-                        (true, ConversationState::Ended) => Some(WaitEnd::Closed),
-                        (true, _) => None,
-                        (false, _) => Some(WaitEnd::TakenBack),
-                    });
+                ReadBy::Turn(turn) => turn,
+                ReadBy::Being => return Ok(None),
+                ReadBy::Nobody | ReadBy::Perhaps(_) => {
+                    let messages = self.ports.store.messages(target).await?;
+                    let holds = |id: &MessageId| messages.iter().find(|q| &q.id == id);
+                    if holds(m).is_some_and(|q| q.status == MessageStatus::Queued) {
+                        let closed = conv.state == ConversationState::Ended;
+                        return Ok(closed.then_some(WaitEnd::Closed));
+                    }
+                    // Read while the queue was looked at: its reading is marked by now (it
+                    // is marked before its save), being saved, saved or perhaps saved; a
+                    // dropped reading's save landed when the store holds its copy.
+                    match self.waits.read_by(m) {
+                        ReadBy::Turn(turn) => turn,
+                        ReadBy::Being => return Ok(None),
+                        ReadBy::Perhaps(p) if holds(&p.copy).is_some() => p.turn,
+                        ReadBy::Perhaps(_) | ReadBy::Nobody => {
+                            return Ok(Some(WaitEnd::TakenBack));
+                        }
+                    }
                 }
             },
         };
@@ -357,20 +365,5 @@ mod tests {
         assert_eq!(waits.cycle(&b, &a), None);
         drop(ac);
         assert!(lock(&waits.waiting).is_empty());
-    }
-
-    #[test]
-    fn reads_are_kept_only_while_a_wait_follows_the_conversation() {
-        let waits = Waits::default();
-        let (a, b) = (id(1), id(2));
-        let m = MessageId::parse(&format!("m_{:026}", 9)).unwrap();
-        let turn = RunId::parse(&format!("r_{:026}", 9)).unwrap();
-        waits.note_read(&b, &m, &turn);
-        assert_eq!(waits.read_by(&m), None, "nobody follows b");
-        let guard = waits.begin(&a, &b).unwrap();
-        waits.note_read(&b, &m, &turn);
-        assert_eq!(waits.read_by(&m), Some(turn));
-        drop(guard);
-        assert_eq!(waits.read_by(&m), None, "forgotten with the wait");
     }
 }

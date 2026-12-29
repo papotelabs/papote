@@ -42,7 +42,7 @@ The plugin's ids, tool names and the tab's layout are examples. The Assistant bu
 ## What runs on its own
 
 - The dev server and the tests, saved as Runner scripts. Each script needs your Allow in the Runner tab before it first starts.
-- A timer in the plugin's backend that polls CI status and refreshes the Issues tab. Papote has no scheduler of its own: the timer runs while Papote is open.
+- A timer in the plugin's backend that polls CI status and refreshes the Issues tab. The timer runs only while Papote is open and, after you restart Papote, only once you use this workspace again.
 
 ## Agents and outside services
 

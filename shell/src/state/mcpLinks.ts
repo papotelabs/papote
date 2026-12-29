@@ -10,11 +10,17 @@ import type { McpLinksSnapshot } from "@bindings/McpLinksSnapshot";
 import type { Size } from "@bindings/Size";
 import type { Accessor } from "solid-js";
 import type { TopicState } from "../api/topics";
-import { connection, useTopic } from "./client";
+import { connection, topics, useTopic } from "./client";
 
 /** The topic `mcpLinks` while the calling component lives; `active` false holds none (Try again). */
 export function useMcpLinks(active: Accessor<boolean> = () => true): Accessor<TopicState<McpLinksSnapshot>> {
   return useTopic<McpLinksSnapshot>(() => (active() ? "mcpLinks" : null));
+}
+
+/** Whether link `id` is in the list a view holds now; null: no view holds the list, so unknown. Not tracked. */
+export function linkListed(id: string): boolean | null {
+  const list = topics.peek("mcpLinks") as McpLinksSnapshot | undefined;
+  return list === undefined ? null : list.links.some((l) => l.id === id);
 }
 
 /* ---------- The calls ---------- */

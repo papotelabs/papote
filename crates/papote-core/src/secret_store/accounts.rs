@@ -7,7 +7,7 @@
 //! [`AccountError::Locked`], in the store's own words.
 
 use super::service::SecretService;
-use super::{MAX_VALUE_BYTES, SecretText};
+use super::{MAX_VALUE_BYTES, SecretText, saved};
 use crate::accounts::{AccountError, AccountSecret, AccountSecrets};
 use async_trait::async_trait;
 
@@ -34,9 +34,9 @@ impl AccountSecrets for SecretService {
                 )));
             }
         }
-        self.store().put(&secret.key(), value).await?;
+        let unsure = saved(self.store().put(&secret.key(), value).await)?;
         self.publish_change().await;
-        Ok(())
+        unsure.map_or(Ok(()), |e| Err(e.into()))
     }
 
     async fn is_locked(&self) -> bool {

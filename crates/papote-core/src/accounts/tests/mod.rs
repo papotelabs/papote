@@ -5,4 +5,5 @@ mod clients_tests;
 mod connect_tests;
 mod plugin_source_tests;
 mod sign_out_tests;
+mod unsure_tests;
 mod world;

@@ -76,11 +76,20 @@ impl KeyCell {
                         made
                     }
                 };
-                timeout(KEY_WAIT, self.secrets.put(&name, Some(&kept)))
+                let wrote = timeout(KEY_WAIT, self.secrets.put(&name, Some(&kept)))
                     .await
-                    .map_err(|_| slow("write"))?
-                    .map_err(|e| refusal(&e))?;
-                eprintln!("papote-server: push: a signing key was made and kept");
+                    .map_err(|_| slow("write"))?;
+                match wrote {
+                    Ok(()) => eprintln!("papote-server: push: a signing key was made and kept"),
+                    // The store holds it now: it is the key, never replaced by another. Constant
+                    // words: the store's error is not formatted into the log.
+                    Err(e) if e.was_saved() => eprintln!(
+                        "papote-server: push: a signing key was made and saved, but it may not \
+                         survive a power cut: the secret store's folder could not be flushed \
+                         to disk"
+                    ),
+                    Err(e) => return Err(refusal(&e)),
+                }
                 key
             }
             Err(e) => return Err(refusal(&e)),
@@ -125,6 +134,18 @@ mod tests {
             again.public_key(),
             "a restart reads it back"
         );
+    }
+
+    #[tokio::test]
+    async fn a_key_saved_but_not_flushed_is_used_and_never_replaced() {
+        let store = Arc::new(MemorySecretStore::new(true));
+        store.set_unsure(true);
+        let made = KeyCell::new(store.clone()).get().await;
+        let Ok(made) = made else {
+            panic!("the saved key is used");
+        };
+        let again = KeyCell::new(store.clone()).get().await.unwrap();
+        assert_eq!(made.public_key(), again.public_key());
     }
 
     /// A store whose every read and write fails the same way.
