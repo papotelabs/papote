@@ -61,7 +61,8 @@ export function InstallView(props: { result: PluginInstallPlanResult; path: stri
         <div class={MP_ID}>
           <h1 id="mp-name" class={MP_NAME}>{plan().name}</h1>
           <span class={MP_BY}>
-            <Show when={details().publisher}>{(p) => <>{ins("view.by", { publisher: p().name })} </>}</Show>
+            {/* Unsigned: the name is the package's own claim, which no source vouches for. */}
+            <Show when={details().publisher}>{(p) => <><span data-part="publisher">{ins("view.claimsBy", { publisher: p().name })}</span>{" "}</>}</Show>
             <span class={BADGE_FILE} title={ins("view.fromFileTitle")} data-origin="file">
               <Glyph name="file" /> {ins("view.fromFile")}
             </span>

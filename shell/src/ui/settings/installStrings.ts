@@ -40,6 +40,7 @@ const EN = {
   "pick.failed": "The file dialog could not open: {message}",
   // The install view (InstallView.tsx)
   "view.by": "by {publisher}",
+  "view.claimsBy": "says it is by {publisher} · not verified",
   "view.fromFile": "From a file",
   "view.fromFileTitle": "Installed from a file, unsigned: no source or publisher vouches for it",
   "view.version": "v{version}",

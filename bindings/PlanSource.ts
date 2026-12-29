@@ -22,4 +22,15 @@ badge: string | null,
  * The fingerprint of the key that vouched for the package, as recorded in
  * `installed.json`.
  */
-keyFingerprint: string, };
+keyFingerprint: string, 
+/**
+ * The publisher of the version planned, as the source's signed record names it: never the
+ * package's own manifest, which can claim any name. `null` when the record names none: the
+ * confirmation then says that the publisher is not verified.
+ */
+publisher: string | null, 
+/**
+ * Papote's team reviewed the version planned ("Reviewed by Papote"): `true` only from the
+ * Papote catalogue, as its signed record says.
+ */
+reviewed: boolean, };

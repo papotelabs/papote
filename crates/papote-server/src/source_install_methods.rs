@@ -15,6 +15,8 @@
 //!    `plugin.json` must name the target's id and version (`package-mismatch`).
 //! 5. It is planned with the record's `papote` range and kept as a file's plan:
 //!    `plugin.install { planId }`, `plugin.undoInstall` and `plugin.uninstall` are unchanged.
+//!    The answer's `source` names the publisher and the review of that record ([`vouched`]),
+//!    never the manifest's.
 //!
 //! **A file install is replaced only on request**: this method is that request
 //! (the store page's **Install from <source>…**); nothing calls it on its own. The answer's
@@ -33,13 +35,14 @@ use crate::catalogue_mirrors::read_verified;
 use crate::install_methods::{PAPOTE_VERSION, blocking, refused, scope};
 use crate::install_pending::Pending;
 use crate::methods::App;
+use crate::remote_read::trusts_reviewed;
 use crate::rpc::{RpcError, codes, parse_params, to_json};
 use crate::source_checks::{channel_of, trusted_root};
 use crate::source_install_rpc::{PlanSource, PluginSourcePlanParams, PluginSourcePlanResult};
 use crate::sources_methods::PluginSources;
 use papote_artifacts::client::SourceRequest;
 use papote_artifacts::client::download::{DownloadError, Opened};
-use papote_artifacts::client::index::IndexedVersion;
+use papote_artifacts::client::index::{IndexedCard, IndexedVersion};
 use papote_artifacts::client::problem::SourceError;
 use papote_core::background::{BackgroundBegin, PapotePart};
 use papote_core::plugin::install::InstallOrigin;
@@ -132,6 +135,8 @@ impl App {
             }
         };
         let picked = picked(&source.id, &opened, p)?;
+        // From the record just verified, before the package is read: never its manifest.
+        let (publisher, reviewed) = vouched(&source, &picked.card);
         let download = blocking({
             let incoming = installed.incoming.clone();
             move || Ok(incoming.download()?)
@@ -179,6 +184,8 @@ impl App {
                 name: view.name,
                 badge: view.badge,
                 key_fingerprint: opened.root_fingerprint,
+                publisher,
+                reviewed,
             },
             replaces_origin,
         })
@@ -293,6 +300,14 @@ fn picked(
         })
 }
 
+/// Who vouches for a version `source` signed, as its plan's confirmation names it: the publisher
+/// of `card`, its signed record (blank: none), never the package's manifest; and the review,
+/// kept only from the source whose review it is ([`trusts_reviewed`], the listing's rule).
+fn vouched(source: &SavedSource, card: &IndexedCard) -> (Option<String>, bool) {
+    let publisher = card.publisher.clone().filter(|p| !p.trim().is_empty());
+    (publisher, trusts_reviewed(source) && card.reviewed)
+}
+
 /// The refusal a source's error is shown as.
 fn class(source: &SourceId, e: SourceError) -> SourcePlanRefusal {
     let source_id = source.clone();
@@ -312,4 +327,46 @@ fn class(source: &SourceId, e: SourceError) -> SourcePlanRefusal {
 /// Removes a download's candidate folder on the blocking threads.
 fn drop_off_thread(download: Download) {
     tokio::task::spawn_blocking(move || drop(download));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use papote_core::plugin::sources::SourceKind;
+
+    fn card(publisher: Option<&str>, reviewed: bool) -> IndexedCard {
+        IndexedCard {
+            publisher: publisher.map(str::to_owned),
+            reviewed,
+            ..IndexedCard::default()
+        }
+    }
+
+    #[test]
+    fn the_review_is_kept_only_from_the_papote_catalogue() {
+        let catalogue = SavedSource::catalogue();
+        let signed = card(Some("Acme"), true);
+        assert_eq!(vouched(&catalogue, &signed), (Some("Acme".into()), true));
+        assert!(!vouched(&catalogue, &card(Some("Acme"), false)).1);
+        for kind in [
+            SourceKind::CompanyCopy,
+            SourceKind::CommunityRegistry,
+            SourceKind::OfflineExport,
+            SourceKind::LocalFolder,
+        ] {
+            let mut other = SavedSource::catalogue();
+            other.kind = kind;
+            other.id = SourceId::parse("acme").expect("a valid id");
+            assert_eq!(vouched(&other, &signed), (Some("Acme".into()), false));
+        }
+    }
+
+    #[test]
+    fn a_blank_signed_publisher_is_none() {
+        let catalogue = SavedSource::catalogue();
+        for blank in ["", "  "] {
+            assert_eq!(vouched(&catalogue, &card(Some(blank), false)).0, None);
+        }
+        assert_eq!(vouched(&catalogue, &card(None, true)).0, None);
+    }
 }
