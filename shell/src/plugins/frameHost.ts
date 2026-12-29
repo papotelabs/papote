@@ -302,16 +302,17 @@ export function mountIframe(url: string, onMessage: (data: unknown) => void): Fr
   window.addEventListener("message", listener);
   iframe.src = url;
   document.body.appendChild(iframe);
-  return {
+  const frame: FramePort = {
     // The frame's origin is opaque, and an opaque origin has no name to target: postMessage(m,
     // "null") throws a SyntaxError, so "*" is the only target that reaches it. The message goes to
-    // this iframe's window alone, whose sandbox attribute holds across any navigation; once its
-    // navigation away is seen (above, best effort) it gets nothing more. What is sent is the
-    // plugin's own module and the block's text, nothing of the page's.
-    post: (m) => { if (!navigatedAway) iframe.contentWindow?.postMessage(m, "*"); },
+    // this iframe's window alone, whose sandbox attribute holds across any navigation. What is sent
+    // is the plugin's own module and the block's text, nothing of the page's.
+    post: (m) => { iframe.contentWindow?.postMessage(m, "*"); },
     remove: () => {
       window.removeEventListener("message", listener);
       iframe.remove();
     },
   };
+  // Once its navigation away is seen (above, best effort) it gets nothing more.
+  return { ...frame, post: (m) => { if (!navigatedAway) frame.post(m); } };
 }
