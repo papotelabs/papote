@@ -107,7 +107,7 @@ function RemoteBackendCard(props: { bridge?: RemoteBridge; seam?: RemoteSeam; al
   const restartNotice = () => (
     <div class={WS_ACTIONS} data-part="remote-restart">
       <Text>{rbt("restart.notice")}</Text>
-      <Button tone="primary" size="large" disabled={restarting()} data-action="restart-remote-backend" onPress={() => void restart()}>
+      <Button tone="primary" disabled={restarting()} data-action="restart-remote-backend" onPress={() => void restart()}>
         {restarting() ? rbt("restart.busy") : rbt("restart.button")}
       </Button>
     </div>
@@ -135,7 +135,7 @@ function RemoteBackendCard(props: { bridge?: RemoteBridge; seam?: RemoteSeam; al
         {(message) => (
           <div class={WS_ACTIONS}>
             <p class={FORM_ERROR} role="alert">{rbt("loadFailed", { message: message() })}</p>
-            <Button size="large" data-action="retry-remote-backend" onPress={() => void load()}>{rbt("retry")}</Button>
+            <Button data-action="retry-remote-backend" onPress={() => void load()}>{rbt("retry")}</Button>
           </div>
         )}
       </Show>
@@ -178,10 +178,10 @@ function RemoteBackendCard(props: { bridge?: RemoteBridge; seam?: RemoteSeam; al
                   {(m) => <p class={FORM_ERROR} role="alert" data-save-error="">{m()}</p>}
                 </Show>
                 <div class={WS_ACTIONS}>
-                  <Button type="submit" tone="primary" size="large" disabled={busy()} data-action="save-remote-backend">
+                  <Button type="submit" tone="primary" disabled={busy()} data-action="save-remote-backend">
                     {busy() ? rbt("saving") : rbt("save")}
                   </Button>
-                  <Button size="large" disabled={busy() || (s().address === null && !s().keySet)} data-action="clear-remote-backend" onPress={() => void clear()}>
+                  <Button disabled={busy() || (s().address === null && !s().keySet)} data-action="clear-remote-backend" onPress={() => void clear()}>
                     {rbt("useLocal")}
                   </Button>
                   <output class={RB_SAID}>{done() ?? ""}</output>

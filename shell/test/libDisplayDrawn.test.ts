@@ -6,7 +6,7 @@
 import { createComponent, createSignal, For } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { Progress, Table, TableCell, TableRow } from "../src/ui/lib/display";
+import { Empty, Progress, Table, TableCell, TableRow } from "../src/ui/lib/display";
 
 let dispose: (() => void) | undefined;
 beforeAll(() => {
@@ -20,6 +20,23 @@ function mount(draw: () => unknown): HTMLElement {
   dispose = render(() => draw() as Element, host);
   return host;
 }
+
+describe("a plugin's empty state", () => {
+  it("compact: the icon beside the words, with no room lifted around them", () => {
+    const host = mount(() => createComponent(Empty, { title: "Not set up", text: "Add a key.", icon: "key", level: 3, compact: true }));
+    const box = host.querySelector<HTMLElement>("[data-empty='plugin']");
+    expect(box?.hasAttribute("data-compact")).toBe(true);
+    expect(box?.className).not.toMatch(/pbe-|justify-center/);
+    expect(box?.querySelector("h3")?.textContent).toBe("Not set up");
+  });
+
+  it("stacked and centred by default", () => {
+    const host = mount(() => createComponent(Empty, { title: "No scripts yet", level: 2 }));
+    const box = host.querySelector<HTMLElement>("[data-empty='plugin']");
+    expect(box?.hasAttribute("data-compact")).toBe(false);
+    expect(box?.className).toMatch(/justify-center/);
+  });
+});
 
 describe("a progress bar's threshold mark", () => {
   it("is drawn at 0, the bar's start", () => {

@@ -3,6 +3,19 @@
 
 import { cx } from "../lib/native";
 
+/**
+ * The page's head: the tile, the title and its badges, the actions on the first line; the
+ * workspace picker, description and lede under them, as wide as the title and the actions. On a
+ * narrow page the actions go straight under the title.
+ */
+export const PP_HEAD = "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1";
+export const PP_HEAD_LOGO = "col-start-1 row-start-1";
+export const PP_HEAD_TITLE = "col-start-2 row-start-1 min-inline-0";
+export const PP_HEAD_ACTS = cx(
+  "col-start-3 row-start-1 flex flex-none flex-wrap items-center gap-2",
+  "@max-[35rem]/page:col-start-2 @max-[35rem]/page:row-start-2",
+);
+export const PP_HEAD_WORDS = "col-[2/-1] row-start-2 flex min-inline-0 flex-col items-start @max-[35rem]/page:row-start-3";
 /** A list of rows, without bullets. */
 export const PP_LIST = "m-0 flex list-none flex-col p-0";
 /** One row: an icon, the words, and what sits at the end (a badge, a link). */

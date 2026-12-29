@@ -8,7 +8,7 @@ import type { Size } from "@bindings/Size";
 import type { ToolView } from "@bindings/ToolView";
 import type { RiskSizesView, SizeRow } from "../api/levelWire";
 import { createStore, reconcile, unwrap } from "solid-js/store";
-import { kindOf } from "./levelRules";
+import { itemWords, kindOf, kindWords } from "./levelRules";
 
 /** The sizes, smallest first. */
 export const SIZES: readonly Size[] = ["small", "medium", "large"];
@@ -70,6 +70,12 @@ export function withoutSize(rows: readonly SizeRow[], item: string): SizeRow[] {
 export function resetSize(rows: readonly SizeRow[], shipped: readonly SizeRow[], item: string): SizeRow[] {
   const was = shippedSize(shipped, item);
   return was === undefined ? withoutSize(rows, item) : withSize(rows, item, was);
+}
+
+/** Whether the row of `item` shows under the filter typed: the item, its plain words or its group's heading hold the text (an empty filter shows all). */
+export function sizeRowShown(filter: string, item: string): boolean {
+  const text = filter.trim().toLowerCase();
+  return [item, itemWords(item), kindWords(kindOf(item), true)].some((words) => words.toLowerCase().includes(text));
 }
 
 /** The rows' kinds, in the page's order: what the page draws a group for. */

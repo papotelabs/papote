@@ -2,12 +2,24 @@ import { describe, expect, it } from "vitest";
 import type { MockupSummary } from "../shared/types.ts";
 import { asCardData, asListing } from "../shared/types.ts";
 import { allFolders, crumbs, findFolder, folderPath } from "@papote/plugin/view";
-import { findMockup, matches, mockupHref, mockupPath, mockupTree, routeOf } from "../views/model.ts";
+import { findMockup, matches, mockupHref, mockupPath, mockupTree, normalDir, routeOf, shortName, takenIn } from "../views/model.ts";
 
 const m = (id: string, kind: MockupSummary["kind"] = "ui"): MockupSummary => {
   const at = id.lastIndexOf("/");
   return { id, name: id.slice(at + 1), dir: at === -1 ? "" : id.slice(0, at), kind, path: `.papote/mockups/${id}.ui.json`, bytes: 1 };
 };
+
+describe("a name in a folder", () => {
+  it("files the folder as the backend does, finds a name taken there ignoring case, but the one renamed", () => {
+    expect(normalDir(" a \\ b// ")).toBe("a/b");
+    const all = [m("Home"), m("auth/Sign in")];
+    expect(takenIn(all, "auth/", " sign IN ")?.id).toBe("auth/Sign in");
+    expect(takenIn(all, "", "Sign in")).toBeUndefined();
+    expect(takenIn(all, "", "home", "Home")).toBeUndefined();
+    expect(shortName("x".repeat(41))).toBe(`${"x".repeat(40)}…`);
+    expect(shortName("Home")).toBe("Home");
+  });
+});
 
 describe("the tab's addresses", () => {
   it("tells a folder from a mockup", () => {

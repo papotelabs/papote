@@ -6,9 +6,12 @@
 // providers' Detect again. A plugin's `views/<id>.ts` calls `startTab` with what it is.
 
 import { ROOT_ID, el, insert, onEnvironmentChange, onInit, poller, remove, send, setProp, type ElementNode, type MutationRecord, type ToolbarItem } from "@papote/plugin/view";
+import { askedAgain, providerLink, section as providerSection } from "@papote/plugin/provider";
 import type { KeyedProvider } from "./plugin.ts";
 import type { ModelPriceUsd, ProviderModel, ProviderPluginStatus, TierRow } from "./types.ts";
-import { Region, failure, inOrder, keyAdvice, keyBadge, loading, providersLink, readStatus, small, stateBadge, type Source } from "./draw.ts";
+import {
+  Region, failedPlace, inOrder, keyAdvice, keyBadge, loading, providersLink, readStatus, readWorked, sentence, small, stateBadge, updatedLine, type Source,
+} from "./draw.ts";
 import { chosenBy, modelLabel, pricedCount } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -29,14 +32,12 @@ interface Tab {
   status: Source<ProviderPluginStatus>;
   detecting: boolean;
   page: Page | null;
+  /** Retry of a failed read: the state read again. */
+  retry: () => void;
 }
 
-/** A section of the page: a panel with its heading (level 3, under the page's title) and its body. */
-function section(label: string, body: ElementNode) {
-  return el("ui-panel", { label }, [
-    el("ui-stack", { gap: 3, pad: 4 }, [el("ui-heading", { level: 3 }, [label]), body]),
-  ]);
-}
+/** A section of the page: the provider tabs' one section, its heading level 3 under the page's title. */
+const section = (label: string, body: ElementNode) => providerSection(label, [], body);
 
 /** The header's one action, Refresh, disabled while a Detect runs. */
 const refreshItems = (s: Strings, busy: boolean): ToolbarItem[] => [{ key: "refresh", label: s.t("refresh"), icon: "refresh-cw", ...(busy ? { disabled: true } : {}) }];
@@ -59,13 +60,15 @@ function provider(st: ProviderPluginStatus, s: Strings): ElementNode {
     st.isDefault ? el("ui-status", { state: "succeeded", icon: "star" }, [s.t("isDefault")]) : el("ui-status", { state: "idle" }, [s.t("notDefault")]),
   ];
   const parts: ElementNode[] = [el("ui-row", { gap: 2, wrap: true }, badges)];
-  if (st.detail) parts.push(el("ui-text", st.problem ? { tone: "warning" } : {}, [st.detail]));
+  // The backend's sentence, but for a missing key: the badge says it, and the API key card what to do.
+  if (st.detail && st.problem !== "no-key") parts.push(el("ui-text", st.problem ? { tone: "warning" } : {}, [sentence(st.detail)]));
   parts.push(el("ui-text", { size: "small", emphasis: "low" }, s.rich("providerSub", { providers: providersLink(s) })));
   return el("ui-stack", { gap: 3 }, parts);
 }
 
 function key(st: ProviderPluginStatus, s: Strings): ElementNode {
-  return el("ui-stack", { gap: 3 }, [el("ui-row", { gap: 2, wrap: true }, [keyBadge(st, s)]), ...keyAdvice(st, s)]);
+  const badge = keyBadge(st, s);
+  return el("ui-stack", { gap: 3 }, [...(badge ? [el("ui-row", { gap: 2, wrap: true }, [badge])] : []), ...keyAdvice(st, s)]);
 }
 
 /** A price cell: the amount in US dollars, or "Not known" when Papote's table has none. */
@@ -130,34 +133,34 @@ function tiers(st: ProviderPluginStatus, s: Strings): ElementNode {
 
 /** The last section: the page of the provider's own, a plain link opened outside. */
 function outside(s: Strings): ElementNode {
-  const body = el("ui-stack", { gap: 2 }, [small(s.t("outsideText")), el("ui-link", { href: s.plugin.outside }, [s.t("outsideLink")])]);
+  const body = el("ui-stack", { gap: 2 }, [small(s.t("outsideText")), providerLink(s.plugin.outside, s.t("outsideLink"))]);
   return section(s.t("outsideHeading"), body);
 }
 
-/** The sections of a read status: side by side in twos, the models alone on their row for a plugin with a long list. */
+/** The sections of a read status: side by side in twos, the models alone on their row: four columns need the width, or a price breaks in two. */
 function sections(st: ProviderPluginStatus, s: Strings): ElementNode[] {
   const pair = (a: ElementNode, b: ElementNode) => el("ui-grid", { columns: 2, gap: 4 }, [a, b]);
   const top = pair(section(s.t("providerHeading"), provider(st, s)), section(s.t("keyHeading"), key(st, s)));
   const modelList = section(s.t("modelsHeading"), models(st, s));
   const tierList = section(s.t("tiersHeading"), tiers(st, s));
-  return s.plugin.wideModels ? [top, modelList, pair(tierList, outside(s))] : [top, pair(modelList, tierList), outside(s)];
+  return [top, modelList, pair(tierList, outside(s))];
 }
 
 function content(tab: Tab): ElementNode[] {
   const { s, status } = tab;
   const head: ElementNode[] = tab.detecting ? [el("ui-spinner", { label: s.t("detecting") })] : [];
   if (status.state === "loading") return [...head, loading(s)];
-  if (status.state === "failed") return [...head, failure(s.t("failed", { reason: status.reason })), outside(s)];
+  // A failed read: the toast, and in its place the empty state "not loaded" with Retry.
+  if (status.state === "failed") return [...head, failedPlace(s, status.reason, tab.retry, true), outside(s)];
+  readWorked(s);
   return [...head, ...sections(status.value, s)];
 }
 
+/** The header's one time: when the providers were last detected. */
 function drawMeta(tab: Tab): MutationRecord[] {
   if (!tab.page) return [];
   const { s, status } = tab;
-  const at = status.state === "ok" ? status.value.detectedAt : null;
-  let line = "";
-  if (status.state === "ok") line = at === null ? s.t("notDetected") : s.t("detected", { age: s.ago(at, Date.now()) });
-  return tab.page.meta.fill(small(line));
+  return tab.page.meta.fill(updatedLine(s.locale, status.state === "ok" ? status.value.detectedAt : null));
 }
 
 function drawBody(tab: Tab): MutationRecord[] {
@@ -167,19 +170,23 @@ function drawBody(tab: Tab): MutationRecord[] {
 
 /** Starts `plugin`'s tab: to call once, from the view's module. */
 export function startTab(plugin: KeyedProvider): void {
-  const tab: Tab = { s: strings(plugin, "en"), status: { state: "loading" }, detecting: false, page: null };
+  const tab: Tab = { s: strings(plugin, "en"), status: { state: "loading" }, detecting: false, page: null, retry: () => undefined };
 
   /** Each answer drawn; one the same as the last only moves the age line, so a focus is kept. */
   const take = inOrder((v: Source<ProviderPluginStatus>) => {
-    const same = JSON.stringify(v) === JSON.stringify(tab.status);
+    // A failure is drawn again whole, so a Retry that fails alike tells it again.
+    const same = v.state !== "failed" && JSON.stringify(v) === JSON.stringify(tab.status);
     tab.status = v;
     send(...(same ? drawMeta(tab) : drawBody(tab)));
   });
+  tab.retry = () => { void take(readStatus(plugin, false)); };
 
   /** Refresh: the providers' Detect, then the answer; the button disabled until it comes. */
   async function detect(): Promise<void> {
     if (tab.detecting || !tab.page) return;
     tab.detecting = true;
+    // Asked by the person: a failure that stays is told again.
+    askedAgain();
     send(setProp(tab.page.toolbar, "items", refreshItems(tab.s, true)), ...drawBody(tab));
     try {
       await take(readStatus(plugin, true));

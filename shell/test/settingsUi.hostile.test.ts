@@ -130,12 +130,12 @@ describe("string tables with hostile values", () => {
   it("does not read a prototype property as a value", () => {
     const values = JSON.parse('{"__proto__": "x"}') as Record<string, string>;
     expect(st("log.open", values)).toBe("Open {plugin}'s Activity");
-    expect(lt("memory.default", {})).toBe("{n} MiB (default)");
+    expect(lt("memory.default", {})).toBe("{n} MB (default)");
   });
 
   // The catalogue takes no locale: numbers are written in the one the engine runs in (state/catalog.ts).
   it("fills a number without being handed a locale", () => {
-    expect(lt("memory.default", { n: 64 })).toBe("64 MiB (default)");
+    expect(lt("memory.default", { n: 64 })).toBe("64 MB (default)");
   });
 });
 

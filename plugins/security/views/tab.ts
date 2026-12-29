@@ -10,12 +10,14 @@
 // The page is built once and its parts are replaced alone (`Region`), so a poll never resets the
 // person's scroll in the other pane, nor the Mark safe dialog they are typing in. While anything
 // runs (a scanner, the image's build, the backend's checks) the tab polls `scans`, which carries
-// the states alone, and reads the findings again only when a result changed.
+// the states alone, and reads the findings again only when a result changed. A failed read or
+// action is a toast (failures.ts), never a callout in the layout.
 
-import { LiveProp, ROOT_ID, Region, call, el, environment, errorMessage, insert, onDispose, onEnvironmentChange, onInit, onVisibilityChange, poller, send, type Child, type MutationRecord, type ViewSize } from "@papote/plugin/view";
-import { ALL, BUILTIN, asAnswer, asStates, busy, folderOf, inScope, openCounts, resultKey, sectionOf, type Answer, type Finding, type Section, type States } from "./model.ts";
-import { consentDialog, findingRow, headRow, markDialog, sectionBar, type MarkActions, type Ui } from "./parts.ts";
-import { scannerList } from "./scanners.ts";
+import { ROOT_ID, ReadTeller, Region, call, el, environment, errorMessage, insert, navigate, onDispose, onEnvironmentChange, onInit, onVisibilityChange, poller, remove, send, type Child, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import { TOAST, tabTellers } from "./failures.ts";
+import { ALL, BUILTIN, asAnswer, asStates, busy, folderOf, inScope, offAndEmpty, openCounts, resultKey, sectionOf, type Answer, type Finding, type Section, type States } from "./model.ts";
+import { consentDialog, findingRow, headRow, markDialog, sectionBar, settingOf, type MarkActions, type Ui } from "./parts.ts";
+import { scannerActions, scannerList, scannerSelect } from "./scanners.ts";
 import { scopeStatus } from "./status.ts";
 import { strings, type SecurityWords } from "./strings.ts";
 
@@ -24,10 +26,9 @@ const POLL_MS = 10_000;
 let w: SecurityWords = strings("en");
 let size: ViewSize = "regular";
 let answer: Answer | null = null;
-/** Why the last read failed; cleared by the next answer. */
-let readError: string | null = null;
-/** Why the person's last action (Stop, Mark safe, Take back) failed; kept until their next action. */
-let actionError: string | null = null;
+/** Whether the last read failed (told in a toast, once); cleared by the next answer. */
+let readFailed = false;
+const reads = new ReadTeller(TOAST.read);
 /** The selected row of the list: ALL, BUILTIN or a scanner's id. */
 let scope: string = ALL;
 let section: Section = "secrets";
@@ -36,6 +37,9 @@ let loading = false;
 let marking: Finding | null = null;
 let reason = "";
 let wholeFolder = false;
+/** The mark being written, and why the last one was refused: the dialog's `busy` and `error`. */
+let markBusy = false;
+let markError: string | null = null;
 let consent = false;
 /** Whether a scanner's notes are unfolded, by `<scope>:<scanner>`, once the person folded or unfolded them. */
 const notesOpen = new Map<string, boolean>();
@@ -45,26 +49,41 @@ let findingsVersion = 0;
 let statesVersion = 0;
 let statesJson = "";
 
-// The page: built once, each region replaced alone.
+// The page: the header, the body (built again when the size or the locale changes) and the dialog;
+// each region is replaced alone.
 const head = new Region();
-const left = new Region({ gap: 0, pad: 2 });
-const status = new Region();
-const found = new Region();
 const dialog = new Region();
-const leftScroll = el("ui-scroll", { label: "" }, [left.node]);
-const rightScroll = el("ui-scroll", { label: "" }, [el("ui-stack", { gap: 3, pad: 3 }, [status.node, found.node])]);
-const splitter = el("ui-splitter", { label: "", value: 28, min: 18, max: 50, direction: "row" }, [leftScroll, rightScroll]);
-const direction = new LiveProp(splitter, "direction");
-const minShare = new LiveProp(splitter, "min");
+let left = new Region();
+let status = new Region();
+let found = new Region();
+let root: ElementNode | null = null;
+/** What the body drawn was built for: its shape and locale; empty before the first. */
+let bodyKey = "";
 
 /**
- * The list's least share by size: compact stacks it on the findings; regular, which starts at
- * 768 px (less with a smaller root font), keeps it at least about 240 px wide so a row's name and
- * its badges never squeeze or clip.
+ * The body by size. Regular and wide: the list beside the findings, at regular (which starts at
+ * 768 px) at least about 240 px wide so a row's name and badges never squeeze. Compact: the list
+ * is no pane (stacked, it got a quarter of the height and showed two rows of nine) but one select
+ * at the top of the findings' own scroll.
  */
-const MIN_SHARE: Record<ViewSize, number> = { compact: 18, regular: 32, wide: 18 };
-const labels = { layout: new LiveProp(splitter, "label"), scanners: new LiveProp(leftScroll, "label"), findings: new LiveProp(rightScroll, "label") };
-let built = false;
+function buildBody(): ElementNode {
+  const compact = size === "compact";
+  left = new Region(compact ? { gap: 0 } : { gap: 0, pad: 2 });
+  status = new Region();
+  found = new Region();
+  const right = el("ui-scroll", { label: w.t("findingsPane") }, [el("ui-stack", { gap: 3, pad: 3 }, [...(compact ? [left.node] : []), status.node, found.node])]);
+  if (compact) return right;
+  return el("ui-splitter", { label: w.t("layout"), value: 28, min: size === "wide" ? 18 : 32, max: 50, direction: "row" }, [el("ui-scroll", { label: w.t("scannersPane") }, [left.node]), right]);
+}
+
+/** The records that put the body of the size and locale in place, between the header and the dialog. */
+function bodyRecords(page: ElementNode): MutationRecord[] {
+  const key = `${size}:${w.locale}`;
+  if (key === bodyKey) return [];
+  const records = bodyKey === "" ? [] : [remove(page, 1)];
+  bodyKey = key;
+  return [...records, insert(page, 1, buildBody())];
+}
 
 /** What the next read asks: a handler and its arguments, or null for the poll of `scans`. */
 let request: { handler: string; args: Record<string, unknown> } | null = null;
@@ -72,9 +91,8 @@ let request: { handler: string; args: Record<string, unknown> } | null = null;
 /** What a read brought: a whole answer, or the states alone. */
 type Read = { full: Answer } | { states: States };
 
-function userAction(): void {
-  actionError = null;
-}
+/** Retry as the tellers take it: reads the findings again. */
+const retry = () => tabTellers.again(w, () => void load());
 
 /** Reads through `handler` (`findings`, `runAll`) with `args`, draws, and polls while anything runs. */
 function load(args: Record<string, unknown> = {}, handler = "findings"): Promise<void> {
@@ -98,7 +116,8 @@ const poll = poller<Read>({
   },
   onAnswer: (got) => {
     loading = false;
-    readError = null;
+    readFailed = false;
+    reads.end(null, false, retry());
     if ("full" in got) {
       answer = got.full;
       findingsVersion += 1;
@@ -111,9 +130,13 @@ const poll = poller<Read>({
     render();
     if (request === null && answer && !busy(answer)) poll.stop();
   },
+  // Told in a toast: at once when the person asked for the read, else only when the failure is new.
+  // What was read before stays on screen.
   onError: (e) => {
+    const asked = loading;
     loading = false;
-    readError = errorMessage(e);
+    readFailed = true;
+    reads.end(w.t("readFailed", { reason: errorMessage(e) }), asked, retry());
     render();
     if (request === null) poll.stop();
   },
@@ -132,38 +155,41 @@ function noteStates(states: States): void {
 
 /** Stops `scanners` (none: every one running), then reads again. */
 async function stop(scanners?: string[]): Promise<void> {
-  userAction();
   try {
     await call("stop", scanners ? { scanners } : {});
   } catch (e) {
-    actionError = w.t("stopFailed", { reason: errorMessage(e) });
+    tabTellers.tell(w, TOAST.action, w.t("stopFailed", { reason: errorMessage(e) }));
   }
   await load();
 }
 
+/** Writes the mark: the dialog is busy meanwhile, and a refusal is its error, the form kept open with what was typed. */
 async function mark(finding: Finding): Promise<void> {
-  userAction();
+  if (markBusy || reason.trim() === "") return;
   const target = wholeFolder ? { path: folderOf(finding.path) } : { id: finding.id, path: finding.path, what: finding.what };
+  markBusy = true;
+  markError = null;
+  render();
   try {
     await call("allow", { ...target, reason: reason.trim() });
-    closeMark();
-    await load();
   } catch (e) {
-    actionError = errorMessage(e);
+    markBusy = false;
+    markError = errorMessage(e);
     render();
+    return;
   }
+  closeMark();
+  await load();
 }
 
 async function takeBack(finding: Finding): Promise<void> {
-  userAction();
   const accepted = finding.accepted;
   const target = accepted?.rule === "path" ? { path: accepted.path } : { id: finding.id };
   try {
     await call("revoke", target);
     await load();
   } catch (e) {
-    actionError = errorMessage(e);
-    render();
+    tabTellers.tell(w, TOAST.action, w.t("takeBackFailed", { reason: errorMessage(e) }));
   }
 }
 
@@ -171,6 +197,8 @@ function closeMark(): void {
   marking = null;
   reason = "";
   wholeFolder = false;
+  markBusy = false;
+  markError = null;
   render();
 }
 
@@ -179,6 +207,7 @@ const markActions: MarkActions = {
     wholeFolder = whole;
     render();
   },
+  // The field is the shell's: only whether the form can be sent is drawn, never the text again.
   setReason: (value) => {
     const was = reason.trim() === "";
     reason = value;
@@ -204,23 +233,15 @@ const ui = (): Ui => ({
   showSafe,
   allNotes,
   notesOpen,
+  nameOf: (source) => (source === BUILTIN ? w.t("sourceBuiltin") : (answer?.scans.find((s) => s.id === source)?.label ?? source)),
   select: (next) => {
     scope = next;
     render();
   },
-  run: (id) => {
-    userAction();
-    void load({ start: [id] });
-  },
+  run: (id) => void load({ start: [id] }),
   stop: (ids) => void stop(ids),
-  runAll: () => {
-    userAction();
-    void load({}, "runAll");
-  },
-  scanAgain: () => {
-    userAction();
-    void load({ refresh: true });
-  },
+  runAll: () => void load({}, "runAll"),
+  scanAgain: () => void load({ refresh: true }),
   // The shell already shows the fold: kept for the next draw, nothing to send.
   setNotesOpen: (key, open) => {
     notesOpen.set(key, open);
@@ -238,7 +259,6 @@ const ui = (): Ui => ({
     render();
   },
   startMark: (finding) => {
-    userAction();
     marking = finding;
     reason = "";
     wholeFolder = false;
@@ -251,28 +271,45 @@ const ui = (): Ui => ({
   },
 });
 
-/** The findings of the selected row: the section chips, then those of the chosen section. */
+/**
+ * The findings of the selected row: the section chips, then those of the chosen section. Before
+ * the first answer, the reading state or "Findings not loaded" with Retry; for a scanner that is
+ * off with nothing listed, that it is off and has not looked, with the one way to turn it on.
+ */
 function findingsPart(u: Ui): Child {
-  const findings = (answer?.findings ?? []).filter((f) => inScope(f, u.scope));
+  if (answer === null) {
+    if (readFailed) return tabTellers.notLoadedPage(w, "findingsNotLoaded", () => void load());
+    return el("ui-empty", { title: w.t("readingRepository") }, [el("ui-spinner", { label: w.t("readingRepository") })]);
+  }
+  const off = offAndEmpty(answer, u.scope);
+  if (off) return el("ui-empty", { title: w.t("offTitle", { scanner: off.label }), text: w.t("offText"), icon: "shield" }, scannerActions(u, off));
+  const findings = answer.findings.filter((f) => inScope(f, u.scope));
   const items: Child[] = [sectionBar(u, findings)];
   const shown = findings.filter((f) => sectionOf(f.kind) === section && (showSafe || !f.accepted));
-  if (answer === null && !readError) items.push(el("ui-spinner", { label: w.t("readingRepository") }));
-  else if (shown.length === 0) items.push(el("ui-empty", { title: w.t("emptyTitle"), text: w.t("emptyText") }));
+  if (shown.length === 0) items.push(el("ui-empty", { title: w.t("emptyTitle"), text: w.t("emptyText"), icon: "shield" }));
   else items.push(...shown.flatMap((f, index) => (index > 0 ? [el("ui-divider", {}), findingRow(u, f)] : [findingRow(u, f)])));
-  if (answer?.truncated) items.push(el("ui-text", { size: "small" }, [w.t("checksTruncated")]));
+  if (answer.truncated) items.push(el("ui-text", { size: "small" }, [w.t("checksTruncated")]));
   return el("ui-stack", { gap: 2 }, items);
 }
 
 function dialogRecords(): MutationRecord[] {
   if (marking) {
     const finding = marking;
-    return dialog.showDrawn(["mark", w.locale, finding.id], () => markDialog(w, finding, markActions), { wholeFolder, hasReason: reason.trim() !== "" });
+    const state = { wholeFolder, hasReason: reason.trim() !== "", busy: markBusy, error: markError };
+    return dialog.showDrawn(["mark", w.locale, finding.id], () => markDialog(w, finding, markActions), state);
   }
   if (consent) {
+    const close = (): void => {
+      consent = false;
+      render();
+    };
     return dialog.show(["consent", w.locale], () =>
-      consentDialog(w, () => {
-        consent = false;
-        render();
+      consentDialog(w, {
+        open: () => {
+          navigate(settingOf("trufflehog"));
+          close();
+        },
+        close,
       }),
     );
   }
@@ -281,22 +318,19 @@ function dialogRecords(): MutationRecord[] {
 
 /** Sends what changed since the last draw: each region is drawn again only when its key changed. */
 function render(): void {
-  if (!built) return;
+  if (!root) return;
   const u = ui();
-  const errors = [actionError, readError].filter((e): e is string => e !== null);
+  const compact = size === "compact";
   const list = { scans: answer?.scans ?? [], checks: answer?.checks ?? null, counts: openCounts(answer?.findings ?? []) };
   const records: MutationRecord[] = [
+    // First: it makes the regions the next lines fill.
+    ...bodyRecords(root),
     ...head.show([w.locale, statesVersion, loading], () => headRow(u, answer?.scans ?? [])),
-    // The list stays while only the selection changes, so the row moved to keeps the focus.
-    ...left.showDrawn([w.locale, statesVersion, findingsVersion], () => scannerList(u, list), u.scope),
-    ...status.show([w.locale, statesVersion, findingsVersion, u.scope, loading, allNotes, readError, actionError], () => scopeStatus(u, answer, errors)),
-    ...found.show([w.locale, findingsVersion, u.scope, section, showSafe, answer === null, readError === null], () => findingsPart(u)),
+    // The list (a select when compact) stays while only the selection changes, so it keeps the focus.
+    ...left.showDrawn([w.locale, statesVersion, findingsVersion], () => (compact ? scannerSelect(u, list) : scannerList(u, list)), u.scope),
+    ...status.show([w.locale, statesVersion, findingsVersion, u.scope, loading, allNotes], () => scopeStatus(u, answer)),
+    ...found.show([w.locale, findingsVersion, u.scope, section, showSafe, answer === null, readFailed], () => findingsPart(u)),
     ...dialogRecords(),
-    ...direction.set(size === "compact" ? "column" : "row"),
-    ...minShare.set(MIN_SHARE[size]),
-    ...labels.layout.set(w.t("layout")),
-    ...labels.scanners.set(w.t("scannersPane")),
-    ...labels.findings.set(w.t("findingsPane")),
   ];
   if (records.length > 0) send(...records);
 }
@@ -304,8 +338,8 @@ function render(): void {
 /** Builds the page once; `render` fills it. */
 function build(): void {
   // The header pads itself; each pane pads its own column.
-  send(insert(ROOT_ID, 0, el("ui-stack", { gap: 0 }, [head.node, splitter, dialog.node])));
-  built = true;
+  root = el("ui-stack", { gap: 0 }, [head.node, dialog.node]);
+  send(insert(ROOT_ID, 0, root));
 }
 
 function takeEnvironment(): void {
@@ -322,7 +356,7 @@ onInit(async () => {
   await load();
 });
 
-// A new locale redraws every region in its words (their keys hold it); a new size turns the splitter.
+// A new locale or size builds the body again in its words and shape; the header and an open dialog stay.
 onEnvironmentChange(() => {
   takeEnvironment();
   render();

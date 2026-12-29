@@ -1,8 +1,8 @@
 // The turn mark's classes (TurnMark.tsx), by part: the keyframes are tailwind.css's mark-* ones, the
 // colours base.css's --mark-ink (muted plum, lilac-cream on dark) and --mark-live (tangerine).
 
-/** A wait (thinking, a tool running), writing, a finished turn, a failed one. */
-export type MarkState = "wait" | "writing" | "done" | "error";
+/** A wait (thinking, a tool running), writing, a finished turn, a failed one, a turn held for a free place. */
+export type MarkState = "wait" | "writing" | "done" | "error" | "held";
 
 export const MARK = "inline-flex flex-none align-middle";
 export const MARK_SVG = "block overflow-visible";
@@ -25,6 +25,9 @@ export const MARK_TAIL_LIVE =
 
 /** Done: ring and tail as one line, muted and still (the person's change to the mockup's filled bubble). */
 export const MARK_OUTLINE = "fill-none stroke-(--mark-ink) [stroke-width:2.4] [stroke-linejoin:round]";
+
+/** Held for a free place: the ring in dots, muted and still (no tangerine: nothing is alive), over the filled tail. */
+export const MARK_HELD = "fill-none stroke-(--mark-ink) [stroke-width:3] [stroke-linecap:round] [stroke-dasharray:0.1_12.4]";
 
 /** An error: the ring left open at the top right, round-capped. */
 export const MARK_BROKEN = "fill-none stroke-(--mark-ink) [stroke-width:3] [stroke-linecap:round] [stroke-dasharray:76_24]";

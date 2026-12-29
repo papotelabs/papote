@@ -58,6 +58,9 @@ coverage/
 # LLVM coverage output from instrumented test runs
 *.profraw
 
+# The release repository's root.json, fetched for a server image build (deploy/remote/README.md)
+/catalogue-root.json
+
 # Old docs (wiki, design mockups): kept local until they are redone
 /doc.old/
 

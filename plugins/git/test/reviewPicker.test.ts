@@ -58,6 +58,14 @@ const conversationChips = (): string[] => shell.all("ui-chip").map((n) => String
 const opens = (b: FakeBackend): Record<string, unknown>[] => b.reviewCalls.filter((c) => c.handler === "review.open");
 const lastSource = (b: FakeBackend): unknown => opens(b).at(-1)?.source;
 
+describe("the pane before anything is picked", () => {
+  it("says what to do once, in the Compare picker, with no line under it", async () => {
+    await startPane(backend());
+    expect([picker("Base").props.placeholder, picker("Compare").props.placeholder]).toEqual(["Pick a base", "Pick what to review."]);
+    expect(texts()).not.toContain("Pick what to review.");
+  });
+});
+
 describe("the compare picker's conversations", () => {
   it("fills both sides with the conversation's branch, its worktree and its uncommitted work", async () => {
     const b = withWorktrees(backend());

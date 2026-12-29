@@ -13,7 +13,7 @@ import { NameAvatar } from "../brand/Avatar";
 import { EmptyState } from "../brand/EmptyState";
 import { Icon } from "./Icon";
 import { GAP } from "./look";
-import { AVATAR_LABELLED, AVATAR_SIZE_OF, GRID, panelLook, GRID_CELL, GRID_CELL_FIT, GRID_CELL_FOLD, GRID_CELL_FIXED, GRID_FIXED_ROWS, GRID_GAP_VAR, PROGRESS, PROGRESS_FILL, PROGRESS_UNKNOWN, SCROLL, TABLE } from "./displayLook";
+import { AVATAR_LABELLED, AVATAR_SIZE_OF, GRID, panelLook, GRID_CELL, GRID_CELL_DOC, GRID_CELL_FIT, GRID_CELL_FOLD, GRID_CELL_FIXED, GRID_CELL_HEAD, GRID_FIXED_ROWS, GRID_GAP_VAR, PROGRESS, PROGRESS_FILL, PROGRESS_UNKNOWN, SCROLL, SCROLL_WIDE, SCROLL_WIDE_CONTENT, TABLE } from "./displayLook";
 import { GRID_CELL_PICKED } from "./gridEditLook";
 import type { DropSide, ReorderTarget } from "./listOrder";
 import type { BarSegment } from "./meters/meterModel";
@@ -22,7 +22,7 @@ import { classes, cx, toneAttr, type Native } from "./native";
 import { createRowDrag } from "./rowDrag";
 import { RowStopContext, hideClass, type RowStop } from "./tableRow";
 
-export { TableCell, TableGrip, TableLead, TableRow, TableSpanCell, hideClass } from "./tableRow";
+export { TableCell, TableGrip, TableLead, TableLine, TableRow, TableSpanCell, hideClass } from "./tableRow";
 
 /**
  * `columns` equal columns, `gap` apart (2 by default); one column under the `regular` width of its
@@ -50,15 +50,25 @@ const line = (start: number | "auto", span: number) => (start === "auto" ? `auto
 
 /**
  * One cell of a {@link Grid}, at `place`. In a `fixedRows` grid it is exactly its rows tall, or,
- * `fit`, one row that grows with its content. `picked`: an editable grid's gesture holds it.
+ * `fit`, as tall as its content (one row at least) at the top of its row, whatever its
+ * neighbours' height; elsewhere it stretches to its row. `picked`: an editable grid's gesture holds it.
  */
 export function GridCell(props: Native<HTMLDivElement> & { place: GridPlace; fixedRows?: boolean; fold?: boolean; picked?: boolean; children?: JSX.Element }) {
   const [own, rest] = splitProps(props, ["place", "fixedRows", "fold", "picked", "children", "class"]);
   const fixed = () => own.fixedRows === true && own.place.fit !== true;
+  const look = () => cx(
+    GRID_CELL,
+    GRID_CELL_HEAD,
+    own.fold !== false && GRID_CELL_FOLD,
+    own.fixedRows === true && GRID_CELL_DOC,
+    fixed() && GRID_CELL_FIXED,
+    own.fixedRows === true && own.place.fit === true && GRID_CELL_FIT,
+    own.picked === true && GRID_CELL_PICKED,
+  );
   return (
     <div
       {...rest}
-      class={classes(cx(GRID_CELL, own.fold !== false && GRID_CELL_FOLD, fixed() && GRID_CELL_FIXED, own.fixedRows === true && own.place.fit === true && GRID_CELL_FIT, own.picked === true && GRID_CELL_PICKED), own.class)}
+      class={classes(look(), own.class)}
       style={{
         "--cell-col": line(own.place.column, own.place.columns),
         "--cell-row": line(own.place.row, own.place.fit === true ? 1 : own.place.rows),
@@ -85,12 +95,17 @@ export function Panel(props: Omit<Native<HTMLElement>, "ref"> & { label?: string
   );
 }
 
-/** A box whose content scrolls; `label` names it, as a region the keyboard can scroll. */
-export function Scroll(props: Native<HTMLElement> & { label: string; children?: JSX.Element }) {
-  const [own, rest] = splitProps(props, ["label", "children", "class"]);
+/**
+ * A box whose content scrolls; `label` names it, as a region the keyboard can scroll. With
+ * `contentWidth` (px), the content is at least that wide and the box scrolls sideways when narrower.
+ */
+export function Scroll(props: Native<HTMLElement> & { label: string; contentWidth?: number; children?: JSX.Element }) {
+  const [own, rest] = splitProps(props, ["label", "contentWidth", "children", "class"]);
   return (
-    <section {...rest} class={classes(SCROLL, own.class)} role="region" aria-label={own.label} tabindex="0">
-      {own.children}
+    <section {...rest} class={classes(own.contentWidth === undefined ? SCROLL : SCROLL_WIDE, own.class)} role="region" aria-label={own.label} tabindex="0">
+      <Show when={own.contentWidth} fallback={own.children}>
+        {(w) => <div class={SCROLL_WIDE_CONTENT} style={{ "--content-w": `${w()}px` }}>{own.children}</div>}
+      </Show>
     </section>
   );
 }
@@ -265,10 +280,12 @@ export function Progress(props: Native<HTMLDivElement> & {
 }
 
 /** An empty state: `title`, the line `text`, an `icon` above them, and its `actions` (none when absent). */
-export function Empty(props: { title: string; text?: string; icon?: string; level: 1 | 2 | 3 | 4 | 5 | 6; actions?: JSX.Element }) {
+/** A plugin's empty state; `compact` (inside a card or a panel): the icon beside the words, as tall as they are. */
+export function Empty(props: { title: string; text?: string; icon?: string; level: 1 | 2 | 3 | 4 | 5 | 6; actions?: JSX.Element; compact?: boolean }) {
   return (
     <EmptyState
-      area="pane"
+      area={props.compact === true ? "popover" : "pane"}
+      layout={props.compact === true ? "compact" : "stacked"}
       name="plugin"
       level={props.level}
       title={props.title}

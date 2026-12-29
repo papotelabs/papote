@@ -60,6 +60,15 @@ pub(crate) fn spawn_lock() -> MutexGuard<'static, ()> {
     SPAWN.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+/// [`spawn_lock`] when no spawn holds it now, for [`crate::exit`].
+pub(crate) fn try_spawn_lock() -> Option<MutexGuard<'static, ()>> {
+    match SPAWN.try_lock() {
+        Ok(guard) => Some(guard),
+        Err(std::sync::TryLockError::Poisoned(p)) => Some(p.into_inner()),
+        Err(std::sync::TryLockError::WouldBlock) => None,
+    }
+}
+
 /// A child this module started: its process, its Job object (whose only strong handle this is,
 /// so dropping it kills the tree; a [`crate::MemoryMeter`] holds it weakly) and this process's
 /// ends of its standard pipes.

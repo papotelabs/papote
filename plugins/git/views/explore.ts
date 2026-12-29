@@ -1,16 +1,18 @@
 // The Git tab's History, Blame and Conflict sections (wiki: Git plugin › The tab and the panes), each
-// a small class the tab draws in its work area: the log as a `ui-commit-list` with its graph, a file's
-// blame as a `ui-blame`, and a file in conflict as a `ui-conflict`. They read through the backend's
+// a small class the tab draws in its work area: the log as a `ui-commit-list` with its graph (a
+// commit opens whole in the Review screen), a file's blame as a `ui-blame`, and a file in conflict
+// as a `ui-conflict`. They read through the backend's
 // `history`, `blame` and `conflict`; the conflict section writes the person's choices with `resolve`
 // (once every conflict has one) and stages the file only when the person presses Mark as resolved.
 // What a press or a choice changes is set on the nodes in place (a redraw would drop the choices
 // `ui-conflict` keeps), and the section asks the tab to redraw only when its data changed.
 
-import { el, send, setProp, setText, text, type ElementNode } from "@papote/plugin/view";
+import { el, navigate, send, setProp, setText, text, type ElementNode } from "@papote/plugin/view";
 import type { BlameOk, ConflictOk, HistoryCommit, NoText } from "../shared/types.ts";
 import type { Backend, Outcome } from "./data.ts";
 import { failureOf, notLoaded, tell } from "./failures.ts";
 import { blameRows, commitRows } from "./model.ts";
+import { commitHref } from "./reviewModel.ts";
 import type { Words } from "./strings.ts";
 
 type Text = ReturnType<typeof text>;
@@ -25,7 +27,7 @@ export interface SectionHost {
 }
 
 /** A date as the person's locale writes it, or the text as it came. */
-function when(w: Words, iso: string): string {
+export function when(w: Words, iso: string): string {
   const at = Date.parse(iso);
   return Number.isNaN(at) ? iso : new Date(at).toLocaleString(w.locale, { dateStyle: "medium", timeStyle: "short" });
 }
@@ -40,9 +42,14 @@ export class HistorySection {
   private loaded = false;
   private busy = false;
   private generation = 0;
+  /** The commit last chosen: still selected when the person comes back from its Review screen. */
   private selected: string | null = null;
-  private list: ElementNode<"ui-commit-list"> | null = null;
-  private detail: Text = text("");
+  /**
+   * The commit a click just opened: the `activate` of the same double-click comes after it, and
+   * must not open it a second time (a second entry in the tab's history). Forgotten as soon as the
+   * History is shown again (`revisit`), and when the log is read again.
+   */
+  private opened: string | null = null;
 
   constructor(host: SectionHost) {
     this.host = host;
@@ -57,6 +64,12 @@ export class HistorySection {
     this.loaded = false;
     this.busy = false;
     this.selected = null;
+    this.opened = null;
+  }
+
+  /** The History is shown again (the tab came back to the overview): a click opens any commit, the one opened last too. */
+  revisit(): void {
+    this.opened = null;
   }
 
   /** A page read: its failure is told in a toast, with `retry`. */
@@ -69,6 +82,7 @@ export class HistorySection {
   /** Reads the first page again, replacing what was listed. */
   async load(): Promise<void> {
     const generation = ++this.generation;
+    this.opened = null;
     const read = await this.host.backend().history(0);
     if (generation !== this.generation) return;
     this.loaded = true;
@@ -97,18 +111,23 @@ export class HistorySection {
     this.host.redraw();
   }
 
-  private select(hash: string): void {
+  /**
+   * Opens the commit whole in the Review screen: on a click (`select` `via: "click"`), on Enter or a
+   * double-click (`activate`). The arrow keys only move the selection. A double-click sends its
+   * click then `activate`: the commit its click opened is not opened again.
+   */
+  private open(hash: string): void {
     this.selected = hash;
-    if (this.list) send(setProp(this.list, "selected", hash));
-    send(setText(this.detail, this.detailText()));
+    if (this.opened === hash) return;
+    const commit = this.commits.find((c) => c.hash === hash);
+    if (!commit) return;
+    this.opened = hash;
+    navigate(commitHref(commit.hash, commit.parents));
   }
 
-  private detailText(): string {
-    const w = this.host.words();
-    const commit = this.commits.find((c) => c.hash === this.selected);
-    if (!commit) return "";
-    const facts = w.t("commitFacts", { short: commit.short, subject: commit.subject, author: commit.author, date: when(w, commit.date) });
-    return commit.parents.length > 1 ? `${facts} · ${w.t("commitMerge", { count: commit.parents.length })}` : facts;
+  private select(hash: string, via: string | undefined): void {
+    if (via === "click") this.open(hash);
+    else this.selected = hash;
   }
 
   draw(): ElementNode[] {
@@ -117,12 +136,14 @@ export class HistorySection {
     if (!this.loaded) return [...out, el("ui-spinner", { label: w.t("historyLoading") })];
     // A page that failed leaves the commits listed, with Load older commits to ask again.
     if (this.failed && this.commits.length === 0) return [...out, notLoaded(w, "missing.history", () => this.host.reload())];
-    this.list = el("ui-commit-list", { label: w.t("historyLabel"), commits: commitRows(this.commits), graph: true, empty: w.t("historyEmpty"), ...(this.selected === null ? {} : { selected: this.selected }) }, [], {
-      select: ({ hash }) => this.select(hash),
-      activate: ({ hash }) => this.select(hash),
+    const list = el("ui-commit-list", { label: w.t("historyLabel"), commits: commitRows(this.commits), graph: true, empty: w.t("historyEmpty"), ...(this.selected === null ? {} : { selected: this.selected }) }, [], {
+      select: ({ hash, via }) => this.select(hash, via),
+      activate: ({ hash }) => this.open(hash),
     });
-    this.detail = text(this.detailText());
-    out.push(this.list, el("ui-text", { size: "small", emphasis: "low" }, [this.detail]));
+    out.push(list);
+    // A shallow clone: where its history stops, once the list reached it.
+    const cut = this.more ? undefined : this.commits.find((c) => c.shallow === true);
+    if (cut !== undefined) out.push(el("ui-text", { size: "small", emphasis: "low" }, [w.t("historyCut", { short: cut.short })]));
     if (this.more) out.push(el("ui-row", {}, [el("ui-button", { size: "small", disabled: this.busy }, [w.t("historyMore")], { press: () => void this.loadMore() })]));
     return out;
   }
@@ -143,10 +164,16 @@ export class BlameSection {
     this.host = host;
   }
 
-  async load(path: string): Promise<void> {
-    const load = ++this.loads;
+  /** Forgets the blame shown and refuses the answer on its way: the tab moved to another page. */
+  reset(): void {
+    this.loads += 1;
     this.data = null;
     this.selected = null;
+  }
+
+  async load(path: string): Promise<void> {
+    this.reset();
+    const load = this.loads;
     const data = await this.host.backend().blame(path);
     if (load !== this.loads) return;
     this.data = data;

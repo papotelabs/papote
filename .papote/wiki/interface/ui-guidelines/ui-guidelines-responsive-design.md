@@ -14,6 +14,7 @@
 ## Rules
 
 - Never hide functionality at a small width: move it (overflow menu **⋯**, a list, a row's detail).
+- When focusable controls change place at a width, move their nodes in the DOM, never CSS `order`, so Tab follows what is seen. The top bar under 44rem does so ([barLayout.ts](file:shell/src/ui/frame/barLayout.ts), [Topbar.tsx](file:shell/src/ui/frame/Topbar.tsx)): its second row holds Back and Forward, the plugins' items and Sign out as an icon button.
 - Prefer fluid units (`rem`, `%`, `fr`, `minmax()`, `clamp()`, `flex-wrap`) and `--space-*` tokens; `min-inline-0` on flex children that hold text. A query changes structure, not a size.
 - Name a container with `@container/<name>` in the class list (`@container/page` in [Layout.tsx](file:shell/src/ui/frame/Layout.tsx), `@container/dock` in [dock/look.ts](file:shell/src/ui/dock/look.ts)).
 

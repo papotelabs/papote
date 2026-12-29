@@ -26,7 +26,8 @@ function frame(env: PanelEnv, id: RowId, graphic: ElementNode) {
   const href = rowHref(id, env.state.alerts);
   const link = el("ui-link", { href }, [env.words.t(id)]);
   const figure = new LiveText("");
-  const figureText = el("ui-text", { emphasis: "high" }, [figure.node]);
+  // One line: a figure never wraps from its unit (the row wraps around it instead).
+  const figureText = el("ui-text", { emphasis: "high", truncate: true }, [figure.node]);
   const sub = new LiveText("");
   const top = new LiveText("");
   const lines: ElementNode[] = [

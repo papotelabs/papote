@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AUTO_SAVE_DEFAULTS, AUTO_SAVE_MODES, AutoSave, autoSaveOf, type SaveAttempt } from "../views/autoSave.ts";
 import { strings } from "../views/strings.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 describe("the options", () => {
   it("holds the manifest's defaults: auto save after a delay of a second", () => {

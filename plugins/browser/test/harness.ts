@@ -16,6 +16,8 @@ export interface WireTab {
   closed: boolean;
   shares: { conversation: string; level: "read" | "control"; site: string; duration: "turn" | "untilStopped" }[];
   access: null;
+  /** The engine's code while the tab shows the engine's error page. */
+  loadError?: string;
 }
 
 /** A tab of the person's, `t<n>`. */

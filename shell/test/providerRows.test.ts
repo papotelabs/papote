@@ -85,6 +85,9 @@ describe("the readings", () => {
     expect(why("mammouth")).toBe("no API key");
     expect(why("gemini-cli")).toBe("not found");
     expect(why("ollama")).toBe("not running");
+    // Running with no model pulled: `no-model`, or an older core's `not-found` that says so in its detail.
+    expect(whyUnusable(row({ id: "ollama", label: "Ollama", problem: "no-model" }))).toBe("no model");
+    expect(whyUnusable(row({ id: "ollama", label: "Ollama", problem: "not-found", detail: "127.0.0.1:11434 answered, but no model is pulled yet" }))).toBe("no model");
     expect(whyUnusable(row({ id: "x", label: "X" }))).toBe("not set up");
     expect(whyUnusable(row({ id: "x", label: "X", problem: "not-signed-in" }))).toBe("not signed in");
   });

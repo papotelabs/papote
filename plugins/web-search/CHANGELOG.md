@@ -11,3 +11,7 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 - The `search` tool, over the Brave Search API: `query`, `count`, `freshness`, `country` and `language`; a compact list of title, address, snippet and age, marked untrusted.
 - The secret `braveApiKey`, saved in the plugin's settings and sent by reference: the plugin never holds it.
 - Plain errors for a missing or refused key, a rate limit (with when to retry), a timeout and an empty result.
+
+### Changed
+
+- The store page, the key's setting and its permission link to the Brave Search API's page, where a key is made, instead of writing its address.

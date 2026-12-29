@@ -4,7 +4,7 @@
 // timer is faked, so `flush` stands in for the shell's settle.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FakeShell, type Node } from "./fakeShell.ts";
+import { FakeShell } from "./fakeShell.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -15,6 +15,7 @@ let calls: string[];
 let states: Obj;
 let full: Obj;
 let stopFails = false;
+let scansFail: string | null = null;
 
 function fixture(): void {
   states = {
@@ -46,6 +47,7 @@ async function start(size = "wide", locale = "en"): Promise<void> {
     },
     scans: () => {
       calls.push("scans");
+      if (scansFail !== null) throw new Error(scansFail);
       return states;
     },
     stop: () => {
@@ -73,6 +75,7 @@ const chips = (): string[] => shell.all("ui-chip").map((n) => n.id);
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   stopFails = false;
+  scansFail = null;
   fixture();
 });
 
@@ -106,8 +109,7 @@ describe("the Security tab while a scanner runs", () => {
     await poll();
 
     expect(shell.one("ui-text-area").id).toBe(area.id);
-    const confirm = shell.find("ui-button", (n: Node) => shell.textOf(n) === "Mark safe" && n.props.tone === "primary");
-    expect(confirm.props.disabled).toBe(false);
+    expect(shell.one("ui-form-dialog").props.submitDisabled).toBe(false);
   });
 
   it("reads the findings again when a scanner ends, and stops polling once nothing runs", async () => {
@@ -121,7 +123,7 @@ describe("the Security tab while a scanner runs", () => {
     expect(calls).toEqual(["findings", "scans", "findings"]);
   });
 
-  it("keeps saying why Stop failed after the tab reads again", async () => {
+  it("tells why Stop failed in a toast, not in the layout, and reads again", async () => {
     stopFails = true;
     await start();
 
@@ -129,17 +131,28 @@ describe("the Security tab while a scanner runs", () => {
     await flush();
 
     expect(calls).toEqual(["findings", "stop", "findings"]);
-    expect(shell.text()).toContain("Could not stop: the engine is gone");
+    expect(shell.sent("toast").map((t) => [t.id, t.tone, t.text])).toEqual([["security-tab-action", "danger", "Could not stop: the engine is gone"]]);
+    expect(shell.text()).not.toContain("Could not stop");
+  });
+
+  it("tells a poll's failure once in a toast, and keeps what it read", async () => {
+    await start();
+    scansFail = "the backend restarted";
+    await poll();
+    await poll();
+    expect(shell.sent("toast").map((t) => t.text)).toEqual(["Could not read the findings: the backend restarted"]);
+    expect(shell.text()).toContain("credential file");
   });
 });
 
 describe("the Security tab's locale and size", () => {
-  it("writes the time the checks ended in the locale, and stacks its panes when compact", async () => {
+  it("writes the time the checks ended in the locale, and has no pane for the list when compact", async () => {
     await start("compact", "de-DE");
 
     const time = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(Date.UTC(2026, 11, 8, 13, 5)));
     const today = new Intl.DateTimeFormat("de-DE", { timeStyle: "short" }).format(new Date(Date.UTC(2026, 11, 8, 13, 5)));
     expect([time, today].some((t) => shell.text().includes(`read at ${t}`))).toBe(true);
-    expect(shell.one("ui-splitter").props.direction).toBe("column");
+    expect(shell.all("ui-splitter")).toEqual([]);
+    expect(shell.one("ui-select").props.value).toBe("all");
   });
 });

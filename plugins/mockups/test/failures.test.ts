@@ -1,12 +1,12 @@
 // What the Mockups tab and the Mockups pane do when something fails (views/failures.ts; plugin
-// authoring guide › Failures and starts go through toasts): the failure is a danger toast with what
-// failed and the backend's words (and Retry for a read), its place says what is missing in the muted
-// colour with Retry, a dialog refused stays open, and nothing of it is drawn in red. A write that
-// runs on says so, then how it ended, in one toast. A source that cannot be drawn live is the
-// mockup's own state: it stays on screen.
+// authoring guide › Failures and starts go through toasts): a failed read is a danger toast with what
+// failed, the backend's words and Retry, and its place says what is missing in the muted colour with
+// Retry; a name that will not do is said under its field, a dialog refused stays open with the
+// refusal as its error, a delete refused is a danger toast, and nothing of it is drawn in red in the
+// layout. A dialog is busy while its write runs. A source that cannot be drawn live is the mockup's
+// own state: it stays on screen.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SLOW_MS } from "@papote/plugin/view";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
 
 let shell: FakeShell;
@@ -192,138 +192,115 @@ describe("a change the backend refuses", () => {
     const b = backend("Home", "Other");
     const broken = breaking(b.handlers, "delete", READ_ONLY, false);
     await start("tab", b.handlers);
-    // One renamed first: what it came to is said above the listing.
+    // One renamed first: one success toast says so, nothing above the listing does.
     await act(shell.one("ui-icon-button", { label: "Rename or move Other" }));
     await act(shell.one("ui-text-field", { label: "Name" }), "input", { value: "Else" });
     await act(shell.one("ui-form-dialog"), "submit");
-    expect(shell.textOf(shell.one("ui-callout", { tone: "success" }))).toBe("Saved as .papote/mockups/Else.ui.json.");
-    expect(shell.toasts()).toEqual([]);
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "mockups-move", tone: "success", text: "Saved" })]);
+    expect(shell.all("ui-callout")).toEqual([]);
 
     broken.on = true;
     await act(shell.one("ui-icon-button", { label: "Delete Home" }));
     await act(shell.one("ui-confirm"), "confirm");
-    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "mockups-delete", tone: "danger", text: `Could not delete Home: ${READ_ONLY}` })]);
+    expect(last()).toMatchObject({ id: "mockups-delete", tone: "danger", text: `Could not delete Home: ${READ_ONLY}` });
     expect(last()?.action).toBeUndefined();
     expect(shell.all("ui-confirm")).toEqual([]);
-    // What the rename came to is no longer said.
-    expect(shell.all("ui-callout")).toEqual([]);
     expect(b.ids).toEqual(["Home", "Else"]);
     expect(shell.text()).not.toContain("read-only");
     expect(shell.reds()).toEqual([]);
-    // Deleted once the backend takes it: the listing says so, no toast does.
+    // Deleted once the backend takes it, said in the place of the failure.
     broken.on = false;
     await act(shell.one("ui-icon-button", { label: "Delete Home" }));
     await act(shell.one("ui-confirm"), "confirm");
     expect(b.ids).toEqual(["Else"]);
-    expect(shell.textOf(shell.one("ui-callout", { tone: "success" }))).toBe("Home was deleted.");
-    expect(shell.toasts()).toHaveLength(1);
+    expect(last()).toMatchObject({ id: "mockups-delete", tone: "success", text: "Home deleted" });
   });
 
-  it("tells a new mockup with no name, then one not made, and keeps the dialog with what was typed", async () => {
-    const b = backend("Home");
+  it("says a new mockup's name that will not do under its field, then one not created in the dialog, keeping what was typed", async () => {
+    const b = backend("Home", "auth/Sign in");
     const broken = breaking(b.handlers, "create", READ_ONLY);
     await start("tab", b.handlers);
     await act(shell.one("ui-page-toolbar"), "press", { key: "new" });
+    expect(shell.one("ui-form-dialog").props).toMatchObject({ submitLabel: "Create mockup", busy: false });
     await act(shell.one("ui-form-dialog"), "submit");
-    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "mockups-new", tone: "danger", text: "A mockup needs a name." })]);
+    const nameError = () => shell.one("ui-text-field", { label: "Name" }).props.error;
+    expect(nameError()).toBe("Enter a name.");
+    // A name taken in that folder, ignoring case; the same name in another folder is free.
+    await act(shell.one("ui-text-field", { label: "Name" }), "input", { value: " sign IN " });
+    expect(nameError()).toBeUndefined();
+    await act(shell.one("ui-combobox", { label: "Folder" }), "input", { value: " auth\\ " });
+    await act(shell.one("ui-form-dialog"), "submit");
+    expect(nameError()).toBe("This folder has a mockup named “Sign in”: enter another name.");
+    await act(shell.one("ui-text-field", { label: "Name" }), "input", { value: "x".repeat(101) });
+    await act(shell.one("ui-form-dialog"), "submit");
+    expect(nameError()).toBe("Enter a name of at most 100 characters.");
     expect(shell.calls.some((c) => c.handler === "create")).toBe(false);
+    await act(shell.one("ui-combobox", { label: "Folder" }), "input", { value: "" });
     await act(shell.one("ui-text-field", { label: "Name" }), "input", { value: " Sign in " });
     await act(shell.one("ui-form-dialog"), "submit");
-    expect(last()).toMatchObject({ id: "mockups-new", tone: "danger", text: `Could not make Sign in: ${READ_ONLY}` });
-    expect(last()?.action).toBeUndefined();
-    expect(shell.one("ui-form-dialog").props).toMatchObject({ open: true, title: "New mockup" });
-    expect(shell.text()).not.toContain("read-only");
+    expect(shell.one("ui-form-dialog").props).toMatchObject({ open: true, title: "New mockup", error: `Could not create Sign in: ${READ_ONLY}`, cause: READ_ONLY });
+    expect(shell.toasts()).toEqual([]);
     expect(shell.reds()).toEqual([]);
-    // Done again, it is made and opened, and no toast says so.
+    // Done again, it is created and opened, and one success toast says so.
     broken.on = false;
     await act(shell.one("ui-form-dialog"), "submit");
-    expect(b.ids).toEqual(["Home", "Sign in"]);
+    expect(b.ids).toEqual(["Home", "auth/Sign in", "Sign in"]);
     expect(shell.sent("navigate").at(-1)).toMatchObject({ path: ["Sign in"] });
     await go(["Sign in"]);
     expect(shell.all("ui-form-dialog")).toEqual([]);
     expect(shell.one("ui-page-header").props.title).toBe("Sign in");
-    expect(shell.toasts()).toHaveLength(2);
+    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "mockups-new", tone: "success", text: "Mockup created" })]);
   });
 
-  it("tells a rename with no name, then one not saved, keeping the dialog open with no line of its own", async () => {
+  it("says a rename with no name under its field, then one not saved in the dialog, keeping it open", async () => {
     const b = backend("Home");
     breaking(b.handlers, "move", READ_ONLY);
     await start("tab", b.handlers, ["Home"]);
     await act(shell.one("ui-page-toolbar"), "press", { key: "move" });
     await act(shell.one("ui-text-field", { label: "Name" }), "input", { value: "  " });
     await act(shell.one("ui-form-dialog"), "submit");
-    expect(shell.toasts()).toEqual([expect.objectContaining({ id: "mockups-move", tone: "danger", text: "A mockup needs a name." })]);
+    expect(shell.one("ui-text-field", { label: "Name" }).props.error).toBe("Enter a name.");
     expect(shell.calls.some((c) => c.handler === "move")).toBe(false);
-    await act(shell.one("ui-text-field", { label: "Name" }), "input", { value: "Start" });
+    // Its own name is not taken by itself.
+    await act(shell.one("ui-text-field", { label: "Name" }), "input", { value: "home" });
     await act(shell.one("ui-form-dialog"), "submit");
-    expect(last()).toMatchObject({ id: "mockups-move", tone: "danger", text: `Could not save Home: ${READ_ONLY}` });
-    expect(last()?.action).toBeUndefined();
-    expect(shell.one("ui-form-dialog").props).toMatchObject({ open: true, title: "Rename or move Home" });
+    expect(shell.one("ui-form-dialog").props).toMatchObject({ open: true, title: "Rename or move Home", error: `Could not save Home: ${READ_ONLY}` });
+    expect(shell.toasts()).toEqual([]);
     expect(b.ids).toEqual(["Home"]);
-    expect(shell.text()).not.toContain("read-only");
     expect(shell.reds()).toEqual([]);
   });
 });
 
-describe("a delete that runs on", () => {
-  it("says it started only once it has run for a while, then how it ended, in the same toast", async () => {
-    const b = backend("One", "Two", "Three");
-    let answer: () => void = () => {};
-    let failing = false;
-    const remove = b.handlers.delete;
-    if (!remove) throw new Error("no delete");
-    b.handlers.delete = (a) =>
-      new Promise((resolve, reject) => {
-        answer = () => (failing ? reject(new Error(READ_ONLY)) : resolve(remove(a)));
+describe("a write that runs", () => {
+  it("makes its dialog busy meanwhile, and a second submit or confirm does nothing", async () => {
+    const b = backend("One", "Two");
+    const held: Record<string, () => void> = {};
+    for (const name of ["move", "delete"]) {
+      const real = b.handlers[name] as Handler;
+      b.handlers[name] = (a) => new Promise((resolve) => {
+        held[name] = () => resolve(real(a));
       });
+    }
     await start("tab", b.handlers);
-    // The timers are the test's from here: the delete is held, and time moves when the test says.
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: Date.now() });
-    // `ms` pass, then enough 1 ms turns for an answer and the reads that follow it to come and go
-    // (a timer set while the clock ticks is due 1 ms later).
-    const turn = async (ms = 0): Promise<void> => {
-      await vi.advanceTimersByTimeAsync(ms);
-      for (let i = 0; i < 12; i += 1) await vi.advanceTimersByTimeAsync(1);
-    };
-    const told = () => shell.toasts().map((t) => [t.id, t.tone, t.text]);
-    const remove1 = async (name: string): Promise<void> => {
-      shell.event(shell.one("ui-icon-button", { label: `Delete ${name}` }), "press");
-      await turn();
-      shell.event(shell.one("ui-confirm"), "confirm");
-      await turn();
-      expect(shell.calls.at(-1)?.handler).toBe("delete");
-    };
-    await remove1("One");
-    await turn(SLOW_MS / 2);
-    expect(told()).toEqual([]);
-    await turn(SLOW_MS / 2);
-    expect(told()).toEqual([["mockups-delete", "neutral", "Deleting One…"]]);
-    answer();
-    await turn();
-    expect(told().at(-1)).toEqual(["mockups-delete", undefined, "One was deleted."]);
-    expect(told()).toHaveLength(2);
-    expect(b.ids).toEqual(["Two", "Three"]);
+    await act(shell.one("ui-icon-button", { label: "Rename or move One" }));
+    shell.event(shell.one("ui-form-dialog"), "submit");
+    await vi.waitFor(() => expect(shell.one("ui-form-dialog").props.busy).toBe(true));
+    shell.event(shell.one("ui-form-dialog"), "submit");
+    held.move?.();
+    await vi.waitFor(() => expect(shell.all("ui-form-dialog")).toEqual([]));
 
-    // A delete that ends sooner says nothing in a toast.
-    await remove1("Two");
-    answer();
-    await turn();
-    await turn(SLOW_MS);
-    expect(told()).toHaveLength(2);
-    expect(b.ids).toEqual(["Three"]);
-
-    // One that fails after its start was told takes the start's place.
-    failing = true;
-    await remove1("Three");
-    await turn(SLOW_MS);
-    expect(told().at(-1)).toEqual(["mockups-delete", "neutral", "Deleting Three…"]);
-    answer();
-    await turn();
-    expect(told().at(-1)).toEqual(["mockups-delete", "danger", `Could not delete Three: ${READ_ONLY}`]);
-    expect(told()).toHaveLength(4);
-    expect(b.ids).toEqual(["Three"]);
-    expect(shell.reds()).toEqual([]);
-    expect(shell.refused).toEqual([]);
+    shell.event(shell.one("ui-icon-button", { label: "Delete Two" }), "press");
+    await vi.waitFor(() => expect(shell.one("ui-confirm").props.busy).toBe(false));
+    shell.event(shell.one("ui-confirm"), "confirm");
+    await vi.waitFor(() => expect(shell.one("ui-confirm").props.busy).toBe(true));
+    shell.event(shell.one("ui-confirm"), "confirm");
+    shell.event(shell.one("ui-confirm"), "close", { reason: "escape" });
+    held.delete?.();
+    await vi.waitFor(() => expect(shell.all("ui-confirm")).toEqual([]));
+    await shell.settle();
+    expect(shell.calls.filter((c) => c.handler === "move" || c.handler === "delete")).toHaveLength(2);
+    expect(shell.told("success")).toEqual(["Saved", "Two deleted"]);
+    expect(b.ids).toEqual(["One"]);
   });
 });
 

@@ -2,7 +2,7 @@
 
 `plugin.json` is the whole contract between a plugin and the core: what it is, what it may touch, what it lends and what it offers. This page groups the keys for a developer writing or reading one. Part of [[Plugin system]].
 
-The reader is strict: an unknown key is refused at the top level and inside every entry of a core slot, so a typo never passes silently. A core key that breaks a rule refuses the whole manifest; a store-page key that does is dropped with a warning shown on the plugin's settings page. The keys are read by [manifest.rs](file:crates/papote-core/src/plugin/manifest.rs) (`Raw` and `parse`), the cross-field rules by [manifest_checks.rs](file:crates/papote-core/src/plugin/manifest_checks.rs); every key, with an example plugin, is in [plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md) §2 and §6. Bundled manifests: [plugins/git](file:plugins/git/plugin.json), [plugins/monitor](file:plugins/monitor/plugin.json).
+The reader is strict: an unknown key is refused at the top level and inside every entry of a core slot, so a typo never passes silently. A core key that breaks a rule refuses the whole manifest; a store-page key that does is dropped with a warning shown on the plugin's settings page. The keys are read into `Raw` by [manifest_raw.rs](file:crates/papote-core/src/plugin/manifest_raw.rs) and checked by `parse` in [manifest.rs](file:crates/papote-core/src/plugin/manifest.rs), the cross-field rules by [manifest_checks.rs](file:crates/papote-core/src/plugin/manifest_checks.rs); every key, with an example plugin, is in [plugin_authoring.md](file:crates/papote-core/src/plugin_authoring.md) §2 and §6. Bundled manifests: [plugins/git](file:plugins/git/plugin.json), [plugins/monitor](file:plugins/monitor/plugin.json).
 
 ## Identity
 
@@ -37,7 +37,7 @@ The reader is strict: an unknown key is refused at the top level and inside ever
 
 | Key | Rule |
 |---|---|
-| `settings` | A form the settings page draws: each key has a `type` (`boolean`, `integer`, `number`, `string`, `array`, `secret`), `title`, `default`, and a subset of JSON Schema (`oneOf`, `minimum`, `maximum`). Values reach the backend in `initialize` and `papote/settings.changed` |
+| `settings` | A form the settings page draws: each key has a `type` (`boolean`, `integer`, `number`, `string`, `array`, `secret`), `title`, `default`, and a subset of JSON Schema (`oneOf`, `minimum`, `maximum`). The page draws the keys in the order the manifest writes them (`SettingsPage.order`) and shows no default beside a setting: **Reset to default** appears on a changed one, its tooltip naming the default; an `array` whose `items` have `oneOf` or `enum` is one tick per choice ([pluginSettings.ts](file:shell/src/state/pluginSettings.ts), [SettingRow.tsx](file:shell/src/ui/settings/SettingRow.tsx)). Values reach the backend in `initialize` and `papote/settings.changed` |
 | `secret:<id>` item and `secret` type | A secret is declared as a permission item `secret:<id>`; a setting of type `secret` must be declared there too, and its value goes to the secret store, never to the settings file ([[Secrets]]) |
 
 ## What it lends and offers

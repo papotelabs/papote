@@ -76,7 +76,10 @@ fn a_reload_lists_new_permissions_and_grants_none() {
         ["network:https://b.example"],
         "the new item, in words"
     );
-    assert_eq!(grant_of(&s), before);
+    // Nothing granted: only the version whose files the grant pins is recorded.
+    let mut expected = before;
+    expected.version = "1.1.0".into();
+    assert_eq!(grant_of(&s), expected);
 }
 
 #[test]
@@ -180,7 +183,10 @@ fn granting_other_than_what_is_new_is_refused_and_grants_nothing() {
         ),
         "{refused:?}"
     );
-    assert_eq!(grant_of(&s), before);
+    // Nothing granted: only the version the reload put in force is recorded.
+    let mut expected = before;
+    expected.version = "1.1.0".into();
+    assert_eq!(grant_of(&s), expected);
     assert!(s.plugins.restarts().is_empty());
 }
 

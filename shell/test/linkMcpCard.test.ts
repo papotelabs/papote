@@ -10,7 +10,7 @@ import type { DraftTest } from "@bindings/DraftTest";
 import type { LinkDraft } from "@bindings/LinkDraft";
 import type { LinkMcpData } from "@bindings/LinkMcpData";
 import type { LinkTool } from "@bindings/LinkTool";
-import { createComponent, createRoot } from "solid-js";
+import { createComponent, createRoot, createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { RpcFailure, codes } from "../src/api/rpc";
@@ -245,8 +245,20 @@ describe("the link-mcp card drawn", () => {
   it("settles to one line for each outcome", () => {
     const line = (over: Record<string, unknown>) => { const t = mount(linkCard(over)).textContent; dispose?.(); return t; };
     expect(line({ status: "answered", outcome: { decision: "linked", reason: null, tools: ["linear.a", "linear.b", "linear.c"] } })).toContain("Linked Linear (3 tools)");
-    expect(line({ status: "declined", outcome: { decision: "declined", reason: "Use GitHub", tools: [] } })).toContain("Declined: “Use GitHub”");
+    expect(line({ status: "declined", outcome: { decision: "declined", reason: "Use GitHub", tools: [] } })).toContain("You declined linking Linear: “Use GitHub”");
     expect(line({ status: "answered", outcome: { decision: "failed", reason: "a plugin is called linear", tools: [] } })).toContain("Linear could not be linked: a plugin is called linear");
     expect(line({ status: "expired" })).toContain("Linear was not linked");
+  });
+
+  it("follows a settled card's reason when it changes while drawn", () => {
+    const [card, setCard] = createSignal(linkCard({ status: "declined", outcome: { decision: "declined", reason: "Use GitHub", tools: [] } }));
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(() => createComponent(CardView, { get card() { return card(); }, settings: null, workspace: "dev" }), host);
+    setCard(linkCard({ status: "declined", outcome: { decision: "declined", reason: "Use Jira", tools: [] } }));
+    expect(host.textContent).toContain("“Use Jira”");
+    setCard(linkCard({ status: "answered", outcome: { decision: "failed", reason: "no network", tools: [] } }));
+    setCard(linkCard({ status: "answered", outcome: { decision: "failed", reason: "a plugin is called linear", tools: [] } }));
+    expect(host.textContent).toContain("Linear could not be linked: a plugin is called linear");
   });
 });

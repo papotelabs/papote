@@ -241,7 +241,7 @@ describe("the folder selector", () => {
     // A wider bar: the chip comes, its dropdown anchored on it, and the row goes from the branch dropdown.
     initView(shell, CHIP_SLOT, CHIP_CONTEXT, "fix-runner", "regular");
     await shell.settle();
-    expect([chip().props.maxWidth, folder().props.maxWidth, chip().props.tone]).toEqual([22, 12, "neutral"]);
+    expect([chip().props.maxWidth, folder().props.maxWidth, chip().props.tone]).toEqual([12, 12, "neutral"]);
     expect(folderPopover(shell).props.anchor).toBe(folder().id);
     expect(shell.all("ui-button").filter((n) => shell.textOf(n).startsWith("Folder:"))).toEqual([]);
     // And narrow again: the chip goes for good, the row is back.

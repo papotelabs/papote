@@ -24,7 +24,9 @@ describe("the Messages field", () => {
   });
   it("has a label and a hint in the catalogue", () => {
     expect(mss("messageWaitMinutes.label")).not.toBe("");
-    expect(mss("messageWaitMinutes.hint")).toContain("send_message");
+    // In plain words: no tool name.
+    expect(mss("messageWaitMinutes.hint")).toContain("waits for its answer");
+    expect(mss("messageWaitMinutes.hint")).not.toContain("send_message");
   });
   it("knows its default as typed", () => {
     const f = MESSAGE_FIELDS[0];

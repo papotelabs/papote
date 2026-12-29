@@ -54,6 +54,7 @@ Plugins send design props, never CSS ([[UI guidelines › Styling]]); every comp
 ## Spacing and type
 
 - Page body: `ui-stack gap: 3, pad: 3`. Inside a section `gap: 2`; inside a row of a list or a group of chips `gap: 1` or `2`. Never `pad: 4` or more in a tab (it is for dialogs and cards).
+- A body that scrolls is a `ui-scroll` straight under the view's root, or under a `ui-stack` of the root (a header, the scroll box, a footer row): the tab then fills its pane, the box takes the room left and the footer stays in sight. The same column works in a `ui-splitter` region. A `ui-scroll` deeper is capped at 24rem ([viewLook.ts](file:shell/src/ui/plugins/viewLook.ts) `TAB_PAGE`, [display.ts](file:packages/plugin/src/display.ts) `ScrollProps`).
 - Headings: the header carries the title; inside panes only `ui-heading level: 3`. No `level: 1` or `2` in a plugin tab.
 - Secondary text is `ui-text size: small, emphasis: low`; an error text is a notice or a field's `error`, never red `ui-text` in the layout.
 - Icons are Lucide names, in a button with a label for a main action, alone in a `ui-icon-button` with its `label` for a repeated action (at most two per list item).
@@ -71,7 +72,7 @@ One state, one word everywhere: a provider plugin and the Runner call a run that
 
 ## Wording
 
-Sentence case. A button names the act ("New script", "Create page", "Delete scenario"), never "OK" or "Yes". "Cancel" closes. "Retry" tries again (not "Try again"). A reading state is "Reading the scripts…" with the ellipsis and the thing read; "Loading" is for what comes from the network, and also takes an ellipsis. An empty state says what is empty and what fills it. Strings come from the view's `strings.ts` catalogue ([[UI guidelines › Text and i18n]]); more in [[UX guidelines › Wording]].
+Sentence case. A button names the act ("New script", "Create page", "Delete scenario"), never "OK" or "Yes". "Cancel" closes. "Retry" runs a failed thing again (busy: "Retrying…"), never "Try again". A reading state is "Reading the scripts…" with the ellipsis and the thing read; "Loading" is for what comes from the network, and also takes an ellipsis. An empty state says what is empty and what fills it. Strings come from the view's `strings.ts` catalogue ([[UI guidelines › Text and i18n]]); more in [[UX guidelines › Wording]].
 
 ## Checklist
 

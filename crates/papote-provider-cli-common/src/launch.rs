@@ -41,7 +41,11 @@ pub async fn prepare<C: Cli>(
 ) -> Result<Ground<C>, ProviderError> {
     let slot = shared
         .slots
-        .acquire(&request.conversation, request.limits.max_processes)
+        .acquire(
+            &request.conversation,
+            request.limits.max_processes,
+            &request.slot_wait,
+        )
         .await;
     let run = request.run.to_string();
     // Registered before the sweep, so the sweep leaves this segment's files alone.

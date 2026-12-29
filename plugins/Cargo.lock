@@ -663,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-anthropic"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-claude"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "papote-cli-provider-plugin",
  "papote-plugin-sdk",
@@ -697,7 +697,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-codex"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "papote-cli-provider-plugin",
  "papote-plugin-sdk",
@@ -740,7 +740,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-docker"
-version = "0.0.17"
+version = "0.0.18"
 dependencies = [
  "papote-plugin-sdk",
  "serde",
@@ -772,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-gemini"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "papote-cli-provider-plugin",
  "papote-plugin-sdk",
@@ -826,7 +826,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-ollama"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",
@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-rust"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "papote-language-server-plugin",
  "papote-plugin-common",
@@ -885,7 +885,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-security"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",
@@ -914,7 +914,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-typescript"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "papote-language-server-plugin",
  "papote-plugin-common",

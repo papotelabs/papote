@@ -79,6 +79,16 @@ describe("a new tab's after", () => {
     const list = [tab("claude", "claude"), tab("api", "anthropic", "claude"), tab("files", "files")];
     expect(segs(arrangeTabs(list, NO_PREFS))).toEqual(["claude", "api", "files"]);
   });
+
+  it("follows a plugin of its own group only: a new experimental tab naming a stable one goes where the default order puts it", () => {
+    const lab = (segment: string, plugin: string, after?: string) => ({ ...tab(segment, plugin, after), plugin: { id: plugin, experimental: true } });
+    const list = [tab("files", "files"), tab("git", "git"), lab("old", "old"), lab("new", "new", "files"), lab("next", "next", "old")];
+    // The experimental tab naming a stable plugin is not put among the stable ones; one naming an experimental plugin still follows it.
+    expect(segs(arrangeTabs(list, prefs(["git", "files", "old"])))).toEqual(["git", "files", "old", "next", "new"]);
+    // A stable tab naming an experimental plugin does not cross either.
+    const stable = [tab("files", "files"), lab("old", "old"), tab("notes", "notes", "old")];
+    expect(segs(arrangeTabs(stable, prefs(["old", "files"])))).toEqual(["old", "files", "notes"]);
+  });
 });
 
 describe("moving a tab", () => {

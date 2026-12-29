@@ -10,18 +10,10 @@ use crate::container::{self, Engine, Ensure, Handle};
 use crate::host::{Ended, Host, MAX_STDOUT, RunError};
 use crate::parsers::Manager;
 
-/// Why `program` could not start, telling apart a program Security was not granted (it was not
-/// found when the programs were detected) from one granted but gone, with what cures each.
+/// Why `program` could not start, in the SDK's words, which tell a program not granted (Grant
+/// again) from one not found (Detect again), on Security's own page.
 pub fn cannot_start(error: &RunError, program: &str, cwd: &str) -> String {
-    match error {
-        RunError::NotGranted(_) => format!(
-            "{program} is not granted to Security: it was not found when Security's programs were detected. If it is installed, use Detect again in Settings › Marketplace › Security"
-        ),
-        RunError::ProgramMissing(_) => {
-            format!("{program} was granted but is no longer where it was found: reinstall it, or use Detect again in Settings › Marketplace › Security")
-        }
-        other => other.sentence(program, "Security", cwd),
-    }
+    error.sentence(program, "Security", cwd)
 }
 
 /// Why a step's program could not start here, when it has no container to fall back to (Docker is

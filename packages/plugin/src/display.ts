@@ -37,6 +37,18 @@ export const MAX_GRID_ROWS = 12;
  * nothing. Not offered in the one-column layout. `maxRows`: the most rows a resize may give
  * (1 to {@link MAX_GRID_ROWS}; {@link MAX_GRID_ROWS} when absent). `label`: the grid's accessible
  * name (`Panels of Today`).
+ *
+ * `roving` (a month of days): the `ui-button`s and `ui-icon-button`s in its cells are one tab stop.
+ * Tab enters the grid on one button and leaves it; the stop is the button last focused in the grid,
+ * else the first of the cell whose `key` is `rovingKey`, else the grid's first. On a button, ← and
+ * → move to the previous and next button in reading order (mirrored right to left), ↑ and ↓ by a
+ * row (`columns` cells in the children's order, past the cells that hold no button; previous and
+ * next in the one-column layout), Home and End to the row's first and last, Ctrl+Home and Ctrl+End
+ * to the grid's. Nothing wraps: an arrow at an edge is left alone, so `keys` on a node around the
+ * grid hears it. Disabled buttons are skipped. Meant for cells the grid places, one each; not with
+ * `editable`. A view may redraw the grid on a press: when the cell that held focus is removed and
+ * the same update inserts a cell with the same `key` in a `roving` grid, focus goes to that cell's
+ * button.
  */
 export interface GridProps {
   columns: number;
@@ -46,6 +58,8 @@ export interface GridProps {
   editable?: boolean;
   maxRows?: number;
   label?: string;
+  roving?: boolean;
+  rovingKey?: string;
 }
 
 /** The events of an `editable` grid, each sent once, when a gesture ends on a new place or size. */
@@ -62,7 +76,8 @@ export interface GridEvents {
  * `fixedRows` grid). The shell keeps it inside the grid: a column past the last is the last, a span
  * is cut at the grid's edge, a row is at most {@link MAX_GRID_ROW} and spans at most
  * {@link MAX_GRID_ROWS}. Without `column` and `row` it takes the next free place. `key`: its id
- * in an `editable` grid's events; a cell without one cannot be moved. `label`: its name in what
+ * in an `editable` grid's events (a cell without one cannot be moved), and what a `roving` grid's
+ * `rovingKey` names. `label`: its name in what
  * the shell says while it moves (`Runs: column 2, row 1`) and on its grip; the key when absent.
  */
 export interface GridCellProps {
@@ -103,12 +118,27 @@ export interface PanelProps {
 
 /**
  * A box whose content scrolls, both ways, in the room it is given. `label` is its accessible name:
- * it is a focusable region, so the keyboard scrolls it. In a tab's main area it takes the room
- * left, as a list does; elsewhere it is at most 24rem tall.
+ * it is a focusable region, so the keyboard scrolls it. As a tab's body it takes the room left, as
+ * a list does: straight under the view's root, or under a stack of the root (a header, the scroll
+ * box, a footer `ui-row` that stays in sight); so does one in a `ui-splitter`'s region, alone or in
+ * such a column. Elsewhere it is at most 24rem tall.
+ *
+ * `contentWidth` (px, a positive number, at most 4000; anything else is ignored): the content is
+ * laid out at least that wide, and the box scrolls sideways while it is narrower (a mockup 1440 px
+ * wide in a narrow pane, at its own size). A wider box gives the content its whole width. The box
+ * never widens what it sits in, and is then as tall as its content: what is around it scrolls down.
+ * In a tab's page, a box taller than the room left is cut to that room and scrolls both ways, so its
+ * sideways bar stays in view. When a `ui-panel` holds the box directly, and the engine supports
+ * `calc-size`, that panel keeps at least 17rem, the page scrolling below that; otherwise the box may
+ * shrink to the room left.
  */
 export interface ScrollProps {
   label: string;
+  contentWidth?: number;
 }
+
+/** A `ui-scroll`'s widest `contentWidth`, in px: a larger one is taken as this. */
+export const MAX_SCROLL_CONTENT_WIDTH = 4000;
 
 /** A column of a `ui-table`: its heading, and `end` to align its cells at the end (numbers). */
 export interface TableColumn {
@@ -156,11 +186,14 @@ export interface ProgressProps {
  * An empty state: a place with nothing to show yet says why and offers the one action that fills
  * it. `title` is its heading, `text` the line under it, `icon` a Lucide name above it; its
  * children are the action (a `ui-button`, two at most). Centred in the room it is given.
+ * `compact`: for a place inside a card, a panel or a pane that has other content: the icon beside
+ * the words, aligned to the start, with no room lifted above or below, so it is as tall as its words.
  */
 export interface EmptyProps {
   title: string;
   text?: string;
   icon?: string;
+  compact?: boolean;
 }
 
 /**
@@ -189,7 +222,10 @@ export interface AvatarProps {
  * cut with an ellipsis when the chip is too narrow, so put the full name in a `ui-tooltip`.
  * `mono`: the label in the monospace font (a branch, a hash). `dashed`: a dashed border (a
  * state apart: a detached HEAD). `maxWidth`: the chip's widest, in rem (4 to 40; any other value
- * is none), e.g. 16 in a top bar and 9.5 at compact size.
+ * is none), e.g. 16 in a top bar and 9.5 at compact size. `minWidth`: the chip's narrowest, in rem
+ * (the same bounds; never wider than `maxWidth`), its content at the
+ * start and its caret at the end edge: a picker whose text changes ("Branch…", then the branch's
+ * name) keeps one width and moves nothing beside it.
  */
 export interface ChipProps {
   icon?: string;
@@ -204,4 +240,5 @@ export interface ChipProps {
   /** `start` or `end`: one half of two chips drawn as one block, a divider between them. */
   join?: "start" | "end";
   maxWidth?: number;
+  minWidth?: number;
 }

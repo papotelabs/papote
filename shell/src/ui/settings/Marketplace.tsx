@@ -54,7 +54,7 @@ import { MarketplaceHead } from "./MarketplaceHead";
 import { InstallPicker } from "./InstallPicker";
 import { Chip, Select, TextField, type Choice } from "../lib";
 import { SETTINGS_MAIN } from "./look";
-import { CHIPS, MK_BROWSE_TOOLS, MK_FILTERS, MK_TOOLS, SEARCH, SEARCH_COUNT } from "./marketLook";
+import { CHIPS, MK_BROWSE_TOOLS, MK_FILTERS, MK_INSTALL, MK_SELECTS, MK_TOOLS, SEARCH } from "./marketLook";
 import { LOADING_LINE, NOTICE_BAD } from "../look";
 
 /** How long typing pauses before the address follows the field. */
@@ -109,7 +109,6 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
   );
   const searching = () => queryWords(query()).length > 0;
   /** The groups the cards come from, by priority: the count line's breakdown and its number of sources. */
-  const groupsAll = createMemo(() => groupCounts(items(), sourcesState.sources));
   const groupsShown = createMemo(() => groupCounts(shown(), sourcesState.sources));
   const breakdown = () =>
     groupsShown().map((g) => mx("group.count", { name: groupName(g.group, sourcesState.sources), count: g.count })).join(" · ");
@@ -121,7 +120,10 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
     if (skipped.length === 0) return mx("empty.change");
     return mx("empty.skipped", { reasons: listText(skipped.map((s) => mx(`empty.why.${s.why}`, { name: s.name }))) });
   };
-  const narrowed = () => searching() || category() !== null || source() !== "all";
+  const filtered = () => category() !== null || source() !== "all";
+  const narrowed = () => searching() || filtered();
+  /** Clear's words, by what narrows the list: the search, the filters (a category, a source), or both. */
+  const clearLabel = () => (searching() ? mx(filtered() ? "search.clearAll" : "search.clear") : mx("search.clearFilters"));
 
   let sourcesHeading: HTMLHeadingElement | undefined;
   let searchInput: HTMLInputElement | undefined;
@@ -175,27 +177,27 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
               onInput={search.type}
               onChange={search.commit}
             />
-            <span class={SEARCH_COUNT}>{mxCount("sources", groupsAll().length)}</span>
           </div>
-          <Select
-            aria-label={mx("filter.label")}
-            data-filter="source"
-            value={source()}
-            options={sourceOptions()}
-            onChange={(v) => setSource(v)}
-          />
-          <Select
-            aria-label={mx("sort.label")}
-            data-filter="sort"
-            value={sort()}
-            options={SORT_CHOICES}
-            onChange={(v) => setSort(sortOf(v))}
-          />
-          <InstallPicker workspace={slug()} />
+          <div class={MK_SELECTS}>
+            <Select
+              aria-label={mx("filter.label")}
+              data-filter="source"
+              value={source()}
+              options={sourceOptions()}
+              onChange={(v) => setSource(v)}
+            />
+            <Select
+              aria-label={mx("sort.label")}
+              data-filter="sort"
+              value={sort()}
+              options={SORT_CHOICES}
+              onChange={(v) => setSort(sortOf(v))}
+            />
+          </div>
         </div>
-        {/* The chips are the categories the plugins have (their manifests' `category`); none, no row. */}
-        <Show when={categories().length > 0}>
-          <div class={MK_FILTERS}>
+        <div class={MK_FILTERS}>
+          {/* The chips are the categories the plugins have (their manifests' `category`); none, no chips. */}
+          <Show when={categories().length > 0}>
             <fieldset class={`m-0 min-inline-0 border-0 p-0 ${CHIPS}`} aria-label={mx("category.label")}>
               <Chip selected={category() === null} onPress={() => setCategory(null)}>
                 {mx("category.all")}
@@ -208,8 +210,11 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
                 )}
               </For>
             </fieldset>
-          </div>
-        </Show>
+          </Show>
+          <span class={MK_INSTALL}>
+            <InstallPicker workspace={slug()} />
+          </span>
+        </div>
       </section>
 
       <Show when={!addedOnly()}>
@@ -241,6 +246,7 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
             searched={searchedLine()}
             skipped={skippedLine()}
             onOpenSources={openSources}
+            clearLabel={clearLabel()}
             onClear={clearSearch}
           />
         </Match>
@@ -250,6 +256,7 @@ export function Marketplace(props: { snapshot: WorkspaceSnapshot }) {
             count={countLine()}
             detail={countDetail()}
             narrowed={narrowed()}
+            clearLabel={clearLabel()}
             onClear={clearSearch}
             workspace={slug()}
             workspaceName={props.snapshot.workspace.name}

@@ -64,6 +64,8 @@ export function GrantList(props: {
   onToggle?: (item: string, ticked: boolean) => void;
 }) {
   const rows = createMemo(() => grantRows(props.permissions));
+  /** Each secret's label by id, so a requested secret reads by it. */
+  const secretTitles = createMemo(() => Object.fromEntries(props.permissions.secrets.filter((s) => s.label.trim() !== "").map((s) => [s.id, s.label])));
   const unusable = () => props.unusable ?? [];
   // A list of requests says what the rows say, with sizes and boxes: it stands in for them.
   const asked = () => (props.requests?.length ?? 0) > 0;
@@ -86,7 +88,7 @@ export function GrantList(props: {
       <NoSandboxNote backend={props.backend} />
       <UiClaimsNote ui={props.ui} />
       <Show when={asked()}>
-        <RequestList plugin={props.plugin} requests={props.requests ?? []} tools={props.tools} declined={props.declined} onToggle={props.onToggle} />
+        <RequestList plugin={props.plugin} requests={props.requests ?? []} tools={props.tools} declined={props.declined} onToggle={props.onToggle} secretTitles={secretTitles()} />
       </Show>
       <Show when={!asked()}>
       <dl class={PERMS}>

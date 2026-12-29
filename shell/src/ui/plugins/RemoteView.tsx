@@ -11,6 +11,7 @@ import { reasonOf } from "../../plugins/runtimeErrors";
 import { viewHeadingOffset } from "../../plugins/slotHeading";
 import { viewWorkspaceOf } from "../../plugins/viewWorkspace";
 import { workspaces } from "../../state/client";
+import { folderEpoch } from "../../state/folderEpoch";
 import { closeOverlays } from "../../plugins/overlays";
 import { currentAddress } from "../../state/router";
 import { forgetViews, reloadsOf, usePlugins, viewDeps } from "../../state/plugins";
@@ -131,10 +132,12 @@ function WorkerView(props: RemoteViewProps) {
   const plugins = usePlugins(() => props.workspace);
   const grant = () => pluginOf(plugins().data?.plugins, props.plugin)?.host;
   // One runtime per generation, only built here: the memo stays free of side effects. The plugin
-  // read again (`plugin.reloaded`, its sources forgotten already) starts a new one too.
+  // read again (`plugin.reloaded`, its sources forgotten already) starts a new one too, as does the
+  // workspace's folder changed to another (the view is told the workspace when it starts).
   const runtime = createMemo(() => {
     generation();
     reloadsOf(pluginId());
+    folderEpoch(workspaceId());
     return untrack(() => {
       const deps = {
         ...viewDeps(props.workspace, props.plugin, props.path, `${props.slot}:${props.viewId}`, props.pluginName),

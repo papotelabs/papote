@@ -115,6 +115,27 @@ fn an_unreadable_or_forged_data_file_approves_nothing() {
     assert!(matches!(approvals.state(&dev()), State::NeedsOk { allowed: None }));
 }
 
+#[test]
+fn a_declined_line_is_noted_beside_the_approval_and_allows_nothing() {
+    let dir = temp_dir("declined");
+    let approvals = Approvals::new(&dir).in_folder(Some("aaaa".into()));
+    let d = digest(&dev());
+    // A file written before declines were noted loads, and says nothing is declined.
+    let old = json!({ "version": 1, "scripts": { "dev": { "digest": "old", "script": dev().to_value(), "by": "allowed", "at": 1, "folder": "aaaa" } } });
+    std::fs::write(dir.join(FILE), old.to_string()).unwrap();
+    assert!(!approvals.records().declined(&dev(), &d));
+    approvals.decline(&dev(), 7).unwrap();
+    let records = approvals.records();
+    assert!(records.declined(&dev(), &d) && !records.declined(&dev(), "another line"));
+    // It allows nothing, and the line approved before is still there for Allow to show.
+    assert_eq!(records.state(&dev(), &d), State::NeedsOk { allowed: Some(dev().to_value()) });
+    // In another folder it does not count; an approval clears it.
+    assert!(!Approvals::new(&dir).in_folder(Some("bbbb".into())).records().declined(&dev(), &d));
+    approvals.record(&dev(), By::Allowed, 8).unwrap();
+    assert!(!approvals.records().declined(&dev(), &d));
+    assert_eq!(approvals.state(&dev()), State::Allowed);
+}
+
 /// The approvals are the workspace's data, not its folder's: pointed at another folder (another
 /// clone, another repository), a script with the same name and line needs the person's OK again,
 /// shown as never approved, and allowing it there counts there only.

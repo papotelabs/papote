@@ -79,7 +79,7 @@ export interface HeadActions {
 
 /**
  * The header's menu: the ⋯ menu's shared items (Open in full view, Show its worktree in the tabs, Move to a workspace… | Rename…,
- * Edit tags…, the state items | Compact, Compact with…, Learn, Export conversation | Delete…), then Copy link, Copy id.
+ * Edit tags…, the state items | Compact, Compact with…, Learn, Export conversation | Delete conversation), then Copy link, Copy id.
  * `lent`: what the plugins of its workspace lend it (state/conversationPluginItems.ts), each
  * group under a line of its own, after the items that lead somewhere and before Rename….
  */

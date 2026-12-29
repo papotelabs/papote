@@ -9,7 +9,7 @@ import type { LevelRule, Matched } from "../../api/levelWire";
 import { For, Match, Switch } from "solid-js";
 import { itemWords } from "../../state/levelRules";
 import { lv } from "./levelStrings";
-import { LV_HIT, LV_ITEM, LV_ITEM_CODE, LV_RULE_FIXED, LV_RULES, LV_WORDS, TAG_QUIET } from "./levelsLook";
+import { LV_HIT, LV_ITEM, LV_ITEM_CODE, LV_ITEM_NAME, LV_RULE_FIXED, LV_RULES, LV_WORDS, TAG_QUIET } from "./levelsLook";
 import { CARD } from "./look";
 
 export function LockedRows(props: { rows: readonly LevelRule[] | null; hit: Matched | null }) {
@@ -37,13 +37,13 @@ export function LockedRows(props: { rows: readonly LevelRule[] | null; hit: Matc
                 {(row, i) => (
                   <li class={isHit(i()) ? `${LV_RULE_FIXED} ${LV_HIT}` : LV_RULE_FIXED} data-row="locked" data-index={i()}>
                     <span class={LV_ITEM}>
+                      <span class={LV_ITEM_NAME}>{itemWords(row.item)}</span>
                       <span class={LV_ITEM_CODE}>{row.item}</span>
                       <span class={LV_WORDS}>
-                        {lv(row.size === "large" ? "locked.wordsLarge" : "locked.words", { words: itemWords(row.item) })}
+                        {lv(row.size === "large" ? "locked.wordsLarge" : "locked.words")}
                       </span>
                     </span>
                     <span class={TAG_QUIET}>{lv("locked.tag")}</span>
-                    <span class="text-sm font-semibold">{lv("locked.state")}</span>
                   </li>
                 )}
               </For>

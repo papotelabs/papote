@@ -13,8 +13,11 @@ use ts_rs::TS;
 #[ts(export)]
 pub enum ProviderProblem {
     /// No `claude` (or `codex`, `gemini`) was found; for Ollama, nothing answered at
-    /// `127.0.0.1:11434`, or it holds no model.
+    /// `127.0.0.1:11434`.
     NotFound,
+    /// Ollama answered at `127.0.0.1:11434` but lists no model: it runs, and the person pulls
+    /// one (`ollama pull <model>`).
+    NoModel,
     /// `claude` is older than the oldest version Papote accepts.
     TooOld,
     /// `claude auth status` (or `codex login status`) does not say it is signed in; for
@@ -23,11 +26,15 @@ pub enum ProviderProblem {
     /// `claude --version` or `claude auth status` (or `codex --version` or `codex login
     /// status`) could not be started, failed, timed out, or printed no version.
     CheckFailed,
-    /// The provider's key is not set, or blank: for Anthropic, none saved in the secret store (or
-    /// the store is locked) and `ANTHROPIC_API_KEY` not set; for OpenAI, Mistral and Mammouth,
-    /// neither their variable (`OPENAI_API_KEY`, `MISTRAL_API_KEY`, `MAMMOUTH_API_KEY`) nor their
-    /// plugin's secret `apiKey` (or the secret store is locked).
+    /// The provider's key is not set, or blank: for Anthropic, none saved in the secret store and
+    /// `ANTHROPIC_API_KEY` not set; for OpenAI, Mistral and Mammouth, neither their variable
+    /// (`OPENAI_API_KEY`, `MISTRAL_API_KEY`, `MAMMOUTH_API_KEY`) nor their plugin's secret
+    /// `apiKey`. A locked store is [`Self::Locked`], never this.
     NoKey,
+    /// The key's environment variable is not set and the secret store is locked, so whether a
+    /// key is saved there is not known: unlocking the store may make the provider usable. For
+    /// Anthropic, OpenAI, Mistral and Mammouth.
+    Locked,
     /// A key was found but the provider's API refused it: for OpenAI, Mistral and Mammouth, their
     /// model listing at Detect answered `401`/`403` (or an authentication or permission
     /// error). Other listing failures (timeout, `5xx`, no network) leave the provider usable.
@@ -38,7 +45,7 @@ pub enum ProviderProblem {
 /// Its `Display` is the few words the page and the log say after the path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClaudeProblem {
-    /// Older than `minimum` (`2.1.319`), the oldest accepted.
+    /// Older than `minimum` (`2.1.358`), the oldest accepted.
     TooOld {
         /// The oldest version accepted, dotted.
         minimum: String,

@@ -152,7 +152,11 @@ describe("copyText from a view", () => {
     await expect(a.copyText("pid 42")).rejects.toMatchObject({ code: "no-gesture" });
     told(press("pointerup"));
     await a.copyText("pid 42");
-    // Copying does not use the press up: a second copy in the same second is fine.
+    // Copying uses the press up, as opening an address does: a second copy for it is refused.
+    await expect(a.copyText("pid 43")).rejects.toMatchObject({ code: "no-gesture" });
+    expect(writeText.mock.calls).toEqual([["pid 42"]]);
+    // A new press frees one more.
+    told(press("keydown"));
     await a.copyText("pid 43");
     expect(writeText.mock.calls).toEqual([["pid 42"], ["pid 43"]]);
     later(ACT_GESTURE_MS + 1);
@@ -170,10 +174,16 @@ describe("copyText from a view", () => {
     expect(writeText).toHaveBeenCalledTimes(1);
   });
 
-  it("says when the clipboard refused", async () => {
-    const { a, told } = acts({ clipboard: () => ({ writeText: () => Promise.reject(new Error("denied")) }) });
+  it("says when the clipboard refused, and a failed write does not use up the press", async () => {
+    let fails = true;
+    const written: string[] = [];
+    const { a, told } = acts({ clipboard: () => ({ writeText: (t: string) => { if (fails) return Promise.reject(new Error("denied")); written.push(t); return Promise.resolve(); } }) });
     told();
     await expect(a.copyText("x")).rejects.toMatchObject({ code: "clipboard-failed" });
+    fails = false;
+    await a.copyText("y");
+    expect(written).toEqual(["y"]);
+    await expect(a.copyText("z")).rejects.toMatchObject({ code: "no-gesture" });
     const none = acts({ clipboard: () => undefined });
     none.told();
     await expect(none.a.copyText("x")).rejects.toMatchObject({ code: "clipboard-failed" });

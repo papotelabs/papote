@@ -7,8 +7,8 @@
 import { Show, createContext, onCleanup, useContext, type JSX } from "solid-js";
 import type { Spot } from "./gridGeometry";
 import type { GestureHandlers } from "./gridEdit";
-import { gridSay, spotWords } from "./gridEditText";
-import { GRID_GRIP, GRID_GRIP_PICKED, GRID_HANDLE, GRID_HANDLE_GRIP, GRID_HANDLE_LABEL, GRID_HANDLE_PICKED, GRID_HANDLE_TEXT, GRID_KEYS, GRID_OUTLINE, GRID_OUTLINE_FOLD, GRID_OUTLINE_LOOK, GRID_OUTLINE_WORD } from "./gridEditLook";
+import { gridSay, outlineWord } from "./gridEditText";
+import { GRID_GRIP, GRID_GRIP_PICKED, GRID_HANDLE, GRID_HANDLE_GRIP, GRID_HANDLE_LABEL, GRID_HANDLE_PICKED, GRID_HANDLE_TEXT, GRID_KEYS, GRID_KEYS_WORD, GRID_OUTLINE, GRID_OUTLINE_FOLD, GRID_OUTLINE_LOOK, GRID_OUTLINE_WORD, GRID_OUTLINE_WORD_AT } from "./gridEditLook";
 import { Glyph } from "./Icon";
 import { cx } from "./native";
 
@@ -18,6 +18,8 @@ export interface GridCellEdit {
   handle: () => GestureHandlers | null;
   /** Its cell is picked up by the keyboard. */
   picked: () => boolean;
+  /** The cell's own `label`, what the handle moves; empty when the view gave none. */
+  label: () => string;
 }
 
 /** The cell a `ui-grid-handle` is in; null outside an editable cell. */
@@ -41,16 +43,26 @@ function listen(el: HTMLElement, h: () => GestureHandlers | null): void {
   });
 }
 
-/** A cell's move handle: a button in an editable grid, its text elsewhere. */
+/**
+ * A cell's move handle: a button in an editable grid, its text elsewhere. The button is named
+ * after what it moves (`Move Runs`), as the grip is after what it resizes: the cell's `label`,
+ * which is the title the handle shows, so the visible text stays in the name (WCAG 2.5.3). A cell
+ * with no label leaves the name to the handle's own text.
+ */
 export function GridHandle(props: { children?: JSX.Element; "data-node"?: string }) {
   const cell = useContext(GridCellEditContext);
   const handlers = () => cell?.handle() ?? null;
+  const name = () => {
+    const label = cell?.label() ?? "";
+    return label === "" ? undefined : gridSay("handle", { label });
+  };
   return (
     <Show when={handlers() !== null} fallback={<span class={GRID_HANDLE_TEXT} data-node={props["data-node"]}>{props.children}</span>}>
       <button
         type="button"
         ref={(el) => { listen(el, handlers); }}
         class={cx(GRID_HANDLE, cell?.picked() === true && GRID_HANDLE_PICKED)}
+        aria-label={name()}
         title={gridSay("handleTitle")}
         aria-pressed={cell?.picked() === true}
         data-node={props["data-node"]}
@@ -78,33 +90,39 @@ export function GridGrip(props: { label: string; handlers: GestureHandlers; pick
   );
 }
 
-/** Where the cell would go: an outline over the grid's cells, with a word (never colour alone). */
-export function GridOutline(props: { spot: Spot; drawn: Spot; fits: boolean; mode: "move" | "resize"; locale: string; fold?: boolean }) {
-  const word = () => {
-    const w = spotWords("", props.spot, props.locale);
-    if (props.mode === "move") return props.fits ? gridSay("outlineMove", w) : gridSay("outlineOutside");
-    if (!props.fits) return gridSay("outlineTooLarge");
-    return gridSay(props.spot.fit ? "outlineResizeFit" : "outlineResize", w);
-  };
+/**
+ * Where the cell would go: an outline over the grid's cells, with a word (never colour alone): a
+ * move's at its top, a resize's at its bottom, clear of the cell's title and grip. `wordless`: the
+ * keys note says the word instead ({@link GridKeys}).
+ */
+export function GridOutline(props: { spot: Spot; drawn: Spot; fits: boolean; mode: "move" | "resize"; locale: string; fold?: boolean; wordless?: boolean }) {
   const line = (start: number, span: number) => `${start} / span ${span}`;
   return (
     <div
-      class={cx(GRID_OUTLINE, props.fold !== false && GRID_OUTLINE_FOLD, props.fits ? GRID_OUTLINE_LOOK.fits : GRID_OUTLINE_LOOK.refused)}
+      class={cx(GRID_OUTLINE, GRID_OUTLINE_WORD_AT[props.mode], props.fold !== false && GRID_OUTLINE_FOLD, props.fits ? GRID_OUTLINE_LOOK.fits : GRID_OUTLINE_LOOK.refused)}
       style={{ "--cell-col": line(props.drawn.column, props.drawn.columns), "--cell-row": line(props.drawn.row, props.drawn.rows) }}
       aria-hidden="true"
       data-grid-outline={props.fits ? "fits" : "refused"}
+      data-mode={props.mode}
     >
-      <span class={props.fits ? GRID_OUTLINE_WORD.fits : GRID_OUTLINE_WORD.refused}>
-        {props.fits ? "✓" : "✕"} {word()}
-      </span>
+      <Show when={props.wordless !== true}>
+        <span class={props.fits ? GRID_OUTLINE_WORD.fits : GRID_OUTLINE_WORD.refused}>
+          {outlineWord(props.mode, props.spot, props.fits, props.locale)}
+        </span>
+      </Show>
     </div>
   );
 }
 
-/** The keys while the keyboard holds a cell, shown in it. */
-export function GridKeys(props: { label: string; mode: "move" | "resize" }) {
+/**
+ * The keys while the keyboard holds a cell, shown in it under its head. `word`: the outline's
+ * word as its first line, for a gesture whose outline does not show it (the live region reads the
+ * same step, so assistive software skips this copy).
+ */
+export function GridKeys(props: { label: string; mode: "move" | "resize"; word?: string }) {
   return (
     <div class={GRID_KEYS} role="note" data-grid-keys="">
+      <Show when={props.word}>{(word) => <b class={GRID_KEYS_WORD} aria-hidden="true" data-grid-word="">{word()}</b>}</Show>
       {gridSay(props.mode === "move" ? "keysMove" : "keysResize", { label: props.label })}
     </div>
   );

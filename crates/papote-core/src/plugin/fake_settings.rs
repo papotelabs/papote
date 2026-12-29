@@ -84,11 +84,9 @@ impl FakePlugins {
             .map(|l| (l.key, l.value))
             .collect();
         let text = self.settings_file(workspace, plugin);
-        Ok(SettingsPage {
-            plugin: plugin.to_owned(),
-            settings: resolve_with(plugin, &schema, text.as_deref(), &approved, &local),
-            schema,
-        })
+        let settings = resolve_with(plugin, &schema, text.as_deref(), &approved, &local);
+        // The fake keeps no manifest order: the page lists its settings by key.
+        Ok(SettingsPage::new(plugin, schema, &[], settings))
     }
 
     /// The local settings last given for `workspace`.

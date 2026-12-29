@@ -90,6 +90,24 @@ export function answerParts(data: QuestionData, answers: readonly QuestionAnswer
   });
 }
 
+/** The bracket that opens each closing one. */
+const OPENERS: ReadonlyMap<string, string> = new Map([[")", "("], ["]", "["]]);
+
+/**
+ * An option's label as drawn beside the Recommended badge: a trailing "(recommended)" (any case,
+ * in brackets too) dropped, since the badge says it. The label as written when that is all of it,
+ * and the value sent stays the label as written.
+ */
+export function shownLabel(label: string, badged: boolean): string {
+  if (!badged) return label;
+  const text = label.trimEnd();
+  const open = OPENERS.get(text.at(-1) ?? "");
+  const at = open === undefined ? -1 : text.lastIndexOf(open);
+  if (at < 0 || text.slice(at + 1, -1).trim().toLowerCase() !== "recommended") return label;
+  const cut = text.slice(0, at).trimEnd();
+  return cut === "" ? label : cut;
+}
+
 /** The same as plain text, for a label or a screen reader. */
 export function describeAnswers(data: QuestionData, answers: readonly QuestionAnswer[]): string {
   return answerParts(data, answers)

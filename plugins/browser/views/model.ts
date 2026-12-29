@@ -23,9 +23,15 @@ export interface TabState {
   error: string | null;
   /** An address a `browser:` link asked for, in the bar, waiting for the person's Enter. */
   asked: string | null;
+  /**
+   * An address `page.open` refused with an engine's code before the page moved (loadError.ts):
+   * drawn as a page that did not load. `over`: the engine's error page the tab showed when the
+   * open began (`errorPageOf`), so that older page never hides this newer refusal.
+   */
+  refused: { url: string; code: string; over: string | null } | null;
 }
 
-export const initial = (): TabState => ({ address: "", editing: false, history: null, live: false, busy: false, error: null, asked: null });
+export const initial = (): TabState => ({ address: "", editing: false, history: null, live: false, busy: false, error: null, asked: null, refused: null });
 
 /** The bar's text changed by the person. */
 export function typed(s: TabState, address: string): TabState {
@@ -34,12 +40,12 @@ export function typed(s: TabState, address: string): TabState {
 
 /** The page moved: the bar follows unless the person is typing in it. */
 export function moved(s: TabState, history: History): TabState {
-  return { ...s, history, address: s.editing ? s.address : history.url, error: null };
+  return { ...s, history, address: s.editing ? s.address : history.url, error: null, refused: null };
 }
 
 /** A call started; `submitted` when it was the bar's own (Enter): the bar stops being edited. */
 export function started(s: TabState, submitted = false): TabState {
-  return { ...s, busy: true, error: null, asked: null, editing: submitted ? false : s.editing };
+  return { ...s, busy: true, error: null, refused: null, asked: null, editing: submitted ? false : s.editing };
 }
 
 /** The tab's own call ended, with its failure if any: Reload shows again. */

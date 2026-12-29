@@ -22,7 +22,7 @@ use super::Engine;
 use super::drive::Run;
 use crate::card::CardBody;
 use crate::ids::{CardId, ToolCallId};
-use crate::permission_items::State;
+use crate::permission_items::{Act, Size, State};
 use crate::plugin::grant_desk::{GrantAnswer, Pump, Question};
 use crate::plugin::grant_items::GrantOrigin;
 use crate::plugin::names::{GrantOwner, PluginId};
@@ -75,7 +75,12 @@ impl Engine {
             }
         };
         let here = run.level_here();
-        let verdict = here.level.decide(&grant, &here.always_deny, &run.sizes);
+        // A program, and a host or secret the manifest never declared, are large whatever the
+        // table says: a level that adds small and medium items at once still asks for them.
+        let size = self.grant_size(plugin, &act, run);
+        let verdict = here
+            .level
+            .decide_item(grant.item(), &here.always_deny, size);
         match verdict.state {
             State::Deny => {
                 question.answer(GrantAnswer::Refused(format!(
@@ -110,6 +115,13 @@ impl Engine {
         }
     }
 
+    /// The size of what the plugin's runner reached, as a request to add it to its grant
+    /// ([`crate::permission_items::RiskSizes::size_of_grant_request`]).
+    fn grant_size(&self, plugin: &PluginId, act: &Act, run: &Run) -> Size {
+        let declared = self.declares(plugin.as_str(), act.item());
+        run.sizes.size_of_grant_request(act.item(), declared)
+    }
+
     /// Raises the card for `question` and keeps the question until the card is answered
     /// ([`Engine::settle_held`]) or its call ends; the card, when the question is kept.
     async fn hold_on_card(
@@ -130,7 +142,7 @@ impl Engine {
             return None;
         };
         let fallback = refusal.fallback();
-        let size = run.sizes.size_of(question.ask.act.item());
+        let size = self.grant_size(plugin, &question.ask.act, run);
         let data = PermissionRefusedData::new(refusal, Some(format!("{plugin}.{tool}")))
             .while_waiting()
             .sized(size);

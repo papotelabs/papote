@@ -85,8 +85,9 @@ export function stateLook(state: ServerState): { state: StatusState; words: Key 
       return { state: "running", words: "state.busy" };
     case "notRunning":
       return { state: "idle", words: "state.notRunning" };
+    // Not installed is a state to act on, never a failure: no danger tone.
     case "missing":
-      return { state: "error", words: "state.missing" };
+      return { state: "warning", words: "state.missing" };
     case "failed":
       return { state: "failed", words: "state.failed" };
   }

@@ -16,6 +16,8 @@ pub(crate) struct Seen {
     pub(crate) title: String,
     pub(crate) favicon: Option<String>,
     pub(crate) loading: bool,
+    /// The code of the engine's error page, when the page shows it ([`crate::load_error`]).
+    pub(crate) load_error: Option<String>,
 }
 
 #[derive(Debug, Default)]

@@ -15,6 +15,7 @@ import { startDevLoop } from "./state/devLoopStart";
 import { loadFlavour } from "./state/flavour";
 import { startExperimental, updatesOn } from "./state/experimental";
 import { startNotifications } from "./state/notifications";
+import { listenForPushClicks, startPush } from "./state/pushLive";
 import { startPanelMotion } from "./state/motion";
 import { startTheme } from "./state/theme";
 import { updates } from "./state/updateClient";
@@ -53,6 +54,9 @@ if (isTauri()) {
 startTheme();
 // Whether panels animate as they collapse and open (Settings › Appearance).
 startPanelMotion();
+// In a browser tab of a remote Papote: a click on a pushed notification is heard from now on, and
+// held until the bell takes it (the sign-in screen, the boot). Nothing elsewhere.
+listenForPushClicks();
 
 /** The shell proper: connects to the server (asking the app for its port and token) and draws. */
 function startShell(host: HTMLElement) {
@@ -60,6 +64,8 @@ function startShell(host: HTMLElement) {
   stopShiftWatch();
   // The bell, toasts, sounds and desktop notifications: listening before the connection opens.
   startNotifications();
+  // Notifications on this device (Web Push), in a browser tab of a remote Papote only.
+  startPush();
   // The window's console errors go to the server once the connection is ready (and again after a reconnect).
   windowConsole.attach({
     isOpen: () => connection.isReady(),

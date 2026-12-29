@@ -4,7 +4,6 @@
 
 import { For, Show } from "solid-js";
 import type { MarketItem } from "../../state/marketplace";
-import { mx } from "../../state/marketStrings";
 import { Button } from "../lib";
 import { MarketplaceCard } from "./MarketplaceCard";
 import { MarketplaceRemoteCard } from "./MarketplaceRemoteCard";
@@ -17,6 +16,8 @@ export function MarketplaceResults(props: {
   count: string;
   detail: string;
   narrowed: boolean;
+  /** Clear's words: "Clear search", "Clear filters" or both. */
+  clearLabel: string;
   onClear: () => void;
   workspace: string;
   workspaceName: string;
@@ -33,7 +34,7 @@ export function MarketplaceResults(props: {
         <span class="text-xs text-muted">{props.detail}</span>
         <Show when={props.narrowed}>
           <span class="flex-1" />
-          <Button emphasis="low" icon="x" onPress={() => { props.onClear(); }}>{mx("search.clear")}</Button>
+          <Button emphasis="low" icon="x" onPress={() => { props.onClear(); }}>{props.clearLabel}</Button>
         </Show>
       </div>
       <UpdatesStrip nameOf={(id) => props.cardName(id)} />

@@ -45,7 +45,7 @@ fn git_missing_says_to_install_it() {
     let mut host = NativeHost::new(&lab);
     host.refuse = Some(RunError::ProgramMissing("git".into()));
     let error = call(&mut Server::new(GitPlugin::new(Box::new(host))), "status", json!({})).unwrap_err();
-    assert!(error.starts_with("git was not found: install it, then use Detect again"), "{error}");
+    assert!(error.starts_with("git was not found: install it, then press Detect again"), "{error}");
 }
 
 #[test]

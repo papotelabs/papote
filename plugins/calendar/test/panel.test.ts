@@ -45,7 +45,13 @@ async function start(columns: unknown = 2, size = "regular", events = EVENTS): P
   expect(shell.refused).toEqual([]);
 }
 
-const rows = () => shell.all("ui-list-item").map((n) => `${String(n.props.label)} | ${String(n.props.detail)}`);
+async function act(node: Node, name: string, payload: unknown = null): Promise<void> {
+  shell.event(node, name, payload);
+  await shell.settle();
+  expect(shell.refused).toEqual([]);
+}
+
+const rows = () => shell.all("ui-list-item").map((n) => `${String(n.props.label)} | ${String(n.props.detail)}`.replace(/\s/gu, " "));
 /** The small grid's days with events: each dot's day and name. */
 const dots = () => shell.all("ui-stack").flatMap((cell) => {
   const dot = cell.children.map((c) => shell.nodes.get(c)).find((c) => c?.tag === "ui-status-dot");
@@ -58,7 +64,7 @@ describe("the Upcoming events panel", () => {
   it("lists today's and the next six days' events, and this month's grid when wide", async () => {
     await start();
     expect(shell.calls.at(-1)).toEqual({ handler: "list", args: { from: "2026-12-01", to: "2026-12-31" } });
-    expect(rows()).toEqual(["Market | Today · All day", "Dentist | Tomorrow · 9:00 AM", "Party | Wed, Dec 23 · 7:00 PM – 11:00 PM"]);
+    expect(rows()).toEqual(["Market | Today · All day", "Dentist | Tomorrow · 9:00 AM", "Party | Wed, Dec 23 · 7:00 – 11:00 PM"]);
     const grids = shell.all("ui-grid");
     expect(grids.map((g) => g.props.columns)).toEqual([2, 7]);
     expect(shell.text()).toContain("December 2026");
@@ -136,15 +142,15 @@ describe("the Upcoming events panel", () => {
     // `settle` would wait for the read held above: wait for the read to be asked instead.
     await vi.waitFor(() => expect(shell.calls.map((c) => c.handler)).toEqual(["list"]));
     expect(shell.refused).toEqual([]);
+    expect(shell.one("ui-empty").props).toEqual({ title: "Reading the events…" });
     expect(shell.one("ui-spinner").props.label).toBe("Reading the events…");
     expect(shell.all("ui-item-list")).toEqual([]);
     expect(shell.all("ui-grid")).toEqual([]);
     expect(shell.text()).not.toContain("Nothing in the next");
-    expect(shell.textOf(shell.one("ui-link"))).toBe("Open Calendar");
     answer();
     await shell.settle();
     expect(shell.all("ui-spinner")).toEqual([]);
-    expect(shell.one("ui-item-list").props.empty).toBe("Nothing in the next 7 days.");
+    expect(shell.one("ui-empty").props.title).toBe("Nothing in the next 7 days");
   });
 
   it("reads a range past the month's end near it, and counts what it does not list", async () => {
@@ -156,9 +162,16 @@ describe("the Upcoming events panel", () => {
     expect(shell.text()).toContain("+2 more");
   });
 
-  it("says when nothing is planned, and reads again on a change and when shown", async () => {
+  it("says when nothing is planned, its one action opening the Calendar, and reads again on a change and when shown", async () => {
     await start(2, "regular", []);
-    expect(shell.one("ui-item-list").props.empty).toBe("Nothing in the next 7 days.");
+    expect(shell.one("ui-empty").props).toEqual({ icon: "calendar", title: "Nothing in the next 7 days", text: "Events of today and the next days show here." });
+    // The one button, primary; no second way to the Calendar beside it. The month stays beside it.
+    const button = shell.one("ui-button");
+    expect([button.props.tone, shell.textOf(button)]).toEqual(["primary", "Open Calendar"]);
+    expect(shell.all("ui-link")).toEqual([]);
+    expect(shell.all("ui-grid")).toHaveLength(2);
+    await act(button, "press");
+    expect(shell.navigations).toEqual(["papote:calendar"]);
     backend.events.push({ id: "n", title: "New", date: "2026-12-21" });
     shell.viewEvent("changed", {});
     await shell.settle();

@@ -59,6 +59,27 @@ export function mockupTree(mockups: readonly MockupSummary[], locale = "en"): Fo
 /** Each kind's icon: a name of the shared icon catalogue, which the shell draws (`ICON_CATALOGUE`). */
 export const KIND_ICONS: Readonly<Record<Kind, CatalogueIcon>> = { ui: "layout-dashboard", wireframe: "kanban", html: "file-code" };
 
+/** The longest name the backend takes (`names::MAX_NAME`), in characters. */
+export const MAX_NAME = 100;
+
+/** `dir` as the backend files it (`names::check_dir`): `\` read as `/`, each part trimmed, empty parts left out. */
+export function normalDir(dir: string): string {
+  return dir.split(/[/\\]/).map((part) => part.trim()).filter((part) => part !== "").join("/");
+}
+
+/** The mockup of `mockups` named `name` in the folder `dir`, ignoring case, but `except` (the one renamed). */
+export function takenIn(mockups: readonly MockupSummary[], dir: string, name: string, except?: string): MockupSummary | undefined {
+  const folder = normalDir(dir);
+  const id = (folder === "" ? name.trim() : `${folder}/${name.trim()}`).toLowerCase();
+  return mockups.find((m) => m.id !== except && m.id.toLowerCase() === id);
+}
+
+/** A name as a title or a toast shows it: cut after 40 characters. */
+export function shortName(name: string): string {
+  const chars = [...name];
+  return chars.length > 40 ? `${chars.slice(0, 40).join("")}…` : name;
+}
+
 /** Whether `name` matches the pane's filter: every word of it, ignoring case. */
 export function matches(mockup: MockupSummary, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);

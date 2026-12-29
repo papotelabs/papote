@@ -186,6 +186,93 @@ fn allow_script_refuses_a_changed_digest_and_an_unknown_script() {
     assert!(r.tool("allow_script", json!({ "name": "dev", "command": "x" })).is_error, "unknown arguments are refused");
 }
 
+/// An agent saves dev and asks; the person declines on the card. The digest the card showed.
+fn declined(r: &mut Rig) -> Value {
+    r.agent_saves("dev", json!({ "command": "pnpm dev" }));
+    let shown = r.tool("ask_allow", json!({ "name": "dev" })).card.expect("a card").data["digest"].clone();
+    let answer = r.call("decline", json!({ "name": "DEV", "digest": shown })).unwrap();
+    assert_eq!((answer["script"]["approval"].as_str(), answer["script"]["declined"].as_bool()), (Some("needs-ok"), Some(true)));
+    shown
+}
+
+#[test]
+fn decline_is_checked_like_allow_and_kept() {
+    let mut r = rig();
+    r.agent_saves("dev", json!({ "command": "pnpm dev" }));
+    let stale = r.listed("dev")["digest"].clone();
+    r.agent_saves("dev", json!({ "command": "pnpm dev --host" }));
+    // A line changed since the card was drawn is refused, as Allow refuses it.
+    let refused = r.call("decline", json!({ "name": "dev", "digest": stale })).unwrap_err();
+    assert_eq!(refused.data.as_ref().unwrap()["reason"], "changed");
+    assert!(r.listed("dev").get("declined").is_none());
+    // The same params as allow, and nothing else; an unknown script is refused.
+    assert!(r.call("decline", json!({ "name": "dev" })).is_err());
+    assert!(r.call("decline", json!({ "name": "dev", "digest": "x", "by": "agent" })).is_err());
+    assert_eq!(r.call("decline", json!({ "name": "nope", "digest": "x" })).unwrap_err().data.unwrap()["reason"], "unknown");
+    // A handler of the plugin's views, never an agent's tool.
+    let now = r.listed("dev")["digest"].clone();
+    let tool = r.tool("decline", json!({ "name": "dev", "digest": now }));
+    assert!(tool.is_error && tool.text.contains("Unknown tool"), "{}", tool.text);
+    assert!(r.listed("dev").get("declined").is_none());
+    // The line as shown: declined, told to the views, and read back from the data folder.
+    r.out.take();
+    let answer = r.call("decline", json!({ "name": "dev", "digest": now })).unwrap();
+    assert_eq!((answer["script"]["approval"].as_str(), answer["script"]["declined"].as_bool()), (Some("needs-ok"), Some(true)));
+    assert!(r.out.take().iter().any(|m| m.contains("scripts.changed")));
+    assert_eq!(r.call("script", json!({ "name": "dev" })).unwrap()["script"]["declined"], true);
+    assert_eq!(r.listed("dev")["declined"], true);
+}
+
+#[test]
+fn a_declined_line_shows_no_new_card_and_tells_the_agent_not_to_ask_again() {
+    let mut r = rig();
+    let shown = declined(&mut r);
+    let asked = r.tool("ask_allow", json!({ "name": "dev" }));
+    assert!(!asked.is_error && asked.card.is_none(), "{}", asked.text);
+    assert!(asked.text.contains("The person declined dev") && asked.text.contains("Do not ask again"), "{}", asked.text);
+    for tool in ["start", "restart"] {
+        let result = r.tool(tool, json!({ "name": "dev" }));
+        assert!(!result.is_error && result.card.is_none(), "{}", result.text);
+        let said: Value = serde_json::from_str(&result.text).unwrap();
+        assert_eq!((said["started"].as_bool(), said["reason"].as_str(), said["script"].as_str()), (Some(false), Some("declined"), Some("dev")));
+        assert!(said["message"].as_str().unwrap().contains("Do not ask again"), "{said}");
+    }
+    let allowed = r.tool("allow_script", json!({ "name": "dev", "digest": shown }));
+    assert!(allowed.is_error && allowed.text.contains("The person declined dev"), "{}", allowed.text);
+    assert_eq!(r.listed("dev")["approval"], "needs-ok");
+    assert!(r.desk.borrow().asked.iter().all(|(m, _)| m != "run.start"), "the core is never asked");
+    let listing: Value = serde_json::from_str(&r.tool("list_scripts", json!({})).text).unwrap();
+    assert_eq!(listing["scripts"][0]["declined"], true);
+    assert!(listing["scripts"][0]["needs"].as_str().unwrap().contains("declined this line"), "{listing}");
+    // Saving the very line again does not make it a new question; another line is one.
+    r.agent_saves("dev", json!({ "command": "pnpm dev" }));
+    assert!(r.tool("ask_allow", json!({ "name": "dev" })).card.is_none());
+    r.agent_saves("dev", json!({ "command": "pnpm dev --host" }));
+    assert!(r.tool("ask_allow", json!({ "name": "dev" })).card.is_some());
+}
+
+#[test]
+fn allow_or_a_save_in_the_tab_clears_a_decline() {
+    let mut r = rig();
+    let shown = declined(&mut r);
+    // The person's Allow, in the tab, of the line they declined.
+    r.call("allow", json!({ "name": "dev", "digest": shown })).unwrap();
+    let dev = r.listed("dev");
+    assert_eq!(dev["approval"], "allowed");
+    assert!(dev.get("declined").is_none());
+    // Declining an allowed line notes nothing.
+    assert_eq!(r.call("decline", json!({ "name": "dev", "digest": shown })).unwrap()["script"]["approval"], "allowed");
+    assert_eq!(r.listed("dev")["approval"], "allowed");
+    // Saved in the tab's form: allowed, and the decline does not come back with the same line.
+    let mut r = rig();
+    declined(&mut r);
+    r.call("save", json!({ "name": "dev", "command": "pnpm dev", "previous": "dev" })).unwrap();
+    assert_eq!(r.listed("dev")["approval"], "allowed");
+    r.agent_saves("dev", json!({ "command": "pnpm dev" }));
+    assert!(r.listed("dev").get("declined").is_none());
+    assert!(r.tool("ask_allow", json!({ "name": "dev" })).card.is_some());
+}
+
 #[test]
 fn allow_script_needs_the_digest_of_the_current_line() {
     let mut r = rig();

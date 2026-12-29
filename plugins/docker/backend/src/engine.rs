@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use crate::host::{Host, Run, RunError, RunOutput, WORKSPACE};
+use crate::host::{Host, Run, RunOutput, WORKSPACE};
 
 pub const PROGRAMS: [&str; 2] = ["docker", "podman"];
 
@@ -109,11 +109,8 @@ pub const DESKTOP_PIPE: &str = "npipe:////./pipe/dockerDesktopLinuxEngine";
 fn attempt(host: &mut dyn Host, run: &Run, shown: &str) -> Result<RunOutput, DockerError> {
     let program = run.program.as_str();
     host.run(run).map_err(|error| {
-        if matches!(error, RunError::NotGranted(_)) {
-            // A program the manifest detects is granted only where it was found: Detect again
-            // grants it once it is installed (the SDK's "add the plugin again" is not needed).
-            DockerError::Missing(format!("The Docker plugin may not run {program} yet: it was not found when the plugin was added to this workspace."))
-        } else if error.is_missing() {
+        // Not found or not granted: the SDK's sentence names the button that cures each.
+        if error.is_missing() {
             DockerError::Missing(error.sentence(program, "Docker", run.cwd.as_str()))
         } else {
             DockerError::Failed(format!("failed to run {shown}: {error}"))

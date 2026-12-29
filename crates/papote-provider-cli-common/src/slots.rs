@@ -1,6 +1,7 @@
 //! The process slots (`claudeMaxProcesses`): at most `max` conversations with a CLI process at
-//! once, where `max` is read at each start (a setting that changes applies to the next
-//! segment, without a restart).
+//! once, or any number when there is no limit (`None`, the setting's 0 and its default).
+//! `max` is read at each start: a setting that changes applies to the next segment, without a
+//! restart. A start already waiting keeps the limit it was started with.
 //!
 //! A slot is a **conversation's**, not a process's. A nested `call_agent` runs inside its
 //! caller's conversation while the caller's CLI waits on that call, its slot held; a nested
@@ -12,8 +13,10 @@
 //! A call tree is at most `MAX_DEPTH` + 1 processes on one slot, each under its own memory cap.
 
 use papote_core::ids::ConversationId;
+use papote_core::slot_wait::SlotWait;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::num::NonZeroUsize;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::Notify;
 
@@ -35,10 +38,18 @@ impl Slots {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A share of `conversation`'s slot: at once when one of its segments holds the slot (a
-    /// nested run under its caller), else once fewer than `max` (at least 1) conversations
-    /// hold one.
-    pub async fn acquire(self: &Arc<Self>, conversation: &ConversationId, max: usize) -> Slot {
+    /// A share of `conversation`'s slot: at once when there is no limit (`max` is `None`) or
+    /// one of its segments holds the slot (a nested run under its caller), else once fewer
+    /// than `max` conversations hold one. A start that has to wait says so on `wait`, from
+    /// then until it has the slot or is given up; one that gets its slot at once says nothing.
+    pub async fn acquire(
+        self: &Arc<Self>,
+        conversation: &ConversationId,
+        max: Option<NonZeroUsize>,
+        wait: &SlotWait,
+    ) -> Slot {
+        // Kept while waiting; dropped with this future, or once the slot is taken.
+        let mut waiting = None;
         loop {
             let freed = self.freed.notified();
             tokio::pin!(freed);
@@ -49,17 +60,20 @@ impl Slots {
                     conversation: conversation.clone(),
                 };
             }
+            if waiting.is_none() {
+                waiting = Some(wait.begin());
+            }
             freed.await;
         }
     }
 
     /// Takes a share of `conversation`'s slot if it holds one or one is free; false otherwise.
-    fn take(&self, conversation: &ConversationId, max: usize) -> bool {
+    fn take(&self, conversation: &ConversationId, max: Option<NonZeroUsize>) -> bool {
         let mut held = self.held();
         let taken = held.len();
         match held.entry(conversation.clone()) {
             Entry::Occupied(mut shares) => *shares.get_mut() += 1,
-            Entry::Vacant(free) if taken < max.max(1) => {
+            Entry::Vacant(free) if max.is_none_or(|max| taken < max.get()) => {
                 free.insert(1);
             }
             Entry::Vacant(_) => return false,

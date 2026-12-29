@@ -84,6 +84,44 @@ export const REACH: Record<string, Key> = {
   committed: "reachCommitted",
 };
 
+/** A finding's kind in plain words, for its badge: the wire's kind never reaches the screen as is. */
+const KIND: Record<string, Key> = {
+  committed: "kindCommitted",
+  unignored: "kindUnignored",
+  token: "kindToken",
+  staged: "kindStaged",
+  uncommitted: "kindUncommitted",
+  history: "kindHistory",
+  remote: "kindRemote",
+  credentialStore: "kindCredentialStore",
+  literal: "kindLiteral",
+  secret: "kindSecret",
+  dependency: "kindDependency",
+  code: "kindCode",
+  misconfiguration: "kindMisconfiguration",
+  imageVulnerability: "kindImageVulnerability",
+};
+
+/** The words' key of a kind; none for a kind this tab does not know (a newer backend's). */
+export const kindKey = (kind: string): Key | undefined => (Object.hasOwn(KIND, kind) ? KIND[kind] : undefined);
+
+/**
+ * Whether a finding's path is a file the Files plugin can open: in the repository, and still on
+ * disk as far as the finding tells. Not an image's package, nor what was found in a commit (kind
+ * `history`, or a scanner's secret with its commit): the file may be gone since.
+ */
+export function hasFile(finding: Finding): boolean {
+  if (!isRepoPath(finding.path) || finding.kind === "imageVulnerability" || finding.kind === "history") return false;
+  return !(finding.kind === "secret" && finding.commit);
+}
+
+/** The scanner `scope` names when it is off and nothing of its is listed: it has not looked, which is not "nothing found". */
+export function offAndEmpty(answer: Answer | null, scope: string): ScanState | null {
+  const scan = answer?.scans.find((s) => s.id === scope);
+  if (!answer || !scan || scan.on || answer.findings.some((f) => inScope(f, scope))) return null;
+  return scan;
+}
+
 const isString = (v: unknown): v is string => typeof v === "string";
 const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 const CHECK_STATES = new Set(["running", "done", "failed", "interrupted", "notRun"]);

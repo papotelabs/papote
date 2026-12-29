@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { strings } from "../views/strings.ts";
 import { MAX_ROOTS, MAX_TABS, TABS_KEY, keptValue, readKept, withRoot, type KeptRoots } from "../views/tabsStore.ts";
 import { FakeShell } from "./fakeShell.ts";
+import "./loadTab.ts";
 
 /** Each root's files: the main checkout's and the worktree `fix-x`'s. */
 const FILES: Record<string, string[]> = { "": ["a.txt", "b.txt", "c.txt"], "fix-x": ["a.txt", "wt.txt"] };

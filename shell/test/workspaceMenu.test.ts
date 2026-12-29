@@ -162,10 +162,15 @@ describe("New workspace", () => {
   });
 
   it("refuses an empty name, and says a refused folder as the server does", async () => {
-    const create = vi.fn(() => Promise.reject(new RpcFailure({ code: codes.invalidParams, message: "The folder is not absolute." })));
+    const create = vi.fn(() => Promise.reject(new RpcFailure({ code: codes.invalidParams, message: "Give the folder's full path." })));
     expect((await submitCreate("", "/x", create, explain)).kind).toBe("invalid");
     expect(create).not.toHaveBeenCalled();
-    expect(await submitCreate("X", "rel", create, explain)).toEqual({ kind: "failed", error: "The folder is not absolute." });
+    expect(await submitCreate("X", "rel", create, explain)).toEqual({ kind: "failed", error: "Give the folder's full path." });
+  });
+
+  it("names the field the server refused when it says which", async () => {
+    const create = vi.fn(() => Promise.reject(new RpcFailure({ code: codes.invalidParams, message: "Give the folder's full path.", data: { field: "folder" } })));
+    expect(await submitCreate("X", "rel", create, explain)).toEqual({ kind: "refused", field: "folder", error: "Give the folder's full path." });
   });
 });
 

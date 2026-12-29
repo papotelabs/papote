@@ -39,7 +39,7 @@ function selector(w: Words, st: PickerState, side: Side, hooks: PickerHooks): El
       value,
       options,
       groups: groupsOf(w, options),
-      placeholder: w.t("rv.pick"),
+      placeholder: w.t(side === "base" ? "rv.pickBase" : "rv.pick"),
       filter: true,
       filterLabel: w.t("rv.cmp.filterPlaceholder"),
       width: 24,

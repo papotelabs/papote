@@ -13,12 +13,12 @@ const LAUNCH = { url: "wss://papote.example.com", token: TOKEN };
 /** More rounds than the old rule (three sockets in a row) waited for. */
 const ROUNDS = 4;
 
-function setup(over: { getLaunch?: () => Promise<typeof LAUNCH>; withAuth?: boolean; probe?: SessionProbe } = {}) {
+function setup(over: { getLaunch?: () => Promise<typeof LAUNCH>; withAuth?: boolean; probe?: SessionProbe; probeFails?: boolean } = {}) {
   const sockets: FakeSocket[] = [];
   const timers: (() => void)[] = [];
   const delays: number[] = [];
   const lost = vi.fn();
-  const probed = vi.fn(() => Promise.resolve(over.probe ?? "refused"));
+  const probed = vi.fn(() => (over.probeFails === true ? Promise.reject(new Error("offline")) : Promise.resolve(over.probe ?? "refused")));
   const connection = new Connection({
     getLaunch: over.getLaunch ?? (() => Promise.resolve(LAUNCH)),
     openSocket: (url, protocols) => { const s = new FakeSocket(url, protocols); sockets.push(s); return s; },
@@ -54,8 +54,7 @@ describe("a session the server did not refuse", () => {
   });
 
   it("keeps the session when the probe itself throws", async () => {
-    const { connection, sockets, lost, failRound } = setup({ probe: "valid" });
-    (connection as unknown as { deps: { probeSession: () => Promise<never> } }).deps.probeSession = () => Promise.reject(new Error("offline"));
+    const { connection, sockets, lost, failRound } = setup({ probeFails: true });
     connection.start();
     for (let i = 0; i < ROUNDS; i += 1) await failRound();
     await settle();

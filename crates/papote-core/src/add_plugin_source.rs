@@ -57,7 +57,8 @@ asks for beyond its grant in this workspace with your next step: what \
 papote__request_permission would do with it at your approval level (add it at once, or ask the \
 person on a card), or that only the person can add it (your level refuses, or they blocked \
 it). Nothing is granted by the reload itself: until an item is granted the plugin runs without \
-it.";
+it. Your approval level judges the reload: small for a sandboxed plugin, large for one with a \
+native backend, which then asks the person on a card at every level that asks at all.";
 
 /// Most characters of the folder on the card's one-line `action`, so it stays within
 /// [`crate::confirm::ACTION_MAX`] with the words around it.
@@ -274,24 +275,18 @@ pub fn confirmation(plan: &AddPlan) -> ConfirmationData {
         "\n\nAdding the source does not add the plugin to any workspace: that is a separate \
          card, with its permissions.",
     );
+    let action = format!(
+        "Add the folder {} as a plugin source",
+        cut(&plan.relative, FOLDER_ON_CARD_MAX)
+    );
     ConfirmationData {
-        source: ConfirmSource::Gate,
-        action: format!(
-            "Add the folder {} as a plugin source",
-            cut(&plan.relative, FOLDER_ON_CARD_MAX)
-        ),
-        details,
-        why: ConfirmWhy::GrantsReach,
         tool: Some(ADD_PLUGIN_SOURCE.into()),
-        host: None,
-        first_use: false,
-        plugin: None,
-        target: None,
-        warnings: Vec::new(),
-        type_to_confirm: None,
-        choices: Vec::new(),
-        plans: None,
-        account_card: false,
+        ..ConfirmationData::of(
+            ConfirmSource::Gate,
+            action,
+            details,
+            ConfirmWhy::GrantsReach,
+        )
     }
 }
 
@@ -338,6 +333,17 @@ pub fn already_a_source(id: &str) -> String {
     format!(
         "The folder is already the source {id}; use papote__reload_plugin_source {{ \"source\": \
          \"{id}\" }} to read it again."
+    )
+}
+
+/// The refusal when a plugin with the id `plugin` is already there (installed, or read from
+/// another source): a folder source could not take that id without inheriting the plugin's
+/// grants in every workspace.
+pub fn id_taken(plugin: &str) -> String {
+    format!(
+        "A plugin with the id {plugin} is already installed or offered by another source, so \
+         this folder cannot be added as a source: its plugin.json would take over that plugin's \
+         permissions. Give its plugin.json another id, then call this again."
     )
 }
 

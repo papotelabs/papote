@@ -218,9 +218,17 @@ describe("the All tabs list", () => {
     host.querySelector<HTMLButtonElement>("[data-action=all-tabs]")?.click();
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
     expect(options).toHaveLength(2);
-    const eye = options[0]?.querySelector("[data-action=hide-tab]");
-    expect(eye?.getAttribute("tabindex")).toBe("-1");
+    // The eye is no control inside the option (axe's nested-interactive): not a button, not focusable, hidden from the tree.
+    const eye = options[0]?.querySelector<HTMLElement>("[data-action=hide-tab]");
+    expect(eye?.tagName).toBe("SPAN");
+    expect(eye?.hasAttribute("tabindex")).toBe(false);
+    expect(options[0]?.querySelector("button, a, input, [tabindex]")).toBeNull();
     expect(eye?.getAttribute("aria-hidden")).toBe("true");
+    // A click on it hides the tab, and does not pick the row.
+    eye?.click();
+    expect(onHide).toHaveBeenLastCalledWith("files", true);
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(2);
+    onHide.mockClear();
     const space = (row: HTMLElement | undefined) => { if (row) key(row, { key: " ", code: "Space" }); };
     space(options[0]);
     expect(onHide).toHaveBeenLastCalledWith("files", true);

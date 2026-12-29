@@ -244,15 +244,28 @@ async fn drained(readers: &mut [JoinHandle<()>]) -> bool {
     tokio::time::timeout(EXIT_DRAIN, all).await.is_ok()
 }
 
-/// The log's last line: the state and the exit code.
+/// The log's last line, a sentence the person reads in the Runner's log: how the run ended.
+/// A failed exit keeps its code ("The script failed with exit code 3."), which agents read in
+/// the log; a stopped run says only that it was stopped, whatever the program then did, as its
+/// state says. `state` is the final one [`RunState::on_exit`] gave.
 fn last_line(state: RunState, outcome: &Outcome) -> String {
-    let state = state.as_str();
-    match outcome {
-        Outcome::Exit(Some(code)) => format!("{state}, exit code {code}\n"),
-        Outcome::Exit(None) => format!("{state}, ended by a signal\n"),
-        Outcome::WaitFailed(why) => format!("{state}, waiting for the program failed: {why}\n"),
-        Outcome::Lost => format!("{state}, the run was lost before it could report its end\n"),
-    }
+    let sentence = match (state, outcome) {
+        (RunState::Stopped, _) => "The script was stopped.".to_owned(),
+        (_, Outcome::Exit(Some(0))) => "The script finished.".to_owned(),
+        (_, Outcome::Exit(Some(code))) => format!("The script failed with exit code {code}."),
+        (_, Outcome::Exit(None)) => "The script failed: the system ended it.".to_owned(),
+        (_, Outcome::WaitFailed(why)) => {
+            let why = why.trim();
+            let end = if why.ends_with(['.', '!', '?']) {
+                ""
+            } else {
+                "."
+            };
+            format!("The script's end could not be read: {why}{end}")
+        }
+        (_, Outcome::Lost) => "Papote lost track of the script before it ended.".to_owned(),
+    };
+    sentence + "\n"
 }
 
 impl Run {

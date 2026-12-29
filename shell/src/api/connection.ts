@@ -5,6 +5,7 @@
 
 import type { HelloResult } from "@bindings/HelloResult";
 import { createSignal, type Accessor } from "solid-js";
+import { maySendEncoded } from "./approvalSends";
 import { openWebSocket, type SocketLike } from "./socket";
 import { MALFORMED_HELLO_REASON, MalformedHello, askHello } from "./helloAnswer";
 import { LaunchUnavailable, SignInRequired, launchFailureText, type Launch } from "./launch";
@@ -64,7 +65,10 @@ function throwLater(error: unknown): void {
 export class Connection extends PushedEvents {
   readonly status: Accessor<ConnectionStatus>;
   private readonly setStatus: (status: ConnectionStatus) => void;
-  private readonly deps: Required<Omit<ConnectionDeps, "onAuthLost">>;
+  // The socket, the deps (getLaunch, openSocket), the sender and the waiting requests are private
+  // in JavaScript too (`#`): code that reaches this object cannot send around `request`'s checks
+  // (approvalSends.ts), swap the socket it opens, or read the answers.
+  readonly #deps: Required<Omit<ConnectionDeps, "onAuthLost">>;
   // (probeSession is among them: its default is the real one)
   private readonly onAuthLost: (() => void) | undefined;
   /**
@@ -79,9 +83,9 @@ export class Connection extends PushedEvents {
   /** When "Retry now" may next be used (epoch ms): after a press, and while a blocked address waits. Reactive. */
   readonly retryAt: Accessor<number>;
   private readonly setRetryAt: (at: number) => void;
-  private socket: SocketLike | null = null;
+  #socket: SocketLike | null = null;
   private nextId = 1;
-  private readonly pending = new Map<number, Pending>();
+  readonly #pending = new Map<number, Pending>();
   private readonly readyHandlers = new Set<() => void>();
   private readonly lostHandlers = new Set<() => void>();
   private attempt = 0;
@@ -93,7 +97,7 @@ export class Connection extends PushedEvents {
   constructor(deps: ConnectionDeps) {
     super((error) => { (deps.reportError ?? throwLater)(error); });
     this.onAuthLost = deps.onAuthLost;
-    this.deps = {
+    this.#deps = {
       openSocket: openWebSocket,
       probeSession,
       setTimer: (fn, ms) => setTimeout(fn, ms),
@@ -136,11 +140,11 @@ export class Connection extends PushedEvents {
     this.run += 1;
     this.resetRun();
     this.setStatus({ kind: "stopped" });
-    if (this.timer !== null) this.deps.clearTimer(this.timer);
+    if (this.timer !== null) this.#deps.clearTimer(this.timer);
     this.timer = null;
     // Forgotten at once: a request made after `stop` fails rather than going to a closing socket.
-    const socket = this.socket;
-    this.socket = null;
+    const socket = this.#socket;
+    this.#socket = null;
     socket?.close(1000, "stopped");
     this.drop(cnt("dropped.stopped"));
   }
@@ -171,23 +175,38 @@ export class Connection extends PushedEvents {
         new RpcFailure({ code: codes.disconnected, message: cnt("request.notConnected") }),
       );
     }
-    return this.send(method, params, opts.timeoutMs, opts.onProgress);
+    return this.#send(method, params, opts.timeoutMs, opts.onProgress);
   }
 
-  private send<M extends Method>(method: M, params: Methods[M]["params"], timeoutMs?: number, onProgress?: (report: CallProgress) => void): Promise<Methods[M]["result"]> {
-    const socket = this.socket;
+  #send<M extends Method>(method: M, params: Methods[M]["params"], timeoutMs?: number, onProgress?: (report: CallProgress) => void): Promise<Methods[M]["result"]> {
+    const socket = this.#socket;
     if (!socket) {
       return Promise.reject(new RpcFailure({ code: codes.disconnected, message: cnt("request.noSocket") }));
     }
+    // A name that is no string (an object whose `toString` answers one thing to the check and
+    // another to the encoder) is never sent.
+    const name: unknown = method;
+    if (typeof name !== "string") {
+      return Promise.reject(new RpcFailure({ code: codes.invalidRequest, message: cnt("request.notSent") }));
+    }
     const id = this.nextId++;
+    let text: string;
+    try {
+      text = encodeRequest(id, name, params);
+    } catch {
+      return Promise.reject(new RpcFailure({ code: codes.disconnected, message: cnt("request.notSent") }));
+    }
+    if (!maySendEncoded(name, text)) {
+      return Promise.reject(new RpcFailure({ code: codes.noPress, message: cnt("request.noPress") }));
+    }
     return new Promise<Methods[M]["result"]>((resolve, reject) => {
-      const timer = timeoutMs === undefined ? null : this.deps.setTimer(() => {
-        if (!this.pending.delete(id)) return;
-        reject(new RpcFailure({ code: codes.timeout, message: cnt("request.timeout", { method }) }));
+      const timer = timeoutMs === undefined ? null : this.#deps.setTimer(() => {
+        if (!this.#pending.delete(id)) return;
+        reject(new RpcFailure({ code: codes.timeout, message: cnt("request.timeout", { method: name }) }));
       }, timeoutMs);
-      this.pending.set(id, { resolve: resolve, reject, timer, ...(onProgress ? { onProgress } : {}) });
+      this.#pending.set(id, { resolve: resolve, reject, timer, ...(onProgress ? { onProgress } : {}) });
       try {
-        socket.send(encodeRequest(id, method, params));
+        socket.send(text);
       } catch {
         this.settle(id);
         reject(new RpcFailure({ code: codes.disconnected, message: cnt("request.notSent") }));
@@ -197,10 +216,10 @@ export class Connection extends PushedEvents {
 
   /** Takes request `id` out of the waiting ones, its timer cleared; undefined when it was not there. */
   private settle(id: number): Pending | undefined {
-    const waiting = this.pending.get(id);
+    const waiting = this.#pending.get(id);
     if (!waiting) return undefined;
-    this.pending.delete(id);
-    if (waiting.timer !== null) this.deps.clearTimer(waiting.timer);
+    this.#pending.delete(id);
+    if (waiting.timer !== null) this.#deps.clearTimer(waiting.timer);
     return waiting;
   }
 
@@ -209,7 +228,7 @@ export class Connection extends PushedEvents {
     const run = this.run;
     let launch: Launch;
     try {
-      launch = await (retry ? this.deps.getLaunch(true) : this.deps.getLaunch());
+      launch = await (retry ? this.#deps.getLaunch(true) : this.#deps.getLaunch());
     } catch (error) {
       if (run !== this.run) return;
       if (error instanceof LaunchUnavailable) {
@@ -236,12 +255,12 @@ export class Connection extends PushedEvents {
     let socket: SocketLike;
     try {
       // The token goes only here, in Sec-WebSocket-Protocol: never in the URL or a log.
-      socket = this.deps.openSocket(launch.url, [PROTOCOL, `token.${launch.token}`]);
+      socket = this.#deps.openSocket(launch.url, [PROTOCOL, `token.${launch.token}`]);
     } catch {
       this.retry(cnt("retry.socket"));
       return;
     }
-    this.socket = socket;
+    this.#socket = socket;
     let opened = false;
     socket.onopen = () => {
       opened = true;
@@ -249,12 +268,12 @@ export class Connection extends PushedEvents {
       void this.hello(socket);
     };
     socket.onmessage = (event) => {
-      if (this.socket === socket && typeof event.data === "string") this.receive(event.data);
+      if (this.#socket === socket && typeof event.data === "string") this.receive(event.data);
     };
     socket.onerror = () => undefined; // onclose follows and handles it
     socket.onclose = () => {
-      if (this.socket !== socket) return;
-      this.socket = null;
+      if (this.#socket !== socket) return;
+      this.#socket = null;
       this.drop(cnt("dropped.lost"));
       if (opened || this.stopped) {
         this.retryAfterClose();
@@ -305,7 +324,7 @@ export class Connection extends PushedEvents {
 
   /** Opens again after `ms`. */
   private wait(ms: number): void {
-    this.timer = this.deps.setTimer(() => {
+    this.timer = this.#deps.setTimer(() => {
       this.timer = null;
       void this.open();
     }, ms);
@@ -319,7 +338,7 @@ export class Connection extends PushedEvents {
   retryNow(): void {
     if (this.stopped || Date.now() < this.retryAt()) return;
     if (this.timer === null && !this.parked) return;
-    if (this.timer !== null) this.deps.clearTimer(this.timer);
+    if (this.timer !== null) this.#deps.clearTimer(this.timer);
     this.timer = null;
     this.parked = false;
     this.setRetryAt(Date.now() + RETRY_NOW_GAP_MS);
@@ -343,7 +362,7 @@ export class Connection extends PushedEvents {
     this.setStatus({ kind: "reconnecting", attempt: this.attempt + 1, reason: cnt("session.checking") });
     let verdict: SessionProbe;
     try {
-      verdict = await this.deps.probeSession(launch);
+      verdict = await this.#deps.probeSession(launch);
     } catch {
       verdict = "unknown";
     }
@@ -385,10 +404,10 @@ export class Connection extends PushedEvents {
     let server: HelloResult;
     try {
       // A server that took the socket but never answers: the timeout closes it, and onclose retries.
-      server = await askHello(() => this.send("hello", { api: API_VERSION }, HELLO_TIMEOUT_MS));
+      server = await askHello(() => this.#send("hello", { api: API_VERSION }, HELLO_TIMEOUT_MS));
       if (server.api !== API_VERSION) throw new Error(`api ${server.api}`);
     } catch (error) {
-      if (this.socket !== socket) return;
+      if (this.#socket !== socket) return;
       const malformed = error instanceof MalformedHello;
       const mismatch = malformed || (error instanceof RpcFailure ? error.code === codes.hello : true);
       if (mismatch) {
@@ -404,7 +423,7 @@ export class Connection extends PushedEvents {
       // A lost socket during hello: onclose retries.
       return;
     }
-    if (this.socket !== socket) return;
+    if (this.#socket !== socket) return;
     this.attempt = 0;
     this.setStatus({ kind: "ready", server });
     // Outside the `try`: a handler that throws is its own bug, not an API mismatch, and the
@@ -417,7 +436,7 @@ export class Connection extends PushedEvents {
     if (!message) return;
     if (message.kind === "call-progress") {
       const { requestId, ...report } = message.report;
-      const onProgress = typeof requestId === "number" ? this.pending.get(requestId)?.onProgress : undefined;
+      const onProgress = typeof requestId === "number" ? this.#pending.get(requestId)?.onProgress : undefined;
       if (onProgress) this.each([onProgress], report);
       return;
     }
@@ -434,7 +453,7 @@ export class Connection extends PushedEvents {
 
   /** Fails every request still waiting: their answers will never come. */
   private drop(reason: string): void {
-    const pending = [...this.pending.keys()].map((id) => this.settle(id));
+    const pending = [...this.#pending.keys()].map((id) => this.settle(id));
     for (const p of pending) p?.reject(new RpcFailure({ code: codes.disconnected, message: reason }));
     this.each(this.lostHandlers, undefined);
   }
@@ -444,7 +463,7 @@ export class Connection extends PushedEvents {
     const delay = BACKOFF_MS[this.attempt] ?? MAX_BACKOFF_MS;
     this.attempt += 1;
     this.setStatus({ kind: "reconnecting", attempt: this.attempt, reason });
-    this.timer = this.deps.setTimer(() => {
+    this.timer = this.#deps.setTimer(() => {
       this.timer = null;
       void this.open();
     }, delay);

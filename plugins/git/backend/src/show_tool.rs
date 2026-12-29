@@ -58,7 +58,7 @@ pub fn schema() -> Value {
                 "show": {
                     "type": "string",
                     "enum": ["uncommitted", "branch", "commit"],
-                    "description": "uncommitted: the folder's files against its last commit. branch: what the folder has checked out, uncommitted work included, against base. commit: one commit (rev) against its parent. Default: commit when rev is given, branch when base or head is, else branch in a worktree and uncommitted in the main checkout.",
+                    "description": "uncommitted: the folder's files against its last commit. branch: what the folder has checked out, uncommitted work included, against base. commit: one commit (rev) against its parent (the first commit against nothing). Default: commit when rev is given, branch when base or head is, else branch in a worktree and uncommitted in the main checkout.",
                 },
                 "base": text("With branch: the branch, tag or full commit hash to compare with. Default: what the worktree started from (that branch if it still exists, else that commit), else the repository's default branch."),
                 "head": text("With branch: another branch, tag or commit to show in place of what the folder has checked out; then without any uncommitted work."),
@@ -83,6 +83,10 @@ fn compared(shown: &Shown, folder: &str) -> String {
     let (base, head) = (brief(&shown.base), brief(&shown.head));
     match shown.show {
         Show::Uncommitted => format!("the uncommitted changes of {folder}"),
+        Show::Commit if compare::is_empty_tree(&shown.base) => match &shown.subject {
+            Some(subject) => format!("commit {head} ({}), the repository's first, against nothing", clip(subject)),
+            None => format!("commit {head}, the repository's first, against nothing"),
+        },
         Show::Commit => match &shown.subject {
             Some(subject) => format!("commit {head} ({}) against its parent {base}", clip(subject)),
             None => format!("commit {head} against its parent {base}"),
@@ -97,6 +101,7 @@ fn nothing(shown: &Shown, folder: &str) -> String {
     let (base, head) = (brief(&shown.base), brief(&shown.head));
     match shown.show {
         Show::Uncommitted => format!("{folder} has no uncommitted change"),
+        Show::Commit if compare::is_empty_tree(&shown.base) => format!("commit {head} adds no file"),
         Show::Commit => format!("commit {head} changes no file against its parent {base}"),
         Show::Branch if shown.uncommitted => format!("{head} has no change against {base}, committed or not, in {folder}"),
         Show::Branch => format!("{head} has no change against {base}"),

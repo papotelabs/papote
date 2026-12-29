@@ -20,12 +20,12 @@ const EN = {
   unreadable: "Git's backend answered something this panel cannot read",
   retry: "Retry",
   openGit: "Open Git",
-  // Branch
-  detached: "detached at {head}",
+  // Branch: each line stands alone, so it starts with a capital; what follows a "·" stays lowercase.
+  detached: "Detached at {head}",
   unborn: "{branch} · no commits yet",
-  noBranch: "no branch",
-  noUpstream: "no upstream",
-  upToDate: "up to date with {upstream}",
+  noBranch: "No branch",
+  noUpstream: "Not published",
+  upToDate: "Up to date with {upstream}",
   aheadBehind: "{counts} {upstream}",
   ahead: "↑{count}",
   behind: "↓{count}",
@@ -63,7 +63,7 @@ const EN = {
   "empty.not-found": "Repository not found on GitHub",
   "empty.failed": "Pull requests not read",
   setToken: "Set the Git token",
-  // Worktrees
+  // Worktrees: the states are badges, lowercase as the pull requests' draft and threads badges.
   worktreesLabel: "Conversations' worktrees",
   noWorktrees: "No worktrees",
   noWorktreesText: "A conversation with its own working folder gets a worktree here.",

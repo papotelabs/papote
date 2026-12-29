@@ -191,8 +191,13 @@ fn a_stored_key_counts_as_the_variable_does_and_a_locked_store_does_not() {
         Some((
             ProviderState::NotConfigured,
             "the secret store is locked and ANTHROPIC_API_KEY is not set".into(),
-            Some(ProviderProblem::NoKey)
+            Some(ProviderProblem::Locked)
         ))
+    );
+    // Unlocked with no key saved: no key, not locked.
+    assert_eq!(
+        row(ApiKeyFound::Missing).and_then(|(_, _, problem)| problem),
+        Some(ProviderProblem::NoKey)
     );
     assert!(!ApiKeyFound::Locked.is_set() && !ApiKeyFound::Missing.is_set());
 }
@@ -446,6 +451,9 @@ fn the_unsupported_rows_have_no_problem_and_the_wire_is_kebab_case() {
     assert_eq!(wire(ProviderProblem::NotSignedIn), "not-signed-in");
     assert_eq!(wire(ProviderProblem::CheckFailed), "check-failed");
     assert_eq!(wire(ProviderProblem::NoKey), "no-key");
+    assert_eq!(wire(ProviderProblem::NoModel), "no-model");
+    assert_eq!(wire(ProviderProblem::Locked), "locked");
+    assert_eq!(wire(ProviderProblem::BadKey), "bad-key");
     let json = serde_json::to_value(&listed).unwrap_or_default();
     assert_eq!(json["providers"][0]["id"], "demo");
     assert_eq!(json["providers"][0]["problem"], serde_json::Value::Null);

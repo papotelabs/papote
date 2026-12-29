@@ -14,7 +14,7 @@ import type { ResolvedChoice } from "@bindings/ResolvedChoice";
 import type { TierUse as TierUseView } from "@bindings/TierUse";
 import { For, Match, Show, Switch, createSignal, createUniqueId, type JSX } from "solid-js";
 import { InvestigateError } from "../InvestigateButton";
-import { fileAction, ignoredCount, modelText, overridePathOf, toolsText } from "../../state/agentEntries";
+import { agentDisplayName, capitalised, fileAction, ignoredCount, modelText, overridePathOf, tierWarning, toolsText } from "../../state/agentEntries";
 import { openAgentFile } from "../../state/agentList";
 import { fileEffort, resolvedText } from "../../state/agentDefaultEdit";
 import { at, atCount } from "../../state/agentStrings";
@@ -28,12 +28,12 @@ import { AgentAvatar } from "../brand/Avatar";
 import { provDot } from "../dock/look";
 import { AgentDefaults } from "./AgentDefaults";
 import {
-  AG_DESC, AG_TIER, AG_TIER_LINK, AG_TIER_WARN, AG_ERR, AG_ID, AG_INH, AG_K, AG_KV, AG_MAIN, AG_META, AG_MONO, AG_NAME, AG_PROBLEM, AG_PROBLEM_LEAD,
+  AG_DESC, AG_DETAILS, AG_TIER, AG_TIER_LINK, AG_TIER_MARK, AG_TIER_WARN, AG_ERR, AG_ID, AG_INH, AG_K, AG_KV, AG_MAIN, AG_META, AG_MONO, AG_NAME, AG_OWN, AG_PROBLEM, AG_PROBLEM_LEAD,
   AG_ROW, AG_ROW_SET, AG_SHOW, AG_SRC, AG_SRC_PATH, AG_WARN, AG_WARNS, AG_WARN_NAME,
 } from "./look";
 
-/** Providers & models, at its Tiers card. */
-const tiersHref = (workspace: string) => `${settingsHref("agents/model-tiers", workspace)}#tiers`;
+/** Agents & models › Model tiers, at its Tiers card. */
+export const tiersHref = (workspace: string) => `${settingsHref("agents/model-tiers", workspace)}#tiers`;
 
 export function AgentRow(props: {
   agent: AgentEntry;
@@ -47,17 +47,28 @@ export function AgentRow(props: {
   inheritedApproval: ApprovalMode;
   /** The general default's effort, which an agent whose default and file set none follows; null: none. */
   generalEffort: Effort | null;
+  /** Its tier warning is said once above the list, other agents having the same: the row keeps a short mark. */
+  sharedTier?: boolean;
   onSaved: (view: AgentDefaultView) => void;
 }) {
-  const label = () => props.defaults?.label ?? props.agent.name;
+  const label = () => agentDisplayName(props.agent, props.defaults?.label ?? props.agent.name);
   const set = () => (props.defaults?.default ?? null) !== null;
   const [warnsOpen, setWarnsOpen] = createSignal(false);
   const warnsId = `ag-warns-${createUniqueId()}`;
+  // Closed, the row is its name, its marks and what a new conversation runs on (look.ts, AG_ROW).
+  const [open, setOpen] = createSignal(false);
   return (
-    <div class={set() ? AG_ROW_SET : AG_ROW} data-agent={props.agent.name} data-agent-problem={props.agent.problem ? "" : undefined}>
+    <div class={set() ? AG_ROW_SET : AG_ROW} data-agent={props.agent.name} data-agent-problem={props.agent.problem ? "" : undefined} data-open={open() ? "" : undefined}>
       <div class={AG_MAIN}>
         <AgentName agent={props.agent} label={label()} workspace={props.workspace}>
+          <Show when={set()}><span class={AG_OWN} data-own-default="">{at("ownDefault")}</span></Show>
+          <Show when={tierWarning(choices.options, props.defaults?.tier)}>
+            {(warning) => <span class={AG_TIER_MARK} title={warning()} data-agent-tier={props.sharedTier === true ? "shared" : "mark"}>{at("tier.mark")}</span>}
+          </Show>
           <WarningsToggle agent={props.agent} open={warnsOpen()} controls={warnsId} onToggle={() => setWarnsOpen(!warnsOpen())} />
+          <Button class={AG_DETAILS} emphasis="low" aria-expanded={open()} aria-label={at("details.aria", { agent: label() })} data-action="agent-details" onPress={() => setOpen(!open())}>
+            {at("details")} <span aria-hidden="true">{open() ? "▴" : "▾"}</span>
+          </Button>
         </AgentName>
         <Show when={props.agent.description !== ""}>
           <p class={AG_DESC}>{props.agent.description}</p>
@@ -87,7 +98,7 @@ export function AgentRow(props: {
             </span>
             <span class={AG_KV} data-file="effort">
               <span class={AG_K}>{at("k.effort")}</span>
-              <span class={props.agent.effort === undefined ? AG_INH : undefined}>{props.agent.effort ?? at("inherits")}</span>
+              <span class={props.agent.effort === undefined ? AG_INH : undefined}>{props.agent.effort === undefined ? at("inherits") : capitalised(props.agent.effort)}</span>
             </span>
             <span class={AG_KV} data-file="tools">
               <span class={AG_K}>{at("k.tools")}</span>
@@ -104,7 +115,7 @@ export function AgentRow(props: {
             )}
           </Show>
         </div>
-        <Show when={props.defaults?.tier}>
+        <Show when={props.sharedTier === true ? undefined : props.defaults?.tier}>
           {(use) => <TierUse use={use()} resolved={props.defaults?.resolved} workspace={props.workspace} />}
         </Show>
         <WarningsList agent={props.agent} open={warnsOpen()} id={warnsId} />
@@ -194,7 +205,9 @@ function AgentSource(props: { agent: AgentEntry; pluginName: string | null; work
 
 /**
  * What the file's tier came to on the provider a new conversation runs on: the model it asks for, or
- * why another tier stood in, or that none is mapped (with the way to Tiers).
+ * why another tier stood in, or that none is mapped (with the way to Tiers). Shown once Details
+ * opens the row: a warning is marked beside the name meanwhile, and one other agents share is
+ * said whole above the list instead.
  */
 function TierUse(props: { use: TierUseView; resolved: ResolvedChoice | undefined; workspace: string }) {
   const provider = () => providerLabel(choices.options, props.use.provider);

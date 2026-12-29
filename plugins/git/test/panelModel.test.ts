@@ -22,15 +22,15 @@ describe("links and columns", () => {
     expect(conversationLink("c_1")).toBe("papote:?c=c_1");
   });
 
-  it("capitalises a message shown alone", () => {
-    expect([sentence("git failed"), sentence("Already"), sentence(""), sentence("écrit"), sentence("/ws")]).toEqual(["Git failed", "Already", "", "Écrit", "/ws"]);
+  it("writes a message shown alone as a sentence: capitalised, with one mark at its end", () => {
+    expect([sentence("git failed"), sentence("Already."), sentence(""), sentence("écrit "), sentence("/ws"), sentence("why?"), sentence("wait…")]).toEqual(["Git failed.", "Already.", "", "Écrit.", "/ws.", "Why?", "Wait…"]);
   });
 });
 
 describe("the Branch panel's lines", () => {
   it("says a branch up to date and clean", () => {
     expect(branchLines(changes(), w)).toEqual({
-      name: "main", detached: false, sync: "up to date with origin/main", diverged: false, changes: "No changes", dirty: false, conflicts: false, operation: null,
+      name: "main", detached: false, sync: "Up to date with origin/main", diverged: false, changes: "No changes", dirty: false, conflicts: false, operation: null,
     });
   });
 
@@ -44,17 +44,17 @@ describe("the Branch panel's lines", () => {
   });
 
   it("says no upstream, a detached HEAD, a branch with no commits and an operation", () => {
-    expect(branchLines(changes({ upstream: null, ahead: null, behind: null }), w)).toMatchObject({ sync: "no upstream", diverged: false });
-    expect(branchLines(changes({ branch: null, detached: true }), w)).toMatchObject({ name: "detached at 4e1c2a9", detached: true });
-    expect(branchLines(changes({ branch: null, head: null }), w).name).toBe("detached at ?");
+    expect(branchLines(changes({ upstream: null, ahead: null, behind: null }), w)).toMatchObject({ sync: "Not published", diverged: false });
+    expect(branchLines(changes({ branch: null, detached: true }), w)).toMatchObject({ name: "Detached at 4e1c2a9", detached: true });
+    expect(branchLines(changes({ branch: null, head: null }), w).name).toBe("Detached at ?");
     expect(branchLines(changes({ unborn: true, head: null }), w)).toMatchObject({ name: "main · no commits yet", detached: false });
-    expect(branchLines(changes({ unborn: true, branch: null }), w).name).toBe("no branch · no commits yet");
+    expect(branchLines(changes({ unborn: true, branch: null }), w).name).toBe("No branch · no commits yet");
     expect(branchLines(changes({ operation: "rebase" }), w).operation).toBe("A rebase is in progress");
   });
 
   it("says when the counts are floors", () => {
     expect(branchLines(changes({ unstaged: rows(2), truncated: true }), w).changes).toBe("2 unstaged · more files than Git could count");
-    expect(branchLines(changes({ more: true }), w)).toMatchObject({ dirty: true });
+    expect(branchLines(changes({ more: true }), w)).toMatchObject({ dirty: true, changes: "More files than Git could count" });
   });
 
   it("keeps the last 5 commits, with their date as a moment", () => {
@@ -101,12 +101,12 @@ describe("the pull requests", () => {
     expect(pullsEmpty(ok([pull()]), w)).toBeNull();
     expect(pullsEmpty(ok([]), w)).toEqual({ title: "No open pull requests", text: "ada/x has no open pull request.", icon: "git-pull-request", token: false });
     const of = (state: string) => pullsEmpty({ state: state as "failed", message: "why" }, w);
-    expect(of("no-github")).toEqual({ title: "No GitHub remote", text: "Why", icon: "git-pull-request", token: false });
+    expect(of("no-github")).toEqual({ title: "No GitHub remote", text: "Why.", icon: "git-pull-request", token: false });
     expect(of("no-token")).toMatchObject({ title: "No Git token", token: true });
     expect(of("credentials")).toMatchObject({ title: "GitHub refused the Git token", token: true });
     expect(of("not-found")).toMatchObject({ title: "Repository not found on GitHub", token: false });
     // A state the panel does not know; GitHub not reached or failing is a read that failed (panels.test.ts).
-    expect(of("not-repository")).toEqual({ title: "Pull requests not read", text: "Why", icon: "circle-alert", token: false });
+    expect(of("not-repository")).toEqual({ title: "Pull requests not read", text: "Why.", icon: "circle-alert", token: false });
   });
 
   it("takes an answer that says the read failed as a read that failed, with its sentence as the reason", () => {

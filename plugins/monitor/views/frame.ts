@@ -1,10 +1,12 @@
 // The Monitor tab's frame (wiki: Monitor plugin › The tab; mockup monitor-plugin, `.mo-head` and
 // `.mo-nav`): the `ui-page-header` that names the server and the computer, with its addresses as
 // facts and the range switch in its toolbar, then the pages' tabs. Built once per locale, then
-// updated in place. The LAN
-// address and the public IP each have a copy button (the plugin's `clipboard.write` grant).
+// updated in place. The facts are few, to stay on two lines in a narrow tab: what a page repeats
+// (the number of processes, the computer's size, the start, the sampling period) is left out or
+// in a tooltip. The LAN address and the public IP each have a copy button (the plugin's
+// `clipboard.write` grant); the public IP is drawn as dots until its Show button is pressed.
 
-import { el, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
+import { el, send, setProp, type ElementNode, type MutationRecord, type ViewSize } from "@papote/plugin/view";
 import { AlertChip } from "./alertChip.ts";
 import { RANGES, type Addresses, type Range } from "./shared/answers.ts";
 import type { Formats } from "./shared/format.ts";
@@ -33,6 +35,29 @@ export interface FrameActions {
 
 const small = (node: LiveText): ElementNode => el("ui-text", { size: "small" }, [node.node]);
 
+/**
+ * A fact with a tooltip for what it leaves out. The tooltip hangs on a row: the shell finds no
+ * `ui-text` to hang it on. Nothing in the header can take the focus without looking like an
+ * action, so what a tooltip says that the pages do not (the start, the sampling period) is said
+ * again in the frame's quiet line under the page (`about`), where the keyboard and the eye read it.
+ */
+class Fact {
+  readonly node: ElementNode;
+  private readonly text = new LiveText("");
+  private readonly tip: LiveProp<"ui-tooltip", "text">;
+
+  constructor() {
+    const box = el("ui-row", { gap: 0 }, [small(this.text)]);
+    const tip = el("ui-tooltip", { for: box.id, text: "" });
+    this.tip = new LiveProp(tip, "text");
+    this.node = el("ui-row", { gap: 0 }, [box, tip]);
+  }
+
+  set(text: string, tip: string): MutationRecord[] {
+    return [...this.text.set(text), ...this.tip.set(tip)];
+  }
+}
+
 /** The words of each page's sub-navigation entry. */
 function pageLabel(env: FrameEnv, page: PageId): string {
   const w = env.words;
@@ -52,7 +77,31 @@ function publicIpShape(a: Addresses | null): string {
   return ip.address ? "on" : "waiting";
 }
 
-function publicIpPart(env: FrameEnv): Drawn<FrameEnv> {
+/**
+ * What masks the public IP until asked: `draw(e, shown)` gives a part's records, `eye` is its
+ * Show / Hide button. Hidden when built, so at each mount of the tab: the address is in no
+ * screenshot unless asked for. A press redraws in place, so the focus stays on the button.
+ */
+function masked(env: FrameEnv, reveal: Reveal, draw: (e: FrameEnv, shown: boolean) => MutationRecord[]): { eye: ElementNode<"ui-icon-button">; update(e: FrameEnv): MutationRecord[] } {
+  const w = env.words;
+  let last = env;
+  reveal.shown = false;
+  const eye = el("ui-icon-button", { icon: "eye", label: w.t("showPublicIp"), size: "small" }, [], {
+    press: () => {
+      const shown = !reveal.shown;
+      reveal.shown = shown;
+      send(setProp(eye, "icon", shown ? "eye-off" : "eye"), setProp(eye, "label", w.t(shown ? "hidePublicIp" : "showPublicIp")), ...draw(last, shown));
+    },
+  });
+  return { eye, update: (e) => { last = e; return draw(e, reveal.shown); } };
+}
+
+/** Whether the public IP is shown now: the frame's, read when the tab is hidden. */
+interface Reveal {
+  shown: boolean;
+}
+
+function publicIpPart(env: FrameEnv, reveal: Reveal): Drawn<FrameEnv> {
   const w = env.words;
   const shape = publicIpShape(env.state.addresses);
   if (shape === "off") {
@@ -61,34 +110,40 @@ function publicIpPart(env: FrameEnv): Drawn<FrameEnv> {
     return { node, update: () => [] };
   }
   if (shape === "on") {
-    const address = new LiveText("");
-    const code = el("ui-code", {}, [address.node]);
-    const tip = el("ui-tooltip", { for: code.id, text: "" });
+    const address = new LiveText(w.t("publicIpMasked"));
+    const box = el("ui-row", { gap: 1, align: "center" }, [el("ui-text", { size: "small" }, [w.t("publicIp")]), el("ui-code", {}, [address.node])]);
+    const tip = el("ui-tooltip", { for: box.id, text: "" });
     const tipText = new LiveProp(tip, "text");
     const copy = copyButton(w, w.t("copyPublicIp"));
-    const node = el("ui-row", { gap: 1, align: "center" }, [el("ui-text", { size: "small" }, [w.t("publicIp")]), code, tip, copy.node]);
-    const update = (e: FrameEnv) => {
+    // Copy works while masked: the button's `text` is what a press copies, and the shell draws none of it.
+    const mask = masked(env, reveal, (e, shown) => {
       const ip = e.state.addresses?.publicIp;
       return [
-        ...address.set(ip?.address ?? ""),
+        ...address.set(shown ? ip?.address ?? "" : e.words.t("publicIpMasked")),
         ...copy.text.set(ip?.address ?? ""),
         ...tipText.set(ip?.checkedAt ? e.words.t("publicIpTip", { time: e.formats.time(ip.checkedAt) }) : ""),
       ];
-    };
-    return { node, update };
+    });
+    return { node: el("ui-row", { gap: 1, align: "center" }, [box, tip, mask.eye, copy.node]), update: mask.update };
   }
   if (shape === "unavailable") {
     const last = new LiveText("");
+    // The last good address is masked as the address is; with none, there is nothing to show.
+    const known = (e: FrameEnv) => {
+      const ip = e.state.addresses?.publicIp;
+      return ip?.address && ip.lastGoodAt ? { address: ip.address, at: ip.lastGoodAt } : null;
+    };
+    const mask = masked(env, reveal, (e, shown) => {
+      const k = known(e);
+      return last.set(k ? e.words.t("publicIpLastGood", { address: shown ? k.address : e.words.t("publicIpMasked"), time: e.formats.when(k.at, e.now) }) : "");
+    });
+    const noLast = new LiveProp(mask.eye, "disabled");
     const node = el("ui-row", { gap: 1, align: "center", wrap: true }, [
       el("ui-text", { size: "small", tone: "warning" }, [`${w.t("publicIp")} · ${w.t("publicIpUnavailable")}`]),
       el("ui-text", { size: "small", emphasis: "low" }, [last.node]),
+      mask.eye,
     ]);
-    const update = (e: FrameEnv) => {
-      const ip = e.state.addresses?.publicIp;
-      const text = ip?.address && ip.lastGoodAt ? e.words.t("publicIpLastGood", { address: ip.address, time: e.formats.when(ip.lastGoodAt, e.now) }) : "";
-      return last.set(text);
-    };
-    return { node, update };
+    return { node, update: (e) => [...mask.update(e), ...noLast.set(known(e) === null)] };
   }
   const node = el("ui-text", { size: "small", emphasis: "low" }, [shape === "waiting" ? `${w.t("publicIp")} · ${w.t("publicIpWaiting")}` : ""]);
   return { node, update: () => [] };
@@ -100,9 +155,9 @@ function lanPart(env: FrameEnv): Drawn<FrameEnv> {
     return { node: el("ui-text", { size: "small", emphasis: "low" }, [env.state.addresses ? w.t("lanNone") : ""]), update: () => [] };
   }
   const address = new LiveText(env.state.addresses.lan.address);
-  const code = el("ui-code", {}, [address.node]);
+  const box = el("ui-row", { gap: 1, align: "center" }, [el("ui-text", { size: "small" }, [w.t("lan")]), el("ui-code", {}, [address.node])]);
   const copy = copyButton(w, w.t("copyLan"));
-  const node = el("ui-row", { gap: 1, align: "center" }, [el("ui-text", { size: "small" }, [w.t("lan")]), code, el("ui-tooltip", { for: code.id, text: w.t("lanTip") }), copy.node]);
+  const node = el("ui-row", { gap: 1, align: "center" }, [box, el("ui-tooltip", { for: box.id, text: w.t("lanTip") }), copy.node]);
   const update = (e: FrameEnv) => {
     const lan = e.state.addresses?.lan?.address ?? "";
     return [...address.set(lan), ...copy.text.set(lan)];
@@ -110,9 +165,9 @@ function lanPart(env: FrameEnv): Drawn<FrameEnv> {
   return { node, update };
 }
 
-/** A small copy button for an address (the plugin's `clipboard.write` grant), its text set on update. */
-function copyButton(w: SharedWords, label: string): { node: ElementNode<"ui-copy-button">; text: LiveProp<"ui-copy-button", "text"> } {
-  const node = el("ui-copy-button", { text: "", label, copiedLabel: w.t("copied"), size: "small" });
+/** A small copy button for an address (the plugin's `clipboard.write` grant): an icon alone, `name` its accessible name; its text is set on update. */
+function copyButton(w: SharedWords, name: string): { node: ElementNode<"ui-copy-button">; text: LiveProp<"ui-copy-button", "text"> } {
+  const node = el("ui-copy-button", { text: "", copyLabel: name, copiedLabel: w.t("copied"), size: "small" });
   return { node, text: new LiveProp(node, "text") };
 }
 
@@ -123,13 +178,19 @@ export class Frame {
   /** Its version, as the header's meta line. */
   private readonly version: LiveProp<"ui-page-header", "meta">;
   private readonly pid = new LiveText("");
-  private readonly uptime = new LiveText("");
-  private readonly count = new LiveText("");
-  private readonly machine = new LiveText("");
-  private readonly usage = new LiveText("");
-  private readonly sampled = new LiveText("");
+  /** Tooltip: when the server started. */
+  private readonly uptime = new Fact();
+  /** Tooltip: the computer's cores and memory. */
+  private readonly usage = new Fact();
+  /** Tooltip: the sampling period. */
+  private readonly sampled = new Fact();
+  /** The line under the page: when the server started and how often it is sampled. */
+  private readonly about = new LiveText("");
   private readonly lan = new Holder<FrameEnv>();
   private readonly publicIp = new Holder<FrameEnv>();
+  private readonly reveal: Reveal = { shown: false };
+  /** Counts the times the tab was hidden with the public IP shown: its part is keyed by it, so built again, masked. */
+  private masks = 0;
   private readonly alertChip: AlertChip;
   private readonly tabs: { page: PageId; label: LiveProp<"ui-tab", "label">; current: LiveProp<"ui-tab", "current"> }[];
   private readonly range: LiveProp<"ui-segmented", "value">;
@@ -137,17 +198,7 @@ export class Frame {
   constructor(env: FrameEnv, actions: FrameActions, body: ElementNode) {
     const w = env.words;
     this.alertChip = new AlertChip(env.formats.locale);
-    const facts = el("ui-page-meta", {}, [
-      small(this.pid),
-      small(this.uptime),
-      small(this.count),
-      small(this.machine),
-      small(this.usage),
-      this.lan.node,
-      this.publicIp.node,
-      this.alertChip.node,
-      el("ui-text", { size: "small", emphasis: "low" }, [this.sampled.node]),
-    ]);
+    const facts = el("ui-page-meta", {}, [small(this.pid), this.uptime.node, this.usage.node, this.lan.node, this.publicIp.node, this.alertChip.node, this.sampled.node]);
     const tabNodes = PAGE_IDS.map((page) => el("ui-tab", { key: page, label: pageLabel(env, page), current: page === env.page }));
     this.tabs = tabNodes.map((node, i) => ({ page: PAGE_IDS[i] ?? "overview", label: new LiveProp(node, "label"), current: new LiveProp(node, "current") }));
     const strip = el("ui-tabs", { label: w.t("pages") }, tabNodes, {
@@ -166,7 +217,16 @@ export class Frame {
     this.status = new LiveProp(header, "badge");
     this.version = new LiveProp(header, "meta");
     // The pages' tabs under it; each page puts its own controls first (pages/*.ts).
-    this.node = el("ui-stack", { gap: 0 }, [header, el("ui-stack", { padInline: 3, padBlock: 1 }, [strip]), el("ui-stack", { pad: 3 }, [body])]);
+    this.node = el("ui-stack", { gap: 0 }, [
+      header,
+      el("ui-stack", { padInline: 3, padBlock: 1 }, [strip]),
+      el("ui-stack", { pad: 3, gap: 3 }, [body, el("ui-text", { size: "small", emphasis: "low" }, [this.about.node])]),
+    ]);
+  }
+
+  /** The tab was hidden: a public IP that was shown is masked at the next update, as at a mount. */
+  remask(): void {
+    if (this.reveal.shown) this.masks += 1;
   }
 
   /** The records that bring the frame up to `env`. */
@@ -177,16 +237,20 @@ export class Frame {
     const sampled = p?.sampledAt ?? null;
     const server = p?.server ?? null;
     const records: MutationRecord[] = [
-      ...this.status.set(sampled !== null ? { label: w.t("running"), tone: "success" } : { label: w.t("notSampled"), tone: "neutral" }),
+      ...this.status.set(sampled !== null ? { label: w.t("up"), tone: "success" } : { label: w.t("notSampled"), tone: "neutral" }),
       ...this.version.set(server?.version ? w.t("version", { version: server.version }) : null),
       ...this.pid.set(server ? w.t("pid", { pid: String(server.pid) }) : ""),
-      ...this.uptime.set(server && sampled !== null && server.startedAt > 0 ? w.t("uptime", { duration: f.duration(sampled - server.startedAt), since: f.when(server.startedAt, env.now) }) : ""),
-      ...this.count.set(p ? w.plural("processes", p.processes.length) : ""),
-      ...this.machine.set(p && p.machine.cpus > 0 ? w.t("machine", { cores: w.plural("cores", p.machine.cpus), memory: f.bytes(p.machine.memoryBytes) }) : ""),
-      ...this.usage.set(p ? w.t("usage", { cpu: f.percent(p.totals.cpuPercent), memory: f.bytes(p.totals.rssBytes) }) : ""),
-      ...this.sampled.set(p && sampled !== null ? w.t("sampled", { seconds: p.intervalSeconds, time: f.clock(sampled) }) : ""),
+      ...(server && sampled !== null && server.startedAt > 0
+        ? this.uptime.set(w.t("uptime", { duration: f.duration(sampled - server.startedAt) }), w.t("uptimeTip", { since: f.when(server.startedAt, env.now) }))
+        : this.uptime.set("", "")),
+      ...this.usage.set(
+        p ? w.t("usage", { cpu: f.percent(p.totals.cpuPercent), memory: f.bytes(p.totals.rssBytes) }) : "",
+        p && p.machine.cpus > 0 ? w.t("machine", { cores: w.plural("cores", p.machine.cpus), memory: f.bytes(p.machine.memoryBytes) }) : "",
+      ),
+      ...(p && sampled !== null ? this.sampled.set(w.t("sampled", { time: f.clock(sampled) }), w.t("sampledTip", { seconds: p.intervalSeconds })) : this.sampled.set("", "")),
+      ...this.about.set(p && server && server.startedAt > 0 ? w.t("about", { since: f.when(server.startedAt, env.now), seconds: p.intervalSeconds }) : ""),
       ...this.lan.show(env.state.addresses?.lan ? "lan" : `none:${String(env.state.addresses !== null)}`, lanPart, env),
-      ...this.publicIp.show(publicIpShape(env.state.addresses), publicIpPart, env),
+      ...this.publicIp.show(`${publicIpShape(env.state.addresses)}:${String(this.masks)}`, (e) => publicIpPart(e, this.reveal), env),
       ...this.alertChip.update({ alerts: env.state.alerts, words: w, formats: f }),
       ...this.range.set(env.state.range),
     ];

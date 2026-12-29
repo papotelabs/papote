@@ -27,7 +27,7 @@ describe("the Review screen's contents", () => {
     expect(button(shell, "Previous file").props.disabled).toBe(true);
     expect(button(shell, "Next file").props.disabled).toBe(true);
     expect(texts(shell)).toContain("1 file changed");
-    expect(texts(shell)).toContain("0 / 1 viewed");
+    expect(texts(shell)).toContain("0 of 1 viewed");
     expect(fileCalls(backend)).toHaveLength(1);
   });
 
@@ -167,7 +167,7 @@ describe("the Viewed toggle", () => {
     const { shell, backend } = await startScreen([rowOf("a.ts"), rowOf("b.ts")]);
     await act(shell, shell.one("ui-switch", { label: "Viewed" }), "change", { checked: true });
     expect(marks(backend)).toEqual([{ handler: "review.mark", source: { kind: "branches", base: "main", head: "feature/x" }, path: "a.ts", reviewed: true, id: "id-a.ts" }]);
-    expect(texts(shell)).toContain("1 / 2 viewed");
+    expect(texts(shell)).toContain("1 of 2 viewed");
     expect(shown(shell)).toBe("a.ts");
     expect(shell.one("ui-switch", { label: "Viewed" }).props.checked).toBe(true);
     expect(listed(shell).find((p) => p.label === "a.ts")?.dim).toBe(true);
@@ -177,24 +177,24 @@ describe("the Viewed toggle", () => {
     const { shell } = await startScreen([rowOf("a.ts", "reviewed"), rowOf("b.ts")], { route: ["a.ts"] });
     expect(shell.one("ui-switch", { label: "Viewed" }).props.checked).toBe(true);
     await act(shell, shell.one("ui-switch", { label: "Viewed" }), "change", { checked: false });
-    expect(texts(shell)).toContain("0 / 2 viewed");
+    expect(texts(shell)).toContain("0 of 2 viewed");
     expect(shell.one("ui-switch", { label: "Viewed" }).props.checked).toBe(false);
   });
 
   it("counts an edited file as not viewed, and viewed once it is marked again", async () => {
     const { shell } = await startScreen([rowOf("a.ts", "modified"), rowOf("b.ts", "reviewed")]);
-    expect(texts(shell)).toContain("1 / 2 viewed");
+    expect(texts(shell)).toContain("1 of 2 viewed");
     expect(shell.one("ui-switch", { label: "Viewed" }).props.checked).toBe(false);
     expect(shell.all("ui-badge", { tone: "warning" })).toHaveLength(1);
     await act(shell, shell.one("ui-switch", { label: "Viewed" }), "change", { checked: true });
-    expect(texts(shell)).toContain("2 / 2 viewed");
+    expect(texts(shell)).toContain("2 of 2 viewed");
   });
 
   it("keeps the row as it was and tells a mark that the call could not keep", async () => {
     const { shell } = await startScreen([rowOf("a.ts"), rowOf("b.ts")], { handlers: { "review.mark": () => { throw new Error("boom"); } } });
     await act(shell, shell.one("ui-switch", { label: "Viewed" }), "change", { checked: true });
     expect(shell.toasts().at(-1)).toMatchObject({ id: "git-review-mark", tone: "danger", text: "Could not mark a.ts: boom" });
-    expect(texts(shell)).toContain("0 / 2 viewed");
+    expect(texts(shell)).toContain("0 of 2 viewed");
     expect(shell.one("ui-switch", { label: "Viewed" }).props.checked).toBe(false);
   });
 
@@ -203,7 +203,7 @@ describe("the Viewed toggle", () => {
     const { shell } = await startScreen([rowOf("a.ts")], { handlers: { "review.mark": () => refused } });
     await act(shell, shell.one("ui-switch", { label: "Viewed" }), "change", { checked: true });
     expect(shell.told("danger")).toEqual(["Could not mark a.ts: the marks file is read-only"]);
-    expect(texts(shell)).toContain("0 / 1 viewed");
+    expect(texts(shell)).toContain("0 of 1 viewed");
   });
 
   it("does not mark a file that another source replaced while the call was out", async () => {

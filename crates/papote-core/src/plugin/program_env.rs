@@ -81,7 +81,16 @@ pub const DENIED: [&str; 35] = [
 /// prompt hooks, the editor and pager a tool starts, the build tools' flags and class paths.
 /// Denied, without letter case, whatever the program: a program granted as medium must not turn
 /// into a shell by its environment.
-pub const DENIED_INJECTION: [&str; 27] = [
+pub const DENIED_INJECTION: [&str; 34] = [
+    // Where a tool reads a configuration of the caller's choosing (`rg`'s `--pre`, curl's
+    // `.curlrc`, the XDG config of Git, npm…), and which toolchain a launcher downloads and runs.
+    "XDG_CONFIG_HOME",
+    "XDG_CONFIG_DIRS",
+    "RIPGREP_CONFIG_PATH",
+    "CURL_HOME",
+    "RUSTUP_TOOLCHAIN",
+    "GOTOOLCHAIN",
+    "GOENV",
     "ENV",
     "CDPATH",
     "IFS",
@@ -116,9 +125,16 @@ pub const DENIED_INJECTION: [&str; 27] = [
 /// it runs, Papote's own, and the families by which a tool is told to run code or read a
 /// configuration of the caller's choosing: Git (`GIT_SSH_COMMAND`, `GIT_CONFIG_*`,
 /// `GIT_EXEC_PATH`), Python (`PYTHONPATH`), Java (`JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS`,
-/// `JDK_JAVA_OPTIONS`), .NET (`DOTNET_STARTUP_HOOKS`), Node (`NODE_OPTIONS`), npm, Cargo, rustc,
+/// `JDK_JAVA_OPTIONS`), .NET (`DOTNET_STARTUP_HOOKS`), Node (`NODE_OPTIONS`), npm, Yarn, Corepack,
+/// Cargo, rustc, rustup, MSBuild,
 /// Perl (`PERL5OPT`), Ruby (`RUBYOPT`) and Bash (`BASH_ENV`, `BASH_FUNC_*`).
-pub const DENIED_PREFIXES: [&str; 22] = [
+pub const DENIED_PREFIXES: [&str; 26] = [
+    // Yarn and Corepack (`YARN_*` settings, `COREPACK_*` package-manager downloads), rustup, and
+    // MSBuild, which reads every variable as a property and some as tasks' inputs.
+    "YARN_",
+    "COREPACK_",
+    "RUSTUP_",
+    "MSBUILD",
     "LD_",
     "DYLD_",
     "PAPOTE_",

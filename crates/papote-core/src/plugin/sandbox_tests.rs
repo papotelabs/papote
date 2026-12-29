@@ -41,6 +41,7 @@ pub(super) fn grant(permissions: Permissions) -> PluginGrant {
         program_checks: Vec::new(),
         backend: super::manifest::BackendKind::Wasm,
         component_sha256: None,
+        pins_updates: true,
         added_at: Timestamp(1),
         allowed_tools: Default::default(),
         items: Default::default(),
@@ -458,6 +459,7 @@ fn programs_secrets_and_limits() {
                 path: None,
                 optional: false,
             },
+            GrantedProgram::new("cargo", None).optional(), // granted, never found: missing
         ]
     );
     assert_eq!(c.secrets, ["token"]);

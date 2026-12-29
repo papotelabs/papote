@@ -5,19 +5,22 @@
 // the address; `/settings` alone is Workspace › Folder, written back too.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
-import { Match, Show, Switch, createEffect, on } from "solid-js";
+import { Match, Show, Switch, createEffect, createMemo, on } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { workspaces } from "../../state/client";
 import { ring } from "../../state/links";
 import { pluginList, usePlugins } from "../../state/plugins";
 import { followLink, fragment, navigate, searchParam, settingsHref, settingsRouteHref, showAddedParam, workspaceParam } from "../../state/router";
 import { SETTINGS_ROOT, anchorSelector } from "../../state/settingsAnchor";
-import { ACCOUNTS_PAGE, DEFAULT_PAGE, MARKETPLACE_PAGE, MCP_PAGE, categoryOfPage, isCategory, pageIdOf } from "../../state/settingsCategories";
+import { ACCOUNTS_PAGE, DEFAULT_PAGE, MARKETPLACE_PAGE, MCP_PAGE, categoryOfPage, firstPage, isCategory, pageIdOf } from "../../state/settingsCategories";
+import { NotFound } from "../brand/NotFound";
 import { PageColumn } from "../frame/Layout";
 import { WorkspaceView } from "../frame/WorkspaceView";
 import { GearIcon } from "../icons";
 import { SETTINGS_PAGES, settingsCategory } from "./categories";
-import { LAYOUT_SIDE, PAGE, PAGE_CRUMB, SETTINGS_COL, SETTINGS_MAIN } from "./look";
+import { LAYOUT_SIDE, PAGE, SETTINGS_COL, SETTINGS_MAIN } from "./look";
+import { scrollerOf } from "./reveal";
+import { SettingsCrumbs, subPlace, type Crumb } from "./SettingsCrumbs";
 import { connectedAccountsOn, experimental, mcpServersOn, pageGates, remoteOn } from "../../state/experimental";
 import { sourcesState } from "../../state/pluginSources";
 import { isOnThisComputer } from "../../state/sourceRows";
@@ -31,7 +34,7 @@ import { SourceInstallPage } from "./SourceInstallPage";
 import type { McpPage, SourcePlugin } from "../../state/routes";
 import { McpServers } from "./mcp/McpServers";
 import { StorePage } from "./StorePage";
-import { LOADING_LINE, NOTICE, NOTICE_BAD, VIEW_ERROR } from "../look";
+import { LOADING_LINE, NOTICE, VIEW_ERROR } from "../look";
 import { cx } from "../lib/native";
 
 /** What the address names, as the route reads it. */
@@ -111,13 +114,35 @@ function SettingsPage(props: Place & { snapshot: WorkspaceSnapshot }) {
   const under = () => pluginPage() === null && (props.plugin !== null || props.install || props.mcp !== null);
   const place = (): NavPlace => ({ category: category(), page: pluginPage() === null ? pageId() : null, plugin: pluginPage(), under: under() });
   const plugins = usePlugins(slug);
-  /** The category the page is in, above its title, when the side list shows the page under it. */
-  const crumb = () => {
+  /**
+   * The category the page is in and the page, above its title, when the side list shows the page
+   * under it; then the place the page has open in it (the preset editor), the page a step back to it.
+   */
+  const crumb = (): { trail: Crumb[]; here: string } | null => {
     const c = category();
-    if (c === null || under()) return null;
-    const added = pluginList(plugins().data).filter((p) => p.added !== null).length;
-    return subCount(c, pageGates(), added) > 1 ? settingsCategory(c).label : null;
+    // Experimental features names its category in its title, and keeps its head as it is when MCP servers joins the list.
+    if (c === null || under() || pageId() === "experimental/features") return null;
+    const list = pluginList(plugins().data);
+    const sub = subPlace();
+    if (sub === null && subCount(c, pageGates(), list.filter((p) => p.added !== null).length) <= 1) return null;
+    const plugin = pluginPage();
+    const here = plugin === null ? current()?.label : (list.find((p) => p.id === plugin)?.name ?? plugin);
+    if (here === undefined) return null;
+    const trail: Crumb[] = [{ label: settingsCategory(c).label, href: settingsHref(firstPage(c), slug()) }];
+    if (sub === null) return { trail, here };
+    const page = pageId();
+    trail.push({ label: here, href: page === null ? "" : settingsHref(page, slug()), onPress: sub.back, action: sub.action });
+    return { trail, here: sub.here };
   };
+  let main: HTMLElement | undefined;
+  /** Where the address stands, as one text: a change of it is another page. */
+  const placeKey = createMemo(() => JSON.stringify([props.category, props.page, props.plugin, props.install, props.installFrom, props.mcp, slug()]));
+  // Another page opens at its top, not at the scroll the last one was left at; a `#<anchor>` is
+  // brought into view instead, below.
+  createEffect(on(placeKey, () => {
+    const box = main && anchorSelector(fragment()) === null ? scrollerOf(main) : null;
+    if (box) box.scrollTop = 0;
+  }, { defer: true }));
   // `#<anchor>` in the address: that part of the page, once drawn, is brought into view and ringed
   // (state/settingsAnchor.ts). Again when the page or the fragment changes.
   createEffect(on([fragment, () => props.category, () => props.page, () => props.plugin, slug], ([f]) => {
@@ -126,21 +151,17 @@ function SettingsPage(props: Place & { snapshot: WorkspaceSnapshot }) {
     if (selector !== null) requestAnimationFrame(() => { ring(selector, SETTINGS_ROOT); });
   }));
   return (
-    <main class={PAGE} id="settings" data-settings-category={category() ?? props.category ?? ""} data-settings-at={pageId() ?? ""}>
+    <main class={PAGE} id="settings" ref={(el) => { main = el; }} data-settings-category={category() ?? props.category ?? ""} data-settings-at={pageId() ?? ""}>
       <div class={LAYOUT_SIDE}>
         <SettingsNav place={place()} snapshot={props.snapshot} />
         <div class={SETTINGS_COL}>
           <Show when={crumb()}>
-            {(c) => <p class={PAGE_CRUMB} data-part="settings-crumb">{sv("crumb", { category: c() })}</p>}
+            {(c) => <SettingsCrumbs label={sv("crumbs")} trail={c().trail} here={c().here} data-part="settings-crumb" />}
           </Show>
           <Switch
             fallback={
-              <div class={NOTICE_BAD} role="alert" data-view-error="settings-category">
-                {sv("noPage", { page: [props.category, props.page].filter((s) => s !== null).join("/") })}{" "}
-                <a href={settingsHref(DEFAULT_PAGE, slug())} onClick={(e) => { followLink(e, settingsHref(DEFAULT_PAGE, slug())); }}>
-                  {sv("toDefault")}
-                </a>
-              </div>
+              // An address naming no page of the tree: said in place of the page, the side list kept.
+              <NotFound title={sv("noPage")} line={sv("noPageLine")} action={sv("toDefault")} href={settingsHref(DEFAULT_PAGE, slug())} name="settings-page" />
             }
           >
             <Match when={pluginPage()} keyed>

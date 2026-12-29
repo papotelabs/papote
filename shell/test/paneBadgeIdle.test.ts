@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // A pane's badge on the rail (Panes.tsx `usePaneBadge`): asked when its button appears and when its
-// plugin's state changes, but not when the plugin stops for being idle, for a handler call would
+// plugin's state or its workspace's folder changes, but not when the plugin stops for being idle, for a handler call would
 // restart it (wiki: Plugin runtime, "The idle stop"; Plugin manifest, `shell.pane` `badge`).
 
 import type { PluginGrant } from "@bindings/PluginGrant";
@@ -19,6 +19,14 @@ vi.mock("../src/state/plugins", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/state/plugins")>()),
   callPlugin: fakes.call,
 }));
+
+const folder = vi.hoisted((): { bump: () => void } => ({ bump: () => undefined }));
+vi.mock("../src/state/folderEpoch", async () => {
+  const { createSignal: signal } = await import("solid-js");
+  const [n, setN] = signal(0);
+  folder.bump = () => { setN((x) => x + 1); };
+  return { folderEpoch: () => n() };
+});
 
 const { PaneRail } = await import("../src/ui/plugins/Panes");
 
@@ -61,5 +69,28 @@ describe("a pane's badge", () => {
     setPanes([paneOf("running")]);
     await flush();
     expect(fakes.call).toHaveBeenCalledTimes(2);
+  });
+
+  it("is asked again when the workspace's folder changes to another, idle or not", async () => {
+    fakes.call.mockResolvedValue({ text: "3", tone: "primary" });
+    const [panes, setPanes] = createSignal([paneOf("running")]);
+    const host = document.createElement("div");
+    document.body.append(host);
+    dispose = render(() => createComponent(PaneRail, {
+      workspace: "w", owner: "mail", open: null, onPick: () => undefined,
+      get panes() { return panes(); },
+    }), host);
+    await flush();
+    expect(fakes.call).toHaveBeenCalledTimes(1);
+    fakes.call.mockResolvedValue({ text: "7", tone: "primary" });
+    folder.bump();
+    await flush();
+    expect(fakes.call).toHaveBeenCalledTimes(2);
+    expect(host.textContent).toContain("7");
+    setPanes([paneOf("stopped-idle")]);
+    await flush();
+    folder.bump();
+    await flush();
+    expect(fakes.call).toHaveBeenCalledTimes(3);
   });
 });

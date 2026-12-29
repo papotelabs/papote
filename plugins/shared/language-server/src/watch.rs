@@ -372,8 +372,10 @@ pub struct Watched {
 }
 
 impl Watched {
+    /// A program not found makes the server "not installed". One not granted or blocked does
+    /// not: the start failed, and its reason says what to press.
     fn note(&self, error: &RunError) {
-        if error.is_missing() {
+        if matches!(error, RunError::ProgramMissing(_)) {
             self.seen.borrow_mut().missing = true;
         }
     }

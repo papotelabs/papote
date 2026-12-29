@@ -17,7 +17,7 @@
 
 The rule ([[UX guidelines › Interaction#Failures in plugin views]]) is a danger toast plus a muted "… not loaded" with Retry. Git, Wiki, QA, Mockups, Map and Calendar follow it through their `failures.ts`. The others do not, and all of the following move to it:
 
-- **Runner:** a whole-tab `ui-error-state` ([layout.ts](file:plugins/runner/views/layout.ts) line 50), dismissible `ui-callout`s for failures ([tab.ts](file:plugins/runner/views/tab.ts) line 404, [quickstart.ts](file:plugins/runner/views/panel/quickstart.ts) lines 104-105), and `ui-error-state` in its dashboard panels ([runs.ts](file:plugins/runner/views/panel/runs.ts)).
+- **Runner:** its tab and its Dashboard panels ([runs.ts](file:plugins/runner/views/panel/runs.ts), [quickstart.ts](file:plugins/runner/views/panel/quickstart.ts)) tell a failed read in a toast with Retry plus the "not loaded" state, and the panels tell a refused action in a toast. What remains is the tab's dismissible `ui-callout` for a failed Start, Stop, Restart, Allow or Delete (`callout` in [detail.ts](file:plugins/runner/views/detail.ts), used in [tab.ts](file:plugins/runner/views/tab.ts)).
 - **Security:** errors drawn in the pane as a `ui-callout` with Details ([status.ts](file:plugins/security/views/status.ts) line 21; `actionError` and `readError` in [tab.ts](file:plugins/security/views/tab.ts)), and `ui-error-state` in its panel ([panel/findings.ts](file:plugins/security/views/panel/findings.ts)).
 - **Docker:** a stored `error` with a "Details" fold drawn in the layout, its title a literal ("Docker did not answer", [tab.ts](file:plugins/docker/views/tab.ts) line 55).
 - **Dashboard panels:** `ui-error-state` in the dashboard frame ([frame.ts](file:plugins/dashboard/views/frame.ts)); the Dashboard tab already uses the toast helper elsewhere, so it is mixed. Panels contributed by other plugins (Runner, Security, Terminal: [sessions.ts](file:plugins/terminal/views/panel/sessions.ts)) are in the list above or below.
@@ -31,16 +31,16 @@ Fix: one helper (`wordedTellers`, shared by six plugins already) for all, then r
 
 ### 3. Loading has four shapes and several wordings
 
-- A bare `ui-spinner` in the page: Wiki ([wikiTab.ts](file:plugins/wiki/views/wikiTab.ts) lines 125, 146, 251), Security's findings ("Reading the repository" with no ellipsis, [tab.ts](file:plugins/security/views/tab.ts) line 259).
+- A bare `ui-spinner` in the page: Wiki ([wikiView.ts](file:plugins/wiki/views/wikiView.ts) lines 135, 161, 261), Security's findings ("Reading the repository" with no ellipsis, [tab.ts](file:plugins/security/views/tab.ts) line 259).
 - `ui-empty` with a title and a spinner child: Runner and QA `layout.ts`.
 - `ui-empty` with only text, no spinner: Terminal ([empty.ts](file:plugins/terminal/views/empty.ts) line 11).
 - The shell's own `<output>` with a `Loader`: dock, bell, agents list.
 
-Words: "Reading…" (Anthropic, Claude, Codex, Gemini, Email, Ollama, Monitor panel), "Reading the repository…" (Git), "Loading" with no ellipsis (Browser), "Loading…" (Files), "Loading {title}…" (Dashboard panels). The guideline is "Reading the X…" ([[UI guidelines › Patterns#Whole-tab states]]).
+Words: "Reading…" (Email, Security, Monitor panel), "Reading the repository…" (Git), "Loading" with no ellipsis (Browser), "Loading…" (Files), "Loading {title}…" (Dashboard panels). The guideline is "Reading the X…" ([[UI guidelines › Patterns#Whole-tab states]]).
 
 ### 4. Dialogs: two families for the same job
 
-Forms are `ui-form-dialog` in Wiki, QA, Calendar, Map, Dashboard, Mockups, Browser and Files, with `submitLabel`, `busy`, `error`. **Security** ([parts.ts](file:plugins/security/views/parts.ts) lines 161-182: Mark safe, consent) and **Terminal** ([profiles.ts](file:plugins/terminal/views/profiles.ts) lines 78, 148: custom profiles) build a `ui-dialog` with their own buttons, so busy, error and disabled-until-valid are drawn by hand. Confirm labels diverge: "Delete" (Runner), "Delete scenario" (QA), "Bring up" (Docker), "Stop and delete" (Runner, running script). Fix: `ui-form-dialog` and `ui-confirm` everywhere; one title form "Delete {name}?".
+Forms are `ui-form-dialog` in Wiki, QA, Calendar, Map, Dashboard, Mockups, Browser and Files, with `submitLabel`, `busy`, `error`. **Security** ([parts.ts](file:plugins/security/views/parts.ts) lines 161-182: Mark safe, consent) and **Terminal** ([profiles.ts](file:plugins/terminal/views/profiles.ts) lines 78, 148: custom profiles) build a `ui-dialog` with their own buttons, so busy, error and disabled-until-valid are drawn by hand. Confirm labels diverge: "Delete" (Runner), "Delete scenario" (QA), "Bring up" (Docker), "Stop and delete" (Runner, running script). Fix: `ui-form-dialog` and `ui-confirm` everywhere; one title form "Delete {name}?", which Wiki and Mockups use (checked 2026-12-28).
 
 ### 5. Header and toolbar: where the actions sit
 

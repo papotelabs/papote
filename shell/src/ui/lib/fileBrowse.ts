@@ -9,6 +9,7 @@ import type { FsErrorReason } from "@bindings/FsErrorReason";
 import type { FsKind } from "@bindings/FsKind";
 import type { FsListResult } from "@bindings/FsListResult";
 import type { FsStatResult } from "@bindings/FsStatResult";
+import { sizeText } from "@papote/plugin";
 
 /** What is picked: a file, a folder, or either. */
 export type PickMode = "file" | "folder" | "any";
@@ -253,7 +254,7 @@ export function collapseCrumbs(crumbs: readonly Crumb[], max = 5): Crumb[] {
 
 const SIZE_UNITS = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const;
 
-/** A size in bytes in the locale (`1.2 kB`), by powers of 1,024. */
+/** A size in bytes in the locale (`1.2 KB`), by powers of 1,024. */
 export function formatSize(bytes: number): string {
   let value = bytes;
   let unit = 0;
@@ -261,12 +262,12 @@ export function formatSize(bytes: number): string {
     value /= 1024;
     unit += 1;
   }
-  return new Intl.NumberFormat(undefined, {
+  return sizeText(new Intl.NumberFormat(undefined, {
     style: "unit",
     unit: SIZE_UNITS[unit],
     unitDisplay: "short",
     maximumFractionDigits: unit === 0 ? 0 : 1,
-  }).format(value);
+  }), value);
 }
 
 /** A modification date in the locale (`18 Nov 2026`). */

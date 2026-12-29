@@ -1,7 +1,8 @@
 // "What it lends <workspace>" and "See its log" on a plugin's settings page (mockup
 // generic/plugin-settings.html). What it lends is the manifest's contributions as
-// `plugin.details` counts them (`adds`: slots with their names, tools, agents, offers), the store
-// page's rows less its settings; the mockup's on/off toggle per part is not drawn, the core has
+// `plugin.details` counts them (`adds`: slots with their entries' titles, tools, agents, offers),
+// the store page's rows less its settings, each titled in words, never by its slot id (a slot of
+// another plugin by that plugin's name); the mockup's on/off toggle per part is not drawn, the core has
 // no way to switch one off ("Switch parts on and off", not built). See its log is a link to the
 // workspace's Activity pane filtered on the plugin: the pane already pages and filters entries.
 
@@ -13,14 +14,21 @@ import { MAX_NAMES } from "../../state/storePage";
 import { followLink } from "../../state/router";
 import { Button, Glyph } from "../lib";
 import { TOOL_LINK } from "../dock/look";
-import { BADGE_PLUG, LOADING_LINE, NMAIN } from "../look";
+import { LOADING_LINE, NMAIN } from "../look";
 import { CARD } from "./look";
-import { PP_END, PP_ICON, PP_LIST, PP_NOTE, PP_ROW } from "./pluginPageLook";
+import { PP_ICON, PP_LIST, PP_NOTE, PP_ROW } from "./pluginPageLook";
 import { MP_VAL, MP_VALS } from "./storeLook";
 import { st } from "./pluginSettingsStrings";
 
-export function PluginLends(props: { details: DetailsState; name: string; workspaceName: string; onRetry: () => void }) {
-  const rows = createMemo(() => (props.details.status === "ready" ? lentRows(props.details.details.adds) : []));
+export function PluginLends(props: {
+  details: DetailsState;
+  name: string;
+  workspaceName: string;
+  /** A plugin's name, null when not known: a slot another plugin offers is named by it. */
+  nameOf?: (plugin: string) => string | null;
+  onRetry: () => void;
+}) {
+  const rows = createMemo(() => (props.details.status === "ready" ? lentRows(props.details.details.adds, props.nameOf) : []));
   const failed = () => (props.details.status === "error" ? props.details.message : null);
   return (
     <section class={CARD} aria-labelledby="pp-lends-h" data-part="lends">
@@ -57,7 +65,6 @@ export function PluginLends(props: { details: DetailsState; name: string; worksp
                       </span>
                     </Show>
                   </div>
-                  <span class={`${BADGE_PLUG} ${PP_END}`}>{r.from}</span>
                 </li>
               )}
             </For>

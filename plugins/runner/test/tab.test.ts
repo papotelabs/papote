@@ -2,7 +2,7 @@
 // ▶ / ■, the selected script's head, Needs your OK and Allow, the form, Delete with its
 // confirmation, the empty states, the address, and that a read of the list never redraws the form.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeBackend, type FakeScript } from "./backend.ts";
 import { FakeShell, type Node } from "./fakeShell.ts";
 
@@ -69,7 +69,14 @@ async function showRows(): Promise<Node[]> {
   return shell.all("ui-list-item");
 }
 
+// Noon, so a run started minutes ago is of the same day: just after midnight its time reads
+// `Mon 11:54 PM`, not `11:54 PM`.
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 6, 12, 0), toFake: ["Date"] });
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   shell.post({ t: "dispose" });
 });
 
@@ -80,7 +87,8 @@ describe("the list", () => {
     expect(rows.map((r) => r.props.label)).toEqual(["dev", "test"]);
     expect(shell.textOf(rows[0] as Node)).toBe("never run");
     expect(shell.one("ui-list").props.selected).toEqual(["s:dev"]);
-    expect(shell.one("ui-page-header", { title: "Scripts" }).props.meta).toBe("Kept in .papote/runner/runner.json, shared through git.");
+    expect(shell.one("ui-page-header", { title: "Scripts" }).props.meta).toBe("Kept in .papote/runner/runner.json.");
+    expect(shell.text()).not.toMatch(/git|committed/);
   });
 
   it("puts ▶ in a stopped row, ■ in a running one, and none in one that needs your OK", async () => {
@@ -111,6 +119,9 @@ describe("the list", () => {
     // A state badge on the shared vocabulary: the shell draws its tone and icon.
     const states = (await showRows()).map((r) => [...shell.walk(r.id)].find((n) => n.tag === "ui-status")?.props.state);
     expect(states).toEqual(["failed", "idle"]);
+    // The list's chip is the state alone; the head of the script says when, and how it ended.
+    expect(shell.textOf(shell.all("ui-list-item")[0] as Node)).toBe("failed");
+    expect(shell.text()).toMatch(/failed \d+:\d\d\S* \S+ pnpm dev in web exit code 1 took 5 sec started by you/);
   });
 
   it("starts from the head and stops with the run's id", async () => {
@@ -135,7 +146,8 @@ describe("the selected script", () => {
   it("shows its command, folder and the Start, Edit and Delete buttons; Run says it never ran, History that it has no runs", async () => {
     await start();
     expect(shell.text()).toContain("pnpm dev");
-    expect(shell.text()).toContain("Folder web");
+    expect(shell.text()).toContain("pnpm dev in web");
+    expect(shell.text()).not.toContain("Folder");
     expect(action("Start").item.disabled).toBe(false);
     expect(action("Edit dev")).toBeTruthy();
     expect(action("Delete dev")).toBeTruthy();
@@ -145,18 +157,19 @@ describe("the selected script", () => {
     expect(shell.one("ui-empty").props.title).toBe("No past runs yet");
   });
 
-  it("offers Restart and Stop while it runs, with its run, pid and owner", async () => {
+  it("offers Restart and Stop while it runs, with who started it and when, never the run's id or pid", async () => {
     const b = new FakeBackend([dev, test]);
     b.runs.push({ id: "x_7", script: "dev", owner: { kind: "person" }, state: "running", pid: 18244, startedAt: Date.now() - 12 * 60_000 });
     await start(b);
-    expect(shell.text()).toContain("run x_7");
-    expect(shell.text()).toContain("pid 18244");
-    expect(shell.text()).toContain("running for");
-    expect(shell.all("ui-time").some((t) => t.props.mode === "duration")).toBe(true);
-    expect(shell.text()).toContain("started by you");
+    expect(shell.text()).not.toMatch(/x_7|pid|18244/);
+    expect(shell.text()).toMatch(/started by you, \d+:\d\d/);
+    // One status: the badge says running and for how long (a `ui-time` the shell counts), nothing beside it says it again.
+    const head = shell.one("ui-page-header", { title: "dev" });
+    const times = () => [...shell.walk(head.id)].filter((n) => n.tag === "ui-time" && n.props.mode === "duration");
+    expect(times()).toHaveLength(1);
+    expect(shell.text(head).match(/running/g)).toHaveLength(1);
     await act("Restart");
     expect(calls("restart")).toEqual([{ name: "dev" }]);
-    expect(shell.text()).toContain("running for");
     // The restarted run's length counts from its own start, in the shell.
     expect(shell.all("ui-time").some((t) => t.props.mode === "duration" && typeof t.props.at === "number")).toBe(true);
   });
@@ -232,7 +245,9 @@ describe("Needs your OK", () => {
     }
     // The locale's time: en writes 3:38 PM, its space a narrow one.
     expect(shell.text()).toMatch(/saved by an agent: Storybook for the Button, 3:38\sPM/);
-    expect(shell.text()).toContain("An agent wrote it with save_script in the conversation Storybook for the Button.");
+    // In the person's words: no tool's name; an agent may allow it too, by the approval level.
+    expect(shell.text()).toContain("An agent wrote this script in the conversation Storybook for the Button. It cannot run until you allow it. An agent may allow it too, when your approval level lets it.");
+    expect(shell.text()).not.toMatch(/save_script|allow_script|ask_allow/);
     expect(action("Start").item.disabled).toBe(true);
   });
 
@@ -257,7 +272,7 @@ describe("Needs your OK", () => {
     b.savedBy.set("lint", { by: "agent", conversation: null, title: null, at: Date.now() });
     await start(b);
     expect(shell.text()).toContain("saved by an agent, ");
-    expect(shell.text()).toContain("An agent wrote it with save_script. Nothing runs");
+    expect(shell.text()).toContain("An agent wrote this script. It cannot run until you allow it.");
   });
 
   it("shows the old and new lines of a changed script", async () => {
@@ -268,6 +283,28 @@ describe("Needs your OK", () => {
     const table = shell.one("ui-table");
     expect(shell.textOf(table)).toContain("− Command pnpm lint");
     expect(shell.textOf(table)).toContain("+ Command node scripts/lint-all.mjs --fix");
+  });
+
+  it("leaves out what Allow does not cover only for a bare program asked its version or help", async () => {
+    const b = new FakeBackend([{ name: "ver", command: "node --version" }, { name: "local", command: "bin/node --help" }], []);
+    await start(b, { script: "ver" });
+    expect(shell.text()).toContain("ver needs your OK before it can run");
+    expect(shell.text()).not.toContain("What Allow does not cover");
+    shell.address({ script: "local" });
+    await shell.settle();
+    expect(shell.text()).toContain("What Allow does not cover: what bin/node --help does");
+  });
+
+  it("says a line was declined on a card, and Allow lets it run all the same", async () => {
+    const b = new FakeBackend([test], []);
+    b.declined.set("test", JSON.stringify(["test", "cargo test", "", {}]));
+    await start(b);
+    expect(shell.text()).toContain("You declined this line on a card in a conversation, so agents no longer ask for it. Allow lets it run all the same.");
+    // Declining is the card's: the tab offers Allow and Edit first only.
+    expect(shell.all("ui-button").map((n) => shell.textOf(n))).not.toContain("Decline");
+    await send(button("Allow"));
+    expect(shell.text()).not.toContain("You declined");
+    expect(action("Start").item.disabled).toBe(false);
   });
 
   it("opens the form from Edit first", async () => {
@@ -387,6 +424,41 @@ describe("the empty states and the address", () => {
     await start(Object.assign(new FakeBackend(), { handlers: () => ({ scripts: () => { throw new Error("this workspace has no folder"); } }) }));
     expect(shell.one("ui-empty").props.title).toBe("This workspace has no folder");
     expect(shell.one("ui-link").props.href).toBe("papote:settings/this-workspace#workspace-folder");
+  });
+
+  it("tells a failed read in a toast with Retry, once, and says the scripts are not loaded", async () => {
+    let fail: string | null = "the plugin stopped";
+    const b = new FakeBackend([dev, test]);
+    const handlers = b.handlers();
+    b.handlers = () => ({ ...handlers, scripts: (args) => {
+      if (fail) throw new Error(fail);
+      return handlers.scripts?.(args);
+    } });
+    await start(b);
+    const toasts = () => shell.sent("toast").filter((m) => m.tone === "danger");
+    expect(shell.all("ui-error-state")).toEqual([]);
+    expect(shell.one("ui-empty").props.title).toBe("Scripts not loaded");
+    expect(toasts()).toEqual([expect.objectContaining({ text: "The scripts could not be read: the plugin stopped", action: { label: "Retry" } })]);
+    // A read of the tab's own that fails the same way raises no second toast.
+    shell.viewEvent("scripts.changed", {});
+    await shell.settle();
+    expect(toasts()).toHaveLength(1);
+    fail = null;
+    await send(button("Retry"));
+    expect(shell.one("ui-list").props.selected).toEqual(["s:dev"]);
+    // A later failure keeps the list read before, under a toast.
+    fail = "the plugin is busy";
+    shell.viewEvent("scripts.changed", {});
+    await shell.settle();
+    expect(toasts().at(-1)).toMatchObject({ text: "The scripts could not be read: the plugin is busy" });
+    expect(shell.all("ui-list")).toHaveLength(1);
+    expect(shell.all("ui-callout", { tone: "danger" })).toEqual([]);
+  });
+
+  it("says a run an address names is not here, without its id", async () => {
+    await start(new FakeBackend([dev, test]), { run: "x_99" });
+    expect(shell.text()).toContain("The run this address names is not here: it may have ended before Papote restarted.");
+    expect(shell.text()).not.toContain("x_99");
   });
 
   it("selects the script the address names, and says when there is none", async () => {

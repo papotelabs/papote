@@ -141,6 +141,8 @@ impl Engine {
                 continue;
             };
             let Err(e) = self.agent_files.write_text(folder, target, text).await else {
+                // The person applied this lesson: its text is no change to tell of.
+                self.expect_written(folder, target, text);
                 continue;
             };
             for (l, o) in lessons.iter().zip(outcomes.iter_mut()) {

@@ -34,6 +34,11 @@ export const ASSISTANT = "assistant";
 /** The efforts the chip and Settings › Agents offer; `max` is the costliest. */
 export const EFFORTS: readonly Effort[] = ["low", "medium", "high", "max"];
 
+/** An effort level as shown wherever one is (the chip, the list's row, the pickers): "High". */
+export function effortLabel(effort: Effort): string {
+  return pm(`effort.${effort}`);
+}
+
 const PROVIDER_NAMES: Record<string, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
@@ -59,11 +64,25 @@ export function providerDot(id: string): string {
   return Object.hasOwn(PROVIDER_NAMES, id) ? `p-${id}` : "p-other";
 }
 
-/** An agent's display name: its label when offered, else its name. */
+/** The prefix of Papote's own agents' names but the Assistant's. */
+const PAPOTE_PREFIX = "papote.";
+
+/**
+ * An agent's display name: its label when offered, else the core's rule for a name it gives no
+ * option for (crates/papote-core/src/engine/agent_label.rs): "assistant" is "Assistant"; any other
+ * name loses a leading `papote.`, its runs of `-`, `_` and `.` become one space, none at either
+ * end, and its first letter is raised ("papote.agent-writer" is "Agent writer", "ts-engineer"
+ * "Ts engineer"). A name of separators alone stays as it is.
+ */
 export function agentLabel(name: string, agents: readonly AgentOption[] | undefined): string {
   const found = agents?.find((a) => a.name === name);
   if (found) return found.label;
-  return name === ASSISTANT ? "Assistant" : name;
+  if (name === ASSISTANT) return "Assistant";
+  const bare = name.startsWith(PAPOTE_PREFIX) ? name.slice(PAPOTE_PREFIX.length) : name;
+  const words = bare.split(/[-_.]+/).filter((w) => w !== "").join(" ");
+  if (words === "") return name;
+  const first = String.fromCodePoint(words.codePointAt(0) ?? 0);
+  return first.toUpperCase() + words.slice(first.length);
 }
 
 /** The agents the panel lists here: outside a workspace the Assistant alone. */
@@ -155,19 +174,23 @@ export function chipEffort(options: ChoiceOptions | null, value: { provider: str
   return value.effort ?? modelDefaultEffort(options, value.provider, value.model);
 }
 
-/** The chip's full text, for its tooltip and accessible name; the effort left out when none is known. */
-export function chipTitle(options: ChoiceOptions | null, value: Pame): string {
-  const words = { agent: agentLabel(value.agent, options?.agents), provider: providerLabel(options, value.provider), model: shownModel(options, value) };
-  const effort = chipEffort(options, value) ?? (takesEffort(options, value) ? null : pm("chip.noEffort"));
+/**
+ * The chip's full text, for its tooltip and accessible name; the effort left out when none is known.
+ * `agents`: those of the conversation's workspace (choices.ts `agentsOf`), else the global list.
+ */
+export function chipTitle(options: ChoiceOptions | null, value: Pame, agents: readonly AgentOption[] | undefined = options?.agents): string {
+  const words = { agent: agentLabel(value.agent, agents), provider: providerLabel(options, value.provider), model: shownModel(options, value) };
+  const level = chipEffort(options, value);
+  const effort = level !== null ? effortLabel(level) : takesEffort(options, value) ? null : pm("chip.noEffort");
   return effort === null ? pm("chip.title", words) : pm("chip.titleEffort", { ...words, effort });
 }
 
 /**
- * An effort picker's empty option, named by the level it then runs at: "Not set (high)", as the
+ * An effort picker's empty option, named by the level it then runs at: "Not set (High)", as the
  * approval pickers' "Not set (Never ask)"; "Not set" alone when that level is not known.
  */
 export function effortNotSetLabel(inherited: Effort | null): string {
-  return inherited === null ? pm("effort.notSetUnknown") : pm("effort.notSet", { effort: inherited });
+  return inherited === null ? pm("effort.notSetUnknown") : pm("effort.notSet", { effort: effortLabel(inherited) });
 }
 
 /** The values a new conversation gets when nothing is chosen; null until the options are known. */

@@ -134,6 +134,93 @@ async fn bad_names_folders_and_workspaces_are_refused_with_their_codes() {
 }
 
 #[tokio::test]
+async fn a_refused_create_names_the_field_at_fault() {
+    let (port, _) = start().await;
+    let mut c = Client::connect(port).await;
+    c.hello().await;
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("a.txt");
+    std::fs::write(&file, "x").unwrap();
+    let gone = tmp.path().join("gone").to_string_lossy().into_owned();
+    let file = file.to_string_lossy().into_owned();
+    let network = "Network paths are not accepted: choose a folder on this computer.";
+    for (params, field, message) in [
+        (
+            json!({ "name": "  " }),
+            "name",
+            "Give the workspace a name.",
+        ),
+        (
+            json!({ "name": "", "folder": "relative/path" }),
+            "name",
+            "Give the workspace a name.",
+        ),
+        (
+            json!({ "name": "X", "folder": gone }),
+            "folder",
+            "There is no folder at this path.",
+        ),
+        (
+            json!({ "name": "X", "folder": file }),
+            "folder",
+            "This path is a file, not a folder.",
+        ),
+        (
+            json!({ "name": "X", "folder": "relative/path" }),
+            "folder",
+            "Give the folder's full path.",
+        ),
+        (
+            json!({ "name": "X", "folder": r"\\host\share" }),
+            "folder",
+            network,
+        ),
+        (
+            json!({ "name": "X", "folder": "//host/share" }),
+            "folder",
+            network,
+        ),
+    ] {
+        let r = c.call("workspace.create", params.clone()).await;
+        assert_eq!(r["error"]["code"], -32602, "{params}: {r}");
+        assert_eq!(
+            r["error"]["data"],
+            json!({ "field": field }),
+            "{params}: {r}"
+        );
+        assert_eq!(r["error"]["message"], message, "{params}: {r}");
+    }
+    // Malformed params name no field.
+    for params in [
+        json!({}),
+        json!({ "name": 7 }),
+        json!({ "name": "X", "slug": "x" }),
+        json!({ "name": "X", "folder": 3 }),
+    ] {
+        let r = c.call("workspace.create", params.clone()).await;
+        assert_eq!(r["error"]["code"], -32602, "{params}: {r}");
+        assert!(r["error"].get("data").is_none(), "{params}: {r}");
+    }
+    let listed = c.call("workspace.list", json!({})).await;
+    assert_eq!(listed["result"]["workspaces"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_name_with_no_latin_letters_still_gets_a_slug() {
+    let (port, _) = start().await;
+    let mut c = Client::connect(port).await;
+    c.hello().await;
+    // No name that is not blank is refused for its slug: it falls back to `workspace`.
+    let created = c
+        .call("workspace.create", json!({ "name": "日本語" }))
+        .await;
+    assert_eq!(
+        created["result"]["workspace"]["slug"], "workspace",
+        "{created}"
+    );
+}
+
+#[tokio::test]
 async fn create_takes_an_existing_absolute_folder() {
     let (port, _) = start().await;
     let mut c = Client::connect(port).await;

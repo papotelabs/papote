@@ -4,7 +4,9 @@
 // Home as in a workspace),
 // then each `shell.search` provider's groups (Files: "Files", then decision 18's "Search" rows).
 // A combobox with its listbox: the arrows choose, Enter runs, Esc closes; a result's `shortcut`
-// runs it from anywhere in the palette. A modal <dialog>: the page behind is inert meanwhile.
+// runs it from anywhere in the palette. The highlighted row stays on its item while the list
+// updates under it, until the query changes. "Nothing matches" waits for the providers and for the
+// conversations' and workspaces' lists. A modal <dialog>: the page behind is inert meanwhile.
 
 import { For, Show, createEffect, createMemo, createSignal, on, type JSX } from "solid-js";
 import { pressBinding, sameKeys } from "../../keys/chord";
@@ -22,6 +24,7 @@ import { ps } from "../../state/paletteStrings";
 import { currentAddress, framedWorkspace, navigate } from "../../state/router";
 import { IconButton } from "../lib/Button";
 import { LucideIcon } from "../lib/Icon";
+import { pressCounts } from "../lib/trustedPress";
 
 /** English for now, in one place (wiki: UI component guidelines, "Until the layer exists"). */
 const T = {
@@ -96,10 +99,27 @@ export function Palette() {
     return index;
   });
   const indexOf = (key: string | null) => (key === null ? -1 : rowIndex().get(key) ?? -1);
-  const selected = createMemo(() => {
+  /** The query (and opening) the held row was chosen for: a new one lets it go. */
+  let heldFor = "";
+  /**
+   * The highlighted row, by key: the person's choice while it is listed; else the row highlighted
+   * already, held while the list updates (a conversation's activity reorders it, results come in),
+   * as long as it is listed and the query is the same; else the default. Enter runs this one.
+   */
+  const selected = createMemo<string | null>((held) => {
     const c = chosen();
-    return c !== null && rowIndex().has(c) ? c : fallback();
-  });
+    if (c !== null && rowIndex().has(c)) return c;
+    const now = `${String(paletteOpen())}\n${paletteQuery()}`;
+    const keep = now === heldFor && held !== null && rowIndex().has(held);
+    heldFor = now;
+    return keep ? held : fallback();
+  }, null);
+  /**
+   * A query names conversations and workspaces too: while their lists load, nothing matching is
+   * not known yet, so it is "Searching…" rather than "Nothing matches".
+   */
+  const namesLoading = () => paletteQuery().trim() !== "" && (headers().status === "loading" || workspaces.status === "loading");
+  const searching = () => palettePending() > 0 || namesLoading();
   const more = () => paletteAnswers().reduce((n, a) => n + a.more, 0);
   const pluginName = (id: string) => keyPlace().providers.find((p) => p.plugin.id === id)?.plugin.name ?? id;
 
@@ -154,7 +174,7 @@ export function Palette() {
     if (e.key === "Enter" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
       const row = rows()[indexOf(selected())];
-      if (row) run(row);
+      if (row && pressCounts(e, input)) run(row);
       return;
     }
     // A result's own key (`Alt+Enter`: find in the open file) runs it wherever the selection is.
@@ -163,7 +183,7 @@ export function Palette() {
     const hit = rows().find((r) => r.kind === "result" && r.result.shortcut !== null && sameKeys(r.result.shortcut, press, mac));
     if (hit) {
       e.preventDefault();
-      run(hit);
+      if (pressCounts(e, input)) run(hit);
     }
   };
 
@@ -178,8 +198,11 @@ export function Palette() {
     const match = () => { const r = row(); return r.kind === "command" ? r.match : null; };
     const name = () => { const r = row(); return r.kind === "name" ? r.name : null; };
     const result = () => { const r = row(); return r.kind === "result" ? r.result : null; };
+    // The row itself: a press runs it only when it is the person's, on it (ui/lib/trustedPress.ts).
+    let rowEl: HTMLDivElement | undefined;
     return (
       <div
+        ref={rowEl}
         id={rowId(index())}
         role="option"
         tabIndex={-1}
@@ -190,7 +213,7 @@ export function Palette() {
         // The field keeps focus: a press chooses, it does not blur.
         onPointerDown={(e) => { e.preventDefault(); }}
         onPointerMove={() => { if (!isSel()) setChosen(row().key); }}
-        onClick={() => { run(row()); }}
+        onClick={(e) => { if (rowEl !== undefined && pressCounts(e, rowEl)) run(row()); }}
       >
         <Show when={match()} fallback={<Show when={name()} fallback={<ResultLine result={result()} />}>{(n) => <NameLine name={n()} />}</Show>}>
           {(m) => <CommandLine match={m()} />}
@@ -307,13 +330,13 @@ export function Palette() {
               </div>
             )}
           </For>
-          <Show when={rows().length === 0 && palettePending() === 0}>
+          <Show when={rows().length === 0 && !searching()}>
             <output class="pal-note block">{T.nothing(paletteQuery().trim())}</output>
           </Show>
         </div>
         <div class="palette-foot">
           <span>{T.foot}</span>
-          <Show when={palettePending() > 0}><output>{T.searching}</output></Show>
+          <Show when={searching()}><output>{T.searching}</output></Show>
           <Show when={more() > 0}><span>{T.more(more())}</span></Show>
           <Show when={connection.status().kind !== "ready"}><output>{T.offline}</output></Show>
           <Show when={keyPlace().workspace === null && paletteQuery().trim() !== ""}><span>{T.noWorkspace}</span></Show>

@@ -244,8 +244,12 @@ fn a_conversation_that_asks_shows_the_gate_card_first() {
     };
     assert_eq!(data.source, ConfirmSource::Gate);
     assert_eq!(data.tool.as_deref(), Some("papote.call_agent"));
+    // The person reads the agent's label; its name once, in code.
+    assert_eq!(data.action, "Run Reviewer on a task");
     assert!(
-        data.details.contains("> Review main.rs."),
+        data.details
+            .starts_with("**Reviewer** (` reviewer `) runs inside this conversation")
+            && data.details.contains("> Review main.rs."),
         "{}",
         data.details
     );

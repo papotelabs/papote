@@ -50,6 +50,38 @@ export function moveIndex(
   return null;
 }
 
+/**
+ * The button focus moves to from `from` in a grid whose buttons are one tab stop (`ui-grid`'s
+ * `roving`), or null. `cells[i]` is the index of the cell button `i` is in, the buttons in reading
+ * order, the cells `columns` to a row. ← and → step to the previous and next button (`rtl` swaps
+ * them); ↑ and ↓ to the first button of the cell one row away, past the cells that hold none (in
+ * one column they step as ← and →); Home and End to the row's first and last, with `ctrl` the
+ * grid's. Nothing wraps: an arrow at an edge is null, as any other key.
+ */
+export function gridMoveIndex(cells: readonly number[], from: number, key: string, columns: number, ctrl = false, rtl = false): number | null {
+  const cell = cells[from];
+  if (cell === undefined) return null;
+  const cols = Math.max(1, Math.floor(columns));
+  const [back, forth] = arrowsOf("horizontal", rtl);
+  const up = key === "ArrowUp";
+  if (key === back || (cols === 1 && up)) return from > 0 ? from - 1 : null;
+  if (key === forth || (cols === 1 && key === "ArrowDown")) return from + 1 < cells.length ? from + 1 : null;
+  if (up || key === "ArrowDown") {
+    const step = up ? -cols : cols;
+    const last = cells.at(-1) ?? 0;
+    for (let at = cell + step; at >= 0 && at <= last; at += step) {
+      const found = cells.indexOf(at);
+      if (found >= 0) return found;
+    }
+    return null;
+  }
+  if (key !== "Home" && key !== "End") return null;
+  if (ctrl) return key === "Home" ? 0 : cells.length - 1;
+  const row = Math.floor(cell / cols);
+  const inRow = (c: number) => Math.floor(c / cols) === row;
+  return key === "Home" ? cells.findIndex(inRow) : cells.length - 1 - [...cells].reverse().findIndex(inRow);
+}
+
 /** The next item after `from` whose label starts with `typed` (case and accents aside), or null. */
 export function typeaheadIndex(labels: readonly string[], from: number, typed: string, enabled: (i: number) => boolean = () => true): number | null {
   const want = fold(typed);

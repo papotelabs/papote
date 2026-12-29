@@ -22,13 +22,12 @@ const dialog = () => shell.one("ui-form-dialog");
 const rightClick = (key: string) => send(strip(), "contextmenu", { key, x: 40, y: 30, via: "mouse" });
 
 describe("the window's layout", () => {
-  it("adds no padding of its own, in the root stack or in the slots that may stay empty", async () => {
+  it("adds no padding of its own, and no box around a part that may be empty: only the page takes the room left", async () => {
     await start(backend(world()));
     const stacks = shell.all("ui-stack");
-    expect(stacks.length).toBeGreaterThan(1);
-    for (const s of stacks) expect(s.props).not.toHaveProperty("pad");
-    for (const s of stacks) expect(s.props).not.toHaveProperty("padInline");
-    for (const s of stacks) expect(s.props).not.toHaveProperty("padBlock");
+    expect(stacks).toHaveLength(1);
+    expect(stacks[0]?.children.map((id) => shell.nodes.get(id)?.tag)).toEqual(["ui-tabs", "ui-row", "ui-browser"]);
+    for (const key of ["pad", "padInline", "padBlock"]) expect(stacks[0]?.props).not.toHaveProperty(key);
   });
 });
 

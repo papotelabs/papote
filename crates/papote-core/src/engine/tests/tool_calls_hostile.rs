@@ -34,6 +34,8 @@ fn names_that_are_no_tool_are_unknown() {
     for name in [
         "nope",
         "papote__nope",
+        // Listed, deferred and doing nothing, by Claude Code's endpoint alone: not a tool.
+        "papote__more_tools",
         "Bad Plugin__x",
         "__",
         "",

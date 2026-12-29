@@ -10,7 +10,7 @@
 import { ROOT_ID, el, insert, onContext, onEnvironmentChange, onInit, poller, remove, send, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import type { KeyedProvider } from "./plugin.ts";
 import type { ProviderPluginStatus } from "./types.ts";
-import { Region, failure, inOrder, keyBadge, keyLine, loading, readStatus, small, stateBadge, tabHref, type Source } from "./draw.ts";
+import { Region, failedPlace, readWorked, inOrder, keyBadge, keyLine, loading, readStatus, stateBadge, updatedLine, type Source } from "./draw.ts";
 import { columnsOf, defaultModel, modelLabel } from "./model.ts";
 import { strings, type Strings } from "./strings.ts";
 
@@ -22,6 +22,8 @@ interface Panel {
   columns: number;
   status: Source<ProviderPluginStatus>;
   page: { root: ElementNode; box: Region } | null;
+  /** Retry of a failed read: the state read again. */
+  retry: () => void;
 }
 
 const narrow = (panel: Panel) => panel.columns <= 1;
@@ -40,13 +42,16 @@ function facts(panel: Panel, st: ProviderPluginStatus): ElementNode {
 function body(panel: Panel): ElementNode {
   const { s, status } = panel;
   if (status.state === "loading") return loading(s);
-  if (status.state === "failed") return failure(s.t("failed", { reason: status.reason }));
+  // A failed read: the toast, and the muted line with Retry in its place.
+  if (status.state === "failed") return failedPlace(s, status.reason, panel.retry);
+  readWorked(s);
   const st = status.value;
-  const parts: ElementNode[] = [el("ui-row", { gap: 2, wrap: true }, [stateBadge(st, s), keyBadge(st, s)])];
+  const badge = keyBadge(st, s);
+  const parts: ElementNode[] = [el("ui-row", { gap: 2, wrap: true }, [stateBadge(st, s), ...(badge ? [badge] : [])])];
   const pointer = keyLine(st, s);
   if (pointer) parts.push(pointer);
   parts.push(facts(panel, st));
-  if (st.detectedAt !== null && !narrow(panel)) parts.push(small(s.t("detected", { age: s.ago(st.detectedAt, Date.now()) })));
+  if (st.detectedAt !== null && !narrow(panel)) parts.push(updatedLine(s.locale, st.detectedAt));
   return el("ui-stack", { gap: 2 }, parts);
 }
 
@@ -54,14 +59,14 @@ const drawBox = (panel: Panel): MutationRecord[] => (panel.page ? panel.page.box
 
 /** Starts `plugin`'s panel: to call once, from the view's module. */
 export function startPanel(plugin: KeyedProvider): void {
-  const panel: Panel = { s: strings(plugin, "en"), columns: 1, status: { state: "loading" }, page: null };
+  const panel: Panel = { s: strings(plugin, "en"), columns: 1, status: { state: "loading" }, page: null, retry: () => undefined };
 
   /** Draws the whole panel again (a new width or locale). */
   function redraw(): void {
     const out: MutationRecord[] = panel.page ? [remove(ROOT_ID, 0)] : [];
     const box = new Region({});
-    const open = el("ui-link", { href: tabHref(plugin) }, [panel.s.t("openTab")]);
-    panel.page = { root: el("ui-stack", { gap: 3 }, [box.node, open]), box };
+    // No link to the tab: it is hidden until its "Show the tab" setting is on.
+    panel.page = { root: el("ui-stack", { gap: 3 }, [box.node]), box };
     out.push(insert(ROOT_ID, 0, panel.page.root), ...drawBox(panel));
     send(...out);
   }
@@ -70,6 +75,7 @@ export function startPanel(plugin: KeyedProvider): void {
     panel.status = v;
     send(...drawBox(panel));
   });
+  panel.retry = () => { void take(readStatus(plugin, false)); };
 
   onContext((context) => {
     const next = columnsOf(context);

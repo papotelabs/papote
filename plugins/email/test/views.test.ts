@@ -1,6 +1,6 @@
-// The Email tab against a stand-in shell and backend: the mailboxes it lists, an empty list, a
-// problem with the accounts, a failed read, Refresh, the backend's `changed` event, and the
-// answer's check.
+// The Email tab against a stand-in shell and backend: the mailboxes it lists, no mailbox (the "not
+// set up" state), a problem with the accounts, a failed read told in a toast, Refresh, the
+// backend's `changed` event, and the answer's check.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { overviewOf, statusLook } from "../views/model.ts";
@@ -28,11 +28,18 @@ async function start(handlers: Record<string, Handler>) {
 
 const rows = (): string[] => shell.one("ui-table", { label: "Mailboxes" }).children.map((id) => shell.textOf(shell.nodes.get(id)!));
 const hrefs = (): string[] => shell.all("ui-link").map((l) => String(l.props.href));
+const toasts = () => shell.sent("toast") as unknown as { id: string; text: string; tone?: string; action?: { label: string } }[];
+/** A failure drawn in the layout, which the tab never does. */
+const reds = () => [...shell.all("ui-error-state"), ...shell.all("ui-text", { tone: "danger" }), ...shell.all("ui-callout", { tone: "danger" })];
+const press = async (key: string) => {
+  shell.event(shell.one("ui-page-toolbar"), "press", { key });
+  await shell.settle();
+};
 
 afterEach(() => vi.clearAllTimers());
 
 describe("the Email tab", () => {
-  it("lists each mailbox with its provider, account and state", async () => {
+  it("lists each mailbox with its provider, account and state, and where to change the servers", async () => {
     await start({ overview: () => OVERVIEW });
     expect(rows()).toEqual([
       "Me Gmail google/me@gmail.com Ready",
@@ -41,70 +48,90 @@ describe("the Email tab", () => {
     ]);
     expect(shell.text()).not.toMatch(/[{}]/);
     expect(String(shell.one("ui-page-header").props.meta)).toContain("never sends");
+    expect(hrefs()).toEqual(["papote:settings/plugins/plugin/email"]);
+    expect(shell.all("ui-heading")).toEqual([]);
   });
 
-  it("says how to connect a mailbox, with links to the accounts, the flag and the settings", async () => {
+  it("shows no mailbox as a state: the settings as the one action, an account link, and the Gmail steps", async () => {
     await start({ overview: () => ({ accounts: [] }) });
-    expect(shell.one("ui-empty").props.title).toBe("No mailbox yet");
+    const empty = shell.one("ui-empty");
+    expect(empty.props).toMatchObject({ icon: "mail", title: "No mailbox connected" });
+    const button = shell.one("ui-button", { tone: "primary" });
+    expect(shell.textOf(button)).toBe("Add a mail server");
+    shell.event(button, "press");
+    await shell.settle();
+    expect(shell.sent("navigate").map((m) => m.route)).toEqual(["papote:settings/plugins/plugin/email"]);
     expect(hrefs()).toEqual([
+      "papote:settings/security/connected-accounts",
       "https://myaccount.google.com/signinoptions/two-step-verification",
       "https://myaccount.google.com/apppasswords",
-      "papote:settings/plugins/plugin/email",
-      "papote:settings/security/connected-accounts",
-      "papote:settings/experimental",
-      "papote:settings/plugins/plugin/email",
     ]);
+    expect(shell.all("ui-heading").map((h) => shell.textOf(h))).toEqual(["Gmail with an app password"]);
+    expect(shell.text()).toContain("Folders are opened read only");
+    expect([...shell.all("ui-callout"), ...reds(), ...toasts()]).toEqual([]);
   });
 
-  it("says how to read Gmail with an app password, in three steps, before the other ways", async () => {
-    await start({ overview: () => ({ accounts: [] }) });
-    const headings = shell.all("ui-heading").map((h) => shell.textOf(h));
-    expect(headings).toEqual(["Mailboxes", "Read Gmail", "Connect a mailbox"]);
-    const panel = shell.one("ui-panel", { label: "Read Gmail" });
-    const words = shell.textOf(panel).replace(/\s+/g, " ");
-    expect(words).toContain("1. Turn on 2-Step Verification on your Google account.");
-    expect(words).toContain("2. Create an app password at myaccount.google.com/apppasswords .");
-    expect(words).toContain("3. In the Email plugin's settings , pick Gmail as an IMAP server's provider, type your Gmail address and paste the app password.");
-    expect(words).not.toMatch(/[{}]/);
-  });
-
-  it("still shows the Gmail steps when the mailboxes could not be read", async () => {
-    await start({ overview: () => { throw new Error("stopping"); } });
-    expect(shell.all("ui-error-state")).toHaveLength(1);
-    expect(shell.all("ui-heading").map((h) => shell.textOf(h))).toEqual(["Read Gmail", "Connect a mailbox"]);
-  });
-
-  it("says in one plain sentence that connected accounts are off, with a link, and still lists the IMAP servers", async () => {
-    const problem = "refused by the Papote sandbox: connected accounts are off in Papote (Settings › Experimental › Connected accounts): no plugin reaches an account meanwhile";
-    await start({ overview: () => ({ accounts: [OVERVIEW.accounts[2]], problem, problemCode: "accounts-off" }) });
-    const callout = shell.one("ui-callout");
-    // textOf joins the text and the link's words with spaces.
-    expect(shell.textOf(callout).replace(/\s+/g, " ")).toBe("Gmail through Google's API and Microsoft need connected accounts, an experimental feature that is off. Turn it on in Settings › Experimental . Gmail with an app password does not need it.");
+  it("sends the account link to Settings › Experimental while connected accounts are off, with no warning", async () => {
+    const problem = "refused by the Papote sandbox: connected accounts are off";
+    await start({ overview: () => ({ accounts: [], problem, problemCode: "accounts-off" }) });
+    expect(shell.all("ui-callout")).toEqual([]);
     expect(shell.text()).not.toContain("refused by the Papote sandbox");
-    // The callout's link first, then the "Read Gmail" and "Connect a mailbox" cards'.
     expect(hrefs()[0]).toBe("papote:settings/experimental");
-    expect(hrefs()).toHaveLength(7);
-    expect(rows()).toEqual(["Home mail.example.org:993 IMAP imap/1 Password in the secret store"]);
+    expect(shell.textOf(shell.all("ui-link")[0]!)).toBe("Turn on connected accounts to use a Google or Microsoft account");
   });
 
   it("shows any other problem with the accounts once, in the backend's words, beside the IMAP servers", async () => {
     await start({ overview: () => ({ accounts: [OVERVIEW.accounts[2]], problem: "the secret store is locked; ask the person to unlock it", problemCode: "store-locked" }) });
-    expect(shell.textOf(shell.one("ui-callout"))).toBe("the secret store is locked; ask the person to unlock it");
+    expect(shell.textOf(shell.one("ui-callout", { tone: "warning" }))).toBe("the secret store is locked; ask the person to unlock it");
     expect(rows()).toHaveLength(1);
   });
 
-  it("says a failed read and an answer that is not an overview", async () => {
-    await start({ overview: () => { throw new Error("Papote is stopping"); } });
-    expect(String(shell.one("ui-error-state").props.title)).toBe("Could not read the mailboxes: Papote is stopping");
-    await start({ overview: () => ({ nope: true }) });
-    expect(String(shell.one("ui-error-state").props.title)).toContain("answered something else");
+  it("says it is reading while nothing was read yet", async () => {
+    let answer: (v: unknown) => void = () => undefined;
+    shell = new FakeShell({ overview: () => new Promise((done) => { answer = done; }) });
+    shell.install();
+    vi.resetModules();
+    await import("../views/email.ts");
+    shell.init("shell.tab", {});
+    await vi.waitFor(() => expect(shell.one("ui-empty").props.title).toBe("Reading the mailboxes…"));
+    expect(shell.one("ui-spinner").props.label).toBe("Reading the mailboxes…");
+    answer(OVERVIEW);
+    await shell.settle();
+    expect(shell.all("ui-spinner")).toEqual([]);
+    expect(rows()).toHaveLength(3);
+  });
+
+  it("tells a failed first read in a toast with Retry, and shows the mailboxes as not loaded", async () => {
+    let fail = true;
+    await start({ overview: () => { if (fail) throw new Error("Papote is stopping"); return OVERVIEW; } });
+    expect(toasts()).toEqual([{ t: "toast", id: "email-mailboxes", text: "Could not read the mailboxes: Papote is stopping", tone: "danger", action: { label: "Retry" }, cause: "Papote is stopping" }]);
+    expect(shell.one("ui-empty").props.title).toBe("Mailboxes not loaded");
+    expect(reds()).toEqual([]);
+    fail = false;
+    shell.post({ t: "toast-action", id: "email-mailboxes" });
+    await shell.settle();
+    expect(rows()).toHaveLength(3);
+  });
+
+  it("keeps the mailboxes shown when a refresh fails, and tells an answer that is not an overview", async () => {
+    let answer: unknown = OVERVIEW;
+    await start({ overview: () => answer });
+    answer = { nope: true };
+    await press("refresh");
+    expect(toasts().map((t) => t.text)).toEqual(["Could not read the mailboxes: the plugin's backend answered something else"]);
+    expect(rows()).toHaveLength(3);
+    // The same failure again, read by itself, is not told twice; asked by the person, it is.
+    shell.viewEvent("changed");
+    await shell.settle();
+    expect(toasts()).toHaveLength(1);
+    await press("refresh");
+    expect(toasts()).toHaveLength(2);
   });
 
   it("reads again on Refresh and when the backend says something changed", async () => {
     let n = 0;
     await start({ overview: () => (++n === 1 ? { accounts: [] } : OVERVIEW) });
-    shell.event(shell.one("ui-page-toolbar"), "press", { key: "refresh" });
-    await shell.settle();
+    await press("refresh");
     expect(rows()).toHaveLength(3);
     shell.viewEvent("changed");
     await shell.settle();

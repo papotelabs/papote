@@ -1,6 +1,6 @@
 // The Mockups pane, lent to the Mockups tab's rail (`bar: tab:mockups`), as the Wiki's Pages pane
-// is to its tab: the folder tree (folders open and close, the open mockup marked), a filter on the
-// mockups' names, and New mockup. A pane does not know its workspace's address, so every way into
+// is to its tab, drawn alike: a search on the mockups' names, New mockup, then the folder tree
+// (folders open and close, the open mockup marked) or the mockups found, each name a link. A pane does not know its workspace's address, so every way into
 // the tab is a `papote:mockups/…` link, which the shell opens in the pane's own workspace. A read
 // that fails is told in a toast with Retry (views/failures.ts); its place says what is not loaded.
 
@@ -76,8 +76,9 @@ class MockupsPane extends FolderTreePane<Words, Backend, Listing> {
     if (this.listing.state === "no-folder") return [el("ui-text", { emphasis: "low" }, [w.t("noFolderTitle")])];
     const found = this.listing.mockups.filter((m) => matches(m, this.query)).slice(0, MAX_RESULTS);
     if (found.length === 0) return [el("ui-text", { emphasis: "low" }, [w.t("noMatch", { query: this.query.trim() })])];
+    // The name is the link (a row with no label draws its children as its first line), then the folder.
     return [el("ui-item-list", { label: w.t("filter") }, found.map((m) =>
-      el("ui-list-item", { key: m.id, label: m.name, icon: KIND_ICONS[m.kind], ...(m.dir === "" ? {} : { detail: m.dir }) }, [el("ui-link", { href: mockupHref(m.id) }, [w.t("openMockup")])]),
+      el("ui-list-item", { key: m.id, icon: KIND_ICONS[m.kind], ...(m.dir === "" ? {} : { detail: m.dir }) }, [el("ui-link", { href: mockupHref(m.id) }, [m.name])]),
     ))];
   }
 

@@ -21,6 +21,13 @@ describe("plugin.json", () => {
     expect(manifest.contribute["dashboard.panel"]?.[0]?.title).toBe(manifest.name);
   });
 
+  it("hides the tab until Show the tab is on, as the Anthropic API plugin does", () => {
+    const raw = manifest as unknown as { settings: Record<string, { type?: string; default?: unknown }>; contribute: Record<string, { when?: unknown }[]> };
+    expect(raw.settings.showTab).toMatchObject({ type: "boolean", default: false });
+    expect(raw.contribute["shell.tab"]?.[0]?.when).toEqual({ setting: { showTab: true } });
+    expect(manifest.about).toContain("Settings › Agents & models › Providers");
+  });
+
   it("names the panel by its title on the store page", () => {
     expect(manifest.about).toContain("a **Claude** panel");
     expect(manifest.about).not.toContain("**Status** panel");

@@ -8,13 +8,18 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ### Changed
 
-- **Not configured** is drawn as a warning, on the tab and the Dashboard panel, as the Mammouth, Mistral and OpenAI plugins draw the same state.
+- No key is **No key found**, instead of **Not set up**, on the tab and the panel. The Dashboard panel's **API status** has a heading, a pill and a link to status.claude.com, as the other providers' **Services**. A read that failed shows a quiet line with **Retry** in its place instead of a red block, and a refusal of Papote's sandbox explains itself with no notification.
+- The tab says what the other provider tabs say, in the same words: one **Refresh** in the header, with one time beside it, "Updated 14:49" (no seconds), instead of "Read at"; **Service status** names the API's status card, last after **Provider**, **Rate limits** and **Models**; links and words name **Settings › Agents & models › Providers**. A loading state names what is read ("Reading the Anthropic API…"), and every failure ends with a full stop.
+- No key is **Not set up**, in one badge: **Key used** shows only when there is a key (saved in Papote, or `ANTHROPIC_API_KEY`), on the tab and the Dashboard panel, so "Not configured" and "Key used: None" no longer stand together. A key the API refused is drawn in danger on both badges.
+- When the API cannot be reached, the tab says so once, in the Provider card; Rate limits and Models say "Shown once the Anthropic API can be reached."
+- The Dashboard panel no longer links to the tab, which is hidden until **Show the tab** is on.
+- The store page, the key's setting and its permission link to the Claude Console's keys page.
 
 ### Fixed
 
 - The Dashboard panel names the API's status: **API status** stands before its badge, which read "Operational" with nothing saying what was.
 - With no accepted key, the panel says "Rate limits show once the API accepts a key saved in Papote." (and the same for a key from `ANTHROPIC_API_KEY`) instead of "Shown once…", which named no subject and stood alone in the right column from two columns.
-- Not configured, the panel says where to set the key, with a link to the plugin's settings.
+- Not set up, the panel says where to set the key, with a link to the plugin's settings.
 
 ## [0.1.1] - 2026-12-18
 

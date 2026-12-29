@@ -261,20 +261,13 @@ pub fn confirmation(now: &WorkspaceSettings, patch: &SettingsPatch) -> Confirmat
         details.push_str("\nThe per-turn caps apply from the next turn.");
     }
     ConfirmationData {
-        source: ConfirmSource::Gate,
-        action: "Change this workspace's settings".into(),
-        details,
-        why: ConfirmWhy::ChangesWorkspace,
         tool: Some(SET_SETTINGS.into()),
-        host: None,
-        first_use: false,
-        plugin: None,
-        target: None,
-        warnings: Vec::new(),
-        type_to_confirm: None,
-        choices: Vec::new(),
-        plans: None,
-        account_card: false,
+        ..ConfirmationData::of(
+            ConfirmSource::Gate,
+            "Change this workspace's settings".into(),
+            details,
+            ConfirmWhy::ChangesWorkspace,
+        )
     }
 }
 

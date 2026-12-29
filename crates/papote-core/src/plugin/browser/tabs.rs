@@ -166,6 +166,36 @@ pub struct TabInfo {
     pub shares: Vec<TabShare>,
     /// For an agent asking: what it may do on this tab. `null` for the person's own list.
     pub access: Option<AccessLevel>,
+    /// The engine's error code as it gives it (`net::ERR_CONNECTION_REFUSED`) while the tab's
+    /// main frame shows the engine's own error page, so the view draws its own error; absent
+    /// for any other document, and in an agent's list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub load_error: Option<String>,
+}
+
+impl TabInfo {
+    /// The tab named `id` that `page` draws, the person's unless `page` is a conversation's:
+    /// nothing known of its page yet, not active, not closed, shared with nobody.
+    pub fn new(id: impl Into<String>, page: PageOwner) -> Self {
+        Self {
+            id: id.into(),
+            owner: match page {
+                PageOwner::Conversation(_) => page.clone(),
+                _ => PageOwner::Person,
+            },
+            page,
+            url: String::new(),
+            title: String::new(),
+            favicon: None,
+            loading: false,
+            active: false,
+            closed: false,
+            shares: Vec::new(),
+            access: None,
+            load_error: None,
+        }
+    }
 }
 
 /// `browser.tabs`: the tabs the caller may see, and the active one.
