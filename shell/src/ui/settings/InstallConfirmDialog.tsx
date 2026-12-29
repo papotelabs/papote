@@ -31,6 +31,7 @@ import { permissionRows } from "../../state/storePage";
 import { Button, Dialog, DialogFooter, Glyph } from "../lib";
 import { BADGE_FILE, IF_SIGNED, IF_UNSIGNED, IS_FP } from "./installLook";
 import { BADGE_ACCENT, BADGE_CUSTOM } from "./marketLook";
+import { ReviewedMark } from "./ReviewedMark";
 import { UpdateDiffLines } from "./UpdateDiffLines";
 import { ins, insAround } from "./installStrings";
 
@@ -45,6 +46,10 @@ export interface InstallConfirm {
   from: InstallFrom;
   /** What the package asks for (its store page's), as adding it would grant it. */
   permissions: PluginPermissions;
+  /** The package's publisher (its manifest's name), for a source's install. */
+  publisher?: string | null;
+  /** The listing says Papote's team reviewed it: the confirmation carries the "Reviewed by Papote" mark. */
+  reviewed?: boolean;
   /** The workspace of the page, for **Install and add to <workspace>**. */
   workspace: { slug: string; name: string };
 }
@@ -126,6 +131,12 @@ export function InstallConfirmDialog(props: {
             </span>
           </p>
         )}
+      </Show>
+      <Show when={source !== null && (c.publisher || c.reviewed === true)}>
+        <p class="m-0 flex flex-wrap items-center gap-2 text-sm" data-part="publisher">
+          <Show when={c.publisher}>{(p) => <span>{ins("view.by", { publisher: p() })}</span>}</Show>
+          <Show when={c.reviewed === true}><ReviewedMark /></Show>
+        </p>
       </Show>
       <ul class="m-0 flex list-disc flex-col gap-1 ps-5 text-sm">
         <Switch>

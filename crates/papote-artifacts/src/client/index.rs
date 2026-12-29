@@ -126,6 +126,10 @@ pub struct IndexedCard {
     /// Its manifest says experimental. Absent in an index written before it existed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub experimental: bool,
+    /// Papote's team reviewed it, as the signed record says. Absent in an index written before it
+    /// existed. Only the Papote catalogue's listing may show it (`papote-server`'s `remote_read`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reviewed: bool,
 }
 
 impl SourceIndex {
@@ -281,6 +285,7 @@ fn card(card: &Card) -> IndexedCard {
             .filter(|i| check_line(i, MAX_ICON).is_ok() && check_icon(i).is_ok()),
         mark: card.mark.as_deref().and_then(checked_mark),
         experimental: card.experimental,
+        reviewed: card.reviewed,
     }
 }
 

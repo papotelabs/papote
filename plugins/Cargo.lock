@@ -663,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-anthropic"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-browser"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -679,7 +679,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-calendar"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-claude"
-version = "0.1.17"
+version = "0.1.18"
 dependencies = [
  "papote-cli-provider-plugin",
  "papote-plugin-sdk",
@@ -706,7 +706,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-common"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -714,7 +714,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-dashboard"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",
@@ -724,7 +724,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-docker"
-version = "0.0.18"
+version = "0.0.19"
 dependencies = [
  "papote-plugin-sdk",
  "serde",
@@ -745,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-files"
-version = "0.15.5"
+version = "0.15.6"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",
@@ -756,7 +756,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-gemini"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "papote-cli-provider-plugin",
  "papote-plugin-sdk",
@@ -765,7 +765,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-git"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",
@@ -774,7 +774,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-mammouth"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "papote-keyed-provider-plugin",
  "papote-plugin-sdk",
@@ -783,7 +783,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-map"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -792,7 +792,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-mistral"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "papote-keyed-provider-plugin",
  "papote-plugin-sdk",
@@ -801,7 +801,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-mockups"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",
@@ -810,7 +810,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-ollama"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",
@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-openai"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "papote-keyed-provider-plugin",
  "papote-plugin-sdk",
@@ -837,7 +837,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-runner-scripts"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",
@@ -848,7 +848,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-rust"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "papote-language-server-plugin",
  "papote-plugin-common",
@@ -859,7 +859,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-sdk"
-version = "0.2.0-beta.1"
+version = "0.2.0-beta.2"
 dependencies = [
  "serde_json",
  "sha2 0.10.9",
@@ -869,7 +869,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-security"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",
@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-terminal"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",
@@ -898,7 +898,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-typescript"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "papote-language-server-plugin",
  "papote-plugin-common",
@@ -908,7 +908,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-web-search"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "papote-plugin-sdk",
  "serde_json",
@@ -916,7 +916,7 @@ dependencies = [
 
 [[package]]
 name = "papote-plugin-wiki"
-version = "0.3.16"
+version = "0.3.17"
 dependencies = [
  "papote-plugin-sdk",
  "papote-plugin-support",

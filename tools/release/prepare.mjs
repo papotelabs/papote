@@ -10,7 +10,7 @@
 // checkout is on another branch; an urgent stable patch may be on `main`). A beta writes no
 // changelog (step 4 is skipped: [Unreleased] stays, in CHANGELOG.md and the plugins'). It:
 // 1. sets [workspace.package] version in Cargo.toml, then `cargo update -w --offline` (Cargo.lock);
-// 2. raises each plugin of tools/release-plugins/plugins.json by a patch version, in plugin.json,
+// 2. raises each bundled plugin of tools/catalogue/catalogue.json by a patch version, in plugin.json,
 //    package.json and backend/Cargo.toml, and a store note "Rebuilt for Papote <old>." to <version>;
 // 3. runs `cargo update -w --offline` in every folder under plugins/ with a tracked Cargo.lock
 //    (backends, plugins/shared, the e2e tests), which follow papote-plugin-sdk;

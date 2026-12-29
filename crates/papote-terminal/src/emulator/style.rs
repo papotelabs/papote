@@ -109,8 +109,13 @@ impl Pen {
 /// attribute that draws on a space. Such cells at the end of a row are not written, as a
 /// terminal erasing a line leaves them.
 pub(super) fn is_blank(cell: &Cell) -> bool {
+    holds_no_text(cell) && cell.bg == Color::Named(NamedColor::Background)
+}
+
+/// Whether a cell holds nothing to read: as [`is_blank`], on any background. A prompt that
+/// erases the rest of its line with a background set leaves such cells after the cursor.
+pub(super) fn holds_no_text(cell: &Cell) -> bool {
     matches!(cell.c, ' ' | '\t' | '\0')
-        && cell.bg == Color::Named(NamedColor::Background)
         && !cell.flags.intersects(VISIBLE_ON_SPACE)
         && cell.hyperlink().is_none()
         && cell.zerowidth().is_none()

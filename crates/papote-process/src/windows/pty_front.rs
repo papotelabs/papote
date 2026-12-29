@@ -18,8 +18,13 @@
 //! **Helpers.** A console host in the job (`conhost.exe`, `OpenConsole.exe`) serves another
 //! process of it and is never what the person would stop; `wsl.exe` keeps `wslhost.exe` and a
 //! `conhost.exe` in its job for as long as it runs (*verified* 2026-12-04). They are not
-//! programs in front. A WSL profile's Linux programs are not Windows processes: what runs
-//! there is not seen at all.
+//! programs in front.
+//!
+//! **Not seen.** A WSL profile's Linux programs are not Windows processes, and a shell's own
+//! commands (PowerShell's cmdlets such as `Start-Sleep`, cmd's `pause`) run in the shell's
+//! process: none of them shows here. An empty answer is therefore no proof of idleness on
+//! Windows: the terminal session's busy check (`papote-terminal`'s `Busy`) then reads the
+//! screen for a prompt.
 
 use super::raw;
 use crate::pty::ForegroundProcess;

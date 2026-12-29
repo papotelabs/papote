@@ -127,6 +127,8 @@ const EN = {
   "card.remove": "Remove…",
   "card.removeLabel": "Remove {name} from {workspace}",
   "card.by": "by {publisher}",
+  "card.reviewed": "Reviewed by Papote",
+  "card.reviewedTitle": "The Papote team read this plugin's code before adding it to the catalogue",
   "card.noDescription": "No description.",
   "card.refusedManifest": "Its plugin.json was refused.",
   "card.refused": "refused",

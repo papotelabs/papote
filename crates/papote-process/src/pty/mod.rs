@@ -156,15 +156,18 @@ pub struct ForegroundProcess {
 }
 
 impl PtyProbe {
-    /// The processes in front of the program, empty when it is at its prompt or has ended.
-    /// A few system calls (on Windows a snapshot of every process, some milliseconds): call it
-    /// off the async runtime's workers (`spawn_blocking`).
+    /// The processes in front of the program: empty when it is at its prompt or has ended,
+    /// and on Windows also while the shell runs a command of its own (below). A few system
+    /// calls (on Windows a snapshot of every process, some milliseconds): call it off the
+    /// async runtime's workers (`spawn_blocking`).
     ///
     /// - **Windows:** every process of the terminal's Job object except the program (and a
     ///   launcher's real shell, as Git Bash's `bin\bash.exe` starting `usr\bin\bash.exe`),
     ///   background ones (`start /b`) included: a console has no foreground group. Console hosts
     ///   and WSL's `wslhost.exe` are helpers, not programs. A WSL profile shows nothing of
-    ///   the Linux side: its programs are not Windows processes.
+    ///   the Linux side (its programs are not Windows processes), nor does a shell running
+    ///   its own command (PowerShell's `Start-Sleep`, cmd's `pause`): empty is no proof of
+    ///   idleness there, and the terminal session's busy check also reads the screen.
     /// - **Unix:** the terminal's foreground process group (`tcgetpgrp`) when it is not the
     ///   program's own. A shell with job control (an interactive bash, zsh, dash) gives each
     ///   command a group; a shell without it (`sh -c`, or job control off) runs its commands in

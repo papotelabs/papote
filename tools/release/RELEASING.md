@@ -58,7 +58,7 @@ What `prepare.mjs 0.1.13` does (it refuses a dirty checkout, a version that is n
 `x.y.z-beta.N`, or one not above Cargo.toml's):
 
 - `[workspace.package] version` in Cargo.toml, and Cargo.lock (`cargo update -w --offline`).
-- Each of the plugins of `tools/release-plugins/plugins.json` raised by a patch version in
+- Each of the bundled plugins of `tools/catalogue/catalogue.json` raised by a patch version in
   plugin.json, package.json and backend/Cargo.toml. A `releaseNotes` that says "Rebuilt for Papote
   0.1.12." becomes "… 0.1.13."; other notes are left for a person to write.
 - `cargo update -w --offline` in every folder under `plugins/` with a Cargo.lock: `plugins/`
@@ -195,6 +195,23 @@ A resumed run derives the same channel from the version: nothing to answer.
 - **GitHub: an asset differs.** Never replaced: delete it on the draft's page if the local file is
   right, then `--from github`. A token refused (401/403): a new token with the scope above.
 - **Stopped at the draft question.** The draft stays; `--from github` reuses it.
+
+## Publish a plugin alone
+
+A plugin (Papote's own or a reviewed outside one) goes to the catalogue without an installer or a
+new app version, from the same terminal, with the targets, snapshot and timestamp keys:
+
+```bash
+node tools/catalogue/build.mjs <id>            # Papote's own plugins; an outside one comes from the Actions job's artifact
+node tools/release/release.mjs plugins <id|zip>... [--channel beta]
+```
+
+Each package must have an entry in `tools/catalogue/catalogue.json`; an outside plugin's manifest
+must still hold exactly the reviewed permissions. Nothing is signed when one package is refused. The
+publisher (and the "reviewed" mark) comes from that list, never from the zip. It adds the packages,
+re-signs, pushes to Pages and reads it back; it can be run again (a version already published with
+the same bytes is skipped, with other bytes it is refused: raise the version). Try it first on
+localhost: `tools/release-test/README.md`, section 7b.
 
 ## 4. Verify, and the update by hand
 
