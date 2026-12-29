@@ -1,6 +1,6 @@
 // Find references in the tab view (views/tab.ts), against the stand-in shell (fakeShell.ts): the
 // editor's `references` event switches the side to Search and lists the places by file; a line
-// opens the file there; the header's button goes back to the text search.
+// (Enter, or a plain click) opens the file there; the header's button goes back to the text search.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strings } from "../views/strings.ts";
@@ -80,6 +80,20 @@ describe("Find references in the Search side", () => {
     expect(refsList().props.count).toBe(3);
   });
 
+  it("opens the file at the line on a plain click on a line row, and only selects a file's row", async () => {
+    await findReferences();
+    const line = shell.all("ui-list-item").find((n) => String(n.props.label).includes("run(x)"));
+    const navs = () => shell.messages.filter((m) => (m as { t: string }).t === "navigate") as { path?: string[]; query?: Record<string, string> }[];
+    const click = (key: string) => shell.event(refsList(), "select", { key, index: 0, via: "click", mods: { ctrl: false, shift: false, alt: false }, selected: [key] });
+    const before = navs().length;
+    click("b.ts");
+    await shell.settle();
+    expect(navs()).toHaveLength(before);
+    click(String(line?.props.key));
+    await shell.settle();
+    expect(navs().at(-1)).toMatchObject({ path: ["b.ts"], query: { line: "9" } });
+  });
+
   it("says when there are none, and keeps what it had for a payload that is not one", async () => {
     await findReferences({ word: "zip", items: [] });
     expect(texts()).toContain(s.t("referencesNone"));
@@ -100,6 +114,14 @@ describe("Find references in the Search side", () => {
     expect(shell.rows(searchList())).toEqual(["a.ts"]);
   });
 
+  it("gives way to the search field, focused, on Ctrl Shift F", async () => {
+    await findReferences();
+    shell.post({ t: "view-event", name: "action", data: { action: "search-files" } });
+    await shell.settle();
+    expect(texts()).not.toContain(s.t("referencesTo", { word: "run" }));
+    expect(shell.find("ui-text-field", (n) => n.props.label === s.t("searchLabel")).props.autoFocus).toBe(true);
+  });
+
   it("is replaced by a new search, and survives a switch of side", async () => {
     await findReferences();
     shell.event(shell.find("ui-tabs"), "select", { key: "explorer" });
@@ -109,5 +131,12 @@ describe("Find references in the Search side", () => {
     expect(texts()).toContain(s.t("referencesTo", { word: "run" }));
     await findReferences({ word: "other", items: [{ path: "a.ts", line: 1 }] });
     expect(texts()).toContain(s.t("referencesTo", { word: "other" }));
+  });
+
+  it("draws a file row as the text search does: its name, then its folder dimmed, then its count", async () => {
+    await findReferences({ word: "w", items: [{ path: "src/deep/c.ts", line: 2, text: "w();" }] });
+    const file = shell.find("ui-list-item", (n) => n.props.key === "src/deep/c.ts");
+    expect(file.props.label).toBe("c.ts");
+    expect(file.children.map((id) => shell.text(shell.nodes.get(id)!))).toEqual(["src/deep", s.count(1)]);
   });
 });

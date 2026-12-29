@@ -58,6 +58,17 @@ export class SearchResults {
     this.flat = null;
   }
 
+  /** Every file closed (Collapse all); the lines already listed are kept for when one opens again. */
+  closeAll(): void {
+    this.model.closeAll();
+    this.flat = null;
+  }
+
+  /** How many files the results list. */
+  get size(): number {
+    return this.files.length;
+  }
+
   rows(): readonly SearchRow[] {
     // Depth is 0 for a file and 1 for one of its lines, as `SearchRow` says.
     this.flat ??= this.model.rows().map((r) => ({ key: r.key, depth: r.depth === 0 ? 0 : 1, expanded: r.expanded, ...r.value }));
