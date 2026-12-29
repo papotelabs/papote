@@ -334,10 +334,10 @@ function Test-FirstRunPages($App) {
         Save-Page $App "10-git-step-$step"
         $step
     }
-    Push-Element $App "^Open Git's tab$|^Open$" | Out-Null
-    Start-Sleep -Seconds 5
-    Save-Page $App '11-git-tab'
-    Add-Check 'Git plugin without Git' 'note' "offered: $found; buttons pressed to add it: $(@($pressed).Count); see 11-git-tab"
+    # The card is up for some seconds only; the bell keeps it.
+    $card = Test-Path (Join-Path $OutDir '10-git-step-*.txt') -PathType Leaf
+    $told = $card -and (Select-String -Path (Join-Path $OutDir '10-git-step-*.txt') -Pattern 'could not run git' -Quiet)
+    Test-That 'Says Git is missing' ([bool] $told) "Git offered: $found; buttons pressed to add it: $(@($pressed).Count)"
 }
 
 function Uninstall-Papote {
