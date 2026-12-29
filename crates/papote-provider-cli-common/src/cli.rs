@@ -33,6 +33,11 @@ pub trait Cli: Sized + Send + Sync + 'static {
     /// Words of the CLI's complaint about a session to resume that it does not have
     /// (lowercase).
     const LOST_SESSION: &'static [&'static str];
+    /// The CLI runs in the request's working folder. A CLI that reads files of the folder it
+    /// runs in which Papote's settings do not override (and so lets a cloned repository steer
+    /// it) turns this off: it then always runs in its scratch folder
+    /// (`<data_dir>/<ID>/home`), and Papote's tools still act on the working folder.
+    const RUNS_IN_WORKING_FOLDER: bool = true;
 
     /// What a stdout line says.
     type Parsed: Send + 'static;

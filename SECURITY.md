@@ -40,3 +40,29 @@ The threat model lists these as accepted, so reports of them alone are not vulne
 - wasmtime and the plugin runner are trusted code: a flaw in either breaks the wall, so report it.
 
 See the threat model's "Accepted risks" section for the full, current list.
+
+## Opening a repository you don't trust
+
+Papote does not ask whether you trust a folder, and it does not sandbox what an agent runs there. Treat opening an unknown repository as a workspace, and above all sending its first message, as you would running its code.
+
+**What applies with no question asked**
+
+- `.papote/instructions.md`, the agent files in `.papote/agents/` and the replacements in `.papote/agents/overrides/` are given to the agents as instructions from the first message on. An agent file can choose its tools, never its approval level.
+- An agent also reads the repository's other files, which can hold text written to mislead it.
+- At the default approval level, **Only most important**, an agent runs programs, shells included, without asking. They run as you.
+- Plugin settings in `.papote/settings/` apply, except those a plugin marks as sensitive.
+
+**What waits for an OK**
+
+- Sensitive plugin settings (a program to run, a mail server, a safety guard) wait for you to press **Approve**.
+- Runner scripts and automations run only once approved, and again after any change to them.
+- A plugin in the repository's `.papote/plugin` runs only once it is added, which asks on a card at every level but **Never ask**. Once added, its later changes, a `git pull` included, run without a new question.
+
+**What the repository cannot set**
+
+- Approval levels, plugin permissions, the limits per turn and your secrets are kept outside the folder.
+- Claude Code, Codex and the Gemini CLI, when Papote starts them, are kept from loading the repository's own hooks, settings and MCP servers.
+- The Rust plugin does not start its language server on a project whose toolchain or Cargo files could name a program, and keeps build scripts and macros off until you allow them. The TypeScript plugin uses its own choice of TypeScript, not the project's, until you allow it. Asking an agent to build or test a project does run the project's code.
+- The Git plugin turns hooks off and refuses a repository whose own configuration names a program to run. This is a filter, not a sandbox.
+
+**Before the first message**, read what the repository has in `.papote/`, and set the conversation's approval level to **Ask every**, which asks before each action. For a repository you believe is hostile, use a virtual machine.

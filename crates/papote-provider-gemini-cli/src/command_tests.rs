@@ -90,6 +90,8 @@ fn a_later_segment_resumes_the_clis_session_but_never_a_stand_in() {
     assert_eq!(at("--model").as_deref(), Some("gemini-2.5-flash"));
     let pending = format!("{}abc", crate::PENDING);
     assert_eq!(resume_id(&SessionStart::Resume(pending)), None);
+    // Else a session the CLI no longer has makes it start itself again for ever.
+    assert_eq!(s.env_var(NO_RELAUNCH_VAR), Some("true".as_ref()));
 }
 
 #[test]
