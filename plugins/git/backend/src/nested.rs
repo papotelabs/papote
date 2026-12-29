@@ -2,16 +2,31 @@
 //! listed in `.gitmodules` or not. To tell whether such a folder holds edits not committed, git
 //! starts a second git there, which runs the filters the nested repository's own config names:
 //! `hardening.rs` reads the top repository's config only, and that git is not given its options.
-//! - **stage**: `git add` does that for every gitlink its pathspecs cover, and has no option to
-//!   skip it. So when the targets cover a gitlink, the changed paths under them are read from the
-//!   hardened `status` (which leaves those edits out) and split: the other paths go to `git add`,
-//!   the changed gitlinks to `git update-index`, which records a nested repository's commit
-//!   without starting a git there. Targets that cover none go to `git add` as given, so a path that
-//!   is not there or is ignored is refused as before, and a repository with no gitlink stages as
-//!   it always did.
+//! - **stage**: `git add` does that for every gitlink of the index its pathspecs cover, and has no
+//!   option to skip it. So when the targets cover a gitlink, the changed paths under them are read
+//!   from the hardened `status` (which leaves those edits out) and split by what the index holds
+//!   and what the working folder still has (`Changed`), so that no `git add` pathspec is, or
+//!   lies above, a gitlink of the index:
+//!   - `git add`, first: untracked paths, and the paths whose index entry is no gitlink (a file
+//!     that became a nested repository included: git records its commit and starts no git there),
+//!     with a file gone whose name a folder took. A path it refuses as not found
+//!     leaves nothing staged.
+//!   - `git update-index --force-remove`, which never looks at the working folder: the other paths
+//!     gone (`git add` refuses to look for one beyond a folder made a symlink).
+//!   - `git update-index --add --remove`, last: gitlinks of the index still there, recorded at
+//!     their commit (or as the file or symlink that replaced them) without starting a git there,
+//!     and an untracked file or symlink that replaced a folder holding a gitlink, once that gitlink
+//!     is out of the index.
+//!
+//!   When a later run fails, the answer says what the earlier ones staged. Targets that cover no
+//!   gitlink go to `git add` as given, so a path that is not there or is ignored is refused as
+//!   before, and a repository with no gitlink stages as it always did. The differences with plain
+//!   `git add --all` are tested in `tests/nested_stage_tests.rs`.
 //! - **commit**: git refuses an amend that would leave an empty commit after printing a status of
 //!   the working folder, so that amend is refused before git runs ([`empty_amend`]).
 //! - **switch** runs `--quiet` (`switch.rs`): git would else list the changes it carries along.
+
+use std::collections::HashSet;
 
 use serde_json::Value;
 
@@ -22,6 +37,8 @@ use crate::switch::{exists, not_run, refusal};
 
 /// A gitlink's mode, in `ls-files --stage` and `status --porcelain=v2`.
 const GITLINK: &[u8] = b"160000";
+/// The working folder's mode in `status --porcelain=v2` of a path no longer there.
+const GONE: &[u8] = b"000000";
 /// Above this many bytes of paths, the index is listed whole rather than for the paths given.
 const NARROW_MAX: usize = 16 * 1024;
 
@@ -33,9 +50,10 @@ fn normal(target: &str) -> String {
     target.split('/').filter(|s| !s.is_empty() && *s != ".").collect::<Vec<_>>().join("/")
 }
 
-/// Whether `path` (`dir/` for an untracked folder) is the normal target `target` or lies under it.
-fn under(path: &[u8], target: &str) -> bool {
-    let (path, target) = (path.strip_suffix(b"/").unwrap_or(path), target.as_bytes());
+/// Whether `path` is the normal target `target` or lies under it (either may be `dir/`, as an
+/// untracked folder is listed).
+fn under(path: &[u8], target: &[u8]) -> bool {
+    let (path, target) = (path.strip_suffix(b"/").unwrap_or(path), target.strip_suffix(b"/").unwrap_or(target));
     target.is_empty() || path == target || (path.starts_with(target) && path.get(target.len()) == Some(&b'/'))
 }
 
@@ -64,9 +82,34 @@ fn gitlinks(git: &mut Git, targets: &Targets) -> Result<Option<Paths>, Value> {
     Ok(Some(links))
 }
 
+/// The changed paths under the targets, by the run that stages each.
+#[derive(Default)]
+struct Changed {
+    /// For `git add`: the untracked paths, the paths whose index entry is no gitlink, and a file
+    /// gone whose name a folder took: `git add` replaces the one by the other in one
+    /// run, and refuses a folder that is a repository with no commit as plain git does.
+    add: Paths,
+    /// The other paths gone from the working folder, gitlinks included: `update-index
+    /// --force-remove`. `git add` refuses one whose folder became a symlink, which `status` does
+    /// not even list when it is ignored.
+    gone: Paths,
+    /// Still there where the index holds a gitlink (at any stage), and the untracked paths above a
+    /// gitlink gone (a folder that held one made a file): `update-index --add --remove`.
+    record: Paths,
+}
+
+/// Whether a folder now has the name of the file `path`, gone from the working folder: `status`
+/// says only that the file is gone, not what the folder holds. A name that is not UTF-8 cannot be
+/// looked up, and is taken as one, so that `git add` decides.
+fn is_folder(git: &mut Git, path: &[u8]) -> bool {
+    let Ok(path) = std::str::from_utf8(path) else { return true };
+    let name = format!("{}/{path}", git.cwd.trim_end_matches('/'));
+    git.host().exists(&name) && git.host().file_size(&name).is_none()
+}
+
 /// The paths under the normal targets `wide` that differ in the working folder, from the hardened
-/// `status`: the others, and the gitlinks (a gitlink's mode on any side).
-fn changed_under(git: &mut Git, wide: &[String]) -> Result<(Paths, Paths), Value> {
+/// `status`, split as [`Changed`] says.
+fn changed_under(git: &mut Git, wide: &[String]) -> Result<Changed, Value> {
     let output = run(git, &["status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=normal"], None)?;
     if output.dropped > 0 {
         return Err(refusal(
@@ -74,31 +117,51 @@ fn changed_under(git: &mut Git, wide: &[String]) -> Result<(Paths, Paths), Value
             "the list of changed files is longer than Git reads at once, and staging beside a repository nested in this one needs it whole: nothing was staged. Stage from a terminal, or commit or ignore some of the changes first",
         ));
     }
-    let (mut files, mut links) = (Vec::new(), Vec::new());
+    let mut changed = Changed::default();
+    let (mut untracked, mut gone_files, mut gone_links) = (Vec::new(), Vec::new(), Vec::new());
     let mut entries = output.stdout.split(|b| *b == 0);
     while let Some(entry) = entries.next() {
-        // How many fields an entry has, the path last, and which of them are modes.
-        let (fields, modes) = match entry.first() {
-            Some(b'1') => (9, 3..6),
+        // How many fields an entry has, the path last, which of them are the index's modes (each
+        // stage of a conflict) and which is the working folder's.
+        let (fields, index, work) = match entry.first() {
+            Some(b'1') => (9, 4..5, 5),
             Some(b'2') => {
                 entries.next(); // the original path
-                (10, 3..6)
+                (10, 4..5, 5)
             }
-            Some(b'u') => (11, 3..7),
-            Some(b'?') => (2, 0..0),
+            Some(b'u') => (11, 3..6, 6),
+            Some(b'?') => (2, 0..0, 0),
             _ => continue,
         };
         let parts: Vec<&[u8]> = entry.splitn(fields, |b| *b == b' ').collect();
         let Some(path) = parts.get(fields - 1).filter(|_| parts.len() == fields) else { continue };
         // A change only staged already has nothing for `add` to do.
         let staged_only = matches!(entry[0], b'1' | b'2') && parts[1].get(1) == Some(&b'.');
-        if staged_only || !wide.iter().any(|t| under(path, t)) {
+        if staged_only || !wide.iter().any(|t| under(path, t.as_bytes())) {
             continue;
         }
-        let link = parts[modes].contains(&GITLINK);
-        (if link { &mut links } else { &mut files }).push(path.to_vec());
+        let path = path.to_vec();
+        let link = parts[index].contains(&GITLINK);
+        match (entry[0] == b'?', parts[work] == GONE, link) {
+            (true, ..) => untracked.push(path),
+            (false, true, true) => gone_links.push(path),
+            (false, true, false) => gone_files.push(path),
+            (false, false, true) => changed.record.push(path),
+            (false, false, false) => changed.add.push(path),
+        }
     }
-    Ok((files, links))
+    let tops: HashSet<&[u8]> = untracked.iter().map(|p| p.strip_suffix(b"/").unwrap_or(p)).collect();
+    for path in gone_files {
+        let beyond = path.iter().enumerate().any(|(end, b)| *b == b'/' && tops.contains(&path[..end]));
+        let to = if !beyond && is_folder(git, &path) { &mut changed.add } else { &mut changed.gone };
+        to.push(path);
+    }
+    for path in untracked {
+        let above = gone_links.iter().any(|link| under(link, &path));
+        (if above { &mut changed.record } else { &mut changed.add }).push(path);
+    }
+    changed.gone.extend(gone_links);
+    Ok(changed)
 }
 
 /// The paths as `-z` input: each followed by a NUL.
@@ -112,7 +175,7 @@ fn nul_list(paths: &[Vec<u8>]) -> Vec<u8> {
 /// than being refused.
 pub fn stage(git: &mut Git, targets: &Targets) -> Result<bool, Value> {
     let links = gitlinks(git, targets)?;
-    let covers = |target: &str| links.as_ref().is_none_or(|links| links.iter().any(|link| under(link, &normal(target))));
+    let covers = |target: &str| links.as_ref().is_none_or(|links| links.iter().any(|link| under(link, normal(target).as_bytes())));
     let (wide, plain): (Vec<&String>, Vec<&String>) = targets.paths.iter().partition(|t| covers(t));
     let wide: Vec<String> = if targets.all {
         if links.as_ref().is_some_and(Vec::is_empty) { Vec::new() } else { vec![String::new()] }
@@ -122,11 +185,13 @@ pub fn stage(git: &mut Git, targets: &Targets) -> Result<bool, Value> {
     if wide.is_empty() {
         return Ok(false);
     }
-    let (files, changed) = changed_under(git, &wide)?;
+    let changed = changed_under(git, &wide)?;
     let plain: Vec<String> = plain.into_iter().cloned().collect();
     let mut add = pathspec(&plain);
-    add.extend(nul_list(&files));
-    // git stages the other paths when it refuses an ignored one: the gitlinks are recorded too.
+    // Every run reads pathspecs literally (`git.rs`): a path named like a pattern is that path.
+    add.extend(nul_list(&changed.add));
+    // `add` first: a path it refuses as not found leaves nothing staged. It stages the other paths
+    // when it refuses an ignored one: the runs after it go on then.
     let mut ignored = None;
     if !add.is_empty()
         && let Err(answer) = run(git, &["add", "--pathspec-from-file=-", "--pathspec-file-nul"], Some(&add))
@@ -136,15 +201,24 @@ pub fn stage(git: &mut Git, targets: &Targets) -> Result<bool, Value> {
         }
         ignored = Some(answer);
     }
-    if !changed.is_empty()
-        && let Err(mut answer) = run(git, &["update-index", "-z", "--add", "--remove", "--stdin"], Some(&nul_list(&changed)))
-    {
-        if !add.is_empty() {
-            let names: Vec<String> = changed.iter().map(|p| String::from_utf8_lossy(p).into_owned()).collect();
-            let message = answer["message"].as_str().unwrap_or_default().to_owned();
-            answer["message"] = format!("{message}. The other changes were staged, but not the commits of {}", clip(&names.join(", "))).into();
+    // Removals before the records: a file that replaced a folder holding a gitlink is recorded once
+    // that gitlink is out of the index.
+    let steps: [(&[&str], &Paths); 2] =
+        [(&["update-index", "-z", "--force-remove", "--stdin"], &changed.gone), (&["update-index", "-z", "--add", "--remove", "--stdin"], &changed.record)];
+    let mut staged = !add.is_empty();
+    for (step, (args, paths)) in steps.iter().enumerate() {
+        if paths.is_empty() {
+            continue;
         }
-        return Err(answer);
+        if let Err(mut answer) = run(git, args, Some(&nul_list(paths))) {
+            if staged {
+                let names: Vec<String> = steps[step..].iter().flat_map(|(_, p)| p.iter()).map(|p| String::from_utf8_lossy(p).into_owned()).collect();
+                let message = answer["message"].as_str().unwrap_or_default().to_owned();
+                answer["message"] = format!("{message}. The other changes were staged, but not those of {}", clip(&names.join(", "))).into();
+            }
+            return Err(answer);
+        }
+        staged = true;
     }
     ignored.map_or(Ok(true), Err)
 }

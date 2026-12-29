@@ -59,7 +59,7 @@ fn nested(at: &str, listed: bool) -> (TempDir, PathBuf) {
 
 /// Removes the mark and edits the nested repository's `f.txt` again, same size: the next git that
 /// looks inside must read it.
-fn arm(inner: &Path, mark: &Path) {
+pub(super) fn arm(inner: &Path, mark: &Path) {
     let _ = std::fs::remove_file(mark);
     let now = std::fs::read_to_string(inner.join("f.txt")).unwrap_or_default();
     std::fs::write(inner.join("f.txt"), if now == "ONE\n" { "one\n" } else { "ONE\n" }).unwrap();
