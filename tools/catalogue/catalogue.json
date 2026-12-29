@@ -29,7 +29,7 @@
     {
       "id": "demo",
       "repository": "https://github.com/papotelabs/papote-example-plugins",
-      "commit": "6d5df695d79a7db6fd4fe7691b627195d563abf9",
+      "commit": "2243bff7c04802c3d0b532a3feec0d32abfee6fc",
       "path": "demo",
       "publisher": "Papote Labs",
       "reviewedBy": "Sébastien Benard",
@@ -39,7 +39,7 @@
     {
       "id": "dice-faces",
       "repository": "https://github.com/papotelabs/papote-example-plugins",
-      "commit": "6d5df695d79a7db6fd4fe7691b627195d563abf9",
+      "commit": "2243bff7c04802c3d0b532a3feec0d32abfee6fc",
       "path": "dice-faces",
       "publisher": "Papote Labs",
       "reviewedBy": "Sébastien Benard",
