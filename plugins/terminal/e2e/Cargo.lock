@@ -581,7 +581,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "papote-core"
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -594,12 +594,14 @@ dependencies = [
  "sha2",
  "thiserror",
  "ts-rs",
+ "unicode-normalization",
+ "unicode-segmentation",
  "url",
 ]
 
 [[package]]
 name = "papote-plugin-host"
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 dependencies = [
  "async-trait",
  "libc",
@@ -631,7 +633,7 @@ dependencies = [
 
 [[package]]
 name = "papote-process"
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 dependencies = [
  "libc",
  "process-wrap",
@@ -642,7 +644,7 @@ dependencies = [
 
 [[package]]
 name = "papote-proxy"
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.3.4",
@@ -653,7 +655,7 @@ dependencies = [
 
 [[package]]
 name = "papote-runs"
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 dependencies = [
  "papote-core",
  "papote-process",
@@ -664,7 +666,7 @@ dependencies = [
 
 [[package]]
 name = "papote-terminal"
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 dependencies = [
  "alacritty_terminal",
  "async-trait",
@@ -1081,6 +1083,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
 name = "tokio"
 version = "1.54.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1147,6 +1155,21 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
+
+[[package]]
+name = "unicode-segmentation"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
 
 [[package]]
 name = "unicode-width"

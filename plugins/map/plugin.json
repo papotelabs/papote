@@ -5,7 +5,7 @@
   "description": "A map of OpenStreetMap tiles with the workspace's own places: pins with a name and a note, kept in .papote/map/places.json.",
   "category": "Tools",
   "icon": "map",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "api": 1,
   "experimental": true,
   "publisher": {
