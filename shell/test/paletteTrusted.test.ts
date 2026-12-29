@@ -127,6 +127,25 @@ describe("the header search once plugin code ran", () => {
     expect(palette.paletteOpen()).toBe(true);
   });
 
+  it("asks a missing kind again only on the person's press of its Retry, then gives the field its focus back", async () => {
+    notePluginCodeRan();
+    const { host, field } = mount();
+    palette.openPalette();
+    palette.setPaletteQuery("zz");
+    await wait(120);
+    pending("conversation.search").at(-1)?.resolve({ results: [], total: 0 });
+    await wait(1500);
+    const retry = host.querySelector<HTMLElement>("[data-action=retry]");
+    const before = pending("plugin.search").length;
+    retry?.click();
+    await wait(0);
+    expect(pending("plugin.search")).toHaveLength(before);
+    retry?.dispatchEvent(theirs(click()));
+    await wait(0);
+    expect(pending("plugin.search")).toHaveLength(before + 1);
+    expect(document.activeElement).toBe(field);
+  });
+
   it("runs the person's own, the document's guard on: Enter settling a list still drawn, a row's click, a shortcut, Recent's Clear", async () => {
     notePluginCodeRan();
     guard = new AbortController();

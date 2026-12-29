@@ -8,7 +8,7 @@ import type { SourceState } from "../src/keys/paletteSearch";
 import { COMMANDS, CONVERSATIONS, SETTINGS, WORKSPACES, kindList, nextKind, snippetOf, type Hit, type Kind, type KindResults } from "../src/keys/searchHits";
 import { CLEAR_RECENT, EMPTY_LAYOUT, buildLayout, defaultRow, mergeStable, rowsOf, type LayoutInput } from "../src/keys/searchLayout";
 import { RANK_ELSEWHERE, RANK_EXACT, RANK_INSIDE, RANK_PREFIX, RANK_WORD, firstMark, titleRank } from "../src/keys/searchRank";
-import { conversationHit, resultHits } from "../src/keys/searchSources";
+import { conversationHit, readConversationAnswer, resultHits } from "../src/keys/searchSources";
 
 const FILES = "files.files";
 const KINDS: Kind[] = [
@@ -101,18 +101,22 @@ describe("kinds", () => {
     // Asked again, the same text keeps what it found, whether the new ask waits or failed.
     expect(remoteKind(FILES, state({ status: "waiting" }), "wt", true, read)).toMatchObject({ status: "waiting", total: 2, hits: [{ title: "a" }] });
     expect(remoteKind(FILES, state({ status: "failed" }), "wt", true, read)).toMatchObject({ status: "failed", total: 2 });
-    expect(chipCount(ready(FILES, [], 31), "wt")).toEqual({ count: 31, waiting: false, empty: false, missing: null });
-    expect(chipCount(waiting(FILES), "wt")).toEqual({ count: null, waiting: true, empty: false, missing: null });
+    expect(chipCount(ready(FILES, [], 31), "wt")).toEqual({ count: 31, atLeast: false, waiting: false, empty: false, missing: null });
+    expect(chipCount(waiting(FILES), "wt")).toEqual({ count: null, atLeast: false, waiting: true, empty: false, missing: null });
     expect(chipCount({ kind: FILES, status: "waiting", hits: [], total: 32 }, "wt")).toMatchObject({ count: 32, waiting: true });
     expect(chipCount({ kind: FILES, status: "failed", hits: [], total: 32 }, "wt")).toMatchObject({ count: 32, empty: false, missing: null });
     // Nothing: no "0", dimmed.
-    expect(chipCount(ready(FILES, []), "wt")).toEqual({ count: null, waiting: false, empty: true, missing: null });
+    expect(chipCount(ready(FILES, []), "wt")).toEqual({ count: null, atLeast: false, waiting: false, empty: true, missing: null });
     expect(chipCount({ kind: FILES, status: "timeout", hits: [], total: 0 }, "wt")).toMatchObject({ empty: true, missing: "timeout" });
     expect(chipCount({ kind: FILES, status: "failed", hits: [], total: 0 }, "wt").missing).toBe("failed");
     expect(chipCount({ kind: FILES, status: "offline", hits: [], total: 0 }, "wt")).toMatchObject({ empty: true, missing: null });
     expect(chipCount(ready(FILES, [], 3), "").count).toBeNull();
     const map = results(ready(COMMANDS, [], 2), waiting(FILES), ready(SETTINGS, [], 1));
-    expect(allCount(KINDS, map, "wt")).toEqual({ count: 3, waiting: true, empty: false, missing: null });
+    expect(allCount(KINDS, map, "wt")).toEqual({ count: 3, atLeast: false, waiting: true, empty: false, missing: null });
+    // A count that is only a lower bound stays one, alone and in All's sum; nothing found is no bound.
+    expect(chipCount({ ...ready(CONVERSATIONS, [], 252), partial: true }, "wt")).toMatchObject({ count: 252, atLeast: true });
+    expect(chipCount({ ...ready(CONVERSATIONS, []), partial: true }, "wt")).toMatchObject({ count: null, atLeast: false, empty: true });
+    expect(allCount(KINDS, results(ready(COMMANDS, [], 2), { ...ready(CONVERSATIONS, [], 252), partial: true }), "wt")).toMatchObject({ count: 254, atLeast: true });
     expect(allCount(KINDS, results(ready(COMMANDS, [], 2), { kind: FILES, status: "failed", hits: [], total: 5 }), "wt").count).toBe(7);
     expect(kindsIn(KINDS, map, "waiting").map((k) => k.id)).toEqual([FILES]);
     expect(localKind(SETTINGS, [hit(SETTINGS, "x", 0), hit(SETTINGS, "y", 0, { secondary: true })]).total).toBe(1);
@@ -155,6 +159,19 @@ describe("buildLayout", () => {
     ]);
     expect(layout.sections.at(-1)?.kind).toBe(FILES);
     expect(defaultRow(layout)?.key).toBe(`${FILES}\nf2`);
+  });
+
+  it("says a Show all count that is only a lower bound, read from the answer (missing: exact)", () => {
+    const raw = { results: [{ id: "c1", title: "wt", state: "done", lastActivity: 1, snippet: null }], total: 252 };
+    expect(readConversationAnswer(raw, 8)?.partial).toBe(false);
+    expect(readConversationAnswer({ ...raw, partial: true }, 8)?.partial).toBe(true);
+    const many = ["c1", "c2", "c3", "c4"].map((id) => hit(CONVERSATIONS, id, RANK_ELSEWHERE));
+    const layout = buildLayout(input({ results: results({ ...ready(CONVERSATIONS, many, 252), partial: true }) }));
+    expect(layout.sections.map((s) => [keys(s.hits), s.showAll, s.atLeast])).toEqual([[["c1", "c2", "c3"], 252, true]]);
+    // Every row shown, the count a lower bound: there may be more, so Show all stays.
+    const few = buildLayout(input({ results: results({ ...ready(CONVERSATIONS, many.slice(0, 2), 2), partial: true }) }));
+    expect(few.sections.map((s) => [s.showAll, s.atLeast])).toEqual([[2, true]]);
+    expect(buildLayout(input({ results: results(ready(CONVERSATIONS, many.slice(0, 2), 2)) })).sections.map((s) => s.showAll)).toEqual([null]);
   });
 
   it("is not settled while a kind is still searched, and says nothing found once all answered", () => {

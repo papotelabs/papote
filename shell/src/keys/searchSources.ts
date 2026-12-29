@@ -118,7 +118,8 @@ export function readConversationAnswer(raw: unknown, limit: number): Conversatio
     results.push({ id: r.id, title: r.title.slice(0, 200), state: r.state as ConversationState, lastActivity: r.lastActivity, snippet });
   }
   const total = typeof raw.total === "number" && Number.isInteger(raw.total) && raw.total >= results.length ? raw.total : results.length;
-  return { results, total };
+  // `partial`: `total` is only a lower bound (the search stopped at its reading limit); missing, false.
+  return { results, total, partial: raw.partial === true };
 }
 
 /** A provider's results, in its own order; `icon`: the provider's, for a result that names none. */

@@ -10,7 +10,7 @@ import type { SearchResult } from "../keys/searchResults";
 import { connection, createConversation, messageOf } from "./client";
 import { setDraft } from "./drafts";
 import { keyPlace } from "./keymap";
-import { clearPaletteRecent, closePalette, paletteContext } from "./palette";
+import { clearPaletteRecent, closePalette, paletteContext, retryPaletteKind } from "./palette";
 import { nameHref } from "./paletteNames";
 import { ps } from "./paletteStrings";
 import { currentAddress, framedWorkspace, navigate, pluginSettingsHref, settingsHref, workspaceHref } from "./router";
@@ -93,6 +93,11 @@ export async function runHit(hit: Hit): Promise<void> {
   // Recent's Clear: the search stays open, on what is left.
   if (ref.type === "clear-recent") {
     clearPaletteRecent();
+    return;
+  }
+  // Retry: the kind is asked again, the search open; never noted in Recent.
+  if (ref.type === "retry") {
+    retryPaletteKind(ref.kind);
     return;
   }
   if (ref.type !== "result") closePalette();

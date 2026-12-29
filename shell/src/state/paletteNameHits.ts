@@ -101,5 +101,9 @@ export function conversationsKind(query: string, limit: number, topic: TopicStat
   const more = titleHits(query, answered ? elsewhere(held, workspace) : held, workspace, limit);
   const added = more.hits.filter((h) => !seen.has(h.key));
   const total = server.total + more.total - (more.hits.length - added.length);
-  return { kind: CONVERSATIONS, status, hits: [...server.hits, ...added], total, ...(unread && server.status === "ready" ? { noRetry: true } : {}) };
+  // The server's count a lower bound (it stopped at its reading limit): so is the sum.
+  return {
+    kind: CONVERSATIONS, status, hits: [...server.hits, ...added], total, partial: server.partial === true,
+    ...(unread && server.status === "ready" ? { noRetry: true } : {}),
+  };
 }

@@ -34,16 +34,19 @@ export function Palette() {
   let returnTo: Element | null = null;
 
   const narrowedKind = createMemo(() => paletteKinds().find((k) => k.id === paletteNarrowed()) ?? null);
+  /** The row Enter runs, by key: a fresher copy of the same row (a late detail) is the same. */
+  const selectedKey = createMemo(() => paletteSelected()?.key);
   const selectedIndex = createMemo(() => {
-    const key = paletteSelected()?.key;
+    const key = selectedKey();
     return key === undefined ? -1 : paletteRows().findIndex((h) => h.key === key);
   });
   /** What a screen reader hears when the kind changes: the kind and what it found. */
   const kindNews = () => {
     const k = narrowedKind();
     if (k === null) return ps("live.all");
-    const count = chipCount(paletteFound().get(k.id), paletteQuery()).count;
-    return count === null ? ps("live.kind", { kind: k.label }) : ps("chip.count", { kind: k.label, count });
+    const c = chipCount(paletteFound().get(k.id), paletteQuery());
+    if (c.count === null) return ps("live.kind", { kind: k.label });
+    return ps(c.atLeast ? "chip.countAtLeast" : "chip.count", { kind: k.label, count: c.count });
   };
   const focusField = () => { input?.focus(); };
   const placeholder = () => {
@@ -63,8 +66,9 @@ export function Palette() {
       returnTo = null;
     }
   }));
-  // The chosen row stays in view.
-  createEffect(on(selectedIndex, (i) => {
+  // The chosen row stays in view: when it moves, and when another row takes its place (a new list
+  // replacing a scrolled one, its first row chosen at the same index).
+  createEffect(on([selectedIndex, selectedKey], ([i]) => {
     if (i >= 0) document.getElementById(rowId(i))?.scrollIntoView({ block: "nearest" });
   }));
 

@@ -23,7 +23,7 @@ export interface RecentEntry {
   icon: string | null;
   /** When it was opened, in ms. */
   at: number;
-  ref: Exclude<HitRef, { type: "ask" } | { type: "clear-recent" }>;
+  ref: Exclude<HitRef, { type: "ask" } | { type: "clear-recent" } | { type: "retry" }>;
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
@@ -87,9 +87,9 @@ export function withRecent(list: readonly RecentEntry[], entry: RecentEntry): Re
   return [entry, ...list.filter((e) => e.key !== entry.key)].slice(0, RECENT_MAX);
 }
 
-/** The entry a row opened makes; none for "Ask in a new conversation" nor Recent's Clear. */
+/** The entry a row opened makes; none for "Ask in a new conversation", Recent's Clear nor Retry. */
 export function entryOf(hit: Hit, at: number): RecentEntry | null {
-  if (hit.ref.type === "ask" || hit.ref.type === "clear-recent") return null;
+  if (hit.ref.type === "ask" || hit.ref.type === "clear-recent" || hit.ref.type === "retry") return null;
   return { kind: hit.kind, key: hit.key, title: hit.title, detail: hit.detail, icon: hit.icon, at, ref: hit.ref };
 }
 

@@ -23,6 +23,8 @@ mod text;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_snippet;
 
 pub use fold::{FOLD_VERSION, fold};
 pub use query::{QUERY_MAX_CHARS, SearchQuery};
@@ -112,13 +114,29 @@ impl HitSnippet {
 pub struct ConversationSearchAnswer {
     /// The hits, best first, at most the `limit` asked.
     pub results: Vec<ConversationHit>,
-    /// How many conversations match in all, whatever the `limit`.
+    /// How many conversations match in all, whatever the `limit`; when `partial`, how many
+    /// were found before the search stopped looking into messages, so at least that many.
     pub total: u32,
+    /// Whether a search of short words alone used up what it may read before it reached every
+    /// conversation its title did not match: those it left out may still hold a match, so
+    /// `total` is then a lower bound. `false` for any other search.
+    pub partial: bool,
 }
 
 impl ConversationSearchAnswer {
-    /// An answer of `results` out of `total` matching conversations.
+    /// An answer of `results` out of `total` matching conversations, every one looked into.
     pub fn new(results: Vec<ConversationHit>, total: u32) -> Self {
-        Self { results, total }
+        Self {
+            results,
+            total,
+            partial: false,
+        }
+    }
+
+    /// The same answer, `partial` when the search stopped before it looked into every
+    /// conversation.
+    pub fn with_partial(mut self, partial: bool) -> Self {
+        self.partial = partial;
+        self
     }
 }

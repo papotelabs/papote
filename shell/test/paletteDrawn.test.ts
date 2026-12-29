@@ -334,7 +334,8 @@ describe("the header search drawn", () => {
     await wait(0);
     chip(host, "files.files")?.click();
     await wait(1500);
-    expect(rows(host).map((r) => r.dataset.row)).toEqual(["files.files:main.rs", "files.files:domain.rs"]);
+    // The rows, then Files' Retry, an option of the list too.
+    expect(rows(host).map((r) => r.dataset.row ?? r.dataset.action)).toEqual(["files.files:main.rs", "files.files:domain.rs", "retry"]);
     expect(note(host, "listed")?.textContent).toContain("Showing the first 2 of 32");
     expect(note(host, "missing")?.textContent).toContain("Files did not answer in time");
     expect(host.querySelector("[data-part=foot] output")?.textContent).toBe("32 results");

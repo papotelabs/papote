@@ -1,7 +1,7 @@
 // One row of the header search (mockups search/redo 1 to 5): its icon, its title with what matched
 // marked, where it is (a folder, Settings › …, the plugin) or the message it was found in, a
 // conversation's state and time, its key, and ↵ on the row Enter runs. The field keeps the focus:
-// a press chooses and runs, the pointer over a row chooses it.
+// a press runs, the pointer moving over a row chooses it (PaletteList.tsx).
 
 import { Show, type JSX } from "solid-js";
 import { COMMANDS, CONVERSATIONS, SETTINGS, type Hit } from "../../keys/searchHits";
@@ -73,7 +73,8 @@ export interface RowProps {
   selected: boolean;
   /** What kind it is, said before its place (Best match, Recent: rows of every kind together). */
   noun: string | null;
-  onChoose: () => void;
+  /** The pointer moved over it: the list decides whether that chooses it (PaletteList.tsx). */
+  onHover: (e: PointerEvent) => void;
   onRun: () => void;
 }
 
@@ -97,7 +98,7 @@ export function PaletteRow(props: RowProps): JSX.Element {
       aria-selected={props.selected}
       data-row={h().key.replace(/\n/g, ":")}
       onPointerDown={(e) => { e.preventDefault(); }}
-      onPointerMove={() => { if (!props.selected) props.onChoose(); }}
+      onPointerMove={(e) => { props.onHover(e); }}
       onClick={(e) => { if (el !== undefined && pressCounts(e, el)) props.onRun(); }}
     >
       <span class={ROW_ICON}><LucideIcon name={h().icon} /></span>

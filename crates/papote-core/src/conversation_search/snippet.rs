@@ -3,7 +3,7 @@
 use super::HitSnippet;
 use super::fold::Folded;
 use super::query::SearchQuery;
-use unicode_normalization::char::is_combining_mark;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// The most characters of a message an excerpt holds, its `…` apart.
 pub const SNIPPET_MAX_CHARS: usize = 140;
@@ -14,8 +14,10 @@ const LEAD_CHARS: usize = 48;
 /// The excerpt of `text` (a message's searchable text) around its first match of `query`: the
 /// whole query as typed where the text holds it, else the first of its words found. On one
 /// line (each run of white space made a space), at most [`SNIPPET_MAX_CHARS`] characters, cut
-/// between words where it can and never inside a drawn character unless it is longer than the
-/// excerpt, with `…` on each side that goes on. `None` when no word of the query is in `text`.
+/// between words where it can and between drawn characters (grapheme clusters) unless one is
+/// longer than the excerpt, with `…` on each side that goes on. It always holds the match, or
+/// its start when the match is longer than the excerpt. `None` when no word of the query is in
+/// `text`.
 pub fn snippet_of(text: &str, query: &SearchQuery) -> Option<HitSnippet> {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let folded = Folded::of(&line);
@@ -37,41 +39,33 @@ fn first_match(folded: &str, query: &SearchQuery) -> Option<(usize, usize)> {
         .min_by_key(|(at, to)| (*at, usize::MAX - *to))
 }
 
-/// Whether `c` belongs to the character before it: cutting before it would break what is drawn.
-fn clings(c: char) -> bool {
-    is_combining_mark(c)
-        || c == '\u{200D}'
-        || ('\u{FE00}'..='\u{FE0F}').contains(&c)
-        || ('\u{1F3FB}'..='\u{1F3FF}').contains(&c)
-}
+/// Where a line may be cut without breaking what is drawn: the byte index of each of its
+/// extended grapheme clusters (UAX #29: a letter and its marks, a flag's two halves, an emoji
+/// sequence joined by ZWJ), then its end. Ascending, from 0.
+struct Bounds(Vec<usize>);
 
-/// Whether a cut at byte `at` of `line` breaks no drawn character: what follows does not
-/// cling to what comes before.
-fn clean_cut(line: &str, at: usize) -> bool {
-    !line[..at].ends_with('\u{200D}') && !line[at..].chars().next().is_some_and(clings)
-}
-
-/// `at` moved forward, up to `limit`, until a cut there breaks no drawn character.
-fn settle(line: &str, mut at: usize, limit: usize) -> usize {
-    while at < limit && !clean_cut(line, at) {
-        at += line[at..].chars().next().map_or(1, char::len_utf8);
+impl Bounds {
+    fn of(line: &str) -> Self {
+        let mut at: Vec<usize> = line.grapheme_indices(true).map(|(i, _)| i).collect();
+        at.push(line.len());
+        Self(at)
     }
-    at
-}
 
-/// `at` moved back, staying after `floor`, until a cut there breaks no drawn character: the
-/// excerpt then ends before the character it would split, never past its bound. `at` itself
-/// when that character starts at `floor` or before (a letter followed by more marks than the
-/// excerpt holds): it is cut where the bound falls, its letter kept with the marks that fit.
-fn settle_back(line: &str, at: usize, floor: usize) -> usize {
-    let mut back = at;
-    while back > floor && !clean_cut(line, back) {
-        back = line[..back]
-            .char_indices()
-            .next_back()
-            .map_or(0, |(i, _)| i);
+    /// The last boundary at or before `at`.
+    fn floor(&self, at: usize) -> usize {
+        let after = self.0.partition_point(|b| *b <= at);
+        after
+            .checked_sub(1)
+            .and_then(|i| self.0.get(i))
+            .copied()
+            .unwrap_or(0)
     }
-    if back > floor { back } else { at }
+
+    /// The first boundary at or after `at`.
+    fn ceil(&self, at: usize) -> usize {
+        let i = self.0.partition_point(|b| *b < at);
+        self.0.get(i).copied().unwrap_or(at)
+    }
 }
 
 /// The byte index `chars` characters after `from` in `line`, or its end.
@@ -82,9 +76,20 @@ fn forward(line: &str, from: usize, chars: usize) -> usize {
         .map_or(line.len(), |(i, _)| from + i)
 }
 
-/// The excerpt of `line` around its bytes `start..end`.
+/// The excerpt of `line` around its bytes `start..end` (`start` before `end`, both on
+/// characters). Each edge falls on a grapheme boundary when one is near enough to keep the
+/// bound and the match; else on the character where the bound falls.
 fn cut(line: &str, start: usize, end: usize) -> HitSnippet {
-    // Where it begins: the line's start when near, else some words before the match.
+    let bounds = Bounds::of(line);
+    // The match from the start of the drawn character it begins in, when that is near.
+    let drawn = bounds.floor(start);
+    let start = if line[drawn..start].chars().count() <= LEAD_CHARS {
+        drawn
+    } else {
+        start
+    };
+    // Where it begins: the line's start when near, else some words before the match. At most
+    // LEAD_CHARS before the match, so the bound always leaves room for it.
     let lead = line[..start]
         .char_indices()
         .rev()
@@ -92,27 +97,35 @@ fn cut(line: &str, start: usize, end: usize) -> HitSnippet {
         .map(|(i, _)| i);
     let begin = match lead {
         None | Some(0) => 0,
-        Some(back) => match line[back..start].find(' ') {
-            Some(space) => back + space + 1,
-            None => settle(line, back, start),
-        },
+        Some(back) => {
+            let after = line[back..start]
+                .find(' ')
+                .map_or(back, |space| back + space + 1);
+            bounds.ceil(after).min(start)
+        }
     };
     // Where it ends: after whole words when the line goes on, never inside the match when the
-    // match fits, and never past the bound, however long a run of marks.
+    // match fits, never past the bound, and always after the match's start.
     let most = forward(line, begin, SNIPPET_MAX_CHARS);
     let finish = if most >= line.len() {
         line.len()
-    } else if most <= end {
-        settle_back(line, most, begin)
     } else {
-        match line[end..most].rfind(' ') {
-            Some(space) => end + space,
-            None => settle_back(line, most, begin),
-        }
+        let wanted = if most > end {
+            line[end..most].rfind(' ').map_or(most, |space| end + space)
+        } else {
+            most
+        };
+        let at = bounds.floor(wanted);
+        // A drawn character from the match's start past the bound: cut where the bound falls.
+        if at > start { at } else { most }
     };
-    // The match as the excerpt holds it: cut where the excerpt ends.
-    let start = start.min(finish);
-    let end = end.clamp(start, finish);
+    // The match as the excerpt holds it: to the end of its last drawn character when it fits.
+    let whole = bounds.ceil(end);
+    let end = if whole <= finish {
+        whole
+    } else {
+        end.min(finish)
+    };
     let units = |s: &str| u32::try_from(s.encode_utf16().count()).unwrap_or(u32::MAX);
     let mut text = String::with_capacity(finish - begin + 8);
     if begin > 0 {

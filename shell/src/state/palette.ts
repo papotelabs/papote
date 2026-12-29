@@ -12,8 +12,9 @@
 // time, Enter, an arrow key, the pointer choosing a row) on, late answers go below.
 
 import { batch, createEffect, createMemo, createRoot, createSignal, on, untrack } from "solid-js";
-import { nextKind, type Hit } from "../keys/searchHits";
-import { EMPTY_LAYOUT, buildLayout, defaultRow, mergeStable, rowsOf, sameQuestion, type Layout } from "../keys/searchLayout";
+import { kindsIn } from "../keys/kindResults";
+import { nextKind, type Hit, type Kind } from "../keys/searchHits";
+import { EMPTY_LAYOUT, buildLayout, defaultRow, mergeStable, retryHit, rowsOf, sameQuestion, type Layout } from "../keys/searchLayout";
 import { connection } from "./client";
 import { keyPlace } from "./keymap";
 import { createPaletteResults } from "./paletteResults";
@@ -79,7 +80,16 @@ const live = createRoot(() => {
       settleTimer ??= setTimeout(() => { settleTimer = null; settleNow(); }, SETTLE_MS);
     }
   }));
-  const rows = createMemo(() => rowsOf(shown()));
+  /** The kinds asked that did not answer in time, then those that failed: their notes say so. */
+  const missing = createMemo<Kind[]>(() => {
+    if (query().trim() === "") return [];
+    const n = narrowed();
+    const kinds = n === null ? found.kinds() : found.kinds().filter((k) => k.id === n);
+    return [...kindsIn(kinds, found.results(), "timeout"), ...kindsIn(kinds, found.results(), "failed")];
+  });
+  /** Their Retry, options after the rows (never the default): those `noRetry` does not leave out. */
+  const retries = createMemo(() => missing().filter((k) => found.results().get(k.id)?.noRetry !== true).map((k) => retryHit(k.id)));
+  const rows = createMemo(() => [...rowsOf(shown()), ...retries()]);
   const selected = createMemo<Hit | null>(() => {
     const c = chosen();
     return (c === null ? undefined : rows().find((h) => h.key === c)) ?? defaultRow(shown());
@@ -92,8 +102,13 @@ const live = createRoot(() => {
   createEffect(on(() => connection.status().kind === "ready", (ready) => {
     if (ready && untrack(open)) askSources(untrack(query), untrack(narrowed), true);
   }, { defer: true }));
-  return { next, rows, selected, kinds: found.kinds, results: found.results };
+  return { next, rows, retries, missing, selected, kinds: found.kinds, results: found.results };
 });
+
+/** The kinds asked that did not answer in time or failed, for the text typed. */
+export const paletteMissing = live.missing;
+/** The row the person chose (null: none, the default row is selected). */
+export const paletteChosen = chosen;
 
 /** The kinds, in chip order. */
 export const paletteKinds = live.kinds;
@@ -138,7 +153,8 @@ function settle(keep: string | null): boolean {
     endDrawing();
     return true;
   }
-  const kept = keep !== null && rowsOf(n).some((h) => h.key === keep);
+  // A Retry chosen stays chosen while its kind is still missing (its note is the text's, not the list's).
+  const kept = keep !== null && [...rowsOf(n), ...untrack(live.retries)].some((h) => h.key === keep);
   showNew(n, kept ? keep : null);
   return kept;
 }

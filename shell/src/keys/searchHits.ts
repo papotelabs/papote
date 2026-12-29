@@ -33,7 +33,9 @@ export type HitRef =
   | { type: "settings"; page: string | null; plugin: string | null; anchor: string | null }
   | { type: "ask"; text: string }
   /** Recent's Clear, drawn in its heading: an option of the list, so the keys and screen readers reach it. */
-  | { type: "clear-recent" };
+  | { type: "clear-recent" }
+  /** Retry of a kind that did not answer or failed, drawn in its note: an option, as Clear is. */
+  | { type: "retry"; kind: string };
 
 /** The part of a message that matched, with the match marked. */
 export interface Snippet {
@@ -80,6 +82,8 @@ export interface KindResults {
   hits: Hit[];
   /** How many match in all (its secondary rows not counted), whatever was listed; as `hits`. */
   total: number;
+  /** `total` is only a lower bound: the search stopped before it read everything (shown "252+"). */
+  partial?: boolean;
   /**
    * Failed in a way Retry cannot fix (a list the shell follows did not load: it is read again
    * on its own when the connection is): no Retry is offered.

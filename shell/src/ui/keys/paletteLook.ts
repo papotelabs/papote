@@ -1,6 +1,7 @@
 // The header search's looks (mockups search/redo 1 to 5): the opener, the panel dropping from the
 // top (a sheet the window's width under regular), the field, the kinds, the rows and the notes.
 
+import { buttonClass } from "../lib/Button";
 import { cx } from "../lib/native";
 
 /**
@@ -41,6 +42,13 @@ export const LIST = "relative min-block-0 flex-1 overflow-y-auto overscroll-cont
 export const HEAD = "flex items-baseline gap-2 ps-[0.625rem] pe-[0.625rem] pbs-[0.625rem] pbe-[0.3rem] text-[0.6875rem] font-bold leading-[1.3] text-muted";
 export const HEAD_COUNT = "font-normal";
 export const SHOW_ALL = "ms-auto";
+/**
+ * The room a "Show all" takes in its heading, kept while it is not there: the same button's box
+ * (44 px tall on a phone), unseen, so it coming late makes the heading no taller.
+ */
+export const SHOW_ALL_ROOM = cx(buttonClass("neutral", "low"), SHOW_ALL, "invisible pointer-events-none");
+/** A missing kind's Retry, an option of the list drawn as a button; marked as a row is when chosen. */
+export const RETRY = cx(buttonClass(), "cursor-pointer aria-selected:border-accent-line aria-selected:bg-accent-soft aria-selected:text-accent-text");
 /** Recent's Clear, an option of the list drawn as a low button; marked as a row is when chosen. */
 export const HEAD_ACTION = "ms-auto cursor-pointer rounded-sm px-2 py-[0.15rem] text-xs font-semibold text-text-2 hover:bg-bg aria-selected:bg-accent-soft aria-selected:text-accent-text";
 

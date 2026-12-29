@@ -139,7 +139,7 @@ export function createPaletteResults(input: PaletteInput): PaletteResults {
     map.set(COMMANDS, localKind(COMMANDS, commands()));
     map.set(WORKSPACES, workspacesKind(q, listed(WORKSPACES)));
     const server = workspace !== null && online
-      ? remoteKind(CONVERSATIONS, conversationState(), q, true, (a) => ({ hits: conversationHits(a.results, q, workspace, (id) => agentOf(id, workspace)), total: a.total }))
+      ? remoteKind(CONVERSATIONS, conversationState(), q, true, (a) => ({ hits: conversationHits(a.results, q, workspace, (id) => agentOf(id, workspace)), total: a.total, partial: a.partial }))
       : null;
     map.set(CONVERSATIONS, conversationsKind(q, listed(CONVERSATIONS), topic(), workspace, server));
     const states = providerStates();

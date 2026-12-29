@@ -23,6 +23,8 @@ export interface Section {
   count: number | null;
   /** "Show all N": the kind's total, when more match than the section shows. */
   showAll: number | null;
+  /** `showAll` is only a lower bound ("Show all 252+"): the kind's search stopped before the end. */
+  atLeast: boolean;
   /**
    * The id of the section whose late rows this one holds, drawn below what was shown so that no
    * row moves (`mergeStable`); null for a section of its own.
@@ -60,7 +62,7 @@ export const LAYOUT_LIMITS = { best: 3, perKind: 3, recent: 5, firstCommands: 4 
 
 export const EMPTY_LAYOUT: Layout = { query: "", narrowed: null, sections: [], settled: true, pool: new Map() };
 
-const section = (over: Partial<Section> & Pick<Section, "id" | "type" | "hits">): Section => ({ kind: null, group: null, count: null, showAll: null, continues: null, ...over });
+const section = (over: Partial<Section> & Pick<Section, "id" | "type" | "hits">): Section => ({ kind: null, group: null, count: null, showAll: null, atLeast: false, continues: null, ...over });
 
 /** The kinds a query waits on: all of them, or the one narrowed to. */
 function asked(input: LayoutInput): KindResults[] {
@@ -76,6 +78,18 @@ export const CLEAR_RECENT: Hit = {
   key: "recent\nclear", kind: "recent", title: "", mark: null, rank: RANK_ELSEWHERE, detail: null, snippet: null, icon: null,
   state: null, when: null, keys: null, secondary: true, ref: { type: "clear-recent" },
 };
+
+/**
+ * Retry of a kind that did not answer in time or failed: an option drawn in that kind's note
+ * (PaletteList.tsx), after the rows, so the arrows and Enter reach it; never the default, never
+ * counted as a result.
+ */
+export function retryHit(kind: string): Hit {
+  return {
+    key: `retry\n${kind}`, kind: "retry", title: "", mark: null, rank: RANK_ELSEWHERE, detail: null, snippet: null, icon: null,
+    state: null, when: null, keys: null, secondary: true, ref: { type: "retry", kind },
+  };
+}
 
 /**
  * The best rows across the kinds, from what each holds (answered, or kept while it is asked
@@ -119,9 +133,11 @@ function all(input: LayoutInput, settled: boolean): Section[] {
     if (r === undefined) continue;
     const rows = r.hits.filter((h) => !h.secondary && !inBest.has(h.key)).slice(0, LAYOUT_LIMITS.perKind);
     const shown = rows.length + best.filter((h) => h.kind === k.id).length;
+    // More than shown, or maybe (a count that is only a lower bound): "Show all".
+    const more = r.total > shown || (r.partial === true && r.total > 0);
     // A kind whose rows all went to Best match keeps its heading while it has more to show.
-    if (rows.length === 0 && r.total <= shown) continue;
-    out.push(section({ id: `kind:${k.id}`, type: "kind", kind: k.id, hits: rows, showAll: r.total > shown ? r.total : null }));
+    if (rows.length === 0 && !more) continue;
+    out.push(section({ id: `kind:${k.id}`, type: "kind", kind: k.id, hits: rows, showAll: more ? r.total : null, atLeast: more && r.partial === true }));
   }
   return out.length === 0 && settled ? further(asked(input), input.ask) : out;
 }
@@ -191,7 +207,7 @@ function placeLate(out: Section[], base: string, like: Section, hits: Hit[]): vo
   }
   let n = 1;
   while (out.some((s) => s.id === `${base}+${String(n)}`)) n += 1;
-  out.push({ ...like, id: `${base}+${String(n)}`, continues: base, count: null, showAll: null, hits });
+  out.push({ ...like, id: `${base}+${String(n)}`, continues: base, count: null, showAll: null, atLeast: false, hits });
 }
 
 /**

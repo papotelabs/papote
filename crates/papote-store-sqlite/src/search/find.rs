@@ -4,7 +4,9 @@
 //! 2. The conversations holding a matching message are found: through the trigram index when
 //!    the query has a word of three characters or more (its shorter words are then checked on
 //!    the rows found); else, as trigrams cannot answer, by reading each conversation's rows,
-//!    newest first, up to its first match, within [`SCAN_MAX_BYTES`] for the whole search.
+//!    newest first, up to its first match, within [`SCAN_MAX_BYTES`] for the whole search. An
+//!    answer that stopped before it read every conversation its title does not match is
+//!    `partial`: its `total` is a lower bound.
 //! 3. They are ranked and cut to the limit ([`rank`]).
 //! 4. Only the hits answered get their excerpt: the newest matching message is read back from
 //!    `messages` and cut around the match. Without the index, finding it reads from what is
@@ -108,20 +110,28 @@ pub(crate) fn search_within(
         budget,
         found: HashMap::new(),
     };
+    // Whether a conversation its title does not match was left unread.
+    let mut partial = false;
     let mut found = Vec::new();
     for (conversation, number) in &listed {
+        let in_title = title_matches(conversation, query);
         let in_message = match (number, &by_index) {
             (None, _) => false,
             (Some(n), Some(numbers)) => numbers.contains(n),
+            // Nothing left to read, and nothing more to learn of the answer.
+            (Some(_), None) if scan.budget == 0 && (partial || in_title) => false,
             (Some(n), None) => match scan_matches(&tx, *n, &terms, &mut scan.budget)? {
-                Some(row) => {
+                Scanned::Match(row) => {
                     scan.found.insert(*n, row);
                     true
                 }
-                None => false,
+                Scanned::Absent => false,
+                Scanned::Stopped => {
+                    partial |= !in_title;
+                    false
+                }
             },
         };
-        let in_title = title_matches(conversation, query);
         if in_title || in_message {
             found.push(Found {
                 hit: hit_of(conversation),
@@ -139,7 +149,7 @@ pub(crate) fn search_within(
         };
         results.push(f.hit.with_snippet(snippet));
     }
-    Ok(ConversationSearchAnswer::new(results, total))
+    Ok(ConversationSearchAnswer::new(results, total).with_partial(partial))
 }
 
 /// The conversations the list of `slug` shows ([`papote_core::store::Store::conversations`]:
@@ -201,19 +211,44 @@ fn charge(budget: &mut usize, len: usize) {
     *budget = budget.saturating_sub(len.max(1));
 }
 
-/// The row of conversation `number` that holds every (short) word, reading its rows from the
-/// last written until one does, and nothing once `budget` is spent. Each row read is charged,
-/// the matching one too.
+/// What the scan of one conversation's rows learnt.
+enum Scanned {
+    /// This row holds every short word.
+    Match(i64),
+    /// No row does: every one was read.
+    Absent,
+    /// The budget ran out before every row was read: one left may match.
+    Stopped,
+}
+
+/// Whether conversation rows `first..=last` hold any text, through `search_messages`' index on
+/// `row`: no text is read, so nothing is charged.
+fn has_rows(tx: &Connection, first: i64, last: i64) -> Result<bool, StoreError> {
+    tx.prepare_cached("SELECT EXISTS (SELECT 1 FROM search_messages WHERE row BETWEEN ?1 AND ?2)")
+        .map_err(backend)?
+        .query_row(params![first, last], |r| r.get(0))
+        .map_err(backend)
+}
+
+/// The rows of conversation `number` read from the last written until one holds every (short)
+/// word, and none once `budget` is spent. Each row read is charged, the matching one too.
 fn scan_matches(
     tx: &Connection,
     number: i64,
     terms: &Terms<'_>,
     budget: &mut usize,
-) -> Result<Option<i64>, StoreError> {
-    if *budget == 0 {
-        return Ok(None);
-    }
+) -> Result<Scanned, StoreError> {
     let (first, last) = rows_of(number);
+    let stopped = |tx: &Connection, last: i64| -> Result<Scanned, StoreError> {
+        Ok(if has_rows(tx, first, last)? {
+            Scanned::Stopped
+        } else {
+            Scanned::Absent
+        })
+    };
+    if *budget == 0 {
+        return stopped(tx, last);
+    }
     let mut stmt = tx
         .prepare_cached(
             "SELECT rowid, text FROM search_fts WHERE rowid BETWEEN ?1 AND ?2 \
@@ -226,13 +261,14 @@ fn scan_matches(
         let text = row.get_ref(1).map_err(backend)?.as_str().map_err(backend)?;
         charge(budget, text.len());
         if terms.short_in(text) {
-            return Ok(Some(rowid));
+            return Ok(Scanned::Match(rowid));
         }
         if *budget == 0 {
-            break;
+            // Spent on this row: unread are only those before it, if any.
+            return stopped(tx, rowid - 1);
         }
     }
-    Ok(None)
+    Ok(Scanned::Absent)
 }
 
 /// The excerpt of the newest message of conversation `number` that matches: ids sort by

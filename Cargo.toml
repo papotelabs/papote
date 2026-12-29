@@ -134,6 +134,10 @@ zeroize = "1.9"
 # Canonical decomposition, to ignore accents as the shell's `fold` does (papote-core
 # `conversation_search`). Pure; already in the lock through tough.
 unicode-normalization = "0.1.26"
+# Extended grapheme clusters (UAX #29), so a search excerpt never cuts a flag, an emoji
+# sequence or a letter from its marks (papote-core `conversation_search`). Pure; already in the
+# lock.
+unicode-segmentation = "1.13.3"
 
 # Plugin zips: papote-plugin-host unpacks those installed from a file; papote-artifacts' tests write
 # them (stored, no feature needed). 4.6 is the version already in the lock (through the updater);

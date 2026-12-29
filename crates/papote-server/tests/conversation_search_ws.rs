@@ -134,11 +134,16 @@ async fn conversations_are_found_by_title_and_by_what_was_said() {
         ["Worktree elsewhere"]
     );
 
-    // The total is of every match; the limit cuts the hits alone.
+    // The total is of every match; the limit cuts the hits alone. A short word read every
+    // conversation: the total is complete.
     let cut = search(&mut c, "default", "t", 1).await;
     assert_eq!(
-        (cut["results"].as_array().unwrap().len(), &cut["total"]),
-        (1, &json!(2))
+        (
+            cut["results"].as_array().unwrap().len(),
+            &cut["total"],
+            &cut["partial"]
+        ),
+        (1, &json!(2), &json!(false))
     );
 
     // An ended conversation is still found; one being deleted is not, until restored.
@@ -175,7 +180,11 @@ async fn what_is_typed_is_plain_text_and_malformed_params_are_refused() {
     // Nothing typed: no hit, no error. Operators, quotes and wildcards: plain text.
     for nothing in ["", "   ", "\n"] {
         let result = search(&mut c, "default", nothing, 20).await;
-        assert_eq!(result, json!({ "results": [], "total": 0 }), "{nothing:?}");
+        assert_eq!(
+            result,
+            json!({ "results": [], "total": 0, "partial": false }),
+            "{nothing:?}"
+        );
     }
     let long = "budget ".repeat(2000);
     for typed in [

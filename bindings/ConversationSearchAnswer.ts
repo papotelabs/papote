@@ -10,6 +10,13 @@ export type ConversationSearchAnswer = {
  */
 results: Array<ConversationHit>, 
 /**
- * How many conversations match in all, whatever the `limit`.
+ * How many conversations match in all, whatever the `limit`; when `partial`, how many
+ * were found before the search stopped looking into messages, so at least that many.
  */
-total: number, };
+total: number, 
+/**
+ * Whether a search of short words alone used up what it may read before it reached every
+ * conversation its title did not match: those it left out may still hold a match, so
+ * `total` is then a lower bound. `false` for any other search.
+ */
+partial: boolean, };

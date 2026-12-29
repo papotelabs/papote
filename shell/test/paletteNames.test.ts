@@ -70,6 +70,19 @@ describe("the names the palette finds", () => {
     expect(nameRows("note", spaces, many, 100).conversations).toHaveLength(20);
   });
 
+  it("keeps the best title matches before the cut, in their own order, so an older exact match is found", () => {
+    const newer = Array.from({ length: 8 }, (_, i) => conv(`m_${String(i)}`, `Main ${String(i)}`, null, 100 + i));
+    const many = Object.fromEntries([...newer, conv("m_exact", "Main", null, 1), conv("m_in", "Domain", null, 50)].map((c) => [c.id, c]));
+    const found = nameRows("main", WORKSPACES, many);
+    expect(found.conversations).toHaveLength(NAME_LIMIT);
+    // The exact match is listed; the newest prefix matches fill the rest, most recent first.
+    expect(found.conversations.map((r) => r.id)).toEqual(["m_7", "m_6", "m_5", "m_4", "m_3", "m_exact"]);
+    expect(found.totals.conversations).toBe(10);
+    // Workspaces the same: "Main" after eight others that start with it, in Home's order.
+    const spaces = [...Array.from({ length: 8 }, (_, i) => ({ slug: `w${String(i)}`, name: `Main ${String(i)}` })), { slug: "main", name: "Main" }];
+    expect(nameRows("main", spaces, undefined).workspaces.map((r) => r.id)).toEqual(["w0", "w1", "w2", "w3", "w4", "main"]);
+  });
+
   it("leads where the switcher's row and the agents menu's row lead", () => {
     expect(nameHref({ kind: "workspace", id: "test", workspace: "test" }, "/", null)).toBe("/w/test");
     expect(nameHref({ kind: "conversation", id: "c_2", workspace: null }, "/w/test/files", null)).toBe("/?c=c_2");

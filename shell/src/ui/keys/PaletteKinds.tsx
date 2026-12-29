@@ -8,11 +8,12 @@
 import { For, Show } from "solid-js";
 import { allCount, chipCount, type ChipCount } from "../../keys/kindResults";
 import { narrowPalette, paletteFound, paletteKinds, paletteNarrowed, paletteQuery } from "../../state/palette";
-import { ps } from "../../state/paletteStrings";
+import { ps, psAround } from "../../state/paletteStrings";
 import { Chip } from "../lib";
+import { AtLeast } from "./PaletteCount";
 import { KINDS, KIND_COUNT, KIND_EMPTY } from "./paletteLook";
 
-const NO_COUNT: ChipCount = { count: null, waiting: false, empty: false, missing: null };
+const NO_COUNT: ChipCount = { count: null, atLeast: false, waiting: false, empty: false, missing: null };
 
 /** What the chip shows after its name: the count, "…" while it is still searched. */
 export function countText(c: ChipCount): string | null {
@@ -30,6 +31,8 @@ export function chipMeaning(c: ChipCount): string | null {
 
 function KindChip(props: { id: string | null; label: string; count: ChipCount; onPicked: () => void }) {
   const on = () => paletteNarrowed() === props.id;
+  /** A count that is only a lower bound, the search done: "252+", said "252 or more". */
+  const atLeast = () => (props.count.atLeast && !props.count.waiting ? props.count.count : null);
   return (
     <Chip
       label={props.label}
@@ -43,7 +46,13 @@ function KindChip(props: { id: string | null; label: string; count: ChipCount; o
         props.onPicked();
       }}
     >
-      <Show when={countText(props.count)}>{(t) => <span class={KIND_COUNT} data-part="count">{t()}</span>}</Show>
+      <Show when={countText(props.count)}>
+        {(t) => (
+          <span class={KIND_COUNT} data-part="count">
+            <Show when={atLeast()} fallback={t()}>{(n) => <AtLeast count={n()} around={psAround("chip.n", "count")} />}</Show>
+          </span>
+        )}
+      </Show>
       <Show when={chipMeaning(props.count)}>{(m) => <span class="sr-only">{` ${m()}`}</span>}</Show>
     </Chip>
   );

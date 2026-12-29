@@ -46,12 +46,42 @@ async fn a_matching_row_is_charged_like_any_other() {
         said(&older, 2, Role::User, "ab there"),
     ];
     let store = store_of(vec![newer, older], messages).await;
-    assert_eq!(search(&store, "ab", find::SCAN_MAX_BYTES).total, 2);
-    // Reading the newer one's matching row spends it all: the older one is not reached.
+    let whole = search(&store, "ab", find::SCAN_MAX_BYTES);
+    assert_eq!((whole.total, whole.partial), (2, false));
+    // Reading the newer one's matching row spends it all: the older one is not reached, and the
+    // answer says its total may be short.
     let answer = search(&store, "ab", "ab here".len());
-    assert_eq!(answer.total, 1);
+    assert_eq!((answer.total, answer.partial), (1, true));
     // Its excerpt reads nothing more and still shows the match found.
     assert_eq!(excerpt(&answer, 0), Some("ab here"));
+}
+
+#[tokio::test]
+async fn an_answer_is_partial_only_while_an_untitled_match_may_be_unread() {
+    let newer = conv(1, "dev", "Newer", 30);
+    let older = conv(2, "dev", "Older", 20);
+    // Its title matches `ab`: leaving its rows unread hides no hit.
+    let titled = conv(3, "dev", "Lab notes", 10);
+    let messages = vec![
+        said(&newer, 1, Role::User, "cd one"),
+        said(&newer, 2, Role::User, "cd two"),
+        said(&older, 3, Role::User, "cd four"),
+        said(&titled, 4, Role::User, "cd three"),
+    ];
+    let store = store_of(vec![newer, older, titled], messages).await;
+    let partial = |budget: usize| {
+        let answer = search(&store, "ab", budget);
+        assert_eq!(answer.total, 1, "{budget}");
+        answer.partial
+    };
+    // Stopped inside a conversation, then before one.
+    assert!(partial(6));
+    assert!(partial(12));
+    // Spent exactly on the last row of the last conversation its title does not match.
+    assert!(!partial(19));
+    assert!(!partial(find::SCAN_MAX_BYTES));
+    // A search through the index reads within no budget and is never partial.
+    assert!(!search(&store, "lab", 0).partial);
 }
 
 #[tokio::test]

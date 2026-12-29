@@ -21,7 +21,7 @@ export function remoteKind<A>(
   state: SourceState<A> | undefined,
   query: string,
   connected: boolean,
-  read: (answer: A) => { hits: Hit[]; total: number },
+  read: (answer: A) => { hits: Hit[]; total: number; partial?: boolean },
 ): KindResults {
   const q = query.trim();
   const none = (status: KindResults["status"]): KindResults => ({ kind, status, hits: [], total: 0 });
@@ -35,6 +35,8 @@ export function remoteKind<A>(
 export interface ChipCount {
   /** The count to show; null for none. */
   count: number | null;
+  /** The count is only a lower bound (a kind's search stopped before it read everything): "252+". */
+  atLeast: boolean;
   /** Still searched: "…". */
   waiting: boolean;
   /** Nothing to go to: drawn dimmed, with no count. */
@@ -43,13 +45,14 @@ export interface ChipCount {
   missing: "timeout" | "failed" | null;
 }
 
-const NOTHING: ChipCount = { count: null, waiting: false, empty: false, missing: null };
+const NOTHING: ChipCount = { count: null, atLeast: false, waiting: false, empty: false, missing: null };
 
 export function chipCount(r: KindResults | undefined, query: string): ChipCount {
   if (query.trim() === "" || r === undefined || r.status === "idle") return NOTHING;
   const held = r.total > 0 ? r.total : null;
-  if (r.status === "waiting") return { ...NOTHING, count: held, waiting: true };
-  if (held !== null) return { ...NOTHING, count: held };
+  const atLeast = held !== null && r.partial === true;
+  if (r.status === "waiting") return { ...NOTHING, count: held, atLeast, waiting: true };
+  if (held !== null) return { ...NOTHING, count: held, atLeast };
   const missing = r.status === "timeout" || r.status === "failed" ? r.status : null;
   return { ...NOTHING, empty: true, missing };
 }
@@ -59,13 +62,16 @@ export function allCount(kinds: readonly Kind[], results: ReadonlyMap<string, Ki
   if (query.trim() === "") return NOTHING;
   let count = 0;
   let waiting = false;
+  let atLeast = false;
   for (const k of kinds) {
     const r = results.get(k.id);
     if (r === undefined || r.status === "idle" || r.status === "offline") continue;
     count += r.total;
     if (r.status === "waiting") waiting = true;
+    // One kind's count a lower bound makes the sum one.
+    if (r.partial === true && r.total > 0) atLeast = true;
   }
-  return { ...NOTHING, count, waiting };
+  return { ...NOTHING, count, atLeast, waiting };
 }
 
 /** The kinds in `status` (still searched, given up on, failed), in chip order. */

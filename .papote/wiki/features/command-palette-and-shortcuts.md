@@ -13,7 +13,7 @@ The palette is the header search, one box opened with Ctrl+K (Cmd+K on a Mac) or
 - **Empty field:** **Recent**, the last 5 things opened from the search, with **Clear**, then the first 4 commands. Recent is kept per workspace on this computer (local storage), at most 12 entries, newest first; an entry whose conversation, workspace, command or plugin is gone is dropped, and a conversation moved since opens in the workspace it is in now ([searchRecent.ts](file:shell/src/state/searchRecent.ts)).
 - **Typed, All:** **Best match**, the 3 rows across kinds whose title matches best (the whole title, its start, a word's start, inside it), never by the scores plugins give ([searchRank.ts](file:shell/src/keys/searchRank.ts)); then up to 3 rows of each kind with **Show all N ›**, which narrows to it ([searchLayout.ts](file:shell/src/keys/searchLayout.ts)).
 - **Narrowed:** all the kind's rows; Conversations splits them into **In the title** and **In the messages**, a provider's rows keep its own groups. When fewer are listed than match: "Showing the first N of M. Type more to narrow the list."
-- **Look further**, when nothing matched: the providers' secondary rows (Files' search in all files) and "Ask in a new conversation", which opens a new conversation holding the text as an unsent draft. Enter runs the first way to look further, never Ask ([paletteRun.ts](file:shell/src/state/paletteRun.ts)).
+- **Look further**, when nothing matched: the providers' secondary rows (Files' search in all files) and "Ask in a new conversation", which opens a new conversation holding the text as an unsent draft. Enter runs the first way to look further by default, never Ask; to ask, choose its row with the arrows or the pointer ([paletteRun.ts](file:shell/src/state/paletteRun.ts)).
 - **Conversations** are found by title in every workspace (those this window holds), and, in the open workspace, by title and message text through `conversation.search` ([[Backend › Transport#conversation.search]]); a message match shows "In a message: “…”" with the words marked. A row names its workspace when it is another one, else who it is with ([paletteNameHits.ts](file:shell/src/state/paletteNameHits.ts)).
 - Plugins and `conversation.search` are asked 120 ms after typing pauses: 8 rows each in All, 50 for the one kind narrowed to; Tab back to All asks nothing again ([paletteSearch.ts](file:shell/src/keys/paletteSearch.ts), [paletteSources.ts](file:shell/src/state/paletteSources.ts)).
 
@@ -22,12 +22,12 @@ The palette is the header search, one box opened with Ctrl+K (Cmd+K on a Mac) or
 | State | What the person sees |
 |---|---|
 | Still searching | The chip's `…`, "Still searching Files…" with a spinner, "Searching…" in the footer |
-| No answer in 1.5 s | "Files did not answer in time, so its results are missing." and **Retry**; an answer that comes later is still shown. A failure says "could not search" |
+| No answer in 1.5 s | "Files did not answer in time, so its results are missing." and **Retry**, an option after the rows that the arrows reach, never chosen by default; an answer that comes later is still shown. A failure says "could not search" |
 | Nothing found | "Nothing matches “…”." and "Searched Commands, … in <workspace>."; narrowed, "Nothing in <kind> matches “…”." |
 | Not connected | Papote's own commands, workspaces, the conversation titles this window holds and Settings are searched; messages and plugins come back with the connection, which asks again |
 | No workspace open | "Conversations are searched by title. Open a workspace to search their messages and its plugins too." |
 
-The footer counts the results, naming the kinds that are missing ("12 results, without Files") ([PaletteNotes.tsx](file:shell/src/ui/keys/PaletteNotes.tsx), [paletteStrings.ts](file:shell/src/state/paletteStrings.ts)).
+The footer counts the results, naming the kinds that are missing ("12 results, without Files"). A Conversations count shown as "252+" is a lower bound: the search of short words stopped at its reading limit ([PaletteNotes.tsx](file:shell/src/ui/keys/PaletteNotes.tsx), [paletteStrings.ts](file:shell/src/state/paletteStrings.ts)).
 
 ## Rows keep their place
 

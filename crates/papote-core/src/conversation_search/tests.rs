@@ -10,7 +10,7 @@ use crate::message::{Block, Message, MessageStatus, Role};
 use crate::store::{ChangeSet, Store};
 use serde_json::json;
 
-fn query(typed: &str) -> SearchQuery {
+pub(super) fn query(typed: &str) -> SearchQuery {
     SearchQuery::parse(typed).unwrap()
 }
 
@@ -41,7 +41,7 @@ fn said(conv: &Conversation, n: u32, role: Role, text: &str) -> Message {
 }
 
 /// The part of a snippet its offsets mark, read as JavaScript would (UTF-16 units).
-fn marked(snippet: &HitSnippet) -> String {
+pub(super) fn marked(snippet: &HitSnippet) -> String {
     let units: Vec<u16> = snippet.text.encode_utf16().collect();
     String::from_utf16(&units[snippet.start as usize..snippet.end as usize]).unwrap()
 }
@@ -267,6 +267,8 @@ fn titles_rank_first_then_messages_newest_activity_first() {
     let ids: Vec<_> = answer.results.iter().map(|h| h.id.clone()).collect();
     assert_eq!(ids, [new_title.id, both.id, old_title.id, in_message.id]);
     assert_eq!(answer.total, 4);
+    // The reference reads every message: never partial.
+    assert!(!answer.partial);
     // A title match has a snippet only when a message matches too; the newest one is shown.
     assert_eq!(answer.results[0].snippet, None);
     assert_eq!(
