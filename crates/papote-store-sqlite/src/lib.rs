@@ -484,6 +484,8 @@ mod activity_model_tests;
 #[cfg(test)]
 mod activity_tests;
 #[cfg(test)]
+mod meta_tests;
+#[cfg(test)]
 mod migration_tests;
 #[cfg(test)]
 mod prompt_sources_tests;

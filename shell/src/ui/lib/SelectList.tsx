@@ -32,7 +32,7 @@ import { For, Show, createEffect, createMemo, createSignal, createUniqueId, on, 
 import { applyMove, compareOf, dropTarget, focusTarget, groupSlices, pageOf, pageWindow, sortItems, stepTarget, type ReorderTarget, type SortState } from "./listOrder";
 import { createProgressiveHold } from "./progressive";
 import type { ActivateVia, SelectListProps, SelectListRow } from "./SelectListTypes";
-import { classes, cx, inControl } from "./native";
+import { classes, cx, inControl, inOwnMenu } from "./native";
 import { ltCount } from "./listStrings";
 import { FOCUS_INSET, TOUCH } from "./look";
 import { createRowDrag } from "./rowDrag";
@@ -278,7 +278,7 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
     own.onMenu?.(item, at, row);
   };
   const onItemMenu = (item: T, e: MouseEvent & { currentTarget: HTMLElement }) => {
-    if (!own.onMenu || inControl(e)) return;
+    if (!own.onMenu || inControl(e) || inOwnMenu(e)) return;
     e.preventDefault();
     openMenu(item, { x: e.clientX, y: e.clientY }, e.currentTarget);
   };
@@ -341,7 +341,9 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
 
   const onKey = (e: KeyboardEvent) => {
     own.onKeyDown?.(e);
-    if (e.defaultPrevented || inControl(e)) return;
+    // The Menu key on an element of the row that declares its own menu (a pill) is that menu's:
+    // the shell's listener opens it, not the row's.
+    if (e.defaultPrevented || inControl(e) || (isMenuKey(e) && inOwnMenu(e))) return;
     const key = tabKey();
     const at = key === null ? -1 : indexOf().get(key) ?? -1;
     const item = flat()[at];

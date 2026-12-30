@@ -476,4 +476,20 @@ mod tests {
         let said = guide_schema()["properties"]["plugin"]["description"].to_string();
         assert!(said.contains("`papote`"), "{said}");
     }
+
+    /// A native backend's `serving`, in `conversation.meta.*`, is the id of an end action's
+    /// `<handler>.end` too: without it the host finds no conversation to attach to.
+    #[test]
+    fn the_guide_says_serving_names_an_end_handler_request_too() {
+        let items = PLUGIN_AUTHORING
+            .lines()
+            .find(|l| l.starts_with("**Items on a conversation**"))
+            .unwrap_or_default();
+        assert!(
+            items.contains(
+                "\"serving\": <id of the request you answer: the tools/call, or the <handler>.end>"
+            ),
+            "{items}"
+        );
+    }
 }

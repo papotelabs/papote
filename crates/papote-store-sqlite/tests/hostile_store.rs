@@ -48,6 +48,7 @@ fn base(title: &str) -> ChangeSet {
             workspace: Some(slug()),
             title: title.into(),
             tags: Vec::new(),
+            meta: Vec::new(),
             state: ConversationState::YourTurn,
             agent: "assistant".into(),
             provider: "anthropic".into(),

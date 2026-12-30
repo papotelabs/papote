@@ -97,6 +97,7 @@ mod requests_browser_save;
 mod requests_browser_tabs;
 mod requests_confirm;
 mod requests_conversation;
+mod requests_conversation_meta;
 mod requests_event;
 mod requests_grant;
 mod requests_provider;

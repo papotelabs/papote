@@ -251,6 +251,29 @@ impl PluginConversations for Engine {
         Ok(conv.id)
     }
 
+    async fn change_meta(
+        &self,
+        ws: &WorkspaceSlug,
+        conversation: &ConversationId,
+        plugin: &PluginId,
+        change: &crate::conversation_meta::MetaChange,
+        owned: bool,
+    ) -> Result<Vec<crate::conversation_meta::MetaItem>, crate::conversation_meta::MetaRefusal>
+    {
+        self.plugin_change_meta(ws, conversation, plugin, change, owned)
+            .await
+    }
+
+    async fn list_meta(
+        &self,
+        ws: &WorkspaceSlug,
+        plugin: &PluginId,
+        query: &crate::conversation_meta::ListParams,
+    ) -> Result<Vec<crate::conversation_meta::ListedItem>, crate::conversation_meta::MetaRefusal>
+    {
+        self.plugin_list_meta(ws, plugin, query).await
+    }
+
     async fn notify(
         &self,
         ws: &WorkspaceSlug,

@@ -294,6 +294,12 @@
       }
     ],
     "shell.command": [
+      {
+        "id": "show-pr-changes",
+        "title": "Show a pull request's changes",
+        "icon": "file-diff",
+        "handler": "pull.show_changes"
+      },
       { "id": "review-viewed", "title": "Review: mark the file viewed and go to the next", "keys": ["v"], "scope": "git.review", "group": "Review", "event": "review-viewed" },
       { "id": "review-skip", "title": "Review: skip to the next file not viewed", "keys": ["n"], "scope": "git.review", "group": "Review", "event": "review-skip" },
       { "id": "review-next", "title": "Review: next file", "keys": ["j"], "scope": "git.review", "group": "Review", "event": "review-next" },

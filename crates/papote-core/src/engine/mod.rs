@@ -96,6 +96,7 @@ mod plugin_asks;
 mod plugin_call;
 mod plugin_confirm;
 mod plugin_list;
+mod plugin_meta;
 mod plugin_start;
 mod plugin_tags;
 mod prepared_review;
@@ -361,6 +362,9 @@ pub struct Engine {
     background: Arc<crate::background::BackgroundRegistry>,
     /// The conversations whose start waits for a process slot ([`place_wait`]). In memory.
     place_waits: place_wait::PlaceWaits,
+    /// The plugins' items on conversations: one change at a time, and the last written
+    /// ([`plugin_meta`]). In memory.
+    meta: plugin_meta::MetaDesk,
 }
 
 impl Engine {
@@ -432,6 +436,7 @@ impl Engine {
             accounts: None,
             background: crate::background::BackgroundRegistry::detached(),
             place_waits: Default::default(),
+            meta: Default::default(),
         }
     }
 
