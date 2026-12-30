@@ -354,6 +354,7 @@ pub fn parse(text: &str) -> Result<Manifest, ManifestError> {
     let contribute = contribute::parse(raw.contribute, &mut warnings).map_err(invalid)?;
     contribute::check_tabs_after(&id, &contribute.tabs).map_err(invalid)?;
     prepared::check_place_facts(&id, &offer, &contribute).map_err(invalid)?;
+    prepared::check_no_env(&id, &contribute).map_err(invalid)?;
     super::tab_places::check_marks_fit(&id, &contribute.tabs).map_err(invalid)?;
     check_contribute_needs(&contribute, &permissions, raw.backend.is_some(), &settings)
         .map_err(invalid)?;
