@@ -66,6 +66,8 @@ export function createListSearch(filter: () => ListFilter) {
       if (filter().query() === "") hide(true);
       else empty();
     },
+    /** The field's clear button: the query emptied at once, the focus back in the field. */
+    wipe: () => { empty(); field?.focus(); },
     /** Clear: the query, the states and the tags, at once (a pending pause must not bring the query back). */
     clear: () => {
       flush();
