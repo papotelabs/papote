@@ -39,6 +39,12 @@ const EN = {
   "failed.workspace": "This workspace could not be opened: {error}.",
   "failed.conversation": "This conversation could not be opened: {error}.",
   "failed.unknown": "unknown error",
+  // A page loaded when first opened (ui/frame/PageBoundary.tsx): its module did not load, or it threw while drawn.
+  "failed.page": "{page} could not be loaded: {error}.",
+  "failed.pageDrawn": "{page} stopped with an error: {error}.",
+  "failed.reload": "Reload",
+  "failed.reloadTitle": "Loads the window again",
+  "page.settings": "Settings",
 
   "work.noPlugins": "Nobody lives here yet",
   "work.noPluginsLine": "{name} has no plugins. Add one to move in: its tabs and panes appear here. Until then, talk to the Assistant.",
@@ -71,4 +77,9 @@ export const etAround = strings.around;
 /** A read that failed, in words: `key`'s sentence with the reason, ended by one full stop. */
 export function failedLine(key: "failed.workspace" | "failed.conversation", error: string | null): string {
   return et(key, { error: withoutTrailingDots(error ?? et("failed.unknown")) });
+}
+
+/** A page that failed, in words: not loaded (`loaded: false`) or stopped while drawn, with the reason. */
+export function pageFailedLine(page: string, loaded: boolean, error: string | null): string {
+  return et(loaded ? "failed.pageDrawn" : "failed.page", { page, error: withoutTrailingDots(error ?? et("failed.unknown")) });
 }
