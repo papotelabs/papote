@@ -24,6 +24,8 @@ mod call_card;
 mod call_nested;
 mod call_new;
 mod call_start;
+mod child_notes;
+mod child_notice;
 mod choose;
 mod command;
 mod command_grant;
@@ -345,6 +347,8 @@ pub struct Engine {
     waits: send_message_wait::Waits,
     /// Which conversations started another ([`start`]). In memory.
     started: start::StartedCache,
+    /// What the notices of started conversations remember ([`child_notice`]). In memory.
+    child_notes: child_notes::ChildNotes,
     accounts: Option<Arc<dyn crate::accounts::AccountStore>>, // [`Engine::with_accounts`]
     /// Where the engine's own long work shows, a compaction or an automation's run
     /// ([`Engine::with_background`]); records nothing by default.
@@ -417,6 +421,7 @@ impl Engine {
             timer: None,
             waits: Default::default(),
             started: Default::default(),
+            child_notes: Default::default(),
             accounts: None,
             background: crate::background::BackgroundRegistry::detached(),
             place_waits: Default::default(),

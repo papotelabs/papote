@@ -43,8 +43,12 @@ runs. mode `start`: a new conversation with it that runs at once, in the backgro
 this call returns its id (c_...) and link, and you go on. Its cost and steps count against this \
 turn's cap, as a nested run's do: this turn and every turn of the conversations it started share \
 one budget, and when it is spent the turns drawing on it pause. You control a conversation you \
-started, and only those, without the person being asked: papote__wait_conversation waits for its \
-turn to end or to need the person's answer and gives its last message, papote__send_message sends \
+started, and only those, without the person being asked. You are told when one changes state: a message from Papote in \
+this conversation names it, gives its new state (its turn ended or was stopped, it needs the \
+person's answer, or it was closed) and its last message cut short, and starts a turn of yours \
+when you are idle; so do not poll, and wait only when you cannot go on without it. \
+papote__wait_conversation waits for its turn to end or to need the person's answer and gives its \
+last message, papote__send_message sends \
 it a request (its turn draws on the same budget), papote__read_conversation and \
 papote__list_conversations (`startedBy`) show it, papote__stop_conversation stops its turn and \
 papote__close_conversation closes it. With mode `new` or `start`, `workingFolder: \"caller\"` makes \
@@ -273,8 +277,8 @@ pub fn prepared_text(agent: &str, title: &str, link: &str) -> String {
 pub fn started_text(agent: &str, title: &str, id: &ConversationId, link: &str) -> String {
     format!(
         "Started a conversation with {agent} on your task, running in the background: \
-         [{title}]({link}) (id {id}). Its cost counts against this turn's cap. Wait for it with \
-         papote__wait_conversation, send it a request with papote__send_message, stop it with \
+         [{title}]({link}) (id {id}). Its cost counts against this turn's cap. You will be told when its state changes, so do \
+         not poll it; wait for it with papote__wait_conversation only when you must, send it a request with papote__send_message, stop it with \
          papote__stop_conversation or close it with papote__close_conversation."
     )
 }

@@ -184,6 +184,11 @@ fn a_pool_whose_root_is_deleted_is_what_the_turns_still_on_it_spent_together() {
         w.provider.push_text("Worked.");
         block_on(w.engine.drive(turn)).unwrap();
     }
+    // The children's ends woke the caller: its turn is over before it is deleted.
+    for wake in starter.take_from(2) {
+        w.provider.push_text("Noted.");
+        block_on(w.engine.drive(&wake)).unwrap();
+    }
 
     block_on(w.engine.delete(&w.conv)).unwrap();
     let spent = block_on(w.engine.pool_spend_of(&w.turn(&turns[0]))).unwrap();
