@@ -30,7 +30,7 @@ const EN = {
   reserved: "Reserved by Papote",
   reservedNote: "reserved",
   refused: "{key} is reserved by Papote: it opens the palette, Settings or closes what is open, everywhere. Choose another key.",
-  tryAgain: "Try again",
+  tryAgain: "Retry",
   taken: "{key} is {who}, scope {scope}. Replace: it loses the key.",
   replace: "Replace",
   cancel: "Cancel",

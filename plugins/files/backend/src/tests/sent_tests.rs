@@ -134,7 +134,7 @@ fn a_text_too_large_is_refused() {
     assert!(
         ws.handler("sent.keep", json!({ "fingerprint": fp, "text": large }))
             .unwrap_err()
-            .contains("too large")
+            .contains("too large to show: over 4 MB")
     );
     assert_eq!(state(&mut ws, &fp), "unknown");
 }

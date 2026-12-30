@@ -8,7 +8,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, preload } from "./fakeShell.ts";
-import { backend, review } from "./reviewPaneFixtures.ts";
+import { backend, compare, review } from "./reviewPaneFixtures.ts";
 import { held, key, range, reviewOf, rowOf, shown, sidesOf, startScreen } from "./reviewScreenFixtures.ts";
 
 await preload(() => Promise.all([import("../views/review.ts"), import("../views/tab.ts")]));
@@ -112,9 +112,10 @@ describe("the Review pane's Open the review", () => {
       s.reviewContext([], later);
       await s.settle();
     }
-    // The pane is the review's list: Review something else shows the pickers and Open the review.
+    // The pane is the review's list: Review something else, then Compare two branches…, show the pickers and Open the review.
     s.event(s.byText("ui-button", "Review something else"), "press");
     await s.settle();
+    await compare(s);
     const button = s.all("ui-button").find((n) => s.textOf(n) === "Open the review");
     expect(button).toBeDefined();
     if (button !== undefined) s.event(button, "press");

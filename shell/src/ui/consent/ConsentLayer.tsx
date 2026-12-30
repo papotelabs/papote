@@ -9,7 +9,9 @@
 // `!important` styles that no style sheet of a plugin outranks; an observer puts it back when it is
 // removed and undoes a change of its attributes, and it is shown again when it leaves the top layer.
 // The root carries copies of the app's own style sheets, never a plugin's. Presses on its cards are
-// checked by consentGuard.ts before any card hears them.
+// checked by consentGuard.ts before any card hears them. The host's `data-papote-consent` makes it a
+// press zone (api/trustedInput.ts): the window sees a press in the closed root as one on the host,
+// and a card's answer is sent only after a press in a zone. It is watched and put back too.
 //
 // Solid delegates events such as `click` to the document, which sees a press inside a closed root
 // as a press on the host: the root gets its own delegation, so the cards' handlers run as anywhere.
@@ -59,7 +61,7 @@ const SHOWN = [
 /** The host while nothing waits. */
 const IDLE = "display: none !important";
 /** The host's attributes that are watched: any change is undone. */
-const WATCHED = ["style", "popover", "hidden", "inert", "class"];
+const WATCHED = ["style", "popover", "hidden", "inert", "class", "data-papote-consent"];
 
 interface Layer {
   host: HTMLDivElement;
@@ -169,6 +171,7 @@ function keepHost(l: Layer, wanted: () => boolean): { enforce: () => void; stop:
     const style = wanted() ? SHOWN : IDLE;
     if (host.getAttribute("style") !== style) host.setAttribute("style", style);
     if (host.getAttribute("popover") !== "manual") host.setAttribute("popover", "manual");
+    if (host.getAttribute("data-papote-consent") !== "") host.setAttribute("data-papote-consent", "");
     for (const name of ["hidden", "inert", "class"]) if (host.hasAttribute(name)) host.removeAttribute(name);
     const open = popoverOpen(host);
     try {

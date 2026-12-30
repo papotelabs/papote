@@ -3,6 +3,7 @@
 // `init`ed and given their context.
 
 import { FakeShell as CommonFakeShell, type Message } from "@papote/plugin-common/testing";
+import { specFaults } from "./specCheck.ts";
 
 export type { Handler, Message, Node } from "@papote/plugin-common/testing";
 
@@ -59,6 +60,14 @@ function stopEarlierTimers(): void {
 export class FakeShell extends CommonFakeShell {
   /** The views' own store (`viewState`), as Papote keeps it for the plugin in the workspace. */
   readonly state = new Map<string, unknown>();
+
+  /**
+   * After each batch of records, what the shell would refuse of the tree (specCheck.ts) is added to
+   * `refused`, which every test already expects empty: the shell drops such a node with no error.
+   */
+  protected override afterRecords(): void {
+    for (const fault of specFaults(this.nodes)) if (!this.refused.includes(fault)) this.refused.push(fault);
+  }
 
   override install(): void {
     stopEarlierTimers();

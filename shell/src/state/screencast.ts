@@ -3,7 +3,8 @@
 // hidden, unmounted or the socket drops, and started again after a reconnection (the server's
 // streams die with the socket). Each frame is drawn by the caller's `draw`, then acknowledged:
 // the server sends the next only after that, so a slow screen never queues frames. A resize
-// restarts the stream at the new size once the box holds still (there is no resize method).
+// restarts the stream at the new size once the box holds still (there is no resize method); for
+// an agent's page the size also follows the page's own (ui/lib/Screencast.tsx, screencastLayout.ts).
 // No DOM here: the component (ui/lib/Screencast.tsx) feeds it the box, visibility and readiness.
 
 import type { BrowserFrameMeta } from "@bindings/BrowserFrameMeta";
@@ -101,7 +102,8 @@ export function samePage(a: BrowserPageOwner, b: BrowserPageOwner): boolean {
   return a.conversation === b.conversation;
 }
 
-function sameTarget(a: ScreencastTarget, b: ScreencastTarget): boolean {
+/** Whether two targets are the same stream's: one view of one page, at one quality. */
+export function sameTarget(a: ScreencastTarget, b: ScreencastTarget): boolean {
   return a.workspace === b.workspace && a.plugin === b.plugin && a.view === b.view && a.quality === b.quality && samePage(a.page, b.page);
 }
 
@@ -186,6 +188,8 @@ export class ScreencastReader {
       }, RESIZE_SETTLE_MS);
       return;
     }
+    // Back to the running stream's size before it restarted: it keeps running.
+    if (current && size) this.cancelResize();
     this.reconcile();
   }
 

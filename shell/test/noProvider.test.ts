@@ -266,8 +266,10 @@ describe("howKey: the line follows the problem", () => {
     expect(howKey("anthropic", LOCAL_SERVER, "no-key")).toBe("np.how.anthropic");
     expect(howKey("anthropic", remote, "no-key")).toBe("np.how.anthropic.remote");
     expect(pt(howKey("anthropic", LOCAL_SERVER, "locked"), { key: "ANTHROPIC_API_KEY" }))
-      .toBe("The secret store is locked, so Papote cannot read a key saved there. Unlock it in Settings › Security › Secrets, then press Detect again; or set ANTHROPIC_API_KEY and start Papote again.");
+      .toBe("The secret store is locked, so Papote cannot read a key saved there. Unlock it and Papote looks again; or set ANTHROPIC_API_KEY and start Papote again.");
     expect(howKey("anthropic", remote, "locked")).toBe("np.how.anthropic.locked.remote");
+    expect(pt("np.how.anthropic.locked.remote", { key: "ANTHROPIC_API_KEY" }))
+      .toBe("The secret store is locked, so Papote cannot read a key saved there. Unlock it and Papote looks again; or set ANTHROPIC_API_KEY in the server's environment and restart the server.");
   });
 });
 

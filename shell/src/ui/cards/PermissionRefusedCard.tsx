@@ -33,7 +33,7 @@ import { PCHIP, PCHIP_BIG, PERMS, PLABEL, PLABEL_BIG } from "../plugins/grantLoo
 import { SEPARATOR, contextMenu } from "../lib/contextMenu";
 import { copyText } from "../lib/textMenu";
 import { cardCopyEntries, refusedEntries, refusedLabel } from "./cardMenus";
-import { useAskerName } from "./askerContext";
+import { useNextAgentName } from "./askerContext";
 import { cw } from "./cardWords";
 import { InvestigateButton } from "../InvestigateButton";
 import { conversationRef } from "../../state/investigate";
@@ -118,7 +118,8 @@ function ReloadLine(props: { card: RefusedRecord; name: string }) {
 
 function Pending(props: Props & { name: string }) {
   const data = () => props.card.data;
-  const asker = useAskerName();
+  // Who goes on and reads the answer: the agent running when the turn goes on.
+  const next = useNextAgentName();
   const held = () => data().waiting === true;
   const res = () => RESOURCE[data().resource];
   const titleId = createUniqueId();
@@ -189,7 +190,7 @@ function Pending(props: Props & { name: string }) {
         </Show>{" "}
         <Show
           when={data().waiting}
-          fallback={<>{cw("refused.failed", { agent: asker() })}</>}
+          fallback={<>{cw("refused.failed", { agent: next() })}</>}
         >
           The call is waiting for your answer: it goes on if you allow this, and is refused if you don't.
         </Show>

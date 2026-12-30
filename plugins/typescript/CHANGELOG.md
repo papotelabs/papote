@@ -6,6 +6,16 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- The store page and the agents' guide give the largest file given to the server as 4 MB (1 KB being 1,024 bytes), as the rest of Papote writes sizes. The limit is unchanged.
+
+## [0.1.6] - 2026-12-30
+
+### Changed
+
+- Rebuilt for Papote 0.2.1.
+
 ## [0.1.5] - 2026-12-29
 
 ### Changed

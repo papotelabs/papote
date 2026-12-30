@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import routes from "./fixtures/reviewRoutes.json" with { type: "json" };
 import type { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, preload, type Node } from "./fakeShell.ts";
-import { BRANCHES, PR_12, backend, review } from "./reviewPaneFixtures.ts";
+import { BRANCHES, PR_12, backend, compare, review } from "./reviewPaneFixtures.ts";
 import { QUERY, act as actOn, fileCalls, paneOpens, range, rowOf, shown, startScreen, texts as screenTexts } from "./reviewScreenFixtures.ts";
 import { readRoute } from "../views/changesCardModel.ts";
 import { pathSegments, readTarget, reviewHref, reviewQuery, shortRef } from "../views/reviewModel.ts";
@@ -67,6 +67,7 @@ describe("the Review screen's address", () => {
 
 let shell: FakeShell;
 
+/** The pane; with a `kept` source and no review in the address, Compare two branches… pressed, which reads it. */
 async function startPane(b: FakeBackend, kept?: unknown, query: Record<string, string> = {}): Promise<void> {
   shell = new FakeShell(b.handlers());
   if (kept !== undefined) shell.state.set("review.source", kept);
@@ -75,6 +76,7 @@ async function startPane(b: FakeBackend, kept?: unknown, query: Record<string, s
   await import("../views/review.ts");
   shell.initReview([], query);
   await shell.settle();
+  if (kept !== undefined && query.view === undefined) await compare(shell);
   expect(shell.refused).toEqual([]);
 }
 
@@ -84,10 +86,11 @@ async function moved(path: string[], query: Record<string, string>): Promise<voi
   expect(shell.refused).toEqual([]);
 }
 
-/** The pane shows the list of a review the address names: Review something else brings the pickers back over it. */
+/** The pane shows the list of a review the address names: Review something else, then Compare two branches…, bring the pickers back over it. */
 async function choose(): Promise<void> {
   shell.event(shell.byText("ui-button", "Review something else"), "press");
   await shell.settle();
+  await compare(shell);
   expect(shell.refused).toEqual([]);
 }
 
@@ -138,11 +141,12 @@ describe("the Review pane opened by an address", () => {
   it("does not read its own pick a second time when its address comes back", async () => {
     const b = backend();
     await startPane(b, { source: BRANCHES, folder: null });
+    const before = shell.sent("navigate").length;
     shell.event(picker("Compare"), "change", { value: "dirty:" });
     await shell.settle();
     const folder = { kind: "folder", base: "main" };
     expect(sources(b)).toEqual([BRANCHES, folder]);
-    expect(shell.sent("navigate")).toHaveLength(1);
+    expect(shell.sent("navigate")).toHaveLength(before + 1);
     await moved([], { view: "review", kind: "folder", base: "main" });
     await moved(["src", "a.rs"], { view: "review", kind: "folder", base: "main" });
     expect(sources(b)).toEqual([BRANCHES, folder]);

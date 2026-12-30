@@ -15,7 +15,7 @@ const EN = {
   "list.title": "Features",
   "list.loading": "Reading the experimental features…",
   "list.failed": "The experimental features could not be read: {message}",
-  "list.retry": "Try again",
+  "list.retry": "Retry",
   "remoteMarketplace.label": "Remote marketplace",
   "remoteMarketplace.hint":
     "Browse and install plugins from remote sources: plugin sources, their listings, and Add a source. Off, {link} lists only the plugins installed and those on this computer.",

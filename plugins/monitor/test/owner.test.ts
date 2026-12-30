@@ -11,6 +11,7 @@ import { sharedWords } from "../views/shared/strings.ts";
 import { conversationRows, conversationsCard, showsConversations } from "../views/pages/memory/conversations.ts";
 import { memoryWords } from "../views/pages/memory/strings.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { AT, backend, processesAnswer } from "./fixtures.ts";
 
 const MB = 1024 ** 2;

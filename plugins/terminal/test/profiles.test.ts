@@ -13,7 +13,12 @@ const menuItems = (): Node[] => {
   return menu.children.map((id) => shell.nodes.get(id) as Node).filter((n) => n.tag === "ui-menu-item");
 };
 const item = (label: string): Node => menuItems().find((i) => i.props.label === label) as Node;
-const dialog = (): Node => shell.one("ui-dialog", { title: shell.all("ui-dialog").some((d) => d.props.title === "Custom profile") ? "Custom profile" : "Custom profiles" });
+/** The profile editor (a `ui-form-dialog`) when it is open, else the list (a `ui-dialog`). */
+const editorDialog = (): Node | undefined => shell.all("ui-form-dialog").find((d) => d.props.title === "Custom profile");
+const dialog = (): Node => editorDialog() ?? shell.one("ui-dialog", { title: "Custom profiles" });
+/** Save and Cancel are the form dialog's own: its `submit` and `close` events. */
+const submit = async () => { shell.event(editorDialog() as Node, "submit"); await shell.settle(); };
+const cancel = async () => { shell.event(editorDialog() as Node, "close"); await shell.settle(); };
 /** Presses the newest button reading `text`: the dialog's, drawn after the close question's. */
 const press = async (tag: string, text: string) => {
   shell.event(shell.all(tag).filter((b) => shell.textOf(b) === text).at(-1) as Node, "press");
@@ -75,7 +80,10 @@ describe("the custom profiles dialog", () => {
     expect(shell.textOf(dialog())).not.toContain("plain");
     expect(menuItems().map((i) => i.props.label)).not.toContain("plain");
 
-    await press("ui-button", "Done");
+    // No hand-made Done button: the dialog closes on its own close.
+    expect(shell.all("ui-button").filter((b) => shell.textOf(b) === "Done")).toHaveLength(0);
+    shell.event(dialog(), "close");
+    await shell.settle();
     expect(shell.all("ui-dialog").filter((d) => d.props.title === "Custom profiles")).toHaveLength(0);
   });
 
@@ -95,7 +103,7 @@ describe("the custom profiles dialog", () => {
     expect(shell.find("ui-path-field").props).toMatchObject({ mode: "folder", value: "" });
 
     // Nothing typed: the name is asked for on its field, and nothing is saved.
-    await press("ui-button", "Save");
+    await submit();
     expect(field("Name").props.error).toBe("Name: give one, at most 60 characters.");
     // Every wrong field says so on this first Save.
     expect(field("Program").props.error).toBe("Program: give a program's name or its full path.");
@@ -106,14 +114,14 @@ describe("the custom profiles dialog", () => {
     type("Arguments", "-p 22 \"marc@build box\"");
     shell.event(shell.find("ui-path-field"), "change", { path: "C:\\work" });
     shell.event(shell.find("ui-kv-editor"), "change", { entries: [{ name: "PAPOTE_X", value: "1" }] });
-    await press("ui-button", "Save");
+    await submit();
     expect(shell.find("ui-kv-editor").props.error).toBe("Row 1: names starting with PAPOTE_ are Papote's.");
     expect(field("Name").props.error ?? null).toBeNull();
     expect(handlerCalls("save_profile")).toHaveLength(0);
 
     shell.event(shell.find("ui-kv-editor"), "change", { entries: [{ name: "TERM", value: "xterm" }] });
     shell.event(shell.find("ui-icon-picker"), "change", { value: "cloud" });
-    await press("ui-button", "Save");
+    await submit();
     expect(handlerCalls("save_profile").at(-1)?.args).toEqual({
       profile: { name: "build-box", program: "ssh", args: ["-p", "22", "marc@build box"], cwd: "C:\\work", env: { TERM: "xterm" }, icon: "cloud" },
     });
@@ -133,11 +141,13 @@ describe("the custom profiles dialog", () => {
 
     backend.refuseSave = "save_profile: the custom profiles could not be saved: disk full";
     type("Name", "box");
-    await press("ui-button", "Save");
-    expect(shell.textOf(dialog())).toContain("The profile could not be saved: save_profile: the custom profiles could not be saved: disk full");
+    await submit();
+    // The dialog's own error line, and its busy state is off again so Save can be pressed once more.
+    expect(dialog().props.error).toBe("The profile could not be saved: save_profile: the custom profiles could not be saved: disk full");
+    expect(dialog().props.busy).toBe(false);
 
     backend.refuseSave = null;
-    await press("ui-button", "Save");
+    await submit();
     expect((handlerCalls("save_profile").at(-1)?.args.profile as Row).id).toBe("custom:box");
     expect(menuItems().map((i) => i.props.label)).toContain("box");
 
@@ -145,7 +155,7 @@ describe("the custom profiles dialog", () => {
     shell.event(shell.one("ui-button", { label: "Edit box" }), "press");
     await shell.settle();
     const saves = handlerCalls("save_profile").length;
-    await press("ui-button", "Cancel");
+    await cancel();
     expect(dialog().props.title).toBe("Custom profiles");
     expect(handlerCalls("save_profile")).toHaveLength(saves);
     expect(shell.refused).toEqual([]);

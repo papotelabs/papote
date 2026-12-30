@@ -1,5 +1,5 @@
 // The `turn-failed` card, titled by why the turn stopped. Reason `interrupted` (Papote restarted
-// mid-turn): Resume / Stop. Other reasons: Try again (greyed through a `retryAfterSeconds`
+// mid-turn): Resume / Stop. Other reasons: Retry (greyed through a `retryAfterSeconds`
 // countdown; not on context-full or no-tier-mapped), Switch model (a picker over the agent chip's
 // options) and Stop. Context-full leads with Stop and compact (state/compactAfterStop.ts): Stop
 // first, since the core compacts only on the person's turn, then the compaction; the person sends
@@ -11,7 +11,9 @@ import { Match, Show, Switch, createSignal } from "solid-js";
 import { ACTIONS, CODE_BLOCK, LINE, REQ_BAD } from "./look";
 import { AnswerError, CardTitle, Settled, createAnswer } from "./parts";
 import { Button, Glyph, Listbox } from "../lib";
-import { choices } from "../../state/choices";
+import { agentsOf, choices } from "../../state/choices";
+import { knownConversation } from "../../state/client";
+import { shownFailure } from "../../state/storedNames";
 import { LONG_WAIT_SECONDS, formatDuration, formatReset, namedModel } from "../../state/outside";
 import { providerDot, providerLabel } from "../../state/pame";
 import { pt } from "../../state/providerStrings";
@@ -20,7 +22,7 @@ import { stopAndCompact } from "../../state/compactAfterStop";
 import { provDot, TOOL_LINK } from "../dock/look";
 import { followLink, settingsHref } from "../../state/router";
 import { createTicker } from "./ticker";
-import { useAskerName } from "./askerContext";
+import { useNextAgentName } from "./askerContext";
 import { cw } from "./cardWords";
 import { InvestigateButton } from "../InvestigateButton";
 import { conversationRef, type ErrorContext } from "../../state/investigate";
@@ -44,7 +46,7 @@ function waitLine(provider: string, seconds: number, shownAt: number): string {
 function turnFailedContext(card: TurnFailedRecord): ErrorContext {
   const d = card.data;
   const details: Record<string, string> = { Provider: d.provider, Model: d.model, "Card kind": card.kind };
-  if (d.retryAfterSeconds !== undefined) details["Try again after (s)"] = String(d.retryAfterSeconds);
+  if (d.retryAfterSeconds !== undefined) details["Retry after (s)"] = String(d.retryAfterSeconds);
   return {
     surface: "turn-failed",
     message: d.message === "" ? turnFailedTitle(d.reason) : d.message,
@@ -66,7 +68,8 @@ export function TurnFailedCard(props: { card: TurnFailedRecord }) {
 
 function Pending(props: { card: TurnFailedRecord }) {
   const answer = createAnswer(() => props.card);
-  const asker = useAskerName();
+  // Who is told of the cut-off step when the turn resumes: the agent that goes on, not who ran it.
+  const next = useNextAgentName();
   const data = () => props.card.data;
   const shown = () => offered(data().reason);
   const [picking, setPicking] = createSignal(false);
@@ -102,7 +105,7 @@ function Pending(props: { card: TurnFailedRecord }) {
       </div>
       <Switch>
         <Match when={shown().resume}>
-          <p class={LINE}>{cw("turnFailed.interrupted", { agent: asker() })}</p>
+          <p class={LINE}>{cw("turnFailed.interrupted", { agent: next() })}</p>
           <div class={ACTIONS}>
             <Button
               tone="primary"
@@ -117,7 +120,9 @@ function Pending(props: { card: TurnFailedRecord }) {
           </div>
         </Match>
         <Match when={true}>
-          <Show when={data().message}><div class={CODE_BLOCK}>{data().message}</div></Show>
+          <Show when={data().message}>
+            <div class={CODE_BLOCK}>{shownFailure(data(), agentsOf(knownConversation(props.card.conversationId)?.workspace ?? null), choices.options)}</div>
+          </Show>
           <Show when={left() > 0}>
             <div class="flex flex-wrap items-center gap-x-2 text-xs text-bad-text" role="timer" data-wait>
               <span>{waitLine(data().provider, data().retryAfterSeconds ?? 0, props.card.createdAt)}</span>

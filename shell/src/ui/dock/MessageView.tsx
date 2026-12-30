@@ -128,7 +128,7 @@ export function MessageView(props: {
               when={props.turn.isHead(props.message.id)}
               fallback={
                 <>
-                  <span class="sr-only">{props.turn.agent()}:</span>
+                  <span class="sr-only">{props.turn.author(props.message.id)}:</span>
                   <Show when={changedPrompt()}>
                     {(v) => <div class={L.MSG_HEAD}><PromptSourcesButton message={props.message.id} view={v()} /></div>}
                   </Show>

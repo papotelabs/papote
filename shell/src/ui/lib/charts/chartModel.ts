@@ -5,7 +5,7 @@
 
 /* eslint-disable solid/reactivity -- `chartOf` reads a props object once, as a plain function; it is no component. */
 
-import { CHART_HEIGHT, CHART_KINDS, CHART_LIMITS, CHART_PALETTE_SIZE, TONES, niceScale, type ChartColor, type ChartFormat, type ChartKind, type Tone } from "@papote/plugin";
+import { CHART_HEIGHT, CHART_KINDS, CHART_LIMITS, CHART_PALETTE_SIZE, TONES, formats, niceScale, type ChartColor, type ChartFormat, type ChartKind, type Tone } from "@papote/plugin";
 import { charts, listText } from "./chartStrings";
 
 /** The most characters of a name, a category, a unit or a label kept. */
@@ -230,23 +230,16 @@ function decimalsFor(n: number, zeroAt: number, oneAt: number): number {
   return n >= oneAt ? 1 : 2;
 }
 
-const BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"] as const;
-
 /**
- * A value as the view's `format` and `unit` say, in `locale`: `bytes` in binary units to three
- * significant digits (`2.33 GiB`), `percent` with a % and at most one decimal, a `number` with
- * its unit after a space. Never throws; a value that is not finite is `0`.
+ * A value as the view's `format` and `unit` say, in `locale`: `bytes` as every size is written
+ * (`formats(locale).bytes`: 1 KB = 1024 bytes, three significant digits, `2.33 GB`), `percent` with
+ * a % and at most one decimal, a `number` with its unit after a space. Never throws; a value that
+ * is not finite is `0`.
  */
 export function formatValue(value: number, format: ChartFormat, unit: string, locale: string): string {
   const v = Number.isFinite(value) ? value : 0;
   const digits = (n: number, max: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: max }).format(n);
-  if (format === "bytes") {
-    let n = Math.abs(v);
-    let i = 0;
-    while (n >= 1024 && i < BYTE_UNITS.length - 1) { n /= 1024; i += 1; }
-    const places = i === 0 ? 0 : decimalsFor(n, 100, 10);
-    return `${v < 0 ? "-" : ""}${digits(n, places)} ${BYTE_UNITS[i] ?? "B"}`;
-  }
+  if (format === "bytes") return formats(locale).bytes(v);
   if (format === "percent") return new Intl.NumberFormat(locale, { style: "unit", unit: "percent", maximumFractionDigits: Math.abs(v) < 10 ? 1 : 0 }).format(v);
   const abs = Math.abs(v);
   const n = digits(v, decimalsFor(abs, 1000, 100));

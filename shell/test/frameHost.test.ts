@@ -238,7 +238,7 @@ describe("FrameHost", () => {
 
   it("caps the block and the drawing, and stops an idle frame", async () => {
     const page = fakePage();
-    await expect(page.host.draw(key, { ...ask, source: "x".repeat(MAX_FENCE_SOURCE + 1) })).rejects.toThrow("256 KiB");
+    await expect(page.host.draw(key, { ...ask, source: "x".repeat(MAX_FENCE_SOURCE + 1) })).rejects.toThrow("256 KB");
     const p = page.host.draw(key, ask);
     await page.tick();
     await page.say({ kind: "ready", frozen: false });

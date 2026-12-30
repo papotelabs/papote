@@ -4,6 +4,7 @@
 import { expect, vi } from "vitest";
 import { FakeShell, type Handler } from "./fakeShell.ts";
 import { AT } from "./fixtures.ts";
+import "./loadPanels.ts";
 
 /** The panels' entry files, imported fresh for each start. */
 const ENTRIES = {

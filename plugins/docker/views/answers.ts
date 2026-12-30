@@ -59,13 +59,19 @@ export function asFiles(v: unknown): DockerFiles | null {
   return { dockerfiles, composeFiles, problems: strs(v.problems) };
 }
 
+/** One compose up: the answer of `up`. */
+export function asUp(v: unknown): UpRun | null {
+  if (!isObj(v) || typeof v.file !== "string") return null;
+  return {
+    file: v.file, state: str(v.state), startedAt: num(v.startedAt), endedAt: typeof v.endedAt === "number" ? v.endedAt : null,
+    output: str(v.output), message: strOrNull(v.message), noticed: v.noticed === true,
+  };
+}
+
 /** `upRuns`' answer. */
 export function asUps(v: unknown): UpRun[] | null {
   if (!Array.isArray(v)) return null;
-  return objs(v).filter((u) => typeof u.file === "string").map((u) => ({
-    file: str(u.file), state: str(u.state), startedAt: num(u.startedAt), endedAt: typeof u.endedAt === "number" ? u.endedAt : null,
-    output: str(u.output), message: strOrNull(u.message),
-  }));
+  return v.map(asUp).filter((u): u is UpRun => u !== null);
 }
 
 /** `logs`' answer: the lines. */
@@ -140,7 +146,10 @@ export function asAction(v: unknown): Action | null {
   if (!isObj(v)) return null;
   const kind = KINDS.find((k) => k === v.kind);
   if (kind === undefined || typeof v.state !== "string") return null;
-  return { kind, ids: strs(v.ids), state: v.state, startedAt: num(v.startedAt), endedAt: typeof v.endedAt === "number" ? v.endedAt : null, message: strOrNull(v.message) };
+  return {
+    kind, ids: strs(v.ids), state: v.state, startedAt: num(v.startedAt), endedAt: typeof v.endedAt === "number" ? v.endedAt : null,
+    message: strOrNull(v.message), noticed: v.noticed === true,
+  };
 }
 
 /** `actions`' answer. */

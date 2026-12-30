@@ -7,7 +7,7 @@
 //
 // The person's only: these handlers are the tab's, and an agent never sees a custom profile.
 
-import { announce, call, el, insert, remove, send, setProp, setText, text, type ElementNode, type MutationRecord } from "@papote/plugin/view";
+import { announce, call, el, fail, insert, remove, send, setProp, type ElementNode, type MutationRecord } from "@papote/plugin/view";
 import { LIMITS, commandLine, customProfilesOf, draftOf, problemsOf, profileOf, type CustomProfile, type Draft, type Field, type Problem } from "./custom.ts";
 import { reasonOf } from "./model.ts";
 import type { Key, Strings } from "./strings.ts";
@@ -50,14 +50,15 @@ export class ProfilesDialog {
   }
 
   /** Puts `dialog` in place of the one shown. */
-  private draw(dialog: ElementNode<"ui-dialog">): void {
+  private draw(dialog: ElementNode<"ui-dialog" | "ui-form-dialog">): void {
     send(...(this.open ? [remove(this.node, 0)] : []), insert(this.node, 0, dialog));
     this.open = true;
   }
 
-  /** The list: each profile's name, its command line and folder, Edit and Remove; then Add. */
+  /** The list: each profile's name, its command line and folder, Edit and Remove; then Add. `error`: a failure to tell, in a toast. */
   private list(error = ""): void {
     const w = this.words;
+    if (error !== "") fail(error, { id: "terminal-profiles" });
     const rows = this.profiles.map((p) => {
       const line = commandLine(p);
       // `between`: the text at the start, Edit and Remove at the row's end; a long command line is
@@ -80,8 +81,6 @@ export class ProfilesDialog {
         el("ui-text", { size: "small", tone: "neutral" }, [w.t("custom.intro")]),
         el("ui-stack", { gap: 2 }, body),
         el("ui-row", {}, [add]),
-        el("ui-text", { tone: "danger", size: "small" }, [error]),
-        el("ui-row", { gap: 2, justify: "end" }, [el("ui-button", { tone: "primary" }, [w.t("custom.done")], { press: () => { this.close(); } })]),
       ]),
     ], { close: () => { this.close(); } }));
   }
@@ -91,7 +90,6 @@ export class ProfilesDialog {
     const w = this.words;
     const draft: Draft = draftOf(profile);
     // A failure of the backend: the line above the buttons. A problem of one field: that field's `error`.
-    const error = text("");
     const back = () => { this.list(); };
     const errorSetters: Partial<Record<Field, (message: string | null) => MutationRecord>> = {};
     const field = (key: "name" | "program" | "args", label: Key, extra: { placeholder?: string; maxLength?: number; autoFocus?: boolean } = {}) => {
@@ -107,7 +105,7 @@ export class ProfilesDialog {
       };
       const records = Object.entries(errorSetters).map(([f, set]) => set(message(f)));
       const lines = found.filter((p) => errorSetters[p.field] === undefined).map((p) => w.t(p.key, p.vars));
-      send(...records, setText(error, lines.join(" ")));
+      send(...records, setProp(dialog, "error", lines.length > 0 ? lines.join(" ") : null));
     };
     const save = async () => {
       if (this.busy) return;
@@ -117,6 +115,7 @@ export class ProfilesDialog {
       if ("problem" in checked) return showProblems([checked.problem]);
       showProblems([]);
       this.busy = true;
+      send(setProp(dialog, "busy", true));
       try {
         const answer = await call("save_profile", { profile: checked.profile });
         const list = customProfilesOf(answer);
@@ -125,7 +124,7 @@ export class ProfilesDialog {
         this.changed();
         this.list();
       } catch (e) {
-        send(setText(error, w.t("failed.customSave", { reason: reasonOf(e) })));
+        send(setProp(dialog, "busy", false), setProp(dialog, "error", w.t("failed.customSave", { reason: reasonOf(e) })));
       } finally {
         this.busy = false;
       }
@@ -151,7 +150,9 @@ export class ProfilesDialog {
     const labels = Object.fromEntries(LABELLED_ICONS.map((name) => [name, w.t(`icon.${name}`)]));
     const icon = el("ui-icon-picker", { label: w.t("custom.icon"), value: draft.icon, labels }, [], { change: (p) => { draft.icon = p.value; } });
     errorSetters.icon = (message) => setProp(icon, "error", message);
-    this.draw(el("ui-dialog", { open: true, title: w.t("custom.editor"), size: "regular" }, [
+    // The library's form dialog draws Save and Cancel, the busy state and the failure's line.
+    // `showProblems` and `save` reach it only once it is on screen.
+    const dialog: ElementNode<"ui-form-dialog"> = el("ui-form-dialog", { open: true, title: w.t("custom.editor"), size: "regular", submitLabel: w.t("save"), cancelLabel: w.t("cancel") }, [
       el("ui-stack", { gap: 3 }, [
         field("name", "custom.name", { maxLength: LIMITS.name, autoFocus: true }),
         field("program", "custom.program", { placeholder: w.t("custom.programHint") }),
@@ -160,13 +161,9 @@ export class ProfilesDialog {
         env,
         icon,
         el("ui-text", { size: "small", tone: "neutral" }, [w.t("custom.note")]),
-        el("ui-text", { tone: "danger", size: "small" }, [error]),
-        el("ui-row", { gap: 2, justify: "end" }, [
-          el("ui-button", { emphasis: "low" }, [w.t("cancel")], { press: back }),
-          el("ui-button", { tone: "primary" }, [w.t("save")], { press: () => { void save(); } }),
-        ]),
       ]),
-    ], { close: back }));
+    ], { submit: () => { void save(); }, close: back });
+    this.draw(dialog);
   }
 
   /** Removes `profile` at once; a session already started from it runs on. */

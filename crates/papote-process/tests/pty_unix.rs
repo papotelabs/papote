@@ -150,6 +150,11 @@ async fn kill_ends_the_group_and_the_output() {
 }
 
 /// Ctrl C (byte 0x03) sends `SIGINT` to the foreground job, even when this process ignores it.
+///
+/// Each wait is for text only the program prints: the terminal echoes typed text as it comes,
+/// before the shell has started or read the line (CI once saw `sleep 60` echoed, then the
+/// shell's first prompt, then the echo of Enter), so a wait for the echo proves nothing. The
+/// empty quotes keep each awaited text out of the echo of its line.
 #[tokio::test]
 async fn ctrl_c_interrupts_the_command_in_front_and_the_shell_stays() {
     // As a server started by `nohup` or as a script's background job is: an ignored signal
@@ -157,23 +162,19 @@ async fn ctrl_c_interrupts_the_command_in_front_and_the_shell_stays() {
     // SAFETY: setting a disposition, no handler; this test process never needs SIGINT.
     unsafe { libc::signal(libc::SIGINT, libc::SIG_IGN) };
     let (mut pty, screen, mut input, _reading) = start(&sh(), SIZE);
-    type_line(&mut input, "echo ready").await;
+    type_line(&mut input, r#"echo rea""dy"#).await;
     let after = screen.wait_for(0, "ready\r\n").await;
-    type_line(&mut input, "sleep 60").await;
-    // The shell has started it once its line is echoed; a moment for the exec.
-    let after = screen.wait_for(after, "sleep 60\r\n").await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let typed = Instant::now();
+    // The command prints once it runs: a shell with job control gives the terminal to the
+    // command's group in the child, before `exec`, so it is in front by then, and `exec` makes
+    // it `sleep` in the same process.
+    type_line(&mut input, r#"sh -c 'echo in-""front; exec sleep 60'"#).await;
+    let after = screen.wait_for(after, "in-front\r\n").await;
     input.write_all(b"\x03").await.unwrap();
     input.flush().await.unwrap();
     type_line(&mut input, "echo status-$?").await;
-    // SIGINT ends `sleep`: 128 + 2.
+    // 128 + 2: only `SIGINT` ends the command so; on its own it would end after 60 s, past the
+    // wait's limit, with 0. The shell reads the line once the command has ended.
     screen.wait_for(after, "status-130").await;
-    assert!(
-        typed.elapsed() < Duration::from_secs(5),
-        "{:?}",
-        typed.elapsed()
-    );
     assert!(pty.try_wait().unwrap().is_none(), "the shell stays");
 }
 

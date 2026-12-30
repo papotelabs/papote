@@ -17,7 +17,7 @@ const EN = {
   "model.gone": "{provider}: {model} (not offered now)",
   loading: "Reading the setting…",
   loadFailed: "Could not read this setting: {message}",
-  retry: "Try again",
+  retry: "Retry",
 } as const;
 
 export type AutoTitleKey = keyof typeof EN;

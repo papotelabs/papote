@@ -41,6 +41,7 @@ mod review_commit_tests;
 mod review_fold_tests;
 mod review_list_tests;
 mod review_pull_base_tests;
+mod review_started_tests;
 mod review_tests;
 mod review_worktree_tests;
 mod shallow_tests;

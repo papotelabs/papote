@@ -25,18 +25,17 @@ async fn streams_a_short_answer() {
     let request = ModelRequest {
         model,
         system: "Answer in five words or fewer.".into(),
-        messages: vec![Message {
-            id: MessageId::parse(&format!("m_{:026}", 1)).unwrap(),
-            conversation_id: ConversationId::parse(&format!("c_{:026}", 1)).unwrap(),
-            turn_id: RunId::parse(&format!("r_{:026}", 1)).unwrap(),
-            role: Role::User,
-            status: MessageStatus::Complete,
-            created_at: Timestamp(0),
-            blocks: vec![Block::Text {
+        messages: vec![Message::new(
+            MessageId::parse(&format!("m_{:026}", 1)).unwrap(),
+            ConversationId::parse(&format!("c_{:026}", 1)).unwrap(),
+            RunId::parse(&format!("r_{:026}", 1)).unwrap(),
+            Role::User,
+            MessageStatus::Complete,
+            Timestamp(0),
+            vec![Block::Text {
                 text: "Say hello.".into(),
             }],
-            prompt_sources: None,
-        }],
+        )],
         tools: papote_core::tools::core_tools(),
         max_tokens: 256,
         effort: None,

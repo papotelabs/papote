@@ -60,7 +60,7 @@ describe("a failed turn's card", () => {
     expect(text).toContain("- Code: `rate-limit`");
     expect(text).toContain("- Provider: anthropic");
     expect(text).toContain("- Model: opus");
-    expect(text).toContain("- Try again after (s): 30");
+    expect(text).toContain("- Retry after (s): 30");
     expect(text).toContain("- Conversation: c_1");
   });
 

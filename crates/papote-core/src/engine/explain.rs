@@ -195,6 +195,7 @@ mod tests {
             created_at: Timestamp(0),
             blocks: vec![Block::Text { text: text.into() }],
             prompt_sources: None,
+            agent: None,
         }
     }
 

@@ -55,9 +55,6 @@ export const small = (line: string) => el("ui-text", { size: "small", emphasis: 
 /** "Reading…" with a spinner. */
 export const loading = (s: Strings) => el("ui-spinner", { label: s.t("reading") });
 
-/** A failure in words, as the library's error state. Retired: the tab and the panel draw `failedPlace`; kept until no plugin draws it. */
-export const failure = (line: string) => el("ui-error-state", { title: line });
-
 /** Where the read of the provider's state is told: its toast's id, what is missing, Retry. */
 const statePlace = (s: Strings, retry: () => void): FailedPlace => ({
   id: `read:${s.plugin.id}-state`, what: s.t("notLoaded"), retry, locale: s.locale, plugin: s.plugin.id, pluginName: s.plugin.name,

@@ -37,9 +37,9 @@ export type TurnLive =
   | { readonly kind: "place"; readonly turn: string; readonly at: string | null; readonly head: boolean; readonly since: number }
   /** A tool runs: the mark is in its row. */
   | { readonly kind: "tool"; readonly turn: string; readonly call: string }
-  /** The reply streams in: the mark heads the turn, its tail out. */
+  /** The reply streams in: the mark on the turn's latest name line (its writer's), its tail out. */
   | { readonly kind: "writing"; readonly turn: string; readonly head: string }
-  /** The turn failed: one piece tipped out, on its name line. */
+  /** The turn failed: one piece tipped out, on its latest name line. */
   | { readonly kind: "error"; readonly turn: string; readonly head: string | null };
 
 export const IDLE: TurnLive = { kind: "idle" };
@@ -78,18 +78,30 @@ export function turnHeads(ordered: readonly TurnMessage[]): Set<string> {
  * conversation is `working`; `failed`: a turn-failed card names this turn; `hasResult`: whether a
  * tool call has its result yet; `startedAt`: the turn's start, from its record (null without one);
  * `placeSince`: since when the conversation waits for a free process place (its header's
- * `waitingForPlaceSince`), null or absent when it does not.
+ * `waitingForPlaceSince`), null or absent when it does not. `heads`: the replies that carry a name
+ * line (replyAuthor.ts authorHeads: one more at each change of author); absent: the first reply's
+ * alone. The writing and error marks sit on the latest of them, beside the agent writing now.
+ * `completed`: the turn ended well, so a failure it went on from is past and leaves no mark.
  */
 export function liveTurn(
   turn: readonly TurnMessage[],
-  options: { working: boolean; failed: boolean; hasResult: (call: string) => boolean; startedAt: number | null; placeSince?: number | null },
+  options: {
+    working: boolean;
+    failed: boolean;
+    hasResult: (call: string) => boolean;
+    startedAt: number | null;
+    placeSince?: number | null;
+    heads?: ReadonlySet<string>;
+    completed?: boolean;
+  },
 ): TurnLive {
   const first = turn[0];
-  if (first === undefined) return IDLE;
+  if (first === undefined || options.completed) return IDLE;
   const id = first.turnId;
   const replies = turn.filter((m) => m.role === "assistant");
   const head = replies[0]?.id ?? null;
-  if (options.failed || turn.some((m) => m.status === "interrupted")) return { kind: "error", turn: id, head };
+  const named = latestHead(replies, options.heads) ?? head;
+  if (options.failed || turn.some((m) => m.status === "interrupted")) return { kind: "error", turn: id, head: named };
   if (!options.working) return IDLE;
 
   const reply = replies.at(-1);
@@ -103,7 +115,7 @@ export function liveTurn(
   if (reply === undefined) return { kind: "thinking", turn: id, at: null, head: true, since: opened };
   const lastBlock = reply.blocks.at(-1);
   if (reply.status === "streaming") {
-    if (lastBlock?.type === "text" && head !== null) return { kind: "writing", turn: id, head };
+    if (lastBlock?.type === "text" && named !== null) return { kind: "writing", turn: id, head: named };
     // The model is still writing the call: its row shows it coming.
     if (lastBlock?.type === "toolCall") return { kind: "tool", turn: id, call: lastBlock.id };
     return reply.id === head
@@ -114,6 +126,16 @@ export function liveTurn(
   if (call !== null) return { kind: "tool", turn: id, call };
   // Every call answered, the next reply not started: the wait began with the last result.
   return { kind: "thinking", turn: id, at: reply.id, head: false, since: lastResultAt(turn) };
+}
+
+/** The last of `replies` that carries a name line in `heads`, or null (no `heads`, or none of them). */
+function latestHead(replies: readonly TurnMessage[], heads: ReadonlySet<string> | undefined): string | null {
+  if (heads === undefined) return null;
+  for (let i = replies.length - 1; i >= 0; i--) {
+    const id = replies[i]?.id;
+    if (id !== undefined && heads.has(id)) return id;
+  }
+  return null;
 }
 
 /** When the turn's last tool result came, or null without one. */

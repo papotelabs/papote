@@ -5,16 +5,15 @@ use papote_core::provider::ToolSpec;
 use papote_core::time::Timestamp;
 
 fn msg(n: u8, role: Role, blocks: Vec<Block>) -> Message {
-    Message {
-        id: MessageId::parse(&format!("m_{n:026}")).unwrap(),
-        conversation_id: ConversationId::parse(&format!("c_{:026}", 0)).unwrap(),
-        turn_id: RunId::parse(&format!("r_{:026}", 0)).unwrap(),
+    Message::new(
+        MessageId::parse(&format!("m_{n:026}")).unwrap(),
+        ConversationId::parse(&format!("c_{:026}", 0)).unwrap(),
+        RunId::parse(&format!("r_{:026}", 0)).unwrap(),
         role,
-        status: MessageStatus::Complete,
-        created_at: Timestamp(0),
+        MessageStatus::Complete,
+        Timestamp(0),
         blocks,
-        prompt_sources: None,
-    }
+    )
 }
 
 fn text(t: &str) -> Block {

@@ -87,8 +87,8 @@ describe("the app's update while it downloads", () => {
   const downloading = (done: number, total: number | null, version = "0.3.0"): UpdateState => ({ kind: "downloading", version, done, total });
 
   it("is told with how far it is; nothing else of the update is an activity", () => {
-    expect(downloadActivity(downloading(46_000_000, 92_000_000))).toEqual({ version: "0.3.0", label: "Downloading Papote 0.3.0", detail: "46 of 92 MB", progress: 0.5 });
-    expect(downloadActivity(downloading(38_000_000, null))).toEqual({ version: "0.3.0", label: "Downloading Papote 0.3.0", detail: "38 MB", progress: null });
+    expect(downloadActivity(downloading(46 * 2 ** 20, 92 * 2 ** 20))).toEqual({ version: "0.3.0", label: "Downloading Papote 0.3.0", detail: "46 of 92 MB", progress: 0.5 });
+    expect(downloadActivity(downloading(38 * 2 ** 20, null))).toEqual({ version: "0.3.0", label: "Downloading Papote 0.3.0", detail: "38 MB", progress: null });
     expect(downloadActivity(downloading(-5, 0))?.progress).toBeNull();
     expect(downloadActivity(downloading(200, 100))?.progress).toBe(1);
     expect(downloadActivity({ kind: "checking" })).toBeNull();
@@ -112,7 +112,7 @@ describe("the app's update while it downloads", () => {
       setState({ kind: "available", version: "0.3.0", notes: null, date: null });
       setState(downloading(0, null));
       await settle();
-      setState(downloading(46_000_000, 92_000_000));
+      setState(downloading(46 * 2 ** 20, 92 * 2 ** 20));
       await settle();
       setState(downloading(10, 20, "0.3.1"));
       await settle();

@@ -132,7 +132,6 @@ describe("small pieces", () => {
   it("draw the line, the spinner, the failure, the overall line and a service", () => {
     expect(draw.small("x").tag).toBe("ui-text");
     expect(draw.loading(s)).toMatchObject({ tag: "ui-spinner", props: { label: "Reading the thing…" } });
-    expect(draw.failure("bad").props).toEqual({ title: "bad" });
     expect(draw.overallRow({ state: "succeeded" }, "fine").tag).toBe("ui-row");
   });
 

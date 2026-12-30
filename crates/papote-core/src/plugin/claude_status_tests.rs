@@ -168,16 +168,32 @@ fn the_latest_report_is_filled_from_older_conversations() -> Result<(), String> 
 
 #[test]
 fn the_answer_names_no_conversation() -> Result<(), String> {
-    let status = ClaudeStatus {
-        cli: ClaudeCli::from_check(&ClaudeCheck::not_found(), None),
-        plan: latest_plan(&[conv(1, 10, Some(plan("allowed", Some(5))))?]),
-    };
+    let status = ClaudeStatus::new(
+        ClaudeCli::from_check(&ClaudeCheck::not_found(), None),
+        latest_plan(&[conv(1, 10, Some(plan("allowed", Some(5))))?]),
+    );
     let text = serde_json::to_string(&status).map_err(|e| e.to_string())?;
     assert!(
         !text.contains("c_") && !text.contains("secret title"),
         "{text}"
     );
     assert!(text.contains(r#""reportedAt":5"#), "{text}");
+    Ok(())
+}
+
+/// `planPending` is written only while true, and an answer without it reads as not pending: a
+/// plugin built before it sees the same answer as before.
+#[test]
+fn plan_pending_is_absent_unless_a_reading_runs() -> Result<(), String> {
+    let status = ClaudeStatus::new(ClaudeCli::from_check(&ClaudeCheck::not_found(), None), None);
+    let v = serde_json::to_value(&status).map_err(|e| e.to_string())?;
+    assert_eq!(v.get("planPending"), None);
+    assert_eq!(v["plan"], Value::Null, "the key stays, null");
+    let back: ClaudeStatus = serde_json::from_value(v).map_err(|e| e.to_string())?;
+    assert!(!back.plan_pending);
+    let pending = status.with_plan_pending(true);
+    let v = serde_json::to_value(&pending).map_err(|e| e.to_string())?;
+    assert_eq!(v["planPending"], true);
     Ok(())
 }
 
