@@ -1,9 +1,10 @@
-// The header tabs' strip lends its Move left / Move right to the keymap (wiki: App shell and workspace,
-// the top bar and its header tabs). The commands are the shell's own (shellCommands.ts), in the
-// `tab-strip` focus scope; the strip (ui/frame/HeaderTabs.tsx) lends the move while it is drawn,
-// and a command moves the tab that has the focus.
+// The workspace's tabs lend their moves to the keymap (wiki: App shell and workspace, the tabs).
+// The commands are the shell's own (shellCommands.ts: Move up / down, left / right), in the
+// `tab-strip` focus scope; the tabs rail (ui/frame/TabsRail.tsx), or at compact width the top
+// bar's strip (HeaderTabs.tsx), lends the move while it is drawn, and a command moves the tab
+// that has the focus.
 
-/** The focus scope of the header tabs' strip (`data-key-scope`). */
+/** The focus scope of the tabs' list, the rail's or the strip's (`data-key-scope`); its id predates the rail. */
 export const TAB_STRIP_SCOPE = "tab-strip";
 
 type Mover = (segment: string, by: -1 | 1) => void;

@@ -6,7 +6,7 @@
 import type { KeyCommandDef } from "../keys/keymap";
 import { PAPOTE } from "../keys/keymap";
 import type { RunnableCommand } from "./keymap";
-import { collapsed, setCollapsed, showConversations, startNewConversation } from "./layout";
+import { collapsed, setCollapsed, setTabsCollapsed, showConversations, startNewConversation, tabsCollapsed } from "./layout";
 import { signOutAndReload, signOutEverywhereAndReload, signedInBrowser } from "./browserAuth";
 import { openPalette } from "./palette";
 import { sit } from "./signInStrings";
@@ -29,6 +29,9 @@ const TITLES = {
   forward: "Forward",
   tabLeft: "Move the tab left",
   tabRight: "Move the tab right",
+  tabUp: "Move the tab up",
+  tabDown: "Move the tab down",
+  tabsRail: "Collapse or expand the tabs sidebar",
 } as const;
 
 export const PAPOTE_NAME = "Papote";
@@ -46,10 +49,17 @@ const DISMISS_COMMAND = def("dismiss", TITLES.dismiss, ["Esc"], { locked: true, 
 export const BACK_COMMAND = def("history.back", TITLES.back, ["Alt+ArrowLeft"], { icon: "chevron-left", outsideText: true });
 export const FORWARD_COMMAND = def("history.forward", TITLES.forward, ["Alt+ArrowRight"], { icon: "chevron-right", outsideText: true });
 
-/** The header tabs' moves, with a tab of the strip focused (Alt+Shift+←/→ by default). */
+/**
+ * The workspace tabs' moves, with a tab of the tabs rail (or of the compact top bar's strip)
+ * focused: Alt+Shift+↑/↓ by default, and Alt+Shift+←/→ as before the rail, ← and ↑ toward the start.
+ */
 const tabMove = { scope: TAB_STRIP_SCOPE, palette: false };
 export const TAB_LEFT_COMMAND = def("tab.moveLeft", TITLES.tabLeft, ["Alt+Shift+ArrowLeft"], { ...tabMove, icon: "arrow-left" });
 export const TAB_RIGHT_COMMAND = def("tab.moveRight", TITLES.tabRight, ["Alt+Shift+ArrowRight"], { ...tabMove, icon: "arrow-right" });
+export const TAB_UP_COMMAND = def("tab.moveUp", TITLES.tabUp, ["Alt+Shift+ArrowUp"], { ...tabMove, icon: "arrow-up" });
+export const TAB_DOWN_COMMAND = def("tab.moveDown", TITLES.tabDown, ["Alt+Shift+ArrowDown"], { ...tabMove, icon: "arrow-down" });
+/** The tabs rail's collapse button's, in the palette; no default key. */
+export const TABS_RAIL_COMMAND = def("tabs.toggleSidebar", TITLES.tabsRail, [], { icon: "panel-left" });
 
 /** The shell's commands, for the workspace the window shows (null: none, as on Home). */
 export function shellCommands(workspace: string | null): RunnableCommand[] {
@@ -63,6 +73,9 @@ export function shellCommands(workspace: string | null): RunnableCommand[] {
     { def: FORWARD_COMMAND, run: goForward },
     { def: TAB_LEFT_COMMAND, run: () => { moveFocusedTab(-1); } },
     { def: TAB_RIGHT_COMMAND, run: () => { moveFocusedTab(1); } },
+    { def: TAB_UP_COMMAND, run: () => { moveFocusedTab(-1); } },
+    { def: TAB_DOWN_COMMAND, run: () => { moveFocusedTab(1); } },
+    { def: TABS_RAIL_COMMAND, run: () => { setTabsCollapsed(!tabsCollapsed()); } },
     { def: def("home", TITLES.home, [], { icon: "house" }), run: go(homeHref()) },
     {
       def: def("conversation.new", TITLES.newConversation, ["Mod+Shift+N"], { icon: "plus" }),
