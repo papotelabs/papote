@@ -1,7 +1,9 @@
-// The top bar's layout by the window's width (Topbar.tsx): regular, one row; compact (under the
-// regular breakpoint), the header tabs on a row of their own last; narrow (under 44rem), a second
-// row for Back and Forward and the plugins' items. The bar moves its own nodes to where each
-// layout draws them, rather than CSS `order`, so the keyboard meets them in the order they are seen.
+// The top bar's layout by the window's width (Topbar.tsx): regular, one row of three columns, the
+// search centred, the workspace's tabs not in it but in the tabs rail beside the page
+// (WorkspaceView.tsx draws TabsRail.tsx at this layout alone); compact (under the regular
+// breakpoint), the header tabs on a row of their own last; narrow (under 44rem), a second row for
+// Back and Forward and the plugins' items. The bar moves its own nodes to where each layout draws
+// them, rather than CSS `order`, so the keyboard meets them in the order they are seen.
 
 import { createSignal, onCleanup } from "solid-js";
 import { BREAKPOINTS } from "../../styles/breakpoints";

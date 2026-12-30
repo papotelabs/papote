@@ -31,7 +31,8 @@ export const APP_FRAME = "relative flex flex-col block-dvh overflow-clip max-reg
  * splitter's width within the page's room, or nothing collapsed.
  */
 const SHELL = cx(
-  "group/shell grid flex-1 min-block-0 isolate grid-rows-[minmax(0,1fr)] max-regular:short:min-block-[100dvh]",
+  // `min-inline-0`: beside the tabs rail (WorkspaceView.tsx) the grid takes the room left, no more.
+  "group/shell grid flex-1 min-block-0 min-inline-0 isolate grid-rows-[minmax(0,1fr)] max-regular:short:min-block-[100dvh]",
   "grid-cols-[minmax(0,1fr)_auto_var(--dock-col)_3.25rem] max-wide:grid-cols-[minmax(0,1fr)_auto_var(--dock-col)_3rem] max-regular:grid-cols-[minmax(0,1fr)]",
   "[--dock-w:26rem] max-wide:[--dock-w:21rem] data-[dock=wide]:[--dock-w:36rem] max-wide:data-[dock=wide]:[--dock-w:28rem]",
   "data-[dock=user]:[--dock-w:clamp(16rem,var(--dock-w-user),calc(100vw_-_28rem))]",

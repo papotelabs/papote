@@ -21,6 +21,6 @@ describe("Papote's own key scopes", () => {
     const scopes = new Set([...written, ...shellCommands("dev").map((c) => c.def.scope)]);
     expect(scopes).toContain("tab-strip");
     for (const scope of scopes) expect(scopeName(scope, []), scope).not.toBe(scope);
-    expect(scopeName("tab-strip", [])).toBe("Tab bar");
+    expect(scopeName("tab-strip", [])).toBe("Workspace tabs");
   });
 });
