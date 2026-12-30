@@ -79,7 +79,7 @@ function childAt(node: unknown, seg: PathSeg): unknown {
 
 /** The value of `root` at `path`, or undefined when a segment is missing or does not fit (undefined has no child). */
 function valueAt(root: unknown, path: readonly PathSeg[]): unknown {
-  return path.reduce<unknown>(childAt, root);
+  return path.reduce<unknown>((node, seg) => childAt(node, seg), root);
 }
 
 /**
