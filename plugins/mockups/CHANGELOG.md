@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- A live mockup's box keeps its minimum height (17rem, the page scrolling below that) in Safari and Firefox too, not only in engines with `calc-size`.
+
 ## [0.1.19] - 2026-12-29
 
 ### Changed

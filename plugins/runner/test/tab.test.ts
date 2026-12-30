@@ -180,7 +180,7 @@ describe("the selected script", () => {
     b.scripts[0] = { ...dev, command: "pnpm dev --host" };
     await showRows();
     await send(iconButton("Start dev"));
-    expect(shell.text()).toContain("dev did not start: it needs your OK first: choose Allow.");
+    expect(shell.sent("toast").filter((m) => m.tone === "danger").map((m) => m.text)).toEqual(["dev did not start: it needs your OK first: choose Allow."]);
     expect(shell.sent("navigate").at(-1)).toMatchObject({ query: { script: "dev" } });
     expect(shell.text()).toContain("dev changed: it needs your OK again");
   });

@@ -31,6 +31,11 @@ describe("a tab page with a wide box", () => {
     expect(classes).toContain("[&_.ui-panel:has(>.ui-scroll-wide)]:min-block-[calc-size(max-content,min(size,17rem))]");
   });
 
+  it("gives the same minimum where the engine has no `calc-size`, by the panel's automatic minimum", () => {
+    const fallback = "not-supports-[min-block-size:calc-size(max-content,size)]:[&_:is(.ui-stack,.remote-root)>.ui-panel:has(>.ui-scroll-wide)]";
+    for (const rule of ["block-[17rem]", "basis-[content]", "min-block-[auto]", "overflow-clip"]) expect(classes, rule).toContain(`${fallback}:${rule}`);
+  });
+
   it("leaves the box as tall as its content elsewhere", () => {
     expect(SCROLL_WIDE).toContain("flex-none");
   });

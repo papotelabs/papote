@@ -8,8 +8,8 @@
 // of an action, is a toast (`failures.ts`), never text in the layout.
 
 import { ROOT_ID, ReadTeller, ask as askBackend, call, el, errorMessage, insert, notLoaded, notLoadedPage, onDispose, onInit, poller, remove, send, visible, type Child, type ElementNode, type ToolbarItem } from "@papote/plugin/view";
-import { asAction, asActions, asConnections, asContainers, asFiles, asLogLines, asScans, asSettings, asUps, plain } from "./answers.ts";
-import { JobTeller, actionFailure, actionWhat, scanFailure, targetOf, tellFailure, toastText, upFailure, type Failure } from "./failures.ts";
+import { asAction, asActions, asConnections, asContainers, asFiles, asLogLines, asScans, asSettings, asUp, asUps, plain } from "./answers.ts";
+import { JobTeller, actionFailure, actionKey, actionWhat, scanFailure, targetOf, tellFailure, toastText, upFailure, upKey, type Failure } from "./failures.ts";
 import { confirmStopDialog, confirmUpDialog } from "./prompts.ts";
 import { graphView, mermaidDialog, tableView, type GraphOptions } from "./connections.ts";
 import { actionRow, composeRows, containersTable, dockerfileRow, scanBadge, upRunRow } from "./rows.ts";
@@ -83,7 +83,7 @@ async function working<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /** Starts a job (Up, Start, Stop, the engine's, a scan, its Stop); refused, it is told now as `failure`.
- * Answers whether it started: one that fails later is told by the reads of the jobs. */
+ * Answers whether it started: one that fails later is told by the bell, or the reads of the jobs (`failures.ts`). */
 async function launch(failure: Failure, work: () => Promise<unknown>): Promise<boolean> {
   return working(async () => {
     try {
@@ -200,7 +200,10 @@ function askUp(file: string): void {
 
 async function up(file: string): Promise<void> {
   tab = "containers";
-  await launch(upFailure(file), () => call("up", { file }));
+  await launch(upFailure(file), async () => {
+    const run = asUp(await call("up", { file }));
+    if (run) jobs.answered(upKey(run), run, upFailure(file));
+  });
   await refresh();
 }
 
@@ -209,6 +212,7 @@ async function act(handler: "start" | "stop", ids: string[]): Promise<void> {
   const started = await launch(actionFailure(handler, actionTarget({ ids })), async () => {
     const action = await ask(handler, { ids }, asAction);
     actions = [...actions.filter((a) => a.kind === "engineStart" || a.kind === "engineStop"), action];
+    jobs.answered(actionKey(action), action, actionFailure(handler, actionTarget(action)));
   });
   if (started) await refresh();
 }
@@ -224,6 +228,7 @@ async function power(on: boolean): Promise<void> {
   const started = await launch(actionFailure(kind, ""), async () => {
     const action = await ask(kind, {}, asAction);
     actions = [action, ...actions.filter((a) => a.kind === "start" || a.kind === "stop")];
+    jobs.answered(actionKey(action), action, actionFailure(kind, ""));
   });
   if (!started) return;
   engineUntil = Date.now() + 90_000;
@@ -352,9 +357,7 @@ function nodeMenuNode(menu: { service: string; at: { x: number; y: number } }): 
   const items: ElementNode[] = [
     el("ui-menu-item", { label: focus === menu.service ? "Clear the focus" : "Focus on it" }, [], { select: pick(() => { focus = focus === menu.service ? null : menu.service; render(); }) }),
   ];
-  if (first) {
-    items.push(el("ui-menu-item", { label: "Logs", icon: "scroll-text", disabled: busy }, [], { select: pick(() => { tab = "containers"; void openLogs(first); }) }));
-  }
+  if (first) items.push(el("ui-menu-item", { label: "Logs", icon: "scroll-text", disabled: busy }, [], { select: pick(() => { tab = "containers"; void openLogs(first); }) }));
   if (stopped.length > 0) items.push(el("ui-menu-item", { label: "Start", icon: "play", disabled: busy }, [], { select: pick(() => void start(stopped)) }));
   if (running.length > 0) items.push(el("ui-menu-item", { label: "Stop", icon: "square", disabled: busy }, [], { select: pick(() => void stop(running)) }));
   if (!first) items.push(el("ui-menu-item", { label: "No container for it", disabled: true }, [], { select: close }));
@@ -446,9 +449,7 @@ function header(): ElementNode {
 }
 
 function render(): void {
-  const tabs = TABS.map((key) =>
-    el("ui-tab", { key, label: key[0]!.toUpperCase() + key.slice(1), current: tab === key }),
-  );
+  const tabs = TABS.map((key) => el("ui-tab", { key, label: key[0]!.toUpperCase() + key.slice(1), current: tab === key }));
   const strip = el("ui-stack", { padInline: 3, padBlock: 1 }, [
     el("ui-tabs", { label: "Docker", collapse: true }, tabs, {
       select: ({ key }) => {
@@ -478,8 +479,7 @@ function render(): void {
       ])
     : el("ui-scroll", { label: "Docker" }, [el("ui-stack", { gap: 2, pad: 3 }, main)]);
   const next = el("ui-stack", { gap: 0 }, [header(), strip, ...(bar ? [el("ui-stack", { padInline: 3, padBlock: 2 }, [bar])] : []), content]);
-  if (rootNode) send(remove(ROOT_ID, 0), insert(ROOT_ID, 0, next));
-  else send(insert(ROOT_ID, 0, next));
+  send(...(rootNode ? [remove(ROOT_ID, 0)] : []), insert(ROOT_ID, 0, next));
   rootNode = next;
 }
 

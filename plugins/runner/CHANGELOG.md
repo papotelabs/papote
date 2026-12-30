@@ -6,6 +6,10 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Changed
+
+- **A failed action in the tab** (Start, Stop, Restart, Allow, Delete) is a toast in the danger tone instead of a red message in the tab, at every width: the script and the reason, or, for several scripts, how many failed and the first reason, the whole list behind **Investigate**. **Retry** repeats a Start, Stop or Restart for the scripts it failed for, unless the script needs your OK or is gone; an Allow or a Delete is never repeated from the toast.
+
 ## [0.2.4] - 2026-12-29
 
 ### Added
