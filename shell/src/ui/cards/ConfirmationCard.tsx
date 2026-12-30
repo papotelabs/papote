@@ -33,7 +33,9 @@ import {
   pluginWhoText,
   toolAllowedText,
 } from "../../state/cardOutcomes";
-import { messageOf } from "../../state/client";
+import { agentsOf } from "../../state/choices";
+import { knownConversation, messageOf } from "../../state/client";
+import { shownAction } from "../../state/storedNames";
 import { cvt } from "../../state/conversationStrings";
 import { dmt } from "../../state/dockMenuStrings";
 import { et } from "../../state/endStrings";
@@ -65,10 +67,15 @@ import { GrantDecline, GrantFacts, granteeOf } from "./GrantFacts";
 
 type ConfirmationRecord = Extract<Card, { kind: "confirmation" }>;
 
+/** Its title as drawn: an agent's id in an old card's words named by its label (state/storedNames.ts). */
+function cardAction(card: ConfirmationRecord): string {
+  return shownAction(card.data, agentsOf(knownConversation(card.conversationId)?.workspace ?? null));
+}
 
 /** `workspaceName` is the workspace the conversation sits in, for the host card's "always allowed in …" line. */
 export function ConfirmationCard(props: { card: ConfirmationRecord; workspaceName?: string }) {
   const data = () => props.card.data;
+  const action = () => cardAction(props.card);
   const outcome = () => confirmOutcomeOf(props.card.outcome);
   const allowed = () => {
     const o = outcome();
@@ -86,30 +93,30 @@ export function ConfirmationCard(props: { card: ConfirmationRecord; workspaceNam
       <Match when={props.card.status === "expired"}>
         <Settled tone="no">
           <span>
-            {data().source === "plugin" ? cvt("card.pluginExpired") : "Expired: the turn ended before an answer"} · <b>{data().action}</b> was not done
+            {data().source === "plugin" ? cvt("card.pluginExpired") : "Expired: the turn ended before an answer"} · <b>{action()}</b> was not done
           </span>
         </Settled>
       </Match>
       <Match when={props.card.status === "declined" || outcome()?.decision === "declined"}>
         <Settled tone="no">
           <span>
-            ✕ You declined: <b>{data().action}</b>
+            ✕ You declined: <b>{action()}</b>
             <Show when={outcome()?.reason}>{(r) => <>: “{r()}”</>}</Show>
           </span>
         </Settled>
       </Match>
       <Match when={allowed()}>
-        {(text) => <Settled tone="ok"><span>✓ <b>{data().action}</b> · {text()}</span></Settled>}
+        {(text) => <Settled tone="ok"><span>✓ <b>{action()}</b> · {text()}</span></Settled>}
       </Match>
       <Match when={outcome()?.decision === "confirmed" && outcome()?.pick}>
         {(pick) => <Settled tone="ok"><span data-pick={pick()}>{pickedText(props.card, pick())}</span></Settled>}
       </Match>
       <Match when={outcome()?.decision === "confirmed"}>
-        <Settled tone="ok"><span>✓ You confirmed: <b>{data().action}</b></span></Settled>
+        <Settled tone="ok"><span>✓ You confirmed: <b>{action()}</b></span></Settled>
       </Match>
       <Match when={true}>
         {/* Answered without an outcome this shell can read: say so rather than nothing. */}
-        <Settled tone="no">{props.card.fallback || `${data().action}: answered`}</Settled>
+        <Settled tone="no">{props.card.fallback || `${action()}: answered`}</Settled>
       </Match>
     </Switch>
   );
@@ -210,7 +217,7 @@ function Pending(props: { card: ConfirmationRecord; workspaceName: string }) {
       </Show>
       <div class="flex items-start gap-2">
         <div class={cx(CONFIRM_TITLE, "min-inline-0 flex-1")} id={titleId}>
-          {host() ? cvt("card.hostTitle", { agent: asker(), host: host() ?? "" }) : data().action}
+          {host() ? cvt("card.hostTitle", { agent: asker(), host: host() ?? "" }) : cardAction(props.card)}
         </div>
         <ExplainHere class={EXPLAIN_IN_ROW} />
       </div>

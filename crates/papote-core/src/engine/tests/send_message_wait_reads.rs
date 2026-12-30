@@ -37,6 +37,7 @@ fn queued_after_a_turn(w: &World) -> (RunId, MessageId) {
             text: "One more".into(),
         }],
         prompt_sources: None,
+        agent: None,
     };
     let id = late.id.clone();
     block_on(w.store.commit(ChangeSet {

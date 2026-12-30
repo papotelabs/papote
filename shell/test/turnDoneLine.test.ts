@@ -6,7 +6,7 @@
 import { createComponent, createSignal, type JSX } from "solid-js";
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it } from "vitest";
-import { IDLE, type DoneLine } from "../src/state/turn";
+import { IDLE, type DoneLine, type TurnLive } from "../src/state/turn";
 import { elapsedText } from "../src/state/turnStrings";
 import { TurnHead, type TurnView } from "../src/ui/dock/TurnLines";
 
@@ -24,8 +24,9 @@ function mount(view: () => JSX.Element): HTMLElement {
   return host;
 }
 
-function turnView(done: () => DoneLine | undefined): TurnView {
-  return { agent: () => "Cook", isHead: () => true, live: () => IDLE, done, limitHref: () => "" };
+/** The conversation's agent is now "Waiter"; the reply was written by "Cook". */
+function turnView(done: () => DoneLine | undefined, live: () => TurnLive = () => IDLE): TurnView {
+  return { agent: () => "Waiter", author: () => "Cook", isHead: () => true, live, done, limitHref: () => "" };
 }
 
 describe("a completed turn's name line", () => {
@@ -49,5 +50,20 @@ describe("a completed turn's name line", () => {
     const host = mount(() => createComponent(TurnHead, { message: "a", turn: turnView(() => undefined) }));
     expect(host.querySelector('[data-turn-head="done"]')).toBeNull();
     expect(host.querySelector("[data-turn-head]")?.textContent).toBe("Cook");
+  });
+
+  it("names the reply's own author while it is written or after it failed, never the current agent", () => {
+    const writing = mount(() => createComponent(TurnHead, { message: "a", turn: turnView(() => undefined, () => ({ kind: "writing", turn: "t", head: "a" })) }));
+    expect(writing.querySelector('[data-turn-head="writing"]')?.textContent).toBe("Cook");
+    dispose?.();
+    const failed = mount(() => createComponent(TurnHead, { message: "a", turn: turnView(() => undefined, () => ({ kind: "error", turn: "t", head: "a" })) }));
+    expect(failed.querySelector('[data-turn-head="error"]')?.textContent).toContain("Cook");
+    expect(failed.textContent).not.toContain("Waiter");
+  });
+
+  it("keeps the current agent on the wait line that heads the live turn", () => {
+    const live = (): TurnLive => ({ kind: "thinking", turn: "t", at: "a", head: true, since: null });
+    const host = mount(() => createComponent(TurnHead, { message: "a", turn: turnView(() => undefined, live) }));
+    expect(host.querySelector("[data-turn-wait]")?.textContent).toContain("Waiter");
   });
 });

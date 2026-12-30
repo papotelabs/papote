@@ -11,7 +11,9 @@ import { Match, Show, Switch, createSignal } from "solid-js";
 import { ACTIONS, CODE_BLOCK, LINE, REQ_BAD } from "./look";
 import { AnswerError, CardTitle, Settled, createAnswer } from "./parts";
 import { Button, Glyph, Listbox } from "../lib";
-import { choices } from "../../state/choices";
+import { agentsOf, choices } from "../../state/choices";
+import { knownConversation } from "../../state/client";
+import { shownFailure } from "../../state/storedNames";
 import { LONG_WAIT_SECONDS, formatDuration, formatReset, namedModel } from "../../state/outside";
 import { providerDot, providerLabel } from "../../state/pame";
 import { pt } from "../../state/providerStrings";
@@ -117,7 +119,9 @@ function Pending(props: { card: TurnFailedRecord }) {
           </div>
         </Match>
         <Match when={true}>
-          <Show when={data().message}><div class={CODE_BLOCK}>{data().message}</div></Show>
+          <Show when={data().message}>
+            <div class={CODE_BLOCK}>{shownFailure(data(), agentsOf(knownConversation(props.card.conversationId)?.workspace ?? null), choices.options)}</div>
+          </Show>
           <Show when={left() > 0}>
             <div class="flex flex-wrap items-center gap-x-2 text-xs text-bad-text" role="timer" data-wait>
               <span>{waitLine(data().provider, data().retryAfterSeconds ?? 0, props.card.createdAt)}</span>

@@ -25,8 +25,8 @@ import { CostAndContext } from "./CostAndContext";
 import { titleOrUntitled } from "../../state/conversationStrings";
 import { agentLabel } from "../../state/pame";
 import { AskerContext } from "../cards/askerContext";
-import { doneLines, lastTurn, liveTurn, turnHeads, waitOf } from "../../state/turn";
-import { processLimitHref } from "../../state/claudeSettings";
+import { waitOf } from "../../state/turn";
+import { createTurnView } from "./turnView";
 import { hiddenByFold } from "../../state/agentCall";
 import { nestedRunsOf, type NestedRun } from "../../state/nestedRuns";
 import { messageCountText, tt } from "../../state/turnStrings";
@@ -169,7 +169,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
   /** The calls whose card the person declined: their steps say Declined, not failed (state/toolSteps.ts). */
   const declined = createMemo(() => declinedCalls(Object.values(props.snapshot.cards)));
   const declinedOf = (call: string) => declined().has(call);
-  const turn = createTurnView(() => props.snapshot, items, (call) => results().has(call));
+  const { turn, cardAsker } = createTurnView(() => props.snapshot, items, (call) => results().has(call));
   /** The instructions each reply's model call was given, and what changed from the call before (PromptSourcesButton.tsx). */
   const promptOf = createPromptViews(() => props.snapshot.messages, () => props.snapshot.turns, items);
   // Tool calls in a row, folded into one group, across replies and around their text. Reads each
@@ -187,6 +187,8 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
         units.push({ message: null, block: 0, kind: "other" });
         continue;
       }
+      // A reply that carries a name line (a change of author) is never folded into the group before it.
+      if (turn.isHead(m.id)) units.push({ message: null, block: 0, kind: "other" });
       m.blocks.forEach((b, block) => {
         units.push({ message: m.id, block, kind: unitKindOf(b, runningCall) });
       });
@@ -230,7 +232,7 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
     return heads;
   });
   const label = (agent: string) => agentLabel(agent, agentsOf(conv().workspace));
-  /** A nested run's replies carry its agent's name, not the conversation's. */
+  /** A nested run's wait line carries its agent's name, not the conversation's; its replies their own authors. */
   const turnOfRun = (run: NestedRun): TurnView => ({ ...turn, agent: () => label(run.agent) });
   const tools: ToolsView = {
     parts: (message) => layout().parts.get(message),
@@ -362,7 +364,12 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
                     )}
                   </Match>
                   <Match when={key.startsWith("k:") && props.snapshot.cards[key.slice(2)]}>
-                    {(c) => <CardView card={c()} settings={home()?.settings ?? null} workspace={conv().workspace} turns={props.snapshot.turns} />}
+                    {(c) => (
+                      // Its words name the agent that asked it, not the conversation's current one.
+                      <AskerContext.Provider value={() => cardAsker(c().id, c().status === "pending")}>
+                        <CardView card={c()} settings={home()?.settings ?? null} workspace={conv().workspace} turns={props.snapshot.turns} />
+                      </AskerContext.Provider>
+                    )}
                   </Match>
                   <Match when={key.startsWith("t:") && conv().toolChanges?.[Number(key.slice(2))]}>
                     {(c) => <ToolChangeLine change={c()} agentName={label} />}
@@ -416,49 +423,6 @@ function Opened(props: { snapshot: ConversationSnapshot; frame: Workspace | null
       </AskerContext.Provider>
     </section>
   );
-}
-
-/**
- * Where the conversation's turns stand, for its messages (TurnLines.tsx): the first reply of each
- * turn, the live turn's place and state, and how long each completed turn took (its record in
- * `turns`, so a reload says it too). None of it reads streamed text, so tokens coming in do not rerun it.
- */
-function createTurnView(snapshot: () => ConversationSnapshot, items: () => readonly string[], hasResult: (call: string) => boolean): TurnView {
-  const ordered = createMemo(() => {
-    const out: Message[] = [];
-    for (const key of items()) {
-      const m = key.startsWith("m:") ? snapshot().messages[key.slice(2)] : undefined;
-      if (m) out.push(m);
-    }
-    return out;
-  });
-  const heads = createMemo(() => turnHeads(ordered()));
-  const failedTurns = createMemo(() => {
-    const out = new Set<string>();
-    for (const c of Object.values(snapshot().cards)) if (c.kind === "turn-failed" && c.owner === "papote") out.add(c.turnId);
-    return out;
-  });
-  const current = createMemo(() => lastTurn(ordered()));
-  const working = () => snapshot().conversation.state === "working";
-  const live = createMemo(() => {
-    const t = current();
-    const id = t[0]?.turnId;
-    return liveTurn(t, {
-      working: working(),
-      failed: id !== undefined && failedTurns().has(id),
-      hasResult,
-      startedAt: id === undefined ? null : snapshot().turns[id]?.startedAt ?? null,
-      placeSince: snapshot().conversation.waitingForPlaceSince ?? null,
-    });
-  });
-  const done = createMemo(() => doneLines(ordered(), snapshot().turns));
-  return {
-    agent: () => agentLabel(snapshot().conversation.agent, agentsOf(snapshot().conversation.workspace)),
-    isHead: (id) => heads().has(id),
-    live,
-    done: (id) => done().get(id),
-    limitHref: () => processLimitHref(snapshot().conversation.workspace),
-  };
 }
 
 /** The live turn's wait, when its reply has no message yet: drawn after the person's message. */

@@ -42,6 +42,14 @@ stateDiagram-v2
 - A rename is one line of 1 to 60 characters. When the person gave no title, one is made from the first message.
 - Delete hides the conversation and can be undone for 10 seconds by default; after that it is gone for good.
 
+## Who wrote each reply
+
+**Built 2026-12-30.** Each assistant message records the agent whose step wrote it: `Message.agent`, its internal name (`reviewer`, `mockups.designer`), set once when the message is made and kept by an update or a resume ([message.rs](file:crates/papote-core/src/message.rs)). It is the agent of the run that makes the message: Papote's loop, an outside agent's step, a nested run's called agent, or the new agent after a handoff. It is never sent to a provider. Messages saved before it have none, and none is filled in later.
+
+- The first reply of each turn has a name line, and so does a reply whose author differs from the reply before it in the turn, so a handoff shows where it happens ([turnView.ts](file:shell/src/ui/dock/turnView.ts)).
+- For a reply with no `agent`, the shell names its author only when the record proves it ([replyAuthor.ts](file:shell/src/state/replyAuthor.ts)): the turn's nested-run agent, or another reply of the same turn that names one, and only when the turn was never handed over. Otherwise the name line says "Agent", never the conversation's current agent.
+- A card is named after the last reply of its turn before it, or its nested run's agent; a card that still waits names the current agent, and an older one with no proof says "the agent".
+
 ## Which instructions a reply was given
 
 **Built 2026-12-18.** A reply whose model call recorded its instructions ([[Agents#Which files made the instructions]]) has a quiet **Instructions** button beside the turn's name line ([PromptSourcesButton.tsx](file:shell/src/ui/dock/PromptSourcesButton.tsx)).

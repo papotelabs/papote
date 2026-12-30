@@ -15,9 +15,11 @@ import * as L from "./look";
 
 /** What the messages of a conversation read of its turns. */
 export interface TurnView {
-  /** The agent's name, for its lines. */
+  /** The name of the agent whose step comes next, for the live turn's wait line. */
   agent: () => string;
-  /** Whether a message is the first reply of its turn, which carries the name line. */
+  /** The name of a reply's own author, for its name line ("Agent" when the record proves none). */
+  author: (message: string) => string;
+  /** Whether a message carries the name line: the first reply of its turn, or one whose author changed. */
   isHead: (message: string) => boolean;
   live: () => TurnLive;
   /** How long the completed turn a message heads took, from its record, and whether it is the last. */
@@ -42,21 +44,22 @@ export function TurnHead(props: { message: string; turn: TurnView }) {
   const writing = () => { const l = live(); return l.kind === "writing" && l.head === props.message; };
   const failed = () => { const l = live(); return l.kind === "error" && l.head === props.message; };
   const done = () => props.turn.done(props.message) ?? false;
+  const author = () => props.turn.author(props.message);
   return (
-    <Switch fallback={<p class={L.TURN_WHO} data-turn-head>{props.turn.agent()}</p>}>
+    <Switch fallback={<p class={L.TURN_WHO} data-turn-head>{author()}</p>}>
       <Match when={waiting()}>{(l) => <WaitLine turn={props.turn} wait={l()} />}</Match>
       <Match when={writing()}>
-        <p class={L.TURN_WHO} data-turn-head="writing"><TurnMark state="writing" />{props.turn.agent()}</p>
+        <p class={L.TURN_WHO} data-turn-head="writing"><TurnMark state="writing" />{author()}</p>
       </Match>
       <Match when={failed()}>
         <p class={L.TURN_WHO} data-turn-head="error">
-          <TurnMark state="error" />{props.turn.agent()}<span class="sr-only">{tt("failed")}</span>
+          <TurnMark state="error" />{author()}<span class="sr-only">{tt("failed")}</span>
         </p>
       </Match>
       <Match when={done()}>
         {(d) => (
           <p class={L.TURN_WHO} data-turn-head="done">
-            <Show when={d().last}><TurnMark state="done" /></Show>{tt("done", { agent: props.turn.agent(), elapsed: elapsedText(d().ms) })}
+            <Show when={d().last}><TurnMark state="done" /></Show>{tt("done", { agent: author(), elapsed: elapsedText(d().ms) })}
           </p>
         )}
       </Match>
