@@ -361,7 +361,8 @@ export function VirtualList(props: VirtualListProps) {
   };
   /** The context menu of the empty part of the list. */
   const onListMenu = (e: MouseEvent) => {
-    if (e.defaultPrevented || inControl(e)) return;
+    // A right-click in a row's element that declares its own menu is that menu's (the row left it too).
+    if (e.defaultPrevented || inControl(e) || inOwnMenu(e)) return;
     e.preventDefault();
     props.onMenu(null, { x: e.clientX, y: e.clientY }, "mouse", list ?? null);
   };

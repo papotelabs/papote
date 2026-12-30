@@ -6,15 +6,20 @@
 //!   have been opened ([`sweep`], from `plugin.rs`: the first call after the plugin starts, then
 //!   any call at least [`EVERY`] after the last sweep). The core tells a backend nothing when the
 //!   list opens, and the shell is not the plugin's to change, so a call is the lightest signal
-//!   there is.
+//!   there is. Not after the editor's calls (Files' `slot.call`, whose time is short), nor after a
+//!   call that read or attached pills itself; and a sweep never runs past the end of the call's
+//!   own time ([`sweep_end`]). The panel's read and an attached pill cover one repository or one
+//!   item: they do not count as a sweep.
 //! - **Only what can still change.** An item `open` or `draft` is looked up; `merged` and `closed`
 //!   are final and never asked about.
 //! - **One request per repository**, GraphQL, naming each pull request by an alias
-//!   (at most [`BATCH`] a request and [`REPOS`] repositories a sweep).
+//!   (at most [`BATCH`] a request and [`REPOS`] repositories a sweep). Past either limit, the next
+//!   read starts after the last one asked ([`Turns`]), so every pull request and every repository
+//!   gets its turn.
 //! - **A failed read is "unknown".** A refusal, a timeout, a pull request GitHub does not return
 //!   (deleted, or beyond the token) or an answer that does not read leaves the item as it was.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -28,6 +33,8 @@ use crate::pr_meta::{KIND, open_state};
 pub const EVERY: Duration = Duration::from_secs(60);
 /// The time a sweep has in all, in milliseconds (its requests share it).
 pub const SWEEP_MS: u64 = 4_000;
+/// Below this much of the call's time left, no sweep follows it: GitHub's answer could not come back in time.
+pub const SWEEP_LEAST_MS: u64 = 2_000;
 /// A call that took longer than this is not followed by a sweep: its answer must not wait.
 pub const TOO_SLOW: Duration = Duration::from_secs(8);
 /// The most pull requests asked about in one request.
@@ -51,11 +58,30 @@ impl Pace {
         self.last = Some(now);
         true
     }
+}
 
-    /// A read that has just brought the items up to date counts as a sweep.
-    pub fn done(&mut self, now: Instant) {
-        self.last = Some(now);
-    }
+/// When a sweep that starts at `now`, after a call whose own time ends at `call_end`, must end:
+/// [`SWEEP_MS`] later, never past the call's end, whose answer must not be lost. None when that
+/// leaves it under [`SWEEP_LEAST_MS`]: no sweep then.
+pub fn sweep_end(now: Instant, call_end: Instant) -> Option<Instant> {
+    let end = call_end.min(now + Duration::from_millis(SWEEP_MS));
+    (end.saturating_duration_since(now) >= Duration::from_millis(SWEEP_LEAST_MS)).then_some(end)
+}
+
+/// Whose turn it is, between reads: the last repository a sweep read past [`REPOS`], and the last
+/// pull request asked about in each repository past [`BATCH`]. A read starts after them, so the
+/// ones past a limit are read next time. In memory: a restart starts again from the first.
+#[derive(Default)]
+pub struct Turns {
+    repo: Option<String>,
+    numbers: HashMap<String, u64>,
+}
+
+/// At most `max` of `sorted` (sorted, without duplicates), from the first after `after`, going
+/// round to the start.
+fn next_turn<T: Ord + Clone>(sorted: &[T], after: Option<&T>, max: usize) -> Vec<T> {
+    let start = after.map_or(0, |after| sorted.partition_point(|x| x <= after));
+    sorted.iter().cycle().skip(start).take(max.min(sorted.len())).cloned().collect()
 }
 
 /// An item of the plugin whose pull request may still be open.
@@ -118,20 +144,25 @@ pub fn states_of(response: &HttpResponse, numbers: &[u64]) -> HashMap<u64, &'sta
     states
 }
 
-/// What GitHub says of `numbers` (at most [`BATCH`], the lowest first) in `repository`, in one
-/// request. Empty when the read failed.
-fn read(git: &mut Git, repository: &Repository, numbers: &[u64]) -> HashMap<u64, &'static str> {
+/// What GitHub says of `numbers` in `repository`, in one request: all of them when they are at
+/// most [`BATCH`], else the [`BATCH`] after the last asked last time ([`Turns`]). Empty when the
+/// read failed.
+fn read(git: &mut Git, repository: &Repository, numbers: &[u64], turns: &mut Turns) -> HashMap<u64, &'static str> {
     let mut numbers: Vec<u64> = numbers.to_vec();
     numbers.sort_unstable();
     numbers.dedup();
-    numbers.truncate(BATCH);
-    if numbers.is_empty() {
-        return HashMap::new();
+    let key = repository.slug().to_ascii_lowercase();
+    let mut batch = next_turn(&numbers, turns.numbers.get(&key), BATCH);
+    let Some(&last) = batch.last() else { return HashMap::new() };
+    batch.sort_unstable();
+    let Ok(response) = git.http(&request(repository, &batch)) else { return HashMap::new() };
+    // Asked: the next read starts after them. A request not sent leaves the turn where it was.
+    if numbers.len() > BATCH {
+        turns.numbers.insert(key, last);
+    } else {
+        turns.numbers.remove(&key);
     }
-    match git.http(&request(repository, &numbers)) {
-        Ok(response) => states_of(&response, &numbers),
-        Err(_) => HashMap::new(),
-    }
+    states_of(&response, &batch)
 }
 
 /// Sets `item`'s state to `now` on its conversation, when it differs. The owner is the core's to
@@ -158,7 +189,7 @@ fn list(git: &mut Git) -> Option<Value> {
 /// panel's list of open pull requests (`[{ number, draft }]`), which settles the items it holds;
 /// the others are read from GitHub, in one request. Returns how many items changed. Quiet about
 /// every failure: the panel's answer does not depend on it.
-pub fn refresh(git: &mut Git, repository: &Repository, open: &Value) -> usize {
+pub fn refresh(git: &mut Git, repository: &Repository, open: &Value, turns: &mut Turns) -> usize {
     let Some(listed) = list(git) else { return 0 };
     let slug = repository.slug();
     let mine: Vec<Tracked> = tracked(&listed).into_iter().filter(|t| t.repo.eq_ignore_ascii_case(&slug)).collect();
@@ -172,30 +203,30 @@ pub fn refresh(git: &mut Git, repository: &Repository, open: &Value) -> usize {
             None => unlisted.push(t.number),
         }
     }
-    known.extend(read(git, repository, &unlisted));
+    known.extend(read(git, repository, &unlisted, turns));
     mine.iter().filter(|t| known.get(&t.number).is_some_and(|now| apply(git, t, now))).count()
 }
 
-/// Moves the state of every `open` or `draft` pull request item along, repository by repository
-/// (at most [`REPOS`]), one request each. Returns how many items changed.
-pub fn sweep(git: &mut Git) -> usize {
+/// Moves the state of every `open` or `draft` pull request item along, repository by repository,
+/// one request each: all of them when they are at most [`REPOS`], else the [`REPOS`] after the
+/// last one read last time ([`Turns`]). Returns how many items changed.
+pub fn sweep(git: &mut Git, turns: &mut Turns) -> usize {
     let Some(listed) = list(git) else { return 0 };
     let all = tracked(&listed);
-    let mut repos: Vec<(String, Repository)> = Vec::new();
+    let mut repos: BTreeMap<String, Repository> = BTreeMap::new();
     for t in &all {
-        let lower = t.repo.to_ascii_lowercase();
-        if repos.len() < REPOS
-            && !repos.iter().any(|(slug, _)| *slug == lower)
-            && let Some(repository) = repository_of(t.repo)
-        {
-            repos.push((lower, repository));
+        if let Some(repository) = repository_of(t.repo) {
+            repos.entry(t.repo.to_ascii_lowercase()).or_insert(repository);
         }
     }
+    let slugs: Vec<String> = repos.keys().cloned().collect();
+    let chosen = next_turn(&slugs, turns.repo.as_ref(), REPOS);
+    turns.repo = if slugs.len() > REPOS { chosen.last().cloned() } else { None };
     let mut changed = 0;
-    for (lower, repository) in &repos {
+    for lower in &chosen {
         let mine: Vec<&Tracked> = all.iter().filter(|t| t.repo.eq_ignore_ascii_case(lower)).collect();
         let numbers: Vec<u64> = mine.iter().map(|t| t.number).collect();
-        let known = read(git, repository, &numbers);
+        let known = read(git, &repos[lower], &numbers, turns);
         changed += mine.iter().filter(|t| known.get(&t.number).is_some_and(|now| apply(git, t, now))).count();
     }
     changed

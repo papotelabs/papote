@@ -149,8 +149,9 @@ pub fn summary(response: &HttpResponse, repository: &Repository) -> Value {
     json!({ "state": "ok", "repository": repository.slug(), "pulls": pulls, "total": total })
 }
 
-/// The handler `pulls.summary {}`, in the folder `git` runs in.
-pub fn call(git: &mut Git, params: &Value) -> Result<Value, String> {
+/// The handler `pulls.summary {}`, in the folder `git` runs in. `turns`: the pills' next read
+/// ([`pr_states::Turns`]).
+pub fn call(git: &mut Git, params: &Value, turns: &mut pr_states::Turns) -> Result<Value, String> {
     Args::new(params).only(&[])?;
     let repository = match github_remote(git, None) {
         Ok((_, _, repository)) => repository,
@@ -167,7 +168,7 @@ pub fn call(git: &mut Git, params: &Value) -> Result<Value, String> {
     let answer = summary(&response, &repository);
     // The conversations' pull request pills follow what the panel just read ([`pr_states::refresh`]).
     if answer["state"] == json!("ok") {
-        pr_states::refresh(git, &repository, &answer["pulls"]);
+        pr_states::refresh(git, &repository, &answer["pulls"], turns);
     }
     // What the list shows new is reported to Activity (`observe.rs`); never fails the panel.
     if answer["state"] == json!("ok") {

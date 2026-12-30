@@ -341,7 +341,9 @@ export function SelectList<T, G = never>(props: SelectListProps<T, G>) {
 
   const onKey = (e: KeyboardEvent) => {
     own.onKeyDown?.(e);
-    if (e.defaultPrevented || inControl(e)) return;
+    // The Menu key on an element of the row that declares its own menu (a pill) is that menu's:
+    // the shell's listener opens it, not the row's.
+    if (e.defaultPrevented || inControl(e) || (isMenuKey(e) && inOwnMenu(e))) return;
     const key = tabKey();
     const at = key === null ? -1 : indexOf().get(key) ?? -1;
     const item = flat()[at];

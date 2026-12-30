@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::github_api::{Core, CoreLog, rig_core};
 use super::pull_request_tests::{answer, opened, sha, with_fix};
 use super::push_tests::redirected;
-use super::{Rig, TempDir, call, handler};
+use super::{Rig, TempDir, call, handler, sh};
 use crate::pr_meta;
 
 fn core(replies: Vec<Result<Value, String>>) -> Core {
@@ -45,7 +45,7 @@ fn an_opened_pull_request_is_attached_to_the_conversation_as_an_item() {
         &json!({
             "key": "pr:ada/x#12", "kind": "pull-request", "label": "#12", "state": "open",
             "url": "https://github.com/ada/x/pull/12", "title": "Fix the build",
-            "data": { "number": 12, "repo": "ada/x", "head": "fix", "base": "main" },
+            "data": { "number": 12, "repo": "ada/x", "head": "fix", "base": "main", "remote": "origin", "branch": "fix" },
             "actions": [{ "id": "show-changes", "label": "Show changes", "command": "show-pr-changes" }],
         })
     );
@@ -198,6 +198,35 @@ fn show_changes_opens_the_review_on_the_head_against_the_base() {
     // The same as git.show_changes with show: branch gives.
     let shown = call(&mut p, "show_changes", json!({ "show": "branch", "head": "fix", "base": "main" })).unwrap();
     assert_eq!((&shown["base"], &shown["head"]), (&json!("main"), &json!("fix")), "{shown}");
+}
+
+/// The head Show changes compares, as the route names it.
+fn shown_head(p: &mut Rig, data: Value) -> Result<Value, String> {
+    handler(p, pr_meta::SHOW, json!({ "data": data })).map(|answer| answer["route"]["query"]["head"].clone())
+}
+
+/// `fix` was pushed as `published`, and an unrelated local branch is named `published` too: the
+/// pull request's head is the remote's, never that branch.
+#[test]
+fn show_changes_compares_the_remotes_head_not_a_local_branch_of_the_same_name() {
+    let lab = with_fix();
+    let ws = lab.ws();
+    sh(&ws, &["update-ref", "refs/remotes/origin/published", "fix"]);
+    sh(&ws, &["branch", "published", "main"]);
+    let (inner, runs) = redirected(&lab, false, false);
+    let (mut p, _, _) = rig_core(inner, runs, vec![], None);
+    let data = json!({ "number": 12, "repo": "ada/x", "head": "published", "base": "main", "remote": "origin", "branch": "fix" });
+    assert_eq!(shown_head(&mut p, data), Ok(json!("refs/remotes/origin/published")));
+    // An item kept before the remote was: the one remote-tracking branch of that name.
+    let old = json!({ "number": 12, "repo": "ada/x", "head": "published", "base": "main" });
+    assert_eq!(shown_head(&mut p, old), Ok(json!("refs/remotes/origin/published")));
+    // Gone from the remote (merged, then pruned): the branch the pull request was opened from.
+    let pruned = json!({ "head": "deleted", "base": "main", "remote": "origin", "branch": "fix" });
+    assert_eq!(shown_head(&mut p, pruned), Ok(json!("refs/heads/fix")));
+    // Neither: said, never another branch shown.
+    let neither = json!({ "head": "published-2", "base": "main", "remote": "origin", "branch": "gone" });
+    let error = shown_head(&mut p, neither).unwrap_err();
+    assert!(error.contains("origin/published-2") && error.contains("fetch origin"), "{error}");
 }
 
 #[test]

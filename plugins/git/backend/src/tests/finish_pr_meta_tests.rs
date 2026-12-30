@@ -11,7 +11,7 @@ use super::branch_tests::commit;
 use super::finish_tests::{end, ended, with_identity, worktree};
 use super::github_api::{Core, CoreLog, answer, opened, rig_core};
 use super::push_tests::{redirected, with_github};
-use super::{Rig, TempDir, sh};
+use super::{Rig, TempDir, call, sh};
 
 const ACTION: &str = "pull-request";
 
@@ -57,12 +57,15 @@ fn ending_with_a_pull_request_attaches_the_same_item_to_the_ending_conversation(
         json!({
             "key": "pr:ada/x#12", "kind": "pull-request", "label": "#12", "state": "draft",
             "url": "https://github.com/ada/x/pull/12", "title": "Add b",
-            "data": { "number": 12, "repo": "ada/x", "head": "papote/fix", "base": "main" },
+            "data": { "number": 12, "repo": "ada/x", "head": "papote/fix", "base": "main", "remote": "origin", "branch": "papote/fix" },
             "actions": [{ "id": "show-changes", "label": "Show changes", "command": "show-pr-changes" }],
         })
     );
     // The conversation is the host's to say: the end's params named `c_1`, and none goes back.
     assert!(asked[0].1.get("conversation").is_none() && asked[0].1["item"].get("plugin").is_none(), "{asked:?}");
+    // One pill attached is not a sweep of them all: the next call makes the one due.
+    call(&mut p, "status", json!({})).unwrap();
+    assert!(core.borrow().asked[1..].iter().any(|(method, _)| method == "conversation.meta.list"));
 }
 
 #[test]

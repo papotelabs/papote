@@ -19,38 +19,42 @@ use crate::view::{PatchOp, Topic};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
-fn git() -> PluginId {
+pub(super) fn git() -> PluginId {
     PluginId::parse("git").unwrap_or_else(|e| panic!("{e}"))
 }
 
-fn item(plugin: &PluginId, key: &str, state: &str) -> MetaItem {
+pub(super) fn item(plugin: &PluginId, key: &str, state: &str) -> MetaItem {
     let input = json!({ "key": key, "kind": "pull-request", "label": "#7", "state": state });
     MetaInput::parse(&input)
         .and_then(|i| i.into_item(plugin))
         .unwrap_or_else(|e| panic!("{e}"))
 }
 
-fn set(key: &str, state: &str) -> MetaChange {
+pub(super) fn set(key: &str, state: &str) -> MetaChange {
     MetaChange::Set(item(&git(), key, state))
 }
 
-fn saved(w: &World, id: &ConversationId) -> Conversation {
+pub(super) fn saved(w: &World, id: &ConversationId) -> Conversation {
     block_on(w.store.conversation(id)).unwrap().unwrap()
 }
 
-/// The items of each header published for `id` on the workspace's list, in order.
-fn listed(w: &World, id: &ConversationId) -> Vec<Vec<MetaItem>> {
+/// The items published for `id` on the workspace's list, in order: those of each header, and
+/// each patch of the items alone.
+pub(super) fn listed(w: &World, id: &ConversationId) -> Vec<Vec<MetaItem>> {
     let key = id.to_string();
+    let header = crate::path!["conversations", key.as_str()];
+    let items = crate::path!["conversations", key.as_str(), "meta"];
     w.sink
         .ops()
         .into_iter()
         .filter(|(t, _)| *t == Topic::Workspace(w.slug.clone()))
         .filter_map(|(_, op)| match op {
-            PatchOp::Set { path, value } if path == crate::path!["conversations", key.as_str()] => {
+            PatchOp::Set { path, value } if path == header => {
                 serde_json::from_value::<Conversation>(value)
                     .ok()
                     .map(|c| c.meta)
             }
+            PatchOp::Set { path, value } if path == items => serde_json::from_value(value).ok(),
             _ => None,
         })
         .collect()

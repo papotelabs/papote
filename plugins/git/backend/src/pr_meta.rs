@@ -5,7 +5,8 @@
 //! - **Attached** by `git.create_pull_request` once GitHub has the pull request, or has one open
 //!   for that head and base already ([`attach`]): kind [`KIND`], key `pr:<owner>/<repo>#<number>`,
 //!   label `#<number>`, state `open` or `draft`, the pull request's address, its title as the
-//!   tooltip, `data` `{ number, repo, head, base }` and the action `show-changes`, bound to the
+//!   tooltip, `data` `{ number, repo, head, base, remote, branch }` (`head` is the branch's name
+//!   on GitHub, `branch` the local one it was opened from) and the action `show-changes`, bound to the
 //!   manifest's `shell.command` [`COMMAND`], whose handler is [`SHOW`]. A refusal of the core never
 //!   fails the tool; a host that has no conversations ([`crate::host::NO_CONVERSATIONS`]) says
 //!   nothing.
@@ -18,9 +19,12 @@
 //!   keeps its state.
 //! - **Show changes** ([`SHOW`]) opens the Review screen on the head branch against the base, as
 //!   `git.show_changes` with `show: branch` does, from the item's `data` (`{ item }` or the item).
+//!   The head is the remote's (`refs/remotes/<remote>/<head>`), never a local branch that only
+//!   shares its name ([`head_ref`]).
 
 use serde_json::{Value, json};
 
+use crate::compare;
 use crate::git::Git;
 use crate::github;
 use crate::host::NO_CONVERSATIONS;
@@ -44,6 +48,10 @@ pub struct Pr<'a> {
     pub draft: bool,
     pub head: &'a str,
     pub base: &'a str,
+    /// The remote the head was pushed to, whose remote-tracking branch is the head here.
+    pub remote: &'a str,
+    /// The local branch the pull request was opened from (its name on GitHub may differ).
+    pub branch: &'a str,
 }
 
 /// `pr:<owner>/<repo>#<number>`.
@@ -82,7 +90,7 @@ pub fn item(pr: &Pr, state: &str) -> Value {
         "state": state,
         "url": pr.url,
         "title": cut(&github::said(pr.title), TITLE_UNITS),
-        "data": { "number": pr.number, "repo": pr.repository, "head": pr.head, "base": pr.base },
+        "data": { "number": pr.number, "repo": pr.repository, "head": pr.head, "base": pr.base, "remote": pr.remote, "branch": pr.branch },
         "actions": [{ "id": "show-changes", "label": "Show changes", "command": COMMAND }],
     })
 }
@@ -99,15 +107,15 @@ pub fn attach(git: &mut Git, pr: &Pr) -> Option<String> {
     }
 }
 
-/// Attaches the pull request `create_pull_request` opened (its `answer`, which says why under
-/// `conversationItem` when the core refused).
-pub fn attach_answer(git: &mut Git, repository: &str, title: &str, answer: &mut Value) {
-    let (Some(number), Some(url), Some(head), Some(base)) =
-        (answer["number"].as_u64(), answer["url"].as_str(), answer["head"].as_str(), answer["base"].as_str())
+/// Attaches the pull request `create_pull_request` opened from `branch` (its `answer`, which says
+/// why under `conversationItem` when the core refused).
+pub fn attach_answer(git: &mut Git, repository: &str, title: &str, branch: &str, answer: &mut Value) {
+    let (Some(number), Some(url), Some(head), Some(base), Some(remote)) =
+        (answer["number"].as_u64(), answer["url"].as_str(), answer["head"].as_str(), answer["base"].as_str(), answer["remote"].as_str())
     else {
         return;
     };
-    let pr = Pr { repository, number, url, title, draft: answer["draft"] == json!(true), head, base };
+    let pr = Pr { repository, number, url, title, draft: answer["draft"] == json!(true), head, base, remote, branch };
     if let Some(why) = attach(git, &pr) {
         answer["conversationItem"] = json!({ "attached": false, "reason": why });
     }
@@ -133,8 +141,42 @@ pub fn show_changes(git: &mut Git, workspace: &str, params: &Value) -> Result<Va
         show::Refused::Unborn { .. } => "The repository has no commit yet: there is nothing to compare.".to_owned(),
         show::Refused::Gone { .. } => "The main checkout is not there.".to_owned(),
     })?;
-    let ask = Ask { show: Some(Show::Branch), base: Some(base.to_owned()), head: Some(head.to_owned()), rev: None };
+    let head = head_ref(git, data, head)?;
+    let ask = Ask { show: Some(Show::Branch), base: Some(base.to_owned()), head: Some(head), rev: None };
     let shown = show::resolve(git, &place, &ask)
         .map_err(|message| format!("{message}. Fetch the pull request's branches first if this checkout does not have them."))?;
     Ok(json!({ "route": show::route(&shown.source, shown.folder.as_deref(), None) }))
+}
+
+/// Whether the repository has the ref `full` (`refs/…`), a name git takes as it is.
+fn has(git: &mut Git, full: &str) -> Result<bool, String> {
+    Ok(compare::ref_name(full).is_ok() && compare::verify(git, full)?.is_some())
+}
+
+/// The pull request's head as this checkout has it: its remote-tracking branch, never a local
+/// branch that only shares the name it has on GitHub (`local-fix` pushed as `published`, beside
+/// an unrelated `published`). Past that, the branch it was opened from: the remote's branch was
+/// deleted, or not fetched. An item kept before the remote was (`data` with no `remote`): the one
+/// remote-tracking branch of that name, `origin`'s among several, else the name as it is.
+fn head_ref(git: &mut Git, data: &Value, head: &str) -> Result<String, String> {
+    if let Some(remote) = data["remote"].as_str() {
+        let tracking = format!("refs/remotes/{remote}/{head}");
+        if !remote.contains('/') && has(git, &tracking)? {
+            return Ok(tracking);
+        }
+        if let Some(branch) = data["branch"].as_str()
+            && has(git, &format!("refs/heads/{branch}"))?
+        {
+            return Ok(format!("refs/heads/{branch}"));
+        }
+        return Err(format!("{remote}/{head}, the pull request's head, is not in this checkout, nor the branch it was opened from: fetch {remote} first"));
+    }
+    let listing = git.ok(&["for-each-ref", "--format=%(refname)", "refs/remotes"])?;
+    let found = compare::remote_matches(&String::from_utf8_lossy(&listing), head);
+    let origin = format!("refs/remotes/origin/{head}");
+    Ok(match found.as_slice() {
+        [only] => only.clone(),
+        many if many.contains(&origin) => origin,
+        _ => head.to_owned(),
+    })
 }

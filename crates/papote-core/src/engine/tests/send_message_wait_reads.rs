@@ -195,7 +195,7 @@ fn a_turn_that_fails_to_save_the_read_is_not_followed_but_the_turn_that_reads_it
 
 /// Polls `fut` until the gated save it starts is held, then drops it: a connection that closed
 /// while its request saved.
-fn dropped_during_the_save<F: Future>(fut: F, gate: &GatedStore) {
+pub(super) fn dropped_during_the_save<F: Future>(fut: F, gate: &GatedStore) {
     block_on(async {
         let mut fut = pin!(fut);
         poll_fn(|cx| match fut.as_mut().poll(cx) {

@@ -7,7 +7,7 @@
 use papote_plugin_sdk::{Outbox, Plugin, RpcError, ToolCall, ToolResult};
 use serde_json::Value;
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::finish;
 use crate::git::{Git, Refusal, WORKSPACE, deadline_in, open_repo, working_folder, workspace_host_path};
@@ -54,19 +54,19 @@ impl GitPlugin {
     /// After a call that was answered: brings the pull request pills up to date
     /// ([`pr_states::sweep`]) when the last time was a minute ago or never, which is how the
     /// plugin learns the conversation list may have been opened (the core tells a backend nothing
-    /// then). `fresh` is a call that has just read or written the pills itself; `started` is
-    /// when the call began: a slow one is not made slower.
-    fn tend_pills(&mut self, started: Instant, fresh: bool) {
+    /// then). `started` is when the call began and `budget_ms` the time it has: a slow one is not
+    /// made slower, and the sweep ends before the call's time does ([`pr_states::sweep_end`]).
+    fn tend_pills(&mut self, started: Instant, budget_ms: u64) {
         let now = self.host.now();
-        if fresh {
-            self.pills.done(now);
+        if now.saturating_duration_since(started) > pr_states::TOO_SLOW {
             return;
         }
-        if now.saturating_duration_since(started) > pr_states::TOO_SLOW || !self.pills.take(now) {
+        let Some(end) = pr_states::sweep_end(now, started + Duration::from_millis(budget_ms)) else { return };
+        if !self.pills.take(now) {
             return;
         }
-        let mut git = Git::new(self.host.as_mut(), WORKSPACE, Vec::new(), self.limits.timeout_read_ms).until(Some(deadline_in(pr_states::SWEEP_MS)));
-        pr_states::sweep(&mut git);
+        let mut git = Git::new(self.host.as_mut(), WORKSPACE, Vec::new(), self.limits.timeout_read_ms).until(Some(end));
+        pr_states::sweep(&mut git, &mut self.handlers.turns);
     }
 
     fn run_tool(&mut self, name: &str, arguments: &Value, meta: &Value, out: &mut Outbox) -> Result<Value, String> {
@@ -205,8 +205,11 @@ impl Plugin for GitPlugin {
         } else {
             self.run_tool(call.name, call.arguments, call.meta, out).map(|value| ToolResult::json(&value))
         };
-        // `create_pull_request` has attached its pill: it is up to date.
-        self.tend_pills(started, call.name == pull_request::NAME);
+        // `create_pull_request` has asked GitHub already, and attached its pill: no sweep after it.
+        // Its one pill is not all of them: the next call still sweeps when one is due.
+        if call.name != pull_request::NAME {
+            self.tend_pills(started, TOOL_MS);
+        }
         answer
     }
 
@@ -219,8 +222,12 @@ impl Plugin for GitPlugin {
         } else {
             return Err(RpcError::no_method(method));
         };
-        // The panel's read refreshes the pills itself, and End → pull request attaches its own.
-        self.tend_pills(started, method == pulls::NAME || method == finish::END);
+        // Not after the editor's calls, whose time is short, nor after the panel's read, which
+        // refreshed its own repository's pills, nor after End, which may have attached one: one
+        // repository or one pill is not all of them, so the next call still sweeps when one is due.
+        if !handlers::SLOTS.contains(&method) && method != pulls::NAME && method != finish::END {
+            self.tend_pills(started, handlers::budget_ms(method));
+        }
         answer
     }
 

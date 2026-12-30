@@ -23,9 +23,9 @@ const TONES: Readonly<Record<string, MetaTone>> = {
   draft: "neutral",
 };
 
-/** The tone of `state` (none: neutral). */
+/** The tone of `state` (none, or one the table does not hold itself, such as `constructor`: neutral). */
 export function metaTone(state: string | undefined): MetaTone {
-  return (state === undefined ? undefined : TONES[state]) ?? "neutral";
+  return state !== undefined && Object.hasOwn(TONES, state) ? (TONES[state] ?? "neutral") : "neutral";
 }
 
 /** The tooltip: the item's title, else its label with its state. */
@@ -53,11 +53,12 @@ export function metaCommand(snapshot: PluginsSnapshot | undefined, workspace: st
 
 /**
  * Runs `action` of `item`: the plugin's command, with a copy of the item taken now as its
- * argument (`{ item }`). Its failure is said in a toast signed by the plugin (shellMenu.ts).
- * Answers whether the plugin offered the command.
+ * argument (`{ item }`), a command backed by an `event` getting it in its notice too. Its failure
+ * is said in a toast signed by the plugin (shellMenu.ts). Answers whether the plugin offered the command.
  */
 export function runMetaAction(workspace: string, command: PluginCommand | null, item: MetaItem): boolean {
   if (command === null) return false;
-  void runCommand(workspace, command.plugin, command.command, factsOf({ item }));
+  const facts = factsOf({ item });
+  void runCommand(workspace, command.plugin, command.command, facts, "palette", undefined, facts);
   return true;
 }

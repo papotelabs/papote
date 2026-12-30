@@ -112,6 +112,7 @@ mod plugin_gate;
 mod plugin_gate_allow;
 mod plugin_list;
 mod plugin_meta;
+mod plugin_meta_races;
 mod plugin_start;
 mod plugin_tags;
 mod plugins;

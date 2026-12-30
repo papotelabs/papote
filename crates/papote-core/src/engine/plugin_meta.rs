@@ -4,9 +4,10 @@
 //! The items are not part of what the loop saves with its header (the store keeps them apart,
 //! [`ChangeSet::conversation_meta`]), so a change is written at once, even while a turn runs,
 //! and never waits for the loop as a tag does. One change is made at a time, so two plugins'
-//! requests cannot overwrite each other's list. The header published afterwards carries the
-//! items, and so does every header the loop publishes from then on, though it loaded its own
-//! before ([`Engine::overlay_meta`]).
+//! requests cannot overwrite each other's list. Only the items are published afterwards, never
+//! the header they were read with ([`Engine::publish_meta`]), and every header the loop
+//! publishes from then on carries them, though it loaded its own before
+//! ([`Engine::overlay_meta`]).
 
 use super::Engine;
 use crate::conversation::Conversation;
@@ -14,8 +15,10 @@ use crate::conversation_meta::{
     ListParams, ListedItem, MetaChange, MetaItem, MetaRefusal, changed_by, owns,
 };
 use crate::ids::{ConversationId, WorkspaceSlug};
+use crate::path;
 use crate::plugin::names::PluginId;
 use crate::store::ChangeSet;
+use crate::view::{PatchOp, Topic};
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
@@ -85,24 +88,65 @@ impl Engine {
         } else {
             MetaRefusal::NoCaller
         };
-        let mut conv = self.meta_conversation(ws, id, gone).await?;
+        let conv = self.meta_conversation(ws, id, gone).await?;
         if owned && !owns(&conv.meta, plugin) {
             return Err(MetaRefusal::NotAttached);
         }
         let after = changed_by(&conv.meta, plugin, change)?;
-        if after == conv.meta {
+        if after != conv.meta {
+            self.commit(ChangeSet {
+                conversation_meta: vec![(id.clone(), after.clone())],
+                ..Default::default()
+            })
+            .await
+            .map_err(unavailable)?;
+        } else if !self.written_differs(id, &after) {
             return Ok(of_plugin(&after, plugin));
         }
-        self.commit(ChangeSet {
-            conversation_meta: vec![(id.clone(), after.clone())],
-            ..Default::default()
-        })
-        .await
-        .map_err(unavailable)?;
+        // Also when the store already held `after`: a save that landed after its request was
+        // dropped (a plugin stopped) left the items remembered here, and shown, behind it.
         lock(&self.meta.written).insert(id.clone(), after.clone());
-        conv.meta = after;
-        self.publish_conversation(&conv);
-        Ok(of_plugin(&conv.meta, plugin))
+        self.publish_meta(&conv, &after);
+        Ok(of_plugin(&after, plugin))
+    }
+
+    /// Whether the items remembered for `id` are not `saved`, the store's.
+    fn written_differs(&self, id: &ConversationId, saved: &[MetaItem]) -> bool {
+        lock(&self.meta.written)
+            .get(id)
+            .is_some_and(|items| items != saved)
+    }
+
+    /// Publishes only the items of `conv`, on the topics its header goes to. Not the header
+    /// read before the change: a newer one may have been published meanwhile (the loop's, at a
+    /// turn's end), which it would overwrite. A deletion waits for the change
+    /// ([`Engine::meta_quiet`]), so its `null` always comes after these patches.
+    fn publish_meta(&self, conv: &Conversation, items: &[MetaItem]) {
+        self.ports.sink.publish(
+            &Topic::Conversation(conv.id.clone()),
+            vec![PatchOp::set(path!["conversation", "meta"], &items)],
+        );
+        if conv.automation.is_some() {
+            return;
+        }
+        let key = conv.id.to_string();
+        let in_list = || PatchOp::set(path!["conversations", key.as_str(), "meta"], &items);
+        self.ports
+            .sink
+            .publish(&Topic::Conversations, vec![in_list()]);
+        if let Some(slug) = &conv.workspace {
+            self.ports
+                .sink
+                .publish(&Topic::Workspace(slug.clone()), vec![in_list()]);
+        }
+    }
+
+    /// Waits for the change of items in progress, if any, and holds the next one off until
+    /// dropped: a conversation's deletion holds it, so no change publishes its items into a
+    /// list after the deletion's `null` there. A change never waits on a conversation's hold,
+    /// so taking this under one cannot deadlock.
+    pub(super) async fn meta_quiet(&self) -> futures_util::lock::MutexGuard<'_, ()> {
+        self.meta.one_at_a_time.lock().await
     }
 
     /// The plugin's own items across the conversations of `ws`, in the order of the list

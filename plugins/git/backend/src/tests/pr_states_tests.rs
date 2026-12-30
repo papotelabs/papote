@@ -9,11 +9,11 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use super::github_api::{Core, CoreLog, Requests, answer, rig_core};
-use super::pull_request_tests::with_fix;
+use super::pull_request_tests::{opened, sha, with_fix};
 use super::push_tests::redirected;
 use super::{Rig, TempDir, call, handler};
 use crate::host::HttpResponse;
-use crate::pr_states::{EVERY, Pace, states_of};
+use crate::pr_states::{EVERY, Pace, SWEEP_LEAST_MS, SWEEP_MS, states_of, sweep_end};
 
 fn core(replies: Vec<Result<Value, String>>) -> Core {
     Rc::new(RefCell::new(CoreLog { asked: Vec::new(), replies: replies.into() }))
@@ -25,7 +25,8 @@ fn rig_with(lab: &TempDir, answers: Vec<Result<HttpResponse, String>>, core: &Co
     (rig, seen)
 }
 
-fn item(conversation: &str, repo: &str, number: u64, state: &str) -> Value {
+/// A `conversation.meta.list` row: pull request `number` of `repo`, in `state`.
+pub(super) fn item(conversation: &str, repo: &str, number: u64, state: &str) -> Value {
     json!({ "conversation": conversation, "item": {
         "plugin": "git", "key": format!("pr:{repo}#{number}"), "kind": "pull-request", "label": format!("#{number}"), "state": state,
         "data": { "number": number, "repo": repo, "head": "fix", "base": "main" } } })
@@ -69,7 +70,7 @@ fn the_first_call_after_the_start_brings_the_open_items_up_to_date_one_request_a
 }
 
 #[test]
-fn it_is_rate_limited_to_once_a_minute_and_never_follows_the_calls_that_refreshed_themselves() {
+fn it_is_rate_limited_to_once_a_minute() {
     let lab = with_fix();
     let core = core(vec![]);
     let (mut p, _) = rig_with(&lab, vec![], &core);
@@ -79,14 +80,53 @@ fn it_is_rate_limited_to_once_a_minute_and_never_follows_the_calls_that_refreshe
     call(&mut p, "status", json!({})).unwrap();
     call(&mut p, "log", json!({})).unwrap();
     assert_eq!(lists(&core), 1);
-    // A restart is a first call again.
-    let core = self::core(vec![]);
+}
+
+/// The panel's read refreshes its own repository's pills, and a pull request opened attaches its
+/// one pill: neither is followed by a sweep, and neither counts as one, so the next call sweeps.
+#[test]
+fn a_partial_refresh_is_not_counted_as_a_sweep() {
+    let lab = with_fix();
+    let core = core(vec![]);
     let (mut p, _) = rig_with(&lab, vec![graph(json!({ "pullRequests": { "totalCount": 0, "nodes": [] } }))], &core);
-    // The panel's own read counts as the sweep: it lists once for itself, and no more after.
     handler(&mut p, "pulls.summary", json!({})).unwrap();
-    assert_eq!(lists(&core), 1);
+    assert_eq!(lists(&core), 1, "the panel lists once for its own repository");
+    call(&mut p, "status", json!({})).unwrap();
+    assert_eq!(lists(&core), 2, "the sweep of every repository is still due");
+    call(&mut p, "status", json!({})).unwrap();
+    assert_eq!(lists(&core), 2);
+
+    let core = self::core(vec![]);
+    let (mut p, _) = rig_with(&lab, vec![opened(12, "main", "fix", false, &sha(&lab, "fix"))], &core);
+    call(&mut p, "create_pull_request", json!({ "title": "Fix", "base": "main" })).unwrap();
+    assert_eq!(lists(&core), 0, "no sweep after the call that opened the pull request");
     call(&mut p, "status", json!({})).unwrap();
     assert_eq!(lists(&core), 1);
+}
+
+/// Files' `slot.call` for the editor has a short time: no sweep takes it, and the sweep waits for
+/// the next call.
+#[test]
+fn the_editors_calls_are_never_followed_by_a_sweep() {
+    let lab = with_fix();
+    let core = core(vec![]);
+    let (mut p, _) = rig_with(&lab, vec![], &core);
+    let params = json!({ "workspace": "lab", "slot": "files.tree.decorations", "args": {} });
+    handler(&mut p, crate::decorations::NAME, params).unwrap();
+    assert_eq!(lists(&core), 0);
+    call(&mut p, "status", json!({})).unwrap();
+    assert_eq!(lists(&core), 1);
+}
+
+#[test]
+fn a_sweep_never_runs_past_the_end_of_the_calls_time() {
+    let now = Instant::now();
+    let ms = Duration::from_millis;
+    assert_eq!(sweep_end(now, now + ms(60_000)), Some(now + ms(SWEEP_MS)));
+    assert_eq!(sweep_end(now, now + ms(3_000)), Some(now + ms(3_000)), "what is left of the call's time");
+    assert_eq!(sweep_end(now, now + ms(SWEEP_LEAST_MS)), Some(now + ms(SWEEP_LEAST_MS)));
+    assert_eq!(sweep_end(now, now + ms(SWEEP_LEAST_MS - 1)), None, "too little left: no sweep");
+    assert_eq!(sweep_end(now + ms(1), now), None);
 }
 
 #[test]
@@ -141,12 +181,11 @@ fn the_pace_allows_the_first_sweep_then_one_a_minute() {
     assert!(!pace.take(start + Duration::from_secs(30)));
     assert!(!pace.take(start + EVERY - Duration::from_millis(1)));
     assert!(pace.take(start + EVERY));
-    // A read that settled the items counts as a sweep.
-    pace.done(start + Duration::from_secs(100));
-    assert!(!pace.take(start + Duration::from_secs(130)));
-    assert!(pace.take(start + Duration::from_secs(161)));
+    assert!(!pace.take(start + EVERY + Duration::from_secs(59)));
+    assert!(pace.take(start + EVERY + EVERY));
 }
 
+/// Which ones get their turn past the limits: `pr_turns_tests.rs`.
 #[test]
 fn at_most_five_repositories_and_fifty_pull_requests_a_request_are_asked() {
     let lab = with_fix();
@@ -157,13 +196,7 @@ fn at_most_five_repositories_and_fifty_pull_requests_a_request_are_asked() {
     call(&mut p, "status", json!({})).unwrap();
     let seen = seen.borrow();
     assert_eq!(seen.len(), 5, "five repositories at most");
-    // `o/r1` to `o/r5` come first in the list: ada/x is never reached.
-    assert!(seen.iter().all(|r| r.json.as_ref().unwrap()["variables"]["owner"] == "o"));
-    drop(seen);
-    let core = self::core(vec![Ok(json!({ "items": (1..=60).map(|n| item(&format!("c_{n}"), "ada/x", n, "open")).collect::<Vec<_>>() }))]);
-    let (mut p, seen) = rig_with(&lab, vec![], &core);
-    call(&mut p, "status", json!({})).unwrap();
-    let seen = seen.borrow();
-    let query = seen[0].json.as_ref().unwrap()["query"].as_str().unwrap();
-    assert_eq!(query.matches("pullRequest(number:").count(), 50);
+    // By name, ada/x comes first.
+    let ada = seen.iter().find(|r| r.json.as_ref().unwrap()["variables"]["owner"] == "ada").expect("ada/x is read");
+    assert_eq!(ada.json.as_ref().unwrap()["query"].as_str().unwrap().matches("pullRequest(number:").count(), 50);
 }

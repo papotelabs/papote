@@ -17,8 +17,9 @@
 //!
 //! No grant is asked, as for tags: an item is in the plugin's own namespace, shown with its name,
 //! and no plugin can read or touch another's. Each `set` and `remove` is logged in Activity
-//! (`interface: "conversation"`, the conversation as target), a refusal too; the item's text, url
-//! and data are not.
+//! (`interface: "conversation"`, the conversation as target, `no conversation` when none is
+//! known), a refusal too, bad params and a missing caller included; the item's text, url and
+//! data are not (a bad param's refusal is logged as `invalid params`).
 
 use crate::callers::Caller;
 use crate::requests::Answer;
@@ -64,33 +65,100 @@ fn target(
     }
 }
 
-/// `change` made on `conversation`, logged in Activity either way.
+/// A `set` or `remove` ready for the core: its conversation and whether the plugin named it
+/// ([`target`]), the change, and how Activity says it.
+struct Prepared {
+    at: (ConversationId, bool),
+    change: MetaChange,
+    what: String,
+}
+
+/// A `set` or `remove` refused before the core: the conversation it named, if any, and why.
+type Early = (Option<ConversationId>, MetaRefusal);
+
+/// Why Activity says a request was refused. Not a bad param's message: one that quotes what
+/// the plugin sent (a parse error) could carry the item's text, url or data.
+fn logged_reason(refusal: &MetaRefusal) -> String {
+    if refusal.is_invalid() {
+        "invalid params".to_owned()
+    } else {
+        refusal.to_string()
+    }
+}
+
+/// The change `prepared` made through the core, logged in Activity whatever the outcome: a
+/// refusal before the core too, with the conversation it named as target (else
+/// `no conversation`).
 async fn change(
     access: &ConversationAccess,
     port: &dyn PluginConversations,
-    (conversation, owned): (ConversationId, bool),
-    change: MetaChange,
-    what: String,
+    prepared: Result<Prepared, Early>,
 ) -> Answer {
-    let made = port
-        .change_meta(&access.ws, &conversation, &access.plugin, &change, owned)
-        .await;
-    let (outcome, reason) = match &made {
-        Ok(_) => (ActivityOutcome::Allowed, Some(what)),
-        Err(e @ MetaRefusal::Unavailable(_)) => (ActivityOutcome::Failed, Some(e.to_string())),
-        Err(e) => (ActivityOutcome::Refused, Some(e.to_string())),
+    let (conversation, made) = match prepared {
+        Ok(Prepared {
+            at: (conversation, owned),
+            change,
+            what,
+        }) => {
+            let made = port
+                .change_meta(&access.ws, &conversation, &access.plugin, &change, owned)
+                .await;
+            (Some(conversation), made.map(|items| (items, what)))
+        }
+        Err((named, refusal)) => (named, Err(refusal)),
     };
+    let (outcome, reason) = match &made {
+        Ok((_, what)) => (ActivityOutcome::Allowed, what.clone()),
+        Err(e @ MetaRefusal::Unavailable(_)) => (ActivityOutcome::Failed, e.to_string()),
+        Err(e) => (ActivityOutcome::Refused, logged_reason(e)),
+    };
+    let target = conversation
+        .as_ref()
+        .map_or_else(|| "no conversation".to_owned(), ToString::to_string);
     (access.log)(Activity::one(
         access.ws.clone(),
         &access.plugin,
         ActivityInterface::Conversation,
-        conversation.to_string(),
+        target,
         outcome,
         0,
-        reason,
+        Some(reason),
     ));
-    let items = made.map_err(|e| refused(&e))?;
+    let (items, _) = made.map_err(|e| refused(&e))?;
     Ok(json!({ "items": items }))
+}
+
+/// A `conversation.meta.set` checked and aimed, or why not.
+fn prepare_set(
+    access: &ConversationAccess,
+    serving: Option<u64>,
+    params: &Value,
+) -> Result<Prepared, Early> {
+    let SetParams { item, conversation } = SetParams::parse(params).map_err(|e| (None, e))?;
+    let early = |e| (conversation.clone(), e);
+    let item = MetaInput::into_item(item, &access.plugin).map_err(early)?;
+    check_commands(access, &item).map_err(early)?;
+    let at = target(access, serving, conversation.clone()).map_err(early)?;
+    Ok(Prepared {
+        what: format!("set {} {}", item.kind, item.key),
+        at,
+        change: MetaChange::Set(item),
+    })
+}
+
+/// A `conversation.meta.remove` aimed, or why not.
+fn prepare_remove(
+    access: &ConversationAccess,
+    serving: Option<u64>,
+    params: &Value,
+) -> Result<Prepared, Early> {
+    let RemoveParams { key, conversation } = RemoveParams::parse(params).map_err(|e| (None, e))?;
+    let at = target(access, serving, conversation.clone()).map_err(|e| (conversation, e))?;
+    Ok(Prepared {
+        what: format!("removed {key}"),
+        at,
+        change: MetaChange::Remove(key),
+    })
 }
 
 /// Refuses an action whose command the plugin's manifest does not declare.
@@ -118,21 +186,14 @@ pub(crate) async fn answer(
     params: &Value,
 ) -> Answer {
     match method {
-        SET => {
-            let SetParams { item, conversation } =
-                SetParams::parse(params).map_err(|e| refused(&e))?;
-            let item = MetaInput::into_item(item, &access.plugin).map_err(|e| refused(&e))?;
-            check_commands(access, &item).map_err(|e| refused(&e))?;
-            let at = target(access, serving, conversation).map_err(|e| refused(&e))?;
-            let what = format!("set {} {}", item.kind, item.key);
-            change(access, port.as_ref(), at, MetaChange::Set(item), what).await
-        }
+        SET => change(access, port.as_ref(), prepare_set(access, serving, params)).await,
         REMOVE => {
-            let RemoveParams { key, conversation } =
-                RemoveParams::parse(params).map_err(|e| refused(&e))?;
-            let at = target(access, serving, conversation).map_err(|e| refused(&e))?;
-            let what = format!("removed {key}");
-            change(access, port.as_ref(), at, MetaChange::Remove(key), what).await
+            change(
+                access,
+                port.as_ref(),
+                prepare_remove(access, serving, params),
+            )
+            .await
         }
         LIST => {
             let query = ListParams::parse(params).map_err(|e| refused(&e))?;

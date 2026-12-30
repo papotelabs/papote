@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MenuAction, MenuEntry, MenuFacts } from "../src/ui/lib/contextMenu";
 
 const world = vi.hoisted(() => ({ snapshot: undefined as PluginsSnapshot | undefined, workspaces: [] as (string | null)[] }));
-const calls = vi.hoisted(() => ({ opened: [] as unknown[][], copied: [] as string[] }));
+const calls = vi.hoisted(() => ({ opened: [] as unknown[][], copied: [] as string[], events: [] as unknown[][] }));
 
 vi.mock("../src/state/plugins", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/state/plugins")>()),
@@ -23,6 +23,7 @@ vi.mock("../src/state/plugins", async (importOriginal) => ({
     world.workspaces.push(slug());
     return { status: "ready", error: null, errorCode: null, data: slug() === null ? undefined : world.snapshot };
   },
+  deliverViewEvent: (...args: unknown[]) => { calls.events.push(args); },
 }));
 vi.mock("../src/state/external", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/state/external")>()),
@@ -39,6 +40,8 @@ const { metaEntries } = await import("../src/ui/dock/metaMenu");
 const { metaTone, metaTooltip, metaName, metaSplit } = await import("../src/state/conversationMeta");
 const { providerOf } = await import("../src/ui/lib/contextMenu");
 const { SelectList } = await import("../src/ui/lib/SelectList");
+const { setMenuOpener } = await import("../src/ui/lib/contextMenuListener");
+const { commandViewEvent, runCommand } = await import("../src/state/shellMenu");
 
 function plugin(id: string, commands: string[]): PluginView {
   const added: PluginGrant = { plugin: id, version: "0.1.0", permissions: {} as PluginGrant["permissions"], programPaths: {},
@@ -88,6 +91,7 @@ beforeEach(() => {
   world.workspaces = [];
   calls.opened = [];
   calls.copied = [];
+  calls.events = [];
   selected = 0;
   request.mockImplementation(() => Promise.resolve({ value: null }));
 });
@@ -121,6 +125,12 @@ describe("the pills", () => {
     draw(states.map((state, i) => item({ key: `k${String(i)}`, state })).slice(0, 3));
     expect(pills().map((p) => p.className.match(/(ok|accent|bad)-text|text-muted/)?.[0])).toEqual(["ok-text", "accent-text", "bad-text"]);
     expect(states.map((s) => metaTone(s))).toEqual(["ok", "accent", "bad", "bad", "neutral", "neutral", "neutral"]);
+  });
+
+  it("gives the neutral tone to a state named like an inherited property", () => {
+    expect(["constructor", "toString", "__proto__", "hasOwnProperty"].map((s) => metaTone(s))).toEqual(["neutral", "neutral", "neutral", "neutral"]);
+    draw([item({ state: "constructor" })]);
+    expect(pills()[0]?.className).toContain("text-muted");
   });
 
   it("keeps three pills and says the rest as +N, naming them in its tooltip", () => {
@@ -166,8 +176,8 @@ describe("a click on a pill", () => {
     expect(calls.opened).toHaveLength(1);
   });
 
-  it("does nothing for a pill without an address, and the row still gets the click", () => {
-    draw([item({ url: undefined })]);
+  it("does nothing for a pill with neither an address nor actions, and the row still gets the click", () => {
+    draw([item({ url: undefined, actions: undefined })]);
     const pill = pills()[0];
     expect(pill?.getAttribute("role")).toBe("note");
     expect(pill?.hasAttribute("tabindex")).toBe(false);
@@ -175,6 +185,40 @@ describe("a click on a pill", () => {
     pill?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(calls.opened).toEqual([]);
     expect(selected).toBe(1);
+  });
+});
+
+describe("a pill with actions but no address", () => {
+  let opened: { target: Element; via: string }[] = [];
+  let unset: (() => void) | undefined;
+  beforeEach(() => {
+    opened = [];
+    unset = setMenuOpener((target, via) => { opened.push({ target, via }); });
+  });
+  afterEach(() => { unset?.(); });
+
+  it("is a menu button the keyboard reaches, whose Enter, Space and click open its own menu", () => {
+    draw([item({ url: undefined })]);
+    const pill = pills()[0] as HTMLElement;
+    expect(pill.getAttribute("role")).toBe("button");
+    expect(pill.getAttribute("aria-haspopup")).toBe("menu");
+    pill.focus();
+    expect(document.activeElement).toBe(pill);
+    pill.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    expect(opened).toEqual([]);
+    for (const key of ["Enter", " "]) pill.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    pill.click();
+    pill.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(opened).toEqual([{ target: pill, via: "key" }, { target: pill, via: "key" }, { target: pill, via: "mouse" }]);
+    expect(calls.opened).toEqual([]);
+    expect(selected).toBe(0);
+  });
+
+  it("keeps Space to the row on a link pill", () => {
+    draw([PR]);
+    pills()[0]?.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    expect(calls.opened).toEqual([]);
+    expect(opened).toEqual([]);
   });
 });
 
@@ -198,6 +242,25 @@ describe("a pill inside a list row that has a menu of its own", () => {
     expect(contextmenu(label)).toBe(true);
     expect(onMenu).not.toHaveBeenCalled();
     contextmenu(host.querySelector("[role=option]"));
+    expect(onMenu).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the Menu key and Shift+F10 on a focused pill to the pill's menu, and on the row to the row's", () => {
+    const { host, onMenu } = drawList([PR, item({ key: "k2", url: undefined })]);
+    for (const pill of host.querySelectorAll<HTMLElement>("[data-meta-item]")) {
+      for (const init of [{ key: "F10", shiftKey: true }, { key: "ContextMenu" }]) {
+        pill.focus();
+        const e = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+        pill.dispatchEvent(e);
+        // Not taken: the shell's listener opens the menu the pill declared.
+        expect(e.defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(pill);
+      }
+    }
+    expect(onMenu).not.toHaveBeenCalled();
+    const row = host.querySelector<HTMLElement>("[role=option]");
+    row?.focus();
+    row?.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
     expect(onMenu).toHaveBeenCalledTimes(1);
   });
 
@@ -241,6 +304,21 @@ describe("a pill's menu", () => {
     action(entriesOf(pills()[0] as HTMLElement), "meta-action-show-changes")?.run();
     await vi.waitFor(() => { expect(request).toHaveBeenCalled(); });
     expect(request.mock.calls).toEqual([["plugin.runCommand", { workspace: "dev", plugin: "git", command: "show-pr-changes", context: { item: PR } }]]);
+  });
+
+  it("sends the item in the notice of an action backed by an event, and only there", async () => {
+    const git = plugin("git", []);
+    git.commands = [{ id: "show-pr-changes", title: "Show", keys: [], event: "show-pr", global: false }];
+    world.snapshot = snapshot(git);
+    draw([PR]);
+    action(entriesOf(pills()[0] as HTMLElement), "meta-action-show-changes")?.run();
+    expect(calls.events).toEqual([["dev", "git", "show-pr", { item: PR, source: "palette" }]]);
+    // Another event command gets its notice as before, whatever context it runs with.
+    const command = git.commands[0];
+    if (command) await runCommand("dev", git, command, { item: PR }, "key");
+    expect(calls.events.at(-1)).toEqual(["dev", "git", "show-pr", { source: "key" }]);
+    expect(commandViewEvent("global", "cap", { source: "x", capture: "y", item: 1 })).toEqual({ item: 1, source: "global", capture: "cap" });
+    expect(request).not.toHaveBeenCalled();
   });
 
   it("disables an action its plugin does not offer, and running it calls nothing", () => {

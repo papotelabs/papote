@@ -315,6 +315,57 @@ async fn an_action_may_name_only_a_command_the_plugin_declares() {
 }
 
 #[tokio::test]
+async fn a_set_or_remove_refused_before_the_core_is_logged_without_the_items_content() {
+    let s = setup();
+    let mut undeclared = item("k");
+    undeclared["actions"][0]["command"] = json!("format-disk");
+    let mut leaky = item("k");
+    // A state the rules refuse, which the plugin's answer quotes back to it.
+    leaky["state"] = json!("Secret-state");
+    let refusals = [
+        (SET, json!({ "item": item("k") }), "no conversation"),
+        (REMOVE, json!({ "key": "k" }), "no conversation"),
+        (
+            SET,
+            json!({ "serving": TOOL_CALL, "item": leaky }),
+            "no conversation",
+        ),
+        (REMOVE, json!({ "serving": TOOL_CALL }), "no conversation"),
+        (SET, json!({ "item": undeclared, "conversation": B }), B),
+    ];
+    for (method, params, target) in refusals {
+        let answer = ask(&s, method, params.clone()).await;
+        assert!(answer.is_err(), "{method} {params}: {answer:?}");
+        let logged = s.logged.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let last = logged
+            .last()
+            .unwrap_or_else(|| panic!("{method} {params}: not logged"));
+        assert_eq!(
+            (last.target.as_str(), last.outcome),
+            (target, ActivityOutcome::Refused),
+            "{method} {params}"
+        );
+        assert!(!format!("{last:?}").contains("Secret"), "{last:?}");
+    }
+    assert_eq!(s.logged.lock().unwrap_or_else(|p| p.into_inner()).len(), 5);
+    let logged = s.logged.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    assert!(
+        logged[0]
+            .reason
+            .as_deref()
+            .is_some_and(|r| r.contains("no conversation is calling"))
+    );
+    assert_eq!(logged[2].reason.as_deref(), Some("invalid params"));
+    assert!(
+        s.core
+            .asked
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_empty()
+    );
+}
+
+#[tokio::test]
 async fn caps_and_bad_params_are_refused_and_logged_and_list_answers_from_any_message() {
     let s = setup();
     for i in 0..10 {

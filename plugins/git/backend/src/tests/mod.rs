@@ -33,6 +33,7 @@ mod parse_tests;
 mod paths_tests;
 mod pr_meta_tests;
 mod pr_states_tests;
+mod pr_turns_tests;
 mod pull_request_remote_tests;
 mod pull_request_tests;
 mod pull_tests;

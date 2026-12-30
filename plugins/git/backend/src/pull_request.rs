@@ -269,7 +269,7 @@ pub fn create(git: &mut Git, repo: &Repo, args: &PullArgs) -> Result<Value, Valu
             answer["remote"] = json!(remote);
             let wanted = auto_merge::wanted(args.auto_merge, args.draft);
             answer["autoMerge"] = auto_merge::enable(git, wanted, answer["draft"] == json!(true), node.as_deref());
-            pr_meta::attach_answer(git, &repository.slug(), title, &mut answer);
+            pr_meta::attach_answer(git, &repository.slug(), title, &branch, &mut answer);
             work.done();
             if let (Some(number), Some(url)) = (answer["number"].as_u64(), answer["url"].as_str()) {
                 let slug = repository.slug();
@@ -310,6 +310,8 @@ pub fn create(git: &mut Git, repo: &Repo, args: &PullArgs) -> Result<Value, Valu
                     draft: open.draft,
                     head: &head,
                     base: &base,
+                    remote: &remote,
+                    branch: &branch,
                 };
                 if let Some(why) = pr_meta::attach(git, &pr) {
                     answer["conversationItem"] = json!({ "attached": false, "reason": why });

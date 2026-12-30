@@ -113,6 +113,8 @@ pub struct State {
     pub edits: u64,
     /// HEAD's text of the files the change bars were asked about (`linechanges.rs`).
     pub heads: HeadCache,
+    /// Which repositories and pull requests the pills' next read starts at (`pr_states.rs`).
+    pub turns: crate::pr_states::Turns,
 }
 
 fn string<'a>(params: &'a Value, key: &str) -> Result<Option<&'a str>, String> {
@@ -279,7 +281,7 @@ pub fn call(git: &mut Git, workspace: &str, limits: &Limits, state: &mut State, 
             };
             compare::file(git, limits, &file)
         }
-        pulls::NAME => pulls::call(git, params),
+        pulls::NAME => pulls::call(git, params, &mut state.turns),
         _ if review::NAMES.contains(&method) => review::call(git, &repo, limits, method, params),
         _ if WRITES.contains(&method) => Ok(write(git, &repo, workspace, limits, method, params, folder.is_some())?),
         _ if EDITS.contains(&method) => edit_write(git, &repo, workspace, limits, method, params),
@@ -424,16 +426,24 @@ pub fn git_for<'a>(host: &'a mut dyn crate::host::Host, workspace: &str, timeout
     Git::new(host, WORKSPACE, vec![workspace.to_owned()], timeout_ms).until(Some(deadline))
 }
 
-/// The end of a handler call's time, from now: shorter for the handlers Files' `slot.call`
-/// reaches (`gutter`, `decorations`, `line.changes`), longer for `worktree.create`, which the
-/// core gives 60 s, and `worktree.end`, which it gives 120 s.
-pub fn deadline(method: &str) -> std::time::Instant {
-    deadline_in(match method {
-        gutter::NAME | decorations::NAME | linechanges::NAME => gutter::GUTTER_MS,
+/// The handlers Files' `slot.call` reaches, for the editor: their time is short.
+pub const SLOTS: [&str; 3] = [gutter::NAME, decorations::NAME, linechanges::NAME];
+
+/// The time of a handler call, in milliseconds: shorter for the handlers Files' `slot.call`
+/// reaches ([`SLOTS`]), longer for `worktree.create`, which the core gives 60 s, and
+/// `worktree.end`, which it gives 120 s.
+pub fn budget_ms(method: &str) -> u64 {
+    match method {
+        _ if SLOTS.contains(&method) => gutter::GUTTER_MS,
         worktree::CREATE => worktree::CREATE_MS,
         finish::END => finish::END_MS,
         _ => HANDLER_MS,
-    })
+    }
+}
+
+/// The end of a handler call's time, from now ([`budget_ms`]).
+pub fn deadline(method: &str) -> std::time::Instant {
+    deadline_in(budget_ms(method))
 }
 
 /// Runs a handler of the core's `conversation.workingFolder` slot (one of [`worktree::NAMES`]) in
