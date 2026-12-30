@@ -53,7 +53,8 @@ const PANE_RAIL = cx(
  * scrolls inside it, rather than shrink to its head.
  */
 const TAB_PANE = cx(
-  "@container/lpane flex min-block-0 min-inline-0 inline-[var(--tab-pane-w,16.5rem)] flex-none flex-col bg-surface",
+  // `relative z-[1]`: its splitter's grab strip, past its end edge, lies over the page's edge (Splitter.tsx).
+  "@container/lpane relative z-[1] flex min-block-0 min-inline-0 inline-[var(--tab-pane-w,16.5rem)] flex-none flex-col bg-surface",
   "@max-regular:inline-auto @max-regular:max-block-[38%] @max-regular:fills:block-[50%] @max-regular:fills:max-block-[50%] @max-regular:border-be @max-regular:border-border",
 );
 /** The pane's narrowest, and the room the page keeps beside the rail and the pane, in rem. */
@@ -241,13 +242,16 @@ function onHeadMenu(workspace: string, entry: PluginPane, e: MouseEvent, shellIt
 /**
  * The bar after a tab's pane: dragged, or moved by ← → (Shift: ten rem), Home and End, it resizes
  * the pane, kept per machine (state/layout.ts); a click or Enter puts it back to its default width.
+ * It stands last in the pane, just past its end edge (where a bar of its own between the two would
+ * be), so it is inside the landmark it resizes (axe's region rule), as the panel's splitter is
+ * (ui/frame/PanelChrome.tsx); it measures the row the pane sits in. Its narrow layout follows the
+ * page's width (`/page`), not the pane's own container.
  */
 function TabPaneSplitter(props: { pane: () => HTMLElement | undefined }) {
-  let bar: HTMLDivElement | undefined;
   const [room, setRoom] = createSignal(0);
   const rem = () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   onMount(() => {
-    const row = bar?.parentElement;
+    const row = props.pane()?.parentElement;
     if (!row) return;
     const measure = () => { setRoom(row.clientWidth); };
     measure();
@@ -261,8 +265,7 @@ function TabPaneSplitter(props: { pane: () => HTMLElement | undefined }) {
   const value = () => Math.min(max(), Math.max(min(), paneWidth() ?? props.pane()?.offsetWidth ?? 16.5 * rem()));
   return (
     <Splitter
-      ref={bar}
-      class="@max-regular:hidden"
+      class="absolute! inset-y-0 end-[-1px] @max-regular/page:hidden"
       label="Resize the pane"
       title="Drag to resize · click for the default width"
       value={value()}
@@ -285,17 +288,15 @@ export function TabPane(props: { workspace: string; snapshot: PluginsSnapshot | 
     return w === null ? undefined : { "--tab-pane-w": `${String(w)}px` };
   };
   return (
-    <>
-      <section ref={section} class={TAB_PANE} style={width()} id="tab-pane" aria-label={props.entry.pane.title} data-pane={props.entry.key} data-plugin={props.entry.plugin.id}>
-        <div class={TAB_PANE_HEAD} onContextMenu={(e) => { onHeadMenu(props.workspace, props.entry, e, TAB_PANE_ITEMS()); }}>
-          <PaneHead workspace={props.workspace} snapshot={props.snapshot} entry={props.entry} shellItems={TAB_PANE_ITEMS} />
-        </div>
-        <div class={cx("flex flex-1 flex-col gap-px overflow-x-hidden overflow-y-auto text-sm", PANE_VIEW)}>
-          <PaneBody workspace={props.workspace} entry={props.entry} tab={props.route.tab} route={props.route} />
-        </div>
-      </section>
+    <section ref={section} class={TAB_PANE} style={width()} id="tab-pane" aria-label={props.entry.pane.title} data-pane={props.entry.key} data-plugin={props.entry.plugin.id}>
+      <div class={TAB_PANE_HEAD} onContextMenu={(e) => { onHeadMenu(props.workspace, props.entry, e, TAB_PANE_ITEMS()); }}>
+        <PaneHead workspace={props.workspace} snapshot={props.snapshot} entry={props.entry} shellItems={TAB_PANE_ITEMS} />
+      </div>
+      <div class={cx("flex flex-1 flex-col gap-px overflow-x-hidden overflow-y-auto text-sm", PANE_VIEW)}>
+        <PaneBody workspace={props.workspace} entry={props.entry} tab={props.route.tab} route={props.route} />
+      </div>
       <TabPaneSplitter pane={() => section} />
-    </>
+    </section>
   );
 }
 
