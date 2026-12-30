@@ -2569,7 +2569,7 @@
     {
       "id": "50a4fe27-6171-4b1b-9acc-9ccec1dbdeb0",
       "name": "Activity",
-      "description": "The workspace's Activity feed: what plugins reached or were refused, what agents called and asked, what the person did, and the events plugins report. The live pane and its filters, the interfaces and kinds, the plugin events hook, papote.read_activity, retention and per-plugin usage counts.",
+      "description": "The workspace's Activity feed: what plugins reached or were refused, what agents called and asked, what the person did, and the events plugins report. The live pane and its filters, the interfaces and kinds, the plugin events hook, papote.read_activity, retention and per-plugin usage counts. Checked against the code on 2026-12-30.",
       "dir": "features",
       "sources": [
         {
@@ -2602,11 +2602,27 @@
         },
         {
           "kind": "file",
+          "path": "crates/papote-server/src/activity_writer.rs"
+        },
+        {
+          "kind": "file",
           "path": "crates/papote-plugin-sdk/src/events.rs"
         },
         {
           "kind": "file",
           "path": "crates/papote-plugin-host/src/requests_event.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-plugin-host/src/status.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/engine/feed.rs"
+        },
+        {
+          "kind": "file",
+          "path": "crates/papote-core/src/plugin/gateway_grant.rs"
         },
         {
           "kind": "file",
@@ -2626,7 +2642,19 @@
         },
         {
           "kind": "file",
+          "path": "shell/src/ui/frame/frameMenus.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/ui/settings/ActivityRetention.tsx"
+        },
+        {
+          "kind": "file",
           "path": "shell/src/state/activity.ts"
+        },
+        {
+          "kind": "file",
+          "path": "shell/src/state/activityPaging.ts"
         },
         {
           "kind": "file",
