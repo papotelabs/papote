@@ -1,5 +1,5 @@
 // The frame both previews share (imagePreview.ts, pdfPreview.ts): a line of facts above the
-// shown node ("PNG image · 1440 × 900 · 172 kB"), a warning line under it when the file could not
+// shown node ("PNG image · 1440 × 900 · 172 KB"), a warning line under it when the file could not
 // be shown. The facts are refilled alone (the words changed, the file changed, the node loaded),
 // the shown node kept, so the shell does not fetch it again.
 

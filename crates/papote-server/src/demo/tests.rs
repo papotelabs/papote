@@ -13,16 +13,15 @@ pub(super) fn request(text: &str, with_dice: bool) -> ModelRequest {
 /// A message of `role` holding `blocks`.
 pub(super) fn message(role: Role, blocks: Vec<Block>) -> Message {
     let ids = CountingIds::default();
-    Message {
-        id: MessageId::generate(&ids as &dyn IdGen),
-        conversation_id: ConversationId::generate(&ids as &dyn IdGen),
-        turn_id: RunId::generate(&ids as &dyn IdGen),
+    Message::new(
+        MessageId::generate(&ids as &dyn IdGen),
+        ConversationId::generate(&ids as &dyn IdGen),
+        RunId::generate(&ids as &dyn IdGen),
         role,
-        status: MessageStatus::Complete,
-        created_at: FakeClock::default().now(),
+        MessageStatus::Complete,
+        FakeClock::default().now(),
         blocks,
-        prompt_sources: None,
-    }
+    )
 }
 
 fn request_of(blocks: Vec<Block>, with_dice: bool) -> ModelRequest {

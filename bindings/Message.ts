@@ -46,4 +46,14 @@ blocks: Array<Block>,
  * session, on the first message of each segment only. Absent on every other message and
  * on those saved before it was recorded.
  */
-promptSources?: PromptSources, };
+promptSources?: PromptSources, 
+/**
+ * On an assistant message: the internal name of the agent whose step wrote it
+ * (`reviewer`, `mockups.designer`), so a view names each reply's own author after a
+ * handoff or a change of agent. Set once, when the message is created, to the agent of
+ * the run that makes it: Papote's loop, an outside agent's step, a nested run's (the called
+ * agent), the new agent after a handoff. An update or a resume keeps it. Absent on any
+ * other role and on messages saved before it was recorded (never filled in later). Never
+ * sent to a provider.
+ */
+agent?: string, };

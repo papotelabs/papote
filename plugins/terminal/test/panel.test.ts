@@ -10,6 +10,7 @@ import { sessionsOf } from "../views/model.ts";
 import { columnsOf, narrow, panelList, panelSessions, unknownProfiles } from "../views/panel/sessionsModel.ts";
 import { strings } from "../views/strings.ts";
 import { Backend, type Row } from "./rig.ts";
+import "./loadSessions.ts";
 
 let shell: FakeShell;
 let backend: Backend;
@@ -219,24 +220,27 @@ describe("the Terminals panel", () => {
     expect(shell.one("ui-list-item", { key: "t_1" }).props.detail).toBe("pwsh · opened by you");
   });
 
-  it("offers Try again when the listing fails, and says an answer it cannot read", async () => {
+  it("offers Retry when the listing fails, and says an answer it cannot read", async () => {
     let fail = true;
     await start((b) => {
       b.add("pwsh");
       const handlers = b.handlers.bind(b);
       b.handlers = () => ({ ...handlers(), list_sessions: () => { if (fail) throw new Error("refused"); return { sessions: b.sessions }; } });
     });
-    const error = shell.one("ui-error-state");
-    expect(error.props.title).toContain("refused");
+    // A toast with the reason and a muted "not loaded" with Retry, never a failure drawn in the layout.
+    expect(shell.sent("toast").filter((m) => m.tone === "danger").map((m) => String(m.text)).join("\n")).toContain("refused");
+    expect(shell.one("ui-empty").props.title).toBe("Sessions not loaded");
+    const retry = shell.one("ui-button");
     fail = false;
-    await post({ t: "event", node: error.id, name: "retry", payload: null });
-    expect(shell.all("ui-error-state")).toHaveLength(0);
+    await post({ t: "event", node: retry.id, name: "press", payload: null });
+    expect(shell.all("ui-empty")).toHaveLength(0);
     expect(rows()).toHaveLength(1);
     await start((b) => {
       const handlers = b.handlers.bind(b);
       b.handlers = () => ({ ...handlers(), list_sessions: () => ({ nothing: true }) as unknown as { sessions: Row[] } });
     });
-    expect(shell.one("ui-error-state").props.title).toContain("could not be read");
+    expect(shell.sent("toast").map((m) => String(m.text)).join("\n")).toContain("could not be read");
+    expect(shell.one("ui-empty").props.title).toBe("Sessions not loaded");
   });
 
   it("leaves out when it last printed in a one-column compact panel, and follows the context and the environment", async () => {

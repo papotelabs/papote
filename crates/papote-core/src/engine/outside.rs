@@ -294,6 +294,7 @@ impl Engine {
             created_at: self.ports.clock.now(),
             blocks: Vec::new(),
             prompt_sources: seg.prompt_sources.take(),
+            agent: Some(run.choice.agent.clone()),
         };
         run.conv.message_count = run.conv.message_count.saturating_add(1);
         self.commit(ChangeSet {

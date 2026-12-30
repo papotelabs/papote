@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Place } from "../shared/types.ts";
 import { FakeBackend } from "./backend.ts";
 import { FakeShell, type Handler } from "./fakeShell.ts";
+import "./loadPanel.ts";
 
 const SLOT = "dashboard.panel";
 const ctx = { instance: "p_1", dashboard: "d_first", columns: 2, rows: "fit", config: {} };

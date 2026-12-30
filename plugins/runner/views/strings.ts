@@ -254,6 +254,8 @@ const EN = {
   "failed.allow": "{name} was not allowed: {reason}",
   "failed.delete": "{name} was not deleted: {reason}",
   "failed.save": "The script was not saved: {reason}",
+  "failed.several.one": "{count} script failed. {first}",
+  "failed.several.other": "{count} scripts failed. {first}",
 
   "start.named": "Start {name}",
   "stop.named": "Stop {name}",

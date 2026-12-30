@@ -48,7 +48,7 @@ const T = {
   empty: "No command matches.",
   loading: "Loading your key bindings…",
   failed: (m: string) => `Your key bindings could not be read: ${m}`,
-  retry: "Try again",
+  retry: "Retry",
   offline: "Not connected: the keys shown are the defaults; changes wait for the connection.",
   foot: (mac: boolean) =>
     `Keys are shown for this computer: Mod is ${mac ? "⌘" : "Ctrl"} here. Browsers keep Ctrl W, Ctrl T and Ctrl N for themselves; they work in the desktop app. No chords: Ctrl K is the palette.`,

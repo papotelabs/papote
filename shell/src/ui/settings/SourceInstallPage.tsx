@@ -2,7 +2,7 @@
 // (wiki: Updates and distribution › Installing from a source; mockup marketplace-install-source):
 // the back link and breadcrumb, then, as `plugin.sourcePlan` downloads and checks the package, the
 // header from the listing with "Downloading…" (no progress is sent); once read, the install view
-// (SourceInstallView); or why it was refused, with Try again. The address names the source and
+// (SourceInstallView); or why it was refused, with Retry. The address names the source and
 // the plugin, never a plan: opening it downloads afresh, and leaving it drops the plan shown.
 
 import type { WorkspaceSnapshot } from "@bindings/WorkspaceSnapshot";
@@ -56,7 +56,7 @@ export function SourceInstallPage(props: { from: SourcePlugin; snapshot: Workspa
   /** Its name: the package's once read, the listing's before, else its id. */
   const name = () => ready()?.result.plan.name ?? listed()?.r.name ?? from().plugin;
 
-  // Try again downloads afresh: `plugin.sourcePlan` re-checks a source recorded with a problem
+  // Retry downloads afresh: `plugin.sourcePlan` re-checks a source recorded with a problem
   // itself (D19). A background check that finds the source healthy again asks too.
   const sourceView = () => sourcesState.sources.find((s) => s.id === from().source) ?? null;
   const retry = () => { void prepareSourceInstall(from()); };

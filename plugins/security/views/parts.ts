@@ -4,7 +4,7 @@
 // it (`Ui`) in the locale's words; none keeps state of its own.
 
 import { LiveProp, el, type Child, type Drawn, type ElementNode, type Tone, type ToolbarItem } from "@papote/plugin/view";
-import { REACH, SECTIONS, folderOf, hasFile, isActive, kindKey, placeOf, sectionOf, type Finding, type ScanState, type Section } from "./model.ts";
+import { ALL, REACH, SECTIONS, claimsZero, folderOf, hasFile, isActive, kindKey, placeOf, sectionOf, shownCount, type Answer, type Finding, type ScanState, type Section } from "./model.ts";
 import type { SecurityWords } from "./strings.ts";
 
 export const SETTINGS = "papote:settings/plugins/security";
@@ -63,19 +63,24 @@ export function headRow(ui: Ui, scans: ScanState[]): ElementNode {
  * the wand's slot, so the wand stands after the checkbox, never on a row of its own under the
  * toolbar: where the controls have no room on one row, the checkbox and the wand wrap together.
  */
-export function sectionBar(ui: Ui, findings: Finding[]): ElementNode {
+export function sectionBar(ui: Ui, findings: Finding[], answer: Answer): ElementNode {
   const { w } = ui;
   const counts = new Map<Section, number>();
   for (const f of findings) if (!f.accepted) counts.set(sectionOf(f.kind), (counts.get(sectionOf(f.kind)) ?? 0) + 1);
-  const chips = SECTIONS.map((s) =>
-    el("ui-chip", { selected: ui.section === s.key, label: w.t("sectionChip", { section: w.t(s.label), count: counts.get(s.key) ?? 0 }) }, [], { press: () => ui.setSection(s.key) }),
-  );
+  // "Secrets 0" only once a zero may be claimed for the row (and, under All scanners, the section); else "Secrets".
+  const chips = SECTIONS.map((s) => {
+    const count = shownCount(counts.get(s.key) ?? 0, claimsZero(answer, ui.scope, ui.scope === ALL ? s.key : undefined));
+    const label = count === undefined ? w.t(s.label) : w.t("sectionChip", { section: w.t(s.label), count });
+    return el("ui-chip", { selected: ui.section === s.key, label }, [], { press: () => ui.setSection(s.key) });
+  });
   const safeCount = findings.filter((f) => f.accepted).length;
   // Names the place `security.findings`: the shell adds its wand (in the `wandSlot` row), whose one
-  // preset, "Investigate all findings", opens a new conversation with security.investigator, the prompt unsent.
-  const open = findings.filter((f) => !f.accepted).length;
+  // preset, "Investigate all findings", opens a new conversation with security.investigator, the
+  // prompt unsent. The prompt counts the workspace's open findings: never "0 open now" unchecked.
+  const open = shownCount(answer.findings.filter((f) => !f.accepted).length, claimsZero(answer, ALL));
   const safe = el("ui-checkbox", { label: w.t("showSafe", { count: safeCount }), checked: ui.showSafe }, [], { change: (e) => ui.setShowSafe(e.checked) });
-  return el("ui-stack", { gap: 0, menu: "security.findings", menuContext: { open: String(open) } }, [
+  const openNow = open === undefined ? w.t("openNotChecked") : w.t("openNow", { count: open });
+  return el("ui-stack", { gap: 0, menu: "security.findings", menuContext: { open: openNow } }, [
     el("ui-page-toolbar", { label: w.t("findingsBar") }, [...chips, el("ui-row", { gap: 2, align: "center", wandSlot: true }, [safe])]),
   ]);
 }

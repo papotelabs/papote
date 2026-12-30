@@ -12,7 +12,7 @@ import type { Accessor } from "solid-js";
 import type { TopicState } from "../api/topics";
 import { connection, topics, useTopic } from "./client";
 
-/** The topic `mcpLinks` while the calling component lives; `active` false holds none (Try again). */
+/** The topic `mcpLinks` while the calling component lives; `active` false holds none (Retry). */
 export function useMcpLinks(active: Accessor<boolean> = () => true): Accessor<TopicState<McpLinksSnapshot>> {
   return useTopic<McpLinksSnapshot>(() => (active() ? "mcpLinks" : null));
 }

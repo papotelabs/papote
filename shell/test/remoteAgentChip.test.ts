@@ -194,7 +194,7 @@ describe("ui-agent-chip", () => {
     expect(request.mock.calls.filter(([m]) => m === "settings.agents")).toHaveLength(2);
   });
 
-  it("says why when the choices could not be listed, and lists them again on Try again", async () => {
+  it("says why when the choices could not be listed, and lists them again on Retry", async () => {
     // No row for the agent: what it runs on is Papote's default, which the choices give.
     const host = await mount({ agent: "assistant" }, [row("wiki.writer", "sonnet", null)]);
     expect(q(host, '[data-chip="model"]').textContent).toBe("Sonnet 5.5");
@@ -216,7 +216,7 @@ describe("ui-agent-chip", () => {
     expect(q(host, '[data-chip="model"]').textContent).toBe("Sonnet 5.5");
   });
 
-  it("says when the agent's default could not be read, rather than show another model, and reads it again on Try again", async () => {
+  it("says when the agent's default could not be read, rather than show another model, and reads it again on Retry", async () => {
     setChoices({ status: "ready", error: null, options: OPTIONS });
     handlers.set("settings.agents", () => { throw new Error("the workspace cannot be read"); });
     handlers.set("conversation.choices", () => ({ ...OPTIONS, agents: AGENTS }));

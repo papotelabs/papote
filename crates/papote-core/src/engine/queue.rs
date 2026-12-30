@@ -98,6 +98,7 @@ impl Engine {
             created_at: self.ports.clock.now(),
             blocks,
             prompt_sources: None,
+            agent: None,
         };
         let ties = attachments
             .iter()
@@ -132,6 +133,7 @@ impl Engine {
             created_at: self.ports.clock.now(),
             blocks: m.blocks.clone(),
             prompt_sources: None,
+            agent: None,
         }
     }
 

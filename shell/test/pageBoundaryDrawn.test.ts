@@ -43,6 +43,7 @@ vi.mock("../src/ui/frame/WorkspaceView", async () => {
 const { PageBoundary, PageLoadError, lazyPage } = await import("../src/ui/frame/PageBoundary");
 const { settingsFrame } = await import("../src/ui/App");
 const { dl } = await import("../src/state/devLoopStrings");
+const { et } = await import("../src/state/emptyStrings");
 
 const setLoop = (state: Partial<DevLoopState>) => { (stores.loop as SetStoreFunction<DevLoopState>)(state); };
 const STALE = "The requested module '/src/state/remotePlugins.ts' does not provide an export named 'reviewedOf'";
@@ -149,6 +150,18 @@ describe("a page that could not be loaded", () => {
   it("a page that throws while drawn says it stopped, with the reason", () => {
     const { host } = mount(() => createComponent(() => { throw new Error("boom"); }, {}));
     expect(alertOf(host)?.textContent).toContain("Settings stopped with an error: boom.");
+  });
+
+  // A rejection may hold anything: its words are said when it has some, else that the error is unknown.
+  it.each<[string, unknown, string]>([
+    ["a plain string", "the network is down", "the network is down"],
+    ["an empty string", "", et("failed.unknown")],
+    ["an error without a message", new Error(""), et("failed.unknown")],
+    ["neither an error nor words", { code: 7 }, et("failed.unknown")],
+  ])("a load that fails with %s still says what it can", async (_what, reason, said) => {
+    const Page = lazyPage<object>(async () => { await Promise.resolve(); throw reason; });
+    const { host } = mount(() => createComponent(Page, {}));
+    expect((await failed(host)).textContent).toContain(`Settings could not be loaded: ${said}.`);
   });
 
   it("a page that loads is drawn, nothing said", async () => {

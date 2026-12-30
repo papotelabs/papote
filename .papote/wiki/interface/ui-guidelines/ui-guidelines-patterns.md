@@ -28,7 +28,7 @@
 | **Not loaded** (a read failed) | The helper `notLoadedPage(what, retry, { hint?, more? })` of the plugin's `failures.ts`: a muted `ui-empty` "X not loaded" with **Retry** | The failure itself is a danger toast with the backend's words and Retry ([[UX guidelines › Interaction#Failures in plugin views]]). |
 | **A write failed** | A danger toast through `tell` / `tellWrite`; a form stays open with its `error` | Never a dismissible `ui-callout` for a failure. |
 
-**`ui-error-state` is retired** (decided by the person, 2026-12-26). It is not used in a new view, and the views that draw it move to the toast plus "not loaded" state above, **dashboard panels included**: a panel fails the way a tab does. The component is removed from the contract once no view uses it ([[UI consistency audit#1. A failed read or write is drawn four ways (breaks the most)]] lists them).
+**`ui-error-state` is gone** (retired by the person on 2026-12-26, removed from the contract and the shell once the last view stopped drawing it). A failure is a toast plus the "not loaded" state above, **dashboard panels included**: a panel fails the way a tab does. A view that still sets the tag is refused as an unknown component.
 
 ## Lists
 
@@ -89,7 +89,7 @@ Dialogs are built once and opened with `open`; Escape closes and focus returns (
 ## Checklist
 
 - The tab's or panel's loading, empty, not set up and not loaded states are the `ui-empty` forms above.
-- No `ui-error-state`, no red text and no dismissible failure callout in the layout.
+- No red text and no dismissible failure callout in the layout.
 - Lists are `ui-list`, `ui-tree` or `ui-table`; a row has one status and at most two icon actions.
 - A form is a `ui-form-dialog` or inline in the detail pane, never a `ui-dialog` with hand-made buttons.
 - Deletes use `ui-confirm` with `tone: danger` and a button that names the act.

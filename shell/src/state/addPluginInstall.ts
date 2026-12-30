@@ -14,11 +14,11 @@ import { declinedOfPlan, planDeclining } from "./requests";
 
 /** Where the card's own steps stand, beside the source plan's (downloading, refused, ready). */
 export type CardInstallStep =
-  /** Nothing under way: **Add <name>**, or **Try again** once something failed. */
+  /** Nothing under way: **Add <name>**, or **Retry** once something failed. */
   | { kind: "idle" }
   /** The confirmation is open on the plan the source gave. */
   | { kind: "confirm" }
-  /** `plugin.install` refused or failed: said on the card, with Try again. */
+  /** `plugin.install` refused or failed: said on the card, with Retry. */
   | { kind: "installFailed"; message: string }
   /** Installed: `plugin.addPlan` is read, and the card answered when it asks nothing new. */
   | { kind: "planning" }

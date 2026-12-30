@@ -8,6 +8,7 @@ import { alertOfFilter, alertsOn } from "../views/pages/alerts/model.ts";
 import { selectedPid } from "../views/pages/processes.ts";
 import { buildTree, commandLine, compare, kindCounts, matches, otherAsProc, othersOf, parseFilter, readQuery, visibleRows, writeQuery, type Query } from "../views/pages/processes/model.ts";
 import { FakeShell, type Handler, type Node } from "./fakeShell.ts";
+import "./loadTab.ts";
 import { ALERTS, AT, OTHERS, backend, processesAnswer } from "./fixtures.ts";
 
 const MB = 1024 ** 2;

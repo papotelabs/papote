@@ -2,13 +2,14 @@
 // drawn by ui/lib/Screencast.tsx from the core's stream. The view names whose page (`page`); the
 // shell names the view it streams for, from where it mounted it (`ctx.view`), never the worker.
 // The person's own page takes their pointer and keys (piece 10); an agent's is watched read-only.
+// An agent's page keeps its agent's size, so it is drawn to the box's width and scrolls down.
 // The view hears `live` when the page opens or closes and `error` when the stream is refused.
 
 import { createEffect, createSignal, on } from "solid-js";
 import { connection } from "../../state/client";
 import type { ScreencastReader } from "../../state/screencast";
 import { Screencast } from "../lib/Screencast";
-import { isAgentPage, pageOf, qualityOf } from "./browserPage";
+import { fillOf, isAgentPage, pageOf, qualityOf } from "./browserPage";
 import { flag, type Part } from "./remoteCtx";
 
 
@@ -55,6 +56,7 @@ export const Browser: Part = (props) => {
         quality={qualityOf(props.node.props.quality)}
         label={label()}
         interactive={!isAgentPage(page()) || held()}
+        fill={fillOf(page())}
         reader={take}
       />
     </div>

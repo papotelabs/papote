@@ -1,10 +1,12 @@
 // How the Docker tab tells a failure (plugin authoring guide › Failures and starts go through
 // toasts): never as text or a callout in its layout. A failed action (Up, Start, Stop, the
 // engine's, a scan, its Stop, a log) is a danger toast naming it and its target, with Docker's or
-// the backend's words: refused at once by its call, or failed in the background and read with the
-// jobs, each told once by this tab. Jobs already failed at the tab's first read of them ended
-// before it opened: the backend's bell entry told them. A failed read of a page is a toast with
-// Retry (`ReadTeller`, in `tab.ts`).
+// the backend's words: refused at once by its call, or answered failed, which the backend leaves to
+// this tab; or failed in the background and read with the jobs, each told once. A job the backend
+// told in the bell (`noticed`: an up or an action its timer found failed) is not told here, for the
+// shell shows that bell entry as a toast too: one toast either way. A scan has no bell entry: the
+// tab tells it. Jobs already failed at the tab's first read of them ended before it opened. A
+// failed read of a page is a toast with Retry (`ReadTeller`, in `tab.ts`).
 
 import { fail, plain } from "@papote/plugin/view";
 import type { Action, Container, Scan, UpRun } from "./model.ts";
@@ -64,23 +66,37 @@ export interface JobsRead {
   scans: readonly Scan[];
 }
 
+/** A job as the teller reads it. */
+type Job = Pick<UpRun, "state" | "message" | "noticed">;
+
+/** What tells a job from another: what it works on and when it started. */
+export const upKey = (u: Pick<UpRun, "file" | "startedAt">): string => `up:${u.file}@${u.startedAt}`;
+export const actionKey = (a: Pick<Action, "kind" | "startedAt">): string => `action:${a.kind}@${a.startedAt}`;
+
 /** The failed jobs this tab tells, each once: a job is what it works on and when it started. */
 export class JobTeller {
   private readonly told = new Set<string>();
   private first = true;
 
-  /** Tells the failures among the jobs just read; at the tab's first read, takes them as told. `target`: what an action works on. */
+  /** Tells the failures among the jobs just read, but those the bell told; at the tab's first read, takes them as told. `target`: what an action works on. */
   tellRead(read: JobsRead, target: (action: Action) => string): void {
-    const found: [string, Pick<UpRun, "state" | "message">, () => Failure][] = [
-      ...read.ups.map((u): [string, UpRun, () => Failure] => [`up:${u.file}@${u.startedAt}`, u, () => upFailure(u.file)]),
-      ...read.actions.map((a): [string, Action, () => Failure] => [`action:${a.kind}@${a.startedAt}`, a, () => actionFailure(a.kind, target(a))]),
-      ...read.scans.map((s): [string, Scan, () => Failure] => [`scan:${s.project}@${s.startedAt}`, s, () => scanFailure(s.project)]),
+    const found: [string, Job, () => Failure][] = [
+      ...read.ups.map((u): [string, Job, () => Failure] => [upKey(u), u, () => upFailure(u.file)]),
+      ...read.actions.map((a): [string, Job, () => Failure] => [actionKey(a), a, () => actionFailure(a.kind, target(a))]),
+      ...read.scans.map((s): [string, Job, () => Failure] => [`scan:${s.project}@${s.startedAt}`, s, () => scanFailure(s.project)]),
     ];
     for (const [key, job, failure] of found) {
       if (job.state !== "failed" || this.told.has(key)) continue;
       this.told.add(key);
-      if (!this.first) tellFailure(failure(), job.message);
+      if (!this.first && job.noticed !== true) tellFailure(failure(), job.message);
     }
     this.first = false;
+  }
+
+  /** A job its call answered failed (it could not even start): told now, whether or not the tab read the jobs before, and never again. */
+  answered(key: string, job: Job, failure: Failure): void {
+    if (job.state !== "failed" || this.told.has(key)) return;
+    this.told.add(key);
+    tellFailure(failure, job.message);
   }
 }

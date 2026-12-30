@@ -5,7 +5,7 @@
 //
 // As for a file (pluginInstall.ts), the plan id is never in a URL: the view's address names the
 // source and the plugin, and opening it asks for a plan. One plan at a time: asking again (another
-// plugin, Try again) replaces it, and a late answer to an older ask is dropped.
+// plugin, Retry) replaces it, and a late answer to an older ask is dropped.
 
 import type { InstallRefusalData } from "@bindings/InstallRefusalData";
 import type { PluginSourcePlanResult } from "@bindings/PluginSourcePlanResult";
@@ -114,7 +114,7 @@ export const forgetSourceInstall = shared.forget;
 /**
  * Whether the view asks for the plan again by itself: it shows a refusal for the source’s problem
  * and the source has just become healthy (a check in the background). Only on a change, so a
- * refusal while the row still says healthy never asks in a loop. Try again needs no check first:
+ * refusal while the row still says healthy never asks in a loop. Retry needs no check first:
  * `plugin.sourcePlan` re-checks a source recorded with a problem itself (D19).
  */
 export function shouldAskAgain(refusedForSource: boolean, becameHealthy: boolean): boolean {

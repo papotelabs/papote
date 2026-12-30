@@ -37,6 +37,8 @@ const EN = {
   "notFound.firstTab": "Go to its first tab",
   "notFound.list": "Back to the list",
   "failed.workspace": "This workspace could not be opened: {error}.",
+  // The failed workspace page's level-one heading, read by screen readers alone (WorkspaceView.tsx).
+  "failed.workspaceHeading": "Workspace “{slug}”",
   "failed.conversation": "This conversation could not be opened: {error}.",
   "failed.unknown": "unknown error",
   // A page loaded when first opened (ui/frame/PageBoundary.tsx): its module did not load, or it threw while drawn.

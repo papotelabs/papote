@@ -151,7 +151,7 @@ describe("the widget drawn", () => {
     expect(host.querySelector(".xterm")).toBeNull();
     expect(frame.dataset.phase).toBe("idle");
     expect(errors).toHaveBeenCalled();
-    // It says so, with the reason and Try again, rather than "No terminal session".
+    // It says so, with the reason and Retry, rather than "No terminal session".
     const note = frame.querySelector("[data-terminal-note='load-failed']");
     expect(note?.textContent).toContain("The terminal could not be loaded");
     expect(note?.querySelectorAll("p")).toHaveLength(2);

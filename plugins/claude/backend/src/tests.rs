@@ -123,6 +123,34 @@ fn no_turn_yet_is_a_null_plan() {
 }
 
 #[test]
+fn a_reading_still_running_is_forwarded_by_both_handlers() {
+    let pending = CLAUDE.replacen("\"plan\":", "\"planPending\": true, \"plan\":", 1);
+    let setup = Setup::of(Fake {
+        claude: Ok(pending),
+        ..Fake::default()
+    });
+    let mut s = setup.started();
+    let quota = ask(&mut s, "quota.read", json!({}));
+    assert_eq!(quota["result"]["planPending"], true);
+    assert_eq!(quota["result"]["plan"]["fiveHour"]["utilization"], 0.5);
+    assert_eq!(
+        ask(&mut s, "cli.inspect", json!({}))["result"]["planPending"],
+        true
+    );
+    // Absent once nothing runs, as the core leaves it out; anything but `true` too.
+    for answer in [
+        CLAUDE.to_owned(),
+        CLAUDE.replacen("\"plan\":", "\"planPending\": \"yes\", \"plan\":", 1),
+    ] {
+        setup.host.0.borrow_mut().claude = Ok(answer);
+        for handler in ["quota.read", "cli.inspect"] {
+            let got = ask(&mut s, handler, json!({}));
+            assert_eq!(got["result"].get("planPending"), None, "{handler}: {got}");
+        }
+    }
+}
+
+#[test]
 fn an_answer_with_no_plan_key_is_refused() {
     let setup = Setup::of(Fake {
         claude: Ok(r#"{ "cli": { "found": true } }"#.into()),

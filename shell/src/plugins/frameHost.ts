@@ -112,7 +112,7 @@ class Frame {
   ) {}
 
   draw(request: DrawRequest): Promise<string> {
-    if (request.source.length > MAX_FENCE_SOURCE) return Promise.reject(new Error("The block is over 256 KiB."));
+    if (request.source.length > MAX_FENCE_SOURCE) return Promise.reject(new Error("The block is over 256 KB."));
     const place = ++this.asked;
     const run = async () => {
       // Asked before a start failed: it waited on that start, and fails with it rather than start again.

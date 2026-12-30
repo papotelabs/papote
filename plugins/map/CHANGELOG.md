@@ -4,6 +4,12 @@ All notable changes to the Map plugin are listed here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-30
+
+### Changed
+
+- Rebuilt for Papote 0.2.1.
+
 ## [0.1.4] - 2026-12-29
 
 ### Added

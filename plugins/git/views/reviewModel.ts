@@ -67,6 +67,17 @@ export function reviewHref(target: ReviewTarget, path = "", fromHistory = false)
   return workspaceLink(["git", ...pathSegments(path)], { ...reviewQuery(target), ...historyMark(fromHistory), pane: REVIEW_PANE });
 }
 
+/** The tab's page for choosing what to review, the Review pane open: no source in the query. */
+export function pickHref(): string {
+  return workspaceLink(["git"], { view: "review", pane: REVIEW_PANE });
+}
+
+/** The work area's route and query in a pane's context. */
+export function routeOf(context: Record<string, unknown>): { route: Record<string, unknown>; query: Record<string, unknown> } {
+  const route = typeof context.route === "object" && context.route !== null ? (context.route as Record<string, unknown>) : {};
+  const query = typeof route.query === "object" && route.query !== null ? (route.query as Record<string, unknown>) : {};
+  return { route, query };
+}
 /**
  * The query mark of a review the History opened (`from=history`), kept by every address the
  * screen writes for it, so that a Review pane mounted later does not keep it as the person's pick.

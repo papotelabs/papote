@@ -192,7 +192,9 @@ describe("with a page view mounted", () => {
     host.setAttribute("hidden", "");
     host.setAttribute("inert", "");
     host.removeAttribute("popover");
+    host.removeAttribute("data-papote-consent");
     await flush();
+    expect(host.getAttribute("data-papote-consent")).toBe("");
     expect(host.style.getPropertyValue("display")).toBe("block");
     expect(host.style.getPropertyPriority("display")).toBe("important");
     expect(host.hasAttribute("hidden")).toBe(false);

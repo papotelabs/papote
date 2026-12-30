@@ -72,7 +72,9 @@ describe("the panel's model", () => {
       { section: "infrastructure", open: 0, severity: null },
     ]);
     expect(read?.scans.map((s) => [s.id, s.on, s.fresh])).toEqual([["a", true, true], ["b", false, null]]);
-    expect(read?.checks).toBe("done");
+    // An unknown state is no read: never "done", which would let "No open findings" be said.
+    expect(read?.checks).toBe("notRun");
+    expect(asSummary({ sections: [], scans: [] })?.checks).toBe("notRun");
     expect(read?.image).toBe("building");
     expect(read?.truncated).toBe(true);
     expect(asSummary({ sections: [], scans: [], image: { state: "ready" }, checks: null })?.image).toBeNull();
@@ -149,12 +151,23 @@ describe("the Security panel", () => {
       expect(shell.text()).toContain("Every scanner is off");
       expect(hrefs()).toContain("papote:security");
     }
-    await start({ summary: () => summary({ sections: sections(), checks: { state: "done" } }) });
+    await start({ summary: () => summary({ sections: sections(), scans: [scan("gitleaks")], checks: { state: "done" } }) });
     expect(shell.one("ui-empty").props).toMatchObject({ title: "No open findings", icon: "shield-check" });
     // Open findings are counted whatever the checks' state.
     await start({ summary: () => summary({ checks: { state: "notRun" } }) });
     expect(shell.all("ui-empty")).toEqual([]);
     expect(shell.text()).toContain("3 open");
+  });
+
+  it("never says nothing is open while a scanner that is on has not looked, and keeps the list of those", async () => {
+    for (const state of ["interrupted", "failed", "notRun", "running"]) {
+      await start({ summary: () => summary({ sections: sections(), scans: [scan("gitleaks"), scan("osv", { state, fresh: null })], checks: { state: "done" } }) });
+      expect(shell.one("ui-empty").props).toMatchObject({ title: "Nothing open so far", text: "Some scanners that are on have not read the repository as it is now: what they would find is not counted.", icon: "shield" });
+      expect(shell.text()).not.toContain("No open findings");
+      expect(shell.all("ui-list-item").map((n) => n.props.label).filter(Boolean)).toEqual(["OSV"]);
+      // The way to the tab is in the empty state, not repeated under it.
+      expect(hrefs()).toEqual(["papote:security"]);
+    }
   });
 
   it("says every scanner is off, with a link to the plugin's settings", async () => {
@@ -188,7 +201,8 @@ describe("the Security panel", () => {
     await post({ t: "hidden" });
     await post({ t: "visible" });
     expect(count()).toBe(3);
-    expect(shell.one("ui-empty").props.title).toBe("No open findings");
+    // Semgrep has not run and OSV is out of date: nothing open is not all clear.
+    expect(shell.one("ui-empty").props.title).toBe("Nothing open so far");
   });
 
   it("tells a failed read in a toast with Retry, says Findings not loaded, and keeps what it read before", async () => {
@@ -201,7 +215,6 @@ describe("the Security panel", () => {
     });
     const toasts = () => shell.sent("toast").map((t) => [t.id, t.tone, t.text]);
     expect(toasts()).toEqual([["security-panel-findings", "danger", "The findings could not be read: not a Git repository"]]);
-    expect(shell.all("ui-error-state")).toEqual([]);
     expect(shell.text()).toContain("Findings not loaded");
     expect(shell.text()).not.toContain("not a Git repository");
     // Read again by itself, failing the same: not told twice. The person's Retry tells it again.

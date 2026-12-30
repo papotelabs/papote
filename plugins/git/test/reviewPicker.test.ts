@@ -1,12 +1,13 @@
-// The Review pane's compare picker (views/review.ts, reviewPicker.ts, reviewPair.ts) against a stand-in
-// shell and backend: a conversation fills both sides, the base when none is recorded, a conversation with
-// nothing to review, a worktree's branch listed once, the uncommitted-changes items, a hand change dropping
-// the conversation, the pull requests still reachable, and the pair's address.
+// The Review pane's compare picker (views/review.ts, reviewPicker.ts, reviewPair.ts), behind Compare two
+// branches… of the list for choosing, against a stand-in shell and backend: a conversation fills both
+// sides, the base when none is recorded, a conversation with nothing to review, a worktree's branch listed
+// once, the uncommitted-changes items, a hand change dropping the conversation, the pull requests still
+// reachable, and the pair's address.
 
 import { describe, expect, it, vi } from "vitest";
 import { FakeBackend } from "./fakeBackend.ts";
 import { FakeShell, preload, type Node } from "./fakeShell.ts";
-import { PR_12, BRANCHES, backend } from "./reviewPaneFixtures.ts";
+import { PR_12, BRANCHES, backend, compare as pressCompare } from "./reviewPaneFixtures.ts";
 import type { ReviewSource } from "../shared/review.ts";
 import { readKept, readTarget, reviewHref } from "../views/reviewModel.ts";
 import { sourceOf, pairOf } from "../views/reviewPair.ts";
@@ -34,6 +35,7 @@ function withWorktrees(b: FakeBackend): FakeBackend {
   return b;
 }
 
+/** The pane with no review in its address, Compare two branches… pressed: the picker, the kept source read. */
 async function startPane(b: FakeBackend, kept?: unknown): Promise<void> {
   shell = new FakeShell(b.handlers());
   if (kept !== undefined) shell.state.set("review.source", kept);
@@ -42,7 +44,14 @@ async function startPane(b: FakeBackend, kept?: unknown): Promise<void> {
   await import("../views/review.ts");
   shell.initReview();
   await shell.settle();
+  await pressCompare(shell);
   expect(shell.refused).toEqual([]);
+}
+
+/** Review something else, over the review's list, then Compare two branches…: the picker again. */
+async function elsewhere(): Promise<void> {
+  await act(shell.byText("ui-button", "Review something else"), "press");
+  await pressCompare(shell);
 }
 
 async function act(n: Node, name: string, payload: unknown = null): Promise<void> {
@@ -189,7 +198,7 @@ describe("the uncommitted changes and a hand change", () => {
     await act(picker("Compare"), "change", { value: "dirty:" });
     expect(lastSource(b)).toEqual({ kind: "folder", base: "main" });
     // The review opened: the pane is its list. Review something else brings the pickers back, and keeps them.
-    await act(shell.byText("ui-button", "Review something else"), "press");
+    await elsewhere();
     // Changing the base keeps the folder pick.
     await act(picker("Base"), "change", { value: "br:origin/dev" });
     expect(shell.all("ui-picker")).toHaveLength(2);
@@ -240,7 +249,7 @@ describe("the pull requests in the compare picker", () => {
     expect(shell.state.get("review.source")).toEqual({ source: PR_12, folder: null });
     // The pane is the review's list, named by the pull request (the stand-in's review has no title of it).
     expect(texts()).toEqual(expect.arrayContaining(["Pull request #12", "1 of 3 files viewed"]));
-    await act(shell.byText("ui-button", "Review something else"), "press");
+    await elsewhere();
     // The pull request has its own base, shown and not chosen.
     expect(picker("Base").props.value).toBe("br:main");
     expect(JSON.stringify(shell.sent("navigate"))).toContain("number=12");
@@ -284,6 +293,7 @@ describe("the pull requests in the compare picker", () => {
     await import("../views/review.ts");
     shell.initReview();
     await shell.settle();
+    await pressCompare(shell);
     // The pane's own read at start: no toast; not a Retry in the pane either (no pull request is the source), a disabled item in the group.
     expect(shell.toasts()).toEqual([]);
     expect(texts()).not.toContain("Pull requests not loaded");

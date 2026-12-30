@@ -7,7 +7,7 @@ const EN = {
   "editor.loading": "Opening {path}…",
   "editor.loadingPart": "Opening {path}: {percent}",
   "editor.failed": "{path} could not be opened: {message}",
-  "editor.retry": "Try again",
+  "editor.retry": "Retry",
   "editor.binary": "{path} is not text: the editor does not show it.",
   "window.scroll": "Place in {path}",
   "window.line": "Line {line} of {lines}",

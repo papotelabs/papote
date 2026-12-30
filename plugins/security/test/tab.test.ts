@@ -101,7 +101,8 @@ describe("the Security tab", () => {
     expect(rows.find((n) => n.props.key === "trufflehog")?.props.dim).toBe(true);
     expect(spinners()).toContain("Semgrep: Reading code. Now: scanning.");
     expect(shell.text()).toContain("The history was read in parts.");
-    expect(chips()).toEqual(["Secrets 2", "Dependencies 1", "Code 0", "Infrastructure 0"]);
+    // Semgrep runs and no scanner for Infrastructure is on: no zero is claimed for them.
+    expect(chips()).toEqual(["Secrets 2", "Dependencies 1", "Code", "Infrastructure"]);
   });
 
   it("filters the findings, the chips and the head to the selected row, and back with All", async () => {
@@ -122,14 +123,14 @@ describe("the Security tab", () => {
     expect(spinners()).toEqual([]);
 
     await select("all");
-    expect(chips()).toEqual(["Secrets 2", "Dependencies 1", "Code 0", "Infrastructure 0"]);
+    expect(chips()).toEqual(["Secrets 2", "Dependencies 1", "Code", "Infrastructure"]);
     expect(shell.textOf(shell.one("ui-heading"))).toBe("All scanners");
   });
 
   it("names the place security.findings around the findings toolbar, whose last control is the wand's slot", async () => {
     await start();
     const place = shell.one("ui-stack", { menu: "security.findings" });
-    expect(place.props.menuContext).toEqual({ open: "3" });
+    expect(place.props.menuContext).toEqual({ open: "3 open now" });
     const bar = shell.one("ui-page-toolbar", { label: "Findings shown" });
     expect(place.children).toEqual([bar.id]);
     // The wand is drawn after the checkbox, in its row (they wrap together), not on a row of its own under the toolbar.
@@ -228,13 +229,14 @@ describe("the Security tab", () => {
     answer = { ...fixture(), scans: [scan("osv", "OSV-Scanner"), scan("gitleaks", "Gitleaks", { on: true })] };
     await start();
     await select("osv");
-    expect(shell.one("ui-empty").props).toMatchObject({ title: "OSV-Scanner is off", text: "It has not looked at this repository: nothing here says the repository is clean." });
+    expect(shell.one("ui-empty").props).toMatchObject({ title: "OSV-Scanner is off", text: "It has not looked at this repository: an empty list does not mean the repository is clean." });
     expect(shell.text()).not.toContain("Nothing found here");
     expect(shell.all("ui-link").map((n) => [n.props.href, shell.textOf(n)])).toEqual([["papote:settings/plugins/security#setting-osv", "Turn on…"]]);
     expect(shell.all("ui-chip")).toEqual([]);
-    // A scanner that is on and found nothing says so, with its own actions in its head.
+    // A scanner that is on and has not run yet has not checked either.
     await select("gitleaks");
-    expect(shell.one("ui-empty").props.title).toBe("Nothing found here");
+    expect(shell.one("ui-empty").props.title).toBe("The repository was not checked");
+    expect(shell.text()).not.toContain("Nothing found here");
   });
 
   it("goes back to All when the selected scanner is no longer listed", async () => {
@@ -243,7 +245,7 @@ describe("the Security tab", () => {
     answer = { ...fixture(), scans: [scan("gitleaks", "Gitleaks", { on: true })] };
     await tool("Scan again");
     expect(shell.one("ui-item-list").props.selected).toEqual(["all"]);
-    expect(chips()).toEqual(["Secrets 2", "Dependencies 1", "Code 0", "Infrastructure 0"]);
+    expect(chips()).toEqual(["Secrets 2", "Dependencies 1", "Code", "Infrastructure"]);
   });
 
   it("shows the secrets first, hiding what is marked safe until asked", async () => {

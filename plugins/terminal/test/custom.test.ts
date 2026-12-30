@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { commandLine, customProfilesOf, draftOf, joinArgs, profileOf, splitArgs, type Draft } from "../views/custom.ts";
 import { defaultProfile, menuProfiles, profilesOf } from "../views/model.ts";
+import { strings } from "../views/strings.ts";
 
 const draft = (over: Partial<Draft> = {}): Draft => ({ name: "build-box", program: "ssh", args: "marc@build-box.lan", cwd: "", env: [], icon: "server", ...over });
 /** The editor's rows from `[name, value]` pairs. */
@@ -56,6 +57,14 @@ describe("the editor's fields", () => {
     expect(problem(draft({ env: rows(["A", "x\0y"]) }))).toMatchObject({ field: "env", key: "bad.nul" });
     expect(problem(draft({ icon: "Server" }))).toMatchObject({ field: "icon" });
     expect(problem(draft({ program: "ss\0h" }))).toMatchObject({ key: "bad.nul" });
+  });
+
+  it("say their sizes in KB, as Papote writes them", () => {
+    const s = strings("en");
+    const arg = problem(draft({ args: `a ${"é".repeat(2049)}` }));
+    const value = problem(draft({ env: rows(["A", "v".repeat(32 * 1024 + 1)]) }));
+    expect(arg && s.t(arg.key, arg.vars)).toBe("Arguments: argument 2 is over 4 KB.");
+    expect(value && s.t(value.key, value.vars)).toBe("Row 1: the value is over 32 KB.");
   });
 });
 
