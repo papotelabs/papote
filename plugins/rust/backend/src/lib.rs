@@ -17,12 +17,16 @@ pub mod cargo;
 pub mod cargo_answers;
 pub mod paths;
 pub mod plugin;
+pub mod program_env;
+pub mod reload;
 pub mod server;
 pub mod tools;
 pub mod trust;
 
 #[cfg(test)]
 mod cargo_tests;
+#[cfg(test)]
+mod reload_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

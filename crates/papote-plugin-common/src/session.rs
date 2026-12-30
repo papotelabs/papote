@@ -6,8 +6,13 @@
 //! started again, which kills the server. So nothing here waits long: a request that is not
 //! answered in time is cancelled and answered [`Failure::Busy`], and the agent asks again.
 
+mod config;
 mod documents;
 mod incoming;
+mod readiness;
+
+pub use config::pinned_over;
+pub use readiness::Readiness;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::marker::PhantomData;
@@ -96,6 +101,15 @@ pub struct Session<S: Server> {
     fresh: BTreeSet<String>,
     root: String,
     config: Value,
+    /// What [`Session::pin_config`] fixed over every configuration; null: nothing.
+    pinned: Value,
+    /// What [`Session::lend_config`] lent for one pull, while the server has not pulled it.
+    lent: Option<config::Lent>,
+    /// The configurations lent since the project was last [`Readiness::Ready`].
+    lends: u32,
+    /// The `experimental/serverStatus` notifications it sent.
+    statuses: u64,
+    readiness: Readiness,
     server_version: Option<String>,
     stderr: String,
     ended: Option<String>,
@@ -149,6 +163,11 @@ impl<S: Server> Session<S> {
             fresh: BTreeSet::new(),
             root,
             config,
+            pinned: Value::Null,
+            lent: None,
+            lends: 0,
+            statuses: 0,
+            readiness: Readiness::Ready,
             server_version: None,
             stderr: String::new(),
             ended: None,
@@ -171,9 +190,10 @@ impl<S: Server> Session<S> {
         self.ended.as_deref()
     }
 
-    /// Whether it says it is still working (indexing, loading, checking).
+    /// Whether it says it is still working (indexing, loading, checking), or the plugin says the
+    /// project is still loading ([`Readiness::Loading`]).
     pub fn busy(&self) -> bool {
-        !self.quiescent || !self.progress.is_empty()
+        !self.quiescent || !self.progress.is_empty() || self.readiness.is_loading()
     }
 
     /// What it is working on.
@@ -199,20 +219,6 @@ impl<S: Server> Session<S> {
     /// The diagnostics it published, by URI.
     pub fn diagnostics(&self) -> &BTreeMap<String, Vec<Value>> {
         &self.diagnostics
-    }
-
-    /// New configuration: kept, and, for a server that pulls its configuration
-    /// ([`Server::CONFIG_SECTION`]), told so (it asks for it again).
-    pub fn configure(&mut self, config: Value) {
-        if S::CONFIG_SECTION.is_none() {
-            self.config = config;
-        } else if config != self.config {
-            self.config = config;
-            let _ = self.notify(
-                "workspace/didChangeConfiguration",
-                json!({ "settings": null }),
-            );
-        }
     }
 
     /// `initialize`, then `initialized`.
@@ -419,8 +425,13 @@ impl<S: Server> Session<S> {
 
     /// Kills it.
     pub fn stop(&mut self) {
+        self.stop_because("stopped by the plugin");
+    }
+
+    /// Kills it, with why, which [`Session::ended`] then says.
+    pub fn stop_because(&mut self, why: &str) {
         self.pipe.kill();
-        self.end("stopped by the plugin");
+        self.end(why);
     }
 }
 

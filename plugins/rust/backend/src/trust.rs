@@ -19,6 +19,8 @@ use serde_json::{Value, json};
 
 use papote_plugin_common::host::Host;
 
+use crate::program_env::wrappers_off;
+
 /// The toolchain files rustup reads, the legacy one first (rustup prefers it).
 const TOOLCHAIN_FILES: [&str; 2] = ["rust-toolchain", "rust-toolchain.toml"];
 /// cargo's configuration files in the project.
@@ -34,20 +36,45 @@ pub struct Pins {
 
 impl Pins {
     /// The variables of cargo's and rust-analyzer's runs: no compiler wrapper, whatever a
-    /// configuration says, and the toolchain read now (`RUSTUP_TOOLCHAIN` wins over the files,
-    /// so a file changed later does not choose another).
-    pub fn env(&self, with_toolchain: bool) -> Vec<(String, String)> {
-        let mut env = vec![("RUSTC_WRAPPER".to_owned(), String::new()), ("RUSTC_WORKSPACE_WRAPPER".to_owned(), String::new())];
-        if let Some(toolchain) = self.toolchain.as_ref().filter(|_| with_toolchain) {
-            env.push(("RUSTUP_TOOLCHAIN".to_owned(), toolchain.clone()));
+    /// configuration says, now or after a pull. The empty value is the only one Papote lets a
+    /// plugin give them; it refuses any `RUSTUP_*` variable, so the toolchain is pinned in
+    /// [`Pins::config`] instead.
+    pub fn env(&self) -> Vec<(String, String)> {
+        wrappers_off()
+    }
+
+    /// What rust-analyzer's configuration keeps for the server's life (the session's
+    /// `pin_config`, so a change of the plugin's settings keeps it):
+    /// - `cargo.autoreload` off: rust-analyzer loads the project again only after the plugin
+    ///   checked its files again ([`crate::reload`]);
+    /// - the toolchain read now, as the `RUSTUP_TOOLCHAIN` of `cargo.extraEnv`. rust-analyzer sets
+    ///   it on the cargo and rustc it runs in the project's folder, where rustup would read the
+    ///   repository's toolchain file again, maybe changed since to name a folder of its own; the
+    ///   variable wins over the file. rust-analyzer itself starts in the plugin's folder, so
+    ///   rustup reads no file of the repository for it: a rustup proxy runs the person's default
+    ///   toolchain's and pins that toolchain on everything it starts, which `extraEnv` overrides.
+    pub fn config(&self) -> Value {
+        let mut pinned = json!({ "cargo": { "autoreload": false } });
+        if let Some(toolchain) = &self.toolchain {
+            pinned["cargo"]["extraEnv"] = json!({ "RUSTUP_TOOLCHAIN": toolchain });
         }
-        env
+        pinned
+    }
+
+    /// The pins a session was started with, read back from its pinned configuration; `None`
+    /// for a trusted project's (nothing pinned).
+    pub fn of_session(pinned: &Value) -> Option<Pins> {
+        if pinned.pointer("/cargo/autoreload") != Some(&Value::Bool(false)) {
+            return None;
+        }
+        let toolchain = pinned.pointer("/cargo/extraEnv/RUSTUP_TOOLCHAIN").and_then(Value::as_str).map(str::to_owned);
+        Some(Pins { toolchain })
     }
 }
 
 /// The wrappers turned off, as rust-analyzer's `cargo.extraEnv`.
 pub fn extra_env() -> Value {
-    json!({ "RUSTC_WRAPPER": "", "RUSTC_WORKSPACE_WRAPPER": "" })
+    Value::Object(wrappers_off().into_iter().map(|(name, value)| (name, Value::String(value))).collect())
 }
 
 /// Reads the workspace's toolchain, cargo and rust-analyzer files; `Err` says, for the agent and

@@ -154,12 +154,21 @@ impl<S: Server> Backend<S> {
         answer.map_err(RpcError::failed)
     }
 
-    /// A tick of timer `id`: reads the server's notifications.
+    /// A tick of timer `id`: reads the server's notifications, and lets the plugin act on them
+    /// ([`Server::tend`]); when it refuses, the server is stopped, and the next call starts it
+    /// again (its start checks again).
     pub fn timer(&mut self, id: &str, out: &mut Outbox) {
         if id == TIMER
             && let Some(session) = self.session.as_mut()
+            && session.ended().is_none()
         {
             session.pump(0);
+            if session.ended().is_none()
+                && let Err(why) = S::tend(session, self.host.as_ref())
+            {
+                eprintln!("{}: stopped: {why}", S::NAME);
+                session.stop_because(&why);
+            }
         }
         self.timer_for_session(out);
     }

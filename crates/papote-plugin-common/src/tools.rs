@@ -7,7 +7,7 @@ mod diagnostics;
 mod symbols;
 
 use std::collections::{BTreeMap, HashMap};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use papote_plugin_sdk::Args;
 use serde_json::{Value, json};
@@ -15,7 +15,10 @@ use serde_json::{Value, json};
 use crate::host::Host;
 use crate::paths;
 use crate::server::Server;
-use crate::session::{Failure, Session};
+use crate::session::{Failure, Readiness, Session};
+
+/// The least time a question is given after waiting for the project.
+const LEAST_LEFT: Duration = Duration::from_secs(1);
 
 pub use diagnostics::severity_name;
 pub use symbols::kind_name;
@@ -88,6 +91,17 @@ pub fn call<S: Server>(
     session
         .refresh(host)
         .map_err(|failure| failure.message::<S>())?;
+    tended(session, host)?;
+    // A question about the project waits for it: asked before, it would be answered nothing.
+    let about_places = !matches!(name, "status" | "diagnostics");
+    let timeout = if about_places {
+        match loaded(session, host, timeout)? {
+            Some(left) => left,
+            None => return Ok(busy(session)),
+        }
+    } else {
+        timeout
+    };
     let answer = match name {
         "status" => Ok(status(session)),
         "definition" => definition(session, host, &args, timeout),
@@ -103,9 +117,50 @@ pub fn call<S: Server>(
     }
 }
 
-/// What a tool answers while the server is busy.
+/// [`Server::tend`]; when it refuses, the server is stopped and the refusal is the answer.
+fn tended<S: Server>(session: &mut Session<S>, host: &dyn Host) -> Result<(), String> {
+    S::tend(session, host).inspect_err(|why| session.stop_because(why))
+}
+
+/// Waits, at most `timeout`, for the project to be loaded ([`Readiness`]), reading what the
+/// server writes meanwhile: the time left for the question then, `None` when it is still
+/// loading, `Err` when it will not load.
+fn loaded<S: Server>(
+    session: &mut Session<S>,
+    host: &dyn Host,
+    timeout: Duration,
+) -> Result<Option<Duration>, String> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match session.readiness() {
+            Readiness::Ready => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                return Ok(Some(left.max(LEAST_LEFT)));
+            }
+            Readiness::Failed(why) => return Err(why.clone()),
+            Readiness::Loading(_) => {}
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Ok(None);
+        }
+        if let Some(why) = session.ended() {
+            return Err(Failure::Ended(why.to_owned()).message::<S>());
+        }
+        session.pump(u32::try_from(left.as_millis().min(200)).unwrap_or(200));
+        tended(session, host)?;
+    }
+}
+
+/// What a tool answers while the server is busy, or the project still loading.
 fn busy<S: Server>(session: &Session<S>) -> Value {
-    json!({ "busy": true, "working": working(session), "note": Failure::Busy.message::<S>() })
+    let note = match session.readiness() {
+        Readiness::Loading(what) => {
+            format!("{} is {what}: call again in a few seconds", S::NAME)
+        }
+        _ => Failure::Busy.message::<S>(),
+    };
+    json!({ "busy": true, "working": working(session), "note": note })
 }
 
 fn working<S: Server>(session: &Session<S>) -> Vec<Value> {
@@ -137,6 +192,11 @@ pub fn status<S: Server>(session: &Session<S>) -> Value {
     });
     if let Some(health) = session.health() {
         answer["health"] = json!(health);
+    }
+    match session.readiness() {
+        Readiness::Ready => {}
+        Readiness::Loading(what) => answer["loading"] = json!(what),
+        Readiness::Failed(why) => answer["failed"] = json!(why),
     }
     answer
 }

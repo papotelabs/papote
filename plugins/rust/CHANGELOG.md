@@ -6,6 +6,11 @@ The store page (`releaseNotes` in `plugin.json`) holds the notes of the current 
 
 ## [Unreleased]
 
+### Fixed
+
+- rust-analyzer starts again on a project whose build scripts are not trusted (the default): every rust-analyzer tool answered "an environment value was refused (RUSTC_WRAPPER …)" since Papote started refusing compiler-wrapper variables. cargo and rust-analyzer still run with no compiler wrapper (Papote now lets a plugin set those two variables empty, and to nothing else), and the toolchain the project names is pinned in rust-analyzer's own settings rather than as a `RUSTUP_TOOLCHAIN` variable, which Papote refuses: the cargo and rustc rust-analyzer runs use it, and rust-analyzer itself is the one of your default toolchain.
+- On such a project, `definition`, `hover`, `references`, `symbols` and `diagnostics` give real answers again: rust-analyzer had stayed on an empty project, waiting for a reload it never ran with its automatic reloads off. Each time it asks for one, the plugin checks the project's toolchain and cargo files again, then lets that one reload through. A file changed meanwhile to run a program stops rust-analyzer with the same refusal as at a start, and a changed toolchain restarts it on the new one. A question asked while the project loads says so (`busy`, "loading the project") rather than answer nothing.
+
 ## [0.1.6] - 2026-12-30
 
 ### Changed
