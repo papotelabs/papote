@@ -50,7 +50,8 @@ export type MutationRecord =
   | { op: "prop"; id: string; name: string; value: unknown; seq?: number };
 
 /**
- * A transient message at the bottom of the window, with at most one action (**Undo**). The
+ * A transient message in the window's corner the person chose for toasts (bottom left unless they
+ * changed it), with at most one action (**Undo**). The
  * shell shows three at once at most; it closes one after `timeoutMs` (default 6 s, 10 s with an
  * action; kept between 2 and 30 s), and while the pointer or focus is on it the time stops. A
  * toast with the `id` of one still shown replaces it, whichever view of the plugin (in the same

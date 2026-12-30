@@ -32,6 +32,7 @@ import { setChoices } from "../src/state/choices";
 import { StatusBar } from "../src/ui/frame/StatusBar";
 import { lendTabMove } from "../src/state/tabStripKeys";
 import { toasts } from "../src/state/toasts";
+import { updatePrefs } from "../src/state/notificationPrefs";
 import { BootPanel } from "../src/ui/boot/BootPanel";
 import { AllTabs } from "../src/ui/frame/AllTabs";
 import { Toasts } from "../src/ui/frame/Toasts";
@@ -162,19 +163,27 @@ describe("the toast stack", () => {
     toasts.dismiss(id);
   });
 
-  it("draws the newest first, and drops a pointer's press on a toast it just pushed down", () => {
+  it("draws the newest nearest its corner, and drops a pointer's press on a toast it just pushed away", () => {
     const host = mount(() => createComponent(Toasts, {}));
+    const stack = host.querySelector<HTMLElement>("[data-toasts]");
     const first = toasts.pushView({}, null, "Dice", { text: "Rolled a 2" }, null);
     const second = toasts.pushView({}, null, "Dice", { text: "Rolled a 5" }, null);
     const order = () => [...host.querySelectorAll<HTMLElement>("[data-toast]")].map((el) => Number(el.dataset.toast));
-    expect(order()).toEqual([second, first]);
+    // Bottom left by default: the newest last, nearest the bottom edge.
+    expect([stack?.dataset.side, stack?.dataset.edge]).toEqual(["left", "bottom"]);
+    expect(order()).toEqual([first, second]);
     const close = host.querySelector<HTMLElement>(`[data-toast="${String(first)}"] button`);
     close?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    expect(order()).toEqual([first, second]);
+    // Another corner moves the stack at once: at the top the newest is first.
+    updatePrefs((p) => { p.toastPosition = "top-right"; });
+    expect([stack?.dataset.side, stack?.dataset.edge]).toEqual(["right", "top"]);
     expect(order()).toEqual([second, first]);
     // The keyboard's press (detail 0) goes through: the focus moved with the toast.
     close?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
     expect(order()).toEqual([second]);
     toasts.dismiss(second);
+    updatePrefs((p) => { p.toastPosition = "bottom-left"; });
   });
 
   it("a view's error toast puts its action and Investigate on one line under its words", () => {

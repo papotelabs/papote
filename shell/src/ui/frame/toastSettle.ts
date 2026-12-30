@@ -1,6 +1,6 @@
-// A toast arriving at the top of the stack (Toasts.tsx, newest first) pushes the others down, and
-// one closing above lets them rise: a press aimed at a toast just before it moved would land on
-// another, or on another button of it. So a pointer's press on a toast that moved in the last
+// A toast arriving at the stack's corner (Toasts.tsx, the newest nearest it) pushes the others
+// away from it, and one closing nearer the corner lets them come back: a press aimed at a toast
+// just before it moved would land on another, or on another button of it. So a pointer's press on a toast that moved in the last
 // `SETTLE_MS` is dropped; the keyboard's (`detail` 0) is not, as the focus moves with its toast.
 
 import { createEffect } from "solid-js";
@@ -17,7 +17,7 @@ export function movedIds(before: readonly number[], after: readonly number[]): n
 }
 
 /**
- * Follows the stack's order (toast ids, top first) and answers whether a click on a toast should be
+ * Follows the stack's order (toast ids, nearest its corner's edge first) and answers whether a click on a toast should be
  * dropped: a pointer's, on one that moved under it a moment ago.
  */
 export function createSettleGuard(order: () => readonly number[], now: () => number = Date.now): (id: number, e: MouseEvent) => boolean {

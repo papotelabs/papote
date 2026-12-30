@@ -86,7 +86,7 @@ Each view entry may say where it runs:
 | `size`, `locale` | The view's size class and the person's language. |
 | `workspace`, `plugin` | The workspace's slug and the plugin's id. |
 | `navigate(to)` | Moves Papote's address: a route such as `"/w/<workspace>/<tab id>"` (a plugin tab's address); in a tab, `{ path: ["a", "b"], query: { "k": "v" } }` changes only the tab's own part of the address. |
-| `toast({ text, tone?, id?, action?, onAction?, timeoutMs? })` | A short message at the bottom of the window, signed with the plugin's name. `tone`: `neutral`, `primary`, `success`, `warning`, `danger`. One with the `id` of a toast still shown replaces it, whichever view of the plugin showed that one. `action: { label }` adds one button that runs `onAction` (it needs the `id`). This is how a view tells a failure or a start (below). |
+| `toast({ text, tone?, id?, action?, onAction?, timeoutMs? })` | A short message in the window's corner the person chose for toasts (bottom left unless they changed it), signed with the plugin's name. `tone`: `neutral`, `primary`, `success`, `warning`, `danger`. One with the `id` of a toast still shown replaces it, whichever view of the plugin showed that one. `action: { label }` adds one button that runs `onAction` (it needs the `id`). This is how a view tells a failure or a start (below). |
 | `signal` | An `AbortSignal` aborted when the view goes. |
 | `frame({ src, title, height? })` | An `<iframe>` element of a site the plugin's `embed:` items grant. |
 

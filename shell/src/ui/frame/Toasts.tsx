@@ -1,10 +1,11 @@
 // The toasts (mockup generic/notifications.html, "A stack of toasts"), at most three. At regular
-// width and up at the top right, under the head of the right pane shown and inside its end edge
-// (toastAnchor.ts), newest first: nearest its anchor, and first for the keyboard and a screen
-// reader too, as the nodes are moved rather than drawn in another order (the top bar's way,
-// barLayout.ts). On a phone full width above the bottom bar, newest last (nearest the composer),
-// the older ones folded to their title. A toast that just moved takes no pointer's press for a
-// moment (toastSettle.ts). Two kinds: a bell entry's (a conversation that needs you,
+// width and up in the corner the person chose (Settings › Notifications › Advanced; bottom left by
+// default; toastAnchor.ts places it), the newest nearest that corner's edge: first at a top corner,
+// last at a bottom one, and so for the keyboard and a screen reader too, as the nodes are moved
+// rather than drawn in another order (the top bar's way, barLayout.ts). On a phone, whatever the
+// corner, full width above the bottom bar, newest last (nearest the composer), the older ones
+// folded to their title. A toast that just moved takes no pointer's press for a moment
+// (toastSettle.ts). Two kinds: a bell entry's (a conversation that needs you,
 // an agent's message, a finished turn, a plugin's notice), its kind's colour on the start edge,
 // staying until closed, answered or opened, or for its time with a draining bar; and a plugin
 // view's own toast, with at most one action (Undo), which goes after its time; and the shell's own
@@ -16,7 +17,7 @@
 // that is no refusal) offers Investigate; a plain message does not. A refusal notice raises no
 // toast at all (notificationRules.ts, quietNotice): the bell and Activity keep it.
 
-import { For, Match, Show, Switch, onCleanup } from "solid-js";
+import { For, Match, Show, Switch, createEffect, on, onCleanup } from "solid-js";
 import { externalTitle } from "../../state/external";
 import { cutText } from "../../state/notificationRules";
 import { hostOf } from "../../state/storePage";
@@ -35,7 +36,9 @@ import { EntryMeta, KindSign } from "./BellEntry";
 import { EntryActions } from "./EntryActions";
 import { rowOpenOf, toastEntries } from "./frameMenus";
 import { createBarLayout } from "./barLayout";
-import { placeToasts } from "./toastAnchor";
+import { notificationPrefs } from "../../state/notificationPrefs";
+import { applyToastPlace, placeToasts } from "./toastAnchor";
+import { atBottom, sideOf } from "./toastPlace";
 import { createSettleGuard } from "./toastSettle";
 import { APP_TOAST, APP_TOAST_DETAIL, APP_TOAST_MARK, STACK, TOAST_ACTS, TOAST_DRAIN, TOAST_EDGE, TOAST_FACE, TOAST_OPENS, TOAST_TEXT, TOAST_TIMER, VIEW_TOAST } from "./bellLook";
 
@@ -198,11 +201,22 @@ function AppToastItem(props: { id: number; app: AppToast }) {
 
 export function Toasts() {
   const layout = createBarLayout();
-  /** Top first: the newest at regular width, under its anchor; the oldest on a phone, the newest by the composer. */
-  const shown = () => (layout() === "regular" ? [...toasts.list].reverse() : toasts.list);
-  const justMoved = createSettleGuard(() => shown().map((t) => t.id));
+  const position = () => notificationPrefs.toastPosition;
+  /** The stack stands on the window's bottom: a bottom corner's, or any on a phone. */
+  const fromBottom = () => layout() !== "regular" || atBottom(position());
+  /** The newest first, nearest its corner's edge. */
+  const newestFirst = () => [...toasts.list].reverse();
+  /** In the page's order, top first: the newest first at a top corner, last at the bottom. */
+  const shown = () => (fromBottom() ? toasts.list : newestFirst());
+  const justMoved = createSettleGuard(() => newestFirst().map((t) => t.id));
   const stack = (el: HTMLElement) => {
     placeToasts(el);
+    // At the bottom the newest is last: a stack taller than its room scrolls to show it as it comes.
+    createEffect(on(() => [fromBottom(), toasts.list.at(-1)?.id] as const, ([bottom]) => {
+      if (bottom) el.scrollTop = el.scrollHeight;
+    }));
+    // Hidden under the bell, the stack had no span to find the composer under it: measured again as it shows.
+    createEffect(on(bellOpen, applyToastPlace, { defer: true }));
     const settle = (e: MouseEvent) => {
       const toast = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-toast]") : null;
       if (toast !== null && justMoved(Number(toast.dataset.toast), e)) {
@@ -216,7 +230,15 @@ export function Toasts() {
   };
   return (
     // Each toast is its own live region (a status, or the shell's alert), so none is read twice.
-    <section ref={stack} class={STACK} aria-label={nt("toast.region")} data-toasts="" hidden={bellOpen()}>
+    <section
+      ref={stack}
+      class={STACK}
+      aria-label={nt("toast.region")}
+      data-toasts=""
+      data-side={sideOf(position())}
+      data-edge={atBottom(position()) ? "bottom" : "top"}
+      hidden={bellOpen()}
+    >
       <For each={shown()}>
         {(t) => (
           <Switch>

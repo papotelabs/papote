@@ -9,7 +9,7 @@ import { at } from "../../state/agentStrings";
 import { CLAUDE_FIELDS } from "../../state/claudeSettings";
 import { COMMAND_FIELDS } from "../../state/commandSettings";
 import { xp } from "../../state/experimentalStrings";
-import { ns } from "../../state/notificationStrings";
+import { ns, POSITION_LABELS } from "../../state/notificationStrings";
 import { pl } from "../../state/pluginLifeStrings";
 import { pt } from "../../state/providerStrings";
 import { secx } from "../../state/secretStrings";
@@ -66,6 +66,7 @@ const SETTING_CARDS: Partial<Record<SettingsPageId, () => SearchCard[]>> = {
     card(ns("kinds.title"), "notifications-kinds", [ns("kinds.toast"), ns("kinds.sound"), ns("kinds.desktop")]),
     card(ns("sounds.title"), "notifications-sounds", [ns("sounds.volume"), ns("sounds.away")]),
     card(ns("ws.title"), "notifications-workspaces", []),
+    card(ns("adv.position"), "nt-position-h", [...Object.values(POSITION_LABELS), ns("adv.positionNote")]),
     card(ns("adv.duration"), "nt-duration-h", [ns("adv.seconds")]),
     card(ns("adv.schedule"), "nt-schedule-h", [ns("adv.through")]),
     card(ns("adv.desktop"), "nt-desktop-h", [ns("adv.showText")]),

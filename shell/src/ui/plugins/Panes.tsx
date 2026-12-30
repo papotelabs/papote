@@ -24,7 +24,7 @@ import { IconButton, RAIL_BADGE_MAX, Rail, Splitter, type RailEntry } from "../l
 import { cx } from "../lib/native";
 import { RIGHT_PANE } from "../frame/Layout";
 import { Splitter as PanelSplitter } from "../frame/PanelChrome";
-import { anchorToasts } from "../frame/toastAnchor";
+import { anchorToasts, toastsBeside } from "../frame/toastAnchor";
 import { PluginFailed } from "./PluginTabPage";
 import { RemoteView } from "./RemoteView";
 import { goToRoute } from "./viewHelpers";
@@ -167,6 +167,7 @@ export function PaneRail(props: { workspace: string; owner: string; panes: Plugi
   return (
     <Show when={items().length > 0}>
       <Rail
+        ref={toastsBeside}
         class={PANE_RAIL}
         side="start"
         label="Panes lent by the workspace's plugins"
